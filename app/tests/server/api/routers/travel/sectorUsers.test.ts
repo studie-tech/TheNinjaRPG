@@ -92,6 +92,7 @@ describeWithDatabase("travel.getSectorData player visibility", () => {
         "location",
         "curHealth",
         "maxHealth",
+        "minigameProtected",
         "sector",
         "status",
         "avatar",
@@ -121,6 +122,24 @@ describeWithDatabase("travel.getSectorData player visibility", () => {
     // The caller's relation is correlated into its existing read, not fetched separately; the
     // published map, enrolled duty patrols and both quest histories are read alongside the window.
     expect(statements).toHaveLength(11);
+  });
+
+  it("publishes only a protection boolean for a live solo run", async () => {
+    await (await getTestDatabase())
+      .update(userData)
+      .set({
+        towerDefenseActiveRun: "run",
+        minigameRunId: "towerDefense:run",
+        minigameProtectionUntil: new Date(Date.now() + 60_000),
+      })
+      .where(eq(userData.userId, "active"));
+    const result = await (await callerFor(travelRouter, VIEWER)).getSectorData({
+      sector: SECTOR,
+    });
+    const target = result.users.find((user) => user.userId === "active");
+    expect(target?.minigameProtected).toBe(true);
+    expect(target).not.toHaveProperty("minigameRunId");
+    expect(target).not.toHaveProperty("minigameProtectionUntil");
   });
 
   it.each(["banned", "idle", "banned-and-idle"])(

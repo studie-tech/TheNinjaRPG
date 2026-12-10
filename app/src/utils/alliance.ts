@@ -118,11 +118,13 @@ export const canShowMapAttack = (
     isBanned?: boolean;
     username?: string;
     isVillageDuty?: boolean;
+    minigameProtected?: boolean | number;
   },
   allyAttack: boolean,
   wars: Parameters<typeof mapAttackRelation>[2],
 ) =>
   !target.isVillageDuty &&
+  !target.minigameProtected &&
   target.status === "AWAKE" &&
   !target.isBanned &&
   (target.username === CREATOR_USERNAME

@@ -646,6 +646,10 @@ export const StaffApplicationTargetRoles = [
 ] as const satisfies readonly UserRole[];
 export type StaffApplicationTargetRole = (typeof StaffApplicationTargetRoles)[number];
 
+/** How long an open solo game can hold protection without reporting in. */
+export const MINIGAME_PROTECTION_SECONDS = 300;
+export const MINIGAME_RENEW_INTERVAL_MS = 90_000;
+
 export const UserStatuses = [
   "AWAKE",
   "HOSPITALIZED",

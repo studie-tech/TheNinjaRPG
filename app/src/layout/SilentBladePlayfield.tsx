@@ -54,6 +54,8 @@ export const SilentBladePlayfield = (props: {
   playSound: ArenaProps["playSound"];
   /** Start a contract, keeping the lobby's choice in step. */
   onContract: (level: SbLevelRef) => void;
+  /** Host controls that remain above the arena in full screen. */
+  stageHeader?: ReactNode;
   /** Shown under the results, such as an invitation to sign in. */
   resultsFooter?: ReactNode;
 }) => {
@@ -122,88 +124,100 @@ export const SilentBladePlayfield = (props: {
         // open the touch callout.
         "@container flex flex-col gap-1.5 p-1.5 select-none [-webkit-touch-callout:none]",
         isFullscreen &&
-          "bg-background fixed inset-0 z-[100] pt-[max(0.375rem,env(safe-area-inset-top))] pb-[max(0.375rem,env(safe-area-inset-bottom))] landscape:flex-row",
+          "bg-background fixed inset-0 z-[100] pt-[max(0.375rem,env(safe-area-inset-top))] pb-[max(0.375rem,env(safe-area-inset-bottom))]",
       )}
     >
       <PortalContainerContext.Provider value={isFullscreen ? stageElement : null}>
+        {props.stageHeader}
         <div
-          className={cn(
-            "relative overflow-hidden rounded-lg bg-black",
+          className={
             isFullscreen
-              ? "min-h-0 min-w-0 flex-1 basis-0 portrait:min-h-[64dvh]"
-              : "aspect-[4/5] max-h-[78vh] min-h-[340px] w-full @xl:aspect-[16/10]",
-          )}
+              ? "flex min-h-0 flex-1 flex-col gap-1.5 landscape:flex-row"
+              : "contents"
+          }
         >
-          {run.runId && hud && (
-            <Arena
-              runId={run.runId}
-              level={hud.config.level}
-              appearance={props.appearance}
-              onFrame={advance}
-              playSound={props.playSound}
-              getView={getView}
-              paused={run.paused}
-            />
-          )}
-          {/* The whole camp is the joystick. */}
-          {steering && (
-            <div className="absolute inset-0 z-[5] touch-none" {...stickHandlers}>
-              {stickView && <MiniGameJoystick {...stickView} />}
-            </div>
-          )}
-          {playing && hud.started && (
-            <SilentBladeOverlay
-              hud={hud}
-              paused={run.paused}
-              soundOn={props.sfxOn}
-              isFullscreen={isFullscreen}
-              announcement={run.announcement}
-              onPause={setPaused}
-              onSound={props.onSound}
-              onFullscreen={toggleFullscreen}
-            />
-          )}
-          {playing && !hud.started && !run.paused && <SilentBladeBriefing hud={hud} />}
-          {playing &&
-            hud.started &&
-            !run.paused &&
-            !hud.modifiers.includes("emptyPouch") && (
-              <SmokeButton count={hud.smokes} onSmoke={smoke} />
+          <div
+            className={cn(
+              "relative overflow-hidden rounded-lg bg-black",
+              isFullscreen
+                ? "min-h-0 min-w-0 flex-1 basis-0 portrait:min-h-[64dvh]"
+                : "aspect-[4/5] max-h-[78vh] min-h-[340px] w-full @xl:aspect-[16/10]",
             )}
-          {playing && run.paused && (
-            <SilentBladePaused
+          >
+            {run.runId && hud && (
+              <Arena
+                runId={run.runId}
+                level={hud.config.level}
+                appearance={props.appearance}
+                onFrame={advance}
+                playSound={props.playSound}
+                getView={getView}
+                paused={run.paused}
+              />
+            )}
+            {/* The whole camp is the joystick. */}
+            {steering && (
+              <div className="absolute inset-0 z-[5] touch-none" {...stickHandlers}>
+                {stickView && <MiniGameJoystick {...stickView} />}
+              </div>
+            )}
+            {playing && hud.started && (
+              <SilentBladeOverlay
+                hud={hud}
+                paused={run.paused}
+                soundOn={props.sfxOn}
+                isFullscreen={isFullscreen}
+                announcement={run.announcement}
+                onPause={setPaused}
+                onSound={props.onSound}
+                onFullscreen={toggleFullscreen}
+              />
+            )}
+            {playing && !hud.started && !run.paused && (
+              <SilentBladeBriefing hud={hud} />
+            )}
+            {playing &&
+              hud.started &&
+              !run.paused &&
+              !hud.modifiers.includes("emptyPouch") && (
+                <SmokeButton count={hud.smokes} onSmoke={smoke} />
+              )}
+            {playing && run.paused && (
+              <SilentBladePaused
+                hud={hud}
+                onGiveUp={() => act(["quit"])}
+                onResume={() => setPaused(false)}
+              />
+            )}
+            {run.phase === "over" && run.outcome && (
+              <SilentBladeResults
+                outcome={run.outcome}
+                footer={props.resultsFooter}
+                onAgain={() => {
+                  const outcome = run.outcome;
+                  if (!outcome) return;
+                  // A challenge starts again from its objective, which the server checks.
+                  if (outcome.challenge)
+                    void run.start(outcome.level, outcome.challenge);
+                  else props.onContract(outcome.level);
+                }}
+                onNext={props.onContract}
+                onLeave={run.leave}
+                onRetry={() => void run.retryClaim()}
+              />
+            )}
+          </div>
+          {hud && (
+            <SilentBladeIntel
               hud={hud}
-              onGiveUp={() => act(["quit"])}
-              onResume={() => setPaused(false)}
-            />
-          )}
-          {run.phase === "over" && run.outcome && (
-            <SilentBladeResults
-              outcome={run.outcome}
-              footer={props.resultsFooter}
-              onAgain={() => {
-                const outcome = run.outcome;
-                if (!outcome) return;
-                // A challenge starts again from its objective, which the server checks.
-                if (outcome.challenge) void run.start(outcome.level, outcome.challenge);
-                else props.onContract(outcome.level);
-              }}
-              onNext={props.onContract}
-              onLeave={run.leave}
-              onRetry={() => void run.retryClaim()}
+              roomy={isFullscreen}
+              className={cn(
+                isFullscreen &&
+                  "min-h-0 overflow-y-auto landscape:w-[clamp(15rem,28vw,22rem)] landscape:flex-none",
+              )}
             />
           )}
         </div>
-        {hud && (
-          <SilentBladeIntel
-            hud={hud}
-            roomy={isFullscreen}
-            className={cn(
-              isFullscreen &&
-                "min-h-0 overflow-y-auto landscape:w-[clamp(15rem,28vw,22rem)] landscape:flex-none",
-            )}
-          />
-        )}
       </PortalContainerContext.Provider>
     </div>
   );

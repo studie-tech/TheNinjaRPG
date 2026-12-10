@@ -4,6 +4,7 @@
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { STEALTH_SENSORY_CAP } from "@/drizzle/constants";
 import { userData, villageAlliance } from "@/drizzle/schema";
+import { hasMinigameProtection } from "@/queries/minigame";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 
@@ -69,6 +70,9 @@ export const listUserDataForUseSensory = (
       status: true,
       isBanned: true,
     },
+    extras: (fields) => ({
+      minigameProtected: hasMinigameProtection(fields).as("minigameProtected"),
+    }),
     with: { anbuSquad: { columns: { villageId: true } } },
   });
 

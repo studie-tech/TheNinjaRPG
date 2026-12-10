@@ -5,6 +5,7 @@ import {
   getActionRecoveryActivity,
   getActionRecoveryUpdate,
 } from "@/deltas/actionReadiness";
+import { getMinigameProtectionEndPatch } from "@/deltas/minigame";
 import { CombatStatNames, MasteryNames, REGEN_SECONDS } from "@/drizzle/constants";
 import { type GameSetting, type UserData, userData } from "@/drizzle/schema";
 import {
@@ -27,6 +28,7 @@ import {
   elementalSnapshotConditions,
   masteryGainUpdates,
 } from "@/server/utils/masteryProgression";
+import { publishMinigameProtection } from "@/server/utils/minigame";
 import { pushActivityUpdate } from "@/server/utils/push/liveActivity";
 import { getUserRegenerationGain } from "@/server/utils/regeneration";
 import { getStrucBoost } from "@/utils/village";
@@ -76,10 +78,28 @@ export const prepareActionReadiness = <T extends UserData>(
   const unchanged = {
     initial,
     user: initial,
-    set: {},
+    set: getMinigameProtectionEndPatch(),
     where: eq(userData.status, initial.status),
   };
-  if (initial.status === "AWAKE") return unchanged;
+  if (initial.status === "AWAKE") {
+    if (
+      !initial.minigameRunId ||
+      !initial.minigameProtectionUntil ||
+      initial.minigameProtectionUntil <= now
+    )
+      return unchanged;
+    const userPatch = getMinigameProtectionEndPatch();
+    return {
+      ...unchanged,
+      user: { ...initial, ...userPatch },
+      notice: "This action ended your minigame protection.",
+      userRecovery: {
+        userId: initial.userId,
+        activity: getActionRecoveryActivity(initial),
+        userPatch,
+      },
+    };
+  }
   if (initial.isBanned) return { ...unchanged, error: "You are banned." };
   if (options.allowAsleep && initial.status === "ASLEEP" && !initial.battleId)
     return unchanged;
@@ -107,6 +127,7 @@ export const prepareActionReadiness = <T extends UserData>(
     Math.floor((now.getTime() - initial.regenAt.getTime()) / (REGEN_SECONDS * 1000)),
   );
   const set: ActionReadinessWrite["set"] = {
+    ...getMinigameProtectionEndPatch(),
     status: "AWAKE",
     ...(checksOut ? { warTornRespawn: false } : {}),
     curHealth: checksOut
@@ -343,6 +364,12 @@ export const actionReadinessResponse = <T extends { message?: string }>(
   if (!readiness?.notice) return response;
   if (client && "initial" in readiness && "user" in readiness) {
     const confirmed = readiness;
+    if (confirmed.initial.minigameRunId)
+      publishMinigameProtection(
+        confirmed.initial.userId,
+        confirmed.initial.minigameRunId,
+        true,
+      );
     after(async () => {
       try {
         await Promise.all([

@@ -3537,6 +3537,13 @@ export const userData = mysqlTable(
     towerDefenseBestWave: int("towerDefenseBestWave").default(0).notNull(),
     /** Nonce of the latest signed tower defense run; only that run can be claimed. */
     towerDefenseActiveRun: varchar("towerDefenseActiveRun", { length: 21 }),
+    /** The game and existing run ID whose open page holds attack protection. */
+    minigameRunId: varchar("minigameRunId", { length: 255 }),
+    /** Protection expires without a fresh report from the game page. */
+    minigameProtectionUntil: datetime("minigameProtectionUntil", {
+      mode: "date",
+      fsp: 3,
+    }),
     /**
      * When the daily Guard Hall duty last paid out. The payout is guarded on this falling
      * before the current UTC day, independent of the daily counter reset.

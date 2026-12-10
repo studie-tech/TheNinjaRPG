@@ -1,5 +1,6 @@
 import { expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
+import { hasLiveMinigameProtection } from "@/libs/minigame";
 
 // Exercise the ANBU auto-attack without mounting its WebGL scene, as in sector-movement-feedback.test.ts.
 const source = readFileSync(
@@ -28,6 +29,7 @@ const setup = (origin: { col: number; row: number }) => {
       },
     },
     prepareUserUpdate: vi.fn(),
+    hasLiveMinigameProtection,
     isActiveRef: { current: true },
     autoAttackMode: true,
     sector: 3,

@@ -175,6 +175,19 @@ describe("canShowMapAttack", () => {
     },
   );
 
+  it("hides attack controls for an awake player protected by an active minigame", () => {
+    const target = {
+      ...player,
+      villageId: "b",
+      rank: "CHUNIN",
+      minigameProtected: true,
+    } as const;
+    expect(canShowMapAttack(viewer, target, true, null)).toBe(false);
+    expect(
+      canShowMapAttack(viewer, { ...target, minigameProtected: false }, true, null),
+    ).toBe(true);
+  });
+
   it("never offers an attack on a banned target", () => {
     const target = {
       ...player,

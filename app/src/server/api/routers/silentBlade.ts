@@ -54,6 +54,7 @@ import {
   ratelimitMiddleware,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
+import { startMinigameProtection } from "@/server/utils/minigame";
 import { recordQuestChallengeWin } from "@/server/utils/questChallenge";
 import { signRunToken, verifyRunToken } from "@/server/utils/runTokens";
 import {
@@ -183,6 +184,7 @@ export const silentBladeRouter = createTRPCRouter({
       const nonce = nanoid();
       // Only the latest run can be claimed, so runs are never played side by side.
       await upsertSilentBladeProgressForStartRun(ctx.drizzle, ctx, nonce);
+      await startMinigameProtection(ctx.drizzle, ctx.userId, "silentBlade", nonce);
       const payload: SilentBladeRunToken = {
         game: "silentBlade",
         v: 1,

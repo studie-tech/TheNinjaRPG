@@ -76,6 +76,7 @@ import {
   getQuestMapLocations,
   groupMapLocations,
 } from "@/libs/mapLocations";
+import { hasLiveMinigameProtection } from "@/libs/minigame";
 import { dialogChoiceContentId } from "@/libs/objectives";
 import {
   arrivalPromptDecision,
@@ -508,7 +509,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   );
   useVillageDutyPursuit({
     sector,
-    enabled: props.isActive && !!data?.patrolThreat && profile?.status === "AWAKE",
+    enabled:
+      props.isActive &&
+      !!data?.patrolThreat &&
+      profile?.status === "AWAKE" &&
+      !hasLiveMinigameProtection(profile),
     protectors: data?.protectors ?? [],
     startedAt: data?.patrolShiftAt,
     revision: data?.patrolRevision,
@@ -2200,6 +2205,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       autoAttackMode &&
       userData?.anbuId &&
       userData?.status === "AWAKE" &&
+      !hasLiveMinigameProtection(userData) &&
       originRef.current &&
       !movePendingRef.current &&
       !walkAnimatingRef.current &&

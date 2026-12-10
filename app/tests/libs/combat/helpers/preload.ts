@@ -230,7 +230,7 @@ export const fakeInitiationClient = (
         }),
       },
     ),
-    select: () => ({
+    select: (fields: Record<string, unknown>) => ({
       from: (table: object) => {
         if (table === combatSharedCooldown) return { orderBy: async () => [] };
         if (table === jutsuEquipLimit) return { orderBy: readEquipLimits };
@@ -238,7 +238,9 @@ export const fakeInitiationClient = (
           table === battleHistory
             ? [{ count: historyCount }]
             : table === userData
-              ? [{ average: 0 }]
+              ? "average" in fields
+                ? [{ average: 0 }]
+                : []
               : // No jutsu is injectable in these battles.
                 table === jutsu
                 ? []

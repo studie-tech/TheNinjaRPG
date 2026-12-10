@@ -1,9 +1,10 @@
 import { TRPCClientError } from "@trpc/client";
 import { getQueryKey } from "@trpc/react-query";
 import { nanoid } from "nanoid";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { getDojoPurchaseUpdate, getRunClaimUpdate } from "@/deltas/towerDefense";
+import { useMinigameProtection } from "@/hooks/useMinigameProtection";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import {
   RETRY_SAVED_MESSAGE,
@@ -151,6 +152,12 @@ export const useTowerDefenseRun = (userId: string | undefined) => {
     [claimRun, isStarting, startRun, userId],
   );
   const session = useTowerDefenseSession(backend);
+  const protection = useMinigameProtection("towerDefense");
+  const { track } = protection;
+  const { phase, runId, getSession } = session;
+  useEffect(() => {
+    track(phase === "playing" ? (getSession()?.token ?? null) : null);
+  }, [phase, runId, getSession, track]);
 
   const buyDojo = useCallback(
     async (upgradeId: TdDojoUpgrade) => {
@@ -173,5 +180,5 @@ export const useTowerDefenseRun = (userId: string | undefined) => {
     [prepareUpdate, purchase, updateCache],
   );
 
-  return { ...session, isPurchasing, buyDojo };
+  return { ...session, isPurchasing, buyDojo, protection };
 };

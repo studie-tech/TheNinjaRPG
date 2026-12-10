@@ -31,6 +31,7 @@ import StatusBar from "@/layout/StatusBar";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
+import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
   canRetryQuestBattle,
   getObjectiveActionGuide,
@@ -87,6 +88,8 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const { data: userData, timeDiff } = useRequiredUserDataSelector((u) => ({
     role: u.role,
     status: u.status,
+    minigameRunId: u.minigameRunId,
+    minigameProtectionUntil: u.minigameProtectionUntil,
     autoWakeUp: u.autoWakeUp,
     battleId: u.battleId,
     userQuests: u.userQuests,
@@ -141,7 +144,8 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
         targetDate={getCollectDeadline(status, collectTimeMinutes)!}
         onFinish={async () => {
           if (
-            userData?.status === "AWAKE" ||
+            (userData?.status === "AWAKE" &&
+              !hasLiveMinigameProtection(userData, Date.now() - timeDiff)) ||
             (isBetweenPyramidBattles(userData) &&
               getIsolatedPyramid(userData)?.questId === tracker.id)
           )

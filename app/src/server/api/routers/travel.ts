@@ -80,6 +80,7 @@ import {
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { villageDutyPatrols } from "@/libs/villageDuty";
 import { getMapDisguise } from "@/libs/war";
+import { selectProtectedMinigameUsers } from "@/queries/minigame";
 import {
   fetchAllGameSettings,
   fetchUser,
@@ -215,13 +216,15 @@ export const travelRouter = createTRPCRouter({
     )
     .mutation(async ({ input, ctx }) => {
       // Query
-      let [user, target, sectorData, pvpAverage, settings] = await Promise.all([
-        fetchActionUser(ctx.drizzle, ctx.userId),
-        fetchUser(ctx.drizzle, input.userId),
-        findVillageBySector(ctx.drizzle, input.sector),
-        fetchPvpExperienceAverage(ctx.drizzle),
-        fetchAllGameSettings(ctx.drizzle),
-      ]);
+      let [user, target, sectorData, pvpAverage, settings, protectedTargets] =
+        await Promise.all([
+          fetchActionUser(ctx.drizzle, ctx.userId),
+          fetchUser(ctx.drizzle, input.userId),
+          findVillageBySector(ctx.drizzle, input.sector),
+          fetchPvpExperienceAverage(ctx.drizzle),
+          fetchAllGameSettings(ctx.drizzle),
+          selectProtectedMinigameUsers(ctx.drizzle, [input.userId]),
+        ]);
 
       // Guard
       if (!user.isOutlaw) return errorResponse("Only outlaws can rob other players");
@@ -230,6 +233,8 @@ export const travelRouter = createTRPCRouter({
       user = readiness.user;
       if (user.isBanned) return errorResponse("You are banned");
       if (target.isBanned) return errorResponse("Target is banned");
+      if (protectedTargets.length)
+        return errorResponse("That player is protected while playing a minigame.");
       if (target.status !== "AWAKE")
         return errorResponse("Target cannot currently be robbed");
       if (user.clanId && target.clanId && user.clanId === target.clanId)
@@ -507,6 +512,7 @@ export const travelRouter = createTRPCRouter({
           stealthActivatedAt: user.stealthActivatedAt,
           stealth: user.stealth,
           anbuSquad: user.anbuSquad,
+          minigameProtected: false,
         });
       }
 
@@ -1435,6 +1441,7 @@ const toSectorParticipants = (
       } = u;
       const participant = {
         ...publicUser,
+        minigameProtected: Boolean(Number(publicUser.minigameProtected)),
         warRelationship,
         isMasked,
         spriteAppearance: resolveSpriteAppearance({

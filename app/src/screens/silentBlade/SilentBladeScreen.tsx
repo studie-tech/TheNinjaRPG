@@ -9,6 +9,7 @@ import ContentBox from "@/layout/ContentBox";
 import { useGameSettings } from "@/layout/GameSettings";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
+import { MinigameProtection } from "@/layout/MinigameProtection";
 import { QUEST_LOGBOOK_HREF, QuestChallengeRoute } from "@/layout/QuestChallenge";
 import { SilentBladeChallenge } from "@/layout/SilentBladeChallenge";
 import { LeaderboardButton, sbContractName } from "@/layout/SilentBladeHud";
@@ -212,6 +213,7 @@ export function SilentBladeScreen() {
       padding={false}
     >
       <SilentBladePlayfield
+        stageHeader={<MinigameProtection protection={run.protection} />}
         run={run}
         Arena={SilentBladeArena}
         appearance={appearance}

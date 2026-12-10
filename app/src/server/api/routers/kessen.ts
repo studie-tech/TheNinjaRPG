@@ -104,6 +104,7 @@ import {
   settleKessenPayout,
   unsettledKessenResult,
 } from "@/server/utils/kessenPayout";
+import { startMinigameProtection } from "@/server/utils/minigame";
 import { recordQuestChallengeWin } from "@/server/utils/questChallenge";
 import { getUtcDayKey, periodStart } from "@/utils/time";
 import { parseJsonFields } from "@/utils/typeutils";
@@ -734,6 +735,7 @@ const openNpcMatch = async (
     await updateKessenMatchesForConcede(client, userId, [row.id], now);
     return errorResponse(STARTING_MESSAGE);
   }
+  await startMinigameProtection(client, userId, "kessen", row.id);
   return {
     success: true,
     message: stored.mode === "lesson" ? "Lesson started." : "Match started.",

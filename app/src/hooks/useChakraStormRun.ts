@@ -7,6 +7,7 @@ import {
   getChakraStormTrainingUpdate,
 } from "@/deltas/chakraStorm";
 import type { CsSfx } from "@/drizzle/constants";
+import { useMinigameProtection } from "@/hooks/useMinigameProtection";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { encodeCsActions } from "@/libs/chakraStorm/actionLog";
 import {
@@ -137,6 +138,11 @@ export const useChakraStormRun = (userId: string | undefined) => {
   const announcementTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Server progress for signed-in players
+  const protection = useMinigameProtection("chakraStorm");
+  const { track } = protection;
+  useEffect(() => {
+    track(phase === "playing" ? (session.current?.token ?? null) : null);
+  }, [phase, runId, track]);
   const utils = api.useUtils();
   const { prepareUserUpdate, updateUser } = useUserInfo();
   const progressQuery = api.chakraStorm.getProgress.useQuery(undefined, {
@@ -550,6 +556,7 @@ export const useChakraStormRun = (userId: string | undefined) => {
     progress,
     isLoadingProgress: signedIn && progressQuery.isPending,
     isStarting,
+    protection,
     isTraining,
     outcome,
     goal,

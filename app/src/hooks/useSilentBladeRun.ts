@@ -5,6 +5,7 @@ import {
   getSilentBladeClaimUpdate,
   getSilentBladeTrainingUpdate,
 } from "@/deltas/silentBlade";
+import { useMinigameProtection } from "@/hooks/useMinigameProtection";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { encodeSbActions } from "@/libs/silentBlade/actionLog";
 import {
@@ -131,6 +132,11 @@ export const useSilentBladeRun = (userId: string | undefined) => {
   const localRef = useRef(localProgress);
   const announcementTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const protection = useMinigameProtection("silentBlade");
+  const { track } = protection;
+  useEffect(() => {
+    track(phase === "playing" ? (session.current?.token ?? null) : null);
+  }, [phase, runId, track]);
   const utils = api.useUtils();
   const { prepareUserUpdate, updateUser } = useUserInfo();
   const progressQuery = api.silentBlade.getProgress.useQuery(undefined, {
@@ -540,6 +546,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
     progress,
     isLoadingProgress: signedIn && progressQuery.isPending,
     isStarting,
+    protection,
     isTraining,
     outcome,
     announcement,

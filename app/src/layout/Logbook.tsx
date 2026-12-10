@@ -38,6 +38,7 @@ import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { trackConversion } from "@/libs/conversionTracking";
+import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
   dialogChoiceContentId,
   getActiveObjective,
@@ -482,6 +483,8 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     role: u.role,
     playsAsPlayer: u.playsAsPlayer,
     status: u.status,
+    minigameRunId: u.minigameRunId,
+    minigameProtectionUntil: u.minigameProtectionUntil,
     autoWakeUp: u.autoWakeUp,
     battleId: u.battleId,
     tutorialActive: isTutorialActive(u),
@@ -664,6 +667,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       !userQuest.completed &&
       allDone &&
       userData?.status === "AWAKE" &&
+      !hasLiveMinigameProtection(userData) &&
       !isCheckingRewards;
     if (!eligible) return;
 
@@ -679,6 +683,8 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     quest.id,
     quest.questType,
     userData?.status,
+    userData?.minigameRunId,
+    userData?.minigameProtectionUntil,
     userQuest.completed,
     userQuest.previousAttempts,
     userQuest.previousCompletes,

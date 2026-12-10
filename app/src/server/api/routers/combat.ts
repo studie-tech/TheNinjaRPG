@@ -291,6 +291,7 @@ import {
   listJutsuByIds,
   selectInjectableJutsuRevisions,
 } from "@/queries/jutsu";
+import { selectProtectedMinigameUsers } from "@/queries/minigame";
 import { fetchAllGameSettings } from "@/queries/profile";
 import { fetchQuestEntryInventory, listVisibleRaidQuests } from "@/queries/quests";
 import { findSectorWithVillage } from "@/queries/shrine";
@@ -2448,6 +2449,7 @@ export const initiateBattle = async (
     assets,
     achievements,
     preloadedUsers,
+    protectedMinigameTargets,
     previousBattleResults,
     loadoutJutsus,
     loadoutItems,
@@ -2479,6 +2481,7 @@ export const initiateBattle = async (
     fetchAchievementCatalogue(client),
     // Fetch user data
     queryBattleUsers(),
+    battleType === "COMBAT" ? selectProtectedMinigameUsers(client, targetIds) : [],
     PvpBattleTypes.includes(battleType) ||
     battleType === "SHRINE_WAR" ||
     info.villageDuty
@@ -2549,6 +2552,9 @@ export const initiateBattle = async (
         ])
       : [],
   ]);
+
+  if (protectedMinigameTargets.length)
+    return errorResponse("That player is protected while playing a minigame.");
 
   // All map PvP paths share this barrier, including failed robbery battles and scripted callers.
   const rawIntruder = preloadedUsers.find(

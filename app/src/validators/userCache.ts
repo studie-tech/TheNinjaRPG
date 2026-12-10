@@ -99,6 +99,8 @@ export type UserDelta = z.infer<typeof userDeltaSchema>;
 
 // Absolute values are kept separate from arithmetic deltas so a saved field is never added.
 export const userPatchSchema = z.object({
+  minigameRunId: z.string().nullable().optional(),
+  minigameProtectionUntil: z.date().nullable().optional(),
   federalStatus: z.enum(FederalStatuses).optional(),
   deletionAt: z.date().nullable().optional(),
   towerDefenseDutyAt: z.date().nullable().optional(),

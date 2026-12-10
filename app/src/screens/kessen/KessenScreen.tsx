@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { MinigameProtection } from "@/layout/MinigameProtection";
 
 import "@/layout/kessen/kessen.css";
 import "@/layout/kessen/hub/hub.css";
@@ -572,25 +573,30 @@ function KessenHall() {
         }}
       />
     ) : matchId && payload ? (
-      <KessenMatchView
-        key={payload.id}
-        payload={payload}
-        catalog={catalog.cards}
-        onAction={match.play}
-        onConcede={match.concede}
-        onClose={closeTable}
-        onRematch={rematch}
-        rematchLabel={
-          playedChallenge ? (challengeWon ? "Open logbook" : "Try again") : undefined
-        }
-        isStarting={isStarting}
-        startError={startError}
-        onEditDeck={payload.mode === "lesson" || playedChallenge ? undefined : editDeck}
-        onClaimChoice={match.claimChoice}
-        onStartLesson={(lessonKey, replaceActive) =>
-          void startLessonMatch(lessonKey, replaceActive)
-        }
-      />
+      <>
+        <MinigameProtection protection={match.protection} />
+        <KessenMatchView
+          key={payload.id}
+          payload={payload}
+          catalog={catalog.cards}
+          onAction={match.play}
+          onConcede={match.concede}
+          onClose={closeTable}
+          onRematch={rematch}
+          rematchLabel={
+            playedChallenge ? (challengeWon ? "Open logbook" : "Try again") : undefined
+          }
+          isStarting={isStarting}
+          startError={startError}
+          onEditDeck={
+            payload.mode === "lesson" || playedChallenge ? undefined : editDeck
+          }
+          onClaimChoice={match.claimChoice}
+          onStartLesson={(lessonKey, replaceActive) =>
+            void startLessonMatch(lessonKey, replaceActive)
+          }
+        />
+      </>
     ) : matchId && match.isPending ? (
       <Loader explanation="Loading your match" />
     ) : matchId ? (

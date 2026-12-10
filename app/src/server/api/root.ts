@@ -46,6 +46,7 @@ import { mapTerrainRouter } from "./routers/mapTerrain";
 import { marriageRouter } from "./routers/marriage";
 import { merchRouter } from "./routers/merch";
 import { metaRouter } from "./routers/meta";
+import { minigameRouter } from "./routers/minigame";
 import { miscRouter } from "./routers/misc";
 import { nativeAuthRouter } from "./routers/nativeAuth";
 import { occupationRouter } from "./routers/occupation";
@@ -143,6 +144,7 @@ export const appRouter = createTRPCRouter({
   mapAsset: mapAssetRouter,
   mapTerrain: mapTerrainRouter,
   misc: miscRouter,
+  minigame: minigameRouter,
   merch: merchRouter,
   generativeAi: generativeAiRouter,
   paypal: paypalRouter,

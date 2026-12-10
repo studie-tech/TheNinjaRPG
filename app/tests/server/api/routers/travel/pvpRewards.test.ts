@@ -164,6 +164,38 @@ describeWithDatabase("robbery generated prestige PvP boost", () => {
     expect(await db.query.actionLog.findMany()).toHaveLength(0);
   });
 
+  it.each([false, true])(
+    "protects minigame robbery targets, including a lease acquired at the debit: %s",
+    async (atDebit) => {
+      const db = await getTestDatabase();
+      await db.update(userData).set({ sector: 100 });
+      const protect = async () => {
+        await db
+          .update(userData)
+          .set({
+            towerDefenseActiveRun: "run",
+            minigameRunId: "towerDefense:run",
+            minigameProtectionUntil: new Date(Date.now() + 60_000),
+          })
+          .where(eq(userData.userId, VICTIM));
+      };
+      if (!atDebit) await protect();
+      const client = atDebit
+        ? beforeStatements(db, userData, [protect], {
+            when: (values) => values.robImmunityUntil !== undefined,
+          })
+        : db;
+      const result = await callerForDatabase(travelRouter, ROBBER, client).robPlayer({
+        userId: VICTIM,
+        ...location,
+        sector: 100,
+      });
+      expect(result.success).toBe(false);
+      expect((await readVictim())?.money).toBe(1000);
+      expect((await readRobber())?.money).toBe(500);
+    },
+  );
+
   it("robs the target once when concurrent robberies race", async () => {
     const caller = await callerFor(travelRouter, ROBBER);
     const results = await Promise.all(

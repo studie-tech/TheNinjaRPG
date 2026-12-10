@@ -45,6 +45,7 @@ import {
   ratelimitMiddleware,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
+import { startMinigameProtection } from "@/server/utils/minigame";
 import { recordOnboardingTask } from "@/server/utils/onboardingTasks";
 import { recordQuestChallengeWin } from "@/server/utils/questChallenge";
 import { signRunToken, verifyRunToken } from "@/server/utils/runTokens";
@@ -161,6 +162,7 @@ export const towerDefenseRouter = createTRPCRouter({
       const nonce = nanoid();
       // Only the latest run can be claimed, so runs are never played side by side.
       await updateUserDataForStartTowerDefenseRun(ctx.drizzle, ctx, nonce);
+      await startMinigameProtection(ctx.drizzle, ctx.userId, "towerDefense", nonce);
       const token = signRunToken({
         v: 1,
         userId: ctx.userId,

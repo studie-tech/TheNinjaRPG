@@ -9,6 +9,7 @@ import { getSectorPresenceUpdate } from "@/deltas/travel";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
+import { hasLiveMinigameProtection } from "@/libs/minigame";
 import {
   isSectorPresenceStatus,
   SECTOR_ARRIVAL_BATCH_LIMIT,
@@ -185,6 +186,7 @@ const setup = (
         userData: { sector: props.sector },
         timeDiff: 0,
         useVillageDutyPursuit,
+        hasLiveMinigameProtection,
         useDungeonAvailability,
         SECTOR_POLL_MS,
         SECTOR_POLL_RETRY_MS,
