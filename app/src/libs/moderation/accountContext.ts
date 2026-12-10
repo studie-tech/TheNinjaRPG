@@ -426,12 +426,21 @@ const redactStaffReason = (value: string) => {
     )
     .replace(/[a-zA-Z0-9:.%_-]+/g, (candidate) => {
       const address = candidate.replace(/^\.+|\.+$/g, "");
-      if (isIP(address.split("%")[0] ?? "")) return "[network address removed]";
-      // Prose labels can directly precede IPv6; validate the full token first to retain every hextet of bare addresses.
-      const labeled = /^([a-zA-Z][a-zA-Z0-9_-]*:)(.+)$/.exec(address);
-      return labeled && isIP(labeled[2]?.split("%")[0] ?? "") === 6
-        ? `${labeled[1]}[network address removed]`
-        : candidate;
+      // Validate complete candidates before stripping labels so compressed endings and bare leading hextets stay intact.
+      const addresses = address.endsWith(":")
+        ? [address, address.slice(0, -1)]
+        : [address];
+      for (const token of addresses) {
+        const delimiter = token === address ? "" : ":";
+        if (isIP(token.split("%")[0] ?? ""))
+          return `[network address removed]${delimiter}`;
+      }
+      for (const token of addresses) {
+        const labeled = /^([a-zA-Z][a-zA-Z0-9_-]*:)(.+)$/.exec(token);
+        if (labeled && isIP(labeled[2]?.split("%")[0] ?? "") === 6)
+          return `${labeled[1]}[network address removed]${token === address ? "" : ":"}`;
+      }
+      return candidate;
     });
   return { text: text.slice(0, MODERATION_ACCOUNT_REASON_LIMIT), isExcerpt: true };
 };

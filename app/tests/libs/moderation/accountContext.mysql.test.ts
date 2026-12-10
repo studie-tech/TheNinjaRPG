@@ -197,6 +197,62 @@ describeWithDatabase("moderation account investigation", () => {
     expect(JSON.stringify(result)).not.toContain("Unverified allegation");
   });
 
+  it.each([
+    [
+      "Network 2001:db8::1: permission denied. IP:2001:db8::2: please verify.",
+      "Network [network address removed]: permission denied. IP:[network address removed]: please verify.",
+    ],
+    ["2001:db8::1", "[network address removed]"],
+    ["IP:2001:db8::1", "IP:[network address removed]"],
+    ["IPv6:2001:db8::1:", "IPv6:[network address removed]:"],
+    ["2001:db8::", "[network address removed]"],
+    ["2001:db8:::", "[network address removed]:"],
+    ["IP:2001:db8::", "IP:[network address removed]"],
+    ["IP:2001:db8:::", "IP:[network address removed]:"],
+    ["::", "[network address removed]"],
+    [":::", "[network address removed]:"],
+    ["IP:::", "IP:[network address removed]"],
+    ["dead::", "[network address removed]"],
+    ["dead:::", "[network address removed]:"],
+    ["dead:beef:1:2:3:4:5:6", "[network address removed]"],
+    ["dead:beef:1:2:3:4:5:6:", "[network address removed]:"],
+    ["dead:beef::", "[network address removed]"],
+    ["dead:beef:::", "[network address removed]:"],
+    ["192.0.2.10", "[network address removed]"],
+    ["IP:192.0.2.10:443", "IP:[network address removed]"],
+    ["IP:[192.0.2.10]:443", "IP:[network address removed]"],
+    ["[2001:db8::1]:443", "[network address removed]"],
+    ["IP:[2001:db8::1]:443:", "IP:[network address removed]:"],
+    ["[::ffff:192.0.2.10]", "[network address removed]"],
+    ["fe80::1%eth0:", "[network address removed]"],
+    ["IP:2001:db8::gg:", "IP:2001:db8::gg:"],
+    ["2001:db8:::1:", "2001:db8:::1:"],
+    ["999.0.2.10:", "999.0.2.10:"],
+    ["Permission:denied:", "Permission:denied:"],
+  ])(
+    "redacts validated addresses in authored loader excerpts: %s",
+    async (input, expected) => {
+      const db = await getTestDatabase();
+      await db
+        .insert(userReport)
+        .values(report("network-review", { status: "OFFICIAL_WARNING" }));
+      await db.insert(userReportComment).values({
+        id: "network-decision",
+        reportId: "network-review",
+        userId: "staff",
+        decision: "OFFICIAL_WARNING",
+        content: `Start marker. ${input} End marker; permission denied; please verify.`,
+        createdAt: earlier,
+      });
+      const result = await loadModerationAccountContext(db, "subject", until);
+      expect(result.status).toBe("available");
+      expect(result.cases?.[0]?.staffReason).toEqual({
+        text: `Start marker. ${expected} End marker; permission denied; please verify.`,
+        isExcerpt: true,
+      });
+    },
+  );
+
   it("preserves verified association chronology and treats shared networks as circumstantial without exporting identifiers", async () => {
     const db = await getTestDatabase();
     await db
