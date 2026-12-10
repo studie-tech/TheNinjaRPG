@@ -10,6 +10,7 @@ import type {
 import {
   Box3,
   BufferAttribute,
+  Group,
   Matrix3,
   Matrix4,
   Mesh,
@@ -32,6 +33,7 @@ export const configureCharacterEquipment = (
   cloth: readonly Bone[] = [],
   body: readonly { geometry: BufferGeometry; skeleton: Skeleton }[] = [],
   fabric: readonly SkinnedMesh[] = [],
+  clothRoots?: ReadonlyMap<Object3D, readonly Bone[]>,
 ) => {
   const releaseCloth = configureCharacterCloth(root, cloth, body, fabric);
   if (!sockets.length) return releaseCloth;
@@ -75,6 +77,19 @@ export const configureCharacterEquipment = (
           .applyNormalMatrix(normalMatrix.getNormalMatrix(transform));
       }
     });
+    const followers = clothRoots?.get(socket);
+    if (followers?.length && !values.length)
+      throw new Error("Equipment cloth needs solid attachment geometry");
+    let followerFrame: Group | undefined;
+    if (followers?.length) {
+      if (followers.some((bone) => bone.parent !== parent))
+        throw new Error("Equipment cloth must share its attachment joint");
+      // Animation tracks keep their local values; one identity frame follows the released socket.
+      followerFrame = new Group();
+      followerFrame.matrixAutoUpdate = false;
+      parent.add(followerFrame);
+      followerFrame.add(...followers);
+    }
     if (values.length)
       states.push({
         socket,
@@ -82,6 +97,9 @@ export const configureCharacterEquipment = (
         local: socket.matrix.clone(),
         points: new Float32Array(values),
         normal,
+        ...(followerFrame
+          ? { followerFrame, inverseLocal: socket.matrix.clone().invert() }
+          : {}),
       });
   }
   if (states.length)
@@ -94,6 +112,11 @@ export const configureCharacterEquipment = (
     });
   return () => {
     restoreCharacterEquipment(root);
+    for (const state of states) {
+      if (!state.followerFrame) continue;
+      state.parent.add(...state.followerFrame.children);
+      state.followerFrame.removeFromParent();
+    }
     equipment.delete(root);
     releaseCloth();
   };
@@ -107,6 +130,10 @@ export const characterEquipmentSockets = (root: Object3D) =>
 export const restoreCharacterEquipment = (root: Object3D) => {
   restoreCharacterCloth(root);
   for (const state of equipment.get(root)?.states ?? []) {
+    if (state.followerFrame) {
+      state.followerFrame.matrix.identity();
+      state.followerFrame.matrixWorldNeedsUpdate = true;
+    }
     if (state.socket.parent === state.parent) continue;
     state.parent.add(state.socket);
     state.socket.matrix
@@ -253,6 +280,18 @@ const sampleHeldEquipment = (
     state.socket.quaternion.copy(held.quaternion);
     state.socket.scale.copy(frame.scale);
     state.socket.updateMatrix();
+    if (state.followerFrame && state.inverseLocal) {
+      // Release probing restores the mixer clock before the caller refreshes this branch.
+      state.parent.updateWorldMatrix(true, false);
+      state.socket.updateWorldMatrix(true, false);
+      held.matrix
+        .copy(state.parent.matrixWorld)
+        .invert()
+        .multiply(state.socket.matrixWorld)
+        .multiply(state.inverseLocal);
+      state.followerFrame.matrix.copy(held.matrix);
+      state.followerFrame.matrixWorldNeedsUpdate = true;
+    }
   }
 };
 
@@ -274,6 +313,8 @@ type HeldEquipment = {
   local: Matrix4;
   points: Float32Array;
   normal: Vector3;
+  followerFrame?: Group;
+  inverseLocal?: Matrix4;
 };
 type DropFrame = {
   position: Vector3;

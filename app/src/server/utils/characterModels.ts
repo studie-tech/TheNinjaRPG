@@ -197,6 +197,24 @@ export const validateCharacterModelResources = async (
       model.presentation.surfaces[body] = previous!.presentation!.surfaces[body];
       continue;
     }
+    for (const pieces of [
+      model.variants[body].main,
+      model.variants[body].offhand ?? [],
+    ]) {
+      const parents = Object.assign(
+        {},
+        ...pieces.map((piece) => surfaces.get(canonicalJson(piece))?.cloth?.parents),
+      ) as Record<string, string>;
+      const followed = new Set<string>();
+      for (const { bone, clothRoots } of pieces.flatMap((piece) => piece.attachments))
+        for (const name of clothRoots ?? []) {
+          if (parents[name] !== bone || followed.has(name))
+            throw new Error(
+              "Equipment cloth needs its own baked roots on the attachment joint.",
+            );
+          followed.add(name);
+        }
+    }
     const rows = [
       ...model.variants[body].main,
       ...(model.variants[body].offhand ?? []),
@@ -246,6 +264,13 @@ export const validateCharacterModelResources = async (
         if (actual?.cloth?.signature !== expected?.cloth?.signature)
           throw new Error(
             "Character detail levels must preserve baked garment motion.",
+          );
+        if (
+          canonicalJson(actual?.cloth?.parents) !==
+          canonicalJson(expected?.cloth?.parents)
+        )
+          throw new Error(
+            "Character detail levels must preserve cloth attachment parents.",
           );
         if (canonicalJson(actual?.rigs) !== canonicalJson(expected?.rigs))
           throw new Error("Character detail levels must preserve the source rig.");
@@ -858,6 +883,17 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
       cloth: cloth
         ? {
             sources: cloth.sources,
+            parents: Object.fromEntries(
+              (cloth.clips[0]?.tracks ?? [])
+                .filter((track) => track.name.endsWith(".position"))
+                .flatMap((track) => {
+                  const name = track.name.slice(0, -".position".length),
+                    node = loaded.scene.getObjectByName(name);
+                  return node?.userData.characterCloth?.animationOnly && node.parent
+                    ? [[name, node.parent.name]]
+                    : [];
+                }),
+            ),
             signature: createHash("sha256")
               .update(
                 canonicalJson(

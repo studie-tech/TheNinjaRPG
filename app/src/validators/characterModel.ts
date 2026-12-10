@@ -145,6 +145,13 @@ const variant = z.object({
           bone: z.string().min(1).max(64),
           /** Hands release by default; false retains worn pieces, true releases other accessories too. */
           dropOnDefeat: z.boolean().optional(),
+          /** Baked decoration roots share this socket's release frame. */
+          clothRoots: z
+            .array(z.string().regex(/^cloth_[a-z0-9_]{1,48}$/))
+            .min(1)
+            .max(8)
+            .refine((roots) => new Set(roots).size === roots.length)
+            .optional(),
           grip: grip.optional(),
         })
         .refine(

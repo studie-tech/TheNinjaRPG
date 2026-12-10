@@ -446,6 +446,7 @@ const characterModelPiece = (
       node: node(entry.node),
       bone: entry.bone,
       ...(entry.dropOnDefeat !== undefined ? { dropOnDefeat: entry.dropOnDefeat } : {}),
+      ...(entry.clothRoots ? { clothRoots: entry.clothRoots } : {}),
     })),
     colors: plan.colors,
     hiddenRegions: plan.hiddenRegions,
