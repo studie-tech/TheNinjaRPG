@@ -1638,14 +1638,13 @@ const PlayerTutorialAssistant: React.FC<
           eyebrow={isQuestOverlay ? "Active quest" : chapterEyebrow}
           progress={isQuestOverlay ? undefined : chapterProgress}
           stepId={currentTutorialStep.id}
-          // Short battle instructions stay open; opening dialogue folds on a narrow
-          // dock so it cannot cover the action bar, and Show all keeps it readable.
+          // A fight's instructions are short and change with every action, so they stay
+          // open; a rematch's advice is longer, and folds once the player turns to the fight.
           // A dialog moves what the lesson could stand in front of, so the text folds for
           // the page and for a dialog separately, each on a tap made there.
           foldKey={
             pathname === "/combat" &&
-            currentTutorialStep.title !== TUTORIAL_REMATCH_TITLE &&
-            !currentTutorialStep.keepsLeadInFight
+            currentTutorialStep.title !== TUTORIAL_REMATCH_TITLE
               ? undefined
               : `${currentTutorialStep.id}:${isModalDialogOpen ? "dialog" : "page"}`
           }
@@ -1666,7 +1665,7 @@ const PlayerTutorialAssistant: React.FC<
           disableLabel={disableLabel}
           characterImage={currentTutorialStep.speaker?.image ?? characterImage}
           dodgeHighlight={panelDodgesHighlight}
-          startFolded={panelCrowdsHighlight || !!currentTutorialStep.keepsLeadInFight}
+          startFolded={panelCrowdsHighlight}
           onOpenOrderingDialog={() => setShowOrderingDialog(true)}
           showOrderingButton={showPostTutorialQuest}
           footer={

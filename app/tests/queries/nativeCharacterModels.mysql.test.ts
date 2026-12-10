@@ -309,6 +309,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["diagonal-field-cuirass", "Diagonal field cuirass"],
       ["wrapped-forearm-plates", "Wrapped forearm plates"],
       ["hinged-field-tassets", "Lapped waist plates"],
+      ["plain-travel-cloak", "Plain travel cloak"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -409,6 +410,7 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "diagonal-field-cuirass", name: "Custom chest plates" },
       { ...asset, id: "wrapped-forearm-plates", name: "Custom forearm plates" },
       { ...asset, id: "hinged-field-tassets", name: "Custom waist plates" },
+      { ...asset, id: "plain-travel-cloak", name: "Custom travel cloak" },
       { ...asset, id: "elemental-staff", name: "Custom staff" },
       { ...asset, id: "great-katana", name: "Custom blade" },
       { ...asset, id: "neck-wrap", name: "Custom collar" },
