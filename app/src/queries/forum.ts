@@ -640,20 +640,18 @@ export const saveForumGrant = (
           ),
         )
     : db.insert(forumGrant).values(values);
-/** Remove the selected assignment after the caller authorizes forum administration. */
+/** Remove only the reviewed assignment after the caller authorizes forum administration. */
 export const deleteForumGrant = (
   db: Client,
   id: string,
-  snapshot?: typeof forumGrant.$inferSelect | null,
+  snapshot: typeof forumGrant.$inferSelect,
 ) =>
   db
     .delete(forumGrant)
     .where(
       and(
         eq(forumGrant.id, id),
-        snapshot
-          ? sql`${forumGrant.permissions} = CAST(${JSON.stringify(snapshot.permissions)} AS JSON) AND ${forumGrant.denies} = CAST(${JSON.stringify(snapshot.denies)} AS JSON) AND ${forumGrant.userId} = ${snapshot.userId}`
-          : undefined,
+        sql`${forumGrant.permissions} = CAST(${JSON.stringify(snapshot.permissions)} AS JSON) AND ${forumGrant.denies} = CAST(${JSON.stringify(snapshot.denies)} AS JSON) AND ${forumGrant.userId} = ${snapshot.userId}`,
       ),
     );
 /** Load the stored assignment so retained evidence follows its actual recipient. */

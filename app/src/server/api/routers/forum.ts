@@ -1409,7 +1409,7 @@ export const forumRouter = createTRPCRouter({
             grantsAdministration ? input.userId : undefined,
           );
           const result = await (input.remove
-            ? q.deleteForumGrant(tx, id, existing)
+            ? q.deleteForumGrant(tx, id, existing!)
             : q.saveForumGrant(
                 tx,
                 {

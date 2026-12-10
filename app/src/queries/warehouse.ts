@@ -264,8 +264,8 @@ export const ensureDepositLedger = (
  * Deposit from a stack in one statement: claim the deposit cooldown and bonus state read for
  * it, shrink the stack to `nextQuantity` under `stackWhere`, and credit the stock row
  * `ensureWarehouseStock` created. Each assignment is a value or its own column, and nothing
- * changes unless all three rows match, so the deposit lands once. A stack emptied to 0 is
- * left for `deleteEmptyUserItem`.
+ * changes unless the three rows and pending receipt match, so the deposit lands once
+ * with its audit publication. A stack emptied to 0 is left for `deleteEmptyUserItem`.
  */
 export const depositFromStack = (
   client: Pick<DrizzleClient, "execute">,
@@ -275,7 +275,7 @@ export const depositFromStack = (
     userItemId: string;
     nextQuantity: number;
     stackWhere: SQL | undefined;
-    auditId?: string;
+    auditId: string;
   },
 ) =>
   client.execute(sql`
@@ -283,8 +283,9 @@ export const depositFromStack = (
     INNER JOIN ${userItem} ON ${userItem.id} = ${input.userItemId}
     INNER JOIN ${warehouseStock}
       ON ${warehouseStock.villageId} = ${input.villageId} AND ${warehouseStock.itemId} = ${input.itemId}
-    ${input.auditId ? sql`INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${input.auditId} AND ${staffAudit.actorId} = ${input.userId} AND ${staffAudit.appliedAt} IS NULL ${liveStaffAuditParticipantJoins()}` : sql``}
-    SET ${input.auditId ? sql`${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3),` : sql``}
+    INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${input.auditId} AND ${staffAudit.actorId} = ${input.userId} AND ${staffAudit.appliedAt} IS NULL
+    ${liveStaffAuditParticipantJoins()}
+    SET ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3),
         ${warehouseDepositLedger.lastDepositAt} = ${sql.param(input.now, warehouseDepositLedger.lastDepositAt)},
         ${warehouseDepositLedger.withdrawnUnits} = ${input.next.withdrawnUnits},
         ${warehouseDepositLedger.bonusCarry} = ${input.next.bonusCarry},

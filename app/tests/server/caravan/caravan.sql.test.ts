@@ -74,6 +74,7 @@ import {
   maintainCaravans,
 } from "@/server/utils/caravan";
 import { settleCaravanCombat } from "@/server/utils/caravanSettlement";
+import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import { depositStackWhere, settleProduction } from "@/server/utils/warehouse";
 import { afterTasks } from "../../setup/after";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
@@ -302,12 +303,30 @@ describeWithDatabase("village Warehouse and caravans", () => {
       ensureDepositLedger(db, "donor", "ore"),
       ensureWarehouseStock(db, "leaf", ["ore"]),
     ]);
-    const deposit = (
+    const deposit = async (
       expectedQuantity: number,
       options: { take?: number; bonusCarry?: number; at?: Date } = {},
     ) => {
       const at = options.at ?? now;
+      const auditId = await prepareStaffAudit(db, {
+        actorId: "donor",
+        targetId: "donor",
+        kind: "WAREHOUSE_DEPOSIT",
+        sourceId: "leaf",
+        changes: [],
+        assets: [
+          {
+            type: "item",
+            operation: "remove",
+            definitionId: "ore",
+            instanceId: "pile",
+            quantity: options.take ?? 20,
+          },
+        ],
+      });
+      if (!auditId) throw new Error("Deposit receipt missing");
       return depositFromStack(db, {
+        auditId,
         userId: "donor",
         itemId: "ore",
         cooldownStart: new Date(at.getTime() - HOUR),
@@ -354,7 +373,7 @@ describeWithDatabase("village Warehouse and caravans", () => {
     await db.update(userData).set({ battleId: null });
     expect(await state()).toMatchObject({ stack: 50, stock: 0 });
     expect((await state()).ledger?.lastDepositAt).toBeNull();
-    expect((await deposit(50)).rowsAffected).toBe(3);
+    expect((await deposit(50)).rowsAffected).toBe(4);
     const after = await state();
     expect(after).toMatchObject({ stack: 30, stock: 21 });
     expect(after.ledger?.lastDepositAt?.getTime()).toBe(now.getTime());
@@ -366,7 +385,7 @@ describeWithDatabase("village Warehouse and caravans", () => {
     const later = new Date(now.getTime() + 25 * HOUR);
     expect(
       (await deposit(30, { take: 30, bonusCarry: 250, at: later })).rowsAffected,
-    ).toBe(3);
+    ).toBe(4);
     expect(await state()).toMatchObject({ stack: 0, stock: 42 });
     expect(
       (await deposit(30, { take: 30, bonusCarry: 250, at: later })).rowsAffected,

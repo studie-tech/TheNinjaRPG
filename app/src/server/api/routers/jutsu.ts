@@ -2367,8 +2367,7 @@ export const jutsuRouter = createTRPCRouter({
         ]);
         return { success: true, message: "Jutsu reskin updated successfully" };
       } else {
-        const isPaid = !canReskinFreely(user.role);
-        if (!isPaid) {
+        if (canReskinFreely(user.role)) {
           const reskinId = nanoid();
           // A new reskin and its receipt have separate INSERT targets; only this free staff grant needs atomic insertion.
           const created = await runStaffAuditTransaction(
@@ -2412,13 +2411,11 @@ export const jutsuRouter = createTRPCRouter({
             ? { success: true, message: "Jutsu reskin created successfully" }
             : errorResponse("The account changed or this jutsu already has a reskin");
         }
-        if (isPaid) {
-          const charge = await updateUserDataForCreateReskin(ctx.drizzle, ctx);
-          if (charge.rowsAffected === 0) {
-            return errorResponse(
-              `Not enough reputation points. Required: ${COST_RESKIN_JUTSU}`,
-            );
-          }
+        const charge = await updateUserDataForCreateReskin(ctx.drizzle, ctx);
+        if (charge.rowsAffected === 0) {
+          return errorResponse(
+            `Not enough reputation points. Required: ${COST_RESKIN_JUTSU}`,
+          );
         }
         const reskinId = nanoid();
         try {
@@ -2433,13 +2430,7 @@ export const jutsuRouter = createTRPCRouter({
         } catch (error) {
           if (!isMysqlDuplicateKeyError(error)) throw error;
           // A concurrent request created this jutsu's reskin; return this charge
-          if (isPaid) {
-            await refundUserReputationPoints(
-              ctx.drizzle,
-              COST_RESKIN_JUTSU,
-              ctx.userId,
-            );
-          }
+          await refundUserReputationPoints(ctx.drizzle, COST_RESKIN_JUTSU, ctx.userId);
           return errorResponse("This jutsu already has a reskin");
         }
         await setUserJutsuReskin(ctx.drizzle, reskinId, jutsuData.id, ctx.userId);
