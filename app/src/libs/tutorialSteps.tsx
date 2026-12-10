@@ -138,10 +138,21 @@ export interface TutorialStepConfig {
   /** What Lemu says instead where the game menu is the sidebar beside the page. */
   sidebarDescription?: string;
   /**
-   * How the step leads a player who skipped the lessons that practise it with Express
-   * Trials: its pointers, and the way to the experience while some is left to assign.
+   * The pointers a round practised without them brings back, and the way to the
+   * experience while some is left to assign: from the start for a player who skipped the
+   * rounds that show them with Express Trials, and for anyone else once they show they are
+   * lost, by idling or by opening a page off the round's `pages`.
    */
-  expressTrials?: Pick<TutorialStepConfig, "elementIds" | "elementActions"> & {
+  fadedPointers?: Pick<TutorialStepConfig, "elementIds" | "elementActions"> & {
+    /** What Lemu says instead, where the step's own words say it has no pointers. */
+    description?: string;
+    /** The pages its pointers stand on. */
+    pages: string[];
+    /**
+     * The page whose way, from `getTutorialWay`, leads a player off `pages` back to the
+     * pointers once nothing is left to assign.
+     */
+    wayPage: string;
     whileUnassigned: Pick<
       TutorialStepConfig,
       | "requiresGameMenu"
@@ -151,6 +162,11 @@ export interface TutorialStepConfig {
       | "sidebarDescription"
       | "revealId"
     >;
+    /**
+     * What Lemu says once nothing is left to assign, with or without pointers: only the
+     * level is.
+     */
+    onceAssigned: Pick<TutorialStepConfig, "description" | "action">;
   };
   onCombatWin?: string;
   onCombatLoss?: string;
@@ -233,6 +249,30 @@ const levelUpTarget = {
     "tutorial-level-up-dashboard",
   ],
   elementActions: { "tutorial-level-up-modal-proceed": "Tap Awesome! to level up." },
+};
+// The pointers a round of assigning and levelling brings back: Level up and its
+// confirmation, the experience page's choice, then Assign XP, and the profile's Character
+// tab, which holds Level up, from its other tabs; and the pages on its way.
+const assignAndLevelUpPointers = {
+  elementIds: [
+    ...levelUpTarget.elementIds,
+    ...assignElements,
+    "tutorial-unassigned-stats",
+    "tutorial-Character",
+  ],
+  elementActions: {
+    ...levelUpTarget.elementActions,
+    "tutorial-Character": "Open the Character tab.",
+  },
+  pages: ["/profile", "/profile/experience"],
+  wayPage: "/profile/experience",
+};
+// The way to Assign XP in such a round, while experience is left to assign.
+const assignExperienceWay = {
+  requiresGameMenu: true,
+  gameMenuLead: "Your experience waits under Assign XP in the game menu.",
+  gameMenuEntryPage: "/profile/experience",
+  revealId: "tutorial-specialization-options",
 };
 
 export const TUTORIAL_STEPS: TutorialStepConfig[] = [
@@ -744,6 +784,25 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     description:
       "Your first mission paid well. No pointers this time: spend your experience as you see fit and take level 4. One more after that, and you're ready for the Genin exam.",
     action: "Assign your experience, then level up.",
+    fadedPointers: {
+      ...assignAndLevelUpPointers,
+      description:
+        "Let me show you the way once more: spend your experience under <b>Assign XP</b>, then take level 4 with the <b>Level up</b> button.",
+      whileUnassigned: {
+        ...assignExperienceWay,
+        sidebarDescription:
+          "Let me show you the way once more: your experience waits under <b>Assign XP</b>, in the <b>Notifications</b> at the top of the right sidebar. Spend it, then take level 4.",
+        onEntryPage: {
+          description:
+            "Spend your experience as you see fit: a specialization, or <b>Advanced</b> to place each point yourself. Then take level 4.",
+          action: "Assign your experience, then level up to level 4.",
+        },
+      },
+      onceAssigned: {
+        description: "Experience spent. Let's take level 4.",
+        action: "Tap Level up to take level 4.",
+      },
+    },
     page: TUTORIAL_ANY_PAGE,
     advanceOn: "levelUp",
   },
@@ -870,26 +929,23 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
       "The Genin exam asks for level 5. Spend your experience on the stats you want, then take the levels it covers.",
     action: "Assign your experience and reach level 5.",
     // Express Trials start here at level 1, with all of it unassigned and none of the
-    // rounds before that show where it waits and where the Level up button is.
-    expressTrials: {
-      elementIds: [
-        ...levelUpTarget.elementIds,
-        ...assignElements,
-        "tutorial-unassigned-stats",
-      ],
-      elementActions: levelUpTarget.elementActions,
+    // rounds before that show where it waits and where the Level up button is, so they
+    // are pointed the way from the start.
+    fadedPointers: {
+      ...assignAndLevelUpPointers,
       whileUnassigned: {
+        ...assignExperienceWay,
         sidebarDescription:
           "The Genin exam asks for level 5. Your experience waits under <b>Assign XP</b>, in the <b>Notifications</b> at the top of the right sidebar: spend it on the stats you want, then take the levels it covers.",
-        requiresGameMenu: true,
-        gameMenuLead: "Your experience waits under Assign XP in the game menu.",
-        gameMenuEntryPage: "/profile/experience",
         onEntryPage: {
           description:
             "Spend your experience on the stats you want: a specialization, or <b>Advanced</b> to place each point yourself. Then take the levels it covers.",
           action: "Assign your experience, then level up to level 5.",
         },
-        revealId: "tutorial-specialization-options",
+      },
+      onceAssigned: {
+        description: "Experience spent. On to level 5!",
+        action: "Tap Level up until you reach level 5.",
       },
     },
     page: TUTORIAL_ANY_PAGE,

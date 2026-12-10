@@ -649,13 +649,26 @@ export const getUsableHighlightElement = (id: string | undefined) => {
       element.dispatchEvent(new Event(REVEAL_CONTENT_BOX_CONTROLS, { bubbles: true }));
       continue;
     }
-    const style = window.getComputedStyle(element);
-    if (style.display === "none" || style.visibility === "hidden") continue;
-    const rect = element.getBoundingClientRect();
-    if (!isUsableHighlightRect(rect) || isUnderModal(element)) continue;
+    if (!isRendered(element) || isUnderModal(element)) continue;
     return element;
   }
   return null;
+};
+
+/**
+ * Whether an element with this id is rendered but covered by an open modal, which hides
+ * it only while the modal stays open, a sheet still animating closed included.
+ */
+export const isHighlightElementCovered = (id: string) =>
+  Array.from(document.querySelectorAll<HTMLElement>(`[id="${CSS.escape(id)}"]`)).some(
+    (element) => isUnderModal(element) && isRendered(element),
+  );
+
+/** Whether the element is displayed, visible and of a size a highlight can ring. */
+const isRendered = (element: HTMLElement) => {
+  const style = window.getComputedStyle(element);
+  if (style.display === "none" || style.visibility === "hidden") return false;
+  return isUsableHighlightRect(element.getBoundingClientRect());
 };
 
 /**

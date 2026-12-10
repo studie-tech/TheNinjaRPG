@@ -82,6 +82,7 @@ import {
   getSpotlightShape,
   getUsableHighlightElement,
   HOSTED_PAGE_SELECTOR,
+  isHighlightElementCovered,
   isSameBox,
   isSameOptionalBox,
   isUnderModal,
@@ -130,6 +131,7 @@ import {
   TUTORIAL_HOSPITALIZED_STEP,
   TUTORIAL_STEPS,
 } from "@/libs/tutorialSteps";
+import { getTutorialWay } from "@/libs/tutorialWay";
 import type { UserWithRelations } from "@/routers/profile";
 import { getScrollBehavior } from "@/utils/dom";
 import { parseHtml } from "@/utils/parse";
@@ -164,6 +166,11 @@ const ACTIVITY_DOCK_FIELD_GAP_PX = 16;
 const STUCK_STEP_SECONDS = 60;
 /** Idle seconds, after the lesson has been read, before a lesson that teaches a game control offers its own button. */
 const SHORTCUT_IDLE_SECONDS = 10;
+/**
+ * Idle seconds, after the lesson has been read, before a round that faded its pointers out
+ * takes the player as lost: longer than a shortcut's wait, since they are meant to look.
+ */
+const LOST_IDLE_SECONDS = 20;
 
 /**
  * How long the lesson keeps saying where it is going after the page, the step or the
@@ -212,24 +219,33 @@ const TutorialAssistant: React.FC<TutorialAssistantProps> = (props) => {
   // now. The main tutorial's saved step is untouched and its assistant returns, leading
   // the player back to its page as on any reopening, once the lesson clears.
   const guidedLesson = useAtomValue(guidedLessonAtom);
+  // Kept here, outside the dock's content, which unmounts while the dock is collapsed.
+  const lessonWatch = React.useState<LessonWatch>();
   // Account-scoped presentation resets when the player changes; progress stays in the profile.
   if (!userData || isBrowserAuthPath(pathname)) return null;
   return (
-    <ActivityDock
-      key={userData.userId}
-      hiddenLesson={<TutorialCompletionSync />}
-      guidedLesson={
-        guidedLesson
-          ? { id: guidedLesson.id, awaitsAnswer: guidedLesson.step.blocking === true }
-          : undefined
-      }
-    >
-      {guidedLesson ? (
-        <GuidedLessonAssistant step={guidedLesson.step} />
-      ) : (
-        <PlayerTutorialAssistant {...props} tutorialIdentityRef={tutorialIdentityRef} />
-      )}
-    </ActivityDock>
+    <>
+      <LessonRouteWatch setWatch={lessonWatch[1]} />
+      <ActivityDock
+        key={userData.userId}
+        hiddenLesson={<TutorialCompletionSync />}
+        guidedLesson={
+          guidedLesson
+            ? { id: guidedLesson.id, awaitsAnswer: guidedLesson.step.blocking === true }
+            : undefined
+        }
+      >
+        {guidedLesson ? (
+          <GuidedLessonAssistant step={guidedLesson.step} />
+        ) : (
+          <PlayerTutorialAssistant
+            {...props}
+            tutorialIdentityRef={tutorialIdentityRef}
+            lessonWatch={lessonWatch}
+          />
+        )}
+      </ActivityDock>
+    </>
   );
 };
 
@@ -315,10 +331,47 @@ const TutorialCompletionSync: React.FC = () => {
   );
 };
 
+/**
+ * Follows the pages the player opens during a round that faded its pointers out, for
+ * `useIsLostInLesson`. It stays mounted beside the dock, whose lesson unmounts while the
+ * dock is collapsed or on another tab, so a detour taken meanwhile still counts. A page
+ * off the round's way, other than one a fight or a wound takes the player to, shows them
+ * lost; the page the round opened on does not count, and once lost they stay so until it
+ * moves on. The watch belongs to one account and step.
+ */
+const LessonRouteWatch: React.FC<{
+  setWatch: LessonWatchState[1];
+}> = ({ setWatch }) => {
+  const { data: userData } = useUserDataSelector(selectUserId);
+  const { currentStep } = useTutorialStep();
+  const pathname = usePublicPathname();
+  const userId = userData?.userId;
+  const stepId = userId && currentStep?.fadedPointers ? currentStep.id : undefined;
+  const pages = currentStep?.fadedPointers?.pages;
+  useEffect(() => {
+    setWatch((current) => {
+      if (!userId || !stepId) return undefined;
+      if (current?.userId !== userId || current.stepId !== stepId)
+        return { userId, stepId, openedOn: pathname, pathname, isLost: false };
+      if (current.isLost || current.pathname === pathname) return current;
+      const isOffTheWay =
+        pathname !== current.openedOn &&
+        !pages?.includes(pathname) &&
+        !PAGES_HOLDING_THE_PLAYER.includes(pathname);
+      return { ...current, pathname, isLost: isOffTheWay };
+    });
+  }, [setWatch, userId, stepId, pages, pathname]);
+  return null;
+};
+
 const PlayerTutorialAssistant: React.FC<
-  TutorialAssistantProps & { tutorialIdentityRef: TutorialIdentityRef }
+  TutorialAssistantProps & {
+    tutorialIdentityRef: TutorialIdentityRef;
+    lessonWatch: LessonWatchState;
+  }
 > = ({
   tutorialIdentityRef,
+  lessonWatch,
   rightSideBarOpen,
   setRightSideBarOpen,
   rightSideBarRef,
@@ -359,12 +412,10 @@ const PlayerTutorialAssistant: React.FC<
     handleDisableTutorial,
   } = useDisableTutorial(userData, updateUser, tutorialIdentityRef);
 
-  const [gameMenuHighlight, setGameMenuHighlight] = useState<{
-    top: number;
-    left: number;
-    width: number;
-    height: number;
-  } | null>(null);
+  // The menu button's box, "covered" while a modal hides it, or null when it is missing.
+  const [gameMenuHighlight, setGameMenuHighlight] = useState<
+    SpotlightBox | "covered" | null
+  >(null);
 
   // Check if we're on mobile
   const [usesGameMenuDrawer, setUsesGameMenuDrawer] = useState<boolean>(
@@ -438,6 +489,12 @@ const PlayerTutorialAssistant: React.FC<
 
   // Where the player is on the trip the lesson sends them on, which changes its words.
   const tripPhase = getTutorialTripPhase(savedStep, userData);
+  const isLostInLesson = useIsLostInLesson(lessonWatch, userData?.userId, savedStep, {
+    isWatching:
+      userData?.tutorialOn !== false &&
+      userData?.status === "AWAKE" &&
+      pathname !== "/combat",
+  });
   const currentStep = placeLesson(
     isStreakClaimDone && savedStep?.afterAction
       ? {
@@ -452,7 +509,7 @@ const PlayerTutorialAssistant: React.FC<
       tripPhase,
       pathname,
       isSidebarShown: !usesGameMenuDrawer,
-      skippedTrials: hasSkippedTrials(userData),
+      needsPointers: hasSkippedTrials(userData) || isLostInLesson,
       hasUnassignedExperience: (userData?.earnedExperience ?? 0) > 0,
     },
   );
@@ -666,9 +723,17 @@ const PlayerTutorialAssistant: React.FC<
           width: rect.width,
           height: rect.height,
         };
-        setGameMenuHighlight((prev) => (prev && isSameBox(prev, next) ? prev : next));
+        setGameMenuHighlight((prev) =>
+          prev && prev !== "covered" && isSameBox(prev, next) ? prev : next,
+        );
       } else {
-        setGameMenuHighlight(null);
+        // A modal hides the button only while it is open, as the game menu's sheet does
+        // while it animates closed after an entry is tapped. The lesson waits rather than
+        // offer the fallback, whose own modal would then keep the button hidden; the poll
+        // that runs while nothing is returned finds it again.
+        setGameMenuHighlight(
+          isHighlightElementCovered("tutorial-gameBtn") ? "covered" : null,
+        );
       }
       return element;
     });
@@ -945,7 +1010,32 @@ const PlayerTutorialAssistant: React.FC<
     idleKey,
     readingMs,
   ]);
+  // An entry of the game menu is easy to miss. A player still idle once the lesson
+  // pointing into it has been read is shown it again, and again after every further wait.
+  const pointsIntoMenu = !!currentStep?.requiresGameMenu;
+  const [menuNudge, setMenuNudge] = useState<{ key: string; count: number }>();
+  const menuNudgeCount = menuNudge && menuNudge.key === lessonKey ? menuNudge.count : 0;
+  useEffect(() => {
+    if (!lessonKey || !pointsIntoMenu || !(isOwnLessonShown || showGameMenuTutorial))
+      return;
+    const idleMs = SHORTCUT_IDLE_SECONDS * 1000;
+    const nudge = () => setMenuNudge({ key: lessonKey, count: menuNudgeCount + 1 });
+    return waitForIdle(idleMs, nudge, {
+      firstMs: menuNudgeCount ? idleMs : readingMs + idleMs,
+      canEnd: () => !hasOpenModalDialog(),
+    });
+  }, [
+    lessonKey,
+    pointsIntoMenu,
+    isOwnLessonShown,
+    showGameMenuTutorial,
+    menuNudgeCount,
+    readingMs,
+  ]);
   const isModalDialogOpen = useIsModalDialogOpen();
+  // Each nudge swells the ring around the menu entry, or the menu button itself, again.
+  const menuRingNudge =
+    menuNudgeCount && !isModalDialogOpen ? menuNudgeCount : undefined;
   const isScenePlaying = useAtomValue(storyScenePlayingAtom);
   const spokenStep = useAtomValue(spokenStepAtom);
   const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
@@ -1069,10 +1159,11 @@ const PlayerTutorialAssistant: React.FC<
 
   // Keep the game-menu highlight on the viewport and its explanation in Activity.
   const renderGameMenuTutorial = () => {
+    if (gameMenuHighlight === "covered") return null;
     if (gameMenuHighlight) {
       return (
         <>
-          <Spotlight box={gameMenuHighlight}>
+          <Spotlight box={gameMenuHighlight} nudge={menuRingNudge}>
             <button
               type="button"
               className="pointer-events-auto absolute inset-0 z-[2] cursor-pointer disabled:cursor-wait"
@@ -1110,19 +1201,12 @@ const PlayerTutorialAssistant: React.FC<
                 />
               </div>
             }
-            footer={
-              <div className="flex justify-end">
-                <Button size="lg" onClick={() => setRightSideBarOpen(true)}>
-                  Open menu <ArrowRight className="ml-2 h-5 w-5" />
-                </Button>
-              </div>
-            }
           />
         </>
       );
     }
 
-    // Fallback dialog if button not found
+    // Fallback dialog only for a page without the menu button
     return (
       <Dialog open={true}>
         <DialogContent className="z-[60] sm:max-w-md">
@@ -1535,7 +1619,7 @@ const PlayerTutorialAssistant: React.FC<
             pin={highlight.pin}
             holeClassName="pointer-events-none bg-transparent"
             onPress={isHighlightNext ? () => handleNextStep() : undefined}
-            nudge={fightNudge?.key}
+            nudge={fightNudge?.key ?? menuRingNudge}
           />
         )}
 
@@ -2713,8 +2797,10 @@ const getPostTutorialQuest = (
  * A lesson in the words for where the player is: following their character while a trip
  * is under way, only the walk left once they stand in the step's sector, and no call to
  * open the page its game-menu entry leads to while they are on it. Outside combat, a
- * player who skipped the lessons practising it with Express Trials is led by its
- * pointers, and to the experience first while some is left to assign.
+ * round that faded its pointers out brings them back for a player who needs them, and
+ * leads to the experience first while some is left to assign. Once none is, it asks for
+ * the level alone, and leads a player who needs pointers along the way back to its pages
+ * from anywhere else.
  */
 const placeLesson = (
   lesson: TutorialStepConfig | undefined,
@@ -2722,29 +2808,52 @@ const placeLesson = (
     tripPhase,
     pathname,
     isSidebarShown,
-    skippedTrials,
+    needsPointers,
     hasUnassignedExperience,
   }: {
     tripPhase: ReturnType<typeof getTutorialTripPhase>;
     pathname: string;
     /** The game menu is the sidebar beside the page rather than a drawer. */
     isSidebarShown: boolean;
-    /** The player took Express Trials past the Academy Trials' lessons. */
-    skippedTrials: boolean;
+    /**
+     * The player took Express Trials past the rounds that show the way, or shows they
+     * are lost on this one.
+     */
+    needsPointers: boolean;
     hasUnassignedExperience: boolean;
   },
 ): TutorialStepConfig | undefined => {
   if (!lesson) return lesson;
-  const express =
-    skippedTrials && pathname !== "/combat" ? lesson.expressTrials : undefined;
-  const saved = express
+  const faded = pathname !== "/combat" ? lesson.fadedPointers : undefined;
+  const pointers = needsPointers ? faded : undefined;
+  const way =
+    pointers && !hasUnassignedExperience && !pointers.pages.includes(pathname)
+      ? getTutorialWay({
+          page: pointers.wayPage,
+          pathname,
+          sector: undefined,
+          village: undefined,
+          hasUnassignedExperience,
+        })
+      : undefined;
+  const saved = pointers
     ? {
         ...lesson,
-        elementIds: express.elementIds,
-        elementActions: express.elementActions,
-        ...(hasUnassignedExperience ? express.whileUnassigned : {}),
+        description: pointers.description ?? lesson.description,
+        elementIds: pointers.elementIds,
+        elementActions: pointers.elementActions,
+        ...(hasUnassignedExperience ? pointers.whileUnassigned : pointers.onceAssigned),
+        ...(way && {
+          description: way.lead,
+          action: way.action,
+          elementIds: way.elementIds,
+          requiresGameMenu: way.isInGameMenu,
+          gameMenuLead: way.lead,
+        }),
       }
-    : lesson;
+    : faded && !hasUnassignedExperience
+      ? { ...lesson, ...faded.onceAssigned }
+      : lesson;
   const description = isSidebarShown ? saved.sidebarDescription : undefined;
   const step = description ? { ...saved, description } : saved;
   if (tripPhase === "travelling") {
@@ -2775,6 +2884,59 @@ const navigateWithRetry = (navigate: () => void) => {
   const retry = setTimeout(navigate, REDIRECT_RETRY_MS);
   return () => clearTimeout(retry);
 };
+
+/**
+ * Whether the player shows they are lost on a round that faded its pointers out: off its
+ * way, as `LessonRouteWatch` records, or idle on the lesson past its reading time and a
+ * further wait. The watch lives in `TutorialAssistant`, so it outlasts the dock being
+ * collapsed. Idling is not watched while `isWatching` says no.
+ */
+const useIsLostInLesson = (
+  [watch, setWatch]: LessonWatchState,
+  userId: string | undefined,
+  step: TutorialStepConfig | undefined,
+  { isWatching }: { isWatching: boolean },
+) => {
+  const stepId = userId && step?.fadedPointers ? step.id : undefined;
+  const isLost =
+    !!stepId && watch?.stepId === stepId && watch.userId === userId && watch.isLost;
+  const readingMs = step ? lessonReadingSeconds(step) * 1000 : 0;
+  useEffect(() => {
+    if (!stepId || isLost || !isWatching) return;
+    const idleMs = LOST_IDLE_SECONDS * 1000;
+    const markLost = () =>
+      setWatch((current) =>
+        current?.stepId === stepId && current.userId === userId
+          ? { ...current, isLost: true }
+          : current,
+      );
+    return waitForIdle(idleMs, markLost, {
+      firstMs: readingMs + idleMs,
+      canEnd: () => !hasOpenModalDialog(),
+    });
+  }, [setWatch, userId, stepId, isLost, isWatching, readingMs]);
+  return isLost;
+};
+
+/** Pages a fight or a wound takes the player to, which do not show them lost. */
+const PAGES_HOLDING_THE_PLAYER = ["/combat", "/hospital"];
+
+/**
+ * The round watched for a lost player: whose it is, the page it opened on and the one they
+ * were last on, and whether they are lost.
+ */
+type LessonWatch = {
+  userId: string;
+  stepId: string;
+  openedOn: string;
+  pathname: string;
+  isLost: boolean;
+};
+
+type LessonWatchState = [
+  LessonWatch | undefined,
+  React.Dispatch<React.SetStateAction<LessonWatch | undefined>>,
+];
 
 /** Events that show the player is acting on the page. */
 const PLAYER_ACTIVITY_EVENTS = ["pointerdown", "keydown", "wheel"] as const;
