@@ -139,7 +139,7 @@ const rugDefinition: HomeFurniture = {
 const props = {
   homeType: "NONE" as const,
   isGuest: false,
-  isAsleep: false,
+  sleepStatus: "AWAKE" as const,
   isTogglingSleep: false,
   onSleep: vi.fn(),
   onStorage: vi.fn(),
@@ -708,21 +708,21 @@ describe("Home scene", () => {
   });
 
   it("preserves awake/asleep feedback and prevents duplicate pending sleep actions", () => {
-    const view = render(<HomeScene {...props} isAsleep />);
+    const view = render(<HomeScene {...props} sleepStatus="ASLEEP" />);
+    expect(view.getByText("Asleep").getAttribute("data-sleep-status")).toBe("ASLEEP");
     expect(view.getByRole("button", { name: "Wake up" })).toBeTruthy();
-    expect(view.container.querySelector('p[role="status"]')!.textContent).toContain(
-      "You are asleep",
-    );
-    expect(
-      view.container.querySelector('p[role="status"]')!.classList.contains("sr-only"),
-    ).toBe(true);
-    view.rerender(<HomeScene {...props} isTogglingSleep />);
+    expect(view.getByText("Resting restores your energy.")).toBeTruthy();
+    view.rerender(<HomeScene {...props} sleepStatus="ASLEEP" isTogglingSleep />);
     fireEvent.click(view.getByRole("button", { name: "Bed: Please wait…" }));
     fireEvent.click(view.getByRole("button", { name: "Please wait…" }));
     expect(props.onSleep).not.toHaveBeenCalled();
     expect(view.container.querySelector('p[role="status"]')!.textContent).toContain(
       "Changing sleep status",
     );
+    expect(view.getByText("Asleep")).toBeTruthy();
+    view.rerender(<HomeScene {...props} />);
+    expect(view.getByText("Awake").getAttribute("data-sleep-status")).toBe("AWAKE");
+    expect(view.getByRole("button", { name: "Go to sleep" })).toBeTruthy();
   });
 
   it("keeps storage and management unavailable in a guest residence", () => {

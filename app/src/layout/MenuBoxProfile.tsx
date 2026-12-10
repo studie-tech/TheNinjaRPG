@@ -8,13 +8,11 @@ import {
   Hammer,
   LayoutList,
   Medal,
-  Moon,
   ScanSearch,
   ShieldAlert,
   ShieldCheck,
   Star,
   Stethoscope,
-  Sun,
   Swords,
   Utensils,
 } from "lucide-react";
@@ -48,6 +46,7 @@ import Image from "@/layout/Image";
 import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import { PoolStatusBars } from "@/layout/PoolStatusBars";
+import { SleepStatus } from "@/layout/SleepStatus";
 import StatusBar from "@/layout/StatusBar";
 import { VisualizeEffects } from "@/layout/VisualizeEffects";
 import {
@@ -285,8 +284,8 @@ const ProfileStanding: React.FC<{ hasLocation: boolean }> = ({ hasLocation }) =>
   const { data: userData } = useUserDataSelector(selectStanding);
   return (
     <>
-      <p className="mt-2 flex flex-row">
-        <b>Status: </b>{" "}
+      <p className="mt-2 flex flex-row items-center">
+        <b>Status:</b>
         <span className="ml-1">
           <StatusLink
             status={userData?.status ?? "UNKNOWN"}
@@ -372,11 +371,7 @@ export const StatusLink: React.FC<{
         </Link>
       );
     case "ASLEEP":
-      return (
-        <Link href="/home" className="flex flex-row hover:text-orange-500">
-          ASLEEP <Moon className="ml-1 h-6 w-6 hover:text-orange-500" />
-        </Link>
-      );
+      return <SleepStatus status={status} linkHome />;
     case "QUEUED":
       return (
         <span className="flex flex-row hover:text-orange-500">
@@ -384,15 +379,7 @@ export const StatusLink: React.FC<{
         </span>
       );
     case "AWAKE":
-      if (hasLocation) {
-        return (
-          <Link href="/home" className="flex flex-row hover:text-orange-500">
-            AWAKE <Sun className="ml-1 h-6 w-6 hover:text-orange-500" />
-          </Link>
-        );
-      } else {
-        return <span>{status}</span>;
-      }
+      return <SleepStatus status={status} linkHome={hasLocation} />;
     default:
       return <span>{status}</span>;
   }

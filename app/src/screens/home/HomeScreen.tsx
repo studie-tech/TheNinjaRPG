@@ -357,7 +357,7 @@ function Residence() {
             biome={homeData?.biome}
             styles={homeData?.styles}
             isGuest={!ownVillage}
-            isAsleep={userData.status === "ASLEEP"}
+            sleepStatus={userData.status}
             isTogglingSleep={isTogglingSleep}
             onSleep={() => toggleSleep()}
             layout={homeData?.layout}

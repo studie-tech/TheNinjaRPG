@@ -14,6 +14,11 @@ import { ActionSettings } from "@/layout/ActionSettings";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import * as toast from "@/libs/toast";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -60,6 +65,7 @@ let save: (input: Input) => Promise<Result>;
 const announce = vi.fn();
 
 beforeEach(() => {
+  installBrowserGlobals();
   actor = "actor";
   cache = new QueryClient({
     defaultOptions: {
@@ -94,10 +100,15 @@ beforeEach(() => {
   });
   vi.spyOn(toast, "showMutationToast").mockImplementation(announce);
 });
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
+  await act(async () => {
+    cleanup();
+    await flushRadixFocus();
+  });
   cache.clear();
+  localStorage.removeItem("arenaConfirmWake");
   vi.restoreAllMocks();
+  restoreBrowserGlobals();
 });
 const show = () =>
   render(
@@ -105,14 +116,33 @@ const show = () =>
       <ActionSettings />
     </QueryClientProvider>,
   );
+const autoWakeSwitch = (view: ReturnType<typeof show>) =>
+  view.getByRole("switch", {
+    name: "Wake up automatically for actions",
+  });
+
 const toggle = async (view: ReturnType<typeof show>) => {
   await act(async () => {
-    fireEvent.click(view.getByRole("switch"));
+    fireEvent.click(autoWakeSwitch(view));
   });
 };
 const settle = async (view: ReturnType<typeof show>) => {
   await waitFor(() => expect(view.queryByRole("status")).toBeNull());
 };
+
+it("offers the browser's arena prompt only when automatic waking is enabled", async () => {
+  const view = show();
+  const arenaPrompt = view.getByRole("switch", {
+    name: "Ask before waking in the Battle Arena",
+  });
+  expect(arenaPrompt.hasAttribute("disabled")).toBe(true);
+  await toggle(view);
+  await settle(view);
+  expect(arenaPrompt.hasAttribute("disabled")).toBe(false);
+  fireEvent.click(arenaPrompt);
+  expect(arenaPrompt.getAttribute("aria-checked")).toBe("true");
+  expect(localStorage.getItem("arenaConfirmWake")).toBe("true");
+});
 
 it("retains the confirmed preference after an already-running stale profile read without another read", async () => {
   const view = show();
@@ -124,14 +154,14 @@ it("retains the confirmed preference after an already-running stale profile read
   expect(prepareUserUpdate(cache, key)).toBeUndefined();
   await toggle(view);
   await waitFor(() => expect(view.getByRole("status").textContent).toContain("Saving"));
-  expect((view.getByRole("switch") as HTMLButtonElement).disabled).toBe(true);
+  expect(autoWakeSwitch(view).hasAttribute("disabled")).toBe(true);
   expect(announce).not.toHaveBeenCalled();
   await act(async () => {
     read.resolve(profile({ money: 99 }));
     await fetching;
   });
   await settle(view);
-  expect(view.getByRole("switch").getAttribute("aria-checked")).toBe("true");
+  expect(autoWakeSwitch(view).getAttribute("aria-checked")).toBe("true");
   const user = cache.getQueryData<UserCache>(key)?.userData;
   expect(user).toMatchObject({ autoWakeUp: true, status: "ASLEEP", money: 99 });
   expect(canAttemptAwakeAction(user)).toBe(true);
@@ -164,8 +194,8 @@ it("applies an ordinary successful save and leaves the control usable", async ()
   const view = show();
   await toggle(view);
   await settle(view);
-  expect(view.getByRole("switch").getAttribute("aria-checked")).toBe("true");
-  expect((view.getByRole("switch") as HTMLButtonElement).disabled).toBe(false);
+  expect(autoWakeSwitch(view).getAttribute("aria-checked")).toBe("true");
+  expect(autoWakeSwitch(view).hasAttribute("disabled")).toBe(false);
   expect(announce).toHaveBeenCalledTimes(1);
 });
 
@@ -182,14 +212,14 @@ it.each(["rejected", "network"] as const)(
     expect(view.getByRole("alert").textContent).toBe(
       kind === "network" ? "Connection failed" : "Failed to update preferences",
     );
-    expect(view.getByRole("switch").getAttribute("aria-checked")).toBe("false");
-    expect((view.getByRole("switch") as HTMLButtonElement).disabled).toBe(false);
+    expect(autoWakeSwitch(view).getAttribute("aria-checked")).toBe("false");
+    expect(autoWakeSwitch(view).hasAttribute("disabled")).toBe(false);
     expect(announce).not.toHaveBeenCalled();
     save = async () => saved;
     await toggle(view);
     await settle(view);
     expect(view.queryByRole("alert")).toBeNull();
-    expect(view.getByRole("switch").getAttribute("aria-checked")).toBe("true");
+    expect(autoWakeSwitch(view).getAttribute("aria-checked")).toBe("true");
   },
 );
 

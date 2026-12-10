@@ -18,6 +18,7 @@ import { usePageActive } from "@/hooks/usePageActive";
 import { useRankedQueueCount } from "@/hooks/useRankedQueueCount";
 import { useTerritoryWarNotice } from "@/hooks/useTerritoryWarNotice";
 import { GlobalAudioProvider } from "@/layout/GlobalAudioProvider";
+import { SleepStatus } from "@/layout/SleepStatus";
 import { getGameLayout } from "@/libs/gameLayouts";
 import {
   LIGHT_LAYOUT_ATTRIBUTE,
@@ -363,7 +364,26 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
   };
 
   const renderProps: GameLayoutRenderProps = {
-    children,
+    children: (
+      <>
+        {variant !== "sector" &&
+          (layoutUser?.status === "AWAKE" || layoutUser?.status === "ASLEEP") && (
+            <div
+              className={
+                getGameLayout(variant).frame === "panel"
+                  ? "px-2 min-[1100px]:hidden"
+                  : "px-2 md:hidden"
+              }
+            >
+              <SleepStatus
+                status={layoutUser.status}
+                linkHome={layoutUser.status === "ASLEEP" || !!location}
+              />
+            </div>
+          )}
+        {children}
+      </>
+    ),
     variant,
     userData: layoutUser,
     isSignedInLayout,

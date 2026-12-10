@@ -74,7 +74,10 @@ import {
   type VillageAlliance,
   type WarCamp,
 } from "@/drizzle/schema";
-import { actionStatusMessage } from "@/libs/actionReadiness";
+import {
+  ARENA_WAKE_CONFIRMATION_REQUIRED,
+  actionStatusMessage,
+} from "@/libs/actionReadiness";
 import { getActivityBonuses } from "@/libs/activityBonuses";
 import { getReskinnedBloodline } from "@/libs/bloodline";
 import { buildBloodrightChanges } from "@/libs/bloodrightEffects";
@@ -1246,6 +1249,7 @@ export const combatRouter = createTRPCRouter({
         aiId: z.string(),
         stats: statSchema.nullish(),
         autoCombat: z.boolean().nullish(),
+        preventAutoWake: z.boolean().optional(),
         originSocketId: z.string().max(128).optional(),
       }),
     )
@@ -1258,6 +1262,8 @@ export const combatRouter = createTRPCRouter({
         fetchUserSectorVillageAccess(ctx.drizzle, ctx.userId),
       ]);
       if (!stored) return errorResponse("Attacking user not found");
+      if (input.preventAutoWake && stored.status === "ASLEEP")
+        return errorResponse(ARENA_WAKE_CONFIRMATION_REQUIRED);
       const { user, requiresUserRefresh } = await settleBattleGuardMembership(
         ctx.drizzle,
         stored,
@@ -1281,6 +1287,7 @@ export const combatRouter = createTRPCRouter({
             targetIds: [selectedAI.userId],
             client: ctx.drizzle,
             actionUserId: ctx.userId,
+            preventAutoWake: input.preventAutoWake,
             returnBattle: true,
             requiresUserRefresh,
             originSocketId: input.originSocketId,
@@ -2275,6 +2282,8 @@ export const initiateBattle = async (
     returnBattle?: boolean;
     /** Explicit actor eligible for recovery, prepared from the existing participant preload. */
     actionUserId?: string;
+    /** Refuse an arena start if its client has yet to confirm waking. */
+    preventAutoWake?: boolean;
     /** The initiating tab reconciles its mutation response; other tabs still receive admission. */
     originSocketId?: string;
     /** A spar's spectator consent and the public conversation it was challenged from. */
@@ -2906,6 +2915,8 @@ export const initiateBattle = async (
     actionActorId && [...userIds, ...targetIds].includes(actionActorId)
       ? fetchedUsers.find((user) => user.userId === actionActorId && !user.isAi)
       : undefined;
+  if (info.preventAutoWake && actionActor?.status === "ASLEEP")
+    return errorResponse(ARENA_WAKE_CONFIRMATION_REQUIRED);
   const actionReadiness =
     actionActor && ["AWAKE", "ASLEEP", "HOSPITALIZED"].includes(actionActor.status)
       ? prepareActionReadiness(

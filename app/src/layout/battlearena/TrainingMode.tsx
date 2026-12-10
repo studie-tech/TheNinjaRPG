@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Sun, Swords } from "lucide-react";
+import { useRef } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import { TRAINING_ARENA_DUMMY_ID } from "@/drizzle/constants";
 import { useAutoCombatSetting } from "@/hooks/combat";
 import { useSleepToggle } from "@/hooks/sleep";
 import { useStartArenaBattle } from "@/hooks/useStartArenaBattle";
+import { ArenaWakeConfirmation } from "@/layout/battlearena/ArenaWakeConfirmation";
 import { BattleSetupPanel } from "@/layout/battlearena/BattleSetupPanel";
 import Loader from "@/layout/Loader";
 import {
@@ -48,8 +50,9 @@ export function TrainingMode({
   }));
   const { toggleSleep, isTogglingSleep } = useSleepToggle();
   const [autoCombat] = useAutoCombatSetting();
+  const startButtonRef = useRef<HTMLButtonElement>(null);
 
-  const { start, isAttacking } = useStartArenaBattle((result) =>
+  const { start, isAttacking, wakeConfirmation } = useStartArenaBattle((result) =>
     showMutationToast(
       { ...result, message: "Entering the Training" },
       { hideSuccess: true },
@@ -71,8 +74,9 @@ export function TrainingMode({
   const values = useWatch({ control: form.control });
 
   const submit = (data: StatSchemaType) => {
-    if (start({ aiId: TRAINING_ARENA_DUMMY_ID, stats: data, autoCombat }))
-      setStatDistribution(data);
+    start({ aiId: TRAINING_ARENA_DUMMY_ID, stats: data, autoCombat }, () =>
+      setStatDistribution(data),
+    );
   };
 
   if (!userData) return <Loader explanation="Loading userdata" />;
@@ -100,6 +104,7 @@ export function TrainingMode({
       <Loader explanation="Waking" />
     ) : (
       <Button
+        ref={startButtonRef}
         type="button"
         size="xl"
         decoration="gold"
@@ -113,6 +118,7 @@ export function TrainingMode({
     )
   ) : (
     <Button
+      ref={startButtonRef}
       type="submit"
       form="training-dummy-stats"
       size="xl"
@@ -133,6 +139,11 @@ export function TrainingMode({
 
   return (
     <div className="flex flex-col gap-3 @min-[600px]:flex-row">
+      <ArenaWakeConfirmation
+        {...wakeConfirmation}
+        action="start training"
+        restoreFocus={() => startButtonRef.current?.focus({ preventScroll: true })}
+      />
       <section
         aria-label="Dummy stats"
         className="bg-card flex min-w-0 flex-1 flex-col gap-3 rounded-xl border p-3"
