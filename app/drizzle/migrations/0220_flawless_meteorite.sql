@@ -3179,3 +3179,6 @@ WHERE asset.`type` = 'CHARACTER' AND asset.`characterConfig` IS NULL
 
 -- Plain travel cloaks retain staff-owned designs.
 INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('plain-travel-cloak', 'Plain travel cloak', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQuHH2EjhzBPya1rwfCIqOTU0cV5xgsMeo3u2', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJm6ruTaHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap","sha256":"5d3ea306da1acc8b3ea1ca75dc2193b462b74275354b715554c202b2f257e36f","bytes":1489,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
+
+-- Panelled field trousers retain staff-owned designs.
+INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('panelled-field-trousers', 'Panelled field trousers', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtx9PdzUYJDfpFXWm3nrcPluEtIZqyLkaSV1j', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7mz0xdXKPBOUWGyFuM4DlL1v5HNTZhkte0z6","sha256":"1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a","bytes":1628,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;

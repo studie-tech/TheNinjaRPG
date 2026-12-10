@@ -5,6 +5,58 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it("keeps the armoured marauder's leather and metal dyes on its exact NPC media", () => {
+  const image =
+      "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-n8EP0t5NN3zhzxXiDdZIY-main-22e643ced031.webp",
+    look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(look?.body).toBe("male");
+  expect(look?.layers.find((layer) => layer.slot === "legs")).toMatchObject({
+    profile: "panelled-field-trousers",
+    materialColors: {
+      cloth: "brown",
+      secondary: "brown",
+      leather: "brown",
+      metal: "gray",
+    },
+  });
+  expect(look?.layers.find((layer) => layer.slot === "CHEST")?.profile).toBe(
+    "tunic-97a397650b",
+  );
+  expect(look?.layers.find((layer) => layer.slot === "BACK")).toMatchObject({
+    profile: "plain-travel-cloak",
+    materialColors: { cloth: "red", trim: "red" },
+  });
+  expect(look?.layers.find((layer) => layer.slot === "HAND_1")?.profile).toBe(
+    "sword-arming",
+  );
+  expect(
+    resolveWorldActorAppearance({
+      isNpc: true,
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-n8EP0t5NN3zhzxXiDdZIY-thumbnail-0fb88ce36df7.png?width=128",
+    }),
+  ).toBe(look);
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
+  ).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar:
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-jP-G9ZBJJGPhA0oDieDfC-main-7801580a139e.webp",
+    }),
+  ).not.toBe(look);
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
+
 it("keeps martial markings and hand flames scoped to the authored brawler", () => {
   const image =
       "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-Pa4EvM_KWsTaKhnFjoSLo-main-5efcc27bdf94.webp",
