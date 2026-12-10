@@ -1852,7 +1852,7 @@ export const profileRouter = createTRPCRouter({
       const reviewedSageModes = sageModeChanged
         ? [
             ...(target.sageModeId
-              ? [{ id: target.sageModeId, hidden: target.sageMode?.hidden ?? false }]
+              ? [{ id: target.sageModeId, hidden: target.sageMode?.hidden ?? null }]
               : []),
             ...(input.data.sageModeId
               ? [{ id: input.data.sageModeId, hidden: sageExists?.hidden ?? false }]
@@ -1870,7 +1870,7 @@ export const profileRouter = createTRPCRouter({
           ...buildStaffProfileAuditChanges(
             {
               ...target,
-              sageModeId: target.sageMode?.hidden ? null : target.sageModeId,
+              sageModeId: target.sageMode?.hidden === false ? target.sageModeId : null,
             },
             {
               ...input.data,

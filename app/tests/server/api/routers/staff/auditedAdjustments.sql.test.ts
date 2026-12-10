@@ -19,6 +19,7 @@ import {
 } from "@/drizzle/schema";
 import { adjustItemWithAudit } from "@/queries/staffAuditWrites";
 import { applicationsRouter } from "@/server/api/routers/applications";
+import { itemRouter } from "@/server/api/routers/item";
 import { jutsuRouter } from "@/server/api/routers/jutsu";
 import { staffRouter } from "@/server/api/routers/staff";
 import { prepareStaffAudit } from "@/server/utils/staffAudit";
@@ -96,6 +97,110 @@ describeWithDatabase("staff adjustments publish only committed facts", () => {
     expect(await db.query.userBadge.findMany()).toHaveLength(1);
   });
 
+  it("redacts hidden item and jutsu identities while retaining their adjusted copy IDs", async () => {
+    const db = await getTestDatabase();
+    await insertItems([{ id: "secret-item", hidden: true, name: "Secret item" }]);
+    await insertJutsus([
+      { id: "secret-jutsu", hidden: true, name: "Secret jutsu", requiredRank: "GENIN" },
+    ]);
+    await insertUserItems([
+      { id: "item-copy", itemId: "secret-item", userId: "player", level: 1 },
+    ]);
+    await db.insert(userJutsu).values({
+      id: "jutsu-copy",
+      jutsuId: "secret-jutsu",
+      userId: "player",
+      level: 1,
+    });
+    expect(
+      (
+        await callerForDatabase(itemRouter, "staff", db).adjustUserItem({
+          userItemId: "item-copy",
+          userId: "player",
+          level: 2,
+        })
+      ).success,
+    ).toBe(true);
+    expect(
+      (
+        await callerForDatabase(jutsuRouter, "staff", db).adjustUserJutsu({
+          jutsuId: "secret-jutsu",
+          userId: "player",
+          level: 2,
+        })
+      ).success,
+    ).toBe(true);
+    const receipts = await db.query.staffAudit.findMany();
+    expect(receipts).toHaveLength(2);
+    expect(receipts.map((row) => row.assets[0]?.instanceId).sort()).toEqual([
+      "item-copy",
+      "jutsu-copy",
+    ]);
+    for (const row of receipts) {
+      expect(row.assets[0]?.definitionId).toHaveLength(64);
+      expect(row.assets[0]?.name).toBeUndefined();
+      expect(row.appliedAt).toBeInstanceOf(Date);
+    }
+  });
+
+  it.each(["item", "jutsu"] as const)(
+    "rejects a %s adjustment after its definition is hidden",
+    async (kind) => {
+      const db = await getTestDatabase();
+      await insertItems([{ id: "visible-item", name: "Visible item", hidden: false }]);
+      await insertJutsus([
+        {
+          id: "visible-jutsu",
+          name: "Visible jutsu",
+          requiredRank: "GENIN",
+          hidden: false,
+        },
+      ]);
+      await insertUserItems([
+        { id: "item-copy", itemId: "visible-item", userId: "player", level: 1 },
+      ]);
+      await db.insert(userJutsu).values({
+        id: "jutsu-copy",
+        jutsuId: "visible-jutsu",
+        userId: "player",
+        level: 1,
+      });
+      const racing = beforeStatements(
+        db,
+        kind === "item" ? item : jutsu,
+        [
+          async () => {
+            if (kind === "item") await db.update(item).set({ hidden: true });
+            else await db.update(jutsu).set({ hidden: true });
+          },
+        ],
+        { operations: ["execute"] },
+      );
+      const result =
+        kind === "item"
+          ? await callerForDatabase(itemRouter, "staff", racing).adjustUserItem({
+              userItemId: "item-copy",
+              userId: "player",
+              level: 2,
+            })
+          : await callerForDatabase(jutsuRouter, "staff", racing).adjustUserJutsu({
+              jutsuId: "visible-jutsu",
+              userId: "player",
+              level: 2,
+            });
+      expect(result.success).toBe(false);
+      expect(
+        (await db.query.staffAudit.findMany()).every((row) => row.appliedAt === null),
+      ).toBe(true);
+      expect(
+        (kind === "item"
+          ? await db.query.userItem.findFirst()
+          : await db.query.userJutsu.findFirst()
+        )?.level,
+      ).toBe(1);
+    },
+  );
+
   it.each([1, 2])(
     "removes %s badge assignments and records the actual quantity",
     async (count) => {
@@ -152,7 +257,7 @@ describeWithDatabase("staff adjustments publish only committed facts", () => {
       await insertUserItems([
         { id: "copy", userId: "player", itemId: "parent", level: 25, experience: 0 },
       ]);
-      const owned = (await db.query.userItem.findFirst())!;
+      const owned = (await db.query.userItem.findFirst({ with: { item: true } }))!;
       const id = (await prepareStaffAudit(db, {
         actorId: "staff",
         targetId: "player",

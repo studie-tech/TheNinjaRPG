@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+  vi,
+} from "bun:test";
 import { eq } from "drizzle-orm";
 import {
   actionLog,
@@ -9,8 +17,13 @@ import {
   userJutsu,
 } from "@/drizzle/schema";
 import * as actualModerator from "@/libs/moderator";
+import {
+  updateJutsuReskinForCreateReskin,
+  updateJutsuReskinForUpdateReskin,
+} from "@/queries/jutsu";
 import { unlinkStaffAuditUser } from "@/queries/staffAudit";
 import { jutsuRouter } from "@/server/api/routers/jutsu";
+import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import type { JutsuReskinUpdateSchema } from "@/validators/jutsu";
 import { insertJutsus, insertUsers } from "../../../../setup/factories";
 import {
@@ -111,6 +124,179 @@ describeWithDatabase("jutsu reskin staff editing against a real MySQL", () => {
   });
 
   describe("updateReskin", () => {
+    it.each([false, true])(
+      "rejects an attached save if its required copy is forgotten (already attached: %s)",
+      async (alreadyAttached) => {
+        const db = await getTestDatabase();
+        await db
+          .insert(jutsuReskin)
+          .values(reskinRow({ userId: alreadyAttached ? OWNER : OTHER }));
+        await db.insert(userJutsu).values({
+          id: "required-copy",
+          userId: OWNER,
+          jutsuId: "jutsu-a",
+          reskinId: alreadyAttached ? "reskin-1" : null,
+        });
+        vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
+          async () => {
+            await db.delete(userJutsu).where(eq(userJutsu.id, "required-copy"));
+            return { allowUpdate: true, comment: "" };
+          },
+        );
+        const before = await readReskin();
+        const result = await (await caller(STAFF)).updateReskin({
+          reskinId: "reskin-1",
+          data: updateData({ name: "Changed" }),
+        });
+        expect(result.success).toBe(false);
+        expect(await readReskin()).toEqual(before);
+        expect(
+          (await db.query.staffAudit.findMany()).every((row) => row.appliedAt === null),
+        ).toBe(true);
+      },
+    );
+
+    it.each([false, true])(
+      "advances reskin revisions with a frozen clock and rejects stale assignments (owner edit: %s)",
+      async (ownerEdit) => {
+        const db = await getTestDatabase();
+        const clock = new Date("2030-01-01T12:00:00Z");
+        await db.insert(jutsuReskin).values(reskinRow({ updatedAt: clock }));
+        const definition = (await db.query.jutsu.findFirst({
+          where: eq(jutsu.id, "jutsu-a"),
+        }))!;
+        const before = { ...(await readReskin())!, jutsu: definition };
+        const receipt = async () => {
+          const id = await prepareStaffAudit(db, {
+            actorId: STAFF,
+            targetId: OWNER,
+            kind: "RESKIN_GRANT",
+            changes: [],
+          });
+          if (!id) throw new Error("Missing receipt");
+          return { target: id, previous: id };
+        };
+        const first = await receipt();
+        const second = await receipt();
+        setSystemTime(clock);
+        try {
+          const save = (receipts: { target: string; previous: string }) =>
+            updateJutsuReskinForUpdateReskin(
+              db,
+              { userId: OWNER },
+              definition,
+              updateData(),
+              before,
+              receipts,
+              { attached: false },
+            );
+          const initial = ownerEdit
+            ? await updateJutsuReskinForCreateReskin(
+                db,
+                updateData(),
+                "/fancy.png",
+                before,
+              )
+            : await save(first);
+          expect(initial.rowsAffected).toBeGreaterThan(0);
+          expect((await readReskin())!.updatedAt.getTime()).toBeGreaterThan(
+            clock.getTime(),
+          );
+          expect((await save(second)).rowsAffected).toBe(0);
+        } finally {
+          setSystemTime();
+        }
+      },
+    );
+
+    it.each(["jutsu-a", "jutsu-b"])(
+      "rejects a reassignment when definition %s becomes hidden",
+      async (definitionId) => {
+        const db = await getTestDatabase();
+        await db.update(jutsu).set({ hidden: false });
+        await db
+          .insert(jutsuReskin)
+          .values(reskinRow({ userId: OTHER, jutsuId: "jutsu-b" }));
+        await db
+          .insert(userJutsu)
+          .values({ id: "required-copy", userId: OWNER, jutsuId: "jutsu-a" });
+        vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
+          async () => {
+            await db
+              .update(jutsu)
+              .set({ hidden: true })
+              .where(eq(jutsu.id, definitionId));
+            return { allowUpdate: true, comment: "" };
+          },
+        );
+        expect(
+          (
+            await (
+              await caller(STAFF)
+            ).updateReskin({ reskinId: "reskin-1", data: updateData() })
+          ).success,
+        ).toBe(false);
+        expect((await readReskin())?.userId).toBe(OTHER);
+        expect((await readUserJutsu("required-copy"))?.reskinId).toBeNull();
+        expect(
+          (await db.query.staffAudit.findMany()).every((row) => row.appliedAt === null),
+        ).toBe(true);
+      },
+    );
+
+    it("repoints an orphaned reskin without disclosing its missing definition", async () => {
+      const db = await getTestDatabase();
+      await db
+        .insert(jutsuReskin)
+        .values(reskinRow({ userId: OTHER, jutsuId: "missing-definition" }));
+      await db
+        .insert(userJutsu)
+        .values({ id: "required-copy", userId: OWNER, jutsuId: "jutsu-a" });
+      expect(
+        (
+          await (
+            await caller(STAFF)
+          ).updateReskin({ reskinId: "reskin-1", data: updateData() })
+        ).success,
+      ).toBe(true);
+      expect((await readReskin())?.jutsuId).toBe("jutsu-a");
+      expect((await readUserJutsu("required-copy"))?.reskinId).toBe("reskin-1");
+      const old = (await db.query.staffAudit.findMany()).find(
+        (row) => row.targetId === OTHER,
+      );
+      expect(old?.assets[0]?.definitionId).toHaveLength(64);
+      expect(old?.assets[0]?.name).toBeUndefined();
+      expect(old?.appliedAt).toBeInstanceOf(Date);
+    });
+
+    it("redacts both hidden definitions while retaining the reassigned owned copy", async () => {
+      const db = await getTestDatabase();
+      await db.update(jutsu).set({ hidden: true });
+      await db
+        .insert(jutsuReskin)
+        .values(reskinRow({ userId: OTHER, jutsuId: "jutsu-b" }));
+      await db
+        .insert(userJutsu)
+        .values({ id: "required-copy", userId: OWNER, jutsuId: "jutsu-a" });
+      expect(
+        (
+          await (
+            await caller(STAFF)
+          ).updateReskin({ reskinId: "reskin-1", data: updateData() })
+        ).success,
+      ).toBe(true);
+      const rows = await db.query.staffAudit.findMany();
+      expect(rows).toHaveLength(2);
+      for (const row of rows) {
+        expect(row.assets[0]?.definitionId).toHaveLength(64);
+        expect(row.assets[0]?.name).toBeUndefined();
+        expect(row.appliedAt).toBeInstanceOf(Date);
+      }
+      expect(rows.find((row) => row.targetId === OWNER)?.assets[0]?.instanceId).toBe(
+        "required-copy",
+      );
+    });
+
     it("lets staff edit a reskin they do not own", async () => {
       const database = await getTestDatabase();
       await database.insert(jutsuReskin).values(reskinRow());

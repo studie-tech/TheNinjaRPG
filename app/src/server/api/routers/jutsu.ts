@@ -220,8 +220,6 @@ import {
   updateUserJutsuForToggleEquip,
   updateUserJutsuForTryEquipUserJutsuAtomically,
   updateUserJutsuForUpdate,
-  updateUserJutsuForUpdateReskin,
-  updateUserJutsuForUpdateReskin2,
 } from "@/queries/jutsu";
 import { fetchJutsuEquipCaps } from "@/queries/jutsuEquipLimit";
 import {
@@ -263,6 +261,7 @@ import { offsetPage } from "@/server/utils/pagination";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import {
   prepareStaffAudit,
+  publicStaffAuditDefinition,
   requireStaffAuditWrite,
   runStaffAuditTransaction,
 } from "@/server/utils/staffAudit";
@@ -925,14 +924,15 @@ export const jutsuRouter = createTRPCRouter({
       // check and the delete; a plain DELETE ... NOT EXISTS would check a stale snapshot.
       const deleted = await retryOnDeadlock(() =>
         ctx.drizzle.transaction(async (tx) => {
-          await selectJutsuForDelete(tx, input);
+          const [current] = await selectJutsuForDelete(tx, input);
+          if (!current) return false;
           const children = await selectJutsuForDelete2(tx, input);
           if (children.length) return false;
           const contentAudit = await prepareContentAudit(
             tx,
             ctx.userId,
             "jutsu",
-            entry,
+            current,
             {},
             "remove",
           );
@@ -1470,9 +1470,8 @@ export const jutsuRouter = createTRPCRouter({
           {
             type: "jutsu",
             operation: "adjust",
-            name: userjutsu.jutsu.name,
+            ...publicStaffAuditDefinition("jutsu", userjutsu.jutsu),
             definitionVersion: userjutsu.jutsu.updatedAt.toISOString(),
-            definitionId: userjutsu.jutsuId,
             instanceId: userjutsu.id,
             quantity: 1,
           },
@@ -2385,21 +2384,26 @@ export const jutsuRouter = createTRPCRouter({
                 {
                   type: "jutsu",
                   operation: "adjust",
-                  definitionId: jutsuData.id,
-                  name: jutsuData.name,
+                  ...publicStaffAuditDefinition("jutsu", jutsuData),
                   instanceId: null,
                   quantity: 1,
                 },
               ],
             },
             async (tx) => {
-              await insertJutsuReskinForCreateReskin(
-                tx,
-                reskinId,
-                ctx,
-                jutsuData,
-                input,
-                resolvedImage,
+              requireStaffAuditWrite(
+                (
+                  await insertJutsuReskinForCreateReskin(
+                    tx,
+                    reskinId,
+                    ctx,
+                    jutsuData,
+                    input,
+                    resolvedImage,
+                    jutsuData,
+                  )
+                ).rowsAffected,
+                1,
               );
               await setUserJutsuReskin(tx, reskinId, jutsuData.id, ctx.userId);
             },
@@ -2480,19 +2484,7 @@ export const jutsuRouter = createTRPCRouter({
           `${targetUser.username} does not know ${targetJutsu.name}, so the reskin cannot be attached`,
         );
       }
-      // Jutsu that stop using this reskin: any copy of a different base jutsu, the
-      // previous owner's copy when ownership moves, and the owner's copy when detached
       const ownerChanged = reskin.userId !== targetUser.userId;
-      const detachIds = usages
-        .filter(
-          (usage) =>
-            usage.jutsuId !== targetJutsu.id ||
-            (ownerChanged && usage.userId === reskin.userId) ||
-            (!attached && usage.userId === targetUser.userId),
-        )
-        .map((usage) => usage.id);
-      const shouldAttach =
-        attached && targetUserJutsu && targetUserJutsu.reskinId !== reskin.id;
       // Prepare old/new objects for diff
       const wasAttached = isAttachedToOwner(reskin, usages);
       const oldData = {
@@ -2519,7 +2511,7 @@ export const jutsuRouter = createTRPCRouter({
         return errorResponse(aiCheck.comment);
       }
 
-      // Ownership and its receipts share one CAS; attachment repairs follow only a confirmed assignment.
+      // Ownership, attachments and both public receipts commit together under the same revision guard.
       const correlationId = nanoid();
       const [targetReceipt, previousReceipt] = await Promise.all([
         prepareStaffAudit(ctx.drizzle, {
@@ -2533,7 +2525,7 @@ export const jutsuRouter = createTRPCRouter({
             { field: "reskinOwnership", before: !ownerChanged, after: true },
             {
               field: "reskinId",
-              before: wasAttached ? reskin.id : null,
+              before: !ownerChanged && wasAttached ? reskin.id : null,
               after: attached ? reskin.id : null,
             },
           ],
@@ -2541,8 +2533,7 @@ export const jutsuRouter = createTRPCRouter({
             {
               type: "jutsu",
               operation: ownerChanged ? "grant" : "adjust",
-              definitionId: targetJutsu.id,
-              name: targetJutsu.name,
+              ...publicStaffAuditDefinition("jutsu", targetJutsu),
               instanceId: targetUserJutsu?.id ?? null,
               quantity: 1,
             },
@@ -2568,7 +2559,10 @@ export const jutsuRouter = createTRPCRouter({
                 {
                   type: "jutsu",
                   operation: "remove",
-                  definitionId: reskin.jutsuId,
+                  ...publicStaffAuditDefinition(
+                    "jutsu",
+                    reskin.jutsu ?? { id: reskin.jutsuId, hidden: true },
+                  ),
                   instanceId: null,
                   quantity: 1,
                 },
@@ -2586,25 +2580,18 @@ export const jutsuRouter = createTRPCRouter({
         cosmetics,
         reskin,
         { target: targetReceipt, previous: previousReceipt ?? targetReceipt },
+        { attached, copyId: targetUserJutsu?.id },
       );
       if (assigned.rowsAffected === 0)
         return errorResponse("The reskin changed. Refresh and try again.");
-      await Promise.all([
-        ...(detachIds.length > 0
-          ? [updateUserJutsuForUpdateReskin(ctx.drizzle, detachIds, reskin)]
-          : []),
-        ...(shouldAttach
-          ? [updateUserJutsuForUpdateReskin2(ctx.drizzle, reskin, targetUserJutsu)]
-          : []),
-        insertActionLogForUpdateReskin2(
-          ctx.drizzle,
-          ctx,
-          diff,
-          targetJutsu,
-          cosmetics,
-          reskin,
-        ),
-      ]);
+      await insertActionLogForUpdateReskin2(
+        ctx.drizzle,
+        ctx,
+        diff,
+        targetJutsu,
+        cosmetics,
+        reskin,
+      );
 
       return { success: true, message: "Jutsu reskin updated successfully" };
     }),

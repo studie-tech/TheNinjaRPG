@@ -643,6 +643,25 @@ describeWithDatabase("linked H-rank jutsu against real MySQL", () => {
     },
   );
 
+  it("uses the locked definition visibility for deletion receipts", async () => {
+    const db = await getTestDatabase();
+    await db.update(jutsu).set({ hidden: false }).where(eq(jutsu.id, "parent"));
+    const racing = beforeTransaction(db, async () => {
+      await db
+        .update(jutsu)
+        .set({ hidden: true, name: "Hidden revision" })
+        .where(eq(jutsu.id, "parent"));
+    });
+    expect(
+      (await callerForDatabase(jutsuRouter, "staff", racing).delete({ id: "parent" }))
+        .success,
+    ).toBe(true);
+    const receipt = await db.query.staffAudit.findFirst();
+    expect(receipt?.assets[0]?.definitionId).toHaveLength(64);
+    expect(receipt?.assets[0]?.name).toBeUndefined();
+    expect(receipt?.appliedAt).toBeInstanceOf(Date);
+  });
+
   it("blocks parent and group deletion until the child is unlinked", async () => {
     const id = await createChild();
     expect((await (await staff()).delete({ id: "parent" })).success).toBe(false);

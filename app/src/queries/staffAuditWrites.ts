@@ -3,6 +3,8 @@ import type { UserRole } from "@/drizzle/constants";
 import { RYO_CAP, StaffApprovalGroups } from "@/drizzle/constants";
 import {
   bankTransfers,
+  item,
+  jutsu,
   staffApplication,
   staffApplicationApproval,
   staffAudit,
@@ -37,9 +39,16 @@ export const adjustItemWithAudit = (
   client: Pick<DrizzleClient, "execute">,
   id: string,
   input: { userItemId: string; userId: string; level: number },
-  owned: { itemId: string; level: number; experience: number; quantity: number },
+  owned: {
+    itemId: string;
+    level: number;
+    experience: number;
+    quantity: number;
+    item: { updatedAt: Date; hidden: boolean };
+  },
 ) =>
   client.execute(sql`UPDATE ${userItem}
+    INNER JOIN ${item} ON ${item.id} = ${userItem.itemId} AND ${eq(item.updatedAt, owned.item.updatedAt)} AND ${item.hidden} = ${owned.item.hidden}
     INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${id} AND ${staffAudit.targetId} = ${userItem.userId} AND ${staffAudit.appliedAt} IS NULL
     ${liveStaffAuditParticipantJoins()}
     SET ${userItem.level} = ${input.level}, ${userItem.updatedAt} = ${nextSnapshotSql(userItem.updatedAt)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
@@ -50,9 +59,16 @@ export const adjustJutsuWithAudit = (
   client: Pick<DrizzleClient, "execute">,
   id: string,
   input: { userId: string; jutsuId: string; level: number; reskinId?: string | null },
-  owned: { id: string; level: number; updatedAt: Date; reskinId: string | null },
+  owned: {
+    id: string;
+    level: number;
+    updatedAt: Date;
+    reskinId: string | null;
+    jutsu: { updatedAt: Date; hidden: boolean };
+  },
 ) =>
   client.execute(sql`UPDATE ${userJutsu}
+    INNER JOIN ${jutsu} ON ${jutsu.id} = ${userJutsu.jutsuId} AND ${eq(jutsu.updatedAt, owned.jutsu.updatedAt)} AND ${jutsu.hidden} = ${owned.jutsu.hidden}
     INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${id} AND ${staffAudit.targetId} = ${userJutsu.userId} AND ${staffAudit.appliedAt} IS NULL
     ${liveStaffAuditParticipantJoins()}
     SET ${userJutsu.level} = ${input.level}, ${userJutsu.reskinId} = ${input.reskinId === undefined ? owned.reskinId : input.reskinId},

@@ -24,7 +24,7 @@ import type { DrizzleClient, DrizzleTransaction } from "@/server/db";
 import { retireStoreUserId } from "@/server/utils/purchases/storeIdentity";
 import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import { insertUserItems, insertUsers } from "../../../../setup/factories";
-import { beforeStatements } from "../../../../setup/statements";
+import { beforeStatements, beforeTransaction } from "../../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -111,6 +111,27 @@ describeWithDatabase("debug clone audit consistency", () => {
     ).toBe(false);
     expect(await db.query.staffAudit.findMany()).toHaveLength(0);
   });
+  it("rejects a clone when the destination changes villages without advancing its revision", async () => {
+    const db = await getTestDatabase();
+    const racing = beforeTransaction(db, async () => {
+      await db
+        .update(userData)
+        .set({ villageId: "other-village" })
+        .where(eq(userData.userId, staffId));
+    });
+    const result = await callerForDatabase(
+      staffRouter,
+      staffId,
+      racing,
+    ).cloneUserForDebug({ userId: sourceId });
+    expect(result.success).toBe(false);
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, staffId) }))
+        ?.villageId,
+    ).toBe("other-village");
+    expect(await db.query.staffAudit.findMany()).toHaveLength(0);
+  });
+
   it("rejects active merge claims before replacing any staff inventory", async () => {
     const db = await getTestDatabase();
     await insertUserItems([

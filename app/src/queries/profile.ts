@@ -1226,7 +1226,7 @@ export const updateUserDataForUpdateUser = (
     sector: number;
   },
   receiptId?: string,
-  reviewedSageModes: { id: string; hidden: boolean }[] = [],
+  reviewedSageModes: { id: string; hidden: boolean | null }[] = [],
   deferStaffAuditCompletion = false,
 ) => {
   const values = {
@@ -1296,9 +1296,10 @@ export const updateUserDataForUpdateUser = (
         : eq(userData[field], target[field]),
     ),
     values.isElder !== undefined ? eq(userData.isElder, target.isElder) : undefined,
-    ...reviewedSageModes.map(
-      (mode) =>
-        sql`EXISTS (SELECT 1 FROM ${sageMode} WHERE ${sageMode.id} = ${mode.id} AND ${sageMode.hidden} = ${mode.hidden})`,
+    ...reviewedSageModes.map((mode) =>
+      mode.hidden === null
+        ? sql`NOT EXISTS (SELECT 1 FROM ${sageMode} WHERE ${sageMode.id} = ${mode.id})`
+        : sql`EXISTS (SELECT 1 FROM ${sageMode} WHERE ${sageMode.id} = ${mode.id} AND ${sageMode.hidden} = ${mode.hidden})`,
     ),
     villageChanged ? isNull(userData.clanId) : undefined,
     villageChanged

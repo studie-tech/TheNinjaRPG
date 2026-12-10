@@ -225,7 +225,7 @@ export const updateVillageForTakeKage = (
   WHERE ${village.id} = ${user.villageId ?? ""}
     AND ${userData.anbuId} IS NULL
     AND ${village.kageId} = ${user.village?.kageId ?? ""}
-    AND ${userData.villagePrestige} = ${user.villagePrestige}
+    AND ${userData.villagePrestige} = CAST(${user.villagePrestige} AS FLOAT)
     AND ${userData.isElder} = ${user.isElder}
 `);
 

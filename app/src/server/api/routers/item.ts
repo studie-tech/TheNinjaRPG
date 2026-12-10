@@ -1545,9 +1545,8 @@ export const itemRouter = createTRPCRouter({
           {
             type: "item",
             operation: "adjust",
-            name: owned.item.name,
+            ...publicStaffAuditDefinition("item", owned.item),
             definitionVersion: owned.item.updatedAt.toISOString(),
-            definitionId: owned.itemId,
             instanceId: owned.id,
             quantity: owned.quantity,
           },

@@ -556,6 +556,45 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     expect(lookup).not.toHaveBeenCalled();
     expect(await inventory()).toEqual(before);
   });
+  it.each([false, true])(
+    "clears a missing Sage Mode without exposing its ID (definition reappears: %s)",
+    async (reappears) => {
+      const db = await getTestDatabase();
+      await db
+        .update(userData)
+        .set({ sageModeId: "removed-secret-mode" })
+        .where(eq(userData.userId, OWNER));
+      vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
+        async () => {
+          if (reappears)
+            await db.insert(sageMode).values({
+              id: "removed-secret-mode",
+              name: "Recreated mode",
+              image: "image",
+              description: "mode",
+              hidden: false,
+            });
+          return { allowUpdate: true, comment: "" };
+        },
+      );
+      const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+        id: OWNER,
+        data: editData({ sageModeId: null, rankedLp: 15 }),
+      });
+      expect(result.success).toBe(!reappears);
+      expect(
+        (await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }))
+          ?.sageModeId,
+      ).toBe(reappears ? "removed-secret-mode" : null);
+      const publicRows = (await db.query.staffAudit.findMany()).filter(
+        (row) => row.appliedAt !== null,
+      );
+      expect(JSON.stringify(publicRows.map((row) => row.changes))).not.toContain(
+        "removed-secret-mode",
+      );
+    },
+  );
+
   it("omits an unchanged Sage Mode even if parallel definition reads see different visibility", async () => {
     const db = await getTestDatabase();
     await db.insert(sageMode).values({

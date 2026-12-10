@@ -74,6 +74,30 @@ describeWithDatabase("staff kage takeover", () => {
     });
   });
 
+  it("accepts fractional stored prestige without weakening its snapshot guard", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ villagePrestige: 0.1 })
+      .where(eq(userData.userId, "staff"));
+    expect(
+      (
+        await (
+          await callerFor(kageRouter, "staff")
+        ).takeKage({ reason: "Testing village wars" })
+      ).success,
+    ).toBe(true);
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, "staff") }))
+        ?.villagePrestige,
+    ).toBe(KAGE_DEFAULT_PRESTIGE);
+    expect((await db.query.staffAudit.findFirst())?.changes).toContainEqual({
+      field: "villagePrestige",
+      before: 0.1,
+      after: KAGE_DEFAULT_PRESTIGE,
+    });
+  });
+
   it("uses canonical recovery for the incoming Kage office", async () => {
     const db = await getTestDatabase();
     await fetchUpdatedUser({ client: db, userId: "staff" });

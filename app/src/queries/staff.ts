@@ -481,6 +481,7 @@ export const updateUserDataForCloneUserForDebug = (
       experience: number;
       earnedExperience: number;
       isElder: boolean;
+      villageId: string | null;
     };
   },
 ) =>
@@ -539,6 +540,9 @@ export const updateUserDataForCloneUserForDebug = (
         eq(userData.userId, ctx.userId),
         eq(userData.updatedAt, ctx.snapshot.updatedAt),
         eq(userData.isElder, ctx.snapshot.isElder),
+        ctx.snapshot.villageId === null
+          ? isNull(userData.villageId)
+          : eq(userData.villageId, ctx.snapshot.villageId),
         eq(userData.money, ctx.snapshot.money),
         eq(userData.bank, ctx.snapshot.bank),
         eq(userData.seichiSilver, ctx.snapshot.seichiSilver),

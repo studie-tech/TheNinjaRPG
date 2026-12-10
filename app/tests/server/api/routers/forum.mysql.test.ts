@@ -1385,6 +1385,129 @@ describeWithDatabase(
       expect((await moderator.administration({ query: id }))?.logs).toEqual([]);
       expect(await listForumAudit(db, [], id)).toEqual([]);
     });
+    it("does not track an ordinary grant recipient from forged removal permissions", async () => {
+      const db = await getTestDatabase();
+      await db.insert(forumGrant).values({
+        id: "ordinary-grant",
+        userId: playerId,
+        scope: "GLOBAL",
+        scopeId: "*",
+        permissions: ["read"],
+        denies: [],
+      });
+      expect(
+        (
+          await (
+            await client(adminId)
+          ).saveGrant({
+            id: "ordinary-grant",
+            userId: playerId,
+            scope: "GLOBAL",
+            scopeId: "*",
+            permissions: ["manage"],
+            denies: [],
+            remove: true,
+            reason: "Remove the ordinary grant",
+          })
+        ).success,
+      ).toBe(true);
+      expect(
+        (await db.query.userData.findFirst({ where: eq(userData.userId, playerId) }))
+          ?.staffAuditTracked,
+      ).toBe(false);
+      expect(
+        await db.query.forumGrant.findFirst({
+          where: eq(forumGrant.id, "ordinary-grant"),
+        }),
+      ).toBeUndefined();
+    });
+
+    it("compares effective permission sets and guards unchanged saves against concurrent grants", async () => {
+      const db = await getTestDatabase();
+      await db.insert(forumGrant).values({
+        id: "ordinary-grant",
+        userId: playerId,
+        scope: "GLOBAL",
+        scopeId: "*",
+        permissions: ["reply", "read", "read"],
+        denies: [],
+      });
+      const input = {
+        id: "ordinary-grant",
+        userId: playerId,
+        scope: "GLOBAL" as const,
+        scopeId: "*",
+        permissions: ["read" as const, "reply" as const],
+        denies: [],
+        reason: "Keep the same effective access",
+      };
+      expect((await (await client(adminId)).saveGrant(input)).success).toBe(true);
+      expect(await db.query.staffAudit.findMany()).toHaveLength(0);
+      expect(await db.query.forumAudit.findMany()).toHaveLength(1);
+      await db.delete(forumAudit);
+      const racing = beforeStatements(db, forumAudit, [
+        async () => {
+          await db
+            .update(forumGrant)
+            .set({ permissions: ["read", "reply", "moderate"] })
+            .where(eq(forumGrant.id, input.id));
+        },
+      ]);
+      const result = await (await client(adminId, racing)).saveGrant(input);
+      expect(result.success).toBe(false);
+      expect(await db.query.forumAudit.findMany()).toHaveLength(0);
+      expect((await db.query.forumGrant.findFirst())?.permissions).toContain(
+        "moderate",
+      );
+    });
+
+    it("records replacement scopes and canonical prior permissions, including long legacy removals", async () => {
+      const db = await getTestDatabase();
+      await db.insert(forumGrant).values({
+        id: "ordinary-grant",
+        userId: playerId,
+        scope: "BOARD",
+        scopeId: "general",
+        permissions: Array.from({ length: 800 }, () => "read" as const),
+        denies: [],
+      });
+      const api = await client(adminId);
+      const input = {
+        id: "ordinary-grant",
+        userId: playerId,
+        scope: "BOARD" as const,
+        scopeId: "general",
+        permissions: ["reply" as const],
+        denies: [],
+        reason: "Replace the previous scoped permission",
+      };
+      expect((await api.saveGrant(input)).success).toBe(true);
+      const saved = (await db.query.staffAudit.findFirst())!;
+      expect(JSON.parse(String(saved.changes[0]?.before))).toEqual({
+        scope: "BOARD",
+        scopeId: "general",
+        permissions: ["read"],
+        denies: [],
+      });
+      expect(JSON.parse(String(saved.changes[0]?.after))).toEqual({
+        scope: "BOARD",
+        scopeId: "general",
+        permissions: ["reply"],
+        denies: [],
+      });
+      await db
+        .update(forumGrant)
+        .set({ permissions: Array.from({ length: 800 }, () => "read" as const) })
+        .where(eq(forumGrant.id, input.id));
+      expect((await api.saveGrant({ ...input, remove: true })).success).toBe(true);
+      expect(
+        await db.query.forumGrant.findFirst({ where: eq(forumGrant.id, input.id) }),
+      ).toBeUndefined();
+      expect(
+        (await db.query.staffAudit.findMany()).every((row) => row.appliedAt !== null),
+      ).toBe(true);
+    });
+
     it("retains capability grant and revocation receipts", async () => {
       const db = await getTestDatabase();
       const admin = await client(adminId);

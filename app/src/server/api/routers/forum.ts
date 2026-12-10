@@ -1335,20 +1335,43 @@ export const forumRouter = createTRPCRouter({
       )
         return errorResponse("Scope not found");
       const id = existing?.id ?? input.id ?? nanoid();
-      // Re-saving identical capabilities moves no privilege; retain the forum administration action only.
+      const permissions = [...new Set(input.permissions)].sort();
+      const denies = [...new Set(input.denies)].sort();
+      const before = existing
+        ? {
+            scope: existing.scope,
+            scopeId: existing.scopeId,
+            permissions: [...new Set(existing.permissions)].sort(),
+            denies: [...new Set(existing.denies)].sort(),
+          }
+        : null;
+      const after = {
+        scope: input.scope,
+        scopeId: input.scope === "GLOBAL" ? "*" : input.scopeId,
+        permissions,
+        denies,
+      };
+      // Permission order and duplicate entries do not change effective access.
       if (
         !input.remove &&
         existing &&
-        JSON.stringify(existing.permissions) === JSON.stringify(input.permissions) &&
-        JSON.stringify(existing.denies) === JSON.stringify(input.denies)
+        before &&
+        JSON.stringify(before) === JSON.stringify(after)
       ) {
-        await q.insertForumAudit(ctx.drizzle, {
-          actorId: ctx.userId,
-          action: "grant.save",
-          targetId: input.userId,
-          reason: input.reason,
-          after: input,
-        });
+        const logged = await q.insertForumAuditForUnchangedGrant(
+          ctx.drizzle,
+          existing,
+          {
+            actorId: ctx.userId,
+            targetId: input.userId,
+            reason: input.reason,
+            after: input,
+          },
+        );
+        if (!logged.rowsAffected)
+          return errorResponse(
+            "The permission assignment changed. Refresh and try again.",
+          );
         return { success: true, message: "Forum permissions saved" };
       }
       // Grant creation and revocation cannot also INSERT their retained evidence in one statement.
@@ -1362,21 +1385,8 @@ export const forumRouter = createTRPCRouter({
           changes: [
             {
               field: "forumPermissions",
-              before:
-                input.remove && existing
-                  ? JSON.stringify({
-                      scope: existing.scope,
-                      permissions: existing.permissions,
-                      denies: existing.denies,
-                    })
-                  : null,
-              after: input.remove
-                ? null
-                : JSON.stringify({
-                    scope: input.scope,
-                    permissions: input.permissions,
-                    denies: input.denies,
-                  }),
+              before: before ? JSON.stringify(before) : null,
+              after: input.remove ? null : JSON.stringify(after),
             },
           ],
           reason: input.reason,
@@ -1384,9 +1394,10 @@ export const forumRouter = createTRPCRouter({
         async (tx, receiptId) => {
           const grantsAdministration =
             input.scope === "GLOBAL" &&
-            [...input.permissions, ...(existing?.permissions ?? [])].some(
-              (capability) => capability === "manage" || capability === "purge",
-            );
+            [
+              ...(input.remove ? [] : permissions),
+              ...(existing?.permissions ?? []),
+            ].some((capability) => capability === "manage" || capability === "purge");
           await q.trackForumPrivilegeParticipants(
             tx,
             ctx.userId,
@@ -1402,8 +1413,8 @@ export const forumRouter = createTRPCRouter({
                   userId: input.userId,
                   scope: input.scope,
                   scopeId: input.scope === "GLOBAL" ? "*" : input.scopeId,
-                  permissions: input.permissions,
-                  denies: input.denies,
+                  permissions,
+                  denies,
                 },
                 existing,
               ));

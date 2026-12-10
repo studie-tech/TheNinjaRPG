@@ -45,6 +45,7 @@ import {
   userDevice,
   userUpload,
 } from "@/drizzle/schema";
+import { insertValuesWhere } from "@/queries/concurrency";
 import { userCardColumns } from "@/queries/userColumns";
 import type { DrizzleClient } from "@/server/db";
 
@@ -542,6 +543,21 @@ export const insertForumAudit = (
   db: Client,
   values: Omit<typeof forumAudit.$inferInsert, "id">,
 ) => db.insert(forumAudit).values({ id: nanoid(), ...values });
+/** Retain a no-change administration action only while the reviewed grant still exists unchanged. */
+export const insertForumAuditForUnchangedGrant = (
+  db: Client,
+  snapshot: typeof forumGrant.$inferSelect,
+  values: { actorId: string; targetId: string; reason: string; after: unknown },
+) =>
+  insertValuesWhere(
+    db,
+    forumAudit,
+    { id: nanoid(), action: "grant.save", ...values },
+    sql`EXISTS (SELECT 1 FROM ${forumGrant} WHERE ${forumGrant.id} = ${snapshot.id} AND ${forumGrant.userId} = ${snapshot.userId}
+      AND ${forumGrant.scope} = ${snapshot.scope} AND ${forumGrant.scopeId} = ${snapshot.scopeId}
+      AND ${forumGrant.permissions} = CAST(${JSON.stringify(snapshot.permissions)} AS JSON)
+      AND ${forumGrant.denies} = CAST(${JSON.stringify(snapshot.denies)} AS JSON))`,
+  );
 /** Append replaced post content; the corresponding guarded edit must commit in the same transaction. */
 export const insertForumRevision = (
   db: Client,

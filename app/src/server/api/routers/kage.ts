@@ -132,7 +132,7 @@ export const kageRouter = createTRPCRouter({
     .meta({
       mcp: { description: "Send prestige to the kage as elder" },
     })
-    .input(z.object({ kageId: z.string(), amount: z.number() }))
+    .input(z.object({ kageId: z.string(), amount: z.number().int() }))
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Fetch

@@ -51,6 +51,7 @@ import type { JutsuCapFlags, JutsuEquipCap } from "@/libs/jutsu";
 import { JUTSU_FREE_TRANSFER_MARKER } from "@/libs/jutsu";
 import type { getJutsuReskinMechanics } from "@/libs/jutsu/reskins";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
+import { insertValuesWhere, nextSnapshotSql } from "@/queries/concurrency";
 import { revisionSql } from "@/queries/definitionRevisions";
 import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
@@ -572,12 +573,7 @@ export const insertActionLogForClone = (
 export const selectJutsuForDelete = (
   client: Pick<DrizzleClient, "select">,
   input: { id: string },
-) =>
-  client
-    .select({ id: jutsu.id })
-    .from(jutsu)
-    .where(eq(jutsu.id, input.id))
-    .for("update");
+) => client.select().from(jutsu).where(eq(jutsu.id, input.id)).for("update");
 
 /** Build the `jutsu` selection for `delete`, using predicates on `reskinParentJutsuId`. */
 export const selectJutsuForDelete2 = (
@@ -761,7 +757,10 @@ export const updateJutsuReskinForEvolveJutsu = (
 ) =>
   client
     .update(jutsuReskin)
-    .set({ jutsuId: input.evolutionJutsuId, updatedAt: new Date() })
+    .set({
+      jutsuId: input.evolutionJutsuId,
+      updatedAt: nextSnapshotSql(jutsuReskin.updatedAt),
+    })
     .where(
       and(
         eq(jutsuReskin.id, userJutsuObj.reskinId),
@@ -1067,7 +1066,7 @@ export const updateJutsuReskinForCreateReskin = (
       description: input.description,
       battleDescription: input.battleDescription,
       image: resolvedImage,
-      updatedAt: new Date(),
+      updatedAt: nextSnapshotSql(jutsuReskin.updatedAt),
     })
     .where(eq(jutsuReskin.id, existingReskin.id));
 
@@ -1086,9 +1085,9 @@ export const setUserJutsuReskin = (
     })
     .where(and(eq(userJutsu.jutsuId, jutsuId), eq(userJutsu.userId, userId)));
 
-/** Build the `jutsuReskin` insert for `createReskin`. */
+/** Insert a reskin, optionally requiring the reviewed definition revision and visibility for its public grant receipt. */
 export const insertJutsuReskinForCreateReskin = (
-  client: Pick<DrizzleClient, "insert">,
+  client: Pick<DrizzleClient, "insert" | "execute">,
   reskinId: string,
   ctx: { userId: string },
   jutsuData: {
@@ -1103,8 +1102,9 @@ export const insertJutsuReskinForCreateReskin = (
     battleDescription?: undefined | string;
   },
   resolvedImage: string,
-) =>
-  client.insert(jutsuReskin).values({
+  reviewedDefinition?: { updatedAt: Date; hidden: boolean },
+) => {
+  const values = {
     id: reskinId,
     userId: ctx.userId,
     jutsuId: jutsuData.id,
@@ -1114,7 +1114,16 @@ export const insertJutsuReskinForCreateReskin = (
     image: resolvedImage,
     createdAt: new Date(),
     updatedAt: new Date(),
-  });
+  };
+  return reviewedDefinition
+    ? insertValuesWhere(
+        client,
+        jutsuReskin,
+        values,
+        sql`EXISTS (SELECT 1 FROM ${jutsu} WHERE ${jutsu.id} = ${jutsuData.id} AND ${eq(jutsu.updatedAt, reviewedDefinition.updatedAt)} AND ${jutsu.hidden} = ${reviewedDefinition.hidden})`,
+      )
+    : client.insert(jutsuReskin).values(values);
+};
 
 /** Build the `userData` debit for `createReskin`, guarded by the user's reputation balance. */
 export const updateUserDataForCreateReskin = (
@@ -1143,13 +1152,13 @@ export const selectUserDataForUpdateReskin = (
     .from(userData)
     .where(eq(userData.username, username));
 
-/** Build the `jutsu` lookup for `updateReskin`, selecting only `id` and `name`, using predicates on `id`. */
+/** Load the target definition identity and visibility for a public reskin receipt. */
 export const findJutsuForUpdateReskin = (
   client: Pick<DrizzleClient, "query">,
   jutsuId: string,
 ) =>
   client.query.jutsu.findFirst({
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, hidden: true, updatedAt: true },
     where: eq(jutsu.id, jutsuId),
   });
 
@@ -1211,14 +1220,22 @@ export const insertActionLogForUpdateReskin = (
     relatedImage: reskin.image,
   });
 
-/** Build the `jutsuReskin` update for `updateReskin`, using predicates on `id`. */
+/** Commit the reskin revision, owner, required attachment, obsolete detachments and both receipts in one guarded statement. */
 export const updateJutsuReskinForUpdateReskin = (
-  client: Pick<DrizzleClient, "update" | "execute">,
+  client: Pick<DrizzleClient, "execute">,
   targetUser: { userId: string },
-  targetJutsu: { id: string },
+  targetJutsu: { id: string; updatedAt: Date; hidden: boolean },
   cosmetics: z.infer<typeof jutsuReskinBaseSchema>,
-  reskin: { image: string; id: string; userId: string; updatedAt: Date },
-  receipts?: { target: string; previous: string },
+  reskin: {
+    image: string;
+    id: string;
+    userId: string;
+    jutsuId: string;
+    updatedAt: Date;
+    jutsu: { id: string; updatedAt: Date; hidden: boolean } | null;
+  },
+  receipts: { target: string; previous: string },
+  attachment: { attached: boolean; copyId?: string },
 ) => {
   const values = {
     userId: targetUser.userId,
@@ -1227,14 +1244,17 @@ export const updateJutsuReskinForUpdateReskin = (
     description: cosmetics.description,
     battleDescription: cosmetics.battleDescription,
     image: cosmetics.image ?? reskin.image,
-    updatedAt: new Date(),
+    updatedAt: nextSnapshotSql(jutsuReskin.updatedAt),
   };
   const guard = and(
     eq(jutsuReskin.id, reskin.id),
     eq(jutsuReskin.userId, reskin.userId),
     eq(jutsuReskin.updatedAt, reskin.updatedAt),
   );
-  if (!receipts) return client.update(jutsuReskin).set(values).where(guard);
+  const copy = alias(userJutsu, "reskinTargetCopy");
+  const detached = alias(userJutsu, "reskinDetachedCopy");
+  const targetDefinition = alias(jutsu, "reskinTargetDefinition");
+  const previousDefinition = alias(jutsu, "reskinPreviousDefinition");
   const previous = alias(staffAudit, "previousReskinAudit");
   const oldOwner = alias(userData, "previousReskinOwner");
   const columns = getTableColumns(jutsuReskin);
@@ -1242,38 +1262,27 @@ export const updateJutsuReskinForUpdateReskin = (
     .filter(([, value]) => value !== undefined)
     .map(([field, value]) => sql`${columns[field as keyof typeof columns]} = ${value}`);
   return client.execute(sql`UPDATE ${jutsuReskin}
+    JOIN ${jutsu} ${sql.identifier("reskinTargetDefinition")} ON ${targetDefinition.id} = ${targetJutsu.id} AND ${eq(targetDefinition.updatedAt, targetJutsu.updatedAt)} AND ${targetDefinition.hidden} = ${targetJutsu.hidden}
+    LEFT JOIN ${jutsu} ${sql.identifier("reskinPreviousDefinition")} ON ${previousDefinition.id} = ${reskin.jutsuId}
     JOIN ${staffAudit} ON ${staffAudit.id} = ${receipts.target} AND ${staffAudit.targetId} = ${targetUser.userId} AND ${staffAudit.appliedAt} IS NULL
     ${liveStaffAuditParticipantJoins()}
     JOIN ${staffAudit} ${sql.identifier("previousReskinAudit")} ON ${previous.id} = ${receipts.previous} AND ${previous.targetId} = ${jutsuReskin.userId} AND ${previous.actorId} = ${staffAudit.actorId} AND ${previous.appliedAt} IS NULL
     JOIN ${userData} ${sql.identifier("previousReskinOwner")} ON ${oldOwner.userId} = ${previous.targetId}
-    SET ${sql.join(assignments, sql`, `)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), ${previous.appliedAt} = CURRENT_TIMESTAMP(3)
-    WHERE ${guard} AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} = ${previous.targetId})`);
+    LEFT JOIN ${userJutsu} ${sql.identifier("reskinTargetCopy")} ON ${copy.id} = ${attachment.attached ? (attachment.copyId ?? null) : null}
+      AND ${copy.userId} = ${targetUser.userId} AND ${copy.jutsuId} = ${targetJutsu.id}
+    LEFT JOIN ${userJutsu} ${sql.identifier("reskinDetachedCopy")} ON ${detached.reskinId} = ${reskin.id}
+      AND (${detached.jutsuId} <> ${targetJutsu.id}
+        OR (${reskin.userId !== targetUser.userId} AND ${detached.userId} = ${reskin.userId})
+        OR (${!attachment.attached} AND ${detached.userId} = ${targetUser.userId}))
+      AND (${copy.id} IS NULL OR ${detached.id} <> ${copy.id})
+    SET ${sql.join(assignments, sql`, `)}, ${copy.reskinId} = ${reskin.id},
+      ${copy.updatedAt} = ${nextSnapshotSql(copy.updatedAt)},
+      ${detached.reskinId} = NULL, ${detached.updatedAt} = ${nextSnapshotSql(detached.updatedAt)},
+      ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), ${previous.appliedAt} = CURRENT_TIMESTAMP(3)
+    WHERE ${guard} ${attachment.attached ? sql`AND ${copy.id} IS NOT NULL` : sql``}
+      AND ${reskin.jutsu ? and(eq(previousDefinition.updatedAt, reskin.jutsu.updatedAt), eq(previousDefinition.hidden, reskin.jutsu.hidden)) : isNull(previousDefinition.id)}
+      AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} = ${previous.targetId})`);
 };
-
-/**
- * Build the `userJutsu` update for `updateReskin`, setting `reskinId` and `updatedAt`,
- * using predicates on `id` and `reskinId`.
- */
-export const updateUserJutsuForUpdateReskin = (
-  client: Pick<DrizzleClient, "update">,
-  detachIds: string[],
-  reskin: { id: string },
-) =>
-  client
-    .update(userJutsu)
-    .set({ reskinId: null, updatedAt: new Date() })
-    .where(and(inArray(userJutsu.id, detachIds), eq(userJutsu.reskinId, reskin.id)));
-
-/** Build the `userJutsu` update for `updateReskin`, setting `reskinId` and `updatedAt`, using predicates on `id`. */
-export const updateUserJutsuForUpdateReskin2 = (
-  client: Pick<DrizzleClient, "update">,
-  reskin: { id: string },
-  targetUserJutsu: { id: string },
-) =>
-  client
-    .update(userJutsu)
-    .set({ reskinId: reskin.id, updatedAt: new Date() })
-    .where(eq(userJutsu.id, targetUserJutsu.id));
 
 /** Build the `actionLog` insert for `updateReskin`. */
 export const insertActionLogForUpdateReskin2 = (

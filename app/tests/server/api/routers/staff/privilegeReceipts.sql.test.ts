@@ -33,6 +33,7 @@ import {
 } from "../../../../setup/factories";
 import {
   beforeStatements,
+  beforeTransaction,
   failStatements,
   inTransactions,
 } from "../../../../setup/statements";
@@ -196,6 +197,33 @@ describeWithDatabase("staff privilege receipt atomicity", () => {
         },
       ],
     });
+  });
+
+  it("rejects a free reskin when its definition becomes hidden before delivery", async () => {
+    const db = await getTestDatabase();
+    await insertJutsus([{ id: "support-jutsu", hidden: false }]);
+    await db.insert(userJutsu).values({
+      id: "support-owned-jutsu",
+      userId: "privilege-staff",
+      jutsuId: "support-jutsu",
+    });
+    const racing = beforeTransaction(db, async () => {
+      await db.update(jutsu).set({ hidden: true }).where(eq(jutsu.id, "support-jutsu"));
+    });
+    const result = await callerForDatabase(
+      jutsuRouter,
+      "privilege-staff",
+      racing,
+    ).createReskin({
+      jutsuId: "support-jutsu",
+      name: "Support reskin",
+      description: "Fixture",
+      battleDescription: "Fixture",
+    });
+    expect(result.success).toBe(false);
+    expect(await db.query.jutsuReskin.findMany()).toHaveLength(0);
+    expect((await db.query.userJutsu.findFirst())?.reskinId).toBeNull();
+    expect(await db.query.staffAudit.findMany()).toHaveLength(0);
   });
 
   it("rolls back a free reskin and attachment if its receipt cannot finish", async () => {

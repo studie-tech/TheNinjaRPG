@@ -60,6 +60,18 @@ describeWithDatabase("Elder prestige transfers", () => {
     ]);
   });
 
+  it("rejects fractional transfers before admitting a no-op receipt", async () => {
+    await expect(
+      (await callerFor(kageRouter, "elder")).sendKagePrestige({
+        kageId: "kage",
+        amount: 0.0000001,
+      }),
+    ).rejects.toThrow();
+    expect(await prestigeOf("elder")).toBe(100);
+    expect(await prestigeOf("kage")).toBe(0);
+    expect(await (await getTestDatabase()).query.staffAudit.findMany()).toHaveLength(0);
+  });
+
   it("only sends prestige to the village kage", async () => {
     const result = await (await callerFor(kageRouter, "elder")).sendKagePrestige({
       kageId: "villager",
