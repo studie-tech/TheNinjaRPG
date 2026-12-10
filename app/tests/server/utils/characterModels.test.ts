@@ -465,6 +465,40 @@ it("validates equipment clips against their declared body rig and reuses unchang
   expect(f.read).not.toHaveBeenCalled();
 });
 
+it("validates stowed geometry and retains worn sockets through definition publication", async () => {
+  const f = equipmentResources(),
+    media = f.resource(
+      "stowed",
+      zonedModel([0, 0, 0], "root", 0, undefined, { rigid: true }),
+    );
+  for (const body of ["male", "female"] as const) {
+    const variants = f.equipment.variants[body];
+    const worn = {
+      media,
+      parts: [{ node: "Outfit", skinned: false }],
+      attachments: [{ node: "Outfit", bone: "root", dropOnDefeat: false }],
+    };
+    variants.stowed = { animations: ["punch"], main: [worn], offhand: [worn] };
+  }
+  const saved = await validateCharacterModelResources(f.equipment, null);
+  expect(saved.variants.female.stowed?.offhand?.[0]?.media).toEqual(media);
+  expect(f.read.mock.calls.some(([url]) => String(url).endsWith("custom-stowed"))).toBe(
+    true,
+  );
+  f.read.mockClear();
+  await validateCharacterModelResources(saved, saved);
+  expect(f.read).not.toHaveBeenCalled();
+  const invalid = structuredClone(saved);
+  invalid.variants.male.stowed!.main[0]!.parts[0]!.node = "missing-scabbard";
+  await expect(validateCharacterModelResources(invalid, null)).rejects.toThrow();
+  const socket = saved.variants.male.stowed!.main[0]!.attachments[0]!;
+  socket.bone = "hand_r";
+  expect(characterModelProfileValidator.safeParse(saved).success).toBe(false);
+  socket.bone = "root";
+  socket.dropOnDefeat = true;
+  expect(characterModelProfileValidator.safeParse(saved).success).toBe(false);
+});
+
 it("rejects equipment motion channels outside their declared body rig", async () => {
   const f = equipmentResources({ target: "unbound" });
   await expect(validateCharacterModelResources(f.equipment, null)).rejects.toThrow(
