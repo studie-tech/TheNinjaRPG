@@ -18,7 +18,11 @@ import {
 } from "@/validators/combat";
 import { insertItems, insertUserItems, insertUsers } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
-import { beforeStatements, failStatements } from "../../../setup/statements";
+import {
+  beforeStatements,
+  failStatements,
+  inTransactions,
+} from "../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -255,22 +259,32 @@ describeWithDatabase("item variant unlock requirements", () => {
       imbuementItemId: "token",
       craftingFinishedAt: new Date(),
     });
+    let injected = false;
     const api = callerForDatabase(
       itemRouter,
       "staff",
-      beforeStatements(db, item, [
-        async () => {
-          await db
-            .update(itemVariant)
-            .set({ requiredItemId: "token" })
-            .where(eq(itemVariant.id, "variant"));
-        },
-      ]),
+      inTransactions(db, (tx) =>
+        beforeStatements(
+          tx,
+          item,
+          [
+            async () => {
+              injected = true;
+              await db
+                .update(itemVariant)
+                .set({ requiredItemId: "token" })
+                .where(eq(itemVariant.id, "variant"));
+            },
+          ],
+          { operations: ["delete"] },
+        ),
+      ),
     );
     expect(await api.delete({ id: "token" })).toMatchObject({
       success: false,
       message: expect.stringContaining("Delete incomplete"),
     });
+    expect(injected).toBe(true);
     expect(await db.select().from(item).where(eq(item.id, "token"))).toHaveLength(1);
     expect(
       await db.select().from(itemVariant).where(eq(itemVariant.id, "token-skin")),

@@ -19,7 +19,7 @@ import { fetchAchievementCatalogue } from "@/server/utils/caches/achievementCata
 import { fetchBloodlineCollectionCatalogue } from "@/server/utils/caches/bloodlineCollectionCatalogue";
 import { deferred } from "../../../setup/deferred";
 import { insertQuests, insertUsers } from "../../../setup/factories";
-import { aroundStatements } from "../../../setup/statements";
+import { aroundStatements, inTransactions } from "../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -36,11 +36,18 @@ const playerId = "content-player";
 const failDeletionLog = (db: DrizzleClient, table: typeof bloodline | typeof quest) => {
   const deleted = deferred();
   return aroundStatements(
-    aroundStatements(db, table, async (run) => {
-      const result = await run();
-      deleted.resolve();
-      return result;
-    }),
+    inTransactions(db, (tx) =>
+      aroundStatements(
+        tx,
+        table,
+        async (run) => {
+          const result = await run();
+          deleted.resolve();
+          return result;
+        },
+        { operations: ["delete"] },
+      ),
+    ),
     actionLog,
     async () => {
       await deleted.promise;

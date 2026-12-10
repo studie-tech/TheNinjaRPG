@@ -4,7 +4,7 @@ import { FACTION_REPUTATION_TREASURY_LIMIT } from "@/drizzle/constants";
 import { actionLog, clan, userData } from "@/drizzle/schema";
 import { clanRouter } from "@/server/api/routers/clan";
 import { insertClans, insertUsers } from "../../../../setup/factories";
-import { beforeStatements } from "../../../../setup/statements";
+import { interceptExecute, sqlText } from "../../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -44,7 +44,16 @@ const balances = async () => {
 /** A caller whose client runs `race` just before the transfer statement. */
 const callerAfter = async (race?: () => Promise<unknown>) => {
   const database = await getTestDatabase();
-  const client = race ? beforeStatements(database, userData, [race]) : database;
+  let injected = false;
+  const client = race
+    ? interceptExecute(database, async (query, run) => {
+        if (!injected && /^\s*UPDATE `UserData`/.test(sqlText(query))) {
+          injected = true;
+          await race();
+        }
+        return run();
+      })
+    : database;
   return callerForDatabase(clanRouter, MEMBER, client);
 };
 
