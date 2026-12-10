@@ -12,7 +12,7 @@ export const MinigameProtection = ({ protection }: { protection: Protection }) =
   return (
     <div
       data-spotlight-panel
-      className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border p-2 text-sm"
+      className="bg-background text-foreground flex shrink-0 flex-wrap items-center gap-2 rounded-md border p-2 text-sm"
     >
       <Icon className="h-4 w-4 shrink-0" aria-hidden />
       <span role="status" className="min-w-0 flex-1">
