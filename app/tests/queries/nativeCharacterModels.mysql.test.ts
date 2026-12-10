@@ -311,6 +311,10 @@ describeWithDatabase("native character catalog migration", () => {
       ["hinged-field-tassets", "Lapped waist plates"],
       ["plain-travel-cloak", "Plain travel cloak"],
       ["panelled-field-trousers", "Panelled field trousers"],
+      ["sleeved-segmented-cuirass", "Sleeved segmented cuirass"],
+      ["padded-forearm-plates", "Padded forearm plates"],
+      ["draped-field-tabard", "Draped field tabard"],
+      ["streamered-leaf-spear", "Streamered leaf spear"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -410,6 +414,10 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "hinged-field-tassets", name: "Custom waist plates" },
       { ...asset, id: "plain-travel-cloak", name: "Custom travel cloak" },
       { ...asset, id: "panelled-field-trousers", name: "Custom panelled trousers" },
+      { ...asset, id: "sleeved-segmented-cuirass", name: "Custom sleeved cuirass" },
+      { ...asset, id: "padded-forearm-plates", name: "Custom padded arms" },
+      { ...asset, id: "draped-field-tabard", name: "Custom field tabard" },
+      { ...asset, id: "streamered-leaf-spear", name: "Custom streamered spear" },
       { ...asset, id: "elemental-staff", name: "Custom staff" },
       { ...asset, id: "great-katana", name: "Custom blade" },
       { ...asset, id: "neck-wrap", name: "Custom collar" },

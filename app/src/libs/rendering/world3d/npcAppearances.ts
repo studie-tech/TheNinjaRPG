@@ -10,6 +10,157 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         layers: [
           {
             slot: "body",
+            profile: "shadow-body",
+            color: "shadow",
+          },
+          {
+            slot: "head",
+            profile: "shadow-head",
+            color: "shadow",
+            eyes: "blue",
+          },
+          {
+            slot: "legs",
+            profile: "panelled-field-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              leather: "black",
+              metal: "brown",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "shoes-9c8907d1e0",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "sleeved-segmented-cuirass",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              leather: "brown",
+              metal: "brown",
+              trim: "gold",
+            },
+          },
+          {
+            slot: "ARMS",
+            profile: "padded-forearm-plates",
+            color: "black",
+            materialColors: {
+              cloth: "blue",
+              leather: "black",
+              metal: "brown",
+              secondary: "blue",
+            },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "field-shoulder-guards",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "brown",
+              secondary: "black",
+              trim: "gold",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "rounded-hood",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "blue",
+              trim: "blue",
+            },
+          },
+          {
+            slot: "WAIST",
+            profile: "draped-field-tabard",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+              secondary: "blue",
+              trim: "black",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "long-field-scarf",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+              trim: "blue",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "low-neck-wrap",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "streamered-leaf-spear",
+            color: "gray",
+            materialColors: {
+              metal: "blue",
+              wood: "brown",
+              leather: "brown",
+              trim: "gold",
+              cloth: "blue",
+            },
+          },
+          {
+            slot: "FACE",
+            profile: "mask",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+              metal: "brown",
+            },
+          },
+          {
+            slot: "HANDS",
+            profile: "gloves",
+            color: "gray",
+            materialColors: {
+              metal: "gray",
+              trim: "black",
+            },
+          },
+          {
+            slot: "EYES",
+            profile: "glowing-eyes",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+            },
+          },
+        ],
+      },
+      files: ["ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
             profile: "body",
             color: "light",
           },

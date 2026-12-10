@@ -5,6 +5,35 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it("keeps the spectral guard's separate armour and streamer dyes on its exact NPC art", () => {
+  const image =
+    "https://uploadthing.b-cdn.net/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp";
+  const look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(look?.layers.find((layer) => layer.slot === "CHEST")).toMatchObject({
+    profile: "sleeved-segmented-cuirass",
+    materialColors: { cloth: "black", secondary: "black", trim: "gold" },
+  });
+  expect(look?.layers.find((layer) => layer.slot === "WAIST")).toMatchObject({
+    profile: "draped-field-tabard",
+    color: "blue",
+  });
+  expect(look?.layers.find((layer) => layer.slot === "ARMS")?.profile).toBe(
+    "padded-forearm-plates",
+  );
+  expect(look?.layers.find((layer) => layer.slot === "HAND_1")).toMatchObject({
+    profile: "streamered-leaf-spear",
+    materialColors: { cloth: "blue", wood: "brown", metal: "blue" },
+  });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar:
+        "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    }),
+  ).toBeUndefined();
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+});
+
 it("keeps the armoured marauder's leather and metal dyes on its exact NPC media", () => {
   const image =
       "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-n8EP0t5NN3zhzxXiDdZIY-main-22e643ced031.webp",
