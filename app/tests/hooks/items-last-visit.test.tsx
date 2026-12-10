@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import { cleanup, renderHook } from "@testing-library/react";
 import { useItemsLastVisit } from "@/hooks/useItemsLastVisit";
+import { isNewItem } from "@/libs/itemsPage";
 
 const KEY = "items:seenAt:user-1";
 const OPENED = new Date("2026-03-01T00:00:10Z").getTime();
@@ -42,7 +43,7 @@ describe("useItemsLastVisit", () => {
     window.localStorage.clear();
   });
 
-  it("has no last visit at first and stores the server time of the page's own fetch", () => {
+  it("has no last visit at first and stores the server time when its fetch starts", () => {
     const { result, rerender } = renderVisit(10_000);
     expect(result.current).toBeNull();
     // The cached read shown while the page's own fetch runs was not seen on this visit.
@@ -54,7 +55,23 @@ describe("useItemsLastVisit", () => {
         errorUpdatedAt: 0,
       },
     });
-    expect(window.localStorage.getItem(KEY)).toBe("2026-03-01T00:00:02.000Z");
+    expect(window.localStorage.getItem(KEY)).toBe("2026-03-01T00:00:00.000Z");
+  });
+
+  it("keeps an unseen delivery during a delayed response new on the next visit", () => {
+    const { rerender, unmount } = renderVisit();
+    const unseenReceipt = new Date(OPENED + 2_000);
+    setSystemTime(new Date(OPENED + 5_000));
+    rerender({
+      inventory: {
+        isFetching: false,
+        dataUpdatedAt: OPENED + 5_000,
+        errorUpdatedAt: 0,
+      },
+    });
+    unmount();
+    const { result } = renderVisit();
+    expect(isNewItem(unseenReceipt, result.current)).toBe(true);
   });
 
   it("keeps the last visit for the whole visit while later fetches are stored", () => {
@@ -68,6 +85,7 @@ describe("useItemsLastVisit", () => {
         errorUpdatedAt: 0,
       },
     });
+    setSystemTime(new Date(OPENED + 30_000));
     rerender({
       inventory: { isFetching: true, dataUpdatedAt: OPENED + 1_000, errorUpdatedAt: 0 },
     });
@@ -79,7 +97,7 @@ describe("useItemsLastVisit", () => {
       },
     });
     expect(result.current).toEqual(new Date("2026-02-01T00:00:00Z"));
-    expect(window.localStorage.getItem(KEY)).toBe("2026-03-01T00:01:10.000Z");
+    expect(window.localStorage.getItem(KEY)).toBe("2026-03-01T00:00:40.000Z");
   });
 
   it("does not store a cache patch or a failed fetch", () => {
@@ -99,7 +117,7 @@ describe("useItemsLastVisit", () => {
         errorUpdatedAt: 0,
       },
     });
-    expect(window.localStorage.getItem(KEY)).toBe("2026-03-01T00:00:11.000Z");
+    expect(window.localStorage.getItem(KEY)).toBe("2026-03-01T00:00:10.000Z");
     // A later fetch fails and leaves the patched data in place.
     rerender({
       inventory: { isFetching: true, dataUpdatedAt: OPENED + 5_000, errorUpdatedAt: 0 },
@@ -111,7 +129,7 @@ describe("useItemsLastVisit", () => {
         errorUpdatedAt: OPENED + 9_000,
       },
     });
-    expect(window.localStorage.getItem(KEY)).toBe("2026-03-01T00:00:11.000Z");
+    expect(window.localStorage.getItem(KEY)).toBe("2026-03-01T00:00:10.000Z");
   });
 
   it("does not store a fetch that ends without new data", () => {
@@ -141,6 +159,7 @@ describe("useItemsLastVisit", () => {
     });
     expect(window.localStorage.getItem(KEY)).toBe("2026-02-01T00:00:00.000Z");
     setVisibility("visible");
+    setSystemTime(new Date(OPENED + 1_000));
     rerender({
       inventory: { isFetching: true, dataUpdatedAt: OPENED + 1_000, errorUpdatedAt: 0 },
     });
@@ -151,7 +170,7 @@ describe("useItemsLastVisit", () => {
         errorUpdatedAt: 0,
       },
     });
-    expect(window.localStorage.getItem(KEY)).toBe("2026-03-01T00:00:12.000Z");
+    expect(window.localStorage.getItem(KEY)).toBe("2026-03-01T00:00:11.000Z");
   });
 
   it("reads each character's own last visit", () => {

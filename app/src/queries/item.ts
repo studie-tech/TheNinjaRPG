@@ -2806,10 +2806,10 @@ export const executeConsumedForConsumeMeal = (
         AND ${userRaidBuff.userId} = ${user.userId}
     `);
 
-/** Match the owned inventory bucket and quantity before claiming or publishing a stack merge. */
+/** Match the loaded inventory bucket, quantity and receipt before claiming or publishing a merge. */
 const mergeStackRowGuard = (
   userId: string,
-  item: Pick<UserItemMergeBucketRow, "id" | "equipped" | "storedAtHome">,
+  item: Pick<UserItemMergeBucketRow, "id" | "equipped" | "storedAtHome" | "receivedAt">,
   quantity: number,
 ) =>
   and(
@@ -2818,6 +2818,7 @@ const mergeStackRowGuard = (
     eq(userItem.userId, userId),
     eq(userItem.isInAuction, false),
     eq(userItem.quantity, quantity),
+    eq(userItem.receivedAt, item.receivedAt),
     eq(userItem.equipped, item.equipped),
     eq(userItem.storedAtHome, item.storedAtHome),
   );
