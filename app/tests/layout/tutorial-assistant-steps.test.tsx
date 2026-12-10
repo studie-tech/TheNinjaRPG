@@ -459,8 +459,17 @@ describe("each tutorial step", () => {
 });
 
 describe("collapsed graduation", () => {
-  it("moves a graduate whose lesson is collapsed onto the full-screen promotion", async () => {
+  /** The player collapsed the dock on the lesson at `index`. */
+  const collapseOn = (index: number) => {
     localStorage.setItem("activityDockOpen:actor", "false");
+    localStorage.setItem(
+      "activityDockCollapsedLesson:actor",
+      JSON.stringify(TUTORIAL_STEPS[index]!.id),
+    );
+  };
+
+  it("moves a graduate whose lesson is collapsed onto the full-screen promotion", async () => {
+    collapseOn(5);
     const rankUp = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-rank-up");
     show(5, { rank: "GENIN", userQuests: [] });
     await waitFor(() =>
@@ -496,8 +505,8 @@ describe("collapsed graduation", () => {
   });
 
   it("moves a player who reports for duty with the lesson collapsed on to the claim", async () => {
-    localStorage.setItem("activityDockOpen:actor", "false");
     const report = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-report");
+    collapseOn(report);
     const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-claim");
     const [akasumi] = GENIN_QUEST_OBJECTIVES.report.slice(2);
     show(report, {
@@ -517,8 +526,8 @@ describe("collapsed graduation", () => {
   });
 
   it("leaves a player on their way home with the lesson collapsed on the trip", async () => {
-    localStorage.setItem("activityDockOpen:actor", "false");
     const report = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-report");
+    collapseOn(report);
     const [akasumi] = GENIN_QUEST_OBJECTIVES.report.slice(2);
     show(report, {
       sector: TUTORIAL_WAKE_SECTOR,

@@ -69,11 +69,13 @@ export function useUntaughtModalOpen(
 }
 
 /**
- * The dock's open state, tab, seen story news and pinned quests, and the declined
- * Express Trials offer, stored on this device per account (`<name>:<userId>`).
+ * The dock's open state, the lesson it was collapsed on, its tab, seen story news and
+ * pinned quests, and the declined Express Trials offer, stored on this device per
+ * account (`<name>:<userId>`).
  */
 const CHARACTER_PRESENTATION_KEYS = [
   "activityDockOpen",
+  "activityDockCollapsedLesson",
   "activityDockTab",
   "activityDockAttention",
   "activityPinnedQuests",

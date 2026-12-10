@@ -9,6 +9,7 @@ afterEach(() => localStorage.clear());
 it("clears every presentation key of the account and keeps other accounts' keys", () => {
   const names = [
     "activityDockOpen",
+    "activityDockCollapsedLesson",
     "activityDockTab",
     "activityDockAttention",
     "activityPinnedQuests",
