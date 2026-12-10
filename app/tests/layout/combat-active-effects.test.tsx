@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { VisualizeEffects, VisualizeGroundEffects } from "@/layout/VisualizeEffects";
 import { getEffectMagnitude, getEffectPower } from "@/libs/combat/power";
 import { applyEffects } from "@/libs/combat/process";
 import { invertPower } from "@/libs/combat/tags";
-import type { GroundEffect } from "@/libs/combat/types";
+import type { GroundEffect, UserEffect } from "@/libs/combat/types";
 import { calcPoolCost } from "@/libs/combat/util";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import {
@@ -38,13 +38,107 @@ afterEach(() => {
   restoreBrowserGlobals();
 });
 
+function expectEffectRow(
+  view: ReturnType<typeof render>,
+  label: string,
+  duration: string,
+) {
+  expect(
+    view.getAllByText(label).map((text) => text.parentElement?.textContent),
+  ).toContain(`${label} · ${duration}`);
+}
+
 describe("combat active effects", () => {
+  it("labels prevention as a status and leaves out its internal power", () => {
+    const effect = makeEffect(
+      "buffprevent",
+      { power: 100, powerPerLevel: 0.3, rounds: 1 },
+      { ...runtime, isNew: false, level: 30 },
+    );
+    const view = render(<VisualizeEffects effects={[effect]} userId={userId} />);
+    expectEffectRow(view, "Buff Prevention", "1 round");
+    expect(view.container.textContent).not.toContain("109");
+  });
+
+  it("distinguishes Absorb conversions and their real damage scope and rounds", () => {
+    const effects = [
+      makeEffect(
+        "absorb",
+        {
+          power: 35,
+          rounds: 3,
+          poolsAffected: ["Chakra", "Health"],
+          generalTypes: ["Highest"],
+          elements: ["Fire"],
+        },
+        { ...runtime, id: "split", highestGenerals: ["speed"] },
+      ),
+      makeEffect(
+        "absorb",
+        { power: 20, rounds: 2, poolsAffected: ["Chakra"] },
+        { ...runtime, id: "chakra" },
+      ),
+      makeEffect(
+        "absorb",
+        { power: 65, rounds: 3, poolsAffected: ["Stamina"] },
+        { ...runtime, id: "opponent", targetId: "opponent" },
+      ),
+    ];
+    const view = render(<VisualizeEffects effects={effects} userId={userId} />);
+    expectEffectRow(
+      view,
+      "Absorb up to 35% of Speed damage, split across Chakra, Health",
+      "3 rounds",
+    );
+    expectEffectRow(view, "Absorb up to 20% of damage into Chakra", "2 rounds");
+    expect(view.container.textContent).not.toMatch(/Fire|55%|65%/);
+  });
+
+  it("uses a flat amount for Absorb in older battle data", () => {
+    const absorb = makeEffect("absorb", { power: 35, rounds: 1 }, runtime);
+    // Older packed effects can carry a flat calculation even though the current tag is percentage-only.
+    const effect = { ...absorb, calculation: "static" } as unknown as UserEffect;
+    const view = render(<VisualizeEffects effects={[effect]} userId={userId} />);
+    expectEffectRow(view, "Absorb up to 35 damage into Health", "1 round");
+  });
+
+  it("distinguishes elemental scope from unrestricted damage and names mastery", () => {
+    const effects = [
+      makeEffect(
+        "increasedamagegiven",
+        { power: 20, rounds: 1, elements: ["None"] },
+        { ...runtime, id: "non-elemental" },
+      ),
+      makeEffect(
+        "increasedamagegiven",
+        { power: 10, rounds: 1 },
+        { ...runtime, id: "all-damage" },
+      ),
+      makeEffect(
+        "increasemastery",
+        { power: 15, rounds: 1, masteryTypes: ["Ninjutsu"] },
+        { ...runtime, id: "mastery" },
+      ),
+    ];
+    const view = render(<VisualizeEffects effects={effects} userId={userId} />);
+    const damage = within(view.getByRole("region", { name: "Damage Given Buffs" }));
+    expect(damage.getByText("Non-elemental", { selector: "div" }).textContent).toBe(
+      "Non-elemental 20%",
+    );
+    expect(damage.getByText("All damage", { selector: "div" }).textContent).toBe(
+      "All damage 10%",
+    );
+    expect(view.getByText("Ninjutsu", { selector: "div" }).textContent).toBe(
+      "Ninjutsu +15%",
+    );
+  });
+
   it("caps stacked Parry at its effective maximum", () => {
     const effects = [60, 70].map((power) =>
       makeEffect("parry", { power, rounds: 3 }, { ...runtime, id: `parry-${power}` }),
     );
     const view = render(<VisualizeEffects effects={effects} userId={userId} />);
-    expect(view.getByText("Parry +100% ↻ 3")).toBeTruthy();
+    expectEffectRow(view, "Parry +100%", "3 rounds");
   });
 
   it.each(["parry", "curse"] as const)(
@@ -57,7 +151,7 @@ describe("combat active effects", () => {
       );
       const view = render(<VisualizeEffects effects={[effect]} userId={userId} />);
       const label = type === "parry" ? "Parry" : "Curse healing power";
-      expect(view.getByText(`${label} +100% ↻ 3`)).toBeTruthy();
+      expectEffectRow(view, `${label} +100%`, "3 rounds");
     },
   );
 
@@ -68,7 +162,7 @@ describe("combat active effects", () => {
       { ...runtime, level: 100 },
     );
     const view = render(<VisualizeEffects effects={[effect]} userId={userId} />);
-    expect(view.getByText("Reflect +100% ↻ 3")).toBeTruthy();
+    expectEffectRow(view, "Reflect +100%", "3 rounds");
   });
 
   it("shows ground effects at their applied percentage", () => {
@@ -192,7 +286,7 @@ describe("combat active effects", () => {
 
   it("distinguishes Curse healing power from its configured damage bonus", () => {
     const view = render(<VisualizeEffects effects={[storedCurse()]} userId={userId} />);
-    expect(view.getByText("Curse healing power +50% ↻ 2")).toBeTruthy();
+    expectEffectRow(view, "Curse healing power +50%", "2 rounds");
     expect(view.getByText("Configured damage bonus: +70%")).toBeTruthy();
   });
 
@@ -233,10 +327,10 @@ describe("combat active effects", () => {
     expect(view.queryByText(/Configured damage bonus:/)).toBeNull();
   });
 
-  const gearReflect = () =>
+  const gearReflect = (rounds?: number) =>
     makeEffect(
       "reflect",
-      { power: 8, rounds: 3, calculation: "percentage" },
+      { power: 8, rounds, calculation: "percentage" },
       { ...runtime, id: "gear-reflect", fromType: "accessory", isNew: false },
     );
   const jutsuReflect = () =>
@@ -248,20 +342,27 @@ describe("combat active effects", () => {
 
   it("adds an active Reflect jutsu to Reflect from gear", () => {
     const view = render(
+      <VisualizeEffects effects={[gearReflect(3), jutsuReflect()]} userId={userId} />,
+    );
+    expectEffectRow(view, "Reflect +48%", "2–3 rounds");
+  });
+
+  it("marks a total that mixes a timed effect with an untimed effect", () => {
+    const view = render(
       <VisualizeEffects effects={[gearReflect(), jutsuReflect()]} userId={userId} />,
     );
-    expect(view.getByText("Reflect +48% ↻ 3")).toBeTruthy();
+    expectEffectRow(view, "Reflect +48%", "Mixed durations");
   });
 
   it("says which effects the source filter hides and can show them again", () => {
     window.localStorage.setItem("ve_include_jutsu", "false");
     const view = render(
-      <VisualizeEffects effects={[gearReflect(), jutsuReflect()]} userId={userId} />,
+      <VisualizeEffects effects={[gearReflect(3), jutsuReflect()]} userId={userId} />,
     );
-    expect(view.getByText("Reflect +8% ↻ 3")).toBeTruthy();
+    expectEffectRow(view, "Reflect +8%", "3 rounds");
     expect(view.getByText(/1 effect hidden by the Jutsu filter/)).toBeTruthy();
     fireEvent.click(view.getByText("Show all"));
-    expect(view.getByText("Reflect +48% ↻ 3")).toBeTruthy();
+    expectEffectRow(view, "Reflect +48%", "2–3 rounds");
     expect(view.queryByText(/hidden by the/)).toBeNull();
   });
 
@@ -289,9 +390,7 @@ describe("combat active effects", () => {
       { ...runtime, id: "damage-potency" },
     );
     const view = render(<VisualizeEffects effects={[effect]} userId={userId} />);
-    expect(
-      view.getByText("Potency (Increase Damage Given, Fire) +20 ↻ 2"),
-    ).toBeTruthy();
+    expectEffectRow(view, "Potency (Increase Damage Given, Fire) +20", "2 rounds");
   });
 
   it("lists active effects that have no dedicated section", () => {
@@ -310,8 +409,8 @@ describe("combat active effects", () => {
     ];
     const view = render(<VisualizeEffects effects={effects} userId={userId} />);
     expect(view.getByText("Other Effects")).toBeTruthy();
-    expect(view.getByText("Potency (Reflect) +20 ↻ 2")).toBeTruthy();
-    expect(view.getByText(/^Pool Cost -10%/)).toBeTruthy();
+    expectEffectRow(view, "Potency (Reflect) +20", "2 rounds");
+    expect(view.getByText("Health Cost -10%")).toBeTruthy();
     expect(view.queryByText(/^Visual/)).toBeNull();
   });
 
@@ -324,9 +423,9 @@ describe("combat active effects", () => {
       ),
     );
     const view = render(<VisualizeEffects effects={effects} userId={userId} />);
-    expect(view.getByText("Pool Cost -10% ↻ 2")).toBeTruthy();
-    expect(view.getByText("Pool Cost -10% ↻ 3")).toBeTruthy();
-    expect(view.queryByText(/Pool Cost -20%/)).toBeNull();
+    expectEffectRow(view, "Chakra Cost -10%", "2 rounds");
+    expectEffectRow(view, "Chakra Cost -10%", "3 rounds");
+    expect(view.queryByText("Chakra Cost -20%")).toBeNull();
     expect(
       calcPoolCost(
         makeCombatAction({ chakraCost: 100 }),
@@ -334,6 +433,34 @@ describe("combat active effects", () => {
         makeBattleUser(userId),
       ).cpCost,
     ).toBe(81);
+  });
+
+  it("names the pool on each cost modifier", () => {
+    const effects = [
+      makeEffect(
+        "decreasepoolcost",
+        { power: 25, rounds: 3, poolsAffected: ["Chakra"] },
+        { ...runtime, id: "chakra-cost" },
+      ),
+      makeEffect(
+        "increasepoolcost",
+        { power: 65, rounds: 3, poolsAffected: ["Stamina"] },
+        { ...runtime, id: "stamina-cost" },
+      ),
+    ];
+    const view = render(<VisualizeEffects effects={effects} userId={userId} />);
+    expectEffectRow(view, "Chakra Cost -25%", "3 rounds");
+    expectEffectRow(view, "Stamina Cost +65%", "3 rounds");
+  });
+
+  it("does not display a pool-cost modifier with no selected pool", () => {
+    const effect = makeEffect(
+      "decreasepoolcost",
+      { power: 25, rounds: 3, poolsAffected: [] },
+      runtime,
+    );
+    const view = render(<VisualizeEffects effects={[effect]} userId={userId} />);
+    expect(view.queryByText("Other Effects")).toBeNull();
   });
 
   it("keeps pool-cost rows separate when flat and percentage modifiers are interleaved", () => {
@@ -355,9 +482,9 @@ describe("combat active effects", () => {
       ),
     ];
     const view = render(<VisualizeEffects effects={effects} userId={userId} />);
-    expect(view.getByText("Pool Cost +10 ↻ 2")).toBeTruthy();
-    expect(view.getByText("Pool Cost -50% ↻ 2")).toBeTruthy();
-    expect(view.getByText("Pool Cost +10 ↻ 3")).toBeTruthy();
+    expectEffectRow(view, "Chakra Cost +10", "2 rounds");
+    expectEffectRow(view, "Chakra Cost -50%", "2 rounds");
+    expectEffectRow(view, "Chakra Cost +10", "3 rounds");
     expect(
       calcPoolCost(
         makeCombatAction({ chakraCost: 100 }),
@@ -381,8 +508,8 @@ describe("combat active effects", () => {
       ),
     ];
     const view = render(<VisualizeEffects effects={effects} userId={userId} />);
-    expect(view.getByText("Aggro (Current Enmity) +20% ↻ 2")).toBeTruthy();
-    expect(view.getByText("Aggro (Generation) -20% ↻ 2")).toBeTruthy();
+    expectEffectRow(view, "Aggro (Current Enmity) +20%", "2 rounds");
+    expectEffectRow(view, "Aggro (Generation) -20%", "2 rounds");
     expect(view.queryByText(/Aggro 0%/)).toBeNull();
   });
 
@@ -410,8 +537,8 @@ describe("combat active effects", () => {
         userId={userId}
       />,
     );
-    expect(view.getByText("Potency (Reflect, Fire) +20 ↻ 2")).toBeTruthy();
-    expect(view.getByText("Potency (Reflect, Water) +30 ↻ 2")).toBeTruthy();
+    expectEffectRow(view, "Potency (Reflect, Fire) +20", "2 rounds");
+    expectEffectRow(view, "Potency (Reflect, Water) +30", "2 rounds");
     expect(view.queryByText(/\+50/)).toBeNull();
   });
 
@@ -437,16 +564,17 @@ describe("combat active effects", () => {
       />,
     );
     const sections = [
-      ["Damage Given Buffs", "DGB", "20%", "text-green-500"],
-      ["Damage Given Reduction", "DGR", "15%", "text-red-500"],
-      ["Damage Taken Reduction", "DTR", "25%", "text-green-500"],
-      ["Damage Taken Increase", "DTI", "30%", "text-red-500"],
+      ["Damage Given Buffs", "Fire", "20%"],
+      ["Damage Given Reduction", "Water", "15%"],
+      ["Damage Taken Reduction", "Wind", "25%"],
+      ["Damage Taken Increase", "Lightning", "30%"],
     ] as const;
-    for (const [label, abbr, value, color] of sections) {
+    for (const [label, element, value] of sections) {
       const section = view.getByRole("region", { name: label });
-      expect(section.querySelector(`abbr[title="${label}"]`)?.textContent).toBe(abbr);
-      expect(section.textContent).toContain(value);
-      expect(view.getByText(value).className).toContain(color);
+      expect(within(section).getByText(label)).toBeTruthy();
+      expect(section.querySelector("abbr")).toBeNull();
+      expect(within(section).getByText(element, { selector: "div" })).toBeTruthy();
+      expect(within(section).getByText(value)).toBeTruthy();
       expect(section.textContent).not.toMatch(/[+-]\d/);
     }
     expect(view.queryByText("Damage Given")).toBeNull();
@@ -457,10 +585,10 @@ describe("combat active effects", () => {
     "preserves zero damage modifier directions with seal=%s",
     (sealed) => {
       const modifiers = [
-        ["increasedamagegiven", "Damage Given Buffs", "Fire", "text-green-500"],
-        ["decreasedamagegiven", "Damage Given Reduction", "Water", "text-red-500"],
-        ["decreasedamagetaken", "Damage Taken Reduction", "Wind", "text-green-500"],
-        ["increasedamagetaken", "Damage Taken Increase", "Lightning", "text-red-500"],
+        ["increasedamagegiven", "Damage Given Buffs", "Fire"],
+        ["decreasedamagegiven", "Damage Given Reduction", "Water"],
+        ["decreasedamagetaken", "Damage Taken Reduction", "Wind"],
+        ["increasedamagetaken", "Damage Taken Increase", "Lightning"],
       ] as const;
       const effects = modifiers.map(([type, , element]) =>
         makeEffect(
@@ -473,12 +601,11 @@ describe("combat active effects", () => {
         effects.push(makeEffect("seal", { rounds: 2 }, { ...runtime, isNew: false }));
       }
       const view = render(<VisualizeEffects effects={effects} userId={userId} />);
-      for (const [, label, , color] of modifiers) {
+      for (const [, label] of modifiers) {
         const section = view.getByRole("region", { name: label });
-        const value = section.querySelector(`.${color}`);
-        expect(value?.textContent).toBe("0%");
-        expect(value?.classList.contains("line-through")).toBe(sealed);
-        expect(section.textContent).toContain("↻ 2");
+        const value = within(section).getByText("0%");
+        expect(value.classList.contains("line-through")).toBe(sealed);
+        expect(section.textContent).toContain("2 rounds");
       }
     },
   );
@@ -494,9 +621,9 @@ describe("combat active effects", () => {
       makeEffect("increaseheal", { power: 20, rounds: 2 }, runtime),
     ];
     const view = render(<VisualizeEffects effects={effects} userId={userId} />);
-    expect(view.getByText("-12%").className).toContain("text-red-500");
-    expect(view.getByText("+13%").className).toContain("text-green-500");
-    expect(view.getByText("+20%").className).toContain("text-green-500");
+    expect(view.getByText("-12%")).toBeTruthy();
+    expect(view.getByText("+13%")).toBeTruthy();
+    expect(view.getByText("+20%")).toBeTruthy();
   });
 
   it("files a net damage modifier under the direction it ends up in", () => {
@@ -534,7 +661,7 @@ describe("combat active effects", () => {
       );
       const effects = reversed ? [weak, strong] : [strong, weak];
       const view = render(<VisualizeEffects effects={effects} userId={userId} />);
-      expect(view.getByText("Recoil +40% ↻ 1")).toBeTruthy();
+      expectEffectRow(view, "Recoil +40%", "1 round");
       expect(view.queryByText(/Recoil \+60%/)).toBeNull();
     },
   );
@@ -548,6 +675,6 @@ describe("combat active effects", () => {
       ),
     );
     const view = render(<VisualizeEffects effects={effects} userId={userId} />);
-    expect(view.getByText("Recoil +40% ↻ 3")).toBeTruthy();
+    expectEffectRow(view, "Recoil +40%", "3 rounds");
   });
 });

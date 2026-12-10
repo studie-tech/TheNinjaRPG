@@ -3,10 +3,12 @@ import type React from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import type {
+  AdjustableBasicAction,
   CombatStatType,
   ElementName,
   GeneralType,
   MasteryType,
+  PoolType,
   StatType,
 } from "@/drizzle/constants";
 import { DIFFUSE_MAX_PERCENTAGE, PARRY_MAX_PERCENTAGE } from "@/drizzle/constants";
@@ -15,6 +17,7 @@ import ElementImage from "@/layout/ElementImage";
 import { POTENCY_TAG_LABELS } from "@/libs/combat/potency";
 import { getEffectMagnitude } from "@/libs/combat/power";
 import { getPuppetApBudget } from "@/libs/combat/puppet";
+import { getLowerGenerals } from "@/libs/combat/tags";
 import type { BattleUserState, GroundEffect, UserEffect } from "@/libs/combat/types";
 import {
   getPreventTypeName,
@@ -23,7 +26,12 @@ import {
   sealCheck,
 } from "@/libs/combat/util";
 import { cn } from "@/libs/shadui";
-import { isNegativeUserEffect, isPositiveUserEffect } from "@/validators/combat";
+import { humanizeIdentifier } from "@/utils/string";
+import {
+  isNegativeUserEffect,
+  isPositiveUserEffect,
+  PreventTagTypes,
+} from "@/validators/combat";
 
 type EffectCategory =
   | GeneralType
@@ -31,6 +39,10 @@ type EffectCategory =
   | CombatStatType
   | MasteryType
   | ElementName
+  | PoolType
+  | AdjustableBasicAction
+  | "Energy"
+  | "All damage"
   | "All";
 
 type CollapsedEffect = {
@@ -41,12 +53,13 @@ type CollapsedEffect = {
   upDownEffect: boolean;
   /** Direction of the first collapsed modifier, for rows a seal zeroes out. */
   direction: 1 | -1;
-  rounds: number[];
+  rounds: (number | undefined)[];
   sealed: boolean;
   blocks?: string; // For immunity effects
   detail?: string; // Keeps potency tags and aggro modes apart
   instanceId?: string; // Preserves modifiers whose application order matters
   detailElements?: string; // ...and for different element selections
+  absorb?: { pools: PoolType[]; damageTypes: string[] };
 };
 
 /** Tags that only drive visuals, actions or one-off placement, so they have no lasting row. */
@@ -61,33 +74,34 @@ const UNLISTED_TYPES = new Set([
   "flee",
 ]);
 
-/** Plain-language damage modifier sections, with the abbreviations players use. */
+/** Damage modifier section names state their direction. */
 const DAMAGE_MODIFIER_SECTIONS = [
   {
     type: "damagegiven",
     increase: true,
     label: "Damage Given Buffs",
-    abbr: "DGB",
   },
   {
     type: "damagegiven",
     increase: false,
     label: "Damage Given Reduction",
-    abbr: "DGR",
   },
   {
     type: "damagetaken",
     increase: false,
     label: "Damage Taken Reduction",
-    abbr: "DTR",
   },
   {
     type: "damagetaken",
     increase: true,
     label: "Damage Taken Increase",
-    abbr: "DTI",
   },
 ] as const;
+
+/** Active status labels whose raw power is a roll or internal configuration. */
+const STATUS_WITHOUT_AMOUNT = new Set([...PreventTagTypes, "immunity", "seal"]);
+
+const JUTSU_CATS: EffectCategory[] = ["Taijutsu", "Ninjutsu", "Genjutsu", "Bukijutsu"];
 
 const SOURCE_FILTERS = [
   { id: "jutsu", label: "Jutsu" },
@@ -189,18 +203,31 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     .filter((e) => e.targetId === userId)
     .filter((e) => e.rounds === undefined || e.rounds > 0)
     .reduce((acc, val) => {
+      const isPoolCost =
+        val.type === "increasepoolcost" || val.type === "decreasepoolcost";
+      const absorb =
+        val.type === "absorb"
+          ? {
+              pools: val.poolsAffected ?? ["Health" as const],
+              damageTypes: getLowerGenerals(val.generalTypes, val.highestGenerals).map(
+                humanizeIdentifier,
+              ),
+            }
+          : undefined;
+      if (absorb && absorb.pools.length === 0) return acc;
       const masteryTypes = ("masteryTypes" in val && val?.masteryTypes) || [];
-      const stats = [
+      const stats: EffectCategory[] = [
         ...getStatTypeLabels(val),
         ...masteryTypes,
         ...(("generalTypes" in val && val?.generalTypes) || []),
-        ...(("elements" in val && val?.elements) || []),
+        ...(("elements" in val && val.elements) || []),
         ...(("actionsAffected" in val && val?.actionsAffected) || []),
         ...(("poolsAffected" in val && val?.poolsAffected) || []),
       ];
       const isSealed = sealCheck(val, sealEffects);
-      let cats = stats.length === 0 ? ["All"] : stats;
-      const JUTSU_CATS = ["Taijutsu", "Ninjutsu", "Genjutsu", "Bukijutsu"];
+      let cats: EffectCategory[] = stats.length === 0 ? ["All"] : stats;
+      if (absorb) cats = [absorb.pools[0] ?? "All"];
+      if (isPoolCost) cats = stats.filter((category) => category !== "Energy");
       // Masteries also span Bloodline and Sage, so four jutsu masteries are not "All".
       if (masteryTypes.length === 0 && JUTSU_CATS.every((jc) => cats.includes(jc))) {
         cats = cats.filter((c) => !JUTSU_CATS.includes(c));
@@ -237,9 +264,9 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
           : "affectedTag" in val && typeof val.affectedTag === "string"
             ? val.affectedTag
             : undefined;
-      // Pool costs and current enmity apply sequentially, so additive totals are misleading.
+      // Absorb splits one conversion among its pools; pool costs and enmity apply sequentially.
       const instanceId =
-        baseType === "poolcost" || (baseType === "aggro" && detail === "ENMITY")
+        absorb || isPoolCost || (baseType === "aggro" && detail === "ENMITY")
           ? val.id
           : undefined;
       // Potency only boosts tags of its selected elements, like getEffectStackKey.
@@ -261,21 +288,16 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
             (e.detailElements ?? "") === detailElements,
         );
         if (found) {
-          // Recoil's displayed timer belongs to the selected magnitude, including ties.
-          if (val.type === "recoil") {
-            if (value > found.value) found.rounds = val.rounds ? [val.rounds] : [];
-            else if (value === found.value) {
-              if (!val.rounds) found.rounds = [];
-              else if (found.rounds.length > 0) found.rounds.push(val.rounds);
-            }
-          } else if (val.rounds) {
+          // For strongest-only effects the selected magnitude owns the timer.
+          const usesStrongest = val.type === "diffuse" || val.type === "recoil";
+          if (usesStrongest && value > found.value) {
+            found.rounds = [val.rounds];
+          } else if (!usesStrongest || value === found.value) {
             found.rounds.push(val.rounds);
           }
-          // Diffuse and recoil use the strongest active value rather than adding effects.
-          found.value =
-            val.type === "diffuse" || val.type === "recoil"
-              ? Math.max(found.value, value)
-              : found.value + value;
+          found.value = usesStrongest
+            ? Math.max(found.value, value)
+            : found.value + value;
           if (val.type === "parry") {
             found.value = Math.min(PARRY_MAX_PERCENTAGE, found.value);
           }
@@ -283,16 +305,17 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
           acc.push({
             type: baseType,
             value: isSealed ? 0 : value,
-            category: cat as EffectCategory,
+            category: cat,
             calculation: val.calculation,
             upDownEffect: dual,
             direction: sign,
-            rounds: val.rounds ? [val.rounds] : [],
+            rounds: [val.rounds],
             sealed: isSealed,
             blocks: valBlocks,
             detail,
             instanceId,
             detailElements,
+            absorb,
           });
         }
       });
@@ -306,37 +329,70 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     const pct = e.type !== "wound" && e.calculation === "percentage" ? "%" : "";
     return `${e.value > 0 ? "+" : ""}${Math.round(e.value)}${pct}`;
   };
-  const roundsTxt = (e: CollapsedEffect) =>
-    e.rounds.length > 0 ? `↻ ${Math.max(...e.rounds)}` : "";
+  const roundsTxt = (e: CollapsedEffect) => {
+    const finite = e.rounds.filter((rounds) => rounds !== undefined);
+    if (finite.length === 0) return "";
+    const longest = Math.max(...finite);
+    if (e.rounds.every((rounds) => rounds === longest)) {
+      return `${longest} ${longest === 1 ? "round" : "rounds"}`;
+    }
+    // A tied strongest modifier keeps its value until the last tied copy ends.
+    if (e.type === "diffuse" || e.type === "recoil") {
+      return finite.length === e.rounds.length ? `${longest} rounds` : "";
+    }
+    return finite.length === e.rounds.length
+      ? `${Math.min(...finite)}–${longest} rounds`
+      : "Mixed durations";
+  };
+
+  const scopeLabel = (category: EffectCategory) => {
+    if (category === "None") return "Non-elemental";
+    return category[0] === category[0]?.toLowerCase()
+      ? humanizeIdentifier(category)
+      : category;
+  };
+
+  const addScope = (label: string, category: EffectCategory) =>
+    category === "All" ? label : `${label} (${scopeLabel(category)})`;
+
+  const effectIcon = (category: EffectCategory) => (
+    <ElementImage
+      element={category === "All damage" || category === "Energy" ? "All" : category}
+      decorative
+      className="h-5 w-5"
+    />
+  );
 
   const isIncrease = (e: CollapsedEffect) =>
     e.value !== 0 ? e.value > 0 : e.direction > 0;
 
   const renderCompact = (e: CollapsedEffect, i: number) => {
     const isDamageModifier = e.type === "damagegiven" || e.type === "damagetaken";
-    const isPositiveEffect = isDamageModifier
-      ? isIncrease(e) === (e.type === "damagegiven")
-      : e.value > 0;
+    const duration = roundsTxt(e);
+    const label =
+      e.type === "damage" || e.type === "wound"
+        ? addScope(e.type === "damage" ? "Damage" : "Wound", e.category)
+        : e.category === "All"
+          ? ""
+          : scopeLabel(e.category);
 
     return (
       <div
         key={`${i}-${e.type}-${e.category}-${e.blocks || ""}`}
-        className="flex flex-row items-center gap-2"
+        className="flex items-start gap-1.5 text-xs"
       >
-        <ElementImage element={e.category} className="h-6 w-6 shrink-0" />
-        <div className="flex flex-col leading-none">
-          <div
-            className={cn(
-              isPositiveEffect ? "text-green-500" : "text-red-500",
-              e.sealed && "line-through",
-            )}
-          >
-            {/* Damage section headings carry the direction, so show only magnitude. */}
-            {isDamageModifier
-              ? `${Math.abs(Math.round(e.value))}${e.calculation === "percentage" ? "%" : ""}`
-              : valueTxt(e)}
+        {effectIcon(e.category)}
+        <div className="min-w-0">
+          <div>
+            {label && <>{label} </>}
+            <span className={cn("font-medium", e.sealed && "line-through")}>
+              {/* Damage section headings carry the direction. */}
+              {isDamageModifier
+                ? `${Math.abs(Math.round(e.value))}${e.calculation === "percentage" ? "%" : ""}`
+                : valueTxt(e)}
+            </span>
           </div>
-          {roundsTxt(e) && <div className="text-xs">{roundsTxt(e)}</div>}
+          {duration && <div className="opacity-80">{duration}</div>}
         </div>
       </div>
     );
@@ -479,21 +535,21 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     poison: "Poison",
     lifesteal: "Lifesteal",
     range: "Range",
-    fleeprevent: "Cannot Flee",
-    robprevent: "Cannot be Robbed",
-    buffprevent: "Cannot be Buffed",
-    debuffprevent: "Cannot be Debuffed",
-    clearprevent: "Cannot be Cleared",
-    cleanseprevent: "Cannot be Cleansed",
-    healprevent: "Cannot be Healed",
-    stunprevent: "Cannot be Stunned",
-    moveprevent: "Immobilized",
-    sealprevent: "Cannot be Sealed",
-    onehitkillprevent: "Cannot be OHKO'd",
-    summonprevent: "Cannot Summon",
+    fleeprevent: "Flee Prevention",
+    robprevent: "Robbery Prevention",
+    buffprevent: "Buff Prevention",
+    debuffprevent: "Debuff Prevention",
+    clearprevent: "Clear Prevention",
+    cleanseprevent: "Cleanse Prevention",
+    healprevent: "Heal Prevention",
+    stunprevent: "Stun Prevention",
+    moveprevent: "Movement Prevention",
+    sealprevent: "Seal Prevention",
+    onehitkillprevent: "One-Hit Kill Prevention",
+    summonprevent: "Summon Prevention",
     disarm: "Disarmed",
     immunity: "Immunity",
-    seal: "BL Sealed",
+    seal: "Bloodline Sealed",
     stun: "Stunned",
     puppet: "Puppeted",
     stealth: "Stealthed",
@@ -504,20 +560,28 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     timedilation: "Time Dilation",
     redirection: "Redirection",
     swap: "Swap",
-    pools: "Pool",
+    pools: "Max Pool",
   };
 
   const getEffectLabel = (e: (typeof statusEffects)[number]) => {
-    if (e.type === "immunity" && "blocks" in e && e.blocks) {
-      const preventType = getPreventTypeName(e.blocks as string);
+    if (e.type === "immunity" && e.blocks) {
+      const preventType = getPreventTypeName(e.blocks);
       return `Immune to ${preventType.charAt(0).toUpperCase() + preventType.slice(1)} Prevent`;
     }
-    return statusLabel[e.type] || e.type;
+    if (e.absorb) {
+      const { pools, damageTypes } = e.absorb;
+      const conversion = pools.length > 1 ? ", split across" : " into";
+      const damage =
+        damageTypes.length > 0 ? `${damageTypes.join(" or ")} damage` : "damage";
+      const amount = `${Math.round(e.value)}${e.calculation === "percentage" ? "% of" : ""}`;
+      return `Absorb up to ${amount} ${damage}${conversion} ${pools.join(", ")}`;
+    }
+    const label = addScope(statusLabel[e.type] || e.type, e.category);
+    return STATUS_WITHOUT_AMOUNT.has(e.type) ? label : `${label} ${valueTxt(e)}`;
   };
 
   const otherLabel: Record<string, string> = {
     aggro: "Aggro",
-    poolcost: "Pool Cost",
     potency: "Potency",
     regeneration: "Regeneration",
     heal: "Heal",
@@ -540,7 +604,10 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     if (e.type === "aggro") {
       return `${label} (${e.detail === "ENMITY" ? "Current Enmity" : "Generation"})`;
     }
-    if (e.type !== "potency") return label;
+    if (e.type === "poolcost") {
+      return `${scopeLabel(e.category)} Cost`;
+    }
+    if (e.type !== "potency") return addScope(label, e.category);
     const parts = [
       ...(e.detail && e.detail !== "all"
         ? [POTENCY_TAG_LABELS[e.detail as keyof typeof POTENCY_TAG_LABELS] ?? e.detail]
@@ -550,29 +617,24 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     return parts.length > 0 ? `${label} (${parts.join(", ")})` : label;
   };
 
-  const otherVisuals = otherEffects.map((e) => (
-    <div
-      key={`${e.type}-${e.category}-${e.calculation}-${e.sealed}-${e.detail || ""}-${e.detailElements || ""}-${e.instanceId || ""}`}
-      className="flex flex-row items-center gap-2 text-xs"
-    >
-      <ElementImage element={e.category} className="h-6 w-6 shrink-0" />
+  const renderNamed = (e: CollapsedEffect, label: string) => {
+    const duration = roundsTxt(e);
+    return (
       <div
-        className={cn(e.sealed && "line-through")}
-      >{`${getOtherLabel(e)} ${valueTxt(e)} ${roundsTxt(e)}`}</div>
-    </div>
-  ));
-
-  const statusVisuals = statusEffects.map((e) => (
-    <div
-      key={`${e.type}-${e.category}-${e.blocks || ""}`}
-      className="flex flex-row items-center gap-2 text-xs"
-    >
-      <ElementImage element={e.category} className="h-6 w-6 shrink-0" />
-      <div
-        className={cn(e.sealed && "line-through")}
-      >{`${getEffectLabel(e)} ${valueTxt(e)} ${roundsTxt(e)}`}</div>
-    </div>
-  ));
+        key={`${e.type}-${e.category}-${e.calculation}-${e.sealed}-${e.blocks || ""}-${e.detail || ""}-${e.detailElements || ""}-${e.instanceId || ""}`}
+        className="flex items-start gap-1.5 text-xs"
+      >
+        {effectIcon(e.absorb && e.absorb.pools.length > 1 ? "All" : e.category)}
+        <div>
+          <span className={cn(e.sealed && "line-through")}>{label}</span>
+          {duration && (
+            <span className="whitespace-nowrap opacity-80">{` · ${duration}`}</span>
+          )}
+        </div>
+      </div>
+    );
+  };
+  const compactGridClass = "grid gap-x-2 gap-y-1 @min-[13rem]:grid-cols-2";
 
   const activeCurses = filteredEffects.filter(
     (effect) =>
@@ -653,10 +715,12 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
         </div>
       )}
 
-      {statusVisuals.length > 0 && (
+      {statusEffects.length > 0 && (
         <div>
           <div className="mb-1 font-semibold">Statuses</div>
-          <div className="flex flex-col gap-1">{statusVisuals}</div>
+          <div className="flex flex-col gap-1">
+            {statusEffects.map((effect) => renderNamed(effect, getEffectLabel(effect)))}
+          </div>
         </div>
       )}
 
@@ -690,67 +754,48 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
       )}
 
       {damageModifierSections.map((section) => (
-        <section key={section.abbr} aria-label={section.label}>
-          {/* Wide panels name the section in full; narrow ones lead with the
-              abbreviation and spell it out below, since touch has no hover. */}
-          <div className="mb-1">
-            <div className="flex items-baseline gap-x-1.5 font-semibold">
-              <span className="hidden @min-[15rem]:inline">{section.label}</span>
-              <abbr
-                title={section.label}
-                className="no-underline @min-[15rem]:text-xs @min-[15rem]:font-normal @min-[15rem]:opacity-70"
-              >
-                {section.abbr}
-              </abbr>
-            </div>
-            <div aria-hidden className="text-xs opacity-80 @min-[15rem]:hidden">
-              {section.label}
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-1">
-            {section.effects.map(renderCompact)}
-          </div>
+        <section key={section.label} aria-label={section.label}>
+          <div className="mb-1 pr-6 font-semibold">{section.label}</div>
+          <div className={compactGridClass}>{section.effects.map(renderCompact)}</div>
         </section>
       ))}
 
       {healGivenEffects.length > 0 && (
         <div>
           <div className="mb-1 font-semibold">Heal Given</div>
-          <div className="grid grid-cols-2 gap-1">
-            {healGivenEffects.map(renderCompact)}
-          </div>
+          <div className={compactGridClass}>{healGivenEffects.map(renderCompact)}</div>
         </div>
       )}
 
       {statEffects.length > 0 && (
         <div>
           <div className="mb-1 font-semibold">Stats</div>
-          <div className="grid grid-cols-2 gap-1">{statEffects.map(renderCompact)}</div>
+          <div className={compactGridClass}>{statEffects.map(renderCompact)}</div>
         </div>
       )}
 
       {masteryEffects.length > 0 && (
         <div>
           <div className="mb-1 font-semibold">Masteries</div>
-          <div className="grid grid-cols-2 gap-1">
-            {masteryEffects.map(renderCompact)}
-          </div>
+          <div className={compactGridClass}>{masteryEffects.map(renderCompact)}</div>
         </div>
       )}
 
       {damageEffects.length > 0 && (
         <div>
           <div className="mb-1 font-semibold">Residual Damage</div>
-          <div className="grid grid-cols-2 gap-1">
-            {damageEffects.map(renderCompact)}
-          </div>
+          <div className={compactGridClass}>{damageEffects.map(renderCompact)}</div>
         </div>
       )}
 
-      {otherVisuals.length > 0 && (
+      {otherEffects.length > 0 && (
         <div>
           <div className="mb-1 font-semibold">Other Effects</div>
-          <div className="flex flex-col gap-1">{otherVisuals}</div>
+          <div className="flex flex-col gap-1">
+            {otherEffects.map((effect) =>
+              renderNamed(effect, `${getOtherLabel(effect)} ${valueTxt(effect)}`),
+            )}
+          </div>
         </div>
       )}
     </div>
