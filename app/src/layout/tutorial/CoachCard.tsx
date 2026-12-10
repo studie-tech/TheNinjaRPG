@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Loader2, MousePointerClick, X } from "lucide-react";
+import { ChevronDown, Loader2, MousePointerClick } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getSpotlightKeepRects } from "@/layout/tutorial/Spotlight";
@@ -50,9 +50,9 @@ export const CoachCard = ({
   children?: ReactNode;
   /** Controls that answer the step, kept in view under the scrolling text. */
   footer?: ReactNode;
-  /** Shows the header's close button. */
+  /** Shows the quiet text button that ends the guidance. */
   onDismiss?: () => void;
-  /** Accessible name of the close button. */
+  /** The text of that button. */
   dismissLabel?: string;
   /** The coach's column down the card's left side; the text stays above it. */
   portrait?: ReactNode;
@@ -88,6 +88,31 @@ export const CoachCard = ({
     document.addEventListener("pointerdown", fold, true);
     return () => document.removeEventListener("pointerdown", fold, true);
   }, [canFold, foldKey, isFolded]);
+  // Named in words rather than a close cross, which under the dock's own collapse control
+  // would read as "hide this card" and end the guidance by mistake. It sits at the end of
+  // the progress bar, away from the step's own controls, and in the header without one.
+  const dismissButton = onDismiss && (
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onDismiss();
+      }}
+      disabled={isBusy}
+      className="text-muted-foreground hover:text-foreground -my-1 -mr-2 h-auto shrink-0 px-2 py-1 text-sm font-normal underline underline-offset-2 @max-[34rem]/dock:text-base"
+    >
+      {isBusy ? (
+        <>
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          Disabling
+        </>
+      ) : (
+        dismissLabel
+      )}
+    </Button>
+  );
   return (
     <div
       ref={cardRef}
@@ -115,48 +140,31 @@ export const CoachCard = ({
               {title}
             </h2>
           </div>
-          {onDismiss && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onDismiss();
-              }}
-              disabled={isBusy}
-              className="-mr-2 h-8 w-8 shrink-0 opacity-60 hover:opacity-100"
-              title={isBusy ? "Disabling" : dismissLabel}
-              aria-label={isBusy ? "Disabling" : dismissLabel}
-            >
-              {isBusy ? (
-                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-              ) : (
-                <X className="h-5 w-5" aria-hidden="true" />
-              )}
-            </Button>
-          )}
+          {!progress && dismissButton}
         </header>
         {progress && (
-          <div
-            className="flex gap-1 px-4 pt-2 md:px-5 @max-[34rem]/dock:pt-1.5"
-            role="progressbar"
-            aria-label="Chapter progress"
-            aria-valuemin={1}
-            aria-valuemax={progress.total}
-            aria-valuenow={progress.position}
-          >
-            {Array.from({ length: progress.total }, (_, i) => (
-              <span
-                key={i}
-                className={cn(
-                  "h-1.5 flex-1 rounded-full",
-                  i < progress.position
-                    ? "bg-primary dark:bg-amber-400"
-                    : "bg-primary/20 dark:bg-amber-400/25",
-                )}
-              />
-            ))}
+          <div className="flex items-center gap-3 px-4 pt-2 md:px-5 @max-[34rem]/dock:pt-1.5">
+            <div
+              className="flex flex-1 gap-1"
+              role="progressbar"
+              aria-label="Chapter progress"
+              aria-valuemin={1}
+              aria-valuemax={progress.total}
+              aria-valuenow={progress.position}
+            >
+              {Array.from({ length: progress.total }, (_, i) => (
+                <span
+                  key={i}
+                  className={cn(
+                    "h-1.5 flex-1 rounded-full",
+                    i < progress.position
+                      ? "bg-primary dark:bg-amber-400"
+                      : "bg-primary/20 dark:bg-amber-400/25",
+                  )}
+                />
+              ))}
+            </div>
+            {dismissButton}
           </div>
         )}
         {/* A strip along the foot of the screen (from 44rem, 528px) keeps the controls

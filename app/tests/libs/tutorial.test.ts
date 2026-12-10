@@ -30,6 +30,7 @@ import {
   getTutorialStepPath,
   getTutorialStrandedBattleStepId,
   getTutorialTakeQuestId,
+  getTutorialTopicsAhead,
   getTutorialTripPhase,
   hasOutgrownTutorial,
   isDialogAheadOfLesson,
@@ -541,6 +542,45 @@ describe("getTutorialChapterProgress", () => {
 
   it("has no progress past the last step", () => {
     expect(getTutorialChapterProgress(steps, 5)).toBeUndefined();
+  });
+});
+
+describe("getTutorialTopicsAhead", () => {
+  const steps = [
+    { teaches: ["combat"] },
+    {},
+    { teaches: ["training", "items"] },
+    { teaches: ["the exam"] },
+    { teaches: ["the Dashboard"] },
+  ];
+
+  it("lists each topic until the step that closes it is behind", () => {
+    expect(getTutorialTopicsAhead(steps, 0)).toEqual([
+      "combat",
+      "training",
+      "items",
+      "the exam",
+      "the Dashboard",
+    ]);
+    expect(getTutorialTopicsAhead(steps, 1)).toEqual([
+      "training",
+      "items",
+      "the exam",
+      "the Dashboard",
+    ]);
+    expect(getTutorialTopicsAhead(steps, 4)).toEqual(["the Dashboard"]);
+  });
+
+  it("has no topics past the last step", () => {
+    expect(getTutorialTopicsAhead(steps, 5)).toEqual([]);
+  });
+
+  it("names only what the last lesson teaches on the last lesson", () => {
+    const last = TUTORIAL_STEPS.length - 1;
+    expect(TUTORIAL_STEPS[last]?.id).toBe("exam-dashboard");
+    expect(getTutorialTopicsAhead(TUTORIAL_STEPS, last)).toEqual([
+      "your Dashboard and daily streak",
+    ]);
   });
 });
 

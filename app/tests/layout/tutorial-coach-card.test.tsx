@@ -200,3 +200,36 @@ describe("coach card nudge", () => {
     );
   });
 });
+
+describe("coach card skip control", () => {
+  const onDismiss = vi.fn();
+  const card = (progress?: { position: number; total: number }) => (
+    <CoachCard
+      title="Your Energy"
+      progress={progress}
+      action="Tap Next, and we'll spend some."
+      footer={<button type="button">Next</button>}
+      onDismiss={onDismiss}
+    />
+  );
+  beforeEach(() => onDismiss.mockClear());
+
+  it("names the skip in words at the end of the progress bar, away from the step's controls", () => {
+    const view = render(card({ position: 2, total: 5 }));
+    const skip = view.getByRole("button", { name: "Skip tutorial" });
+    expect(skip.textContent).toBe("Skip tutorial");
+    expect(skip.parentElement?.querySelector("[role=progressbar]")).not.toBeNull();
+    expect(skip.closest("header")).toBeNull();
+    const next = view.getByRole("button", { name: "Next" });
+    expect(next.closest("fieldset")?.contains(skip)).toBe(false);
+    fireEvent.click(skip);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the skip in the header of a card without progress", () => {
+    const view = render(card());
+    expect(
+      view.getByRole("button", { name: "Skip tutorial" }).closest("header"),
+    ).not.toBeNull();
+  });
+});

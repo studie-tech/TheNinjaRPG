@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { type ImgHTMLAttributes, type ReactNode, useMemo } from "react";
 import * as client from "@/app/_trpc/client";
@@ -20,6 +27,7 @@ import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
 import { updateUserCache } from "@/utils/userCache";
 import {
+  flushRadixFocus,
   installBrowserGlobals,
   restoreBrowserGlobals,
   swapProperty,
@@ -121,6 +129,7 @@ vi.mock("@/libs/tutorialSteps", () => {
   const step = {
     id: "welcome",
     chapter: "arrival",
+    teaches: ["combat", "training"],
     title: "Welcome",
     description: "Welcome",
     page: "/profile",
@@ -524,6 +533,53 @@ describe("TutorialAssistant account boundary", () => {
     view.rerender(assistantElement());
     expect(view.container.innerHTML).toBe("");
     expect(mocks.rewardHook).not.toHaveBeenCalled();
+  });
+});
+
+describe("TutorialAssistant skip confirmation", () => {
+  // The real dialog, so its focus on opening is the one players get.
+  beforeEach(() => {
+    for (const spy of dialogSpies) spy.mockRestore();
+    dialogSpies.length = 0;
+  });
+  afterEach(async () => {
+    cleanup();
+    await flushRadixFocus();
+  });
+
+  it("names what skipping gives up and leaves keeping the lessons as the default", async () => {
+    const view = renderAssistant();
+    fireEvent.click(view.getByRole("button", { name: "Skip tutorial" }));
+    const dialog = await view.findByRole("dialog");
+    expect(dialog.textContent).toContain("1 lesson is still ahead.");
+    expect(dialog.textContent).toContain("Lessons on combat and training");
+    expect(dialog.textContent).toContain("The pointer that shows what to tap next");
+    expect(dialog.textContent).toContain(
+      "you can turn the tutorial back on from the support button",
+    );
+    const keep = within(dialog).getByRole("button", { name: "Keep training" });
+    const skip = within(dialog).getByRole("button", { name: "Skip tutorial" });
+    // Keep training is the filled answer, after the quiet skip, and holds the focus.
+    await waitFor(() => expect(document.activeElement).toBe(keep));
+    expect(keep.className).toContain("bg-primary");
+    expect(skip.className).not.toContain("bg-destructive");
+    expect(
+      skip.compareDocumentPosition(keep) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(keep);
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    expect(mocks.disable).not.toHaveBeenCalled();
+    expect(view.getByRole("button", { name: "Skip tutorial" })).toBeTruthy();
+  });
+
+  it("still skips for a player who means it", async () => {
+    const view = renderAssistant();
+    fireEvent.click(view.getByRole("button", { name: "Skip tutorial" }));
+    const dialog = await view.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Skip tutorial" }));
+    await waitFor(() =>
+      expect(mocks.disable).toHaveBeenCalledWith({ tutorialOn: false }),
+    );
   });
 });
 

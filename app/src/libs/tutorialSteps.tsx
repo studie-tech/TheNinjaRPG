@@ -38,6 +38,11 @@ export interface TutorialStepConfig {
   id: string;
   chapter: TutorialChapterId;
   title: string;
+  /**
+   * Topics whose lessons end with this step. The skip warning lists them until the player
+   * has passed it.
+   */
+  teaches?: readonly string[];
   /** What Lemu says: the story beat and why this step matters. */
   description: string | React.ReactNode;
   /** The one thing to do now, shown as the step's call to action. */
@@ -366,6 +371,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   {
     id: "combat-claim-reward",
     chapter: "arrival",
+    teaches: ["combat"],
     title: "Only smoke",
     wayLead:
       "Only smoke... and the masked one is long gone, after the pup. Still, you held your ground on your very first day. That earns a reward: it waits in the logbook on your <b>profile</b>.",
@@ -559,6 +565,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   {
     id: "tools-claim-jutsu",
     chapter: "academy",
+    teaches: ["training"],
     title: "Objective complete",
     description:
       "Your first trial, done! Rewards wait on the <b>Quests</b> tab here too, with no trip to your profile.",
@@ -597,6 +604,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   {
     id: "tools-level-up",
     chapter: "tools",
+    teaches: ["levelling up"],
     title: "Level 3",
     description:
       "Level 3 already! A <b>Level up</b> button shows on your profile and the experience page whenever you've earned one.",
@@ -671,6 +679,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   {
     id: "arena-fight",
     chapter: "tools",
+    teaches: ["the Battle Arena"],
     title: "Put it to work",
     description: "Show the dummy what Sonic Slash can do.",
     elementIds: ["tutorial-combat-field"],
@@ -682,6 +691,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   {
     id: "tools-ramen",
     chapter: "tools",
+    teaches: ["items"],
     title: "Refuel",
     wayLead:
       "Well fought! Fights spend <b>Stamina</b> on strikes and <b>Chakra</b> on jutsu. Both recover slowly by themselves. Ramen restores some of each right away.",
@@ -761,6 +771,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   {
     id: "mission-claim-pup",
     chapter: "mission",
+    teaches: ["missions"],
     title: "Safe and sound",
     description:
       "A smoke pellet, and they're gone! They dropped a sliver of <b>dark metal</b> with violet veins, and the pup's collar is scorched the same violet. Strange... Let's get it home first.",
@@ -865,6 +876,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   {
     id: "bond-adopt",
     chapter: "bond",
+    teaches: ["companions"],
     title: "Your first companion",
     speaker: bondkeeperElder,
     description:
@@ -1100,6 +1112,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   {
     id: "exam-claim",
     chapter: "exam",
+    teaches: ["the Genin exam"],
     title: "Your headband",
     description: "You made it, Genin. Claim your reward: the rank, and your headband.",
     action: "Claim your reward.",
@@ -1134,6 +1147,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   {
     id: "exam-dashboard",
     chapter: "exam",
+    teaches: ["your Dashboard and daily streak"],
     title: "Your Dashboard",
     wayLead:
       "One last stop: the <b>Dashboard</b> on your profile, which gathers everything waiting for you each day.",

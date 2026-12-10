@@ -113,6 +113,7 @@ import {
   canPositionTutorialHighlight,
   getTutorialChapterProgress,
   getTutorialStrandedBattleStepId,
+  getTutorialTopicsAhead,
   getTutorialTripPhase,
   hasOutgrownTutorial,
   isTutorialJutsuPickStep,
@@ -164,6 +165,8 @@ const ACTIVITY_DOCK_FIELD_GAP_PX = 16;
 
 /** Seconds a step without a Next button stays up before a "skip" escape appears. */
 const STUCK_STEP_SECONDS = 60;
+/** Joins the topics the skip confirmation lists: "a, b, and c". */
+const LIST_FORMAT = new Intl.ListFormat("en", { type: "conjunction" });
 /** Idle seconds, after the lesson has been read, before a lesson that teaches a game control offers its own button. */
 const SHORTCUT_IDLE_SECONDS = 10;
 /**
@@ -1156,6 +1159,11 @@ const PlayerTutorialAssistant: React.FC<
     chapterIndex > -1
       ? `Chapter ${chapterIndex + 1} of ${TUTORIAL_CHAPTERS.length} · ${TUTORIAL_CHAPTERS[chapterIndex]?.title}`
       : undefined;
+  // What the skip confirmation says the player would give up.
+  const skipLoss = {
+    lessonsLeft: TUTORIAL_STEPS.length - stepNumber,
+    topics: getTutorialTopicsAhead(TUTORIAL_STEPS, stepNumber),
+  };
 
   // Keep the game-menu highlight on the viewport and its explanation in Activity.
   const renderGameMenuTutorial = () => {
@@ -1271,6 +1279,7 @@ const PlayerTutorialAssistant: React.FC<
           onConfirm={() => void handleDisableTutorial()}
           isPending={isDisablingTutorial}
           errorMessage={disableTutorialError}
+          {...skipLoss}
         />
       </>
     );
@@ -1775,6 +1784,7 @@ const PlayerTutorialAssistant: React.FC<
         onConfirm={() => void handleDisableTutorial()}
         isPending={isDisablingTutorial}
         errorMessage={disableTutorialError}
+        {...skipLoss}
       />
     </>
   );
@@ -2068,8 +2078,10 @@ const AssistantDialog: React.FC<{
 };
 
 /**
- * Confirmation dialog for cancelling the tutorial
- * Shows the assistant character and warns the user
+ * Confirmation before the tutorial is skipped: it names what the player gives up and
+ * leaves keeping the lessons as the default. "Keep training" is the filled button where a
+ * confirmation's answer usually sits, and holds the focus, so a reflexive tap or Enter keeps
+ * the lessons; skipping takes the quiet button opposite.
  */
 const CancelTutorialConfirmDialog: React.FC<{
   open: boolean;
@@ -2077,7 +2089,20 @@ const CancelTutorialConfirmDialog: React.FC<{
   onConfirm: () => void;
   isPending: boolean;
   errorMessage?: string;
-}> = ({ open, onOpenChange, onConfirm, isPending, errorMessage }) => {
+  /** Lessons from the current one to the end. */
+  lessonsLeft: number;
+  /** What those lessons teach; see `getTutorialTopicsAhead`. */
+  topics: readonly string[];
+}> = ({
+  open,
+  onOpenChange,
+  onConfirm,
+  isPending,
+  errorMessage,
+  lessonsLeft,
+  topics,
+}) => {
+  const keepTrainingRef = useRef<HTMLButtonElement>(null);
   return (
     <Dialog
       open={open}
@@ -2089,6 +2114,10 @@ const CancelTutorialConfirmDialog: React.FC<{
         className="z-[70] sm:max-w-md"
         closeDisabled={isPending}
         aria-busy={isPending}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          keepTrainingRef.current?.focus();
+        }}
         onEscapeKeyDown={(event) => {
           if (isPending) event.preventDefault();
         }}
@@ -2101,29 +2130,33 @@ const CancelTutorialConfirmDialog: React.FC<{
             <DialogHeader>
               <DialogTitle>Skip the Academy Trials?</DialogTitle>
               <DialogDescription className="pt-2">
-                The trials teach combat, training, travel and companions, and they grant
-                the experience you need for the Genin exam. We{" "}
-                <strong>highly recommend</strong> finishing them.
-                <br />
-                <br />
-                If you change your mind, you can turn the tutorial back on from the
-                support button.
+                {lessonsLeft === 1
+                  ? "1 lesson is still ahead."
+                  : `${lessonsLeft} lessons are still ahead.`}{" "}
+                Skipping them turns off:
               </DialogDescription>
             </DialogHeader>
+            <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
+              {topics.length > 0 && <li>Lessons on {LIST_FORMAT.format(topics)}</li>}
+              <li>The pointer that shows what to tap next</li>
+            </ul>
+            <p className="text-muted-foreground text-sm">
+              The trials also bring the experience you need for the Genin exam, so we{" "}
+              <strong>highly recommend</strong> finishing them. If you change your mind,
+              you can turn the tutorial back on from the support button.
+            </p>
             {errorMessage && !isPending && (
               <p role="alert" className="text-destructive text-sm">
                 {errorMessage}
               </p>
             )}
-            <div className="flex justify-start gap-2">
+            <div className="flex items-center justify-between gap-2">
               <Button
-                variant="outline"
+                variant="ghost"
                 disabled={isPending}
-                onClick={() => onOpenChange(false)}
+                onClick={onConfirm}
+                className="text-muted-foreground hover:text-foreground -ml-3 font-normal"
               >
-                Keep training
-              </Button>
-              <Button variant="destructive" disabled={isPending} onClick={onConfirm}>
                 {isPending ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -2134,6 +2167,13 @@ const CancelTutorialConfirmDialog: React.FC<{
                 ) : (
                   "Skip tutorial"
                 )}
+              </Button>
+              <Button
+                ref={keepTrainingRef}
+                disabled={isPending}
+                onClick={() => onOpenChange(false)}
+              >
+                Keep training
               </Button>
             </div>
           </div>

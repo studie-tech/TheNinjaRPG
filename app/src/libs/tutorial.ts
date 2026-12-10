@@ -356,6 +356,15 @@ export const getTutorialChapterProgress = (
   return { chapter, position: position + 1, total: chapterSteps.length };
 };
 
+/**
+ * What the lessons from this step to the end teach, in the order they finish: what a player
+ * who skips the trials here gives up. A topic counts until the step that closes it is behind.
+ */
+export const getTutorialTopicsAhead = (
+  steps: readonly { teaches?: readonly string[] }[],
+  stepIndex: number,
+) => steps.slice(stepIndex).flatMap((step) => step.teaches ?? []);
+
 type StarterQuestTutorialUser = {
   rank?: string;
   questData?:
