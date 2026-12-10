@@ -1,4 +1,9 @@
-import { AnimationClip, QuaternionKeyframeTrack } from "three";
+import {
+  AnimationClip,
+  InterpolateLinear,
+  Quaternion,
+  QuaternionKeyframeTrack,
+} from "three";
 import references from "@/drizzle/data/characterModels/animations.json";
 import { characterPreviewAnimation } from "@/libs/characterSprites/actions";
 import { composeCharacterClothMotion } from "@/libs/rendering/world3d/characterClothMotions";
@@ -58,7 +63,7 @@ export type CharacterModelMotionSources =
       contacts?: readonly CharacterGroundContact[];
     };
 
-/** Share fitted finger tracks across outfits; defeat retains its authored equipment-release pose. */
+/** Share fitted hand tracks across outfits; defeat retains its authored equipment-release pose. */
 export const composeCharacterGripMotion = (
   body: AnimationClip,
   grips: readonly CharacterModelGrip[],
@@ -81,25 +86,74 @@ export const composeCharacterGripMotion = (
     cache = child;
   }
   if (cache.clip) return cache.clip;
-  const fingers = new Map<string, QuaternionKeyframeTrack>();
+  const handTracks = new Map<string, QuaternionKeyframeTrack>();
   for (const grip of poses)
-    for (const { bone, rotation } of grip) {
+    for (const joint of grip) {
+      const { bone } = joint;
       const name = `${bone}.quaternion`;
-      if (fingers.has(name))
-        throw new Error("Equipment cannot pose the same finger twice.");
-      fingers.set(
-        name,
-        new QuaternionKeyframeTrack(
+      let fitted: QuaternionKeyframeTrack;
+      if ("offsets" in joint) {
+        const offsets = joint.offsets[body.name as keyof typeof joint.offsets];
+        if (!offsets) continue;
+        const source = body.tracks.find((track) => track.name === name);
+        if (
+          !(source instanceof QuaternionKeyframeTrack) ||
+          source.getInterpolation() !== InterpolateLinear ||
+          !Number.isFinite(body.duration) ||
+          body.duration <= 0 ||
+          body.duration > 30
+        )
+          throw new Error("Wrist offsets need an authored linear hand rotation track.");
+        const offset = new QuaternionKeyframeTrack(
+            name,
+            offsets.map((frame) => frame.phase * body.duration),
+            offsets.flatMap((frame) => frame.rotation),
+          ),
+          authored = source.InterpolantFactoryMethodLinear(),
+          adjustment = offset.InterpolantFactoryMethodLinear(),
+          rotation = new Quaternion(),
+          delta = new Quaternion(),
+          // Two changing rotations need a composed curve, prepared once rather than per rendered frame.
+          count = Math.ceil(body.duration * 120),
+          times = [
+            ...new Set([
+              ...source.times,
+              ...offset.times,
+              ...Array.from({ length: count + 1 }, (_, i) =>
+                Math.fround((i / count) * body.duration),
+              ),
+            ]),
+          ].sort((a, b) => a - b),
+          values = times.flatMap((time) =>
+            rotation
+              .fromArray(authored.evaluate(time))
+              .multiply(delta.fromArray(adjustment.evaluate(time)))
+              .normalize()
+              .toArray(),
+          );
+        fitted = new QuaternionKeyframeTrack(name, times, values);
+      } else {
+        fitted = new QuaternionKeyframeTrack(
           name,
           [0, body.duration],
-          [...rotation, ...rotation],
-        ),
-      );
+          [...joint.rotation, ...joint.rotation],
+        );
+      }
+      if (handTracks.has(name))
+        throw new Error("Equipment cannot pose the same hand joint twice.");
+      handTracks.set(name, fitted);
     }
+  if (!handTracks.size) {
+    cache.clip = body;
+    return body;
+  }
   cache.clip = new AnimationClip(
     body.name,
     body.duration,
-    [...body.tracks.filter((track) => !fingers.has(track.name)), ...fingers.values()],
+    [
+      ...body.tracks.filter((track) => !handTracks.has(track.name)),
+      ...handTracks.values(),
+    ],
     body.blendMode,
   );
   return cache.clip;

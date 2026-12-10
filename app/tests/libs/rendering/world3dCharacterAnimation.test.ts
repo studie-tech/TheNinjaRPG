@@ -4,6 +4,9 @@ import {
   AnimationMixer,
   Bone,
   Group,
+  InterpolateDiscrete,
+  InterpolateLinear,
+  LoopOnce,
   Quaternion,
   QuaternionKeyframeTrack,
   Vector3,
@@ -67,6 +70,159 @@ it("keeps independent held fingers closed across gestures and restores authored 
     mixer.stopAllAction();
     mixer.uncacheRoot(root);
   }
+});
+
+it("blends a wrist correction with authored motion, preserves its grip and returns at the boundaries", () => {
+  const root = new Group(),
+    hand = new Bone(),
+    finger = new Bone(),
+    weapon = new Group();
+  hand.name = "hand_r";
+  finger.name = "index_01_r";
+  weapon.position.set(0, 0, 0.3);
+  root.add(hand);
+  hand.add(finger, weapon);
+  const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.8),
+    adjustment = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 18),
+    closed = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 1),
+    identity = [0, 0, 0, 1] as const,
+    clip = new AnimationClip("hurt", 1, [
+      new QuaternionKeyframeTrack(
+        "hand_r.quaternion",
+        [0, 1],
+        [...identity, ...turn.toArray()],
+      ),
+      new QuaternionKeyframeTrack(
+        "index_01_r.quaternion",
+        [0, 1],
+        [...identity, ...identity],
+      ),
+    ]),
+    grip: CharacterModelGrip = [
+      { bone: "index_01_r", rotation: closed.toArray() },
+      {
+        bone: "hand_r",
+        offsets: {
+          hurt: [
+            { phase: 0, rotation: [...identity] },
+            { phase: 0.2, rotation: adjustment.toArray() },
+            { phase: 0.4, rotation: adjustment.toArray() },
+            { phase: 0.8, rotation: [...identity] },
+            { phase: 1, rotation: [...identity] },
+          ],
+        },
+      },
+    ],
+    result = composeCharacterGripMotion(clip, [grip]),
+    mixer = new AnimationMixer(root),
+    point = new Vector3();
+  const sourceValues = clip.tracks[0]!.values.slice();
+  try {
+    for (let frame = 0; frame <= 240; frame++) {
+      const time = frame / 240,
+        weight =
+          time < 0.2 ? time / 0.2 : time < 0.4 ? 1 : Math.max(0, (0.8 - time) / 0.4),
+        expected = new Quaternion()
+          .slerp(turn, time)
+          .multiply(new Quaternion().slerp(adjustment, weight));
+      mixer.stopAllAction();
+      const action = mixer.clipAction(result).reset().setLoop(LoopOnce, 1);
+      action.clampWhenFinished = true;
+      action.play();
+      mixer.setTime(time);
+      root.updateMatrixWorld(true);
+      expect(hand.quaternion.clone().normalize().angleTo(expected)).toBeLessThan(
+        0.0002,
+      );
+      expect(finger.quaternion.clone().normalize().angleTo(closed)).toBeLessThan(
+        0.0001,
+      );
+      expect(
+        weapon
+          .getWorldPosition(point)
+          .distanceTo(weapon.position.clone().applyQuaternion(expected)),
+      ).toBeLessThan(0.0001);
+    }
+    expect(clip.tracks[0]!.values).toEqual(sourceValues);
+    expect(composeCharacterGripMotion(clip, [grip])).toBe(result);
+    const idle = new AnimationClip("idle", 1, clip.tracks),
+      wristOnly: CharacterModelGrip = [grip[1]!];
+    expect(composeCharacterGripMotion(idle, [wristOnly])).toBe(idle);
+    const defeat = new AnimationClip("die", 1, clip.tracks);
+    expect(composeCharacterGripMotion(defeat, [grip])).toBe(defeat);
+  } finally {
+    mixer.stopAllAction();
+    mixer.uncacheRoot(root);
+  }
+});
+
+it("rejects wrist adjustments without a usable authored hand track", () => {
+  const grip: CharacterModelGrip = [
+      {
+        bone: "hand_r",
+        offsets: {
+          hurt: [
+            { phase: 0, rotation: [0, 0, 0, 1] },
+            { phase: 0.5, rotation: [0, 0, 0, 1] },
+            { phase: 1, rotation: [0, 0, 0, 1] },
+          ],
+        },
+      },
+    ],
+    stepped = new QuaternionKeyframeTrack(
+      "hand_r.quaternion",
+      [0, 1],
+      [0, 0, 0, 1, 0, 0, 0, 1],
+      InterpolateDiscrete,
+    );
+  for (const clip of [
+    new AnimationClip("hurt", 1, []),
+    new AnimationClip("hurt", 1, [stepped]),
+    new AnimationClip("hurt", 0, [stepped.clone().setInterpolation(InterpolateLinear)]),
+  ])
+    expect(() => composeCharacterGripMotion(clip, [grip])).toThrow(
+      "Wrist offsets need an authored linear hand rotation track.",
+    );
+});
+
+it("rejects wrist offsets that jump at boundaries, target the other hand or exceed their bounds", () => {
+  const attachment =
+      characterModelProfileValidator.shape.variants.shape.male.shape.main.element.shape
+        .attachments.element,
+    frames = [
+      { phase: 0, rotation: [0, 0, 0, 1] },
+      {
+        phase: 0.5,
+        rotation: new Quaternion()
+          .setFromAxisAngle(new Vector3(1, 0, 0), 0.2)
+          .toArray(),
+      },
+      { phase: 1, rotation: [0, 0, 0, 1] },
+    ],
+    value = {
+      node: "Socket",
+      bone: "hand_r",
+      grip: [{ bone: "hand_r", offsets: { hurt: frames } }],
+    };
+  expect(attachment.safeParse(value).success).toBe(true);
+  expect(attachment.safeParse({ ...value, bone: "hand_l" }).success).toBe(false);
+  for (const invalid of [
+    frames.map((f) => ({ ...f, rotation: frames[1]!.rotation })),
+    [frames[0], frames[1], frames[1], frames[2]],
+    [frames[0], { phase: 0.5, rotation: [1, 0, 0, 0] }, frames[2]],
+  ])
+    expect(
+      attachment.safeParse({
+        ...value,
+        grip: [{ bone: "hand_r", offsets: { hurt: invalid } }],
+      }).success,
+    ).toBe(false);
+  expect(
+    attachment.safeParse({
+      ...value,
+      grip: [{ bone: "hand_r", offsets: { die: frames } }],
+    }).success,
+  ).toBe(false);
 });
 
 it("rejects unsafe finger rotations, cross-hand bindings and duplicate targets", () => {
