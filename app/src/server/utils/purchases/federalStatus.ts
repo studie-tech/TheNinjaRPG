@@ -30,6 +30,8 @@ import {
 import { env } from "@/env/server.mjs";
 import {
   executeRowsForReconcileFederalStatuses,
+  federalStatusWithFloorSql,
+  findFederalStatusProjection,
   listPaypalSubscriptionForPaypalFederalFloor,
   selectUserDataForReconcileFederalStatuses,
   updateUserDataForSetFederalStatusWithStoreFloor,
@@ -37,6 +39,7 @@ import {
 } from "@/queries/purchases";
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
+import { preparePurchaseStaffAudit } from "@/server/utils/purchases/audit";
 import { DAY_S } from "@/utils/time";
 
 /**
@@ -56,7 +59,7 @@ export const rankOf = (status: FederalStatus): number =>
 /** Recompute a player's tier from everything that vouches for it now. */
 export const rederiveFederalStatus = async (client: DrizzleClient, userId: string) => {
   const paypal = await paypalFederalFloor(client, userId);
-  await setFederalStatusWithStoreFloor(client, userId, paypal);
+  await setFederalStatusWithStoreFloor(client, userId, paypal, true);
 };
 
 /**
@@ -66,9 +69,10 @@ export const rederiveFederalStatus = async (client: DrizzleClient, userId: strin
  * committed source of truth instead of applying a stale pre-read value.
  */
 export const setFederalStatusWithStoreFloor = async (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "update" | "execute" | "select">,
   userId: string,
   paypalStatus: FederalStatus,
+  auditNative = false,
 ) => {
   const sandboxRule = isSandboxGrantee(userId)
     ? undefined
@@ -83,14 +87,45 @@ export const setFederalStatusWithStoreFloor = async (
   const paypalGrace = (tier: FederalStatus) =>
     paypalStatus === "NONE" ? paidPaypalPeriodGrace(userId, tier) : sql`FALSE`;
 
-  return await updateUserDataForSetFederalStatusWithStoreFloor(
-    client,
+  const federalStatus = federalStatusWithFloorSql(
     rankOf(paypalStatus),
     rankOf,
     (tier) => tierEvidence(userId, tier, sandboxRule),
     paypalGrace,
-    userId,
   );
+  if (!auditNative)
+    return await updateUserDataForSetFederalStatusWithStoreFloor(
+      client,
+      userId,
+      federalStatus,
+    );
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const [projection] = await findFederalStatusProjection(
+      client,
+      userId,
+      federalStatus,
+    );
+    if (!projection || projection.before === projection.after) return;
+    const id = await preparePurchaseStaffAudit(client, {
+      actorId: userId,
+      targetId: userId,
+      systemActor: true,
+      kind: "PURCHASE_BENEFIT",
+      changes: [
+        { field: "federalStatus", before: projection.before, after: projection.after },
+      ],
+    });
+    // Retired identities keep their paid ledger without publishing a character benefit.
+    if (!id) return;
+    const result = await updateUserDataForSetFederalStatusWithStoreFloor(
+      client,
+      userId,
+      federalStatus,
+      { id, ...projection },
+    );
+    if (result.rowsAffected > 0) return result;
+  }
+  throw new Error("Could not stabilize federal support projection");
 };
 
 /**

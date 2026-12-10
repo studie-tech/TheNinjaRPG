@@ -587,6 +587,36 @@ export const paypalRouter = createTRPCRouter({
       }
       // The balance, displayed tier, and paid ledger must advance together. A single
       // guarded joined update prevents duplicate upgrades and stale-plan debits.
+      const upgradedAt = new Date();
+      const auditId = await preparePurchaseStaffAudit(ctx.drizzle, {
+        actorId: ctx.userId,
+        targetId: ctx.userId,
+        kind: "PURCHASE_BENEFIT",
+        changes: [
+          {
+            field: "reputationPoints",
+            party: "actor",
+            effect: "price",
+            before: null,
+            after: cost,
+          },
+          {
+            field: "federalStatus",
+            party: "target",
+            before: target.federalStatus,
+            after: input.plan,
+          },
+          {
+            field: "supportExpiresAt",
+            before: null,
+            after: secondsFromDate(
+              PAYPAL_PAID_PERIOD_DAYS * DAY_S,
+              upgradedAt,
+            ).toISOString(),
+          },
+        ],
+      });
+      if (!auditId) return errorResponse("Your account changed. Reload and try again.");
       const result = await retryOnDeadlock(() =>
         executeResultForUpgradeSubscription(
           ctx.drizzle,
@@ -595,6 +625,8 @@ export const paypalRouter = createTRPCRouter({
           ctx,
           target,
           subscription,
+          auditId,
+          upgradedAt,
         ),
       );
       if (result.rowsAffected === 0)

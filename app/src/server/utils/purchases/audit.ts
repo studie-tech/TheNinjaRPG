@@ -8,15 +8,24 @@ export const preparePurchaseStaffAudit = async (
   input: {
     actorId: string;
     targetId: string;
-    kind: "PURCHASE_GIFT";
+    kind: "PURCHASE_GIFT" | "PURCHASE_BENEFIT";
+    systemActor?: boolean;
+    correlationId?: string;
+    /** System fulfillment can describe the received value without attributing a retired actor’s loss. */
+    fallbackChanges?: StaffAuditChanges;
     changes: StaffAuditChanges;
     assets?: StaffAuditAssets;
   },
-) =>
-  (await prepareStaffAudit(client, { ...input, allowBannedActor: true })) ??
-  prepareStaffAudit(client, {
-    ...input,
-    actorId: input.targetId,
-    systemActor: true,
-    allowBannedActor: true,
-  });
+) => {
+  const { fallbackChanges, ...audit } = input;
+  return (
+    (await prepareStaffAudit(client, { ...audit, allowBannedActor: true })) ??
+    prepareStaffAudit(client, {
+      ...audit,
+      changes: fallbackChanges ?? audit.changes,
+      actorId: input.targetId,
+      systemActor: true,
+      allowBannedActor: true,
+    })
+  );
+};

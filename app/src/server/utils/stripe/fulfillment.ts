@@ -332,6 +332,27 @@ export const upgradeStripeFederalWithReps = async (
     return errorResponse(
       "Could not find a paid subscription you own for this upgrade.",
     );
+  const auditId = await preparePurchaseStaffAudit(client, {
+    actorId: userId,
+    targetId: userId,
+    kind: "PURCHASE_BENEFIT",
+    changes: [
+      {
+        field: "reputationPoints",
+        party: "actor",
+        effect: "price",
+        before: null,
+        after: cost,
+      },
+      { field: "federalStatus", party: "target", before: currentTier, after: nextTier },
+      {
+        field: "supportExpiresAt",
+        before: null,
+        after: receipt.expiresAt?.toISOString() ?? null,
+      },
+    ],
+  });
+  if (!auditId) return errorResponse("Your account changed. Reload and try again.");
   const result = await retryOnDeadlock(() =>
     executeResultForUpgradeStripeFederalWithReps(
       client,
@@ -340,6 +361,7 @@ export const upgradeStripeFederalWithReps = async (
       receipt,
       userId,
       currentTier,
+      auditId,
     ),
   );
   if (result.rowsAffected === 0)

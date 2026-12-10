@@ -273,22 +273,26 @@ export const findPaypalSubscriptionForUpgradeSubscription = (
 /** Execute the database statement for `upgradeSubscription`. */
 export const executeResultForUpgradeSubscription = (
   client: Pick<DrizzleClient, "execute">,
-  input: { plan: import("@/drizzle/schema").FederalStatus },
+  input: { plan: FederalStatus },
   cost: number,
   ctx: { userId: string },
-  target: { federalStatus: import("@/drizzle/schema").FederalStatus },
+  target: { federalStatus: FederalStatus },
   subscription: {
     id: string;
-    federalStatus: import("@/drizzle/schema").FederalStatus;
+    federalStatus: FederalStatus;
     updatedAt: Date;
   },
+  auditId: string,
+  upgradedAt: Date,
 ) =>
   client.execute(sql`
         UPDATE ${userData} INNER JOIN ${paypalSubscription} ON ${paypalSubscription.affectedUserId} = ${userData.userId}
-        SET ${userData.federalStatus} = ${input.plan},
+        INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${auditId} AND ${staffAudit.actorId} = ${ctx.userId} AND ${staffAudit.targetId} = ${ctx.userId} AND ${staffAudit.appliedAt} IS NULL
+        ${liveStaffAuditParticipantJoins()}
+        SET ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), ${userData.federalStatus} = ${input.plan},
             ${userData.reputationPoints} = ${userData.reputationPoints} - ${cost},
             ${userData.reputationPointsTotal} = ${userData.reputationPointsTotal} - ${cost},
-            ${paypalSubscription.federalStatus} = ${input.plan}, ${paypalSubscription.updatedAt} = CURRENT_TIMESTAMP(3)
+            ${paypalSubscription.federalStatus} = ${input.plan}, ${paypalSubscription.updatedAt} = ${sql.param(upgradedAt, paypalSubscription.updatedAt)}
         WHERE ${userData.userId} = ${ctx.userId} AND ${userData.federalStatus} = ${target.federalStatus}
           AND ${userData.reputationPoints} >= ${cost} AND ${paypalSubscription.id} = ${subscription.id}
           AND ${paypalSubscription.createdById} = ${ctx.userId} AND ${paypalSubscription.federalStatus} = ${subscription.federalStatus}
