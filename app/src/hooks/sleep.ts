@@ -1,7 +1,7 @@
 import { api } from "@/app/_trpc/client";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { showMutationToast } from "@/libs/toast";
-import { useUserInfo } from "@/utils/UserContext";
+import { useUserDataRef, useUserInfo } from "@/utils/UserContext";
 
 /** Keep the optional arena wake prompt with the browser's combat preferences. */
 export const useArenaWakeConfirmationSetting = () =>
@@ -12,27 +12,37 @@ export const useArenaWakeConfirmationSetting = () =>
  * A late response reconciles newer cache state instead of overwriting it.
  */
 export const useSleepToggle = () => {
-  const { prepareUserUpdate, updateUser } = useUserInfo();
+  const { userId, prepareUserUpdate, updateUser, refreshUser } = useUserInfo();
+  const currentUser = useUserDataRef();
 
-  const { mutate: toggleSleep, isPending: isTogglingSleep } =
-    api.home.toggleSleep.useMutation({
-      onMutate: prepareUserUpdate,
-      onSuccess: async (data, _variables, revision) => {
-        if (data.success && data.newStatus) {
-          if (await updateUser({ status: data.newStatus }, { revision }))
-            showMutationToast({
-              ...data,
-              title: data.newStatus === "ASLEEP" ? "Asleep" : "Awake",
-              id: "character-sleep-status",
-            });
-        } else {
-          showMutationToast(data, { hideSuccess: true });
-        }
-      },
-    });
+  const { mutate, isPending: isTogglingSleep } = api.home.toggleSleep.useMutation({
+    onMutate: () => ({ revision: prepareUserUpdate(), userId }),
+    onSuccess: async (data, _variables, snapshot) => {
+      if (data.success && data.newStatus) {
+        const applied = await updateUser(
+          { status: data.newStatus },
+          { revision: snapshot?.revision },
+        );
+        const reconciledUser = currentUser.current;
+        if (
+          applied ||
+          (reconciledUser?.userId === snapshot?.userId &&
+            reconciledUser?.status === data.newStatus)
+        )
+          showMutationToast({
+            ...data,
+            title: data.newStatus === "ASLEEP" ? "Asleep" : "Awake",
+            id: "character-sleep-status",
+          });
+      } else {
+        showMutationToast(data, { hideSuccess: true });
+        if (data.statusChanged) await refreshUser();
+      }
+    },
+  });
 
   return {
-    toggleSleep,
+    toggleSleep: (expectedStatus: "AWAKE" | "ASLEEP") => mutate({ expectedStatus }),
     isTogglingSleep,
   };
 };

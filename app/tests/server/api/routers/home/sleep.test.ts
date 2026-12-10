@@ -47,9 +47,10 @@ describeWithDatabase("sleep status concurrency", () => {
         },
       ]);
       const caller = await callerForDatabase(homeRouter, userId, client);
-      expect(await caller.toggleSleep()).toEqual({
+      expect(await caller.toggleSleep({ expectedStatus: status })).toEqual({
         success: false,
         message: "Your status changed. Refresh and try again.",
+        statusChanged: true,
       });
       expect(
         (
@@ -58,6 +59,38 @@ describeWithDatabase("sleep status concurrency", () => {
           })
         )?.status,
       ).toBe("HOSPITALIZED");
+      expect(trigger).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["AWAKE", "ASLEEP"] as const)(
+    "keeps the character %s when the selected action used an outdated status",
+    async (status) => {
+      await resetTables(userData);
+      const database = await getTestDatabase();
+      await insertUsers([
+        { userId, username: userId, status, curHealth: 100, maxHealth: 100 },
+      ]);
+      const user = await database.query.userData.findFirst({
+        where: eq(userData.userId, userId),
+      });
+      stubProfile(
+        "fetchUpdatedUser",
+        async () => ({ user: { ...user, sector: 1, village: { sector: 1 } } }) as never,
+      );
+      const trigger = vi
+        .spyOn(Pusher.prototype, "trigger")
+        .mockResolvedValue(undefined);
+      const caller = await callerForDatabase(homeRouter, userId, database);
+      const expectedStatus = status === "AWAKE" ? "ASLEEP" : "AWAKE";
+      expect(await caller.toggleSleep({ expectedStatus })).toMatchObject({
+        success: false,
+        statusChanged: true,
+      });
+      const updated = await database.query.userData.findFirst({
+        where: eq(userData.userId, userId),
+      });
+      expect(updated?.status).toBe(status);
       expect(trigger).not.toHaveBeenCalled();
     },
   );

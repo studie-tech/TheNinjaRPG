@@ -110,7 +110,7 @@ export function TrainingMode({
         decoration="gold"
         animation="pulse"
         className="w-full text-2xl italic"
-        onClick={() => toggleSleep()}
+        onClick={() => toggleSleep("ASLEEP")}
       >
         <Sun className="mr-4 h-10 w-10" />
         Wake up!
