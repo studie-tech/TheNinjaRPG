@@ -3,27 +3,30 @@ import type mysql from "mysql2/promise";
 import { readMigration, withMigrationSandbox } from "../setup/migrations";
 import { describeWithDatabase } from "../setup/testDatabase";
 
-describeWithDatabase("staff audit forum backfill", () => {
-  it("publishes history only for effective global administrators", async () => {
+describeWithDatabase("staff audit migration", () => {
+  it("tracks existing staff and effective global administrators", async () => {
     await withMigrationSandbox(
-      { snapshot: "0223", baseline: ["UserData", "ForumGrant", "StaffAudit"] },
+      {
+        snapshot: "0222",
+        baseline: ["UserData", "ForumGrant", "BankTransfers"],
+        created: ["StaffAudit"],
+      },
       async ({ query }) => {
         const users = [
-          "denied-manage",
-          "denied-purge",
-          "manager",
-          "purger",
-          "mixed",
-          "scoped",
+          ["denied-manage", "USER", false],
+          ["denied-purge", "USER", false],
+          ["manager", "USER", false],
+          ["purger", "USER", false],
+          ["mixed", "USER", false],
+          ["scoped", "USER", false],
+          ["player", "USER", false],
+          ["role-staff", "CONTENT", false],
+          ["staff-account", "USER", true],
         ];
-        for (const id of users) {
+        for (const [id, role, staffAccount] of users) {
           await query(
-            "INSERT INTO UserData (userId, username, gender, staffAuditTracked) VALUES (?, ?, 'male', false)",
-            [id, id],
-          );
-          await query(
-            "INSERT INTO StaffAudit (id, correlationId, kind, actorId, actorName, targetName, actorRole, actorStaffAccount, targetStaffAccount, isPublic, changes, assets, privateReason, appliedAt) VALUES (?, ?, 'BANK_TRANSFER', ?, ?, 'Recipient', 'USER', false, false, false, JSON_ARRAY(), JSON_ARRAY(), '', CURRENT_TIMESTAMP(3))",
-            [id, id, id, id],
+            "INSERT INTO UserData (userId, username, gender, role, staffAccount) VALUES (?, ?, 'male', ?, ?)",
+            [id, id, role, staffAccount],
           );
         }
         const grants = [
@@ -39,10 +42,7 @@ describeWithDatabase("staff audit forum backfill", () => {
             "INSERT INTO ForumGrant (id, userId, scope, scopeId, permissions, denies) VALUES (?, ?, ?, '*', ?, ?)",
             [id, id, scope, JSON.stringify(permissions), JSON.stringify(denies)],
           );
-        const migration = await readMigration("0223_nostalgic_dark_phoenix.sql");
-        await query(
-          migration.slice(migration.indexOf("-- Delegated forum administrators")),
-        );
+        await query(await readMigration("0223_nostalgic_dark_phoenix.sql"));
         const [tracked] = await query<mysql.RowDataPacket[]>(
           "SELECT userId FROM UserData WHERE staffAuditTracked = true ORDER BY userId",
         );
@@ -50,15 +50,13 @@ describeWithDatabase("staff audit forum backfill", () => {
           "manager",
           "mixed",
           "purger",
+          "role-staff",
+          "staff-account",
         ]);
-        const [published] = await query<mysql.RowDataPacket[]>(
-          "SELECT actorId FROM StaffAudit WHERE isPublic = true ORDER BY actorId",
+        const [receipts] = await query<mysql.RowDataPacket[]>(
+          "SELECT id FROM StaffAudit",
         );
-        expect(published.map((row) => row.actorId)).toEqual([
-          "manager",
-          "mixed",
-          "purger",
-        ]);
+        expect(receipts).toEqual([]);
       },
     );
   });

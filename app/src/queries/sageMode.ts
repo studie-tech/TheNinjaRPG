@@ -106,19 +106,14 @@ export const listUserDataForDelete = (
     limit: 10,
   });
 
-/** Build the `sageMode` deletion for `delete`, using predicates on `id`. */
+/** Delete only the captured sage mode revision. */
 export const deleteSageModeForDelete = (
   client: Pick<DrizzleClient, "delete">,
-  input: { id: string; updatedAt?: Date },
+  input: { id: string; updatedAt: Date },
 ) =>
   client
     .delete(sageMode)
-    .where(
-      and(
-        eq(sageMode.id, input.id),
-        input.updatedAt ? eq(sageMode.updatedAt, input.updatedAt) : undefined,
-      ),
-    );
+    .where(and(eq(sageMode.id, input.id), eq(sageMode.updatedAt, input.updatedAt)));
 
 /** Build the `userData` update for `delete`, setting `sageModeId`, using predicates on `sageModeId`. */
 export const updateUserDataForDelete = (

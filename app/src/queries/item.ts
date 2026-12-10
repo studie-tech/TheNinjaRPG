@@ -648,16 +648,16 @@ export const selectItemForDelete = (
     .where(eq(item.parentItemId, input.id))
     .as("evolutionChildren");
 
-/** Build the `item` deletion for `delete`, using predicates on `id`. */
+/** Delete only the captured item revision when no evolution or variant requires it. */
 export const deleteItemForDelete = (
   client: Pick<DrizzleClient, "delete" | "select">,
-  input: { id: string; updatedAt?: Date },
+  input: { id: string; updatedAt: Date },
   evolutionChildGuard: ReturnType<typeof selectItemForDelete>,
 ) =>
   client.delete(item).where(
     and(
       eq(item.id, input.id),
-      input.updatedAt ? eq(item.updatedAt, input.updatedAt) : undefined,
+      eq(item.updatedAt, input.updatedAt),
       notExists(client.select({ one: sql`1` }).from(evolutionChildGuard)),
       notExists(
         client

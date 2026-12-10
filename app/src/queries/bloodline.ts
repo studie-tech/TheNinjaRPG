@@ -497,19 +497,14 @@ export const listUserDataForDelete = (
     where: and(eq(userData.bloodlineId, input.id), eq(userData.isAi, false)),
   });
 
-/** Build the `bloodline` deletion for `delete`, using predicates on `id`. */
+/** Delete only the captured bloodline revision. */
 export const deleteBloodlineForDelete = (
   client: Pick<DrizzleClient, "delete">,
-  input: { id: string; updatedAt?: Date },
+  input: { id: string; updatedAt: Date },
 ) =>
   client
     .delete(bloodline)
-    .where(
-      and(
-        eq(bloodline.id, input.id),
-        input.updatedAt ? eq(bloodline.updatedAt, input.updatedAt) : undefined,
-      ),
-    );
+    .where(and(eq(bloodline.id, input.id), eq(bloodline.updatedAt, input.updatedAt)));
 
 /** Build the `userData` update for `delete`, using predicates on `bloodlineId`. */
 export const updateUserDataForDelete = (

@@ -33,17 +33,10 @@ CREATE INDEX `StaffAudit_source_idx` ON `StaffAudit` (`sourceId`);
 CREATE INDEX `UserData_staffAuditTracked_idx` ON `UserData` (`staffAuditTracked`);
 
 -- Preserve public audit eligibility for staff already present when the ledger is installed.
-UPDATE `UserData` SET `staffAuditTracked` = true WHERE `role` <> 'USER' OR `staffAccount` = true
- OR `userId` IN (SELECT `actorId` FROM `StaffAudit` WHERE `appliedAt` IS NOT NULL AND (`actorRole` <> 'USER' OR `actorStaffAccount` = true)
- UNION SELECT `targetId` FROM `StaffAudit` WHERE `appliedAt` IS NOT NULL AND (`targetRole` <> 'USER' OR `targetStaffAccount` = true OR `kind` = 'STAFF_APPOINTMENT'));
+UPDATE `UserData` SET `staffAuditTracked` = true WHERE `role` <> 'USER' OR `staffAccount` = true;
 
 -- Delegated forum administrators also hold staff privileges without a global role.
 UPDATE `UserData` SET `staffAuditTracked` = true WHERE `userId` IN
  (SELECT `userId` FROM `ForumGrant` WHERE `scope` = 'GLOBAL'
   AND ((JSON_CONTAINS(`permissions`, JSON_QUOTE('manage')) AND NOT JSON_CONTAINS(`denies`, JSON_QUOTE('manage')))
     OR (JSON_CONTAINS(`permissions`, JSON_QUOTE('purge')) AND NOT JSON_CONTAINS(`denies`, JSON_QUOTE('purge')))));
-
--- Materialize public history once so feed reads use the public chronological index.
-UPDATE `StaffAudit` s JOIN `UserData` u ON (u.userId = s.actorId OR u.userId = s.targetId) AND u.staffAuditTracked = true
-SET s.isPublic = true WHERE s.appliedAt IS NULL OR s.kind <> 'REWARD_GRANT'
- OR JSON_LENGTH(s.changes) > 0 OR JSON_LENGTH(s.assets) > 0;

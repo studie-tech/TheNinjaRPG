@@ -767,19 +767,14 @@ export const insertQuestForClone = (
   questData: import("@/drizzle/schema").Quest,
 ) => client.insert(quest).values(questData);
 
-/** Build the `quest` deletion for `delete`, using predicates on `id`. */
+/** Delete only the captured quest revision. */
 export const deleteQuestForDelete = (
   client: Pick<DrizzleClient, "delete">,
-  input: { id: string; updatedAt?: Date },
+  input: { id: string; updatedAt: Date },
 ) =>
   client
     .delete(quest)
-    .where(
-      and(
-        eq(quest.id, input.id),
-        input.updatedAt ? eq(quest.updatedAt, input.updatedAt) : undefined,
-      ),
-    );
+    .where(and(eq(quest.id, input.id), eq(quest.updatedAt, input.updatedAt)));
 
 /** Build the `questHistory` deletion for `delete`, using predicates on `questId`. */
 export const deleteQuestHistoryForDelete = (

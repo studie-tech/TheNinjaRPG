@@ -119,15 +119,15 @@ export const insertActionLogForSaveNode = (
     changes: calculateContentDiff(entry ?? {}, input.data),
   });
 
-/** Build the `rewardPackage` deletion for `deletePackage`, including predicates on `id`, `hidden`, `endsAt`. */
+/** Delete only the captured reward package revision when no active quest uses it. */
 export const deleteRewardPackageForDeletePackage = (
   client: Pick<DrizzleClient, "delete" | "select">,
-  input: { id: string; updatedAt?: Date },
+  input: { id: string; updatedAt: Date },
 ) =>
   client.delete(rewardPackage).where(
     and(
       eq(rewardPackage.id, input.id),
-      input.updatedAt ? eq(rewardPackage.updatedAt, input.updatedAt) : undefined,
+      eq(rewardPackage.updatedAt, input.updatedAt),
       notExists(
         client
           .select({ id: quest.id })
