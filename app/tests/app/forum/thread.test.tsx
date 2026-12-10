@@ -409,9 +409,13 @@ it("returns from an emptied final page to the reconciled cached previous page wh
   await waitFor(() => expect(requestedPages.length).toBe(1));
   fireEvent.click(view.getAllByRole("button", { name: "Page 2" })[0]!);
   const replyText = await view.findByText("reply content");
-  fireEvent.click(
-    within(replyText.closest("article")!).getByRole("button", { name: "Remove post" }),
-  );
+  await act(async () => {
+    fireEvent.click(
+      within(replyText.closest("article")!).getByRole("button", {
+        name: "Remove post",
+      }),
+    );
+  });
   await waitFor(() => {
     expect(view.container.querySelector("#post-reply")).toBeNull();
     expect(view.getByText(`${FORUM_THREAD_POSTS_PER_PAGE} posts`)).toBeTruthy();
