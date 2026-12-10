@@ -168,7 +168,8 @@ export const updateUserDataForImbueItem = (
 
 /**
  * Build the `userItem` update for `finishCraftingImmediately`, setting `craftingFinishedAt`
- * and `receivedAt` (the output reaches the backpack now), using predicates on `id`.
+ * and `receivedAt` (the output reaches the backpack now). Positive quantity excludes
+ * merge claims and tombstones, whose receipt belongs to the merge until it finishes.
  */
 export const updateUserItemForFinishCraftingImmediately = (
   client: Pick<DrizzleClient, "update">,
@@ -178,7 +179,7 @@ export const updateUserItemForFinishCraftingImmediately = (
   return client
     .update(userItem)
     .set({ craftingFinishedAt: now, receivedAt: now })
-    .where(eq(userItem.id, input.userItemId));
+    .where(and(eq(userItem.id, input.userItemId), gt(userItem.quantity, 0)));
 };
 
 /**

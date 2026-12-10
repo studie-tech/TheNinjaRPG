@@ -943,7 +943,13 @@ export const occupationRouter = createTRPCRouter({
         return errorResponse("This item has already finished crafting");
       }
       // Immediately finish the crafting by setting the finish time to now
-      await updateUserItemForFinishCraftingImmediately(ctx.drizzle, input);
+      const finished = await updateUserItemForFinishCraftingImmediately(
+        ctx.drizzle,
+        input,
+      );
+      if (finished.rowsAffected !== 1) {
+        return errorResponse("Crafting item changed, please try again");
+      }
       if (craftingItem.item.itemType === "MEAL") {
         await updateUserCookingJobForFinishCraftingImmediately(ctx.drizzle, ctx, {
           craftingFinishedAt: craftingItem.craftingFinishedAt,
