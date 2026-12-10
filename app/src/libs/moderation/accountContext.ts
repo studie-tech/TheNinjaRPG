@@ -427,18 +427,25 @@ const redactStaffReason = (value: string) => {
     .replace(/[a-zA-Z0-9:.%_-]+/g, (candidate) => {
       const address = candidate.replace(/^\.+|\.+$/g, "");
       // Validate complete candidates before stripping labels so compressed endings and bare leading hextets stay intact.
-      const addresses = address.endsWith(":")
-        ? [address, address.slice(0, -1)]
-        : [address];
-      for (const token of addresses) {
-        const delimiter = token === address ? "" : ":";
+      const addresses = [{ token: address, prefix: "", suffix: "" }];
+      if (address.endsWith(":"))
+        addresses.push({ token: address.slice(0, -1), prefix: "", suffix: ":" });
+      if (address.startsWith(":"))
+        addresses.push(
+          ...addresses.map(({ token, suffix }) => ({
+            token: token.slice(1),
+            prefix: ":",
+            suffix,
+          })),
+        );
+      for (const { token, prefix, suffix } of addresses) {
         if (isIP(token.split("%")[0] ?? ""))
-          return `[network address removed]${delimiter}`;
+          return `${prefix}[network address removed]${suffix}`;
       }
-      for (const token of addresses) {
+      for (const { token, prefix, suffix } of addresses) {
         const labeled = /^([a-zA-Z][a-zA-Z0-9_-]*:)(.+)$/.exec(token);
         if (labeled && isIP(labeled[2]?.split("%")[0] ?? "") === 6)
-          return `${labeled[1]}[network address removed]${token === address ? "" : ":"}`;
+          return `${prefix}${labeled[1]}[network address removed]${suffix}`;
       }
       return candidate;
     });

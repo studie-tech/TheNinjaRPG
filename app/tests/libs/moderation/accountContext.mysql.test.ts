@@ -202,6 +202,34 @@ describeWithDatabase("moderation account investigation", () => {
       "Network 2001:db8::1: permission denied. IP:2001:db8::2: please verify.",
       "Network [network address removed]: permission denied. IP:[network address removed]: please verify.",
     ],
+    [
+      "Network [IP]:2001:db8::1: permission denied.",
+      "Network [IP]:[network address removed]: permission denied.",
+    ],
+    [
+      "Network [IP]:2001:db8::1 permission denied.",
+      "Network [IP]:[network address removed] permission denied.",
+    ],
+    [
+      "Network [IP]:2001:db8::: permission denied.",
+      "Network [IP]:[network address removed]: permission denied.",
+    ],
+    [
+      "Network [IP]:dead:: permission denied.",
+      "Network [IP]:[network address removed] permission denied.",
+    ],
+    [
+      "Network [IP]:dead::: permission denied.",
+      "Network [IP]:[network address removed]: permission denied.",
+    ],
+    [
+      "Network [IP]:::: permission denied.",
+      "Network [IP]:[network address removed]: permission denied.",
+    ],
+    [
+      "Network [IP]:2001:db8::gg: permission denied.",
+      "Network [IP]:2001:db8::gg: permission denied.",
+    ],
     ["2001:db8::1", "[network address removed]"],
     ["IP:2001:db8::1", "IP:[network address removed]"],
     ["IPv6:2001:db8::1:", "IPv6:[network address removed]:"],
