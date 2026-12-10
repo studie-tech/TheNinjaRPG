@@ -173,3 +173,30 @@ it("offers promotion retry after every approval was saved", async () => {
   );
   expect(invalidateList).toHaveBeenCalledTimes(1);
 });
+
+it("disables rejection while approval is pending and refreshes after an uncertain failure", async () => {
+  let reject!: (error: Error) => void;
+  deferredApproval = new Promise((_resolve, rejectPromise) => {
+    reject = rejectPromise;
+  });
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <ApplicationDetailScreen params={{ applicationId: "application" }} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(view.getByRole("button", { name: "Approve" }));
+  await waitFor(() =>
+    expect(
+      (view.getByRole("button", { name: "Reject" }) as HTMLButtonElement).disabled,
+    ).toBe(true),
+  );
+  reject(new Error("Uncertain delivery"));
+  await waitFor(() =>
+    expect(invalidateApplication).toHaveBeenCalledWith({ id: "application" }),
+  );
+  await waitFor(() =>
+    expect(
+      (view.getByRole("button", { name: "Reject" }) as HTMLButtonElement).disabled,
+    ).toBe(false),
+  );
+});

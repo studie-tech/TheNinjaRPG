@@ -35,6 +35,17 @@ describeWithDatabase("Link promotion submissions and review rewards", () => {
     });
   });
 
+  it("closes a deleted submitter's promotion with no reward or receipt", async () => {
+    const db = await getTestDatabase();
+    await db.delete(userData).where(eq(userData.userId, "promoter"));
+    const result = await (
+      await callerFor(linkPromotionRouter, "owner-a")
+    ).reviewLinkPromotion({ id: "link", points: 0 });
+    expect(result.success).toBe(true);
+    expect((await db.query.linkPromotion.findFirst())?.reviewed).toBe(true);
+    expect(await db.query.staffAudit.findMany()).toHaveLength(0);
+  });
+
   it.each([
     "https://www.theninja-rpg.com/post",
     "https://theninja-rpg.com/post",

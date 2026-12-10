@@ -344,6 +344,7 @@ export const updatePaypalSubscriptionForUpdateSubscription = (
     eq(paypalSubscription.updatedAt, current.updatedAt),
     eq(paypalSubscription.status, current.status),
     eq(paypalSubscription.federalStatus, current.federalStatus),
+    sql`(${staffAudit.id} IS NOT NULL OR NOT EXISTS (SELECT 1 FROM ${userData} recipient WHERE recipient.userId = ${current.affectedUserId} AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} retired WHERE retired.oldUserId = recipient.userId)))`,
   )}`);
 
 /** Publish a new paid period only while its recipient and admitted identities remain live. */

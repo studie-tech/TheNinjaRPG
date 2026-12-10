@@ -160,7 +160,10 @@ export const listPublicStaffAudit = (
               and(
                 eq(staffAudit.actorId, input.participantId),
                 // Content edits have a summary plus affected-owner receipts; show the editor once.
-                or(ne(staffAudit.kind, "CONTENT_CHANGE"), isNull(staffAudit.targetId)),
+                or(
+                  ne(staffAudit.kind, "CONTENT_CHANGE"),
+                  isNull(staffAudit.targetRole),
+                ),
               ),
               eq(staffAudit.targetId, input.participantId),
             )

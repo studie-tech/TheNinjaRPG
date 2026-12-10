@@ -178,14 +178,10 @@ export const insertStaffApplicationApprovalForReject = (
       state: "REJECTED",
     })
     .onDuplicateKeyUpdate({
-      set: {
-        state: "REJECTED",
-        approverUserId: user.userId,
-        group: rejectionGroup,
-      },
+      set: { state: "REJECTED", approverUserId: user.userId, group: rejectionGroup },
     });
 
-/** Build the `staffApplication` update for `reject`, setting `state` and `updatedAt`, using predicates on `id`. */
+/** Set the rejection while the caller holds the application's promotion lock. */
 export const updateStaffApplicationForReject = (
   client: Pick<DrizzleClient, "update">,
   app: { id: string },
@@ -194,3 +190,14 @@ export const updateStaffApplicationForReject = (
     .update(staffApplication)
     .set({ state: "REJECTED", updatedAt: new Date() })
     .where(eq(staffApplication.id, app.id));
+
+/** Serialize a rejection's inserted vote with the promotion statement's application lock. */
+export const lockApplicationForRejection = (
+  client: Pick<DrizzleClient, "select">,
+  id: string,
+) =>
+  client
+    .select({ state: staffApplication.state })
+    .from(staffApplication)
+    .where(eq(staffApplication.id, id))
+    .for("update");

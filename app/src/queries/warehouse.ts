@@ -353,14 +353,16 @@ export const claimWithdrawal = (
     day: string;
     allowance: number;
     approvedAt: Date | null;
+    requireUntracked?: boolean;
   },
 ) =>
   client.execute(sql`
     UPDATE ${warehouseStock}
     INNER JOIN ${warehouseMember} ON ${warehouseMember.userId} = ${input.userId}
+    INNER JOIN ${userData} ON ${userData.userId} = ${input.userId}
     SET ${warehouseStock.quantity} = ${warehouseStock.quantity} - ${input.quantity},
         ${warehouseMember.allowanceUsed} = ${warehouseMember.allowanceUsed} + ${input.quantity}
-    WHERE ${warehouseStock.villageId} = ${input.villageId}
+    WHERE ${input.requireUntracked ? sql`(${userData.role} = 'USER' AND ${userData.staffAccount} = FALSE AND ${userData.staffAuditTracked} = FALSE) AND` : sql``} ${warehouseStock.villageId} = ${input.villageId}
       AND ${warehouseStock.itemId} = ${input.itemId}
       AND ${warehouseStock.quantity} >= ${warehouseStock.reserved} + ${input.quantity}
       AND ${warehouseMember.allowanceDay} = ${input.day}
@@ -569,4 +571,5 @@ export const setWarehouseApprovalWithAudit = (
       ${warehouseMember.approvedAt} = ${input.approve ? sql.param(input.now, warehouseMember.approvedAt) : null},
       ${warehouseMember.approvedWarId} = ${input.approve ? input.warId : null},
       ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
-  WHERE ${warehouseMember.userId} = ${input.userId} AND auditTarget.villageId = ${input.villageId} AND auditActor.isBanned = FALSE AND auditTarget.isAi = FALSE`);
+  WHERE ${warehouseMember.userId} = ${input.userId} AND auditTarget.villageId = ${input.villageId} AND auditActor.isBanned = FALSE AND auditTarget.isAi = FALSE
+  ${input.approve ? (input.warId ? sql`AND EXISTS (SELECT 1 FROM ${war} WHERE ${war.id} = ${input.warId} AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL)` : sql``) : sql`AND ${warehouseMember.approvedVillageId} = ${input.villageId} AND ${warehouseMember.approvedAt} IS NOT NULL`}`);

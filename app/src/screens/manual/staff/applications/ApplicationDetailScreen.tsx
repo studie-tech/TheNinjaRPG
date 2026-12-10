@@ -1,6 +1,7 @@
 "use client";
 
 import { ThumbsDown, ThumbsUp } from "lucide-react";
+import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ export function ApplicationDetailScreen({
   const applicationId = params.applicationId;
   const { data: me } = useUserDataSelector((profile) => ({ role: profile.role }));
 
+  const [isDecisionPending, setDecisionPending] = useState(false);
   // Derived
   const isStaff = me?.role ? isStaffRole(me.role) : false;
   const canApprove = me?.role ? canApproveApplications(me.role) : false;
@@ -71,9 +73,17 @@ export function ApplicationDetailScreen({
                 <ApproveButton
                   applicationId={app.id}
                   isPromotionRetry={isPromotionReady}
+                  disabled={isDecisionPending}
+                  setPending={setDecisionPending}
                 />
               )}
-              {staffVote !== "REJECTED" && <RejectButton applicationId={app.id} />}
+              {staffVote !== "REJECTED" && (
+                <RejectButton
+                  applicationId={app.id}
+                  disabled={isDecisionPending}
+                  setPending={setDecisionPending}
+                />
+              )}
             </div>
           ) : undefined
         }
@@ -157,9 +167,19 @@ const ApprovalBadge: React.FC<{
 const ApproveButton: React.FC<{
   applicationId: string;
   isPromotionRetry?: boolean;
-}> = ({ applicationId, isPromotionRetry }) => {
+  disabled: boolean;
+  setPending: (pending: boolean) => void;
+}> = ({ applicationId, isPromotionRetry, disabled, setPending }) => {
   const utils = api.useUtils();
   const { mutate, isPending } = api.applications.approve.useMutation({
+    onMutate: () => setPending(true),
+    onSettled: () => setPending(false),
+    onError: async (_error, variables) => {
+      await Promise.all([
+        utils.applications.get.invalidate({ id: variables.id }),
+        utils.applications.list.invalidate(),
+      ]);
+    },
     onSuccess: async (data, variables) => {
       showMutationToast(data);
       if (data.success || data.approvalRecorded) {
@@ -171,16 +191,25 @@ const ApproveButton: React.FC<{
     },
   });
   return (
-    <Button disabled={isPending} onClick={() => mutate({ id: applicationId })}>
+    <Button
+      disabled={isPending || disabled}
+      onClick={() => mutate({ id: applicationId })}
+    >
       <ThumbsUp className="mr-2 h-5 w-5" />
       {isPromotionRetry ? "Retry promotion" : "Approve"}
     </Button>
   );
 };
 
-const RejectButton: React.FC<{ applicationId: string }> = ({ applicationId }) => {
+const RejectButton: React.FC<{
+  applicationId: string;
+  disabled: boolean;
+  setPending: (pending: boolean) => void;
+}> = ({ applicationId, disabled, setPending }) => {
   const utils = api.useUtils();
   const { mutate, isPending } = api.applications.reject.useMutation({
+    onMutate: () => setPending(true),
+    onSettled: () => setPending(false),
     onSuccess: async (data) => {
       showMutationToast(data, { hideSuccess: true });
       if (data.success) {
@@ -194,7 +223,7 @@ const RejectButton: React.FC<{ applicationId: string }> = ({ applicationId }) =>
   return (
     <Button
       variant="destructive"
-      disabled={isPending}
+      disabled={isPending || disabled}
       onClick={() => mutate({ id: applicationId })}
     >
       <ThumbsDown className="mr-2 h-5 w-5" />

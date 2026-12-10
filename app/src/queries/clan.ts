@@ -473,7 +473,7 @@ export const executeResultForClanDonate = (
     SET ${userData.reputationPoints} = ${userData.reputationPoints} - ${repsCost},
         ${clan.repTreasury} = ${clan.repTreasury} + ${repsCost},
         ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
-    WHERE auditTarget.clanId = ${clanId} AND auditActor.isBanned = FALSE AND ${and(
+    WHERE ${clanBeneficiariesMatch(clanId, correlationId)} AND auditTarget.clanId = ${clanId} AND auditActor.isBanned = FALSE AND ${and(
       eq(userData.userId, ctx.userId),
       eq(clan.id, clanId),
       gte(userData.reputationPoints, repsCost),
@@ -797,7 +797,7 @@ export const executeResultForToBank = (
     SET ${userData.money} = ${userData.money} - ${input.amount},
         ${clan.bank} = ${clan.bank} + ${input.amount},
         ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
-    WHERE auditTarget.clanId = ${input.clanId} AND auditActor.isBanned = FALSE AND ${and(
+    WHERE ${clanBeneficiariesMatch(input.clanId, correlationId)} AND auditTarget.clanId = ${input.clanId} AND auditActor.isBanned = FALSE AND ${and(
       eq(userData.userId, ctx.userId),
       eq(clan.id, input.clanId),
       gte(userData.money, input.amount),
@@ -839,7 +839,7 @@ export const updateClanForPurchaseBoost = (
   ${liveStaffAuditParticipantJoins()}
   SET ${clan[input.boostType]} = ${clan[input.boostType]} + ${CLAN_BOOST_PERCENT_PER_LEVEL},
       ${clan.bank} = ${clan.bank} - ${cost}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
-  WHERE ${clan.id} = ${clanData.id} AND ${clan.bank} >= ${cost}
+  WHERE ${clanBeneficiariesMatch(clanData.id, correlationId)} AND ${clan.id} = ${clanData.id} AND ${clan.bank} >= ${cost}
     AND ${clan[input.boostType]} = ${currentBoost}
     AND auditActor.clanId = ${clan.id} AND auditTarget.clanId = ${clan.id}
     AND auditActor.isBanned = FALSE AND ${clanLeadershipCondition(actorId)}`);
@@ -1529,3 +1529,17 @@ export const findUserDataForGetAllClans = (
     where: eq(userData.userId, ctx.userId),
     columns: { villageId: true },
   });
+
+/**
+ * Refuse a shared payout if a newly eligible member lacks an admitted receipt.
+ * LIMIT materializes the same-table snapshots MySQL requires for a guarded UPDATE;
+ * the member locking read serializes promotion and membership writes with delivery.
+ */
+const clanBeneficiariesMatch = (
+  clanId: string,
+  correlationId: string,
+) => sql`NOT EXISTS (
+ SELECT 1 FROM (SELECT userId, clanId, role, staffAccount, staffAuditTracked FROM ${userData} WHERE clanId = ${clanId} LIMIT 18446744073709551615 FOR UPDATE) beneficiary WHERE beneficiary.clanId = ${clanId}
+ AND (beneficiary.role <> 'USER' OR beneficiary.staffAccount OR beneficiary.staffAuditTracked)
+ AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} retired WHERE retired.oldUserId = beneficiary.userId)
+ AND NOT EXISTS (SELECT 1 FROM (SELECT correlationId, targetId, appliedAt FROM ${staffAudit} WHERE correlationId = ${correlationId} LIMIT 18446744073709551615) admitted WHERE admitted.correlationId = ${correlationId} AND admitted.targetId = beneficiary.userId AND admitted.appliedAt IS NULL))`;

@@ -419,6 +419,7 @@ export const warehouseRouter = createTRPCRouter({
           day: allowance.day,
           allowance: allowance.total,
           approvedAt: allowance.approved ? (member?.approvedAt ?? null) : null,
+          requireUntracked: !auditId,
         });
         if (claimed.rowsAffected === 0) {
           if (auditId) requireStaffAuditWrite(0);
@@ -553,10 +554,11 @@ export const warehouseRouter = createTRPCRouter({
     )
     .output(warehouseResponseSchema)
     .mutation(async ({ ctx, input }) => {
-      const [user, target, wars] = await Promise.all([
+      const [user, target, wars, member] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchUser(ctx.drizzle, input.userId),
         listOpenWars(ctx.drizzle),
+        findWarehouseMember(ctx.drizzle, input.userId),
       ]);
       if (user.isBanned) return errorResponse("You are banned");
       if (!user.villageId) return errorResponse("You have no village");
@@ -565,6 +567,15 @@ export const warehouseRouter = createTRPCRouter({
         return errorResponse("Only the leader manages Warehouse access");
       if (target.villageId !== villageData.id || target.isAi)
         return errorResponse("Approve members of your own village");
+      if (
+        !input.approve &&
+        (!member?.approvedAt || member.approvedVillageId !== villageData.id)
+      )
+        return {
+          success: true,
+          message: "No increased access to revoke",
+          warehouseChange: getApprovalWarehouseChange(user.userId, target, null),
+        };
       const [war] = getVillageWars(wars, villageData.id);
       if (input.approve && input.wartime && !war)
         return errorResponse("Wartime access requires an active war");

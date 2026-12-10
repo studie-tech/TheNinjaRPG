@@ -4,7 +4,12 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { UserRole } from "@/drizzle/constants";
-import { linkPromotion, staffAudit, userData } from "@/drizzle/schema";
+import {
+  linkPromotion,
+  staffAudit,
+  storeUserIdAlias,
+  userData,
+} from "@/drizzle/schema";
 import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import { canReviewLinkPromotions } from "@/utils/permissions";
@@ -43,18 +48,14 @@ export const findLinkPromotionForSubmitLinkPromotion = (
 
 /** Build the `linkPromotion` insert for `submitLinkPromotion`. */
 export const insertLinkPromotionForSubmitLinkPromotion = (
-  client: Pick<DrizzleClient, "insert">,
+  client: Pick<DrizzleClient, "execute">,
   ctx: { userId: string },
   input: { url: string; description?: string },
 ) =>
-  client.insert(linkPromotion).values({
-    id: nanoid(),
-    userId: ctx.userId,
-    url: input.url,
-    description: input.description ?? "",
-    points: 0,
-    reviewed: false,
-  });
+  client.execute(sql`INSERT INTO ${linkPromotion} (id, userId, url, description, points, reviewed)
+    SELECT ${nanoid()}, ${userData.userId}, ${input.url}, ${input.description ?? ""}, 0, FALSE
+    FROM ${userData} WHERE ${userData.userId} = ${ctx.userId}
+      AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} = ${userData.userId})`);
 
 /** Build the `linkPromotion` lookup for `reviewLinkPromotion`, using predicates on `id`. */
 export const findLinkPromotionForReviewLinkPromotion = (
@@ -83,3 +84,15 @@ export const updateLinkPromotionForReviewLinkPromotion = (
       ${userData.reputationPointsTotal} = ${userData.reputationPointsTotal} + ${input.points},
       ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
     WHERE ${linkPromotion.id} = ${input.id} AND ${linkPromotion.reviewed} = false`);
+
+/** Close an orphaned submission without granting value; recheck the reviewer's live authority. */
+export const closeOrphanedLinkPromotion = (
+  client: Pick<DrizzleClient, "execute">,
+  id: string,
+  reviewerId: string,
+) =>
+  client.execute(sql`UPDATE ${linkPromotion} JOIN ${userData} reviewer ON reviewer.userId = ${reviewerId} AND reviewer.role = 'OWNER' AND reviewer.isBanned = FALSE
+      SET ${linkPromotion.reviewed} = TRUE, ${linkPromotion.points} = 0, ${linkPromotion.reviewedBy} = ${reviewerId}, ${linkPromotion.reviewedAt} = CURRENT_TIMESTAMP(3)
+    WHERE ${linkPromotion.id} = ${id} AND ${linkPromotion.reviewed} = FALSE
+      AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} = ${reviewerId}) AND (NOT EXISTS (SELECT 1 FROM ${userData} WHERE ${userData.userId} = ${linkPromotion.userId})
+    OR EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} = ${linkPromotion.userId}))`);

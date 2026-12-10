@@ -125,7 +125,10 @@ export const grantStripeReceipt = async (
         kind: "PURCHASE_GIFT",
         changes,
       });
-      if (!auditId) throw new Error("Stripe receipt participant changed");
+      if (!auditId) {
+        if (await isRetiredStoreUserId(client, recipientId)) return;
+        throw new Error("Stripe receipt participant changed");
+      }
       const result = await executeResultForClaim(client, receipt, auditId);
       if (result.rowsAffected === 0) {
         const current = await findStripePaymentForGrantStripeReceipt(client, receipt);

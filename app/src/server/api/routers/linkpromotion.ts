@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getPromotionUrlIssue } from "@/libs/linkPromotion";
 import {
+  closeOrphanedLinkPromotion,
   findLinkPromotionForReviewLinkPromotion,
   findLinkPromotionForSubmitLinkPromotion,
   insertLinkPromotionForSubmitLinkPromotion,
@@ -57,7 +58,13 @@ export const linkPromotionRouter = createTRPCRouter({
       // Guard
       if (result) return errorResponse("URL already submitted");
       // Mutate
-      await insertLinkPromotionForSubmitLinkPromotion(ctx.drizzle, ctx, input);
+      const inserted = await insertLinkPromotionForSubmitLinkPromotion(
+        ctx.drizzle,
+        ctx,
+        input,
+      );
+      if (!inserted.rowsAffected)
+        return errorResponse("Account changed. Refresh and retry.");
       return { success: true, message: "Submitted promotion for review" };
     }),
 
@@ -91,7 +98,15 @@ export const linkPromotionRouter = createTRPCRouter({
           },
         ],
       });
-      if (!receipt) return errorResponse("The account changed. Refresh and try again.");
+      if (!receipt) {
+        if (
+          input.points === 0 &&
+          (await closeOrphanedLinkPromotion(ctx.drizzle, input.id, ctx.userId))
+            .rowsAffected
+        )
+          return { success: true, message: "Promotion closed without a reward" };
+        return errorResponse("The account changed. Refresh and try again.");
+      }
       // Claim review, credit and receipt together; no reward can outlive a failed review.
       const review = await updateLinkPromotionForReviewLinkPromotion(
         ctx.drizzle,

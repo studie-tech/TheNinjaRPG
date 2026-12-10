@@ -17,6 +17,7 @@ import {
   insertStaffApplicationForCreate,
   listStaffApplicationApprovalForApprove,
   listStaffApplicationForList,
+  lockApplicationForRejection,
   selectUserDataForList,
   updateStaffApplicationForApprove2,
   updateStaffApplicationForReject,
@@ -30,6 +31,7 @@ import {
   errorResponse,
   protectedProcedure,
 } from "@/server/api/trpc";
+import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";
 import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import {
@@ -279,10 +281,18 @@ export const applicationsRouter = createTRPCRouter({
       if (!rejectionGroup)
         return errorResponse("Only approval staff can reject applications");
       // Mutate: record rejection (upsert)
-      await Promise.all([
-        insertStaffApplicationApprovalForReject(ctx.drizzle, app, user, rejectionGroup),
-        updateStaffApplicationForReject(ctx.drizzle, app),
-      ]);
+      // A new group vote requires an INSERT; hold the application's existing row so
+      // that vote and its rejection cannot straddle a concurrent promotion.
+      const rejected = await retryOnDeadlock(() =>
+        ctx.drizzle.transaction(async (tx) => {
+          const [current] = await lockApplicationForRejection(tx, app.id);
+          if (!current || current.state === "APPROVED") return false;
+          await insertStaffApplicationApprovalForReject(tx, app, user, rejectionGroup);
+          await updateStaffApplicationForReject(tx, app);
+          return true;
+        }),
+      );
+      if (!rejected) return errorResponse("Application changed. Refresh and retry.");
 
       // Update application state
       return { success: true, message: "Application rejected" };

@@ -1405,7 +1405,7 @@ export const clanRouter = createTRPCRouter({
         return errorResponse(`Max ${config.label.toLowerCase()} reached`);
       }
       const correlationId = nanoid();
-      await insertClanBenefitAuditIntents(ctx.drizzle, {
+      const admission = await insertClanBenefitAuditIntents(ctx.drizzle, {
         actorId: ctx.userId,
         clanId: clanData.id,
         correlationId,
@@ -1416,6 +1416,8 @@ export const clanRouter = createTRPCRouter({
           { field: "level", before: currentLevel, after: currentLevel + 1 },
         ],
       });
+      if (!admission.rowsAffected)
+        return errorResponse("Clan membership changed. Refresh and retry.");
       // Mutate - deduct from clan bank (Ryo) and increment boost
       const result = await updateClanForPurchaseBoost(
         ctx.drizzle,

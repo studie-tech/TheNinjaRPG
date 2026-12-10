@@ -131,7 +131,7 @@ export const updateSubscription = async (input: {
         });
       const auditId = await prepare(input.client);
       if (current) {
-        const claimed = await updatePaypalSubscriptionForUpdateSubscription(
+        let claimed = await updatePaypalSubscriptionForUpdateSubscription(
           input.client,
           input,
           tier,
@@ -140,8 +140,21 @@ export const updateSubscription = async (input: {
           current,
           auditId,
         );
-        if (claimed.rowsAffected === 0)
-          return errorResponse("Subscription changed. Retry recovery.");
+        if (claimed.rowsAffected === 0) {
+          // Retirement can invalidate a buyer receipt while coverage remains owed to a live recipient.
+          const retryAuditId = await prepare(input.client);
+          claimed = await updatePaypalSubscriptionForUpdateSubscription(
+            input.client,
+            input,
+            tier,
+            paidAt,
+            approvalReference,
+            current,
+            retryAuditId,
+          );
+          if (!claimed.rowsAffected)
+            return errorResponse("Subscription changed. Retry recovery.");
+        }
       } else {
         try {
           if (!auditId) {
@@ -172,15 +185,36 @@ export const updateSubscription = async (input: {
               );
               if (
                 completed.rowsAffected === 0 &&
-                (
-                  await listLivePaypalAuditParticipants(
-                    tx,
-                    auditId,
-                    input.affectedUserId,
-                  )
-                ).length > 0
-              )
-                throw new Error("Subscription receipt did not match its paid period");
+                (await listLivePaypalAuditParticipants(tx, "", input.affectedUserId))
+                  .length > 0
+              ) {
+                // A missing receipt is an integrity failure; only lost buyer eligibility
+                // can be replaced by a system receipt for the same owed paid period.
+                if (
+                  (
+                    await listLivePaypalAuditParticipants(
+                      tx,
+                      auditId,
+                      input.affectedUserId,
+                    )
+                  ).length > 0
+                )
+                  throw new Error("Subscription receipt did not match its paid period");
+                const replacement = await prepare(tx);
+                if (
+                  !replacement ||
+                  !(
+                    await completePaypalSubscriptionAudit(
+                      tx,
+                      replacement,
+                      input,
+                      tier,
+                      paidAt,
+                    )
+                  ).rowsAffected
+                )
+                  throw new Error("Subscription receipt did not match its paid period");
+              }
             });
           }
         } catch (error) {

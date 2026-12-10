@@ -6,6 +6,8 @@ import {
   clan,
   item,
   paypalSubscription,
+  staffApplication,
+  staffApplicationApproval,
   staffAudit,
   storeUserIdAlias,
   stripePayment,
@@ -31,6 +33,7 @@ import {
   ensureWarehouseMember,
   setWarehouseApprovalWithAudit,
 } from "@/queries/warehouse";
+import { applicationsRouter } from "@/server/api/routers/applications";
 import { paypalRouter } from "@/server/api/routers/paypal";
 import { warehouseRouter } from "@/server/api/routers/warehouse";
 import { updateSubscription } from "@/server/utils/paypal/fulfillment";
@@ -60,6 +63,8 @@ describeWithDatabase("staff audit economic settlements", () => {
     stubRateLimitTransport();
     await resetTables(
       staffAudit,
+      staffApplicationApproval,
+      staffApplication,
       storeUserIdAlias,
       stripePayment,
       paypalSubscription,
@@ -102,6 +107,169 @@ describeWithDatabase("staff audit economic settlements", () => {
       .select()
       .from(staffAudit)
       .where(isNotNull(staffAudit.appliedAt));
+
+  it.each(["PENDING", "APPROVED"] as const)(
+    "keeps rejection consistent with application state %s",
+    async (state) => {
+      const db = await getTestDatabase();
+      await db.insert(staffApplication).values({
+        id: "application",
+        applicantUserId: "player",
+        targetRole: "CONTENT",
+        state,
+        conversationId: "conversation",
+      });
+      const result = await (await callerFor(applicationsRouter, "staff")).reject({
+        id: "application",
+      });
+      expect(result.success).toBe(state === "PENDING");
+      expect((await db.query.staffApplication.findFirst())?.state).toBe(
+        state === "PENDING" ? "REJECTED" : "APPROVED",
+      );
+      expect(await db.query.staffApplicationApproval.findMany()).toHaveLength(
+        state === "PENDING" ? 1 : 0,
+      );
+    },
+  );
+
+  it("rejects a clan charge when another staff beneficiary joins after admission", async () => {
+    const db = await getTestDatabase();
+    await insertClans([{ id: "clan", leaderId: "player", bank: 100 }]);
+    await insertClanBenefitAuditIntents(db, {
+      actorId: "player",
+      clanId: "clan",
+      correlationId: "membership-race",
+      kind: "CLAN_DEPOSIT",
+      changes: [{ field: "clanBank", effect: "delta", before: null, after: 50 }],
+    });
+    await insertUsers([
+      { userId: "new-staff", username: "NewStaff", role: "MODERATOR", clanId: "clan" },
+    ]);
+    expect(
+      (
+        await executeResultForToBank(
+          db,
+          { clanId: "clan", amount: 50 },
+          { userId: "player" },
+          "membership-race",
+        )
+      ).rowsAffected,
+    ).toBe(0);
+    expect((await db.query.clan.findFirst())?.bank).toBe(100);
+    expect(await committed()).toHaveLength(0);
+  });
+
+  it("does not publish an access revocation without a saved approval", async () => {
+    const db = await getTestDatabase();
+    await db
+      .insert(village)
+      .values({ id: "village", name: "AuditVillage", kageId: "staff" });
+    await ensureWarehouseMember(db, "player");
+    const id = await prepareStaffAudit(db, {
+      actorId: "staff",
+      targetId: "player",
+      kind: "WAREHOUSE_ACCESS",
+      changes: [],
+    });
+    expect(
+      (
+        await setWarehouseApprovalWithAudit(db, id!, {
+          userId: "player",
+          villageId: "village",
+          actorId: "staff",
+          approve: false,
+          warId: null,
+          now: new Date(),
+        })
+      ).rowsAffected,
+    ).toBe(0);
+    expect(await committed()).toHaveLength(0);
+  });
+
+  it("acknowledges a Stripe renewal for a retired recipient without granting it", async () => {
+    const db = await getTestDatabase();
+    await retireStoreUserId(db, "staff");
+    await db.delete(userData).where(eq(userData.userId, "staff"));
+    await grantStripeReceipt(db, {
+      id: "retired-renewal",
+      checkoutId: "checkout",
+      createdById: "player",
+      affectedUserId: "staff",
+      amountCents: 500,
+      reputationPoints: 0,
+      federalStatus: "NORMAL",
+      purchasedAt: new Date(),
+      expiresAt: new Date(Date.now() + 86400_000),
+    });
+    expect((await db.query.stripePayment.findFirst())?.grantedAt).toBeNull();
+    expect(await committed()).toHaveLength(0);
+  });
+
+  it("publishes a new PayPal period with a system receipt when its buyer retires", async () => {
+    const db = await getTestDatabase();
+    const client = inTransactions(db, (tx) =>
+      beforeStatements(tx, paypalSubscription, [
+        async () => {
+          await retireStoreUserId(db, "player");
+          await db.delete(userData).where(eq(userData.userId, "player"));
+        },
+      ]),
+    );
+    expect(
+      (
+        await updateSubscription({
+          client,
+          createdById: "player",
+          affectedUserId: "staff",
+          subscriptionId: "I-new-buyer-race",
+          federalStatus: "GOLD",
+          status: "ACTIVE",
+          lastPayment: new Date(),
+        })
+      ).success,
+    ).toBe(true);
+    expect((await db.query.paypalSubscription.findFirst())?.federalStatus).toBe("GOLD");
+    const rows = await committed();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.actorName).toBe("Game system");
+  });
+
+  it("retries a PayPal renewal with a system receipt when its buyer retires", async () => {
+    const db = await getTestDatabase();
+    const paidAt = new Date(Date.now() - 1000);
+    await db.insert(paypalSubscription).values({
+      id: "buyer-race",
+      subscriptionId: "I-buyer-race",
+      createdById: "player",
+      affectedUserId: "staff",
+      federalStatus: "NORMAL",
+      status: "ACTIVE",
+      updatedAt: new Date(paidAt.getTime() - 40 * 86400_000),
+    });
+    const client = beforeStatements(db, paypalSubscription, [
+      async () => {
+        await retireStoreUserId(db, "player");
+        await db.delete(userData).where(eq(userData.userId, "player"));
+      },
+    ]);
+    expect(
+      (
+        await updateSubscription({
+          client,
+          createdById: "player",
+          affectedUserId: "staff",
+          subscriptionId: "I-buyer-race",
+          federalStatus: "GOLD",
+          status: "ACTIVE",
+          lastPayment: paidAt,
+        })
+      ).success,
+    ).toBe(true);
+    expect((await db.query.paypalSubscription.findFirst())?.federalStatus).toBe("GOLD");
+    const rows = await committed();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.actorName).toBe("Game system");
+  });
 
   it("credits a bounty and its public receipt exactly once", async () => {
     const db = await getTestDatabase();
