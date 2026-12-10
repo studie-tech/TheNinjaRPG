@@ -16,6 +16,10 @@ import { getSearchValidator } from "@/validators/register";
 
 interface GraphUsersGenericProps {
   hideDefault?: boolean;
+  /** A focused investigation uses a deterministic, non-simulated account layout. */
+  focusId?: string;
+  hideSearch?: boolean;
+  onNodeSelect?: (id: string) => void;
   nodes: { id: string; label: string; img: string | null }[];
   edges: {
     source: string;
@@ -29,6 +33,10 @@ const GraphUsersGeneric = (
 ): React.ReactElement | null => {
   // State
   const activeLayout = useActiveLayout();
+  const onNodeSelectRef = useRef(props.onNodeSelect);
+  useEffect(() => {
+    onNodeSelectRef.current = props.onNodeSelect;
+  }, [props.onNodeSelect]);
   const cyRef = useRef<Cytoscape.Core | null>(null);
   const isMountedRef = useRef(true);
   const layoutRunningRef = useRef(false);
@@ -57,51 +65,25 @@ const GraphUsersGeneric = (
     }
   }, []);
 
-  // Cleanup cytoscape instance on unmount to prevent touch event race conditions
+  // ReactCytoscapeComponent owns core destruction. The child may already have destroyed
+  // it before this cleanup runs, so never reconfigure or destroy that core a second time.
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
-      if (cyRef.current) {
-        const cyRefInstance = cyRef.current;
-        cyRef.current = null;
-
-        // Stop any running layout first using the extracted function
-        stopLayout();
-
-        // Disable all user interactions immediately to prevent new touch events
-        cyRefInstance.autoungrabify(true);
-        cyRefInstance.autounselectify(true);
-        cyRefInstance.userPanningEnabled(false);
-        cyRefInstance.userZoomingEnabled(false);
-        cyRefInstance.boxSelectionEnabled(false);
-        // Remove all listeners before destroying
-        cyRefInstance.removeAllListeners();
-        // Use setTimeout to allow any pending touch event handlers to complete
-        // before destroying the instance. This prevents the "Cannot read properties
-        // of undefined (reading 'emit')" error on mobile devices.
-        // Intentionally fire-and-forget since this is cleanup code
-        setTimeout(() => {
-          try {
-            cyRefInstance.destroy();
-          } catch (e) {
-            if (e instanceof Error) {
-              // Only suppress the known "destroyed" error from cytoscape
-              if (isErrorFromSource(e, "cytoscape", "destroyed")) {
-                return; // Silently ignore expected error
-              }
-              // Log all other errors - these are unexpected
-              console.warn("Unexpected error destroying cytoscape:", e);
-            }
-          }
-        }, 0);
-      }
+      if (cyRef.current && !cyRef.current.destroyed()) stopLayout();
+      cyRef.current = null;
+      layoutInstanceRef.current = null;
+      layoutRunningRef.current = false;
     };
   }, [stopLayout]);
 
   // Set Cytoscape
   const setCytoscape = useCallback((ref: cytoscape.Core) => {
-    if (isMountedRef.current && ref) {
+    if (ref && !ref.destroyed()) {
+      isMountedRef.current = true;
+      if (cyRef.current !== ref)
+        ref.on("tap", "node", (event) => onNodeSelectRef.current?.(event.target.id()));
       cyRef.current = ref;
     }
   }, []);
@@ -121,8 +103,11 @@ const GraphUsersGeneric = (
 
   // Memoize highlights array to provide stable reference
   const highlights = useMemo(() => {
-    return watchedUsers.map((u) => u.userId);
-  }, [watchedUsers]);
+    return [
+      ...watchedUsers.map((u) => u.userId),
+      ...(props.focusId ? [props.focusId] : []),
+    ];
+  }, [watchedUsers, props.focusId]);
 
   const joinedHighlights = [...highlights].sort((a, b) => (a < b ? -1 : 1)).join(",");
 
@@ -150,7 +135,11 @@ const GraphUsersGeneric = (
           (e) => !showIds || (showIds.includes(e.source) && showIds.includes(e.target)),
         )
         .map((e) => ({
-          data: { ...e, weight: (5 * maxWeight) / e.weight },
+          data: {
+            ...e,
+            weight: (5 * maxWeight) / e.weight,
+            strength: e.weight / maxWeight,
+          },
         })),
     ];
   }, [props.nodes, props.edges, showIds]);
@@ -161,6 +150,20 @@ const GraphUsersGeneric = (
 
     // Run layout after elements change
     if (cyRef.current && isMountedRef.current) {
+      if (props.focusId) {
+        cyRef.current
+          .layout({
+            name: "concentric",
+            animate: false,
+            fit: true,
+            padding: 20,
+            minNodeSpacing: 40,
+            levelWidth: () => 1,
+            concentric: (node) => (node.id() === props.focusId ? 2 : 1),
+          })
+          .run();
+        return;
+      }
       const layout = cyRef.current.layout({
         name: "cose",
         idealEdgeLength: (edge) => edge.data().weight as number,
@@ -192,7 +195,7 @@ const GraphUsersGeneric = (
       layoutInstanceRef.current = layout;
       layout.run();
     }
-  }, [joinedHighlights, elements, stopLayout, isMobileDevice]);
+  }, [joinedHighlights, elements, stopLayout, isMobileDevice, props.focusId]);
 
   // Memo
   const graph = useMemo(() => {
@@ -217,9 +220,9 @@ const GraphUsersGeneric = (
                 selector: "edge[label]",
                 style: {
                   label: "data(label)",
-                  width: 3,
+                  width: props.focusId ? "mapData(strength, 0, 1, 1, 6)" : 3,
                   "edge-text-rotation": "autorotate",
-                  "font-size": 8,
+                  "font-size": props.focusId ? 12 : 8,
                   color: color,
                 },
               },
@@ -227,7 +230,10 @@ const GraphUsersGeneric = (
                 selector: "node[label]",
                 style: {
                   label: "data(label)",
-                  "font-size": 8,
+                  "font-size": props.focusId ? 14 : 8,
+                  ...(props.focusId
+                    ? { "text-wrap": "ellipsis", "text-max-width": 100 }
+                    : {}),
                   color: color,
                 },
               },
@@ -236,14 +242,26 @@ const GraphUsersGeneric = (
                 return {
                   selector: `#${node.id}`,
                   style: {
-                    backgroundImage: node.img || IMG_AVATAR_DEFAULT,
+                    backgroundImage: props.focusId
+                      ? node.img || "none"
+                      : node.img || IMG_AVATAR_DEFAULT,
+                    ...(props.focusId
+                      ? { backgroundColor: highlighted ? "#965522" : "#c6a378" }
+                      : {}),
+                    ...(props.focusId && highlighted
+                      ? {
+                          color: "white",
+                          "text-valign": "center",
+                          "text-max-width": 65,
+                        }
+                      : {}),
                     backgroundWidth: "100%",
                     backgroundHeight: "100%",
                     shape: "ellipse",
                     width: highlighted ? 60 : 30,
                     height: highlighted ? 60 : 30,
                     borderWidth: highlighted ? 5 : 1,
-                    borderColor: highlighted ? "red" : color,
+                    borderColor: highlighted ? (props.focusId ? color : "red") : color,
                   },
                 };
               }),
@@ -252,20 +270,30 @@ const GraphUsersGeneric = (
         />
       </div>
     );
-  }, [joinedHighlights, elements, setCytoscape, props.nodes, highlights, color]);
+  }, [
+    joinedHighlights,
+    elements,
+    setCytoscape,
+    props.nodes,
+    highlights,
+    color,
+    props.focusId,
+  ]);
 
   // Render
   return (
     <div className="relative h-full w-full">
-      <div className="absolute top-0 z-50 w-full">
-        <UserSearchSelect
-          useFormMethods={userSearchMethods}
-          label="Users to highlight"
-          showAi={false}
-          showYourself={true}
-          maxUsers={10}
-        />
-      </div>
+      {!props.hideSearch && (
+        <div className="absolute top-0 z-50 w-full">
+          <UserSearchSelect
+            useFormMethods={userSearchMethods}
+            label="Users to highlight"
+            showAi={false}
+            showYourself={true}
+            maxUsers={10}
+          />
+        </div>
+      )}
       {graph}
     </div>
   );

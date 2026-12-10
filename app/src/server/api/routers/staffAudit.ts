@@ -21,6 +21,7 @@ export const staffAuditRouter = createTRPCRouter({
       z
         .object({
           participantId: z.string().trim().min(1).max(191),
+          order: z.enum(["newest", "oldest"]).optional(),
           search: z.string().trim().max(191).optional(),
           kind: z.enum(STAFF_AUDIT_KINDS).optional(),
           startDate: z.iso.date().optional(),

@@ -1,11 +1,12 @@
 "use client";
 
 import { Info, RefreshCw, UsersRound } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
@@ -15,6 +16,15 @@ import StaffAuditFiltering, {
   getStaffAuditFilter,
   useStaffAuditFiltering,
 } from "@/layout/StaffAuditFiltering";
+import {
+  auditCounterparty,
+  describeAuditEvent,
+  filterAuditEvidence,
+} from "@/libs/staffAuditInvestigation";
+import {
+  StaffAuditConnections,
+  StaffAuditOverview,
+} from "@/screens/manual/staff/StaffAuditInsights";
 import { isStaffRole } from "@/utils/permissions";
 import { humanizeConstant } from "@/utils/string";
 
@@ -22,6 +32,12 @@ import { humanizeConstant } from "@/utils/string";
 export function StaffAuditScreen() {
   const { hasAccess } = useRequireRole(isStaffRole);
   const [subjectKey, setSubjectKey] = useState("");
+  const [view, setView] = useState("overview");
+  const [counterparty, setCounterparty] = useState("");
+  const [day, setDay] = useState("");
+  const [bankOnly, setBankOnly] = useState(false);
+  const [recordPage, setRecordPage] = useState(0);
+  const [largestFirst, setLargestFirst] = useState(false);
   const subjectId = subjectKey.startsWith("account:") ? subjectKey.slice(8) : undefined;
   const filters = useStaffAuditFiltering();
   const input = getStaffAuditFilter(filters);
@@ -49,7 +65,7 @@ export function StaffAuditScreen() {
     {
       ...input,
       participantId: subjectId ?? "",
-      limit: 20,
+      limit: 50,
     },
     {
       enabled: hasAccess && !!subjectKey && !invalidDates && !invalidAppliedDates,
@@ -57,8 +73,79 @@ export function StaffAuditScreen() {
       retry: false,
     },
   );
+  const rows = useMemo(
+    () => events.data?.pages.flatMap((page) => page.data) ?? [],
+    [events.data],
+  );
+  const amountUnit =
+    applied.unit === "all" ? (bankOnly ? "Ryo" : undefined) : applied.unit;
+  const focused = useMemo(
+    () =>
+      filterAuditEvidence(rows, subjectId ?? "", {
+        text: applied.text,
+        category: applied.category === "all" ? undefined : applied.category,
+        relationship: applied.relationship === "all" ? undefined : applied.relationship,
+        evidence: applied.evidence === "all" ? undefined : applied.evidence,
+        unit: amountUnit,
+        bankOnly,
+        minimum: applied.minimum,
+        counterparty,
+        day,
+      }),
+    [
+      rows,
+      subjectId,
+      applied.text,
+      applied.category,
+      applied.relationship,
+      applied.evidence,
+      amountUnit,
+      bankOnly,
+      applied.minimum,
+      counterparty,
+      day,
+    ],
+  );
+  const ordered = useMemo(() => {
+    if (!largestFirst || !amountUnit) return focused;
+    const amounts = new Map(
+      focused.map((event) => [
+        event.id,
+        Math.abs(
+          describeAuditEvent(event).amounts.find((x) => x.unit === amountUnit)
+            ?.amount ?? 0,
+        ),
+      ]),
+    );
+    return focused
+      .slice()
+      .sort(
+        (a, b) =>
+          (amounts.get(b.id) ?? 0) - (amounts.get(a.id) ?? 0) ||
+          a.id.localeCompare(b.id),
+      );
+  }, [focused, largestFirst, amountUnit]);
+  useEffect(
+    () => setRecordPage(0),
+    [
+      subjectId,
+      applied.text,
+      applied.category,
+      applied.relationship,
+      applied.evidence,
+      applied.unit,
+      applied.minimum,
+      counterparty,
+      day,
+      largestFirst,
+      bankOnly,
+      applied.order,
+    ],
+  );
   if (!hasAccess) return <Loader explanation="Loading staff audit" />;
-  const rows = events.data?.pages.flatMap((page) => page.data) ?? [];
+  const counterpartName = rows
+    .map((row) => auditCounterparty(row, subjectId ?? ""))
+    .find((row) => row?.id === counterparty)?.name;
   const options = (subjects.data ?? []).map((value) => ({
     value: `account:${value.userId}`,
     label: `${value.username} · ${value.role !== "USER" ? humanizeConstant(value.role) : value.staffAccount ? "Staff account" : "Player"}${value.role !== "USER" && value.staffAccount ? ", staff account" : ""}`,
@@ -66,7 +153,7 @@ export function StaffAuditScreen() {
   return (
     <ContentBox
       title="Staff audit"
-      subtitle="Recorded benefits and account activity"
+      subtitle="Investigate benefits, changes and account connections"
       defaultBackHref="/manual/staff"
       topRightContent={
         <div className="flex items-center gap-2">
@@ -113,11 +200,15 @@ export function StaffAuditScreen() {
                 : "Select a staff member or staff account"
           }
           searchLabel="Search staff"
-          onChange={setSubjectKey}
+          onChange={(value) => {
+            setSubjectKey(value);
+            setCounterparty("");
+            setDay("");
+            setBankOnly(false);
+          }}
         />
         <p className="text-muted-foreground mt-2 text-sm">
-          Review retained records involving this account. Each entry shows its source
-          and recorded status; listings and offers do not by themselves prove delivery.
+          Select connections, dates or activities to inspect their evidence.
         </p>
         {subjects.isError && (
           <p role="alert" className="mt-2 text-sm">
@@ -156,7 +247,9 @@ export function StaffAuditScreen() {
                 ? `${subject.username}’s activity`
                 : "Selected account’s activity"}
             </h2>
-            <span className="text-muted-foreground text-xs">Newest first · UTC</span>
+            <span className="text-muted-foreground text-xs">
+              {applied.order === "oldest" ? "Oldest" : "Newest"} first · UTC
+            </span>
           </div>
           {events.isError && (
             <p role="alert" className="mb-3">
@@ -181,18 +274,172 @@ export function StaffAuditScreen() {
               occurred.
             </p>
           )}
-          <div className="divide-y">
-            {rows.map((event) => (
-              <AuditEvent key={event.id} event={event} />
-            ))}
-          </div>
+          {rows.length > 0 && (
+            <>
+              <div
+                className="bg-muted/40 mb-3 rounded-md border px-3 py-2 text-sm"
+                role="status"
+              >
+                <strong>
+                  {focused.length} matching / {rows.length} loaded entries.
+                </strong>{" "}
+                {events.hasNextPage
+                  ? "More history is available; load more to widen every view."
+                  : "All matching retained history is loaded."}
+                <p className="text-muted-foreground mt-1 text-xs">
+                  Charts and evidence filters use this loaded window.
+                </p>
+              </div>
+              <div className="mb-3 flex flex-wrap gap-2">
+                {(counterparty || day || bankOnly) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setCounterparty("");
+                      setDay("");
+                      setBankOnly(false);
+                    }}
+                  >
+                    Clear drill-down{counterpartName ? `: ${counterpartName}` : ""}
+                    {day ? ` ${day}` : ""}
+                    {bankOnly ? " (bank ryo)" : ""}
+                  </Button>
+                )}
+                {applied.category !== "all" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => filters.setters.category("all")}
+                  >
+                    Clear activity focus
+                  </Button>
+                )}
+                {applied.relationship !== "all" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => filters.setters.relationship("all")}
+                  >
+                    Clear account focus
+                  </Button>
+                )}
+              </div>
+              {applied.minimum !== undefined && !amountUnit && (
+                <p role="alert" className="mb-2 text-sm">
+                  Choose a recorded-amount currency to apply the minimum amount.
+                </p>
+              )}
+              <Tabs value={view} onValueChange={setView}>
+                <TabsList aria-label="Investigation view" className="mb-3">
+                  <TabsTrigger value="overview">Overview</TabsTrigger>
+                  <TabsTrigger value="connections">Connections</TabsTrigger>
+                  <TabsTrigger value="records">Evidence ({focused.length})</TabsTrigger>
+                </TabsList>
+                <TabsContent value="overview">
+                  <StaffAuditOverview
+                    events={focused}
+                    subjectId={subjectId ?? ""}
+                    onCategory={(category) => {
+                      filters.setters.category(category);
+                      setView("records");
+                    }}
+                    onRelationship={(relationship) => {
+                      filters.setters.relationship(
+                        relationship as typeof filters.values.relationship,
+                      );
+                      setView("records");
+                    }}
+                    onDay={(date) => {
+                      setDay(date);
+                      setView("records");
+                    }}
+                    onAccount={(id) => {
+                      setCounterparty(id);
+                      setBankOnly(false);
+                      setView("records");
+                    }}
+                  />
+                </TabsContent>
+                <TabsContent value="connections">
+                  <StaffAuditConnections
+                    events={focused}
+                    subjectId={subjectId ?? ""}
+                    subjectName={subject?.username ?? "Selected account"}
+                    selectedAccount={counterparty}
+                    onAccount={(id, isBankFlow) => {
+                      setCounterparty(id);
+                      setBankOnly(!!isBankFlow && !!id);
+                      if (id) setView("records");
+                    }}
+                  />
+                </TabsContent>
+                <TabsContent value="records">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-muted-foreground text-sm">
+                      Select a record for its exact source and details.
+                    </p>
+                    <Button
+                      size="sm"
+                      variant={largestFirst ? "default" : "outline"}
+                      disabled={!amountUnit}
+                      aria-pressed={largestFirst && !!amountUnit}
+                      onClick={() => setLargestFirst((value) => !value)}
+                    >
+                      Largest {amountUnit ?? "amount (choose currency)"} first
+                    </Button>
+                  </div>
+                  {focused.length === 0 && (
+                    <p className="py-4 text-sm">
+                      No loaded evidence matches. Broaden the evidence filters or load
+                      more history.
+                    </p>
+                  )}
+                  <div className="divide-y">
+                    {ordered
+                      .slice(recordPage * 20, (recordPage + 1) * 20)
+                      .map((event) => (
+                        <AuditEvent key={event.id} event={event} />
+                      ))}
+                  </div>
+                  {ordered.length > 20 && (
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={recordPage === 0}
+                        onClick={() => setRecordPage((n) => n - 1)}
+                      >
+                        Previous evidence
+                      </Button>
+                      <span className="text-sm">
+                        {recordPage * 20 + 1}–
+                        {Math.min((recordPage + 1) * 20, ordered.length)} of{" "}
+                        {ordered.length}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={(recordPage + 1) * 20 >= ordered.length}
+                        onClick={() => setRecordPage((n) => n + 1)}
+                      >
+                        Next evidence
+                      </Button>
+                    </div>
+                  )}
+                </TabsContent>
+              </Tabs>
+            </>
+          )}
           {events.hasNextPage && (
             <Button
               className="mt-4"
               disabled={events.isFetching || hasPendingFilters}
               onClick={() => void events.fetchNextPage()}
             >
-              {events.isFetchingNextPage ? "Loading…" : "Load more events"}
+              {events.isFetchingNextPage
+                ? "Loading…"
+                : "Load 50 more entries into every view"}
             </Button>
           )}
         </>
@@ -225,9 +472,14 @@ function AuditCoverage() {
             entries do not prove that no activity occurred.
           </p>
           <p>
-            Read each entry's status and evidence together. A listing, offer or pending
-            payment is not proof of a completed transfer or delivered benefit. Action
-            logs describe recorded changes and may not identify every recipient.
+            Charts and evidence filters use the loaded record window, not unseen
+            history. Connection arrows show recorded actors and related accounts. Only
+            the bank ryo flow view sums transfer amounts; currencies, prices and grants
+            are not combined. Select nodes, bars or activity dates to inspect their
+            evidence. Read each entry's status and evidence together. A listing, offer
+            or pending payment is not proof of a completed transfer or delivered
+            benefit. Action logs describe recorded changes and may not identify every
+            recipient.
           </p>
           <p>
             The picker includes current staff and designated staff accounts, even when
@@ -236,9 +488,12 @@ function AuditCoverage() {
             game's staff entitlement. Account names and roles reflect current data.
           </p>
           <p>
-            Only selected activity fields are shown. Private support reasons, payment
-            references, messages and account-security information are excluded. This
-            page does not determine misconduct. Dates and filters use UTC.
+            Dates, event types, record IDs and history order search retained history;
+            name/change search and evidence filters focus loaded entries. An entry can
+            contain several identical bank records; chart counts include each stored
+            record. Only selected activity fields are shown. Private support reasons,
+            payment references, messages and account-security information are excluded.
+            This page does not determine misconduct. Dates and filters use UTC.
           </p>
         </div>
       </PopoverContent>
@@ -248,12 +503,18 @@ function AuditCoverage() {
 
 function AuditEvent({ event }: { event: AuditEntry }) {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const description = describeAuditEvent(event);
+  const preview = event.details.filter(
+    (detail) => detail.label !== "Recorded action" && detail.label !== "Entity",
+  );
   return (
     <article className="py-4 first:pt-1">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-semibold">{humanizeConstant(event.kind)}</h3>
-          <Badge variant="outline">{humanizeConstant(event.status)}</Badge>
+          <h3 className="min-w-0 font-semibold break-words">{description.title}</h3>
+          <Badge variant="outline">
+            {event.source === "ActionLog" ? "Logged" : humanizeConstant(event.status)}
+          </Badge>
         </div>
         <time
           className="text-muted-foreground text-sm"
@@ -262,11 +523,13 @@ function AuditEvent({ event }: { event: AuditEntry }) {
           {event.at.toISOString().replace("T", " ").slice(0, 19)} UTC
         </time>
       </div>
-      <p className="text-muted-foreground mt-1 text-xs">{event.source}</p>
-      <p className="mt-2 text-sm break-words">{event.summary}</p>
-      {event.details.length > 0 && (
+      <p className="text-muted-foreground mt-1 text-xs">
+        <span>{humanizeConstant(event.kind)}</span> · <span>{event.source}</span>
+      </p>
+
+      {preview.length > 0 && (
         <dl className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
-          {event.details.slice(0, 3).map((detail, index) => (
+          {preview.slice(0, 3).map((detail, index) => (
             <div
               className="line-clamp-2 max-w-full min-w-0 break-words"
               key={`${detail.label}-${index}`}

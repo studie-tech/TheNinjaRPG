@@ -152,43 +152,77 @@ describeWithDatabase("existing staff audit records", () => {
       "StaffMember",
     );
   });
-  it("paginates tied timestamps across sources and bank tuple keys without repeats", async () => {
-    const db = await getTestDatabase();
-    await db.insert(actionLog).values(
-      ["A2", "a1", "B"].map((id) => ({
-        id,
-        userId: "staff",
-        tableName: "user",
-        changes: [],
-        createdAt: at,
-      })),
-    );
-    await db.insert(bankTransfers).values(
-      [1, 2, 3].map((amount) => ({
-        senderId: "staff",
+  it.each(["newest", "oldest"] as const)(
+    "paginates tied timestamps across sources and bank tuple keys without repeats (%s)",
+    async (order) => {
+      const db = await getTestDatabase();
+      await db.insert(actionLog).values(
+        ["A2", "a1", "B"].map((id) => ({
+          id,
+          userId: "staff",
+          tableName: "user",
+          changes: [],
+          createdAt: at,
+        })),
+      );
+      await db.insert(bankTransfers).values(
+        [1, 2, 3].map((amount) => ({
+          senderId: "staff",
+          receiverId: "player",
+          amount,
+          createdAt: at,
+        })),
+      );
+      await db.insert(userRewards).values({
+        id: "reward",
+        awardedById: "staff",
         receiverId: "player",
-        amount,
+        reason: "private",
         createdAt: at,
-      })),
-    );
-    await db.insert(userRewards).values({
-      id: "reward",
-      awardedById: "staff",
-      receiverId: "player",
-      reason: "private",
-      createdAt: at,
-    });
-    const client = await caller();
-    const ids: string[] = [];
-    let cursor: Awaited<ReturnType<typeof client.getEvents>>["nextCursor"] = null;
-    do {
-      const page = await client.getEvents({ ...input, limit: 2, cursor });
-      ids.push(...page.data.map((row) => row.id));
-      cursor = page.nextCursor;
-    } while (cursor);
-    expect(ids).toHaveLength(7);
-    expect(new Set(ids).size).toBe(7);
-  });
+      });
+      const client = await caller();
+      const ids: string[] = [];
+      let cursor: Awaited<ReturnType<typeof client.getEvents>>["nextCursor"] = null;
+      do {
+        const page = await client.getEvents({ ...input, order, limit: 2, cursor });
+        ids.push(...page.data.map((row) => row.id));
+        cursor = page.nextCursor;
+      } while (cursor);
+      expect(ids).toHaveLength(7);
+      expect(new Set(ids).size).toBe(7);
+      expect(ids.slice(0, 3)).toEqual(
+        order === "oldest"
+          ? ["ActionLog:A2", "ActionLog:B", "ActionLog:a1"]
+          : ["ActionLog:a1", "ActionLog:B", "ActionLog:A2"],
+      );
+    },
+  );
+  it.each(["newest", "oldest"] as const)(
+    "pages across distinct timestamps in %s order",
+    async (order) => {
+      const db = await getTestDatabase();
+      await db.insert(actionLog).values(
+        [0, 1, 2].map((n) => ({
+          id: "time-" + n,
+          userId: "staff",
+          tableName: "user",
+          changes: [],
+          createdAt: new Date(at.getTime() + n * 1000),
+        })),
+      );
+      const client = await caller();
+      const first = await client.getEvents({ ...input, order, limit: 1 });
+      const second = await client.getEvents({
+        ...input,
+        order,
+        limit: 1,
+        cursor: first.nextCursor,
+      });
+      expect(first.data[0]?.sourceId).toBe(order === "oldest" ? "time-0" : "time-2");
+      expect(second.data[0]?.sourceId).toBe("time-1");
+      expect(second.nextCursor).not.toBeNull();
+    },
+  );
   it("filters literal record IDs and inclusive UTC dates without probing private reasons", async () => {
     const db = await getTestDatabase();
     await db.insert(actionLog).values([

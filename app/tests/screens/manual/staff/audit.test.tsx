@@ -4,6 +4,7 @@ import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import * as requireRole from "@/hooks/useRequireRole";
 import * as ContentBox from "@/layout/ContentBox";
+import * as insights from "@/screens/manual/staff/StaffAuditInsights";
 import { StaffAuditScreen } from "@/screens/manual/staff/StaffAuditScreen";
 import {
   flushRadixFocus,
@@ -17,6 +18,29 @@ const subjects = vi.fn();
 const refetchSubjects = vi.fn();
 beforeEach(() => {
   installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
+  vi.spyOn(insights, "StaffAuditOverview").mockImplementation(
+    ({ onAccount, onDay, onCategory, onRelationship }) => (
+      <div>
+        <button type="button" onClick={() => onAccount("player")}>
+          Inspect Player
+        </button>
+        <button type="button" onClick={() => onDay("2026-12-09")}>
+          Inspect activity date
+        </button>
+        <button type="button" onClick={() => onCategory("currency")}>
+          Inspect currency
+        </button>
+        <button type="button" onClick={() => onRelationship("self")}>
+          Inspect self
+        </button>
+      </div>
+    ),
+  );
+  vi.spyOn(insights, "StaffAuditConnections").mockImplementation(({ onAccount }) => (
+    <button type="button" onClick={() => onAccount("player", true)}>
+      Inspect bank flow
+    </button>
+  ));
   vi.spyOn(ContentBox, "default").mockImplementation(
     ({ title, children, topRightContent }) => (
       <section>
@@ -73,11 +97,17 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 /** Select through the shared searchable picker, using the same stable identity as the endpoint. */
-const selectStaff = (view: ReturnType<typeof render>, name = "Staff · Owner") => {
+const selectStaff = (
+  view: ReturnType<typeof render>,
+  name = "Staff · Owner",
+  evidence = true,
+) => {
   fireEvent.click(
     view.getByRole("combobox", { name: "Staff member or staff account" }),
   );
   fireEvent.click(view.getByRole("option", { name }));
+  const tab = view.queryByRole("tab", { name: /^Evidence/ });
+  if (evidence && tab) fireEvent.mouseDown(tab, { button: 0, ctrlKey: false });
 };
 
 it.each([undefined, "USER"])(
@@ -254,7 +284,9 @@ it("keeps paging and retry disabled until an active refresh finishes", () => {
   query.mockReturnValue(result);
   const view = render(<StaffAuditScreen />);
   selectStaff(view);
-  const paging = view.getByRole("button", { name: "Load more events" });
+  const paging = view.getByRole("button", {
+    name: "Load 50 more entries into every view",
+  });
   const retry = view.getByRole("button", { name: "Try again" });
   expect(paging.hasAttribute("disabled")).toBe(true);
   expect(retry.hasAttribute("disabled")).toBe(true);
@@ -395,7 +427,9 @@ it("paginates retained records with the opaque source cursor", () => {
   const view = render(<StaffAuditScreen />);
   selectStaff(view);
   expect(query.mock.calls.at(-1)?.[1].getNextPageParam(page)).toBe(cursor);
-  fireEvent.click(view.getByRole("button", { name: "Load more events" }));
+  fireEvent.click(
+    view.getByRole("button", { name: "Load 50 more entries into every view" }),
+  );
   expect(fetchNextPage).toHaveBeenCalledTimes(1);
   query.mockReturnValue({
     ...result([]),
@@ -413,7 +447,9 @@ it("paginates retained records with the opaque source cursor", () => {
   view.rerender(<StaffAuditScreen />);
   expect(view.getByText("Recorded bank transfer")).toBeTruthy();
   expect(view.getByText("Older retained record")).toBeTruthy();
-  expect(view.queryByRole("button", { name: "Load more events" })).toBeNull();
+  expect(
+    view.queryByRole("button", { name: "Load 50 more entries into every view" }),
+  ).toBeNull();
 });
 
 it("filters by activity source while preserving the selected account", async () => {
@@ -508,3 +544,103 @@ function renderRecord(overrides: Partial<AuditEntry>) {
 }
 
 type AuditEntry = RouterOutputs["staffAudit"]["getEvents"]["data"][number];
+
+it("starts the investigation in overview and drills account links into their evidence", () => {
+  query.mockReturnValue(
+    result([
+      record(),
+      record({ id: "another", targetId: "other", targetName: "Other" }),
+    ]),
+  );
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view, "Staff · Owner", false);
+  expect(
+    view.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected"),
+  ).toBe("true");
+  expect(view.getByText("2 matching / 2 loaded entries.")).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Inspect Player" }));
+  expect(
+    view.getByRole("tab", { name: "Evidence (1)" }).getAttribute("aria-selected"),
+  ).toBe("true");
+  expect(view.getByRole("link", { name: "Player" })).toBeTruthy();
+  expect(view.queryByRole("link", { name: "Other" })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: /Clear drill-down/ }));
+  expect(view.getByRole("tab", { name: "Evidence (2)" })).toBeTruthy();
+});
+
+it("distinguishes partial loaded evidence from a complete retained-history window", () => {
+  query.mockReturnValue({ ...result([record()]), hasNextPage: true });
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view);
+  expect(view.getByText(/More history is available/)).toBeTruthy();
+  expect(query.mock.calls.at(-1)?.[0].limit).toBe(50);
+  expect(
+    view
+      .getByRole("button", { name: "Largest amount (choose currency) first" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+});
+
+it("passes oldest history ordering to the endpoint without changing the audit identity", async () => {
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view);
+  fireEvent.click(view.getByRole("button", { name: "Filter" }));
+  fireEvent.click(view.getByText("Newest first"));
+  fireEvent.click(view.getByRole("option", { name: "Oldest first" }));
+  await waitFor(() =>
+    expect(query.mock.calls.at(-1)?.[0]).toMatchObject({
+      participantId: "staff",
+      order: "oldest",
+    }),
+  );
+});
+
+it("focuses a loaded name without sending the evidence search to the database", async () => {
+  query.mockReturnValue(
+    result([record(), record({ id: "other", targetName: "Another player" })]),
+  );
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view);
+  fireEvent.click(view.getByRole("button", { name: "Filter" }));
+  fireEvent.change(
+    view.getByRole("textbox", { name: "Search loaded names & changes" }),
+    { target: { value: "Another" } },
+  );
+  await waitFor(() =>
+    expect(view.getByRole("tab", { name: "Evidence (1)", hidden: true })).toBeTruthy(),
+  );
+  expect(query.mock.calls.at(-1)?.[0].text).toBeUndefined();
+});
+
+it("keeps a bank-flow drill-down limited to its transfer evidence", () => {
+  query.mockReturnValue(
+    result([
+      record({
+        details: [
+          { label: "Amount", value: "1000" },
+          { label: "Type", value: "bank" },
+        ],
+      }),
+      record({
+        id: "silver",
+        source: "ActionLog",
+        kind: "ACTION_LOG",
+        details: [{ label: "Recorded action", value: "Adjusted Seichi Silver by 200" }],
+      }),
+    ]),
+  );
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view, "Staff · Owner", false);
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Connections" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(view.getByRole("button", { name: "Inspect bank flow" }));
+  expect(view.getByRole("tab", { name: "Evidence (1)" })).toBeTruthy();
+  expect(
+    view.getByRole("button", { name: "Largest Ryo first" }).hasAttribute("disabled"),
+  ).toBe(false);
+  expect(view.queryByText("Adjusted Seichi Silver by 200")).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: /Clear drill-down/ }));
+  expect(view.getByRole("tab", { name: "Evidence (2)" })).toBeTruthy();
+});

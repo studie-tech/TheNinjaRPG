@@ -846,6 +846,7 @@ export const ContentFiltering = <
                   >
                     <Label>{field.label}</Label>
                     <Input
+                      aria-label={field.label}
                       value={(value as string) ?? ""}
                       disabled={disabled}
                       placeholder={field.label}
@@ -861,6 +862,7 @@ export const ContentFiltering = <
                   >
                     <Label>{field.label}</Label>
                     <Input
+                      aria-label={field.label}
                       type="date"
                       disabled={disabled}
                       value={(value as string) ?? ""}
@@ -876,6 +878,7 @@ export const ContentFiltering = <
                   >
                     <Label>{field.label}</Label>
                     <NumberInput
+                      aria-label={field.label}
                       disabled={disabled}
                       value={(value as number | undefined) ?? ""}
                       placeholder={field.label}

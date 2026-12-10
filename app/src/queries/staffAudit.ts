@@ -1,8 +1,10 @@
 import {
   and,
+  asc,
   desc,
   eq,
   exists,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -79,6 +81,7 @@ export const listPublicStaffAudit = async (
   client: Pick<DrizzleClient, "select">,
   input: {
     participantId: string;
+    order?: "newest" | "oldest";
     search?: string;
     kind?: StaffAuditKind;
     start?: Date;
@@ -93,6 +96,14 @@ export const listPublicStaffAudit = async (
     .where(and(eq(userData.userId, input.participantId), staffSubjectWhere(client)))
     .limit(1);
   if (!subject.length) return { data: [], nextCursor: null };
+  const oldest = input.order === "oldest";
+  const chronological = oldest ? asc : desc;
+  const before = oldest ? gt : lt;
+  const orderBy = (at: SQLWrapper, id: SQLWrapper) =>
+    [
+      chronological(at),
+      oldest ? sql`BINARY ${id} ASC` : sql`BINARY ${id} DESC`,
+    ] as const;
   const window = input.limit;
   const take = window + 1;
   const participant = input.participantId;
@@ -114,14 +125,16 @@ export const listPublicStaffAudit = async (
       input.end ? lt(at, input.end) : undefined,
       input.cursor
         ? or(
-            lt(at, new Date(input.cursor.at)),
+            before(at, new Date(input.cursor.at)),
             and(
               eq(at, new Date(input.cursor.at)),
               source > input.cursor.source
                 ? sql`true`
                 : source < input.cursor.source
                   ? sql`false`
-                  : sql`BINARY ${id} < BINARY ${input.cursor.id}`,
+                  : oldest
+                    ? sql`BINARY ${id} > BINARY ${input.cursor.id}`
+                    : sql`BINARY ${id} < BINARY ${input.cursor.id}`,
             ),
           )
         : undefined,
@@ -219,7 +232,7 @@ export const listPublicStaffAudit = async (
               ]),
             ),
           )
-          .orderBy(desc(actionLog.createdAt), sql`BINARY ${actionLog.id} DESC`)
+          .orderBy(...orderBy(actionLog.createdAt, actionLog.id))
           .limit(take)
       : [],
     enabled("BANK_TRANSFER")
@@ -253,7 +266,7 @@ export const listPublicStaffAudit = async (
             bankTransfers.amount,
             bankTransfers.type,
           )
-          .orderBy(desc(bankTransfers.createdAt), sql`BINARY ${bankKey} DESC`)
+          .orderBy(...orderBy(bankTransfers.createdAt, bankKey))
           .limit(take)
       : [],
     enabled("REPUTATION_TRADE")
@@ -293,7 +306,7 @@ export const listPublicStaffAudit = async (
               ),
             ),
           )
-          .orderBy(desc(ryoTrade.createdAt), sql`BINARY ${ryoTrade.id} DESC`)
+          .orderBy(...orderBy(ryoTrade.createdAt, ryoTrade.id))
           .limit(take)
       : [],
     enabled("AUCTION_LISTING")
@@ -326,10 +339,7 @@ export const listPublicStaffAudit = async (
               ]),
             ),
           )
-          .orderBy(
-            desc(auctionListing.updatedAt),
-            sql`BINARY ${auctionListing.id} DESC`,
-          )
+          .orderBy(...orderBy(auctionListing.updatedAt, auctionListing.id))
           .limit(take)
       : [],
     enabled("AUCTION_OFFER")
@@ -361,7 +371,7 @@ export const listPublicStaffAudit = async (
               ]),
             ),
           )
-          .orderBy(desc(auctionOffer.updatedAt), sql`BINARY ${auctionOffer.id} DESC`)
+          .orderBy(...orderBy(auctionOffer.updatedAt, auctionOffer.id))
           .limit(take)
       : [],
     enabled("WAREHOUSE")
@@ -385,7 +395,7 @@ export const listPublicStaffAudit = async (
               ]),
             ),
           )
-          .orderBy(desc(warehouseLog.createdAt), sql`BINARY ${warehouseLog.id} DESC`)
+          .orderBy(...orderBy(warehouseLog.createdAt, warehouseLog.id))
           .limit(take)
       : [],
     enabled("USER_REWARD")
@@ -411,7 +421,7 @@ export const listPublicStaffAudit = async (
               ]),
             ),
           )
-          .orderBy(desc(userRewards.createdAt), sql`BINARY ${userRewards.id} DESC`)
+          .orderBy(...orderBy(userRewards.createdAt, userRewards.id))
           .limit(take)
       : [],
     enabled("RECRUITMENT")
@@ -439,10 +449,7 @@ export const listPublicStaffAudit = async (
               ),
             ),
           )
-          .orderBy(
-            desc(recruitmentRewards.createdAt),
-            sql`BINARY ${recruitmentRewards.id} DESC`,
-          )
+          .orderBy(...orderBy(recruitmentRewards.createdAt, recruitmentRewards.id))
           .limit(take)
       : [],
     enabled("RECRUITMENT")
@@ -471,10 +478,7 @@ export const listPublicStaffAudit = async (
               ),
             ),
           )
-          .orderBy(
-            desc(recruitRankMilestone.reachedAt),
-            sql`BINARY ${milestoneKey} DESC`,
-          )
+          .orderBy(...orderBy(recruitRankMilestone.reachedAt, milestoneKey))
           .limit(take)
       : [],
     enabled("PAYMENT")
@@ -502,7 +506,7 @@ export const listPublicStaffAudit = async (
               ]),
             ),
           )
-          .orderBy(desc(stripePayment.purchasedAt), sql`BINARY ${stripeKey} DESC`)
+          .orderBy(...orderBy(stripePayment.purchasedAt, stripeKey))
           .limit(take)
       : [],
     enabled("PAYMENT")
@@ -548,7 +552,7 @@ export const listPublicStaffAudit = async (
               ]),
             ),
           )
-          .orderBy(desc(paypalTransaction.createdAt), sql`BINARY ${paypalKey} DESC`)
+          .orderBy(...orderBy(paypalTransaction.createdAt, paypalKey))
           .limit(take)
       : [],
     enabled("PAYMENT")
@@ -577,7 +581,7 @@ export const listPublicStaffAudit = async (
               ]),
             ),
           )
-          .orderBy(desc(storePurchase.purchasedAt), sql`BINARY ${storeKey} DESC`)
+          .orderBy(...orderBy(storePurchase.purchasedAt, storeKey))
           .limit(take)
       : [],
     enabled("PAYMENT")
@@ -608,10 +612,7 @@ export const listPublicStaffAudit = async (
               ),
             ),
           )
-          .orderBy(
-            desc(storePurchaseTransfer.transferredAt),
-            sql`BINARY ${transferKey} DESC`,
-          )
+          .orderBy(...orderBy(storePurchaseTransfer.transferredAt, transferKey))
           .limit(take)
       : [],
     enabled("PAYMENT")
@@ -630,7 +631,7 @@ export const listPublicStaffAudit = async (
               ]),
             ),
           )
-          .orderBy(desc(orderAt), sql`BINARY ${orderKey} DESC`)
+          .orderBy(...orderBy(orderAt, orderKey))
           .limit(take)
       : [],
     enabled("PAYMENT")
@@ -658,10 +659,7 @@ export const listPublicStaffAudit = async (
               ),
             ),
           )
-          .orderBy(
-            desc(paypalSubscription.updatedAt),
-            sql`BINARY ${subscriptionKey} DESC`,
-          )
+          .orderBy(...orderBy(paypalSubscription.updatedAt, subscriptionKey))
           .limit(take)
       : [],
     enabled("AUCTION_BID")
@@ -683,7 +681,7 @@ export const listPublicStaffAudit = async (
               ]),
             ),
           )
-          .orderBy(desc(auctionBid.createdAt), sql`BINARY ${auctionBid.id} DESC`)
+          .orderBy(...orderBy(auctionBid.createdAt, auctionBid.id))
           .limit(take)
       : [],
   ]);
@@ -1025,7 +1023,13 @@ export const listPublicStaffAudit = async (
         },
       ),
     ),
-  ].sort(compareStaffAuditEvents);
+  ].sort((a, b) =>
+    oldest
+      ? a.at.getTime() - b.at.getTime() ||
+        (a.source < b.source ? -1 : a.source > b.source ? 1 : 0) ||
+        (a.sourceId < b.sourceId ? -1 : a.sourceId > b.sourceId ? 1 : 0)
+      : compareStaffAuditEvents(a, b),
+  );
   const candidates = events.slice(0, window);
   const ids = [
     ...new Set(
