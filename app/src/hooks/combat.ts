@@ -450,6 +450,7 @@ export const useAutoCombatSetting = (
   preference: AutoCombatPreference = "defaultAutoCombat",
 ): [boolean, (enabled: boolean) => void] => {
   const utils = api.useUtils();
+  const queryClient = useQueryClient();
   const { data: userData, updateUser } = useUserDataSelector((u) => ({
     enabled: u[preference],
   }));
@@ -463,7 +464,17 @@ export const useAutoCombatSetting = (
     // remembered value keeps the cache on server truth even if the failure
     // arrives after a later, successful toggle.
     onSuccess: async (data) => {
-      if (data.success) return;
+      if (data.success) {
+        // A failed save of the other preference may have refetched this value.
+        // Only the last queued save can reconcile it without undoing a newer choice.
+        if (
+          queryClient.isMutating({
+            predicate: (mutation) => mutation.options.scope?.id === preference,
+          }) === 1
+        )
+          await updateUser(data.userPatch);
+        return;
+      }
       showMutationToast(data);
       await utils.profile.getUser.invalidate();
     },

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
+import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import {
   COMBAT_LAYOUT_COMPONENTS,
@@ -96,24 +98,30 @@ const mockAutoCombatProfile = (stored?: Record<string, boolean>) => {
     useUtils: () => ({}),
     profile: { updatePreferences: { useMutation: () => ({ mutate }) } },
   });
-  return { updateUser, mutate };
+  const queryClient = new QueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
+  return { updateUser, mutate, wrapper };
 };
 
 it.each([
   ["defaultAutoCombat", true],
   ["defaultPvpAutoCombat", false],
 ] as const)("falls back to %s=%s before the profile loads", (preference, fallback) => {
-  mockAutoCombatProfile();
-  const { result } = renderHook(() => useAutoCombatSetting(preference));
+  const { wrapper } = mockAutoCombatProfile();
+  const { result } = renderHook(() => useAutoCombatSetting(preference), { wrapper });
   expect(result.current[0]).toBe(fallback);
 });
 
 it("reads and saves only the PvP opt-in for the PvP preference", () => {
-  const { updateUser, mutate } = mockAutoCombatProfile({
+  const { updateUser, mutate, wrapper } = mockAutoCombatProfile({
     defaultAutoCombat: true,
     defaultPvpAutoCombat: false,
   });
-  const { result } = renderHook(() => useAutoCombatSetting("defaultPvpAutoCombat"));
+  const { result } = renderHook(() => useAutoCombatSetting("defaultPvpAutoCombat"), {
+    wrapper,
+  });
   expect(result.current[0]).toBe(false);
   act(() => result.current[1](true));
   expect(updateUser).toHaveBeenCalledWith({ defaultPvpAutoCombat: true });
@@ -121,11 +129,11 @@ it("reads and saves only the PvP opt-in for the PvP preference", () => {
 });
 
 it("keeps the non-PvP preference as the default", () => {
-  const { updateUser, mutate } = mockAutoCombatProfile({
+  const { updateUser, mutate, wrapper } = mockAutoCombatProfile({
     defaultAutoCombat: false,
     defaultPvpAutoCombat: true,
   });
-  const { result } = renderHook(() => useAutoCombatSetting());
+  const { result } = renderHook(() => useAutoCombatSetting(), { wrapper });
   expect(result.current[0]).toBe(false);
   act(() => result.current[1](true));
   expect(updateUser).toHaveBeenCalledWith({ defaultAutoCombat: true });
