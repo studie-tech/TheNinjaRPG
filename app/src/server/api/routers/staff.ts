@@ -232,6 +232,7 @@ import {
 } from "@/server/utils/purchases/storeIdentity";
 import { notifyRankedQueueChanged } from "@/server/utils/rankedQueue";
 import {
+  prepareStaffAudit,
   requireStaffAuditWrite,
   runStaffAuditTransaction,
 } from "@/server/utils/staffAudit";
@@ -476,12 +477,27 @@ export const staffRouter = createTRPCRouter({
       if (user.isBanned)
         return errorResponse("You are banned and cannot perform this action");
       if (!canUnstuckVillage(user.role)) return errorResponse("Not allowed for you");
+      const receipt = await prepareStaffAudit(ctx.drizzle, {
+        actorId: user.userId,
+        actorRole: user.role,
+        targetId: targetUser.userId,
+        kind: "SUPPORT_RECOVERY",
+        changes: [{ field: "status", before: targetUser.status, after: "AWAKE" }],
+        reason: input.reason,
+      });
+      if (!receipt) return errorResponse("The account changed. Refresh and try again.");
       const endedAt = new Date();
       // Drizzle has no joined UPDATE builder. Cancel the captured run and release its
       // status together, only while neither the character nor its hunt has changed.
       // LEFT JOIN also recovers players without any Pyramid history or hunting session.
       const recovered = await retryOnDeadlock(() =>
-        executeRecoverySqlForForceAwake(ctx.drizzle, targetUser, hunt, endedAt),
+        executeRecoverySqlForForceAwake(
+          ctx.drizzle,
+          targetUser,
+          hunt,
+          endedAt,
+          receipt,
+        ),
       );
       if (recovered.rowsAffected === 0)
         return errorResponse("The character's battle changed. Refresh and try again.");

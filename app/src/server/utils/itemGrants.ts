@@ -78,7 +78,12 @@ export const grantUserItems = async (
       );
       if (result.rowsAffected === 1) {
         remaining -= fill;
-        itemStacks.push({ id: target.id, itemId, quantity: target.quantity + fill });
+        itemStacks.push({
+          id: target.id,
+          itemId,
+          quantity: target.quantity + fill,
+          grantedQuantity: fill,
+        });
       }
       if (remaining === 0) break;
     }
@@ -103,7 +108,9 @@ export const grantUserItems = async (
       client,
       opened.map((stack) => ({ ...stack, userId })),
     );
-    stacks.push(...opened);
+    stacks.push(
+      ...opened.map((stack) => ({ ...stack, grantedQuantity: stack.quantity })),
+    );
   }
   return { unstacked, stacks };
 };
@@ -166,8 +173,8 @@ type GrantableStackCandidate = Pick<
 /** A granted quantity of one item. */
 export type ItemGrant = { itemId: string; quantity: number };
 
-/** A backpack stack a grant wrote, with its resulting quantity. */
-type GrantedStack = ItemGrant & { id: string };
+/** A backpack stack a grant wrote, with its resulting quantity and the amount delivered by this grant. */
+type GrantedStack = ItemGrant & { id: string; grantedQuantity: number };
 
 /** Stacks listed by `listItemForGrantUserItems`. */
 export type GrantStackListing = Awaited<ReturnType<typeof listItemForGrantUserItems>>;

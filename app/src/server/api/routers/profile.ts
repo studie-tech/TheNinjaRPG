@@ -2826,14 +2826,36 @@ export const profileRouter = createTRPCRouter({
       }
       if (pet.generationAttempts === 0)
         return errorResponse("This companion has no image attempts to reset");
+      const receipt = await prepareStaffAudit(ctx.drizzle, {
+        actorId: actor.userId,
+        actorRole: actor.role,
+        targetId: pet.userId,
+        kind: "PET_GENERATION_RESET",
+        sourceId: pet.id,
+        changes: [
+          { field: "petGenerationAttempts", before: pet.generationAttempts, after: 0 },
+        ],
+        assets: [
+          {
+            type: "pet",
+            operation: "adjust",
+            definitionId: pet.speciesId,
+            instanceId: pet.id,
+            quantity: 1,
+          },
+        ],
+        reason: input.reason,
+      });
+      if (!receipt) return errorResponse("The account changed. Refresh and try again.");
       // The revision guard prevents clearing a generation lease claimed after our read.
       const result = await updateUserPetForResetPetImageGeneration(
         ctx.drizzle,
         pet,
         now,
         input,
+        receipt,
       );
-      if (result.rowsAffected !== 1)
+      if (result.rowsAffected === 0)
         return errorResponse("The companion changed. Refresh and try again.");
       await insertActionLogForResetPetImageGeneration(ctx.drizzle, ctx, input, pet);
       return {

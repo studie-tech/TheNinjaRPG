@@ -41,6 +41,10 @@ import {
 import type { DrizzleClient } from "@/server/db";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { announcement, isPushEnabled, sendPushToUsers } from "@/server/utils/push";
+import {
+  requireStaffAuditWrite,
+  runStaffAuditTransaction,
+} from "@/server/utils/staffAudit";
 import { processMentions } from "@/utils/chat";
 import { checkForBadWords, moderateUserText } from "@/utils/profanity";
 import { htmlToPlainText } from "@/utils/sanitize";
@@ -1298,13 +1302,26 @@ export const forumRouter = createTRPCRouter({
     )
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
-      const [context, target] = await Promise.all([
+      const [context, target, existing] = await Promise.all([
         getForumContext(ctx.drizzle, ctx.userId),
         q.findForumActor(ctx.drizzle, input.userId),
+        q.findForumGrant(ctx.drizzle, input),
       ]);
       if (!context.canManage)
         return errorResponse("Forum administration permission required");
       if (!target) return errorResponse("Player not found");
+      if (input.remove && !existing)
+        return errorResponse("Permission assignment not found");
+      if (
+        input.id &&
+        (!existing ||
+          existing.userId !== input.userId ||
+          existing.scope !== input.scope ||
+          existing.scopeId !== (input.scope === "GLOBAL" ? "*" : input.scopeId))
+      )
+        return errorResponse(
+          "The permission assignment changed. Refresh and try again.",
+        );
       if (
         input.scope !== "GLOBAL" &&
         (input.permissions.includes("manage") || input.permissions.includes("purge"))
@@ -1317,20 +1334,80 @@ export const forumRouter = createTRPCRouter({
         )
       )
         return errorResponse("Scope not found");
-      const id = input.id ?? nanoid();
-      // MySQL grant upsert has one INSERT target; revocation DELETE cannot also INSERT retained evidence.
-      await retryOnDeadlock(() =>
-        ctx.drizzle.transaction(async (tx) => {
-          await (input.remove
-            ? q.deleteForumGrant(tx, id)
-            : q.saveForumGrant(tx, {
-                id,
-                userId: input.userId,
-                scope: input.scope,
-                scopeId: input.scope === "GLOBAL" ? "*" : input.scopeId,
-                permissions: input.permissions,
-                denies: input.denies,
-              }));
+      const id = existing?.id ?? input.id ?? nanoid();
+      // Re-saving identical capabilities moves no privilege; retain the forum administration action only.
+      if (
+        !input.remove &&
+        existing &&
+        JSON.stringify(existing.permissions) === JSON.stringify(input.permissions) &&
+        JSON.stringify(existing.denies) === JSON.stringify(input.denies)
+      ) {
+        await q.insertForumAudit(ctx.drizzle, {
+          actorId: ctx.userId,
+          action: "grant.save",
+          targetId: input.userId,
+          reason: input.reason,
+          after: input,
+        });
+        return { success: true, message: "Forum permissions saved" };
+      }
+      // Grant creation and revocation cannot also INSERT their retained evidence in one statement.
+      const saved = await runStaffAuditTransaction(
+        ctx.drizzle,
+        {
+          actorId: ctx.userId,
+          targetId: input.userId,
+          kind: "FORUM_PERMISSION",
+          sourceId: id,
+          changes: [
+            {
+              field: "forumPermissions",
+              before:
+                input.remove && existing
+                  ? JSON.stringify({
+                      scope: existing.scope,
+                      permissions: existing.permissions,
+                      denies: existing.denies,
+                    })
+                  : null,
+              after: input.remove
+                ? null
+                : JSON.stringify({
+                    scope: input.scope,
+                    permissions: input.permissions,
+                    denies: input.denies,
+                  }),
+            },
+          ],
+          reason: input.reason,
+        },
+        async (tx, receiptId) => {
+          const grantsAdministration =
+            input.scope === "GLOBAL" &&
+            [...input.permissions, ...(existing?.permissions ?? [])].some(
+              (capability) => capability === "manage" || capability === "purge",
+            );
+          await q.trackForumPrivilegeParticipants(
+            tx,
+            ctx.userId,
+            receiptId,
+            grantsAdministration ? input.userId : undefined,
+          );
+          const result = await (input.remove
+            ? q.deleteForumGrant(tx, id, existing)
+            : q.saveForumGrant(
+                tx,
+                {
+                  id,
+                  userId: input.userId,
+                  scope: input.scope,
+                  scopeId: input.scope === "GLOBAL" ? "*" : input.scopeId,
+                  permissions: input.permissions,
+                  denies: input.denies,
+                },
+                existing,
+              ));
+          requireStaffAuditWrite(result.rowsAffected);
           await q.insertForumAudit(tx, {
             actorId: ctx.userId,
             action: "grant.save",
@@ -1338,8 +1415,12 @@ export const forumRouter = createTRPCRouter({
             reason: input.reason,
             after: input,
           });
-        }),
+        },
       );
+      if (!saved.committed)
+        return errorResponse(
+          "The permission assignment changed. Refresh and try again.",
+        );
       return { success: true, message: "Forum permissions saved" };
     }),
   /** Change forum-only posting restrictions after authorizing both stored and requested scopes. */

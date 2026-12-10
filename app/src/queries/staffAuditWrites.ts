@@ -13,7 +13,10 @@ import {
 } from "@/drizzle/schema";
 import { petExperienceGainSql } from "@/libs/pets/experience";
 import { nextSnapshotSql } from "@/queries/concurrency";
-import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
+import {
+  liveStaffAuditParticipantJoins,
+  staffAuditHistoryJoin,
+} from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 
 /** Value and receipt are existing rows: one guarded joined UPDATE commits both or neither. */
@@ -104,7 +107,8 @@ export const approveStaffWithAudit = (
  JOIN ${userData} u ON u.userId = a.applicantUserId
  JOIN ${staffAudit} ON ${staffAudit.id} = ${id} AND ${staffAudit.targetId} = u.userId AND ${staffAudit.appliedAt} IS NULL AND u.role = ${staffAudit.targetRole}
  ${liveStaffAuditParticipantJoins()}
- SET u.role = ${app.targetRole}, a.state = 'APPROVED', a.updatedAt = CURRENT_TIMESTAMP(3), ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+ ${staffAuditHistoryJoin(sql`u.userId`, sql`u.staffAuditTracked = false`, sql`${staffAudit.id}`)}
+ SET auditHistory.isPublic = true, u.role = ${app.targetRole}, u.staffAuditTracked = true, a.state = 'APPROVED', a.updatedAt = CURRENT_TIMESTAMP(3), ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
  WHERE a.id = ${app.id} AND a.applicantUserId = ${app.applicantUserId} AND a.targetRole = ${app.targetRole} AND a.state <> 'APPROVED'
  AND (SELECT COUNT(DISTINCT p.\`group\`) FROM ${staffApplicationApproval} p WHERE p.applicationId = a.id AND p.state = 'APPROVED' AND p.\`group\` IN (${sql.join(
    StaffApprovalGroups.map((group) => sql`${group}`),

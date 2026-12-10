@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import { KAGE_DEFAULT_PRESTIGE } from "@/drizzle/constants";
-import { actionLog, userData, village } from "@/drizzle/schema";
+import { actionLog, staffAudit, userData, village } from "@/drizzle/schema";
 import { kageRouter } from "@/server/api/routers/kage";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
 import { insertUsers } from "../../../setup/factories";
@@ -17,7 +17,7 @@ const OUTGOING_KAGE_PRESTIGE = 700_000;
 describeWithDatabase("staff kage takeover", () => {
   afterEach(() => vi.restoreAllMocks());
   beforeEach(async () => {
-    await resetTables(actionLog, userData, village);
+    await resetTables(staffAudit, actionLog, userData, village);
     const db = await getTestDatabase();
     await db.insert(village).values({
       id: "takeover-village",
@@ -61,6 +61,17 @@ describeWithDatabase("staff kage takeover", () => {
     expect(staff?.isElder).toBe(false);
     expect(staff?.villagePrestige).toBe(KAGE_DEFAULT_PRESTIGE);
     expect(logs).toHaveLength(1);
+    expect(await db.query.staffAudit.findFirst()).toMatchObject({
+      kind: "KAGE_APPOINTMENT",
+      actorId: "staff",
+      targetId: "staff",
+      isPublic: true,
+      appliedAt: expect.any(Date),
+      changes: expect.arrayContaining([
+        { field: "isKage", before: false, after: true },
+        { field: "villagePrestige", before: 0, after: KAGE_DEFAULT_PRESTIGE },
+      ]),
+    });
   });
 
   it("uses canonical recovery for the incoming Kage office", async () => {

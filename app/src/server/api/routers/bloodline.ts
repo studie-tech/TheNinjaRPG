@@ -92,6 +92,7 @@ import {
   updateUserJutsuForUpdateBloodline,
 } from "@/queries/bloodline";
 import { refundPityCredit } from "@/queries/concurrency";
+import { completeContentAudit } from "@/queries/contentAudit";
 import {
   fetchAllGameSettings,
   fetchCanListHiddenContent,
@@ -118,10 +119,19 @@ import {
   removeBloodlineFromPoolAtomically,
   reservePityCredit,
 } from "@/server/utils/concurrency";
+import {
+  prepareContentAudit,
+  runContentAuditDeletion,
+} from "@/server/utils/contentAudit";
 import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
+import {
+  prepareStaffAudit,
+  requireStaffAuditWrite,
+  runStaffAuditTransaction,
+} from "@/server/utils/staffAudit";
 import { fetchQueuedJutsuIds } from "@/server/utils/userQueue";
 import { getRandomElement } from "@/utils/array";
 import { calculateContentDiff } from "@/utils/diff";
@@ -459,17 +469,45 @@ export const bloodlineRouter = createTRPCRouter({
       // Mutate
       const id = nanoid();
       const resolvedImage = input.image ?? base.image;
-      await Promise.all([
-        insertBloodlineReskinForCreateReskin(
-          ctx.drizzle,
-          id,
-          base,
-          input,
-          resolvedImage,
-          ctx,
-        ),
-        insertActionLogForCreateReskin(ctx.drizzle, ctx, base, input, resolvedImage),
-      ]);
+      // A new reskin row and its receipt require INSERTs into two tables.
+      const created = await runStaffAuditTransaction(
+        ctx.drizzle,
+        {
+          actorId: ctx.userId,
+          kind: "CONTENT_CHANGE",
+          sourceId: id,
+          changes: [{ field: "definitionVersion", before: null, after: "created" }],
+          assets: [
+            {
+              type: "bloodlineReskin",
+              operation: "grant",
+              definitionId: id,
+              name: input.name ?? base.name,
+              instanceId: null,
+              quantity: 1,
+            },
+          ],
+        },
+        async (tx) => {
+          await insertBloodlineReskinForCreateReskin(
+            tx,
+            id,
+            base,
+            input,
+            resolvedImage,
+            ctx,
+          );
+        },
+      );
+      if (!created.committed)
+        return errorResponse("Editor account changed. Refresh and retry.");
+      await insertActionLogForCreateReskin(
+        ctx.drizzle,
+        ctx,
+        base,
+        input,
+        resolvedImage,
+      );
       return { success: true, message: id };
     }),
   updateReskin: protectedProcedure
@@ -511,10 +549,24 @@ export const bloodlineRouter = createTRPCRouter({
         return errorResponse(aiCheck.comment);
       }
       // Mutate
-      await Promise.all([
-        updateBloodlineReskinForUpdateReskin(ctx.drizzle, newData, reskin),
-        insertActionLogForUpdateReskin2(ctx.drizzle, ctx, diff, reskin, newData),
-      ]);
+      const contentAudit = await prepareContentAudit(
+        ctx.drizzle,
+        ctx.userId,
+        "bloodlineReskin",
+        reskin,
+        {},
+      );
+      if (!contentAudit)
+        return errorResponse("Editor account changed. Refresh and retry.");
+      const changed = await updateBloodlineReskinForUpdateReskin(
+        ctx.drizzle,
+        newData,
+        reskin,
+        contentAudit,
+      );
+      if (!changed.rowsAffected)
+        return errorResponse("Reskin changed while saving. Refresh and retry.");
+      await insertActionLogForUpdateReskin2(ctx.drizzle, ctx, diff, reskin, newData);
 
       return { success: true, message: "Bloodline reskin updated" };
     }),
@@ -547,7 +599,20 @@ export const bloodlineRouter = createTRPCRouter({
           await selectBloodlineReskinForDeleteReskin(tx, input);
           const children = await selectJutsuForDeleteReskin(tx, input);
           if (children.length) return false;
-          await deleteBloodlineReskinForDeleteReskin(tx, input);
+          const contentAudit = await prepareContentAudit(
+            tx,
+            ctx.userId,
+            "bloodlineReskin",
+            reskin,
+            {},
+            "remove",
+          );
+          if (!contentAudit) return false;
+          const removed = await deleteBloodlineReskinForDeleteReskin(tx, input);
+          if (!removed.rowsAffected) return false;
+          requireStaffAuditWrite(
+            (await completeContentAudit(tx, contentAudit.correlationId)).rowsAffected,
+          );
           return true;
         }),
       );
@@ -602,24 +667,56 @@ export const bloodlineRouter = createTRPCRouter({
         );
         return errorResponse(aiCheck.comment);
       }
-      // Mutation (atomic, NOT EXISTS equipped guard) + audit
+      // Roll deletion, natural-roll retention and the receipt need separate write targets.
       const now = new Date();
-      const success = await removeBloodlineFromPoolAtomically({
-        client: ctx.drizzle,
-        userId: target.userId,
-        bloodlineId: input.bloodlineId,
-        now,
-      });
-      if (!success) {
+      const removal = await runStaffAuditTransaction(
+        ctx.drizzle,
+        {
+          actorId: actor.userId,
+          actorRole: actor.role,
+          targetId: target.userId,
+          kind: "BLOODLINE_CHANGE",
+          sourceId: input.bloodlineId,
+          changes: [],
+          assets: [
+            {
+              type: "bloodline",
+              operation: "remove",
+              definitionId: poolBloodline.id,
+              name: poolBloodline.name,
+              instanceId: null,
+              quantity: 1,
+            },
+          ],
+          reason: input.reason,
+        },
+        async (tx) => {
+          // Claim the account snapshot so a concurrent equip cannot split the two roll edits.
+          const claimed = await claimUserSnapshot({
+            client: tx,
+            userId: target.userId,
+            updatedAt: target.updatedAt,
+          });
+          requireStaffAuditWrite(claimed.success ? 1 : 0);
+          const success = await removeBloodlineFromPoolAtomically({
+            client: tx,
+            userId: target.userId,
+            bloodlineId: input.bloodlineId,
+            now,
+          });
+          requireStaffAuditWrite(success ? 1 : 0);
+          await insertActionLogForRemoveBloodlineFromPool2(
+            tx,
+            ctx,
+            change,
+            target,
+            input,
+          );
+        },
+      );
+      if (!removal.committed) {
         return errorResponse("Bloodline became equipped; please retry");
       }
-      await insertActionLogForRemoveBloodlineFromPool2(
-        ctx.drizzle,
-        ctx,
-        change,
-        target,
-        input,
-      );
       return {
         success: true,
         message: `Removed ${poolBloodline.name} from ${target.username}'s pool`,
@@ -698,10 +795,17 @@ export const bloodlineRouter = createTRPCRouter({
       // Mutate
       const bloodrightRefund = bloodrightSwapRefund(null);
       // Shared invalidation must finish even when a sibling write fails.
+      const deleted = await runContentAuditDeletion(
+        ctx.drizzle,
+        ctx.userId,
+        "bloodline",
+        entry,
+        (tx) => deleteBloodlineForDelete(tx, { ...input, updatedAt: entry.updatedAt }),
+      );
+      if (!deleted)
+        return errorResponse("Bloodline changed while deleting. Refresh and retry.");
       const writes = await Promise.allSettled([
-        deleteBloodlineForDelete(ctx.drizzle, input).then(
-          invalidateBloodlineCollectionCatalogue,
-        ),
+        invalidateBloodlineCollectionCatalogue(),
         updateUserDataForDelete(ctx.drizzle, bloodrightRefund, input),
         insertActionLogForDelete(ctx.drizzle, ctx, entry),
       ]);
@@ -754,7 +858,23 @@ export const bloodlineRouter = createTRPCRouter({
         ...newData,
       });
       // Update database
-      await updateBloodlineForUpdate(ctx.drizzle, newData, input);
+      const contentAudit = await prepareContentAudit(
+        ctx.drizzle,
+        ctx.userId,
+        "bloodline",
+        entry,
+        newData,
+      );
+      if (!contentAudit)
+        return errorResponse("Editor account changed. Refresh and retry.");
+      const changed = await updateBloodlineForUpdate(
+        ctx.drizzle,
+        newData,
+        input,
+        contentAudit,
+      );
+      if (!changed.rowsAffected)
+        return errorResponse("Bloodline changed while saving. Refresh and retry.");
       await invalidateBloodlineCollectionCatalogue();
       await Promise.all([
         insertActionLogForUpdate(ctx.drizzle, ctx, diff, entry),
@@ -1149,6 +1269,50 @@ export const updateBloodline = async (
   // caller's pre-state bloodlineId (prevents a raced/duplicate grant from re-spending reputation
   // or clobbering a bloodline someone else already changed).
   const updatedAt = new Date();
+  // Staff benefits and ordinary staff purchases share the same bloodline CAS and public receipt.
+  const shouldAudit =
+    user.role !== "USER" || user.staffAccount || user.staffAuditTracked;
+  const receipt = shouldAudit
+    ? await prepareStaffAudit(client, {
+        actorId: user.userId,
+        actorRole: user.role,
+        targetId: user.userId,
+        kind: "BLOODLINE_CHANGE",
+        sourceId: bloodline?.id,
+        changes: [
+          {
+            field: "bloodlineId",
+            before: user.bloodlineId,
+            after: bloodline?.id ?? null,
+          },
+          { field: "reputationPoints", effect: "delta", before: null, after: -repCost },
+          ...(user.bloodlineId !== (bloodline?.id ?? null) && user.bloodrightSpent > 0
+            ? [
+                {
+                  field: "seichiSilver" as const,
+                  effect: "delta" as const,
+                  before: null,
+                  after: user.bloodrightSpent,
+                },
+              ]
+            : []),
+        ],
+        assets: bloodline
+          ? [
+              {
+                type: "bloodline",
+                operation: "grant",
+                definitionId: bloodline.id,
+                name: bloodline.name,
+                instanceId: null,
+                quantity: 1,
+              },
+            ]
+          : [],
+      })
+    : undefined;
+  if (shouldAudit && !receipt)
+    return { granted: false, message: "The account changed. Refresh and try again" };
   const updateResult = await updateUserDataForUpdateBloodline(
     client,
     bloodline,
@@ -1156,6 +1320,7 @@ export const updateBloodline = async (
     user,
     updatedAt,
     extra,
+    receipt ?? undefined,
   );
   if (!updateResult.rowsAffected) {
     return {

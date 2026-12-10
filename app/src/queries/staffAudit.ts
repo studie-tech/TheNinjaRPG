@@ -10,6 +10,7 @@ import {
   lt,
   ne,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
 import { staffAudit, storeUserIdAlias, userData } from "@/drizzle/schema";
@@ -26,9 +27,9 @@ export const insertStaffAuditIntent = (
   client.execute(sql`INSERT INTO ${staffAudit}
     (id, correlationId, kind, sourceId, actorId, targetId, actorName, targetName, actorRole, targetRole,
      actorStaffAccount, targetStaffAccount, isPublic, changes, assets, privateReason)
-    SELECT ${id}, ${input.correlationId ?? id}, ${input.kind}, ${input.sourceId ?? null}, a.userId, b.userId,
-      a.username, COALESCE(b.username, 'All players'), a.role, b.role, a.staffAccount, COALESCE(b.staffAccount, false),
-      (a.role <> 'USER' OR a.staffAccount OR COALESCE(b.role <> 'USER', false) OR COALESCE(b.staffAccount, false)),
+    SELECT ${id}, ${input.correlationId ?? id}, ${input.kind}, ${input.sourceId ?? null}, ${input.systemActor ? sql`NULL` : sql`a.userId`}, b.userId,
+      ${input.systemActor ? sql`'Game system'` : sql`a.username`}, COALESCE(b.username, 'All players'), ${input.systemActor ? sql`'USER'` : sql`a.role`}, b.role, ${input.systemActor ? sql`false` : sql`a.staffAccount`}, COALESCE(b.staffAccount, false),
+      (${input.systemActor ? sql`false` : sql`(a.role <> 'USER' OR a.staffAccount OR a.staffAuditTracked)`} OR COALESCE(b.role <> 'USER', false) OR COALESCE(b.staffAccount, false) OR COALESCE(b.staffAuditTracked, false)),
       CAST(${JSON.stringify(input.changes)} AS JSON), CAST(${JSON.stringify(input.assets ?? [])} AS JSON), ${input.reason ?? ""}
     FROM ${userData} a LEFT JOIN ${userData} b ON b.userId = ${input.targetId ?? null}
     WHERE a.userId = ${input.actorId} ${input.allowBannedActor ? sql`` : sql`AND a.isBanned = false`}
@@ -63,7 +64,8 @@ export const completeStaffAudit = (
 
 /** Join live receipt participants and reject retirement markers in the same delivery statement. */
 export const liveStaffAuditParticipantJoins = () => sql`
-  INNER JOIN ${userData} auditActor ON auditActor.userId = ${staffAudit.actorId}
+  INNER JOIN ${userData} auditActor ON auditActor.userId = COALESCE(${staffAudit.actorId}, ${staffAudit.targetId})
+    AND (${staffAudit.actorId} IS NOT NULL OR ${staffAudit.actorName} = 'Game system')
   INNER JOIN ${userData} auditTarget ON auditTarget.userId = COALESCE(${staffAudit.targetId}, ${staffAudit.actorId})
     AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (${staffAudit.actorId}, ${staffAudit.targetId}))`;
 
@@ -86,7 +88,7 @@ export const listPublicStaffAuditSubjects = (client: Pick<DrizzleClient, "select
     role: userData.role,
     staffAccount: userData.staffAccount,
   };
-  const committed = and(eq(staffAudit.isPublic, true), isNotNull(staffAudit.appliedAt));
+  const committed = isNotNull(staffAudit.appliedAt);
   return client
     .select(columns)
     .from(staffAudit)
@@ -99,6 +101,7 @@ export const listPublicStaffAuditSubjects = (client: Pick<DrizzleClient, "select
           eq(staffAudit.actorStaffAccount, true),
           ne(userData.role, "USER"),
           eq(userData.staffAccount, true),
+          eq(userData.staffAuditTracked, true),
         ),
       ),
     )
@@ -117,6 +120,7 @@ export const listPublicStaffAuditSubjects = (client: Pick<DrizzleClient, "select
               eq(staffAudit.kind, "STAFF_APPOINTMENT"),
               ne(userData.role, "USER"),
               eq(userData.staffAccount, true),
+              eq(userData.staffAuditTracked, true),
             ),
           ),
         ),
@@ -164,7 +168,11 @@ export const listPublicStaffAudit = (
         isNotNull(staffAudit.appliedAt),
         input.participantId
           ? or(
-              eq(staffAudit.actorId, input.participantId),
+              and(
+                eq(staffAudit.actorId, input.participantId),
+                // Content edits have a summary plus affected-owner receipts; show the editor once.
+                or(ne(staffAudit.kind, "CONTENT_CHANGE"), isNull(staffAudit.targetId)),
+              ),
               eq(staffAudit.targetId, input.participantId),
             )
           : undefined,
@@ -235,7 +243,7 @@ export const insertCurrencyAwardAuditIntents = (
   client.execute(sql`INSERT INTO ${staffAudit}
  (id,correlationId,kind,sourceId,actorId,targetId,actorName,targetName,actorRole,targetRole,actorStaffAccount,targetStaffAccount,isPublic,changes,assets,privateReason)
  SELECT intent.id,${input.correlationId},'CURRENCY_AWARD',intent.sourceId,a.userId,b.userId,a.username,b.username,a.role,b.role,a.staffAccount,b.staffAccount,
- (a.role <> 'USER' OR a.staffAccount OR b.role <> 'USER' OR b.staffAccount),
+ (a.role <> 'USER' OR a.staffAccount OR a.staffAuditTracked OR b.role <> 'USER' OR b.staffAccount OR b.staffAuditTracked),
  CAST(${JSON.stringify([
    {
      field: "reputationPoints",
@@ -293,7 +301,7 @@ export const insertAuctionRefundAudits = (
   client.execute(sql`INSERT INTO ${staffAudit}
  (id,correlationId,kind,sourceId,actorId,targetId,actorName,targetName,actorRole,targetRole,actorStaffAccount,targetStaffAccount,isPublic,changes,assets,privateReason,appliedAt)
  SELECT refund.id,${input.correlationId},'AUCTION_REFUND',${input.sourceId},a.userId,b.userId,a.username,b.username,a.role,b.role,a.staffAccount,b.staffAccount,
- (a.role <> 'USER' OR a.staffAccount OR b.role <> 'USER' OR b.staffAccount),
+ (a.role <> 'USER' OR a.staffAccount OR a.staffAuditTracked OR b.role <> 'USER' OR b.staffAccount OR b.staffAuditTracked),
  JSON_ARRAY(JSON_OBJECT('field',${input.field},'effect','delta','party','target','before',NULL,'after',refund.amount)),JSON_ARRAY(),'',CURRENT_TIMESTAMP(3)
  FROM ${userData} a
  JOIN (${sql.join(
@@ -306,3 +314,24 @@ export const insertAuctionRefundAudits = (
  JOIN ${userData} b ON b.userId = refund.targetId
  WHERE a.userId = ${input.actorId}
  AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (a.userId, b.userId))`);
+
+/** Resolve an ambiguous lineage write without undoing an already-published receipt. */
+export const findAppliedStaffAudit = (
+  client: Pick<DrizzleClient, "query">,
+  id: string,
+) =>
+  client.query.staffAudit.findFirst({
+    where: and(eq(staffAudit.id, id), isNotNull(staffAudit.appliedAt)),
+    columns: { id: true },
+  });
+
+/** Mark prior receipts when privileges activate, including pending deliveries that may commit afterward. */
+export const staffAuditHistoryJoin = (
+  accountId: SQL,
+  gainsTracking: SQL,
+  currentReceiptId: SQL,
+) => sql`
+  LEFT JOIN ${staffAudit} auditHistory ON ${gainsTracking}
+    AND (auditHistory.actorId = ${accountId} OR auditHistory.targetId = ${accountId})
+    AND auditHistory.id <> ${currentReceiptId} AND auditHistory.isPublic = false
+    AND (auditHistory.appliedAt IS NULL OR auditHistory.kind <> 'REWARD_GRANT' OR JSON_LENGTH(auditHistory.changes) > 0 OR JSON_LENGTH(auditHistory.assets) > 0)`;

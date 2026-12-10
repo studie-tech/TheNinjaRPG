@@ -246,7 +246,7 @@ export const userItemMergeQuantityCase = (
   )} ELSE ${userItem.quantity} END`;
 
 type RemoveBloodlineFromPoolParams = {
-  client: DrizzleClient;
+  client: Pick<DrizzleClient, "update" | "delete">;
   userId: string;
   bloodlineId: string;
   now: Date;

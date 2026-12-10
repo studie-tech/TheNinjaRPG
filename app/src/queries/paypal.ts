@@ -22,17 +22,20 @@ import {
   PAYPAL_PAID_PERIOD_DAYS,
   STORE_ORDER_RESERVATION_MINUTES,
 } from "@/drizzle/constants";
+import type { FederalStatus } from "@/drizzle/schema";
 import {
   actionLog,
   item,
   paypalSubscription,
   paypalTransaction,
   recruitmentRewards,
+  staffAudit,
   storeUserIdAlias,
   userData,
   webStoreBundle,
   webStoreOrder,
 } from "@/drizzle/schema";
+import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import { calculateContentDiff } from "@/utils/diff";
 
@@ -228,7 +231,8 @@ export const updateUserDataForSubscribeWithReps2 = (
 export const insertPaypalSubscriptionForSubscribeWithReps = (
   client: Pick<DrizzleClient, "insert">,
   ctx: { userId: string },
-  input: { userId: string; status: import("@/drizzle/schema").FederalStatus },
+  input: { userId: string; status: FederalStatus },
+  purchasedAt: Date,
 ) =>
   client.insert(paypalSubscription).values({
     id: nanoid(),
@@ -237,6 +241,8 @@ export const insertPaypalSubscriptionForSubscribeWithReps = (
     federalStatus: input.status,
     subscriptionId: `reps_${nanoid()}`,
     status: "ACTIVE",
+    createdAt: purchasedAt,
+    updatedAt: purchasedAt,
   });
 
 /**
@@ -309,14 +315,11 @@ export const updatePaypalSubscriptionForCancelPaypalSubscription = (
     .set({ status: "CANCELLED" })
     .where(eq(paypalSubscription.id, stored.id));
 
-/**
- * Build the `paypalSubscription` update for `updateSubscription`, including predicates
- * on `id`, `createdById`, `affectedUserId`.
- */
+/** Preserve authoritative paid terms under CAS; only live admitted benefits publish a receipt. */
 export const updatePaypalSubscriptionForUpdateSubscription = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "execute">,
   input: { status: string },
-  tier: import("@/drizzle/schema").FederalStatus,
+  tier: FederalStatus,
   paidAt: Date,
   approvalReference: undefined | string,
   current: {
@@ -325,27 +328,65 @@ export const updatePaypalSubscriptionForUpdateSubscription = (
     affectedUserId: string;
     updatedAt: Date;
     status: string;
-    federalStatus: import("@/drizzle/schema").FederalStatus;
+    federalStatus: FederalStatus;
   },
+  auditId: string | null,
+) =>
+  client.execute(sql`UPDATE ${paypalSubscription}
+  LEFT JOIN (${staffAudit} ${liveStaffAuditParticipantJoins()}) ON ${staffAudit.id} = ${auditId} AND ${staffAudit.targetId} = ${paypalSubscription.affectedUserId} AND ${staffAudit.appliedAt} IS NULL
+  SET ${paypalSubscription.status} = ${input.status}, ${paypalSubscription.federalStatus} = ${tier},
+      ${paypalSubscription.updatedAt} = ${sql.param(paidAt, paypalSubscription.updatedAt)},
+      ${paypalSubscription.orderId} = ${approvalReference ?? null}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+  WHERE ${and(
+    eq(paypalSubscription.id, current.id),
+    eq(paypalSubscription.createdById, current.createdById),
+    eq(paypalSubscription.affectedUserId, current.affectedUserId),
+    eq(paypalSubscription.updatedAt, current.updatedAt),
+    eq(paypalSubscription.status, current.status),
+    eq(paypalSubscription.federalStatus, current.federalStatus),
+  )}`);
+
+/** Publish a new paid period only while its recipient and admitted identities remain live. */
+export const completePaypalSubscriptionAudit = (
+  client: Pick<DrizzleClient, "execute">,
+  auditId: string,
+  input: {
+    subscriptionId: string;
+    createdById: string;
+    affectedUserId: string;
+    status: string;
+  },
+  tier: FederalStatus,
+  paidAt: Date,
+) =>
+  client.execute(sql`UPDATE ${staffAudit}
+  INNER JOIN ${paypalSubscription} ON ${paypalSubscription.subscriptionId} = ${input.subscriptionId}
+    AND ${paypalSubscription.createdById} = ${input.createdById} AND ${paypalSubscription.affectedUserId} = ${input.affectedUserId}
+    AND ${staffAudit.targetId} = ${paypalSubscription.affectedUserId}
+  ${liveStaffAuditParticipantJoins()}
+  SET ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+  WHERE ${staffAudit.id} = ${auditId} AND ${staffAudit.appliedAt} IS NULL
+    AND ${paypalSubscription.status} = ${input.status} AND ${paypalSubscription.federalStatus} = ${tier}
+    AND ${paypalSubscription.updatedAt} = ${sql.param(paidAt, paypalSubscription.updatedAt)}`);
+
+/** Distinguish account retirement from a missing or mismatched receipt for a live recipient. */
+export const listLivePaypalAuditParticipants = (
+  client: Pick<DrizzleClient, "select">,
+  auditId: string,
+  targetId: string,
 ) =>
   client
-    .update(paypalSubscription)
-    .set({
-      status: input.status,
-      federalStatus: tier,
-      updatedAt: paidAt,
-      orderId: approvalReference,
-    })
+    .select({ id: userData.userId })
+    .from(userData)
+    .leftJoin(staffAudit, eq(staffAudit.id, auditId))
     .where(
       and(
-        eq(paypalSubscription.id, current.id),
-        eq(paypalSubscription.createdById, current.createdById),
-        eq(paypalSubscription.affectedUserId, current.affectedUserId),
-        eq(paypalSubscription.updatedAt, current.updatedAt),
-        eq(paypalSubscription.status, current.status),
-        eq(paypalSubscription.federalStatus, current.federalStatus),
+        eq(userData.userId, targetId),
+        sql`(${staffAudit.id} IS NULL OR (${staffAudit.actorId} IS NULL AND ${staffAudit.actorName} = 'Game system') OR EXISTS (SELECT 1 FROM ${userData} actor WHERE actor.userId = ${staffAudit.actorId}))`,
+        sql`NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (${staffAudit.actorId}, ${userData.userId}))`,
       ),
-    );
+    )
+    .limit(1);
 
 /** Build the `paypalSubscription` insert for `updateSubscription`. */
 export const insertPaypalSubscriptionForUpdateSubscription = (
@@ -552,7 +593,7 @@ export const listItemForDeliverStoreOrder = (
   },
 ) =>
   client.query.item.findMany({
-    columns: { id: true, canStack: true, stackSize: true },
+    columns: { id: true, name: true, updatedAt: true, canStack: true, stackSize: true },
     where: inArray(
       item.id,
       contents.items.map((i) => i.id),

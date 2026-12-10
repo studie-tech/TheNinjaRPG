@@ -54,6 +54,7 @@ import {
   reportLog,
   ryoTrade,
   staffApplication,
+  staffAudit,
   storePurchase,
   storeUserIdAlias,
   stripeCheckout,
@@ -94,6 +95,7 @@ import {
   webStoreOrder,
 } from "@/drizzle/schema";
 import { nextSnapshotSql } from "@/queries/concurrency";
+import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import { resumeBracketImmunitySql } from "@/server/utils/objectiveWar";
 import { DELETED_STORE_USER_PREFIX } from "@/server/utils/purchases/storeIdentity";
@@ -255,11 +257,12 @@ export const findMpvpBattleUserForForceAwake = (
  */
 export const executeRecoverySqlForForceAwake = (
   client: Pick<DrizzleClient, "execute">,
-  targetUser: { userId: string; battleId: string | null },
+  targetUser: { userId: string; battleId: string | null; status: string },
   hunt:
     | Pick<typeof huntingSession.$inferSelect, "id" | "battleId" | "version">
     | undefined,
   endedAt: Date,
+  receiptId: string,
 ) =>
   client.execute(sql`
           UPDATE ${userData}
@@ -270,12 +273,15 @@ export const executeRecoverySqlForForceAwake = (
             isNull(questHistory.endAt),
           )}
           LEFT JOIN ${huntingSession} ON ${huntingSession.userId} = ${userData.userId}
+          JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL
+          ${liveStaffAuditParticipantJoins()}
           SET ${userData.status} = 'AWAKE', ${userData.travelFinishAt} = NULL,
               ${huntingSession.battleId} = NULL, ${huntingSession.version} = COALESCE(${huntingSession.version}, 0) + 1,
               ${userData.bracketImmunityLiftedUntil} = ${resumeBracketImmunitySql()}, ${userData.bracketImmunityPausedAt} = NULL, ${userData.battleId} = NULL, ${questHistory.completed} = 0,
               ${questHistory.endAt} = ${endedAt},
-              ${userData.updatedAt} = ${nextSnapshotSql(userData.updatedAt)}
+              ${userData.updatedAt} = ${nextSnapshotSql(userData.updatedAt)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
           WHERE ${userData.userId} = ${targetUser.userId}
+            AND ${userData.status} = ${targetUser.status}
             AND ${userData.battleId} <=> ${targetUser.battleId}
             AND ${huntingSession.id} <=> ${hunt?.id ?? null}
             AND ${huntingSession.battleId} <=> ${hunt?.battleId ?? null}

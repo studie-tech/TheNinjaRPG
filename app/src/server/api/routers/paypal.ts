@@ -4,7 +4,7 @@ import {
   getCaptureStoreOrderUserUpdate,
   getSubscribeWithRepsUserUpdate,
 } from "@/deltas/paypal";
-import { FederalStatuses } from "@/drizzle/constants";
+import { FederalStatuses, PAYPAL_PAID_PERIOD_DAYS } from "@/drizzle/constants";
 import { isNativeUserAgent } from "@/libs/native/userAgent";
 import {
   executeResultForUpgradeSubscription,
@@ -32,6 +32,7 @@ import {
   updateWebStoreOrderForReleaseStoreOrder,
 } from "@/queries/paypal";
 import { fetchUser, findUserById } from "@/queries/profile";
+import { completeStaffAudit } from "@/queries/staffAudit";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -57,6 +58,7 @@ import {
   syncTransactions,
 } from "@/server/utils/paypal/fulfillment";
 import { reputationAllowanceUsed } from "@/server/utils/purchases/allowance";
+import { preparePurchaseStaffAudit } from "@/server/utils/purchases/audit";
 import {
   fetchPurchaseUserCacheInputs,
   getKnownPurchaseUserUpdate,
@@ -65,6 +67,7 @@ import {
   canonicalStoreUserId,
   isDeletedStoreUserId,
 } from "@/server/utils/purchases/storeIdentity";
+import { requireStaffAuditWrite } from "@/server/utils/staffAudit";
 import { upgradeStripeFederalWithReps } from "@/server/utils/stripe/fulfillment";
 import {
   authorizeStoreCapture,
@@ -82,6 +85,7 @@ import {
   reps2dollars,
 } from "@/utils/paypal";
 import { canManageStore, canSeeSecretData } from "@/utils/permissions";
+import { DAY_S, secondsFromDate } from "@/utils/time";
 import {
   searchPaypalTransactionSchema,
   storeBundleSchema,
@@ -461,6 +465,7 @@ export const paypalRouter = createTRPCRouter({
       if (!isRepsFederalStatus(input.status))
         return errorResponse(DIAMOND_NO_REPS_MESSAGE);
       const cost = fedStatusRepsCost(input.status);
+      const purchasedAt = new Date();
       const changed = new Error(
         "Your balance or recipient's subscription changed. Reload and try again.",
       );
@@ -474,7 +479,45 @@ export const paypalRouter = createTRPCRouter({
             if (debited.rowsAffected !== 1) throw changed;
             const claimed = await updateUserDataForSubscribeWithReps2(tx, input);
             if (claimed.rowsAffected !== 1) throw changed;
-            await insertPaypalSubscriptionForSubscribeWithReps(tx, ctx, input);
+            const auditId = await preparePurchaseStaffAudit(tx, {
+              actorId: ctx.userId,
+              targetId: input.userId,
+              kind: "PURCHASE_GIFT",
+              changes: [
+                {
+                  field: "reputationPoints",
+                  party: "actor",
+                  effect: "delta",
+                  before: null,
+                  after: -cost,
+                },
+                {
+                  field: "federalStatus",
+                  party: "target",
+                  before: "NONE",
+                  after: input.status,
+                },
+                {
+                  field: "supportExpiresAt",
+                  before: null,
+                  after: secondsFromDate(
+                    PAYPAL_PAID_PERIOD_DAYS * DAY_S,
+                    purchasedAt,
+                  ).toISOString(),
+                },
+              ],
+            });
+            if (!auditId) throw changed;
+            await insertPaypalSubscriptionForSubscribeWithReps(
+              tx,
+              ctx,
+              input,
+              purchasedAt,
+            );
+            requireStaffAuditWrite(
+              (await completeStaffAudit(tx, auditId)).rowsAffected,
+              1,
+            );
           }),
         );
       } catch (error) {

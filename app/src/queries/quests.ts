@@ -1,4 +1,11 @@
+import { staffAudit } from "@/drizzle/schema";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
+import { nextSnapshotSql } from "@/queries/concurrency";
+import {
+  type ContentAuditReceipt,
+  updateContentWithAudit,
+} from "@/queries/contentAudit";
+import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 /**
  * Database access for quests; authorization and transaction scopes stay in callers.
@@ -617,9 +624,11 @@ export const executeDefinitionWriteForUpdate = (
   entry: { updatedAt: Date; id: string },
   input: { data: Pick<ZodQuestType, "hidden" | "publicLocations" | "content"> },
   updatedAt: Date,
+  audit?: ContentAuditReceipt,
 ) =>
   client.execute(sql`
                 UPDATE ${quest}
+                ${audit ? sql`INNER JOIN ${staffAudit} ON ${staffAudit.correlationId} = ${audit.correlationId} AND ${staffAudit.kind} = 'CONTENT_CHANGE' AND ${staffAudit.appliedAt} IS NULL ${liveStaffAuditParticipantJoins()}` : sql``}
                 LEFT JOIN ${questHistory}
                   ON ${questHistory.questId} = ${quest.id}
                   AND ${questHistory.questVersion} = ${entry.updatedAt}
@@ -628,42 +637,43 @@ export const executeDefinitionWriteForUpdate = (
                     ${quest.content} = ${JSON.stringify(input.data.content)},
                     ${quest.updatedAt} = ${updatedAt},
                     ${questHistory.questVersion} = ${updatedAt}
+                    ${audit ? sql`, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)` : sql``}
                 WHERE ${quest.id} = ${entry.id}
                   AND ${quest.updatedAt} = ${entry.updatedAt}
               `);
 
 /** Update a content revision; restoring a defeated open raid advances its server-owned activation time. */
 export const updateQuestForUpdate = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "update" | "execute">,
   input: { data: import("@/validators/objectives").ZodQuestType },
   updatedAt: Date,
   entry: Pick<Quest, "id" | "updatedAt" | "raidBossCurrentHealth">,
+  audit?: ContentAuditReceipt,
 ) => {
   const restoresOpenRaid =
     input.data.questType === "raid" &&
     input.data.content.objectives[0]?.task === "open_raid" &&
     (input.data.raidBossCurrentHealth ?? 0) > 0;
-  return client
-    .update(quest)
-    .set({
-      ...input.data,
-      updatedAt,
-      ...(restoresOpenRaid &&
-      entry.raidBossCurrentHealth !== null &&
-      entry.raidBossCurrentHealth <= 0
-        ? { raidStartedAt: updatedAt }
-        : {}),
-    })
-    .where(
-      and(
-        eq(quest.id, entry.id),
-        eq(quest.updatedAt, entry.updatedAt),
-        // Combat changes HP without changing the content revision. Pin the restart decision.
-        restoresOpenRaid
-          ? sql`${quest.raidBossCurrentHealth} <=> ${entry.raidBossCurrentHealth}`
-          : undefined,
-      ),
-    );
+  const data = {
+    ...input.data,
+    updatedAt,
+    ...(restoresOpenRaid &&
+    entry.raidBossCurrentHealth !== null &&
+    entry.raidBossCurrentHealth <= 0
+      ? { raidStartedAt: updatedAt }
+      : {}),
+  };
+  const where = and(
+    eq(quest.id, entry.id),
+    eq(quest.updatedAt, entry.updatedAt),
+    // Combat changes HP without changing the content revision. Pin the restart decision.
+    restoresOpenRaid
+      ? sql`${quest.raidBossCurrentHealth} <=> ${entry.raidBossCurrentHealth}`
+      : undefined,
+  );
+  return audit
+    ? updateContentWithAudit(client, quest, data, where, audit)
+    : client.update(quest).set(data).where(where);
 };
 
 /** Build the `questHistory` update for `update`, setting `endAt`, using predicates on `questId`, `completed`, `endAt`. */
@@ -760,8 +770,16 @@ export const insertQuestForClone = (
 /** Build the `quest` deletion for `delete`, using predicates on `id`. */
 export const deleteQuestForDelete = (
   client: Pick<DrizzleClient, "delete">,
-  input: { id: string },
-) => client.delete(quest).where(eq(quest.id, input.id));
+  input: { id: string; updatedAt?: Date },
+) =>
+  client
+    .delete(quest)
+    .where(
+      and(
+        eq(quest.id, input.id),
+        input.updatedAt ? eq(quest.updatedAt, input.updatedAt) : undefined,
+      ),
+    );
 
 /** Build the `questHistory` deletion for `delete`, using predicates on `questId`. */
 export const deleteQuestHistoryForDelete = (
@@ -1000,7 +1018,20 @@ export const updateUserQuestData = (
   client: Pick<DrizzleClient, "update">,
   questData: import("@/validators/objectives").QuestTrackerType[],
   userId: string,
-) => client.update(userData).set({ questData }).where(eq(userData.userId, userId));
+  updatedAt?: Date,
+) =>
+  client
+    .update(userData)
+    .set({
+      questData,
+      ...(updatedAt ? { updatedAt: nextSnapshotSql(userData.updatedAt) } : {}),
+    })
+    .where(
+      and(
+        eq(userData.userId, userId),
+        updatedAt ? eq(userData.updatedAt, updatedAt) : undefined,
+      ),
+    );
 
 /** Build the `actionLog` insert for `deleteUserQuest`. */
 export const insertActionLogForDeleteUserQuest = (
@@ -1039,14 +1070,14 @@ export const selectVillageForUpdateRewards = (
 /** Build the `item` selection for `updateRewards`, using predicates on `canBeHunted`. */
 export const selectItemForUpdateRewards = (client: Pick<DrizzleClient, "select">) =>
   client
-    .select({ id: item.id, name: item.name, rarity: item.rarity })
+    .select({ id: item.id, name: item.name, rarity: item.rarity, hidden: item.hidden })
     .from(item)
     .where(eq(item.canBeHunted, true));
 
 /** Build the `item` selection for `updateRewards`, using predicates on `canBeGathered`. */
 export const selectItemForUpdateRewards2 = (client: Pick<DrizzleClient, "select">) =>
   client
-    .select({ id: item.id, name: item.name, rarity: item.rarity })
+    .select({ id: item.id, name: item.name, rarity: item.rarity, hidden: item.hidden })
     .from(item)
     .where(eq(item.canBeGathered, true));
 
@@ -1060,6 +1091,7 @@ export const selectItemForUpdateRewards3 = (
       id: item.id,
       name: item.name,
       rarity: item.rarity,
+      hidden: item.hidden,
       canStack: item.canStack,
       stackSize: item.stackSize,
     })
@@ -1073,7 +1105,7 @@ export const selectJutsuForUpdateRewards = (
   rewards: { reward_jutsus: string[] },
 ) =>
   client
-    .select({ id: jutsu.id, name: jutsu.name })
+    .select({ id: jutsu.id, name: jutsu.name, hidden: jutsu.hidden })
     .from(jutsu)
     .leftJoin(
       userJutsu,
@@ -1088,7 +1120,12 @@ export const selectBloodlineForUpdateRewards = (
   rewards: { reward_bloodlines: string[] },
 ) =>
   client
-    .select({ id: bloodline.id, name: bloodline.name, rank: bloodline.rank })
+    .select({
+      id: bloodline.id,
+      name: bloodline.name,
+      rank: bloodline.rank,
+      hidden: bloodline.hidden,
+    })
     .from(bloodline)
     .leftJoin(
       bloodlineRolls,
@@ -1141,7 +1178,7 @@ export const selectSageModeForUpdateRewards = (
   rewards: { reward_sage_modes: string[] },
 ) =>
   client
-    .select({ id: sageMode.id, name: sageMode.name })
+    .select({ id: sageMode.id, name: sageMode.name, hidden: sageMode.hidden })
     .from(sageMode)
     .leftJoin(
       sageModeRolls,

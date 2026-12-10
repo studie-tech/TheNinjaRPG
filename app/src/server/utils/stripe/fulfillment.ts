@@ -21,6 +21,7 @@ import {
   lockPurchaseBuyer,
   reputationAllowanceUsed,
 } from "@/server/utils/purchases/allowance";
+import { preparePurchaseStaffAudit } from "@/server/utils/purchases/audit";
 import {
   fetchPurchaseUserCacheInputs,
   getKnownPurchaseUserUpdate,
@@ -32,6 +33,7 @@ import {
 } from "@/server/utils/purchases/storeIdentity";
 import { logError } from "@/server/utils/sentry";
 import { calcFedUgradeCost, dynamicMonthlyRepCap } from "@/utils/paypal";
+import type { StaffAuditChanges } from "@/validators/staffAudit";
 import { getStripe, stripeIsLive } from "./client";
 
 type Checkout = typeof stripeCheckout.$inferSelect;
@@ -92,7 +94,39 @@ export const grantStripeReceipt = async (
         }
       }
       // The marker and credit commit together; an interrupted response can safely retry.
-      const result = await executeResultForClaim(client, receipt);
+      const changes: StaffAuditChanges =
+        stored.reputationPoints > 0
+          ? [
+              {
+                field: "reputationPoints",
+                party: "target",
+                effect: "delta",
+                before: null,
+                after: stored.reputationPoints,
+              },
+            ]
+          : [
+              {
+                field: "federalStatus",
+                party: "target",
+                before: null,
+                after: stored.federalStatus,
+              },
+            ];
+      if (stored.expiresAt)
+        changes.push({
+          field: "supportExpiresAt",
+          before: null,
+          after: stored.expiresAt.toISOString(),
+        });
+      const auditId = await preparePurchaseStaffAudit(client, {
+        actorId: buyerId,
+        targetId: recipientId,
+        kind: "PURCHASE_GIFT",
+        changes,
+      });
+      if (!auditId) throw new Error("Stripe receipt participant changed");
+      const result = await executeResultForClaim(client, receipt, auditId);
       if (result.rowsAffected === 0) {
         const current = await findStripePaymentForGrantStripeReceipt(client, receipt);
         if (!current?.grantedAt && !(await isRetiredStoreUserId(client, recipientId)))

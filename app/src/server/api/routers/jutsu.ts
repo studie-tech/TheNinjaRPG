@@ -114,6 +114,7 @@ import {
   findJutsuInTraining,
   isJutsuInTraining,
 } from "@/libs/train";
+import { completeContentAudit } from "@/queries/contentAudit";
 import { fetchItemLoadouts } from "@/queries/item";
 import {
   deleteJutsuForDelete,
@@ -252,11 +253,19 @@ import {
 } from "@/server/utils/actionReadiness";
 import { bloodlineDefinitions } from "@/server/utils/caches/bloodlineDefinitions";
 import { jutsuDefinitions } from "@/server/utils/caches/jutsuDefinitions";
+import {
+  prepareContentAudit,
+  prepareContentAuditBatch,
+} from "@/server/utils/contentAudit";
 import { applyLoadoutRename, backfillLoadouts } from "@/server/utils/loadout";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
-import { prepareStaffAudit } from "@/server/utils/staffAudit";
+import {
+  prepareStaffAudit,
+  requireStaffAuditWrite,
+  runStaffAuditTransaction,
+} from "@/server/utils/staffAudit";
 import {
   cancelQueuedJutsuTraining,
   enqueueJutsuLevels,
@@ -919,8 +928,21 @@ export const jutsuRouter = createTRPCRouter({
           await selectJutsuForDelete(tx, input);
           const children = await selectJutsuForDelete2(tx, input);
           if (children.length) return false;
+          const contentAudit = await prepareContentAudit(
+            tx,
+            ctx.userId,
+            "jutsu",
+            entry,
+            {},
+            "remove",
+          );
+          if (!contentAudit) return false;
           const result = await deleteJutsuForDelete(tx, input);
-          return result.rowsAffected === 1;
+          if (result.rowsAffected !== 1) return false;
+          requireStaffAuditWrite(
+            (await completeContentAudit(tx, contentAudit.correlationId)).rowsAffected,
+          );
+          return true;
         }),
       );
       if (!deleted)
@@ -2347,6 +2369,45 @@ export const jutsuRouter = createTRPCRouter({
         return { success: true, message: "Jutsu reskin updated successfully" };
       } else {
         const isPaid = !canReskinFreely(user.role);
+        if (!isPaid) {
+          const reskinId = nanoid();
+          // A new reskin and its receipt have separate INSERT targets; only this free staff grant needs atomic insertion.
+          const created = await runStaffAuditTransaction(
+            ctx.drizzle,
+            {
+              actorId: user.userId,
+              actorRole: user.role,
+              targetId: user.userId,
+              kind: "RESKIN_GRANT",
+              sourceId: reskinId,
+              changes: [{ field: "reskinId", before: null, after: reskinId }],
+              assets: [
+                {
+                  type: "jutsu",
+                  operation: "adjust",
+                  definitionId: jutsuData.id,
+                  name: jutsuData.name,
+                  instanceId: null,
+                  quantity: 1,
+                },
+              ],
+            },
+            async (tx) => {
+              await insertJutsuReskinForCreateReskin(
+                tx,
+                reskinId,
+                ctx,
+                jutsuData,
+                input,
+                resolvedImage,
+              );
+              await setUserJutsuReskin(tx, reskinId, jutsuData.id, ctx.userId);
+            },
+          );
+          return created.committed
+            ? { success: true, message: "Jutsu reskin created successfully" }
+            : errorResponse("The account changed or this jutsu already has a reskin");
+        }
         if (isPaid) {
           const charge = await updateUserDataForCreateReskin(ctx.drizzle, ctx);
           if (charge.rowsAffected === 0) {
@@ -2458,16 +2519,77 @@ export const jutsuRouter = createTRPCRouter({
         return errorResponse(aiCheck.comment);
       }
 
-      // Staff-only cosmetic repairs are reversible. Keep the writes parallel;
-      // concurrent staff edits may need another repair, but grant no player value.
+      // Ownership and its receipts share one CAS; attachment repairs follow only a confirmed assignment.
+      const correlationId = nanoid();
+      const [targetReceipt, previousReceipt] = await Promise.all([
+        prepareStaffAudit(ctx.drizzle, {
+          actorId: user.userId,
+          actorRole: user.role,
+          targetId: targetUser.userId,
+          kind: "RESKIN_GRANT",
+          sourceId: reskin.id,
+          correlationId,
+          changes: [
+            { field: "reskinOwnership", before: !ownerChanged, after: true },
+            {
+              field: "reskinId",
+              before: wasAttached ? reskin.id : null,
+              after: attached ? reskin.id : null,
+            },
+          ],
+          assets: [
+            {
+              type: "jutsu",
+              operation: ownerChanged ? "grant" : "adjust",
+              definitionId: targetJutsu.id,
+              name: targetJutsu.name,
+              instanceId: targetUserJutsu?.id ?? null,
+              quantity: 1,
+            },
+          ],
+          reason,
+        }),
+        ownerChanged
+          ? prepareStaffAudit(ctx.drizzle, {
+              actorId: user.userId,
+              actorRole: user.role,
+              targetId: reskin.userId,
+              kind: "RESKIN_GRANT",
+              sourceId: reskin.id,
+              correlationId,
+              changes: [
+                {
+                  field: "reskinOwnership",
+                  before: true,
+                  after: false,
+                },
+              ],
+              assets: [
+                {
+                  type: "jutsu",
+                  operation: "remove",
+                  definitionId: reskin.jutsuId,
+                  instanceId: null,
+                  quantity: 1,
+                },
+              ],
+              reason,
+            })
+          : null,
+      ]);
+      if (!targetReceipt || (ownerChanged && !previousReceipt))
+        return errorResponse("The account changed. Refresh and try again.");
+      const assigned = await updateJutsuReskinForUpdateReskin(
+        ctx.drizzle,
+        targetUser,
+        targetJutsu,
+        cosmetics,
+        reskin,
+        { target: targetReceipt, previous: previousReceipt ?? targetReceipt },
+      );
+      if (assigned.rowsAffected === 0)
+        return errorResponse("The reskin changed. Refresh and try again.");
       await Promise.all([
-        updateJutsuReskinForUpdateReskin(
-          ctx.drizzle,
-          targetUser,
-          targetJutsu,
-          cosmetics,
-          reskin,
-        ),
         ...(detachIds.length > 0
           ? [updateUserJutsuForUpdateReskin(ctx.drizzle, detachIds, reskin)]
           : []),
@@ -3449,6 +3571,15 @@ const saveJutsuFamily = async (
         current.updatedAt,
       );
       const updatedAt = getNextUserSnapshotAt(latestUpdatedAt);
+      const contentAudit = await prepareContentAuditBatch(
+        tx,
+        userId,
+        "jutsu",
+        [{ original: current, updated: data }, ...updates],
+        updatedAt,
+      );
+      if (!contentAudit)
+        return errorResponse("Editor account changed. Refresh and retry.");
       await updateJutsuForSaveJutsuFamily(tx, data, updatedAt, entry);
       if (children.length) {
         // One batched child write preserves each effect's cosmetic fields.
@@ -3459,6 +3590,10 @@ const saveJutsuFamily = async (
         await updateJutsuForSaveJutsuFamily2(tx, mechanics, cases, updatedAt, children);
       }
       await insertActionLogForSaveJutsuFamily(tx, userId, diff, entry, updates, data);
+      requireStaffAuditWrite(
+        (await completeContentAudit(tx, contentAudit.correlationId)).rowsAffected,
+        contentAudit.receiptCount,
+      );
       return {
         success: true as const,
         diff,

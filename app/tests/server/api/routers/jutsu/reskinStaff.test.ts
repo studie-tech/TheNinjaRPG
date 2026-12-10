@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
-import { actionLog, jutsu, jutsuReskin, userData, userJutsu } from "@/drizzle/schema";
+import {
+  actionLog,
+  jutsu,
+  jutsuReskin,
+  staffAudit,
+  userData,
+  userJutsu,
+} from "@/drizzle/schema";
 import * as actualModerator from "@/libs/moderator";
+import { unlinkStaffAuditUser } from "@/queries/staffAudit";
 import { jutsuRouter } from "@/server/api/routers/jutsu";
 import type { JutsuReskinUpdateSchema } from "@/validators/jutsu";
 import { insertJutsus, insertUsers } from "../../../../setup/factories";
@@ -63,7 +71,7 @@ const readUserJutsu = async (id: string) => {
 
 describeWithDatabase("jutsu reskin staff editing against a real MySQL", () => {
   beforeEach(async () => {
-    await resetTables(actionLog, jutsuReskin, userJutsu, jutsu, userData);
+    await resetTables(staffAudit, actionLog, jutsuReskin, userJutsu, jutsu, userData);
     await insertUsers([
       { userId: STAFF, username: "Staff", role: "CONTENT" },
       { userId: OWNER, username: "Owner" },
@@ -146,6 +154,19 @@ describeWithDatabase("jutsu reskin staff editing against a real MySQL", () => {
       expect(row?.jutsuId).toBe("jutsu-b");
       expect((await readUserJutsu("uj-owner-b"))?.reskinId).toBe("reskin-1");
       expect((await readUserJutsu("uj-other-a"))?.reskinId).toBeNull();
+      const receipts = await database.query.staffAudit.findMany();
+      expect(receipts).toHaveLength(2);
+      expect(new Set(receipts.map((row) => row.correlationId)).size).toBe(1);
+      expect(receipts.map((row) => row.targetId).sort()).toEqual([OTHER, OWNER].sort());
+      expect(
+        receipts.every(
+          (row) => row.kind === "RESKIN_GRANT" && row.isPublic && row.appliedAt,
+        ),
+      ).toBe(true);
+      await unlinkStaffAuditUser(database, OTHER);
+      const publicFacts = JSON.stringify(await database.select().from(staffAudit));
+      expect(publicFacts).not.toContain(OTHER);
+      expect(publicFacts).toContain("reskinOwnership");
     });
 
     it("detaches the reskin from the owner's jutsu when asked", async () => {

@@ -1,7 +1,10 @@
 import { staffAudit } from "@/drizzle/schema";
 import { nextSnapshotSql } from "@/queries/concurrency";
 import { cosmeticSlotRelation } from "@/queries/cosmetic";
-import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
+import {
+  liveStaffAuditParticipantJoins,
+  staffAuditHistoryJoin,
+} from "@/queries/staffAudit";
 /**
  * Database access for profile; authorization and transaction scopes stay in callers.
  */
@@ -1227,6 +1230,12 @@ export const updateUserDataForUpdateUser = (
 ) => {
   const values = {
     userId: target.userId,
+    ...(input.data.role !== "USER" ||
+    input.data.staffAccount === true ||
+    target.role !== "USER" ||
+    target.staffAccount
+      ? { staffAuditTracked: true }
+      : {}),
     updatedAt: nextSnapshotSql(userData.updatedAt),
     ...(usernameChanged ? { username: input.data.username } : {}),
     ...(bloodlineChanged
@@ -1319,7 +1328,8 @@ export const updateUserDataForUpdateUser = (
   return client.execute(sql`UPDATE ${userData}
       JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL
     ${liveStaffAuditParticipantJoins()}
-      SET ${sql.join(assignments, sql`, `)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+    ${staffAuditHistoryJoin(sql`${userData.userId}`, values.staffAuditTracked ? sql`${userData.staffAuditTracked} = false` : sql`false`, sql`${staffAudit.id}`)}
+      SET ${sql.join(assignments, sql`, `)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), auditHistory.isPublic = true
       WHERE ${guard}`);
 };
 
@@ -1881,7 +1891,7 @@ export const findOwnedUserPet = (
 
 /** Build the `userPet` update for `resetPetImageGeneration`, using predicates on `id`, `userId`, `revision`. */
 export const updateUserPetForResetPetImageGeneration = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "execute">,
   pet: {
     generationStatus: "PENDING" | "GENERATING" | "READY" | "FAILED";
     avatar: null | string;
@@ -1892,30 +1902,16 @@ export const updateUserPetForResetPetImageGeneration = (
   },
   now: Date,
   input: { userId: string },
+  receiptId: string,
 ) =>
-  client
-    .update(userPet)
-    .set({
-      generationAttempts: 0,
-      generationStartedAt: null,
-      generationToken: null,
-      // Expired redraws retain usable art; unfinished evolutions remain retryable.
-      generationStatus:
-        pet.generationStatus === "GENERATING"
-          ? pet.avatar && pet.artRank === pet.rank
-            ? "READY"
-            : "FAILED"
-          : pet.generationStatus,
-      revision: sql`${userPet.revision} + 1`,
-      updatedAt: now,
-    })
-    .where(
-      and(
-        eq(userPet.id, pet.id),
-        eq(userPet.userId, input.userId),
-        eq(userPet.revision, pet.revision),
-      ),
-    );
+  client.execute(sql`UPDATE ${userPet}
+    JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.targetId} = ${userPet.userId} AND ${staffAudit.appliedAt} IS NULL
+    ${liveStaffAuditParticipantJoins()}
+    SET ${userPet.generationAttempts} = 0, ${userPet.generationStartedAt} = NULL, ${userPet.generationToken} = NULL,
+      ${userPet.generationStatus} = ${pet.generationStatus === "GENERATING" ? (pet.avatar && pet.artRank === pet.rank ? "READY" : "FAILED") : pet.generationStatus},
+      ${userPet.revision} = ${userPet.revision} + 1, ${userPet.updatedAt} = ${now},
+      ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+    WHERE ${userPet.id} = ${pet.id} AND ${userPet.userId} = ${input.userId} AND ${userPet.revision} = ${pet.revision}`);
 
 /** Build the `actionLog` insert for `resetPetImageGeneration`. */
 export const insertActionLogForResetPetImageGeneration = (

@@ -67,6 +67,8 @@ export const runStaffAuditTransaction = async <T>(
 
 export type StaffAuditInput = {
   actorId: string;
+  /** Confirmed external fulfillment can outlive its buyer; do not retain deleted identity. */
+  systemActor?: boolean;
   actorRole?: UserRole;
   allowBannedActor?: boolean;
   targetId?: string | null;

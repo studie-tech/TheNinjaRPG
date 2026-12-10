@@ -7,6 +7,7 @@ import {
   quest,
   questHistory,
   recruitmentRewards,
+  staffAudit,
   storeUserIdAlias,
   stripeCheckout,
   stripePayment,
@@ -172,6 +173,7 @@ describe("web store validation", () => {
 describeWithDatabase("web store payments", () => {
   beforeEach(async () => {
     await resetTables(
+      staffAudit,
       questHistory,
       quest,
       webStoreOrder,
@@ -206,7 +208,7 @@ describeWithDatabase("web store payments", () => {
   });
   it("does not count a checkout against its own reputation allowance at capture", async () => {
     const db = await getTestDatabase();
-    await resetTables(stripePayment, stripeCheckout);
+    await resetTables(staffAudit, stripePayment, stripeCheckout);
     const buyer = await db.query.userData.findFirst({
       where: eq(userData.userId, "buyer"),
     });
@@ -732,8 +734,12 @@ describeWithDatabase("web store payments", () => {
     expect(await db.query.paypalTransaction.findMany()).toHaveLength(0);
   });
   it("delivers the saved snapshot once under concurrent capture retries", async () => {
-    const order = await reserve();
     const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ role: "OWNER" })
+      .where(eq(userData.userId, "recipient"));
+    const order = await reserve();
     await db.insert(webStoreBundle).values({
       id: "edited",
       ...offer,
@@ -752,6 +758,20 @@ describeWithDatabase("web store payments", () => {
     const items = await db.query.userItem.findMany();
     expect(items.map((item) => item.quantity).sort()).toEqual([1, 3, 3]);
     expect((await db.query.webStoreOrder.findFirst())?.grantedAt).not.toBeNull();
+    const audits = await db.query.staffAudit.findMany({
+      where: eq(staffAudit.kind, "PURCHASE_GIFT"),
+    });
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({
+      actorId: "buyer",
+      targetId: "recipient",
+      isPublic: true,
+      sourceId: null,
+    });
+    expect(audits[0]?.assets.map((asset) => asset.instanceId).sort()).toEqual(
+      items.map((item) => item.id).sort(),
+    );
+    expect(JSON.stringify(audits)).not.toContain(capture(order.id).captureId);
   });
   it("rejects changed amount, currency and invoice without consuming the receipt", async () => {
     const order = await reserve();

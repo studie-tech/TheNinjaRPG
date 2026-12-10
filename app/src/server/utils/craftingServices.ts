@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { nanoid } from "nanoid";
 import { after } from "next/server";
-import type { CraftingServiceRequest } from "@/drizzle/schema";
+import type { CraftingServiceRequest, userItem } from "@/drizzle/schema";
 import { getEffectiveStackSize, splitIntoStacks } from "@/libs/item";
 import { getServerPusher } from "@/libs/pusher";
 import {
@@ -18,10 +18,13 @@ import {
   transitionServiceRequest,
 } from "@/queries/craftingServices";
 import { fetchItemWithCraftingRequirements, insertUserItems } from "@/queries/item";
+import { completeStaffAudit } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { notifyPrivateConversation } from "@/server/utils/push/social";
+import { prepareStaffAudit, requireStaffAuditWrite } from "@/server/utils/staffAudit";
 import { returnCraftMaterials } from "@/server/utils/userQueue";
+import type { StaffAuditAssets } from "@/validators/staffAudit";
 
 /** A lost escrow/snapshot race rolls back the whole operation and permits a fresh attempt. */
 export class CraftingServiceConflict extends Error {}
@@ -39,6 +42,47 @@ export const completeCraftingService = async (
   ]);
   if (request.service === "CRAFT" && !recipe) return refundCraftingService(db, request);
   const updatedAt = new Date();
+  // Allocate delivered copy IDs before the write so the receipt names the actual output.
+  const grants: (typeof userItem.$inferInsert)[] =
+    request.service === "CRAFT" && recipe
+      ? splitIntoStacks(request.outputQuantity, getEffectiveStackSize(recipe)).map(
+          (quantity) => ({
+            id: nanoid(),
+            userId: request.requesterId,
+            itemId: recipe.id,
+            quantity,
+            durability: recipe.maxDurability,
+          }),
+        )
+      : request.service === "DISIMBUE" && request.crystalItemId
+        ? [
+            {
+              id: nanoid(),
+              userId: request.requesterId,
+              itemId: request.crystalItemId,
+              quantity: 1,
+            },
+          ]
+        : [];
+  const assets: StaffAuditAssets = grants.map((row) => ({
+    type: "item",
+    operation: "grant",
+    definitionId: row.itemId,
+    instanceId: row.id ?? null,
+    quantity: row.quantity ?? 1,
+    party: "target",
+  }));
+  if (equipment)
+    assets.push({
+      type: "item",
+      operation: "adjust",
+      definitionId: equipment.itemId,
+      instanceId: equipment.id,
+      name: equipment.item.name,
+      definitionVersion: String(equipment.item.updatedAt.getTime()),
+      quantity: equipment.quantity,
+      party: "target",
+    });
 
   // Receipt transition, output INSERTs, ownership transfer and payment cannot be expressed
   // as one guarded UPDATE; the transaction prevents partial delivery or lost escrow.
@@ -53,20 +97,34 @@ export const completeCraftingService = async (
           );
       if (request.targetUserItemId && !equipment)
         throw new Error("Crafting service escrow equipment missing");
-      if (request.service === "CRAFT" && recipe) {
-        await insertUserItems(
-          tx,
-          splitIntoStacks(request.outputQuantity, getEffectiveStackSize(recipe)).map(
-            (quantity) => ({
-              id: nanoid(),
-              userId: request.requesterId,
-              itemId: recipe.id,
-              quantity,
-              durability: recipe.maxDurability,
-            }),
-          ),
-        );
-      }
+      const auditId = await prepareStaffAudit(tx, {
+        actorId: request.crafterId,
+        targetId: request.requesterId,
+        allowBannedActor: true,
+        kind: "CRAFTING_SERVICE",
+        sourceId: request.id,
+        changes: [
+          { field: "craftingService", before: null, after: request.service },
+          {
+            field: "money",
+            party: "actor",
+            effect: "delta",
+            before: null,
+            after: request.fee,
+          },
+          {
+            field: "money",
+            party: "target",
+            effect: "price",
+            before: null,
+            after: request.fee,
+          },
+        ],
+        assets,
+      });
+      if (!auditId) throw new CraftingServiceConflict("A service participant changed");
+      if (request.service === "CRAFT" && grants.length)
+        await insertUserItems(tx, grants);
       if (request.service === "FORTIFY") {
         if (!request.fortify || !equipment) throw new Error("Invalid Fortify receipt");
       }
@@ -84,14 +142,7 @@ export const completeCraftingService = async (
         if (!request.crystalItemId) throw new Error("Invalid disimbuement receipt");
         if ((await removeServiceImbuement(tx, request)).rowsAffected !== 1)
           throw new CraftingServiceConflict("The submitted imbuement changed");
-        await insertUserItems(tx, [
-          {
-            id: nanoid(),
-            userId: request.requesterId,
-            itemId: request.crystalItemId,
-            quantity: 1,
-          },
-        ]);
+        await insertUserItems(tx, grants);
       }
       if (
         request.targetUserItemId &&
@@ -112,6 +163,7 @@ export const completeCraftingService = async (
         (await rewardServiceUser(tx, request.crafterId, request.fee)).rowsAffected !== 1
       )
         throw new CraftingServiceConflict("Crafter account changed");
+      requireStaffAuditWrite((await completeStaffAudit(tx, auditId)).rowsAffected, 1);
       return notifyServiceRequest(tx, request, "completed");
     }),
   );

@@ -6,6 +6,7 @@ import {
   bloodlineRolls,
   jutsu,
   paypalSubscription,
+  staffAudit,
   storePurchase,
   stripePayment,
   userData,
@@ -74,6 +75,7 @@ const patch = async (data: Partial<typeof userData.$inferInsert>) =>
 describeWithDatabase("Diamond bloodline swaps", () => {
   beforeEach(async () => {
     await resetTables(
+      staffAudit,
       actionLog,
       bloodlineRolls,
       paypalSubscription,
@@ -250,6 +252,16 @@ describeWithDatabase("Diamond bloodline swaps", () => {
   it("grants staff Diamond swaps without a paid tier", async () => {
     await patch({ federalStatus: "NONE", staffAccount: true });
     expect((await swap("pick-a")).success).toBe(true);
+    expect(await (await getTestDatabase()).query.staffAudit.findFirst()).toMatchObject({
+      kind: "BLOODLINE_CHANGE",
+      actorId: userId,
+      targetId: userId,
+      isPublic: true,
+      appliedAt: expect.any(Date),
+      changes: expect.arrayContaining([
+        { field: "bloodlineId", before: "owned-line", after: "pick-a" },
+      ]),
+    });
   });
 
   it("restores the pre-Diamond bloodline once Diamond support ends", async () => {

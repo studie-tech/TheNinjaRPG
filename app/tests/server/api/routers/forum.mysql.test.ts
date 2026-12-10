@@ -15,6 +15,7 @@ import {
   forumWatch,
   poll,
   pollOption,
+  staffAudit,
   userData,
   userPollVote,
   userReport,
@@ -82,6 +83,7 @@ describeWithDatabase(
     beforeEach(async () => {
       const db = await getTestDatabase();
       await resetTables(
+        staffAudit,
         userPollVote,
         pollOption,
         poll,
@@ -1382,6 +1384,42 @@ describeWithDatabase(
         .where(eq(forumGrant.id, "scoped"));
       expect((await moderator.administration({ query: id }))?.logs).toEqual([]);
       expect(await listForumAudit(db, [], id)).toEqual([]);
+    });
+    it("retains capability grant and revocation receipts", async () => {
+      const db = await getTestDatabase();
+      const admin = await client(adminId);
+      const input = {
+        userId: playerId,
+        scope: "GLOBAL" as const,
+        scopeId: "*",
+        permissions: ["manage" as const],
+        denies: [],
+        reason: "Private support discussion",
+      };
+      expect((await admin.saveGrant(input)).success).toBe(true);
+      const grant = (await db.query.forumGrant.findMany()).find(
+        (row) => row.userId === playerId,
+      )!;
+      expect(
+        (await admin.saveGrant({ ...input, id: grant.id, remove: true })).success,
+      ).toBe(true);
+      const receipts = await db.query.staffAudit.findMany();
+      expect(receipts).toHaveLength(2);
+      expect(
+        receipts.every(
+          (row) =>
+            row.kind === "FORUM_PERMISSION" &&
+            row.actorId === adminId &&
+            row.targetId === playerId &&
+            row.isPublic &&
+            row.appliedAt,
+        ),
+      ).toBe(true);
+      expect(
+        receipts.some(
+          (row) => row.changes[0]?.after === null && row.changes[0]?.before !== null,
+        ),
+      ).toBe(true);
     });
     it.each(["global", "approval-only"])(
       "keeps visible scoped audit history ahead of unrelated %s events",

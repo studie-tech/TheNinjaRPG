@@ -3570,6 +3570,8 @@ export const userData = mysqlTable(
       .default(0)
       .notNull(),
     staffAccount: boolean("staffAccount").default(false).notNull(),
+    // Audit eligibility survives role changes so temporary demotion cannot hide benefits.
+    staffAuditTracked: boolean("staffAuditTracked").default(false).notNull(),
     rankedLp: int("rankedLp").default(0).notNull(),
     rankedBattles: int("rankedBattles").default(0).notNull(),
     rankedWins: int("rankedWins").default(0).notNull(),

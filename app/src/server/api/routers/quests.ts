@@ -194,6 +194,10 @@ import {
 import { invalidateAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
+import {
+  prepareContentAudit,
+  runContentAuditDeletion,
+} from "@/server/utils/contentAudit";
 import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
 import {
   fetchPublicQuestLocations,
@@ -219,6 +223,10 @@ import {
   petTaskContentCondition,
 } from "@/server/utils/questConsequences";
 import { nameGrantedRewards, updateRewards } from "@/server/utils/questRewards";
+import {
+  requireStaffAuditWrite,
+  runStaffAuditTransaction,
+} from "@/server/utils/staffAudit";
 import { validateTitleRewardIds } from "@/server/utils/titleRewards";
 import { getVillageChoiceBlock } from "@/server/utils/villageChoice";
 import { calculateContentDiff } from "@/utils/diff";
@@ -970,11 +978,34 @@ export const questsRouter = createTRPCRouter({
       // tracker persistence cannot discard a checkpoint during a split revision.
       // One guarded statement avoids a transaction; Drizzle has no multi-table UPDATE builder.
       // Gameplay edits use the ordinary builder and retain quest revision checks.
+      const contentAudit = await prepareContentAudit(
+        ctx.drizzle,
+        ctx.userId,
+        "quest",
+        entry,
+        input.data,
+        "adjust",
+        updatedAt,
+      );
+      if (!contentAudit)
+        return errorResponse("Editor account changed. Refresh and retry.");
       const definitionWrite = isPresentationOnlyChange
         ? await retryOnDeadlock(() =>
-            executeDefinitionWriteForUpdate(ctx.drizzle, entry, input, updatedAt),
+            executeDefinitionWriteForUpdate(
+              ctx.drizzle,
+              entry,
+              input,
+              updatedAt,
+              contentAudit,
+            ),
           )
-        : await updateQuestForUpdate(ctx.drizzle, input, updatedAt, entry);
+        : await updateQuestForUpdate(
+            ctx.drizzle,
+            input,
+            updatedAt,
+            entry,
+            contentAudit,
+          );
       if (definitionWrite.rowsAffected === 0)
         return errorResponse("Quest changed while saving. Refresh and try again.");
       await invalidateAchievementCatalogue();
@@ -1111,8 +1142,17 @@ export const questsRouter = createTRPCRouter({
         const reservedError = reservedContentDeletionError("quest", entry.id);
         if (reservedError) return errorResponse(reservedError);
         // Shared invalidation must finish even when independent cleanup fails.
+        const deleted = await runContentAuditDeletion(
+          ctx.drizzle,
+          ctx.userId,
+          "quest",
+          entry,
+          (tx) => deleteQuestForDelete(tx, { ...input, updatedAt: entry.updatedAt }),
+        );
+        if (!deleted)
+          return errorResponse("Quest changed while deleting. Refresh and retry.");
         const writes = await Promise.allSettled([
-          deleteQuestForDelete(ctx.drizzle, input).then(invalidateAchievementCatalogue),
+          invalidateAchievementCatalogue(),
           deleteQuestHistoryForDelete(ctx.drizzle, input),
           deleteRaidParticipationForDelete(ctx.drizzle, input),
           deleteRaidDamageThresholdForDelete(ctx.drizzle, input),
@@ -1768,6 +1808,7 @@ export const questsRouter = createTRPCRouter({
         user,
         rewards,
         reason: "QUEST",
+        auditSourceId: input.questId,
         persistQuestData: false,
       });
       nameGrantedRewards(rewards, granted);
@@ -1964,12 +2005,36 @@ export const questsRouter = createTRPCRouter({
         targetUser.user.questData?.filter((q) => q.id !== input.questId) ?? [],
         targetUser.user,
       );
-      // Mutate
-      await Promise.all([
-        deleteQuestHistoryForDeleteUserQuest(ctx.drizzle, input),
-        updateUserQuestData(ctx.drizzle, questData, input.userId),
-        insertActionLogForDeleteUserQuest(ctx.drizzle, ctx, input, user),
-      ]);
+      // Deleting history and updating the tracker cannot also insert their retained receipt in one statement.
+      const reset = await runStaffAuditTransaction(
+        ctx.drizzle,
+        {
+          actorId: user.userId,
+          actorRole: user.role,
+          targetId: input.userId,
+          kind: "QUEST_HISTORY_RESET",
+          sourceId: input.questId,
+          changes: [{ field: "questHistory", before: input.questId, after: null }],
+        },
+        async (tx) => {
+          requireStaffAuditWrite(
+            (
+              await updateUserQuestData(
+                tx,
+                questData,
+                input.userId,
+                targetUser.user.updatedAt,
+              )
+            ).rowsAffected,
+          );
+          await Promise.all([
+            deleteQuestHistoryForDeleteUserQuest(tx, input),
+            insertActionLogForDeleteUserQuest(tx, ctx, input, user),
+          ]);
+        },
+      );
+      if (!reset.committed)
+        return errorResponse("The character changed. Refresh and try again.");
       return { success: true, message: "Quest deleted successfully" };
     }),
   retryBattle: protectedProcedure

@@ -11,6 +11,7 @@ import {
   item,
   quest,
   questHistory,
+  staffAudit,
   storeUserIdAlias,
   user2conversation,
   userData,
@@ -80,6 +81,7 @@ describeWithDatabase("crafting services escrow and delivery", () => {
     vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
     vi.spyOn(Sentry, "captureException").mockReturnValue("service-test-event");
     await resetTables(
+      staffAudit,
       questHistory,
       quest,
       craftingServicePrice,
@@ -455,6 +457,46 @@ describeWithDatabase("crafting services escrow and delivery", () => {
         where: and(eq(userItem.userId, "requester"), eq(userItem.itemId, "recipe")),
       }),
     ).toHaveLength(2);
+  });
+  it("publishes the staff crafter's fee and the exact delivered output copy", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ role: "OWNER" })
+      .where(eq(userData.userId, "crafter"));
+    expect((await submit()).success).toBe(true);
+    expect((await accept()).success).toBe(true);
+    const request = await due();
+    expect(await completeCraftingService(db, request)).toBe(true);
+    expect(await completeCraftingService(db, request)).toBe(false);
+    const rows = await db.query.staffAudit.findMany({
+      where: eq(staffAudit.kind, "CRAFTING_SERVICE"),
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      actorId: "crafter",
+      targetId: "requester",
+      isPublic: true,
+    });
+    expect(rows[0]?.appliedAt).toBeInstanceOf(Date);
+    expect(rows[0]?.changes).toContainEqual({
+      field: "money",
+      party: "actor",
+      effect: "delta",
+      before: null,
+      after: 50,
+    });
+    const output = rows[0]?.assets[0];
+    expect(output).toMatchObject({
+      definitionId: "recipe",
+      quantity: 1,
+      operation: "grant",
+    });
+    expect(
+      await db.query.userItem.findFirst({
+        where: eq(userItem.id, output!.instanceId!),
+      }),
+    ).toMatchObject({ userId: "requester", itemId: "recipe", quantity: 1 });
   });
   it("accepts from the hydrated receipt relations without rediscovering open receipts", async () => {
     await submit();

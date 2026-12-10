@@ -6,6 +6,7 @@ import { MAX_REPS_PER_MONTH } from "@/drizzle/constants";
 import {
   paypalSubscription,
   paypalTransaction,
+  staffAudit,
   storeUserIdAlias,
   stripeCheckout,
   stripePayment,
@@ -191,6 +192,7 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
   );
   beforeEach(async () => {
     await resetTables(
+      staffAudit,
       paypalSubscription,
       paypalTransaction,
       stripeCheckout,
@@ -278,7 +280,7 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
     ).toBe(true);
   });
   it.each(["insert", "update", "unchanged"])(
-    "repairs derived support after an interrupted subscription %s without a transaction",
+    "repairs derived support after an interrupted projection for subscription %s",
     async (mode) => {
       const db = await getTestDatabase();
       const paidAt = new Date(Date.now() - 3600000);
@@ -295,7 +297,7 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
             mode === "unchanged" ? paidAt : new Date(Date.now() - 2 * 86400000),
         });
       const input = {
-        client: failStatements(db, userData),
+        client: failStatements(db, userData, 1, { operations: ["update"] }),
         createdById: BUYER,
         affectedUserId: TARGET,
         subscriptionId: "I-PROJECTION",

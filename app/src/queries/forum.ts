@@ -1,3 +1,4 @@
+import { staffAuditHistoryJoin } from "@/queries/staffAudit";
 /**
  * Composable forum statements: return query builders without eager execution.
  * Callers own authorization, transaction boundaries and external side effects;
@@ -38,6 +39,7 @@ import {
   forumSection,
   forumThread,
   forumWatch,
+  staffAudit,
   userBlackList,
   userData,
   userDevice,
@@ -602,17 +604,74 @@ export const deleteEmptyForumBoard = (db: Client, id: string) =>
         sql`NOT EXISTS (SELECT 1 FROM (SELECT parentId FROM ForumBoard) children WHERE children.parentId = ${id})`,
       ),
     );
-/** Upsert permissions for the unique account/scope pair, preserving the assignment's stable identity. */
-export const saveForumGrant = (db: Client, values: typeof forumGrant.$inferInsert) =>
-  db
-    .insert(forumGrant)
-    .values(values)
-    .onDuplicateKeyUpdate({
-      set: { permissions: values.permissions, denies: values.denies },
-    });
+/** Save only the reviewed assignment; a concurrent replacement cannot redirect its receipt. */
+export const saveForumGrant = (
+  db: Client,
+  values: typeof forumGrant.$inferInsert,
+  snapshot?: typeof forumGrant.$inferSelect | null,
+) =>
+  snapshot
+    ? db
+        .update(forumGrant)
+        .set({ permissions: values.permissions, denies: values.denies })
+        .where(
+          and(
+            eq(forumGrant.id, snapshot.id),
+            eq(forumGrant.userId, values.userId),
+            eq(forumGrant.scope, values.scope),
+            eq(forumGrant.scopeId, values.scopeId),
+            sql`${forumGrant.permissions} = CAST(${JSON.stringify(snapshot.permissions)} AS JSON) AND ${forumGrant.denies} = CAST(${JSON.stringify(snapshot.denies)} AS JSON)`,
+          ),
+        )
+    : db.insert(forumGrant).values(values);
 /** Remove the selected assignment after the caller authorizes forum administration. */
-export const deleteForumGrant = (db: Client, id: string) =>
-  db.delete(forumGrant).where(eq(forumGrant.id, id));
+export const deleteForumGrant = (
+  db: Client,
+  id: string,
+  snapshot?: typeof forumGrant.$inferSelect | null,
+) =>
+  db
+    .delete(forumGrant)
+    .where(
+      and(
+        eq(forumGrant.id, id),
+        snapshot
+          ? sql`${forumGrant.permissions} = CAST(${JSON.stringify(snapshot.permissions)} AS JSON) AND ${forumGrant.denies} = CAST(${JSON.stringify(snapshot.denies)} AS JSON) AND ${forumGrant.userId} = ${snapshot.userId}`
+          : undefined,
+      ),
+    );
+/** Load the stored assignment so retained evidence follows its actual recipient. */
+export const findForumGrant = (
+  db: Client,
+  input: {
+    id?: string;
+    userId: string;
+    scope: "GLOBAL" | "SECTION" | "BOARD";
+    scopeId: string;
+  },
+) =>
+  db.query.forumGrant.findFirst({
+    where: input.id
+      ? eq(forumGrant.id, input.id)
+      : and(
+          eq(forumGrant.userId, input.userId),
+          eq(forumGrant.scope, input.scope),
+          eq(forumGrant.scopeId, input.scope === "GLOBAL" ? "*" : input.scopeId),
+        ),
+  });
+
+/** Keep delegated administrators discoverable even after their forum capability is revoked. */
+export const trackForumPrivilegeParticipants = (
+  db: Client,
+  actorId: string,
+  receiptId: string,
+  targetId?: string,
+) =>
+  db.execute(sql`UPDATE ${userData}
+    JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.actorId} = ${actorId} AND ${staffAudit.appliedAt} IS NULL
+    ${staffAuditHistoryJoin(sql`${userData.userId}`, sql`${userData.staffAuditTracked} = false`, sql`${staffAudit.id}`)}
+    SET ${userData.staffAuditTracked} = true, ${staffAudit.isPublic} = true, auditHistory.isPublic = true
+    WHERE ${inArray(userData.userId, targetId ? [actorId, targetId] : [actorId])}`);
 /** Upsert a forum-only restriction; expiry, target scope and audit evidence belong to the caller. */
 export const saveForumRestriction = (
   db: Client,

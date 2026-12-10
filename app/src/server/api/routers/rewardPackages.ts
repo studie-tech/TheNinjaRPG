@@ -25,6 +25,10 @@ import {
   protectedProcedure,
   serverError,
 } from "@/server/api/trpc";
+import {
+  prepareContentAudit,
+  runContentAuditDeletion,
+} from "@/server/utils/contentAudit";
 import { validateTitleRewardIds } from "@/server/utils/titleRewards";
 import { canAwardReputation, canManageRewards, isStaffRole } from "@/utils/permissions";
 import { idSchema } from "@/validators/misc";
@@ -80,12 +84,30 @@ export const rewardPackagesRouter = createTRPCRouter({
       )
         return errorResponse("Not allowed to author reputation rewards");
       const id = entry?.id ?? nanoid();
-      await Promise.all([
-        entry
-          ? updateRewardPackageForSavePackage(ctx.drizzle, input, id)
-          : insertRewardPackageForSavePackage(ctx.drizzle, id, input),
-        insertActionLogForSavePackage(ctx.drizzle, ctx, id, entry, input),
-      ]);
+      if (entry) {
+        const contentAudit = await prepareContentAudit(
+          ctx.drizzle,
+          ctx.userId,
+          "rewardPackage",
+          entry,
+          {},
+        );
+        if (!contentAudit)
+          return errorResponse("Editor account changed. Refresh and retry.");
+        const changed = await updateRewardPackageForSavePackage(
+          ctx.drizzle,
+          input,
+          id,
+          contentAudit,
+        );
+        if (!changed.rowsAffected)
+          return errorResponse(
+            "Reward package changed while saving. Refresh and retry.",
+          );
+      } else {
+        await insertRewardPackageForSavePackage(ctx.drizzle, id, input);
+      }
+      await insertActionLogForSavePackage(ctx.drizzle, ctx, id, entry, input);
       return { success: true, message: "Reward package saved" };
     }),
   /** Save and audit editor field groupings without changing any saved reward payload. */
@@ -114,14 +136,28 @@ export const rewardPackagesRouter = createTRPCRouter({
     .input(idSchema)
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
-      const user = await fetchUser(ctx.drizzle, ctx.userId);
+      const [user, entry] = await Promise.all([
+        fetchUser(ctx.drizzle, ctx.userId),
+        findRewardPackageForSavePackage(ctx.drizzle, input),
+      ]);
       if (user.isBanned || !canManageRewards(user.role))
         return errorResponse("Not allowed to delete reward packages");
       const reservedError = reservedContentDeletionError("rewardPackage", input.id);
       if (reservedError) return errorResponse(reservedError);
       // Snapshots retain their payload even if a hidden quest is saved concurrently with deletion.
-      const result = await deleteRewardPackageForDeletePackage(ctx.drizzle, input);
-      if (result.rowsAffected === 0)
+      if (!entry) return errorResponse("Reward package not found");
+      const deleted = await runContentAuditDeletion(
+        ctx.drizzle,
+        ctx.userId,
+        "rewardPackage",
+        entry,
+        (tx) =>
+          deleteRewardPackageForDeletePackage(tx, {
+            ...input,
+            updatedAt: entry.updatedAt,
+          }),
+      );
+      if (!deleted)
         return errorResponse(
           "Package not found or used by an active quest. Remove it from active quests first.",
         );

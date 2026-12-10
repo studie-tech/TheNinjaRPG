@@ -241,7 +241,6 @@ import {
   findUserItemForAdjustUserItem,
   findUserItemForEvolveItem,
   findUserItemForSplitItemStack,
-  findUserItemForSplitItemStack2,
   findUserItemVariantForPurchaseVariant,
   insertActionLogForAdjustUserItem,
   insertActionLogForDelete,
@@ -325,7 +324,6 @@ import {
   updateUserItemForSelectItemLoadout,
   updateUserItemForSelectVariant,
   updateUserItemForSplitItemStack,
-  updateUserItemForSplitItemStack2,
   updateUserItemForToggleEquipItem,
   updateUserItemForTryRepairUserItemDurability,
   updateUserItemForUnequipAllItems,
@@ -353,6 +351,7 @@ import {
 } from "@/queries/quests";
 import { fetchSageModeRolls, fetchSageModes } from "@/queries/sageMode";
 import { fetchUserSkills, findRequiredSkillTreeEntry } from "@/queries/skillTree";
+import { findAppliedStaffAudit } from "@/queries/staffAudit";
 import { adjustItemWithAudit } from "@/queries/staffAuditWrites";
 import { listBoostStructures } from "@/queries/village";
 import { findWarehouseVillage } from "@/queries/warehouse";
@@ -388,6 +387,10 @@ import {
   updateUserItemQuantityAtomically,
 } from "@/server/utils/concurrency";
 import { planConsumeEffects } from "@/server/utils/consumeEffects";
+import {
+  prepareContentAudit,
+  runContentAuditDeletion,
+} from "@/server/utils/contentAudit";
 import { consumeMeal } from "@/server/utils/cooking";
 import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
 import { grantUserItems, listGrantableStacks } from "@/server/utils/itemGrants";
@@ -404,7 +407,11 @@ import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import { assignQuestToUser } from "@/server/utils/questAssignment";
 import { nameGrantedRewards, updateRewards } from "@/server/utils/questRewards";
 import { validateUrlForSsrf } from "@/server/utils/ssrf";
-import { prepareStaffAudit } from "@/server/utils/staffAudit";
+import {
+  prepareStaffAudit,
+  requireStaffAuditWrite,
+  runStaffAuditTransaction,
+} from "@/server/utils/staffAudit";
 import { validateTitleRewardIds } from "@/server/utils/titleRewards";
 import { calculateContentDiff } from "@/utils/diff";
 import { groupBy } from "@/utils/grouping";
@@ -830,13 +837,19 @@ export const itemRouter = createTRPCRouter({
       // reject without inventory loss. Missing parents still allow cleanup retries.
       if (entry) {
         // Materialize the evolution subquery to avoid MySQL's self-delete restriction.
-        const evolutionChildGuard = selectItemForDelete(ctx.drizzle, input);
-        const deleteResult = await deleteItemForDelete(
+        const deleted = await runContentAuditDeletion(
           ctx.drizzle,
-          input,
-          evolutionChildGuard,
+          ctx.userId,
+          "item",
+          entry,
+          (tx) =>
+            deleteItemForDelete(
+              tx,
+              { ...input, updatedAt: entry.updatedAt },
+              selectItemForDelete(tx, input),
+            ),
         );
-        if (deleteResult.rowsAffected === 0) {
+        if (!deleted) {
           return errorResponse(
             "Delete incomplete — an evolution or variant now requires this item. Remove the reference and retry.",
           );
@@ -1048,10 +1061,20 @@ export const itemRouter = createTRPCRouter({
 
       // Setting updatedAt explicitly makes rowsAffected reliable: MySQL reports
       // changed rows, so a no-change re-save would otherwise read as a failed guard.
+      const contentAudit = await prepareContentAudit(
+        ctx.drizzle,
+        ctx.userId,
+        "item",
+        entry,
+        input.data,
+      );
+      if (!contentAudit)
+        return errorResponse("Editor account changed. Refresh and retry.");
       const updateResult = await updateItemForUpdate(
         ctx.drizzle,
         input,
         evolutionUpdateGuards,
+        contentAudit,
       );
       if (updateResult.rowsAffected === 0) {
         return errorResponse(
@@ -4845,51 +4868,73 @@ export const splitItemStack = async (
   const quantityToSplit = currentUserItem.quantity - quantityToKeep;
   const newUserItemId = nanoid();
 
-  // Claim the source quantity before inserting the new row. This CAS cannot match a negative
-  // merge claim and prevents a concurrent merge from turning a failed split into duplicated items.
-  const updateResult = await updateUserItemForSplitItemStack(
+  // Splitting changes an existing row and inserts a second copy: no single MySQL
+  // statement can do both and publish the lineage receipt. Keep this variable-row
+  // operation in one short transaction so a crash cannot lose the ancestry.
+  const result = await runStaffAuditTransaction(
     client,
-    quantityToKeep,
-    userItemId,
-    userId,
     {
-      quantity: currentUserItem.quantity,
-      equipped: currentUserItem.equipped,
-      storedAtHome: currentUserItem.storedAtHome,
+      actorId: userId,
+      targetId: userId,
+      kind: "ITEM_SPLIT",
+      sourceId: userItemId,
+      changes: [],
+      assets: [
+        {
+          type: "item",
+          operation: "adjust",
+          definitionId: currentUserItem.itemId,
+          name: currentUserItem.item.name,
+          instanceId: userItemId,
+          quantity: -quantityToSplit,
+          quantityBefore: currentUserItem.quantity,
+          quantityAfter: quantityToKeep,
+        },
+        {
+          type: "item",
+          operation: "grant",
+          definitionId: currentUserItem.itemId,
+          name: currentUserItem.item.name,
+          instanceId: newUserItemId,
+          sourceInstanceId: userItemId,
+          quantity: quantityToSplit,
+          quantityBefore: 0,
+          quantityAfter: quantityToSplit,
+        },
+      ],
+    },
+    async (tx) => {
+      requireStaffAuditWrite(
+        (
+          await updateUserItemForSplitItemStack(
+            tx,
+            quantityToKeep,
+            userItemId,
+            userId,
+            {
+              quantity: currentUserItem.quantity,
+              equipped: "NONE",
+              storedAtHome: currentUserItem.storedAtHome,
+            },
+          )
+        ).rowsAffected,
+        1,
+      );
+      requireStaffAuditWrite(
+        (
+          await insertUserItemForSplitItemStack(
+            tx,
+            newUserItemId,
+            currentUserItem,
+            quantityToSplit,
+          )
+        ).rowsAffected,
+        1,
+      );
     },
   );
-  if (updateResult.rowsAffected !== 1) {
+  if (!result.committed)
     return { success: false, message: "Inventory changed, please try again" };
-  }
-
-  try {
-    await insertUserItemForSplitItemStack(
-      client,
-      newUserItemId,
-      currentUserItem,
-      quantityToSplit,
-    );
-  } catch {
-    // A thrown insert is ambiguous on PlanetScale's HTTP driver (the row may have committed
-    // before the response was lost), so verify before compensating — restoring the source while
-    // the new row exists would duplicate the split quantity.
-    const inserted = await findUserItemForSplitItemStack2(client, newUserItemId);
-    if (!inserted) {
-      const restored = await updateUserItemForSplitItemStack2(
-        client,
-        currentUserItem,
-        userItemId,
-        userId,
-        quantityToKeep,
-      );
-      if (restored.rowsAffected !== 1) {
-        console.error(
-          `splitItemStack: failed to restore source stack ${userItemId} after insert failure`,
-        );
-      }
-      return { success: false, message: "Could not create the split stack" };
-    }
-  }
 
   return {
     success: true,
@@ -5012,6 +5057,25 @@ async function executeMergeStacksForItemBucket(
       quantity: index < targetStacks ? targetQuantityForKeepIndex(index) : 0,
     })),
   );
+  const receiptId = await prepareStaffAudit(drizzle, {
+    actorId: userId,
+    targetId: userId,
+    kind: "ITEM_MERGE",
+    sourceId: sortedItems[0]?.itemId,
+    changes: [],
+    assets: sortedItems.map((owned, index) => ({
+      type: "item",
+      operation: "adjust",
+      definitionId: owned.itemId,
+      name: itemName,
+      instanceId: owned.id,
+      quantity: (publishTargets[index]?.quantity ?? 0) - owned.quantity,
+      quantityBefore: owned.quantity,
+      quantityAfter: publishTargets[index]?.quantity ?? 0,
+    })),
+  });
+  if (!receiptId) return { success: false, didMerge: false, message: conflictMessage };
+
   // Admission can change status after the endpoint's initial read. Both phases
   // must stop at combat entry; restoring our claims preserves the original stacks.
   const awakeOwner = exists(
@@ -5062,10 +5126,10 @@ async function executeMergeStacksForItemBucket(
       publishTargets,
       awakeOwner,
       sortedItems,
-
       userId,
+      receiptId,
     );
-    publishedRows = publishResult.rowsAffected;
+    publishedRows = Math.max(0, publishResult.rowsAffected - 1);
     // A definitive zero-row result cannot own positive targets; a thrown result is unknown.
     restorePublishedTargets = publishedRows > 0;
 
@@ -5089,17 +5153,22 @@ async function executeMergeStacksForItemBucket(
       return { success: false, didMerge: false, message: conflictMessage };
     }
   } catch (err) {
-    // A rejected statement leaves unknown state (it may or may not have applied); the restore's
-    // claim-scoped guards make it safe either way, and the stale reaper covers anything left.
-    try {
-      await restoreOriginalQuantities();
-    } catch {
-      // Stale-claim recovery on the next inventory read handles any remaining claims.
+    // A lost response must not restore quantities after lineage and inventory committed.
+    if (await findAppliedStaffAudit(drizzle, receiptId)) {
+      publishedRows = sortedItems.length;
+    } else {
+      // A rejected statement leaves unknown state (it may or may not have applied); the restore's
+      // claim-scoped guards make it safe either way, and the stale reaper covers anything left.
+      try {
+        await restoreOriginalQuantities();
+      } catch {
+        // Stale-claim recovery on the next inventory read handles any remaining claims.
+      }
+      if (err instanceof TypeError || err instanceof ReferenceError) {
+        throw err;
+      }
+      return { success: false, didMerge: false, message: conflictMessage };
     }
-    if (err instanceof TypeError || err instanceof ReferenceError) {
-      throw err;
-    }
-    return { success: false, didMerge: false, message: conflictMessage };
   }
 
   // Physical deletion is cleanup only; zero rows are already excluded everywhere and the stale

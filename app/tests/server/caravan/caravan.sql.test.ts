@@ -22,6 +22,7 @@ import {
   item,
   mpvpBattleUser,
   rankedPvpQueue,
+  staffAudit,
   tradeRoute,
   tradeRouteMarker,
   userData,
@@ -89,6 +90,7 @@ const HOUR = 3_600_000;
 describeWithDatabase("village Warehouse and caravans", () => {
   beforeEach(async () => {
     await resetTables(
+      staffAudit,
       battle,
       caravan,
       caravanDiscovery,

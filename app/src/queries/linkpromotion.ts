@@ -1,10 +1,11 @@
 /**
  * Database access for linkpromotion; authorization and transaction scopes stay in callers.
  */
-import { and, desc, eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { UserRole } from "@/drizzle/constants";
-import { linkPromotion, userData } from "@/drizzle/schema";
+import { linkPromotion, staffAudit, userData } from "@/drizzle/schema";
+import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import { canReviewLinkPromotions } from "@/utils/permissions";
 
@@ -64,35 +65,21 @@ export const findLinkPromotionForReviewLinkPromotion = (
     where: eq(linkPromotion.id, input.id),
   });
 
-/** Build the `linkPromotion` review claim, guarded on the link not being reviewed yet. */
+/** Review, reputation grant and receipt commit once under the same unreviewed-link guard. */
 export const updateLinkPromotionForReviewLinkPromotion = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "execute">,
   input: { points: number; id: string },
   ctx: { userId: string },
+  receiptId: string,
 ) =>
-  client
-    .update(linkPromotion)
-    .set({
-      points: input.points,
-      reviewed: true,
-      reviewedBy: ctx.userId,
-      reviewedAt: new Date(),
-    })
-    .where(and(eq(linkPromotion.id, input.id), eq(linkPromotion.reviewed, false)));
-
-/**
- * Build the `userData` update for `reviewLinkPromotion`, setting `reputationPoints`
- * and `reputationPointsTotal`, using predicates on `userId`.
- */
-export const updateUserDataForReviewLinkPromotion = (
-  client: Pick<DrizzleClient, "update">,
-  input: { points: number },
-  promotion: { userId: string },
-) =>
-  client
-    .update(userData)
-    .set({
-      reputationPoints: sql`${userData.reputationPoints} + ${input.points}`,
-      reputationPointsTotal: sql`${userData.reputationPointsTotal} + ${input.points}`,
-    })
-    .where(eq(userData.userId, promotion.userId));
+  client.execute(sql`UPDATE ${linkPromotion}
+    JOIN ${userData} ON ${userData.userId} = ${linkPromotion.userId}
+    JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.actorId} = ${ctx.userId}
+      AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL
+    ${liveStaffAuditParticipantJoins()}
+    SET ${linkPromotion.points} = ${input.points}, ${linkPromotion.reviewed} = true,
+      ${linkPromotion.reviewedBy} = ${ctx.userId}, ${linkPromotion.reviewedAt} = CURRENT_TIMESTAMP(3),
+      ${userData.reputationPoints} = ${userData.reputationPoints} + ${input.points},
+      ${userData.reputationPointsTotal} = ${userData.reputationPointsTotal} + ${input.points},
+      ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+    WHERE ${linkPromotion.id} = ${input.id} AND ${linkPromotion.reviewed} = false`);

@@ -2,6 +2,7 @@ import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import {
   paypalSubscription,
+  staffAudit,
   storePurchase,
   stripeCheckout,
   stripePayment,
@@ -45,6 +46,7 @@ const user = async () =>
 describeWithDatabase("Stripe receipt delivery and federal provider coexistence", () => {
   beforeEach(async () => {
     await resetTables(
+      staffAudit,
       stripePayment,
       stripeCheckout,
       paypalSubscription,

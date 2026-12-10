@@ -16,8 +16,9 @@ import {
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
-import { stripeCheckout, stripePayment, userData } from "@/drizzle/schema";
+import { staffAudit, stripeCheckout, stripePayment, userData } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
+import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import { STRIPE_CHECKOUT_RESERVATION_SECONDS } from "@/server/utils/purchases/allowance";
 
@@ -78,9 +79,12 @@ export const updateStripePaymentForClaim = (
 export const executeResultForClaim = (
   client: Pick<DrizzleClient, "execute">,
   receipt: { id: string },
+  auditId: string,
 ) =>
   client.execute(sql`UPDATE ${userData} INNER JOIN ${stripePayment} ON ${stripePayment.affectedUserId} = ${userData.userId}
-      SET ${userData.reputationPoints} = ${userData.reputationPoints} + ${stripePayment.reputationPoints},
+      INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${auditId} AND (${staffAudit.actorId} IS NULL OR ${staffAudit.actorId} = ${stripePayment.createdById}) AND ${staffAudit.targetId} = ${stripePayment.affectedUserId} AND ${staffAudit.appliedAt} IS NULL
+      ${liveStaffAuditParticipantJoins()}
+      SET ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), ${userData.reputationPoints} = ${userData.reputationPoints} + ${stripePayment.reputationPoints},
           ${userData.reputationPointsTotal} = ${userData.reputationPointsTotal} + ${stripePayment.reputationPoints},
           ${stripePayment.grantedAt} = CURRENT_TIMESTAMP(3)
       WHERE ${stripePayment.id} = ${receipt.id} AND ${stripePayment.grantedAt} IS NULL AND ${stripePayment.reviewRequired} = FALSE`);

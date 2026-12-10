@@ -103,6 +103,7 @@ import {
   updateUserPetForGenerateAppearance3,
 } from "@/queries/pets";
 import { fetchUser, findOwnedUserPet } from "@/queries/profile";
+import { completeStaffAudit } from "@/queries/staffAudit";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -120,6 +121,7 @@ import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { recordOnboardingTask } from "@/server/utils/onboardingTasks";
 import { logError } from "@/server/utils/sentry";
+import { prepareStaffAudit, requireStaffAuditWrite } from "@/server/utils/staffAudit";
 import { getUserFederalStatus } from "@/utils/paypal";
 import { canEditPetPotential } from "@/utils/permissions";
 import {
@@ -269,12 +271,37 @@ export const petsRouter = createTRPCRouter({
       // audit failures from committing an unaudited override; player writes use CAS.
       const changed = await retryOnDeadlock(() =>
         ctx.drizzle.transaction(async (tx) => {
+          const receipt = await prepareStaffAudit(tx, {
+            actorId: actor.userId,
+            actorRole: actor.role,
+            targetId: target.userId,
+            kind: "PET_POTENTIAL",
+            sourceId: pet.id,
+            changes: [
+              { field: "petPotential", before: pet.potentialValue, after: input.value },
+            ],
+            assets: [
+              {
+                type: "pet",
+                operation: "adjust",
+                definitionId: pet.speciesId,
+                instanceId: pet.id,
+                quantity: 1,
+              },
+            ],
+            reason: input.reason,
+          });
+          if (!receipt) return false;
           const updated = await updateOwnedPetOnce(tx, target, pet, {
             potentialValue: input.value,
             potentialRevealed: true,
           });
           if (!updated) return false;
           await logPetPotentialOverride(tx, ctx.userId, pet, input.value, input.reason);
+          requireStaffAuditWrite(
+            (await completeStaffAudit(tx, receipt)).rowsAffected,
+            1,
+          );
           return true;
         }),
       );

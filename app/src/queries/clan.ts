@@ -50,6 +50,8 @@ import {
   mpvpBattleUser,
   sector,
   sectorMap,
+  staffAudit,
+  storeUserIdAlias,
   tradeRoute,
   userData,
   userRequest,
@@ -67,11 +69,13 @@ import {
   selectClaimedRankedQueueEntry,
   selectUnresolvedClanLobbyEntry,
 } from "@/queries/concurrency";
+import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import { userSummaryColumns } from "@/queries/userColumns";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { resumeBracketImmunitySql } from "@/server/utils/objectiveWar";
 import { clampActionLogText } from "@/utils/actionLog";
+import type { StaffAuditChanges } from "@/validators/staffAudit";
 
 /**
  * Fetches a clan battle by its ID.
@@ -459,13 +463,17 @@ export const executeResultForClanDonate = (
   repsCost: number,
   ctx: { userId: string },
   clanId: string,
+  correlationId: string,
 ) =>
   client.execute(sql`
     UPDATE ${userData}
     INNER JOIN ${clan} ON ${clan.id} = ${userData.clanId}
+    INNER JOIN ${staffAudit} ON ${staffAudit.correlationId} = ${correlationId} AND ${staffAudit.kind} = 'CLAN_DEPOSIT' AND ${staffAudit.actorId} = ${userData.userId} AND ${staffAudit.sourceId} = ${clan.id} AND ${staffAudit.appliedAt} IS NULL
+    ${liveStaffAuditParticipantJoins()}
     SET ${userData.reputationPoints} = ${userData.reputationPoints} - ${repsCost},
-        ${clan.repTreasury} = ${clan.repTreasury} + ${repsCost}
-    WHERE ${and(
+        ${clan.repTreasury} = ${clan.repTreasury} + ${repsCost},
+        ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+    WHERE auditTarget.clanId = ${clanId} AND auditActor.isBanned = FALSE AND ${and(
       eq(userData.userId, ctx.userId),
       eq(clan.id, clanId),
       gte(userData.reputationPoints, repsCost),
@@ -779,42 +787,62 @@ export const executeResultForToBank = (
   client: Pick<DrizzleClient, "execute">,
   input: { amount: number; clanId: string },
   ctx: { userId: string },
+  correlationId: string,
 ) =>
   client.execute(sql`
     UPDATE ${userData}
     INNER JOIN ${clan} ON ${clan.id} = ${userData.clanId}
+    INNER JOIN ${staffAudit} ON ${staffAudit.correlationId} = ${correlationId} AND ${staffAudit.kind} = 'CLAN_DEPOSIT' AND ${staffAudit.actorId} = ${userData.userId} AND ${staffAudit.sourceId} = ${clan.id} AND ${staffAudit.appliedAt} IS NULL
+    ${liveStaffAuditParticipantJoins()}
     SET ${userData.money} = ${userData.money} - ${input.amount},
-        ${clan.bank} = ${clan.bank} + ${input.amount}
-    WHERE ${and(
+        ${clan.bank} = ${clan.bank} + ${input.amount},
+        ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+    WHERE auditTarget.clanId = ${input.clanId} AND auditActor.isBanned = FALSE AND ${and(
       eq(userData.userId, ctx.userId),
       eq(clan.id, input.clanId),
       gte(userData.money, input.amount),
     )}
   `);
 
-/** Build the `clan` update for `purchaseBoost`, setting `` and `bank`, using predicates on `id` and `bank`. */
-export const updateClanForPurchaseBoost = (
-  client: Pick<DrizzleClient, "update">,
+/** Snapshot the actor and recognized staff members benefiting from their shared clan funds. */
+export const insertClanBenefitAuditIntents = (
+  client: Pick<DrizzleClient, "execute">,
   input: {
-    boostType: ClanBoostType;
+    actorId: string;
+    clanId: string;
+    correlationId: string;
+    kind: "CLAN_DEPOSIT" | "CLAN_BOOST";
+    changes: StaffAuditChanges;
   },
+) =>
+  client.execute(sql`INSERT INTO ${staffAudit}
+  (id, correlationId, kind, sourceId, actorId, targetId, actorName, targetName, actorRole, targetRole, actorStaffAccount, targetStaffAccount, isPublic, changes, assets, privateReason)
+  SELECT SHA2(CONCAT(${input.correlationId}, ':', b.userId), 256), ${input.correlationId}, ${input.kind}, ${input.clanId}, a.userId, b.userId, a.username, b.username, a.role, b.role, a.staffAccount, b.staffAccount,
+    (a.role <> 'USER' OR a.staffAccount OR a.staffAuditTracked OR b.role <> 'USER' OR b.staffAccount OR b.staffAuditTracked), CAST(${JSON.stringify(input.changes)} AS JSON), JSON_ARRAY(), ''
+  FROM ${userData} a JOIN ${userData} b ON b.clanId = ${input.clanId}
+  WHERE a.userId = ${input.actorId} AND a.clanId = ${input.clanId} AND a.isBanned = FALSE
+    AND (b.userId = a.userId OR b.role <> 'USER' OR b.staffAccount OR b.staffAuditTracked)
+    AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (a.userId, b.userId))`);
+
+/** Spend clan funds, raise the exact boost snapshot and publish member receipts atomically. */
+export const updateClanForPurchaseBoost = (
+  client: Pick<DrizzleClient, "execute">,
+  input: { boostType: ClanBoostType },
   cost: number,
   clanData: { id: string },
   currentBoost: number,
+  actorId: string,
+  correlationId: string,
 ) =>
-  client
-    .update(clan)
-    .set({
-      [input.boostType]: sql`${clan[input.boostType]} + ${CLAN_BOOST_PERCENT_PER_LEVEL}`,
-      bank: sql`${clan.bank} - ${cost}`,
-    })
-    .where(
-      and(
-        eq(clan.id, clanData.id),
-        gte(clan.bank, cost),
-        eq(clan[input.boostType], currentBoost),
-      ),
-    );
+  client.execute(sql`UPDATE ${clan}
+  INNER JOIN ${staffAudit} ON ${staffAudit.correlationId} = ${correlationId} AND ${staffAudit.kind} = 'CLAN_BOOST' AND ${staffAudit.sourceId} = ${clan.id} AND ${staffAudit.actorId} = ${actorId} AND ${staffAudit.appliedAt} IS NULL
+  ${liveStaffAuditParticipantJoins()}
+  SET ${clan[input.boostType]} = ${clan[input.boostType]} + ${CLAN_BOOST_PERCENT_PER_LEVEL},
+      ${clan.bank} = ${clan.bank} - ${cost}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+  WHERE ${clan.id} = ${clanData.id} AND ${clan.bank} >= ${cost}
+    AND ${clan[input.boostType]} = ${currentBoost}
+    AND auditActor.clanId = ${clan.id} AND auditTarget.clanId = ${clan.id}
+    AND auditActor.isBanned = FALSE AND ${clanLeadershipCondition(actorId)}`);
 
 /** Build the `clan` listing for `nominateElder`, selecting elder ranking columns, using predicates on `villageId`. */
 export const listClanForNominateElder = (

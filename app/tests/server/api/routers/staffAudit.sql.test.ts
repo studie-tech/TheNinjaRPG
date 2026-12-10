@@ -20,6 +20,7 @@ import {
 import {
   completeCurrencyAwardAudits,
   completeStaffAudit,
+  insertAuctionRefundAudits,
   insertCurrencyAwardAuditIntents,
   renameStaffAuditUser,
   unlinkStaffAuditUser,
@@ -138,6 +139,119 @@ describeWithDatabase("public committed staff audit", () => {
       actorRole: "USER",
       actorStaffAccount: true,
     });
+  });
+  it("shows recorded pre-promotion history after appointment and demotion", async () => {
+    const db = await getTestDatabase();
+    const before = await prepareStaffAudit(db, {
+      actorId: "player",
+      targetId: "other",
+      kind: "BANK_TRANSFER",
+      changes: [],
+    });
+    await completeStaffAudit(db, before!);
+    const caller = await publicCaller();
+    expect((await caller.getEvents({ participantId: "player" })).data).toEqual([]);
+    const app = {
+      id: "history-application",
+      applicantUserId: "player",
+      targetRole: "CONTENT" as const,
+    };
+    await db
+      .insert(staffApplication)
+      .values({ ...app, conversationId: "history-conversation" });
+    await db.insert(staffApplicationApproval).values(
+      StaffApprovalGroups.map((group, index) => ({
+        id: `history-approval-${index}`,
+        applicationId: app.id,
+        approverUserId: `history-approver-${index}`,
+        group,
+        state: "APPROVED" as const,
+      })),
+    );
+    const emptyReward = await prepareStaffAudit(db, {
+      actorId: "player",
+      targetId: "player",
+      kind: "REWARD_GRANT",
+      changes: [],
+      assets: [],
+    });
+    await completeStaffAudit(db, emptyReward!);
+    const appointment = await prepareStaffAudit(db, {
+      actorId: "staff",
+      targetId: "player",
+      kind: "STAFF_APPOINTMENT",
+      changes: [],
+    });
+    expect(
+      (await approveStaffWithAudit(db, appointment!, app)).rowsAffected,
+    ).toBeGreaterThan(0);
+    expect(
+      (await db.query.staffAudit.findFirst({ where: eq(staffAudit.id, before!) }))
+        ?.isPublic,
+    ).toBe(true);
+    expect(
+      (await db.query.staffAudit.findFirst({ where: eq(staffAudit.id, emptyReward!) }))
+        ?.isPublic,
+    ).toBe(false);
+    expect(
+      (await caller.getEvents({ participantId: "player" })).data.map((row) => row.id),
+    ).toContain(before!);
+    const during = await prepareStaffAudit(db, {
+      actorId: "player",
+      targetId: "player",
+      kind: "BANK_TRANSFER",
+      changes: [],
+    });
+    await completeStaffAudit(db, during!);
+    await db
+      .update(userData)
+      .set({ role: "USER" })
+      .where(eq(userData.userId, "player"));
+    expect(
+      (await caller.getEvents({ participantId: "player" })).data.map((row) => row.id),
+    ).toContain(before!);
+  });
+  it("attributes confirmed fulfillment to the system without resurrecting a deleted buyer", async () => {
+    const db = await getTestDatabase();
+    const id = await prepareStaffAudit(db, {
+      actorId: "staff",
+      targetId: "staff",
+      systemActor: true,
+      kind: "PURCHASE_GIFT",
+      changes: [],
+    });
+    await completeStaffAudit(db, id!);
+    const event = (await (await publicCaller()).getEvents({})).data[0];
+    expect(event).toMatchObject({
+      actorId: null,
+      actorName: "Game system",
+      actorRole: "USER",
+      targetId: "staff",
+    });
+  });
+  it("keeps escrow refunds to a tracked former staff account public", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ staffAuditTracked: true })
+      .where(eq(userData.userId, "other"));
+    await insertAuctionRefundAudits(db, {
+      actorId: "player",
+      sourceId: "auction",
+      correlationId: "refund-group",
+      field: "bank",
+      refunds: [{ id: "former-refund", targetId: "other", amount: 5 }],
+    });
+    expect(
+      (await (await publicCaller()).getEvents({ participantId: "other" })).data,
+    ).toEqual([
+      expect.objectContaining({
+        id: "former-refund",
+        kind: "AUCTION_REFUND",
+        actorRole: "USER",
+        targetRole: "USER",
+      }),
+    ]);
   });
   it("retains the recorded staff role after demotion", async () => {
     const db = await getTestDatabase();

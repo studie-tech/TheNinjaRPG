@@ -45,6 +45,9 @@ export const insertUsers = async (users: Insert<typeof userData.$inferInsert>[])
     username: `user-${index}`,
     gender: "Male",
     streak: 0,
+    ...((user.role && user.role !== "USER") || user.staffAccount
+      ? { staffAuditTracked: true }
+      : {}),
     ...user,
   }));
   await database.insert(userData).values(rows as never);

@@ -41,6 +41,8 @@ import {
   petSpecies,
   quest,
   skillTree,
+  staffAudit,
+  storeUserIdAlias,
   userData,
   userJutsu,
   userQueue,
@@ -50,6 +52,7 @@ import { JUTSU_FREE_TRANSFER_MARKER } from "@/libs/jutsu";
 import type { getJutsuReskinMechanics } from "@/libs/jutsu/reskins";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
 import { revisionSql } from "@/queries/definitionRevisions";
+import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import type {
   ActionReadiness,
@@ -1210,24 +1213,42 @@ export const insertActionLogForUpdateReskin = (
 
 /** Build the `jutsuReskin` update for `updateReskin`, using predicates on `id`. */
 export const updateJutsuReskinForUpdateReskin = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "update" | "execute">,
   targetUser: { userId: string },
   targetJutsu: { id: string },
   cosmetics: z.infer<typeof jutsuReskinBaseSchema>,
-  reskin: { image: string; id: string },
-) =>
-  client
-    .update(jutsuReskin)
-    .set({
-      userId: targetUser.userId,
-      jutsuId: targetJutsu.id,
-      name: cosmetics.name,
-      description: cosmetics.description,
-      battleDescription: cosmetics.battleDescription,
-      image: cosmetics.image ?? reskin.image,
-      updatedAt: new Date(),
-    })
-    .where(eq(jutsuReskin.id, reskin.id));
+  reskin: { image: string; id: string; userId: string; updatedAt: Date },
+  receipts?: { target: string; previous: string },
+) => {
+  const values = {
+    userId: targetUser.userId,
+    jutsuId: targetJutsu.id,
+    name: cosmetics.name,
+    description: cosmetics.description,
+    battleDescription: cosmetics.battleDescription,
+    image: cosmetics.image ?? reskin.image,
+    updatedAt: new Date(),
+  };
+  const guard = and(
+    eq(jutsuReskin.id, reskin.id),
+    eq(jutsuReskin.userId, reskin.userId),
+    eq(jutsuReskin.updatedAt, reskin.updatedAt),
+  );
+  if (!receipts) return client.update(jutsuReskin).set(values).where(guard);
+  const previous = alias(staffAudit, "previousReskinAudit");
+  const oldOwner = alias(userData, "previousReskinOwner");
+  const columns = getTableColumns(jutsuReskin);
+  const assignments = Object.entries(values)
+    .filter(([, value]) => value !== undefined)
+    .map(([field, value]) => sql`${columns[field as keyof typeof columns]} = ${value}`);
+  return client.execute(sql`UPDATE ${jutsuReskin}
+    JOIN ${staffAudit} ON ${staffAudit.id} = ${receipts.target} AND ${staffAudit.targetId} = ${targetUser.userId} AND ${staffAudit.appliedAt} IS NULL
+    ${liveStaffAuditParticipantJoins()}
+    JOIN ${staffAudit} ${sql.identifier("previousReskinAudit")} ON ${previous.id} = ${receipts.previous} AND ${previous.targetId} = ${jutsuReskin.userId} AND ${previous.actorId} = ${staffAudit.actorId} AND ${previous.appliedAt} IS NULL
+    JOIN ${userData} ${sql.identifier("previousReskinOwner")} ON ${oldOwner.userId} = ${previous.targetId}
+    SET ${sql.join(assignments, sql`, `)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), ${previous.appliedAt} = CURRENT_TIMESTAMP(3)
+    WHERE ${guard} AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} = ${previous.targetId})`);
+};
 
 /**
  * Build the `userJutsu` update for `updateReskin`, setting `reskinId` and `updatedAt`,

@@ -6,7 +6,6 @@ import {
   insertLinkPromotionForSubmitLinkPromotion,
   listLinkPromotionForGetLinkPromotions,
   updateLinkPromotionForReviewLinkPromotion,
-  updateUserDataForReviewLinkPromotion,
 } from "@/queries/linkpromotion";
 import { fetchUser } from "@/queries/profile";
 
@@ -17,6 +16,7 @@ import {
   protectedProcedure,
 } from "@/server/api/trpc";
 import { offsetPage } from "@/server/utils/pagination";
+import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import { canReviewLinkPromotions } from "@/utils/permissions";
 import {
   linkPromotionReviewSchema,
@@ -76,16 +76,31 @@ export const linkPromotionRouter = createTRPCRouter({
       if (!canReviewLinkPromotions(user.role)) {
         return errorResponse("Cannot review promotion links");
       }
-      // Mutate: claim the review first so the reward is granted once
+      const receipt = await prepareStaffAudit(ctx.drizzle, {
+        actorId: ctx.userId,
+        actorRole: user.role,
+        targetId: promotion.userId,
+        kind: "LINK_PROMOTION_REWARD",
+        sourceId: promotion.id,
+        changes: [
+          {
+            field: "reputationPoints",
+            effect: "delta",
+            before: null,
+            after: input.points,
+          },
+        ],
+      });
+      if (!receipt) return errorResponse("The account changed. Refresh and try again.");
+      // Claim review, credit and receipt together; no reward can outlive a failed review.
       const review = await updateLinkPromotionForReviewLinkPromotion(
         ctx.drizzle,
         input,
         ctx,
+        receipt,
       );
-      if (review.rowsAffected !== 1) return errorResponse("Already reviewed");
-      if (input.points > 0) {
-        await updateUserDataForReviewLinkPromotion(ctx.drizzle, input, promotion);
-      }
+      if (review.rowsAffected === 0)
+        return errorResponse("Already reviewed or account changed");
       return { success: true, message: `Reward for ${promotion.url}` };
     }),
 });

@@ -427,7 +427,7 @@ describeWithDatabase("consumable merges across ownership levels", () => {
           expect((await api.mergeStacks({ itemId: "consumable" })).success).toBe(true);
         },
       ],
-      { operations: ["update"] },
+      { operations: ["update", "execute"] },
     );
     expect(
       (

@@ -8,8 +8,10 @@ import {
   bounty,
   bountyContribution,
   bountySignup,
+  staffAudit,
   userData,
 } from "@/drizzle/schema";
+import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 
 /** Public card of a user shown on a bounty. */
@@ -190,24 +192,25 @@ export const findBountySignup = (
     ),
   });
 
-/** Build the `bounty` collection claim, guarded on the claiming hunter and an uncollected payout. */
+/** Claim the bounty, credit its exact payout and publish its receipt atomically. */
 export const updateBountyForCollect = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "execute">,
   bountyId: string,
   userId: string,
   collectedAt: Date,
+  auditId: string,
+  amount: number,
 ) =>
-  client
-    .update(bounty)
-    .set({ collectedAt })
-    .where(
-      and(
-        eq(bounty.id, bountyId),
-        eq(bounty.claimedByUserId, userId),
-        eq(bounty.status, "CLAIMED"),
-        isNull(bounty.collectedAt),
-      ),
-    );
+  client.execute(sql`UPDATE ${bounty}
+  INNER JOIN ${userData} ON ${userData.userId} = ${bounty.claimedByUserId}
+  INNER JOIN ${bountySignup} ON ${bountySignup.bountyId} = ${bounty.id} AND ${bountySignup.hunterUserId} = ${userData.userId}
+  INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${auditId} AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL
+  ${liveStaffAuditParticipantJoins()}
+  SET ${bounty.collectedAt} = ${sql.param(collectedAt, bounty.collectedAt)},
+      ${userData.money} = ${userData.money} + ${amount},
+      ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+  WHERE ${bounty.id} = ${bountyId} AND ${bounty.claimedByUserId} = ${userId}
+    AND ${bounty.status} = 'CLAIMED' AND ${bounty.collectedAt} IS NULL AND ${bounty.amountRyo} = ${amount}`);
 
 /** Build deletion of all hunter signups for a bounty. */
 export const deleteBountySignups = (

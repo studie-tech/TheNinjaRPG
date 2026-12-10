@@ -1,4 +1,8 @@
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
+import {
+  type ContentAuditReceipt,
+  updateContentWithAudit,
+} from "@/queries/contentAudit";
 import { revisionSql } from "@/queries/definitionRevisions";
 import type {
   ActionReadiness,
@@ -63,6 +67,7 @@ import {
   quest,
   questHistory,
   sageModeRolls,
+  staffAudit,
   type UserItem,
   userCookingJob,
   userData,
@@ -82,6 +87,7 @@ import { collapseRewards } from "@/libs/rewards";
 import { cacheItemIds, isRestrictedCacheReward } from "@/libs/weightedCache";
 import { characterDesignAssignmentGuard } from "@/queries/characterSprites";
 import { insertValuesWhere, nextSnapshotSql } from "@/queries/concurrency";
+import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import {
   hasNoHuntingBattle,
@@ -643,12 +649,13 @@ export const selectItemForDelete = (
 /** Build the `item` deletion for `delete`, using predicates on `id`. */
 export const deleteItemForDelete = (
   client: Pick<DrizzleClient, "delete" | "select">,
-  input: { id: string },
+  input: { id: string; updatedAt?: Date },
   evolutionChildGuard: ReturnType<typeof selectItemForDelete>,
 ) =>
   client.delete(item).where(
     and(
       eq(item.id, input.id),
+      input.updatedAt ? eq(item.updatedAt, input.updatedAt) : undefined,
       notExists(client.select({ one: sql`1` }).from(evolutionChildGuard)),
       notExists(
         client
@@ -743,20 +750,23 @@ export const selectEvoSiblingCountForUpdate = (
 
 /** Update an item while its explicit character design and evolution guards remain valid. */
 export const updateItemForUpdate = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "update" | "execute">,
   input: { data: import("@/validators/combat").ZodItemType; id: string },
   evolutionUpdateGuards: SQL<unknown>[],
-) =>
-  client
-    .update(item)
-    .set({ ...input.data, updatedAt: new Date() })
-    .where(
-      and(
-        eq(item.id, input.id),
-        characterDesignAssignmentGuard(input.data.characterProfile),
-        ...evolutionUpdateGuards,
-      ),
-    );
+  audit?: ContentAuditReceipt,
+) => {
+  const where = and(
+    eq(item.id, input.id),
+    characterDesignAssignmentGuard(input.data.characterProfile),
+    ...evolutionUpdateGuards,
+  );
+  return audit
+    ? updateContentWithAudit(client, item, input.data, where, audit)
+    : client
+        .update(item)
+        .set({ ...input.data, updatedAt: new Date() })
+        .where(where);
+};
 
 /** Build the `craftingRequirement` deletion for `update`, using predicates on `craftItemId`. */
 export const deleteCraftingRequirementForUpdate = (
@@ -2238,35 +2248,6 @@ export const insertUserItemForSplitItemStack = (
     updatedAt: new Date(),
   });
 
-/** Build the `userItem` lookup for `splitItemStack`, selecting only `id`, using predicates on `id`. */
-export const findUserItemForSplitItemStack2 = (
-  client: Pick<DrizzleClient, "query">,
-  newUserItemId: string,
-) =>
-  client.query.userItem.findFirst({
-    where: eq(userItem.id, newUserItemId),
-    columns: { id: true },
-  });
-
-/** Build the `userItem` update for `splitItemStack`, setting `quantity`, using predicates on `id`, `userId`, `quantity`. */
-export const updateUserItemForSplitItemStack2 = (
-  client: Pick<DrizzleClient, "update">,
-  currentUserItem: { quantity: number },
-  userItemId: string,
-  userId: string,
-  quantityToKeep: number,
-) =>
-  client
-    .update(userItem)
-    .set({ quantity: currentUserItem.quantity })
-    .where(
-      and(
-        eq(userItem.id, userItemId),
-        eq(userItem.userId, userId),
-        eq(userItem.quantity, quantityToKeep),
-      ),
-    );
-
 /**
  * Build the `userItem` update for `tryRepairUserItemDurability`, setting `durability`,
  * including predicates on `id`, `userId`, `storedAtHome`.
@@ -2413,37 +2394,31 @@ export const updateUserItemForExecuteMergeStacksForItemBucket = (
       ),
     );
 
-/**
- * Build the `userItem` update for `executeMergeStacksForItemBucket`, setting `quantity` and,
- * for targets that carry one, `receivedAt`, using predicates on `quantity`.
- */
+/** Publish the entire claimed bucket, receipt times and lineage together, or leave every claim untouched. */
 export const updateUserItemForExecuteMergeStacksForItemBucket2 = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "execute">,
   publishTargets: { id: string; quantity: number; receivedAt?: Date }[],
   awakeOwner: SQL<unknown>,
   sortedItems: UserItemMergeBucketRow[],
-
   userId: string,
+  receiptId: string,
 ) => {
   const receipts = publishTargets.flatMap((target) =>
     target.receivedAt ? [{ id: target.id, receivedAt: target.receivedAt }] : [],
   );
-  return client
-    .update(userItem)
-    .set({
-      quantity: userItemMergeQuantityCase(publishTargets),
-      ...(receipts.length > 0 ? { receivedAt: userItemReceivedAtCase(receipts) } : {}),
-    })
-    .where(
-      and(
-        awakeOwner,
-        or(
-          ...sortedItems.map((item) =>
-            mergeStackRowGuard(userId, item, -item.quantity),
-          ),
-        ),
-      ),
-    );
+  const claimed = or(
+    ...sortedItems.map((item) => mergeStackRowGuard(userId, item, -item.quantity)),
+  );
+  // The aggregate materializes the complete claim set before the multi-table UPDATE;
+  // a partial merge cannot publish a receipt or require compensation after publication.
+  return client.execute(sql`UPDATE ${userItem}
+    JOIN (SELECT COUNT(*) AS n FROM ${userItem} WHERE ${claimed}) ready ON ready.n = ${sortedItems.length}
+    JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.actorId} = ${userItem.userId} AND ${staffAudit.appliedAt} IS NULL
+    ${liveStaffAuditParticipantJoins()}
+    SET ${userItem.quantity} = ${userItemMergeQuantityCase(publishTargets)},
+        ${userItem.receivedAt} = ${receipts.length > 0 ? userItemReceivedAtCase(receipts) : userItem.receivedAt},
+        ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+    WHERE ${claimed} AND ${awakeOwner}`);
 };
 
 /** Per-row receipt times for a merge publish or restore; other rows keep theirs. */
