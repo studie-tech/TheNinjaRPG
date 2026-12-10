@@ -195,7 +195,7 @@ export const reportsRouter = createTRPCRouter({
         throw serverError("UNAUTHORIZED", "You cannot view this user's reports");
       }
       // Return reports
-      return reports.map((report) => reportForViewer(report, user));
+      return reports;
     }),
   // Let moderators and higher see all reports, let users see reports associated with them
   getAll: protectedProcedure

@@ -642,12 +642,18 @@ export const selectModerationScanForGetModBotPerformance = (
       moderationScan.promptVersion,
     );
 
-/** Build the `userReport` listing for `getUserReports`, using predicates on `reportedUserId` and `status`. */
+/** Load profile report summaries without case evidence or investigation details. */
 export const listUserReportForGetUserReports = (
   client: Pick<DrizzleClient, "query">,
   input: { userId: string },
 ) =>
   client.query.userReport.findMany({
+    columns: {
+      id: true,
+      system: true,
+      reason: true,
+      status: true,
+    },
     where: and(
       eq(userReport.reportedUserId, input.userId),
       ne(userReport.status, "REPORT_CLEARED"),
@@ -655,7 +661,6 @@ export const listUserReportForGetUserReports = (
     with: {
       reporterUser: {
         columns: {
-          userId: true,
           username: true,
           avatar: true,
         },

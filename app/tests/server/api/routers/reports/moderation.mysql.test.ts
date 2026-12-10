@@ -170,6 +170,7 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     const db = await getTestDatabase();
     await insertUsers([
       { userId: "investigator", username: "Investigator", role: "HEAD_MODERATOR" },
+      { userId: TERR_BOT_ID, username: "TerrBot" },
     ]);
     await db
       .update(userData)
@@ -213,7 +214,6 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
       (await subject.get({ id: "private-investigation" }))?.report,
       await subject.getBan(),
       (await ordinary.get({ id: "private-investigation" }))?.report,
-      ...(await ordinary.getUserReports({ userId: "target" })),
     ]) {
       expect(result?.infraction).toHaveProperty(
         "moderationEvidence.version",
@@ -224,6 +224,17 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
       expect(JSON.stringify(result)).not.toContain(assessment);
     }
     const investigator = callerForDatabase(reportsRouter, "investigator", db);
+    for (const caller of [ordinary, investigator]) {
+      expect(await caller.getUserReports({ userId: "target" })).toEqual([
+        {
+          id: "private-investigation",
+          system: "forumPost",
+          reason: AUTOMATED_REPORT_REASON,
+          status: "OFFICIAL_WARNING",
+          reporterUser: { username: "TerrBot", avatar: null },
+        },
+      ]);
+    }
     const detail = await investigator.get({ id: "private-investigation" });
     expect(detail?.report.infraction).toHaveProperty(
       "moderationDecision.reasoning",
