@@ -2027,10 +2027,8 @@ export const questsRouter = createTRPCRouter({
               )
             ).rowsAffected,
           );
-          await Promise.all([
-            deleteQuestHistoryForDeleteUserQuest(tx, input),
-            insertActionLogForDeleteUserQuest(tx, ctx, input, user),
-          ]);
+          await deleteQuestHistoryForDeleteUserQuest(tx, input);
+          await insertActionLogForDeleteUserQuest(tx, ctx, input, user);
         },
       );
       if (!reset.committed)

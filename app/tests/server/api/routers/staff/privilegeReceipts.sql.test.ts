@@ -36,6 +36,7 @@ import {
   beforeTransaction,
   failStatements,
   inTransactions,
+  oneStatementPerTransaction,
 } from "../../../../setup/statements";
 import {
   callerForDatabase,
@@ -92,12 +93,14 @@ describeWithDatabase("staff privilege receipt atomicity", () => {
         endAt: new Date(),
       },
     ]);
+    const serial = oneStatementPerTransaction(db);
     const result = await callerForDatabase(
       questsRouter,
       "privilege-staff",
-      db,
+      serial.client,
     ).deleteUserQuest({ userId: "privilege-player", questId: "support-quest" });
     expect(result.success).toBe(true);
+    expect(serial.overlaps).toEqual([]);
     expect(await db.query.questHistory.findMany()).toHaveLength(0);
     const [receipt] = await listPublicStaffAudit(db, {
       participantId: "privilege-player",
@@ -145,59 +148,79 @@ describeWithDatabase("staff privilege receipt atomicity", () => {
     ]);
   });
 
-  it("records removal from the owned bloodline pool without granting a natural reroll", async () => {
-    const db = await getTestDatabase();
-    await db.insert(bloodline).values({
-      id: "support-line",
-      name: "Support line",
-      rank: "D",
-      description: "Fixture",
-      image: "",
-      effects: [],
-    });
-    await db.insert(bloodlineRolls).values([
-      {
-        id: "support-natural",
-        userId: "privilege-player",
-        bloodlineId: "support-line",
-        type: "NATURAL",
-      },
-      {
-        id: "support-direct",
-        userId: "privilege-player",
-        bloodlineId: "support-line",
-        type: "DIRECT",
-      },
-    ]);
-    const result = await callerForDatabase(
-      bloodlineRouter,
-      "privilege-staff",
-      db,
-    ).removeBloodlineFromPool({
-      userId: "privilege-player",
-      bloodlineId: "support-line",
-      reason: "Correct a support ownership grant",
-    });
-    expect(result.success).toBe(true);
-    expect(await db.query.bloodlineRolls.findMany()).toEqual([
-      expect.objectContaining({ id: "support-natural", bloodlineId: null }),
-    ]);
-    expect(await db.query.staffAudit.findFirst()).toMatchObject({
-      targetId: "privilege-player",
-      isPublic: true,
-      appliedAt: expect.any(Date),
-      assets: [
+  it.each([false, true])(
+    "keeps pool removal and natural-roll retention atomic (fail retention %p)",
+    async (failRetention) => {
+      const db = await getTestDatabase();
+      await db.insert(bloodline).values({
+        id: "support-line",
+        name: "Support line",
+        rank: "D",
+        description: "Fixture",
+        image: "",
+        effects: [],
+      });
+      await db.insert(bloodlineRolls).values([
         {
-          type: "bloodline",
-          operation: "remove",
-          definitionId: "support-line",
-          name: "Support line",
-          instanceId: null,
-          quantity: 1,
+          id: "support-natural",
+          userId: "privilege-player",
+          bloodlineId: "support-line",
+          type: "NATURAL",
         },
-      ],
-    });
-  });
+        {
+          id: "support-direct",
+          userId: "privilege-player",
+          bloodlineId: "support-line",
+          type: "DIRECT",
+        },
+      ]);
+      const serial = oneStatementPerTransaction(
+        inTransactions(db, (tx) =>
+          failRetention
+            ? failStatements(tx, bloodlineRolls, 1, { operations: ["update"] })
+            : tx,
+        ),
+      );
+      const removal = callerForDatabase(
+        bloodlineRouter,
+        "privilege-staff",
+        serial.client,
+      ).removeBloodlineFromPool({
+        userId: "privilege-player",
+        bloodlineId: "support-line",
+        reason: "Correct a support ownership grant",
+      });
+      if (failRetention) {
+        await expect(removal).rejects.toThrow("Statement failed on purpose");
+        expect(await db.query.bloodlineRolls.findMany()).toHaveLength(2);
+        expect(await db.query.staffAudit.findMany()).toHaveLength(0);
+        expect(await db.query.actionLog.findMany()).toHaveLength(0);
+        expect(serial.overlaps).toEqual([]);
+        return;
+      }
+      const result = await removal;
+      expect(result.success).toBe(true);
+      expect(serial.overlaps).toEqual([]);
+      expect(await db.query.bloodlineRolls.findMany()).toEqual([
+        expect.objectContaining({ id: "support-natural", bloodlineId: null }),
+      ]);
+      expect(await db.query.staffAudit.findFirst()).toMatchObject({
+        targetId: "privilege-player",
+        isPublic: true,
+        appliedAt: expect.any(Date),
+        assets: [
+          {
+            type: "bloodline",
+            operation: "remove",
+            definitionId: "support-line",
+            name: "Support line",
+            instanceId: null,
+            quantity: 1,
+          },
+        ],
+      });
+    },
+  );
 
   it("rejects a free reskin when its definition becomes hidden before delivery", async () => {
     const db = await getTestDatabase();

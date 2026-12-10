@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
 import { MAX_SKILL_POINTS } from "@/drizzle/constants";
 import {
@@ -25,6 +25,7 @@ import {
   prepareContentAudit,
   runContentAuditDeletion,
 } from "@/server/utils/contentAudit";
+import * as discordSync from "@/server/utils/discord/sync";
 import { updateRewards } from "@/server/utils/questRewards";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
 import { deferred } from "../../setup/deferred";
@@ -35,7 +36,13 @@ import {
   insertUserItems,
   insertUsers,
 } from "../../setup/factories";
-import { interceptExecute, pollUntil, sqlText } from "../../setup/statements";
+import {
+  beforeStatements,
+  inTransactions,
+  interceptExecute,
+  pollUntil,
+  sqlText,
+} from "../../setup/statements";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -76,6 +83,7 @@ describeWithDatabase("staff gameplay benefits and definition revisions", () => {
     ]);
   });
   afterEach(async () => {
+    vi.restoreAllMocks();
     await (await getTestDatabase()).execute(
       sql`DROP TRIGGER IF EXISTS fail_staff_benefit_receipt`,
     );
@@ -269,6 +277,66 @@ describeWithDatabase("staff gameplay benefits and definition revisions", () => {
       await listPublicStaffAudit(db, { participantId: "former", limit: 50 }),
     ).toHaveLength(1);
   });
+
+  it.each(["success", "retry", "rollback"] as const)(
+    "schedules staff reward Discord sync only after commit (%s)",
+    async (outcome) => {
+      const db = await getTestDatabase();
+      const user = await db.query.userData.findFirst({
+        where: eq(userData.userId, "staff"),
+      });
+      let attempts = 0;
+      const client = inTransactions(db, (tx) =>
+        beforeStatements(
+          tx,
+          staffAudit,
+          [
+            () => {
+              attempts++;
+              if (outcome === "rollback") throw new Error("Receipt rejected");
+              if (outcome === "retry" && attempts === 1)
+                throw new Error("Deadlock found when publishing reward");
+            },
+          ],
+          { when: (values) => "changes" in values },
+        ),
+      );
+      const committed: Promise<{ rank: string | undefined; receipts: number }>[] = [];
+      const sync = vi
+        .spyOn(discordSync, "scheduleDiscordSync")
+        .mockImplementation(() => {
+          committed.push(
+            Promise.all([
+              db.query.userData.findFirst({ where: eq(userData.userId, "staff") }),
+              listPublicStaffAudit(db, { participantId: "staff", limit: 10 }),
+            ]).then(([row, receipts]) => ({
+              rank: row?.rank,
+              receipts: receipts.length,
+            })),
+          );
+        });
+      const payout = updateRewards({
+        client,
+        user: user!,
+        reason: "QUEST",
+        rewards: PostProcessedRewardSchema.parse({ reward_rank: "CHUNIN" }),
+      });
+      if (outcome === "rollback") {
+        await expect(payout).rejects.toThrow("Receipt rejected");
+        expect(sync).not.toHaveBeenCalled();
+        expect(
+          (await db.query.userData.findFirst({ where: eq(userData.userId, "staff") }))
+            ?.rank,
+        ).toBe(user!.rank);
+      } else {
+        await payout;
+        expect(sync).toHaveBeenCalledTimes(1);
+        expect(sync).toHaveBeenCalledWith(client, "staff");
+        expect(await Promise.all(committed)).toEqual([{ rank: "CHUNIN", receipts: 1 }]);
+      }
+      expect(attempts).toBe(outcome === "retry" ? 2 : 1);
+    },
+  );
 
   it("rolls back staff value delivery when receipt publication fails", async () => {
     const db = await getTestDatabase();

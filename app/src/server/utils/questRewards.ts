@@ -126,6 +126,10 @@ const applyRewards = async (info: {
   // Write `user.questData` back (default). A caller that did not claim the user snapshot passes
   // false so its possibly stale read cannot overwrite trackers another request committed.
   persistQuestData?: boolean;
+  /** Wars settled on the autocommit client before this reward transaction opens. */
+  preparedWars?: Awaited<ReturnType<typeof fetchActiveWars>>;
+  /** The owner of a reward transaction schedules external work after its commit. */
+  suppressDiscordSync?: boolean;
 }) => {
   // Destructure
   const {
@@ -141,6 +145,7 @@ const applyRewards = async (info: {
     dropTrackerForQuestId,
     persistQuestData = true,
     pvpBoostApplied = false,
+    preparedWars,
   } = info;
   // Check if we need to fetch war data
   const hasWarRewards =
@@ -213,7 +218,7 @@ const applyRewards = async (info: {
         : [],
     () =>
       hasWarRewards && user.villageId
-        ? fetchActiveWars(client, user.villageId, user.userId)
+        ? (preparedWars ?? fetchActiveWars(client, user.villageId, user.userId))
         : undefined,
     () =>
       (rewards.reward_sage_modes?.length ?? 0) > 0
@@ -603,7 +608,8 @@ const applyRewards = async (info: {
     });
   }
   // A new rank or village changes the linked Discord member's roles.
-  if (getNewRank || getNewVillage) scheduleDiscordSync(client, user.userId);
+  if (!info.suppressDiscordSync && (getNewRank || getNewVillage))
+    scheduleDiscordSync(client, user.userId);
   const itemDefinitions = new Map(
     [...items, ...(hunterItems ?? []), ...(gatheringItems ?? [])].map((entry) => [
       entry.id,
@@ -685,7 +691,10 @@ const applyRewards = async (info: {
  * staff payouts reuse the receipt transaction; ordinary player rewards keep parallel writes.
  */
 export const updateRewards = async (
-  info: Parameters<typeof applyRewards>[0],
+  info: Omit<
+    Parameters<typeof applyRewards>[0],
+    "preparedWars" | "suppressDiscordSync"
+  >,
 ): Promise<
   Omit<Awaited<ReturnType<typeof applyRewards>>, "auditAssets" | "sharedAuditChanges">
 > => {
@@ -788,6 +797,15 @@ export const updateRewards = async (
     if (!id) throw new Error("Staff reward account changed before delivery");
     return stripAudit(await applyRewards({ ...info, scalarAuditId: id }));
   }
+  // Loading wars can settle their independent rewards and open strategic transactions.
+  // Finish that work on the autocommit client before opening the reward receipt transaction;
+  // its retry reuses these definitions while guarded writes still check live war state.
+  const preparedWars =
+    !info.inTransaction &&
+    info.user.villageId &&
+    (rewards.reward_war_damage > 0 || rewards.reward_war_healing > 0)
+      ? await fetchActiveWars(info.client, info.user.villageId, info.user.userId)
+      : undefined;
   const deliver = async (client: DrizzleClient, id: string) => {
     const [before] = await findRewardAuditState(client, info.user.userId, true);
     if (!before) throw new Error("Staff reward account disappeared");
@@ -800,6 +818,8 @@ export const updateRewards = async (
       rewards,
       client,
       inTransaction: true,
+      preparedWars,
+      suppressDiscordSync: !info.inTransaction,
     });
     const [after] = await findRewardAuditState(client, info.user.userId);
     if (!after) throw new Error("Staff reward account disappeared");
@@ -838,6 +858,12 @@ export const updateRewards = async (
   const confirm = (delivered: Awaited<ReturnType<typeof deliver>>) => {
     Object.assign(info.rewards, delivered.rewards);
     info.user.questData = delivered.questData;
+    if (
+      !info.inTransaction &&
+      (delivered.rewards.reward_rank !== "NONE" ||
+        delivered.rewards.reward_village_membership !== "NONE")
+    )
+      scheduleDiscordSync(info.client, info.user.userId);
     return delivered.granted;
   };
   if (info.inTransaction) {
