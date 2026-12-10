@@ -6,8 +6,8 @@ import {
   type UserRank,
 } from "@/drizzle/constants";
 import type { RecruitReferral as RecruitReferralRow } from "@/drizzle/schema";
-import { findUserIdentityById } from "@/queries/profile";
 import {
+  findRecruiterMilestoneRecipient,
   findRecruitReferralForAwardRecruitRankMilestones,
   findUserDataForAwardRecruitRankMilestones2,
   insertActionLogForAwardRecruitRankMilestones,
@@ -23,6 +23,7 @@ import {
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { logError } from "@/server/utils/sentry";
+import { prepareStaffAudit } from "@/server/utils/staffAudit";
 
 /**
  * How many milestones of RECRUIT_RANK_MILESTONES a shinobi rank holds.
@@ -127,7 +128,7 @@ export const awardRecruitRankMilestones = async (props: {
       recruitUserId,
       reached,
     ),
-    findUserIdentityById(client, recruiterId),
+    findRecruiterMilestoneRecipient(client, recruiterId),
     findUserDataForAwardRecruitRankMilestones2(client, recruitUserId),
   ]);
   const recordedRanks = new Set(recorded.map((r) => r.rank));
@@ -160,10 +161,35 @@ export const awardRecruitRankMilestones = async (props: {
         if (claim.rowsAffected === 0) continue;
         applied.push(outcome);
         if (outcome.status !== "PAID") continue;
+        const auditId =
+          recruiter &&
+          (recruiter.role !== "USER" ||
+            recruiter.staffAccount ||
+            recruiter.staffAuditTracked)
+            ? await prepareStaffAudit(tx, {
+                actorId: recruitUserId,
+                targetId: recruiterId,
+                allowBannedActor: true,
+                kind: "RECRUITMENT_REWARD",
+                sourceId: outcome.rank,
+                changes: [
+                  {
+                    field: "reputationPoints",
+                    effect: "delta",
+                    party: "target",
+                    before: null,
+                    after: outcome.reputation,
+                  },
+                ],
+              })
+            : undefined;
+        if (auditId === null)
+          throw new Error("Recruitment reward participants changed");
         const paid = await updateUserDataForAwardRecruitRankMilestones(
           tx,
           outcome,
           recruiterId,
+          auditId,
         );
         // The recruiter vanished after the read: roll back so nothing claims a payment.
         if (paid.rowsAffected === 0) {

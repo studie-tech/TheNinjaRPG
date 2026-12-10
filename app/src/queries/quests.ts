@@ -1764,6 +1764,9 @@ export const findUserPvpRewardState = (
 ) =>
   client.query.userData.findFirst({
     columns: {
+      role: true,
+      staffAccount: true,
+      staffAuditTracked: true,
       pvpExperience: true,
       weeklyPvpKills: true,
       weeklyPvpKillsAt: true,

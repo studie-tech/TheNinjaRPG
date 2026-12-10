@@ -24,10 +24,12 @@ import {
   recruitmentRewards,
   recruitRankMilestone,
   recruitReferral,
+  staffAudit,
   stripePayment,
   userData,
 } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
+import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import { stripeIsLive } from "@/server/utils/stripe/client";
 
@@ -254,18 +256,30 @@ export const insertRecruitRankMilestoneForAwardRecruitRankMilestones = (
 
 /** Build the `userData` update for `awardRecruitRankMilestones`, using predicates on `userId`. */
 export const updateUserDataForAwardRecruitRankMilestones = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "update" | "execute">,
   outcome: { reputation: number },
   recruiterId: string,
+  auditId?: string,
 ) =>
-  client
-    .update(userData)
-    .set({
-      reputationPoints: sql`${userData.reputationPoints} + ${outcome.reputation}`,
-      reputationPointsTotal: sql`${userData.reputationPointsTotal} + ${outcome.reputation}`,
-      unreadRecruitRewards: sql`LEAST(${userData.unreadRecruitRewards} + 1, 1000)`,
-    })
-    .where(eq(userData.userId, recruiterId));
+  auditId
+    ? client.execute(sql`UPDATE ${userData}
+        INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${auditId}
+          AND ${staffAudit.targetId} = ${userData.userId}
+          AND ${staffAudit.kind} = 'RECRUITMENT_REWARD' AND ${staffAudit.appliedAt} IS NULL
+        ${liveStaffAuditParticipantJoins()}
+        SET ${userData.reputationPoints} = ${userData.reputationPoints} + ${outcome.reputation},
+          ${userData.reputationPointsTotal} = ${userData.reputationPointsTotal} + ${outcome.reputation},
+          ${userData.unreadRecruitRewards} = LEAST(${userData.unreadRecruitRewards} + 1, 1000),
+          ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+        WHERE ${userData.userId} = ${recruiterId}`)
+    : client
+        .update(userData)
+        .set({
+          reputationPoints: sql`${userData.reputationPoints} + ${outcome.reputation}`,
+          reputationPointsTotal: sql`${userData.reputationPointsTotal} + ${outcome.reputation}`,
+          unreadRecruitRewards: sql`LEAST(${userData.unreadRecruitRewards} + 1, 1000)`,
+        })
+        .where(eq(userData.userId, recruiterId));
 
 /** Build the `recruitmentRewards` insert for `awardRecruitRankMilestones`. */
 export const insertRecruitmentRewardsForAwardRecruitRankMilestones = (
@@ -334,3 +348,29 @@ export const selectRecruitRankMilestoneForFetchRecruitMilestoneSummary = (
     })
     .from(recruitRankMilestone)
     .where(eq(recruitRankMilestone.recruiterId, recruiterId));
+
+/** Load recipient entitlement alongside the existing milestone account-existence check. */
+export const findRecruiterMilestoneRecipient = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, userId),
+    columns: { userId: true, role: true, staffAccount: true, staffAuditTracked: true },
+  });
+
+/** Deliver the uncapped recruiter share and publish its pending receipt in one atomic statement. */
+export const incrementRecruiterPrestigeWithAudit = (
+  client: Pick<DrizzleClient, "execute">,
+  id: string,
+  recruiterId: string,
+  amount: number,
+) =>
+  client.execute(sql`UPDATE ${userData}
+  INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${id}
+    AND ${staffAudit.targetId} = ${userData.userId}
+    AND ${staffAudit.kind} = 'RECRUITMENT_REWARD' AND ${staffAudit.appliedAt} IS NULL
+  ${liveStaffAuditParticipantJoins()}
+  SET ${userData.villagePrestige} = ${userData.villagePrestige} + ${amount},
+    ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+  WHERE ${userData.userId} = ${recruiterId}`);

@@ -38,6 +38,7 @@ import {
   updateWarHealingForUpdateRewards,
   userRewardDataUpdate,
 } from "@/queries/quests";
+import { incrementRecruiterPrestigeWithAudit } from "@/queries/recruitment";
 import {
   findRewardAuditState,
   findWarRewardAuditStates,
@@ -311,6 +312,32 @@ const applyRewards = async (info: {
     ),
   );
 
+  const recruiterAuditId =
+    user.recruiterId &&
+    prestigeReward > 0 &&
+    recruiter &&
+    (recruiter.role !== "USER" || recruiter.staffAccount || recruiter.staffAuditTracked)
+      ? await prepareStaffAudit(client, {
+          actorId: user.userId,
+          targetId: user.recruiterId,
+          allowBannedActor: true,
+          kind: "RECRUITMENT_REWARD",
+          sourceId: info.auditSourceId,
+          reason,
+          changes: [
+            {
+              field: "villagePrestige",
+              effect: "delta",
+              party: "target",
+              before: null,
+              after: prestigeReward,
+            },
+          ],
+        })
+      : undefined;
+  if (recruiterAuditId === null)
+    throw new Error("Recruitment reward participants changed");
+
   const isAuditedStaff =
     user.role !== "USER" || user.staffAccount || user.staffAuditTracked;
   const sharedAuditChanges: StaffAuditChanges = [];
@@ -343,7 +370,14 @@ const applyRewards = async (info: {
     },
     ...(user.recruiterId && prestigeReward > 0
       ? [
-          incrementUserVillagePrestige(client, prestigeReward, user.recruiterId),
+          recruiterAuditId
+            ? incrementRecruiterPrestigeWithAudit(
+                client,
+                recruiterAuditId,
+                user.recruiterId,
+                prestigeReward,
+              ).then((paid) => requireStaffAuditWrite(paid.rowsAffected))
+            : incrementUserVillagePrestige(client, prestigeReward, user.recruiterId),
           insertRecruitmentRewardsForUpdateRewards(
             client,
             { recruiterId: user.recruiterId, userId: user.userId },

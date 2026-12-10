@@ -1,0 +1,324 @@
+import { afterEach, beforeEach, expect, it } from "bun:test";
+import { eq, sql } from "drizzle-orm";
+import {
+  recruitmentRewards,
+  recruitRankMilestone,
+  recruitReferral,
+  staffAudit,
+  storeUserIdAlias,
+  userData,
+} from "@/drizzle/schema";
+import { incrementRecruiterPrestigeWithAudit } from "@/queries/recruitment";
+import { listPublicStaffAudit } from "@/queries/staffAudit";
+import type { DrizzleClient } from "@/server/db";
+import { invalidatePvpExperienceAverage } from "@/server/utils/caches/pvpExperienceAverage";
+import { updateRewards } from "@/server/utils/questRewards";
+import { awardRecruitRankMilestones } from "@/server/utils/recruitment";
+import { prepareStaffAudit } from "@/server/utils/staffAudit";
+import { PostProcessedRewardSchema } from "@/validators/rewards";
+import { insertUsers } from "../../setup/factories";
+import {
+  inTransactions,
+  interceptExecute,
+  sqlText,
+  withoutTransactions,
+} from "../../setup/statements";
+import {
+  describeWithDatabase,
+  getTestDatabase,
+  recordQueries,
+  resetTables,
+} from "../../setup/testDatabase";
+
+const recipients = [
+  { role: "CONTENT" as const },
+  { role: "USER" as const, staffAccount: true },
+  { role: "USER" as const, staffAuditTracked: true },
+];
+
+describeWithDatabase("staff recruitment reward receipts", () => {
+  beforeEach(async () => {
+    await resetTables(
+      staffAudit,
+      storeUserIdAlias,
+      recruitmentRewards,
+      recruitRankMilestone,
+      recruitReferral,
+      userData,
+    );
+    await invalidatePvpExperienceAverage();
+    await insertUsers([
+      {
+        userId: "recruiter",
+        role: "USER",
+        villagePrestige: 7,
+        reputationPoints: 3,
+        reputationPointsTotal: 4,
+      },
+      { userId: "recruit", role: "USER", recruiterId: "recruiter", rank: "STUDENT" },
+    ]);
+    await (await getTestDatabase()).insert(recruitReferral).values({
+      recruitUserId: "recruit",
+      recruiterId: "recruiter",
+      isEligible: true,
+      eligibilityReason: "IP_NOT_SHARED",
+    });
+  });
+  afterEach(async () => {
+    await (await getTestDatabase()).execute(
+      sql`DROP TRIGGER IF EXISTS reject_recruitment_receipt`,
+    );
+    await invalidatePvpExperienceAverage();
+  });
+  const recipient = async () =>
+    (await getTestDatabase()).query.userData.findFirst({
+      where: eq(userData.userId, "recruiter"),
+    });
+  const prestige = async (database?: DrizzleClient) => {
+    const client = database ?? (await getTestDatabase());
+    const user = await client.query.userData.findFirst({
+      where: eq(userData.userId, "recruit"),
+    });
+    return updateRewards({
+      client,
+      user: user!,
+      auditSourceId: "quest-source",
+      reason: "Private reward reason",
+      rewards: PostProcessedRewardSchema.parse({ reward_prestige: 100 }),
+    });
+  };
+  const milestone = async (database?: DrizzleClient) =>
+    awardRecruitRankMilestones({
+      client: database ?? (await getTestDatabase()),
+      recruitUserId: "recruit",
+      recruiterId: "recruiter",
+      rank: "GENIN",
+    });
+
+  it.each(recipients)(
+    "records incoming prestige for each staff entitlement %p",
+    async (entitlement) => {
+      const db = await getTestDatabase();
+      await db
+        .update(userData)
+        .set(entitlement)
+        .where(eq(userData.userId, "recruiter"));
+      const recorded = await recordQueries(() => prestige(withoutTransactions(db)));
+      expect((await recipient())!.villagePrestige).toBe(17);
+      const rows = await listPublicStaffAudit(db, {
+        participantId: "recruiter",
+        limit: 50,
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        kind: "RECRUITMENT_REWARD",
+        actorId: "recruit",
+        actorRole: "USER",
+        targetId: "recruiter",
+        sourceId: "quest-source",
+        changes: [
+          {
+            field: "villagePrestige",
+            effect: "delta",
+            party: "target",
+            before: null,
+            after: 10,
+          },
+        ],
+      });
+      expect(JSON.stringify(rows)).not.toContain("Private reward reason");
+      expect(JSON.stringify(rows)).not.toContain("IP_NOT_SHARED");
+      expect(
+        recorded.statements.filter(
+          (statement) =>
+            statement.startsWith("select") &&
+            statement.includes("weeklyPvpKills") &&
+            statement.includes("'recruiter'"),
+        ),
+      ).toHaveLength(1);
+      const history = await db.select().from(recruitmentRewards);
+      expect(history).toHaveLength(1);
+      expect(history[0]).toMatchObject({ amount: 10, type: "PRESTIGE" });
+    },
+  );
+  it.each(recipients)(
+    "records each claimed rank milestone exactly once for %p",
+    async (entitlement) => {
+      const db = await getTestDatabase();
+      await db
+        .update(userData)
+        .set(entitlement)
+        .where(eq(userData.userId, "recruiter"));
+      await Promise.all([milestone(), milestone()]);
+      expect(await milestone()).toEqual([]);
+      expect(await recipient()).toMatchObject({
+        reputationPoints: 4,
+        reputationPointsTotal: 5,
+        unreadRecruitRewards: 1,
+      });
+      const rows = await listPublicStaffAudit(db, {
+        participantId: "recruiter",
+        limit: 50,
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        kind: "RECRUITMENT_REWARD",
+        actorId: "recruit",
+        targetId: "recruiter",
+        sourceId: "GENIN",
+        changes: [
+          {
+            field: "reputationPoints",
+            effect: "delta",
+            party: "target",
+            before: null,
+            after: 1,
+          },
+        ],
+      });
+      expect(await db.select().from(recruitmentRewards)).toHaveLength(1);
+      expect(await db.select().from(recruitRankMilestone)).toHaveLength(1);
+    },
+  );
+  it("records the rounded recruiter PvP share actually credited", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ role: "CONTENT", weeklyPvpKills: 80, weeklyPvpKillsAt: new Date() })
+      .where(eq(userData.userId, "recruiter"));
+    await prestige(withoutTransactions(db));
+    expect((await recipient())!.villagePrestige).toBe(19);
+    expect((await listPublicStaffAudit(db, { limit: 50 }))[0]!.changes).toEqual([
+      {
+        field: "villagePrestige",
+        effect: "delta",
+        party: "target",
+        before: null,
+        after: 12,
+      },
+    ]);
+  });
+
+  it("does not publish an ineligible milestone as a staff benefit", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ role: "CONTENT" })
+      .where(eq(userData.userId, "recruiter"));
+    await db
+      .update(recruitReferral)
+      .set({ isEligible: false, eligibilityReason: "SHARED_IP" })
+      .where(eq(recruitReferral.recruitUserId, "recruit"));
+    expect(await milestone()).toEqual([
+      { rank: "GENIN", status: "INELIGIBLE", reputation: 0 },
+    ]);
+    expect((await recipient())!.reputationPoints).toBe(3);
+    expect(await db.select().from(staffAudit)).toHaveLength(0);
+  });
+
+  it("preserves ordinary recipient credits without audit writes or a prestige transaction", async () => {
+    const db = await getTestDatabase();
+    const recorded = await recordQueries(() => prestige(withoutTransactions(db)));
+    expect(
+      recorded.statements.some((statement) => statement.includes("StaffAudit")),
+    ).toBe(false);
+    await milestone();
+    expect(await recipient()).toMatchObject({
+      villagePrestige: 17,
+      reputationPoints: 4,
+    });
+    expect(await db.select().from(staffAudit)).toHaveLength(0);
+  });
+  it("atomically rejects prestige delivery when its receipt cannot publish", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ role: "CONTENT" })
+      .where(eq(userData.userId, "recruiter"));
+    await db.execute(
+      sql`CREATE TRIGGER reject_recruitment_receipt BEFORE UPDATE ON StaffAudit FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Receipt rejected'`,
+    );
+    await expect(prestige(withoutTransactions(db))).rejects.toThrow();
+    expect((await recipient())!.villagePrestige).toBe(7);
+    expect(await listPublicStaffAudit(db, { limit: 50 })).toHaveLength(0);
+  });
+  it("guards the same prepared prestige receipt against repeated delivery", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ role: "CONTENT" })
+      .where(eq(userData.userId, "recruiter"));
+    const id = await prepareStaffAudit(db, {
+      actorId: "recruit",
+      targetId: "recruiter",
+      kind: "RECRUITMENT_REWARD",
+      changes: [
+        {
+          field: "villagePrestige",
+          effect: "delta",
+          party: "target",
+          before: null,
+          after: 10,
+        },
+      ],
+    });
+    await Promise.all([
+      incrementRecruiterPrestigeWithAudit(db, id!, "recruiter", 10),
+      incrementRecruiterPrestigeWithAudit(db, id!, "recruiter", 10),
+    ]);
+    expect((await recipient())!.villagePrestige).toBe(17);
+    expect(
+      (await incrementRecruiterPrestigeWithAudit(db, id!, "recruiter", 10))
+        .rowsAffected,
+    ).toBe(0);
+    expect(await listPublicStaffAudit(db, { limit: 50 })).toHaveLength(1);
+  });
+  it("rolls milestone claims and reputation back if receipt publication fails, then pays on retry", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ staffAuditTracked: true })
+      .where(eq(userData.userId, "recruiter"));
+    await db.execute(
+      sql`CREATE TRIGGER reject_recruitment_receipt BEFORE UPDATE ON StaffAudit FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Receipt rejected'`,
+    );
+    await expect(milestone()).rejects.toThrow();
+    expect(await recipient()).toMatchObject({
+      reputationPoints: 3,
+      reputationPointsTotal: 4,
+      unreadRecruitRewards: 0,
+    });
+    expect(await db.select().from(recruitRankMilestone)).toHaveLength(0);
+    expect(await db.select().from(recruitmentRewards)).toHaveLength(0);
+    expect(await db.select().from(staffAudit)).toHaveLength(0);
+    await db.execute(sql`DROP TRIGGER reject_recruitment_receipt`);
+    expect(await milestone()).toEqual([
+      { rank: "GENIN", status: "PAID", reputation: 1 },
+    ]);
+    expect(await listPublicStaffAudit(db, { limit: 50 })).toHaveLength(1);
+  });
+  it("retries a rolled-back milestone deadlock without duplicating its credit or receipt", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ role: "CONTENT" })
+      .where(eq(userData.userId, "recruiter"));
+    let failed = false;
+    const client = inTransactions(db, (tx) =>
+      interceptExecute(tx, async (statement, run) => {
+        if (!failed && sqlText(statement).startsWith("INSERT INTO `StaffAudit`")) {
+          failed = true;
+          throw new Error("Deadlock found");
+        }
+        return run();
+      }),
+    );
+    expect(await milestone(client)).toEqual([
+      { rank: "GENIN", status: "PAID", reputation: 1 },
+    ]);
+    expect(failed).toBe(true);
+    expect((await recipient())!.reputationPoints).toBe(4);
+    expect(await db.select().from(recruitRankMilestone)).toHaveLength(1);
+    expect(await listPublicStaffAudit(db, { limit: 50 })).toHaveLength(1);
+  });
+});
