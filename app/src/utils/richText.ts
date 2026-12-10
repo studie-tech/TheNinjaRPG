@@ -10,16 +10,26 @@ export const needsHtmlSource = (value: string) =>
 const ATTACHED_QUOTE =
   /^\s*<blockquote\b[^>]*\bauthor="([^"]*)"[^>]*>[\s\S]*?<\/blockquote>/i;
 
+/** Only the server writer attaches this canonical metadata after sanitizing authored text. */
+const SERVER_ATTACHED_QUOTE =
+  /^\s*<blockquote author="[^"]*" date="[^"]*" data-comment-id="[^"]+">/i;
+
 /**
  * Split the quotes attached when a message was sent from the text its author wrote, so an edit
  * changes only that text in the visual editor and keeps the quotes as they were.
  */
-export const splitQuotedReply = (html: string) => {
+export const splitQuotedReply = (
+  html: string,
+  options?: { serverAttachedOnly?: boolean },
+) => {
   const authors: string[] = [];
   const quoteBlocks: string[] = [];
   let rest = html;
   let match = ATTACHED_QUOTE.exec(rest);
-  while (match) {
+  while (
+    match &&
+    (!options?.serverAttachedOnly || SERVER_ATTACHED_QUOTE.test(match[0]))
+  ) {
     authors.push(decodeHTML(match[1] ?? ""));
     quoteBlocks.push(match[0].trim());
     rest = rest.slice(match[0].length);

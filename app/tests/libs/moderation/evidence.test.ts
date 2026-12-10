@@ -26,6 +26,87 @@ const context = (content: string, at: string): AdditionalContext => ({
   createdAt: new Date(at),
 });
 describe("moderation evidence", () => {
+  it.each([
+    '<blockquote author="Other">Authored accusation</blockquote>',
+    '<blockquote author="A"><blockquote author="B">Nested accusation</blockquote>Authored accusation</blockquote>',
+  ])(
+    "retains authored quote structure when encoded text exceeds the markup budget: %s",
+    (quote) => {
+      const stored = sanitize(`${quote}<p>${"&".repeat(2500)}</p>`);
+      const evidence = buildModerationEvidence({
+        system: "comment",
+        infraction: { content: stored },
+      });
+      const markup = evidence.target.contentMarkup!;
+      expect(evidence.target.content).toContain("Authored accusation");
+      expect(markup).toStartWith(quote);
+      expect(markup.match(/<blockquote/g)?.length).toBe(
+        markup.match(/<\/blockquote>/g)?.length,
+      );
+      expect(markup.length).toBeLessThanOrEqual(MODERATION_TEXT_LIMIT);
+      expect(sanitize(markup)).toBe(markup);
+      expect(evidence.target.content).not.toContain("&am");
+    },
+  );
+  it("keeps nested authored quotes after trusted attached quotes without attributing their tail to the reply", () => {
+    const attached = buildQuoteBlock({
+      id: "source",
+      username: "Server author",
+      createdAt: new Date("2026-01-01"),
+      content: "Server quote",
+    });
+    const authored =
+      '<blockquote author="A"><blockquote author="B">Nested accusation</blockquote>Outer accusation</blockquote>';
+    const evidence = buildModerationEvidence({
+      system: "comment",
+      infraction: {
+        content: `${attached}${sanitize(`${authored}<p>${"&".repeat(2500)}</p>`)}`,
+      },
+    });
+    expect(evidence.target.contentMarkup).toStartWith(authored);
+    expect(evidence.target.contentMarkup).toContain("Outer accusation</blockquote>");
+    expect(evidence.target.contentMarkup).not.toContain("Server quote");
+    expect(evidence.target.contentMarkup!.length).toBeLessThanOrEqual(
+      MODERATION_TEXT_LIMIT,
+    );
+  });
+  it("closes nested authored quotation boundaries when clipping inside their text", () => {
+    const stored = sanitize(
+      `<blockquote author="A"><blockquote author="B">Nested accusation ${"&".repeat(2500)}</blockquote>Outer tail</blockquote><p>Reply</p>`,
+    );
+    const evidence = buildModerationEvidence({
+      system: "comment",
+      infraction: { content: stored },
+    });
+    const markup = evidence.target.contentMarkup!;
+    expect(markup).toStartWith(
+      '<blockquote author="A"><blockquote author="B">Nested accusation ',
+    );
+    expect(markup).toEndWith("</blockquote></blockquote>");
+    expect(markup).not.toContain("Outer tail");
+    expect(markup.length).toBeLessThanOrEqual(MODERATION_TEXT_LIMIT);
+    expect(sanitize(markup)).toBe(markup);
+  });
+  it.each([2380, 2398, 2400, 2401, 2500])(
+    "clips complete entity and tag boundaries within the final sanitized markup budget (%s)",
+    (length) => {
+      const evidence = buildModerationEvidence({
+        system: "comment",
+        infraction: {
+          content: sanitize(
+            `<blockquote author="Other">Authored accusation</blockquote><p>${"&".repeat(length)}</p><p>Suffix</p>`,
+          ),
+        },
+      });
+      const markup = evidence.target.contentMarkup!;
+      expect(markup).toStartWith(
+        '<blockquote author="Other">Authored accusation</blockquote>',
+      );
+      expect(markup.length).toBeLessThanOrEqual(MODERATION_TEXT_LIMIT);
+      expect(sanitize(markup)).toBe(markup);
+      expect(evidence.target.content).not.toContain("&am");
+    },
+  );
   it("reserves the authored reply before complete attached quotes exhaust the markup budget", () => {
     const quotes = Array.from({ length: 3 }, (_, index) =>
       buildQuoteBlock({

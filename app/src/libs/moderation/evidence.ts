@@ -10,11 +10,7 @@ import type { ModerationAccountContext } from "@/libs/moderation/accountContext"
 import { MODERATION_POLICY } from "@/libs/moderation/policy";
 import { isBunnyCdnUrl, transformImageUrl } from "@/utils/image";
 import { splitQuotedReply } from "@/utils/richText";
-import sanitize, {
-  htmlToModerationText,
-  moderationLinks,
-  stripBlockquotes,
-} from "@/utils/sanitize";
+import sanitize, { htmlToModerationText, moderationLinks } from "@/utils/sanitize";
 import type { AdditionalContext } from "@/validators/reports";
 
 /** Keep private account fields out of model input, and preserve original attribution. */
@@ -117,11 +113,14 @@ export const buildModerationEvidence = (input: {
       let markup = sanitize(value);
       if (markup.length > MODERATION_TEXT_LIMIT) {
         // Reserve the author's reply before selecting complete, attributed attached quotes.
-        const { quoteBlocks, reply } = splitQuotedReply(markup);
-        const authored = sanitize(stripBlockquotes(reply));
-        const retainedReply = sanitize(authored.slice(0, MODERATION_TEXT_LIMIT));
+        // The raw server marker distinguishes attached quotations from author-typed blocks.
+        const { quoteBlocks, reply } = splitQuotedReply(value, {
+          serverAttachedOnly: true,
+        });
+        const retainedReply = boundedModerationMarkup(reply);
         let retainedQuotes = "";
-        for (const quote of quoteBlocks) {
+        for (const rawQuote of quoteBlocks) {
+          const quote = sanitize(rawQuote);
           if (
             retainedQuotes.length + retainedReply.length + quote.length <=
             MODERATION_TEXT_LIMIT
@@ -271,6 +270,30 @@ export const buildModerationEvidence = (input: {
     reporterAllegation,
     conversation,
   };
+};
+
+/** Keep a sanitized prefix with intact entities and automatically closed quotation boundaries. */
+const boundedModerationMarkup = (value: string) => {
+  const markup = sanitize(value);
+  if (markup.length <= MODERATION_TEXT_LIMIT) return markup;
+  let low = 0;
+  let high = MODERATION_TEXT_LIMIT;
+  let retained = "";
+  // Binary search bounds sanitizer work to log2(budget), including any closing tags it adds.
+  while (low <= high) {
+    const midpoint = Math.floor((low + high) / 2);
+    let cut = midpoint;
+    const tag = markup.lastIndexOf("<", cut - 1);
+    if (tag > markup.lastIndexOf(">", cut - 1)) cut = tag;
+    const entity = markup.lastIndexOf("&", cut - 1);
+    if (entity > markup.lastIndexOf(";", cut - 1)) cut = entity;
+    const candidate = sanitize(markup.slice(0, cut));
+    if (candidate.length <= MODERATION_TEXT_LIMIT) {
+      retained = candidate;
+      low = midpoint + 1;
+    } else high = midpoint - 1;
+  }
+  return retained;
 };
 
 /** Only game-controlled HTTPS image hosts may be attached; arbitrary links are never fetched. */

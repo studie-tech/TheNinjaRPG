@@ -119,6 +119,27 @@ describe("splitQuotedReply", () => {
       authors: [],
     });
   });
+
+  it("requires raw server metadata only when moderation requests trusted attached quotes", () => {
+    const attached = buildQuoteBlock({
+      id: "source",
+      username: "Server author",
+      createdAt: new Date("2026-01-01"),
+      content: "Server quote",
+    });
+    const authored = sanitize(
+      '<blockquote author="A"><blockquote author="B">Nested</blockquote>Outer</blockquote><p>Reply</p>',
+    );
+    const split = splitQuotedReply(`${attached}${authored}`, {
+      serverAttachedOnly: true,
+    });
+    expect(split.quoteBlocks).toEqual([attached]);
+    expect(split.reply).toBe(authored);
+    expect(
+      splitQuotedReply(authored, { serverAttachedOnly: true }).quoteBlocks,
+    ).toEqual([]);
+    expect(splitQuotedReply(quote).quoteBlocks).toEqual([quote]);
+  });
 });
 
 describe("buildQuoteBlock", () => {

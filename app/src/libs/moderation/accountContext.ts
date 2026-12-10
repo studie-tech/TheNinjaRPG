@@ -411,7 +411,16 @@ const summarizeCase = (
 const redactStaffReason = (value: string) => {
   const text = htmlToModerationText(stripBlockquotes(value))
     .replace(/https?:\/\/[^\s]+/gi, "[link removed]")
-    .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[email removed]")
+    // Scan each complete token once; an unbounded email regex rescans long non-address runs.
+    .replace(/\S+/g, (token) => {
+      const parts = token.split("@");
+      return parts.some(
+        (domain, index) =>
+          index > 0 && parts[index - 1] && domain.slice(1, -1).includes("."),
+      )
+        ? "[email removed]"
+        : token;
+    })
     .replace(/\b\d{15,22}\b/g, "[external id removed]")
     .replace(
       /\[[a-fA-F0-9:.%_-]+\](?::\d+)?|(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?/g,

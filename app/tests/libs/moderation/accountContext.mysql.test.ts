@@ -281,6 +281,40 @@ describeWithDatabase("moderation account investigation", () => {
     },
   );
 
+  it.each([
+    ["normal address", "person+tag@example.test", "[email removed]"],
+    ["long local part", `${"x".repeat(5000)}@example.test`, "[email removed]"],
+    ["long domain", `person@${"x".repeat(5000)}.test`, "[email removed]"],
+    ["multiple at signs", "prefix@person@example.test", "[email removed]"],
+    ["trailing at sign", "person@example.test@tail", "[email removed]"],
+    ["non-email", "person@localhost", "person@localhost"],
+    ["long non-email", "x".repeat(5000), "x".repeat(5000)],
+  ])(
+    "redacts the complete email-like token while preserving surrounding loader prose: %s",
+    async (_label, input, expected) => {
+      const db = await getTestDatabase();
+      await db
+        .insert(userReport)
+        .values(report("email-review", { status: "OFFICIAL_WARNING" }));
+      await db.insert(userReportComment).values({
+        id: "email-decision",
+        reportId: "email-review",
+        userId: "staff",
+        decision: "OFFICIAL_WARNING",
+        content: `Start marker. ${input} End marker; please verify.`,
+        createdAt: earlier,
+      });
+      const result = await loadModerationAccountContext(db, "subject", until);
+      expect(result.cases?.[0]?.staffReason).toEqual({
+        text: `Start marker. ${expected} End marker; please verify.`.slice(
+          0,
+          MODERATION_ACCOUNT_REASON_LIMIT,
+        ),
+        isExcerpt: true,
+      });
+    },
+  );
+
   it("preserves verified association chronology and treats shared networks as circumstantial without exporting identifiers", async () => {
     const db = await getTestDatabase();
     await db
