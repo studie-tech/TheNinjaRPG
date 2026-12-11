@@ -3308,7 +3308,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             materialColors: { metal: "silver", leather: "black", trim: "gray" },
           },
           {
-            slot: "bandana",
+            slot: "HEADBAND",
             profile: "headband",
             color: "black",
             materialColors: { cloth: "black", secondary: "gray" },
