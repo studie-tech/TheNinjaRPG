@@ -102,15 +102,17 @@ const unitRotation = z
     "Grip rotations must be normalized.",
   );
 
-/** Local wrist adjustments return to the authored pose at both clip boundaries. */
+const wristRotation = unitRotation.refine(
+  (rotation) => Math.abs(rotation[3]) >= Math.cos(Math.PI / 12),
+  "Wrist offsets must stay within thirty degrees.",
+);
+
+/** Local wrist adjustments return to the equipment's resting grip at both clip boundaries. */
 const wristOffsets = z
   .array(
     z.object({
       phase: z.number().min(0).max(1),
-      rotation: unitRotation.refine(
-        (rotation) => Math.abs(rotation[3]) >= Math.cos(Math.PI / 12),
-        "Wrist offsets must stay within thirty degrees.",
-      ),
+      rotation: wristRotation,
     }),
   )
   .min(3)
@@ -137,19 +139,43 @@ const grip = z
         bone: z.string().regex(/^(thumb|index|middle|ring|pinky)_0[1-3]_[rl]$/),
         rotation: unitRotation,
       }),
-      z.object({
-        bone: z.enum(["hand_r", "hand_l"]),
-        offsets: z
-          .partialRecord(
+      z
+        .object({
+          bone: z.enum(["hand_r", "hand_l"]),
+          restRotation: wristRotation.optional(),
+          offsets: z.partialRecord(
             z.enum(
               characterAnimationNames.filter(
                 (name) => name !== "die" && name !== "stand",
               ),
             ),
             wristOffsets,
-          )
-          .refine((motions) => Object.keys(motions).length > 0),
-      }),
+          ),
+        })
+        .refine(
+          (grip) => !!grip.restRotation || Object.keys(grip.offsets).length > 0,
+          "Provide a resting wrist pose or an animation adjustment.",
+        )
+        .refine((grip) => {
+          const rest = grip.restRotation;
+          if (!rest) return true;
+          // The scalar component of the product bounds the complete wrist turn,
+          // including a resting pose combined with an action-specific adjustment.
+          return Object.values(grip.offsets).every(
+            (frames) =>
+              !frames ||
+              frames.every(
+                ({ rotation }) =>
+                  Math.abs(
+                    rest[3] * rotation[3] -
+                      rest[0] * rotation[0] -
+                      rest[1] * rotation[1] -
+                      rest[2] * rotation[2],
+                  ) >=
+                  Math.cos(Math.PI / 12) - 0.000001,
+              ),
+          );
+        }, "The resting pose and wrist adjustment must stay within thirty degrees."),
     ]),
   )
   .min(1)

@@ -63,7 +63,7 @@ export type CharacterModelMotionSources =
       contacts?: readonly CharacterGroundContact[];
     };
 
-/** Share fitted hand tracks across outfits; defeat retains its authored equipment-release pose. */
+/** Prepare resting grips and action adjustments once per clip; defeat retains its authored release pose. */
 export const composeCharacterGripMotion = (
   body: AnimationClip,
   grips: readonly CharacterModelGrip[],
@@ -94,7 +94,7 @@ export const composeCharacterGripMotion = (
       let fitted: QuaternionKeyframeTrack;
       if ("offsets" in joint) {
         const offsets = joint.offsets[body.name as keyof typeof joint.offsets];
-        if (!offsets) continue;
+        if (!offsets && !joint.restRotation) continue;
         const source = body.tracks.find((track) => track.name === name);
         if (
           !(source instanceof QuaternionKeyframeTrack) ||
@@ -106,12 +106,15 @@ export const composeCharacterGripMotion = (
           throw new Error("Wrist offsets need an authored linear hand rotation track.");
         const offset = new QuaternionKeyframeTrack(
             name,
-            offsets.map((frame) => frame.phase * body.duration),
-            offsets.flatMap((frame) => frame.rotation),
+            offsets?.map((frame) => frame.phase * body.duration) ?? [0, body.duration],
+            offsets?.flatMap((frame) => frame.rotation) ?? [0, 0, 0, 1, 0, 0, 0, 1],
           ),
           authored = source.InterpolantFactoryMethodLinear(),
           adjustment = offset.InterpolantFactoryMethodLinear(),
           rotation = new Quaternion(),
+          rest = joint.restRotation
+            ? new Quaternion().fromArray(joint.restRotation)
+            : new Quaternion(),
           delta = new Quaternion(),
           // Two changing rotations need a composed curve, prepared once rather than per rendered frame.
           count = Math.ceil(body.duration * 120),
@@ -119,14 +122,17 @@ export const composeCharacterGripMotion = (
             ...new Set([
               ...source.times,
               ...offset.times,
-              ...Array.from({ length: count + 1 }, (_, i) =>
-                Math.fround((i / count) * body.duration),
-              ),
+              ...(offsets
+                ? Array.from({ length: count + 1 }, (_, i) =>
+                    Math.fround((i / count) * body.duration),
+                  )
+                : []),
             ]),
           ].sort((a, b) => a - b),
           values = times.flatMap((time) =>
             rotation
               .fromArray(authored.evaluate(time))
+              .multiply(rest)
               .multiply(delta.fromArray(adjustment.evaluate(time)))
               .normalize()
               .toArray(),
