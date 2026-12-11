@@ -5,7 +5,11 @@ import {
   OUT_OF_COMBAT_BASE_DAMAGE_REDUCTION,
 } from "@/drizzle/constants";
 import { insertAction } from "@/libs/combat/actions";
-import { getPotencyDescription, resolvePotencyTags } from "@/libs/combat/potency";
+import {
+  getPotencyDescription,
+  getPotencyDisplayScopes,
+  resolvePotencyTags,
+} from "@/libs/combat/potency";
 import { applyEffects } from "@/libs/combat/process";
 import { copy, getPower, mirror } from "@/libs/combat/tags";
 import type { CombatAction, CompleteBattle, UserEffect } from "@/libs/combat/types";
@@ -215,6 +219,56 @@ describe("potency configuration", () => {
 });
 
 describe("potency arithmetic", () => {
+  it("displays disjoint scopes with the same bonuses as combat across tag and element overlaps", () => {
+    const effects = [
+      makePotency(
+        {
+          power: 5,
+          affectedTag: ["damage", "reflect"],
+          affectedElements: ["Water", "Fire"],
+        },
+        { fromType: "skill" },
+      ),
+      makePotency({ power: 10, affectedTag: ["damage"], affectedElements: ["Water"] }),
+      makePotency(
+        { power: 3, affectedTag: ["none"], affectedElements: ["Water"] },
+        { fromType: "item" },
+      ),
+      makePotency({ power: 2, affectedTag: ["all"] }, { fromType: "bloodline" }),
+      makePotency({ power: 1, type: "decreasepotency", affectedTag: ["damage"] }),
+    ];
+    for (const calculation of ["static", "percentage"] as const) {
+      for (const effect of effects) effect.calculation = calculation;
+      const original = structuredClone(effects);
+      for (const ordered of [effects, [...effects].reverse()]) {
+        const scopes = getPotencyDisplayScopes(ordered, "attacker");
+        for (const type of ["damage", "reflect"] as const) {
+          for (const element of ["Water", "Fire", "None"] as const) {
+            const rows = scopes.filter(
+              (scope) =>
+                (scope.affectedTags.includes("all") ||
+                  scope.affectedTags.includes(type)) &&
+                (!scope.affectedElements.length ||
+                  scope.affectedElements.includes(element)),
+            );
+            expect(rows).toHaveLength(1);
+            const action = makeAction([
+              makeTag(type, { power: 40, elements: [element] }),
+            ]);
+            const expected =
+              calculation === "static"
+                ? 40 + rows[0]!.power
+                : 40 * (1 + rows[0]!.power / 100);
+            expect(
+              resolvePotencyTags(action, ordered, "attacker")[0]?.power,
+            ).toBeCloseTo(expected);
+          }
+        }
+      }
+      expect(effects).toEqual(original);
+    }
+  });
+
   it.each(["jutsu", "item"] as const)(
     "uses the stronger skill-tree or %s bonus for overlapping tags and elements",
     (fromType) => {

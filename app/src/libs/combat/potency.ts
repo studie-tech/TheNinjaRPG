@@ -1,4 +1,5 @@
 import type { ElementName } from "@/drizzle/constants";
+import { ElementNames } from "@/drizzle/constants";
 import { getEffectPower } from "@/libs/combat/power";
 import type { CombatAction, UserEffect } from "@/libs/combat/types";
 import {
@@ -86,6 +87,115 @@ export const selectPotencyBonuses = <
   return modifiers.filter((modifier) => !suppressed.has(modifier));
 };
 
+/** Match a potency scope against a tag's elements and optional jutsu classification. */
+const matchesPotencyScope = (
+  modifier: Pick<PotencyTag, "affectedTag" | "affectedElements">,
+  type: string,
+  elements: readonly ElementName[],
+  classification?: ElementName | null,
+) => {
+  const selected = getPotencyTagSelection(modifier.affectedTag);
+  const matchesElement = modifier.affectedElements.some(
+    (element) =>
+      (classification !== "None" && element === classification) ||
+      elements.includes(element),
+  );
+  if (selected.includes("none")) return matchesElement;
+  return (
+    (selected.includes("all") || selected.includes(type)) &&
+    (!modifier.affectedElements.length || matchesElement)
+  );
+};
+
+/** Read eligible potency without removing suppressed bonuses from battle state. */
+const getActivePotencyEffects = (effects: UserEffect[], casterId: string) => {
+  const seals = getActiveSealEffects(effects);
+  const seen = new Set<string>();
+  return effects.filter(
+    (
+      effect,
+    ): effect is Extract<
+      UserEffect,
+      { type: "increasepotency" | "decreasepotency" }
+    > => {
+      if (
+        (effect.type !== "increasepotency" && effect.type !== "decreasepotency") ||
+        effect.targetId !== casterId ||
+        effect.isNew ||
+        !isEffectActive(effect) ||
+        sealCheck(effect, seals) ||
+        !canStackEffect(effect, seen)
+      )
+        return false;
+      seen.add(getEffectStackKey(effect));
+      return true;
+    },
+  );
+};
+
+/** Resolve disjoint tag/element scopes before grouping equivalent effective display rows. */
+export const getPotencyDisplayScopes = (effects: UserEffect[], casterId: string) => {
+  const modifiers = getActivePotencyEffects(effects, casterId).map((effect, index) => ({
+    ...effect,
+    index,
+    power: getEffectPower(effect) * (effect.type === "increasepotency" ? 1 : -1),
+  }));
+  const rows: {
+    affectedTags: string[];
+    affectedElements: ElementName[];
+    calculation: "static" | "percentage";
+    power: number;
+    rounds: number[];
+  }[] = [];
+  for (const calculation of ["static", "percentage"] as const) {
+    const candidates = modifiers.filter(
+      (modifier) => modifier.calculation === calculation,
+    );
+    if (!candidates.length) continue;
+    const groups = new Map<string, (typeof rows)[number]>();
+    for (const type of PotencyTagTypes) {
+      const cells = new Map<
+        string,
+        { selected: typeof modifiers; elements: ElementName[] }
+      >();
+      for (const element of ElementNames) {
+        const selected = selectPotencyBonuses(
+          candidates.filter((modifier) =>
+            matchesPotencyScope(modifier, type, [element]),
+          ),
+        );
+        if (!selected.length) continue;
+        const key = selected.map((modifier) => modifier.index).join(",");
+        const cell = cells.get(key);
+        if (cell) cell.elements.push(element);
+        else cells.set(key, { selected, elements: [element] });
+      }
+      for (const [key, cell] of cells) {
+        const groupKey = `${key}:${cell.elements.join(",")}`;
+        const group = groups.get(groupKey);
+        if (group) group.affectedTags.push(type);
+        else
+          groups.set(groupKey, {
+            affectedTags: [type],
+            affectedElements:
+              cell.elements.length === ElementNames.length ? [] : cell.elements,
+            calculation,
+            power: cell.selected.reduce((sum, modifier) => sum + modifier.power, 0),
+            rounds: cell.selected.flatMap((modifier) =>
+              modifier.rounds ? [modifier.rounds] : [],
+            ),
+          });
+      }
+    }
+    for (const group of groups.values()) {
+      if (group.affectedTags.length === PotencyTagTypes.length)
+        group.affectedTags = ["all"];
+      rows.push(group);
+    }
+  }
+  return rows;
+};
+
 /** Casts with instant potency defer their snapshot until those tags resolve normally. */
 export const hasInstantPotency = (
   action: Pick<CombatAction, "type" | "effects" | "target">,
@@ -117,25 +227,12 @@ export const resolvePotencyTags = (
       ? action.data.elementClassification
       : undefined;
 
-  const sealEffects = getActiveSealEffects(usersEffects);
-  const seen = new Set<string>();
   const modifiers: (Pick<PotencyTag, "affectedTag" | "affectedElements"> & {
     flat: number;
     percentage: number;
     fromType: UserEffect["fromType"];
   })[] = [];
-  for (const effect of usersEffects) {
-    if (
-      (effect.type !== "increasepotency" && effect.type !== "decreasepotency") ||
-      effect.targetId !== casterId ||
-      effect.isNew ||
-      !isEffectActive(effect) ||
-      sealCheck(effect, sealEffects) ||
-      !canStackEffect(effect, seen)
-    ) {
-      continue;
-    }
-    seen.add(getEffectStackKey(effect));
+  for (const effect of getActivePotencyEffects(usersEffects, casterId)) {
     const amount = getEffectPower(effect);
     const sign = effect.type === "increasepotency" ? 1 : -1;
     modifiers.push({
@@ -153,19 +250,9 @@ export const resolvePotencyTags = (
     if (!supportedTags.has(tag.type)) continue;
     const elements: readonly ElementName[] =
       "elements" in tag && tag.elements?.length ? tag.elements : ["None"];
-    const matching = modifiers.filter((modifier) => {
-      const matchesElement = modifier.affectedElements.some(
-        (element) =>
-          (classification !== "None" && element === classification) ||
-          elements.includes(element),
-      );
-      if (modifier.affectedTag.includes("none")) return matchesElement;
-      return (
-        (modifier.affectedTag.includes("all") ||
-          modifier.affectedTag.some((type) => type === tag.type)) &&
-        (modifier.affectedElements.length === 0 || matchesElement)
-      );
-    });
+    const matching = modifiers.filter((modifier) =>
+      matchesPotencyScope(modifier, tag.type, elements, classification),
+    );
     if (matching.length === 0) continue;
     const total = (mode: "flat" | "percentage") =>
       selectPotencyBonuses(

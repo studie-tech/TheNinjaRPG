@@ -415,6 +415,64 @@ describe("combat active effects", () => {
     expect(view.queryByText(/\+50/)).toBeNull();
   });
 
+  it("resolves partial tag overlaps without hiding the skill's other tags", () => {
+    const skill = makeEffect(
+      "increasepotency",
+      {
+        power: 5,
+        rounds: 10,
+        affectedTag: ["damage", "heal"],
+      },
+      { ...runtime, fromType: "skill", id: "skill" },
+    );
+    const jutsu = makeEffect(
+      "increasepotency",
+      {
+        power: 10,
+        rounds: 2,
+        affectedTag: ["damage"],
+      },
+      { ...runtime, id: "jutsu" },
+    );
+    const original = structuredClone(skill);
+    const view = render(<VisualizeEffects effects={[skill, jutsu]} userId={userId} />);
+    expect(view.getByText("Potency (Damage) +10 ↻ 2")).toBeTruthy();
+    expect(view.getByText("Potency (Heal) +5 ↻ 10")).toBeTruthy();
+    expect(skill).toEqual(original);
+    view.rerender(<VisualizeEffects effects={[jutsu, skill]} userId={userId} />);
+    expect(view.getByText("Potency (Damage) +10 ↻ 2")).toBeTruthy();
+    jutsu.rounds = 0;
+    view.rerender(<VisualizeEffects effects={[skill, jutsu]} userId={userId} />);
+    expect(view.getByText("Potency (Damage, Heal) +5 ↻ 10")).toBeTruthy();
+  });
+
+  it("partitions overlapping element selections before totaling bonuses", () => {
+    const skill = makeEffect(
+      "increasepotency",
+      {
+        power: 5,
+        rounds: 10,
+        affectedTag: ["damage"],
+        affectedElements: ["Water", "Fire"],
+      },
+      { ...runtime, fromType: "skill", id: "skill" },
+    );
+    const item = makeEffect(
+      "increasepotency",
+      {
+        power: 10,
+        rounds: 2,
+        affectedTag: ["damage"],
+        affectedElements: ["Water"],
+      },
+      { ...runtime, fromType: "item", id: "item" },
+    );
+    const view = render(<VisualizeEffects effects={[skill, item]} userId={userId} />);
+    expect(view.getByText("Potency (Damage, Water) +10 ↻ 2")).toBeTruthy();
+    expect(view.getByText("Potency (Damage, Fire) +5 ↻ 10")).toBeTruthy();
+    expect(view.queryByText(/\+15/)).toBeNull();
+  });
+
   it.each(["jutsu", "item"] as const)(
     "shows the stronger skill or %s potency and its duration",
     (fromType) => {
