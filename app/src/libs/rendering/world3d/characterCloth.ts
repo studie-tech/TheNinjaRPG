@@ -27,12 +27,15 @@ export const extendCharacterClothRig = (
     const settings = readCharacterClothSettings(source);
     const existing = byName.get(source.name);
     if (existing) {
+      const previous = readCharacterClothSettings(existing);
       if (
         existing.parent?.name !== source.parent?.name ||
         !existing.position.equals(source.position) ||
         !existing.quaternion.equals(source.quaternion) ||
         !existing.scale.equals(source.scale) ||
-        canonicalJson(readCharacterClothSettings(existing)) !== canonicalJson(settings)
+        // Baked controls share a trajectory; each garment can retain its own unused contact bounds.
+        (!(previous.animationOnly && settings.animationOnly) &&
+          canonicalJson(previous) !== canonicalJson(settings))
       )
         throw new Error("Cloth joints must have unique, consistent definitions");
       controllers.add(existing);
