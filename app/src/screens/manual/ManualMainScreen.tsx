@@ -4,6 +4,7 @@ import {
   IMG_KESSEN_MINIGAME_TILE,
   IMG_MANUAL_ACTIVITY_STREAK,
   IMG_MANUAL_AI,
+  IMG_MANUAL_ANTI_CORRUPTION,
   IMG_MANUAL_ASSET,
   IMG_MANUAL_AWARDS,
   IMG_MANUAL_BACKUP,
@@ -91,6 +92,12 @@ export function ManualMainScreen() {
     { name: "pvp_rank", label: "Ranked PvP", img: IMG_MANUAL_RANKED },
     { name: "balance", label: "Balance Data", img: IMG_MANUAL_BALANCE },
     { name: "staff", label: "Staff", img: IMG_MANUAL_STAFF },
+    {
+      name: "staff/audit",
+      label: "Anti-Corruption",
+      img: IMG_MANUAL_ANTI_CORRUPTION,
+      visible: isStaff,
+    },
     {
       name: "kessen",
       label: "Kessen Gauntlet",

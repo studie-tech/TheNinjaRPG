@@ -98,7 +98,7 @@ export function StaffScreen() {
           <div className="flex flex-wrap gap-2">
             {isStaff && (
               <Link href="/manual/staff/audit">
-                <Button variant="outline">Staff audit</Button>
+                <Button variant="outline">Anti-Corruption</Button>
               </Link>
             )}
             {pending && (

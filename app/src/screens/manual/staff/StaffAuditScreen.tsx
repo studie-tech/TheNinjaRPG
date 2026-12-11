@@ -159,7 +159,7 @@ export function StaffAuditScreen() {
   }));
   return (
     <ContentBox
-      title="Staff audit"
+      title="Anti-Corruption"
       subtitle="Investigate benefits, changes and account connections"
       defaultBackHref="/manual/staff"
       topRightContent={

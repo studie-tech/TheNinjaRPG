@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { buildMetadata } from "@/libs/seo";
 
 export const metadata: Metadata = buildMetadata({
-  title: "Staff audit",
+  title: "Anti-Corruption",
   description: "Staff gameplay grants, benefits and transfers.",
   path: "/manual/staff/audit",
 });
