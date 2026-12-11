@@ -77,6 +77,11 @@ export const combatPresentedLogVersionAtom = atom<number | undefined>(undefined)
  */
 export const userBattleAtom = atom<ReturnedBattle | undefined>(undefined);
 
+/** The held result whose sidebar pools now use the account after a confirmed heal. */
+export const liveCombatResultPoolsAtom = atom<
+  { battleId: string; userId: string } | undefined
+>(undefined);
+
 /**
  * True while a blocking, auto-opening global popup (currently `ActivityStreakPopup`) is on
  * screen — or while its show-decision is still loading. Consumed by the overworld arrival

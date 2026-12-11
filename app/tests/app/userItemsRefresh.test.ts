@@ -17,6 +17,7 @@ import {
 } from "@/libs/itemConsumption";
 import { reportableQuestNotifications } from "@/libs/travel";
 import { prepareQueryUpdate, updateQueryCache } from "@/utils/queryCache";
+import { deferred } from "../setup/deferred";
 
 const sourceRoot = join(import.meta.dirname, "../../src");
 const read = (file: string) => readFileSync(join(sourceRoot, file), "utf8");
@@ -451,6 +452,66 @@ describe("inventory pages", () => {
       expect(invalidateProfile).not.toHaveBeenCalled();
     });
   }
+
+  it("reports a prepared heal only after its profile and inventory updates are applied", async () => {
+    const callbacks = read("hooks/useItemActions.ts").match(
+      /api\.item\.consume\.useMutation\((\{[\s\S]*?\n {2}\})\);/,
+    )?.[1];
+    if (!callbacks) throw new Error("Consume callbacks were not found");
+
+    const profile = deferred<boolean>();
+    const inventory = deferred();
+    const updateConsumption = vi.fn(() => inventory.promise);
+    const onConsumed = vi.fn();
+    const options = new Function(
+      "bindings",
+      `const { finishItemConsumeRequest, userId, onSettled, onConsumed,
+        showMutationToast, updateUser, updateConsumption } = bindings;
+        return (${callbacks});`,
+    )({
+      finishItemConsumeRequest,
+      userId: "recipient",
+      onSettled: vi.fn(),
+      onConsumed,
+      showMutationToast: vi.fn(),
+      updateUser: () => profile.promise,
+      updateConsumption,
+    }) as {
+      onSuccess: (
+        result: { success: boolean; message: string },
+        input: RouterInputs["item"]["consume"],
+        context: { userRevision: number; consumption: unknown },
+      ) => Promise<void>;
+    };
+    const at = new Date();
+    const result = { success: true, message: "Healed" };
+    const snapshot = prepareConsumptionUpdate();
+    const settled = options.onSuccess(
+      result,
+      {
+        userItemId: "potion",
+        preparedHealing: {
+          settlement: at,
+          slot: "ITEM_1",
+          quantity: 2,
+          itemUpdatedAt: at,
+        },
+      },
+      { userRevision: 17, consumption: snapshot },
+    );
+    expect(updateConsumption).not.toHaveBeenCalled();
+    expect(onConsumed).not.toHaveBeenCalled();
+
+    profile.resolve(true);
+    await waitFor(() =>
+      expect(updateConsumption).toHaveBeenCalledWith(result, snapshot, true),
+    );
+    expect(onConsumed).not.toHaveBeenCalled();
+
+    inventory.resolve();
+    await settled;
+    expect(onConsumed).toHaveBeenCalledTimes(1);
+  });
 
   for (const { file, procedure } of inventoryQueries) {
     it(`${file} shows items obtained since its last visit`, async () => {

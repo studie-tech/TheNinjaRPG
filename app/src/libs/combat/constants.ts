@@ -224,6 +224,7 @@ export const privateState = [
   "curEnergy",
   "maxEnergy",
   "items",
+  "preparedHealingStacks",
   "jutsus",
   "location",
   "medicalExperience",

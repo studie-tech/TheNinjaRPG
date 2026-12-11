@@ -63,6 +63,7 @@ import type { UserWithRelations } from "@/routers/profile";
 import { formatClockTime, getGameTime } from "@/utils/time";
 import {
   combatPresentedBattleAtom,
+  liveCombatResultPoolsAtom,
   userBattleAtom,
   useUserDataSelector,
 } from "@/utils/UserContext";
@@ -153,7 +154,16 @@ export const ProfilePools: React.FC<{ compact?: boolean; onInspect?: () => void 
 }) => {
   const { data: userData, timeDiff } = useUserDataSelector(selectPools);
   const battle = useAtomValue(userBattleAtom);
-  const battleUser = battle?.usersState.find((u) => u.userId === userData?.userId);
+  const liveResult = useAtomValue(liveCombatResultPoolsAtom);
+  const usesLiveResultPools =
+    liveResult &&
+    liveResult.battleId === battle?.id &&
+    liveResult.userId === userData?.userId &&
+    userData.status === "AWAKE" &&
+    !userData.battleId;
+  const battleUser = usesLiveResultPools
+    ? undefined
+    : battle?.usersState.find((u) => u.userId === userData?.userId);
   // Checkpoints display the carried pools without the generic hidden BATTLE bars.
   const hasBattlePools = !!battleUser || !!userData?.isBetweenPyramidBattles;
   const passiveRegeneration =

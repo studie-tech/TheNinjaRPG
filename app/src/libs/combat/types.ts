@@ -223,6 +223,8 @@ export type CombatUserFields = {
   cosmeticSlots?: SpriteUser["cosmeticSlots"];
   /** An AI-controlled village defender uses player loadout and action requirements. */
   isVillageDutyCopy?: true;
+  /** Equipped healing-stack references retained across combat action eligibility filtering. */
+  preparedHealingStacks?: PreparedHealingStack[];
   /** Replacement ownership captured before battle usage and loadout gates filter jutsu. */
   hasBasicAttackReplacement?: boolean;
   /** Private creation/clothing snapshot captured at initiation and retained across loadout edits. */
@@ -429,6 +431,8 @@ export type BattleUserItem = {
   variantImage?: string | null; // pre-resolved from variant at battle init
   variantName?: string | null; // pre-resolved from variant at battle init
 };
+
+export type PreparedHealingStack = Pick<BattleUserItem, "id" | "itemId" | "equipped">;
 
 /**
  * BattleBasicAction - Minimal tracking data for basic actions.
@@ -680,6 +684,8 @@ export type DroppedItem = {
  * Result type for users when battle is ended
  */
 export type CombatResult = {
+  /** Persisted post-combat marker confirming the player and item writes succeeded. */
+  preparedHealingSettlement?: Date;
   hunting?: HuntingReceipt;
   pvpExperience?: number;
   weeklyPvpKills?: number;
