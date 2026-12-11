@@ -10,6 +10,157 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         layers: [
           {
             slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "green",
+          },
+          {
+            slot: "hair",
+            profile: "hairstyle-8ce97878bc",
+            color: "black",
+          },
+          {
+            slot: "legs",
+            profile: "pants",
+            color: "black",
+          },
+          {
+            slot: "feet",
+            profile: "shoes-f30e45cd9d",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "scaled-serpent-hood",
+            color: "serpent-iron",
+            materialColors: {
+              cloth: "black",
+              metal: "serpent-iron",
+              wood: "fang",
+              trim: "scale-edge",
+              secondary: "lining",
+              leather: "black",
+              gem: "jade",
+            },
+          },
+          {
+            slot: "shirt",
+            profile: "scaled-serpent-cuirass",
+            color: "serpent-steel",
+            materialColors: {
+              cloth: "black",
+              metal: "serpent-steel",
+              trim: "scale-edge",
+              secondary: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "paired-serpent-pauldrons",
+            color: "serpent-steel",
+            materialColors: {
+              cloth: "black",
+              metal: "serpent-steel",
+              trim: "scale-edge",
+              wood: "fang",
+              gem: "jade",
+              leather: "black",
+            },
+          },
+          {
+            slot: "WAIST",
+            profile: "scaled-serpent-tassets",
+            color: "serpent-steel",
+            materialColors: {
+              cloth: "black",
+              metal: "serpent-steel",
+              wood: "scale-edge",
+              trim: "green",
+              secondary: "lining",
+              leather: "black",
+              gem: "jade",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "ragged-serpent-cloak",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "lining",
+              trim: "green",
+            },
+          },
+          {
+            slot: "FOREARMS",
+            profile: "padded-forearm-plates",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "SHINS",
+            profile: "rounded-knee-greaves",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "serpent-broadsword",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              trim: "gray",
+              leather: "black",
+              gem: "jade",
+            },
+          },
+          {
+            slot: "HAND_2",
+            profile: "gem-rim-roundshield",
+            mirror: true,
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "gray",
+              gem: "green",
+              wood: "black",
+              leather: "black",
+              secondary: "silver",
+            },
+          },
+        ],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzlwDv3KMlzDgXyOdtPciChIBs0SK9ja2qJex5",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
             profile: "shadow-body",
             color: "shadow",
           },
