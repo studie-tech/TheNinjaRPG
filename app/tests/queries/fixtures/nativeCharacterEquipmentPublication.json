@@ -593,5 +593,22 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  {
+    "id": "rounded-knee-greaves",
+    "previous": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQJIZupjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+      "sha256": "af069485195b77ee1743cf3704a51ee6fb1d222e2b2b6abb7b2a3efec752a605",
+      "bytes": 1628,
+      "category": "equipment",
+      "format": "model"
+    },
+    "next": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQhE1LdjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+      "sha256": "5393867a220548930e11b28ddcf40b1997c254a2488d5e4bb5ba2a989a46da59",
+      "bytes": 1634,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 ]

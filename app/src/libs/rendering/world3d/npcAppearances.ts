@@ -41,6 +41,167 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
           {
             slot: "HEAD",
+            profile: "scaled-guard-hood",
+            color: "serpent-iron",
+            materialColors: {
+              cloth: "black",
+              metal: "serpent-iron",
+              trim: "green",
+              secondary: "lining",
+              leather: "black",
+            },
+          },
+          {
+            slot: "shirt",
+            profile: "scaled-serpent-cuirass",
+            color: "serpent-steel",
+            materialColors: {
+              cloth: "black",
+              metal: "serpent-steel",
+              trim: "scale-edge",
+              secondary: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "field-shoulder-guards",
+            color: "serpent-steel",
+            materialColors: {
+              cloth: "black",
+              metal: "black",
+              trim: "gray",
+            },
+          },
+          {
+            slot: "WAIST",
+            profile: "scaled-serpent-tassets",
+            color: "serpent-steel",
+            materialColors: {
+              cloth: "black",
+              metal: "serpent-steel",
+              wood: "scale-edge",
+              trim: "green",
+              secondary: "lining",
+              leather: "black",
+              gem: "jade",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "ragged-serpent-cloak",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "lining",
+              trim: "green",
+            },
+          },
+          {
+            slot: "FOREARMS",
+            profile: "padded-forearm-plates",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "SHINS",
+            profile: "rounded-knee-greaves",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "patrol-leaf-spear",
+            color: "gray",
+            materialColors: {
+              metal: "green",
+              wood: "black",
+              leather: "black",
+              trim: "gray",
+            },
+          },
+          {
+            slot: "HAND_2",
+            profile: "riveted-roundshield",
+            mirror: true,
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "gray",
+              secondary: "silver",
+              wood: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "low-neck-wrap",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+            },
+          },
+          {
+            slot: "HANDS",
+            profile: "fingerless-gloves",
+            color: "black",
+            materialColors: {
+              leather: "black",
+            },
+          },
+        ],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzphGdIHUCToatIj3q1EcUVmCM7KRrQ2d4ObS0",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "green",
+          },
+          {
+            slot: "hair",
+            profile: "hairstyle-8ce97878bc",
+            color: "black",
+          },
+          {
+            slot: "legs",
+            profile: "pants",
+            color: "black",
+          },
+          {
+            slot: "feet",
+            profile: "shoes-f30e45cd9d",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "HEAD",
             profile: "scaled-serpent-hood",
             color: "serpent-iron",
             materialColors: {
