@@ -173,14 +173,26 @@ export const composeCharacterClothMotion = (
   }
   if (cache.clip) return cache.clip;
   const tracks = [...body.tracks];
-  const bindings = new Set(tracks.map((track) => track.name));
+  const bindings = new Map(tracks.map((track) => [track.name, track]));
   for (const clip of clips) {
     if (Math.abs(clip.duration - body.duration) > 1e-4)
       throw new Error("Baked cloth must preserve the body motion's duration.");
     for (const track of clip.tracks) {
-      if (bindings.has(track.name))
-        throw new Error("Character pieces cannot animate the same joint twice.");
-      bindings.add(track.name);
+      const existing = bindings.get(track.name);
+      if (existing) {
+        // Matching baked controls use one rig joint and one track across modular pieces.
+        if (
+          existing.ValueTypeName !== track.ValueTypeName ||
+          existing.getInterpolation() !== track.getInterpolation() ||
+          existing.times.length !== track.times.length ||
+          existing.values.length !== track.values.length ||
+          !existing.times.every((time, index) => time === track.times[index]) ||
+          !existing.values.every((value, index) => value === track.values[index])
+        )
+          throw new Error("Character pieces cannot animate the same joint twice.");
+        continue;
+      }
+      bindings.set(track.name, track);
       tracks.push(track);
     }
   }

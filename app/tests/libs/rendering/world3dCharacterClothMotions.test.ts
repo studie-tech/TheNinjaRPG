@@ -201,7 +201,31 @@ it("does not reset or prepare baked controls when an actor seeks backwards or sa
   mixer.uncacheRoot(scene);
 });
 
-it("rejects stale body bakes, duration changes and pieces writing the same control", () => {
+it("shares identical baked controls without adding tracks or changing the body clip", () => {
+  const first = fixture(),
+    second = fixture(),
+    body = new AnimationClip("walk", 1, []);
+  const clip = composeCharacterClothMotion(body, [
+    ...first.model.animations,
+    ...second.model.animations,
+  ]);
+  expect(clip.tracks).toHaveLength(2);
+  expect(body.tracks).toHaveLength(0);
+  const scene = new Group();
+  scene.add(first.bone);
+  const mixer = new AnimationMixer(scene);
+  mixer.clipAction(clip).play();
+  mixer.setTime(0.5);
+  expect(first.bone.position.toArray()).toEqual([
+    Math.fround(0.02),
+    Math.fround(0.01),
+    Math.fround(0.03),
+  ]);
+  mixer.stopAllAction();
+  mixer.uncacheRoot(scene);
+});
+
+it("rejects stale body bakes, duration changes and conflicting controls", () => {
   const f = fixture(),
     cloth = readCharacterClothMotions(f.model)!;
   expect(() =>
@@ -214,6 +238,8 @@ it("rejects stale body bakes, duration changes and pieces writing the same contr
     composeCharacterClothMotion(new AnimationClip("walk", 2, []), cloth.clips),
   ).toThrow("duration");
   const duplicate = fixture();
+  duplicate.model.animations.find((clip) => clip.name === "cloth:walk")!
+    .tracks[0]!.values[0] = 0.1;
   expect(() =>
     composeCharacterClothMotion(new AnimationClip("walk", 1, []), [
       ...cloth.clips,
