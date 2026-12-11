@@ -433,6 +433,57 @@ describeWithDatabase("existing staff audit records", () => {
     expect(logs.nextCursor).not.toBeNull();
     expect(logs.data.every((row) => row.details.length === 0)).toBe(true);
   });
+  it.each(["newest", "oldest"] as const)(
+    "paginates overlapping actor, target and seller associations including null actors (%s)",
+    async (order) => {
+      const db = await getTestDatabase();
+      await db.insert(ryoTrade).values({
+        id: "staff-sale",
+        creatorUserId: "staff",
+        purchaserUserId: "player",
+        repsForSale: 1,
+        requestedRyo: 5,
+        ryoPerRep: 5,
+      });
+      const records = Array.from({ length: 15 }, (_, index) => ({
+        id: `association-${String(index).padStart(2, "0")}`,
+        userId: index % 3 === 0 ? "staff" : index % 2 ? null : "player",
+        tableName: index % 3 === 2 ? "ryoTrade" : "user",
+        relatedId: index % 3 === 2 ? "staff-sale" : "staff",
+        changes: [],
+        createdAt: at,
+      }));
+      await db.insert(actionLog).values(records);
+      const client = await caller();
+      for (const kind of [undefined, "ACTION_LOG", "REPUTATION_TRADE"] as const) {
+        let page = await client.getEvents({ ...input, order, kind, limit: 3 });
+        const ids = page.data.map((row) => row.sourceId);
+        while (page.nextCursor && ids.length <= records.length) {
+          page = await client.getEvents({
+            ...input,
+            order,
+            kind,
+            limit: 3,
+            cursor: page.nextCursor,
+          });
+          ids.push(...page.data.map((row) => row.sourceId));
+        }
+        const expected = records
+          .filter((row) =>
+            kind === "ACTION_LOG"
+              ? row.tableName !== "ryoTrade"
+              : kind === "REPUTATION_TRADE"
+                ? row.tableName === "ryoTrade"
+                : true,
+          )
+          .map((row) => row.id)
+          .sort();
+        if (order === "newest") expected.reverse();
+        expect(ids).toEqual(expected);
+        expect(page.nextCursor).toBeNull();
+      }
+    },
+  );
   it("exposes auction snapshots without implying active escrow completed a sale", async () => {
     const db = await getTestDatabase();
     await db.insert(auctionListing).values({

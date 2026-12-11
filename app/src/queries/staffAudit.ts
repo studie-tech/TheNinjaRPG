@@ -180,6 +180,25 @@ export const listPublicStaffAudit = async (
       webStoreOrder.createdAt,
     );
   const milestoneKey = sql<string>`LPAD(${recruitRankMilestone.id}, 12, '0')`;
+  // Bound each indexed association before merging. UNION removes self-directed records
+  // that match both actor and target without scanning unrelated action history.
+  const actionKeysFor = (association: SQLWrapper | undefined) =>
+    client
+      .select({ id: actionLog.id, at: actionLog.createdAt })
+      .from(actionLog)
+      .where(
+        and(
+          association,
+          input.kind === "REPUTATION_TRADE"
+            ? eq(actionLog.tableName, "ryoTrade")
+            : input.kind === "ACTION_LOG"
+              ? or(isNull(actionLog.tableName), ne(actionLog.tableName, "ryoTrade"))
+              : undefined,
+          where("ActionLog", actionLog.createdAt, actionLog.id, [actionLog.relatedId]),
+        ),
+      )
+      .orderBy(...orderBy(actionLog.createdAt, actionLog.id))
+      .limit(take);
 
   const [
     actionKeys,
@@ -200,36 +219,27 @@ export const listPublicStaffAudit = async (
     bids,
   ] = await Promise.all([
     enabled("ACTION_LOG") || enabled("REPUTATION_TRADE")
-      ? client
-          .select({ id: actionLog.id, at: actionLog.createdAt })
-          .from(actionLog)
-          .where(
-            and(
-              or(
-                eq(actionLog.userId, participant),
-                and(
-                  inArray(actionLog.tableName, ["user", "staffAudit"]),
-                  eq(actionLog.relatedId, participant),
-                ),
-                and(
-                  eq(actionLog.tableName, "ryoTrade"),
-                  inArray(
-                    actionLog.relatedId,
-                    client
-                      .select({ id: ryoTrade.id })
-                      .from(ryoTrade)
-                      .where(eq(ryoTrade.creatorUserId, participant)),
-                  ),
+      ? actionKeysFor(eq(actionLog.userId, participant))
+          .union(
+            actionKeysFor(
+              and(
+                inArray(actionLog.tableName, ["user", "staffAudit"]),
+                eq(actionLog.relatedId, participant),
+              ),
+            ),
+          )
+          .union(
+            actionKeysFor(
+              and(
+                eq(actionLog.tableName, "ryoTrade"),
+                inArray(
+                  actionLog.relatedId,
+                  client
+                    .select({ id: ryoTrade.id })
+                    .from(ryoTrade)
+                    .where(eq(ryoTrade.creatorUserId, participant)),
                 ),
               ),
-              input.kind === "REPUTATION_TRADE"
-                ? eq(actionLog.tableName, "ryoTrade")
-                : input.kind === "ACTION_LOG"
-                  ? or(isNull(actionLog.tableName), ne(actionLog.tableName, "ryoTrade"))
-                  : undefined,
-              where("ActionLog", actionLog.createdAt, actionLog.id, [
-                actionLog.relatedId,
-              ]),
             ),
           )
           .orderBy(...orderBy(actionLog.createdAt, actionLog.id))
