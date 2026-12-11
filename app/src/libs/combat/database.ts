@@ -59,6 +59,7 @@ import type { DungeonBattleOutcome } from "@/libs/dungeon";
 import { getPvpFarmActivityReductionSeconds } from "@/libs/farming";
 import { finishesHuntingContract } from "@/libs/hunting/contracts";
 import { getEffectiveStackSize, splitIntoStacks } from "@/libs/item";
+import { isPreparedHealingWin } from "@/libs/itemHealing";
 import { getJutsuMaxLevel } from "@/libs/jutsuProgression";
 import { isQuestComplete } from "@/libs/objectives";
 import { getWarSide } from "@/libs/objectiveWar";
@@ -153,6 +154,7 @@ import {
   applyVillageMissionShrineDamage,
   recordVillageMissionProgress,
 } from "@/server/utils/villageMission";
+import { postCombatStealthCooldownAt } from "@/utils/time";
 
 /** Either side of a caravan or marker fight, which always fields both, has nobody left. */
 const isCaravanSideDefeated = (battle: CompleteBattle) =>
@@ -1851,6 +1853,8 @@ export const updateUser = async (
       if (!userSettlementCommitted || !itemSettlementCommitted)
         throw new Error("Hunting character or inventory changed during settlement");
     } else await Promise.all(settlementWrites.map((write) => write()));
+    if (userSettlementCommitted && isPreparedHealingWin(curBattle, result, userId))
+      result.preparedHealingSettlement = postCombatStealthCooldownAt(settledAt);
     if (
       canProjectProfileUpdate &&
       userSettlementCommitted &&

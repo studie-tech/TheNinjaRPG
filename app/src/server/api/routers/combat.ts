@@ -183,6 +183,7 @@ import type { CoopEncounter } from "@/libs/coop";
 import { dungeonBattleOutcome, dungeonRequirements } from "@/libs/dungeon";
 import { activeTrainedElement } from "@/libs/elementalMastery";
 import { fortifiedEffects } from "@/libs/fortify";
+import { capturePreparedHealingStacks } from "@/libs/itemHealing";
 import {
   buildJutsuEquipCaps,
   compareByLoadoutOrder,
@@ -1662,6 +1663,9 @@ export const combatRouter = createTRPCRouter({
         usersState[0].direction = originalDirection;
         // Keep initiating-team reward eligibility across loadout reconstruction.
         usersState[0].isAggressor = user.isAggressor;
+        // A jutsu-only switch does not reconstruct items filtered out of combat.
+        if (!itemChanged && user.preparedHealingStacks)
+          usersState[0].preparedHealingStacks = user.preparedHealingStacks;
       }
 
       // Replace the user in their original slot and insert any newly required
@@ -4851,6 +4855,10 @@ export const processUsersForBattle = async (
     );
     user.keystoneName = keystoneItem?.item.name ?? null;
     user.keystoneItem = keystoneItem?.item ?? null;
+
+    // The result shortcut can use equipped heals that cannot be cast in this fight.
+    if (battleType === "COMBAT" && !user.isAi && !user.isSummon)
+      user.preparedHealingStacks = capturePreparedHealingStacks(user.items);
 
     // Add item effects
     const items: ProcessedItem[] = [];

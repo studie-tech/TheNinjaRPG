@@ -7,12 +7,14 @@ import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { CombatNotices, CombatRewards } from "@/layout/CombatRewards";
 import { HuntingBoard } from "@/layout/HuntingBoard";
 import Link from "@/layout/Link";
+import { PreparedCombatHealing } from "@/layout/PreparedCombatHealing";
 import {
   isPvpEnergyRewardBattle,
   sendsToHospital,
   WIN_TRACKER_TASKS,
 } from "@/libs/combat/settlement";
 import type { BattleState, CombatResult, ReturnedBattle } from "@/libs/combat/types";
+import { getPreparedHealingStacks } from "@/libs/itemHealing";
 import { getIsolatedPyramid } from "@/libs/questRun";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
@@ -39,7 +41,8 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
   const utils = api.useUtils();
   const [isReturningFromTutorial, setIsReturningFromTutorial] = useState(false);
   const tutorialReturnLockRef = useRef(false);
-  const battleType = battleRef.current?.battleType;
+  const battle = battleRef.current;
+  const battleType = battle?.battleType;
   const setBattleAtom = useSetAtom(userBattleAtom);
   const { data: userData } = useRequiredUserDataSelector((u) => ({
     isOutlaw: u.isOutlaw,
@@ -58,6 +61,10 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     !isTutorialFight && result?.outcome === "Won" && battleType === "SHRINE_WAR";
   const showTravelBtn =
     !isTutorialFight && battleType === "QUEST" && !getIsolatedPyramid(userData);
+  const preparedHealingStacks =
+    result.preparedHealingSettlement && battle
+      ? getPreparedHealingStacks(battle, props.userId)
+      : [];
   const toHospital =
     !!battleRef.current &&
     !!result &&
@@ -160,6 +167,17 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
                     : `Return to ${toHospital ? "Hospital" : "Profile"}`}
             </Link>
           </Button>
+          {battle &&
+            result.preparedHealingSettlement &&
+            preparedHealingStacks.length > 0 && (
+              <PreparedCombatHealing
+                key={battle.id}
+                battleId={battle.id}
+                userId={props.userId}
+                settlement={result.preparedHealingSettlement}
+                prepared={preparedHealingStacks}
+              />
+            )}
           {showShrineAgain && (
             <Button asChild id="toShrine" className="w-full">
               <Link href="/shrine">Back to Shrine</Link>

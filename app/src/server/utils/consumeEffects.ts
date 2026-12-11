@@ -1,5 +1,6 @@
 import { MAX_MARRIAGE_SLOTS } from "@/drizzle/constants";
 import type { Bloodline, Item, UserData } from "@/drizzle/schema";
+import { HEAL_POOLS, healPool } from "@/libs/itemHealing";
 import type { filterRollableSageModes } from "@/libs/sageMode";
 import type { fetchItemBloodlineRolls } from "@/queries/bloodline";
 import {
@@ -158,13 +159,7 @@ export const planConsumeEffects = (info: {
         const previous = updates[current];
         // Heals start from the snapshot, so repeated effects replace rather than stack.
         // The stored effect decides the amount: the tag defaults calculation to percentage.
-        updates[current] = Math.min(
-          user[current] +
-            (effect.calculation === "percentage"
-              ? user[max] * (effect.power / 100)
-              : effect.power),
-          user[max],
-        );
+        updates[current] = healPool(effect, user[current], user[max]);
         messages.push(`You healed ${Math.ceil(updates[current] - previous)} ${label}`);
       });
     }
@@ -178,10 +173,3 @@ export const planConsumeEffects = (info: {
     changedBloodlineId,
   };
 };
-
-/** The user columns and message label of each pool a consumable can heal. */
-const HEAL_POOLS = {
-  Health: { current: "curHealth", max: "maxHealth", label: "HP" },
-  Chakra: { current: "curChakra", max: "maxChakra", label: "CP" },
-  Stamina: { current: "curStamina", max: "maxStamina", label: "SP" },
-} as const;

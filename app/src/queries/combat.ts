@@ -1122,6 +1122,7 @@ export const updateUserDataForCreateBattle = (
   fetchedUsers: Pick<
     UserData,
     | "userId"
+    | "curHealth"
     | "activePetId"
     | "petTask"
     | "stealthActive"
@@ -1233,6 +1234,22 @@ export const updateUserDataForCreateBattle = (
         battleType === "COMBAT"
           ? or(inArray(userData.userId, userIds), sql`NOT ${hasMinigameProtection()}`)
           : undefined,
+        // A heal committed after preload must win over the stale pools carried into a new fight.
+        ...fetchedUsers
+          .filter((user) => allParticipantIds.includes(user.userId))
+          .map((user) => {
+            const recovering = info.actionReadiness?.initial;
+            const original =
+              recovering?.userId === user.userId
+                ? recovering
+                : (queuedParticipants.find(
+                    ({ original }) => original.userId === user.userId,
+                  )?.original ?? user);
+            return or(
+              ne(userData.userId, user.userId),
+              eq(userData.curHealth, original.curHealth),
+            );
+          }),
         // Stealth activation during preload must win over a passive patrol's stale visibility snapshot.
         ...(info.villageDuty?.passive
           ? fetchedUsers
