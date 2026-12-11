@@ -410,7 +410,7 @@ export const validateCharacterModelDocument = (
   const clothNodes = nodes.flatMap((node, index) =>
     node.extras?.characterCloth ? [{ node, index }] : [],
   );
-  // A five-column cape needs 25 controls; assembled characters retain their 128-joint limit.
+  // A five-column cape needs 25 controls; assembled skins retain at most 128 GPU joints.
   if (clothNodes.length > 32)
     throw new Error("A character design must use at most 32 secondary cloth joints");
   const jointNodes = new Set(skins.flatMap((skin) => skin.joints));

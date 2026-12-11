@@ -28,8 +28,8 @@ import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEqui
 import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
 import { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characterPoseAtlas";
 
-it.each([93, 127])(
-  "composes bounded pieces within the total rig budget from %s base joints",
+it.each([93, 127, 255])(
+  "bounds garment hierarchies separately from the skin palette from %s base joints",
   (count) => {
     const root = new Group(),
       bones = Array.from({ length: count }, (_, i) => {
@@ -55,14 +55,14 @@ it.each([93, 127])(
         return { meshes: [mesh], parent };
       });
     try {
-      if (count === 127) {
+      if (count === 255) {
         expect(() => extendCharacterClothRig(root, bones, pieces)).toThrow(
-          "128 total joints",
+          "256 hierarchy joints",
         );
-        expect(bones).toHaveLength(128);
+        expect(bones).toHaveLength(256);
       } else {
         expect(extendCharacterClothRig(root, bones, pieces)).toHaveLength(18);
-        expect(bones).toHaveLength(111);
+        expect(bones).toHaveLength(count + 18);
         expect(root.getObjectByName("cloth_hair_0")?.parent).toBe(bones[0]);
         expect(root.getObjectByName("cloth_cape_8")?.parent).toBe(bones[0]);
       }
@@ -266,10 +266,8 @@ const fixture = (
 
 it("extends only the owned rig and restores deterministic cloth poses after defeat or a backwards seek", () => {
   const f = fixture();
-  expect(f.model.skeleton.bones.map((bone) => bone.name)).toEqual([
-    "back",
-    "cloth_cape_tail",
-  ]);
+  expect(f.model.skeleton.bones.map((bone) => bone.name)).toEqual(["cloth_cape_tail"]);
+  expect(f.model.root.getObjectByName("cloth_cape_tail")?.parent?.name).toBe("back");
   expect(f.targetBack.children).toHaveLength(0);
   expect(f.tail.quaternion.toArray()).toEqual([0, 0, 0, 1]);
   f.sample(f.walk, 0.25);
@@ -321,7 +319,7 @@ it("keeps fitted cloth aligned to its animated parent while clearing the floor",
   f.sample(f.die, 1);
   expect(tail.quaternion.toArray()).toEqual([0, 0, 0, 1]);
   expect(new Vector3(...support).applyMatrix4(tail.matrixWorld).y).toBeCloseTo(0.02, 5);
-  expect(f.model.skeleton.bones[0]!.position.y).toBeCloseTo(0.25, 5);
+  expect(f.model.root.getObjectByName("back")!.position.y).toBeCloseTo(0.25, 5);
   expect(f.back.position.y).toBe(1);
   f.sample(f.walk, 0);
   expect(tail.position.toArray()).toEqual(rest);

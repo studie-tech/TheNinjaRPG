@@ -21,7 +21,10 @@ import { configureCharacterEquipment } from "@/libs/rendering/world3d/characterE
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
-import { characterPartGeometry } from "@/libs/rendering/world3d/modelGeometry";
+import {
+  characterPartGeometry,
+  compactCharacterSkin,
+} from "@/libs/rendering/world3d/modelGeometry";
 import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
 
 /**
@@ -72,6 +75,8 @@ export const createCharacterModel = (
   let releaseFlames: (() => void) | undefined;
   let releaseEquipment: (() => void) | undefined;
   const dropSockets: Object3D[] = [];
+  const skinJoints = new Set<number>();
+  const attachmentBones = new Set<Bone>();
   const socketCloth = new Map<Object3D, Bone[]>();
   const followedCloth = new Set<Bone>();
   const needsContacts = cloth.some(
@@ -142,13 +147,18 @@ export const createCharacterModel = (
     // Hidden base anatomy remains solid even when covered by selected clothing.
     if (needsContacts)
       for (const mesh of templateMeshes) {
-        const geometry = characterPartGeometry(mesh, root, skeleton);
+        const geometry = characterPartGeometry(mesh, root, skeleton, skinJoints);
         contactGeometry.push(geometry);
         body.push({ geometry, skeleton });
       }
     for (const piece of pieces) {
       for (const source of piece.meshes) {
-        const geometry = characterPartGeometry(source, piece.root, skeleton);
+        const geometry = characterPartGeometry(
+          source,
+          piece.root,
+          skeleton,
+          skinJoints,
+        );
         owned.push(geometry);
         if (piece.hiddenRegions?.size)
           maskCharacterRegions(geometry, piece.hiddenRegions);
@@ -188,6 +198,7 @@ export const createCharacterModel = (
       for (const attachment of piece.attachments) {
         const bone = byName.get(attachment.bone);
         if (!bone) throw new Error("Equipment attachment joint is unavailable");
+        attachmentBones.add(bone);
         const socket = attachment.node.clone(true);
         socket.traverse((object) => {
           if (object instanceof SkinnedMesh)
@@ -226,6 +237,17 @@ export const createCharacterModel = (
           dropSockets.push(socket);
       }
     }
+    compactCharacterSkin(
+      skeleton,
+      [
+        ...outfit.children.flatMap((mesh) =>
+          mesh instanceof SkinnedMesh ? [mesh.geometry] : [],
+        ),
+        ...contactGeometry,
+      ],
+      skinJoints,
+      attachmentBones,
+    );
     batch = batchCharacterMeshes(outfit);
     releaseSkinning = configureCharacterSkinning(outfit);
     releaseFlames = configureCharacterFlames(root);

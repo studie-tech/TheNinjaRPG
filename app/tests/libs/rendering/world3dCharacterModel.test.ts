@@ -64,6 +64,155 @@ const template = () => {
 };
 
 describe("3D character assembly", () => {
+  it("retains animated hierarchy parents while compacting independently baked garments and crowd poses", () => {
+    const body = paletteFixture(127, [1]);
+    body.bones[0]!.add(...body.bones.slice(1));
+    const garments = ["hair", "cape"].map((name) => {
+      const source = paletteFixture(
+        10,
+        Array.from({ length: 9 }, (_, i) => i + 1),
+      );
+      source.bones[0]!.name = "joint_1";
+      source.bones[0]!.add(...source.bones.slice(1));
+      for (const [index, bone] of source.bones.entries())
+        if (index) {
+          bone.name = `cloth_${name}_${index}`;
+          bone.userData.characterCloth = { length: 0.1, animationOnly: true };
+        }
+      return source;
+    });
+    const actor = createCharacterModel(
+      body.root,
+      [body, ...garments].map((source) => ({
+        root: source.root,
+        meshes: [source.mesh],
+        attachments: [],
+      })),
+    );
+    const clip = new AnimationClip("walk", 1, [
+      new NumberKeyframeTrack("joint_0.position[x]", [0, 1], [0, 0.5]),
+    ]);
+    const atlas = createCharacterPoseAtlas(actor, [clip]);
+    try {
+      expect(actor.skeleton.bones).toHaveLength(19);
+      expect(atlas.texture.image.width).toBe(19 * 4);
+      expect(actor.skeleton.getBoneByName("joint_0")).toBeUndefined();
+      const parent = actor.root.getObjectByName("joint_0")!;
+      expect(parent).toBeInstanceOf(Bone);
+      expect(actor.root.getObjectByName("cloth_hair_9")?.parent?.name).toBe("joint_1");
+      expect(actor.root.getObjectByName("cloth_cape_9")?.parent?.name).toBe("joint_1");
+      const sample = atlas.sample("walk", 1, false);
+      const matrix = new Matrix4().fromArray(
+        atlas.texture.image.data as Float32Array,
+        sample.x * atlas.texture.image.width * 4,
+      );
+      expect(new Vector3().applyMatrix4(matrix).x).toBeCloseTo(0.5, 6);
+      parent.position.x = 0.5;
+      actor.root.updateMatrixWorld(true);
+      actor.root.traverseVisible((node) => {
+        if (node instanceof SkinnedMesh)
+          expect(node.getVertexPosition(0, new Vector3()).x).toBeCloseTo(0.5, 6);
+      });
+      expect(body.bones[0]!.position.x).toBe(0);
+      expect(body.root.getObjectByName("cloth_hair_1")).toBeUndefined();
+      expect(garments[0]!.mesh.geometry.getAttribute("skinIndex").getX(0)).toBe(1);
+    } finally {
+      atlas.dispose();
+      actor.dispose();
+      for (const source of [body, ...garments]) source.dispose();
+    }
+  });
+
+  it.each([false, true])(
+    "enforces the 128-joint GPU budget including unweighted rigid attachments: %s",
+    (attachment) => {
+      const body = paletteFixture(
+        128,
+        Array.from({ length: attachment ? 127 : 128 }, (_, i) => i),
+      );
+      const cloth = paletteFixture(2, [1]);
+      cloth.bones[0]!.name = "joint_0";
+      cloth.bones[1]!.name = "cloth_extra";
+      cloth.bones[0]!.add(cloth.bones[1]!);
+      cloth.bones[1]!.userData.characterCloth = { length: 0.1, animationOnly: true };
+      const pieces = [body, cloth].map((source) => ({
+        root: source.root,
+        meshes: [source.mesh],
+        attachments: [],
+      }));
+      try {
+        if (attachment) {
+          const valid = createCharacterModel(body.root, pieces);
+          expect(valid.skeleton.bones).toHaveLength(128);
+          valid.dispose();
+        }
+        const node = new Group();
+        expect(() =>
+          createCharacterModel(body.root, [
+            ...pieces,
+            {
+              root: body.root,
+              meshes: [],
+              attachments: attachment ? [{ node, bone: "joint_127" }] : [],
+            },
+          ]),
+        ).toThrow("128 weighted or attachment joints");
+        expect(body.bones).toHaveLength(128);
+        expect(body.root.getObjectByName("cloth_extra")).toBeUndefined();
+        expect(node.parent).toBeNull();
+      } finally {
+        body.dispose();
+        cloth.dispose();
+      }
+    },
+  );
+
+  it("remaps secondary influences without changing shared source attributes", () => {
+    const body = paletteFixture(10, [9]),
+      geometry = body.mesh.geometry,
+      count = geometry.getAttribute("position").count;
+    geometry.getAttribute("skinWeight").array.fill(0);
+    for (let i = 0; i < count; i++) geometry.getAttribute("skinWeight").setX(i, 0.5);
+    geometry.setAttribute(
+      "joints_1",
+      new BufferAttribute(
+        Uint16Array.from(Array.from({ length: count }, () => [5, 0, 0, 0]).flat()),
+        4,
+      ),
+    );
+    geometry.setAttribute(
+      "weights_1",
+      new BufferAttribute(
+        Float32Array.from(Array.from({ length: count }, () => [0.5, 0, 0, 0]).flat()),
+        4,
+      ),
+    );
+    const actor = createCharacterModel(body.root, [
+      { root: body.root, meshes: [body.mesh], attachments: [] },
+    ]);
+    try {
+      expect(actor.skeleton.bones.map((bone) => bone.name)).toEqual([
+        "joint_5",
+        "joint_9",
+      ]);
+      actor.root.getObjectByName("joint_5")!.position.y = 2;
+      actor.root.getObjectByName("joint_9")!.position.y = 4;
+      actor.root.updateMatrixWorld(true);
+      actor.root.traverseVisible((node) => {
+        if (!(node instanceof SkinnedMesh)) return;
+        expect(node.geometry.getAttribute("skinIndex").getX(0)).toBe(1);
+        expect(node.geometry.getAttribute("skinIndex1").getX(0)).toBe(0);
+        expect(node.getVertexPosition(0, new Vector3()).y).toBeCloseTo(3, 6);
+      });
+      expect(geometry.getAttribute("skinIndex").getX(0)).toBe(9);
+      expect(geometry.getAttribute("joints_1").getX(0)).toBe(5);
+      expect(body.bones.every((bone) => bone.position.y === 0)).toBe(true);
+    } finally {
+      actor.dispose();
+      body.dispose();
+    }
+  });
+
   it("keeps CPU skinning and crowd bone tables on the same grounded pose", () => {
     const rig = template(),
       actor = createCharacterModel(rig.root, [
@@ -105,7 +254,8 @@ describe("3D character assembly", () => {
       const sample = atlas.sample("die", 1, false),
         matrix = new Matrix4().fromArray(
           atlas.texture.image.data as Float32Array,
-          sample.x * atlas.texture.image.width * 4 + 16,
+          sample.x * atlas.texture.image.width * 4 +
+            actor.skeleton.bones.findIndex((bone) => bone.name === "hand") * 16,
         );
       expect(new Vector3(0, 1, 0).applyMatrix4(matrix).y).toBeCloseTo(0.02);
       expect(rig.root.getObjectByName("character_ground_contact")).toBeUndefined();
@@ -369,7 +519,7 @@ describe("3D character assembly", () => {
     ];
     const a = createCharacterModel(rig.root, pieces);
     const b = createCharacterModel(rig.root, pieces);
-    const hand = a.skeleton.bones[1];
+    const hand = a.root.getObjectByName("hand");
     if (!hand) throw new Error("Missing actor hand");
     a.root.position.set(4, 2, -3);
     hand.rotation.z = Math.PI / 2;
@@ -389,7 +539,7 @@ describe("3D character assembly", () => {
     if (!attached) throw new Error("Missing weapon socket");
     const position = attached.getWorldPosition(new Vector3());
     expect(position.distanceTo(new Vector3(3.98, 3.05, -3))).toBeLessThan(1e-5);
-    expect(b.skeleton.bones[1]?.rotation.z).toBeCloseTo(0, 6);
+    expect(b.root.getObjectByName("hand")?.rotation.z).toBeCloseTo(0, 6);
     expect(rig.hand.rotation.z).toBe(0);
     expect(garment.mesh.visible).toBe(true);
     expect(socket.parent).toBeNull();
@@ -424,3 +574,46 @@ describe("3D character assembly", () => {
     expect(socket.parent).toBeNull();
   });
 });
+
+/** Independently owned source rig with one triangle per selected joint. */
+const paletteFixture = (count: number, weighted: number[]) => {
+  const root = new Group(),
+    bones = Array.from({ length: count }, (_, i) => {
+      const bone = new Bone();
+      bone.name = `joint_${i}`;
+      root.add(bone);
+      return bone;
+    }),
+    geometry = new BufferGeometry(),
+    vertices = weighted.length * 3,
+    joints = new Uint16Array(vertices * 4),
+    weights = new Float32Array(vertices * 4);
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(
+      Float32Array.from(weighted.flatMap(() => [0, 0, 0, 0.1, 0, 0, 0, 0.1, 0])),
+      3,
+    ),
+  );
+  for (let i = 0; i < vertices; i++) {
+    joints[i * 4] = weighted[Math.floor(i / 3)]!;
+    weights[i * 4] = 1;
+  }
+  geometry.setAttribute("skinIndex", new BufferAttribute(joints, 4));
+  geometry.setAttribute("skinWeight", new BufferAttribute(weights, 4));
+  const material = new MeshStandardMaterial(),
+    mesh = new SkinnedMesh(geometry, material);
+  root.add(mesh);
+  root.updateMatrixWorld(true);
+  mesh.bind(new Skeleton(bones), new Matrix4());
+  return {
+    root,
+    bones,
+    mesh,
+    dispose: () => {
+      mesh.skeleton.dispose();
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+};
