@@ -145,6 +145,20 @@ it("blends a wrist correction with authored motion, preserves its grip and retur
     }
     expect(clip.tracks[0]!.values).toEqual(sourceValues);
     expect(composeCharacterGripMotion(clip, [grip])).toBe(result);
+    const rest = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 0.1),
+      restingGrip: CharacterModelGrip = grip.map((joint) =>
+        "offsets" in joint ? { ...joint, restRotation: rest.toArray() } : joint,
+      );
+    mixer.stopAllAction();
+    mixer.clipAction(composeCharacterGripMotion(clip, [restingGrip])).play();
+    mixer.setTime(0.3);
+    expect(
+      hand.quaternion
+        .clone()
+        .normalize()
+        .angleTo(new Quaternion().slerp(turn, 0.3).multiply(rest).multiply(adjustment)),
+    ).toBeLessThan(0.0002);
+    expect(finger.quaternion.clone().normalize().angleTo(closed)).toBeLessThan(0.0001);
     const idle = new AnimationClip("idle", 1, clip.tracks),
       wristOnly: CharacterModelGrip = [grip[1]!];
     expect(composeCharacterGripMotion(idle, [wristOnly])).toBe(idle);
@@ -154,6 +168,94 @@ it("blends a wrist correction with authored motion, preserves its grip and retur
     mixer.stopAllAction();
     mixer.uncacheRoot(root);
   }
+});
+
+it("keeps a resting wrist grip through clip boundaries without resampling constant corrections", () => {
+  const hand = new Bone(),
+    weapon = new Group(),
+    rest = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 9),
+    turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.6),
+    source = new AnimationClip("idle", 1, [
+      new QuaternionKeyframeTrack(
+        "hand_r.quaternion",
+        [0, 0.5, 1],
+        [0, 0, 0, 1, ...turn.toArray(), 0, 0, 0, 1],
+      ),
+    ]),
+    grip: CharacterModelGrip = [
+      { bone: "hand_r", restRotation: rest.toArray(), offsets: {} },
+    ],
+    fitted = composeCharacterGripMotion(source, [grip]),
+    mixer = new AnimationMixer(hand);
+  hand.name = "hand_r";
+  weapon.position.set(0, 0, 0.4);
+  hand.add(weapon);
+  try {
+    for (const time of [0, 0.125, 0.5, 0.875, 1]) {
+      mixer.stopAllAction();
+      const action = mixer.clipAction(fitted).reset().setLoop(LoopOnce, 1);
+      action.clampWhenFinished = true;
+      action.play();
+      mixer.setTime(time);
+      hand.updateMatrixWorld(true);
+      const expected = new Quaternion()
+        .slerp(turn, 1 - Math.abs(time * 2 - 1))
+        .multiply(rest);
+      expect(hand.quaternion.clone().normalize().angleTo(expected)).toBeLessThan(
+        0.0001,
+      );
+      expect(
+        weapon
+          .getWorldPosition(new Vector3())
+          .distanceTo(weapon.position.clone().applyQuaternion(expected)),
+      ).toBeLessThan(0.0001);
+    }
+    expect(fitted.tracks[0]!.times).toEqual(source.tracks[0]!.times);
+    expect(composeCharacterGripMotion(source, [grip])).toBe(fitted);
+    expect(
+      composeCharacterGripMotion(new AnimationClip("die", 1, source.tracks), [grip])
+        .tracks,
+    ).toBe(source.tracks);
+    expect(source.tracks[0]!.values.slice(0, 4)).toEqual(
+      new Float32Array([0, 0, 0, 1]),
+    );
+  } finally {
+    mixer.stopAllAction();
+    mixer.uncacheRoot(hand);
+  }
+});
+
+it("bounds the complete resting wrist pose and animation adjustment on its own hand", () => {
+  const attachment =
+      characterModelProfileValidator.shape.variants.shape.male.shape.main.element.shape
+        .attachments.element,
+    rest = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 9),
+    rotation = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 9),
+    grip = { bone: "hand_r", restRotation: rest.toArray(), offsets: {} },
+    value = { node: "Socket", bone: "hand_r", grip: [grip] };
+  expect(attachment.safeParse(value).success).toBe(true);
+  expect(attachment.safeParse({ ...value, bone: "hand_l" }).success).toBe(false);
+  expect(
+    attachment.safeParse({ ...value, grip: [{ ...grip, restRotation: [1, 0, 0, 0] }] })
+      .success,
+  ).toBe(false);
+  expect(
+    attachment.safeParse({
+      ...value,
+      grip: [
+        {
+          ...grip,
+          offsets: {
+            hurt: [
+              { phase: 0, rotation: [0, 0, 0, 1] },
+              { phase: 0.5, rotation: rotation.toArray() },
+              { phase: 1, rotation: [0, 0, 0, 1] },
+            ],
+          },
+        },
+      ],
+    }).success,
+  ).toBe(false);
 });
 
 it("rejects wrist adjustments without a usable authored hand track", () => {
