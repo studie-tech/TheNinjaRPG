@@ -328,22 +328,71 @@ it("keeps fitted cloth aligned to its animated parent while clearing the floor",
   f.dispose();
 });
 
-it("rejects pieces that give the same secondary joint different rest transforms", () => {
-  const f = fixture(),
-    other = f.tail.clone();
-  other.position.x = 0.1;
-  f.back.add(other);
-  const skeleton = new Skeleton([f.back, other]),
-    mesh = new SkinnedMesh(f.mesh.geometry, f.mesh.material);
-  mesh.bind(skeleton);
-  expect(() =>
-    createCharacterModel(f.template, [
-      { root: f.root, meshes: [f.mesh, mesh], attachments: [] },
-    ]),
-  ).toThrow("consistent definitions");
-  skeleton.dispose();
-  f.dispose();
-});
+it.each([false, true])(
+  "rejects different rest transforms even when animationOnly is %s",
+  (animationOnly) => {
+    const f = fixture(),
+      other = f.tail.clone();
+    f.tail.userData.characterCloth.animationOnly = animationOnly;
+    other.userData.characterCloth.animationOnly = animationOnly;
+    other.position.x = 0.1;
+    f.back.add(other);
+    const skeleton = new Skeleton([f.back, other]),
+      mesh = new SkinnedMesh(f.mesh.geometry, f.mesh.material);
+    mesh.bind(skeleton);
+    expect(() =>
+      createCharacterModel(f.template, [
+        { root: f.root, meshes: [f.mesh, mesh], attachments: [] },
+      ]),
+    ).toThrow("consistent definitions");
+    skeleton.dispose();
+    f.dispose();
+  },
+);
+
+it.each([false, true])(
+  "shares different contact bounds only for baked controls (animationOnly %s)",
+  (animationOnly) => {
+    const root = new Group(),
+      parent = new Bone(),
+      geometry = new BufferGeometry(),
+      material = new MeshStandardMaterial();
+    parent.name = "back";
+    root.add(parent);
+    const bones = [parent];
+    const pieces = [0.2, 0.4].map((length) => {
+      const sourceParent = new Bone(),
+        control = new Bone(),
+        mesh = new SkinnedMesh(geometry, material);
+      sourceParent.name = "back";
+      control.name = "cloth_shared";
+      control.userData.characterCloth = {
+        length,
+        animationOnly,
+        support: [[0, -length, 0]],
+      };
+      sourceParent.add(control);
+      mesh.skeleton = new Skeleton([sourceParent, control]);
+      return { meshes: [mesh] };
+    });
+    try {
+      if (animationOnly) {
+        expect(extendCharacterClothRig(root, bones, pieces)).toHaveLength(1);
+        expect(bones).toHaveLength(2);
+        expect(root.getObjectByName("cloth_shared")?.parent).toBe(parent);
+      } else {
+        expect(() => extendCharacterClothRig(root, bones, pieces)).toThrow(
+          "consistent definitions",
+        );
+      }
+    } finally {
+      for (const piece of pieces)
+        for (const mesh of piece.meshes) mesh.skeleton.dispose();
+      geometry.dispose();
+      material.dispose();
+    }
+  },
+);
 
 it.each([0, 1])(
   "bakes the same cloth transform into crowd poses with gravity %s",
