@@ -73,7 +73,9 @@ const byImage = new Map<string, SpriteAppearance>(
     ...worldNpcAppearances,
   ].flatMap(({ appearance, files }) =>
     files.map(
-      (file) => [`https://uploadthing.b-cdn.net/f/${file}`, appearance] as const,
+      // Full origins identify artwork outside the legacy CDN without rewriting its delivery host.
+      (file) =>
+        [new URL(file, "https://uploadthing.b-cdn.net/f/").href, appearance] as const,
     ),
   ),
 );
