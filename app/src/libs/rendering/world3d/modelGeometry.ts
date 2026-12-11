@@ -1,5 +1,60 @@
-import type { Object3D, Skeleton, SkinnedMesh } from "three";
+import type { Bone, BufferGeometry, Object3D, Skeleton, SkinnedMesh } from "three";
 import { BufferAttribute, Matrix4 } from "three";
+
+/** Keep owned skin and attachment matrices within the GPU budget without removing animated hierarchy nodes. Call before batching or uploading the skeleton. */
+export const compactCharacterSkin = (
+  skeleton: Skeleton,
+  geometries: readonly BufferGeometry[],
+  weighted: ReadonlySet<number>,
+  attachments: ReadonlySet<Bone>,
+) => {
+  const used = new Uint8Array(skeleton.bones.length),
+    attributes = geometries.flatMap((geometry) =>
+      ["", "1"].flatMap((suffix) => {
+        const joints = geometry.getAttribute(`skinIndex${suffix}`),
+          influence = geometry.getAttribute(`skinWeight${suffix}`);
+        return joints && influence ? [{ joints, influence }] : [];
+      }),
+    );
+  for (const joint of weighted) {
+    if (!skeleton.bones[joint])
+      throw new Error("Character skin uses an unavailable joint");
+    used[joint] = 1;
+  }
+  for (const bone of attachments) {
+    const index = skeleton.bones.indexOf(bone);
+    if (index < 0) throw new Error("Character attachment joint is unavailable");
+    used[index] = 1;
+  }
+  // Empty outfits still need a valid pose-table column while their replacement loads.
+  if (!used.includes(1)) used[0] = 1;
+  const retained = skeleton.bones.flatMap((bone, index) => {
+    if (!used[index]) return [];
+    const inverse = skeleton.boneInverses[index];
+    if (!inverse) throw new Error("Character skin bind data is missing");
+    return [{ bone, inverse, index }];
+  });
+  if (retained.length > 128)
+    throw new Error("Character skin needs at most 128 weighted or attachment joints");
+  if (retained.length === skeleton.bones.length) return;
+  const remap = new Uint16Array(skeleton.bones.length);
+  for (const [index, previous] of retained.entries()) remap[previous.index] = index;
+  for (const { joints, influence } of attributes) {
+    for (let vertex = 0; vertex < joints.count; vertex++)
+      for (let component = 0; component < 4; component++)
+        joints.setComponent(
+          vertex,
+          component,
+          influence.getComponent(vertex, component) > 0
+            ? (remap[joints.getComponent(vertex, component)] ?? 0)
+            : 0,
+        );
+    joints.needsUpdate = true;
+  }
+  skeleton.bones = retained.map(({ bone }) => bone);
+  skeleton.boneInverses = retained.map(({ inverse }) => inverse);
+  skeleton.init();
+};
 
 /**
  * Decode a rest-posed part into actor-local bind space and remap its joint indices.
@@ -10,6 +65,7 @@ export const characterPartGeometry = (
   source: SkinnedMesh,
   modelRoot: Object3D,
   skeleton: Skeleton,
+  usedJoints?: Set<number>,
 ) => {
   if (Object.keys(source.geometry.morphAttributes).length)
     throw new Error("Character part morphs must be resolved before publication");
@@ -133,6 +189,8 @@ export const characterPartGeometry = (
   geometry.applyMatrix4(decode);
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
+  // Reuse the decode's joint map instead of rescanning every influence when allocating the skin palette.
+  for (const target of used.values()) usedJoints?.add(target);
   return geometry;
 };
 
