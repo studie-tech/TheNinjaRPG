@@ -10,10 +10,12 @@ export const compactCharacterSkin = (
 ) => {
   const used = new Uint8Array(skeleton.bones.length),
     attributes = geometries.flatMap((geometry) =>
-      ["", "1"].flatMap((suffix) => {
-        const joints = geometry.getAttribute(`skinIndex${suffix}`),
-          influence = geometry.getAttribute(`skinWeight${suffix}`);
-        return joints && influence ? [{ joints, influence }] : [];
+      ["skinIndex", "skinIndex1"].flatMap((name) => {
+        const joints = geometry.getAttribute(name);
+        if (!joints) return [];
+        if (!(joints instanceof BufferAttribute))
+          throw new Error("Character skin indices must be decoded before compaction");
+        return [joints];
       }),
     );
   for (const joint of weighted) {
@@ -39,16 +41,10 @@ export const compactCharacterSkin = (
   if (retained.length === skeleton.bones.length) return;
   const remap = new Uint16Array(skeleton.bones.length);
   for (const [index, previous] of retained.entries()) remap[previous.index] = index;
-  for (const { joints, influence } of attributes) {
-    for (let vertex = 0; vertex < joints.count; vertex++)
-      for (let component = 0; component < 4; component++)
-        joints.setComponent(
-          vertex,
-          component,
-          influence.getComponent(vertex, component) > 0
-            ? (remap[joints.getComponent(vertex, component)] ?? 0)
-            : 0,
-        );
+  for (const joints of attributes) {
+    // The decoder initializes unused influence slots to zero, which always remaps to zero.
+    for (let index = 0; index < joints.array.length; index++)
+      joints.array[index] = remap[joints.array[index] ?? 0] ?? 0;
     joints.needsUpdate = true;
   }
   skeleton.bones = retained.map(({ bone }) => bone);
