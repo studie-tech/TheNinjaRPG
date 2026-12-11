@@ -62,7 +62,9 @@ export const CharacterEquipmentFields = <
   const id = useId();
   const [body, setBody] = useState<CharacterBody>("male");
   const [hand, setHand] = useState<"HAND_1" | "HAND_2">("HAND_1");
-  const [animation, setAnimation] = useState<CharacterAnimationName>("idle");
+  const [animation, setAnimation] = useState<CharacterAnimationName>(
+    item.slot === "HAND" ? "combat" : "idle",
+  );
   const [profile, color, materialColors] = useWatch({
     control,
     name: [
