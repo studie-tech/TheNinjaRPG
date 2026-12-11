@@ -5,6 +5,53 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it("keeps the crested captain's outfit bound to its full artwork origin", () => {
+  const image =
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzlwDv3KMlzDgXyOdtPciChIBs0SK9ja2qJex5";
+  const look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(look?.body).toBe("male");
+  expect(look?.layers).toHaveLength(14);
+  expect(look?.layers.find((layer) => layer.slot === "SHOULDERS")?.profile).toBe(
+    "paired-serpent-pauldrons",
+  );
+  expect(look?.layers.find((layer) => layer.slot === "WAIST")?.profile).toBe(
+    "scaled-serpent-tassets",
+  );
+  expect(look?.layers.find((layer) => layer.slot === "BACK")?.profile).toBe(
+    "ragged-serpent-cloak",
+  );
+  expect(look?.layers.find((layer) => layer.slot === "HAND_1")).toMatchObject({
+    profile: "serpent-broadsword",
+    materialColors: { metal: "silver", leather: "black", gem: "jade" },
+  });
+  expect(look?.layers.find((layer) => layer.slot === "HAND_2")).toMatchObject({
+    profile: "gem-rim-roundshield",
+    mirror: true,
+  });
+  expect(
+    resolveWorldActorAppearance({
+      isNpc: true,
+      avatarLight: `${image}?width=128#face`,
+    }),
+  ).toBe(look);
+  for (const other of [
+    image.replace("bbenpyo9uu.ufs.sh", "uploadthing.b-cdn.net"),
+    image.replace("bbenpyo9uu.ufs.sh", "unrelated.example"),
+    `${image}.other`,
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzphGdIHUCToatIj3q1EcUVmCM7KRrQ2d4ObS0",
+  ])
+    expect(resolveWorldActorAppearance({ isAi: true, avatar: other })).toBeUndefined();
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
+
 it("keeps the hooded guard's independently dyed armour on its exact artwork", () => {
   const image =
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",
