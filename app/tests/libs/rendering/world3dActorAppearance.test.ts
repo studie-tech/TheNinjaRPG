@@ -1,9 +1,17 @@
 import { expect, it } from "bun:test";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
+import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
 
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
+
+it("keeps NPC layers in distinct slots so their looks can be imported", () => {
+  for (const { appearance } of worldNpcAppearances) {
+    const slots = appearance.layers.map((layer) => layer.slot);
+    expect(new Set(slots).size).toBe(slots.length);
+  }
+});
 
 it("keeps the crested captain's outfit bound to its full artwork origin", () => {
   const image =
@@ -62,6 +70,7 @@ it("binds the spear guard's modular outfit to its exact artwork origin", () => {
   expect(look?.layers.find((layer) => layer.slot === "SHOULDERS")?.profile).toBe(
     "field-shoulder-guards",
   );
+  expect(look?.layers.find((layer) => layer.slot === "SHOULDERS")?.color).toBe("black");
   expect(look?.layers.find((layer) => layer.slot === "HAND_1")).toMatchObject({
     profile: "patrol-leaf-spear",
     materialColors: { metal: "green", wood: "black" },
