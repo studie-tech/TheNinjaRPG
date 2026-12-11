@@ -66,7 +66,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           {
             slot: "SHOULDERS",
             profile: "field-shoulder-guards",
-            color: "serpent-steel",
+            color: "black",
             materialColors: {
               cloth: "black",
               metal: "black",
@@ -3298,7 +3298,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "black",
             materialColors: { cloth: "black", leather: "black", secondary: "black" },
           },
-          { slot: "bandana", profile: "headwear-54ce832f68", color: "black" },
+          { slot: "HEAD", profile: "headwear-54ce832f68", color: "black" },
           { slot: "NECKLACE", profile: "scarf", color: "orange" },
           { slot: "BELT", profile: "sash", color: "brown" },
           {
