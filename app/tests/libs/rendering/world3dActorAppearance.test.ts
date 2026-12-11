@@ -38,7 +38,6 @@ it("keeps the crested captain's outfit bound to its full artwork origin", () => 
     image.replace("bbenpyo9uu.ufs.sh", "uploadthing.b-cdn.net"),
     image.replace("bbenpyo9uu.ufs.sh", "unrelated.example"),
     `${image}.other`,
-    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzphGdIHUCToatIj3q1EcUVmCM7KRrQ2d4ObS0",
   ])
     expect(resolveWorldActorAppearance({ isAi: true, avatar: other })).toBeUndefined();
   expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
@@ -50,6 +49,49 @@ it("keeps the crested captain's outfit bound to its full artwork origin", () => 
       spriteAppearance: player,
     }),
   ).toBe(player);
+});
+
+it("binds the spear guard's modular outfit to its exact artwork origin", () => {
+  const image =
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzphGdIHUCToatIj3q1EcUVmCM7KRrQ2d4ObS0";
+  const look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(look?.layers).toHaveLength(16);
+  expect(look?.layers.find((layer) => layer.slot === "HEAD")?.profile).toBe(
+    "scaled-guard-hood",
+  );
+  expect(look?.layers.find((layer) => layer.slot === "SHOULDERS")?.profile).toBe(
+    "field-shoulder-guards",
+  );
+  expect(look?.layers.find((layer) => layer.slot === "HAND_1")).toMatchObject({
+    profile: "patrol-leaf-spear",
+    materialColors: { metal: "green", wood: "black" },
+  });
+  expect(look?.layers.find((layer) => layer.slot === "HAND_2")).toMatchObject({
+    profile: "riveted-roundshield",
+    mirror: true,
+  });
+  expect(look?.layers.find((layer) => layer.slot === "HANDS")?.profile).toBe(
+    "fingerless-gloves",
+  );
+  expect(look?.layers.find((layer) => layer.slot === "NECK")?.profile).toBe(
+    "low-neck-wrap",
+  );
+  expect(
+    resolveWorldActorAppearance({
+      isNpc: true,
+      avatarLight: `${image}?width=128#face`,
+    }),
+  ).toBe(look);
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image.replace("bbenpyo9uu.ufs.sh", "unrelated.example"),
+    }),
+  ).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
+  ).toBeUndefined();
 });
 
 it("keeps the hooded guard's independently dyed armour on its exact artwork", () => {

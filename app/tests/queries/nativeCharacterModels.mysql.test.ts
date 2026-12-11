@@ -327,6 +327,8 @@ describeWithDatabase("native character catalog migration", () => {
       ["scaled-serpent-tassets", "Scaled serpent tassets"],
       ["ragged-serpent-cloak", "Ragged serpent cloak"],
       ["serpent-broadsword", "Serpent broadsword"],
+      ["riveted-roundshield", "Riveted round shield"],
+      ["patrol-leaf-spear", "Patrol leaf spear"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -350,6 +352,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["conical-travel-hat", "headgear", false],
       ["rounded-hood", "headgear", false],
       ["scaled-serpent-hood", "headgear", false],
+      ["scaled-guard-hood", "headgear", false],
       ["tide-aureole", "headgear", false],
       ["tide-beard", "beard", false],
       ["cinder-cowl", "headgear", false],
@@ -424,6 +427,9 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "scaled-serpent-tassets", name: "Custom scaled tassets" },
       { ...asset, id: "ragged-serpent-cloak", name: "Custom ragged cloak" },
       { ...asset, id: "serpent-broadsword", name: "Custom broadsword" },
+      { ...asset, id: "scaled-guard-hood", name: "Custom pointed hood" },
+      { ...asset, id: "riveted-roundshield", name: "Custom riveted shield" },
+      { ...asset, id: "patrol-leaf-spear", name: "Custom patrol spear" },
       { ...asset, id: "plated-headband", name: "Custom plated headband" },
       { ...asset, id: "close-segmented-armour", name: "Custom segmented armour" },
       { ...asset, id: "lapped-hip-guards", name: "Custom hip guards" },
