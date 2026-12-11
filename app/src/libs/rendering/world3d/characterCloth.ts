@@ -47,9 +47,11 @@ export const extendCharacterClothRig = (
     const parent =
       byName.get(source.parent.name) ??
       (source.parent.userData.characterCloth ? add(source.parent, active) : undefined);
-    // Individually bounded pieces share the character's total rig budget when worn together.
-    if (!parent || bones.length >= 128)
-      throw new Error("Cloth needs an available parent and at most 128 total joints");
+    // Keep parent/controller nodes for animation; the assembled skin retains at most 128 GPU joints.
+    if (!parent || bones.length >= 256)
+      throw new Error(
+        "Cloth needs an available parent and at most 256 hierarchy joints",
+      );
     const bone = new Bone();
     bone.name = source.name;
     bone.position.copy(source.position);
@@ -72,7 +74,7 @@ export const extendCharacterClothRig = (
     for (const mesh of piece.meshes)
       for (const bone of mesh.skeleton.bones)
         if (bone.userData.characterCloth) add(bone);
-  if (bones.length > 128) throw new Error("Cloth needs at most 128 total joints");
+  if (bones.length > 256) throw new Error("Cloth needs at most 256 hierarchy joints");
   if (!controllers.size) return [];
   root.updateMatrixWorld(true);
   const depth = (bone: Object3D) => {
