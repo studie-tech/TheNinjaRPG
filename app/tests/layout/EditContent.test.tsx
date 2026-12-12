@@ -2709,7 +2709,7 @@ describe("schema-derived field visibility", () => {
       };
       const view = render(<Editor />);
       expect(view.getByText("Affected Tags")).toBeTruthy();
-      fireEvent.click(view.getByRole("combobox"));
+      fireEvent.click(view.getByRole("combobox", { name: "Affected Tags" }));
       fireEvent.click(view.getByRole("option", { name: /^Heal$/ }));
       await waitFor(() => {
         expect(onChange.mock.calls.at(-1)?.[0]?.[0]?.affectedTag).toEqual([
