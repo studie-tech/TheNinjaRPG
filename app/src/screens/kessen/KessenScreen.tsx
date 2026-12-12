@@ -779,6 +779,7 @@ function KessenHall() {
           decks={summaries}
           defaultDeckId={playDeck?.id}
           loanerFaction={hub.loanerFaction}
+          academy={hub.academy.graduated ? null : hub.academy}
           isStarting={isStarting}
           error={startError}
           resume={
