@@ -790,7 +790,7 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
           <div className="mb-1 font-semibold">Other Effects</div>
           <div className="flex flex-col gap-1">{otherVisuals}</div>
           {otherEffects.some((effect) => effect.potencySource) && (
-            <p className="mt-1 text-muted-foreground text-xs">
+            <p className="mt-1 text-xs">
               Scoped potency shows contributions. Each jutsu uses the larger matching
               skill or jutsu/item total; other bonuses add.
             </p>
