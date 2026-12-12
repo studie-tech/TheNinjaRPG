@@ -54,7 +54,8 @@ async function fixture() {
         join(root, `tests/fixture-${id}.test.ts`),
         `
       import { it, expect } from "bun:test";
-      import { appendFileSync } from "node:fs";
+      import { randomUUID } from "node:crypto";
+      import { renameSync, writeFileSync } from "node:fs";
       import { join } from "node:path";
       import mysql from "mysql2/promise";
       it("fixture ${id}", async () => {
@@ -72,8 +73,10 @@ async function fixture() {
             const [values] = await connection.query("SELECT DISTINCT runKey FROM Probe");
             expect(values.map(row => row.runKey)).toEqual([process.env.SHARD_RUN_KEY]);
           }
-          appendFileSync(join(process.env.SHARD_MARKER_DIR, process.env.SHARD_RUN_KEY + "-${id}.jsonl"),
-            JSON.stringify({ id: ${id}, pid: process.pid, database }) + "\\n");
+          const marker = join(process.env.SHARD_MARKER_DIR, process.env.SHARD_RUN_KEY + "-${id}-" + randomUUID() + ".jsonl");
+          // Publish complete markers before polling or an interrupt can observe them.
+          writeFileSync(marker + ".tmp", JSON.stringify({ id: ${id}, pid: process.pid, database }) + "\\n");
+          renameSync(marker + ".tmp", marker);
           if (process.env.SHARD_WAIT === "1") await new Promise(resolve => setTimeout(resolve, 30_000));
           expect(String(${id})).not.toBe(process.env.SHARD_FAIL_FILE);
         } finally { await connection?.end(); }
@@ -129,8 +132,8 @@ function start(
 }
 
 async function markers(root: string, runKey = "default") {
-  const paths = (await readdir(join(root, "markers"))).filter((path) =>
-    path.startsWith(`${runKey}-`),
+  const paths = (await readdir(join(root, "markers"))).filter(
+    (path) => path.startsWith(`${runKey}-`) && path.endsWith(".jsonl"),
   );
   return (
     await Promise.all(
