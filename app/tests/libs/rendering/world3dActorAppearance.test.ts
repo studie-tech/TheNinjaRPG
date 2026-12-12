@@ -35,6 +35,10 @@ it("keeps the water guards' wrap colours on their exact artwork and thumbnails",
     expect(look?.layers.find((layer) => layer.slot === "HAND_1")?.profile).toBe(
       "dagger",
     );
+    expect(look?.layers.find((layer) => layer.slot === "HEAD")).toMatchObject({
+      profile: "rounded-hood",
+      materialColors: { cloth: "water-blue", trim: "water-white" },
+    });
     expect(
       resolveWorldActorAppearance({
         isNpc: true,

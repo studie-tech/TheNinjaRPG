@@ -55,7 +55,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "water-blue",
             materialColors: {
               cloth: "water-blue",
-              secondary: "water-white",
+              trim: "water-white",
             },
           },
           {
