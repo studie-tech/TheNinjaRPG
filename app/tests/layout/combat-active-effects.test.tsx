@@ -60,6 +60,17 @@ describe("combat active effects", () => {
     expect(view.container.textContent).not.toContain("109");
   });
 
+  it("labels an active stun without its completed success-roll chance", () => {
+    const effect = makeEffect(
+      "stun",
+      { power: 80, rounds: 2, apReduction: 25 },
+      { ...runtime, isNew: false },
+    );
+    const view = render(<VisualizeEffects effects={[effect]} userId={userId} />);
+    expectEffectRow(view, "Stunned", "2 rounds");
+    expect(view.container.textContent).not.toContain("80");
+  });
+
   it("distinguishes Absorb conversions and their real damage scope and rounds", () => {
     const effects = [
       makeEffect(

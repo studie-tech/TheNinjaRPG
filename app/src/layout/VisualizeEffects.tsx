@@ -103,7 +103,7 @@ const DAMAGE_MODIFIER_SECTIONS = [
 ] as const;
 
 /** Active status labels whose raw power is a roll or internal configuration. */
-const STATUS_WITHOUT_AMOUNT = new Set([...PreventTagTypes, "immunity", "seal"]);
+const STATUS_WITHOUT_AMOUNT = new Set([...PreventTagTypes, "immunity", "seal", "stun"]);
 
 const JUTSU_CATS: EffectCategory[] = ["Taijutsu", "Ninjutsu", "Genjutsu", "Bukijutsu"];
 
