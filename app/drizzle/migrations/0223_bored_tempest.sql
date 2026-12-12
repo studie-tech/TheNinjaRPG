@@ -3246,3 +3246,17 @@ UPDATE `GameAsset` AS asset JOIN (SELECT 'rounded-knee-greaves' AS id, CAST('{"u
 SET asset.`characterManifest` = source.nextManifest, asset.`updatedAt` = CURRENT_TIMESTAMP
 WHERE asset.`type` = 'CHARACTER' AND asset.`characterConfig` IS NULL
   AND asset.`characterManifest` = source.previousManifest;
+
+-- Optional wrap clothing preserves staff-owned designs.
+INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('water-wrap-tunic', 'Water wrap tunic', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHykkcMQvYURJhgs76VZtf9wxpMa13Cq0iOnr', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpXmBdebKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D","sha256":"c06b4df78b3ab908353913311bdae042e52aeb834704d9c7f6e166ea170b116f","bytes":1819,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
+
+-- Exact publications retain staff posters, colour selections and metadata.
+UPDATE `GameAsset` AS asset JOIN (
+SELECT 'rounded-hood' AS id, CAST('{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ399l7GN8pYHJX5rdkUTfOKtvu2eGIELmSWqB","sha256":"8e8077882ada648d265b1ceb26fd9ef546c2866e4ce30954411e2c3250284240","bytes":1383,"category":"headgear","format":"model"}' AS JSON) AS previousManifest, CAST('{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJz9RGfdemvaQu94EYJs8HpxVzofny6iPtbgCZ","sha256":"5a0e1946f571e11a85c78c9206f116a4489a20758925f513070cd84c6f6a9fdb","bytes":1406,"category":"headgear","format":"model"}' AS JSON) AS nextManifest
+UNION ALL
+SELECT 'pants' AS id, CAST('{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFKQboZG2iOewJtjGzvNcmEX3TBnoSfMDZPH4","sha256":"68a6322b13dbab59662767069eac041f3277fcfa0ee42ac643171a23e3a3614e","bytes":1647,"category":"equipment","format":"model"}' AS JSON) AS previousManifest, CAST('{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCVM0Hw26OYrIJuNP1pvSyz29edFtKbngjRcA","sha256":"698302513cfccd7234d12882e9d688a69b6d60085aae791c4ac95d38947b7bfe","bytes":1671,"category":"equipment","format":"model"}' AS JSON) AS nextManifest
+UNION ALL
+SELECT 'boots' AS id, CAST('{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXPdoftFqIOpAoLKbZ4nW9Rsil2V67yuFwQhq","sha256":"196ee27261b3286098a9d503404d5be82731a94d007900ecece411d3fd22b6d7","bytes":1500,"category":"equipment","format":"model"}' AS JSON) AS previousManifest, CAST('{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2MONPinMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8","sha256":"f033c9b09008bb6564d799d2d7e26b32269d52bf8e47e4ac97d51e4cc9168663","bytes":1524,"category":"equipment","format":"model"}' AS JSON) AS nextManifest) AS source ON BINARY asset.`id` = BINARY source.id
+SET asset.`characterManifest` = source.nextManifest, asset.`updatedAt` = CURRENT_TIMESTAMP
+WHERE asset.`type` = 'CHARACTER' AND asset.`characterConfig` IS NULL
+  AND asset.`characterManifest` = source.previousManifest;
