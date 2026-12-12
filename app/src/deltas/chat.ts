@@ -1,3 +1,4 @@
+import type { InfiniteData } from "@tanstack/react-query";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import { getInboxNews } from "@/libs/chatPanel";
 import type { NavBarDropdownLink } from "@/libs/menus";
@@ -117,3 +118,31 @@ export const matchesConversationSearch = (
     comment.username.toLowerCase().includes(query)
   );
 };
+
+/** Confirm the saved ID and reporting notice on the initiating view's optimistic message. */
+export const confirmPostedConversationComment = (
+  current:
+    | InfiniteData<RouterOutputs["comments"]["getConversationComments"]>
+    | undefined,
+  optimisticCommentId: string,
+  confirmed: { commentId: string; staffConcern: boolean },
+) =>
+  current && {
+    ...current,
+    pages: current.pages.map((page) =>
+      !page.convo
+        ? page
+        : {
+            ...page,
+            data: page.data.map((comment) =>
+              comment.id === optimisticCommentId
+                ? {
+                    ...comment,
+                    id: confirmed.commentId,
+                    staffConcern: confirmed.staffConcern,
+                  }
+                : comment,
+            ),
+          },
+    ),
+  };

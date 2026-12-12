@@ -3,6 +3,7 @@ import type { RouterOutputs } from "@/app/_trpc/client";
 import {
   applyConversationRead,
   clearInboxNotifications,
+  confirmPostedConversationComment,
   incrementInboxNotifications,
   isInboxDeliveryAfterProfile,
   matchesConversationSearch,
@@ -83,3 +84,27 @@ it.each(["%", "_", "\\"])(
     ).toBe(true);
   },
 );
+
+it("confirms the saved notice on only the matching optimistic message", () => {
+  const other = { id: "other", staffConcern: false };
+  const current = {
+    pages: [
+      { convo: { id: "chat" }, data: [{ id: "pending", staffConcern: false }, other] },
+    ],
+    pageParams: [null],
+  } as unknown as Parameters<typeof confirmPostedConversationComment>[0];
+  const confirmed = confirmPostedConversationComment(current, "pending", {
+    commentId: "saved",
+    staffConcern: true,
+  });
+  expect(confirmed?.pages[0]?.data[0]?.id).toBe("saved");
+  expect(confirmed?.pages[0]?.data[0]?.staffConcern).toBe(true);
+  expect(confirmed?.pages[0]?.data[1]).toBe(current?.pages[0]?.data[1]);
+  expect(current?.pages[0]?.data[0]?.staffConcern).toBe(false);
+  expect(
+    confirmPostedConversationComment(undefined, "pending", {
+      commentId: "saved",
+      staffConcern: true,
+    }),
+  ).toBeUndefined();
+});

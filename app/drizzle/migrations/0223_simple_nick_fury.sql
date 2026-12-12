@@ -1,0 +1,1 @@
+ALTER TABLE `ConversationComment` ADD `staffConcern` boolean DEFAULT false NOT NULL;

@@ -2027,6 +2027,8 @@ export const USER_CAPS: Record<
 
 // OpenAI models
 export const OPENAI_REVIEW_MODEL = "gpt-6-luna";
+export const OPENAI_DECISION_MODEL = "gpt-6-luna";
+export const STAFF_CONCERN_PROBABILITY_THRESHOLD = 0.8;
 /** OpenAI's moderation endpoint model, used as the text gate and for image screening. */
 export const OPENAI_OMNI_MODERATION_MODEL = "omni-moderation-latest";
 export const OPENAI_MODERATION_MODEL = "gpt-4o-mini";

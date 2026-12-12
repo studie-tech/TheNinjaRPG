@@ -178,7 +178,7 @@ export const useConversation = (props: ConversationLogicProps) => {
   >;
 
   const utils = api.useUtils();
-  const { refreshConversationComments, recordConversationRead } =
+  const { refreshConversationComments, recordConversationRead, confirmPostedComment } =
     useConversationCacheUpdate();
   const lastReadAt = conversation?.lastReadAt;
   useEffect(() => {
@@ -492,6 +492,7 @@ export const useConversation = (props: ConversationLogicProps) => {
       reactions: {},
       isPinned: false,
       isReported: false,
+      staffConcern: false,
       isStaffOnly: false,
       challengeMatch: null,
       villageName: author.village?.name ?? null,
@@ -555,14 +556,10 @@ export const useConversation = (props: ConversationLogicProps) => {
             props.onCommentPosted(newComment.comment);
           }
           if (data.commentId && context?.optimisticCommentId) {
-            // Stamp the server id onto the matching optimistic comment only.
-            const { commentId } = data;
-            const { optimisticCommentId } = context;
-            updateCachedComments((data) =>
-              data.map((c) =>
-                c.id === optimisticCommentId ? { ...c, id: commentId } : c,
-              ),
-            );
+            void confirmPostedComment(context.input, context.optimisticCommentId, {
+              commentId: data.commentId,
+              staffConcern: data.staffConcern ?? false,
+            });
           }
           void refreshConversationComments(
             newComment.object_id,

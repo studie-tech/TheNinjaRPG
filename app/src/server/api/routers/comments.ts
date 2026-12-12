@@ -86,6 +86,7 @@ import {
 } from "@/server/utils/push/social";
 import { fetchUserReport } from "@/server/utils/reports";
 import { missingUserMessage } from "@/server/utils/sentry";
+import { classifyStaffConcern } from "@/server/utils/staffConcern";
 import { getNewReactions, processMentions } from "@/utils/chat";
 import {
   canDeleteComment,
@@ -286,6 +287,7 @@ export const commentsRouter = createTRPCRouter({
       if (!titleCheck.success) return titleCheck;
       if (!moderationResult.success) return moderationResult;
       const { processedContent } = processMentions(input.comment);
+      const staffConcern = await classifyStaffConcern(processedContent, input.title);
       // Mutate
       const convoId = await createConvo({
         client: ctx.drizzle,
@@ -294,6 +296,7 @@ export const commentsRouter = createTRPCRouter({
         receiverUserIds: input.users,
         title: input.title,
         content: processedContent,
+        staffConcern,
       });
       return { success: true, message: "Message sent.", conversationId: convoId };
     }),
@@ -505,7 +508,12 @@ export const commentsRouter = createTRPCRouter({
     .meta({ mcp: { description: "Send a message in a conversation" } })
     .use(ratelimitMiddleware)
     .input(mutateCommentSchema)
-    .output(userDeltaResponseSchema.extend({ commentId: z.string().optional() }))
+    .output(
+      userDeltaResponseSchema.extend({
+        commentId: z.string().optional(),
+        staffConcern: z.boolean().optional(),
+      }),
+    )
     .mutation(async ({ ctx, input }) => {
       // Fetch data
       const [convo, user, quotes, sender, moderationResult] = await Promise.all([
@@ -587,6 +595,11 @@ export const commentsRouter = createTRPCRouter({
         .join("");
       const sanitized = `${quoteContent}${quoteContent ? "\n\n" : ""}${sanitize(processedContent)}`;
 
+      const staffConcern =
+        !convo.isStaffAvailable && !isRaidChatConversationId(convo.id)
+          ? await classifyStaffConcern(sanitized)
+          : false;
+
       // Derived
       const usersIdsInConvo = convo.users.map((u) => u.userId);
       // Raid-chat conversations use user2conversation only for read scoping;
@@ -622,6 +635,8 @@ export const commentsRouter = createTRPCRouter({
           effectiveUserId,
           ctx.userId,
           convo.id,
+          undefined,
+          staffConcern,
         ).then(() => {
           if (convo.isPublic) {
             deferModeration(ctx.drizzle, {
@@ -721,6 +736,7 @@ export const commentsRouter = createTRPCRouter({
         success: true,
         message: "Comment posted",
         commentId: commentId,
+        staffConcern,
         ...getOnboardingTaskUserUpdate(questData),
       };
     }),
@@ -812,6 +828,7 @@ export const commentsRouter = createTRPCRouter({
     }),
   editConversationComment: protectedProcedure
     .meta({ mcp: { description: "Edit your conversation message" } })
+    .use(ratelimitMiddleware)
     .input(mutateCommentSchema)
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
@@ -843,10 +860,15 @@ export const commentsRouter = createTRPCRouter({
       // An edit replaces only the author's own text; the quotes attached when the message was
       // sent stay as stored, so they neither count toward the reply limit nor change.
       const sanitized = `${splitQuotedReply(comment.content).quotes}${splitQuotedReply(moderated.sanitized).reply}`;
+      const staffConcern =
+        !convo.isStaffAvailable && !isRaidChatConversationId(convo.id)
+          ? await classifyStaffConcern(sanitized)
+          : false;
       await updateConversationCommentForEditConversationComment(
         ctx.drizzle,
         sanitized,
         commentId,
+        staffConcern,
       );
       deferModeration(ctx.drizzle, {
         content: sanitized,
@@ -1047,6 +1069,7 @@ export const createConvo = async (info: {
   isStaffAvailable?: boolean;
   convoId?: string;
   isPublic?: boolean;
+  staffConcern?: boolean;
 }) => {
   const {
     client,
@@ -1058,6 +1081,7 @@ export const createConvo = async (info: {
     convoId,
     isStaffAvailable = false,
     isPublic = false,
+    staffConcern = false,
   } = info;
   const insertId = convoId ?? nanoid();
   // Unique users to insert in conversation
@@ -1087,6 +1111,8 @@ export const createConvo = async (info: {
       senderUserId,
       authorUserId,
       insertId,
+      undefined,
+      staffConcern,
     ),
   ]);
   if (receiverUserIds.length > 0) {

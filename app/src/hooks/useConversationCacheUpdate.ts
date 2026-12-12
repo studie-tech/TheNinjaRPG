@@ -2,7 +2,11 @@ import { hashKey, type InfiniteData, useQueryClient } from "@tanstack/react-quer
 import { getQueryKey } from "@trpc/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
-import { applyConversationRead, clearInboxNotifications } from "@/deltas/chat";
+import {
+  applyConversationRead,
+  clearInboxNotifications,
+  confirmPostedConversationComment,
+} from "@/deltas/chat";
 import { getInboxNews } from "@/libs/chatPanel";
 import { updateQueryCache } from "@/utils/queryCache";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -34,6 +38,17 @@ export const useConversationCacheUpdate = () => {
     },
     [client],
   );
+  const confirmPostedComment = (
+    input: RouterInputs["comments"]["getConversationComments"],
+    optimisticCommentId: string,
+    confirmed: { commentId: string; staffConcern: boolean },
+  ) =>
+    updateQueryCache<InfiniteData<CommentPage>>(
+      client,
+      getQueryKey(api.comments.getConversationComments, input, "infinite"),
+      (current) =>
+        confirmPostedConversationComment(current, optimisticCommentId, confirmed),
+    );
   const refreshConversationComments = (
     conversationId: string,
     updatedInput?: RouterInputs["comments"]["getConversationComments"],
@@ -55,6 +70,7 @@ export const useConversationCacheUpdate = () => {
   };
   return {
     refreshConversationList,
+    confirmPostedComment,
     refreshConversationComments,
     recordConversationRead,
   };

@@ -153,6 +153,7 @@ const blacklistPanel = (success: boolean) => {
     authorId: friend.userId,
     isPinned: false,
     isReported: false,
+    staffConcern: false,
     isStaffOnly: false,
     challengeMatch: null,
   };
@@ -399,14 +400,19 @@ it("keeps team and panel messages synchronized in both send directions without d
       };
     }
     if (path === "comments.createConversationComment") {
-      const saved = comment(
-        `saved-${comments.length}`,
-        (input as { comment: string }).comment,
-      );
+      const saved = {
+        ...comment(`saved-${comments.length}`, (input as { comment: string }).comment),
+        staffConcern: true,
+      };
       comments = [saved, ...comments];
       // Delivery can precede mutation success; its own echo must not insert another row.
       receive({ message: "new", fromId: "me", commentId: saved.id });
-      return { success: true, message: "Comment posted", commentId: saved.id };
+      return {
+        success: true,
+        message: "Comment posted",
+        commentId: saved.id,
+        staffConcern: true,
+      };
     }
     throw new Error(`Unexpected request: ${path}`);
   });
@@ -430,6 +436,7 @@ it("keeps team and panel messages synchronized in both send directions without d
   await team.findByText("Sent from panel");
   await waitFor(() => expect(hooks.result.current.panel.isCommenting).toBe(false));
   expect(reads).toEqual([15]);
+  expect(hooks.result.current.panel.allComments?.[0]?.staffConcern).toBe(true);
   expect(hooks.result.current.panel.allComments?.map((row) => row.id)).toEqual([
     "saved-1",
     "old",

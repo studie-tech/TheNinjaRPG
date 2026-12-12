@@ -34,6 +34,7 @@ import { QuotingNote } from "@/layout/QuotingNote";
 import { ReactionPill } from "@/layout/ReactionPill";
 import ReportUser from "@/layout/Report";
 import RichInput from "@/layout/RichInput";
+import { StaffConcernNotice } from "@/layout/StaffConcernNotice";
 import type { ChatStartUser } from "@/libs/chatPanel";
 import { showUserRank } from "@/libs/profile";
 import { cn } from "@/libs/shadui";
@@ -139,6 +140,7 @@ export function CompactComment(props: CompactCommentProps) {
             {props.children}
           </div>
         )}
+        {comment.staffConcern && <StaffConcernNotice />}
         {reactions.length > 0 && (
           <TooltipProvider delayDuration={300}>
             <div className="mt-[4px] flex flex-wrap gap-[4px]">

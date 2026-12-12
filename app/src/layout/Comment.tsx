@@ -22,6 +22,7 @@ import { QuotingNote } from "@/layout/QuotingNote";
 import { ReactionPill } from "@/layout/ReactionPill";
 import ReportUser from "@/layout/Report";
 import RichInput from "@/layout/RichInput";
+import { StaffConcernNotice } from "@/layout/StaffConcernNotice";
 import type { ChatStartUser } from "@/libs/chatPanel";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
@@ -402,6 +403,9 @@ const BaseComment: React.FC<BaseCommentProps> = (props) => {
         <div data-reading-text className="[&_img]:h-auto [&_img]:max-w-full">
           {props.children}
         </div>
+      )}
+      {"staffConcern" in props.comment && props.comment.staffConcern && (
+        <StaffConcernNotice />
       )}
     </Post>
   );

@@ -304,6 +304,7 @@ const conversationCommentColumns = (poster: typeof posterUser | typeof userData)
   reactions: conversationComment.reactions,
   isPinned: conversationComment.isPinned,
   isReported: conversationComment.isReported,
+  staffConcern: conversationComment.staffConcern,
   villageName: battleNoticeAuthorField<string | null>(village.name, null),
   villageHexColor: battleNoticeAuthorField<string | null>(village.hexColor, null),
   villageKageId: battleNoticeAuthorField<string | null>(village.kageId, null),
@@ -415,6 +416,7 @@ export const insertConversationComment = (
   authorId: string,
   conversationId: string,
   challengeMatch?: ChallengeMatch,
+  staffConcern = false,
 ) =>
   client.insert(conversationComment).values({
     id: id,
@@ -423,6 +425,7 @@ export const insertConversationComment = (
     authorId: authorId,
     conversationId: conversationId,
     challengeMatch: challengeMatch ?? null,
+    staffConcern,
   });
 
 /** Build the `conversation` update for `createConversationComment`, setting `updatedAt`, using predicates on `id`. */
@@ -588,10 +591,11 @@ export const updateConversationCommentForEditConversationComment = (
   client: Pick<DrizzleClient, "update">,
   sanitized: string,
   commentId: string,
+  staffConcern: boolean,
 ) =>
   client
     .update(conversationComment)
-    .set({ content: sanitized })
+    .set({ content: sanitized, staffConcern })
     .where(eq(conversationComment.id, commentId));
 
 /** Build the `conversationComment` deletion for `deleteConversationComment`, using predicates on `id`. */

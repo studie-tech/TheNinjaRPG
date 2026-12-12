@@ -108,6 +108,7 @@ const comment = {
   reactions: {},
   isPinned: false,
   isReported: false,
+  staffConcern: false,
   isStaffOnly: false,
   challengeMatch: null,
 };
@@ -132,6 +133,51 @@ const toggleEdit = (view: ReturnType<typeof render>) => {
   expect(toggle).not.toBeNull();
   fireEvent.click(toggle!);
 };
+
+describe("staff reporting guidance", () => {
+  it.each([false, true])(
+    "shows the neutral notice in compact=%s and clears it after an edit",
+    (compact) => {
+      const view = render(
+        <CommentOnConversation
+          comment={{ ...comment, staffConcern: true }}
+          user={user}
+          compact={compact}
+        >
+          {comment.content}
+        </CommentOnConversation>,
+      );
+      expect(
+        view.getByRole("complementary", { name: "Reporting staff concerns" }),
+      ).toBeTruthy();
+      expect(
+        view
+          .getByRole("link", { name: "report specific incidents" })
+          .getAttribute("href"),
+      ).toBe("/support/create");
+      expect(
+        view
+          .getByRole("link", { name: "staff guidelines and reporting process" })
+          .getAttribute("href"),
+      ).toBe("/manual/staff#staff-concerns");
+      expect(
+        view.getByText(/does not determine whether misconduct occurred/),
+      ).toBeTruthy();
+      view.rerender(
+        <CommentOnConversation
+          comment={{ ...comment, staffConcern: false }}
+          user={user}
+          compact={compact}
+        >
+          {comment.content}
+        </CommentOnConversation>,
+      );
+      expect(
+        view.queryByRole("complementary", { name: "Reporting staff concerns" }),
+      ).toBeNull();
+    },
+  );
+});
 
 describe("conversation comment editing permissions", () => {
   it("shows the saved message when an open editor loses permission and retains the draft for recovery", () => {
