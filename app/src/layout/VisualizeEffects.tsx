@@ -677,9 +677,9 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
       </div>
     );
   };
-  // Two columns from 13rem (156px at default scale) limit panel height; narrower
-  // inspection panels keep one column so scoped labels have room to wrap.
-  const compactGridClass = "grid gap-x-2 gap-y-1 @min-[13rem]:grid-cols-2";
+  // Two columns need 16rem (192px at default scale) to fit mastery names and values;
+  // narrower inspection panels use one column to avoid extra label wrapping.
+  const compactGridClass = "grid gap-x-2 gap-y-1 @min-[16rem]:grid-cols-2";
 
   const activeCurses = filteredEffects.filter(
     (effect) =>
