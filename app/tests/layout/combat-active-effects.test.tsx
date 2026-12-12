@@ -290,7 +290,7 @@ describe("combat active effects", () => {
     );
     const view = render(<VisualizeEffects effects={[effect]} userId={userId} />);
     expect(
-      view.getByText("Potency (Increase Damage Given, Fire) +20 ↻ 2"),
+      view.getByText("Potency (Increase Damage Given; Fire) +20 ↻ 2"),
     ).toBeTruthy();
   });
 
@@ -410,9 +410,9 @@ describe("combat active effects", () => {
         userId={userId}
       />,
     );
-    expect(view.getByText("Potency (Reflect, Fire, Jutsu/items) +20 ↻ 2")).toBeTruthy();
+    expect(view.getByText("Potency (Reflect; Fire; Jutsu/items) +20 ↻ 2")).toBeTruthy();
     expect(
-      view.getByText("Potency (Reflect, Water, Jutsu/items) +30 ↻ 2"),
+      view.getByText("Potency (Reflect; Water; Jutsu/items) +30 ↻ 2"),
     ).toBeTruthy();
     expect(view.queryByText(/\+50/)).toBeNull();
   });
@@ -448,6 +448,41 @@ describe("combat active effects", () => {
     expect(view.getByText("Potency (Damage, Heal) +5 ↻ 10")).toBeTruthy();
   });
 
+  it("keeps broad potency scopes concise and separates excluded tags from elements", () => {
+    const skill = makeEffect(
+      "increasepotency",
+      { power: 5, rounds: 10, affectedTag: ["all"], affectedElements: ["Water"] },
+      { ...runtime, fromType: "skill", id: "skill" },
+    );
+    const jutsu = makeEffect(
+      "increasepotency",
+      {
+        power: 10,
+        rounds: 3,
+        affectedTag: ["damage", "heal"],
+        affectedElements: ["Water"],
+      },
+      { ...runtime, id: "jutsu" },
+    );
+    const meal = makeEffect(
+      "increasepotency",
+      { power: 3, affectedTag: ["all"], affectedElements: ["Water"] },
+      {
+        ...runtime,
+        fromType: "item",
+        id: "meal",
+        timedBuffExpiresAt: Date.now() + 60_000,
+      },
+    );
+    const view = render(
+      <VisualizeEffects effects={[skill, jutsu, meal]} userId={userId} />,
+    );
+    expect(view.getByText(/^Potency \(Damage, Heal; Water\) \+13/)).toBeTruthy();
+    expect(
+      view.getByText(/^Potency \(All except Damage, Heal; Water\) \+8/),
+    ).toBeTruthy();
+  });
+
   it("shows source contributions when overlapping element scopes depend on the jutsu", () => {
     const skill = makeEffect(
       "increasepotency",
@@ -470,9 +505,9 @@ describe("combat active effects", () => {
       { ...runtime, fromType: "item", id: "item" },
     );
     const view = render(<VisualizeEffects effects={[skill, item]} userId={userId} />);
-    expect(view.getByText("Potency (Damage, Water, Jutsu/items) +10 ↻ 2")).toBeTruthy();
+    expect(view.getByText("Potency (Damage; Water; Jutsu/items) +10 ↻ 2")).toBeTruthy();
     expect(
-      view.getByText("Potency (Damage, Fire, Water, Skills) +5 ↻ 10"),
+      view.getByText("Potency (Damage; Fire, Water; Skills) +5 ↻ 10"),
     ).toBeTruthy();
     expect(view.getByText(/Each jutsu uses the larger matching/)).toBeTruthy();
     expect(view.queryByText(/\+15/)).toBeNull();
@@ -494,13 +529,13 @@ describe("combat active effects", () => {
       const view = render(
         <VisualizeEffects effects={[skill, active]} userId={userId} />,
       );
-      expect(view.getByText("Potency (Damage, Water) +10 ↻ 2")).toBeTruthy();
+      expect(view.getByText("Potency (Damage; Water) +10 ↻ 2")).toBeTruthy();
       expect(view.queryByText(/\+15/)).toBeNull();
       view.rerender(<VisualizeEffects effects={[active, skill]} userId={userId} />);
-      expect(view.getByText("Potency (Damage, Water) +10 ↻ 2")).toBeTruthy();
+      expect(view.getByText("Potency (Damage; Water) +10 ↻ 2")).toBeTruthy();
       active.rounds = 0;
       view.rerender(<VisualizeEffects effects={[skill, active]} userId={userId} />);
-      expect(view.getByText("Potency (Damage, Water) +5 ↻ 10")).toBeTruthy();
+      expect(view.getByText("Potency (Damage; Water) +5 ↻ 10")).toBeTruthy();
     },
   );
 

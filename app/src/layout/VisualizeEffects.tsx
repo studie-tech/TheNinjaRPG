@@ -28,6 +28,7 @@ import {
   getPotencyTagSelection,
   isNegativeUserEffect,
   isPositiveUserEffect,
+  PotencyTagTypes,
 } from "@/validators/combat";
 
 type EffectCategory =
@@ -568,19 +569,23 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
       return `${label} (${e.detail === "ENMITY" ? "Current Enmity" : "Generation"})`;
     }
     if (e.type !== "potency") return label;
+    let tagScope = "";
+    if (e.detail && e.detail !== "all") {
+      const tags = e.detail.split(", ");
+      const included = tags.map((tag) => POTENCY_TAG_LABELS[tag] ?? tag).join(", ");
+      const excluded = PotencyTagTypes.filter((tag) => !tags.includes(tag));
+      const complement = `All except ${excluded.map((tag) => POTENCY_TAG_LABELS[tag]).join(", ")}`;
+      tagScope =
+        excluded.length > 0 && complement.length < included.length
+          ? complement
+          : included;
+    }
     const parts = [
-      ...(e.detail && e.detail !== "all"
-        ? [
-            e.detail
-              .split(", ")
-              .map((tag) => POTENCY_TAG_LABELS[tag] ?? tag)
-              .join(", "),
-          ]
-        : []),
+      ...(tagScope ? [tagScope] : []),
       ...(e.detailElements ? [e.detailElements] : []),
       ...(e.potencySource ? [e.potencySource] : []),
     ];
-    return parts.length > 0 ? `${label} (${parts.join(", ")})` : label;
+    return parts.length > 0 ? `${label} (${parts.join("; ")})` : label;
   };
 
   const otherVisuals = otherEffects.map((e) => (
