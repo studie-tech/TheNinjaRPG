@@ -357,6 +357,55 @@ describe("potency arithmetic", () => {
     expect(resolvePotencyTags(action, effects, "attacker")[0]?.power).toBe(66);
   });
 
+  it("adds timed meal potency to skill and in-combat bonuses, including the display", () => {
+    const action = makeAction([makeTag("damage", { power: 40, elements: ["Water"] })]);
+    const skill = makePotency(
+      { power: 3, affectedTag: ["all"], affectedElements: ["Water"] },
+      { fromType: "skill" },
+    );
+    const meal = makePotency(
+      { power: 3, affectedTag: ["damage"] },
+      { fromType: "item", timedBuffExpiresAt: Date.now() + 60_000 },
+    );
+    const active = makePotency({ power: 10, affectedTag: ["damage"] });
+    const armor = makePotency(
+      { power: 2, affectedTag: ["damage"] },
+      { fromType: "armor" },
+    );
+    const cases: [UserEffect[], number][] = [
+      [[skill, meal], 6],
+      [[meal, active], 13],
+      [[skill, meal, active], 13],
+      [[skill, meal, active, armor], 15],
+    ];
+    for (const calculation of ["static", "percentage"] as const) {
+      for (const effect of [skill, meal, active, armor])
+        effect.calculation = calculation;
+      for (const [effects, bonus] of cases) {
+        for (const ordered of [effects, [...effects].reverse()]) {
+          expect(resolvePotencyTags(action, ordered, "attacker")[0]?.power).toBeCloseTo(
+            calculation === "static" ? 40 + bonus : 40 * (1 + bonus / 100),
+          );
+          const row = getPotencyDisplayScopes(ordered, "attacker").find(
+            (scope) =>
+              (scope.affectedTags.includes("damage") ||
+                scope.affectedTags.includes("all")) &&
+              (!scope.affectedElements.length ||
+                scope.affectedElements.includes("Water")),
+          );
+          expect(row?.power).toBe(bonus);
+        }
+      }
+    }
+    for (const effect of [skill, meal, active]) effect.calculation = "static";
+    skill.power = 5;
+    expect(resolvePotencyTags(action, [skill, meal], "attacker")[0]?.power).toBe(48);
+    meal.timedBuffExpiresAt = Date.now() - 1;
+    expect(
+      resolvePotencyTags(action, [skill, meal, active], "attacker")[0]?.power,
+    ).toBe(50);
+  });
+
   it("applies each multi-selection once, with element filtering in both modes and directions", () => {
     const action = makeAction([
       makeTag("damage", { power: 40, elements: ["Fire"] }),

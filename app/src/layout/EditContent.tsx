@@ -2310,13 +2310,14 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
           power. For power 40, an increase of 20 gives 60 in Static mode or 48 in
           Percentage mode. All affects every supported tag on subsequent jutsu. Active
           modifiers add together within each mode; overlapping skill-tree bonuses and
-          jutsu/item bonuses use only the larger source total. Static applies first.
-          Affected Elements limits those tags to any of the selected elements. Select
-          multiple Affected Tags to affect any of them; All overrides individual
-          selections. Leave elements empty to affect all elements, including
-          non-elemental tags. With no specific tags selected, None or an empty selection
-          uses elements only; without selected elements, no tags are affected. None
-          under Affected Elements matches tags without an element.
+          in-combat jutsu/item bonuses use only the larger source total. Meal bonuses
+          stack with either source. Static applies first. Affected Elements limits those
+          tags to any of the selected elements. Select multiple Affected Tags to affect
+          any of them; All overrides individual selections. Leave elements empty to
+          affect all elements, including non-elemental tags. With no specific tags
+          selected, None or an empty selection uses elements only; without selected
+          elements, no tags are affected. None under Affected Elements matches tags
+          without an element.
         </p>
       )}
       <EditContent

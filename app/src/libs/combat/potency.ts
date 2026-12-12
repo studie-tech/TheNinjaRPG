@@ -67,9 +67,13 @@ export const getPotencyDescription = (
 
 const supportedTags: ReadonlySet<string> = new Set(PotencyTagTypes);
 
-/** Keep the stronger overlapping bonus source group while retaining penalties and other sources. */
+/** Keep the stronger skill or in-combat bonus group; timed meals and other sources remain additive. */
 export const selectPotencyBonuses = <
-  T extends { power: number; fromType?: UserEffect["fromType"] },
+  T extends {
+    power: number;
+    fromType?: UserEffect["fromType"];
+    timedBuffExpiresAt?: number;
+  },
 >(
   modifiers: T[],
 ): T[] => {
@@ -79,6 +83,7 @@ export const selectPotencyBonuses = <
   const active = modifiers.filter(
     (modifier) =>
       modifier.power > 0 &&
+      modifier.timedBuffExpiresAt === undefined &&
       (modifier.fromType === "jutsu" || modifier.fromType === "item"),
   );
   if (!skill.length || !active.length) return modifiers;
@@ -231,12 +236,14 @@ export const resolvePotencyTags = (
     flat: number;
     percentage: number;
     fromType: UserEffect["fromType"];
+    timedBuffExpiresAt?: number;
   })[] = [];
   for (const effect of getActivePotencyEffects(usersEffects, casterId)) {
     const amount = getEffectPower(effect);
     const sign = effect.type === "increasepotency" ? 1 : -1;
     modifiers.push({
       fromType: effect.fromType,
+      timedBuffExpiresAt: effect.timedBuffExpiresAt,
       affectedTag: getPotencyTagSelection(
         effect.affectedTag,
       ) as PotencyTag["affectedTag"],
@@ -259,6 +266,7 @@ export const resolvePotencyTags = (
         matching.map((modifier) => ({
           power: modifier[mode],
           fromType: modifier.fromType,
+          timedBuffExpiresAt: modifier.timedBuffExpiresAt,
         })),
       ).reduce((sum, modifier) => sum + modifier.power, 0);
     const flat = total("flat");
