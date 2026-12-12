@@ -1555,6 +1555,13 @@
       "when": 1796895786514,
       "tag": "0222_powerful_junta",
       "breakpoints": false
+    },
+    {
+      "idx": 223,
+      "version": "5",
+      "when": 1796905396741,
+      "tag": "0223_bored_tempest",
+      "breakpoints": false
     }
   ]
 }

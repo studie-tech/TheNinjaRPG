@@ -103,7 +103,16 @@ export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknow
         ...(data.type === "CHARACTER" ? { licenseDetails: "", url: "" } : {}),
       };
       await submitContent(asset, next, (newAsset) =>
-        updateAsset({ id: asset.id, data: newAsset }),
+        updateAsset({
+          id: asset.id,
+          data: {
+            ...newAsset,
+            characterManifest:
+              newAsset.characterManifest?.format === "model"
+                ? { ...newAsset.characterManifest, format: "model" }
+                : null,
+          },
+        }),
       );
     },
     (_errors) => {

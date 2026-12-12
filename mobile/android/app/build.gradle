@@ -30,6 +30,9 @@ android {
     testOptions {
         unitTests.all {
             systemProperty 'tnr.mobileRoot', rootProject.projectDir.parentFile.absolutePath
+            // Runtime SDK downloads use the same Maven Central origin as Gradle dependencies.
+            systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+            testLogging.exceptionFormat = 'full'
             // Robolectric's API 36 shared-memory bridge uses the JDK file-descriptor API.
             jvmArgs '--add-opens=java.base/jdk.internal.access=ALL-UNNAMED'
         }

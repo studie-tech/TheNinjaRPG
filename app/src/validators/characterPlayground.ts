@@ -53,6 +53,7 @@ export type CharacterPlaygroundRecipe = z.infer<
 export type CharacterPreviewInspection = {
   direction: CharacterPlaygroundRecipe["direction"];
   playing: boolean;
-  frame: number;
+  /** Seconds into the selected motion; independent of sprite sampling and display density. */
+  time: number;
   origin?: number;
 };

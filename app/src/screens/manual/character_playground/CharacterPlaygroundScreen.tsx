@@ -9,7 +9,7 @@ import {
   Share2,
   Undo2,
 } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -28,16 +28,20 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useCharacterDesigns } from "@/hooks/characterSprites";
+import { useCharacterDesigns } from "@/hooks/characterModels";
+import { useLocalStorage } from "@/hooks/localstorage";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import { CharacterPreview, characterAnimationLabels } from "@/layout/CharacterPreview";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
-import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
-import { characterDesignName as wardrobeName } from "@/libs/characterSprites/designs";
+import { visibleSpriteLayers } from "@/libs/characterSprites/catalog";
+import {
+  type CharacterDesignConfig,
+  characterDesignColors,
+  characterDesignName as wardrobeName,
+} from "@/libs/characterSprites/designs";
 import {
   characterPlaygroundAppearance,
-  characterPlaygroundCoverage,
   defaultCharacterPlaygroundRecipe,
   parseCharacterPlaygroundRecipe,
   wearCharacterDesign,
@@ -47,8 +51,8 @@ import { CharacterWardrobe } from "@/screens/manual/character_playground/Charact
 import { moveItem } from "@/utils/array";
 import { downloadBlob } from "@/utils/dom";
 import { canChangeContent } from "@/utils/permissions";
-import type { CharacterConfig } from "@/validators/characterAsset";
 import type { CharacterPlaygroundRecipe } from "@/validators/characterPlayground";
+import { characterPlaygroundRecipeValidator } from "@/validators/characterPlayground";
 import { characterPreviewAnimationNames } from "@/validators/characterSprites";
 
 type Recipe = CharacterPlaygroundRecipe;
@@ -58,32 +62,40 @@ export function CharacterPlaygroundScreen() {
   const { hasAccess, userData } = useRequireRole(canChangeContent);
   if (!userData || !hasAccess)
     return <Loader explanation="Checking character playground access" />;
-  return <CharacterPlayground key={userData.userId} />;
+  return <CharacterPlayground key={userData.userId} userId={userData.userId} />;
 }
 
-function CharacterPlayground() {
+function CharacterPlayground({ userId }: { userId: string }) {
   const designs = useCharacterDesigns();
+  const [storedRecipe, storeRecipe] = useLocalStorage<Recipe>(
+    `character-playground:${userId}`,
+    defaultCharacterPlaygroundRecipe(),
+  );
   const [draft, setDraft] = useState<{
     recipe: Recipe;
     past: Recipe[];
     future: Recipe[];
-  }>(() => ({ recipe: defaultCharacterPlaygroundRecipe(), past: [], future: [] }));
+  }>(() => ({
+    recipe:
+      characterPlaygroundRecipeValidator.safeParse(storedRecipe).data ??
+      defaultCharacterPlaygroundRecipe(),
+    past: [],
+    future: [],
+  }));
   const { recipe } = draft;
+  // Shell changes can remount this screen; retain the bounded look, not its playback clock or undo history.
+  useEffect(() => storeRecipe(recipe), [recipe, storeRecipe]);
   const [selected, setSelected] = useState("hair");
   const [stackPieces, setStackPieces] = useState(false);
   const [playing, setPlaying] = useState(true);
-  const [frame, setFrame] = useState(0);
-  const [origin, setOrigin] = useState(0);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [origin, setOrigin] = useState(() => performance.now());
   const [backdrop, setBackdrop] = useState("neutral");
-  const [resolution, setResolution] = useState<"preview" | "gameplay">("preview");
   const [sharing, setSharing] = useState(false);
   const [recipeText, setRecipeText] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const catalog = useMemo(
-    () => buildCharacterCatalog(designs.data ?? []),
-    [designs.data],
-  );
   const configs = useMemo(
     () =>
       new Map(
@@ -93,19 +105,22 @@ function CharacterPlayground() {
       ),
     [designs.data],
   );
+  const catalog = useMemo(() => ({ designs: Object.fromEntries(configs) }), [configs]);
   const appearance = useMemo(() => characterPlaygroundAppearance(recipe), [recipe]);
-  const coverage = useMemo(
-    () => characterPlaygroundCoverage(catalog, recipe),
-    [catalog, recipe],
-  );
+  const coveredSlots = useMemo(() => {
+    const visible = new Set(visibleSpriteLayers(catalog, appearance));
+    return appearance.layers
+      .filter((layer) => !visible.has(layer))
+      .map((layer) => layer.slot!);
+  }, [catalog, appearance]);
   const inspection = useMemo(
     () => ({
       direction: recipe.direction,
       playing,
-      frame: Math.min(frame, coverage.frames - 1),
+      time: Math.min(time, duration),
       origin,
     }),
-    [recipe.direction, playing, frame, coverage.frames, origin],
+    [recipe.direction, playing, time, duration, origin],
   );
   const update = (change: Recipe | ((current: Recipe) => Recipe)) => {
     setDraft((current) => {
@@ -141,15 +156,24 @@ function CharacterPlayground() {
     update((current) => ({
       ...current,
       layers: current.layers.map((layer) => {
-        if (layer.slot === slot) return { ...layer, ...change };
+        if (layer.slot === slot)
+          return {
+            ...layer,
+            ...change,
+            // Merge channel deltas against current state so rapid edits retain other dyes.
+            ...(change.materialColors && {
+              materialColors: { ...layer.materialColors, ...change.materialColors },
+            }),
+          };
         // Face and body use one skin tone, including embedded skin on garments.
         if (
           change.color &&
           ["body", "head"].includes(slot) &&
           ["body", "head"].includes(layer.slot) &&
-          configs.get(layer.profile)?.variants[
-            `${current.body}/${change.color}/${layer.eyes ?? configs.get(layer.profile)?.defaultEyes}`
-          ]
+          configs.has(layer.profile) &&
+          characterDesignColors(configs.get(layer.profile)!, [current.body]).includes(
+            change.color,
+          )
         )
           return { ...layer, color: change.color };
         return layer;
@@ -162,7 +186,7 @@ function CharacterPlayground() {
         : { ...current, layers: current.layers.filter((layer) => layer.slot !== slot) },
     );
   const wear = (
-    design: { id: string; characterConfig: CharacterConfig },
+    design: { id: string; characterConfig: CharacterDesignConfig },
     hand: "left" | "right",
     extraSlot?: string,
   ) => {
@@ -175,32 +199,40 @@ function CharacterPlayground() {
     setSelected(next.layers.at(-1)!.slot);
   };
   const restart = () => {
-    setFrame(0);
+    setTime(0);
     setOrigin(performance.now());
   };
   const rotate = (offset: number) => {
-    const index = facings.findIndex(([value]) => value === recipe.direction);
-    update({
-      ...recipe,
-      direction: facings[(index + offset + facings.length) % facings.length]![0],
+    update((current) => {
+      const index = facings.findIndex(([value]) => value === current.direction);
+      return {
+        ...current,
+        direction: facings[(index + offset + facings.length) % facings.length]![0],
+      };
     });
   };
   const togglePlayback = () => {
     if (playing) {
-      setFrame(
-        Math.floor(Math.max(0, performance.now() - origin) / coverage.frameMs) %
-          coverage.frames,
+      const elapsed = Math.max(0, performance.now() - origin) / 1000;
+      setTime(
+        duration > 0
+          ? recipe.animation === "die"
+            ? Math.min(elapsed, duration)
+            : elapsed % duration
+          : 0,
       );
       setPlaying(false);
     } else {
-      setOrigin(performance.now() - frame * coverage.frameMs);
+      const resume = recipe.animation === "die" && time >= duration ? 0 : time;
+      setTime(resume);
+      setOrigin(performance.now() - resume * 1000);
       setPlaying(true);
     }
   };
   const serialized = JSON.stringify(recipe, null, 2);
   const applyRecipe = () => {
     try {
-      const imported = parseCharacterPlaygroundRecipe(recipeText, catalog);
+      const imported = parseCharacterPlaygroundRecipe(recipeText, configs);
       update(imported);
       setSelected(imported.layers[0]!.slot);
       restart();
@@ -320,7 +352,7 @@ function CharacterPlayground() {
                     size="sm"
                     variant={recipe.body === body ? "default" : "outline"}
                     aria-pressed={recipe.body === body}
-                    onClick={() => update({ ...recipe, body })}
+                    onClick={() => update((current) => ({ ...current, body }))}
                   >
                     {body === "male" ? "Male" : "Female"}
                   </Button>
@@ -329,14 +361,13 @@ function CharacterPlayground() {
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 @[480px]:grid-cols-1">
                 <CharacterPreview
                   user={{}}
-                  catalog={catalog}
                   appearance={appearance}
                   animation={recipe.animation}
                   inspection={inspection}
-                  resolution={resolution}
+                  onAnimationDuration={setDuration}
                   allowHeadZoom
                   className={cn("w-full max-w-64", background)}
-                  label={resolution === "preview" ? "Your character" : "In-game size"}
+                  label="Your character"
                 />
                 <div className="min-w-0 space-y-3">
                   <Choice
@@ -347,10 +378,10 @@ function CharacterPlayground() {
                       characterAnimationLabels[animation],
                     ])}
                     onChange={(animation) => {
-                      update({
-                        ...recipe,
+                      update((current) => ({
+                        ...current,
                         animation: animation as Recipe["animation"],
-                      });
+                      }));
                       restart();
                     }}
                   />
@@ -378,6 +409,7 @@ function CharacterPlayground() {
                         size="icon"
                         aria-label={playing ? "Pause animation" : "Play animation"}
                         aria-pressed={!playing}
+                        disabled={!duration}
                         onClick={togglePlayback}
                       >
                         {playing ? (
@@ -413,31 +445,25 @@ function CharacterPlayground() {
                         ]}
                         onChange={setBackdrop}
                       />
-                      <Choice
-                        label="Detail"
-                        value={resolution}
-                        options={[
-                          ["preview", "256px preview"],
-                          ["gameplay", "128px gameplay"],
-                        ]}
-                        onChange={(value) => setResolution(value as typeof resolution)}
-                      />
-                      <Label htmlFor="playground-frame">
+                      <Label htmlFor="playground-time">
                         {playing
-                          ? "Inspect frame"
-                          : `Frame ${Math.min(frame + 1, coverage.frames)} of ${coverage.frames}`}
+                          ? "Inspect animation"
+                          : `${Math.min(time, duration).toFixed(2)} / ${duration.toFixed(2)} seconds`}
                       </Label>
                       <input
-                        id="playground-frame"
-                        aria-label="Animation frame"
+                        id="playground-time"
+                        aria-label="Animation position"
+                        aria-valuetext={`${Math.min(time, duration).toFixed(2)} of ${duration.toFixed(2)} seconds`}
                         type="range"
                         min={0}
-                        max={coverage.frames - 1}
-                        value={Math.min(frame, coverage.frames - 1)}
+                        max={duration}
+                        step={0.01}
+                        value={Math.min(time, duration)}
+                        disabled={!duration}
                         className="w-full accent-primary"
                         onChange={(event) => {
                           setPlaying(false);
-                          setFrame(Number(event.target.value));
+                          setTime(Number(event.target.value));
                         }}
                       />
                       <Button
@@ -453,14 +479,6 @@ function CharacterPlayground() {
                   </details>
                 </div>
               </div>
-              {(coverage.missingDesigns.length > 0 ||
-                coverage.missingAnimations.length > 0) && (
-                <p role="status" className="mt-3 text-xs">
-                  {coverage.missingDesigns.length
-                    ? "Some pieces have no artwork for this character. Try another design."
-                    : "Some pieces use a still pose for this animation."}
-                </p>
-              )}
             </aside>
             <CharacterWardrobe
               designs={designs.data}
@@ -605,8 +623,8 @@ function CharacterPlayground() {
             )}
             <p className="mt-3 text-muted-foreground text-xs">
               {designs.data.length} library designs.{" "}
-              {coverage.coveredSlots.length
-                ? `Covered base parts: ${coverage.coveredSlots.join(", ")}.`
+              {coveredSlots.length
+                ? `Covered base parts: ${coveredSlots.join(", ")}.`
                 : ""}
             </p>
           </details>

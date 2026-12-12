@@ -27,11 +27,6 @@ import * as globalAudio from "@/layout/GlobalAudioProvider";
 import MenuBoxProfile from "@/layout/MenuBoxProfile";
 import * as statusBar from "@/layout/StatusBar";
 import * as combatSettings from "@/layout/UserCombatSettings";
-import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
-import {
-  packCharacterCatalog,
-  unpackCharacterCatalog,
-} from "@/libs/characterSprites/transport";
 import { resolveHotkeys } from "@/libs/combat/hotkeys";
 import type { BattleState } from "@/libs/combat/types";
 import * as toast from "@/libs/toast";
@@ -42,32 +37,26 @@ import {
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
 import { makeCompleteBattle, makeEffect, makeUser } from "../../setup/combat";
-import { customCharacterCatalog } from "../../setup/customCharacters";
 import { dungeonBattleState } from "../../setup/dungeon";
 import { mockUserContextValue } from "../../setup/userContext";
 
 // Keep the real page and query lifecycles, substituting only its WebGL scene.
 const loadingEvents: string[] = [];
 const endTurn = vi.fn();
-let sceneCatalogLoader: (() => Promise<unknown>) | undefined;
-let heldSceneCatalog: unknown;
 const actualDynamic = dynamic.default;
 const CombatScene = (({
   ref,
   battleState,
   arenaActions,
-  loadCharacterCatalog,
   config,
 }: {
   ref?: Ref<CombatHandle>;
   battleState: BattleState;
   arenaActions?: ReactNode;
-  loadCharacterCatalog: () => Promise<unknown>;
   config?: { showAggro?: boolean; resourceBarsVisibility?: string };
 }) => {
   useImperativeHandle(ref, () => ({ endTurn }));
   loadingEvents.push(`scene:${battleState.battle?.id}`);
-  sceneCatalogLoader = loadCharacterCatalog;
   return (
     <>
       <p>
@@ -109,8 +98,6 @@ afterEach(async () => {
   clients.splice(0).forEach((queryClient) => queryClient.clear());
   loadingEvents.length = 0;
   endTurn.mockClear();
-  sceneCatalogLoader = undefined;
-  heldSceneCatalog = undefined;
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
@@ -172,18 +159,12 @@ const mount = (
   const prefetchAssets = vi.fn(async ({ ids }: { ids: string[] }) => {
     loadingEvents.push(`assets:${ids.join(",")}`);
   });
-  const packedCatalog = packCharacterCatalog(customCharacterCatalog);
-  const sceneCatalog = unpackCharacterCatalog(packedCatalog);
-  const sceneSources = { catalog: packedCatalog, manifests: [] };
-  const fetchSceneCatalog = vi.fn(async () => {
-    loadingEvents.push("catalog");
-    return sceneSources;
-  });
+  const fetchSceneCatalog = vi.fn();
   const utils = {
     gameAsset: {
       getCharacterSceneCatalog: {
         fetch: fetchSceneCatalog,
-        getData: () => heldSceneCatalog,
+        getData: vi.fn(),
       },
     },
     profile: { getUser: { invalidate: refetchProfile } },
@@ -302,7 +283,6 @@ const mount = (
     queryClient,
     prefetchAssets,
     fetchSceneCatalog,
-    sceneCatalog,
     changeLayout: (next: Partial<typeof combatConfig>) => {
       combatConfig = { ...combatConfig, ...next };
       view.rerender(tree());
@@ -509,7 +489,7 @@ it("does not load interactive combat or live battle state for Spectate", async (
   await view.findByText(/no usable recording/i);
   expect(read).not.toHaveBeenCalled();
   expect(view.queryByText(`Active battle ${battle.id}`)).toBeNull();
-  expect(sceneCatalogLoader).toBeUndefined();
+  expect(loadingEvents).toHaveLength(0);
 });
 
 it("starts asset loading before mounting each new battle scene, preserving the query input order", async () => {
@@ -553,61 +533,23 @@ it("starts asset loading before mounting each new battle scene, preserving the q
   }
 });
 
-it("requests the battlefield's artwork catalog alongside the battle and hands it to the scene", async () => {
+it("mounts the physical battlefield without requesting the sprite catalog", async () => {
   let respond!: (value: Response) => void;
-  const { view, fetchSceneCatalog, sceneCatalog } = mount(
-    "catalog",
+  const { view, fetchSceneCatalog } = mount(
+    "physical",
     () =>
       new Promise((resolve) => {
         respond = resolve;
       }),
   );
-  // The catalog is in flight while the battle query is still pending.
-  await waitFor(() => expect(fetchSceneCatalog).toHaveBeenCalledTimes(1));
+  expect(fetchSceneCatalog).not.toHaveBeenCalled();
   const battle = makeCompleteBattle({
-    id: "catalog",
+    id: "physical",
     usersState: [makeUser({ userId: "player" })],
   });
   await act(async () => respond({ battle, result: null } as unknown as Response));
-  await waitFor(() => expect(view.getByText("Active battle catalog")).toBeDefined());
-  expect(loadingEvents.indexOf("catalog")).toBeLessThan(
-    loadingEvents.indexOf("scene:catalog"),
-  );
-  // The first scene consumes that request instead of starting another one.
-  const library = (await sceneCatalogLoader!()) as CharacterCatalog;
-  expect(library).toEqual(sceneCatalog);
-  await library.ensureProfiles!(["body", "katana"]);
-  expect(fetchSceneCatalog).toHaveBeenCalledTimes(1);
-  expect(await sceneCatalogLoader!()).toBe(library);
-  expect(sceneCatalog).toEqual(
-    unpackCharacterCatalog(packCharacterCatalog(customCharacterCatalog)),
-  );
-});
-
-it("draws with the catalog the travel map already holds while refreshing it", async () => {
-  const packed = packCharacterCatalog(customCharacterCatalog);
-  const held = unpackCharacterCatalog(packed);
-  heldSceneCatalog = { catalog: packed, manifests: [] };
-  const battle = makeCompleteBattle({
-    id: "held-catalog",
-    usersState: [makeUser({ userId: "player" })],
-  });
-  const { view, fetchSceneCatalog } = mount(
-    battle.id,
-    async () =>
-      ({
-        battle,
-        result: null,
-      }) as unknown as Response,
-  );
-  await waitFor(() =>
-    expect(view.getByText("Active battle held-catalog")).toBeDefined(),
-  );
-  const library = (await sceneCatalogLoader!()) as CharacterCatalog;
-  expect(library).toEqual(held);
-  await library.ensureProfiles!(["body", "katana"]);
-  // The refreshed copy is for later scenes; this one does not wait for it.
-  expect(fetchSceneCatalog).toHaveBeenCalledTimes(1);
+  await view.findByText("Active battle physical");
+  expect(fetchSceneCatalog).not.toHaveBeenCalled();
 });
 
 it("recovers a settled battle missing behind a cached character ID", async () => {
@@ -1338,6 +1280,8 @@ it("starts each battle and each visit without the previous battle's selection", 
   );
   const store = getDefaultStore();
   await view.findByText("Active battle first");
+  // The committed battle binds its keyboard listener in a passive effect.
+  await act(async () => {});
   fireEvent.keyDown(document, { key: "a" });
   expect(store.get(userContext.combatActionIdAtom)).toBe("basicAttack");
 
@@ -1347,6 +1291,7 @@ it("starts each battle and each visit without the previous battle's selection", 
     expect(store.get(userContext.combatActionIdAtom)).toBeUndefined(),
   );
 
+  await act(async () => {});
   fireEvent.keyDown(document, { key: "a" });
   expect(store.get(userContext.combatActionIdAtom)).toBe("basicAttack");
   view.unmount();

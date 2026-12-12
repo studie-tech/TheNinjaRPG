@@ -1,0 +1,174 @@
+import {
+  AnimationClip,
+  InterpolateLinear,
+  Quaternion,
+  QuaternionKeyframeTrack,
+} from "three";
+import references from "@/drizzle/data/characterModels/animations.json";
+import { characterPreviewAnimation } from "@/libs/characterSprites/actions";
+import { composeCharacterClothMotion } from "@/libs/rendering/world3d/characterClothMotions";
+import {
+  type CharacterGroundContact,
+  composeCharacterGroundMotion,
+} from "@/libs/rendering/world3d/characterGroundContact";
+import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
+import type {
+  CharacterModelAnimations,
+  CharacterModelGrip,
+} from "@/validators/characterModel";
+import type {
+  CharacterAnimationName,
+  CharacterBody,
+  CharacterDirection,
+} from "@/validators/characterSprites";
+
+const gripped = new WeakMap<AnimationClip, GripCache>();
+
+/** Lease one requested motion clip independently of an actor's clothes and geometry. */
+export const acquireCharacterModelAnimation = (
+  body: CharacterBody,
+  animation: CharacterAnimationName,
+  sources?: CharacterModelMotionSources,
+) => {
+  const mapped = characterPreviewAnimation(animation);
+  const key = mapped === "stand" ? "idle" : mapped;
+  const motions = sources && "motions" in sources ? sources.motions : sources;
+  const lease = acquireModelMedia((motions ?? references[body])[key]);
+  return {
+    resource: lease.resource.then((model) => {
+      const clip = model.animations.find((entry) => entry.name === key);
+      if (!clip) throw new Error("Character animation is unavailable");
+      return sources && "motions" in sources
+        ? composeCharacterGroundMotion(
+            composeCharacterGripMotion(
+              composeCharacterClothMotion(clip, sources.cloth),
+              sources.grips ?? [],
+            ),
+            (motions ?? references[body])[key].sha256,
+            sources.contacts,
+          )
+        : clip;
+    }),
+    release: lease.release,
+  };
+};
+
+/** Runtime additions remain lease-owned and never change the published body motion references. */
+export type CharacterModelMotionSources =
+  | CharacterModelAnimations
+  | {
+      motions: CharacterModelAnimations;
+      cloth: readonly AnimationClip[];
+      grips?: readonly CharacterModelGrip[];
+      contacts?: readonly CharacterGroundContact[];
+    };
+
+/** Prepare resting grips and action adjustments once per clip; defeat retains its authored release pose. */
+export const composeCharacterGripMotion = (
+  body: AnimationClip,
+  grips: readonly CharacterModelGrip[],
+) => {
+  if (!grips.length || body.name === "die") return body;
+  const poses = [...new Set(grips)].sort((a, b) =>
+    (a[0]?.bone ?? "").localeCompare(b[0]?.bone ?? ""),
+  );
+  let cache = gripped.get(body);
+  if (!cache) {
+    cache = { next: new WeakMap() };
+    gripped.set(body, cache);
+  }
+  for (const pose of poses) {
+    let child = cache.next.get(pose);
+    if (!child) {
+      child = { next: new WeakMap() };
+      cache.next.set(pose, child);
+    }
+    cache = child;
+  }
+  if (cache.clip) return cache.clip;
+  const handTracks = new Map<string, QuaternionKeyframeTrack>();
+  for (const grip of poses)
+    for (const joint of grip) {
+      const { bone } = joint;
+      const name = `${bone}.quaternion`;
+      let fitted: QuaternionKeyframeTrack;
+      if ("offsets" in joint) {
+        const offsets = joint.offsets[body.name as keyof typeof joint.offsets];
+        if (!offsets && !joint.restRotation) continue;
+        const source = body.tracks.find((track) => track.name === name);
+        if (
+          !(source instanceof QuaternionKeyframeTrack) ||
+          source.getInterpolation() !== InterpolateLinear ||
+          !Number.isFinite(body.duration) ||
+          body.duration <= 0 ||
+          body.duration > 30
+        )
+          throw new Error("Wrist offsets need an authored linear hand rotation track.");
+        const offset = new QuaternionKeyframeTrack(
+            name,
+            offsets?.map((frame) => frame.phase * body.duration) ?? [0, body.duration],
+            offsets?.flatMap((frame) => frame.rotation) ?? [0, 0, 0, 1, 0, 0, 0, 1],
+          ),
+          authored = source.InterpolantFactoryMethodLinear(),
+          adjustment = offset.InterpolantFactoryMethodLinear(),
+          rotation = new Quaternion(),
+          rest = joint.restRotation
+            ? new Quaternion().fromArray(joint.restRotation)
+            : new Quaternion(),
+          delta = new Quaternion(),
+          // Two changing rotations need a composed curve, prepared once rather than per rendered frame.
+          count = Math.ceil(body.duration * 120),
+          times = [
+            ...new Set([
+              ...source.times,
+              ...offset.times,
+              ...(offsets
+                ? Array.from({ length: count + 1 }, (_, i) =>
+                    Math.fround((i / count) * body.duration),
+                  )
+                : []),
+            ]),
+          ].sort((a, b) => a - b),
+          values = times.flatMap((time) =>
+            rotation
+              .fromArray(authored.evaluate(time))
+              .multiply(rest)
+              .multiply(delta.fromArray(adjustment.evaluate(time)))
+              .normalize()
+              .toArray(),
+          );
+        fitted = new QuaternionKeyframeTrack(name, times, values);
+      } else {
+        fitted = new QuaternionKeyframeTrack(
+          name,
+          [0, body.duration],
+          [...joint.rotation, ...joint.rotation],
+        );
+      }
+      if (handTracks.has(name))
+        throw new Error("Equipment cannot pose the same hand joint twice.");
+      handTracks.set(name, fitted);
+    }
+  if (!handTracks.size) {
+    cache.clip = body;
+    return body;
+  }
+  cache.clip = new AnimationClip(
+    body.name,
+    body.duration,
+    [
+      ...body.tracks.filter((track) => !handTracks.has(track.name)),
+      ...handTracks.values(),
+    ],
+    body.blendMode,
+  );
+  return cache.clip;
+};
+
+/** Physical yaw for the shared six character-facing directions; south faces +Z. */
+export const characterModelYaw = (direction: CharacterDirection) =>
+  [Math.PI, -Math.PI / 3, 0, Math.PI / 3, (-Math.PI * 2) / 3, (Math.PI * 2) / 3][
+    direction
+  ] ?? 0;
+
+type GripCache = { next: WeakMap<CharacterModelGrip, GripCache>; clip?: AnimationClip };

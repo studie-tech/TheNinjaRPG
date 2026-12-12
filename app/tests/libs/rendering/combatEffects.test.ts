@@ -19,7 +19,7 @@ import { applyEnemySkillEffectsToTargets } from "@/libs/combat/skillEffects";
 import type { GroundEffect, ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
 import { STILL_EFFECT_MARKER } from "@/libs/rendering/animation";
-import { groundDecalBoundaries } from "@/libs/rendering/primitives/groundDecal";
+import { groundDecalBoundaries } from "@/libs/rendering/groundDecalBoundaries";
 import type { GameRenderer } from "@/libs/rendering/runtime";
 import { createCombatEffects } from "@/libs/rendering/scenes/combatEffects";
 import { createCombatPlayback } from "@/libs/rendering/scenes/combatPlayback";

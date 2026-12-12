@@ -8,7 +8,6 @@ import {
   exists,
   gt,
   gte,
-  inArray,
   isNull,
   lt,
   notExists,
@@ -18,7 +17,6 @@ import {
 import { alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
 import {
-  aiSpriteAnimation,
   towerDefenseClaimReceipt,
   towerDefenseRun,
   userData,
@@ -292,38 +290,3 @@ export const listTowerDefenseRunForGetLeaderboard = (
     },
   });
 };
-
-/** Sheets the arena draws enemies with. */
-const TD_ROSTER_ACTIONS = ["idle", "move"];
-
-/** Build the strongest AI characters with idle or walking sprite sheets. */
-export const listTowerDefenseRoster = (
-  client: Pick<DrizzleClient, "query" | "select">,
-) =>
-  client.query.userData.findMany({
-    columns: { userId: true, username: true, level: true, avatar: true },
-    where: (table) =>
-      and(
-        eq(table.isAi, true),
-        eq(table.isSummon, false),
-        exists(
-          client
-            .select({ id: aiSpriteAnimation.userId })
-            .from(aiSpriteAnimation)
-            .where(
-              and(
-                eq(aiSpriteAnimation.userId, table.userId),
-                inArray(aiSpriteAnimation.actionKey, TD_ROSTER_ACTIONS),
-              ),
-            ),
-        ),
-      ),
-    with: {
-      spriteAnimationBindings: {
-        where: inArray(aiSpriteAnimation.actionKey, TD_ROSTER_ACTIONS),
-        with: { animation: true },
-      },
-    },
-    orderBy: (table) => [desc(table.level), table.userId],
-    limit: 64,
-  });

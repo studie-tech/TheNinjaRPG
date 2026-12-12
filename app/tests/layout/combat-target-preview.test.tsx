@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import * as models from "@/hooks/characterModels";
 import { CombatTargetPreview } from "@/layout/CombatTargetPreview";
 import * as modal from "@/layout/Modal";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
 import * as battlefield from "@/libs/rendering/scenes/battlefieldPreview";
 
+const sources = vi.fn(async () => ({}));
 const dispose = vi.fn();
 const setTargeting = vi.fn();
 const createPreview = vi.fn(
@@ -26,6 +28,7 @@ const createPreview = vi.fn(
   },
 );
 beforeEach(() => {
+  vi.spyOn(models, "useCharacterModelSources").mockReturnValue(sources);
   vi.spyOn(battlefield, "createBattlefieldPreview").mockImplementation(
     createPreview as never,
   );
@@ -51,6 +54,7 @@ it("loads combat rendering only when requested and releases it when help closes"
   fireEvent.click(trigger);
   await view.findByRole("button", { name: "A1 (0, 0)" });
   expect(createPreview).toHaveBeenCalledTimes(1);
+  expect(createPreview).toHaveBeenCalledWith(expect.objectContaining({ sources }));
   await waitFor(() => expect(setTargeting).toHaveBeenCalled());
   fireEvent.click(view.getAllByRole("button", { name: "Close" }).at(-1)!);
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());

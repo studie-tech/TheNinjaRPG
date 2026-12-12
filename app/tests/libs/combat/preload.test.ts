@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import {
   IMG_AVATAR_DEFAULT,
   IMG_BASIC_ATTACK,
@@ -6,18 +6,27 @@ import {
   IMG_BASIC_MOVE,
   IMG_BASIC_WAIT,
 } from "@/drizzle/constants";
-import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
+import motionReferences from "@/drizzle/data/characterModels/animations.json";
+import offhandReferences from "@/drizzle/data/characterModels/offhandAnimations.json";
+import { combatArtUrls, shouldPreloadFirstBattle } from "@/libs/combat/preload";
 import {
-  combatArtUrls,
-  openingPoseSheetUrls,
-  shouldPreloadFirstBattle,
-} from "@/libs/combat/preload";
-import type { CharacterAnimation } from "@/libs/spriteAnimations";
+  openingModelMediaUrls,
+  preloadCombatCharacter,
+} from "@/libs/rendering/world3d/characterPreload";
+import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
+import * as images from "@/utils/image";
 import type { SpriteAppearance } from "@/validators/characterSprites";
+import {
+  nativeCharacterAnimations,
+  nativeCharacterEquipment,
+  nativeCharacterModel,
+} from "../../setup/nativeCharacterModel";
 
 const CDN = "https://uploadthing.b-cdn.net/f";
 const LEGACY = "https://ui0arpl8sm.ufs.sh/f";
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("shouldPreloadFirstBattle", () => {
   const awake = { status: "AWAKE", battleId: null };
@@ -52,100 +61,7 @@ describe("shouldPreloadFirstBattle", () => {
   });
 });
 
-describe("openingPoseSheetUrls", () => {
-  const clips = (...names: string[]) =>
-    Object.fromEntries(names.map((name) => [name, [[0], [0], [0], [0]]]));
-  const layout = (...names: string[]) => ({
-    cell: 32 as const,
-    pixelsPerUnit: 32,
-    columns: 1,
-    clips: clips(...names),
-    cells: [{ x: 0, y: 0, trim: { x: 0, y: 0, width: 32, height: 32 } }],
-  });
-  const sheet = (key: string, layoutIndex: number, component: string) => ({
-    image: `${LEGACY}/${key}`,
-    depth: `${LEGACY}/${key}-depth`,
-    layout: layoutIndex,
-    z: 1,
-    component,
-  });
-  const design = (category: string) => ({
-    category,
-    replacementSlots: [],
-    defaultColor: "light",
-    defaultEyes: "blue",
-  });
-  const appearance: SpriteAppearance = {
-    version: 1,
-    body: "male",
-    layers: [
-      { slot: "body", profile: "body", color: "light" },
-      { slot: "shirt", profile: "shirt", color: "light" },
-    ],
-  };
-  const catalogWith = (shirtLayouts: number[]): CharacterCatalog => ({
-    layouts: [
-      layout("idle", "hurt"),
-      layout("walk", "stand", "slash"),
-      layout("stand", "walk"),
-      layout("spellcast"),
-    ],
-    designs: { body: design("body"), shirt: design("equipment") } as never,
-    entries: {
-      "body/male/light/blue": [
-        sheet("body-idle", 0, "body"),
-        sheet("body-walk", 1, "body"),
-      ],
-      "shirt/male/light/blue": shirtLayouts.map((index) =>
-        sheet(`shirt-${index}`, index, "shirt"),
-      ),
-    },
-  });
-
-  it("requests the sheets that draw the idle pose, raw from the CDN", () => {
-    expect(openingPoseSheetUrls(catalogWith([0, 1]), appearance)).toEqual([
-      `${CDN}/body-idle`,
-      `${CDN}/body-idle-depth`,
-      `${CDN}/shirt-0`,
-      `${CDN}/shirt-0-depth`,
-    ]);
-  });
-
-  it("opens standing when a part never draws idle", () => {
-    expect(openingPoseSheetUrls(catalogWith([2]), appearance)).toEqual([
-      `${CDN}/body-walk`,
-      `${CDN}/body-walk-depth`,
-      `${CDN}/shirt-2`,
-      `${CDN}/shirt-2-depth`,
-    ]);
-  });
-
-  it("keeps every sheet of a part that never draws the pose", () => {
-    const urls = openingPoseSheetUrls(catalogWith([0, 3]), {
-      ...appearance,
-      layers: [appearance.layers[1]!],
-    });
-    expect(urls).toEqual([`${CDN}/shirt-0`, `${CDN}/shirt-0-depth`]);
-    const standing = openingPoseSheetUrls(catalogWith([3]), {
-      ...appearance,
-      layers: [appearance.layers[1]!],
-    });
-    expect(standing).toEqual([`${CDN}/shirt-3`, `${CDN}/shirt-3-depth`]);
-  });
-});
-
 describe("combatArtUrls", () => {
-  const idle: CharacterAnimation = {
-    id: "idle",
-    name: "Idle",
-    url: `${CDN}/double-idle`,
-    smallUrl: `${CDN}/double-idle-small`,
-    columns: 8,
-    rows: 4,
-    frameCount: 30,
-    fps: 12.5,
-    facing: "left",
-  };
   const actionImages = [
     IMG_BASIC_ATTACK,
     IMG_BASIC_MEDITATE,
@@ -153,12 +69,14 @@ describe("combatArtUrls", () => {
     IMG_BASIC_WAIT,
   ];
 
-  it("requests a known opponent's portrait and idle sheet as the battlefield does", () => {
-    const art = combatArtUrls({ avatar: `${LEGACY}/double.webp`, sheets: { idle } });
-    expect(art.textures).toEqual([
-      `${CDN}/double.webp?width=256`,
-      `${CDN}/double-idle-small`,
-    ]);
+  it("warms an exact native opponent without downloading portrait or sprite sheets", () => {
+    const art = combatArtUrls({
+      avatar: `${LEGACY}/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp`,
+    });
+    expect(
+      art.appearance?.layers.some((layer) => layer.profile === "tunic-aad010a02b"),
+    ).toBe(true);
+    expect(art.textures).toEqual([]);
     expect(art.images).toEqual(actionImages.map((image) => `${image}?width=125`));
   });
 
@@ -176,4 +94,177 @@ describe("combatArtUrls", () => {
     expect(art.textures).toEqual([]);
     expect(art.images).toHaveLength(actionImages.length);
   });
+});
+
+describe("openingModelMediaUrls", () => {
+  const appearance: SpriteAppearance = {
+    version: 1,
+    body: "female",
+    layers: [
+      { slot: "body", profile: "body", color: "light" },
+      { slot: "shirt", profile: "shirt", color: "blue" },
+    ],
+  };
+  const setup = () => {
+    const body = nativeCharacterModel("body"),
+      shirt = nativeCharacterModel("shirt");
+    body.metadata.category = "body";
+    body.metadata.replacementSlots = [];
+    const full = shirt.variants.female.main[0]!;
+    full.media = { ...full.media, url: `${CDN}/shirt-full` };
+    full.detail = {
+      medium: {
+        ...full.media,
+        url: `${CDN}/shirt-medium`,
+        textures: [
+          {
+            url: `${CDN}/fabric-texture`,
+            sha256: "f".repeat(64),
+            bytes: 100,
+            width: 1,
+            height: 1,
+          },
+        ],
+      },
+    };
+    return {
+      body,
+      shirt,
+      definitions: new Map([
+        ["body", body],
+        ["shirt", shirt],
+      ]),
+    };
+  };
+
+  it("warms one gameplay tier and shared raw textures, with full geometry only as its fallback", () => {
+    const f = setup();
+    expect(openingModelMediaUrls(appearance, f.definitions)).toEqual([
+      f.body.variants.female.main[0]!.media.url,
+      `${CDN}/shirt-medium`,
+      `${CDN}/fabric-texture`,
+      motionReferences.female.combat.url,
+    ]);
+    expect(openingModelMediaUrls(appearance, f.definitions, "full")).toEqual([
+      f.body.variants.female.main[0]!.media.url,
+      `${CDN}/shirt-full`,
+      motionReferences.female.combat.url,
+    ]);
+  });
+
+  it("warms the physical offhand and its compatible combat motion", () => {
+    const f = setup(),
+      weapon = nativeCharacterEquipment(f.body);
+    const left = weapon.variants.female.motionSets!.offhand!;
+    left.animations.combat = { ...left.animations.combat, url: `${CDN}/left-combat` };
+    f.definitions.set("weapon", weapon);
+    const urls = openingModelMediaUrls(
+      {
+        ...appearance,
+        layers: [
+          ...appearance.layers,
+          { slot: "HAND_2", profile: "weapon", color: "gray", mirror: true },
+        ],
+      },
+      f.definitions,
+    );
+    expect(urls).toContain(weapon.variants.female.offhand![0]!.media.url);
+    expect(urls).not.toContain(weapon.variants.female.main[0]!.media.url);
+    expect(urls).toContain(`${CDN}/left-combat`);
+    expect(urls).not.toContain(motionReferences.female.combat.url);
+  });
+
+  it("warms shared left-arm actions for ordinary offhand equipment", () => {
+    const f = setup();
+    f.body.variants.female.main[0]!.media.sha256 = offhandReferences.female.rigSha256;
+    const weapon = nativeCharacterEquipment(f.body);
+    delete weapon.variants.female.motionSets;
+    f.definitions.set("weapon", weapon);
+    const urls = openingModelMediaUrls(
+      {
+        ...appearance,
+        layers: [
+          ...appearance.layers,
+          { slot: "HAND_1", profile: "weapon", color: "gray", mirror: true },
+        ],
+      },
+      f.definitions,
+    );
+    expect(urls).toContain(offhandReferences.female.animations.combat.url);
+    expect(urls).not.toContain(motionReferences.female.combat.url);
+  });
+
+  it("keeps custom body motions when held equipment belongs to another rig", () => {
+    const f = setup(),
+      weapon = nativeCharacterEquipment(f.body),
+      custom = structuredClone(f.body);
+    custom.profile = "custom";
+    custom.variants.female.main[0]!.media = {
+      ...custom.variants.female.main[0]!.media,
+      sha256: "d".repeat(64),
+      url: `${CDN}/custom-body`,
+    };
+    custom.variants.female.animations = nativeCharacterAnimations();
+    custom.variants.female.animations.combat.url = `${CDN}/own-combat`;
+    f.definitions.set("custom", custom);
+    f.definitions.set("weapon", weapon);
+    const urls = openingModelMediaUrls(
+      {
+        ...appearance,
+        layers: [
+          { slot: "body", profile: "custom", color: "light" },
+          { slot: "HAND_1", profile: "weapon", color: "gray" },
+        ],
+      },
+      f.definitions,
+    );
+    expect(urls).toContain(`${CDN}/custom-body`);
+    expect(urls).toContain(`${CDN}/own-combat`);
+    expect(urls).not.toContain(
+      weapon.variants.female.motionSets!.main.animations.combat.url,
+    );
+  });
+
+  it.each([false, true])(
+    "releases every definition lease after warmup (failed %s)",
+    async (failed) => {
+      const f = setup(),
+        releases = [vi.fn(), vi.fn()];
+      const fetch = vi
+        .spyOn(profiles, "acquireCharacterModelProfile")
+        .mockImplementation((id) => ({
+          resource:
+            failed && id === "shirt"
+              ? Promise.reject(new Error("unavailable"))
+              : Promise.resolve(f.definitions.get(id)!),
+          release: releases[id === "body" ? 0 : 1]!,
+        }));
+      const prefetch = vi.spyOn(images, "prefetchMedia").mockResolvedValue();
+      const sources = async () =>
+        Object.fromEntries(
+          [...f.definitions].map(([id, definition]) => [
+            id,
+            {
+              format: "model" as const,
+              category: definition.metadata.category,
+              url: `${CDN}/${id}-manifest`,
+              sha256: "b".repeat(64),
+              bytes: 100,
+            },
+          ]),
+        );
+      const work = preloadCombatCharacter(appearance, sources);
+      if (failed) {
+        await expect(work).rejects.toThrow("unavailable");
+        expect(prefetch).not.toHaveBeenCalled();
+      } else {
+        await work;
+        expect(prefetch).toHaveBeenCalledWith({
+          textures: openingModelMediaUrls(appearance, f.definitions),
+        });
+      }
+      expect(fetch).toHaveBeenCalledTimes(2);
+      for (const release of releases) expect(release).toHaveBeenCalledTimes(1);
+    },
+  );
 });

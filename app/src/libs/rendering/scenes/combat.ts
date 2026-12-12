@@ -36,6 +36,13 @@ import {
   nextCombatHoverCursor,
 } from "@/libs/rendering/combatHover";
 import {
+  type CombatPresentationAction,
+  combatKnockouts,
+  combatStrikeAnnouncement,
+  STRIKE_ANNOUNCEMENT_LEAD_MS,
+} from "@/libs/rendering/combatPresentation";
+import { findTransformation } from "@/libs/rendering/combatTransformation";
+import {
   AMBIENT_FRAME_RATE,
   MAX_FRAME_RATE,
   STILL_FRAME_RATE,
@@ -57,28 +64,19 @@ import {
 } from "@/libs/rendering/scenes/combatEffects";
 import { createCombatFeedback } from "@/libs/rendering/scenes/combatFeedback";
 import { createCombatPlayback } from "@/libs/rendering/scenes/combatPlayback";
-import {
-  type CombatPresentationAction,
-  combatKnockouts,
-  combatStrikeAnnouncement,
-  createCombatPresentation,
-  STRIKE_ANNOUNCEMENT_LEAD_MS,
-} from "@/libs/rendering/scenes/combatPresentation";
+import { createCombatPresentation } from "@/libs/rendering/scenes/combatPresentation";
 import { prepareCombatTerrain } from "@/libs/rendering/scenes/combatTerrain";
-import {
-  createCombatTransformation,
-  findTransformation,
-} from "@/libs/rendering/scenes/combatTransformation";
+import { createCombatTransformation } from "@/libs/rendering/scenes/combatTransformation";
 import { createRenderScope } from "@/libs/rendering/scope";
 import { hexTerrainAt } from "@/libs/rendering/terrainData";
 import { createWorldShadows } from "@/libs/rendering/worldShadows";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
+import { createWorldWeather } from "@/libs/rendering/worldWeather";
 import {
-  createWorldWeather,
   getWorldWeather,
   type WorldSky,
   type WorldWeather,
-} from "@/libs/rendering/worldWeather";
+} from "@/libs/rendering/worldWeatherState";
 import { sampleShadowWind, sampleWorldWind } from "@/libs/rendering/worldWind";
 import { clamp } from "@/utils/math";
 

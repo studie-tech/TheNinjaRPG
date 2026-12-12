@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { SB_SFX } from "@/drizzle/constants";
-import { eventSound } from "@/libs/rendering/scenes/silentBlade";
+import { eventSound } from "@/libs/rendering/silentBladePresentation";
 import type { SbEvent } from "@/libs/silentBlade/sim";
 
 describe("silent blade sounds", () => {
@@ -14,7 +14,7 @@ describe("silent blade sounds", () => {
       { type: "body" },
       { type: "noise", x: 0, y: 0, radius: 3, kind: "splash" },
       { type: "throw" },
-      { type: "bite" },
+      { type: "bite", id: 2 },
       { type: "hurt" },
       { type: "deflect", x: 0, y: 0 },
       { type: "smoke", x: 0, y: 0, radius: 2 },

@@ -14,7 +14,7 @@ import {
 import { useDayNightCycle } from "@/hooks/day-night-cycle";
 import Countdown from "@/layout/Countdown";
 import { getWorldCyclePosition, getWorldCycleState } from "@/libs/dayNight";
-import type { WorldWeather } from "@/libs/rendering/worldWeather";
+import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 import { isStaffRole } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 

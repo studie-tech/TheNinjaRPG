@@ -10,7 +10,6 @@ import {
 import {
   type AvatarFacing,
   CREATOR_USERNAME,
-  IMG_AVATAR_DEFAULT,
   IMG_CHARACTER_GROUND_SHADOW,
   IMG_ICON_HEAL,
   IMG_MAP_QUEST_ICON,
@@ -21,16 +20,11 @@ import {
   IMG_SECTOR_USERSPRITE_LEFT,
   IMG_SECTOR_USERSPRITE_RIGHT,
   IMG_SECTOR_VS_ICON,
-  MEDNIN_MIN_RANK,
   RANKS_RESTRICTED_FROM_PVP,
   WORLD_DAY_BRIGHTNESS,
 } from "@/drizzle/constants";
-import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { characterFacing } from "@/libs/characterSprites/catalog";
 import { PathCalculator, type TerrainHex } from "@/libs/hexgrid";
-import { passesBracketFilter } from "@/libs/profile";
-import { getActiveObjectives } from "@/libs/quest";
-import { hasRequiredRank } from "@/libs/rank";
 import { animationTextureUrl } from "@/libs/rendering/animationTextures";
 import { textureOpaqueFrame } from "@/libs/rendering/assets";
 import { characterMapDetail } from "@/libs/rendering/characterDetail";
@@ -44,13 +38,20 @@ import {
 } from "@/libs/rendering/primitives/waterRipples";
 import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
 import { createRenderScope } from "@/libs/rendering/scope";
-import type {
-  WorldLoop,
-  WorldMotionDirection,
-  WorldSpriteDescription,
-} from "@/libs/rendering/sectorSprites";
+import type { WorldLoop, WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import { standingOffset } from "@/libs/rendering/terrainElevation";
 import { createTravelCharacterBudget } from "@/libs/rendering/travelCharacterBudget";
+import {
+  canShowTravelUser as canShowUser,
+  isAloneOnTile,
+  type TravelActorHit,
+  type TravelActorMovement,
+  type TravelActorsSnapshot,
+  travelActionAvailability,
+  travelActorKey,
+  travelActorPlacements,
+  travelAvatar,
+} from "@/libs/rendering/travelPlacements";
 import {
   boundsOverlap,
   isObjectChainVisible,
@@ -61,9 +62,18 @@ import type { WorldShadows } from "@/libs/rendering/worldShadows";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { CharacterAnimation } from "@/libs/spriteAnimations";
 import type { UserWithRelations } from "@/routers/profile";
-import { canShowMapAttack } from "@/utils/alliance";
-import { aleaUint32 } from "@/utils/math";
 import type { CharacterDirection } from "@/validators/characterSprites";
+
+export {
+  isAloneOnTile,
+  type TravelActorHit,
+  type TravelActorMovement,
+  type TravelActorsSnapshot,
+  type TravelMotionStep,
+  travelActionAvailability,
+  travelActorKey,
+  travelAvatar,
+} from "@/libs/rendering/travelPlacements";
 
 /** Actor identity and art stay stable across position and presence updates. */
 export const createTravelActors = (
@@ -1350,230 +1360,45 @@ export const travelActorRecipes = (
     tile: TerrainHex,
   ) => WorldSpriteDescription[] = userParts,
   previous: ReadonlyMap<string, Pick<ActorRecipe, "tile" | "offset">> = new Map(),
-): ActorRecipe[] => {
-  const recipes: ActorRecipe[] = [];
-  const grouped = new Map<string, SectorUser[]>();
-  for (const user of snapshot.users) {
-    if (!canShowUser(snapshot, user)) continue;
-    // Roaming NPCs own their positions independently of other occupants.
-    const key =
-      user.npcWander || user.npcWalk
-        ? travelActorKey(user)
-        : `${user.longitude},${user.latitude}`;
-    const group = grouped.get(key) ?? [];
-    group.push(user);
-    grouped.set(key, group);
-  }
-  for (const tileUsers of grouped.values()) {
-    const first = tileUsers[0];
-    if (!first) continue;
-    const tile = snapshot.grid.getHex({ col: first.longitude, row: first.latitude });
-    if (!tile) continue;
-    const awake = tileUsers.filter((user) => user.status === "AWAKE");
-    const selected = snapshot.characterKeys;
-    const shown = selected
-      ? awake.filter((user) => selected.has(travelActorKey(user)))
-      : awake;
-    // Fights on the creator's tile are trials: a pin there would cover their attack control,
-    // and the Colosseum already lists them.
-    const hostsTrial = awake.some((user) => user.username === CREATOR_USERNAME);
-    const battles = new Map<string, SectorUser[]>();
-    for (const user of tileUsers)
-      if (!hostsTrial && user.status === "BATTLE" && user.battleId) {
-        const fighters = battles.get(user.battleId) ?? [];
-        fighters.push(user);
-        battles.set(user.battleId, fighters);
-      }
-    const offsets = new Map<string, ActorRecipe["offset"]>();
-    for (const user of shown) {
-      const key = travelActorKey(user);
-      const saved = previous.get(key);
-      if (saved?.tile === tile) offsets.set(key, saved.offset);
-    }
-    for (const battleId of battles.keys()) {
-      const key = `battle:${battleId}`;
-      const saved = previous.get(key);
-      if (saved?.tile === tile) offsets.set(key, saved.offset);
-    }
-    // Stable identity order keeps a cold layout independent of presence response ordering.
-    for (const user of [...shown].sort(
-      (a, b) =>
-        Number(b.userId === snapshot.viewer?.userId) -
-          Number(a.userId === snapshot.viewer?.userId) ||
-        travelActorKey(a).localeCompare(travelActorKey(b)),
-    )) {
-      const key = travelActorKey(user);
-      if (!offsets.has(key))
-        offsets.set(key, scatterPosition(key, tile, snapshot.grid, offsets));
-    }
-    shown.forEach((user) => {
-      const appearanceUser =
-        !user.isMasked && user.userId === snapshot.viewer?.userId
-          ? { ...user, spriteAppearance: resolveSpriteAppearance(snapshot.viewer) }
-          : user;
-      recipes.push({
-        key: travelActorKey(user),
-        user: appearanceUser,
-        tile,
-        parts: partsFor(appearanceUser, tile),
-        offset: offsets.get(travelActorKey(user)) ?? { x: 0, y: 0 },
-      });
-    });
-    for (const [battleId, fighters] of [...battles].sort(([a], [b]) =>
-      a.localeCompare(b),
-    )) {
-      const key = `battle:${battleId}`;
-      const saved = previous.get(key);
-      const offset =
-        saved?.tile === tile
-          ? saved.offset
-          : scatterPosition(key, tile, snapshot.grid, offsets);
-      offsets.set(key, offset);
-      recipes.push({
-        key,
-        battleId,
-        tile,
-        parts: battleParts(fighters, tile),
-        offset,
-      });
-    }
-  }
-  if (snapshot.viewer)
-    for (const objective of getActiveObjectives(snapshot.viewer)) {
-      if (
-        !("sector" in objective) ||
-        Number(objective.sector) !== snapshot.sector ||
-        snapshot.unmarkedObjectiveIds.has(objective.id) ||
-        !("image" in objective) ||
-        !objective.image ||
-        !("longitude" in objective) ||
-        !("latitude" in objective)
-      )
-        continue;
-      const tile = snapshot.grid.getHex({
-        col: Number(objective.longitude),
-        row: Number(objective.latitude),
-      });
-      if (!tile) continue;
-      const tint =
-        objective.task === "move_to_location"
-          ? 0xf4e365
-          : objective.task === "defeat_opponents"
-            ? 0x9c273a
-            : 0x6666a3;
-      recipes.push({
-        key: `quest:${objective.questId}:${objective.id}`,
-        tile,
-        questId: objective.questId,
-        offset: { x: 0, y: 0 },
-        parts: [
-          part(tile, "marker", IMG_SECTOR_USER_MARKER, 1.8, 0.5, 1.35, {
-            width: tile.height * 1.5,
-            mask: IMG_SECTOR_USER_MARKER,
-            tint,
-          }),
-          part(tile, "avatar", IMG_SECTOR_USER_SPRITE_MASK, 1.2, 0.5, 1.5, {
-            mask: IMG_SECTOR_USER_SPRITE_MASK,
-            tint: 0xd3d9ea,
-          }),
-          part(tile, "avatar", objective.image, 1.2, 0.5, 1.5, {
-            mask: IMG_SECTOR_USER_SPRITE_MASK,
-          }),
-        ],
-      });
-    }
-  return recipes;
-};
+): ActorRecipe[] =>
+  travelActorPlacements(snapshot, previous).map(
+    ({ fighters, objective, ...recipe }) => ({
+      ...recipe,
+      parts: recipe.user
+        ? partsFor(recipe.user, recipe.tile)
+        : fighters
+          ? battleParts(fighters, recipe.tile)
+          : objective
+            ? questParts(objective, recipe.tile)
+            : [],
+    }),
+  );
 
-/** Seeded, well-separated ground spots expand crowds without moving their existing members. */
-const scatterPosition = (
-  key: string,
-  tile: TerrainHex,
-  grid: Grid<TerrainHex>,
-  occupied: ReadonlyMap<string, { x: number; y: number }>,
-) => {
-  if (!occupied.size) return { x: 0, y: 0 };
-  const radius = Math.min(1.1, 0.24 * Math.sqrt(occupied.size));
-  let best = { x: 0, y: 0 };
-  let bestDistance = -1;
-  for (let attempt = 0; attempt < 24; attempt++) {
-    const angle = (aleaUint32(key, attempt, "angle") / 0x1_0000_0000) * Math.PI * 2;
-    const reach =
-      radius * Math.sqrt(aleaUint32(key, attempt, "radius") / 0x1_0000_0000);
-    const point = {
-      x: Math.cos(angle) * reach * tile.width,
-      y: Math.sin(angle) * reach * tile.height * 0.75,
-    };
-    const ground = grid.pointToHex(
-      { x: tile.x + point.x, y: tile.y + standingOffset(tile) + point.y },
-      { allowOutside: false },
-    );
-    // Occupancy is visual: keep the same ground level and surface, clear of neighboring buildings.
-    if (
-      ground &&
-      ground !== tile &&
-      (ground.blocked ||
-        ground.hasStructure ||
-        standingOffset(ground) !== standingOffset(tile) ||
-        isOpenWater(ground) !== isOpenWater(tile))
-    )
-      continue;
-    if (!ground) continue;
-    let distance = Infinity;
-    for (const other of occupied.values())
-      distance = Math.min(
-        distance,
-        (point.x - other.x) ** 2 + ((point.y - other.y) * 2) ** 2,
-      );
-    if (distance > bestDistance) {
-      best = point;
-      bestDistance = distance;
-    }
-  }
-  return best;
+const questParts = (objective: { image: string; task: string }, tile: TerrainHex) => {
+  const tint =
+    objective.task === "move_to_location"
+      ? 0xf4e365
+      : objective.task === "defeat_opponents"
+        ? 0x9c273a
+        : 0x6666a3;
+  return [
+    part(tile, "marker", IMG_SECTOR_USER_MARKER, 1.8, 0.5, 1.35, {
+      width: tile.height * 1.5,
+      mask: IMG_SECTOR_USER_MARKER,
+      tint,
+    }),
+    part(tile, "avatar", IMG_SECTOR_USER_SPRITE_MASK, 1.2, 0.5, 1.5, {
+      mask: IMG_SECTOR_USER_SPRITE_MASK,
+      tint: 0xd3d9ea,
+    }),
+    part(tile, "avatar", objective.image, 1.2, 0.5, 1.5, {
+      mask: IMG_SECTOR_USER_SPRITE_MASK,
+    }),
+  ];
 };
 
 /** Viewer-specific hover controls use the same allegiance and masking contract as scouting. */
 /** Whether a player is the only awake one the viewer could mean on their tile. */
-export const isAloneOnTile = (
-  users: SectorUser[],
-  target: SectorUser,
-  viewerId?: string,
-) =>
-  users.filter(
-    (candidate) =>
-      !candidate.isNpc &&
-      !candidate.isVillageDuty &&
-      candidate.status === "AWAKE" &&
-      candidate.userId !== viewerId &&
-      candidate.longitude === target.longitude &&
-      candidate.latitude === target.latitude,
-  ).length === 1;
-
-export const travelActionAvailability = (
-  viewer: NonNullable<UserWithRelations>,
-  target: SectorUser,
-  friendlyAttack: boolean,
-  wars: TravelActorsSnapshot["wars"],
-) => {
-  const other =
-    target.userId !== viewer.userId && !target.isNpc && !target.isVillageDuty;
-  return {
-    attack: !!other && canShowMapAttack(viewer, target, friendlyAttack, wars),
-    heal:
-      !!other &&
-      target.curHealth < target.maxHealth &&
-      hasRequiredRank(viewer.rank, MEDNIN_MIN_RANK),
-    info: (!!other || !!target.isVillageDuty) && !target.isMasked,
-  };
-};
-
-/** NPCs prefer full art; players prefer lightweight avatars, with a shared default fallback. */
-export const travelAvatar = (
-  user: Pick<SectorUser, "avatar" | "avatarLight" | "isNpc">,
-) =>
-  (user.isNpc ? user.avatar || user.avatarLight : user.avatarLight || user.avatar) ||
-  IMG_AVATAR_DEFAULT;
 // Keep the sprite-frame foot and shadow contact fixed when scaling travel artwork.
 /** A figure whose art is still loading after this long shows the grey stand-in. */
 const FALLBACK_REVEAL_MS = 300;
@@ -1644,11 +1469,6 @@ const isActorControl = (kind: string) =>
   kind === "attack" || kind === "heal" || kind === "info" || kind === "talk";
 /** Repeated NPC appearances remain distinct through placement identity; players use account identity. */
 /** Actor identity: one per player, and one per member of each NPC copy. */
-export const travelActorKey = (user: SectorUser) =>
-  user.isNpc
-    ? `npc:${user.npcPlacementId ?? user.userId}:${user.npcCopy ?? 0}:${user.npcMember ?? 0}`
-    : `user:${user.userId}`;
-/** Every input userParts reads; walking steps and health updates change none of them. */
 const appearanceInputs = (user: SectorUser) => ({
   spriteAppearance: user.spriteAppearance,
   appearanceJson: JSON.stringify(user.spriteAppearance),
@@ -1682,15 +1502,6 @@ const sameAppearance = (inputs: AppearanceInputs, user: SectorUser) =>
 const ambientRank = (user: SectorUser) =>
   Number(user.npcInteractionType === "AMBIENT" && !user.isStoryActor);
 /** Apply the same visibility policy before body selection and full-roster encounter recipes. */
-const canShowUser = (snapshot: TravelActorsSnapshot, user: SectorUser) =>
-  user.isStoryActor ||
-  ((snapshot.showUsers || user.userId === snapshot.viewer?.userId) &&
-    (snapshot.showAmbient !== false || user.npcInteractionType !== "AMBIENT") &&
-    (user.isNpc ||
-      user.userId === snapshot.viewer?.userId ||
-      user.isVillageDuty ||
-      passesBracketFilter(user, snapshot.bracketFilter)));
-
 const part = (
   tile: TerrainHex,
   kind: string,
@@ -1824,36 +1635,6 @@ const battleParts = (users: SectorUser[], tile: TerrainHex) => {
   parts.push(part(tile, "marker", IMG_SECTOR_VS_ICON, 0.6, 0.5, 0.5));
   return parts;
 };
-export type TravelActorsSnapshot = {
-  grid: Grid<TerrainHex>;
-  sector: number;
-  viewer: UserWithRelations;
-  users: SectorUser[];
-  /** Shared scouting selection; null shows all. Viewer, NPCs and duty copies bypass it. */
-  bracketFilter: readonly number[] | null;
-  showUsers: boolean;
-  friendlyAttack: boolean;
-  wars?: Parameters<typeof canShowMapAttack>[3];
-  unmarkedObjectiveIds: ReadonlySet<string | undefined>;
-  /** Limits individual artwork only; encounters use the complete user list. */
-  characterKeys?: ReadonlySet<string>;
-  /** Published movement edges already supply interpolation; they need no second path search. */
-  motionSteps?: ReadonlyMap<string, TravelMotionStep>;
-  /** Ambient overworld AIs (wildlife) follow the Wildlife visual effect. */
-  showAmbient?: boolean;
-};
-export type TravelActorHit = {
-  key: string;
-  type: string;
-  userId?: string;
-  npcPlacementId?: string;
-  npcCopy?: number;
-  battleId?: string;
-  /** The quest of a tapped objective marker. */
-  questId?: string;
-  longitude: number;
-  latitude: number;
-};
 type ActorRecipe = {
   key: string;
   tile: TerrainHex;
@@ -1931,21 +1712,3 @@ type ActorRecord = {
 };
 
 /** Interpolated sector-local feet use the same path clock as the camera. */
-export type TravelActorMovement = {
-  x: number;
-  y: number;
-  /** Where a published step ends; the actor stays there once the step expires. */
-  to?: { x: number; y: number };
-  direction: WorldMotionDirection | null;
-  facing: number;
-  /** Which way the actor looks while it stands, in place of the way it came. */
-  standing?: CharacterDirection;
-};
-
-export type TravelMotionStep = {
-  from: { sector: number; x: number; y: number };
-  to: { sector: number; x: number; y: number };
-  startedAt: number;
-  direction: WorldMotionDirection;
-  facing: 1 | -1;
-};

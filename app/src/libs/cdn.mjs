@@ -24,6 +24,8 @@ export const cdnOrigin = (env) => {
  * worker emitted under `/_next/static` loads; `public/` and `/sw.js` are served from
  * the origin, and so are Web Workers (`turbopackWorkerAssetPrefix` in `next.config.mjs`),
  * because a worker's script must be same-origin.
+ * Embedded model textures are decoded through temporary object URLs; Three's
+ * image-bitmap loader fetches those URLs, so connect-src also allows blob:.
  *
  * @param {string | undefined} origin
  * @returns {string}
@@ -37,7 +39,7 @@ export const contentSecurityPolicy = (origin) => {
   style-src 'self' 'unsafe-inline' *.googleapis.com *.tiny.cloud${zone};
   img-src * blob: data:;
   media-src 'self' https://uploadthing.b-cdn.net https://*.ufs.sh;
-  connect-src *;
+  connect-src * blob:;
   font-src 'self' https://uploadthing.b-cdn.net${zone};
   worker-src 'self' blob:${zone};
 `;

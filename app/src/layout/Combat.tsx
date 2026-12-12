@@ -13,6 +13,7 @@ import { api, type RouterInputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { combatProfilePatch, getCombatInventoryUpdate } from "@/deltas/combat";
 import { AutoBattleTypes } from "@/drizzle/constants";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import {
   type CombatPreferences,
   useBattleMaps,
@@ -37,7 +38,6 @@ import { MapAnchored } from "@/layout/map/MapAnchored";
 import { VisualizeEffects, VisualizeGroundEffects } from "@/layout/VisualizeEffects";
 import WebGlError from "@/layout/WebGLError";
 import { getAudioPreference } from "@/libs/audioPreferences";
-import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import {
   availableUserActions,
   calcActiveUser,
@@ -62,12 +62,12 @@ import { LIGHT_LAYOUT_STORAGE_KEY } from "@/libs/layoutPreference";
 import { createMapAnchors, TILE_HEX_BOX } from "@/libs/mapAnchors";
 import { haptics } from "@/libs/native";
 import { findConsecutiveQuestId } from "@/libs/questRun";
-import {
-  type CombatHover,
-  type CombatPresented,
-  type CombatSceneSnapshot,
-  createCombatScene,
+import type {
+  CombatHover,
+  CombatPresented,
+  CombatSceneSnapshot,
 } from "@/libs/rendering/scenes/combat";
+import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
 import { showMutationToast } from "@/libs/toast";
 import { announceTutorialLayout, TUTORIAL_COMBAT_TILE_ID } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
@@ -102,8 +102,6 @@ interface CombatProps {
   endTurnKey?: string;
   /** Arena retries are owned by the page so layout remounts retain paid actions. */
   arenaActions?: React.ReactNode;
-  /** Pages start the artwork catalog request alongside their battle query. */
-  loadCharacterCatalog: () => Promise<CharacterCatalog>;
 }
 
 /** Coordinate battle controls and snapshots with the owned battlefield renderer. */
@@ -352,13 +350,13 @@ const Combat: React.FC<CombatProps> = (props) => {
     onTap: (_tile: TerrainHex, _character?: CombatHover) => {},
     onPresent: (_presented: CombatPresented) => {},
   });
+  const sources = useCharacterModelSources();
   const combat = useGameScene(
     "combat",
     mountRef,
     async (mount, signal, onError) =>
-      createCombatScene({
-        // Keep one artwork snapshot for this scene; later scene loads pick up saved edits.
-        characterCatalog: await props.loadCharacterCatalog(),
+      createWorldCombatScene({
+        sources,
         mount,
         signal,
         onError,
@@ -686,15 +684,11 @@ const Combat: React.FC<CombatProps> = (props) => {
         !combat.scene.current?.isPresenting()
       ) {
         const now = Date.now();
-        const { actor, changedActor, puppetPhaseExpired } = calcActiveUser(
-          battleRef.current,
-          suid,
-          timeDiff,
-          {
+        const { actor, changedActor, puppetPhaseExpired, isUntimedTurn } =
+          calcActiveUser(battleRef.current, suid, timeDiff, {
             precomputedUserId: controlledActorId,
             precomputedActions: precomputedActionsRef.current,
-          },
-        );
+          });
         // Scenario 1: a pure AI's turn -> auto-act. Gate on the SAME predicate the
         // server authorizes with (getTurnControl.isAITurn = isAi && !isPiloted), so
         // we never auto-fire for a piloted summon or human-controlled puppet — mine
@@ -721,14 +715,18 @@ const Combat: React.FC<CombatProps> = (props) => {
           }
         } else if (now - lastBattleCheckRef.current >= BATTLE_CHECK_MS) {
           lastBattleCheckRef.current = now;
-          // Scenario 2: the round timer (COMBAT_SECONDS) elapsed after the lobby, the active actor changed, or a puppet phase expired - refetch
+          // Untimed tutorial turns need no timeout read; handoffs still reconcile.
           const updatePassed =
             Date.now() - timeDiff - battleRef.current.roundStartAt.getTime();
           const createPassed =
             Date.now() - timeDiff - battleRef.current.createdAt.getTime();
           const check1 = updatePassed > COMBAT_SECONDS * 1000;
           const check2 = createPassed > (COMBAT_LOBBY_SECONDS + COMBAT_SECONDS) * 1000;
-          if ((check1 && check2) || changedActor || puppetPhaseExpired) {
+          if (
+            (!isUntimedTurn && check1 && check2) ||
+            changedActor ||
+            puppetPhaseExpired
+          ) {
             battleRef.current.roundStartAt = new Date();
             void utils.combat.getBattle.invalidate();
           }

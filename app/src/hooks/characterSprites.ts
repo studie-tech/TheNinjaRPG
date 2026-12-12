@@ -1,5 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import {
@@ -7,7 +7,10 @@ import {
   characterFeatureProfiles,
 } from "@/libs/characterSprites/features";
 import { createCharacterSceneLibrary } from "@/libs/characterSprites/library";
-import { loadCharacterSceneSources } from "@/libs/characterSprites/manifest";
+import {
+  loadCharacterSceneSources,
+  resolveCharacterAsset,
+} from "@/libs/characterSprites/manifest";
 import { unpackCharacterDesigns } from "@/libs/characterSprites/transport";
 import { chunkArray } from "@/utils/array";
 
@@ -27,8 +30,8 @@ export const useCharacterFeatureOptions = () => {
   return { ...library, options };
 };
 
-/** Share staff discovery; item forms load only their selection and closed browsers remain dormant. */
-export const useCharacterDesigns = ({
+/** Load explicit sheet-authoring sources; native wardrobe and item browsing use model discovery. */
+export const useCharacterSheetDesigns = ({
   profiles,
   enabled = true,
 }: {
@@ -62,18 +65,53 @@ export const useCharacterDesigns = ({
       combine: combineCharacterDefinitions,
     },
   );
-  const data = useMemo(
+  const rows = useMemo(
     () =>
       library.data && definitions.pages.every(Boolean)
         ? definitions.pages.flatMap((page) => unpackCharacterDesigns(page!))
         : undefined,
     [library.data, definitions.pages],
   );
+  const [hydrated, setHydrated] = useState<{
+    source: typeof rows;
+    data?: typeof rows;
+    error?: Error;
+  }>();
+  const [retry, setRetry] = useState(0);
+  const needsMedia = rows?.some((row) => row.characterManifest && !row.characterConfig);
+  useEffect(() => {
+    if (!rows || !needsMedia) return;
+    let cancelled = false;
+    // Immutable files are verified at the CDN boundary, never expanded through a server function.
+    void Promise.all(rows.map(resolveCharacterAsset)).then(
+      (data) => {
+        if (!cancelled) setHydrated({ source: rows, data });
+      },
+      (error: unknown) => {
+        if (!cancelled)
+          setHydrated({
+            source: rows,
+            error:
+              error instanceof Error
+                ? error
+                : new Error("Character library unavailable"),
+          });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [rows, needsMedia, retry]);
+  const resolved = hydrated?.source === rows ? hydrated : undefined;
+  const data = needsMedia ? resolved?.data : rows;
   return {
     data,
-    isPending: library.isPending || definitions.isPending,
-    error: library.error ?? definitions.error,
+    isPending:
+      library.isPending || definitions.isPending || (!!needsMedia && !resolved),
+    error: library.error ?? definitions.error ?? resolved?.error,
     refetch: async () => {
+      setHydrated(undefined);
+      setRetry((value) => value + 1);
       await Promise.all([
         library.refetch(),
         utils.gameAsset.getCharacterCatalog.invalidate(),
@@ -123,19 +161,6 @@ export const useCharacterCatalogInvalidation = () => {
         utils.gameAsset.getCharacterLibrary.invalidate(),
         utils.gameAsset.getCharacterCatalog.invalidate(undefined, filters),
         utils.gameAsset.getCharacterSceneCatalog.invalidate(undefined, filters),
-        utils.client.gameAsset.getCharacterSceneCatalog
-          .query(undefined, { context: { skipBatch: true } })
-          .then((catalog) => {
-            // Stop stale writes, then supply saved artwork before pending scene readers settle.
-            const cancelled = utils.gameAsset.getCharacterSceneCatalog.cancel();
-            utils.gameAsset.getCharacterSceneCatalog.setData(undefined, catalog);
-            return cancelled;
-          })
-          .catch(async () => {
-            // A pending obsolete response must not mark the failed refresh as fresh.
-            await utils.gameAsset.getCharacterSceneCatalog.cancel();
-            return utils.gameAsset.getCharacterSceneCatalog.invalidate();
-          }),
       ]);
     },
     [utils],

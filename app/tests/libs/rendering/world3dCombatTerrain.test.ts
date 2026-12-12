@@ -1,0 +1,152 @@
+import { describe, expect, it, vi } from "bun:test";
+import alea from "alea";
+import { LineSegments, Mesh, Raycaster, Vector3 } from "three";
+import { COMBAT_BIOMES } from "@/drizzle/constants";
+import type { ReturnedBattle } from "@/libs/combat/types";
+import { prepareCombatTerrain } from "@/libs/rendering/scenes/combatTerrain";
+import {
+  createWorldCombatTerrain,
+  prepareWorldCombatTerrain,
+} from "@/libs/rendering/world3d/combatTerrain";
+import {
+  WORLD_HEX_RADIUS,
+  worldGroundHeight,
+  worldGroundPoint,
+} from "@/libs/rendering/world3d/terrain";
+
+const battle = (background: ReturnedBattle["background"] = "ground") =>
+  ({ id: "battle", width: 12, height: 10, background }) as ReturnedBattle;
+
+describe("physical combat terrain", () => {
+  it.each(COMBAT_BIOMES)(
+    "preserves the seeded %s navigation and scenery choices at physical scale",
+    (background) => {
+      const before = prepareCombatTerrain(
+          1024,
+          battle(background),
+          alea("arena"),
+          false,
+        ),
+        after = prepareWorldCombatTerrain(battle(background), alea("arena"), false);
+      const navigation = (data: typeof before | typeof after) =>
+        [...data.grid].map((tile) => [
+          tile.col,
+          tile.row,
+          tile.asset,
+          tile.level,
+          tile.assetStrength,
+          tile.cost,
+          tile.blocked,
+        ]);
+      expect(navigation(after)).toEqual(navigation(before));
+      const artwork = (data: typeof before | typeof after) =>
+        data.scenery.map((sprite) => [
+          sprite.id,
+          sprite.image,
+          sprite.frame,
+          sprite.small,
+        ]);
+      expect(artwork(after)).toEqual(artwork(before));
+      expect(after.grid.size).toBe(120);
+      for (const tile of after.grid) {
+        expect(tile.width).toBe(4);
+        expect(tile.spec?.key).toBe(tile.asset);
+        expect(tile.terrace).toBeInteger();
+        expect(Math.abs(tile.terrace ?? Infinity)).toBeLessThanOrEqual(5);
+      }
+    },
+  );
+
+  it("keeps navigation and relief when the light layout omits scenery", () => {
+    const full = prepareWorldCombatTerrain(battle(), alea("arena"), false),
+      light = prepareWorldCombatTerrain(battle(), alea("arena"), true);
+    expect(light.scenery).toEqual([]);
+    expect([...light.grid].map((tile) => [tile.cost, tile.terrace])).toEqual(
+      [...full.grid].map((tile) => [tile.cost, tile.terrace]),
+    );
+  });
+
+  it("picks every visible elevated hex without a separate flat hit plane", () => {
+    const data = prepareWorldCombatTerrain(battle("ocean"), alea("arena"), false),
+      terrain = createWorldCombatTerrain(data);
+    terrain.container.position.set(13, 1.5, -8);
+    expect(data.terrain.water.positions.length).toBeGreaterThan(0);
+    for (const tile of data.grid) {
+      const point = worldGroundPoint(tile, tile.width),
+        ray = new Raycaster(
+          new Vector3(point.x + 13, 10, point.z - 8),
+          new Vector3(0, -1, 0),
+        );
+      expect(terrain.pick(ray)).toBe(tile);
+    }
+    terrain.dispose();
+  });
+
+  it("draws target colours on visible faces while retaining terrain colours and cliff geometry", () => {
+    const data = prepareWorldCombatTerrain(battle("ocean"), alea("arena"), false),
+      terrain = createWorldCombatTerrain(data),
+      positions = data.terrain.solid.positions.slice(),
+      colours = data.terrain.solid.colours.slice();
+    const tints = new Map(
+      [...data.grid].map((tile) => [
+        `${tile.col},${tile.row}`,
+        { color: "#00ff64", strength: 0.8 },
+      ]),
+    );
+    terrain.highlight({ tints, edges: [], valid: true });
+    const fills = terrain.container.getObjectByName("combat-target-fills");
+    expect(fills).toBeInstanceOf(Mesh);
+    if (!(fills instanceof Mesh)) throw new Error("Highlight surface is missing");
+    const vertices = fills.geometry.getAttribute("position"),
+      tint = fills.geometry.getAttribute("color");
+    // Coastal water can subdivide its face; targeting must still cover every hex exactly once.
+    let area = 0;
+    for (let i = 0; i < vertices.count; i += 3)
+      area +=
+        ((vertices.getZ(i + 1) - vertices.getZ(i)) *
+          (vertices.getX(i + 2) - vertices.getX(i)) -
+          (vertices.getX(i + 1) - vertices.getX(i)) *
+            (vertices.getZ(i + 2) - vertices.getZ(i))) /
+        2;
+    expect(area).toBeCloseTo(
+      ((data.grid.size * 3 * Math.sqrt(3)) / 2) * WORLD_HEX_RADIUS ** 2,
+      3,
+    );
+    expect(tint.itemSize).toBe(4);
+    const outlines = terrain.container.getObjectByName("combat-target-outlines");
+    const grid = terrain.container.getObjectByName("combat-hex-grid");
+    expect(grid?.renderOrder).toBeLessThan(fills.renderOrder);
+    expect(fills.renderOrder).toBeLessThan(outlines?.renderOrder ?? 0);
+    for (const lines of [grid, outlines]) {
+      expect(lines).toBeInstanceOf(LineSegments);
+      if (!(lines instanceof LineSegments)) throw new Error("Target edges are missing");
+      expect(lines.material.transparent).toBe(true);
+      expect(lines.material.depthWrite).toBe(false);
+    }
+    const heights = new Set(
+      [...data.grid].map((tile) => worldGroundHeight(tile) + 0.04),
+    );
+    for (let index = 0; index < vertices.count; index++) {
+      expect(
+        [...heights].some((height) => Math.abs(height - vertices.getY(index)) < 1e-5),
+      ).toBe(true);
+      expect(tint.getW(index)).toBeCloseTo(0.8, 5);
+    }
+    expect(data.terrain.solid.positions).toEqual(positions);
+    expect(data.terrain.solid.colours).toEqual(colours);
+    const obsolete = vi.fn();
+    fills.geometry.addEventListener("dispose", obsolete);
+    terrain.highlight({ tints: new Map(), edges: [], valid: false });
+    expect(obsolete).toHaveBeenCalledTimes(1);
+    expect(fills.geometry.getAttribute("position").count).toBe(0);
+    const releases = vi.fn();
+    for (const object of terrain.container.children) {
+      if (!(object instanceof Mesh || object instanceof LineSegments)) continue;
+      object.geometry.addEventListener("dispose", releases);
+      object.material.addEventListener("dispose", releases);
+    }
+    terrain.dispose();
+    terrain.dispose();
+    expect(releases).toHaveBeenCalledTimes(10);
+  });
+});

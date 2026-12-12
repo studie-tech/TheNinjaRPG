@@ -8,9 +8,9 @@ import type { ReturnedBattle, ReturnedUserState } from "@/libs/combat/types";
 import {
   combatKnockouts,
   combatStrikeAnnouncement,
-  createCombatPresentation,
   STRIKE_ANNOUNCEMENT_LEAD_MS,
-} from "@/libs/rendering/scenes/combatPresentation";
+} from "@/libs/rendering/combatPresentation";
+import { createCombatPresentation } from "@/libs/rendering/scenes/combatPresentation";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
 
 beforeEach(() => {

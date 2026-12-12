@@ -83,3 +83,35 @@ describe("map anchors", () => {
     expect(isOnCanvas(point({ foot: 301 }))).toBe(false);
   });
 });
+
+it("places a rotated physical tile's box around its projected corners and reports rotations", () => {
+  const polygon = [
+    { x: 10, y: 40 },
+    { x: 20, y: 20 },
+    { x: 60, y: 10 },
+    { x: 90, y: 30 },
+    { x: 80, y: 50 },
+    { x: 40, y: 60 },
+  ];
+  const at = point({ polygon });
+  expect(anchoredRect(at, { width: 2, height: 1, isOnTile: true })).toEqual({
+    left: 10,
+    top: 10,
+    width: 80,
+    height: 50,
+  });
+  const anchors = createMapAnchors();
+  const listener = vi.fn();
+  anchors.follow("tile", { kind: "tile", sector: 1, x: 2, y: 3 }, listener);
+  anchors.report("tile", at);
+  anchors.report("tile", {
+    ...at,
+    polygon: polygon.map((p) => ({ ...p, x: p.x + 0.2 })),
+  });
+  expect(listener).toHaveBeenCalledTimes(1);
+  anchors.report("tile", {
+    ...at,
+    polygon: polygon.map((p) => ({ ...p, x: p.x + 2 })),
+  });
+  expect(listener).toHaveBeenCalledTimes(2);
+});

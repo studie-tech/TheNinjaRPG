@@ -1,0 +1,633 @@
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
+import { eq, inArray } from "drizzle-orm";
+import { actionLog, gameAsset, userData } from "@/drizzle/schema";
+import { selectCharacterLibrary } from "@/queries/asset";
+import { gameAssetRouter } from "@/server/api/routers/asset";
+import { invalidateCharacterSceneCatalog } from "@/server/utils/caches/characterSceneCatalog";
+import { characterManifestReferenceValidator } from "@/validators/characterManifest";
+import { customCharacterConfig } from "../setup/customCharacters";
+import { insertUsers } from "../setup/factories";
+import { nativeCharacterModel } from "../setup/nativeCharacterModel";
+import { rateLimitResponse } from "../setup/rateLimit";
+import {
+  callerForDatabase,
+  describeWithDatabase,
+  getTestDatabase,
+  resetTables,
+  runRawSql,
+} from "../setup/testDatabase";
+import equipmentPublicationFixtures from "./fixtures/nativeCharacterEquipmentPublication.json";
+
+const equipmentPublications = equipmentPublicationFixtures.map((row) => ({
+  ...row,
+  previous: characterManifestReferenceValidator.parse(row.previous),
+  next: characterManifestReferenceValidator.parse(row.next),
+}));
+
+const staff = "native-asset-staff",
+  originalFetch = globalThis.fetch;
+const source = nativeCharacterModel();
+source.presentation!.poster = "https://uploadthing.b-cdn.net/f/native-poster";
+const saved = gzipSync(JSON.stringify(source)),
+  revised = gzipSync(
+    JSON.stringify({
+      ...source,
+      metadata: { ...source.metadata, defaultColor: "blue" },
+    }),
+  );
+const reference = (bytes: Buffer, key: string) => ({
+  format: "model" as const,
+  category: "equipment" as const,
+  url: `https://uploadthing.b-cdn.net/f/${key}`,
+  sha256: createHash("sha256").update(bytes).digest("hex"),
+  bytes: bytes.length,
+});
+const asset = {
+  id: "shirt",
+  name: "Shirt",
+  type: "CHARACTER" as const,
+  image: source.presentation!.poster,
+  frames: 1,
+  speed: 1,
+  licenseDetails: "",
+  url: "",
+  onInitialBattleField: false,
+  characterConfig: null,
+  characterManifest: reference(saved, "native-saved"),
+};
+describeWithDatabase("native character model persistence", () => {
+  beforeEach(async () => {
+    await resetTables(actionLog, gameAsset, userData);
+    await invalidateCharacterSceneCatalog();
+    await insertUsers([
+      { userId: staff, role: "CONTENT-ADMIN" },
+      { userId: "native-player", role: "USER" },
+    ]);
+    await (await getTestDatabase()).insert(gameAsset).values(asset);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const limited = rateLimitResponse(init);
+      if (limited) return limited;
+      if (String(input) === asset.characterManifest.url) return new Response(saved);
+      if (String(input) === "https://uploadthing.b-cdn.net/f/native-revised")
+        return new Response(revised);
+      return originalFetch(input, init);
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+  it("saves verified native definitions with no inline sheet data and exposes them through the shared directory", async () => {
+    const db = await getTestDatabase(),
+      caller = callerForDatabase(gameAssetRouter, staff, db),
+      next = reference(revised, "native-revised");
+    expect((await caller.get({ id: "shirt" })).characterConfig).toBeNull();
+    const result = await caller.update({
+      id: "shirt",
+      data: { ...asset, characterConfig: undefined, characterManifest: next },
+    });
+    expect(result.success, result.message).toBe(true);
+    const row = await db.query.gameAsset.findFirst({
+      where: eq(gameAsset.id, "shirt"),
+    });
+    expect(row?.characterConfig).toBeNull();
+    expect(row?.characterManifest).toEqual(next);
+    expect(row?.image).toBe(source.presentation!.poster);
+    expect((await selectCharacterLibrary(db))[0]?.characterManifest).toEqual(next);
+  });
+  it("rejects a mismatched native digest before changing the saved design", async () => {
+    const db = await getTestDatabase(),
+      caller = callerForDatabase(gameAssetRouter, staff, db);
+    const result = await caller.update({
+      id: "shirt",
+      data: {
+        ...asset,
+        characterManifest: {
+          ...reference(revised, "native-revised"),
+          sha256: "f".repeat(64),
+        },
+      },
+    });
+    expect(result.success).toBe(false);
+    expect((await caller.get({ id: "shirt" })).characterManifest).toEqual(
+      asset.characterManifest,
+    );
+  });
+  it("rejects a definition whose surface controls do not match its saved geometry", async () => {
+    const db = await getTestDatabase(),
+      caller = callerForDatabase(gameAssetRouter, staff, db);
+    const model = structuredClone(source);
+    model.presentation!.surfaces.male = { materials: ["gem"], regions: [] };
+    const packed = gzipSync(JSON.stringify(model)),
+      manifest = reference(packed, "native-forged");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const limited = rateLimitResponse(init);
+      if (limited) return limited;
+      if (String(input) === manifest.url) return new Response(packed);
+      if (String(input) === asset.characterManifest.url) return new Response(saved);
+      return originalFetch(input, init);
+    });
+    const result = await caller.update({
+      id: "shirt",
+      data: { ...asset, characterManifest: manifest },
+    });
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("surface controls");
+    expect((await caller.get({ id: "shirt" })).characterManifest).toEqual(
+      asset.characterManifest,
+    );
+  });
+  it("keeps model preparation behind content permissions and binds definitions to their asset identity", async () => {
+    const db = await getTestDatabase(),
+      player = callerForDatabase(gameAssetRouter, "native-player", db),
+      caller = callerForDatabase(gameAssetRouter, staff, db);
+    expect(
+      (await player.prepareCharacterModel({ id: "shirt", model: source })).success,
+    ).toBe(false);
+    expect(
+      (
+        await caller.prepareCharacterModel({
+          id: "shirt",
+          model: { ...source, profile: "another" },
+        })
+      ).success,
+    ).toBe(false);
+  });
+});
+
+/** Exercise the complete catalog statement against real JSON columns and repeat/concurrency guards. */
+describeWithDatabase("native character catalog migration", () => {
+  beforeEach(async () => {
+    await resetTables(gameAsset);
+    await invalidateCharacterSceneCatalog();
+  });
+  it("converts every matching design and preserves revised, differently cased or non-character rows", async () => {
+    const db = await getTestDatabase();
+    const migration = await readFile(
+      new URL("../../drizzle/migrations/0223_bored_tempest.sql", import.meta.url),
+      "utf8",
+    );
+    const native = migration.slice(
+      migration.indexOf("-- Native character definitions"),
+    );
+    const payload = /JSON_TABLE\(\s*'(\[[\s\S]*?\])', '\$\[\*\]'/.exec(native)?.[1];
+    if (!payload)
+      throw new Error("Native catalog migration requires its bounded source table");
+    const rows = JSON.parse(payload) as [
+      string,
+      string,
+      string,
+      string,
+      number,
+      "equipment",
+      string,
+    ][];
+    expect(rows.length).toBe(822);
+    expect(new Set(rows.map((row) => row[0])).size).toBe(rows.length);
+    const skipped = new Set(rows.slice(0, 3).map((row) => row[0]));
+    const sourceRows = rows.map(([id, oldSha], i) => ({
+      ...asset,
+      id: i === 2 ? id.toUpperCase() : id,
+      name: `Saved ${id}`,
+      hidden: true,
+      type: i === 1 ? ("STATIC" as const) : ("CHARACTER" as const),
+      characterManifest: {
+        ...asset.characterManifest,
+        format: undefined,
+        sha256: i === 0 ? "f".repeat(64) : oldSha,
+      },
+    }));
+    for (let start = 0; start < sourceRows.length; start += 100)
+      await db.insert(gameAsset).values(sourceRows.slice(start, start + 100));
+    const animationTable = /JSON_TABLE\(\s*'(\[[\s\S]*?\])', '\$\[\*\]'/.exec(
+      migration,
+    )?.[1];
+    if (!animationTable) throw new Error("Media migration requires its source table");
+    const [animationId, frames, sourceImage, targetImage] = JSON.parse(
+      animationTable,
+    )[0] as [string, number, string, string];
+    await db.insert(gameAsset).values({
+      ...asset,
+      id: animationId,
+      type: "ANIMATION",
+      image: sourceImage,
+      frames,
+      characterManifest: null,
+    });
+    await runRawSql(migration);
+    const actual = await db.query.gameAsset.findMany(),
+      byId = new Map(actual.map((row) => [row.id, row]));
+    for (const [id, oldSha, url, sha256, bytes, category, poster] of rows) {
+      const row = byId.get(id) ?? byId.get(id.toUpperCase());
+      expect(row?.name).toBe(`Saved ${id}`);
+      expect(row?.hidden).toBe(true);
+      if (skipped.has(id)) {
+        expect(row?.characterManifest?.sha256).toBe(
+          id === rows[0]![0] ? "f".repeat(64) : oldSha,
+        );
+        continue;
+      }
+      expect(row?.characterManifest).toEqual(
+        equipmentPublications.find((publication) => publication.id === id)?.next ?? {
+          format: "model",
+          url,
+          sha256,
+          bytes,
+          category,
+        },
+      );
+      expect(row?.characterConfig).toBeNull();
+      expect(row?.image).toBe(poster);
+    }
+    expect(byId.get(animationId)?.image).toBe(targetImage);
+    const dummy = byId.get("training-dummy");
+    expect(dummy?.hidden).toBe(true);
+    expect(dummy?.characterConfig).toBeNull();
+    expect(dummy?.characterManifest).toMatchObject({
+      format: "model",
+      category: "body",
+    });
+    for (const [id, name] of [
+      ["elemental-staff", "Elemental staff"],
+      ["great-katana", "Great katana"],
+      ["neck-wrap", "Neck wrap"],
+      ["back-polearm", "Back-mounted polearm"],
+      ["wind-mantle", "Spiral mantle"],
+      ["wind-robe", "Spiral robe"],
+      ["ceremonial-wrap", "Ceremonial wrap"],
+      ["crimson-aura", "Crimson aura"],
+      ["court-coat", "Court coat"],
+      ["jewel-staff", "Jewelled staff"],
+      ["tactical-cuirass", "Tactical armour"],
+      ["tide-robe", "Tide robe"],
+      ["tide-trident", "Tide trident"],
+      ["reed-coat", "Reed coat"],
+      ["bamboo-flute", "Bamboo flute"],
+      ["hip-gourd", "Hip gourd"],
+      ["cinder-mail", "Cinder armour"],
+      ["cinder-sabre", "Cinder sabre"],
+      ["ember-raiment", "Ember mantle"],
+      ["ember-cleaver", "Ember cleaver"],
+      ["guard-cowl", "Guard cowl"],
+      ["round-spectacles", "Round spectacles"],
+      ["student-wrap-top", "Wrap training top"],
+      ["training-wrap-trousers", "Wrapped training trousers"],
+      ["open-toe-training-sandals", "Open-toe training sandals"],
+      ["field-wrap-top", "Field wrap tunic"],
+      ["field-wrap-trousers", "Field trousers"],
+      ["field-sash-pouch", "Field sash and pouch"],
+      ["fingerless-gloves", "Fingerless gloves"],
+      ["hip-sheathed-knife", "Hip-sheathed knife"],
+      ["river-wrap-tunic", "River wrap tunic"],
+      ["river-wrap-trousers", "River trousers"],
+      ["ragged-wrap-tunic", "Ragged wrap tunic"],
+      ["marsh-wrap-tunic", "Patterned wrap tunic"],
+      ["marsh-wrap-trousers", "Patterned wrap trousers"],
+      ["crewneck-shirt", "Crewneck shirt"],
+      ["cloth-wrist-wraps", "Cloth wrist wraps"],
+      ["smooth-face-mask", "Smooth face mask"],
+      ["segmented-field-vest", "Segmented field vest"],
+      ["field-armguards", "Field armguards"],
+      ["leaf-spear", "Leaf spear"],
+      ["field-shoulder-guards", "Field shoulder guards"],
+      ["brawler-wrap-tunic", "Brawler wrap"],
+      ["flame-fists", "Hand flames"],
+      ["notched-field-blade", "Notched field blade"],
+      ["split-field-coat", "Split field coat"],
+      ["edged-field-coat", "Edged field coat"],
+      ["loose-field-trousers", "Loose field trousers"],
+      ["long-field-scarf", "Long scarf tails"],
+      ["close-segmented-armour", "Segmented armour"],
+      ["lapped-hip-guards", "Lapped hip guards"],
+      ["spiral-scout-wrap", "Spiral wrap tunic"],
+      ["long-sleeved-field-wrap", "Long-sleeved field wrap"],
+      ["long-sleeved-field-coat", "Long-sleeved field coat"],
+      ["left-lapped-pauldron", "Left lapped pauldron"],
+      ["low-neck-wrap", "Low neck wrap"],
+      ["studded-war-club", "Studded war club"],
+      ["bound-shin-guards", "Wrapped shin guards"],
+      ["diagonal-field-cuirass", "Diagonal field cuirass"],
+      ["wrapped-forearm-plates", "Wrapped forearm plates"],
+      ["hinged-field-tassets", "Lapped waist plates"],
+      ["plain-travel-cloak", "Plain travel cloak"],
+      ["panelled-field-trousers", "Panelled field trousers"],
+      ["sleeved-segmented-cuirass", "Sleeved segmented cuirass"],
+      ["padded-forearm-plates", "Padded forearm plates"],
+      ["draped-field-tabard", "Draped field tabard"],
+      ["streamered-leaf-spear", "Streamered leaf spear"],
+      ["frost-crescent-cleaver", "Frost crescent cleaver"],
+      ["frayed-shoulder-mantle", "Frayed shoulder mantle"],
+      ["ridged-guard-visor", "Ridged guard visor"],
+      ["lapped-guard-cuirass", "Lapped guard cuirass"],
+      ["rounded-knee-greaves", "Rounded knee greaves"],
+      ["ragged-guard-sash", "Ragged guard sash"],
+      ["gem-rim-roundshield", "Gem-rim round shield"],
+      ["scaled-serpent-cuirass", "Scaled serpent cuirass"],
+      ["paired-serpent-pauldrons", "Serpent crest pauldrons"],
+      ["scaled-serpent-tassets", "Scaled serpent tassets"],
+      ["ragged-serpent-cloak", "Ragged serpent cloak"],
+      ["serpent-broadsword", "Serpent broadsword"],
+      ["riveted-roundshield", "Riveted round shield"],
+      ["patrol-leaf-spear", "Patrol leaf spear"],
+      ["water-wrap-tunic", "Water wrap tunic"],
+    ] as const)
+      expect(byId.get(id)).toMatchObject({
+        name,
+        hidden: false,
+        characterConfig: null,
+        characterManifest: { format: "model", category: "equipment" },
+      });
+    for (const [id, category, hidden] of [
+      ["flame-aura", "equipment", false],
+      ["glowing-eyes", "accessory", false],
+      ["shadow-body", "body", true],
+      ["shadow-head", "head", true],
+      ["pact-horns", "headgear", false],
+      ["plated-headband", "headgear", false],
+      ["hair-flowing", "hair", false],
+      ["hair-windswept", "hair", false],
+      ["hair-low-spikes", "hair", false],
+      ["river-braid", "hair", false],
+      ["hair-low-knot", "hair", false],
+      ["court-tricorn", "headgear", false],
+      ["conical-travel-hat", "headgear", false],
+      ["rounded-hood", "headgear", false],
+      ["scaled-serpent-hood", "headgear", false],
+      ["scaled-guard-hood", "headgear", false],
+      ["tide-aureole", "headgear", false],
+      ["tide-beard", "beard", false],
+      ["cinder-cowl", "headgear", false],
+      ["ember-body", "body", true],
+      ["magma-body", "body", true],
+      ["guard-body", "body", true],
+      ["guard-head", "head", true],
+      ["probe-dummy", "body", true],
+      ["ember-crown", "headgear", false],
+    ] as const)
+      expect(byId.get(id)).toMatchObject({
+        hidden,
+        characterConfig: null,
+        characterManifest: { format: "model", category },
+      });
+    await runRawSql(migration);
+    expect(await db.query.gameAsset.findMany()).toEqual(actual);
+  });
+
+  it("preserves staff edits to existing authored designs", async () => {
+    const db = await getTestDatabase(),
+      migration = await readFile(
+        new URL("../../drizzle/migrations/0223_bored_tempest.sql", import.meta.url),
+        "utf8",
+      );
+    await db.insert(gameAsset).values([
+      { ...asset, id: "training-dummy", name: "Custom dummy" },
+      { ...asset, id: "probe-dummy", name: "Custom target figure" },
+      { ...asset, id: "round-spectacles", name: "Custom spectacles" },
+      { ...asset, id: "student-wrap-top", name: "Custom training top" },
+      { ...asset, id: "training-wrap-trousers", name: "Custom training trousers" },
+      { ...asset, id: "open-toe-training-sandals", name: "Custom training sandals" },
+      { ...asset, id: "field-wrap-top", name: "Custom field tunic" },
+      { ...asset, id: "field-wrap-trousers", name: "Custom field trousers" },
+      { ...asset, id: "field-sash-pouch", name: "Custom field pouch" },
+      { ...asset, id: "fingerless-gloves", name: "Custom fingerless gloves" },
+      { ...asset, id: "hair-low-spikes", name: "Custom low spikes" },
+      { ...asset, id: "hip-sheathed-knife", name: "Custom hip sheath" },
+      { ...asset, id: "river-wrap-tunic", name: "Custom river tunic" },
+      { ...asset, id: "river-wrap-trousers", name: "Custom river trousers" },
+      { ...asset, id: "river-braid", name: "Custom side braid" },
+      { ...asset, id: "ragged-wrap-tunic", name: "Custom ragged tunic" },
+      { ...asset, id: "marsh-wrap-tunic", name: "Custom patterned tunic" },
+      { ...asset, id: "marsh-wrap-trousers", name: "Custom patterned trousers" },
+      { ...asset, id: "hair-low-knot", name: "Custom tied hair" },
+      { ...asset, id: "conical-travel-hat", name: "Custom travel hat" },
+      { ...asset, id: "crewneck-shirt", name: "Custom crewneck shirt" },
+      { ...asset, id: "cloth-wrist-wraps", name: "Custom wrist wraps" },
+      { ...asset, id: "smooth-face-mask", name: "Custom face mask" },
+      { ...asset, id: "rounded-hood", name: "Custom rounded hood" },
+      { ...asset, id: "segmented-field-vest", name: "Custom field vest" },
+      { ...asset, id: "field-armguards", name: "Custom armguards" },
+      { ...asset, id: "leaf-spear", name: "Custom spear" },
+      { ...asset, id: "field-shoulder-guards", name: "Custom shoulder guards" },
+      { ...asset, id: "brawler-wrap-tunic", name: "Custom martial top" },
+      { ...asset, id: "flame-fists", name: "Custom hand effect" },
+      { ...asset, id: "notched-field-blade", name: "Custom notched blade" },
+      { ...asset, id: "split-field-coat", name: "Custom field coat" },
+      { ...asset, id: "edged-field-coat", name: "Custom edged coat" },
+      { ...asset, id: "loose-field-trousers", name: "Custom loose trousers" },
+      { ...asset, id: "long-field-scarf", name: "Custom scarf tails" },
+      { ...asset, id: "frost-crescent-cleaver", name: "Custom crescent cleaver" },
+      { ...asset, id: "frayed-shoulder-mantle", name: "Custom shoulder mantle" },
+      { ...asset, id: "ridged-guard-visor", name: "Custom guard visor" },
+      { ...asset, id: "lapped-guard-cuirass", name: "Custom guard cuirass" },
+      { ...asset, id: "rounded-knee-greaves", name: "Custom knee greaves" },
+      { ...asset, id: "ragged-guard-sash", name: "Custom guard sash" },
+      { ...asset, id: "gem-rim-roundshield", name: "Custom round shield" },
+      { ...asset, id: "scaled-serpent-hood", name: "Custom serpent hood" },
+      { ...asset, id: "scaled-serpent-cuirass", name: "Custom scale armour" },
+      { ...asset, id: "paired-serpent-pauldrons", name: "Custom crested pauldrons" },
+      { ...asset, id: "scaled-serpent-tassets", name: "Custom scaled tassets" },
+      { ...asset, id: "ragged-serpent-cloak", name: "Custom ragged cloak" },
+      { ...asset, id: "serpent-broadsword", name: "Custom broadsword" },
+      { ...asset, id: "scaled-guard-hood", name: "Custom pointed hood" },
+      { ...asset, id: "riveted-roundshield", name: "Custom riveted shield" },
+      { ...asset, id: "patrol-leaf-spear", name: "Custom patrol spear" },
+      { ...asset, id: "water-wrap-tunic", name: "Custom water wrap" },
+      { ...asset, id: "plated-headband", name: "Custom plated headband" },
+      { ...asset, id: "close-segmented-armour", name: "Custom segmented armour" },
+      { ...asset, id: "lapped-hip-guards", name: "Custom hip guards" },
+      { ...asset, id: "hair-windswept", name: "Custom swept hair" },
+      { ...asset, id: "spiral-scout-wrap", name: "Custom spiral wrap" },
+      { ...asset, id: "long-sleeved-field-wrap", name: "Custom long wrap" },
+      { ...asset, id: "long-sleeved-field-coat", name: "Custom long coat" },
+      { ...asset, id: "left-lapped-pauldron", name: "Custom left pauldron" },
+      { ...asset, id: "low-neck-wrap", name: "Custom low neck wrap" },
+      { ...asset, id: "studded-war-club", name: "Custom club" },
+      { ...asset, id: "bound-shin-guards", name: "Custom shin guards" },
+      { ...asset, id: "diagonal-field-cuirass", name: "Custom chest plates" },
+      { ...asset, id: "wrapped-forearm-plates", name: "Custom forearm plates" },
+      { ...asset, id: "hinged-field-tassets", name: "Custom waist plates" },
+      { ...asset, id: "plain-travel-cloak", name: "Custom travel cloak" },
+      { ...asset, id: "panelled-field-trousers", name: "Custom panelled trousers" },
+      { ...asset, id: "sleeved-segmented-cuirass", name: "Custom sleeved cuirass" },
+      { ...asset, id: "padded-forearm-plates", name: "Custom padded arms" },
+      { ...asset, id: "draped-field-tabard", name: "Custom field tabard" },
+      { ...asset, id: "streamered-leaf-spear", name: "Custom streamered spear" },
+      { ...asset, id: "elemental-staff", name: "Custom staff" },
+      { ...asset, id: "great-katana", name: "Custom blade" },
+      { ...asset, id: "neck-wrap", name: "Custom collar" },
+      { ...asset, id: "back-polearm", name: "Custom back attachment" },
+      { ...asset, id: "flame-aura", name: "Custom aura" },
+      { ...asset, id: "glowing-eyes", name: "Custom glowing eyes" },
+      { ...asset, id: "shadow-body", name: "Custom silhouette" },
+      { ...asset, id: "shadow-head", name: "Custom featureless head" },
+      { ...asset, id: "wind-mantle", name: "Custom mantle" },
+      { ...asset, id: "wind-robe", name: "Custom robe" },
+      { ...asset, id: "ceremonial-wrap", name: "Custom wrap" },
+      { ...asset, id: "pact-horns", name: "Custom horns" },
+      { ...asset, id: "crimson-aura", name: "Custom energy effect" },
+      { ...asset, id: "hair-flowing", name: "Custom flowing hair" },
+      { ...asset, id: "court-coat", name: "Custom court coat" },
+      { ...asset, id: "court-tricorn", name: "Custom court hat" },
+      { ...asset, id: "jewel-staff", name: "Custom jewelled staff" },
+      { ...asset, id: "tactical-cuirass", name: "Custom armour" },
+      { ...asset, id: "tide-robe", name: "Custom tide robe" },
+      { ...asset, id: "tide-aureole", name: "Custom tide headpiece" },
+      { ...asset, id: "tide-beard", name: "Custom elder beard" },
+      { ...asset, id: "tide-trident", name: "Custom trident" },
+      { ...asset, id: "reed-coat", name: "Custom reed coat" },
+      { ...asset, id: "bamboo-flute", name: "Custom flute" },
+      { ...asset, id: "hip-gourd", name: "Custom hip gourd" },
+      { ...asset, id: "hair-messy", name: "Custom messy hair" },
+      { ...asset, id: "cinder-mail", name: "Custom cinder armour" },
+      { ...asset, id: "cinder-cowl", name: "Custom cinder hood" },
+      { ...asset, id: "cinder-sabre", name: "Custom cinder sabre" },
+      { ...asset, id: "ember-body", name: "Custom ember body" },
+      { ...asset, id: "magma-body", name: "Custom molten body" },
+      { ...asset, id: "guard-body", name: "Custom guard body" },
+      { ...asset, id: "guard-head", name: "Custom guard head" },
+      { ...asset, id: "guard-cowl", name: "Custom guard cape" },
+      { ...asset, id: "ember-crown", name: "Custom ember crown" },
+      { ...asset, id: "ember-raiment", name: "Custom ember mantle" },
+      { ...asset, id: "ember-cleaver", name: "Custom ember blade" },
+    ]);
+    const before = await db.query.gameAsset.findMany();
+    await runRawSql(migration);
+    expect(
+      await db.query.gameAsset.findMany({
+        where: inArray(
+          gameAsset.id,
+          before.map((row) => row.id),
+        ),
+      }),
+    ).toEqual(before);
+  });
+
+  it("advances exact equipment publications without changing staff metadata and is repeatable", async () => {
+    const db = await getTestDatabase(),
+      migration = await readFile(
+        new URL("../../drizzle/migrations/0223_bored_tempest.sql", import.meta.url),
+        "utf8",
+      );
+    const savedDesigns = equipmentPublications.map((row) => ({
+      ...asset,
+      id: row.id,
+      name: `Staff ${row.id}`,
+      hidden: true,
+      characterManifest: row.previous,
+    }));
+    await db.insert(gameAsset).values(savedDesigns);
+    const ids = equipmentPublications.map((row) => row.id),
+      before = await db.query.gameAsset.findMany({
+        where: inArray(gameAsset.id, ids),
+        orderBy: gameAsset.id,
+      });
+    await runRawSql(migration);
+    const after = await db.query.gameAsset.findMany({
+      where: inArray(gameAsset.id, ids),
+      orderBy: gameAsset.id,
+    });
+    for (const [index, saved] of after.entries())
+      expect(saved).toEqual({
+        ...before[index]!,
+        characterManifest: equipmentPublications.find((row) => row.id === saved.id)!
+          .next,
+        updatedAt: saved.updatedAt,
+      });
+    expect(after).toHaveLength(equipmentPublications.length);
+    await runRawSql(migration);
+    expect(
+      await db.query.gameAsset.findMany({
+        where: inArray(gameAsset.id, ids),
+        orderBy: gameAsset.id,
+      }),
+    ).toEqual(after);
+  });
+
+  it("preserves edited equipment URLs, inline designs, other asset types and differently cased IDs", async () => {
+    const db = await getTestDatabase(),
+      migration = await readFile(
+        new URL("../../drizzle/migrations/0223_bored_tempest.sql", import.meta.url),
+        "utf8",
+      );
+    const savedDesigns = equipmentPublications.map((row, index) => ({
+      ...asset,
+      id: index % 4 === 3 ? row.id.toUpperCase() : row.id,
+      characterManifest:
+        index % 4 === 0
+          ? {
+              ...row.previous,
+              url: "https://uploadthing.b-cdn.net/f/staff-equipment-definition.gz",
+            }
+          : row.previous,
+      characterConfig: index % 4 === 1 ? customCharacterConfig("shirt") : null,
+      type: index % 4 === 2 ? ("STATIC" as const) : ("CHARACTER" as const),
+    }));
+    await db.insert(gameAsset).values(savedDesigns);
+    const before = await db.query.gameAsset.findMany({ orderBy: gameAsset.id }),
+      ids = before.map((row) => row.id);
+    await runRawSql(migration);
+    expect(
+      await db.query.gameAsset.findMany({
+        where: inArray(gameAsset.id, ids),
+        orderBy: gameAsset.id,
+      }),
+    ).toEqual(before);
+  });
+
+  it("repairs unchanged fitted definitions while keeping custom posters and names", async () => {
+    const db = await getTestDatabase(),
+      migration = await readFile(
+        new URL("../../drizzle/migrations/0223_bored_tempest.sql", import.meta.url),
+        "utf8",
+      );
+    const revisions = [
+      [
+        "hair-messy",
+        "5762ff2a53a79211c85c3f2fb99596d099927fd102cd52e77993431741f302cc",
+        "7afec6970a51173da2805b18d8cba38b5c59acfaf9bfea32f60ed0352756fc9b",
+      ],
+      [
+        "ceremonial-wrap",
+        "ac8efeff0b7ef59023f404f7de4bad25c93bf95dd3bb1bd1f419dfbbdc91df84",
+        "1a3e019008f5447512f34e253289962cf49ac6e00227408abbc1fa15b05f593c",
+      ],
+      [
+        "pact-horns",
+        "846c432c4340e836bff42472ae93ef412b234541b696547d20601793089d460d",
+        "62d481fe166f81a976c719dc933d3ad904effaa5af5600360bf8bce380842da9",
+      ],
+      [
+        "hair-long",
+        "0e71d6f077c247cb4dc1c77037faac9bfd9a6eff6aee372546b4d76ace2637d8",
+        "43eb35ae2cec9ad4f7b1ee5622e05447e1e665ebebb86f034b58b841691d8de3",
+      ],
+      [
+        "mask",
+        "732f08206274200415290aec68505bffe7828ec229247d50ce43a115c0e04f01",
+        "79a8d7f3eaf365614339a40a11a8ec426ed5b46177ef34d8aeee4fe4029b48ab",
+      ],
+    ] as const;
+    await db.insert(gameAsset).values(
+      revisions.map(([id, sha256]) => ({
+        ...asset,
+        id,
+        name: `Custom ${id}`,
+        characterManifest: { ...asset.characterManifest, sha256 },
+      })),
+    );
+    await runRawSql(migration);
+    const rows = await db.query.gameAsset.findMany();
+    for (const [id, , sha256] of revisions)
+      expect(rows.find((row) => row.id === id)).toMatchObject({
+        name: `Custom ${id}`,
+        image: asset.image,
+        characterManifest: {
+          sha256:
+            equipmentPublications.find((publication) => publication.id === id)?.next
+              .sha256 ?? sha256,
+        },
+      });
+    await runRawSql(migration);
+    expect(await db.query.gameAsset.findMany()).toEqual(rows);
+  });
+});

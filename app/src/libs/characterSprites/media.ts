@@ -50,7 +50,7 @@ export const characterArtworkFingerprint = (
 const downloadJson = (
   url: string,
   signal: AbortSignal,
-  compressed?: CharacterManifestReference,
+  compressed?: Pick<CharacterManifestReference, "url" | "sha256" | "bytes">,
 ) =>
   withAbortTimeout(
     async (downloadSignal) => {
@@ -107,7 +107,7 @@ const downloadJson = (
 export const readCharacterMediaJson = (
   url: string,
   signal: AbortSignal,
-  compressed?: CharacterManifestReference,
+  compressed?: Pick<CharacterManifestReference, "url" | "sha256" | "bytes">,
 ): Promise<unknown> => {
   signal.throwIfAborted();
   const key = `${url}:${compressed?.sha256 ?? ""}:${compressed?.bytes ?? ""}`;

@@ -6,7 +6,7 @@ import { gameAsset } from "@/drizzle/schema";
 import { unpackCharacterDesigns } from "@/libs/characterSprites/transport";
 import { invalidateCharacterSceneCatalog } from "@/server/utils/caches/characterSceneCatalog";
 import { characterManifestReferenceValidator } from "@/validators/characterManifest";
-import { characterSeedAssets } from "../../drizzle/data/characterSprites/seed";
+import { publishedCharacterSpriteAssets } from "../setup/publishedCharacterSprites";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -25,7 +25,9 @@ const migration = await readFile(
   new URL("../../drizzle/migrations/0202_rich_elektra.sql", import.meta.url),
   "utf8",
 );
-const bundled = new Map(characterSeedAssets().map((asset) => [asset.id, asset]));
+const bundled = new Map(
+  publishedCharacterSpriteAssets().map((asset) => [asset.id, asset]),
+);
 /** Migration targets stay fixed when the bundled catalog receives later publications. */
 const published = new Map(publications.map((row) => [row.id, row.publishedManifest]));
 const customDefinitions = unpackCharacterDesigns(

@@ -57,6 +57,9 @@ jobs:
         with:
           name: test-logs
           path: ${{ runner.temp }}/test-logs
+      # Only SQL tests use this service; leave compilation's memory available to the build.
+      - name: Release test database
+        run: docker stop "${{ job.services.mysql.id }}"
       - uses: actions/cache@v6
         with:
           path: app/.next/cache

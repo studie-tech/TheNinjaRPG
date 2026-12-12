@@ -1,0 +1,334 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import {
+  AnimationClip,
+  Bone,
+  BoxGeometry,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  NumberKeyframeTrack,
+  Skeleton,
+  Vector3,
+} from "three";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import * as animations from "@/libs/rendering/world3d/characterAnimation";
+import * as appearances from "@/libs/rendering/world3d/characterAppearance";
+import { configureCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
+import * as flames from "@/libs/rendering/world3d/characterFlames";
+import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
+import type { CharacterModelDetail } from "@/validators/characterModel";
+import type { CharacterAnimationName } from "@/validators/characterSprites";
+import { deferred } from "../../setup/deferred";
+import { nativeCharacterAnimations } from "../../setup/nativeCharacterModel";
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const dispose of cleanups.splice(0)) dispose();
+  vi.restoreAllMocks();
+});
+const clip = (name: CharacterAnimationName) =>
+  new AnimationClip(name, 1, [new NumberKeyframeTrack(".position[x]", [0, 1], [0, 2])]);
+const alternate = (animation: CharacterAnimationName) =>
+  animation === "shoot" || animation === "crossbow";
+const model = (animation: CharacterAnimationName, detail?: CharacterModelDetail) => {
+  const root = new Group(),
+    skeleton = new Skeleton();
+  return {
+    root,
+    skeleton,
+    clip: clip(animation),
+    matchesDetail: (next: CharacterModelDetail) => !detail || next === detail,
+    matchesAnimationLayout: (next: CharacterAnimationName) =>
+      alternate(next) === alternate(animation),
+    dispose: vi.fn(() => {
+      root.removeFromParent();
+      skeleton.dispose();
+    }),
+  };
+};
+const fixture = () => {
+  const controller = new AbortController();
+  cleanups.push(() => controller.abort());
+  const loaded: ReturnType<typeof model>[] = [],
+    released: ReturnType<typeof vi.fn>[] = [];
+  const load = vi
+    .spyOn(appearances, "loadCharacterModelAppearance")
+    .mockImplementation(async (_appearance, animation) => {
+      const result = model(animation);
+      loaded.push(result);
+      return result;
+    });
+  const motion = vi
+    .spyOn(animations, "acquireCharacterModelAnimation")
+    .mockImplementation((_body, animation) => {
+      const release = vi.fn();
+      released.push(release);
+      return { resource: Promise.resolve(clip(animation)), release };
+    });
+  const options = {
+    appearance: resolveSpriteAppearance({}),
+    animation: "combat" as const,
+    signal: controller.signal,
+    invalidate: vi.fn(),
+    onError: vi.fn(),
+  };
+  return { options, controller, loaded, released, load, motion };
+};
+
+it("keeps custom body motions when preparing later actions", async () => {
+  const f = fixture(),
+    sources = nativeCharacterAnimations();
+  f.load.mockResolvedValueOnce({ ...model("combat"), animationSources: sources });
+  const actor = await createCharacterModelMotion(f.options);
+  try {
+    await actor.prepare("walk");
+    await actor.prepare("slash");
+    expect(f.motion).toHaveBeenCalledWith(f.options.appearance.body, "walk", sources);
+    expect(f.motion).toHaveBeenCalledWith(f.options.appearance.body, "slash", sources);
+    expect(actor.readyFor("walk")).toBe(true);
+    expect(actor.readyFor("slash")).toBe(true);
+  } finally {
+    actor.dispose();
+  }
+});
+
+it("samples the new equipment motion after a physical-grip layout change", async () => {
+  const f = fixture(),
+    actor = await createCharacterModelMotion(f.options),
+    sources = nativeCharacterAnimations(),
+    bow = { ...model("shoot"), animationSources: sources };
+  f.load.mockResolvedValueOnce(bow);
+  f.motion.mockImplementation((_body, animation, selected) => ({
+    resource: Promise.resolve(
+      selected === sources
+        ? new AnimationClip(animation, 2, [
+            new NumberKeyframeTrack(".position[x]", [0, 2], [0, 6]),
+          ])
+        : clip(animation),
+    ),
+    release: vi.fn(),
+  }));
+  try {
+    await actor.prepare("shoot");
+    expect(actor.readyFor("shoot")).toBe(true);
+    expect(actor.duration("shoot")).toBe(2);
+    expect(actor.render("shoot", 0.4, false)).toBe(true);
+    expect(actor.root.children).toEqual([bow.root]);
+    expect(bow.root.position.x).toBeCloseTo(1.2, 6);
+  } finally {
+    actor.dispose();
+  }
+});
+
+it("keeps one rig across ordinary motions and samples backwards after a clamped one-shot", async () => {
+  const f = fixture(),
+    actor = await createCharacterModelMotion(f.options),
+    effects = vi.spyOn(flames, "sampleCharacterFlames");
+  await Promise.all([
+    actor.prepare("walk"),
+    actor.prepare("slash"),
+    actor.prepare("die"),
+  ]);
+  const original = f.loaded[0]!;
+  expect(f.load).toHaveBeenCalledTimes(1);
+  for (let frame = 0; frame < 60; frame++) actor.render("walk", frame / 60);
+  actor.render("slash", 0.8, false);
+  expect(original.root.position.x).toBeCloseTo(1.6, 6);
+  actor.render("die", 1.2, false);
+  expect(original.root.position.x).toBeCloseTo(2, 6);
+  expect(effects).toHaveBeenLastCalledWith(original.root, 1.2, 1);
+  actor.render("die", 0.2, false);
+  expect(original.root.position.x).toBeCloseTo(0.4, 6);
+  expect(effects).toHaveBeenLastCalledWith(original.root, 0.2, 0.2);
+  actor.render("walk", 0.1);
+  expect(effects).toHaveBeenLastCalledWith(original.root, 0.1, 0);
+  expect(actor.root.children).toEqual([original.root]);
+  expect(actor.readyFor("slash")).toBe(true);
+  expect(actor.duration("slash")).toBe(1);
+  actor.dispose();
+  actor.dispose();
+  expect(original.dispose).toHaveBeenCalledTimes(1);
+  for (const release of f.released) expect(release).toHaveBeenCalledTimes(1);
+});
+
+it("settles held equipment on the actor ground during death and restores it when replay returns to walking", async () => {
+  const f = fixture(),
+    actor = await createCharacterModelMotion(f.options),
+    source = f.loaded[0]!;
+  const hand = new Bone(),
+    socket = new Group(),
+    geometry = new BoxGeometry(0.04, 1.4, 0.08),
+    material = new MeshStandardMaterial(),
+    weapon = new Mesh(geometry, material);
+  hand.position.y = 1;
+  source.root.add(hand);
+  hand.add(socket);
+  socket.add(weapon);
+  const release = configureCharacterEquipment(source.root, [socket]);
+  cleanups.push(actor.dispose, release, () => {
+    geometry.dispose();
+    material.dispose();
+  });
+  await Promise.all([actor.prepare("die"), actor.prepare("walk")]);
+  actor.render("die", 1.2, false);
+  actor.root.updateMatrixWorld(true);
+  const positions = geometry.getAttribute("position"),
+    point = new Vector3();
+  let min = Infinity;
+  for (let i = 0; i < positions.count; i++)
+    min = Math.min(
+      min,
+      point.fromBufferAttribute(positions, i).applyMatrix4(weapon.matrixWorld).y,
+    );
+  expect(min).toBeCloseTo(0.01, 5);
+  expect(socket.parent).toBe(source.root);
+  actor.render("die", 1.1, true);
+  expect(socket.parent).toBe(hand);
+  actor.render("die", 1.8, true);
+  expect(socket.parent).toBe(source.root);
+  actor.render("walk", 0.1);
+  actor.root.updateMatrixWorld(true);
+  expect(socket.parent).toBe(hand);
+  expect(socket.position.toArray()).toEqual([0, 0, 0]);
+});
+
+it("retains the visible outfit until a different physical grip is ready, then reuses both layouts", async () => {
+  const f = fixture(),
+    actor = await createCharacterModelMotion(f.options),
+    waiting = deferred<ReturnType<typeof model>>(),
+    original = f.loaded[0]!;
+  f.load.mockImplementationOnce(() => waiting.promise);
+  const pending = actor.prepare("shoot");
+  expect(actor.render("shoot", 0.2, false)).toBe(false);
+  expect(actor.root.children).toEqual([original.root]);
+  expect(original.dispose).not.toHaveBeenCalled();
+  const bow = model("shoot");
+  waiting.resolve(bow);
+  await pending;
+  expect(actor.readyFor("shoot")).toBe(true);
+  actor.render("shoot", 0.2, false);
+  expect(actor.root.children).toEqual([bow.root]);
+  await actor.prepare("walk");
+  actor.render("walk", 0.2);
+  expect(actor.root.children).toEqual([original.root]);
+  actor.render("shoot", 0.4, false);
+  expect(actor.root.children).toEqual([bow.root]);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  actor.dispose();
+  expect(original.dispose).toHaveBeenCalledTimes(1);
+  expect(bow.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("settles a failed optional clip without hiding the actor, stalling cues or starting a request loop", async () => {
+  const f = fixture(),
+    actor = await createCharacterModelMotion(f.options),
+    release = vi.fn();
+  f.motion.mockImplementationOnce(() => ({
+    resource: Promise.reject(new Error("Missing motion")),
+    release,
+  }));
+  await actor.prepare("slash");
+  expect(actor.readyFor("slash")).toBe(true);
+  expect(actor.duration("slash")).toBe(0);
+  for (let frame = 0; frame < 60; frame++)
+    expect(actor.render("slash", frame / 60, false)).toBe(false);
+  expect(f.motion).toHaveBeenCalledTimes(2);
+  expect(f.options.onError).toHaveBeenCalledTimes(1);
+  expect(actor.root.children).toEqual([f.loaded[0]!.root]);
+  expect(release).toHaveBeenCalledTimes(1);
+});
+
+it("disposes a late grip after cancellation without swapping it onto the field", async () => {
+  const f = fixture(),
+    actor = await createCharacterModelMotion(f.options),
+    waiting = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => waiting.promise);
+  const pending = actor.prepare("shoot"),
+    signal = f.load.mock.calls.at(-1)![2];
+  f.controller.abort();
+  expect(signal.aborted).toBe(true);
+  const late = model("shoot");
+  waiting.resolve(late);
+  await pending;
+  expect(late.dispose).toHaveBeenCalledTimes(1);
+  expect(actor.root.children).toHaveLength(0);
+  expect(actor.readyFor("combat")).toBe(false);
+  for (const release of f.released) expect(release).toHaveBeenCalledTimes(1);
+});
+
+it("keeps animation time and a visible fallback while a new geometry tier loads", async () => {
+  const f = fixture();
+  f.load.mockImplementation(async (_, animation, _signal, options) => {
+    const result = model(animation, options?.detail ?? "full");
+    f.loaded.push(result);
+    return result;
+  });
+  const actor = await createCharacterModelMotion(f.options),
+    original = f.loaded[0]!,
+    waiting = deferred<ReturnType<typeof model>>();
+  actor.render("combat", 0.1);
+  f.load.mockImplementationOnce(() => waiting.promise);
+  actor.setDetail("distant");
+  const pending = actor.prepare("combat");
+  for (let frame = 0; frame < 5; frame++) actor.render("combat", 0.2);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(actor.root.children).toEqual([original.root]);
+  expect(original.root.position.x).toBeCloseTo(0.4);
+  const lower = model("combat", "distant");
+  waiting.resolve(lower);
+  await pending;
+  actor.render("combat", 0.3);
+  expect(actor.root.children).toEqual([lower.root]);
+  expect(lower.root.position.x).toBeCloseTo(0.6);
+  actor.setDetail("full");
+  actor.render("combat", 0.4);
+  expect(actor.root.children).toEqual([original.root]);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  actor.dispose();
+  expect(lower.dispose).toHaveBeenCalledTimes(1);
+  expect(original.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("backs off unavailable detail without stopping the ready animation", async () => {
+  const f = fixture();
+  f.load.mockResolvedValueOnce(model("combat", "full"));
+  const actor = await createCharacterModelMotion(f.options);
+  f.load.mockRejectedValueOnce(new Error("Missing reduced geometry"));
+  actor.setDetail("distant");
+  await actor.prepare("combat");
+  for (let frame = 0; frame < 60; frame++)
+    expect(actor.render("combat", frame / 60)).toBe(true);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(f.options.onError).toHaveBeenCalledTimes(1);
+  expect(actor.hasMissingAnimations()).toBe(false);
+  expect(actor.readyFor("combat")).toBe(true);
+});
+
+it("disposes superseded detail and bounds retained geometry across tier changes", async () => {
+  const f = fixture();
+  f.load.mockResolvedValueOnce(model("combat", "full"));
+  const actor = await createCharacterModelMotion(f.options),
+    waiting = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => waiting.promise);
+  actor.setDetail("distant");
+  const pending = actor.prepare("combat");
+  const signal = f.load.mock.calls.at(-1)![2];
+  actor.setDetail("medium");
+  expect(signal.aborted).toBe(true);
+  const late = model("combat", "distant");
+  waiting.resolve(late);
+  await pending;
+  expect(late.dispose).toHaveBeenCalledTimes(1);
+  const medium = model("combat", "medium"),
+    distant = model("combat", "distant");
+  f.load.mockResolvedValueOnce(medium);
+  await actor.prepare("combat");
+  actor.render("combat", 0.1);
+  f.load.mockResolvedValueOnce(distant);
+  actor.setDetail("distant");
+  await actor.prepare("combat");
+  actor.render("combat", 0.2);
+  actor.dispose();
+  expect(medium.dispose).toHaveBeenCalledTimes(1);
+  expect(distant.dispose).toHaveBeenCalledTimes(1);
+});

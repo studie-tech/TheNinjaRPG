@@ -55,11 +55,8 @@ import { type HexTerrainData, hexTerrainAt } from "@/libs/rendering/terrainData"
 import { standingOffset } from "@/libs/rendering/terrainElevation";
 import { boundsOverlap, type WorldBounds } from "@/libs/rendering/visibility";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
-import {
-  createWorldWeather,
-  getWorldWeather,
-  type WorldWeather,
-} from "@/libs/rendering/worldWeather";
+import { createWorldWeather } from "@/libs/rendering/worldWeather";
+import { getWorldWeather, type WorldWeather } from "@/libs/rendering/worldWeatherState";
 import {
   MAX_SMALL_WORLD_WIND,
   MAX_WORLD_WIND,
@@ -86,8 +83,11 @@ import type { MapLocation } from "@/validators/mapLocation";
 const SECTOR_OUTLINES = false;
 /** Furthest out the sector camera zooms. */
 const TRAVEL_MIN_ZOOM = 0.8;
-/** Furthest in the sector camera zooms; a player with no zoom of their own starts here. */
+/** Furthest in the sector camera zooms, including close tutorial encounters. */
 export const TRAVEL_MAX_ZOOM = 5;
+/** Keep the initial character scale readable across compact and wide map canvases. */
+export const travelDefaultZoom = (width: number) =>
+  clamp((2.4 * 600) / Math.max(1, width), TRAVEL_MIN_ZOOM, TRAVEL_MAX_ZOOM);
 /** Scene-owned providers change only at the authored-village boundary, so other crossings retain their window. */
 export const travelLightingMode = (sector: number) =>
   sector === WORLD_LANDMARKS.find((village) => village.name === "Akikaze")?.sector

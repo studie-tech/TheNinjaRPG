@@ -1,7 +1,5 @@
 import { Container, Sprite, Texture } from "pixi.js";
-
-const TRAIL_HOLD_MS = 380;
-const TRAIL_DRAIN_MS = 420;
+import { createStatusMeterState } from "@/libs/rendering/statusMeterState";
 
 /** Flat color sprites keep status updates inside the normal sprite batch. */
 export const createStatusMeter = (options: {
@@ -54,40 +52,29 @@ export const createStatusMeter = (options: {
         );
   container.position.set(options.x ?? width / 2, options.y);
   container.addChild(background, track, fill, ...(trail ? [trail] : []));
-  let previous = Number.NaN;
-  let trailValue = 0;
-  let trailHold = 0;
+  const state = createStatusMeterState();
   const showTrail = () => {
     if (!trail) return;
     // Only the lost section shows, directly after what remains.
-    trail.visible = trailValue > previous;
-    trail.x = border / 2 + (width - border) * previous;
-    trail.width = Math.max(0, (width - border) * (trailValue - previous));
+    trail.visible = state.trail > state.value;
+    trail.x = border / 2 + (width - border) * state.value;
+    trail.width = Math.max(0, (width - border) * (state.trail - state.value));
   };
   return {
     container,
     set: (fraction: number, color = options.color) => {
       fill.tint = color;
-      const value = Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0;
-      if (value === previous) return;
-      if (value < previous) {
-        trailValue = Math.max(trailValue, previous);
-        trailHold = TRAIL_HOLD_MS;
-      } else trailValue = 0;
-      previous = value;
-      fill.width = Math.max(0, (width - border) * value);
-      fill.visible = value > 0;
+      if (!state.set(fraction)) return;
+      fill.width = Math.max(0, (width - border) * state.value);
+      fill.visible = state.value > 0;
       showTrail();
     },
     /** Drain lost value after a beat; true while it is still on show. */
     drain: (deltaMs: number, reducedMotion = false) => {
-      if (!trail || trailValue <= previous) return false;
-      if (reducedMotion) trailValue = 0;
-      else if (trailHold > 0) trailHold -= deltaMs;
-      else
-        trailValue -= (deltaMs / TRAIL_DRAIN_MS) * Math.max(0.2, trailValue - previous);
+      if (!trail) return false;
+      const draining = state.drain(deltaMs, reducedMotion);
       showTrail();
-      return trailValue > previous;
+      return draining;
     },
   };
 };

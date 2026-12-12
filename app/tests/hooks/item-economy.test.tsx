@@ -21,7 +21,7 @@ import * as client from "@/app/_trpc/client";
 import ItemEdit from "@/app/[shell]/manual/item/edit/[itemid]/page";
 import ManualItems from "@/app/[shell]/manual/item/page";
 import type { Item } from "@/drizzle/schema";
-import * as characterHooks from "@/hooks/characterSprites";
+import * as characterHooks from "@/hooks/characterModels";
 import * as itemHooks from "@/hooks/item";
 import { useItemEditForm } from "@/hooks/item";
 import * as Confirm from "@/layout/Confirm";
@@ -121,7 +121,7 @@ beforeEach(() => {
   vi.spyOn(characterHooks, "useCharacterDesigns").mockReturnValue({
     data: [],
     isPending: false,
-    error: undefined,
+    error: null,
     refetch: async () => {},
   });
   Object.assign(vi.spyOn(client, "api" as never), {

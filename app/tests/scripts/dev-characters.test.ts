@@ -1,14 +1,14 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import type { GameAsset } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
-import { characterSeedAssets } from "../../drizzle/data/characterSprites/seed";
+import { characterModelSeedAssets } from "../../drizzle/data/characterModels/seed";
 import {
   isLocalCharacterDatabase,
   prepareDevCharacter,
 } from "../../scripts/dev-characters";
 import { characterAssets } from "../setup/characterSprites";
 
-const bundledAssets = characterSeedAssets();
+const bundledAssets = await characterModelSeedAssets();
 type ReadinessAsset = Pick<GameAsset, "id" | "characterConfig" | "characterManifest">;
 
 const environment = {
@@ -92,7 +92,7 @@ it.each(["NODE_ENV", "VERCEL", "VERCEL_ENV"])(
   },
 );
 
-it("checks complete manifest references without downloading or expanding the catalog", async () => {
+it("checks native references without loading model geometry or textures", async () => {
   const download = vi
     .spyOn(globalThis, "fetch")
     .mockRejectedValue(new Error("Unexpected catalog download"));
@@ -181,4 +181,20 @@ it("reports database/schema failures without printing credentials, SQL or artwor
   expect(report.status).toBe("unavailable");
   expect(report.message).toContain("schema migrations");
   expect(JSON.stringify(report)).not.toMatch(/private|password|secret|SELECT/);
+});
+
+it("reports sheet-era references as incomplete without replacing staff data", async () => {
+  const rows: ReadinessAsset[] = structuredClone(bundledAssets);
+  const body = rows.find((row) => row.id === "body")!;
+  if (!body.characterManifest)
+    throw new Error("Native body fixture requires a reference");
+  delete body.characterManifest.format;
+  const db = clientFor(rows);
+  const result = await prepareDevCharacter({
+    databaseUrl: local,
+    readOnly: true,
+    client: db.client,
+  });
+  expect(result).toMatchObject({ status: "incomplete", invalid: ["body"] });
+  expect(db.write).not.toHaveBeenCalled();
 });

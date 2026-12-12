@@ -134,6 +134,27 @@ describe("Silent Blade engine", () => {
     expect(applySbAction(state, ["move", 2])).toBe(false);
   });
 
+  it("identifies the biting hound so another nearby animal does not play its attack", () => {
+    const state = createSbRun({
+      level: { kind: "contract", region: "mei", index: SB_CONTRACTS - 1 },
+      training: sbNoTraining(),
+    });
+    const hound = state.guards.find((guard) => guard.kind === "hound");
+    if (!hound) throw new Error("The captain's camp needs a tracking hound");
+    state.hero.x = hound.x;
+    state.hero.y = hound.y - 0.7;
+    hound.state = "alert";
+    hound.fx = 0;
+    hound.fy = -1;
+    hound.lastSeen = state.tick;
+    hound.lastX = state.hero.x;
+    hound.lastY = state.hero.y;
+    stepSb(state);
+    expect(state.events.filter((event) => event.type === "bite")).toEqual([
+      { type: "bite", id: hound.id },
+    ]);
+  });
+
   it("lets a careful infiltrator clear every contract", () => {
     for (const ref of CAMPAIGN) {
       const { state } = playSbBot(ref, { style: "skilled" });
@@ -164,8 +185,15 @@ describe("Silent Blade engine", () => {
     expect(regions.size).toBeGreaterThan(2);
   });
 
-  it("lets a careful infiltrator clear every heat level, and heat bite a hasty one", () => {
-    expect(wins(HEAT, "skilled")).toBe(HEAT.length);
+  it.each(HEAT)(
+    "lets a careful infiltrator clear heat level %j",
+    (ref) => {
+      expect(playSbBot(ref, { style: "skilled" }).state.won).toBe(true);
+    },
+    30_000,
+  );
+
+  it("lets heat bite a hasty infiltrator", () => {
     // Even with every technique mastered, a hasty infiltrator loses some of the hottest
     // camps, and walking straight in clears only the mildest.
     expect(wins(HEAT, "casual", mastered())).toBeLessThan(HEAT.length);

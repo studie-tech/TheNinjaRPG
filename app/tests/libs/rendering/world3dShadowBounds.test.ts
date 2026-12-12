@@ -1,0 +1,263 @@
+import { expect, it } from "bun:test";
+import {
+  Bone,
+  BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  Skeleton,
+  SkinnedMesh,
+  Vector3,
+  Vector4,
+} from "three";
+import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
+import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
+import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
+
+it("frames upright effects without their culling sphere while retaining shader motion under socket transforms", () => {
+  const geometry = new BoxGeometry(0.6, 1.2, 0.06).translate(0, 0.6, 0),
+    material = new MeshBasicMaterial(),
+    flame = new Mesh(geometry, material),
+    root = new Group();
+  material.userData.characterFlame = { origin: [0, 0, 0], height: 1.2 };
+  flame.position.set(0.4, 0.035, -0.3);
+  root.add(flame);
+  const release = configureCharacterFlames(root),
+    measure = createWorldShadowBounds(true);
+  try {
+    root.updateMatrixWorld(true);
+    const bounds = measure(root).clone();
+    expect(bounds.min.y).toBeCloseTo(0.035);
+    expect(bounds.max.y).toBeLessThan(1.3);
+    expect(flame.geometry.boundingBox!.min.y).toBeLessThan(-1);
+    expect(createWorldShadowBounds()(root).isEmpty()).toBe(true);
+    const shapes = flame.geometry.getAttribute("characterFlameShape"),
+      origins = flame.geometry.getAttribute("characterFlameOrigin"),
+      point = new Vector3(),
+      origin = new Vector3(),
+      shape = new Vector3();
+    for (let pose = 0; pose < 8; pose++) {
+      root.rotation.set(pose * 0.2, pose * 0.4, pose * 0.1);
+      root.scale.set(0.8, 1.6, -0.6);
+      root.position.set(pose, -pose * 0.2, -pose);
+      if (pose >= 4) {
+        flame.matrixAutoUpdate = false;
+        flame.matrix
+          .makeShear(0.3, -0.2, 0.4, 0.1, -0.3, 0.2)
+          .setPosition(flame.position);
+      }
+      root.updateMatrixWorld(true);
+      const posed = measure(root).clone().expandByScalar(1e-8);
+      for (let i = 0; i < shapes.count; i++) {
+        shape.fromBufferAttribute(shapes, i);
+        origin.fromBufferAttribute(origins, i);
+        point.copy(origin).add(shape).applyMatrix4(flame.matrixWorld);
+        origin.applyMatrix4(flame.matrixWorld);
+        const scale = point.distanceTo(origin) / shape.length(),
+          height = Math.max(0, Math.min(1, shape.y / 1.2));
+        shape.x += Math.sin(pose * 5 + height * 4) * 0.07 * 1.2 * height;
+        shape.z += Math.cos(pose * 7 + height * 3) * 0.05 * 1.2 * height;
+        shape.y *= 1 + 0.04 * Math.sin(pose * 9 + height * 5);
+        expect(
+          posed.containsPoint(point.copy(origin).addScaledVector(shape, scale)),
+        ).toBe(true);
+      }
+    }
+  } finally {
+    release();
+    geometry.dispose();
+    material.dispose();
+  }
+});
+
+it.each([4, 8])(
+  "retains animated %s-weight vertices and updates culling bounds across poses",
+  (count) => {
+    const root = new Group();
+    root.position.set(13, 3, -9);
+    root.rotation.y = 0.6;
+    const bones = Array.from({ length: count }, (_, i) => {
+      const bone = new Bone();
+      bone.position.set(i * 0.2, i * 0.1, 0);
+      root.add(bone);
+      return bone;
+    });
+    const geometry = new BufferGeometry();
+    const positions = new Float32Array([-1, 0, 0, 1, 2, 0.5, 0, 1, -0.5]);
+    geometry.setAttribute("position", new BufferAttribute(positions, 3));
+    for (const [suffix, offset] of count === 8
+      ? ([
+          ["", 0],
+          ["1", 4],
+        ] as const)
+      : ([["", 0]] as const)) {
+      geometry.setAttribute(
+        `skinIndex${suffix}`,
+        new BufferAttribute(
+          new Uint8Array(Array.from({ length: 12 }, (_, i) => (i % 4) + offset)),
+          4,
+        ),
+      );
+      geometry.setAttribute(
+        `skinWeight${suffix}`,
+        new BufferAttribute(new Float32Array(12).fill(1 / count), 4),
+      );
+    }
+    const mesh = new SkinnedMesh(geometry, new MeshStandardMaterial());
+    mesh.position.set(0.7, 0.2, -0.5);
+    mesh.castShadow = true;
+    root.add(mesh);
+    root.updateMatrixWorld(true);
+    mesh.bind(new Skeleton(bones));
+    const dispose = configureCharacterSkinning(root);
+    const bound = createWorldShadowBounds();
+    const source = positions.slice();
+    const bind = mesh.bindMatrix.clone();
+    for (let pose = 0; pose < 12; pose++) {
+      bones.forEach((bone, i) => {
+        bone.rotation.set(pose * 0.13, i * pose * 0.05, pose * -0.11);
+        bone.position.y = i * 0.1 + Math.sin(pose + i) * 2;
+      });
+      root.position.x += 0.1;
+      root.updateMatrixWorld(true);
+      const bounds = bound(root);
+      for (let vertex = 0; vertex < positions.length / 3; vertex++) {
+        const local = mesh.getVertexPosition(vertex, new Vector3());
+        expect(
+          mesh.boundingBox?.clone().expandByScalar(1e-10).containsPoint(local),
+        ).toBe(true);
+        expect(local.distanceTo(mesh.boundingSphere!.center)).toBeLessThanOrEqual(
+          mesh.boundingSphere!.radius + 1e-10,
+        );
+        expect(
+          bounds
+            .clone()
+            .expandByScalar(1e-10)
+            .containsPoint(local.applyMatrix4(mesh.matrixWorld)),
+        ).toBe(true);
+      }
+    }
+    expect(Array.from(positions)).toEqual(Array.from(source));
+    expect(mesh.bindMatrix.equals(bind)).toBe(true);
+    dispose();
+  },
+);
+
+it.each([31, 32])(
+  "keeps quantized eight-weight shader vertices and picking inside the shadow volume (%s/255)",
+  (weight) => {
+    const root = new Group(),
+      geometry = new BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new BufferAttribute(new Float32Array([1, 2, -3]), 3),
+    );
+    const bones = Array.from({ length: 8 }, () => new Bone());
+    root.add(...bones);
+    for (const [suffix, offset] of [
+      ["", 0],
+      ["1", 4],
+    ] as const) {
+      geometry.setAttribute(
+        `skinIndex${suffix}`,
+        new BufferAttribute(new Uint8Array([0, 1, 2, 3].map((i) => i + offset)), 4),
+      );
+      geometry.setAttribute(
+        `skinWeight${suffix}`,
+        new BufferAttribute(new Uint8Array(4).fill(weight), 4, true),
+      );
+    }
+    const mesh = new SkinnedMesh(geometry, new MeshStandardMaterial());
+    mesh.position.set(5, 7, -4);
+    mesh.castShadow = true;
+    root.add(mesh);
+    root.updateMatrixWorld(true);
+    mesh.bind(new Skeleton(bones));
+    root.updateMatrixWorld(true);
+    const dispose = configureCharacterSkinning(root);
+    const bounds = createWorldShadowBounds()(root);
+    const vertex = new Vector4(1, 2, -3, 1).applyMatrix4(mesh.bindMatrix),
+      posed = new Vector4(0, 0, 0, 0);
+    bones.forEach((bone, i) =>
+      posed.addScaledVector(
+        vertex
+          .clone()
+          .applyMatrix4(
+            new Matrix4().multiplyMatrices(
+              bone.matrixWorld,
+              mesh.skeleton.boneInverses[i]!,
+            ),
+          ),
+        weight / 255,
+      ),
+    );
+    posed.applyMatrix4(mesh.bindMatrixInverse);
+    // The vertex shader takes xyz, then applies the object's world transform with w=1.
+    expect(
+      bounds.containsPoint(
+        new Vector3(posed.x, posed.y, posed.z).applyMatrix4(mesh.matrixWorld),
+      ),
+    ).toBe(true);
+    expect(
+      bounds
+        .clone()
+        .expandByScalar(1e-10)
+        .containsPoint(
+          mesh.getVertexPosition(0, new Vector3()).applyMatrix4(mesh.matrixWorld),
+        ),
+    ).toBe(true);
+    dispose();
+  },
+);
+
+it("includes moved rigid attachments and instanced scenery while excluding hidden participants", () => {
+  const root = new Group(),
+    bone = new Bone(),
+    geometry = new BoxGeometry(1, 2, 3),
+    material = new MeshStandardMaterial();
+  const weapon = new Mesh(geometry, material);
+  weapon.castShadow = true;
+  bone.add(weapon);
+  root.add(bone);
+  const instances = new InstancedMesh(geometry, material, 2);
+  instances.receiveShadow = true;
+  instances.setMatrixAt(0, new Matrix4().makeTranslation(20, 1, 0));
+  instances.setMatrixAt(1, new Matrix4().makeTranslation(-20, 1, 0));
+  root.add(instances);
+  const bound = createWorldShadowBounds();
+  root.updateMatrixWorld(true);
+  expect(bound(root).containsPoint(new Vector3(20.5, 2, 1.5))).toBe(true);
+  instances.visible = false;
+  bone.position.set(8, 4, 2);
+  root.updateMatrixWorld(true);
+  expect(bound(root).min.toArray()).toEqual([7.5, 3, 0.5]);
+  expect(bound(root).max.toArray()).toEqual([8.5, 5, 3.5]);
+  bone.visible = false;
+  expect(bound(root).isEmpty()).toBe(true);
+});
+
+it("refreshes morph-driven geometry without changing shared source positions", () => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(new Float32Array([0, 0, 0, 1, 1, 1]), 3),
+  );
+  geometry.morphAttributes.position = [
+    new BufferAttribute(new Float32Array([0, 0, 0, 0, 4, 0]), 3),
+  ];
+  geometry.morphTargetsRelative = true;
+  const mesh = new Mesh(geometry, new MeshStandardMaterial());
+  mesh.castShadow = true;
+  mesh.updateMatrixWorld(true);
+  const bound = createWorldShadowBounds();
+  mesh.morphTargetInfluences![0] = 0;
+  expect(bound(mesh).max.y).toBe(1);
+  mesh.morphTargetInfluences![0] = 1;
+  expect(bound(mesh).max.y).toBe(5);
+  expect(geometry.getAttribute("position").getY(1)).toBe(1);
+});

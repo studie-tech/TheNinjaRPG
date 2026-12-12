@@ -1,0 +1,586 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import {
+  type Box3,
+  BoxGeometry,
+  DirectionalLight,
+  Group,
+  HemisphereLight,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  OrthographicCamera,
+  Raycaster,
+  Scene,
+  Sprite,
+  Vector2,
+  Vector3,
+  type WebGLRenderer,
+} from "three";
+import { WORLD_DAY_SECONDS } from "@/drizzle/constants";
+import { createHexGrid } from "@/libs/hexgrid";
+import { anchoredRect, createMapAnchors, TILE_HEX_BOX } from "@/libs/mapAnchors";
+import type { TravelSnapshot, TravelWindowEntry } from "@/libs/rendering/scenes/travel";
+import * as billboards from "@/libs/rendering/world3d/billboard";
+import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
+import * as scenes from "@/libs/rendering/world3d/scene";
+import * as scenery from "@/libs/rendering/world3d/scenery";
+import * as sectors from "@/libs/rendering/world3d/sector";
+import {
+  buildWorldTerrain,
+  worldGroundHeight,
+  worldGroundPoint,
+} from "@/libs/rendering/world3d/terrain";
+import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
+import { createWorldTravelScene } from "@/libs/rendering/world3d/travel";
+import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
+import { readVisualEffects } from "@/libs/visualEffects";
+import { deferred } from "../../setup/deferred";
+
+const cleanups: (() => void)[] = [];
+const originalMatchMedia = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
+afterEach(() => {
+  for (const dispose of cleanups.splice(0)) dispose();
+  vi.restoreAllMocks();
+  if (originalMatchMedia)
+    Object.defineProperty(globalThis, "matchMedia", originalMatchMedia);
+  else Reflect.deleteProperty(globalThis, "matchMedia");
+});
+const entry = (sector = 724, dx = 0, dy = 0): TravelWindowEntry => ({
+  sector,
+  dx,
+  dy,
+  villageType: null,
+  globalTileType: 1,
+  structures: [],
+  map: {
+    formatVersion: 1,
+    sector,
+    name: "World travel",
+    width: 12,
+    height: 12,
+    tiles: [],
+    anchors: [],
+    exits: [],
+    objects: [],
+    metadata: { importedAt: "", source: "tiled" },
+  },
+});
+const fixture = () => {
+  Object.defineProperty(globalThis, "matchMedia", {
+    configurable: true,
+    value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+  });
+  const state: TravelSnapshot = {
+    sector: 724,
+    actorRevision: 0,
+    viewer: {
+      userId: "self",
+      sector: 724,
+      rank: "JONIN",
+      userQuests: [],
+      questData: [],
+    } as unknown as TravelSnapshot["viewer"],
+    users: [],
+    bracketFilter: null,
+    showUsers: true,
+    friendlyAttack: false,
+    unmarkedObjectiveIds: new Set(),
+    window: [entry()],
+    nav: null,
+    col: 4,
+    row: 4,
+    enabled: true,
+    brightness: 1,
+    decorations: new Map(),
+    terrains: new Map(),
+    libraryVersion: "world-travel",
+    locations: [],
+    mapAssets: [],
+  };
+  const controller = new AbortController();
+  const camera = new OrthographicCamera(-20, 20, 15, -15, 0.1, 400);
+  const controls = {
+    target: new Vector3(),
+    mouseButtons: {},
+    touches: {},
+    screenSpacePanning: true,
+    minZoom: 0,
+    maxZoom: 0,
+    update: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  };
+  const canvas = document.createElement("canvas");
+  const game = {
+    canvas,
+    camera,
+    controls,
+    scene: new Scene(),
+    renderer: { shadowMap: { enabled: true } },
+    renderNow: vi.fn(),
+    setShadows: vi.fn(),
+    setOnChange: vi.fn(),
+    isActive: () => true,
+    setPaused: vi.fn(),
+    visualEffects: readVisualEffects(),
+    lighting: { sun: new DirectionalLight(), ambient: new HemisphereLight() },
+    fit: vi.fn((bounds: Box3, offset: Vector3) => {
+      controls.target.copy(bounds.getCenter(new Vector3()));
+      camera.position.copy(controls.target).add(offset);
+    }),
+    resize: vi.fn(),
+    invalidate: vi.fn(),
+    dispose: vi.fn(),
+    rayAt: vi.fn(() => new Raycaster()),
+  };
+  vi.spyOn(scenes, "createWorldScene").mockReturnValue(
+    game as unknown as ReturnType<typeof scenes.createWorldScene>,
+  );
+  // Interaction fixtures retain real terrain without waiting on remote model downloads.
+  vi.spyOn(scenery, "createWorldScenery").mockImplementation(async () => {
+    const container = new Group();
+    return {
+      container,
+      missingAssets: 0,
+      dispose: () => {
+        container.removeFromParent();
+      },
+    };
+  });
+  let frame = 0;
+  const frames = new Map<number, FrameRequestCallback>();
+  vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((callback) => {
+    frames.set(++frame, callback);
+    return frame;
+  });
+  vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation((id) => {
+    frames.delete(id);
+  });
+  cleanups.push(() => controller.abort());
+  const options = {
+    mount: document.createElement("div"),
+    signal: controller.signal,
+    lightLayout: false,
+    getSnapshot: () => state,
+    onError: vi.fn(),
+    onReady: vi.fn(),
+    onTap: vi.fn(),
+    onHover: vi.fn(),
+    onActorHover: vi.fn(),
+    onZoom: vi.fn(),
+    initialZoom: 2.4,
+  };
+  const advance = (now: number) => {
+    const callbacks = [...frames.values()];
+    frames.clear();
+    for (const callback of callbacks) callback(now);
+  };
+  return { state, game, controller, options, advance };
+};
+const settle = () => new Promise((resolve) => setTimeout(resolve, 75));
+
+it("resolves quest and dungeon scenery from the travel asset registry", async () => {
+  const f = fixture();
+  f.state.mapAssets = [{ id: "shelter", imageUrl: "shelter.webp", renderScale: 1.3 }];
+  f.state.locations = ["quest:lookout", "dungeon:entrance"].map((id, index) => ({
+    id,
+    sector: 724,
+    longitude: 4 + index,
+    latitude: 3,
+    name: id,
+    description: "",
+    assetId: "shelter",
+    scale: 1,
+  }));
+  const rendered = vi.spyOn(scenery, "createWorldScenery");
+  const scene = await createWorldTravelScene(f.options);
+  const descriptions = rendered.mock.calls.flatMap(([entries]) => entries);
+  for (const location of f.state.locations)
+    expect(descriptions).toContainEqual(
+      expect.objectContaining({
+        id: `location:${location.id}`,
+        locationId: location.id,
+        kind: "questStructure",
+        image: "shelter.webp",
+      }),
+    );
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
+it("keeps weather running independently when character animations are disabled", async () => {
+  const f = fixture();
+  f.game.visualEffects.spriteAnimations = false;
+  f.state.weather = { kind: "rain", intensity: 1 };
+  const scene = await createWorldTravelScene(f.options);
+  f.advance(1000);
+  const particles = f.game.scene.getObjectByName("weather-particles") as Mesh;
+  expect(particles).toBeDefined();
+  expect(particles.parent?.visible).toBe(true);
+  f.game.renderNow.mockClear();
+  f.advance(1100);
+  expect(f.game.renderNow).toHaveBeenCalled();
+  f.state.weather = { kind: "clear", intensity: 0 };
+  scene.recenter();
+  f.advance(1200);
+  expect(particles.parent?.visible).toBe(false);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
+it("keeps newly loaded foliage moving after its first draw on an otherwise still map", async () => {
+  const f = fixture();
+  f.state.weather = { kind: "clear", intensity: 0 };
+  f.game.visualEffects.weather = true;
+  const scene = await createWorldTravelScene(f.options);
+  f.advance(1000);
+  for (let time = 1100; time <= 5000; time += 100) f.advance(time);
+  expect(f.game.renderNow).toHaveBeenLastCalledWith(
+    expect.objectContaining({ rate: 0 }),
+  );
+  const geometry = new BoxGeometry(),
+    material = new MeshStandardMaterial();
+  const template = new Group();
+  template.add(new Mesh(geometry, material));
+  const batch = instanceWorldModel(template, [new Matrix4()], 16, 0.11);
+  cleanups.push(() => {
+    batch.dispose();
+    geometry.dispose();
+    material.dispose();
+  });
+  f.game.scene.add(batch.container);
+  const leaf = batch.container.children[0] as Mesh;
+  f.game.renderNow.mockImplementation(() =>
+    leaf.onBeforeRender(
+      {} as WebGLRenderer,
+      f.game.scene,
+      f.game.camera,
+      geometry,
+      material,
+      new Group(),
+    ),
+  );
+  scene.recenter();
+  f.advance(5100);
+  expect(f.game.renderNow).toHaveBeenLastCalledWith(
+    expect.objectContaining({ rate: 0 }),
+  );
+  // The draw binds foliage only after the current frame has sampled its cadence.
+  await Promise.resolve();
+  f.game.renderNow.mockClear();
+  f.advance(5200);
+  expect(f.game.renderNow).toHaveBeenCalled();
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
+it("keeps newly loaded water moving after its first draw on an otherwise still map", async () => {
+  const f = fixture();
+  f.state.weather = { kind: "clear", intensity: 0 };
+  f.game.visualEffects.weather = true;
+  const scene = await createWorldTravelScene(f.options);
+  for (let time = 1000; time <= 5000; time += 100) f.advance(time);
+  expect(f.game.renderNow).toHaveBeenLastCalledWith(
+    expect.objectContaining({ rate: 0 }),
+  );
+  const grid = createHexGrid(40, 1, 1, { x: 0, y: 0 }).map((tile) => {
+    tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ocean");
+    tile.terrace = -1;
+    tile.level = 0.5;
+    return tile;
+  });
+  const terrain = createWorldTerrainMesh(buildWorldTerrain(grid));
+  cleanups.push(terrain.dispose);
+  f.game.scene.add(terrain.container);
+  const water = terrain.container.getObjectByName("world-water") as Mesh;
+  const material = water.material as MeshStandardMaterial;
+  f.game.renderNow.mockImplementation(() =>
+    material.onBeforeRender(
+      {} as WebGLRenderer,
+      f.game.scene,
+      f.game.camera,
+      water.geometry,
+      water,
+      new Group(),
+    ),
+  );
+  scene.recenter();
+  f.advance(5100);
+  await Promise.resolve();
+  f.game.renderNow.mockClear();
+  f.advance(5200);
+  expect(f.game.renderNow).toHaveBeenCalled();
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
+it("restores daytime shadow variants after night without recreating the world", async () => {
+  const f = fixture();
+  const scene = await createWorldTravelScene(f.options);
+  f.advance(1000);
+  expect(f.game.setShadows).toHaveBeenLastCalledWith(true);
+  f.state.lightDate = new Date(WORLD_DAY_SECONDS * 1000 * 1.5);
+  scene.recenter();
+  f.advance(2000);
+  expect(f.game.setShadows).toHaveBeenLastCalledWith(false);
+  f.state.lightDate = null;
+  scene.recenter();
+  f.advance(3000);
+  expect(f.game.setShadows).toHaveBeenLastCalledWith(true);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
+it("opens the current sector before neighbours finish and coalesces their updates without changing camera scale", async () => {
+  const f = fixture();
+  f.state.window.push(entry(725, 1, 0), entry(652, 0, 1));
+  const hold = deferred();
+  const original = sectors.createWorldSector;
+  const loading = vi
+    .spyOn(sectors, "createWorldSector")
+    .mockImplementation(async (options) => {
+      if (options.data.sector === 725) await hold.promise;
+      return original(options);
+    });
+  const scene = await createWorldTravelScene(f.options);
+  expect(f.options.onReady).toHaveBeenCalledTimes(1);
+  expect(scene.sectors.has(724)).toBe(true);
+  expect(scene.sectors.has(725)).toBe(false);
+  const first = scene.updateWindow();
+  expect(scene.updateWindow()).toBe(first);
+  expect(scene.updateWindow()).toBe(first);
+  await settle();
+  expect(loading.mock.calls.filter(([o]) => o.data.sector === 725)).toHaveLength(1);
+  hold.resolve();
+  await first;
+  expect(scene.sectors.get(725)?.model.container.position.x).toBeGreaterThan(
+    scene.sectors.get(724)!.model.container.position.x,
+  );
+  expect(scene.sectors.get(652)?.model.container.position.z).toBeLessThan(
+    scene.sectors.get(724)!.model.container.position.z,
+  );
+  expect(f.game.fit).toHaveBeenCalledTimes(1);
+  expect(f.game.fit.mock.calls[0]![0].getSize(new Vector3()).toArray()).toEqual([
+    72, 5, 72,
+  ]);
+  expect(f.game.camera.zoom).toBe(2.4);
+  scene.dispose();
+});
+
+it("releases a superseded neighbour even when its model completes after the latest window", async () => {
+  const f = fixture();
+  f.state.window.push(entry(725, 1, 0));
+  const hold = deferred();
+  const original = sectors.createWorldSector;
+  let obsolete: Awaited<ReturnType<typeof original>> | undefined;
+  let oldSignal: AbortSignal | undefined;
+  vi.spyOn(sectors, "createWorldSector").mockImplementation(async (options) => {
+    const model = await original(options);
+    if (options.data.sector === 725) {
+      oldSignal = options.signal;
+      obsolete = model;
+      vi.spyOn(model, "dispose");
+      await hold.promise;
+    }
+    return model;
+  });
+  const scene = await createWorldTravelScene(f.options);
+  const old = scene.updateWindow();
+  await settle();
+  expect(obsolete).toBeDefined();
+  f.state.window = [entry(), entry(723, -1, 0)];
+  await scene.updateWindow();
+  expect(oldSignal?.aborted).toBe(true);
+  expect(scene.sectors.has(723)).toBe(true);
+  hold.resolve();
+  await old;
+  expect(scene.sectors.has(725)).toBe(false);
+  expect(obsolete?.dispose).toHaveBeenCalledTimes(1);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
+it("cancels initialization without presenting a late sector or leaving a graphics context alive", async () => {
+  const f = fixture();
+  const hold = deferred();
+  const entered = deferred();
+  const original = sectors.createWorldSector;
+  let model: Awaited<ReturnType<typeof original>> | undefined;
+  vi.spyOn(sectors, "createWorldSector").mockImplementation(async (options) => {
+    model = await original(options);
+    vi.spyOn(model, "dispose");
+    entered.resolve();
+    await hold.promise;
+    return model;
+  });
+  const pending = createWorldTravelScene(f.options);
+  await entered.promise;
+  f.controller.abort();
+  hold.resolve();
+  await expect(pending).rejects.toThrow();
+  expect(model?.dispose).toHaveBeenCalledTimes(1);
+  expect(f.options.onReady).not.toHaveBeenCalled();
+  expect(f.game.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("reports physical tile corners after camera movement, follows conversation focus and clears overlays on disposal", async () => {
+  const f = fixture();
+  f.game.canvas.getBoundingClientRect = () =>
+    ({ left: 80, top: 100, width: 800, height: 600 }) as DOMRect;
+  const anchors = createMapAnchors();
+  const scene = await createWorldTravelScene({ ...f.options, anchors });
+  const anchor = { kind: "tile", sector: 724, x: 6, y: 4 } as const;
+  const listener = vi.fn();
+  anchors.follow("lesson", anchor, listener);
+  f.advance(1000);
+  const first = anchors.pointOf("lesson")!;
+  expect(first.width).toBe(800);
+  expect(first.height).toBe(600);
+  const tile = scene.sectors.get(724)!.grid.getHex({ col: 6, row: 4 })!;
+  const corner = worldGroundPoint(tile.corners[0]!, tile.width);
+  const screen = new Vector3(corner.x, worldGroundHeight(tile), corner.z).project(
+    f.game.camera,
+  );
+  expect(first.polygon?.[0]?.x).toBeCloseTo((screen.x + 1) * 400);
+  expect(first.polygon?.[0]?.y).toBeCloseTo((1 - screen.y) * 300);
+  f.state.cameraFocus = anchor;
+  scene.recenter();
+  for (let frame = 0; frame < 60; frame++) f.advance(2000 + frame * 100);
+  const ownTile = scene.sectors.get(724)!.grid.getHex({ col: 4, row: 4 })!;
+  const own = worldGroundPoint(ownTile, ownTile.width);
+  const focus = worldGroundPoint(tile, tile.width);
+  expect(f.game.controls.target.x).toBeCloseTo((own.x + focus.x) / 2, 3);
+  expect(f.game.controls.target.z).toBeCloseTo((own.z + focus.z) / 2, 3);
+  expect(f.game.controls.target.y).toBeCloseTo(
+    (worldGroundHeight(ownTile) + worldGroundHeight(tile) + 0.95) / 2,
+    3,
+  );
+  expect(listener.mock.calls.length).toBeGreaterThan(1);
+  scene.dispose();
+  expect(anchors.pointOf("lesson")).toBeNull();
+});
+
+it("widens a guided view to include the player and a distant destination without saving automatic zoom", async () => {
+  const f = fixture();
+  f.game.canvas.getBoundingClientRect = () =>
+    ({ left: 80, top: 100, width: 800, height: 600 }) as DOMRect;
+  const scene = await createWorldTravelScene(f.options);
+  const changed = f.game.controls.addEventListener.mock.calls.find(
+    ([event]) => event === "change",
+  )?.[1];
+  f.game.controls.update.mockImplementation(() => changed?.());
+  f.game.camera.lookAt(f.game.controls.target);
+  f.state.cameraFocus = { kind: "tile", sector: 724, x: 11, y: 10 };
+  for (let frame = 0; frame < 60; frame++) f.advance(1000 + frame * 100);
+  expect(f.game.camera.zoom).toBeLessThan(f.options.initialZoom);
+  const grid = scene.sectors.get(724)!.grid;
+  for (const [col, row] of [
+    [4, 4],
+    [11, 10],
+  ]) {
+    const tile = grid.getHex({ col: col!, row: row! })!;
+    const p = worldGroundPoint(tile, tile.width);
+    for (const height of [0, 1.9]) {
+      const screen = new Vector3(p.x, worldGroundHeight(tile) + height, p.z).project(
+        f.game.camera,
+      );
+      expect(Math.abs(screen.x)).toBeLessThan(0.9);
+      expect(Math.abs(screen.y)).toBeLessThan(0.9);
+    }
+  }
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  expect(f.options.onZoom).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
+it("keeps an objective's highlighted hex on its walk destination when the camera rotates", async () => {
+  const f = fixture();
+  f.game.canvas.getBoundingClientRect = () =>
+    ({ left: 80, top: 100, width: 800, height: 600 }) as DOMRect;
+  vi.spyOn(billboards, "loadWorldBillboard").mockImplementation(async () => ({
+    sprite: new Sprite(),
+    dispose: vi.fn(),
+  }));
+  const objective = {
+    id: "ridge",
+    task: "move_to_location",
+    sector: 724,
+    longitude: 6,
+    latitude: 4,
+    image: "https://uploadthing.b-cdn.net/f/ridge.webp",
+  };
+  f.state.viewer = {
+    ...f.state.viewer,
+    userQuests: [
+      {
+        quest: {
+          id: "rescue",
+          consecutiveObjectives: false,
+          content: { objectives: [objective] },
+        },
+      },
+    ],
+    questData: [{ id: "rescue", goals: [{ id: "ridge", done: false }] }],
+  } as TravelSnapshot["viewer"];
+  const anchors = createMapAnchors();
+  const scene = await createWorldTravelScene({ ...f.options, anchors });
+  anchors.follow("objective", { kind: "objective" }, vi.fn());
+  anchors.follow("tile", { kind: "tile", sector: 724, x: 6, y: 4 }, vi.fn());
+  const entry = scene.sectors.get(724)!;
+  for (const [index, offset] of [
+    new Vector3(30, 40, 35),
+    new Vector3(-35, 40, 25),
+  ].entries()) {
+    f.game.camera.position.copy(f.game.controls.target).add(offset);
+    f.game.camera.lookAt(f.game.controls.target);
+    f.advance(1000 + index * 100);
+    const point = anchors.pointOf("objective")!;
+    expect(point.polygon).toHaveLength(6);
+    expect(point.polygon).toEqual(anchors.pointOf("tile")!.polygon);
+    const rect = anchoredRect(point, TILE_HEX_BOX);
+    const ray = new Raycaster();
+    ray.setFromCamera(
+      new Vector2(
+        ((rect.left + rect.width / 2) / point.width) * 2 - 1,
+        1 - ((rect.top + rect.height / 2) / point.height) * 2,
+      ),
+      f.game.camera,
+    );
+    expect(entry.model.terrain.pick(ray)).toMatchObject({ col: 6, row: 4 });
+  }
+  scene.dispose();
+  expect(anchors.pointOf("objective")).toBeNull();
+});
+
+it("checks physical scenery in front of a standing character rather than an aggregate cell box", async () => {
+  const f = fixture();
+  const scene = await createWorldTravelScene(f.options);
+  await scene.sceneryReady();
+  const entry = scene.sectors.get(724)!;
+  const tile = entry.grid.getHex({ col: 4, row: 4 })!;
+  const ground = worldGroundPoint(tile, tile.width);
+  f.game.camera.lookAt(f.game.controls.target);
+  f.game.camera.updateMatrixWorld(true);
+  expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(false);
+  const target = new Vector3(ground.x, worldGroundHeight(tile) + 0.9, ground.z);
+  const direction = new Vector3();
+  f.game.camera.getWorldDirection(direction);
+  const blocker = new Mesh(new BoxGeometry(2, 2, 2), new MeshBasicMaterial());
+  blocker.position.copy(target).addScaledVector(direction, -5);
+  entry.model.scenery.container.add(blocker);
+  expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(true);
+  blocker.position.addScaledVector(direction, 10);
+  expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(false);
+  blocker.geometry.dispose();
+  blocker.geometry = new BoxGeometry(0.2, 0.2, 0.2);
+  blocker.position
+    .set(ground.x, worldGroundHeight(tile) + 0.1, ground.z)
+    .addScaledVector(direction, -5);
+  expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(true);
+  entry.model.terrain.container.add(blocker);
+  expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(true);
+  blocker.geometry.dispose();
+  blocker.material.dispose();
+  scene.dispose();
+});

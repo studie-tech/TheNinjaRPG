@@ -1,0 +1,196 @@
+import type { Bone, BufferGeometry, Object3D, Skeleton, SkinnedMesh } from "three";
+import { BufferAttribute, Matrix4 } from "three";
+
+/** Keep owned skin and attachment matrices within the GPU budget without removing animated hierarchy nodes. Call before batching or uploading the skeleton. */
+export const compactCharacterSkin = (
+  skeleton: Skeleton,
+  geometries: readonly BufferGeometry[],
+  weighted: ReadonlySet<number>,
+  attachments: ReadonlySet<Bone>,
+) => {
+  const used = new Uint8Array(skeleton.bones.length),
+    attributes = geometries.flatMap((geometry) =>
+      ["skinIndex", "skinIndex1"].flatMap((name) => {
+        const joints = geometry.getAttribute(name);
+        if (!joints) return [];
+        if (!(joints instanceof BufferAttribute))
+          throw new Error("Character skin indices must be decoded before compaction");
+        return [joints];
+      }),
+    );
+  for (const joint of weighted) {
+    if (!skeleton.bones[joint])
+      throw new Error("Character skin uses an unavailable joint");
+    used[joint] = 1;
+  }
+  for (const bone of attachments) {
+    const index = skeleton.bones.indexOf(bone);
+    if (index < 0) throw new Error("Character attachment joint is unavailable");
+    used[index] = 1;
+  }
+  // Empty outfits still need a valid pose-table column while their replacement loads.
+  if (!used.includes(1)) used[0] = 1;
+  const retained = skeleton.bones.flatMap((bone, index) => {
+    if (!used[index]) return [];
+    const inverse = skeleton.boneInverses[index];
+    if (!inverse) throw new Error("Character skin bind data is missing");
+    return [{ bone, inverse, index }];
+  });
+  if (retained.length > 128)
+    throw new Error("Character skin needs at most 128 weighted or attachment joints");
+  if (retained.length === skeleton.bones.length) return;
+  const remap = new Uint16Array(skeleton.bones.length);
+  for (const [index, previous] of retained.entries()) remap[previous.index] = index;
+  for (const joints of attributes) {
+    // The decoder initializes unused influence slots to zero, which always remaps to zero.
+    for (let index = 0; index < joints.array.length; index++)
+      joints.array[index] = remap[joints.array[index] ?? 0] ?? 0;
+    joints.needsUpdate = true;
+  }
+  skeleton.bones = retained.map(({ bone }) => bone);
+  skeleton.boneInverses = retained.map(({ inverse }) => inverse);
+  skeleton.init();
+};
+
+/**
+ * Decode a rest-posed part into actor-local bind space and remap its joint indices.
+ * A shared canonical rig can then animate separately downloaded outfit pieces.
+ * The caller owns the returned geometry; source geometry and inverse binds stay immutable.
+ */
+export const characterPartGeometry = (
+  source: SkinnedMesh,
+  modelRoot: Object3D,
+  skeleton: Skeleton,
+  usedJoints?: Set<number>,
+) => {
+  if (Object.keys(source.geometry.morphAttributes).length)
+    throw new Error("Character part morphs must be resolved before publication");
+  const position = source.geometry.getAttribute("position"),
+    joints = source.geometry.getAttribute("skinIndex"),
+    weights = source.geometry.getAttribute("skinWeight");
+  if (!position || !joints || !weights)
+    throw new Error("Character part skin data is missing");
+  const extraJoints = source.geometry.getAttribute("joints_1"),
+    extraWeights = source.geometry.getAttribute("weights_1");
+  if (!!extraJoints !== !!extraWeights)
+    throw new Error("Character part additional skin data is incomplete");
+  if (
+    joints.itemSize !== 4 ||
+    weights.itemSize !== 4 ||
+    joints.count !== position.count ||
+    weights.count !== position.count ||
+    (extraJoints &&
+      (extraJoints.itemSize !== 4 || extraJoints.count !== position.count)) ||
+    (extraWeights &&
+      (extraWeights.itemSize !== 4 || extraWeights.count !== position.count))
+  )
+    throw new Error("Character part skin attributes do not match its vertices");
+  modelRoot.updateWorldMatrix(true, true);
+  modelRoot.updateMatrixWorld(true);
+  const inverse = modelRoot.matrixWorld.clone().invert();
+  const targetIndices = new Map(
+    skeleton.bones.map((bone, index) => [bone.name, index]),
+  );
+  const indices = new Uint16Array(joints.count * 4);
+  const extraIndices = extraJoints && new Uint16Array(joints.count * 4);
+  const used = new Map<number, number>();
+  const sets = [{ joints, weights, indices }];
+  if (extraJoints && extraWeights && extraIndices)
+    sets.push({ joints: extraJoints, weights: extraWeights, indices: extraIndices });
+  for (const set of sets) {
+    for (let vertex = 0; vertex < joints.count; vertex++) {
+      for (let component = 0; component < 4; component++) {
+        if (set.weights.getComponent(vertex, component) === 0) continue;
+        const joint = set.joints.getComponent(vertex, component);
+        const bone = source.skeleton.bones[joint];
+        const target = bone && targetIndices.get(bone.name);
+        if (target === undefined)
+          throw new Error("Character part uses an unavailable joint");
+        used.set(joint, target);
+        set.indices[vertex * 4 + component] = target;
+      }
+    }
+  }
+  const identity = new Matrix4();
+  let decode: Matrix4 | undefined;
+  for (const [joint, target] of used) {
+    const bone = source.skeleton.bones[joint],
+      sourceBind = source.skeleton.boneInverses[joint],
+      targetBind = skeleton.boneInverses[target];
+    if (!bone || !sourceBind || !targetBind)
+      throw new Error("Character part bind data is missing");
+    const rest = new Matrix4().multiplyMatrices(inverse, bone.matrixWorld);
+    if (!nearMatrix(rest.clone().multiply(targetBind), identity))
+      throw new Error("Character part does not match the canonical rest pose");
+    const matrix = rest.multiply(sourceBind);
+    if (decode && !nearMatrix(decode, matrix))
+      throw new Error("Character part bind transforms are inconsistent");
+    decode = matrix;
+  }
+  if (!decode || !Number.isFinite(decode.determinant()) || decode.determinant() <= 0)
+    throw new Error("Character part needs a valid oriented bind transform");
+  // Quantized normalized positions cannot hold physical coordinates outside [-1, 1].
+  const positions = new Float32Array(position.count * 3);
+  for (let vertex = 0; vertex < position.count; vertex++) {
+    positions[vertex * 3] = position.getX(vertex);
+    positions[vertex * 3 + 1] = position.getY(vertex);
+    positions[vertex * 3 + 2] = position.getZ(vertex);
+  }
+  const geometry = source.geometry.clone();
+  const floor = geometry.getAttribute("_cloth_floor");
+  if (floor) {
+    let valid = floor.itemSize === 1 && floor.count === position.count;
+    for (let index = 0; valid && index < floor.count; index++) {
+      const value = floor.getX(index);
+      valid = Number.isFinite(value) && value >= 0 && value <= 0.05;
+    }
+    if (!valid) {
+      geometry.dispose();
+      throw new Error("Cloth floor contacts need bounded local clearances");
+    }
+  }
+  // Equivalent bounded labels must share a storage type so independently authored parts can batch.
+  for (const name of ["_surface", "_body_region", "_dye_channel", "_dye_region"]) {
+    const attribute = geometry.getAttribute(name);
+    if (!attribute) continue;
+    const values = new Uint8Array(position.count);
+    for (let vertex = 0; vertex < values.length; vertex++) {
+      const value = attribute.getX(vertex);
+      if (
+        attribute.itemSize !== 1 ||
+        attribute.count !== position.count ||
+        !Number.isInteger(value) ||
+        value < 0 ||
+        value > (name === "_surface" || name === "_dye_channel" ? 8 : 7)
+      ) {
+        geometry.dispose();
+        throw new Error("Character part labels must contain bounded integer codes");
+      }
+      values[vertex] = value;
+    }
+    geometry.setAttribute(name, new BufferAttribute(values, 1));
+  }
+  // Explicit and inherited dye regions share the same batch layout and colour semantics.
+  const bodyRegion = geometry.getAttribute("_body_region");
+  if (bodyRegion && !geometry.hasAttribute("_dye_region"))
+    geometry.setAttribute("_dye_region", bodyRegion);
+  geometry.setAttribute("position", new BufferAttribute(positions, 3));
+  geometry.setAttribute("skinIndex", new BufferAttribute(indices, 4));
+  if (extraIndices && extraWeights) {
+    geometry.setAttribute("skinIndex1", new BufferAttribute(extraIndices, 4));
+    geometry.setAttribute("skinWeight1", extraWeights.clone());
+    geometry.deleteAttribute("joints_1");
+    geometry.deleteAttribute("weights_1");
+  }
+  geometry.applyMatrix4(decode);
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  // Reuse the decode's joint map instead of rescanning every influence when allocating the skin palette.
+  for (const target of used.values()) usedJoints?.add(target);
+  return geometry;
+};
+
+const nearMatrix = (a: Matrix4, b: Matrix4) =>
+  a.elements.every(
+    (value, index) => Math.abs(value - (b.elements[index] ?? 0)) <= 1e-4,
+  );

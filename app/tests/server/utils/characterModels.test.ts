@@ -1,0 +1,1008 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
+import motionReferences from "@/drizzle/data/characterModels/animations.json";
+import {
+  validateCharacterModelDocument,
+  validateCharacterModelResources,
+} from "@/server/utils/characterModels";
+import { characterModelProfileValidator } from "@/validators/characterModel";
+import {
+  nativeCharacterAnimations,
+  nativeCharacterEquipment,
+  nativeCharacterModel,
+} from "../../setup/nativeCharacterModel";
+
+const variant = nativeCharacterModel().variants.male.main[0]!;
+const document = () => ({
+  asset: { version: "2.0" },
+  nodes: [{ name: "Outfit", mesh: 0, skin: 0 }, { name: "root" }],
+  skins: [{ joints: [1] }],
+  accessors: [{ count: 3 }],
+  meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+  buffers: [{ byteLength: 0 }],
+});
+const glb = (data: unknown, binary?: Uint8Array) => {
+  const json = new TextEncoder().encode(JSON.stringify(data));
+  const size = Math.ceil(json.length / 4) * 4;
+  const binarySize = binary ? Math.ceil(binary.length / 4) * 4 : 0;
+  const bytes = new Uint8Array(20 + size + (binary ? 8 + binarySize : 0));
+  bytes.fill(32, 20);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x46546c67, true);
+  view.setUint32(4, 2, true);
+  view.setUint32(8, bytes.length, true);
+  view.setUint32(12, size, true);
+  view.setUint32(16, 0x4e4f534a, true);
+  bytes.set(json, 20);
+  if (binary) {
+    view.setUint32(20 + size, binarySize, true);
+    view.setUint32(24 + size, 0x004e4942, true);
+    bytes.set(binary, 28 + size);
+  }
+  return bytes;
+};
+
+/** A real skinned triangle exercises the importer and its vertex labels without remote artwork. */
+const zonedModel = (
+  zones: number[],
+  jointName = "root",
+  coverage = 0,
+  emitters?: { origins: number[]; heights: number[] },
+  skin?: {
+    primary?: number[];
+    additional?: number[];
+    rigid?: boolean;
+    hands?: boolean;
+  },
+) => {
+  const arrays = [
+    ["POSITION", "VEC3", new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])],
+    ["COLOR_0", "VEC3", new Float32Array(9).fill(1)],
+    ["JOINTS_0", "VEC4", new Uint16Array(12)],
+    [
+      "WEIGHTS_0",
+      "VEC4",
+      new Float32Array(skin?.primary ?? [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]),
+    ],
+    ...(skin?.additional
+      ? ([
+          ["JOINTS_1", "VEC4", new Uint16Array(12)],
+          ["WEIGHTS_1", "VEC4", new Float32Array(skin.additional)],
+        ] as const)
+      : []),
+    ["_SURFACE", "SCALAR", new Float32Array(3).fill(4)],
+    ["_BODY_REGION", "SCALAR", new Float32Array(3).fill(coverage)],
+    ["_DYE_CHANNEL", "SCALAR", new Float32Array(3).fill(1)],
+    ["_DYE_SHADE", "SCALAR", new Float32Array(3).fill(1)],
+    ["_DYE_REGION", "SCALAR", new Float32Array(zones)],
+    ...(emitters
+      ? ([
+          ["_FLAME_ORIGIN", "VEC3", new Float32Array(emitters.origins)],
+          ["_FLAME_HEIGHT", "SCALAR", new Float32Array(emitters.heights)],
+        ] as const)
+      : []),
+  ] as const;
+  const binary = new Uint8Array(arrays.reduce((sum, [, , a]) => sum + a.byteLength, 0));
+  let offset = 0;
+  const bufferViews = arrays.map(([, , array]) => {
+    const view = { buffer: 0, byteOffset: offset, byteLength: array.byteLength };
+    binary.set(new Uint8Array(array.buffer), offset);
+    offset += array.byteLength;
+    return view;
+  });
+  return glb(
+    {
+      ...document(),
+      nodes: [
+        { name: "Outfit", mesh: 0, ...(skin?.rigid ? {} : { skin: 0 }) },
+        { name: jointName, ...(skin?.hands ? { children: [2, 3] } : {}) },
+        ...(skin?.hands ? [{ name: "hand_r" }, { name: "hand_l" }] : []),
+      ],
+      ...(skin?.hands ? { skins: [{ joints: [1, 2, 3] }] } : {}),
+      ...(skin?.rigid ? { skins: [] } : {}),
+      scene: 0,
+      scenes: [{ nodes: [0, 1] }],
+      buffers: [{ byteLength: binary.byteLength }],
+      bufferViews,
+      accessors: arrays.map(([, type, a], i) => ({
+        bufferView: i,
+        componentType: a instanceof Uint16Array ? 5123 : 5126,
+        type,
+        count: a.length / (type === "VEC4" ? 4 : type === "VEC3" ? 3 : 1),
+      })),
+      meshes: [
+        {
+          primitives: [
+            { attributes: Object.fromEntries(arrays.map(([name], i) => [name, i])) },
+          ],
+        },
+      ],
+    },
+    binary,
+  );
+};
+
+const validateZonedModel = (
+  zones: number[],
+  emitters?: Parameters<typeof zonedModel>[3],
+) => {
+  const raw = zonedModel(zones, "root", 0, emitters),
+    bytes = gzipSync(raw),
+    model = nativeCharacterModel(),
+    reference = {
+      url: "https://uploadthing.b-cdn.net/f/native-dye-region-test",
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      bytes: bytes.length,
+      decodedBytes: raw.byteLength,
+    };
+  for (const body of ["male", "female"] as const)
+    model.variants[body].main[0]!.media = reference;
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(bytes));
+  return validateCharacterModelResources(model, null);
+};
+
+/** Real embedded tracks exercise importer, source guards and tier compatibility before publication. */
+const bakedClothResources = (
+  options: {
+    stale?: boolean;
+    missingMotion?: boolean;
+    tierDrift?: boolean;
+    additionalBake?: boolean;
+    variantSourceDrift?: boolean;
+    linkedCloth?: "valid" | "missing" | "wrong-joint" | "duplicate";
+  } = {},
+) => {
+  const model = nativeCharacterModel(),
+    payloads = new Map<string, Uint8Array>();
+  const make = (body: "male" | "female", reduced = false) => {
+    const raw = zonedModel([1, 1, 1], "cloth_skirt");
+    const length = new DataView(raw.buffer).getUint32(12, true);
+    const data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
+    const original = raw.subarray(28 + length);
+    const arrays = [
+      ["SCALAR", new Float32Array([0, 0.5, 1])],
+      [
+        "VEC3",
+        new Float32Array([
+          0,
+          0,
+          0,
+          reduced && options.tierDrift ? 0.2 : 0.1,
+          0,
+          0,
+          0,
+          0,
+          0,
+        ]),
+      ],
+      ["VEC4", new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1])],
+    ] as const;
+    const binary = new Uint8Array(
+      original.length + arrays.reduce((sum, [, array]) => sum + array.byteLength, 0),
+    );
+    binary.set(original);
+    let offset = original.length;
+    const accessors = arrays.map(([type, array]) => {
+      binary.set(new Uint8Array(array.buffer), offset);
+      const bufferView = data.bufferViews.length;
+      data.bufferViews.push({
+        buffer: 0,
+        byteOffset: offset,
+        byteLength: array.byteLength,
+      });
+      const accessor = data.accessors.length;
+      data.accessors.push({
+        bufferView,
+        componentType: 5126,
+        count: 3,
+        type,
+        ...(type === "SCALAR" ? { min: [0], max: [1] } : {}),
+      });
+      offset += array.byteLength;
+      return accessor;
+    });
+    data.nodes[1].extras = { characterCloth: { length: 0.4, animationOnly: true } };
+    data.nodes.push({ name: "root", children: [1] });
+    data.scenes[0].nodes = [0, 2];
+    data.scenes[0].extras = {
+      characterClothMotionSources: Object.fromEntries(
+        Object.entries(motionReferences[body]).map(([name, ref]) => [
+          name,
+          options.stale ? "f".repeat(64) : ref.sha256,
+        ]),
+      ),
+    };
+    data.animations = Object.keys(motionReferences[body])
+      .filter((name) => !options.missingMotion || name !== "walk")
+      .map((name) => ({
+        name: `cloth:${name}`,
+        samplers: [
+          { input: accessors[0], output: accessors[1] },
+          { input: accessors[0], output: accessors[2] },
+        ],
+        channels: [
+          { sampler: 0, target: { node: 1, path: "translation" } },
+          { sampler: 1, target: { node: 1, path: "rotation" } },
+        ],
+      }));
+    if (options.additionalBake || options.variantSourceDrift) {
+      const hash = (reduced && options.variantSourceDrift ? "c" : "b").repeat(64);
+      data.scenes[0].extras.characterClothMotionVariants = { walk: [hash] };
+      data.animations.push({
+        ...data.animations.find((clip: { name: string }) => clip.name === "cloth:walk"),
+        name: `cloth:walk:${hash}`,
+      });
+    }
+    data.buffers[0].byteLength = binary.byteLength;
+    const decoded = glb(data, binary),
+      bytes = gzipSync(decoded);
+    const url = `https://uploadthing.b-cdn.net/f/cloth-${body}-${reduced ? "medium" : "full"}`;
+    payloads.set(url, bytes);
+    return {
+      url,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      bytes: bytes.length,
+      decodedBytes: decoded.length,
+    };
+  };
+  for (const body of ["male", "female"] as const) {
+    const variant = model.variants[body].main[0]!;
+    variant.media = make(body);
+    variant.detail = { medium: make(body, true) };
+    if (options.linkedCloth) {
+      const decoded = zonedModel([1, 1, 1], "root", 0, undefined, { rigid: true }),
+        bytes = gzipSync(decoded),
+        url = `https://uploadthing.b-cdn.net/f/pole-${body}`,
+        piece = {
+          media: {
+            url,
+            sha256: createHash("sha256").update(bytes).digest("hex"),
+            bytes: bytes.length,
+            decodedBytes: decoded.length,
+          },
+          parts: [{ node: "Outfit", skinned: false }],
+          attachments: [
+            {
+              node: "Outfit",
+              bone: options.linkedCloth === "wrong-joint" ? "hand_r" : "root",
+              clothRoots: [
+                options.linkedCloth === "missing" ? "cloth_absent" : "cloth_skirt",
+              ],
+            },
+          ],
+        };
+      payloads.set(url, bytes);
+      model.variants[body].main.unshift(piece);
+      if (options.linkedCloth === "duplicate")
+        model.variants[body].main.unshift(structuredClone(piece));
+    }
+  }
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const bytes = payloads.get(String(input));
+    if (!bytes) throw new Error("Unexpected model resource");
+    return new Response(new Uint8Array(bytes).buffer);
+  });
+  return model;
+};
+
+it("publishes complete revision-matched garment motions without adding presentation payload", async () => {
+  const model = await validateCharacterModelResources(bakedClothResources(), null);
+  expect(Object.keys(model.presentation.surfaces.male).sort()).toEqual([
+    "materials",
+    "regions",
+  ]);
+  expect(model.presentation.surfaces.male.regions).toEqual([1]);
+});
+
+it("accepts additional equipment bakes while preserving default source guards", async () => {
+  await expect(
+    validateCharacterModelResources(
+      bakedClothResources({ additionalBake: true }),
+      null,
+    ),
+  ).resolves.toBeDefined();
+});
+
+it("accepts a socket linked to its own separately baked decoration roots", async () => {
+  await expect(
+    validateCharacterModelResources(
+      bakedClothResources({ linkedCloth: "valid" }),
+      null,
+    ),
+  ).resolves.toBeDefined();
+});
+
+it.each(["missing", "wrong-joint", "duplicate"] as const)(
+  "rejects %s decoration ownership before publication",
+  async (linkedCloth) => {
+    await expect(
+      validateCharacterModelResources(bakedClothResources({ linkedCloth }), null),
+    ).rejects.toThrow("its own baked roots");
+  },
+);
+
+it.each([
+  [{ stale: true }, "does not match"],
+  [{ missingMotion: true }, "every character motion"],
+  [{ tierDrift: true }, "preserve baked garment motion"],
+  [{ variantSourceDrift: true }, "preserve baked garment motion"],
+] as const)(
+  "rejects invalid baked garment publication %j",
+  async (options, message) => {
+    await expect(
+      validateCharacterModelResources(bakedClothResources(options), null),
+    ).rejects.toThrow(message);
+  },
+);
+
+/** Small real motion buffers exercise publication validation without downloading production clips. */
+const customBodyResources = (motion?: {
+  name?: string;
+  target?: string;
+  times?: readonly number[];
+  values?: readonly number[];
+  external?: boolean;
+  path?: "rotation" | "translation" | "scale";
+  quantized?: boolean;
+  normalized?: boolean;
+}) => {
+  const model = nativeCharacterModel("custom-body"),
+    payloads = new Map<string, Uint8Array>();
+  model.metadata.category = "body";
+  const resource = (id: string, raw: Uint8Array) => {
+    const bytes = gzipSync(raw),
+      ref = {
+        url: `https://uploadthing.b-cdn.net/f/custom-${id}`,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+        bytes: bytes.length,
+        decodedBytes: raw.length,
+      };
+    payloads.set(ref.url, bytes);
+    return ref;
+  };
+  const media = resource("body", zonedModel([0, 0, 0]));
+  const motions = nativeCharacterAnimations();
+  for (const name of Object.keys(motions) as (keyof typeof motions)[]) {
+    const options = name === "walk" ? motion : undefined;
+    const times = new Float32Array(options?.times ?? [0, 1]),
+      ValueArray = options?.quantized ? Int16Array : Float32Array,
+      values = new ValueArray(options?.values ?? [0, 0, 0, 0, 1, 0]),
+      binary = new Uint8Array(times.byteLength + values.byteLength);
+    binary.set(new Uint8Array(times.buffer));
+    binary.set(new Uint8Array(values.buffer), times.byteLength);
+    motions[name] = resource(
+      name,
+      glb(
+        {
+          asset: { version: "2.0" },
+          scene: 0,
+          scenes: [{ nodes: [0] }],
+          nodes: [{ name: options?.target ?? "root" }],
+          buffers: [
+            {
+              byteLength: binary.byteLength,
+              ...(options?.external ? { uri: "https://example.com/private.bin" } : {}),
+            },
+          ],
+          bufferViews: [
+            { buffer: 0, byteLength: times.byteLength },
+            { buffer: 0, byteOffset: times.byteLength, byteLength: values.byteLength },
+          ],
+          accessors: [
+            { bufferView: 0, count: times.length, type: "SCALAR", componentType: 5126 },
+            {
+              bufferView: 1,
+              count: values.length / (options?.path === "rotation" ? 4 : 3),
+              type: options?.path === "rotation" ? "VEC4" : "VEC3",
+              componentType: options?.quantized ? 5122 : 5126,
+              normalized: options?.normalized,
+            },
+          ],
+          animations: [
+            {
+              name: options?.name ?? name,
+              samplers: [{ input: 0, output: 1, interpolation: "LINEAR" }],
+              channels: [
+                {
+                  sampler: 0,
+                  target: { node: 0, path: options?.path ?? "translation" },
+                },
+              ],
+            },
+          ],
+        },
+        binary,
+      ),
+    );
+  }
+  for (const body of ["male", "female"] as const) {
+    model.variants[body].main[0]!.media = media;
+    model.variants[body].animations = motions;
+  }
+  const read = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+    const bytes = payloads.get(String(url));
+    if (!bytes) throw new Error("Unexpected custom body resource");
+    // Copy the referenced bytes without exposing a pooled buffer's larger allocation.
+    return new Response(new Uint8Array(bytes));
+  });
+  return { model, motions, read, resource };
+};
+
+/** A distinct rigid item and skinned template exercise motion validation independently of geometry ownership. */
+const equipmentResources = (motion?: Parameters<typeof customBodyResources>[0]) => {
+  const f = customBodyResources(motion),
+    rig = f.resource(
+      "equipment-rig",
+      zonedModel([0, 0, 0], "root", 0, undefined, { hands: true }),
+    );
+  for (const body of ["male", "female"] as const)
+    f.model.variants[body].main[0]!.media = rig;
+  const model = nativeCharacterEquipment(f.model),
+    media = f.resource(
+      "weapon",
+      zonedModel([0, 0, 0], "root", 0, undefined, { rigid: true }),
+    );
+  for (const body of ["male", "female"] as const) {
+    const v = model.variants[body];
+    v.main[0]!.media = media;
+    v.offhand![0]!.media = media;
+    v.motionSets!.main.animations = f.motions;
+    v.motionSets!.offhand!.animations = f.motions;
+  }
+  return { ...f, equipment: model };
+};
+
+it("validates equipment clips against their declared body rig and reuses unchanged validation", async () => {
+  const f = equipmentResources();
+  const saved = await validateCharacterModelResources(f.equipment, null);
+  expect(saved.variants.female.motionSets!.offhand!.animations).toEqual(f.motions);
+  expect(
+    f.read.mock.calls.filter(([url]) => String(url).endsWith("custom-walk")),
+  ).toHaveLength(1);
+  f.read.mockClear();
+  await validateCharacterModelResources(saved, saved);
+  expect(f.read).not.toHaveBeenCalled();
+});
+
+it("validates stowed geometry and retains worn sockets through definition publication", async () => {
+  const f = equipmentResources(),
+    media = f.resource(
+      "stowed",
+      zonedModel([0, 0, 0], "root", 0, undefined, { rigid: true }),
+    );
+  for (const body of ["male", "female"] as const) {
+    const variants = f.equipment.variants[body];
+    const worn = {
+      media,
+      parts: [{ node: "Outfit", skinned: false }],
+      attachments: [{ node: "Outfit", bone: "root", dropOnDefeat: false }],
+    };
+    variants.stowed = { animations: ["punch"], main: [worn], offhand: [worn] };
+  }
+  const saved = await validateCharacterModelResources(f.equipment, null);
+  expect(saved.variants.female.stowed?.offhand?.[0]?.media).toEqual(media);
+  expect(f.read.mock.calls.some(([url]) => String(url).endsWith("custom-stowed"))).toBe(
+    true,
+  );
+  f.read.mockClear();
+  await validateCharacterModelResources(saved, saved);
+  expect(f.read).not.toHaveBeenCalled();
+  const invalid = structuredClone(saved);
+  invalid.variants.male.stowed!.main[0]!.parts[0]!.node = "missing-scabbard";
+  await expect(validateCharacterModelResources(invalid, null)).rejects.toThrow();
+  const socket = saved.variants.male.stowed!.main[0]!.attachments[0]!;
+  socket.bone = "hand_r";
+  expect(characterModelProfileValidator.safeParse(saved).success).toBe(false);
+  socket.bone = "root";
+  socket.dropOnDefeat = true;
+  expect(characterModelProfileValidator.safeParse(saved).success).toBe(false);
+});
+
+it("rejects equipment motion channels outside their declared body rig", async () => {
+  const f = equipmentResources({ target: "unbound" });
+  await expect(validateCharacterModelResources(f.equipment, null)).rejects.toThrow(
+    "unique body joints",
+  );
+});
+
+it("rejects equipment attachment bones absent from its declared motion rig", async () => {
+  const f = equipmentResources();
+  f.equipment.variants.male.motionSets!.main.rig.media = f.resource(
+    "rig-without-hands",
+    zonedModel([0, 0, 0]),
+  );
+  await expect(validateCharacterModelResources(f.equipment, null)).rejects.toThrow(
+    "attachment joints",
+  );
+});
+
+it("accepts one physical hand with an explicitly absent offhand motion set", async () => {
+  const f = equipmentResources();
+  for (const body of ["male", "female"] as const) {
+    delete f.equipment.variants[body].offhand;
+    f.equipment.variants[body].motionSets!.offhand = undefined;
+  }
+  await expect(
+    validateCharacterModelResources(f.equipment, null),
+  ).resolves.toBeDefined();
+});
+
+it("requires matched hand variants and complete texture-free equipment motion sets", () => {
+  const model = nativeCharacterEquipment(nativeCharacterModel("body"));
+  expect(characterModelProfileValidator.safeParse(model).success).toBe(true);
+  delete model.variants.male.motionSets!.offhand;
+  expect(characterModelProfileValidator.safeParse(model).success).toBe(false);
+  delete model.variants.male.offhand;
+  model.variants.male.motionSets!.offhand = undefined;
+  expect(characterModelProfileValidator.safeParse(model).success).toBe(true);
+  Reflect.deleteProperty(model.variants.female.motionSets!.main.animations, "walk");
+  expect(characterModelProfileValidator.safeParse(model).success).toBe(false);
+});
+
+it("validates each custom body clip once across shared body variants and reuses unchanged validation", async () => {
+  const f = customBodyResources();
+  const saved = await validateCharacterModelResources(f.model, null);
+  expect(saved.variants.female.animations).toEqual(f.motions);
+  expect(f.read).toHaveBeenCalledTimes(14);
+  f.read.mockClear();
+  await validateCharacterModelResources(saved, saved);
+  expect(f.read).not.toHaveBeenCalled();
+});
+
+it("imports normalized 16-bit rotations while validating shared custom body motions once", async () => {
+  const f = customBodyResources({
+    path: "rotation",
+    quantized: true,
+    normalized: true,
+    values: [0, 0, 0, 32767, 0, 23170, 0, 23170],
+  });
+  const saved = await validateCharacterModelResources(f.model, null);
+  expect(saved.variants.male.animations).toEqual(f.motions);
+  expect(f.read).toHaveBeenCalledTimes(14);
+});
+
+it.each([
+  [{ name: "idle" }, "incorrect name"],
+  [{ target: "another-body-joint" }, "unique body joints"],
+  [{ times: [0, 0] }, "finite ordered keyframes"],
+  [{ times: [0, 31] }, "finite ordered keyframes"],
+  [{ values: [0, 0, 0, Number.NaN, 1, 0] }, "finite ordered keyframes"],
+  [{ external: true }, ""],
+  [
+    { path: "rotation", quantized: true, values: [0, 0, 0, 1, 0, 1, 0, 1] },
+    "unique body joints",
+  ],
+  [{ quantized: true, normalized: true }, "unique body joints"],
+  [{ path: "scale", quantized: true, normalized: true }, "unique body joints"],
+] as const)(
+  "rejects invalid custom body motion %j before publication",
+  async (motion, message) => {
+    const f = customBodyResources(motion);
+    await expect(validateCharacterModelResources(f.model, null)).rejects.toThrow(
+      message,
+    );
+  },
+);
+
+it("requires a complete texture-free custom motion set on a skinned body", () => {
+  const f = customBodyResources();
+  expect(characterModelProfileValidator.safeParse(f.model).success).toBe(true);
+  const incomplete = structuredClone(f.model);
+  Reflect.deleteProperty(incomplete.variants.male.animations!, "walk");
+  expect(characterModelProfileValidator.safeParse(incomplete).success).toBe(false);
+  f.model.metadata.category = "equipment";
+  expect(characterModelProfileValidator.safeParse(f.model).success).toBe(false);
+  f.model.metadata.category = "body";
+  f.model.variants.male.main[0]!.parts[0]!.skinned = false;
+  expect(characterModelProfileValidator.safeParse(f.model).success).toBe(false);
+  f.model.variants.male.main[0]!.parts[0]!.skinned = true;
+  f.motions.walk.decodedBytes = 2 * 1024 * 1024 + 1;
+  expect(characterModelProfileValidator.safeParse(f.model).success).toBe(false);
+  f.motions.walk.decodedBytes = 200;
+  f.motions.walk.textures = [
+    {
+      url: "https://uploadthing.b-cdn.net/f/custom-motion-image",
+      sha256: "b".repeat(64),
+      bytes: 100,
+      width: 1,
+      height: 1,
+    },
+  ];
+  expect(characterModelProfileValidator.safeParse(f.model).success).toBe(false);
+});
+
+it("imports garment dye regions without treating their fabric as natural body coverage", async () => {
+  const result = await validateZonedModel([2, 2, 2]);
+  expect(result.presentation.surfaces).toEqual({
+    male: { materials: ["cloth"], regions: [2] },
+    female: { materials: ["cloth"], regions: [2] },
+  });
+});
+
+it("rejects incomplete or invalid garment dye labels before publication", async () => {
+  await expect(validateZonedModel([2, 2])).rejects.toThrow("label each model vertex");
+  await expect(validateZonedModel([2, 8, 2])).rejects.toThrow("invalid cloth region");
+});
+
+it.each(["valid", "stale", "invalid", "released"] as const)(
+  "validates %s ground-contact metadata before saving geometry",
+  async (kind) => {
+    const model = nativeCharacterModel(),
+      payloads = new Map<string, Uint8Array>();
+    for (const body of ["male", "female"] as const) {
+      const raw = zonedModel([1, 1, 1], "root", 0, undefined, {
+          rigid: kind === "released",
+        }),
+        length = new DataView(raw.buffer).getUint32(12, true),
+        data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
+      data.scenes[0].extras = {
+        characterGroundContact: {
+          version: 1,
+          motions: {
+            die: [
+              {
+                source:
+                  kind === "stale" ? "f".repeat(64) : motionReferences[body].die.sha256,
+                times: [0, 0.5, 1],
+                heights: [0, kind === "invalid" ? -0.02 : 0.02, 0.01],
+              },
+            ],
+          },
+        },
+      };
+      const encoded = glb(data, raw.subarray(28 + length)),
+        bytes = gzipSync(encoded),
+        media = {
+          url: `https://uploadthing.b-cdn.net/f/contact-${body}`,
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+          bytes: bytes.length,
+          decodedBytes: encoded.length,
+        };
+      payloads.set(media.url, bytes);
+      const variant = model.variants[body].main[0]!;
+      variant.media = media;
+      if (kind === "released") {
+        variant.parts[0]!.skinned = false;
+        variant.attachments = [{ node: "Outfit", bone: "root" }];
+      }
+    }
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const bytes = payloads.get(String(input));
+      if (!bytes) throw new Error("Unexpected contact resource");
+      return new Response(new Uint8Array(bytes).buffer);
+    });
+    const pending = validateCharacterModelResources(model, null);
+    if (kind === "valid") await expect(pending).resolves.toBeDefined();
+    else
+      await expect(pending).rejects.toThrow(
+        kind === "stale"
+          ? "body motions"
+          : kind === "released"
+            ? "Released equipment"
+            : undefined,
+      );
+  },
+);
+it("validates every authored emitter before publishing a model", async () => {
+  const emitters = {
+    origins: [0, 0, 0, 0, 0.2, 0, 0, 0.4, 0],
+    heights: [0.2, 0.3, 0.4],
+  };
+  await expect(validateZonedModel([2, 2, 2], emitters)).resolves.toBeDefined();
+  await expect(
+    validateZonedModel([2, 2, 2], { ...emitters, origins: [0, 0, 0] }),
+  ).rejects.toThrow("label each model vertex");
+  await expect(
+    validateZonedModel([2, 2, 2], { ...emitters, heights: [0.2, 0, 0.4] }),
+  ).rejects.toThrow();
+  await expect(
+    validateZonedModel([2, 2, 2], {
+      ...emitters,
+      origins: [0, 0, 0, 0, Number.NaN, 0, 0, 0, 0],
+    }),
+  ).rejects.toThrow();
+});
+it("accepts bounded native geometry and the selected named skinned part", () => {
+  expect(() => validateCharacterModelDocument(glb(document()), variant)).not.toThrow();
+  const missing = document();
+  missing.nodes[0]!.name = "Another part";
+  expect(() => validateCharacterModelDocument(glb(missing), variant)).toThrow(
+    "uniquely named",
+  );
+  const rig = document();
+  rig.skins[0]!.joints = [99];
+  expect(() => validateCharacterModelDocument(glb(rig), variant)).toThrow("rig");
+});
+it("accepts declared cloth links and rejects controls outside the skin or their reserved namespace", () => {
+  const data = {
+    ...document(),
+    nodes: [
+      { name: "Outfit", mesh: 0, skin: 0, children: [1] },
+      { name: "cloth_cape_tail", extras: { characterCloth: { length: 0.4 } } },
+    ],
+  };
+  expect(() => validateCharacterModelDocument(glb(data), variant)).not.toThrow();
+  const invalid = structuredClone(data);
+  invalid.nodes[1]!.extras!.characterCloth.length = -1;
+  expect(() => validateCharacterModelDocument(glb(invalid), variant)).toThrow();
+  invalid.nodes[1]!.extras!.characterCloth.length = 0.4;
+  invalid.nodes[1]!.name = "spine_03";
+  expect(() => validateCharacterModelDocument(glb(invalid), variant)).toThrow(
+    "reserved joint names",
+  );
+  data.skins[0]!.joints = [0];
+  expect(() => validateCharacterModelDocument(glb(data), variant)).toThrow(
+    "reserved joint names",
+  );
+});
+it("accepts bounded rigid unlit flames and rejects skin-bound or lit emitters", () => {
+  const data = {
+    ...document(),
+    materials: [
+      {
+        extensions: { KHR_materials_unlit: {} },
+        extras: { characterFlame: { origin: [0, 1, 0], height: 0.6 } },
+      },
+    ],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+  };
+  expect(() => validateCharacterModelDocument(glb(data), variant)).toThrow(
+    "rigid unlit",
+  );
+  const rigid = { ...data, nodes: [{ name: "Outfit", mesh: 0 }] },
+    selection = {
+      ...variant,
+      parts: [{ node: "Outfit", skinned: false }],
+      attachments: [],
+    };
+  expect(() => validateCharacterModelDocument(glb(rigid), selection)).not.toThrow();
+  const lit = structuredClone(rigid);
+  lit.materials[0]!.extensions = {} as never;
+  expect(() => validateCharacterModelDocument(glb(lit), selection)).toThrow(
+    "rigid unlit",
+  );
+  rigid.materials[0]!.extras.characterFlame.height = -1;
+  expect(() => validateCharacterModelDocument(glb(rigid), selection)).toThrow();
+});
+it("rejects unsafe dependencies and decompression allocations before parsing geometry", () => {
+  expect(() =>
+    validateCharacterModelDocument(
+      glb({
+        ...document(),
+        buffers: [{ byteLength: 3, uri: "https://example.com/data" }],
+      }),
+      variant,
+    ),
+  ).toThrow();
+  expect(() =>
+    validateCharacterModelDocument(
+      glb({
+        ...document(),
+        images: [{ uri: "model-texture:" + "b".repeat(64), mimeType: "image/png" }],
+      }),
+      variant,
+    ),
+  ).toThrow("declared image");
+  expect(() =>
+    validateCharacterModelDocument(
+      glb({ ...document(), buffers: [{ byteLength: -1 }] }),
+      variant,
+    ),
+  ).toThrow();
+  const view = {
+    byteLength: 1,
+    extensions: { EXT_meshopt_compression: { count: 100000, byteStride: 256 } },
+  };
+  expect(() =>
+    validateCharacterModelDocument(
+      glb({ ...document(), bufferViews: [view, view] }),
+      variant,
+    ),
+  ).toThrow("size limit");
+});
+it("rejects cycles and repeated children even outside the selected mesh", () => {
+  const cyclic = {
+    ...document(),
+    nodes: [...document().nodes, { name: "Hidden", children: [2] }],
+  };
+  expect(() => validateCharacterModelDocument(glb(cyclic), variant)).toThrow(
+    "hierarchy",
+  );
+  const repeated = {
+    ...document(),
+    nodes: [...document().nodes, { children: [1, 1] }],
+  };
+  expect(() => validateCharacterModelDocument(glb(repeated), variant)).toThrow(
+    "repeated children",
+  );
+});
+it("bounds triangle counts, validates attributes and requires dye labels on coloured meshes", () => {
+  const base = document();
+  base.accessors[0]!.count = 300001;
+  expect(() => validateCharacterModelDocument(glb(base), variant)).toThrow();
+  expect(() =>
+    validateCharacterModelDocument(
+      glb({
+        ...document(),
+        meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 99 }] }],
+      }),
+      variant,
+    ),
+  ).toThrow("indices");
+  expect(() =>
+    validateCharacterModelDocument(
+      glb({
+        ...document(),
+        meshes: [{ primitives: [{ attributes: { POSITION: 0, COLOR_0: 0 } }] }],
+      }),
+      variant,
+    ),
+  ).toThrow("dye labels");
+  expect(() =>
+    validateCharacterModelDocument(
+      glb({ ...document(), accessors: [{ count: 4 }] }),
+      variant,
+    ),
+  ).toThrow("complete triangles");
+  const invalid = glb(document());
+  new DataView(invalid.buffer).setUint32(8, 1, true);
+  expect(() => validateCharacterModelDocument(invalid, variant)).toThrow("binary");
+});
+
+afterEach(() => vi.restoreAllMocks());
+it("derives unchanged surfaces from the saved model without downloading geometry again", async () => {
+  const previous = nativeCharacterModel(),
+    draft = structuredClone(previous);
+  draft.presentation!.surfaces.male = { materials: ["gem"], regions: [7] };
+  draft.metadata.defaultColor = "blue";
+  const result = await validateCharacterModelResources(draft, previous);
+  expect(result.presentation.surfaces).toEqual(previous.presentation!.surfaces);
+  expect(result.metadata.defaultColor).toBe("blue");
+});
+
+it("preserves the role of core designs used by player appearance recipes", async () => {
+  const previous = nativeCharacterModel("body");
+  previous.metadata.category = "body";
+  const input = structuredClone(previous);
+  input.metadata.category = "equipment";
+  await expect(validateCharacterModelResources(input, previous)).rejects.toThrow(
+    "keep their role",
+  );
+});
+
+it.each(["primary", "additional"] as const)(
+  "rejects negative and nonfinite %s skin influences before publishing geometry",
+  async (set) => {
+    for (const value of [-0.00001, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const model = nativeCharacterModel(),
+        weights = [1, value, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+        raw = zonedModel([0, 0, 0], "root", 0, undefined, { [set]: weights }),
+        packed = gzipSync(raw),
+        reference = {
+          url: "https://uploadthing.b-cdn.net/f/invalid-influences",
+          sha256: createHash("sha256").update(packed).digest("hex"),
+          bytes: packed.length,
+          decodedBytes: raw.length,
+        };
+      for (const body of ["male", "female"] as const)
+        model.variants[body].main[0]!.media = reference;
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(packed));
+      await expect(validateCharacterModelResources(model, null)).rejects.toThrow(
+        "skin weights must be finite and nonnegative",
+      );
+      vi.restoreAllMocks();
+    }
+  },
+);
+
+it("inspects every detail resource and rejects lost dyes, rigs or body coverage", async () => {
+  const model = nativeCharacterModel(),
+    payloads = new Map<string, Uint8Array<ArrayBuffer>>();
+  const reference = (
+    name: string,
+    zones: number[],
+    jointName = "root",
+    coverage = 2,
+  ) => {
+    const raw = zonedModel(zones, jointName, coverage),
+      packed = gzipSync(raw);
+    const ref = {
+      url: `https://uploadthing.b-cdn.net/f/detail-${name}`,
+      sha256: createHash("sha256").update(packed).digest("hex"),
+      bytes: packed.length,
+      decodedBytes: raw.length,
+    };
+    payloads.set(ref.url, packed);
+    return ref;
+  };
+  const full = reference("full", [2, 2, 2]),
+    lower = reference("lower", [2, 2, 2]),
+    invalid = reference("invalid", [1, 1, 1]);
+  for (const body of ["male", "female"] as const) {
+    const row = model.variants[body].main[0]!;
+    row.media = full;
+    row.detail = { distant: lower };
+  }
+  const read = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const bytes = payloads.get(String(input));
+    if (!bytes) throw new Error("Unexpected resource");
+    return new Response(bytes);
+  });
+  const checked = await validateCharacterModelResources(model, null);
+  expect(checked.presentation.surfaces.male.regions).toEqual([2]);
+  expect(read.mock.calls.some(([url]) => url === lower.url)).toBe(true);
+  model.variants.female.main[0]!.detail!.distant = invalid;
+  await expect(validateCharacterModelResources(model, null)).rejects.toThrow(
+    "preserve every dye surface",
+  );
+  model.variants.female.main[0]!.detail!.distant = reference(
+    "wrong-rig",
+    [2, 2, 2],
+    "missing-root",
+  );
+  await expect(validateCharacterModelResources(model, null)).rejects.toThrow(
+    "preserve the source rig",
+  );
+  model.variants.female.main[0]!.detail!.distant = reference(
+    "wrong-coverage",
+    [2, 2, 2],
+    "root",
+    0,
+  );
+  await expect(validateCharacterModelResources(model, null)).rejects.toThrow(
+    "preserve body coverage",
+  );
+});
+
+it("keeps cloth distance constraints within the garment's declared joints", () => {
+  const data = {
+    ...document(),
+    nodes: [
+      { name: "Outfit", mesh: 0, skin: 0, children: [1] },
+      {
+        name: "cloth_cape_root",
+        children: [2],
+        extras: { characterCloth: { length: 0.2, neighbors: ["cloth_cape_tip"] } },
+      },
+      {
+        name: "cloth_cape_tip",
+        extras: { characterCloth: { length: 0.2, neighbors: [] as string[] } },
+      },
+    ],
+    skins: [{ joints: [1, 2] }],
+  };
+  expect(() => validateCharacterModelDocument(glb(data), variant)).not.toThrow();
+  data.nodes[1]!.extras!.characterCloth.neighbors = ["cloth_missing"];
+  expect(() => validateCharacterModelDocument(glb(data), variant)).toThrow(
+    "another declared garment joint",
+  );
+  data.nodes[1]!.extras!.characterCloth.neighbors = ["cloth_cape_root"];
+  expect(() => validateCharacterModelDocument(glb(data), variant)).toThrow(
+    "another declared garment joint",
+  );
+});
+
+it("bounds dense cloth panels while accepting a full vertex-control grid", () => {
+  const panel = (count: number) => ({
+    ...document(),
+    nodes: [
+      {
+        name: "Outfit",
+        mesh: 0,
+        skin: 0,
+        children: Array.from({ length: count }, (_, i) => i + 1),
+      },
+      ...Array.from({ length: count }, (_, i) => ({
+        name: `cloth_panel_${i}`,
+        extras: { characterCloth: { length: 0.1 } },
+      })),
+    ],
+    skins: [{ joints: Array.from({ length: count }, (_, i) => i + 1) }],
+  });
+  expect(() => validateCharacterModelDocument(glb(panel(25)), variant)).not.toThrow();
+  expect(() => validateCharacterModelDocument(glb(panel(32)), variant)).not.toThrow();
+  expect(() => validateCharacterModelDocument(glb(panel(33)), variant)).toThrow(
+    "at most 32 secondary cloth joints",
+  );
+});

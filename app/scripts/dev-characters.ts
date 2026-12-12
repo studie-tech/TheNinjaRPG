@@ -1,7 +1,6 @@
 /** Prepare the bundled character designs before a managed local Next server starts. */
-import { characterSeedIds } from "../drizzle/data/characterSprites/seed";
+import { characterModelSeedAssets } from "../drizzle/data/characterModels/seed";
 import type { DrizzleClient } from "../src/server/db";
-import { characterConfigValidator } from "../src/validators/characterAsset";
 import { characterManifestReferenceValidator } from "../src/validators/characterManifest";
 
 /** Exact loopback and Compose proxy names; a remote database is never backfilled automatically. */
@@ -57,22 +56,25 @@ export const prepareDevCharacter = async ({
     const database = client ?? (await import("../src/server/db")).drizzleDB;
     const { listCharacterAssets } = await import("../src/queries/asset");
     if (!readOnly) {
-      const { seedCharacterAssets } = await import("../drizzle/seeds/characterSprites");
+      const { seedCharacterAssets } = await import("../drizzle/seeds/characterModels");
       await seedCharacterAssets(database);
     }
-    const assets = await listCharacterAssets(database);
-    const required = characterSeedIds;
+    const [assets, baseline] = await Promise.all([
+      listCharacterAssets(database),
+      characterModelSeedAssets(),
+    ]);
+    const required = baseline.map((asset) => asset.id);
     const saved = new Map(assets.map((asset) => [asset.id, asset]));
     const missing = required.filter((id) => !saved.has(id));
-    const invalid = required.filter(
-      (id) =>
-        saved.has(id) &&
-        !(saved.get(id)?.characterManifest
-          ? characterManifestReferenceValidator.safeParse(
-              saved.get(id)?.characterManifest,
-            ).success
-          : characterConfigValidator.safeParse(saved.get(id)?.characterConfig).success),
-    );
+    const invalid = required.filter((id) => {
+      const asset = saved.get(id);
+      // Existing sheet edits need an explicit native migration; startup must preserve staff data.
+      return asset && (
+        asset.characterConfig !== null ||
+        asset.characterManifest?.format !== "model" ||
+        !characterManifestReferenceValidator.safeParse(asset.characterManifest).success
+      );
+    });
     const ready = missing.length === 0 && invalid.length === 0;
     return {
       status: ready ? "ready" : "incomplete",
@@ -81,7 +83,7 @@ export const prepareDevCharacter = async ({
       missing,
       invalid,
       message: ready
-        ? "Bundled character designs and travel atlases are configured."
+        ? "Native character designs and model references are configured."
         : readOnly && missing.length > 0
           ? "Run make dev-prepare to add missing character designs. Restart an already running server with make dev-down then make dev-up to refresh its scene catalog. Existing designs are preserved."
           : "Repair the listed character designs in the asset editor; existing artwork is preserved.",
@@ -92,11 +94,11 @@ export const prepareDevCharacter = async ({
       status: "unavailable",
       message:
         error instanceof Error &&
-        /^GameAsset ID [a-zA-Z0-9-]+ belongs to another media type; character sync stopped\.$/.test(
+        /^GameAsset ID [a-zA-Z0-9_-]{1,32} belongs to another media type; character sync stopped\.$/.test(
           error.message,
         )
           ? error.message
-          : "Could not prepare character designs. Check the local database connection and apply the current schema migrations, including GameAsset.characterConfig and the character asset type, then run make dev-prepare.",
+          : "Could not prepare character designs. Check the local database connection, access to the native CDN index, and current schema migrations, including GameAsset.characterManifest and the native character catalog, then run make dev-prepare.",
     };
   }
 };

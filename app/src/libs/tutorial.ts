@@ -12,6 +12,9 @@ import { WORLD_LANDMARKS } from "@/libs/sector-map/landmarks";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { QuestTrackerType } from "@/validators/objectives";
 
+/** Vertical room reserved for the tutorial's hand beside a highlighted control, in CSS pixels. */
+export const TUTORIAL_MAP_POINTER_CLEARANCE_PX = 64;
+
 /**
  * Game actions a tutorial step can wait for. Pages report the action through
  * `completeTutorialAction`, and the step whose `advanceOn` matches moves on, so

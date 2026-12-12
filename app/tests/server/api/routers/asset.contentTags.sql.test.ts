@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { eq } from "drizzle-orm";
 import { contentTag, gameAsset, gameAssetTag } from "@/drizzle/schema";
 import { unpackCharacterDesigns } from "@/libs/characterSprites/transport";
 import { gameAssetRouter } from "@/server/api/routers/asset";
@@ -66,7 +67,7 @@ describeWithDatabase("game asset content tags", () => {
     ).toHaveLength(4);
   });
 
-  it("pages complete character definitions in stable order without sorting their JSON", async () => {
+  it("pages character identities in stable order without sorting or transferring sheet JSON", async () => {
     const db = await getTestDatabase();
     const designs = characterAssets.slice(0, 24);
     await db.insert(gameAsset).values(
@@ -91,7 +92,14 @@ describeWithDatabase("game asset content tags", () => {
     expect(rows.map((asset) => asset.id)).toEqual(
       designs.map((asset) => asset.id).reverse(),
     );
-    expect(rows[0]!.characterConfig).toEqual(designs.at(-1)!.characterConfig);
+    expect(rows.every((row) => row.characterConfig === null)).toBe(true);
+    expect(
+      (
+        await db.query.gameAsset.findFirst({
+          where: eq(gameAsset.id, designs.at(-1)!.id),
+        })
+      )?.characterConfig,
+    ).toEqual(designs.at(-1)!.characterConfig);
     expect(pages.map((page) => page.nextCursor)).toEqual([1, 2, null]);
   });
 });

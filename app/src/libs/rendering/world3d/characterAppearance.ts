@@ -1,0 +1,496 @@
+import { SkinnedMesh } from "three";
+import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
+import motionReferences from "@/drizzle/data/characterModels/animations.json";
+import offhandReferences from "@/drizzle/data/characterModels/offhandAnimations.json";
+import {
+  spriteBodyPartMasks,
+  visibleSpriteLayers,
+} from "@/libs/characterSprites/catalog";
+import {
+  acquireCharacterModelAnimation,
+  type CharacterModelMotionSources,
+  composeCharacterGripMotion,
+} from "@/libs/rendering/world3d/characterAnimation";
+import { prepareCharacterCloth } from "@/libs/rendering/world3d/characterCloth";
+import {
+  composeCharacterClothMotion,
+  readCharacterClothMotions,
+  validateCharacterClothMotionSources,
+} from "@/libs/rendering/world3d/characterClothMotions";
+import type { CharacterModelColors } from "@/libs/rendering/world3d/characterColors";
+import {
+  composeCharacterGroundMotion,
+  configureCharacterGroundContact,
+  readCharacterGroundContact,
+} from "@/libs/rendering/world3d/characterGroundContact";
+import {
+  type CharacterModelPiece,
+  createCharacterModel,
+} from "@/libs/rendering/world3d/characterModel";
+import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
+import { characterModelNodes } from "@/libs/rendering/world3d/modelNodes";
+import {
+  acquireCharacterModelProfile,
+  type CharacterModelSources,
+  readCharacterModelIndex,
+} from "@/libs/rendering/world3d/modelProfile";
+import type {
+  CharacterModelAnimations,
+  CharacterModelDetail,
+  CharacterModelProfile,
+} from "@/validators/characterModel";
+import type {
+  CharacterAnimationName,
+  SpriteAppearance,
+  SpriteLayer,
+} from "@/validators/characterSprites";
+import {
+  characterDyeRegions,
+  characterDyeZones,
+  characterMaterials,
+} from "@/validators/characterSprites";
+
+const offhandMotions = {
+  male: { ...motionReferences.male, ...offhandReferences.male.animations },
+  female: { ...motionReferences.female, ...offhandReferences.female.animations },
+};
+
+/** Load the selected appearance and clip only; cancellation releases every outstanding source lease. */
+export const loadCharacterModelAppearance = async (
+  appearance: SpriteAppearance,
+  requestedAnimation: CharacterAnimationName,
+  signal: AbortSignal,
+  options: {
+    sources?: CharacterModelSources;
+    profiles?: ReadonlyMap<string, CharacterModelProfile>;
+    detail?: CharacterModelDetail;
+    /** Crowd poses load beside geometry once the body's immutable motion sources are known. */
+    animations?: readonly CharacterAnimationName[];
+  } = {},
+) => {
+  signal.throwIfAborted();
+  const releases: (() => void)[] = [];
+  let actor: ReturnType<typeof createCharacterModel> | undefined;
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    actor?.dispose();
+    for (const release of releases) release();
+    signal.removeEventListener("abort", dispose);
+  };
+  signal.addEventListener("abort", dispose, { once: true });
+  try {
+    const sources = await options.sources?.();
+    signal.throwIfAborted();
+    const ids = [
+      ...new Set(["body", ...appearance.layers.map((layer) => layer.profile)]),
+    ];
+    const published = ids.filter((id) => !options.profiles?.has(id));
+    if (sources) {
+      const missing = published.find((id) => !(id in sources));
+      if (missing) throw new Error(`Character model is unavailable: ${missing}`);
+    }
+    const baseline = published.some((id) => !sources?.[id])
+      ? await readCharacterModelIndex()
+      : undefined;
+    signal.throwIfAborted();
+    const definitions = new Map<string, CharacterModelProfile>();
+    await Promise.all(
+      ids.map(async (id) => {
+        const draft = options.profiles?.get(id);
+        if (draft) {
+          definitions.set(id, draft);
+          return;
+        }
+        const reference = sources?.[id] ?? baseline?.profiles[id]?.manifest;
+        if (!reference) throw new Error(`Character model is unavailable: ${id}`);
+        const lease = acquireCharacterModelProfile(id, reference);
+        releases.push(lease.release);
+        const definition = await lease.resource;
+        signal.throwIfAborted();
+        definitions.set(id, definition);
+      }),
+    );
+    signal.throwIfAborted();
+    const plan = characterModelAppearancePlan(
+      appearance,
+      definitions,
+      requestedAnimation,
+    );
+    const { rig, motions, grips } = characterModelMotionPlan(
+      plan,
+      definitions.get("body"),
+      appearance.body,
+    );
+    const animations = new Map(
+      [...new Set([requestedAnimation, ...(options.animations ?? [])])].map((name) => {
+        const lease = acquireCharacterModelAnimation(appearance.body, name, motions);
+        releases.push(lease.release);
+        return [name, lease.resource] as const;
+      }),
+    );
+    const load = (reference: Parameters<typeof acquireModelMedia>[0]) => {
+      signal.throwIfAborted();
+      const lease = acquireModelMedia(reference);
+      releases.push(lease.release);
+      return lease.resource;
+    };
+    const detail = options.detail ?? "full";
+    const variants = [rig, ...plan.map((piece) => piece.variant)];
+    const media = (variant: typeof rig, level: CharacterModelDetail) =>
+      (level === "full" ? undefined : variant.detail?.[level]) ?? variant.media;
+    const [base, clips, pieces] = await Promise.all([
+      load(media(rig, detail)),
+      Promise.all(animations.values()),
+      Promise.all(
+        plan.map(async (piece) => {
+          const model = await load(media(piece.variant, detail));
+          signal.throwIfAborted();
+          const cloth = readCharacterClothMotions(model);
+          if (cloth && piece.variant.attachments.length)
+            throw new Error("Baked garments cannot use rigid hand attachments.");
+          const clothClips = validateCharacterClothMotionSources(
+            cloth,
+            motions ?? motionReferences[appearance.body],
+          );
+          const contact = readCharacterGroundContact(model);
+          if (
+            contact &&
+            piece.variant.attachments.some(({ dropOnDefeat }) => dropOnDefeat !== false)
+          )
+            throw new Error("Released equipment cannot ground the character.");
+          return {
+            piece: characterModelPiece(model, piece),
+            clothClips,
+            contact,
+          };
+        }),
+      ),
+    ]);
+    signal.throwIfAborted();
+    for (const grip of grips)
+      for (const { bone } of grip) {
+        const joint = base.scene.getObjectByName(bone);
+        let parent = joint ?? null;
+        while (parent && parent.name !== `hand${bone.slice(-2)}`)
+          parent = parent.parent;
+        if (joint?.type !== "Bone" || !parent)
+          throw new Error("Equipment grip needs its attachment hand's joints.");
+      }
+    const additions = pieces.flatMap(({ clothClips }) => clothClips);
+    const contacts = pieces.flatMap(({ contact }) => (contact ? [contact] : []));
+    const composed = clips.map((clip) =>
+      composeCharacterGroundMotion(
+        composeCharacterGripMotion(composeCharacterClothMotion(clip, additions), grips),
+        (motions ?? motionReferences[appearance.body])[
+          clip.name as keyof CharacterModelAnimations
+        ].sha256,
+        contacts,
+      ),
+    );
+    const animationSources: CharacterModelMotionSources | undefined =
+      additions.length || grips.length || contacts.length
+        ? {
+            motions: motions ?? motionReferences[appearance.body],
+            cloth: additions,
+            ...(grips.length ? { grips } : {}),
+            ...(contacts.length ? { contacts } : {}),
+          }
+        : motions;
+    actor = createCharacterModel(
+      base.scene,
+      pieces.map(({ piece }) => piece),
+    );
+    if (contacts.length) configureCharacterGroundContact(actor.root);
+    signal.throwIfAborted();
+    await prepareCharacterCloth(actor.root, composed);
+    signal.throwIfAborted();
+    const layouts = new Map<CharacterAnimationName, boolean>([
+      [requestedAnimation, true],
+    ]);
+    return {
+      ...actor,
+      clip: composed[0]!,
+      ...(animationSources ? { animationSources } : {}),
+      dispose,
+      /** Missing tiers share full geometry without rebuilding it on every zoom update. */
+      matchesDetail: (next: CharacterModelDetail) =>
+        !disposed &&
+        variants.every(
+          (variant) => media(variant, next).sha256 === media(variant, detail).sha256,
+        ),
+      /** Reuse the rig when a motion keeps the same physical hand selections and covered body regions. */
+      matchesAnimationLayout: (animation: CharacterAnimationName) => {
+        if (disposed) return false;
+        let matches = layouts.get(animation);
+        if (matches === undefined) {
+          matches = characterModelLayoutsMatch(
+            plan,
+            characterModelAppearancePlan(appearance, definitions, animation),
+          );
+          layouts.set(animation, matches);
+        }
+        return matches;
+      },
+    };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+};
+
+/** Resolve coverage, physical hands and identity/material selections before downloading geometry. */
+export const characterModelAppearancePlan = (
+  appearance: SpriteAppearance,
+  definitions: ReadonlyMap<string, CharacterModelProfile>,
+  animation: CharacterAnimationName,
+) => {
+  // Geometry, coverage and palettes share the same verified definition in previews and gameplay.
+  const catalog = {
+    designs: Object.fromEntries(
+      [...definitions].map(([id, profile]) => [id, profile.metadata]),
+    ),
+  };
+  const visible = visibleSpriteLayers(catalog, appearance);
+  const selected = new Set(visible);
+  const pose = (profile: CharacterModelProfile) => {
+    const variants = profile.variants[appearance.body];
+    return variants.stowed?.animations.includes(animation) ? variants.stowed : variants;
+  };
+  const held = visible.filter((layer) => {
+    const profile = definitions.get(layer.profile);
+    return (
+      profile &&
+      pose(profile).main.some((variant) =>
+        variant.attachments.some(({ bone }) => bone === "hand_r" || bone === "hand_l"),
+      )
+    );
+  });
+  const occupied = new Set<string>();
+  const twoHanded = (layer: SpriteLayer) =>
+    definitions.get(layer.profile)?.metadata.twoHandedAnimations?.includes(animation) ??
+    false;
+  const priority = (layer: SpriteLayer) =>
+    layer.slot === "THROWN" && animation === "throw"
+      ? -1
+      : (["HAND_1", "HAND_2"].includes(layer.slot ?? "") ? 0 : 2) +
+        (twoHanded(layer) ? 0 : 1);
+  for (const layer of held.sort((a, b) => priority(a) - priority(b))) {
+    const hands = twoHanded(layer)
+      ? ["left", "right"]
+      : [layer.mirror ? "left" : "right"];
+    if (hands.some((hand) => occupied.has(hand))) selected.delete(layer);
+    else for (const hand of hands) occupied.add(hand);
+  }
+  // Stowed or displaced handwear cannot keep covering the hand used by the active pose.
+  const masks = spriteBodyPartMasks(
+    catalog,
+    visible.filter((layer) => {
+      const profile = definitions.get(layer.profile);
+      return (
+        selected.has(layer) &&
+        (!profile || pose(profile) === profile.variants[appearance.body])
+      );
+    }),
+  );
+  const identity = (category: "body" | "hair" | "head") =>
+    visible.find(
+      (layer) => definitions.get(layer.profile)?.metadata.category === category,
+    );
+  const skin = identity("body")?.color ?? "light",
+    hair = identity("hair")?.color ?? "black",
+    eyes = identity("head")?.eyes ?? "blue";
+  const identityProfile = (category: "body" | "hair" | "head") => {
+    const layer = identity(category);
+    return layer && definitions.get(layer.profile);
+  };
+  const identityPalettes = {
+    skin: identityProfile("body")?.identity.skin,
+    hair: identityProfile("hair")?.identity.hair,
+    eyes: identityProfile("head")?.identity.eyes,
+  };
+  return visible
+    .filter((layer) => selected.has(layer))
+    .flatMap((layer) => {
+      const profile = definitions.get(layer.profile);
+      if (!profile)
+        throw new Error(`Character model definition is unavailable: ${layer.profile}`);
+      const variants = profile.variants[appearance.body];
+      const carried = pose(profile);
+      const colors = characterModelLayerColors(
+        profile,
+        layer,
+        { skin, hair, eyes },
+        identityPalettes,
+      );
+      // Physical off-hand meshes preserve asymmetric grips; the rig itself is never reflected.
+      const desiredBone = layer.mirror ? "hand_l" : "hand_r";
+      const carriesIn = (rows: typeof variants.main) =>
+        rows.some((variant) =>
+          variant.attachments.some((attachment) => attachment.bone === desiredBone),
+        );
+      const physical = twoHanded(layer)
+        ? variants.main
+        : carriesIn(variants.main)
+          ? variants.main
+          : variants.offhand && carriesIn(variants.offhand)
+            ? variants.offhand
+            : layer.mirror
+              ? (variants.offhand ?? variants.main)
+              : variants.main;
+      const chosen =
+        carried === variants
+          ? physical
+          : physical === variants.main
+            ? carried.main
+            : (carried.offhand ?? carried.main);
+      return chosen.map((variant) => ({
+        variant,
+        colors,
+        hiddenRegions: masks.get(layer),
+        ...(profile.metadata.category === "body" && variants.animations
+          ? { animations: variants.animations }
+          : {}),
+        ...(variant === chosen[0] && held.includes(layer)
+          ? {
+              equipmentMotion:
+                chosen === variants.main
+                  ? variants.motionSets?.main
+                  : variants.motionSets?.offhand,
+              isTwoHanded: twoHanded(layer),
+              motionPriority:
+                priority(layer) * 3 +
+                (layer.slot === "HAND_1" ? 0 : layer.slot === "HAND_2" ? 1 : 2),
+            }
+          : {}),
+      }));
+    });
+};
+
+/** Select the same body, physical-hand motion and finger grips for loading and background warmup. */
+export const characterModelMotionPlan = (
+  plan: ReturnType<typeof characterModelAppearancePlan>,
+  canonical: CharacterModelProfile | undefined,
+  body: SpriteAppearance["body"],
+) => {
+  const custom = plan.find((piece) => piece.animations);
+  const rig = custom?.variant ?? canonical?.variants[body].main[0];
+  if (!rig) throw new Error("Canonical character rig is unavailable");
+  // The primary held piece owns the pose even when it uses the standard body motions.
+  const equipment = plan
+    .filter((piece) => piece.motionPriority !== undefined)
+    .sort((a, b) => (a.motionPriority ?? 0) - (b.motionPriority ?? 0))[0];
+  const hands = equipment?.variant.attachments.map(({ bone }) => bone);
+  // Ordinary left-hand weapons share checked left-arm actions, without changing custom rigs or two-hand poses.
+  const standardOffhand =
+    !custom &&
+    !equipment?.equipmentMotion &&
+    !equipment?.isTwoHanded &&
+    hands?.includes("hand_l") &&
+    !hands.includes("hand_r") &&
+    rig.media.sha256 === offhandReferences[body].rigSha256;
+  const motions =
+    equipment?.equipmentMotion?.rig.media.sha256 === rig.media.sha256
+      ? equipment.equipmentMotion.animations
+      : standardOffhand
+        ? offhandMotions[body]
+        : custom?.animations;
+  const grips = plan.flatMap((piece) =>
+    piece.variant.attachments.flatMap((attachment) =>
+      attachment.grip ? [attachment.grip] : [],
+    ),
+  );
+  return { rig, motions, grips };
+};
+
+/** Motion changes retain geometry only when physical pieces and body-region masks remain identical. */
+export const characterModelLayoutsMatch = (
+  current: ReturnType<typeof characterModelAppearancePlan>,
+  next: ReturnType<typeof characterModelAppearancePlan>,
+) =>
+  current.length === next.length &&
+  current.every((part, index) => {
+    const other = next[index];
+    return (
+      part.variant === other?.variant &&
+      part.equipmentMotion === other?.equipmentMotion &&
+      part.isTwoHanded === other?.isTwoHanded &&
+      part.motionPriority === other?.motionPriority &&
+      (part.hiddenRegions?.size ?? 0) === (other?.hiddenRegions?.size ?? 0) &&
+      [...(part.hiddenRegions ?? [])].every((region) =>
+        other?.hiddenRegions?.has(region),
+      )
+    );
+  });
+
+/** Carry the same named identity colours and independent material/cloth-zone dyes into linear 3D albedo. */
+const characterModelLayerColors = (
+  profile: CharacterModelProfile,
+  layer: SpriteLayer,
+  identity: { skin: string; hair: string; eyes: string },
+  fallback: CharacterModelProfile["identity"],
+): CharacterModelColors => {
+  const palette = profile.metadata.materialPalette;
+  const normalize = (color: string) => (color === "blonde" ? "yellow" : color);
+  const tint = (color: string | null | undefined) =>
+    color ? palette?.[normalize(color)] : undefined;
+  const materials: CharacterModelColors["materials"] = {};
+  for (const material of characterMaterials) {
+    const value = tint(layer.materialColors?.[material]);
+    if (value) materials[material] = value;
+  }
+  const regions: CharacterModelColors["regions"] = {};
+  for (const zone of characterDyeZones) {
+    const value = tint(layer.materialColors?.[zone]);
+    if (value) for (const region of characterDyeRegions[zone]) regions[region] = value;
+  }
+  return {
+    // A garment's standard palette may not contain the actor's custom identity colour.
+    skin:
+      profile.identity.skin?.[normalize(identity.skin)] ??
+      fallback.skin?.[normalize(identity.skin)],
+    hair:
+      profile.identity.hair?.[normalize(identity.hair)] ??
+      fallback.hair?.[normalize(identity.hair)],
+    eyes:
+      profile.identity.eyes?.[normalize(identity.eyes)] ??
+      fallback.eyes?.[normalize(identity.eyes)],
+    base: tint(layer.color) ?? tint(profile.metadata.defaultColor),
+    materials,
+    regions,
+  };
+};
+
+const characterModelPiece = (
+  model: GLTF,
+  plan: ReturnType<typeof characterModelAppearancePlan>[number],
+): CharacterModelPiece => {
+  const nodes = characterModelNodes(model);
+  const node = (name: string) => {
+    const found = nodes.get(name);
+    if (!found) throw new Error("Character model part is unavailable");
+    return found;
+  };
+  // Overlapping node selections own the same physical surface only once.
+  const meshes = new Set<SkinnedMesh>();
+  for (const part of plan.variant.parts) {
+    const root = node(part.node);
+    if (!part.skinned) continue;
+    root.traverse((object) => {
+      if (object instanceof SkinnedMesh) meshes.add(object);
+    });
+  }
+  return {
+    root: model.scene,
+    meshes: [...meshes],
+    attachments: plan.variant.attachments.map((entry) => ({
+      node: node(entry.node),
+      bone: entry.bone,
+      ...(entry.dropOnDefeat !== undefined ? { dropOnDefeat: entry.dropOnDefeat } : {}),
+      ...(entry.clothRoots ? { clothRoots: entry.clothRoots } : {}),
+    })),
+    colors: plan.colors,
+    hiddenRegions: plan.hiddenRegions,
+  };
+};

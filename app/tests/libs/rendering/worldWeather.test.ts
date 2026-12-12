@@ -2,7 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { Container, type Mesh } from "pixi.js";
 import { WORLD_DAY_BRIGHTNESS, WORLD_NIGHT_BRIGHTNESS } from "@/drizzle/constants";
 import type { GameRenderer } from "@/libs/rendering/runtime";
-import { createWorldWeather, getWorldWeather } from "@/libs/rendering/worldWeather";
+import { createWorldWeather } from "@/libs/rendering/worldWeather";
+import { getWorldWeather } from "@/libs/rendering/worldWeatherState";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
 
 /** Keep the real retained weather mesh; replace only renderer dimensions and lifetime ownership. */

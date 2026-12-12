@@ -40,6 +40,7 @@ import {
   getVillageWallDecorationClearanceKeys,
   getVillageWallFoundationKeys,
   selectVillageWallTowerVertices,
+  VILLAGE_WALL_CORNERS,
   type VillageWallPlan,
 } from "@/libs/sector-map/village-walls";
 import { aleaUint32 } from "@/utils/math";
@@ -54,11 +55,14 @@ export const sectorSpriteDescriptions = (options: {
   wall: VillageWallPlan | null;
   lightLayout: boolean;
   roads?: ReadonlySet<string>;
+  roadLayout?: ReturnType<typeof getVillageRoadLayout>;
   locations?: MapLocation[];
   mapAssets?: Pick<MapAsset, "id" | "imageUrl" | "renderScale">[];
 }) => {
   const { grid, map, decorations, structures, wall, lightLayout } = options;
-  const roadLayout = options.roads ? getVillageRoadLayout(grid, options.roads) : null;
+  const roadLayout =
+    options.roadLayout ??
+    (options.roads ? getVillageRoadLayout(grid, options.roads) : null);
   const sprites: WorldSpriteDescription[] = [];
   const groundDetails: WorldSpriteDescription[] = [];
   const theme = VILLAGE_ART[map.sector];
@@ -156,6 +160,10 @@ export const sectorSpriteDescriptions = (options: {
       sprites.push({
         id: object.id,
         kind: "decoration",
+        groundPoint: {
+          x: x + tile.width * (object.offsetX ?? 0),
+          y: y + h * (object.offsetY ?? 0),
+        },
         image: asset.filepath,
         frame: asset.frame,
         shadow: asset.shadow,
@@ -821,7 +829,7 @@ const villageWallDescriptions = (grid: Grid<TerrainHex>, plan: VillageWallPlan) 
   const verticesById = new Map(plan.vertices.map((vertex) => [vertex.id, vertex]));
   for (const edge of plan.edges) {
     const tile = grid.getHex({ col: edge.tile.x, row: edge.tile.y });
-    const corners = WALL_CORNERS[edge.direction];
+    const corners = VILLAGE_WALL_CORNERS[edge.direction];
     if (!tile || !corners) continue;
     for (const [index, corner] of corners.entries()) {
       const point = tile.corners[corner];
@@ -862,7 +870,7 @@ const villageWallDescriptions = (grid: Grid<TerrainHex>, plan: VillageWallPlan) 
   const jambs = new Map<string, { x: number; y: number }>();
   for (const [edgeIndex, edge] of plan.edges.entries()) {
     const tile = grid.getHex({ col: edge.tile.x, row: edge.tile.y });
-    const corners = WALL_CORNERS[edge.direction];
+    const corners = VILLAGE_WALL_CORNERS[edge.direction];
     if (!tile || !corners) continue;
     const span = gateSpans.get(edgeIndex);
     const roofedGate = !!span && !steepEdges.has(edgeIndex);
@@ -961,15 +969,6 @@ export const decorationShadowShape = (key: string): WorldShadowShape =>
         ? "building"
         : "column";
 
-const WALL_CORNERS = [
-  [2, 3],
-  [5, 0],
-  [3, 4],
-  [1, 2],
-  [4, 5],
-  [0, 1],
-] as const;
-
 /**
  * Placement/dimensions use Y-up world units; size is height and groundY orders depth.
  * Anchors are image fractions; rotation/wind phase are radians. rendition is a CDN pixel width.
@@ -1020,6 +1019,8 @@ export type WorldSpriteDescription = {
   y: number;
   size: number;
   groundY: number;
+  /** Authored ground contact before image-anchor lift; physical models retain map offsets without sprite-height bias. */
+  groundPoint?: { x: number; y: number };
   width?: number;
   anchorX?: number;
   anchorY?: number;
