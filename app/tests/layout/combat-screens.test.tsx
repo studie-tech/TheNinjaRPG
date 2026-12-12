@@ -43,6 +43,7 @@ import {
 } from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import {
+  makeBattleUserItem,
   makeCombatAction,
   makeCompleteBattle,
   makeEffect,
@@ -54,6 +55,7 @@ type Profile = {
   userId: string;
   username: string;
   role: string;
+  status: "AWAKE" | "BATTLE";
   tutorialOn: boolean;
   tutorialStep: number;
   isOutlaw: boolean;
@@ -124,6 +126,7 @@ beforeEach(() => {
     userId: "player",
     username: "player",
     role: "USER",
+    status: "AWAKE",
     tutorialOn: false,
     tutorialStep: 48,
     isOutlaw: false,
@@ -278,6 +281,16 @@ const makeBattle = (values: Partial<ReturnedBattle> = {}, lobby = false) => {
     ],
   } as never);
   return { ...maskBattle(battle, "player"), ...values } as ReturnedBattle;
+};
+
+const makeOpenWorldPvpBattle = (values?: Partial<ReturnedBattle>) => {
+  const battle = makeBattle(values);
+  return {
+    ...battle,
+    usersState: battle.usersState.map((user) =>
+      user.userId === "player" ? { ...user, direction: "left" as const } : user,
+    ),
+  };
 };
 
 /** A battle the tutorial teaches, as initiateBattle marks it. */
@@ -653,13 +666,87 @@ describe("combat result screen", () => {
     expect(state.fetchProfile).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])(
+    "offers the map beside the profile even without an available potion (used last potion=%s)",
+    (spent) => {
+      const battle = makeOpenWorldPvpBattle();
+      const lastPotion = makeBattleUserItem({ equipped: "ITEM_1", quantity: 0 });
+      const { view } = mount({
+        battle: spent
+          ? {
+              ...battle,
+              usersState: battle.usersState.map((user) =>
+                user.userId === "player"
+                  ? {
+                      ...user,
+                      items: [lastPotion],
+                      preparedHealingStacks: [lastPotion],
+                    }
+                  : user,
+              ),
+            }
+          : battle,
+        result: result(spent ? { preparedHealingSettlement: new Date() } : {}),
+        isPending: false,
+      });
+
+      const map = view.getByRole("link", { name: "Return to Map" });
+      expect(map.getAttribute("href")).toBe("/travel");
+      expect(map.classList.contains("min-h-[44px]")).toBe(true);
+      expect(
+        view
+          .getByRole("link", { name: "Return to Profile" })
+          .classList.contains("min-h-[44px]"),
+      ).toBe(true);
+      expect(buttonTexts(view)).toEqual(["Return to Profile", "Return to Map"]);
+      expect(state.fetchProfile).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the map link in place while the settled profile is still cached as in battle", () => {
+    state.profile = { ...state.profile, status: "BATTLE" };
+    const battleState = {
+      battle: makeOpenWorldPvpBattle(),
+      result: result(),
+      isPending: false,
+    };
+    const { view, rerender } = mount(battleState);
+    const map = view.getByRole("link", { name: "Return to Map" });
+    expect(map.getAttribute("aria-disabled")).toBe("true");
+    expect(fireEvent.click(map)).toBe(false);
+    expect(state.push).not.toHaveBeenCalled();
+    expect(state.fetchProfile).not.toHaveBeenCalled();
+
+    state.profile = { ...state.profile, status: "AWAKE" };
+    rerender(battleState);
+    expect(view.getByRole("link", { name: "Return to Map" })).toBe(map);
+    expect(map.hasAttribute("aria-disabled")).toBe(false);
+  });
+
+  it.each(["QUICK_PVP", "RANKED_PVP", "SPARRING", "SHRINE_WAR"] as const)(
+    "omits Return to Map after a %s win against a human",
+    (battleType) => {
+      const { view } = mount({
+        battle: makeOpenWorldPvpBattle({ battleType }),
+        result: result(),
+        isPending: false,
+      });
+      expect(view.queryByRole("link", { name: "Return to Map" })).toBeNull();
+      if (battleType === "QUICK_PVP")
+        expect(
+          view.getByRole("link", { name: "Back to Quick PvP" }).getAttribute("href"),
+        ).toBe("/battlearena#Quick%20PvP");
+    },
+  );
+
   it("sends a defeated fighter to the hospital", () => {
     const { view } = mount({
-      battle: makeBattle(),
+      battle: makeOpenWorldPvpBattle(),
       result: result({ outcome: "Lost", curHealth: 0 }),
       isPending: false,
     });
     expect(view.getByText("You Lost")).toBeTruthy();
+    expect(view.queryByRole("link", { name: "Return to Map" })).toBeNull();
     expect(
       view
         .getByRole("link", { name: "Return to Hospital" })

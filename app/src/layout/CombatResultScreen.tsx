@@ -17,7 +17,7 @@ import {
   WIN_TRACKER_TASKS,
 } from "@/libs/combat/settlement";
 import type { BattleState, CombatResult, ReturnedBattle } from "@/libs/combat/types";
-import { getPreparedHealingStacks } from "@/libs/itemHealing";
+import { getPreparedHealingStacks, isPreparedHealingWin } from "@/libs/itemHealing";
 import { getIsolatedPyramid } from "@/libs/questRun";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
@@ -87,11 +87,17 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
   const lesson = battleRef.current?.extraState.combatLesson;
   const isLesson = !!lesson;
   const lessonPassed = lesson && result.outcome === "Won";
-  const showTravelBtn =
+  const isPyramid = getIsolatedPyramid(userData);
+  const showQuestMap =
+    !isLesson && !isTutorialFight && battleType === "QUEST" && !isPyramid;
+  const showPvpMap =
+    !!battle &&
     !isLesson &&
-    !isTutorialFight &&
-    battleType === "QUEST" &&
-    !getIsolatedPyramid(userData);
+    !battle.extraState.dungeon &&
+    !isPyramid &&
+    isPreparedHealingWin(battle, result, props.userId);
+  // Travel redirects a cached BATTLE profile to Combat until settlement reconciles it.
+  const isMapReturnPending = showPvpMap && (!userData || userData.status === "BATTLE");
   const preparedHealingStacks =
     result.preparedHealingSettlement && battle
       ? getPreparedHealingStacks(battle, props.userId)
@@ -109,7 +115,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
       battleRef.current?.extraState.combatLesson ||
       !currentStep ||
       !userData?.tutorialOn ||
-      getIsolatedPyramid(userData)
+      isPyramid
     )
       return;
     event.preventDefault();
@@ -221,6 +227,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             className={cn(
               "w-full",
               isTutorialFight && "h-auto min-h-14",
+              showPvpMap && "min-h-[44px]",
               isReturnDisabled && returningClassName,
             )}
           >
@@ -228,7 +235,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
               href={
                 isLesson
                   ? "/academy"
-                  : getIsolatedPyramid(userData)
+                  : isPyramid
                     ? "/combat"
                     : toHospital
                       ? "/hospital"
@@ -242,7 +249,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
                   event.preventDefault();
                   return;
                 }
-                if (getIsolatedPyramid(userData)) setBattleState(undefined);
+                if (isPyramid) setBattleState(undefined);
                 void handleTutorialBattleReturn(
                   event,
                   toHospital ? "/hospital" : "/profile",
@@ -253,24 +260,13 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
                 ? "Returning..."
                 : isLesson
                   ? "Return to Academy"
-                  : getIsolatedPyramid(userData)
+                  : isPyramid
                     ? "Continue Pyramid"
                     : isTutorialFight
                       ? "Continue"
                       : `Return to ${toHospital ? "Hospital" : "Profile"}`}
             </Link>
           </Button>
-          {battle &&
-            result.preparedHealingSettlement &&
-            preparedHealingStacks.length > 0 && (
-              <PreparedCombatHealing
-                key={battle.id}
-                battleId={battle.id}
-                userId={props.userId}
-                settlement={result.preparedHealingSettlement}
-                prepared={preparedHealingStacks}
-              />
-            )}
           {showShrineAgain && (
             <Button asChild id="toShrine" className="w-full">
               <Link href="/shrine">Back to Shrine</Link>
@@ -292,11 +288,38 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
               <Link href="/dungeon">Return to party</Link>
             </Button>
           )}
-          {showTravelBtn && (
-            <Button asChild id="toTravel" className="w-full">
-              <Link href="/travel">To Map</Link>
+          {(showQuestMap || showPvpMap) && (
+            <Button
+              asChild
+              id="toTravel"
+              className={cn(
+                "w-full",
+                showPvpMap && "min-h-[44px]",
+                isMapReturnPending && "opacity-50",
+              )}
+            >
+              <Link
+                href="/travel"
+                aria-disabled={isMapReturnPending || undefined}
+                onClick={(event) => {
+                  if (isMapReturnPending) event.preventDefault();
+                }}
+              >
+                {showPvpMap ? "Return to Map" : "To Map"}
+              </Link>
             </Button>
           )}
+          {battle &&
+            result.preparedHealingSettlement &&
+            preparedHealingStacks.length > 0 && (
+              <PreparedCombatHealing
+                key={battle.id}
+                battleId={battle.id}
+                userId={props.userId}
+                settlement={result.preparedHealingSettlement}
+                prepared={preparedHealingStacks}
+              />
+            )}
         </div>
       </div>
     </div>
