@@ -20,6 +20,7 @@ import {
 import { parentalControlsRouter } from "@/server/api/routers/parentalControls";
 import { createTRPCRouter } from "@/server/api/trpc";
 import { hashParentalPin, verifyParentalPin } from "@/server/utils/parentalControls";
+import * as staffConcern from "@/server/utils/staffConcern";
 import { insertUsers } from "../../../setup/factories";
 import { unflaggedModeration } from "../../../setup/moderation";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
@@ -46,6 +47,8 @@ describeWithDatabase("parental controls", () => {
   beforeEach(async () => {
     stubRateLimitTransport();
     vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+    // Classification has its own coverage; policy tests must not call its provider.
+    vi.spyOn(staffConcern, "deferStaffConcern").mockImplementation(() => {});
     await resetTables(
       parentalControl,
       userBlackList,
@@ -874,8 +877,18 @@ describeWithDatabase("parental controls", () => {
       expect(row?.authorId).toBe("staff");
       if (isPublic) {
         // Moderation and the conversation's realtime events follow the response.
-        expect(deferred).toHaveLength(2);
+        expect(Moderations.prototype.create).not.toHaveBeenCalled();
         for (const task of deferred) await task();
+        expect(Moderations.prototype.create).toHaveBeenCalledTimes(1);
+        expect(Pusher.prototype.trigger).toHaveBeenCalledWith(
+          "exempt",
+          "event",
+          expect.objectContaining({
+            message: "new",
+            fromId: "ai",
+            commentId: reply.commentId,
+          }),
+        );
       }
       if (!isPublic) {
         expect(
