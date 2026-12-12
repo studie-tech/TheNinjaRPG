@@ -164,7 +164,7 @@ describeWithDatabase("native character catalog migration", () => {
   it("converts every matching design and preserves revised, differently cased or non-character rows", async () => {
     const db = await getTestDatabase();
     const migration = await readFile(
-      new URL("../../drizzle/migrations/0223_bored_tempest.sql", import.meta.url),
+      new URL("../../drizzle/migrations/0225_sudden_hiroim.sql", import.meta.url),
       "utf8",
     );
     const native = migration.slice(
@@ -376,7 +376,7 @@ describeWithDatabase("native character catalog migration", () => {
   it("preserves staff edits to existing authored designs", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
-        new URL("../../drizzle/migrations/0223_bored_tempest.sql", import.meta.url),
+        new URL("../../drizzle/migrations/0225_sudden_hiroim.sql", import.meta.url),
         "utf8",
       );
     await db.insert(gameAsset).values([
@@ -505,7 +505,7 @@ describeWithDatabase("native character catalog migration", () => {
   it("advances exact equipment publications without changing staff metadata and is repeatable", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
-        new URL("../../drizzle/migrations/0223_bored_tempest.sql", import.meta.url),
+        new URL("../../drizzle/migrations/0225_sudden_hiroim.sql", import.meta.url),
         "utf8",
       );
     const savedDesigns = equipmentPublications.map((row) => ({
@@ -546,7 +546,7 @@ describeWithDatabase("native character catalog migration", () => {
   it("preserves edited equipment URLs, inline designs, other asset types and differently cased IDs", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
-        new URL("../../drizzle/migrations/0223_bored_tempest.sql", import.meta.url),
+        new URL("../../drizzle/migrations/0225_sudden_hiroim.sql", import.meta.url),
         "utf8",
       );
     const savedDesigns = equipmentPublications.map((row, index) => ({
@@ -577,7 +577,7 @@ describeWithDatabase("native character catalog migration", () => {
   it("repairs unchanged fitted definitions while keeping custom posters and names", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
-        new URL("../../drizzle/migrations/0223_bored_tempest.sql", import.meta.url),
+        new URL("../../drizzle/migrations/0225_sudden_hiroim.sql", import.meta.url),
         "utf8",
       );
     const revisions = [
