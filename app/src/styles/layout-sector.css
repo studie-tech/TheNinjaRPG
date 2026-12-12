@@ -376,7 +376,7 @@ html[data-game-layout="sector"] {
   }
 }
 
-/* Give the character summary the full header width and room for its status control. */
+/* Give the character summary the full header width while retaining a 44px row. */
 .sector-player-status {
   flex: 1;
   container-type: inline-size;
@@ -384,7 +384,7 @@ html[data-game-layout="sector"] {
   grid-template-columns: 36px clamp(60px, 20vw, 100px) minmax(68px, 1fr) minmax(0, max-content);
   gap: 3px;
   width: 100%;
-  min-height: 44px;
+  height: 44px;
   min-width: 0;
   justify-self: stretch;
   align-items: center;
@@ -723,6 +723,15 @@ html[data-game-layout="sector"] {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+}
+/* Status shares the compact identity stack so drawers retain their header offset. */
+.player-status-state > a {
+  min-height: 0;
+}
+.player-status-state [data-sleep-status] {
+  padding-block: 0;
+  font-size: inherit;
+  line-height: inherit;
 }
 @container (min-width: 1000px) {
   .player-status-identity [data-player-summary-label] {
