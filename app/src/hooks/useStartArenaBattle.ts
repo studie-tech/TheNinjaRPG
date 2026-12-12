@@ -8,7 +8,7 @@ import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { ARENA_WAKE_CONFIRMATION_REQUIRED } from "@/libs/actionReadiness";
 import { showMutationToast } from "@/libs/toast";
 import { pushToCombat } from "@/utils/routing";
-import { useRequiredUserInfo, useUserDataSelector } from "@/utils/UserContext";
+import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /**
  * Start an arena battle, retaining the selected action while its wake prompt is open.
@@ -17,8 +17,13 @@ import { useRequiredUserInfo, useUserDataSelector } from "@/utils/UserContext";
 export const useStartArenaBattle = (
   onStarted: (result: RouterOutputs["combat"]["startArenaBattle"]) => void,
 ) => {
-  const { pusher, prepareUserUpdate, updateUser, refreshUser } = useRequiredUserInfo();
-  const { data: actor } = useUserDataSelector((user) => ({
+  const {
+    data: actor,
+    pusher,
+    prepareUserUpdate,
+    updateUser,
+    refreshUser,
+  } = useRequiredUserDataSelector((user) => ({
     userId: user.userId,
     status: user.status,
     autoWakeUp: user.autoWakeUp,
