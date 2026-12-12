@@ -118,7 +118,7 @@ it.each([undefined, "USER"])(
       userData: role ? ({ role } as never) : undefined,
     });
     const view = render(<StaffAuditScreen />);
-    expect(view.queryByText("Anti-Corruption")).toBeNull();
+    expect(view.queryByText("Content Log")).toBeNull();
     expect(view.queryByRole("combobox")).toBeNull();
     expect(subjects.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
     expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
@@ -132,14 +132,14 @@ it("hides cached activity and stops queries when staff access is revoked", () =>
     userData: { role: "USER", staffAccount: true } as never,
   });
   view.rerender(<StaffAuditScreen />);
-  expect(view.queryByText("Anti-Corruption")).toBeNull();
+  expect(view.queryByText("Content Log")).toBeNull();
   expect(view.queryByRole("combobox")).toBeNull();
   expect(subjects.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
   expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
 });
 it("starts with staff selection and keeps the activity query idle until a staff member selects activity", () => {
   const view = render(<StaffAuditScreen />);
-  expect(view.getByText("Anti-Corruption")).toBeTruthy();
+  expect(view.getByText("Content Log")).toBeTruthy();
   expect(view.getByText("Whose activity would you like to review?")).toBeTruthy();
   expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
   expect(view.queryByText(/No retained records match/)).toBeNull();

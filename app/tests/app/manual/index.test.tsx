@@ -76,13 +76,7 @@ const playerCards = [
   "staff",
   "title",
 ];
-const moderatorCards = [
-  "staff/audit",
-  "recruitment",
-  "resource_silos",
-  "review",
-  "rewards",
-];
+const moderatorCards = ["recruitment", "resource_silos", "review", "rewards"];
 const contentCards = [
   "character_playground",
   "kessen",
@@ -159,9 +153,6 @@ it("captions tiles with readable names instead of route slugs", () => {
   expect(label("/manual/crafting_recipes")).toBe("Crafting Recipes");
   expect(label("/manual/kessen")).toBeUndefined();
   const { staff } = manualGrids("CONTENT");
-  expect(staff.find((tile) => tile.href === "/manual/staff/audit")?.label).toBe(
-    "Anti-Corruption",
-  );
   expect(staff.find((tile) => tile.href === "/manual/kessen/balance")?.label).toBe(
     "Kessen Balance",
   );

@@ -119,6 +119,7 @@ const targets = [
   ["screens/combat/CombatScreen.tsx", ["CombatScreen"]],
   ["screens/forum/thread.tsx", ["Thread", "ForumPost"]],
   ["screens/manual/staff/StaffAuditScreen.tsx", ["StaffAuditScreen"]],
+  ["screens/manual/logs/ActionLogScreen.tsx", ["ActionLogScreen", "ContentLogView"]],
 ] as const;
 
 // Functions the compiler still skips, as "path#function". Fix one and remove it here.

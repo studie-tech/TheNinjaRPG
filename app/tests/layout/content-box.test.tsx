@@ -22,6 +22,7 @@ import { actualContentBox } from "../setup/preload";
 let headerWidth = 600;
 let controlWidth = 240;
 let actionsWidth = 400;
+let fixedControlWidth = 0;
 const resizeCallbacks = new Set<() => void>();
 const originalClientWidth = Object.getOwnPropertyDescriptor(
   Element.prototype,
@@ -54,6 +55,7 @@ beforeEach(() => {
   headerWidth = 600;
   controlWidth = 240;
   actionsWidth = 400;
+  fixedControlWidth = 0;
   vi.spyOn(contentBox, "default").mockImplementation(actualContentBox);
   vi.spyOn(navigation, "useRouter").mockReturnValue({
     back: vi.fn(),
@@ -63,6 +65,7 @@ beforeEach(() => {
     configurable: true,
     get() {
       if (this.hasAttribute("data-content-box-header")) return headerWidth;
+      if (this.hasAttribute("data-content-box-header-start")) return fixedControlWidth;
       return this.hasAttribute("data-content-box-actions") ? actionsWidth : 100;
     },
   });
@@ -141,6 +144,28 @@ it("keeps title and controls beside each other when the panel has space", () => 
   expect(header?.className).not.toContain("flex-col");
   expect(view.queryByRole("button", { name: "Town Hall controls" })).toBeNull();
   expect(view.getByRole("textbox", { name: "Control draft" })).toBeDefined();
+});
+
+it("reserves room for the visible view switch before collapsing other controls", () => {
+  headerWidth = 250;
+  controlWidth = 120;
+  fixedControlWidth = 100;
+  const view = render(
+    <ContentBox
+      title="Content Log"
+      headerStartContent={<button type="button">Content changes</button>}
+      topRightContent={<button type="button">Filter records</button>}
+    >
+      Records
+    </ContentBox>,
+  );
+  expect(view.getByRole("button", { name: "Content changes" })).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Content Log controls" }));
+  expect(view.getByRole("button", { name: "Filter records" })).toBeTruthy();
+  resizeHeader(600);
+  expect(view.queryByRole("button", { name: "Content Log controls" })).toBeNull();
+  expect(view.getByRole("button", { name: "Content changes" })).toBeTruthy();
+  expect(view.getByRole("button", { name: "Filter records" })).toBeTruthy();
 });
 
 it("uses available viewport height for menus and flips upward when that offers more room", () => {

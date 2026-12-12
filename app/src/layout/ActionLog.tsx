@@ -17,6 +17,8 @@ interface ActionLogsProps {
   relatedId?: string;
   initialBreak?: boolean;
   topRightContent?: React.ReactNode;
+  /** Primary view control kept visible beside the panel heading. */
+  headerStartContent?: React.ReactNode;
 }
 
 const ActionLogs: React.FC<ActionLogsProps> = (props) => {
@@ -93,6 +95,7 @@ const ActionLogs: React.FC<ActionLogsProps> = (props) => {
       defaultBackHref={props.defaultBackHref}
       initialBreak={props.initialBreak}
       topRightContent={props.topRightContent}
+      headerStartContent={props.headerStartContent}
     >
       {allEntries && (
         <Table

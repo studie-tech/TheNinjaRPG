@@ -1,6 +1,7 @@
 "use client";
 
 import { Info, RefreshCw, UsersRound } from "lucide-react";
+import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +30,11 @@ import { isStaffRole } from "@/utils/permissions";
 import { humanizeConstant } from "@/utils/string";
 
 /** Inspect retained activity records for a selected staff identity. */
-export function StaffAuditScreen() {
+export function StaffAuditScreen({
+  headerStartContent,
+}: {
+  headerStartContent?: ReactNode;
+}) {
   const { hasAccess } = useRequireRole(isStaffRole);
   const [subjectKey, setSubjectKey] = useState("");
   const [view, setView] = useState("overview");
@@ -159,9 +164,10 @@ export function StaffAuditScreen() {
   }));
   return (
     <ContentBox
-      title="Anti-Corruption"
-      subtitle="Investigate benefits, changes and account connections"
-      defaultBackHref="/manual/staff"
+      title="Content Log"
+      subtitle="Staff investigation · benefits, changes and account connections"
+      defaultBackHref="/manual"
+      headerStartContent={headerStartContent}
       topRightContent={
         <div className="flex items-center gap-2">
           <StaffAuditFiltering state={filters} />

@@ -151,7 +151,9 @@ const ContentBox: React.FC<ContentBoxProps> = (props) => {
           )}
           {props.headerStartContent ? (
             <div className="ml-auto flex shrink-0 items-center">
-              <div className="shrink-0 pr-2">{props.headerStartContent}</div>
+              <div data-content-box-header-start className="shrink-0 pr-2">
+                {props.headerStartContent}
+              </div>
               {headerActions && (
                 <span aria-hidden className="border-border/50 h-6 shrink-0 border-l" />
               )}
