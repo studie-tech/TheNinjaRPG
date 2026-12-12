@@ -931,6 +931,7 @@ export const EditContent = <
                                 {"multiple" in formEntry && formEntry.multiple ? (
                                   <MultiSelect
                                     aria-label={fieldLabel(formEntry, id)}
+                                    disabled={submitLoading}
                                     selected={(field.value ?? []) as string[]}
                                     isDirty={fieldState.isDirty}
                                     options={dynamicOptions}

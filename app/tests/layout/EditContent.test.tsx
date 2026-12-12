@@ -2684,10 +2684,10 @@ describe("schema-derived field visibility", () => {
     [...container.querySelectorAll("label")].map((label) => label.textContent);
 
   it.each(["increasepotency", "decreasepotency"] as const)(
-    "selects multiple affected tags for %s",
+    "selects multiple affected tags for %s and locks them during saves",
     async (type) => {
       const onChange = vi.fn();
-      const Editor = () => {
+      const Editor = ({ submitLoading = false }: { submitLoading?: boolean }) => {
         const [effects, setEffects] = useState<ZodAllTags[]>([
           getTagSchema(type).parse({ affectedTag: ["damage"] }),
         ]);
@@ -2703,13 +2703,35 @@ describe("schema-derived field visibility", () => {
             }}
             availableTags={[type]}
             editableFields={["affectedTag"]}
+            submitLoading={submitLoading}
             hideTagType
           />
         );
       };
       const view = render(<Editor />);
       expect(view.getByText("Affected Tags")).toBeTruthy();
-      fireEvent.click(view.getByRole("combobox", { name: "Affected Tags" }));
+      const picker = view.getByRole("combobox", { name: "Affected Tags" });
+      fireEvent.click(picker);
+      expect(view.getByRole("option", { name: /^Heal$/ })).toBeTruthy();
+      view.rerender(<Editor submitLoading />);
+      expect(picker.getAttribute("aria-disabled")).toBe("true");
+      expect(picker.getAttribute("aria-expanded")).toBe("false");
+      expect(picker.tabIndex).toBe(-1);
+      const removeDamage = view.getByRole("button", { name: "Remove Damage" });
+      expect(removeDamage.matches(":disabled")).toBe(true);
+      await waitFor(() =>
+        expect(view.queryByRole("option", { name: /^Heal$/ })).toBeNull(),
+      );
+      fireEvent.click(picker);
+      fireEvent.keyDown(picker, { key: "Enter" });
+      fireEvent.click(removeDamage);
+      expect(view.queryByRole("option", { name: /^Heal$/ })).toBeNull();
+      expect(onChange).not.toHaveBeenCalled();
+      view.rerender(<Editor />);
+      expect(picker.getAttribute("aria-disabled")).toBe("false");
+      expect(picker.getAttribute("aria-expanded")).toBe("false");
+      expect(removeDamage.matches(":disabled")).toBe(false);
+      fireEvent.click(picker);
       fireEvent.click(view.getByRole("option", { name: /^Heal$/ }));
       await waitFor(() => {
         expect(onChange.mock.calls.at(-1)?.[0]?.[0]?.affectedTag).toEqual([
