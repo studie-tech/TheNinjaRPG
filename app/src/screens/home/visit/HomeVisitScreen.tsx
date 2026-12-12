@@ -60,7 +60,6 @@ export function HomeVisitScreen({ params }: { params: { userId: string } }) {
             layout={home.layout}
             isVisiting
             isGuest
-            isAsleep={false}
             isTogglingSleep={false}
             isDecorating={false}
             onDecoratingChange={() => {}}

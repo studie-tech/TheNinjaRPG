@@ -24,7 +24,11 @@ import {
   userVote,
   village,
 } from "@/drizzle/schema";
-import { AUTO_CHECKOUT_MESSAGE, AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
+import {
+  ARENA_WAKE_CONFIRMATION_REQUIRED,
+  AUTO_CHECKOUT_MESSAGE,
+  AUTO_WAKE_MESSAGE,
+} from "@/libs/actionReadiness";
 import { Pusher } from "@/libs/pusher";
 import { combatRouter, initiateBattle } from "@/server/api/routers/combat";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
@@ -148,6 +152,28 @@ describeWithDatabase("arena readiness reads", () => {
     );
   });
   afterEach(() => vi.restoreAllMocks());
+
+  it("keeps an opted-in sleeper out of combat until the client confirms waking", async () => {
+    const database = await getTestDatabase();
+    await database
+      .update(userData)
+      .set({ status: "ASLEEP", autoWakeUp: true })
+      .where(eq(userData.userId, userId));
+
+    expect(await launch(database, { aiId, preventAutoWake: true })).toMatchObject({
+      success: false,
+      message: ARENA_WAKE_CONFIRMATION_REQUIRED,
+    });
+    expect(await fetchActionUser(database, userId)).toMatchObject({
+      status: "ASLEEP",
+      battleId: null,
+      dailyArenaFights: 0,
+    });
+    expect(await launch(database, { aiId })).toMatchObject({
+      success: true,
+      actionNotice: AUTO_WAKE_MESSAGE,
+    });
+  });
 
   for (const status of ["ASLEEP", "HOSPITALIZED"] as const) {
     for (const queued of ["idle", "energy", "mastery", "both", "companion"] as const) {

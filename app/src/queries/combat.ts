@@ -462,6 +462,7 @@ export const findUserDataForStartArenaBattleActor = (
       villagePrestige: true,
       dailyArenaFights: true,
       defaultAutoCombat: true,
+      status: true,
     },
     with: { village: { columns: { sector: true, type: true } } },
     where: eq(userData.userId, userId),

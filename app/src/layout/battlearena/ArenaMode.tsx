@@ -2,7 +2,7 @@
 
 import { sendGTMEvent } from "@next/third-parties/google";
 import { Bot, Info, Loader2, Sun, Swords } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { useCombatPreload } from "@/hooks/combatEntry";
 import { useSleepToggle } from "@/hooks/sleep";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useStartArenaBattle } from "@/hooks/useStartArenaBattle";
+import { ArenaWakeConfirmation } from "@/layout/battlearena/ArenaWakeConfirmation";
 import { BattleSetupPanel } from "@/layout/battlearena/BattleSetupPanel";
 import Image from "@/layout/Image";
 import type { GenericObject } from "@/layout/ItemWithEffects";
@@ -37,6 +38,7 @@ export function ArenaMode({ aiId, setAiId }: ArenaModeProps) {
 
   const { toggleSleep, isTogglingSleep } = useSleepToggle();
   const [autoCombat] = useAutoCombatSetting();
+  const startButtonRef = useRef<HTMLButtonElement>(null);
 
   const { data: aiData } = api.profile.getAllAiNames.useQuery({ arenaOnly: true });
 
@@ -60,7 +62,7 @@ export function ArenaMode({ aiId, setAiId }: ArenaModeProps) {
     }
   }, [userData, opponents, aiId, isTutorialFight]);
 
-  const { start, isAttacking } = useStartArenaBattle((result) => {
+  const { start, isAttacking, wakeConfirmation } = useStartArenaBattle((result) => {
     showActionReadinessToast(result);
     sendGTMEvent({ event: "enter_arena" });
     void completeTutorialAction("arenaStart");
@@ -116,11 +118,12 @@ export function ArenaMode({ aiId, setAiId }: ArenaModeProps) {
       <Loader explanation="Waking" />
     ) : (
       <Button
+        ref={startButtonRef}
         size="xl"
         decoration="gold"
         animation="pulse"
         className="w-full text-2xl italic"
-        onClick={() => toggleSleep()}
+        onClick={() => toggleSleep("ASLEEP")}
       >
         <Sun className="mr-4 h-10 w-10" />
         Wake up!
@@ -129,6 +132,7 @@ export function ArenaMode({ aiId, setAiId }: ArenaModeProps) {
   ) : (
     <div className="flex flex-col gap-2">
       <Button
+        ref={startButtonRef}
         id="tutorial-battlearena-challenge-ai-enter"
         size="xl"
         decoration="gold"
@@ -163,6 +167,11 @@ export function ArenaMode({ aiId, setAiId }: ArenaModeProps) {
       aria-busy={isAttacking}
       className="flex min-w-0 flex-col gap-3"
     >
+      <ArenaWakeConfirmation
+        {...wakeConfirmation}
+        action="start the fight"
+        restoreFocus={() => startButtonRef.current?.focus({ preventScroll: true })}
+      />
       <section
         aria-label="Choose your opponent"
         className="bg-card flex min-w-0 flex-1 flex-col gap-3 rounded-xl border p-3"
