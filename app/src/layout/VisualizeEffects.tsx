@@ -12,18 +12,24 @@ import type {
 import { DIFFUSE_MAX_PERCENTAGE, PARRY_MAX_PERCENTAGE } from "@/drizzle/constants";
 import { useLocalStorage } from "@/hooks/localstorage";
 import ElementImage from "@/layout/ElementImage";
-import { POTENCY_TAG_LABELS } from "@/libs/combat/potency";
+import { getPotencyDisplayScopes, POTENCY_TAG_LABELS } from "@/libs/combat/potency";
 import { getEffectMagnitude } from "@/libs/combat/power";
 import { getPuppetApBudget } from "@/libs/combat/puppet";
 import type { BattleUserState, GroundEffect, UserEffect } from "@/libs/combat/types";
 import {
+  getActiveSealEffects,
   getPreventTypeName,
   getStatTypeLabels,
   isEffectActive,
   sealCheck,
 } from "@/libs/combat/util";
 import { cn } from "@/libs/shadui";
-import { isNegativeUserEffect, isPositiveUserEffect } from "@/validators/combat";
+import {
+  getPotencyTagSelection,
+  isNegativeUserEffect,
+  isPositiveUserEffect,
+  PotencyTagTypes,
+} from "@/validators/combat";
 
 type EffectCategory =
   | GeneralType
@@ -47,6 +53,7 @@ type CollapsedEffect = {
   detail?: string; // Keeps potency tags and aggro modes apart
   instanceId?: string; // Preserves modifiers whose application order matters
   detailElements?: string; // ...and for different element selections
+  potencySource?: string; // Scoped contributions are compared per jutsu.
 };
 
 /** Tags that only drive visuals, actions or one-off placement, so they have no lasting row. */
@@ -181,10 +188,15 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     });
 
   // Get sealing effects among the filtered ones (used for strike-through calculation)
-  const sealEffects = filteredEffects.filter((e) => e.type === "seal" && !e.isNew);
+  const sealEffects = getActiveSealEffects(filteredEffects);
 
   // Collapse consequences based on their type & calculation type
   const collapsedEffects: CollapsedEffect[] = filteredEffects
+    .filter(
+      (effect) =>
+        (effect.type !== "increasepotency" && effect.type !== "decreasepotency") ||
+        sealCheck(effect, sealEffects),
+    )
     .filter(isEffectActive)
     .filter((e) => e.targetId === userId)
     .filter((e) => e.rounds === undefined || e.rounds > 0)
@@ -234,8 +246,8 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
       const detail =
         "aggroMode" in val
           ? val.aggroMode
-          : "affectedTag" in val && typeof val.affectedTag === "string"
-            ? val.affectedTag
+          : "affectedTag" in val
+            ? getPotencyTagSelection(val.affectedTag).join(", ")
             : undefined;
       // Pool costs and current enmity apply sequentially, so additive totals are misleading.
       const instanceId =
@@ -298,6 +310,22 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
       });
       return acc;
     }, [] as CollapsedEffect[]);
+
+  for (const scope of getPotencyDisplayScopes(filteredEffects, userId, sealEffects)) {
+    collapsedEffects.push({
+      type: "potency",
+      value: scope.power,
+      calculation: scope.calculation,
+      category: "All",
+      upDownEffect: true,
+      direction: scope.power < 0 ? -1 : 1,
+      rounds: scope.rounds,
+      sealed: false,
+      detail: scope.affectedTags.join(", "),
+      detailElements: scope.affectedElements.join(", "),
+      potencySource: scope.source,
+    });
+  }
 
   // ------------ UI helpers ------------
   const valueTxt = (e: CollapsedEffect) => {
@@ -541,18 +569,28 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
       return `${label} (${e.detail === "ENMITY" ? "Current Enmity" : "Generation"})`;
     }
     if (e.type !== "potency") return label;
+    let tagScope = "";
+    if (e.detail && e.detail !== "all") {
+      const tags = e.detail.split(", ");
+      const included = tags.map((tag) => POTENCY_TAG_LABELS[tag] ?? tag).join(", ");
+      const excluded = PotencyTagTypes.filter((tag) => !tags.includes(tag));
+      const complement = `All except ${excluded.map((tag) => POTENCY_TAG_LABELS[tag]).join(", ")}`;
+      tagScope =
+        excluded.length > 0 && complement.length < included.length
+          ? complement
+          : included;
+    }
     const parts = [
-      ...(e.detail && e.detail !== "all"
-        ? [POTENCY_TAG_LABELS[e.detail as keyof typeof POTENCY_TAG_LABELS] ?? e.detail]
-        : []),
+      ...(tagScope ? [tagScope] : []),
       ...(e.detailElements ? [e.detailElements] : []),
+      ...(e.potencySource ? [e.potencySource] : []),
     ];
-    return parts.length > 0 ? `${label} (${parts.join(", ")})` : label;
+    return parts.length > 0 ? `${label} (${parts.join("; ")})` : label;
   };
 
   const otherVisuals = otherEffects.map((e) => (
     <div
-      key={`${e.type}-${e.category}-${e.calculation}-${e.sealed}-${e.detail || ""}-${e.detailElements || ""}-${e.instanceId || ""}`}
+      key={`${e.type}-${e.category}-${e.calculation}-${e.sealed}-${e.detail || ""}-${e.detailElements || ""}-${e.instanceId || ""}-${e.potencySource || ""}`}
       className="flex flex-row items-center gap-2 text-xs"
     >
       <ElementImage element={e.category} className="h-6 w-6 shrink-0" />
@@ -751,6 +789,12 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
         <div>
           <div className="mb-1 font-semibold">Other Effects</div>
           <div className="flex flex-col gap-1">{otherVisuals}</div>
+          {otherEffects.some((effect) => effect.potencySource) && (
+            <p className="mt-1 text-xs">
+              Scoped potency shows contributions. Each jutsu uses the larger matching
+              skill or jutsu/item total; other bonuses add.
+            </p>
+          )}
         </div>
       )}
     </div>

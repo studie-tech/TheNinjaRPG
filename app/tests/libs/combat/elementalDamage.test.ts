@@ -206,7 +206,7 @@ describe("elemental damage authoring and combat", () => {
     ] as const) {
       const potency = makeEffect(
         "increasepotency",
-        { power: 50, affectedTag: "damage", affectedElements: [element] },
+        { power: 50, affectedTag: ["damage"], affectedElements: [element] },
         { targetId: caster.userId },
       );
       expect(resolvePotencyTags(action, [potency], caster.userId)[0]?.power).toBe(

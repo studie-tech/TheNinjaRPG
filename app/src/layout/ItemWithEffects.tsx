@@ -1279,8 +1279,10 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                         )}
                         {"affectedTag" in parsedEffect && (
                           <span>
-                            <b>Affected Tag: </b>
-                            {POTENCY_TAG_LABELS[parsedEffect.affectedTag]}
+                            <b>Affected Tags: </b>
+                            {parsedEffect.affectedTag
+                              .map((tag) => POTENCY_TAG_LABELS[tag])
+                              .join(", ")}
                           </span>
                         )}
                         {"affectedElements" in parsedEffect && (

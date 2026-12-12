@@ -5,7 +5,11 @@ import {
   OUT_OF_COMBAT_BASE_DAMAGE_REDUCTION,
 } from "@/drizzle/constants";
 import { insertAction } from "@/libs/combat/actions";
-import { getPotencyDescription, resolvePotencyTags } from "@/libs/combat/potency";
+import {
+  getPotencyDescription,
+  getPotencyDisplayScopes,
+  resolvePotencyTags,
+} from "@/libs/combat/potency";
 import { applyEffects } from "@/libs/combat/process";
 import { copy, getPower, mirror } from "@/libs/combat/tags";
 import type { CombatAction, CompleteBattle, UserEffect } from "@/libs/combat/types";
@@ -105,13 +109,29 @@ const POTENCY_CASES = [
 ] as const;
 
 describe("potency configuration", () => {
+  it("reads persisted single selections as arrays", () => {
+    for (const schema of [IncreasePotencyTag, DecreasePotencyTag]) {
+      expect(schema.parse({ affectedTag: "damage" }).affectedTag).toEqual(["damage"]);
+    }
+  });
+
+  it("describes multiple selected tags", () => {
+    expect(
+      getPotencyDescription(
+        IncreasePotencyTag.parse({
+          affectedTag: ["heal", "damage"],
+        }),
+      ),
+    ).toContain("Damage, Heal tags");
+  });
+
   it("round-trips both modes and every supported selection through AllTags", () => {
     for (const schema of [IncreasePotencyTag, DecreasePotencyTag]) {
       for (const calculation of ["static", "percentage"] as const) {
         for (const affectedTag of ["none", "all", ...PotencyTagTypes] as const) {
           const tag = schema.parse({
             calculation,
-            affectedTag,
+            affectedTag: [affectedTag],
             affectedElements: [...ElementNames],
             power: 20,
             powerPerLevel: 0.5,
@@ -132,8 +152,8 @@ describe("potency configuration", () => {
   it("rejects unsupported selections, modes, negative amounts, and empty durations", () => {
     for (const schema of [IncreasePotencyTag, DecreasePotencyTag]) {
       for (const fields of [
-        { affectedTag: "decreaseheal" },
-        { affectedTag: "increasepotency" },
+        { affectedTag: ["decreaseheal"] },
+        { affectedTag: ["increasepotency"] },
         { affectedElements: ["Unknown"] },
         { calculation: "formula" },
         { power: -1 },
@@ -147,7 +167,7 @@ describe("potency configuration", () => {
   it("describes selected tags, all tags, units, ownership, and duration", () => {
     expect(
       getPotencyDescription(
-        IncreasePotencyTag.parse({ affectedTag: "reflect", power: 20 }),
+        IncreasePotencyTag.parse({ affectedTag: ["reflect"], power: 20 }),
       ),
     ).toBe(
       "The power of Reflect tags on your subsequent jutsu is increased by 20 power points for 3 rounds.",
@@ -165,7 +185,7 @@ describe("potency configuration", () => {
     expect(
       getPotencyDescription(
         IncreasePotencyTag.parse({
-          affectedTag: "damage",
+          affectedTag: ["damage"],
           affectedElements: ["Fire", "Water"],
           power: 20,
         }),
@@ -182,7 +202,7 @@ describe("potency configuration", () => {
     expect(
       getPotencyDescription(
         IncreasePotencyTag.parse({
-          affectedTag: "none",
+          affectedTag: ["none"],
           affectedElements: ["Fire"],
           power: 20,
         }),
@@ -191,7 +211,7 @@ describe("potency configuration", () => {
       "The power of all supported tags on your subsequent jutsu is increased by 20 power points for 3 rounds. Affected elements (match any): Fire.",
     );
     expect(
-      getPotencyDescription(DecreasePotencyTag.parse({ affectedTag: "none" })),
+      getPotencyDescription(DecreasePotencyTag.parse({ affectedTag: ["none"] })),
     ).toBe(
       "No tags are affected. Select Affected Elements to apply potency by element.",
     );
@@ -199,12 +219,215 @@ describe("potency configuration", () => {
 });
 
 describe("potency arithmetic", () => {
+  it("retains complete source scopes for multi-element comparisons", () => {
+    const effects = [
+      makePotency(
+        { power: 1, affectedTag: ["damage"], affectedElements: ["Fire"] },
+        { fromType: "skill" },
+      ),
+      makePotency(
+        { power: 1, affectedTag: ["damage"], affectedElements: ["Water"] },
+        { fromType: "skill" },
+      ),
+      makePotency({ power: 1, affectedTag: ["damage"] }),
+    ];
+    for (const calculation of ["static", "percentage"] as const) {
+      for (const effect of effects) effect.calculation = calculation;
+      const original = structuredClone(effects);
+      for (const ordered of [effects, [...effects].reverse()]) {
+        const scopes = getPotencyDisplayScopes(ordered, "attacker");
+        expect(scopes).toHaveLength(3);
+        expect(scopes).toContainEqual({
+          affectedTags: ["damage"],
+          affectedElements: ["Fire"],
+          calculation,
+          power: 1,
+          rounds: [3],
+          source: "Skills",
+        });
+        expect(scopes).toContainEqual({
+          affectedTags: ["damage"],
+          affectedElements: [],
+          calculation,
+          power: 1,
+          rounds: [3],
+          source: "Jutsu/items",
+        });
+        for (const [elements, bonus] of [
+          [["Fire"], 1],
+          [["Water"], 1],
+          [["Fire", "Water"], 2],
+        ] as const) {
+          const action = makeAction([
+            makeTag("damage", { power: 40, elements: [...elements] }),
+          ]);
+          expect(resolvePotencyTags(action, ordered, "attacker")[0]?.power).toBeCloseTo(
+            calculation === "static" ? 40 + bonus : 40 * (1 + bonus / 100),
+          );
+        }
+      }
+      expect(effects).toEqual(original);
+    }
+  });
+
+  it("uses permanent skills when their total equals a finite combat bonus", () => {
+    const effects = [
+      makePotency({ power: 5, affectedTag: ["damage"] }, { fromType: "skill" }),
+      makePotency({ power: 5, rounds: 2, affectedTag: ["damage"] }),
+    ];
+    effects[0]!.rounds = undefined;
+    for (const ordered of [effects, [...effects].reverse()]) {
+      expect(getPotencyDisplayScopes(ordered, "attacker")).toEqual([
+        {
+          affectedTags: ["damage"],
+          affectedElements: [],
+          calculation: "static",
+          power: 5,
+          rounds: [],
+          source: undefined,
+        },
+      ]);
+    }
+  });
+
+  it("resolves partial multi-tag overlaps per tag and retains other sources and penalties", () => {
+    const action = makeAction([
+      makeTag("damage", { power: 40 }),
+      makeTag("heal", { power: 40 }),
+      makeTag("shield", { power: 40 }),
+    ]);
+    const effects = [
+      makePotency({ power: 5, affectedTag: ["damage", "heal"] }, { fromType: "skill" }),
+      makePotency({ power: 10, affectedTag: ["damage", "shield"] }),
+      makePotency({ power: 3 }, { fromType: "bloodline" }),
+      makePotency({ type: "decreasepotency", power: 2 }, { fromType: "item" }),
+    ];
+    expect(resolvePotencyTags(action, effects, "attacker").map(powerOf)).toEqual([
+      51, 46, 51,
+    ]);
+  });
+
+  it("retains jutsu/item stacking and compares their total against the skill total", () => {
+    const action = makeAction([makeTag("damage", { power: 40 })]);
+    const active = [
+      makePotency({ power: 6 }),
+      makePotency({ power: 7 }, { fromType: "item" }),
+    ];
+    const skill = makePotency({ power: 10 }, { fromType: "skill" });
+    expect(resolvePotencyTags(action, active, "attacker")[0]?.power).toBe(53);
+    expect(resolvePotencyTags(action, [skill, ...active], "attacker")[0]?.power).toBe(
+      53,
+    );
+    skill.power = 20;
+    expect(resolvePotencyTags(action, [skill, ...active], "attacker")[0]?.power).toBe(
+      60,
+    );
+  });
+
+  it("compares scaled power independently for static and percentage bonuses", () => {
+    const action = makeAction([makeTag("damage", { power: 40 })]);
+    const effects = [
+      makePotency({ power: 5, powerPerLevel: 1 }, { fromType: "skill", level: 10 }),
+      makePotency({ power: 10 }),
+      makePotency({ power: 5, calculation: "percentage" }, { fromType: "skill" }),
+      makePotency({ power: 20, calculation: "percentage" }, { fromType: "item" }),
+    ];
+    expect(resolvePotencyTags(action, effects, "attacker")[0]?.power).toBe(66);
+  });
+
+  it("adds timed meal potency to skill and in-combat bonuses, including the display", () => {
+    const action = makeAction([makeTag("damage", { power: 40, elements: ["Water"] })]);
+    const skill = makePotency(
+      { power: 3, affectedTag: ["all"], affectedElements: ["Water"] },
+      { fromType: "skill" },
+    );
+    const meal = makePotency(
+      { power: 3, affectedTag: ["damage"] },
+      { fromType: "item", timedBuffExpiresAt: Date.now() + 60_000 },
+    );
+    const active = makePotency({ power: 10, affectedTag: ["damage"] });
+    const armor = makePotency(
+      { power: 2, affectedTag: ["damage"] },
+      { fromType: "armor" },
+    );
+    const cases: [UserEffect[], number][] = [
+      [[skill, meal], 6],
+      [[meal, active], 13],
+      [[skill, meal, active], 13],
+      [[skill, meal, active, armor], 15],
+    ];
+    for (const calculation of ["static", "percentage"] as const) {
+      for (const effect of [skill, meal, active, armor])
+        effect.calculation = calculation;
+      for (const [effects, bonus] of cases) {
+        for (const ordered of [effects, [...effects].reverse()]) {
+          expect(resolvePotencyTags(action, ordered, "attacker")[0]?.power).toBeCloseTo(
+            calculation === "static" ? 40 + bonus : 40 * (1 + bonus / 100),
+          );
+          const row = getPotencyDisplayScopes(ordered, "attacker").find(
+            (scope) =>
+              (scope.affectedTags.includes("damage") ||
+                scope.affectedTags.includes("all")) &&
+              (!scope.affectedElements.length ||
+                scope.affectedElements.includes("Water")),
+          );
+          if (ordered.some((effect) => effect === skill)) {
+            expect(
+              getPotencyDisplayScopes(ordered, "attacker").find(
+                (scope) =>
+                  scope.source === "Skills" && scope.affectedElements.includes("Water"),
+              )?.power,
+            ).toBe(3);
+          } else expect(row?.power).toBe(bonus);
+        }
+      }
+    }
+    for (const effect of [skill, meal, active]) effect.calculation = "static";
+    skill.power = 5;
+    expect(resolvePotencyTags(action, [skill, meal], "attacker")[0]?.power).toBe(48);
+    meal.timedBuffExpiresAt = Date.now() - 1;
+    expect(
+      resolvePotencyTags(action, [skill, meal, active], "attacker")[0]?.power,
+    ).toBe(50);
+  });
+
+  it("applies each multi-selection once, with element filtering in both modes and directions", () => {
+    const action = makeAction([
+      makeTag("damage", { power: 40, elements: ["Fire"] }),
+      makeTag("afterburn", { power: 40, elements: ["Fire"] }),
+      makeTag("damage", { power: 40, elements: ["Water"] }),
+      makeTag("shield", { power: 40 }),
+    ]);
+    for (const [type, calculation, expected] of POTENCY_CASES) {
+      const tags = resolvePotencyTags(
+        action,
+        [
+          makePotency({
+            type,
+            calculation,
+            power: 20,
+            affectedTag: ["damage", "afterburn", "damage"],
+            affectedElements: ["Fire"],
+          }),
+        ],
+        "attacker",
+      );
+      expect(tags.map(powerOf)).toEqual([expected, expected, 40, 40]);
+    }
+  });
+
+  it("uses the same stack key regardless of selection order or duplicates", () => {
+    expect(getEffectStackKey(makePotency({ affectedTag: ["damage", "heal"] }))).toBe(
+      getEffectStackKey(makePotency({ affectedTag: ["heal", "damage", "heal"] })),
+    );
+  });
+
   it.each([...PotencyTagTypes])("adjusts %s in both directions and modes", (type) => {
     const action = makeAction([makeTag(type, { power: 40 })]);
     for (const [kind, calculation, expected] of POTENCY_CASES) {
       const tags = resolvePotencyTags(
         action,
-        [makePotency({ type: kind, calculation, affectedTag: type, power: 20 })],
+        [makePotency({ type: kind, calculation, affectedTag: [type], power: 20 })],
         "attacker",
       );
       expect(powerOf(tags[0]!)).toBeCloseTo(expected);
@@ -223,13 +446,13 @@ describe("potency arithmetic", () => {
     ]);
     const selected = resolvePotencyTags(
       action,
-      [makePotency({ affectedTag: "damage", power: 20 })],
+      [makePotency({ affectedTag: ["damage"], power: 20 })],
       "attacker",
     );
     expect(selected.map((e) => e.power)).toEqual([60, 30, 40, 40, 40, 40]);
     const all = resolvePotencyTags(
       action,
-      [makePotency({ affectedTag: "all", power: 20 })],
+      [makePotency({ affectedTag: ["all"], power: 20 })],
       "attacker",
     );
     expect(all.map((e) => e.power)).toEqual([60, 30, 60, 60, 40, 40]);
@@ -242,7 +465,7 @@ describe("potency arithmetic", () => {
     const effects = [
       makePotency({ power: 20, powerPerLevel: 1 }, { level: 5 }),
       makePotency({ type: "decreasepotency", power: 5 }),
-      makePotency({ power: 30, calculation: "percentage", affectedTag: "damage" }),
+      makePotency({ power: 30, calculation: "percentage", affectedTag: ["damage"] }),
       makePotency({ type: "decreasepotency", power: 10, calculation: "percentage" }),
     ];
     // (40 + 10 + 25 - 5) * (1 + .30 - .10) = 84
@@ -341,9 +564,9 @@ describe("potency arithmetic", () => {
 
   it("distinguishes selectors and modes in stacking identities", () => {
     const effects = [
-      makePotency({ affectedTag: "damage" }),
-      makePotency({ affectedTag: "heal" }),
-      makePotency({ affectedTag: "damage", calculation: "percentage" }),
+      makePotency({ affectedTag: ["damage"] }),
+      makePotency({ affectedTag: ["heal"] }),
+      makePotency({ affectedTag: ["damage"], calculation: "percentage" }),
     ];
     expect(new Set(effects.map(getEffectStackKey)).size).toBe(3);
   });
@@ -363,7 +586,7 @@ describe("potency element matching", () => {
       const potency = makePotency({
         type,
         calculation,
-        affectedTag: "none",
+        affectedTag: ["none"],
         affectedElements: ["Fire", "Water"],
         power: 20,
       });
@@ -373,7 +596,7 @@ describe("potency element matching", () => {
       const noSelection = makePotency({
         type,
         calculation,
-        affectedTag: "none",
+        affectedTag: ["none"],
         power: 20,
       });
       expect(resolvePotencyTags(action, [noSelection], "attacker")).toEqual(
@@ -398,7 +621,7 @@ describe("potency element matching", () => {
             makePotency({
               type: kind,
               calculation,
-              affectedTag: type,
+              affectedTag: [type],
               affectedElements: ["Fire"],
               power: 20,
             }),
@@ -425,7 +648,13 @@ describe("potency element matching", () => {
     ] as const) {
       const tags = resolvePotencyTags(
         action,
-        [makePotency({ affectedTag, affectedElements: ["Fire", "Water"], power: 20 })],
+        [
+          makePotency({
+            affectedTag: [affectedTag],
+            affectedElements: ["Fire", "Water"],
+            power: 20,
+          }),
+        ],
         "attacker",
       );
       expect(tags.map((tag) => tag.power)).toEqual<typeof expected>(expected);
@@ -445,7 +674,13 @@ describe("potency element matching", () => {
     for (const affectedTag of ["all", "none"] as const) {
       const tags = resolvePotencyTags(
         action,
-        [makePotency({ affectedTag, affectedElements: ["None"], power: 20 })],
+        [
+          makePotency({
+            affectedTag: [affectedTag],
+            affectedElements: ["None"],
+            power: 20,
+          }),
+        ],
         "attacker",
       );
       expect(tags.map((tag) => tag.power)).toEqual([60, 60, 60, 60, 60, 40]);
@@ -637,7 +872,7 @@ describe("potency combat lifecycle", () => {
     let battle = makeBattle();
     cast(
       battle,
-      makeAction([DecreasePotencyTag.parse({ power: 20, affectedTag: "heal" })]),
+      makeAction([DecreasePotencyTag.parse({ power: 20, affectedTag: ["heal"] })]),
     );
     battle = applyEffects(battle, "attacker").newBattle;
     cast(
@@ -704,7 +939,7 @@ describe("potency combat lifecycle", () => {
 
   it("strengthens damage reduction without inverting its sign", () => {
     let battle = makeBattle([
-      makePotency({ affectedTag: "decreasedamagetaken", power: 20 }),
+      makePotency({ affectedTag: ["decreasedamagetaken"], power: 20 }),
     ]);
     cast(
       battle,
@@ -743,20 +978,20 @@ describe("potency combat lifecycle", () => {
         battle,
         makeAction(
           [
-            IncreasePotencyTag.parse({ affectedTag: "damage", power: 20 }),
-            IncreasePotencyTag.parse({ affectedTag: "heal", power: 10 }),
+            IncreasePotencyTag.parse({ affectedTag: ["damage"], power: 20 }),
+            IncreasePotencyTag.parse({ affectedTag: ["heal"], power: 10 }),
             IncreasePotencyTag.parse({
-              affectedTag: "damage",
+              affectedTag: ["damage"],
               calculation: "percentage",
               power: 10,
             }),
             IncreasePotencyTag.parse({
-              affectedTag: "damage",
+              affectedTag: ["damage"],
               affectedElements: ["Fire"],
               power: 20,
             }),
             IncreasePotencyTag.parse({
-              affectedTag: "damage",
+              affectedTag: ["damage"],
               affectedElements: ["Water"],
               power: 20,
             }),
@@ -812,7 +1047,7 @@ describe("potency combat lifecycle", () => {
     "adjusts %s in the post-damage phase and preserves its cap",
     (type) => {
       for (const initialPower of [20, 90]) {
-        let battle = makeBattle([makePotency({ affectedTag: type, power: 20 })]);
+        let battle = makeBattle([makePotency({ affectedTag: [type], power: 20 })]);
         battle.usersState.forEach((u) => {
           u.curHealth = 3000;
         });
@@ -883,7 +1118,7 @@ describe("potency combat lifecycle", () => {
     ];
     for (const { kind, initialPower, delta, expectedPct } of cases) {
       let battle = makeBattle([
-        makePotency({ type: kind, affectedTag: "recoil", power: delta }),
+        makePotency({ type: kind, affectedTag: ["recoil"], power: delta }),
       ]);
       battle.usersState.forEach((u) => {
         u.curHealth = 3000;
@@ -965,7 +1200,7 @@ describe("potency combat lifecycle", () => {
     const debuff = makePotency({
       type: "decreasepotency",
       power: 20,
-      affectedTag: "heal",
+      affectedTag: ["heal"],
     });
     const mirrorEffects = [debuff];
     mirror(
@@ -982,7 +1217,7 @@ describe("potency combat lifecycle", () => {
     const transferred = mirrorEffects[1]!;
     expect(transferred).toMatchObject({
       type: "decreasepotency",
-      affectedTag: "heal",
+      affectedTag: ["heal"],
       targetId: "defender",
       power: 20,
     });

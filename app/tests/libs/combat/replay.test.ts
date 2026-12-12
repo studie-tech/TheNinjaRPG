@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "bun:test";
 import { type Clan, clan, type Village, village } from "@/drizzle/schema";
+import { getPotencyDisplayScopes } from "@/libs/combat/potency";
 import type { BattleReplayRecord } from "@/libs/combat/replay";
 import {
   captureBattleReplay,
@@ -151,6 +152,35 @@ it("freezes timed buffs per saved frame and records expiry between action reques
   } finally {
     clock.mockRestore();
   }
+});
+
+it("keeps timed meal potency additive and distinct after replay capture", () => {
+  const at = Date.now();
+  const battle = setup();
+  battle.usersEffects = [
+    makeEffect(
+      "increasepotency",
+      { power: 5, rounds: undefined, affectedTag: ["damage"] },
+      { id: "skill", targetId: "hero", fromType: "skill" },
+    ),
+    ...[2, 3].map((power, i) =>
+      makeEffect(
+        "increasepotency",
+        { power, rounds: undefined, affectedTag: ["damage"] },
+        {
+          id: `meal-${i}`,
+          targetId: "hero",
+          fromType: "item",
+          timedBuffExpiresAt: at + 60000,
+        },
+      ),
+    ),
+  ];
+  const live = getPotencyDisplayScopes(battle.usersEffects, "hero");
+  expect(live[0]?.power).toBe(10);
+  const captured = stored(captureBattleReplay(battle, at));
+  expect(getPotencyDisplayScopes(captured.usersEffects, "hero")).toEqual(live);
+  expect(captured.usersEffects.filter((effect) => effect.isTimedBuff)).toHaveLength(2);
 });
 
 it("stores only changed properties and omits unchanged battle and gear fields", () => {

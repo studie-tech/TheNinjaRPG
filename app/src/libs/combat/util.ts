@@ -35,6 +35,7 @@ import type { PathCalculator, TerrainHex } from "@/libs/hexgrid";
 import { createHexGrid, nameArenaTile } from "@/libs/hexgrid";
 import { randomInt, secureRandomInt } from "@/utils/math";
 import type { EffectType, ZodAllTags } from "@/validators/combat";
+import { getPotencyTagSelection } from "@/validators/combat";
 import type { GenName } from "./constants";
 import {
   BARRIER_DAMAGE_TAG_TYPES,
@@ -973,13 +974,13 @@ export const sealCheck = (effect: UserEffect, sealEffects: UserEffect[]) =>
 /** Potency for distinct selections or calculation modes can coexist. */
 export const getEffectStackKey = (effect: UserEffect) => {
   const key = `${effect.type}-${effect.creatorId}-${effect.targetId}-${effect.fromType}`;
-  if (effect.timedBuffExpiresAt) return `${key}-${effect.id}`;
+  if (effect.timedBuffExpiresAt || effect.isTimedBuff) return `${key}-${effect.id}`;
   if (effect.type === "increaseaggro" || effect.type === "decreaseaggro") {
     return `${key}-${effect.aggroMode}-${effect.calculation}`;
   }
   if (effect.type === "increasepotency" || effect.type === "decreasepotency") {
     const elements = [...new Set(effect.affectedElements)].sort().join(",");
-    return `${key}-${effect.affectedTag}-${effect.calculation}-${elements || "all"}`;
+    return `${key}-${getPotencyTagSelection(effect.affectedTag).join(",")}-${effect.calculation}-${elements || "all"}`;
   }
   return key;
 };

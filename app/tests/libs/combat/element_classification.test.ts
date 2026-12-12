@@ -62,7 +62,7 @@ describe("classification potency", () => {
       const effect = makeEffect(
         "increasepotency",
         {
-          affectedTag: "none",
+          affectedTag: ["none"],
           affectedElements: [element],
           power: 20,
           powerPerLevel: 0,
@@ -87,7 +87,7 @@ describe("classification potency", () => {
     const effect = makeEffect(
       type,
       {
-        affectedTag: "all",
+        affectedTag: ["all"],
         affectedElements: ["Fire", "Water"],
         calculation,
         power: 10,
@@ -110,7 +110,7 @@ describe("classification potency", () => {
     const effect = makeEffect(
       "increasepotency",
       {
-        affectedTag,
+        affectedTag: [affectedTag],
         affectedElements: [element],
         power: 20,
         powerPerLevel: 0,
@@ -130,7 +130,7 @@ describe("classification potency", () => {
       const effect = makeEffect(
         "increasepotency",
         {
-          affectedTag: "all",
+          affectedTag: ["all"],
           affectedElements: ["None"],
           power: 20,
           powerPerLevel: 0,
