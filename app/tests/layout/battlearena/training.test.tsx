@@ -11,6 +11,7 @@ import * as itemLoadout from "@/layout/ItemLoadoutSelector";
 import * as jutsuLoadout from "@/layout/JutsuLoadoutSelector";
 import { createStatSchema } from "@/validators/combat";
 import {
+  flushRadixFocus,
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
@@ -138,4 +139,35 @@ it("waits for wake confirmation before starting and saving the prepared training
   expect(setStatDistribution).toHaveBeenCalledWith(
     expect.objectContaining({ strength: 10 }),
   );
+});
+
+it("returns focus to training after a confirmed request fails", async () => {
+  mockUserContextValue({
+    data: { userId: "me", status: "ASLEEP", autoWakeUp: true, strength: 2500 },
+  });
+  vi.spyOn(sleep, "useArenaWakeConfirmationSetting").mockReturnValue([true, vi.fn()]);
+  let isPending = false;
+  let callbacks!: { onError: (error: Error) => void };
+  mutate.mockImplementation(() => {
+    isPending = true;
+  });
+  Object.assign(client.api.combat.startArenaBattle, {
+    useMutation: (options: typeof callbacks) => {
+      callbacks = options;
+      return { mutate, isPending };
+    },
+  });
+  render(<TrainingMode statDistribution={undefined} setStatDistribution={vi.fn()} />);
+  const start = screen.getByRole("button", { name: "Start training" });
+  start.focus();
+  await act(async () => fireEvent.click(start));
+  fireEvent.click(screen.getByRole("button", { name: "Wake up and start training" }));
+  await act(async () => flushRadixFocus());
+  expect(start.matches(":disabled")).toBe(true);
+  await act(async () => {
+    isPending = false;
+    callbacks.onError(new Error("Connection lost"));
+  });
+  expect(start.matches(":disabled")).toBe(false);
+  expect(document.activeElement).toBe(start);
 });

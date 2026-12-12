@@ -141,6 +141,7 @@ export function TrainingMode({
     <div className="flex flex-col gap-3 @min-[600px]:flex-row">
       <ArenaWakeConfirmation
         {...wakeConfirmation}
+        isPending={isAttacking}
         action="start training"
         restoreFocus={() => startButtonRef.current?.focus({ preventScroll: true })}
       />

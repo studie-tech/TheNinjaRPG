@@ -169,6 +169,7 @@ export function ArenaMode({ aiId, setAiId }: ArenaModeProps) {
     >
       <ArenaWakeConfirmation
         {...wakeConfirmation}
+        isPending={isAttacking}
         action="start the fight"
         restoreFocus={() => startButtonRef.current?.focus({ preventScroll: true })}
       />

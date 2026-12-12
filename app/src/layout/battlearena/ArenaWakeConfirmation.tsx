@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -9,27 +10,40 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-/** Give sleepers a chance to keep resting before an arena start. */
+/** Confirm an arena wake-up and return focus to retry after a failed start. */
 export function ArenaWakeConfirmation({
   action,
   open,
+  isPending,
   onCancel,
   onConfirm,
   restoreFocus,
 }: {
   action: "start the fight" | "start training";
   open: boolean;
+  isPending: boolean;
   onCancel: () => void;
   onConfirm: () => void;
   restoreFocus: () => void;
 }) {
+  const awaitingFocus = useRef(false);
+  useEffect(() => {
+    if (!isPending && awaitingFocus.current) {
+      awaitingFocus.current = false;
+      // A failed start enables retry; do not steal focus if the player moved elsewhere.
+      if (document.activeElement === document.body) restoreFocus();
+    }
+  }, [isPending, restoreFocus]);
+
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onCancel()}>
       <AlertDialogContent
         className="w-[calc(100%-2rem)] rounded-lg"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          restoreFocus();
+          // The start button stays disabled until its request settles.
+          if (isPending) awaitingFocus.current = true;
+          else restoreFocus();
         }}
       >
         <AlertDialogHeader>

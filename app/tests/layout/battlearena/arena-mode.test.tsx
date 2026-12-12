@@ -193,6 +193,46 @@ it("leaves the player asleep on cancel and starts the chosen fight once on confi
   expect(toggleSleep).not.toHaveBeenCalled();
 });
 
+it.each(["rejected", "transport error"] as const)(
+  "returns focus to retry after a confirmed start ends with %s",
+  async (failure) => {
+    status = "ASLEEP";
+    vi.spyOn(sleep, "useArenaWakeConfirmationSetting").mockReturnValue([true, vi.fn()]);
+    let isPending = false;
+    let callbacks!: {
+      onSuccess: (result: { success: false; message: string }) => Promise<void>;
+      onError: (error: Error) => void;
+    };
+    mutate.mockImplementation(() => {
+      isPending = true;
+    });
+    Object.assign(client.api.combat.startArenaBattle, {
+      useMutation: (options: typeof callbacks) => {
+        callbacks = options;
+        return { mutate, isPending };
+      },
+    });
+    render(<ArenaMode aiId="ai-1" setAiId={vi.fn()} />);
+    const fight = screen.getByRole("button", { name: "Fight Yama" });
+    fight.focus();
+    fireEvent.click(fight);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Wake up and start the fight" }),
+    );
+    await act(async () => flushRadixFocus());
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(fight.matches(":disabled")).toBe(true);
+    await act(async () => {
+      isPending = false;
+      if (failure === "rejected")
+        await callbacks.onSuccess({ success: false, message: "Cannot start" });
+      else callbacks.onError(new Error("Connection lost"));
+    });
+    expect(fight.matches(":disabled")).toBe(false);
+    expect(document.activeElement).toBe(fight);
+  },
+);
+
 it("prevents an unconfirmed wake if an awake profile goes stale", () => {
   vi.spyOn(sleep, "useArenaWakeConfirmationSetting").mockReturnValue([true, vi.fn()]);
   render(<ArenaMode aiId="ai-1" setAiId={vi.fn()} />);

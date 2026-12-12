@@ -709,7 +709,9 @@ describe("Home scene", () => {
 
   it("preserves awake/asleep feedback and prevents duplicate pending sleep actions", () => {
     const view = render(<HomeScene {...props} sleepStatus="ASLEEP" />);
-    expect(view.getByText("Asleep").getAttribute("data-sleep-status")).toBe("ASLEEP");
+    const badge = view.getByText("Asleep");
+    expect(badge.getAttribute("data-sleep-status")).toBe("ASLEEP");
+    expect(badge.closest('[role="status"]')?.getAttribute("aria-live")).toBe("polite");
     expect(view.getByRole("button", { name: "Wake up" })).toBeTruthy();
     expect(view.getByText("Resting restores your energy.")).toBeTruthy();
     view.rerender(<HomeScene {...props} sleepStatus="ASLEEP" isTogglingSleep />);
@@ -719,9 +721,14 @@ describe("Home scene", () => {
     expect(view.container.querySelector('p[role="status"]')!.textContent).toContain(
       "Changing sleep status",
     );
-    expect(view.getByText("Asleep")).toBeTruthy();
+    expect(badge.closest('[role="status"]')?.getAttribute("aria-live")).toBe("off");
     view.rerender(<HomeScene {...props} />);
     expect(view.getByText("Awake").getAttribute("data-sleep-status")).toBe("AWAKE");
+    expect(badge.closest('[role="status"]')?.getAttribute("aria-live")).toBe("polite");
+    view.rerender(<HomeScene {...props} sleepStatus="ASLEEP" />);
+    expect(badge.textContent).toBe("Asleep");
+    expect(badge.closest('[role="status"]')?.getAttribute("aria-live")).toBe("polite");
+    view.rerender(<HomeScene {...props} />);
     expect(view.getByRole("button", { name: "Go to sleep" })).toBeTruthy();
   });
 

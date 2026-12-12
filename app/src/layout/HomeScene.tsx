@@ -1144,7 +1144,14 @@ export const HomeScene = ({
       )}
       {!isVisiting && canToggleSleep && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-2">
-          <SleepStatus status={sleepStatus} />
+          {/* Local changes already announce their result through the mutation toast. */}
+          <span
+            role="status"
+            aria-live={isTogglingSleep ? "off" : "polite"}
+            aria-atomic="true"
+          >
+            <SleepStatus status={sleepStatus} />
+          </span>
           {isAsleep && (
             <p className="text-muted-foreground text-sm">
               Resting restores your energy.
