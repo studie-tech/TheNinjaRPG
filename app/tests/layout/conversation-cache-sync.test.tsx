@@ -36,6 +36,7 @@ import {
 import { conversationCommentContentHash } from "@/libs/conversationEvents";
 import * as pagination from "@/libs/pagination";
 import * as toast from "@/libs/toast";
+import { buildQuoteBlock } from "@/utils/sanitize";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -483,15 +484,18 @@ it("keeps team and panel messages synchronized in both send directions without d
   });
 });
 
-it.each(["sender", "recipient"])(
+it.each(["sender", "quoted sender", "recipient"])(
   "patches a deferred notice arriving before the %s finishes confirming or fetching the message",
   async (actor) => {
     let receive!: (event: object) => void;
     let finishFetch!: (value: object) => void;
     let reads = 0;
     const text = "The staff give their friends free rewards";
-    const hash = await conversationCommentContentHash(text);
-    const saved = { ...comment("saved", text), staffConcern: false };
+    const quote = comment("quoted", "A colleague's concern");
+    const content =
+      actor === "quoted sender" ? `${buildQuoteBlock(quote)}\n\n${text}` : text;
+    const hash = await conversationCommentContentHash(content);
+    const saved = { ...comment("saved", content), staffConcern: false };
     const pusher = {
       subscribe: () => ({
         bind: (_event: string, handler: typeof receive) => {
@@ -506,7 +510,11 @@ it.each(["sender", "recipient"])(
     const { wrapper } = session((path) => {
       if (path === "comments.getConversationComments") {
         reads++;
-        return { data: [], convo: { id: "chat", isPublic: false }, nextCursor: null };
+        return {
+          data: actor === "quoted sender" ? [quote] : [],
+          convo: { id: "chat", isPublic: false },
+          nextCursor: null,
+        };
       }
       if (path === "comments.createConversationComment") {
         receive({
@@ -515,7 +523,7 @@ it.each(["sender", "recipient"])(
           commentId: saved.id,
           contentHash: hash,
         });
-        return { success: true, commentId: saved.id };
+        return { success: true, commentId: saved.id, content };
       }
       if (path === "comments.fetchConversationComment") {
         return new Promise((resolve) => {
@@ -534,7 +542,10 @@ it.each(["sender", "recipient"])(
     await waitFor(() =>
       expect(hooks.result.current.view.conversation?.id).toBe("chat"),
     );
-    if (actor === "sender") {
+    if (actor !== "recipient") {
+      if (actor === "quoted sender") {
+        await act(async () => hooks.result.current.view.toggleQuoteId(quote.id));
+      }
       await act(async () => {
         hooks.result.current.view.setValue("comment", text);
         await hooks.result.current.view.handleSubmitComment();
@@ -554,7 +565,9 @@ it.each(["sender", "recipient"])(
     );
     expect(hooks.result.current.view.allComments?.map((row) => row.id)).toEqual([
       saved.id,
+      ...(actor === "quoted sender" ? [quote.id] : []),
     ]);
+    expect(hooks.result.current.view.allComments?.[0]?.content).toBe(content);
     expect(hooks.result.current.duplicate.comments).toBe(
       hooks.result.current.view.comments,
     );

@@ -562,6 +562,7 @@ export const useConversation = (props: ConversationLogicProps) => {
           if (data.commentId && context?.optimisticCommentId) {
             await confirmPostedComment(context.input, context.optimisticCommentId, {
               commentId: data.commentId,
+              content: data.content,
             });
           }
           void refreshConversationComments(

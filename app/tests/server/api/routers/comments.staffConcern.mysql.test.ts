@@ -84,6 +84,9 @@ describeWithDatabase("staff concern notices on inbox and tavern messages", () =>
         limit: 20,
       });
       expect(listed.data.find((row) => row.id === commentId)?.staffConcern).toBe(true);
+      expect(sent.content).toBe(
+        listed.data.find((row) => row.id === commentId)?.content,
+      );
       expect(
         (await caller.fetchConversationComment({ commentId, conversationId }))
           ?.staffConcern,

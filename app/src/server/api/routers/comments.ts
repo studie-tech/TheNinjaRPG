@@ -507,7 +507,12 @@ export const commentsRouter = createTRPCRouter({
     .meta({ mcp: { description: "Send a message in a conversation" } })
     .use(ratelimitMiddleware)
     .input(mutateCommentSchema)
-    .output(userDeltaResponseSchema.extend({ commentId: z.string().optional() }))
+    .output(
+      userDeltaResponseSchema.extend({
+        commentId: z.string().optional(),
+        content: z.string().optional(),
+      }),
+    )
     .mutation(async ({ ctx, input }) => {
       // Fetch data
       const [convo, user, quotes, sender, moderationResult] = await Promise.all([
@@ -730,6 +735,7 @@ export const commentsRouter = createTRPCRouter({
         success: true,
         message: "Comment posted",
         commentId: commentId,
+        content: sanitized,
         ...getOnboardingTaskUserUpdate(questData),
       };
     }),

@@ -119,13 +119,13 @@ export const matchesConversationSearch = (
   );
 };
 
-/** Confirm the saved ID on the initiating view's optimistic message. */
+/** Confirm canonical saved HTML and ID so deferred notices match the sender's quoted replies. */
 export const confirmPostedConversationComment = (
   current:
     | InfiniteData<RouterOutputs["comments"]["getConversationComments"]>
     | undefined,
   optimisticCommentId: string,
-  confirmed: { commentId: string },
+  confirmed: { commentId: string; content?: string },
 ) =>
   current && {
     ...current,
@@ -139,6 +139,9 @@ export const confirmPostedConversationComment = (
                 ? {
                     ...comment,
                     id: confirmed.commentId,
+                    ...(confirmed.content !== undefined && {
+                      content: confirmed.content,
+                    }),
                   }
                 : comment,
             ),

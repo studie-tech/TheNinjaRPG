@@ -86,7 +86,7 @@ it.each(["%", "_", "\\"])(
   },
 );
 
-it("confirms only the matching optimistic ID without overwriting a notice", () => {
+it("confirms only the matching optimistic ID and canonical content without overwriting a notice", () => {
   const other = { id: "other", staffConcern: false };
   const current = {
     pages: [
@@ -96,8 +96,10 @@ it("confirms only the matching optimistic ID without overwriting a notice", () =
   } as unknown as Parameters<typeof confirmPostedConversationComment>[0];
   const confirmed = confirmPostedConversationComment(current, "pending", {
     commentId: "saved",
+    content: "<p>Canonical saved message</p>",
   });
   expect(confirmed?.pages[0]?.data[0]?.id).toBe("saved");
+  expect(confirmed?.pages[0]?.data[0]?.content).toBe("<p>Canonical saved message</p>");
   expect(confirmed?.pages[0]?.data[0]?.staffConcern).toBe(true);
   expect(confirmed?.pages[0]?.data[1]).toBe(current?.pages[0]?.data[1]);
   expect(current?.pages[0]?.data[0]?.staffConcern).toBe(true);

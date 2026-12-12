@@ -43,7 +43,7 @@ export const useConversationCacheUpdate = () => {
   const confirmPostedComment = (
     input: RouterInputs["comments"]["getConversationComments"],
     optimisticCommentId: string,
-    confirmed: { commentId: string },
+    confirmed: { commentId: string; content?: string },
   ) =>
     updateQueryCache<InfiniteData<CommentPage>>(
       client,
