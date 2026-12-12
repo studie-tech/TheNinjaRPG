@@ -304,6 +304,7 @@ const conversationCommentColumns = (poster: typeof posterUser | typeof userData)
   reactions: conversationComment.reactions,
   isPinned: conversationComment.isPinned,
   isReported: conversationComment.isReported,
+  staffConcern: conversationComment.staffConcern,
   villageName: battleNoticeAuthorField<string | null>(village.name, null),
   villageHexColor: battleNoticeAuthorField<string | null>(village.hexColor, null),
   villageKageId: battleNoticeAuthorField<string | null>(village.kageId, null),
@@ -591,8 +592,25 @@ export const updateConversationCommentForEditConversationComment = (
 ) =>
   client
     .update(conversationComment)
-    .set({ content: sanitized })
+    .set({ content: sanitized, staffConcern: false })
     .where(eq(conversationComment.id, commentId));
+
+/** Flag only the exact saved text analyzed; byte comparison avoids MySQL's text collation. */
+export const flagConversationCommentStaffConcern = (
+  client: Pick<DrizzleClient, "update">,
+  info: { commentId: string; conversationId: string; content: string },
+) =>
+  client
+    .update(conversationComment)
+    .set({ staffConcern: true })
+    .where(
+      and(
+        eq(conversationComment.id, info.commentId),
+        eq(conversationComment.conversationId, info.conversationId),
+        eq(conversationComment.staffConcern, false),
+        sql`CAST(${conversationComment.content} AS BINARY) = CAST(${info.content} AS BINARY)`,
+      ),
+    );
 
 /** Build the `conversationComment` deletion for `deleteConversationComment`, using predicates on `id`. */
 export const deleteConversationCommentForDeleteConversationComment = (

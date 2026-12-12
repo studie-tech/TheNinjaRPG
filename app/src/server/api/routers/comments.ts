@@ -86,6 +86,7 @@ import {
 } from "@/server/utils/push/social";
 import { fetchUserReport } from "@/server/utils/reports";
 import { missingUserMessage } from "@/server/utils/sentry";
+import { deferStaffConcern } from "@/server/utils/staffConcern";
 import { getNewReactions, processMentions } from "@/utils/chat";
 import {
   canDeleteComment,
@@ -294,6 +295,7 @@ export const commentsRouter = createTRPCRouter({
         receiverUserIds: input.users,
         title: input.title,
         content: processedContent,
+        shouldClassifyStaffConcern: true,
       });
       return { success: true, message: "Message sent.", conversationId: convoId };
     }),
@@ -505,7 +507,12 @@ export const commentsRouter = createTRPCRouter({
     .meta({ mcp: { description: "Send a message in a conversation" } })
     .use(ratelimitMiddleware)
     .input(mutateCommentSchema)
-    .output(userDeltaResponseSchema.extend({ commentId: z.string().optional() }))
+    .output(
+      userDeltaResponseSchema.extend({
+        commentId: z.string().optional(),
+        content: z.string().optional(),
+      }),
+    )
     .mutation(async ({ ctx, input }) => {
       // Fetch data
       const [convo, user, quotes, sender, moderationResult] = await Promise.all([
@@ -623,6 +630,13 @@ export const commentsRouter = createTRPCRouter({
           ctx.userId,
           convo.id,
         ).then(() => {
+          if (!convo.isStaffAvailable && !isRaidChatConversationId(convo.id)) {
+            deferStaffConcern(ctx.drizzle, {
+              commentId,
+              conversationId: convo.id,
+              content: sanitized,
+            });
+          }
           if (convo.isPublic) {
             deferModeration(ctx.drizzle, {
               content: sanitized,
@@ -721,6 +735,7 @@ export const commentsRouter = createTRPCRouter({
         success: true,
         message: "Comment posted",
         commentId: commentId,
+        content: sanitized,
         ...getOnboardingTaskUserUpdate(questData),
       };
     }),
@@ -812,6 +827,7 @@ export const commentsRouter = createTRPCRouter({
     }),
   editConversationComment: protectedProcedure
     .meta({ mcp: { description: "Edit your conversation message" } })
+    .use(ratelimitMiddleware)
     .input(mutateCommentSchema)
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
@@ -848,6 +864,13 @@ export const commentsRouter = createTRPCRouter({
         sanitized,
         commentId,
       );
+      if (!convo.isStaffAvailable && !isRaidChatConversationId(convo.id)) {
+        deferStaffConcern(ctx.drizzle, {
+          commentId,
+          conversationId: convo.id,
+          content: sanitized,
+        });
+      }
       deferModeration(ctx.drizzle, {
         content: sanitized,
         userId: ctx.userId,
@@ -1047,6 +1070,7 @@ export const createConvo = async (info: {
   isStaffAvailable?: boolean;
   convoId?: string;
   isPublic?: boolean;
+  shouldClassifyStaffConcern?: boolean;
 }) => {
   const {
     client,
@@ -1058,6 +1082,7 @@ export const createConvo = async (info: {
     convoId,
     isStaffAvailable = false,
     isPublic = false,
+    shouldClassifyStaffConcern = false,
   } = info;
   const insertId = convoId ?? nanoid();
   // Unique users to insert in conversation
@@ -1089,6 +1114,18 @@ export const createConvo = async (info: {
       insertId,
     ),
   ]);
+  if (
+    shouldClassifyStaffConcern &&
+    !isStaffAvailable &&
+    !isRaidChatConversationId(insertId)
+  ) {
+    deferStaffConcern(client, {
+      commentId: messageId,
+      conversationId: insertId,
+      content: sanitized,
+      title,
+    });
+  }
   if (receiverUserIds.length > 0) {
     const pusher = getServerPusher();
     after(() =>

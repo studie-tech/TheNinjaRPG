@@ -1,3 +1,4 @@
+import type { InfiniteData } from "@tanstack/react-query";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import { getInboxNews } from "@/libs/chatPanel";
 import type { NavBarDropdownLink } from "@/libs/menus";
@@ -116,4 +117,64 @@ export const matchesConversationSearch = (
     comment.content.toLowerCase().includes(query) ||
     comment.username.toLowerCase().includes(query)
   );
+};
+
+/** Confirm canonical saved HTML and ID so deferred notices match the sender's quoted replies. */
+export const confirmPostedConversationComment = (
+  current:
+    | InfiniteData<RouterOutputs["comments"]["getConversationComments"]>
+    | undefined,
+  optimisticCommentId: string,
+  confirmed: { commentId: string; content?: string },
+) =>
+  current && {
+    ...current,
+    pages: current.pages.map((page) =>
+      !page.convo
+        ? page
+        : {
+            ...page,
+            data: page.data.map((comment) =>
+              comment.id === optimisticCommentId
+                ? {
+                    ...comment,
+                    id: confirmed.commentId,
+                    ...(confirmed.content !== undefined && {
+                      content: confirmed.content,
+                    }),
+                  }
+                : comment,
+            ),
+          },
+    ),
+  };
+
+/** Apply a deferred notice only to the same conversation, message and analyzed content. */
+export const applyConversationStaffConcern = (
+  current: InfiniteData<RouterOutputs["comments"]["getConversationComments"]>,
+  conversationId: string,
+  commentId: string,
+  content: string,
+) => {
+  const pages = current.pages.map(
+    (page): RouterOutputs["comments"]["getConversationComments"] => {
+      if (!page.convo) return page;
+      if (page.convo.id !== conversationId) return page;
+      let changed = false;
+      const data = page.data.map((comment) => {
+        if (
+          comment.id !== commentId ||
+          comment.content !== content ||
+          comment.staffConcern
+        )
+          return comment;
+        changed = true;
+        return { ...comment, staffConcern: true };
+      });
+      return changed ? { ...page, data } : page;
+    },
+  );
+  return pages.every((page, index) => page === current.pages[index])
+    ? current
+    : { ...current, pages };
 };

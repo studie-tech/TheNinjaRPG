@@ -2,7 +2,9 @@ import { expect, it } from "bun:test";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import {
   applyConversationRead,
+  applyConversationStaffConcern,
   clearInboxNotifications,
+  confirmPostedConversationComment,
   incrementInboxNotifications,
   isInboxDeliveryAfterProfile,
   matchesConversationSearch,
@@ -83,3 +85,55 @@ it.each(["%", "_", "\\"])(
     ).toBe(true);
   },
 );
+
+it("confirms only the matching optimistic ID and canonical content without overwriting a notice", () => {
+  const other = { id: "other", staffConcern: false };
+  const current = {
+    pages: [
+      { convo: { id: "chat" }, data: [{ id: "pending", staffConcern: true }, other] },
+    ],
+    pageParams: [null],
+  } as unknown as Parameters<typeof confirmPostedConversationComment>[0];
+  const confirmed = confirmPostedConversationComment(current, "pending", {
+    commentId: "saved",
+    content: "<p>Canonical saved message</p>",
+  });
+  expect(confirmed?.pages[0]?.data[0]?.id).toBe("saved");
+  expect(confirmed?.pages[0]?.data[0]?.content).toBe("<p>Canonical saved message</p>");
+  expect(confirmed?.pages[0]?.data[0]?.staffConcern).toBe(true);
+  expect(confirmed?.pages[0]?.data[1]).toBe(current?.pages[0]?.data[1]);
+  expect(current?.pages[0]?.data[0]?.staffConcern).toBe(true);
+  expect(
+    confirmPostedConversationComment(undefined, "pending", {
+      commentId: "saved",
+    }),
+  ).toBeUndefined();
+});
+
+it("patches only the analyzed message and keeps unrelated rows and duplicate events stable", () => {
+  const old = { id: "message", content: "Old text", staffConcern: false };
+  const current = {
+    pages: [{ convo: { id: "chat" }, data: [old] }],
+    pageParams: [null],
+  } as unknown as Parameters<typeof applyConversationStaffConcern>[0];
+  expect(applyConversationStaffConcern(current, "other", "message", old.content)).toBe(
+    current,
+  );
+  expect(applyConversationStaffConcern(current, "chat", "missing", old.content)).toBe(
+    current,
+  );
+  expect(applyConversationStaffConcern(current, "chat", "message", "Edited text")).toBe(
+    current,
+  );
+  const patched = applyConversationStaffConcern(
+    current,
+    "chat",
+    "message",
+    old.content,
+  );
+  expect(patched.pages[0]?.data[0]?.staffConcern).toBe(true);
+  expect(old.staffConcern).toBe(false);
+  expect(applyConversationStaffConcern(patched, "chat", "message", old.content)).toBe(
+    patched,
+  );
+});

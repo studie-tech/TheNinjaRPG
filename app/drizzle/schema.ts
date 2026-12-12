@@ -1584,6 +1584,8 @@ export const conversationComment = mysqlTable(
     isPinned: boolean("isPinned").default(false).notNull(),
     isReported: boolean("isReported").default(false).notNull(),
     isStaffOnly: boolean("isStaffOnly").default(false).notNull(),
+    /** Offers reporting guidance when authored text raises suspected staff misconduct. */
+    staffConcern: boolean("staffConcern").default(false).notNull(),
     /** Set on the server's announcement that a challenge sent from here started a match. */
     challengeMatch: json("challengeMatch").$type<ChallengeMatch>(),
   },
