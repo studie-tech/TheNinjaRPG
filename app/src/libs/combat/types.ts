@@ -927,6 +927,8 @@ export type UserEffect = BattleEffect & {
   };
   /** Absolute expiry in milliseconds; independent of the battle's round counter. */
   timedBuffExpiresAt?: number;
+  /** Retain timed-buff provenance in replay frames whose lifetime is already frozen. */
+  isTimedBuff?: boolean;
   targetId: string;
   fromEffectId?: string;
   fromGround?: boolean;

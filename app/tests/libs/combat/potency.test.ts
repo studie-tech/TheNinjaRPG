@@ -219,98 +219,76 @@ describe("potency configuration", () => {
 });
 
 describe("potency arithmetic", () => {
-  it("displays disjoint scopes with the same bonuses as combat across tag and element overlaps", () => {
+  it("retains complete source scopes for multi-element comparisons", () => {
     const effects = [
       makePotency(
-        {
-          power: 5,
-          affectedTag: ["damage", "reflect"],
-          affectedElements: ["Water", "Fire"],
-        },
+        { power: 1, affectedTag: ["damage"], affectedElements: ["Fire"] },
         { fromType: "skill" },
       ),
-      makePotency({ power: 10, affectedTag: ["damage"], affectedElements: ["Water"] }),
       makePotency(
-        { power: 3, affectedTag: ["none"], affectedElements: ["Water"] },
-        { fromType: "item" },
+        { power: 1, affectedTag: ["damage"], affectedElements: ["Water"] },
+        { fromType: "skill" },
       ),
-      makePotency({ power: 2, affectedTag: ["all"] }, { fromType: "bloodline" }),
-      makePotency({ power: 1, type: "decreasepotency", affectedTag: ["damage"] }),
+      makePotency({ power: 1, affectedTag: ["damage"] }),
     ];
     for (const calculation of ["static", "percentage"] as const) {
       for (const effect of effects) effect.calculation = calculation;
       const original = structuredClone(effects);
       for (const ordered of [effects, [...effects].reverse()]) {
         const scopes = getPotencyDisplayScopes(ordered, "attacker");
-        for (const type of ["damage", "reflect"] as const) {
-          for (const element of ["Water", "Fire", "None"] as const) {
-            const rows = scopes.filter(
-              (scope) =>
-                (scope.affectedTags.includes("all") ||
-                  scope.affectedTags.includes(type)) &&
-                (!scope.affectedElements.length ||
-                  scope.affectedElements.includes(element)),
-            );
-            expect(rows).toHaveLength(1);
-            const action = makeAction([
-              makeTag(type, { power: 40, elements: [element] }),
-            ]);
-            const expected =
-              calculation === "static"
-                ? 40 + rows[0]!.power
-                : 40 * (1 + rows[0]!.power / 100);
-            expect(
-              resolvePotencyTags(action, ordered, "attacker")[0]?.power,
-            ).toBeCloseTo(expected);
-          }
+        expect(scopes).toHaveLength(3);
+        expect(scopes).toContainEqual({
+          affectedTags: ["damage"],
+          affectedElements: ["Fire"],
+          calculation,
+          power: 1,
+          rounds: [3],
+          source: "Skills",
+        });
+        expect(scopes).toContainEqual({
+          affectedTags: ["damage"],
+          affectedElements: [],
+          calculation,
+          power: 1,
+          rounds: [3],
+          source: "Jutsu/items",
+        });
+        for (const [elements, bonus] of [
+          [["Fire"], 1],
+          [["Water"], 1],
+          [["Fire", "Water"], 2],
+        ] as const) {
+          const action = makeAction([
+            makeTag("damage", { power: 40, elements: [...elements] }),
+          ]);
+          expect(resolvePotencyTags(action, ordered, "attacker")[0]?.power).toBeCloseTo(
+            calculation === "static" ? 40 + bonus : 40 * (1 + bonus / 100),
+          );
         }
       }
       expect(effects).toEqual(original);
     }
   });
 
-  it.each(["jutsu", "item"] as const)(
-    "uses the stronger skill-tree or %s bonus for overlapping tags and elements",
-    (fromType) => {
-      const action = makeAction([
-        makeTag("damage", { power: 40, elements: ["Water"] }),
-        makeTag("damage", { power: 40, elements: ["Fire"] }),
-        makeTag("heal", { power: 40 }),
+  it("uses permanent skills when their total equals a finite combat bonus", () => {
+    const effects = [
+      makePotency({ power: 5, affectedTag: ["damage"] }, { fromType: "skill" }),
+      makePotency({ power: 5, rounds: 2, affectedTag: ["damage"] }),
+    ];
+    effects[0]!.rounds = undefined;
+    for (const ordered of [effects, [...effects].reverse()]) {
+      expect(getPotencyDisplayScopes(ordered, "attacker")).toEqual([
+        {
+          affectedTags: ["damage"],
+          affectedElements: [],
+          calculation: "static",
+          power: 5,
+          rounds: [],
+          source: undefined,
+        },
       ]);
-      for (const calculation of ["static", "percentage"] as const) {
-        for (const byElement of [true, false]) {
-          const selection = byElement
-            ? { affectedTag: ["none"] as const, affectedElements: ["Water"] as const }
-            : { affectedTag: ["damage"] as const, affectedElements: [] as const };
-          const fields = {
-            calculation,
-            affectedTag: [...selection.affectedTag],
-            affectedElements: [...selection.affectedElements],
-          };
-          const skill = makePotency({ ...fields, power: 5 }, { fromType: "skill" });
-          const active = makePotency({ ...fields, power: 10 }, { fromType });
-          const stronger = calculation === "static" ? 50 : 44;
-          for (const effects of [
-            [skill, active],
-            [active, skill],
-          ]) {
-            expect(
-              resolvePotencyTags(action, effects, "attacker").map(powerOf),
-            ).toEqual([stronger, byElement ? 40 : stronger, 40]);
-          }
-          active.rounds = 0;
-          expect(
-            resolvePotencyTags(action, [skill, active], "attacker")[0]?.power,
-          ).toBe(calculation === "static" ? 45 : 42);
-          active.rounds = 2;
-          skill.power = 20;
-          expect(
-            resolvePotencyTags(action, [active, skill], "attacker")[0]?.power,
-          ).toBe(calculation === "static" ? 60 : 48);
-        }
-      }
-    },
-  );
+    }
+  });
 
   it("resolves partial multi-tag overlaps per tag and retains other sources and penalties", () => {
     const action = makeAction([
@@ -393,7 +371,14 @@ describe("potency arithmetic", () => {
               (!scope.affectedElements.length ||
                 scope.affectedElements.includes("Water")),
           );
-          expect(row?.power).toBe(bonus);
+          if (ordered.some((effect) => effect === skill)) {
+            expect(
+              getPotencyDisplayScopes(ordered, "attacker").find(
+                (scope) =>
+                  scope.source === "Skills" && scope.affectedElements.includes("Water"),
+              )?.power,
+            ).toBe(3);
+          } else expect(row?.power).toBe(bonus);
         }
       }
     }

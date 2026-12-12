@@ -67,28 +67,37 @@ export const getPotencyDescription = (
 
 const supportedTags: ReadonlySet<string> = new Set(PotencyTagTypes);
 
+type PotencyModifier = {
+  power: number;
+  fromType?: UserEffect["fromType"];
+  timedBuffExpiresAt?: number;
+  isTimedBuff?: boolean;
+};
+
+/** Only positive, ordinary jutsu/item bonuses compete with skills; other contributions add. */
+const getPotencyBonusSource = (modifier: PotencyModifier) => {
+  if (modifier.power <= 0) return "Other bonuses";
+  if (modifier.fromType === "skill") return "Skills";
+  return (modifier.fromType === "jutsu" || modifier.fromType === "item") &&
+    modifier.timedBuffExpiresAt === undefined &&
+    !modifier.isTimedBuff
+    ? "Jutsu/items"
+    : "Other bonuses";
+};
+
 /** Keep the stronger skill or in-combat bonus group; timed meals and other sources remain additive. */
-export const selectPotencyBonuses = <
-  T extends {
-    power: number;
-    fromType?: UserEffect["fromType"];
-    timedBuffExpiresAt?: number;
-  },
->(
+export const selectPotencyBonuses = <T extends PotencyModifier>(
   modifiers: T[],
 ): T[] => {
   const skill = modifiers.filter(
-    (modifier) => modifier.power > 0 && modifier.fromType === "skill",
+    (modifier) => getPotencyBonusSource(modifier) === "Skills",
   );
   const active = modifiers.filter(
-    (modifier) =>
-      modifier.power > 0 &&
-      modifier.timedBuffExpiresAt === undefined &&
-      (modifier.fromType === "jutsu" || modifier.fromType === "item"),
+    (modifier) => getPotencyBonusSource(modifier) === "Jutsu/items",
   );
   if (!skill.length || !active.length) return modifiers;
   const total = (values: T[]) => values.reduce((sum, value) => sum + value.power, 0);
-  const suppressed = new Set(total(skill) > total(active) ? active : skill);
+  const suppressed = new Set(total(skill) >= total(active) ? active : skill);
   return modifiers.filter((modifier) => !suppressed.has(modifier));
 };
 
@@ -113,8 +122,11 @@ const matchesPotencyScope = (
 };
 
 /** Read eligible potency without removing suppressed bonuses from battle state. */
-const getActivePotencyEffects = (effects: UserEffect[], casterId: string) => {
-  const seals = getActiveSealEffects(effects);
+const getActivePotencyEffects = (
+  effects: UserEffect[],
+  casterId: string,
+  seals = getActiveSealEffects(effects),
+) => {
   const seen = new Set<string>();
   return effects.filter(
     (
@@ -138,58 +150,74 @@ const getActivePotencyEffects = (effects: UserEffect[], casterId: string) => {
   );
 };
 
-/** Resolve disjoint tag/element scopes before grouping equivalent effective display rows. */
-export const getPotencyDisplayScopes = (effects: UserEffect[], casterId: string) => {
-  const modifiers = getActivePotencyEffects(effects, casterId).map((effect, index) => ({
-    ...effect,
-    index,
-    power: getEffectPower(effect) * (effect.type === "increasepotency" ? 1 : -1),
-  }));
+/** Show effective totals for shared scopes and source contributions when element scopes differ. */
+export const getPotencyDisplayScopes = (
+  effects: UserEffect[],
+  casterId: string,
+  seals?: UserEffect[],
+) => {
+  const modifiers = getActivePotencyEffects(effects, casterId, seals).map(
+    (effect, index) => ({
+      ...effect,
+      index,
+      power: getEffectPower(effect) * (effect.type === "increasepotency" ? 1 : -1),
+    }),
+  );
   const rows: {
     affectedTags: string[];
     affectedElements: ElementName[];
     calculation: "static" | "percentage";
     power: number;
     rounds: number[];
+    source?: "Skills" | "Jutsu/items" | "Other bonuses";
   }[] = [];
   for (const calculation of ["static", "percentage"] as const) {
     const candidates = modifiers.filter(
       (modifier) => modifier.calculation === calculation,
     );
-    if (!candidates.length) continue;
     const groups = new Map<string, (typeof rows)[number]>();
     for (const type of PotencyTagTypes) {
-      const cells = new Map<
-        string,
-        { selected: typeof modifiers; elements: ElementName[] }
-      >();
-      for (const element of ElementNames) {
-        const selected = selectPotencyBonuses(
-          candidates.filter((modifier) =>
-            matchesPotencyScope(modifier, type, [element]),
+      const matching = candidates.filter((modifier) =>
+        matchesPotencyScope(modifier, type, ElementNames),
+      );
+      const scopes = new Map<string, typeof modifiers>();
+      // A jutsu can match several elements and its classification at once. Selecting
+      // winners per element would discard contributions that win on that full scope.
+      const showContributions =
+        new Set(
+          matching.map((modifier) =>
+            [...new Set(modifier.affectedElements)].sort().join(","),
           ),
-        );
-        if (!selected.length) continue;
-        const key = selected.map((modifier) => modifier.index).join(",");
-        const cell = cells.get(key);
-        if (cell) cell.elements.push(element);
-        else cells.set(key, { selected, elements: [element] });
+        ).size > 1;
+      for (const modifier of matching) {
+        const source = getPotencyBonusSource(modifier);
+        const key = showContributions
+          ? `${source}:${[...new Set(modifier.affectedElements)].sort().join(",")}`
+          : "effective";
+        const scope = scopes.get(key);
+        if (scope) scope.push(modifier);
+        else scopes.set(key, [modifier]);
       }
-      for (const [key, cell] of cells) {
-        const groupKey = `${key}:${cell.elements.join(",")}`;
-        const group = groups.get(groupKey);
+      for (const [scopeKey, contributions] of scopes) {
+        const selected = showContributions
+          ? contributions
+          : selectPotencyBonuses(contributions);
+        const key = `${scopeKey}:${selected.map((modifier) => modifier.index).join(",")}`;
+        const group = groups.get(key);
         if (group) group.affectedTags.push(type);
-        else
-          groups.set(groupKey, {
+        else {
+          const first = selected[0]!;
+          groups.set(key, {
             affectedTags: [type],
-            affectedElements:
-              cell.elements.length === ElementNames.length ? [] : cell.elements,
+            affectedElements: [...new Set(first.affectedElements)].sort(),
             calculation,
-            power: cell.selected.reduce((sum, modifier) => sum + modifier.power, 0),
-            rounds: cell.selected.flatMap((modifier) =>
+            power: selected.reduce((sum, modifier) => sum + modifier.power, 0),
+            rounds: selected.flatMap((modifier) =>
               modifier.rounds ? [modifier.rounds] : [],
             ),
+            source: showContributions ? getPotencyBonusSource(first) : undefined,
           });
+        }
       }
     }
     for (const group of groups.values()) {
@@ -237,6 +265,7 @@ export const resolvePotencyTags = (
     percentage: number;
     fromType: UserEffect["fromType"];
     timedBuffExpiresAt?: number;
+    isTimedBuff?: boolean;
   })[] = [];
   for (const effect of getActivePotencyEffects(usersEffects, casterId)) {
     const amount = getEffectPower(effect);
@@ -244,6 +273,7 @@ export const resolvePotencyTags = (
     modifiers.push({
       fromType: effect.fromType,
       timedBuffExpiresAt: effect.timedBuffExpiresAt,
+      isTimedBuff: effect.isTimedBuff,
       affectedTag: getPotencyTagSelection(
         effect.affectedTag,
       ) as PotencyTag["affectedTag"],
@@ -267,6 +297,7 @@ export const resolvePotencyTags = (
           power: modifier[mode],
           fromType: modifier.fromType,
           timedBuffExpiresAt: modifier.timedBuffExpiresAt,
+          isTimedBuff: modifier.isTimedBuff,
         })),
       ).reduce((sum, modifier) => sum + modifier.power, 0);
     const flat = total("flat");

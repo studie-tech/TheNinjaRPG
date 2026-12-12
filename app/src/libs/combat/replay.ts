@@ -70,7 +70,8 @@ export const captureBattleReplay = (
     usersEffects: maskBattleEffects(battle.usersEffects, battle, "").map((effect) => {
       if (!effect.timedBuffExpiresAt) return effect;
       // Playback uses the captured lifetime, independent of the viewer's clock.
-      const { timedBuffExpiresAt, ...recorded } = effect;
+      const { timedBuffExpiresAt, ...fields } = effect;
+      const recorded = { ...fields, isTimedBuff: true };
       return timedBuffExpiresAt <= capturedAt ? { ...recorded, rounds: 0 } : recorded;
     }),
     groundEffects: maskBattleEffects(battle.groundEffects, battle, ""),

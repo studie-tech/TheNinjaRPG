@@ -17,6 +17,7 @@ import { getEffectMagnitude } from "@/libs/combat/power";
 import { getPuppetApBudget } from "@/libs/combat/puppet";
 import type { BattleUserState, GroundEffect, UserEffect } from "@/libs/combat/types";
 import {
+  getActiveSealEffects,
   getPreventTypeName,
   getStatTypeLabels,
   isEffectActive,
@@ -51,6 +52,7 @@ type CollapsedEffect = {
   detail?: string; // Keeps potency tags and aggro modes apart
   instanceId?: string; // Preserves modifiers whose application order matters
   detailElements?: string; // ...and for different element selections
+  potencySource?: string; // Scoped contributions are compared per jutsu.
 };
 
 /** Tags that only drive visuals, actions or one-off placement, so they have no lasting row. */
@@ -185,7 +187,7 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     });
 
   // Get sealing effects among the filtered ones (used for strike-through calculation)
-  const sealEffects = filteredEffects.filter((e) => e.type === "seal" && !e.isNew);
+  const sealEffects = getActiveSealEffects(filteredEffects);
 
   // Collapse consequences based on their type & calculation type
   const collapsedEffects: CollapsedEffect[] = filteredEffects
@@ -308,7 +310,7 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
       return acc;
     }, [] as CollapsedEffect[]);
 
-  for (const scope of getPotencyDisplayScopes(filteredEffects, userId)) {
+  for (const scope of getPotencyDisplayScopes(filteredEffects, userId, sealEffects)) {
     collapsedEffects.push({
       type: "potency",
       value: scope.power,
@@ -320,6 +322,7 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
       sealed: false,
       detail: scope.affectedTags.join(", "),
       detailElements: scope.affectedElements.join(", "),
+      potencySource: scope.source,
     });
   }
 
@@ -575,13 +578,14 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
           ]
         : []),
       ...(e.detailElements ? [e.detailElements] : []),
+      ...(e.potencySource ? [e.potencySource] : []),
     ];
     return parts.length > 0 ? `${label} (${parts.join(", ")})` : label;
   };
 
   const otherVisuals = otherEffects.map((e) => (
     <div
-      key={`${e.type}-${e.category}-${e.calculation}-${e.sealed}-${e.detail || ""}-${e.detailElements || ""}-${e.instanceId || ""}`}
+      key={`${e.type}-${e.category}-${e.calculation}-${e.sealed}-${e.detail || ""}-${e.detailElements || ""}-${e.instanceId || ""}-${e.potencySource || ""}`}
       className="flex flex-row items-center gap-2 text-xs"
     >
       <ElementImage element={e.category} className="h-6 w-6 shrink-0" />
@@ -780,6 +784,12 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
         <div>
           <div className="mb-1 font-semibold">Other Effects</div>
           <div className="flex flex-col gap-1">{otherVisuals}</div>
+          {otherEffects.some((effect) => effect.potencySource) && (
+            <p className="mt-1 text-muted-foreground text-xs">
+              Scoped potency shows contributions. Each jutsu uses the larger matching
+              skill or jutsu/item total; other bonuses add.
+            </p>
+          )}
         </div>
       )}
     </div>

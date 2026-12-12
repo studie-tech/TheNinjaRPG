@@ -974,7 +974,7 @@ export const sealCheck = (effect: UserEffect, sealEffects: UserEffect[]) =>
 /** Potency for distinct selections or calculation modes can coexist. */
 export const getEffectStackKey = (effect: UserEffect) => {
   const key = `${effect.type}-${effect.creatorId}-${effect.targetId}-${effect.fromType}`;
-  if (effect.timedBuffExpiresAt) return `${key}-${effect.id}`;
+  if (effect.timedBuffExpiresAt || effect.isTimedBuff) return `${key}-${effect.id}`;
   if (effect.type === "increaseaggro" || effect.type === "decreaseaggro") {
     return `${key}-${effect.aggroMode}-${effect.calculation}`;
   }

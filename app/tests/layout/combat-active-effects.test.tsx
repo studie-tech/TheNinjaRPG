@@ -410,8 +410,10 @@ describe("combat active effects", () => {
         userId={userId}
       />,
     );
-    expect(view.getByText("Potency (Reflect, Fire) +20 ↻ 2")).toBeTruthy();
-    expect(view.getByText("Potency (Reflect, Water) +30 ↻ 2")).toBeTruthy();
+    expect(view.getByText("Potency (Reflect, Fire, Jutsu/items) +20 ↻ 2")).toBeTruthy();
+    expect(
+      view.getByText("Potency (Reflect, Water, Jutsu/items) +30 ↻ 2"),
+    ).toBeTruthy();
     expect(view.queryByText(/\+50/)).toBeNull();
   });
 
@@ -446,7 +448,7 @@ describe("combat active effects", () => {
     expect(view.getByText("Potency (Damage, Heal) +5 ↻ 10")).toBeTruthy();
   });
 
-  it("partitions overlapping element selections before totaling bonuses", () => {
+  it("shows source contributions when overlapping element scopes depend on the jutsu", () => {
     const skill = makeEffect(
       "increasepotency",
       {
@@ -468,8 +470,11 @@ describe("combat active effects", () => {
       { ...runtime, fromType: "item", id: "item" },
     );
     const view = render(<VisualizeEffects effects={[skill, item]} userId={userId} />);
-    expect(view.getByText("Potency (Damage, Water) +10 ↻ 2")).toBeTruthy();
-    expect(view.getByText("Potency (Damage, Fire) +5 ↻ 10")).toBeTruthy();
+    expect(view.getByText("Potency (Damage, Water, Jutsu/items) +10 ↻ 2")).toBeTruthy();
+    expect(
+      view.getByText("Potency (Damage, Fire, Water, Skills) +5 ↻ 10"),
+    ).toBeTruthy();
+    expect(view.getByText(/Each jutsu uses the larger matching/)).toBeTruthy();
     expect(view.queryByText(/\+15/)).toBeNull();
   });
 
@@ -496,6 +501,39 @@ describe("combat active effects", () => {
       active.rounds = 0;
       view.rerender(<VisualizeEffects effects={[skill, active]} userId={userId} />);
       expect(view.getByText("Potency (Damage, Water) +5 ↻ 10")).toBeTruthy();
+    },
+  );
+
+  it.each([false, true])(
+    "uses only active seals for potency with expired=%s",
+    (expired) => {
+      const potency = makeEffect(
+        "increasepotency",
+        { power: 5, affectedTag: ["damage"] },
+        {
+          ...runtime,
+          id: "bloodline-potency",
+          fromType: "bloodline",
+        },
+      );
+      const seal = makeEffect(
+        "seal",
+        { rounds: undefined },
+        {
+          ...runtime,
+          id: "timed-seal",
+          timedBuffExpiresAt: Date.now() + (expired ? -60000 : 60000),
+        },
+      );
+      potency.rounds = undefined;
+      const view = render(
+        <VisualizeEffects effects={[potency, seal]} userId={userId} />,
+      );
+      expect(view.getAllByText(/^Potency/)).toHaveLength(1);
+      const row = view.getByText(
+        expired ? "Potency (Damage) +5" : "Potency (Damage) 0",
+      );
+      expect(row.classList.contains("line-through")).toBe(!expired);
     },
   );
 
