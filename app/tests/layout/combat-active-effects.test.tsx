@@ -94,6 +94,27 @@ describe("combat active effects", () => {
     expect(view.container.textContent).not.toMatch(/Fire|55%|65%/);
   });
 
+  it.each([false, true])(
+    "preserves masked Absorb's Highest scope alongside an explicit general: %s",
+    (hasExplicitGeneral) => {
+      const effect = makeEffect(
+        "absorb",
+        {
+          power: 35,
+          rounds: 2,
+          generalTypes: hasExplicitGeneral ? ["Strength", "Highest"] : ["Highest"],
+        },
+        { ...runtime, creatorId: "opponent", highestGenerals: undefined },
+      );
+      const view = render(<VisualizeEffects effects={[effect]} userId={userId} />);
+      expectEffectRow(
+        view,
+        `Absorb up to 35% of ${hasExplicitGeneral ? "Strength or " : ""}Highest damage into Health`,
+        "2 rounds",
+      );
+    },
+  );
+
   it("uses a flat amount for Absorb in older battle data", () => {
     const absorb = makeEffect("absorb", { power: 35, rounds: 1 }, runtime);
     // Older packed effects can carry a flat calculation even though the current tag is percentage-only.

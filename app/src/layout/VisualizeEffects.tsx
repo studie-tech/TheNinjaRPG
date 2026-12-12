@@ -218,9 +218,16 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
         val.type === "absorb"
           ? {
               pools: val.poolsAffected ?? ["Health" as const],
-              damageTypes: getLowerGenerals(val.generalTypes, val.highestGenerals).map(
-                humanizeIdentifier,
-              ),
+              damageTypes: [
+                ...getLowerGenerals(val.generalTypes, val.highestGenerals).map(
+                  humanizeIdentifier,
+                ),
+                // Opponent stats are masked; retain the selected scope without revealing them.
+                ...(val.generalTypes?.includes("Highest") &&
+                !val.highestGenerals?.length
+                  ? ["Highest"]
+                  : []),
+              ],
             }
           : undefined;
       if (absorb && absorb.pools.length === 0) return acc;
