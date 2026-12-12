@@ -416,7 +416,6 @@ export const insertConversationComment = (
   authorId: string,
   conversationId: string,
   challengeMatch?: ChallengeMatch,
-  staffConcern = false,
 ) =>
   client.insert(conversationComment).values({
     id: id,
@@ -425,7 +424,6 @@ export const insertConversationComment = (
     authorId: authorId,
     conversationId: conversationId,
     challengeMatch: challengeMatch ?? null,
-    staffConcern,
   });
 
 /** Build the `conversation` update for `createConversationComment`, setting `updatedAt`, using predicates on `id`. */
@@ -591,12 +589,28 @@ export const updateConversationCommentForEditConversationComment = (
   client: Pick<DrizzleClient, "update">,
   sanitized: string,
   commentId: string,
-  staffConcern: boolean,
 ) =>
   client
     .update(conversationComment)
-    .set({ content: sanitized, staffConcern })
+    .set({ content: sanitized, staffConcern: false })
     .where(eq(conversationComment.id, commentId));
+
+/** Flag only the exact saved text analyzed; byte comparison avoids MySQL's text collation. */
+export const flagConversationCommentStaffConcern = (
+  client: Pick<DrizzleClient, "update">,
+  info: { commentId: string; conversationId: string; content: string },
+) =>
+  client
+    .update(conversationComment)
+    .set({ staffConcern: true })
+    .where(
+      and(
+        eq(conversationComment.id, info.commentId),
+        eq(conversationComment.conversationId, info.conversationId),
+        eq(conversationComment.staffConcern, false),
+        sql`CAST(${conversationComment.content} AS BINARY) = CAST(${info.content} AS BINARY)`,
+      ),
+    );
 
 /** Build the `conversationComment` deletion for `deleteConversationComment`, using predicates on `id`. */
 export const deleteConversationCommentForDeleteConversationComment = (

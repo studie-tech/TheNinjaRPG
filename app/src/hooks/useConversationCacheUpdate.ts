@@ -1,13 +1,15 @@
 import { hashKey, type InfiniteData, useQueryClient } from "@tanstack/react-query";
-import { getQueryKey } from "@trpc/react-query";
+import { getMutationKey, getQueryKey } from "@trpc/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
 import {
   applyConversationRead,
+  applyConversationStaffConcern,
   clearInboxNotifications,
   confirmPostedConversationComment,
 } from "@/deltas/chat";
 import { getInboxNews } from "@/libs/chatPanel";
+import { conversationCommentContentHash } from "@/libs/conversationEvents";
 import { updateQueryCache } from "@/utils/queryCache";
 import { useUserDataSelector } from "@/utils/UserContext";
 
@@ -41,7 +43,7 @@ export const useConversationCacheUpdate = () => {
   const confirmPostedComment = (
     input: RouterInputs["comments"]["getConversationComments"],
     optimisticCommentId: string,
-    confirmed: { commentId: string; staffConcern: boolean },
+    confirmed: { commentId: string },
   ) =>
     updateQueryCache<InfiniteData<CommentPage>>(
       client,
@@ -49,6 +51,78 @@ export const useConversationCacheUpdate = () => {
       (current) =>
         confirmPostedConversationComment(current, optimisticCommentId, confirmed),
     );
+
+  /** Wait for message delivery already in progress, then patch settled caches without a read. */
+  const applyStaffConcern = async (
+    input: RouterInputs["comments"]["getConversationComments"],
+    conversationId: string,
+    commentId: string,
+    contentHash: string,
+  ) => {
+    const mutations = client.getMutationCache();
+    const pending = [
+      ...mutations.findAll({
+        mutationKey: getMutationKey(api.comments.createConversationComment),
+        status: "pending",
+        predicate: (mutation) =>
+          (
+            mutation.state
+              .variables as RouterInputs["comments"]["createConversationComment"]
+          )?.object_id === conversationId,
+      }),
+      ...mutations.findAll({
+        mutationKey: getMutationKey(api.comments.fetchConversationComment),
+        status: "pending",
+        predicate: (mutation) =>
+          (
+            mutation.state
+              .variables as RouterInputs["comments"]["fetchConversationComment"]
+          )?.commentId === commentId,
+      }),
+      ...mutations.findAll({
+        mutationKey: getMutationKey(api.comments.editConversationComment),
+        status: "pending",
+        predicate: (mutation) =>
+          (
+            mutation.state
+              .variables as RouterInputs["comments"]["editConversationComment"]
+          )?.object_id === commentId,
+      }),
+    ];
+    if (pending.length) {
+      await new Promise<void>((resolve) => {
+        const unsubscribe = mutations.subscribe(() => {
+          if (pending.some((mutation) => mutation.state.status === "pending")) return;
+          unsubscribe();
+          resolve();
+        });
+      });
+    }
+    const key = getQueryKey(api.comments.getConversationComments, input, "infinite");
+    // A read begun before the flag write must finish before its data is patched.
+    await client
+      .getQueryCache()
+      .find({ queryKey: key, exact: true })
+      ?.promise?.catch(() => undefined);
+    const cached = client.getQueryData<InfiniteData<CommentPage>>(key);
+    const comment = cached?.pages
+      .filter((page) => page.convo?.id === conversationId)
+      .flatMap((page) => page.data)
+      .find((row) => row.id === commentId);
+    if (
+      !comment ||
+      (await conversationCommentContentHash(comment.content)) !== contentHash
+    )
+      return;
+    await updateQueryCache<InfiniteData<CommentPage>>(client, key, (current) =>
+      applyConversationStaffConcern(
+        current,
+        conversationId,
+        commentId,
+        comment.content,
+      ),
+    );
+  };
   const refreshConversationComments = (
     conversationId: string,
     updatedInput?: RouterInputs["comments"]["getConversationComments"],
@@ -71,6 +145,7 @@ export const useConversationCacheUpdate = () => {
   return {
     refreshConversationList,
     confirmPostedComment,
+    applyStaffConcern,
     refreshConversationComments,
     recordConversationRead,
   };

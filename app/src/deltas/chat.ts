@@ -119,13 +119,13 @@ export const matchesConversationSearch = (
   );
 };
 
-/** Confirm the saved ID and reporting notice on the initiating view's optimistic message. */
+/** Confirm the saved ID on the initiating view's optimistic message. */
 export const confirmPostedConversationComment = (
   current:
     | InfiniteData<RouterOutputs["comments"]["getConversationComments"]>
     | undefined,
   optimisticCommentId: string,
-  confirmed: { commentId: string; staffConcern: boolean },
+  confirmed: { commentId: string },
 ) =>
   current && {
     ...current,
@@ -139,10 +139,39 @@ export const confirmPostedConversationComment = (
                 ? {
                     ...comment,
                     id: confirmed.commentId,
-                    staffConcern: confirmed.staffConcern,
                   }
                 : comment,
             ),
           },
     ),
   };
+
+/** Apply a deferred notice only to the same conversation, message and analyzed content. */
+export const applyConversationStaffConcern = (
+  current: InfiniteData<RouterOutputs["comments"]["getConversationComments"]>,
+  conversationId: string,
+  commentId: string,
+  content: string,
+) => {
+  const pages = current.pages.map(
+    (page): RouterOutputs["comments"]["getConversationComments"] => {
+      if (!page.convo) return page;
+      if (page.convo.id !== conversationId) return page;
+      let changed = false;
+      const data = page.data.map((comment) => {
+        if (
+          comment.id !== commentId ||
+          comment.content !== content ||
+          comment.staffConcern
+        )
+          return comment;
+        changed = true;
+        return { ...comment, staffConcern: true };
+      });
+      return changed ? { ...page, data } : page;
+    },
+  );
+  return pages.every((page, index) => page === current.pages[index])
+    ? current
+    : { ...current, pages };
+};

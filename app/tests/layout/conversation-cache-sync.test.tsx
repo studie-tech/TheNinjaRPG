@@ -33,6 +33,7 @@ import {
   chatViewedConversationsAtom,
   isConversationUnread,
 } from "@/libs/chatPanel";
+import { conversationCommentContentHash } from "@/libs/conversationEvents";
 import * as pagination from "@/libs/pagination";
 import * as toast from "@/libs/toast";
 import {
@@ -402,7 +403,7 @@ it("keeps team and panel messages synchronized in both send directions without d
     if (path === "comments.createConversationComment") {
       const saved = {
         ...comment(`saved-${comments.length}`, (input as { comment: string }).comment),
-        staffConcern: true,
+        staffConcern: false,
       };
       comments = [saved, ...comments];
       // Delivery can precede mutation success; its own echo must not insert another row.
@@ -411,7 +412,6 @@ it("keeps team and panel messages synchronized in both send directions without d
         success: true,
         message: "Comment posted",
         commentId: saved.id,
-        staffConcern: true,
       };
     }
     throw new Error(`Unexpected request: ${path}`);
@@ -436,7 +436,7 @@ it("keeps team and panel messages synchronized in both send directions without d
   await team.findByText("Sent from panel");
   await waitFor(() => expect(hooks.result.current.panel.isCommenting).toBe(false));
   expect(reads).toEqual([15]);
-  expect(hooks.result.current.panel.allComments?.[0]?.staffConcern).toBe(true);
+  expect(hooks.result.current.panel.allComments?.[0]?.staffConcern).toBe(false);
   expect(hooks.result.current.panel.allComments?.map((row) => row.id)).toEqual([
     "saved-1",
     "old",
@@ -481,6 +481,153 @@ it("keeps team and panel messages synchronized in both send directions without d
   expect(cached?.pages[0]?.data.find((row) => row.id === "old")?.reactions).toEqual({
     "👍": ["Peer"],
   });
+});
+
+it.each(["sender", "recipient"])(
+  "patches a deferred notice arriving before the %s finishes confirming or fetching the message",
+  async (actor) => {
+    let receive!: (event: object) => void;
+    let finishFetch!: (value: object) => void;
+    let reads = 0;
+    const text = "The staff give their friends free rewards";
+    const hash = await conversationCommentContentHash(text);
+    const saved = { ...comment("saved", text), staffConcern: false };
+    const pusher = {
+      subscribe: () => ({
+        bind: (_event: string, handler: typeof receive) => {
+          receive = handler;
+        },
+        unbind: vi.fn(),
+      }),
+      unsubscribe: vi.fn(),
+      connection: { bind: vi.fn(), unbind: vi.fn() },
+    };
+    mockUserContextValue({ data: user, pusher } as never);
+    const { wrapper } = session((path) => {
+      if (path === "comments.getConversationComments") {
+        reads++;
+        return { data: [], convo: { id: "chat", isPublic: false }, nextCursor: null };
+      }
+      if (path === "comments.createConversationComment") {
+        receive({
+          message: "staffConcern",
+          fromId: "me",
+          commentId: saved.id,
+          contentHash: hash,
+        });
+        return { success: true, commentId: saved.id };
+      }
+      if (path === "comments.fetchConversationComment") {
+        return new Promise((resolve) => {
+          finishFetch = resolve;
+        });
+      }
+      throw new Error(path);
+    });
+    const hooks = renderHook(
+      () => ({
+        view: useConversation({ convo_id: "chat", refreshKey: 0 }),
+        duplicate: useConversation({ convo_id: "chat", refreshKey: 0 }),
+      }),
+      { wrapper },
+    );
+    await waitFor(() =>
+      expect(hooks.result.current.view.conversation?.id).toBe("chat"),
+    );
+    if (actor === "sender") {
+      await act(async () => {
+        hooks.result.current.view.setValue("comment", text);
+        await hooks.result.current.view.handleSubmitComment();
+      });
+    } else {
+      await act(async () =>
+        receive({ message: "new", fromId: "peer", commentId: saved.id }),
+      );
+      await waitFor(() => expect(finishFetch).toBeDefined());
+      await act(async () => {
+        receive({ message: "staffConcern", commentId: saved.id, contentHash: hash });
+        finishFetch(saved);
+      });
+    }
+    await waitFor(() =>
+      expect(hooks.result.current.view.allComments?.[0]?.staffConcern).toBe(true),
+    );
+    expect(hooks.result.current.view.allComments?.map((row) => row.id)).toEqual([
+      saved.id,
+    ]);
+    expect(hooks.result.current.duplicate.comments).toBe(
+      hooks.result.current.view.comments,
+    );
+    expect(reads).toBe(1);
+  },
+);
+
+it("patches an in-flight history read without another read and ignores events for edited content", async () => {
+  let finish!: (value: object) => void;
+  let reads = 0;
+  const text = "Staff give their friends free stats";
+  const page = (content: string) => ({
+    data: [{ ...comment("saved", content), staffConcern: false }],
+    convo: { id: "chat" },
+    nextCursor: null,
+  });
+  const { wrapper } = session(() => {
+    reads++;
+    return new Promise((resolve) => {
+      finish = resolve;
+    });
+  });
+  const hook = renderHook(
+    () => ({
+      comments: testApi.comments.getConversationComments.useInfiniteQuery(
+        { convo_id: "chat", limit: 10 },
+        { getNextPageParam: () => null },
+      ),
+      cache: useConversationCacheUpdate(),
+    }),
+    { wrapper },
+  );
+  await waitFor(() => expect(finish).toBeDefined());
+  const hash = await conversationCommentContentHash(text);
+  await act(async () => {
+    const patch = hook.result.current.cache.applyStaffConcern(
+      { convo_id: "chat", limit: 10 },
+      "chat",
+      "saved",
+      hash,
+    );
+    finish(page(text));
+    await patch;
+  });
+  await waitFor(() =>
+    expect(hook.result.current.comments.data?.pages[0]?.data[0]?.staffConcern).toBe(
+      true,
+    ),
+  );
+  expect(reads).toBe(1);
+  await act(async () => {
+    void hook.result.current.comments.refetch();
+  });
+  await waitFor(() => expect(reads).toBe(2));
+  await act(async () => {
+    const patch = hook.result.current.cache.applyStaffConcern(
+      { convo_id: "chat", limit: 10 },
+      "chat",
+      "saved",
+      hash,
+    );
+    finish(page("Thanks for explaining"));
+    await patch;
+  });
+  await waitFor(() =>
+    expect(hook.result.current.comments.data?.pages[0]?.data[0]?.content).toBe(
+      "Thanks for explaining",
+    ),
+  );
+  expect(hook.result.current.comments.data?.pages[0]?.data[0]?.staffConcern).toBe(
+    false,
+  );
+  expect(reads).toBe(2);
 });
 
 it.each(["sent", "failed", "newer draft"])(

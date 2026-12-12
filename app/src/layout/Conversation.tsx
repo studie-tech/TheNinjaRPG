@@ -178,8 +178,12 @@ export const useConversation = (props: ConversationLogicProps) => {
   >;
 
   const utils = api.useUtils();
-  const { refreshConversationComments, recordConversationRead, confirmPostedComment } =
-    useConversationCacheUpdate();
+  const {
+    refreshConversationComments,
+    recordConversationRead,
+    confirmPostedComment,
+    applyStaffConcern,
+  } = useConversationCacheUpdate();
   const lastReadAt = conversation?.lastReadAt;
   useEffect(() => {
     if (conversation?.id && lastReadAt) {
@@ -540,7 +544,7 @@ export const useConversation = (props: ConversationLogicProps) => {
         const revision = prepareUserUpdate();
         return { ...(await insertOptimisticComment(newMessage)), input, revision };
       },
-      onSuccess: (data, newComment, context) => {
+      onSuccess: async (data, newComment, context) => {
         if (data.success) {
           // A message can finish a story objective.
           void updateUser(data, { revision: context?.revision });
@@ -556,9 +560,8 @@ export const useConversation = (props: ConversationLogicProps) => {
             props.onCommentPosted(newComment.comment);
           }
           if (data.commentId && context?.optimisticCommentId) {
-            void confirmPostedComment(context.input, context.optimisticCommentId, {
+            await confirmPostedComment(context.input, context.optimisticCommentId, {
               commentId: data.commentId,
-              staffConcern: data.staffConcern ?? false,
             });
           }
           void refreshConversationComments(
@@ -602,6 +605,16 @@ export const useConversation = (props: ConversationLogicProps) => {
         JSON.stringify(queryKey),
         (data, ownsCacheUpdate) => {
           switch (data.message) {
+            case "staffConcern":
+              if (ownsCacheUpdate && data.commentId && data.contentHash) {
+                void applyStaffConcern(
+                  queryKey,
+                  conversationId,
+                  data.commentId,
+                  data.contentHash,
+                ).catch(() => undefined); // A later history read carries the saved flag.
+              }
+              break;
             case "new":
               if (ownsCacheUpdate && data.fromId !== ownUserId && data.commentId) {
                 fetchComment({

@@ -7,15 +7,19 @@ import {
   user2conversation,
   userData,
 } from "@/drizzle/schema";
+import { conversationCommentContentHash } from "@/libs/conversationEvents";
 import * as moderation from "@/libs/moderation/defer";
 import { Pusher } from "@/libs/pusher";
 import { commentsRouter } from "@/server/api/routers/comments";
+import { afterTasks } from "../../../setup/after";
+import { deferred } from "../../../setup/deferred";
 import { insertUsers } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
 import {
   callerFor,
   describeWithDatabase,
   getTestDatabase,
+  recordQueries,
   resetTables,
 } from "../../../setup/testDatabase";
 
@@ -69,7 +73,7 @@ describeWithDatabase("staff concern notices on inbox and tavern messages", () =>
   afterEach(() => vi.restoreAllMocks());
 
   it.each(["inbox", "tavern"])(
-    "stores and returns the flag for %s, then clears and restores it on edits",
+    "persists the deferred flag for %s, then clears and restores it on edits",
     async (conversationId) => {
       const caller = await callerFor(commentsRouter, "sender");
       const sent = await caller.createConversationComment(input(conversationId));
@@ -109,6 +113,116 @@ describeWithDatabase("staff concern notices on inbox and tavern messages", () =>
       expect(saved?.staffConcern).toBe(true);
     },
   );
+
+  it("returns after saving before the classifier starts, then publishes a content fingerprint", async () => {
+    const db = await getTestDatabase();
+    const caller = commentsRouter.createCaller({
+      drizzle: db,
+      userId: "sender",
+    } as Parameters<typeof commentsRouter.createCaller>[0]);
+    const tasks: (() => unknown)[] = [];
+    const sent = await afterTasks.run(tasks, () =>
+      caller.createConversationComment(input("inbox")),
+    );
+    expect(sent.success).toBe(true);
+    expect(provider()).not.toHaveBeenCalled();
+    expect(
+      (
+        await db.query.conversationComment.findFirst({
+          where: eq(conversationComment.id, sent.commentId!),
+        })
+      )?.staffConcern,
+    ).toBe(false);
+    await Promise.all(tasks.map((task) => task()));
+    expect(vi.spyOn(Pusher.prototype, "trigger")).toHaveBeenCalledWith(
+      "inbox",
+      "event",
+      {
+        message: "staffConcern",
+        commentId: sent.commentId,
+        contentHash: await conversationCommentContentHash(input("inbox").comment),
+      },
+    );
+  });
+
+  it.each(["changed", "case", "space", "deleted"])(
+    "discards a positive result when the saved message was %s during classification",
+    async (change) => {
+      const db = await getTestDatabase();
+      const caller = commentsRouter.createCaller({
+        drizzle: db,
+        userId: "sender",
+      } as Parameters<typeof commentsRouter.createCaller>[0]);
+      const tasks: (() => unknown)[] = [];
+      const sent = await afterTasks.run(tasks, () =>
+        caller.createConversationComment(input("inbox")),
+      );
+      const { promise: started, resolve: start } = deferred<void>();
+      const { promise: response, resolve: finish } = deferred<Response>();
+      provider().mockImplementation(() => {
+        start();
+        return response;
+      });
+      const work = Promise.all(tasks.map((task) => task()));
+      await started;
+      if (change === "deleted") {
+        await db
+          .delete(conversationComment)
+          .where(eq(conversationComment.id, sent.commentId!));
+      } else {
+        const content =
+          change === "case"
+            ? input("inbox").comment.toLowerCase()
+            : change === "space"
+              ? `${input("inbox").comment} `
+              : "A different discussion";
+        await db
+          .update(conversationComment)
+          .set({ content, staffConcern: false })
+          .where(eq(conversationComment.id, sent.commentId!));
+      }
+      finish(
+        Response.json({
+          answers: [{ name: "staff_concern", type: "predicate", probability: 0.99 }],
+        }),
+      );
+      await work;
+      expect(
+        (
+          await db.query.conversationComment.findFirst({
+            where: eq(conversationComment.id, sent.commentId!),
+          })
+        )?.staffConcern ?? false,
+      ).toBe(false);
+      expect(
+        vi
+          .spyOn(Pusher.prototype, "trigger")
+          .mock.calls.filter(
+            (call) => (call[2] as { message?: string }).message === "staffConcern",
+          ),
+      ).toEqual([]);
+    },
+  );
+
+  it("does not write or publish anything for a negative classification", async () => {
+    const caller = await callerFor(commentsRouter, "sender");
+    probability = 0.01;
+    const { statements } = await recordQueries(() =>
+      caller.createConversationComment(input("inbox")),
+    );
+    expect(
+      statements.filter((statement) =>
+        /update\s+`?ConversationComment`?/i.test(statement),
+      ),
+    ).toEqual([]);
+    expect(
+      vi
+        .spyOn(Pusher.prototype, "trigger")
+        .mock.calls.filter(
+          (call) => (call[2] as { message?: string }).message === "staffConcern",
+        ),
+    ).toEqual([]);
+  });
 
   it("classifies the first inbox message and its title", async () => {
     const caller = await callerFor(commentsRouter, "sender");

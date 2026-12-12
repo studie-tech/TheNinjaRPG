@@ -1,10 +1,41 @@
 import * as Sentry from "@sentry/nextjs";
+import { after } from "next/server";
 import {
   OPENAI_DECISION_MODEL,
   STAFF_CONCERN_PROBABILITY_THRESHOLD,
 } from "@/drizzle/constants";
+import { conversationCommentContentHash } from "@/libs/conversationEvents";
+import { getServerPusher } from "@/libs/pusher";
+import { flagConversationCommentStaffConcern } from "@/queries/comments";
+import type { DrizzleClient } from "@/server/db";
+import { flushSafe } from "@/server/utils/sentry";
 import { splitQuotedReply } from "@/utils/richText";
 import { htmlToModerationText } from "@/utils/sanitize";
+
+/** Classify saved text after the response, publishing only a proven, content-matched flag. */
+export const deferStaffConcern = (
+  client: DrizzleClient,
+  info: { commentId: string; conversationId: string; content: string; title?: string },
+) => {
+  after(async () => {
+    try {
+      if (!(await classifyStaffConcern(info.content, info.title))) return;
+      const { rowsAffected } = await flagConversationCommentStaffConcern(client, info);
+      if (!rowsAffected) return;
+      await getServerPusher().trigger(info.conversationId, "event", {
+        message: "staffConcern",
+        commentId: info.commentId,
+        contentHash: await conversationCommentContentHash(info.content),
+      });
+    } catch {
+      // Posting has succeeded; never attach private message text or SQL parameters to errors.
+      Sentry.captureException(new Error("Deferred staff concern update unavailable"), {
+        tags: { source: "deferStaffConcern" },
+      });
+      await flushSafe();
+    }
+  });
+};
 
 /**
  * Identify requests for staff-conduct review without judging truth or creating sanctions.
