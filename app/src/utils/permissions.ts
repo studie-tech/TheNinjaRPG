@@ -374,14 +374,17 @@ export const canPostReportComment = (report: UserReport) => {
   return ["UNVIEWED", "BAN_ESCALATED"].includes(report.status);
 };
 
-export const canModerateReports = (user: UserData, report: UserReport) => {
+export const canModerateReports = (
+  user: Pick<UserData, "userId" | "role">,
+  report: Pick<UserReport, "reportedUserId" | "status">,
+) => {
   return (
     report.reportedUserId !== user.userId &&
     REPORT_MODERATORS[report.status].includes(user.role)
   );
 };
 
-export const canBanUsers = (user: UserData) => {
+export const canBanUsers = (user: Pick<UserData, "role">) => {
   return [
     "MODERATOR-ADMIN",
     "HEAD_MODERATOR",
@@ -391,7 +394,7 @@ export const canBanUsers = (user: UserData) => {
   ].includes(user.role);
 };
 
-export const canSilenceUsers = (user: UserData) => {
+export const canSilenceUsers = (user: Pick<UserData, "role">) => {
   return [
     "MODERATOR-ADMIN",
     "HEAD_MODERATOR",
@@ -403,11 +406,11 @@ export const canSilenceUsers = (user: UserData) => {
 };
 
 /** Timeout: timed silence. Usable by CONTENT-ADMIN and EVENT-ADMIN only. */
-export const canTimeoutUsers = (user: UserData) => {
+export const canTimeoutUsers = (user: Pick<UserData, "role">) => {
   return ["CONTENT-ADMIN", "EVENT-ADMIN"].includes(user.role);
 };
 
-export const canWarnUsers = (user: UserData) => {
+export const canWarnUsers = (user: Pick<UserData, "role">) => {
   return [
     "MODERATOR-ADMIN",
     "HEAD_MODERATOR",
@@ -532,7 +535,7 @@ export const canClearReport = (user: UserData, report: UserReport) => {
   );
 };
 
-export const canClearUserNindo = (user: UserData) => {
+export const canClearUserNindo = (user: Pick<UserData, "role">) => {
   return ["MODERATOR", "HEAD_MODERATOR", "OWNER", "MODERATOR-ADMIN"].includes(
     user.role,
   );
@@ -643,7 +646,7 @@ export const getApprovalGroup = (role: UserRole): StaffApprovalGroup | null => {
   return isStaffApprovalGroup(role) ? role : null;
 };
 
-export const canUnequipAllUsers = (user: UserData) =>
+export const canUnequipAllUsers = (user: Pick<UserData, "role">) =>
   CONTENT_MANAGER_ROLES.includes(user.role);
 
 export const canEditUsername = (role: UserRole) => SENIOR_STAFF_ROLES.includes(role);
@@ -795,7 +798,7 @@ export const canEditCannedResponses = (userRole?: UserRole | null) => {
   return isStaffRole(userRole);
 };
 
-export const canAwardExperience = (user: UserData) => {
+export const canAwardExperience = (user: Pick<UserData, "role">) => {
   return ["OWNER", "CODING-ADMIN"].includes(user.role);
 };
 

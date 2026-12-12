@@ -28,6 +28,8 @@ import { getBanOrSilenceRestriction, isStaffRole } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 import type { CreateApplicationSchema } from "@/validators/applications";
 import { createApplicationSchema } from "@/validators/applications";
+import { StaffGuidelines } from "./StaffGuidelines";
+import { StaffPermissions } from "./StaffPermissions";
 
 /** Render the manual staff screen independently of its route adapter. */
 export function StaffScreen() {
@@ -91,6 +93,7 @@ export function StaffScreen() {
       <ContentBox
         title="TNR Staff"
         subtitle="Structure"
+        defaultBackHref="/manual"
         topRightContent={
           <div className="flex gap-2">
             {pending && (
@@ -194,6 +197,26 @@ export function StaffScreen() {
         }
       >
         <div className="flex flex-col gap-2">
+          <nav
+            aria-label="Staff information"
+            className="flex flex-wrap gap-x-4 gap-y-2 pb-2"
+          >
+            <a href="#staff-permissions" className="text-primary underline">
+              Role permissions
+            </a>
+            <a href="#staff-guidelines" className="text-primary underline">
+              Guidelines
+            </a>
+            <a href="#staff-oversight" className="text-primary underline">
+              Checks and oversight
+            </a>
+            <a href="#staff-benefits" className="text-primary underline">
+              Benefits
+            </a>
+            <a href="#staff-concerns" className="text-primary underline">
+              Raise a concern
+            </a>
+          </nav>
           {/* Row 1: Owner, Code Admin, Coders (widths match Moderator, Content, Event below) */}
           <div className="grid grid-cols-3 gap-2 text-center text-black">
             <div className="relative rounded-lg bg-slate-400 p-1 font-bold">
@@ -204,10 +227,8 @@ export function StaffScreen() {
                 columnCount={2}
               />
               <Information hoverEffect="hover:fill-slate-500">
-                Main responsibility is to set the strategic direction and long-term
-                goals, guiding all teams to ensure the game&apos;s success and growth.
-                Directly supervises and contributes to maintaining and developing the
-                game’s core codebase.
+                Sets the game's direction and long-term goals, oversees the staff teams
+                and contributes to technical development.
               </Information>
             </div>
             <div className="relative rounded-lg bg-slate-300 p-1 font-bold">
@@ -218,11 +239,8 @@ export function StaffScreen() {
                 columnCount={2}
               />
               <Information hoverEffect="hover:fill-slate-500">
-                Main responsibility is to oversee day-to-day technical development and
-                coordinate the coding team&apos;s workflow. Works closely with the Owner
-                to prioritize features, organize tasks, and ensure timely delivery of
-                updates and fixes. Assists in reviewing code, maintains development
-                standards, and helps guide implementations from concept to release.
+                Leads technical development, coordinates the coding team and works with
+                the Owner to prioritize features, review code and deliver fixes.
               </Information>
             </div>
             <div className="rounded-lg bg-pink-300 p-1 font-bold">
@@ -244,13 +262,8 @@ export function StaffScreen() {
                   expectedLength={1}
                 />
                 <Information hoverEffect="hover:fill-red-800">
-                  Main responsibility is to supervise and support our moderation team,
-                  ensuring smooth operations and a welcoming environment for all
-                  players. Works closely with the Head Moderator to oversee moderator
-                  activities, review and address escalated issues, and make high-level
-                  decisions on rule enforcement. Guides moderation team in handling
-                  reports, applying game guidelines consistently, and fostering a
-                  positive, safe community experience.
+                  Supervises moderation, supports the Head Moderator and reviews
+                  escalated issues and rule enforcement.
                 </Information>
               </div>
               <div className="rounded-lg bg-emerald-500 p-1 font-bold">
@@ -267,6 +280,12 @@ export function StaffScreen() {
                   expectedLength={4}
                 />
               </div>
+              <div className="rounded-lg bg-green-600 p-1 font-bold text-white">
+                Junior Moderators
+                <UserList
+                  users={users.filter((user) => user.role === "JR_MODERATOR")}
+                />
+              </div>
             </div>
 
             {/* Column 2: Content */}
@@ -278,15 +297,12 @@ export function StaffScreen() {
                   expectedLength={1}
                 />
                 <Information hoverEffect="hover:fill-purple-700">
-                  Main responsibility is to oversee and manage all in-game content to
-                  enhance player engagement and ensure a high-quality experience.
-                  Working with content & event members, supervising the creation,
-                  review, and implementation of new game elements such as quests, items,
-                  jutsus, bloodlines, events etc.
+                  Oversees content and balance work, coordinates the team and reviews
+                  changes to quests, items, jutsu, bloodlines and other game systems.
                 </Information>
               </div>
               <div className="rounded-lg bg-sky-600 p-1 font-bold">
-                Head Content
+                Head Content & Balance
                 <UserList
                   users={users.filter((user) =>
                     ["HEAD_CONTENT", "HEAD_BALANCE"].includes(user.role),
@@ -295,7 +311,7 @@ export function StaffScreen() {
                 />
               </div>
               <div className="rounded-lg bg-purple-400 p-1 font-bold">
-                Content
+                Content & Balance
                 <UserList
                   users={users.filter((user) =>
                     ["CONTENT", "BALANCE"].includes(user.role),
@@ -314,11 +330,8 @@ export function StaffScreen() {
                   expectedLength={1}
                 />
                 <Information hoverEffect="hover:fill-rose-500">
-                  Main responsibility is to oversee and manage all in-game content to
-                  enhance player engagement and ensure a high-quality experience.
-                  Working with content & event members, supervising the creation,
-                  review, and implementation of new game elements such as quests, items,
-                  jutsus, bloodlines, events etc.
+                  Plans and coordinates events, supports event creators and works with
+                  the content team to review event content and rewards.
                 </Information>
               </div>
               <div className="rounded-lg bg-pink-600 p-1 font-bold">
@@ -339,46 +352,8 @@ export function StaffScreen() {
           </div>
         </div>
       </ContentBox>
-      <ContentBox title="Staff Guidelines" subtitle="Overall Processes" initialBreak>
-        <div className="flex flex-col gap-3">
-          <div>
-            <b>Hiring Process</b>
-            <br />
-            Users are strongly discouraged from pestering game staff about staff
-            positions. Participate actively and positively in the community, both in
-            tavern and on discord, and we will reach out.
-          </div>
-          <div>
-            <b>Staff Conflicts</b>
-            <br />
-            Staff members may have disagreements, both within teams or across teams,
-            e.g. a moderator disagreeing with a piece of content, or a content member
-            disagreeing with a moderation decision. It is important to remember that all
-            staff members are working towards the same goal: to make the game a better
-            place for all players. All such disagreements are expected to be kept out of
-            the public eye, both within TNR but also on all other channels, and instead
-            be handled by raising the concern &quot;up the ladder&quot;, e.g. from
-            moderator to moderator admin, who can then resolve the issue with e.g.
-            content admin. If the issue cannot be resolved, it should be escalated to
-            the owner, at which point a resolution will be found.
-          </div>
-          <div>
-            <b>Staff Benefits</b>
-            <br />
-            <ul className="list-disc pl-5">
-              <li>
-                For every year of service, based on review from direct admin (moderator,
-                content, event), the member will be allowed to roll for a random S-rank
-                from the S-ranks not currently owned. This is based of admin evaluation
-                of actual work + contribution done by the member.
-              </li>
-              <li>Diamond federal support</li>
-              <li>Free bloodline reskins</li>
-              <li>Free jutsu swaps</li>
-            </ul>
-          </div>
-        </div>
-      </ContentBox>
+      <StaffPermissions />
+      <StaffGuidelines />
     </>
   );
 }
