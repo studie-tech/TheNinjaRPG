@@ -77,6 +77,7 @@ import { splashRouter } from "./routers/splash";
 import { spriteAnimationRouter } from "./routers/spriteAnimation";
 import { spriteStudioRouter } from "./routers/spriteStudio";
 import { staffRouter } from "./routers/staff";
+import { staffAuditRouter } from "./routers/staffAudit";
 import { stealthRouter } from "./routers/stealth";
 import { stripeRouter } from "./routers/stripe";
 import { supportRouter } from "./routers/support";
@@ -103,6 +104,7 @@ import { createTRPCRouter } from "./trpc";
  * All routers added in /api/routers should be manually added here
  */
 export const appRouter = createTRPCRouter({
+  staffAudit: staffAuditRouter,
   meta: metaRouter,
   cosmetic: cosmeticRouter,
   splash: splashRouter,

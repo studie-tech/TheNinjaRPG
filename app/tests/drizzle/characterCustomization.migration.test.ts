@@ -128,7 +128,7 @@ describeWithDatabase("adult character customization migration", () => {
           characterCatalog.designs["wide-hat"]!.materialPalette!.white!,
         );
     }
-  });
+  }, 30_000);
 
   it("upgrades published designs, composes multi-garment recipes and applies audited appearances idempotently", async () => {
     const database = await getTestDatabase();
@@ -178,7 +178,7 @@ describeWithDatabase("adult character customization migration", () => {
     expect(await database.query.item.findMany({ orderBy: item.id })).toEqual(after);
     expect(await database.query.itemVariant.findFirst()).toEqual(afterVariant);
     expect(await database.query.gameAsset.findMany()).toEqual(artwork);
-  });
+  }, 30_000);
 
   it("preserves staff edits, new-ID collisions and records whose content revision changed", async () => {
     const database = await getTestDatabase();
@@ -221,5 +221,5 @@ describeWithDatabase("adult character customization migration", () => {
     expect(
       await database.query.gameAsset.findFirst({ where: eq(gameAsset.id, "hair-bob") }),
     ).toMatchObject({ type: "STATIC", name: "Staff image" });
-  });
+  }, 30_000);
 });

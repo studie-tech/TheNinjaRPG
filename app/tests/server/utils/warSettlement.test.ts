@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, spyOn, vi } from "bun:test";
 import { readFileSync } from "node:fs";
-import { eq, type SQL } from "drizzle-orm";
+import { eq, type SQL, sql } from "drizzle-orm";
 import mysql from "mysql2/promise";
 import {
   FACTION_RAID_REWARD,
@@ -1264,6 +1264,8 @@ describeWithDatabase("guarded war settlement and delivery", () => {
               })
             ).success,
           ).toBe(true);
+          // Queue admission and the settlement cutoff use the database clock in this race fixture.
+          await db.update(mpvpBattleQueue).set({ createdAt: sql`SYSDATE(3)` });
           admittedAt = (await db.query.mpvpBattleQueue.findFirst())?.createdAt;
           await db.insert(questHistory).values({
             id: "preclaim-quest",
