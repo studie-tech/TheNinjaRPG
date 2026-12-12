@@ -48,9 +48,6 @@ export function ContentBoxHeaderActions({
     const header = headerRef.current;
     const content = contentRef.current;
     if (!header || !content) return;
-    const fixedControls = header.querySelector<HTMLElement>(
-      "[data-content-box-header-start]",
-    );
     const measure = () => {
       const titleWidth = titleTextWidth(titleRef.current);
       const gap = titleWidth
@@ -61,11 +58,7 @@ export function ContentBoxHeaderActions({
       content.style.maxWidth = "none";
       const controlsWidth = content.scrollWidth;
       content.style.maxWidth = maxWidth;
-      // A persistent view switch reserves space even when the remaining controls collapse.
-      setIsOverflowing(
-        titleWidth + controlsWidth + gap + (fixedControls?.clientWidth ?? 0) >
-          header.clientWidth + 1,
-      );
+      setIsOverflowing(titleWidth + controlsWidth + gap > header.clientWidth + 1);
     };
     measure();
     if (typeof ResizeObserver === "undefined") {
@@ -75,7 +68,6 @@ export function ContentBoxHeaderActions({
     const observer = new ResizeObserver(measure);
     observer.observe(header);
     observer.observe(content);
-    if (fixedControls) observer.observe(fixedControls);
     if (titleRef.current) observer.observe(titleRef.current);
     return () => observer.disconnect();
   }, [children, headerRef, titleRef, label, collapsedLabel]);

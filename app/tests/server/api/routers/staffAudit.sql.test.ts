@@ -85,7 +85,7 @@ describeWithDatabase("existing staff audit records", () => {
       const db = await getTestDatabase();
       await db.update(userData).set({ role }).where(eq(userData.userId, "viewer"));
       const client = await caller();
-      expect(await client.getSubjects()).toHaveLength(3);
+      expect(await client.getSubjects()).toHaveLength(2);
       expect((await client.getEvents(input)).data).toEqual([]);
       await db
         .update(userData)
@@ -96,7 +96,7 @@ describeWithDatabase("existing staff audit records", () => {
       });
     },
   );
-  it("lists zero-event staff, designated accounts and verifiable former appointees", async () => {
+  it("lists only current non-USER roles, even without events or with approved former appointees", async () => {
     const db = await getTestDatabase();
     await db.insert(staffApplication).values({
       id: "approval",
@@ -106,8 +106,6 @@ describeWithDatabase("existing staff audit records", () => {
       state: "APPROVED",
     });
     expect((await (await caller()).getSubjects()).map((row) => row.userId)).toEqual([
-      "designated",
-      "player",
       "staff",
       "viewer",
     ]);

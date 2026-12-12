@@ -3,9 +3,11 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import * as requireRole from "@/hooks/useRequireRole";
-import * as ContentBox from "@/layout/ContentBox";
+import StaffAuditFiltering, {
+  useStaffAuditFiltering,
+} from "@/layout/StaffAuditFiltering";
 import * as insights from "@/screens/manual/staff/StaffAuditInsights";
-import { StaffAuditScreen } from "@/screens/manual/staff/StaffAuditScreen";
+import { StaffAuditScreen as StaffAuditContent } from "@/screens/manual/staff/StaffAuditScreen";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -14,8 +16,6 @@ import {
 
 const query = vi.fn();
 const refetch = vi.fn();
-const subjects = vi.fn();
-const refetchSubjects = vi.fn();
 beforeEach(() => {
   installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
   vi.spyOn(insights, "StaffAuditOverview").mockImplementation(
@@ -41,35 +41,12 @@ beforeEach(() => {
       Inspect bank flow
     </button>
   ));
-  vi.spyOn(ContentBox, "default").mockImplementation(
-    ({ title, children, topRightContent }) => (
-      <section>
-        <h2>{title}</h2>
-        <header>{topRightContent}</header>
-        {children}
-      </section>
-    ),
-  );
   vi.spyOn(requireRole, "useRequireRole").mockReturnValue({
     hasAccess: true,
     userData: { role: "OWNER" } as never,
   });
   query.mockReset();
   refetch.mockReset();
-  refetchSubjects.mockReset();
-  subjects.mockReset().mockReturnValue({
-    isSuccess: true,
-    refetch: refetchSubjects,
-    data: [
-      { userId: "staff", username: "Staff", role: "OWNER", staffAccount: false },
-      {
-        userId: "staff-account",
-        username: "Support",
-        role: "USER",
-        staffAccount: true,
-      },
-    ],
-  });
   query.mockReturnValue({
     data: { pages: [{ data: [], nextCursor: null }] },
     isPending: false,
@@ -79,7 +56,6 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     staffAudit: {
       getEvents: { useInfiniteQuery: query },
-      getSubjects: { useQuery: subjects },
     },
     bloodline: { getAllNames: { useQuery: () => ({ data: [] }) } },
     misc: { getAllGameAssetNames: { useQuery: () => ({ data: [] }) } },
@@ -96,18 +72,25 @@ afterEach(async () => {
   restoreBrowserGlobals();
   vi.restoreAllMocks();
 });
-/** Select through the shared searchable picker, using the same stable identity as the endpoint. */
-const selectStaff = (
-  view: ReturnType<typeof render>,
-  name = "Staff · Owner",
-  evidence = true,
-) => {
-  fireEvent.click(
-    view.getByRole("combobox", { name: "Staff member or staff account" }),
+/** Render the common header filter beside the selected identity's investigation body. */
+function StaffAuditScreen({
+  subject = { userId: "staff", username: "Staff" },
+}: {
+  subject?: { userId: string; username: string };
+}) {
+  const filters = useStaffAuditFiltering();
+  return (
+    <>
+      <StaffAuditFiltering state={filters} />
+      <StaffAuditContent subject={subject} filters={filters} />
+    </>
   );
-  fireEvent.click(view.getByRole("option", { name }));
+}
+
+/** Open evidence after the selected account's overview, without adding a second picker. */
+const openEvidence = (view: ReturnType<typeof render>) => {
   const tab = view.queryByRole("tab", { name: /^Evidence/ });
-  if (evidence && tab) fireEvent.mouseDown(tab, { button: 0, ctrlKey: false });
+  if (tab) fireEvent.mouseDown(tab, { button: 0, ctrlKey: false });
 };
 
 it.each([undefined, "USER"])(
@@ -118,96 +101,44 @@ it.each([undefined, "USER"])(
       userData: role ? ({ role } as never) : undefined,
     });
     const view = render(<StaffAuditScreen />);
-    expect(view.queryByText("Content Log")).toBeNull();
+    expect(view.queryByRole("tab", { name: "Overview" })).toBeNull();
     expect(view.queryByRole("combobox")).toBeNull();
-    expect(subjects.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
     expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
   },
 );
 it("hides cached activity and stops queries when staff access is revoked", () => {
   const view = render(<StaffAuditScreen />);
-  selectStaff(view);
+  openEvidence(view);
   vi.spyOn(requireRole, "useRequireRole").mockReturnValue({
     hasAccess: false,
     userData: { role: "USER", staffAccount: true } as never,
   });
   view.rerender(<StaffAuditScreen />);
-  expect(view.queryByText("Content Log")).toBeNull();
+  expect(view.queryByRole("tab", { name: "Overview" })).toBeNull();
   expect(view.queryByRole("combobox")).toBeNull();
-  expect(subjects.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
   expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
 });
-it("starts with staff selection and keeps the activity query idle until a staff member selects activity", () => {
+it("starts the selected staff identity in overview without a duplicate picker or header icons", () => {
+  query.mockReturnValue(result([record()]));
   const view = render(<StaffAuditScreen />);
-  expect(view.getByText("Content Log")).toBeTruthy();
-  expect(view.getByText("Whose activity would you like to review?")).toBeTruthy();
-  expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
-  expect(view.queryByText(/No retained records match/)).toBeNull();
-  fireEvent.click(view.getByRole("button", { name: "About these records" }));
-  expect(view.getByText(/Sources retain different amounts of history/)).toBeTruthy();
-});
-it("scopes activity by stable identity and includes accounts without records", () => {
-  const view = render(<StaffAuditScreen />);
-  selectStaff(view);
   expect(query.mock.calls.at(-1)?.[0]).toMatchObject({ participantId: "staff" });
   expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
   expect(view.getByText("Staff’s activity")).toBeTruthy();
+  expect(view.queryByRole("combobox")).toBeNull();
+  expect(view.queryByRole("button", { name: "Refresh activity" })).toBeNull();
+  expect(view.queryByRole("button", { name: "About these records" })).toBeNull();
+  expect(
+    view.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected"),
+  ).toBe("true");
+});
+it("explains when a selected staff member has no retained records", () => {
+  const view = render(<StaffAuditScreen />);
+  expect(view.getByText("Staff’s activity")).toBeTruthy();
   expect(view.getByText(/No retained records match/)).toBeTruthy();
-  selectStaff(view, "Support · Staff account");
-  expect(query.mock.calls.at(-1)?.[0]).toMatchObject({
-    participantId: "staff-account",
-  });
-  expect(view.getByText("Support’s activity")).toBeTruthy();
-  fireEvent.click(
-    view.getByRole("combobox", { name: "Staff member or staff account" }),
-  );
-  expect(view.queryByRole("option", { name: "All staff activity" })).toBeNull();
-});
-it("clears a selected identity removed by a successful staff-list refresh", () => {
-  const view = render(<StaffAuditScreen />);
-  selectStaff(view);
-  subjects.mockReturnValue({
-    data: [],
-    isSuccess: true,
-    isFetching: false,
-    refetch: refetchSubjects,
-  });
-  view.rerender(<StaffAuditScreen />);
-  expect(view.getByText("Whose activity would you like to review?")).toBeTruthy();
-  expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
-  expect(view.queryByRole("heading", { name: "All staff activity" })).toBeNull();
-});
-it("preserves a selected identity while the staff list is loading or unavailable", () => {
-  const view = render(<StaffAuditScreen />);
-  selectStaff(view);
-  for (const status of [
-    { isSuccess: true, isFetching: true },
-    { isSuccess: false, isFetching: false, isError: true },
-  ]) {
-    subjects.mockReturnValue({ data: [], refetch: refetchSubjects, ...status });
-    view.rerender(<StaffAuditScreen />);
-    expect(query.mock.calls.at(-1)?.[0]).toMatchObject({ participantId: "staff" });
-    expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
-    expect(
-      view.getByRole("heading", { name: "Selected account’s activity" }),
-    ).toBeTruthy();
-    expect(
-      view.getByRole("combobox", { name: "Staff member or staff account" }).textContent,
-    ).toContain("Selected account");
-    expect(view.queryByRole("heading", { name: "All staff activity" })).toBeNull();
-  }
-});
-it("recovers a failed staff picker while keeping activity disabled", () => {
-  const retry = vi.fn();
-  subjects.mockReturnValue({ isError: true, isFetching: false, refetch: retry });
-  const view = render(<StaffAuditScreen />);
-  fireEvent.click(view.getByRole("button", { name: "Try staff list again" }));
-  expect(retry).toHaveBeenCalled();
-  expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
 });
 it("rejects reversed dates locally and exposes a way to reset filters", () => {
   const view = render(<StaffAuditScreen />);
-  selectStaff(view);
+  openEvidence(view);
   fireEvent.click(view.getByRole("button", { name: "Filter" }));
   fireEvent.change(
     view.getByText("From (UTC)").parentElement!.querySelector("input")!,
@@ -231,7 +162,7 @@ it("rejects reversed dates locally and exposes a way to reset filters", () => {
 });
 it("keeps a corrected range disabled until the applied dates are valid", async () => {
   const view = render(<StaffAuditScreen />);
-  selectStaff(view);
+  openEvidence(view);
   fireEvent.click(view.getByRole("button", { name: "Filter" }));
   const from = view.getByText("From (UTC)").parentElement!.querySelector("input")!;
   const through = view
@@ -242,34 +173,19 @@ it("keeps a corrected range disabled until the applied dates are valid", async (
   await waitFor(() => expect(query.mock.calls.at(-1)?.[0].endDate).toBe("2026-12-08"));
   fireEvent.change(through, { target: { value: "2026-12-12" } });
   expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
-  expect(
-    view
-      .getByRole("button", { name: "Refresh activity", hidden: true })
-      .hasAttribute("disabled"),
-  ).toBe(true);
   await waitFor(() => expect(query.mock.calls.at(-1)?.[0].endDate).toBe("2026-12-12"));
   expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
-});
-it("refreshes the staff list before selection and both queries after selection", () => {
-  const view = render(<StaffAuditScreen />);
-  fireEvent.click(view.getByRole("button", { name: "Refresh activity" }));
-  expect(refetchSubjects).toHaveBeenCalledTimes(1);
-  expect(refetch).not.toHaveBeenCalled();
-  selectStaff(view);
-  fireEvent.click(view.getByRole("button", { name: "Refresh activity" }));
-  expect(refetchSubjects).toHaveBeenCalledTimes(2);
-  expect(refetch).toHaveBeenCalledTimes(1);
 });
 it("shows recoverable loading errors without presenting an empty history as success", () => {
   query.mockReturnValue({ isPending: false, isError: true, refetch });
   const view = render(<StaffAuditScreen />);
-  selectStaff(view);
+  openEvidence(view);
   expect(view.getByRole("alert").textContent).toContain("Could not load");
   expect(view.queryByText(/No retained records match/)).toBeNull();
   fireEvent.click(view.getByRole("button", { name: "Try again" }));
   expect(refetch).toHaveBeenCalled();
 });
-it("keeps paging and retry disabled until an active refresh finishes", () => {
+it("keeps paging and retry disabled while activity is being fetched", () => {
   const fetchNextPage = vi.fn();
   const result = {
     data: { pages: [{ data: [], nextCursor: null }] },
@@ -283,7 +199,7 @@ it("keeps paging and retry disabled until an active refresh finishes", () => {
   };
   query.mockReturnValue(result);
   const view = render(<StaffAuditScreen />);
-  selectStaff(view);
+  openEvidence(view);
   const paging = view.getByRole("button", {
     name: "Load 50 more entries into every view",
   });
@@ -373,7 +289,7 @@ it("renders only the public evidence fields rather than arbitrary record payload
   };
   query.mockReturnValue(result([event]));
   const view = render(<StaffAuditScreen />);
-  selectStaff(view);
+  openEvidence(view);
   const details = view.getByText("Record details").closest("details")!;
   details.open = true;
   fireEvent(details, new window.Event("toggle"));
@@ -425,7 +341,7 @@ it("paginates retained records with the opaque source cursor", () => {
     fetchNextPage,
   });
   const view = render(<StaffAuditScreen />);
-  selectStaff(view);
+  openEvidence(view);
   expect(query.mock.calls.at(-1)?.[1].getNextPageParam(page)).toBe(cursor);
   fireEvent.click(
     view.getByRole("button", { name: "Load 50 more entries into every view" }),
@@ -454,7 +370,7 @@ it("paginates retained records with the opaque source cursor", () => {
 
 it("filters by activity source while preserving the selected account", async () => {
   const view = render(<StaffAuditScreen />);
-  selectStaff(view);
+  openEvidence(view);
   fireEvent.click(view.getByRole("button", { name: "Filter" }));
   fireEvent.click(view.getByText("All event types"));
   fireEvent.click(view.getByRole("option", { name: "Recruitment" }));
@@ -481,7 +397,7 @@ it.each([
       result(input[field] === value ? entries.slice(0, 25) : entries),
     );
     const view = render(<StaffAuditScreen />);
-    selectStaff(view);
+    openEvidence(view);
     fireEvent.click(view.getByRole("button", { name: "Next evidence" }));
     fireEvent.click(view.getByRole("button", { name: "Next evidence" }));
     expect(view.getByText("41–45 of 45")).toBeTruthy();
@@ -509,11 +425,9 @@ it.each([1, 25])(
     );
     query.mockReturnValue(result(entries));
     const view = render(<StaffAuditScreen />);
-    selectStaff(view);
+    openEvidence(view);
     fireEvent.click(view.getByRole("button", { name: "Next evidence" }));
     fireEvent.click(view.getByRole("button", { name: "Next evidence" }));
-    fireEvent.click(view.getByRole("button", { name: "Refresh activity" }));
-    expect(refetch).toHaveBeenCalledTimes(1);
     query.mockReturnValue(result(entries.slice(0, count)));
     view.rerender(<StaffAuditScreen />);
     expect(view.container.querySelectorAll("article")).toHaveLength(
@@ -542,7 +456,7 @@ it("keeps the current evidence page when more history is loaded", () => {
     fetchNextPage,
   });
   const view = render(<StaffAuditScreen />);
-  selectStaff(view);
+  openEvidence(view);
   fireEvent.click(view.getByRole("button", { name: "Next evidence" }));
   fireEvent.click(view.getByRole("button", { name: "Next evidence" }));
   fireEvent.click(
@@ -563,10 +477,12 @@ it("switches the query identity without carrying another account's records into 
       : { ...result([]), isPending: true },
   );
   const view = render(<StaffAuditScreen />);
-  selectStaff(view);
+  openEvidence(view);
   expect(view.getByText("Recorded bank transfer")).toBeTruthy();
-  selectStaff(view, "Support · Staff account");
-  expect(query.mock.calls.at(-1)?.[0].participantId).toBe("staff-account");
+  view.rerender(
+    <StaffAuditScreen subject={{ userId: "other-staff", username: "Support" }} />,
+  );
+  expect(query.mock.calls.at(-1)?.[0].participantId).toBe("other-staff");
   expect(query.mock.calls.at(-1)?.[1].placeholderData).toBeUndefined();
   expect(view.queryByText("Recorded bank transfer")).toBeNull();
   expect(view.getByText("Loading recorded activity")).toBeTruthy();
@@ -577,24 +493,26 @@ it.each([
   { field: "startDate", label: "From (UTC)", value: "2026-12-01" },
   { field: "endDate", label: "Through (UTC)", value: "2026-12-10" },
 ])(
-  "refresh waits for the visible $field filter to apply",
+  "paging waits for the visible $field filter to apply",
   async ({ field, label, value }) => {
+    const fetchNextPage = vi.fn();
+    query.mockReturnValue({ ...result([]), hasNextPage: true, fetchNextPage });
     const view = render(<StaffAuditScreen />);
-    selectStaff(view);
+    openEvidence(view);
     fireEvent.click(view.getByRole("button", { name: "Filter" }));
     const input = view.getByText(label).parentElement!.querySelector("input")!;
     fireEvent.change(input, { target: { value } });
-    const refresh = view.getByRole("button", {
-      name: "Refresh activity",
+    const paging = view.getByRole("button", {
+      name: "Load 50 more entries into every view",
       hidden: true,
     });
-    expect(refresh.hasAttribute("disabled")).toBe(true);
-    fireEvent.click(refresh);
-    expect(refetch).not.toHaveBeenCalled();
+    expect(paging.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(paging);
+    expect(fetchNextPage).not.toHaveBeenCalled();
     await waitFor(() => expect(query.mock.calls.at(-1)?.[0][field]).toBe(value));
-    expect(refresh.hasAttribute("disabled")).toBe(false);
-    fireEvent.click(refresh);
-    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(paging.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(paging);
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
   },
 );
 
@@ -629,7 +547,7 @@ function result(data: AuditEntry[]) {
 function renderRecord(overrides: Partial<AuditEntry>) {
   query.mockReturnValue(result([record(overrides)]));
   const view = render(<StaffAuditScreen />);
-  selectStaff(view);
+  openEvidence(view);
   return view;
 }
 
@@ -643,7 +561,6 @@ it("starts the investigation in overview and drills account links into their evi
     ]),
   );
   const view = render(<StaffAuditScreen />);
-  selectStaff(view, "Staff · Owner", false);
   expect(
     view.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected"),
   ).toBe("true");
@@ -661,7 +578,7 @@ it("starts the investigation in overview and drills account links into their evi
 it("distinguishes partial loaded evidence from a complete retained-history window", () => {
   query.mockReturnValue({ ...result([record()]), hasNextPage: true });
   const view = render(<StaffAuditScreen />);
-  selectStaff(view);
+  openEvidence(view);
   expect(view.getByText(/More history is available/)).toBeTruthy();
   expect(query.mock.calls.at(-1)?.[0].limit).toBe(50);
   expect(
@@ -673,7 +590,7 @@ it("distinguishes partial loaded evidence from a complete retained-history windo
 
 it("passes oldest history ordering to the endpoint without changing the audit identity", async () => {
   const view = render(<StaffAuditScreen />);
-  selectStaff(view);
+  openEvidence(view);
   fireEvent.click(view.getByRole("button", { name: "Filter" }));
   fireEvent.click(view.getByText("Newest first"));
   fireEvent.click(view.getByRole("option", { name: "Oldest first" }));
@@ -690,7 +607,7 @@ it("focuses a loaded name without sending the evidence search to the database", 
     result([record(), record({ id: "other", targetName: "Another player" })]),
   );
   const view = render(<StaffAuditScreen />);
-  selectStaff(view);
+  openEvidence(view);
   fireEvent.click(view.getByRole("button", { name: "Filter" }));
   fireEvent.change(
     view.getByRole("textbox", { name: "Search loaded names & changes" }),
@@ -720,7 +637,6 @@ it("keeps a bank-flow drill-down limited to its transfer evidence", () => {
     ]),
   );
   const view = render(<StaffAuditScreen />);
-  selectStaff(view, "Staff · Owner", false);
   fireEvent.mouseDown(view.getByRole("tab", { name: "Connections" }), {
     button: 0,
     ctrlKey: false,

@@ -63,7 +63,7 @@ const staffSubjectWhere = (client: Pick<DrizzleClient, "select">) =>
     ),
   );
 
-/** Current staff, designated accounts and verifiable approved appointees need no audit activity. */
+/** Only current non-player roles are selectable, including staff with no retained activity. */
 export const listPublicStaffAuditSubjects = (client: Pick<DrizzleClient, "select">) =>
   client
     .select({
@@ -73,7 +73,7 @@ export const listPublicStaffAuditSubjects = (client: Pick<DrizzleClient, "select
       staffAccount: userData.staffAccount,
     })
     .from(userData)
-    .where(staffSubjectWhere(client))
+    .where(ne(userData.role, "USER"))
     .orderBy(userData.username, userData.userId);
 
 /** Read bounded source projections for one staff identity; no writes or reconstructed balances. */

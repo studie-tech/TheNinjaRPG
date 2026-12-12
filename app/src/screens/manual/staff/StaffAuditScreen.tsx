@@ -1,21 +1,16 @@
 "use client";
 
-import { Info, RefreshCw, UsersRound } from "lucide-react";
-import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useRequireRole } from "@/hooks/useRequireRole";
-import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
-import { SearchSelect } from "@/layout/SearchSelect";
-import StaffAuditFiltering, {
+import {
   getStaffAuditFilter,
-  useStaffAuditFiltering,
+  type StaffAuditFilteringState,
 } from "@/layout/StaffAuditFiltering";
 import {
   auditCounterparty,
@@ -31,20 +26,20 @@ import { humanizeConstant } from "@/utils/string";
 
 /** Inspect retained activity records for a selected staff identity. */
 export function StaffAuditScreen({
-  headerStartContent,
+  subject,
+  filters,
 }: {
-  headerStartContent?: ReactNode;
+  subject: { userId: string; username: string };
+  filters: StaffAuditFilteringState;
 }) {
   const { hasAccess } = useRequireRole(isStaffRole);
-  const [subjectKey, setSubjectKey] = useState("");
   const [view, setView] = useState("overview");
   const [counterparty, setCounterparty] = useState("");
   const [day, setDay] = useState("");
   const [bankOnly, setBankOnly] = useState(false);
   const [recordPage, setRecordPage] = useState(0);
   const [largestFirst, setLargestFirst] = useState(false);
-  const subjectId = subjectKey.startsWith("account:") ? subjectKey.slice(8) : undefined;
-  const filters = useStaffAuditFiltering();
+  const subjectId = subject.userId;
   const input = getStaffAuditFilter(filters);
   const { startDate, endDate } = filters.values;
   const invalidDates = !!startDate && !!endDate && startDate > endDate;
@@ -56,24 +51,14 @@ export function StaffAuditScreen({
     filters.values.search !== applied.search ||
     startDate !== applied.startDate ||
     endDate !== applied.endDate;
-  const subjects = api.staffAudit.getSubjects.useQuery(undefined, {
-    enabled: hasAccess,
-    retry: false,
-  });
-  const subject = subjects.data?.find((value) => value.userId === subjectId);
-  useEffect(() => {
-    // Retired or renamed identities must not leave an invisible participant filter.
-    if (subjectId && subjects.isSuccess && !subjects.isFetching && !subject)
-      setSubjectKey("");
-  }, [subjectId, subject, subjects.isSuccess, subjects.isFetching]);
   const events = api.staffAudit.getEvents.useInfiniteQuery(
     {
       ...input,
-      participantId: subjectId ?? "",
+      participantId: subjectId,
       limit: 50,
     },
     {
-      enabled: hasAccess && !!subjectKey && !invalidDates && !invalidAppliedDates,
+      enabled: hasAccess && !invalidDates && !invalidAppliedDates,
       getNextPageParam: (page) => page.nextCursor,
       retry: false,
     },
@@ -86,7 +71,7 @@ export function StaffAuditScreen({
     applied.unit === "all" ? (bankOnly ? "Ryo" : undefined) : applied.unit;
   const focused = useMemo(
     () =>
-      filterAuditEvidence(rows, subjectId ?? "", {
+      filterAuditEvidence(rows, subjectId, {
         text: applied.text,
         category: applied.category === "all" ? undefined : applied.category,
         relationship: applied.relationship === "all" ? undefined : applied.relationship,
@@ -156,110 +141,18 @@ export function StaffAuditScreen({
   );
   if (!hasAccess) return <Loader explanation="Loading staff audit" />;
   const counterpartName = rows
-    .map((row) => auditCounterparty(row, subjectId ?? ""))
+    .map((row) => auditCounterparty(row, subjectId))
     .find((row) => row?.id === counterparty)?.name;
-  const options = (subjects.data ?? []).map((value) => ({
-    value: `account:${value.userId}`,
-    label: `${value.username} · ${value.role !== "USER" ? humanizeConstant(value.role) : value.staffAccount ? "Staff account" : "Player"}${value.role !== "USER" && value.staffAccount ? ", staff account" : ""}`,
-  }));
   return (
-    <ContentBox
-      title="Content Log"
-      subtitle="Staff investigation · benefits, changes and account connections"
-      defaultBackHref="/manual"
-      headerStartContent={headerStartContent}
-      topRightContent={
-        <div className="flex items-center gap-2">
-          <StaffAuditFiltering state={filters} />
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="Refresh activity"
-            hoverText="Refresh activity"
-            disabled={
-              subjects.isFetching ||
-              events.isFetching ||
-              invalidDates ||
-              invalidAppliedDates ||
-              hasPendingFilters
-            }
-            onClick={() =>
-              void Promise.all([
-                subjects.refetch(),
-                ...(subjectKey ? [events.refetch()] : []),
-              ])
-            }
-          >
-            <RefreshCw className="h-5 w-5" />
-          </Button>
-          <AuditCoverage />
-        </div>
-      }
-    >
-      <div className="mb-4">
-        <label htmlFor="audit-subject" className="mb-1 block text-sm font-semibold">
-          Staff member or staff account
-        </label>
-        <SearchSelect
-          id="audit-subject"
-          label="Staff member or staff account"
-          value={subjectKey}
-          options={options}
-          placeholder={
-            subjectKey
-              ? "Selected account"
-              : subjects.isPending
-                ? "Loading staff activity…"
-                : "Select a staff member or staff account"
-          }
-          searchLabel="Search staff"
-          onChange={(value) => {
-            setSubjectKey(value);
-            setCounterparty("");
-            setDay("");
-            setBankOnly(false);
-          }}
-        />
-        <p className="text-muted-foreground mt-2 text-sm">
-          Select connections, dates or activities to inspect their evidence.
-        </p>
-        {subjects.isError && (
-          <p role="alert" className="mt-2 text-sm">
-            Could not load the staff list.{" "}
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={subjects.isFetching}
-              onClick={() => void subjects.refetch()}
-            >
-              Try staff list again
-            </Button>
-          </p>
-        )}
-      </div>
-      {!subjectKey ? (
-        <div className="border-t py-8 text-center">
-          <UsersRound
-            aria-hidden
-            className="text-muted-foreground mx-auto mb-2 h-8 w-8"
-          />
-          <h2 className="font-semibold">Whose activity would you like to review?</h2>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Choose a staff member or designated staff account above.
-          </p>
-        </div>
-      ) : invalidDates ? (
+    <>
+      {invalidDates ? (
         <p role="alert">Choose an end date on or after the start date.</p>
       ) : events.isPending ? (
         <Loader explanation="Loading recorded activity" />
       ) : (
         <>
-          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-t pt-3">
-            <h2 className="font-semibold">
-              {subject
-                ? `${subject.username}’s activity`
-                : "Selected account’s activity"}
-            </h2>
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-semibold">{subject.username}’s activity</h2>
             <span className="text-muted-foreground text-xs">
               {applied.order === "oldest" ? "Oldest" : "Newest"} first · UTC
             </span>
@@ -352,7 +245,7 @@ export function StaffAuditScreen({
                 <TabsContent value="overview">
                   <StaffAuditOverview
                     events={focused}
-                    subjectId={subjectId ?? ""}
+                    subjectId={subjectId}
                     onCategory={(category) => {
                       filters.setters.category(category);
                       setView("records");
@@ -377,8 +270,8 @@ export function StaffAuditScreen({
                 <TabsContent value="connections">
                   <StaffAuditConnections
                     events={focused}
-                    subjectId={subjectId ?? ""}
-                    subjectName={subject?.username ?? "Selected account"}
+                    subjectId={subjectId}
+                    subjectName={subject.username}
                     selectedAccount={counterparty}
                     onAccount={(id, isBankFlow) => {
                       setCounterparty(id);
@@ -457,60 +350,7 @@ export function StaffAuditScreen({
           )}
         </>
       )}
-    </ContentBox>
-  );
-}
-
-/** Explain the evidence limits without displacing the selected account's activity. */
-function AuditCoverage() {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="About these records"
-          hoverText="About these records"
-        >
-          <Info className="h-5 w-5" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto">
-        <h2 className="mb-3 font-semibold">What these records show</h2>
-        <div className="space-y-3 text-sm">
-          <p>
-            This view reads retained action logs, bank transfers, reputation trades,
-            auction listings and offers, warehouse activity, payments, rewards and
-            recruitment records. Sources retain different amounts of history. Missing
-            entries do not prove that no activity occurred.
-          </p>
-          <p>
-            Charts and evidence filters use the loaded record window, not unseen
-            history. Connection arrows show recorded actors and related accounts. Only
-            the bank ryo flow view sums transfer amounts; currencies, prices and grants
-            are not combined. Select nodes, bars or activity dates to inspect their
-            evidence. Read each entry's status and evidence together. A listing, offer
-            or pending payment is not proof of a completed transfer or delivered
-            benefit. Action logs describe recorded changes and may not identify every
-            recipient.
-          </p>
-          <p>
-            The picker includes current staff and designated staff accounts, even when
-            they have no retained records. Roles and the designated-account flag are
-            shown separately. Designated accounts receive Diamond status through the
-            game's staff entitlement. Account names and roles reflect current data.
-          </p>
-          <p>
-            Dates, event types, record IDs and history order search retained history;
-            name/change search and evidence filters focus loaded entries. An entry can
-            contain several identical bank records; chart counts include each stored
-            record. Only selected activity fields are shown. Private support reasons,
-            payment references, messages and account-security information are excluded.
-            This page does not determine misconduct. Dates and filters use UTC.
-          </p>
-        </div>
-      </PopoverContent>
-    </Popover>
+    </>
   );
 }
 

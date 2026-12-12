@@ -17,11 +17,27 @@ interface ActionLogsProps {
   relatedId?: string;
   initialBreak?: boolean;
   topRightContent?: React.ReactNode;
-  /** Primary view control kept visible beside the panel heading. */
-  headerStartContent?: React.ReactNode;
 }
 
 const ActionLogs: React.FC<ActionLogsProps> = (props) => {
+  return (
+    <ContentBox
+      title="Content Log"
+      subtitle={`Changes for: ${props.state.logtype}`}
+      padding={false}
+      defaultBackHref={props.defaultBackHref}
+      initialBreak={props.initialBreak}
+      topRightContent={props.topRightContent}
+    >
+      <ActionLogEntries state={props.state} relatedId={props.relatedId} />
+    </ContentBox>
+  );
+};
+
+export default ActionLogs;
+
+/** Render the retained content-change table inside its owning page's header and filters. */
+export function ActionLogEntries(props: Pick<ActionLogsProps, "state" | "relatedId">) {
   // State
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
 
@@ -88,15 +104,7 @@ const ActionLogs: React.FC<ActionLogsProps> = (props) => {
   ];
 
   return (
-    <ContentBox
-      title="Content Log"
-      subtitle={`Changes for: ${props.state.logtype}`}
-      padding={false}
-      defaultBackHref={props.defaultBackHref}
-      initialBreak={props.initialBreak}
-      topRightContent={props.topRightContent}
-      headerStartContent={props.headerStartContent}
-    >
+    <>
       {allEntries && (
         <Table
           data={allEntries}
@@ -107,11 +115,9 @@ const ActionLogs: React.FC<ActionLogsProps> = (props) => {
         />
       )}
       {isFetching && <Loader explanation="Loading data" />}
-    </ContentBox>
+    </>
   );
-};
-
-export default ActionLogs;
+}
 
 /** Changed fields shown before the rest of a long change collapses behind a toggle. */
 const VISIBLE_CHANGE_FIELDS = 6;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
 import LegacyAudit from "@/app/[shell]/manual/staff/audit/page";
@@ -21,6 +21,7 @@ const contentQuery = vi.fn();
 const subjects = vi.fn();
 const events = vi.fn();
 const push = vi.fn();
+const retrySubjects = vi.fn();
 
 beforeEach(() => {
   installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
@@ -45,11 +46,15 @@ beforeEach(() => {
     ),
   );
   push.mockClear();
+  retrySubjects.mockClear();
   contentQuery.mockReset().mockReturnValue({ data: { pages: [{ data: [] }] } });
   subjects.mockReset().mockReturnValue({
-    data: [{ userId: "staff", username: "Staff", role: "OWNER", staffAccount: false }],
+    data: [
+      { userId: "staff", username: "Staff", role: "OWNER", staffAccount: false },
+      { userId: "regular", username: "Regular", role: "USER", staffAccount: true },
+    ],
     isSuccess: true,
-    refetch: vi.fn(),
+    refetch: retrySubjects,
   });
   events.mockReset().mockReturnValue({
     data: { pages: [{ data: [], nextCursor: null }] },
@@ -79,13 +84,13 @@ afterEach(async () => {
 });
 
 it.each([undefined, "USER"] as const)(
-  "keeps public logs available and ignores unauthorized staff-mode URLs (%s)",
+  "keeps public logs available without staff controls or queries (%s)",
   (viewerRole) => {
     role = viewerRole;
-    params.set("view", "staff");
+    params.set("staff", "staff");
     const view = render(<ActionLogScreen />);
     expect(view.getByText("Content changes rows")).toBeTruthy();
-    expect(view.queryByRole("link", { name: "Investigate staff" })).toBeNull();
+    expect(view.queryByRole("button", { name: "Select staff member" })).toBeNull();
     expect(contentQuery).toHaveBeenCalled();
     expect(subjects).not.toHaveBeenCalled();
     expect(events).not.toHaveBeenCalled();
@@ -94,54 +99,107 @@ it.each([undefined, "USER"] as const)(
 );
 
 it.each(UserRoles.filter((value) => value !== "USER"))(
-  "offers %s the investigation without starting its queries on the default log",
+  "offers %s a staff picker without fetching the staff list on the default log",
   (viewerRole) => {
     role = viewerRole;
     const view = render(<ActionLogScreen />);
-    expect(
-      view.getByRole("link", { name: "Investigate staff" }).getAttribute("href"),
-    ).toBe("/manual/logs?view=staff");
+    expect(view.getByRole("button", { name: "Select staff member" })).toBeTruthy();
     expect(contentQuery).toHaveBeenCalled();
-    expect(subjects).not.toHaveBeenCalled();
+    expect(subjects.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
+    expect(events).not.toHaveBeenCalled();
+    expect(view.queryByRole("link", { name: "Investigate staff" })).toBeNull();
+  },
+);
+
+it("selects only non-USER staff from the header and keeps one header mounted across views", async () => {
+  const view = render(<ActionLogScreen />);
+  const search = view.getByRole("button", { name: "Select staff member" });
+  fireEvent.click(search);
+  expect(subjects.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
+  fireEvent.click(view.getByRole("combobox", { name: "Staff member" }));
+  expect(view.queryByRole("option", { name: /Regular/ })).toBeNull();
+  fireEvent.click(view.getByRole("option", { name: "Staff · Owner" }));
+  expect(push).toHaveBeenCalledWith("/manual/logs?staff=staff", { scroll: false });
+  params.set("staff", "staff");
+  const contentCalls = contentQuery.mock.calls.length;
+  view.rerender(<ActionLogScreen />);
+  await view.findByRole("heading", { name: "Staff’s activity" });
+  expect(view.queryByText("Content changes rows")).toBeNull();
+  expect(contentQuery).toHaveBeenCalledTimes(contentCalls);
+  expect(events.mock.calls.at(-1)?.[0]).toMatchObject({ participantId: "staff" });
+  expect(events.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
+  expect(view.getByRole("button", { name: "Select staff member" })).toBe(search);
+  expect(view.getAllByRole("heading", { name: "Content Log" })).toHaveLength(1);
+  expect(view.queryByRole("combobox")).toBeNull();
+  expect(view.queryByRole("button", { name: "Refresh activity" })).toBeNull();
+  expect(view.queryByRole("button", { name: "About these records" })).toBeNull();
+  fireEvent.click(search);
+  fireEvent.click(view.getByRole("combobox", { name: "Staff member" }));
+  fireEvent.click(view.getByRole("option", { name: "All content changes" }));
+  expect(push).toHaveBeenLastCalledWith("/manual/logs", { scroll: false });
+  params.delete("staff");
+  view.rerender(<ActionLogScreen />);
+  expect(view.getByText("Content changes rows")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Select staff member" })).toBe(search);
+  // Browser forward restores the selected staff identity from the URL.
+  params.set("staff", "staff");
+  view.rerender(<ActionLogScreen />);
+  await view.findByRole("heading", { name: "Staff’s activity" });
+});
+
+it.each(["regular", "missing"])(
+  "does not investigate an unavailable or USER identity (%s)",
+  (id) => {
+    params.set("staff", id);
+    const view = render(<ActionLogScreen />);
+    expect(view.getByRole("alert").textContent).toContain(
+      "no longer available as staff",
+    );
+    expect(view.getByText("Content changes rows")).toBeTruthy();
     expect(events).not.toHaveBeenCalled();
   },
 );
 
-it("mounts only the investigation and returns to content changes with browser navigation", async () => {
-  params.set("view", "staff");
+it("waits for staff validation and recovers a failed list without making an event query", () => {
+  params.set("staff", "staff");
+  subjects.mockReturnValue({ isPending: true });
   const view = render(<ActionLogScreen />);
-  expect(
-    await view.findByRole("combobox", { name: "Staff member or staff account" }),
-  ).toBeTruthy();
-  expect(view.getByRole("link", { name: "Content changes" }).getAttribute("href")).toBe(
-    "/manual/logs",
-  );
+  expect(view.getByText("Loading staff selection")).toBeTruthy();
   expect(contentQuery).not.toHaveBeenCalled();
-  expect(subjects.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
-  expect(events.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
-  params.delete("view");
-  const calls = subjects.mock.calls.length;
+  expect(events).not.toHaveBeenCalled();
+  subjects.mockReturnValue({ isError: true, refetch: retrySubjects });
   view.rerender(<ActionLogScreen />);
-  expect(view.getByText("Content changes rows")).toBeTruthy();
-  expect(view.queryByRole("combobox")).toBeNull();
-  expect(subjects).toHaveBeenCalledTimes(calls);
+  expect(view.getByRole("alert").textContent).toContain("Could not load");
+  fireEvent.click(view.getByRole("button", { name: "Select staff member" }));
+  fireEvent.click(view.getByRole("button", { name: "Try again" }));
+  expect(retrySubjects).toHaveBeenCalledTimes(1);
+  expect(events).not.toHaveBeenCalled();
 });
 
-it("unmounts the investigation immediately when staff access is revoked", async () => {
-  params.set("view", "staff");
+it("unmounts the investigation when viewer or selected subject loses their staff role", async () => {
+  params.set("staff", "staff");
   const view = render(<ActionLogScreen />);
-  await view.findByRole("combobox", { name: "Staff member or staff account" });
-  const calls = subjects.mock.calls.length;
+  await view.findByRole("heading", { name: "Staff’s activity" });
+  const calls = events.mock.calls.length;
+  subjects.mockReturnValue({
+    data: [{ userId: "staff", username: "Staff", role: "USER" }],
+  });
+  view.rerender(<ActionLogScreen />);
+  expect(view.queryByRole("heading", { name: "Staff’s activity" })).toBeNull();
+  expect(events).toHaveBeenCalledTimes(calls);
   role = "USER";
   view.rerender(<ActionLogScreen />);
-  await waitFor(() => expect(view.queryByRole("combobox")).toBeNull());
-  expect(view.queryByRole("link", { name: "Content changes" })).toBeNull();
-  expect(subjects).toHaveBeenCalledTimes(calls);
-  expect(contentQuery).toHaveBeenCalled();
-  expect(push).not.toHaveBeenCalled();
+  await waitFor(() =>
+    expect(view.queryByRole("button", { name: "Select staff member" })).toBeNull(),
+  );
+  expect(view.getByText("Content changes rows")).toBeTruthy();
 });
 
-it("redirects the legacy audit entry to the Content Log investigation", () => {
+it("opens staff selection for legacy investigation links", () => {
+  params.set("view", "staff");
+  const view = render(<ActionLogScreen />);
+  expect(view.getByRole("combobox", { name: "Staff member" })).toBeTruthy();
+  expect(events).not.toHaveBeenCalled();
   const redirect = vi.spyOn(navigation, "redirect").mockImplementation((href) => {
     throw new Error(href);
   });
