@@ -155,6 +155,9 @@ describe("staff reporting guidance", () => {
           .getByRole("link", { name: "report specific incidents" })
           .getAttribute("href"),
       ).toBe("/support/create");
+      expect(view.getByRole("link", { name: "Content Log" }).getAttribute("href")).toBe(
+        "/manual/logs",
+      );
       expect(
         view
           .getByRole("link", { name: "staff guidelines and reporting process" })
