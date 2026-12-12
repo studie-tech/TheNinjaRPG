@@ -233,17 +233,21 @@ it.each(["rejected", "transport error"] as const)(
   },
 );
 
-it("prevents an unconfirmed wake if an awake profile goes stale", () => {
-  vi.spyOn(sleep, "useArenaWakeConfirmationSetting").mockReturnValue([true, vi.fn()]);
-  render(<ArenaMode aiId="ai-1" setAiId={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "Fight Yama" }));
-  expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(mutate).toHaveBeenCalledWith({
-    aiId: "ai-1",
-    autoCombat: true,
-    preventAutoWake: true,
-  });
-});
+it.each([true, false])(
+  "prevents an unconfirmed wake if an awake profile goes stale with auto-wake %s",
+  (preference) => {
+    autoWakeUp = preference;
+    vi.spyOn(sleep, "useArenaWakeConfirmationSetting").mockReturnValue([true, vi.fn()]);
+    render(<ArenaMode aiId="ai-1" setAiId={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Fight Yama" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(mutate).toHaveBeenCalledWith({
+      aiId: "ai-1",
+      autoCombat: true,
+      preventAutoWake: true,
+    });
+  },
+);
 
 it("scrolls opponents in one row and gives the battle setup its own row below", () => {
   render(<ArenaMode aiId="ai-1" setAiId={vi.fn()} />);

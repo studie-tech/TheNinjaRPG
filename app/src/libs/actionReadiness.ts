@@ -18,7 +18,7 @@ export const actionStatusMessage = (status: UserStatus, name = "You") => {
 export const AUTO_WAKE_MESSAGE = "This action woke you up.";
 /** Rejection for an arena request that must leave the character asleep. */
 export const ARENA_WAKE_CONFIRMATION_REQUIRED =
-  "You are asleep. Try again to confirm waking before starting this battle.";
+  "You are asleep. Check your sleep status and try again.";
 /** Confirmed free-checkout notice; automatic recovery never authorizes payment. */
 export const AUTO_CHECKOUT_MESSAGE =
   "This action checked you out of the hospital for free.";
