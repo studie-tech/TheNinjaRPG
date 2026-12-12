@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import Staff from "@/app/[shell]/manual/staff/page";
 import { UserRoles } from "@/drizzle/constants";
@@ -21,8 +21,8 @@ const listQuery = vi.fn((_input: unknown, _options?: { enabled?: boolean }) => (
 beforeEach(() => {
   installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
   vi.clearAllMocks();
-  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => (
-    <div>{children}</div>
+  vi.spyOn(ContentBox, "default").mockImplementation(({ children, id }) => (
+    <div id={id}>{children}</div>
   ));
   vi.spyOn(Avatar, "default").mockImplementation(() => null);
   vi.spyOn(Confirm, "default").mockImplementation(() => null);
@@ -72,9 +72,15 @@ it("gives visitors a path from staff information to permissions, logs and compla
   expect(
     view.getByRole("link", { name: "Role permissions" }).getAttribute("href"),
   ).toBe("#staff-permissions");
-  expect(view.getByRole("link", { name: "Content Log" }).getAttribute("href")).toBe(
+  const concerns = within(
+    view.container.querySelector<HTMLElement>("#staff-concerns")!,
+  );
+  expect(concerns.getByRole("link", { name: "Content Log" }).getAttribute("href")).toBe(
     "/manual/logs",
   );
+  expect(
+    concerns.getByRole("link", { name: "public codebase" }).getAttribute("href"),
+  ).toBe("https://github.com/studie-tech/TheNinjaRPG");
   expect(
     view.getByRole("link", { name: "create a support ticket" }).getAttribute("href"),
   ).toBe("/support/create");

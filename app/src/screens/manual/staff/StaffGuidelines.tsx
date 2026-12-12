@@ -189,6 +189,49 @@ export function StaffGuidelines() {
             asking for a review. Give enough detail to help someone check what happened,
             and separate what you observed from what you suspect.
           </p>
+          <p>
+            You can inspect changes yourself in the{" "}
+            <Link href="/manual/logs" className="text-primary underline">
+              Content Log
+            </Link>
+            . Filter by the type of content and search the recorded changes, then
+            include relevant entries when raising a concern.
+          </p>
+          <p>
+            Anyone can audit the{" "}
+            <Link
+              href="https://github.com/studie-tech/TheNinjaRPG"
+              className="text-primary underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              public codebase
+            </Link>
+            , including the{" "}
+            <Link
+              href="https://github.com/studie-tech/TheNinjaRPG/blob/main/app/src/server/api/routers/logs.ts"
+              className="text-primary underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              log access code
+            </Link>{" "}
+            and{" "}
+            <Link
+              href="https://github.com/studie-tech/TheNinjaRPG/blob/main/app/src/utils/permissions.ts"
+              className="text-primary underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              staff permission checks
+            </Link>
+            . You can verify how changes are recorded and that in-game staff roles
+            provide no general tool to rewrite or selectively delete content-log
+            entries. Account deletion removes logs authored by the deleted account, and
+            owner-only account-ID maintenance updates attribution, so these records are
+            not an immutable ledger. Database and code access are separate from in-game
+            staff permissions.
+          </p>
           <ol className="list-decimal space-y-2 pl-5">
             <li>
               For a moderation decision, open the relevant{" "}
