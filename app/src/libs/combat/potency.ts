@@ -260,28 +260,10 @@ export const resolvePotencyTags = (
       ? action.data.elementClassification
       : undefined;
 
-  const modifiers: (Pick<PotencyTag, "affectedTag" | "affectedElements"> & {
-    flat: number;
-    percentage: number;
-    fromType: UserEffect["fromType"];
-    timedBuffExpiresAt?: number;
-    isTimedBuff?: boolean;
-  })[] = [];
-  for (const effect of getActivePotencyEffects(usersEffects, casterId)) {
-    const amount = getEffectPower(effect);
-    const sign = effect.type === "increasepotency" ? 1 : -1;
-    modifiers.push({
-      fromType: effect.fromType,
-      timedBuffExpiresAt: effect.timedBuffExpiresAt,
-      isTimedBuff: effect.isTimedBuff,
-      affectedTag: getPotencyTagSelection(
-        effect.affectedTag,
-      ) as PotencyTag["affectedTag"],
-      affectedElements: effect.affectedElements,
-      flat: effect.calculation === "static" ? sign * amount : 0,
-      percentage: effect.calculation === "percentage" ? sign * amount : 0,
-    });
-  }
+  const modifiers = getActivePotencyEffects(usersEffects, casterId).map((effect) => ({
+    ...effect,
+    power: getEffectPower(effect) * (effect.type === "increasepotency" ? 1 : -1),
+  }));
 
   for (const tag of tags) {
     if (!supportedTags.has(tag.type)) continue;
@@ -291,16 +273,11 @@ export const resolvePotencyTags = (
       matchesPotencyScope(modifier, tag.type, elements, classification),
     );
     if (matching.length === 0) continue;
-    const total = (mode: "flat" | "percentage") =>
+    const total = (calculation: "static" | "percentage") =>
       selectPotencyBonuses(
-        matching.map((modifier) => ({
-          power: modifier[mode],
-          fromType: modifier.fromType,
-          timedBuffExpiresAt: modifier.timedBuffExpiresAt,
-          isTimedBuff: modifier.isTimedBuff,
-        })),
+        matching.filter((modifier) => modifier.calculation === calculation),
       ).reduce((sum, modifier) => sum + modifier.power, 0);
-    const flat = total("flat");
+    const flat = total("static");
     const percentage = total("percentage");
     const base = tag.power + (action.level ?? 0) * tag.powerPerLevel;
     // Clamp each stage: two negative factors must never create positive power.
