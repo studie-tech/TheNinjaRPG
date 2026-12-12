@@ -13,6 +13,52 @@ it("keeps NPC layers in distinct slots so their looks can be imported", () => {
   }
 });
 
+it("keeps the water guards' wrap colours on their exact artwork and thumbnails", () => {
+  for (const id of [
+    "mOmvJ8_t5TKB4-37vb1-4",
+    "HQV1GGNUAXRia4YAG37Vl",
+    "h41rnPPTe80DZ4FtIaTuR",
+    "f8F9ZRiwifvb5qkFVXW0W",
+  ]) {
+    const image = `https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-${id}-main-d5db3c80aea1.webp`;
+    const look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+    expect(look?.body).toBe("male");
+    expect(look?.layers.find((layer) => layer.slot === "CHEST")).toMatchObject({
+      profile: "water-wrap-tunic",
+      materialColors: {
+        cloth: "water-blue",
+        secondary: "water-white",
+        trim: "water-white",
+        gem: "water-white",
+      },
+    });
+    expect(look?.layers.find((layer) => layer.slot === "HAND_1")?.profile).toBe(
+      "dagger",
+    );
+    expect(
+      resolveWorldActorAppearance({
+        isNpc: true,
+        avatarLight: `https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-${id}-thumbnail-a491bce6d674.png?width=128`,
+      }),
+    ).toBe(look);
+    expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+    expect(
+      resolveWorldActorAppearance({
+        isAi: true,
+        avatar: image.replace("ui0arpl8sm.ufs.sh", "unrelated.example"),
+      }),
+    ).toBeUndefined();
+    const player = resolveSpriteAppearance({ gender: "Female" });
+    expect(
+      resolveWorldActorAppearance({
+        isAi: true,
+        avatar: image,
+        spriteAppearance: player,
+      }),
+    ).toBe(player);
+  }
+});
+
 it("keeps the crested captain's outfit bound to its full artwork origin", () => {
   const image =
     "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzlwDv3KMlzDgXyOdtPciChIBs0SK9ja2qJex5";

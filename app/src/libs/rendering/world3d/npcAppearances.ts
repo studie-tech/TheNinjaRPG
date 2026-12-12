@@ -17,6 +17,96 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             slot: "head",
             profile: "head-hard",
             color: "light",
+            eyes: "white",
+          },
+          {
+            slot: "legs",
+            profile: "pants",
+            color: "water-deep",
+            materialColors: {
+              cloth: "water-deep",
+              leather: "water-deep",
+              secondary: "water-blue",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "water-blue",
+            materialColors: {
+              cloth: "water-blue",
+              secondary: "water-white",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "water-wrap-tunic",
+            color: "water-blue",
+            materialColors: {
+              cloth: "water-blue",
+              secondary: "water-white",
+              trim: "water-white",
+              gem: "water-white",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "rounded-hood",
+            color: "water-blue",
+            materialColors: {
+              cloth: "water-blue",
+              secondary: "water-white",
+            },
+          },
+          {
+            slot: "FACE",
+            profile: "mask",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+          },
+          {
+            slot: "HAND_1",
+            profile: "dagger",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              trim: "gold",
+            },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261019-v3-mOmvJ8_t5TKB4-37vb1-4-main-d5db3c80aea1.webp",
+        "ai-sprite-20261019-v3-mOmvJ8_t5TKB4-37vb1-4-thumbnail-a491bce6d674.png",
+        "ai-sprite-20261019-v3-HQV1GGNUAXRia4YAG37Vl-main-d5db3c80aea1.webp",
+        "ai-sprite-20261019-v3-HQV1GGNUAXRia4YAG37Vl-thumbnail-a491bce6d674.png",
+        "ai-sprite-20261019-v3-h41rnPPTe80DZ4FtIaTuR-main-d5db3c80aea1.webp",
+        "ai-sprite-20261019-v3-h41rnPPTe80DZ4FtIaTuR-thumbnail-a491bce6d674.png",
+        "ai-sprite-20261019-v3-f8F9ZRiwifvb5qkFVXW0W-main-d5db3c80aea1.webp",
+        "ai-sprite-20261019-v3-f8F9ZRiwifvb5qkFVXW0W-thumbnail-a491bce6d674.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
             eyes: "green",
           },
           {
