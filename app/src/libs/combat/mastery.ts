@@ -74,7 +74,9 @@ export const combatMasteryGains = (
   const isPvp = targets.some((target) => !target.isAi && !target.isSummon);
   // Loyalty augments the open-world human budget; AI growth and earned caps remain unchanged.
   const loyaltyFactor = percentageMultiplier(
-    battle.battleType === "COMBAT" ? getVillageLoyaltyBonuses(user).pvpRewards : 0,
+    ["COMBAT", "QUICK_PVP"].includes(battle.battleType)
+      ? getVillageLoyaltyBonuses(user).pvpRewards
+      : 0,
   );
   const budget = isPvp
     ? boostPvpGain(

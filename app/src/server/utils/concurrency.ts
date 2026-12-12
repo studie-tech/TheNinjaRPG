@@ -9,9 +9,11 @@
  * Failed CAS (`success: false` / `false`) means another request mutated the row first — return a
  * safe client error and retry-friendly message.
  */
+
 import { and, eq, exists, sql } from "drizzle-orm";
 import type { BattleType } from "@/drizzle/constants";
 import { huntingSession, type UserItem, userData, userItem } from "@/drizzle/schema";
+import { holdsQuickEntry } from "@/queries/activityReservation";
 import {
   deleteBloodlineRollsForRemoveBloodlineFromPoolAtomically,
   deleteUserItemForRestoreStaleUserItemMergeClaims,
@@ -356,6 +358,8 @@ export const battleClaimRollbackStatus = (
       selectMpvpBattleUserForBattleClaimRollbackStatus(client, clanBattle),
     )} THEN "QUEUED" ELSE "AWAKE" END`;
   }
+  if (battleType === "QUICK_PVP")
+    return sql`CASE WHEN ${holdsQuickEntry()} THEN 'QUEUED' ELSE 'AWAKE' END`;
   if (battleType === "RANKED_PVP") {
     return sql`CASE WHEN ${exists(
       selectClaimedRankedQueueEntry(client, userData.userId),

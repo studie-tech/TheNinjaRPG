@@ -276,6 +276,7 @@ export const battleJutsuExp = (
   let baseExp = 0;
 
   switch (battleType) {
+    case "QUICK_PVP":
     case "COMBAT":
       baseExp = 100;
       break;
@@ -308,7 +309,7 @@ export const battleJutsuExp = (
   }
 
   // Apply battle arena exp multiplier if available
-  if (battleType === "ARENA" || battleType === "COMBAT") {
+  if (["ARENA", "COMBAT", "QUICK_PVP"].includes(battleType)) {
     baseExp = applyGameSettingMultiplier(baseExp, "battleExpMultiplier", settings);
   }
   // Apply jutsu exp multiplier if available

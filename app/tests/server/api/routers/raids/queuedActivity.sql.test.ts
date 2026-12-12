@@ -7,6 +7,7 @@ import {
   mpvpBattleQueue,
   mpvpBattleUser,
   quest,
+  quickPvpQueue,
   rankedPvpQueue,
   userData,
 } from "@/drizzle/schema";
@@ -36,6 +37,7 @@ describeWithDatabase("queued activity", () => {
       mpvpBattleQueue,
       mpvpBattleUser,
       quest,
+      quickPvpQueue,
       rankedPvpQueue,
       userData,
     );
@@ -75,6 +77,19 @@ describeWithDatabase("queued activity", () => {
     await seat(battleType);
     expect(await read()).toEqual(expected);
   });
+
+  it.each(["SHRINE_BATTLE", "CLAN_BATTLE"] as const)(
+    "prefers a live Quick PvP claim over a stale %s seat",
+    async (battleType) => {
+      await seat(battleType);
+      await (await getTestDatabase()).insert(quickPvpQueue).values({
+        id: "quick",
+        userId: "queued",
+        hasClaimed: true,
+      });
+      expect(await read()).toEqual({ kind: "QUICK" });
+    },
+  );
 
   it("names ranked, dungeon and caravan holds, and reports none", async () => {
     const db = await getTestDatabase();

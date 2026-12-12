@@ -17,8 +17,10 @@ describe("arenaModeFromHash", () => {
       "Sparring",
       "Training",
       "PVP Rank",
+      "Quick PvP",
       "Battle Pyramid",
     ]);
+    expect(arenaModeFromHash("#Quick%20PvP")).toBe("Quick PvP");
     expect(arenaModeFromHash("#PVP%20Rank")).toBe("PVP Rank");
     expect(arenaModeFromHash("#Battle%20Pyramid")).toBe("Battle Pyramid");
     expect(arenaModeFromHash("#Sparring")).toBe("Sparring");

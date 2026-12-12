@@ -12,7 +12,8 @@ import {
 } from "@/drizzle/constants";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import type { BattleUserState } from "@/libs/combat/types";
-import { makeCompleteBattle, makeUser } from "../../setup/combat";
+import { applyPoolAdjustmentsToBase } from "@/libs/combat/util";
+import { makeCompleteBattle, makeEffect, makeUser } from "../../setup/combat";
 
 const villages = {
   home: {
@@ -131,6 +132,53 @@ describe("calcBattleResult settlement contract", () => {
     });
     expect(calcBattleResult(battle, "hero")).toBeNull();
   });
+});
+
+describe("calcBattleResult Quick PvP pools", () => {
+  it.each([
+    [1000, 500, [100, 200, 300]],
+    [333, 0, [34, 67, 100]],
+    [0, 500, [0, 0, 0]],
+  ] as const)(
+    "restores %s current pools with a %s maximum-pool buff",
+    (current, buff, expected) => {
+      const battle = duel({
+        hero: {
+          maxHealth: 1000,
+          maxChakra: 1000,
+          maxStamina: 1000,
+          curHealth: current,
+          curChakra: current,
+          curStamina: current,
+        },
+        foe: current === 0 ? alive : defeated,
+        battle: { battleType: "QUICK_PVP" },
+        extraState: {
+          profileCacheSnapshots: {
+            hero: {
+              ...makeUser(),
+              quickPools: { maxHealth: 100, maxChakra: 200, maxStamina: 300 },
+            },
+          },
+        },
+      });
+      applyPoolAdjustmentsToBase(battle.usersState[0]!, [
+        makeEffect(
+          "increasemaxpools",
+          {
+            power: buff,
+            calculation: "static",
+            poolsAffected: ["Health", "Chakra", "Stamina"],
+          },
+          { creatorId: "hero", targetId: "hero" },
+        ),
+      ]);
+      const result = calcBattleResult(battle, "hero")!;
+      expect([result.curHealth, result.curChakra, result.curStamina]).toEqual([
+        ...expected,
+      ]);
+    },
+  );
 });
 
 describe("calcBattleResult Elo gain", () => {

@@ -12,6 +12,7 @@ import { ArenaMode } from "@/layout/battlearena/ArenaMode";
 import { ArenaModeShell } from "@/layout/battlearena/ArenaModeShell";
 import { ArenaOverview } from "@/layout/battlearena/ArenaOverview";
 import { PyramidMode } from "@/layout/battlearena/PyramidMode";
+import { QuickPvpMode } from "@/layout/battlearena/QuickPvpMode";
 import { RankedMode } from "@/layout/battlearena/RankedMode";
 import { SparringMode } from "@/layout/battlearena/SparringMode";
 import { TrainingMode } from "@/layout/battlearena/TrainingMode";
@@ -88,6 +89,7 @@ export function ArenaScreen() {
               setStatDistribution={setStatDistribution}
             />
           )}
+          {view === "Quick PvP" && <QuickPvpMode />}
           {view === "PVP Rank" && <RankedMode />}
           {view === "Battle Pyramid" && <PyramidMode />}
         </ArenaModeShell>
@@ -100,6 +102,7 @@ const MODE_SUBTITLES = {
   Arena: "Fight creatures picked for your level",
   Sparring: "Spar with ninja from any village, with no consequences",
   Training: "An unbeatable dummy that self-destructs. Practice with no risk",
+  "Quick PvP": "Capped stats, your current loadout and open-world rewards",
   "PVP Rank": "Equal stats, ranked loadout, climb the divisions",
   "Battle Pyramid": "Climb a tower floor by floor, one tower at a time",
 } as const;

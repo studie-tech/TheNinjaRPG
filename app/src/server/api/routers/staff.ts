@@ -27,6 +27,7 @@ import {
   kessenRankedQueue,
   metaConsent,
   metaTracking,
+  quickPvpQueue,
   raidParticipation,
   rankedPvpQueue,
   rankedUserRewards,
@@ -471,6 +472,7 @@ export const staffRouter = createTRPCRouter({
       const endedAt = new Date();
       // Drizzle has no joined UPDATE builder. Cancel the captured run and release its
       // status together, only while neither the character nor its hunt has changed.
+      // Retire Quick PvP ownership here so cleanup cannot delete a new admission.
       // LEFT JOIN also recovers players without any Pyramid history or hunting session.
       const recovered = await retryOnDeadlock(() =>
         executeRecoverySqlForForceAwake(ctx.drizzle, targetUser, hunt, endedAt),
@@ -927,6 +929,7 @@ export const staffRouter = createTRPCRouter({
           farmCollectionLog,
           userQuestAttempt,
           rankedUserRewards,
+          quickPvpQueue,
           rankedPvpQueue,
           raidParticipation,
           userTowerDefenseUpgrade,

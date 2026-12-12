@@ -1,11 +1,13 @@
 import type { BattleType } from "@/drizzle/constants";
 import {
+  CombatStatNames,
   FRIENDLY_PRESTIGE_COST,
   getUserCaps,
   KAGE_CHALLENGE_WIN_PRESTIGE,
   KAGE_PRESTIGE_COST,
   KILLING_NOTORIETY_GAIN,
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
+  MasteryNames,
   NO_REWARD_BATTLE_TYPES,
   PRACTICE_BATTLE_TYPES,
   PVP_KILL_ANBU_POINTS_REWARD,
@@ -16,6 +18,8 @@ import {
   PVP_KILL_TOKEN_REWARD_ANBU,
   PVP_KILL_TOKEN_REWARD_ASSASSIN,
   PvpBattleTypes,
+  QUICK_PVP_PARTICIPATION_SILVER,
+  QUICK_PVP_WIN_SILVER,
   RANKED_DRAW_LP,
   SPARRING_BATTLE_TYPES,
   STREAK_LEVEL_DIFF,
@@ -93,7 +97,8 @@ export const calcBattleResult = (
   settings?: GameSetting[],
 ): CombatResult | null => {
   if (battle.extraState.dungeon) return dungeonCombatResult(battle, userId);
-  const battleType = battle.battleType;
+  // Quick matches settle under open-world rules while keeping their own history and Silver.
+  const battleType = battle.battleType === "QUICK_PVP" ? "COMBAT" : battle.battleType;
   const users = battle.usersState;
   const user = users.find((u) => u.userId === userId);
   if (user && !user.leftBattle) {
@@ -409,6 +414,34 @@ export const calcBattleResult = (
         droppedItems: droppedItems,
       };
 
+      // Temporary endgame stats must neither erase earned growth nor inflate persisted pools.
+      const baseline =
+        battle.battleType === "QUICK_PVP"
+          ? battle.extraState.profileCacheSnapshots?.[userId]
+          : undefined;
+      const progression = baseline
+        ? { ...user, rank: baseline.rank, baseStatsForModifiers: undefined }
+        : user;
+      if (baseline) {
+        for (const stat of [...CombatStatNames, ...MasteryNames])
+          progression[stat] = baseline[stat];
+      }
+      if (baseline?.quickPools) {
+        const pools = baseline.quickPools;
+        result.curHealth = Math.min(
+          pools.maxHealth,
+          Math.ceil((user.curHealth * pools.maxHealth) / user.maxHealth),
+        );
+        result.curChakra = Math.min(
+          pools.maxChakra,
+          Math.ceil((user.curChakra * pools.maxChakra) / user.maxChakra),
+        );
+        result.curStamina = Math.min(
+          pools.maxStamina,
+          Math.ceil((user.curStamina * pools.maxStamina) / user.maxStamina),
+        );
+      }
+
       // Things to reward for non-spars
       if (!NO_REWARD_BATTLE_TYPES.includes(battleType)) {
         // Money stolen/given
@@ -438,11 +471,11 @@ export const calcBattleResult = (
           total = 6;
         }
         let assignedExp = 0;
-        const { stats_cap, gens_cap } = getUserCaps(user.rank);
+        const { stats_cap, gens_cap } = getUserCaps(progression.rank);
 
         Object.entries(user.usedStats).forEach(([stat, value]) => {
           assignedExp += distributeExpToStat(
-            user,
+            progression,
             stat as keyof typeof user.usedStats,
             value,
             stats_cap,
@@ -453,7 +486,7 @@ export const calcBattleResult = (
         });
         Object.entries(user.usedGenerals).forEach(([stat, value]) => {
           assignedExp += distributeExpToStat(
-            user,
+            progression,
             stat as keyof typeof user.usedGenerals,
             value,
             gens_cap,
@@ -510,9 +543,13 @@ export const calcBattleResult = (
         result.money = -moneyToLose;
       }
 
+      if (battle.battleType === "QUICK_PVP")
+        result.seichiSilver = didWin
+          ? QUICK_PVP_WIN_SILVER
+          : QUICK_PVP_PARTICIPATION_SILVER;
       result.masteryGains = combatMasteryGains(
         battle,
-        user,
+        progression,
         targets,
         outcome,
         experience,
@@ -616,7 +653,7 @@ const calcWarDamage = ({
   didWin: boolean;
   isInWarTornSector: boolean;
 }) => {
-  const { battleType } = battle;
+  const battleType = battle.battleType === "QUICK_PVP" ? "COMBAT" : battle.battleType;
   // Determine war kills bonus
   const warHealthInfo: Record<string, number> = {};
   const addWarHealth = (villageName: string, change: number) => {
@@ -907,7 +944,7 @@ export const villageDutyVictory = (battle: CompleteBattle) => {
   };
 };
 
-/** The PvP streak after a battle; only open-world combat changes it. */
+/** The PvP streak after a battle; open-world and Quick PvP fights change it. */
 const calcPvpStreak = (
   battleType: string,
   user: { level: number; pvpStreak: number; isAggressor: boolean },
@@ -1199,7 +1236,7 @@ export const buildCombatTrackerTasks = (
   // Participation is settled once per real match on wins, losses, draws and fleeing.
   // Practice ranked spars and staff tournament exhibitions do not advance competitive counters.
   if (!curBattle.extraState.tournamentGameId && !user.isAi && !user.isSummon) {
-    if (curBattle.battleType === "COMBAT" && isPvp)
+    if (["COMBAT", "QUICK_PVP"].includes(curBattle.battleType) && isPvp)
       tasks.push({ task: "pvp_participated", increment: 1 });
     if (curBattle.battleType === "SPARRING" && isPvp)
       tasks.push({ task: "spars_participated", increment: 1 });
@@ -1275,11 +1312,12 @@ export const buildCombatTrackerTasks = (
 export const wasDefeated = (u: BattleUserState): boolean =>
   !u.fledBattle && !stillInBattle(u);
 
-/** The win counter each battle type advances; only open-world COMBAT wins are quest PvP kills. */
+/** The win counter each battle type advances; open-world and Quick PvP wins are quest PvP kills. */
 export const WIN_TRACKER_TASKS: Partial<
   Record<BattleType, CombatQuestTrackerTask["task"]>
 > = {
   COMBAT: "pvp_kills",
+  QUICK_PVP: "pvp_kills",
   ARENA: "arena_kills",
   RANDOM_ENCOUNTER: "random_encounter_wins",
   SPARRING: "spars_won",

@@ -139,7 +139,10 @@ export const getPvpFarmActivityReductionSeconds = (
   outcome: "Won" | "Lost" | "Draw" | "Fled",
   hasHumanOpponent: boolean,
 ) => {
-  if (!hasHumanOpponent || !["COMBAT", "RANKED_PVP"].includes(battleType)) {
+  if (
+    !hasHumanOpponent ||
+    !["COMBAT", "QUICK_PVP", "RANKED_PVP"].includes(battleType)
+  ) {
     return 0;
   }
   if (outcome === "Won") return FARM_PVP_WIN_TIME_REDUCTION_SECONDS;

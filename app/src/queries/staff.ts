@@ -47,6 +47,7 @@ import {
   poll,
   pollOption,
   questHistory,
+  quickPvpQueue,
   raidParticipation,
   rankedUserRewards,
   recruitRankMilestone,
@@ -270,7 +271,8 @@ export const executeRecoverySqlForForceAwake = (
             isNull(questHistory.endAt),
           )}
           LEFT JOIN ${huntingSession} ON ${huntingSession.userId} = ${userData.userId}
-          SET ${userData.status} = 'AWAKE', ${userData.travelFinishAt} = NULL,
+          LEFT JOIN ${quickPvpQueue} ON ${quickPvpQueue.userId} = ${userData.userId} AND ${quickPvpQueue.hasClaimed} = true
+          SET ${quickPvpQueue.hasClaimed} = false, ${userData.status} = 'AWAKE', ${userData.travelFinishAt} = NULL,
               ${huntingSession.battleId} = NULL, ${huntingSession.version} = COALESCE(${huntingSession.version}, 0) + 1,
               ${userData.bracketImmunityLiftedUntil} = ${resumeBracketImmunitySql()}, ${userData.bracketImmunityPausedAt} = NULL, ${userData.battleId} = NULL, ${questHistory.completed} = 0,
               ${questHistory.endAt} = ${endedAt},

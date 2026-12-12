@@ -1133,6 +1133,7 @@ export const BattleTypes = [
   "OVERWORLD",
   "HUNTING",
   "CARAVAN",
+  "QUICK_PVP",
 ] as const;
 export type BattleType = (typeof BattleTypes)[number];
 
@@ -1152,6 +1153,7 @@ export const BattleTypeLabels: Record<BattleType, string> = {
   QUEST: "Quest",
   VILLAGE_PROTECTOR: "Village Protector",
   TRAINING: "Training",
+  QUICK_PVP: "Quick PvP",
   RANKED_PVP: "Ranked PvP",
   RANKED_SPARRING: "Ranked Sparring",
   RANDOM_ENCOUNTER: "Random Encounter",
@@ -1161,6 +1163,7 @@ export const BattleTypeLabels: Record<BattleType, string> = {
 };
 
 export const PvpBattleTypes: BattleType[] = [
+  "QUICK_PVP",
   "COMBAT",
   "SPARRING",
   "CLAN_BATTLE",
@@ -2579,6 +2582,7 @@ export const ITEM_LEVEL_CAP = 25;
 export const ITEM_XP_ON_WIN = 200;
 export const ITEM_XP_ON_LOSS = 100;
 export const ITEM_XP_BATTLE_TYPES: BattleType[] = [
+  "QUICK_PVP",
   "COMBAT",
   "RANKED_PVP",
   "KAGE_PVP",
@@ -3270,7 +3274,13 @@ export const RANKED_DIVISIONS = [
   rankedLp: number;
   kFactor: number;
 }[];
-/** Masteries are maxed on purpose, because ranked waives progression gates. */
+export const QUICK_PVP_REQUIRED_RANK = "CHUNIN";
+export const QUICK_PVP_SETTING = "quickPvpEnabled";
+export const QUICK_PVP_WIN_SILVER = 2;
+export const QUICK_PVP_PARTICIPATION_SILVER = 1;
+export const DAILY_PVP_SILVER_CAP = 20;
+
+/** Arena PvP normalizes each mastery independently of the earned progression cap. */
 export const RANKED_PVP_STATS = {
   strength: MAX_GENS_CAP,
   intelligence: MAX_GENS_CAP,

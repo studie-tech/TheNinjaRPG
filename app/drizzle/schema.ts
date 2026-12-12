@@ -2598,6 +2598,22 @@ export const rankedUserRewards = mysqlTable("RankedUserRewards", {
 });
 export type RankedUserRewards = InferSelectModel<typeof rankedUserRewards>;
 
+export const quickPvpQueue = mysqlTable(
+  "QuickPvpQueue",
+  {
+    id: varchar("id", { length: 191 }).primaryKey().notNull(),
+    userId: varchar("userId", { length: 191 }).notNull(),
+    hasClaimed: boolean("hasClaimed").default(false).notNull(),
+    createdAt: datetime("createdAt", { mode: "date", fsp: 3 })
+      .default(sql`(CURRENT_TIMESTAMP(3))`)
+      .notNull(),
+  },
+  (table) => ({
+    userIdIdx: index("QuickPvpQueue_userId_idx").on(table.userId),
+    createdAtIdx: index("QuickPvpQueue_createdAt_idx").on(table.createdAt),
+  }),
+);
+
 export const rankedPvpQueue = mysqlTable(
   "RankedPvpQueue",
   {
@@ -3245,6 +3261,8 @@ export const userData = mysqlTable(
     reputationPointsTotal: float("reputationPointsTotal")
       .default(consts.STARTING_REPUTATION_POINTS)
       .notNull(),
+    pvpSilverDay: varchar("pvpSilverDay", { length: 10 }),
+    dailyPvpSilver: int("dailyPvpSilver").default(0).notNull(),
     seichiSilver: int("seichiSilver").default(0).notNull(),
     bloodright: json("bloodright")
       .$type<{ optionId: string; cost: number }[]>()

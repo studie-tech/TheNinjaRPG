@@ -6,7 +6,7 @@ export type QueuedActivity =
   | { kind: "RAID"; sector: number | null }
   | { kind: "SHRINE"; lobbyId: string; sector: number | null }
   | { kind: "CLAN" | "TERRITORY"; lobbyId: string }
-  | { kind: "RANKED" | "DUNGEON" | "CARAVAN" | "UNKNOWN" };
+  | { kind: "QUICK" | "RANKED" | "DUNGEON" | "CARAVAN" | "UNKNOWN" };
 
 /**
  * Name the activity behind a QUEUED status. Reservations come first because leaving a lobby
@@ -15,6 +15,7 @@ export type QueuedActivity =
 export const getQueuedActivity = (rows: {
   hasDungeon: boolean;
   hasEscort: boolean;
+  hasQuick?: boolean;
   hasRanked: boolean;
   seat?: {
     clanBattleId: string;
@@ -23,6 +24,7 @@ export const getQueuedActivity = (rows: {
 }): QueuedActivity => {
   if (rows.hasDungeon) return { kind: "DUNGEON" };
   if (rows.hasEscort) return { kind: "CARAVAN" };
+  if (rows.hasQuick) return { kind: "QUICK" };
   if (rows.seat) {
     const { clanBattle, clanBattleId: lobbyId } = rows.seat;
     if (clanBattle?.battleType === "SHRINE_BATTLE")
@@ -68,6 +70,12 @@ export const describeQueuedActivity = (
         text: "You are queued with a Territory War team.",
         href: "/territory-war",
         linkLabel: "Open teams",
+      };
+    case "QUICK":
+      return {
+        text: "You are queued for Quick PvP.",
+        href: "/battlearena#Quick%20PvP",
+        linkLabel: "Open arena",
       };
     case "RANKED":
       return {

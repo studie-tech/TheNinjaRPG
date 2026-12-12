@@ -62,6 +62,7 @@ import { purchasesRouter } from "./routers/purchases";
 import { pushRouter } from "./routers/push";
 import { pvpRankRouter } from "./routers/pvprank";
 import { questsRouter } from "./routers/quests";
+import { quickPvpRouter } from "./routers/quickPvp";
 import { raidsRouter } from "./routers/raids";
 import { registerRouter } from "./routers/register";
 import { reportsRouter } from "./routers/reports";
@@ -184,6 +185,7 @@ export const appRouter = createTRPCRouter({
   caravanOps: caravanOpsRouter,
   tradeRoute: tradeRouteRouter,
   warehouse: warehouseRouter,
+  quickPvp: quickPvpRouter,
   pvpRank: pvpRankRouter,
   bounty: bountyRouter,
   skillTree: skillTreeRouter,

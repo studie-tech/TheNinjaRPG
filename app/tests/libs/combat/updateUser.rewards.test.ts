@@ -106,6 +106,7 @@ describeWithDatabase("combat player settlement rewards", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it.each([
+    ["QUICK_PVP", "pvp_kills"],
     ["COMBAT", "pvp_kills"],
     ["ARENA", "arena_kills"],
     ["RANDOM_ENCOUNTER", "random_encounter_wins"],
@@ -257,6 +258,46 @@ describeWithDatabase("combat player settlement rewards", () => {
       expect(result.seichiSilver).toBe(base + bonus);
     },
   );
+
+  it("shares the UTC allowance across ranked milestones, war-torn drops and Quick PvP", async () => {
+    const db = await getTestDatabase();
+    const day = time.getUtcDayKey();
+    const initial = { dailyPvpSilver: 19, pvpSilverDay: day };
+    await db
+      .update(userData)
+      .set({ ...initial, seichiSilver: 50 })
+      .where(eq(userData.userId, "player"));
+    const ranked = scenario("RANKED_PVP", {
+      ...initial,
+      rankedStreak: 2,
+      rankedWins: 5,
+    });
+    expect((await settle(ranked)).result.seichiSilver).toBe(1);
+    for (const type of ["COMBAT", "QUICK_PVP"] as const) {
+      const stored = (await db.query.userData.findFirst())!;
+      expect(stored).toMatchObject({ dailyPvpSilver: 20, seichiSilver: 51 });
+      const state = scenario(type, {
+        dailyPvpSilver: stored.dailyPvpSilver,
+        pvpSilverDay: stored.pvpSilverDay,
+        sector: MAP_WAR_TORN_BATTLEGROUND_SECTOR,
+      });
+      state.id = type;
+      await db
+        .update(userData)
+        .set({ status: "BATTLE", battleId: state.id })
+        .where(eq(userData.userId, "player"));
+      vi.spyOn(Math, "random").mockReturnValue(0);
+      expect(
+        calcBattleResult(structuredClone(state), "player")!.seichiSilver,
+      ).toBeGreaterThan(0);
+      expect((await settle(state)).result.seichiSilver).toBe(0);
+    }
+    expect(await db.query.userData.findFirst()).toMatchObject({
+      dailyPvpSilver: 20,
+      seichiSilver: 51,
+      battleId: null,
+    });
+  });
 
   it("grants no ranked milestone on a loss or outside ranked battles", async () => {
     const lost = scenario("RANKED_PVP", { rankedStreak: 2, rankedWins: 2 });

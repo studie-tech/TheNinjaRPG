@@ -44,6 +44,7 @@ import {
   updateUserDataForGET2,
   updateUserDataForGET3,
 } from "@/queries/cleaner";
+import { cleanQuickQueue } from "@/queries/quickPvp";
 import { deleteExpiredVillageDutyPresence } from "@/queries/villageDuty";
 import { cleanupExpiredExclusiveRaids } from "@/routers/raids";
 import { completeExpiredGlobalTravel } from "@/routers/travel";
@@ -121,6 +122,7 @@ export async function GET(request: Request) {
       "KAGE_PVP",
       "COMBAT",
       "RANKED_PVP",
+      "QUICK_PVP",
     ] as const;
 
     // All action types expire after at most 72 hours. Keep the backlog
@@ -195,7 +197,8 @@ export async function GET(request: Request) {
 
     // Set status to AWAKE for users who are QUEUED if they are not in any active battle systems
     // Only claimed ranked rows own status; provisional joins must not keep an orphan queued.
-    // This covers mpvp battles, ranked PvP and live dungeon reservations.
+    // This covers mpvp battles, Quick and ranked PvP and live dungeon reservations.
+    await retryOnDeadlock(() => cleanQuickQueue(drizzleDB));
     await updateUserDataForGET3(drizzleDB);
 
     // Update the population of each village

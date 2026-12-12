@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { parse } from "@babel/parser";
 
 /** Application source directory whose database statement boundary is checked. */
@@ -112,7 +112,7 @@ describe("database query boundary", () => {
   // Parsing the whole application needs a separate budget when CI shards share the CPU.
   it("keeps statement definitions and query builder continuations in queries/", () => {
     const violations = filesIn(sourceRoot)
-      .filter((file) => !relative(sourceRoot, file).startsWith("queries/"))
+      .filter((file) => !relative(sourceRoot, file).startsWith("queries" + sep))
       .flatMap((file) => {
         const calls = databaseCalls(readFileSync(file, "utf8"), file);
         return calls.length

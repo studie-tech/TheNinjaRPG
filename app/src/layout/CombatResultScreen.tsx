@@ -166,6 +166,11 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             </Button>
           )}
           {!isTutorialFight && props.arenaActions}
+          {battleType === "QUICK_PVP" && (
+            <Button asChild className="w-full">
+              <Link href="/battlearena#Quick%20PvP">Back to Quick PvP</Link>
+            </Button>
+          )}
           {battleType === "RANKED_PVP" && (
             <Button asChild id="toPvpRank" className="w-full">
               <Link href="/battlearena#PVP%20Rank">Back to PvP Queue</Link>

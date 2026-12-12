@@ -55,6 +55,7 @@ export const BOTID_PROTECTED_PROCEDURES = [
   "quests.startRandom",
   "coop.quest.create",
   "coop.quest.join",
+  "quickPvp.join",
   "combat.startArenaBattle",
   "kessen.startMatch",
   "kessen.startLesson",

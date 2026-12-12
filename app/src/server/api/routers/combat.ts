@@ -2294,6 +2294,7 @@ export const initiateBattle = async (
     userStatDistribution?: AssignableUserStats;
     targetStatDistribution?: AssignableUserStats;
     scaleTarget?: boolean;
+    quickEntryIds?: string[];
     forceLoadouts?: RankedLoadout[];
     /** Shared rules snapshot used for ranked loadout cleanup and battle admission. */
     jutsuEquipLimits?: JutsuEquipLimit[];
@@ -2993,6 +2994,15 @@ export const initiateBattle = async (
         user.userId,
         {
           ...captureCombatCacheSnapshot(user),
+          ...(battleType === "QUICK_PVP"
+            ? {
+                quickPools: {
+                  maxHealth: user.maxHealth,
+                  maxStamina: user.maxStamina,
+                  maxChakra: user.maxChakra,
+                },
+              }
+            : {}),
           hadTrainingQueue: participantsWithTraining.has(user.userId),
         },
       ]),
@@ -3218,6 +3228,7 @@ export const initiateBattle = async (
   const QUEUED_BATTLES = [
     "TERRITORY_WAR",
     "RANKED_PVP",
+    "QUICK_PVP",
     "CLAN_BATTLE",
     "KAGE_PVP",
     "RAID",
@@ -3319,10 +3330,12 @@ export const initiateBattle = async (
       manuallyAssignUserStats(user, info.userStatDistribution);
     }
 
-    // Apply caps to user stats. Ranked waives progression gates and plays everyone as an
-    // ELITE JONIN, so its distributions cap at that rank rather than the player's own.
+    // Both Arena PvP queues use endgame caps independently of earned rank.
     const isRankedBattle = RankedBattleTypes.includes(battleType);
-    capUserStats(user, isRankedBattle ? "ELITE JONIN" : user.rank);
+    capUserStats(
+      user,
+      isRankedBattle || battleType === "QUICK_PVP" ? "ELITE JONIN" : user.rank,
+    );
 
     // Add achievements to users for tracking
     user.userQuests.push(...mockAchievementHistoryEntries(achievements, user));
@@ -3681,7 +3694,7 @@ export const initiateBattle = async (
   // Identify COMBAT aggressors against preloaded human war enemies, including enemy war allies.
   // Stamp participation in the guarded battle-start update so the claim and timer are atomic.
   const warAggressorIds =
-    battleType === "COMBAT"
+    battleType === "COMBAT" || battleType === "QUICK_PVP"
       ? userIds.filter((uid) => {
           const attacker = users.find((u) => u.userId === uid);
           return (
@@ -4114,7 +4127,8 @@ export const initiateBattle = async (
       info.questAttempt?.isolated && info.questAttempt.userId === recoveryActorId;
     const activity =
       !isolatedActor &&
-      (battleType === "RANKED_PVP" ||
+      (battleType === "QUICK_PVP" ||
+        battleType === "RANKED_PVP" ||
         (battleType === "TERRITORY_WAR" && info.clanBattle))
         ? null
         : getActionRecoveryActivity(actionReadiness.user, {
@@ -4534,8 +4548,8 @@ export const processUsersForBattle = async (
       user.curStamina = user.maxStamina;
     }
 
-    // Ranked players use the endgame level and pools regardless of their progression.
-    if (isRankedBattle && !user.isAi) {
+    // Ranked and Quick PvP players use the endgame level and pools regardless of their progression.
+    if ((isRankedBattle || battleType === "QUICK_PVP") && !user.isAi) {
       user.maxHealth = calcHP(MAX_PLAYER_LEVEL);
       user.maxChakra = calcCP(MAX_PLAYER_LEVEL);
       user.maxStamina = calcSP(MAX_PLAYER_LEVEL);
@@ -4553,8 +4567,8 @@ export const processUsersForBattle = async (
 
     // Fight at the XP-derived effective level, not the stored level, since some things scale
     // with level. This raises level holders and, by design, lags a user who just leveled up.
-    // Ranked battles keep their normalized level.
-    if (!isRankedBattle) {
+    // Arena PvP queues keep their normalized level.
+    if (!isRankedBattle && battleType !== "QUICK_PVP") {
       user.level = getEffectiveLevel(user);
     }
 

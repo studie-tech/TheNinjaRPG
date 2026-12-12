@@ -60,6 +60,7 @@ import {
   warKill,
 } from "@/drizzle/schema";
 import {
+  holdsQuickEntry,
   withoutActivityReservation,
   withoutCaravanEscort,
 } from "@/queries/activityReservation";
@@ -866,6 +867,7 @@ export const updateUserDataForChallengeClan = (
             .from(mpvpBattleUser)
             .where(eq(mpvpBattleUser.userId, user.userId)),
         ),
+        sql`NOT ${holdsQuickEntry(user.userId)}`,
         notExists(selectClaimedRankedQueueEntry(client, user.userId)),
       ),
     );
@@ -1071,6 +1073,7 @@ export const findMpvpBattleQueueForHasClanBattleJoin = (
             ),
           ),
       ),
+      sql`NOT ${holdsQuickEntry(userId)}`,
       notExists(selectClaimedRankedQueueEntry(client, userId)),
     ),
   });

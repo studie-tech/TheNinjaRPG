@@ -9,6 +9,7 @@ export const ARENA_MODES = [
   "Sparring",
   "Training",
   "PVP Rank",
+  "Quick PvP",
   "Battle Pyramid",
 ] as const;
 export type ArenaMode = (typeof ARENA_MODES)[number];
@@ -19,6 +20,7 @@ export const ARENA_MODE_LABELS: Record<ArenaMode, string> = {
   Sparring: "Sparring",
   Training: "Training",
   "PVP Rank": "Ranked",
+  "Quick PvP": "Quick",
   "Battle Pyramid": "Pyramid",
 };
 

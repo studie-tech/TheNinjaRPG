@@ -32,6 +32,7 @@ import { deleteBattleQueueMembersForUser } from "@/queries/clan";
 import { waitForMetaSavesBeforeDeletion } from "@/queries/metaTracking";
 import { deleteUserAttributes, deleteUserNindo } from "@/queries/profile";
 import { deleteRankedQueueForUser } from "@/queries/pvprank";
+import { deleteQuickQueueForUser } from "@/queries/quickPvp";
 import { deleteUserSkills } from "@/queries/skillTree";
 import { deleteAiSpriteAnimationBindings } from "@/queries/spriteAnimation";
 import {
@@ -338,6 +339,7 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
       updateBalanceTurnOrderUserId(client, userId, "", column),
     ),
     deleteBattleQueueMembersForUser(client, userId),
+    deleteQuickQueueForUser(client, userId),
     deleteRankedQueueForUser(client, userId).then(async (result) => {
       await notifyRankedQueueChanged(client, result.rowsAffected);
     }),

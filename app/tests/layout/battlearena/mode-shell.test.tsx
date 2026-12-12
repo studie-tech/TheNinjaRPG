@@ -91,6 +91,7 @@ it("marks the open tab and switches", () => {
     "Sparring1",
     "Training",
     "Ranked",
+    "Quick",
     "Pyramid",
   ]);
   expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");

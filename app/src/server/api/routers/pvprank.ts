@@ -2,8 +2,8 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import {
   getEnterRankedSeasonUserUpdate,
-  getLeaveRankedQueueUserUpdate,
-  getRankedQueueUserUpdate,
+  getLeavePvpQueueUserUpdate,
+  getPvpQueueUserUpdate,
 } from "@/deltas/pvprank";
 import { getRewardUserUpdate } from "@/deltas/quests";
 import {
@@ -561,7 +561,7 @@ export const pvpRankRouter = createTRPCRouter({
             removedJutsuIds.length > 0 || removedItemIds.length > 0
               ? "Ranked loadout updated because some selections are not allowed in ranked. Queued with the remaining loadout."
               : "Queued for ranked PvP",
-          ...getRankedQueueUserUpdate(
+          ...getPvpQueueUserUpdate(
             removedJutsuIds.length > 0 || removedItemIds.length > 0,
           ),
           removedJutsuIds: removedJutsuIds.length > 0 ? removedJutsuIds : undefined,
@@ -608,7 +608,7 @@ export const pvpRankRouter = createTRPCRouter({
       return {
         success: true,
         message: "Left ranked PvP queue",
-        ...getLeaveRankedQueueUserUpdate(leaveResult.rowsAffected === 1),
+        ...getLeavePvpQueueUserUpdate(leaveResult.rowsAffected === 1),
       };
     }),
 

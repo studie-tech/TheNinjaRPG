@@ -169,6 +169,7 @@ export const executeRowsForGET = (
     "KAGE_PVP",
     "COMBAT",
     "RANKED_PVP",
+    "QUICK_PVP",
   ],
   cleanupBatchSize: 1000,
 ) =>
@@ -218,6 +219,7 @@ export const executeRowsForGET2 = (
     "KAGE_PVP",
     "COMBAT",
     "RANKED_PVP",
+    "QUICK_PVP",
   ],
   cleanupBatchSize: 1000,
 ) =>

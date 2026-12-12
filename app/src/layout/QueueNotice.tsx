@@ -4,6 +4,7 @@ import { DoorOpen, Swords } from "lucide-react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { useLeaveRankedQueue } from "@/hooks/useLeaveRankedQueue";
+import { useQuickMatch, useQuickQueueAction } from "@/hooks/useQuickPvp";
 import Link from "@/layout/Link";
 import { describeQueuedActivity } from "@/libs/queuedActivity";
 import { cn } from "@/libs/shadui";
@@ -80,6 +81,7 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
     });
   const { mutate: leaveRanked, isPending: isLeavingRanked } = useLeaveRankedQueue();
 
+  const quick = useQuickQueueAction("leave");
   if (!activity) return null;
   const { text, href, linkLabel } = describeQueuedActivity(activity);
   const canLeave = !["DUNGEON", "CARAVAN", "UNKNOWN"].includes(activity.kind);
@@ -88,12 +90,14 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
     isLeavingShrine ||
     isLeavingClan ||
     isLeavingTerritory ||
+    quick.isPending ||
     isLeavingRanked;
   const leave = () => {
     if (activity.kind === "RAID") leaveRaid();
     if (activity.kind === "SHRINE") leaveShrine({ shrineBattleId: activity.lobbyId });
     if (activity.kind === "CLAN") leaveClan({ clanBattleId: activity.lobbyId });
     if (activity.kind === "TERRITORY") leaveTerritory({ teamId: activity.lobbyId });
+    if (activity.kind === "QUICK") quick.mutate();
     if (activity.kind === "RANKED") leaveRanked();
   };
 
@@ -109,7 +113,10 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
       <div className="flex flex-col gap-2 @lg:flex-row @lg:items-center @lg:gap-3">
         <p className="flex min-w-0 flex-1 items-center gap-2 font-medium">
           <Swords className="h-5 w-5 shrink-0 text-orange-500" aria-hidden />
-          <span>{text}</span>
+          <span>
+            {text}
+            {activity.kind === "QUICK" && <QuickMatchStatus />}
+          </span>
         </p>
         {(href || canLeave) && (
           <div className="flex gap-2 *:min-h-[44px] *:flex-1 @lg:*:min-h-0 @lg:*:flex-none">
@@ -130,3 +137,8 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
     </section>
   );
 };
+
+function QuickMatchStatus() {
+  const message = useQuickMatch();
+  return message ? <span role="status"> {message}</span> : null;
+}

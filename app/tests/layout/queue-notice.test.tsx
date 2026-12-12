@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
+import * as quick from "@/hooks/useQuickPvp";
 import * as queueCount from "@/hooks/useRankedQueueCount";
 import * as Link from "@/layout/Link";
 import { QueueNotice } from "@/layout/QueueNotice";
@@ -14,6 +15,7 @@ const leave = {
   shrine: vi.fn(),
   clan: vi.fn(),
   territory: vi.fn(),
+  quick: vi.fn(),
   ranked: vi.fn(),
 };
 let activity: QueuedActivity;
@@ -37,6 +39,7 @@ type ReadOptions = {
 const read = vi.fn((_input: undefined, _options: ReadOptions) => ({ data: activity }));
 
 beforeEach(() => {
+  vi.spyOn(quick, "useQuickMatch").mockReturnValue(undefined);
   status = "QUEUED";
   for (const mock of [
     ...Object.values(leave),
@@ -78,6 +81,7 @@ beforeEach(() => {
       getQueuedActivity: { useQuery: read },
       leaveRaidQueue: mutation(leave.raid),
     },
+    quickPvp: { leave: mutation(leave.quick) },
     shrine: { leaveShrineBattle: mutation(leave.shrine) },
     clan: { leaveClanBattle: mutation(leave.clan) },
     territoryWar: { leaveTeam: mutation(leave.territory) },
@@ -120,6 +124,7 @@ describe("queue notice", () => {
       "/territory-war",
       [{ teamId: "l" }],
     ],
+    [{ kind: "QUICK" }, "quick", "/battlearena#Quick%20PvP", []],
     [{ kind: "RANKED" }, "ranked", "/battlearena#PVP%20Rank", []],
   ] as const)("links %j and leaves it", (queued, exit, href, input) => {
     activity = queued;

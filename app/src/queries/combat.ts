@@ -38,6 +38,7 @@ import {
   type BattleTypes,
   type CombatStatName,
   CombatStatNames,
+  DAILY_PVP_SILVER_CAP,
   ELITE_JONIN_JUTSU_ADVANCED_XP_TO_LEVEL,
   ELITE_JONIN_JUTSU_LEVEL_CAP,
   ELITE_JONIN_JUTSU_XP_TO_LEVEL,
@@ -116,6 +117,7 @@ import { dmgConfigFromSettings, fetchDmgConfig } from "@/libs/gamesettings";
 import { withMercenaryParticipation } from "@/libs/objectiveWar";
 import { petExperienceGainSql } from "@/libs/pets/experience";
 import {
+  holdsQuickEntry,
   leaveCombatStatus,
   withoutCaravanEscort,
   withoutDungeonReservation,
@@ -161,6 +163,7 @@ import { territoryWarBoostWindowsSql } from "@/server/utils/territoryWar";
 import { getContentRole } from "@/utils/permissions";
 import {
   getBalancePeriodStart,
+  getUtcDayKey,
   periodStart,
   postCombatStealthCooldownAt,
   secondsFromDate,
@@ -1105,6 +1108,7 @@ export const updateUserDataForCreateBattle = (
         };
     territoryWar?: undefined | import("@/drizzle/schema").TerritoryWar;
     clanBattle?: undefined | { queueId: string; battleId: string };
+    quickEntryIds?: string[];
     raidQueueClaim?: { teamId: string; claimId: string };
     questBattleSource?: { questId: undefined | string } | undefined;
     caravan?: CaravanBattleState;
@@ -1172,14 +1176,16 @@ export const updateUserDataForCreateBattle = (
       ...queueUpdate,
       status: "BATTLE",
       battleId: battleId,
-      ...(!info.tournamentGame && ["SPARRING", "COMBAT"].includes(battleType)
+      ...(!info.tournamentGame &&
+      ["SPARRING", "QUICK_PVP", "COMBAT"].includes(battleType)
         ? { pvpFights: sql`${userData.pvpFights} + 1` }
         : {}),
-      ...(!info.tournamentGame && !["SPARRING", "COMBAT"].includes(battleType)
+      ...(!info.tournamentGame &&
+      !["SPARRING", "QUICK_PVP", "COMBAT"].includes(battleType)
         ? { pveFights: sql`${userData.pveFights} + 1` }
         : {}),
       ...(!info.tournamentGame &&
-      ["SPARRING", "COMBAT", "SHRINE_WAR"].includes(battleType)
+      ["SPARRING", "QUICK_PVP", "COMBAT", "SHRINE_WAR"].includes(battleType)
         ? {
             immunityUntil: sql`CASE WHEN ${inArray(userData.userId, userIds)} THEN NOW() ELSE ${userData.immunityUntil} END`,
           }
@@ -1511,34 +1517,41 @@ export const updateUserDataForCreateBattle = (
                   ),
               ),
             )
-          : battleType === "RANKED_PVP"
-            ? // Ranked participants are claimed straight from the queue, so require
-              // QUEUED specifically: a player who just left the queue (now AWAKE)
-              // must not be pulled into a ranked battle by a poll whose snapshot
-              // predated their leave.
-              and(
+          : battleType === "QUICK_PVP"
+            ? and(
                 eq(userData.status, "QUEUED"),
-                exists(selectClaimedRankedQueueEntry(client, userData.userId)),
+                info.quickEntryIds?.length === 2
+                  ? holdsQuickEntry(userData.userId, info.quickEntryIds)
+                  : sql`false`,
               )
-            : or(
-                info.actionReadiness?.notice
-                  ? and(
-                      eq(userData.userId, info.actionReadiness.initial.userId),
-                      info.actionReadiness.where,
-                    )
-                  : undefined,
-                eq(userData.status, "AWAKE"),
-                eq(userData.status, "QUEUED"),
-                info.questAttempt?.isolated &&
-                  battleType === "QUEST" &&
-                  info.questBattleSource?.questId === info.questAttempt.questId
-                  ? and(
-                      eq(userData.userId, info.questAttempt.userId),
-                      eq(userData.status, "BATTLE"),
-                      isNull(userData.battleId),
-                    )
-                  : undefined,
-              ),
+            : battleType === "RANKED_PVP"
+              ? // Ranked participants are claimed straight from the queue, so require
+                // QUEUED specifically: a player who just left the queue (now AWAKE)
+                // must not be pulled into a ranked battle by a poll whose snapshot
+                // predated their leave.
+                and(
+                  eq(userData.status, "QUEUED"),
+                  exists(selectClaimedRankedQueueEntry(client, userData.userId)),
+                )
+              : or(
+                  info.actionReadiness?.notice
+                    ? and(
+                        eq(userData.userId, info.actionReadiness.initial.userId),
+                        info.actionReadiness.where,
+                      )
+                    : undefined,
+                  eq(userData.status, "AWAKE"),
+                  eq(userData.status, "QUEUED"),
+                  info.questAttempt?.isolated &&
+                    battleType === "QUEST" &&
+                    info.questBattleSource?.questId === info.questAttempt.questId
+                    ? and(
+                        eq(userData.userId, info.questAttempt.userId),
+                        eq(userData.status, "BATTLE"),
+                        isNull(userData.battleId),
+                      )
+                    : undefined,
+                ),
         ...(dungeonEncounter
           ? [
               eq(userData.status, "QUEUED"),
@@ -1582,6 +1595,7 @@ export const updateUserDataForCreateBattle = (
           : !dungeonEncounter
             ? [withoutDungeonReservation(), withoutQueuedEscort()]
             : []),
+        battleType !== "QUICK_PVP" ? sql`NOT ${holdsQuickEntry()}` : undefined,
         // Team members must still occupy the original launch tile after combat preload.
         ...(battleType === "COMBAT" ||
         battleType === "VILLAGE_PROTECTOR" ||
@@ -2688,6 +2702,7 @@ export const updateUserDataForUpdateUser2 = (
   settledAt: Date,
   hasPvpRewardOpponent: boolean,
   user: {
+    pvpSilverDay: string | null;
     sageModeUsedThisBattle?: undefined | false | true;
     allyVillage: false | true;
     sector: number;
@@ -2721,7 +2736,8 @@ export const updateUserDataForUpdateUser2 = (
           }
         : {}),
       pvpStreak: result.pvpStreak,
-      ...((curBattle.battleType === "COMBAT" || curBattle.extraState.villageDuty) &&
+      ...((["COMBAT", "QUICK_PVP"].includes(curBattle.battleType) ||
+        curBattle.extraState.villageDuty) &&
       hasPvpRewardOpponent
         ? {
             pvpWins: sql`${userData.pvpWins} + ${result.outcome === "Won" ? 1 : 0}`,
@@ -2748,7 +2764,14 @@ export const updateUserDataForUpdateUser2 = (
       speed: sql`speed + ${result.speed}`,
       ...(result.money ? { money: sql`money + ${result.money}` } : {}),
       ...(result.seichiSilver
-        ? { seichiSilver: sql`seichiSilver + ${result.seichiSilver}` }
+        ? {
+            seichiSilver: sql`seichiSilver + ${result.seichiSilver}`,
+            dailyPvpSilver:
+              user.pvpSilverDay === getUtcDayKey(settledAt)
+                ? sql`dailyPvpSilver + ${result.seichiSilver}`
+                : result.seichiSilver,
+            pvpSilverDay: getUtcDayKey(settledAt),
+          }
         : {}),
       // Preserve stored over-cap entitlement; concurrent gains cannot exceed the cap.
       ...masteryGainUpdates(result.masteryGains ?? {}),
@@ -2776,7 +2799,7 @@ export const updateUserDataForUpdateUser2 = (
       ...(!isIsolated && sendsToHospital(curBattle, result.curHealth)
         ? {
             ...hospitalPlacement(curBattle, user),
-            ...(curBattle.battleType === "COMBAT"
+            ...(["COMBAT", "QUICK_PVP"].includes(curBattle.battleType)
               ? { immunityUntil: sql`NOW() + INTERVAL 1 MINUTE` }
               : {}),
           }
@@ -2790,6 +2813,11 @@ export const updateUserDataForUpdateUser2 = (
       and(
         eq(userData.userId, userId),
         eq(userData.battleId, curBattle.id),
+        // Clearing battleId consumes this user's receipt. Only this guarded write can
+        // change the PvP counter while the player is in battle.
+        result.seichiSilver
+          ? sql`IF(pvpSilverDay = ${getUtcDayKey(settledAt)}, dailyPvpSilver, 0) + ${result.seichiSilver} <= ${DAILY_PVP_SILVER_CAP}`
+          : undefined,
         // Reuse the exact payout expression: this match proves the live companion
         // receives its positive XP grant in the same atomic account update.
         confirmPetReward

@@ -49,6 +49,7 @@ import {
   selectQueuedDungeon,
   selectQueuedEscort,
 } from "@/queries/queuedActivity";
+import { quickEntries } from "@/queries/quickPvp";
 import {
   claimBattleQueue,
   deleteEmptyQueueById,
@@ -391,17 +392,19 @@ export const raidsRouter = createTRPCRouter({
   getQueuedActivity: protectedProcedure
     .meta({ mcp: { description: "Get the activity the user is queued for" } })
     .query(async ({ ctx }) => {
-      const [seat, dungeons, escorts, ranked] = await Promise.all([
+      const [seat, dungeons, escorts, ranked, quick] = await Promise.all([
         findQueuedBattleSeat(ctx.drizzle, ctx.userId),
         selectQueuedDungeon(ctx.drizzle, ctx.userId),
         selectQueuedEscort(ctx.drizzle, ctx.userId),
         fetchUserRankedQueue(ctx.drizzle, ctx.userId),
+        quickEntries(ctx.drizzle, ctx.userId),
       ]);
       return getQueuedActivity({
         seat,
         hasDungeon: dungeons.length > 0,
         hasEscort: escorts.length > 0,
         hasRanked: !!ranked,
+        hasQuick: quick.length > 0,
       });
     }),
 

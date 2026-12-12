@@ -11,6 +11,7 @@ import {
   IMG_ARENA_MODE_RANKED,
   IMG_ARENA_MODE_SPARRING,
   IMG_ARENA_MODE_TRAINING,
+  IMG_MISSION_PVP,
   RANKED_LEGEND_LP_REQUIREMENT,
 } from "@/drizzle/constants";
 import { useAutoCombatSetting } from "@/hooks/combat";
@@ -56,6 +57,10 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
   const { data: topPlayersLP } = api.pvpRank.getCurrentTopPlayers.useQuery(undefined, {
     enabled: !!userData && userData.rankedLp >= RANKED_LEGEND_LP_REQUIREMENT,
     staleTime: 300_000,
+  });
+  const { data: quick } = api.quickPvp.status.useQuery(undefined, {
+    enabled: canReadAccount,
+    staleTime: 15000,
   });
   const { data: queueCount } = api.pvpRank.getRankedQueueCount.useQuery(undefined, {
     enabled: canReadAccount,
@@ -144,6 +149,20 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
       action: "Open ranked",
     },
     {
+      mode: "Quick PvP",
+      title: "Quick PvP",
+      image: IMG_MISSION_PVP,
+      description:
+        "Use your own loadout at capped stats. Open-world PvP rewards and risks apply.",
+      status: quick
+        ? quick.enabled
+          ? `${quick.count} in queue`
+          : "Queue closed"
+        : null,
+      detail: "Chunin and above",
+      action: "Open Quick PvP",
+    },
+    {
       mode: "Training",
       title: "Training dummy",
       image: IMG_ARENA_MODE_TRAINING,
@@ -151,6 +170,7 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
       status: "Practice, no rewards",
       detail: null,
       action: "Set up dummy",
+      wide: true,
       quiet: true,
     },
   ];

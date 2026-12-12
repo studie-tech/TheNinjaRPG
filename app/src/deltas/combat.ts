@@ -70,6 +70,7 @@ export type CombatCacheBaseline = Pick<UserData, BaselineField> & {
  * values.
  */
 export type CombatCacheSnapshot = CombatCacheBaseline & {
+  quickPools?: Pick<UserData, "maxHealth" | "maxStamina" | "maxChakra">;
   masterySources: MasterySources &
     Pick<MasteryBuffUser, "bloodlineId"> & {
       /** Preserve acquisition snapshots for lobby reconstruction without another database read. */
@@ -503,7 +504,7 @@ export const getCombatAdmissionUserUpdate = ({
     allParticipantIds.includes(cacheActor.userId) &&
     (hasRecoveryProjection ||
       !queuedParticipants.some((entry) => entry.user.userId === cacheActor.userId)) &&
-    (!["SPARRING", "COMBAT", "SHRINE_WAR"].includes(battleType) ||
+    (!["SPARRING", "QUICK_PVP", "COMBAT", "SHRINE_WAR"].includes(battleType) ||
       isAttacker !== undefined) &&
     !warAggressorIds.includes(cacheActor.userId) &&
     !bracketImmunityAggressorIds.includes(cacheActor.userId) &&
@@ -516,7 +517,7 @@ export const getCombatAdmissionUserUpdate = ({
         bracketImmunityPausedAt: null,
         ...(!isTournament &&
         isAttacker &&
-        ["SPARRING", "COMBAT", "SHRINE_WAR"].includes(battleType)
+        ["SPARRING", "QUICK_PVP", "COMBAT", "SHRINE_WAR"].includes(battleType)
           ? { immunityUntil: now }
           : {}),
         ...(stealthBreakUserIds.includes(cacheActor.userId)
@@ -529,7 +530,7 @@ export const getCombatAdmissionUserUpdate = ({
     userDelta: userPatch
       ? isTournament
         ? {}
-        : ["SPARRING", "COMBAT"].includes(battleType)
+        : ["SPARRING", "QUICK_PVP", "COMBAT"].includes(battleType)
           ? { pvpFights: 1 }
           : { pveFights: 1 }
       : undefined,

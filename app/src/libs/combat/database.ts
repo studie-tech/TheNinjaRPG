@@ -68,6 +68,7 @@ import {
   updateUserOnMap,
 } from "@/libs/pusher";
 import { boostPvpGain } from "@/libs/pvpExperience";
+import { cappedPvpSilver } from "@/libs/pvpSilver";
 import { filterQuestTrackersForDbPersist, getNewTrackers } from "@/libs/quest";
 import { getPublicQuestUser } from "@/libs/quest/projection";
 import { getIsolatedPyramid } from "@/libs/questRun";
@@ -1689,6 +1690,7 @@ export const updateUser = async (
       result.droppedItems.length === 0;
     // Use one timestamp for persisted recovery and its compact completion response.
     const settledAt = new Date();
+    result.seichiSilver = cappedPvpSilver(user, result.seichiSilver, settledAt);
     let userSettlementCommitted = false;
     let itemSettlementCommitted = true;
     const rewardPetId = curBattle.extraState.petIdsByOwner?.[userId];
@@ -1771,6 +1773,7 @@ export const updateUser = async (
         if (!petRewardConfirmed) saved = await save(false);
       }
       userSettlementCommitted = saved.rowsAffected === 1;
+      if (!userSettlementCommitted) result.seichiSilver = 0;
     };
     // Defer execution so a hunting transaction never overlaps requests on its session.
     const settlementWrites: (() => PromiseLike<unknown>)[] = [
