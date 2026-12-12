@@ -143,4 +143,25 @@ describe("KessenQuestChallenge", () => {
     fireEvent.click(screen.getByRole("button", { name: /Return to the table/ }));
     expect(onOpen).toHaveBeenCalled();
   });
+
+  it("points a player still in the Academy to Lemu's lessons", () => {
+    renderBriefing({ academy: { completed: 2, total: 6 } });
+    expect(screen.getByText(/rest of the game: 2 of 6 lessons done/)).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Open the Academy" });
+    expect(link.getAttribute("href")).toBe("/kessen?tab=play");
+  });
+
+  it("greets newcomers and leaves the Academy out for graduates and once the duel is won", () => {
+    renderBriefing({ academy: { completed: 0, total: 6 } });
+    expect(screen.getByText(/New to Kessen\?/)).toBeTruthy();
+    cleanup();
+    renderBriefing({ academy: null });
+    expect(screen.queryByRole("link", { name: "Open the Academy" })).toBeNull();
+    cleanup();
+    renderBriefing({
+      academy: { completed: 0, total: 6 },
+      challenge: { ...CHALLENGE, done: true } as typeof CHALLENGE,
+    });
+    expect(screen.queryByRole("link", { name: "Open the Academy" })).toBeNull();
+  });
 });
