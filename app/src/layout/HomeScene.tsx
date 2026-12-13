@@ -1194,7 +1194,7 @@ const HomeActions = ({
     aria-label="Home actions"
     className="grid grid-cols-2 gap-2 px-3 pb-3 sm:grid-cols-4"
   >
-    <Button onClick={onSleep} disabled={sleepDisabled} className="min-h-[44px] px-2">
+    <Button onClick={onSleep} disabled={sleepDisabled} className="h-11 px-2">
       <BedDouble className="mr-2 h-4 w-4" aria-hidden />
       {sleepLabel}
     </Button>
