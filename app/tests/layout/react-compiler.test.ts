@@ -62,6 +62,8 @@ const targets = [
     ],
   ],
   ["layout/Countdown.tsx", ["Countdown"]],
+  ["layout/HomeCanvas.tsx", ["HomeCanvas"]],
+  ["layout/HomeScene.tsx", ["HomeScene"]],
   ["screens/battlelog/BattleLogScreen.tsx", ["BattleLogScreen"]],
   ["layout/LowerRightHelpBtn.tsx", ["LowerRightHelpBtn"]],
   [

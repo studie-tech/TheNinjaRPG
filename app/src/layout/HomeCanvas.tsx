@@ -21,15 +21,14 @@ export const HomeCanvas = ({
   const { timeDiff } = useUserInfo();
   const { visualEffects } = useVisualEffects();
   const current = useRef({ state, timeDiff, onLayout, onStatus });
-  current.current = { state, timeDiff, onLayout, onStatus };
+  useEffect(() => {
+    current.current = { state, timeDiff, onLayout, onStatus };
+  }, [state, timeDiff, onLayout, onStatus]);
   const { scene, error, isReady } = useGameScene(
     "home",
     mount,
     async (element, signal, onError) => {
-      const [{ createHomeScene }, { homeModels }] = await Promise.all([
-        import("@/libs/rendering/world3d/home"),
-        import("@/libs/rendering/world3d/homeModels"),
-      ]);
+      const [{ createHomeScene }, { homeModels }] = await loadHomeRenderer();
       signal.throwIfAborted();
       const instance = await createHomeScene({
         mount: element,
@@ -61,6 +60,13 @@ export const HomeCanvas = ({
     <div ref={mount} aria-hidden className="pointer-events-none absolute inset-0" />
   );
 };
+
+/** Load the renderer and its catalogue only after a home mounts. */
+const loadHomeRenderer = () =>
+  Promise.all([
+    import("@/libs/rendering/world3d/home"),
+    import("@/libs/rendering/world3d/homeModels"),
+  ]);
 
 export type HomeCanvasHandle = { setCamera: (camera: HomeCamera) => void };
 type HomeCanvasProps = {
