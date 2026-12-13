@@ -17,6 +17,237 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             slot: "head",
             profile: "head-hard",
             color: "light",
+            eyes: "blue",
+          },
+          {
+            slot: "legs",
+            profile: "pants",
+            color: "tide-ink",
+            materialColors: {
+              cloth: "tide-ink",
+              leather: "tide-ink",
+              secondary: "tide-ink",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "tide-ink",
+            materialColors: {
+              cloth: "tide-ink",
+              secondary: "tide-leather",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "tidebound-travel-coat",
+            color: "tide-ink",
+            materialColors: {
+              cloth: "tide-ink",
+              secondary: "tide-leather",
+              trim: "tide-leather",
+              gem: "tide-azure",
+              leather: "tide-ink",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "rounded-hood",
+            color: "tide-ink",
+            materialColors: {
+              cloth: "tide-ink",
+              trim: "tide-leather",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "low-neck-wrap",
+            color: "tide-ink",
+          },
+          {
+            slot: "FACE",
+            profile: "mask",
+            color: "tide-ink",
+          },
+          {
+            slot: "EYES",
+            profile: "glowing-eyes",
+            color: "tide-azure",
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "tide-ink",
+          },
+          {
+            slot: "FOREARMS",
+            profile: "padded-forearm-plates",
+            color: "tide-steel",
+            materialColors: {
+              metal: "tide-steel",
+              leather: "tide-leather",
+              cloth: "tide-ink",
+            },
+          },
+          {
+            slot: "SHINS",
+            profile: "bound-shin-guards",
+            color: "tide-steel",
+            materialColors: {
+              metal: "tide-steel",
+              leather: "tide-leather",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "oathkeeper-lantern-kit",
+            color: "tide-steel",
+            materialColors: {
+              metal: "tide-steel",
+              trim: "tide-brass",
+              gem: "tide-glow",
+              secondary: "silver",
+              leather: "tide-leather",
+            },
+          },
+        ],
+      },
+      files: [
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261019-v3-0PZU_FvlbM3ErYGlD5r56-main-e3de85db0334.webp",
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261019-v3-0PZU_FvlbM3ErYGlD5r56-thumbnail-8a9e517a1909.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "blue",
+          },
+          {
+            slot: "legs",
+            profile: "pants",
+            color: "tide-ink",
+            materialColors: {
+              cloth: "tide-ink",
+              leather: "tide-ink",
+              secondary: "tide-ink",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "tide-ink",
+            materialColors: {
+              cloth: "tide-ink",
+              secondary: "tide-leather",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "tidebound-travel-coat",
+            color: "tide-ink",
+            materialColors: {
+              cloth: "tide-ink",
+              secondary: "tide-leather",
+              trim: "tide-leather",
+              gem: "tide-azure",
+              leather: "tide-ink",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "rounded-hood",
+            color: "tide-ink",
+            materialColors: {
+              cloth: "tide-ink",
+              trim: "tide-leather",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "low-neck-wrap",
+            color: "tide-ink",
+          },
+          {
+            slot: "FACE",
+            profile: "mask",
+            color: "tide-ink",
+          },
+          {
+            slot: "EYES",
+            profile: "glowing-eyes",
+            color: "tide-azure",
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "tide-ink",
+          },
+          {
+            slot: "FOREARMS",
+            profile: "padded-forearm-plates",
+            color: "tide-steel",
+            materialColors: {
+              metal: "tide-steel",
+              leather: "tide-leather",
+              cloth: "tide-ink",
+            },
+          },
+          {
+            slot: "SHINS",
+            profile: "bound-shin-guards",
+            color: "tide-steel",
+            materialColors: {
+              metal: "tide-steel",
+              leather: "tide-leather",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "wayfinder-compass-spike-kit",
+            color: "wayfinder-iron",
+            materialColors: {
+              cloth: "silver",
+              fur: "wayfinder-leather",
+              metal: "wayfinder-iron",
+              trim: "wayfinder-brass",
+              secondary: "wayfinder-dial",
+              gem: "wayfinder-blue",
+              leather: "wayfinder-leather",
+            },
+          },
+        ],
+      },
+      files: [
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-v7T9_XdGMfP46em0dPuBc-main-84598d9f5e8a.webp",
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-v7T9_XdGMfP46em0dPuBc-thumbnail-1f08c23635b5.png",
+        "https://uploadthing.b-cdn.net/f/thumbnail-8MCW9gZoRzC_oTI7nrWPK.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
             eyes: "white",
           },
           {

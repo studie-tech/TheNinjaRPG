@@ -1537,3 +1537,53 @@ it("keeps the fitted tank and arm markings scoped to the fighter's exact artwork
     }),
   ).toBe(player);
 });
+
+it("keeps lantern and compass outfits on their exact artwork across delivery aliases", () => {
+  const families = [
+    {
+      profile: "oathkeeper-lantern-kit",
+      images: [
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-0PZU_FvlbM3ErYGlD5r56-main-e3de85db0334.webp",
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-0PZU_FvlbM3ErYGlD5r56-thumbnail-8a9e517a1909.png",
+      ],
+    },
+    {
+      profile: "wayfinder-compass-spike-kit",
+      images: [
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-v7T9_XdGMfP46em0dPuBc-main-84598d9f5e8a.webp",
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-v7T9_XdGMfP46em0dPuBc-thumbnail-1f08c23635b5.png",
+        "https://ui0arpl8sm.ufs.sh/f/thumbnail-8MCW9gZoRzC_oTI7nrWPK.png",
+      ],
+    },
+  ];
+  for (const { profile, images } of families) {
+    for (const image of images) {
+      const look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+      expect(look?.layers.find((layer) => layer.slot === "HAND_1")?.profile).toBe(
+        profile,
+      );
+      expect(look?.layers.find((layer) => layer.slot === "CHEST")?.profile).toBe(
+        "tidebound-travel-coat",
+      );
+      expect(
+        resolveWorldActorAppearance({
+          isNpc: true,
+          avatarLight: `${image}?width=128#face`,
+        }),
+      ).toBe(look);
+      const unrelated = new URL(image);
+      unrelated.hostname = "unrelated.example";
+      expect(
+        resolveWorldActorAppearance({ isAi: true, avatar: unrelated.href }),
+      ).toBeUndefined();
+      expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+    }
+  }
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar:
+        "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    }),
+  ).toBeUndefined();
+});
