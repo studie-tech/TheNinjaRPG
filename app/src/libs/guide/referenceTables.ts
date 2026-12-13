@@ -1,4 +1,5 @@
 import { escapeUTF8 } from "entities";
+import { SITE_URL } from "@/drizzle/constants";
 
 export interface GuideReferenceTable {
   key: string;
@@ -55,11 +56,23 @@ export const getGuideAuthoredJutsuIds = (content: string) => {
     (section: string, _staffProse: string, table: string) =>
       section.slice(0, -table.length),
   );
+  const siteHostname = new URL(SITE_URL).hostname.replace(/^www\./, "");
   return [
     ...new Set(
-      [...authored.matchAll(/href=["']\/manual\/jutsu\/([\w-]+)["']/g)]
-        .map((match) => match[1])
-        .filter((id): id is string => !!id),
+      [...authored.matchAll(/href=["']([^"']*)["']/g)].flatMap((match) => {
+        try {
+          const url = new URL(match[1] ?? "", SITE_URL);
+          if (
+            !["http:", "https:"].includes(url.protocol) ||
+            url.hostname.replace(/^www\./, "") !== siteHostname
+          )
+            return [];
+          const id = /^\/manual\/jutsu\/([\w-]+)$/.exec(url.pathname)?.[1];
+          return id ? [id] : [];
+        } catch {
+          return [];
+        }
+      }),
     ),
   ];
 };

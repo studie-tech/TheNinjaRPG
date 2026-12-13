@@ -1,10 +1,52 @@
 import { expect, it, mock } from "bun:test";
+import { SITE_URL } from "@/drizzle/constants";
 import {
   refreshGuideReferenceTables,
   renderGuideReferenceTable,
 } from "@/libs/guide/referenceTables";
 import type { DrizzleClient } from "@/server/db";
 import { fetchGuideReferenceTables } from "@/server/utils/guideReferences";
+import sanitize from "@/utils/sanitize";
+
+it.each([
+  "/manual/jutsu/probe#effects",
+  `${SITE_URL}/manual/jutsu/probe?tab=effects#effects`,
+  `${SITE_URL.replace("www.", "")}/manual/jutsu/probe#effects`,
+])("keeps current definitions selected by a saved authored link %s", async (href) => {
+  const findMany = mock(() =>
+    Promise.resolve([
+      {
+        id: "probe",
+        name: "Current technique",
+        actionCostPerc: 23,
+        cooldown: 2,
+        effects: [],
+      },
+    ]),
+  );
+  const client = { query: { jutsu: { findMany } } } as unknown as DrizzleClient;
+  const snapshot = renderGuideReferenceTable({
+    key: "jutsu-effects",
+    title: "Current jutsu definitions",
+    columns: ["Jutsu"],
+    rows: [[{ text: "Old technique", href: "/manual/jutsu/old" }]],
+  });
+  const content = sanitize(`<p><a href="${href}">Staff choice</a></p>${snapshot}`);
+  const tables = await fetchGuideReferenceTables(client, {
+    slug: "custom-strategy",
+    content,
+    relatedBloodlineId: null,
+  });
+  expect(findMany).toHaveBeenCalledTimes(1);
+  expect(tables).toHaveLength(1);
+  expect(tables[0]?.rows).toEqual([
+    [{ text: "Current technique", href: "/manual/jutsu/probe" }, 23, 2, ""],
+  ]);
+  const refreshed = refreshGuideReferenceTables(content, tables);
+  expect(refreshed).toContain(content.slice(0, content.indexOf("<h2")));
+  expect(refreshed).toContain("Current technique");
+  expect(refreshed).not.toContain("Old technique");
+});
 
 it("empties a saved jutsu snapshot after its selectors are cleared without reading definitions", async () => {
   const findMany = mock(() => Promise.resolve([]));

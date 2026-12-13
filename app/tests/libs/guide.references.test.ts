@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { TOTAL_MASTERY_CAP, USER_CAPS } from "@/drizzle/constants";
+import { SITE_URL, TOTAL_MASTERY_CAP, USER_CAPS } from "@/drizzle/constants";
 import { COMBAT_EFFECT_PREVENTS } from "@/libs/combat/prevention";
 import { prepareGuideHtml } from "@/libs/guide/html";
 import { getGuideConstantReferences } from "@/libs/guide/references";
@@ -95,6 +95,66 @@ describe("live guide references", () => {
   it("extracts authored jutsu links while excluding only the managed table", () => {
     const stored = `<h2 id="guide-reference-jutsu-effects">Definitions</h2><p><a href="/manual/jutsu/support">Authored support</a></p><table><tr><td><a href="/manual/jutsu/stale">Old kit</a></td></tr></table><h2>Authored comparison</h2><table><tr><td><a href="/manual/jutsu/other">Other option</a></td></tr></table>`;
     expect(getGuideAuthoredJutsuIds(stored)).toEqual(["support", "other"]);
+  });
+  it.each([
+    "/manual/jutsu/probe",
+    "/manual/jutsu/probe#effects",
+    "/manual/jutsu/probe?tab=effects",
+    "/manual/jutsu/probe?tab=effects&view=full#effects",
+    `${SITE_URL}/manual/jutsu/probe`,
+    `${SITE_URL}/manual/jutsu/probe?tab=effects#effects`,
+    `${SITE_URL.replace("www.", "")}/manual/jutsu/probe`,
+    `${SITE_URL.replace("www.", "")}/manual/jutsu/probe#effects`,
+    "//www.theninja-rpg.com/manual/jutsu/probe#effects",
+  ])("retains a saved authored jutsu selection from %s", (href) => {
+    const snapshot = renderGuideReferenceTable({
+      key: "jutsu-effects",
+      title: "Definitions",
+      columns: ["Jutsu"],
+      rows: [[{ text: "Old kit", href: `${SITE_URL}/manual/jutsu/stale#effects` }]],
+    });
+    const stored = sanitize(
+      snapshot.replace(
+        "</h2>",
+        `</h2><p><a href="${href}">Staff choice</a><a href="${href}">Repeated choice</a></p>`,
+      ),
+    );
+    expect(getGuideAuthoredJutsuIds(stored)).toEqual(["probe"]);
+  });
+  it("deduplicates selections across saved relative and absolute links", () => {
+    expect(
+      getGuideAuthoredJutsuIds(
+        sanitize(
+          `<a href="/manual/jutsu/probe#effects">First</a><a href="${SITE_URL}/manual/jutsu/probe?tab=effects">Repeated</a><a href="/manual/jutsu/other">Other</a>`,
+        ),
+      ),
+    ).toEqual(["probe", "other"]);
+  });
+  it.each([
+    "https://example.com/manual/jutsu/probe",
+    `${SITE_URL}.evil.example/manual/jutsu/probe`,
+    "https://other.theninja-rpg.com/manual/jutsu/probe",
+    "https://www.theninja-rpg.com@evil.example/manual/jutsu/probe",
+    "http://[/manual/jutsu/probe",
+    "https://%/manual/jutsu/probe",
+    "ftp://www.theninja-rpg.com/manual/jutsu/probe",
+    "javascript:/manual/jutsu/probe",
+    "mailto:staff@theninja-rpg.com/manual/jutsu/probe",
+    "/manual/jutsu/probe/extra",
+    "/manual/jutsu/",
+  ])("ignores a saved non-jutsu or foreign destination %s", (href) => {
+    expect(
+      getGuideAuthoredJutsuIds(sanitize(`<a href="${href}">Other link</a>`)),
+    ).toEqual([]);
+  });
+  it("does not select jutsu from absolute links inside the managed table", () => {
+    const snapshot = renderGuideReferenceTable({
+      key: "jutsu-effects",
+      title: "Definitions",
+      columns: ["Jutsu"],
+      rows: [[{ text: "Old kit", href: `${SITE_URL}/manual/jutsu/stale#effects` }]],
+    });
+    expect(getGuideAuthoredJutsuIds(sanitize(snapshot))).toEqual([]);
   });
   it("adds a missing reference and remains idempotent on another render", () => {
     const tables = getGuideConstantReferences("training");
