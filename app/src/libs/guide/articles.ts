@@ -1,4 +1,9 @@
 import type { GuideCategory } from "@/drizzle/constants";
+import {
+  AI_PROFILE_MAX_RULES,
+  CoreVillages,
+  RANKS_RESTRICTED_FROM_PVP,
+} from "@/drizzle/constants";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import { getGuideConstantReferences } from "@/libs/guide/references";
 import { refreshGuideReferenceTables } from "@/libs/guide/referenceTables";
@@ -177,8 +182,7 @@ const articles: GuideSeedArticle[] = [
     sortOrder: 17,
     published: true,
     sourceUrl: "https://the-ninja-rpg.fandom.com/wiki/AI_Rule_Set",
-    content:
-      '<p>Every character has AI rules that can fight automatically. Each jutsu loadout has its own rules, so switching loadout switches them too; a loadout uses the default rules until you write custom ones. Rules are condition → action pairs evaluated in order. The default set already moves you into range; custom rules (up to 20, plus the fallback rules) are for potions, pierce, heals and combo order.</p><h2>Write rules the way you play</h2><ul><li>First: if distance is higher than your melee range, move toward the closest opponent.</li><li>Then: if your health is low, use a self-targeted heal or potion (set the target to self).</li><li>Then: fire tagged jutsu in the order you would click them.</li></ul><p>The AI cannot break targeting rules. A ground or self jutsu will not fire on an opponent-targeted action. Switch AI control off below the battlefield to fight manually at any time — see <a href="/guide/combat">combat</a>.</p>',
+    content: `<p>Every character has AI rules that can fight automatically. Each jutsu loadout has its own rules, so switching loadout switches them too; a loadout uses the default rules until you write custom ones. Rules are condition → action pairs evaluated in order. The default set already moves you into range; custom rules (up to ${AI_PROFILE_MAX_RULES}, plus the fallback rules) are for potions, pierce, heals and combo order.</p><h2>Write rules the way you play</h2><ul><li>First: if distance is higher than your melee range, move toward the closest opponent.</li><li>Then: if your health is low, use a self-targeted heal or potion (set the target to self).</li><li>Then: fire tagged jutsu in the order you would click them.</li></ul><p>The AI cannot break targeting rules. A ground or self jutsu will not fire on an opponent-targeted action. Switch AI control off below the battlefield to fight manually at any time — see <a href="/guide/combat">combat</a>.</p>`,
   },
   {
     slug: "raids",
@@ -247,8 +251,7 @@ const articles: GuideSeedArticle[] = [
     sortOrder: 30,
     published: true,
     sourceUrl: "https://the-ninja-rpg.fandom.com/wiki/Villages",
-    content:
-      '<p>Your village is your home community in Seichi. The five core villages are <strong>Shirohana, Tsukimori, Hyorin, Akasumi and Akikaze</strong>. Choose using the current game roster and the people you want to play with; old wiki names may describe retired or renamed settlements.</p><h2>What matters when choosing</h2><ul><li><strong>Community:</strong> look for players whose activity times and approach to the game suit you.</li><li><strong>Current politics:</strong> alliances and wars can change. Check the <a href="/townhall">Town Hall</a> instead of assuming a permanent ally or enemy.</li><li><strong>Available content:</strong> review village notices, quests and any village restrictions on the bloodline or jutsu you want to use.</li><li><strong>Travel:</strong> your home village provides a base with its current buildings and services; use the <a href="/village">village map</a> to find them.</li></ul><h2>Your first village</h2><p>Complete the academy tutorial and Genin promotion path. Follow the village-choice instructions offered during that progression. This is different from leaving a village or joining again as an outlaw.</p><ol><li>Finish the current academy objective and claim its result.</li><li>Review the available promotion quest and satisfy its current requirements.</li><li>Read the village options offered by the quest before confirming your choice.</li><li>After joining, open the village map and find your training, shop, hospital and home controls.</li></ol><p>Use <a href="/guide/getting-started">Getting started</a> for the first-session path and <a href="/guide/ranks">Ranks</a> for later progression.</p><h2>Changing allegiance later</h2><p>Leaving, rejoining and changing allegiance have their own rank, status and membership requirements. These can include faction or squad membership, war or combat state, and rejoin restrictions after expulsion. Read the current confirmation and any training or regeneration consequences before committing. Do not become an outlaw merely to repeat the first-village selection step.</p><h2>Exploring beyond your village</h2><p>Use <a href="/guide/world">Travel and the World of Seichi</a> to distinguish local movement from the globe. <a href="/guide/wake-island">Wake Island</a> is a destination for additional activities, not another core-village choice.</p>',
+    content: `<p>Your village is your home community in Seichi. The five core villages are <strong>${CoreVillages.join(", ")}</strong>. Choose using the current game roster and the people you want to play with; old wiki names may describe retired or renamed settlements.</p><h2>What matters when choosing</h2><ul><li><strong>Community:</strong> look for players whose activity times and approach to the game suit you.</li><li><strong>Current politics:</strong> alliances and wars can change. Check the <a href="/townhall">Town Hall</a> instead of assuming a permanent ally or enemy.</li><li><strong>Available content:</strong> review village notices, quests and any village restrictions on the bloodline or jutsu you want to use.</li><li><strong>Travel:</strong> your home village provides a base with its current buildings and services; use the <a href="/village">village map</a> to find them.</li></ul><h2>Your first village</h2><p>Complete the academy tutorial and Genin promotion path. Follow the village-choice instructions offered during that progression. This is different from leaving a village or joining again as an outlaw.</p><ol><li>Finish the current academy objective and claim its result.</li><li>Review the available promotion quest and satisfy its current requirements.</li><li>Read the village options offered by the quest before confirming your choice.</li><li>After joining, open the village map and find your training, shop, hospital and home controls.</li></ol><p>Use <a href="/guide/getting-started">Getting started</a> for the first-session path and <a href="/guide/ranks">Ranks</a> for later progression.</p><h2>Changing allegiance later</h2><p>Leaving, rejoining and changing allegiance have their own rank, status and membership requirements. These can include faction or squad membership, war or combat state, and rejoin restrictions after expulsion. Read the current confirmation and any training or regeneration consequences before committing. Do not become an outlaw merely to repeat the first-village selection step.</p><h2>Exploring beyond your village</h2><p>Use <a href="/guide/world">Travel and the World of Seichi</a> to distinguish local movement from the globe. <a href="/guide/wake-island">Wake Island</a> is a destination for additional activities, not another core-village choice.</p>`,
   },
   {
     slug: "world",
@@ -316,7 +319,7 @@ const articles: GuideSeedArticle[] = [
     faq: [
       {
         question: "Who is locked out of PvP?",
-        answer: "STUDENT and GENIN cannot participate in open PvP.",
+        answer: `${RANKS_RESTRICTED_FROM_PVP.join(" and ")} cannot participate in open PvP.`,
       },
     ],
     content:
