@@ -727,7 +727,7 @@ describe("combat active effects", () => {
     },
   );
 
-  it("names damage modifiers in plain words instead of signs", () => {
+  it("names and colors damage modifiers by their effect on the fighter", () => {
     const mod = (type: string, id: string, power: number, elements?: string[]) =>
       makeEffect(
         type as "increasedamagegiven",
@@ -749,17 +749,28 @@ describe("combat active effects", () => {
       />,
     );
     const sections = [
-      ["Damage Given Buffs", "Fire", "20%"],
-      ["Damage Given Reduction", "Water", "15%"],
-      ["Damage Taken Reduction", "Wind", "25%"],
-      ["Damage Taken Increase", "Lightning", "30%"],
+      ["Damage Given Buffs", "Fire", "20%", "green"],
+      ["Damage Given Reduction", "Water", "15%", "red"],
+      ["Damage Taken Reduction", "Wind", "25%", "green"],
+      ["Damage Taken Increase", "Lightning", "30%", "red"],
     ] as const;
-    for (const [label, element, value] of sections) {
+    for (const [label, element, value, color] of sections) {
       const section = view.getByRole("region", { name: label });
       expect(within(section).getByText(label)).toBeTruthy();
       expect(section.querySelector("abbr")).toBeNull();
-      expect(within(section).getByText(element, { selector: "div" })).toBeTruthy();
-      expect(within(section).getByText(value)).toBeTruthy();
+      const scope = within(section).getByText(element, { selector: "div" });
+      expect(scope.className).not.toMatch(/text-(green|red)-/);
+      const amount = within(section).getByText(value);
+      expect(amount.classList.contains(`text-${color}-700`)).toBe(true);
+      expect(amount.classList.contains(`dark:text-${color}-400`)).toBe(true);
+      expect(
+        amount.classList.contains(
+          `in-[:is([role=tooltip],[data-sidebar-content],.tnr-pixel-side-panel)]:text-${color}-400`,
+        ),
+      ).toBe(true);
+      expect(within(section).getByText("2 rounds").className).not.toMatch(
+        /text-(green|red)-/,
+      );
       expect(section.textContent).not.toMatch(/[+-]\d/);
     }
     expect(view.queryByText("Damage Given")).toBeNull();
@@ -790,12 +801,13 @@ describe("combat active effects", () => {
         const section = view.getByRole("region", { name: label });
         const value = within(section).getByText("0%");
         expect(value.classList.contains("line-through")).toBe(sealed);
+        expect(value.className).not.toMatch(/text-(green|red)-/);
         expect(section.textContent).toContain("2 rounds");
       }
     },
   );
 
-  it("keeps signed values for compact non-damage effects", () => {
+  it("colors signed non-damage values by their direction", () => {
     const effects = [
       makeEffect(
         "decreasestat",
@@ -806,9 +818,30 @@ describe("combat active effects", () => {
       makeEffect("increaseheal", { power: 20, rounds: 2 }, runtime),
     ];
     const view = render(<VisualizeEffects effects={effects} userId={userId} />);
-    expect(view.getByText("-12%")).toBeTruthy();
-    expect(view.getByText("+13%")).toBeTruthy();
-    expect(view.getByText("+20%")).toBeTruthy();
+    expect(view.getByText("-12%").classList.contains("text-red-700")).toBe(true);
+    expect(view.getByText("+13%").classList.contains("text-green-700")).toBe(true);
+    expect(view.getByText("+20%").classList.contains("text-green-700")).toBe(true);
+  });
+
+  it("keeps an amount neutral when it rounds to zero", () => {
+    const effect = makeEffect(
+      "increasedamagegiven",
+      { power: 0.4, rounds: 2 },
+      runtime,
+    );
+    const view = render(<VisualizeEffects effects={[effect]} userId={userId} />);
+    expect(view.getByText("0%").className).not.toMatch(/text-(green|red)-/);
+  });
+
+  it("colors residual damage as harmful when its magnitude is positive", () => {
+    const effect = makeDamageEffect({
+      ...runtime,
+      calculation: "static",
+      power: 17,
+      rounds: 2,
+    });
+    const view = render(<VisualizeEffects effects={[effect]} userId={userId} />);
+    expect(view.getByText("+17").classList.contains("text-red-700")).toBe(true);
   });
 
   it("files a net damage modifier under the direction it ends up in", () => {
