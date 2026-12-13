@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import {
   AnimationClip,
+  AnimationMixer,
   Bone,
   BoxGeometry,
   Group,
@@ -149,6 +150,34 @@ it("keeps one rig across ordinary motions and samples backwards after a clamped 
   actor.dispose();
   expect(original.dispose).toHaveBeenCalledTimes(1);
   for (const release of f.released) expect(release).toHaveBeenCalledTimes(1);
+});
+
+it("retains repeated still poses and clamped falls while effect clocks and replay seeks remain independent", async () => {
+  const f = fixture(),
+    actor = await createCharacterModelMotion(f.options);
+  cleanups.push(actor.dispose);
+  await Promise.all([actor.prepare("walk"), actor.prepare("die")]);
+  const sample = vi.spyOn(AnimationMixer.prototype, "setTime"),
+    effects = vi.spyOn(flames, "sampleCharacterFlames"),
+    root = f.loaded[0]!.root;
+  for (let frame = 0; frame < 60; frame++) actor.render("walk", 0);
+  expect(root.position.x).toBe(0);
+  expect(sample).toHaveBeenCalledTimes(1);
+  expect(effects).toHaveBeenCalledTimes(60);
+  for (const time of [1, 1.1, 1.5, 2]) actor.render("die", time, false);
+  expect(root.position.x).toBe(2);
+  expect(sample).toHaveBeenCalledTimes(2);
+  expect(effects).toHaveBeenLastCalledWith(root, 2, 1);
+  actor.render("die", 0.3, false);
+  expect(root.position.x).toBeCloseTo(0.6, 6);
+  expect(effects).toHaveBeenLastCalledWith(root, 0.3, 0.3);
+  actor.render("walk", 0);
+  expect(root.position.x).toBe(0);
+  actor.render("walk", 0.25);
+  expect(root.position.x).toBeCloseTo(0.5, 6);
+  actor.render("walk", 1.25);
+  expect(root.position.x).toBeCloseTo(0.5, 6);
+  expect(sample).toHaveBeenCalledTimes(5);
 });
 
 it("settles held equipment on the actor ground during death and restores it when replay returns to walking", async () => {
