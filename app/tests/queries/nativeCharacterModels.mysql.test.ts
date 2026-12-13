@@ -330,6 +330,11 @@ describeWithDatabase("native character catalog migration", () => {
       ["riveted-roundshield", "Riveted round shield"],
       ["patrol-leaf-spear", "Patrol leaf spear"],
       ["water-wrap-tunic", "Water wrap tunic"],
+      ["tidebound-travel-coat", "Tidebound travel coat"],
+      ["oathkeeper-lantern-kit", "Lantern and knife"],
+      ["oathkeeper-left-knife-kit", "Lantern and left-hand knife"],
+      ["wayfinder-compass-spike-kit", "Compass and waymark spike"],
+      ["wayfinder-left-spike-kit", "Compass and left-hand spike"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -432,6 +437,11 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "riveted-roundshield", name: "Custom riveted shield" },
       { ...asset, id: "patrol-leaf-spear", name: "Custom patrol spear" },
       { ...asset, id: "water-wrap-tunic", name: "Custom water wrap" },
+      { ...asset, id: "tidebound-travel-coat", name: "Custom travel coat" },
+      { ...asset, id: "oathkeeper-lantern-kit", name: "Custom lantern kit" },
+      { ...asset, id: "oathkeeper-left-knife-kit", name: "Custom left lantern kit" },
+      { ...asset, id: "wayfinder-compass-spike-kit", name: "Custom compass kit" },
+      { ...asset, id: "wayfinder-left-spike-kit", name: "Custom left compass kit" },
       { ...asset, id: "plated-headband", name: "Custom plated headband" },
       { ...asset, id: "close-segmented-armour", name: "Custom segmented armour" },
       { ...asset, id: "lapped-hip-guards", name: "Custom hip guards" },
