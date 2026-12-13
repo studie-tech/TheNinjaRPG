@@ -22,9 +22,12 @@ import {
   HOME_WALL_PAINTS,
   type HomeFurnitureRotation,
   type HomeType,
+  type UserStatus,
 } from "@/drizzle/constants";
 import { HomePropertyBackdrop } from "@/layout/HomePropertyBackdrop";
 import Image from "@/layout/Image";
+import { SleepStatus } from "@/layout/SleepStatus";
+import { getGameLayout } from "@/libs/gameLayouts";
 import {
   fitHomeFurniturePlacement,
   getHomeFurnitureGeometry,
@@ -51,6 +54,7 @@ import {
 import { HOME_ART_PLANS } from "@/libs/homeRoomGeometry";
 import { cn } from "@/libs/shadui";
 import { bunnyImageUrl } from "@/utils/image";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import type { HomePlacement, HomeRoomStyle } from "@/validators/home";
 
 /** A furnished residence with a reversible draft; the page owns persistence and game actions. */
@@ -58,7 +62,7 @@ export const HomeScene = ({
   homeType,
   biome = "ground",
   isGuest,
-  isAsleep,
+  sleepStatus,
   isTogglingSleep,
   onSleep,
   onStorage,
@@ -77,6 +81,9 @@ export const HomeScene = ({
   styles = [],
   isVisiting = false,
 }: HomeSceneProps) => {
+  const { frame } = getGameLayout(useActiveLayout());
+  const isAsleep = sleepStatus === "ASLEEP";
+  const canToggleSleep = sleepStatus === "AWAKE" || isAsleep;
   // Keep SVG clip paths unique across rendered scene instances.
   const floorClipId = useId();
   const sceneRef = useRef<HTMLFieldSetElement>(null);
@@ -682,7 +689,8 @@ export const HomeScene = ({
                   (isEditing && isMovementDisabled) ||
                   (!isEditing &&
                     ((details.action === "storage" && isGuest) ||
-                      (details.action === "sleep" && isTogglingSleep)))
+                      (details.action === "sleep" &&
+                        (!canToggleSleep || isTogglingSleep))))
                 }
                 className={className}
                 style={style}
@@ -1137,20 +1145,41 @@ export const HomeScene = ({
           </div>
         </div>
       )}
-      {!isVisiting && (
-        <p role="status" aria-live="polite" className="sr-only">
-          {isTogglingSleep
-            ? "Changing sleep status…"
-            : isAsleep
-              ? "You are asleep. Resting restores your energy."
-              : "You are awake."}
-        </p>
+      {!isVisiting && canToggleSleep && (
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-2",
+            // The sidebar or sector HUD already shows the character's sleep state.
+            frame === "sector"
+              ? "hidden"
+              : frame === "panel"
+                ? "min-[1100px]:hidden"
+                : "md:hidden",
+          )}
+        >
+          {/* Local changes already announce their result through the mutation toast. */}
+          <span
+            role="status"
+            aria-live={isTogglingSleep ? "off" : "polite"}
+            aria-atomic="true"
+          >
+            <SleepStatus status={sleepStatus} />
+          </span>
+          {isAsleep && (
+            <p className="text-muted-foreground text-sm">
+              Resting restores your energy.
+            </p>
+          )}
+          <p role="status" className="sr-only">
+            {isTogglingSleep ? "Changing sleep status…" : ""}
+          </p>
+        </div>
       )}
       {!isEditing && !isVisiting && (
         <HomeActions
           sleepLabel={sleepLabel}
           isGuest={isGuest}
-          isTogglingSleep={isTogglingSleep}
+          sleepDisabled={!canToggleSleep || isTogglingSleep}
           onSleep={onSleep}
           onStorage={onStorage}
           onKitchen={onKitchen}
@@ -1165,20 +1194,20 @@ export const HomeScene = ({
 const HomeActions = ({
   sleepLabel,
   isGuest,
-  isTogglingSleep,
+  sleepDisabled,
   onSleep,
   onStorage,
   onKitchen,
   onFarm,
 }: Pick<
   HomeSceneProps,
-  "isGuest" | "isTogglingSleep" | "onSleep" | "onStorage" | "onKitchen" | "onFarm"
-> & { sleepLabel: string }) => (
+  "isGuest" | "onSleep" | "onStorage" | "onKitchen" | "onFarm"
+> & { sleepLabel: string; sleepDisabled: boolean }) => (
   <fieldset
     aria-label="Home actions"
     className="grid grid-cols-2 gap-2 px-3 pb-3 sm:grid-cols-4"
   >
-    <Button onClick={onSleep} disabled={isTogglingSleep} className="h-11 px-2">
+    <Button onClick={onSleep} disabled={sleepDisabled} className="h-11 px-2">
       <BedDouble className="mr-2 h-4 w-4" aria-hidden />
       {sleepLabel}
     </Button>
@@ -1284,7 +1313,7 @@ type HomeSceneProps = {
   styles?: HomeRoomStyle[];
   isVisiting?: boolean;
   isGuest: boolean;
-  isAsleep: boolean;
+  sleepStatus?: UserStatus;
   isTogglingSleep: boolean;
   isDecorating: boolean;
   onDecoratingChange: (isDecorating: boolean) => void;

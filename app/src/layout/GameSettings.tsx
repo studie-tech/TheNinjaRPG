@@ -29,6 +29,7 @@ import {
   LIGHT_LAYOUT_STORAGE_KEY,
   SWAP_SIDEBARS_STORAGE_KEY,
 } from "@/libs/layoutPreference";
+import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import {
   RENDER_QUALITIES,
@@ -501,26 +502,41 @@ export const SettingsToggle = ({
   description,
   checked,
   disabled,
+  compact = false,
   onCheckedChange,
 }: {
   label: string;
   description?: string;
   checked: boolean;
   disabled?: boolean;
+  /** Keep related controls close together, with short hints inline. */
+  compact?: boolean;
   onCheckedChange: (checked: boolean) => void;
 }) => {
   const id = useId();
   return (
-    <div className="flex min-h-11 items-center justify-between gap-4 py-2">
+    <div
+      className={cn(
+        "flex items-center justify-between gap-4",
+        compact ? "min-h-9 py-1" : "min-h-11 py-2",
+      )}
+    >
       <label
         htmlFor={id}
-        className={`flex-1 cursor-pointer text-sm ${disabled ? "opacity-50" : ""}`}
+        className={cn(
+          "flex-1 cursor-pointer text-sm",
+          compact && "flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-medium",
+          disabled && "opacity-50",
+        )}
       >
         {label}
         {description && (
           <span
             id={`${id}-description`}
-            className="text-muted-foreground mt-0.5 block text-xs"
+            className={cn(
+              "text-muted-foreground text-xs font-normal",
+              !compact && "mt-0.5 block",
+            )}
           >
             {description}
           </span>

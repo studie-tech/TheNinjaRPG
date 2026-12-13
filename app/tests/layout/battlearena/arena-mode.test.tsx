@@ -21,6 +21,11 @@ import * as image from "@/layout/Image";
 import * as itemLoadout from "@/layout/ItemLoadoutSelector";
 import * as jutsuLoadout from "@/layout/JutsuLoadoutSelector";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../../setup/browserGlobals";
 import { mockUserContextValue } from "../../setup/userContext";
 
 let mutate: ReturnType<typeof vi.fn>;
@@ -30,6 +35,7 @@ let autoWakeUp = true;
 let tutorialStep: unknown;
 
 beforeEach(() => {
+  installBrowserGlobals();
   vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
     prepareCombatEntry: vi.fn(),
     loadBattle: vi.fn(),
@@ -86,10 +92,14 @@ beforeEach(() => {
   )) as never);
 });
 
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
+  await act(async () => {
+    cleanup();
+    await flushRadixFocus();
+  });
   document.body.innerHTML = "";
   vi.restoreAllMocks();
+  restoreBrowserGlobals();
 });
 
 it("names the selected opponent on the fight button", () => {
@@ -142,7 +152,7 @@ it("asks to wake up when automatic waking is disabled", () => {
   render(<ArenaMode aiId="ai-1" setAiId={vi.fn()} />);
   expect(screen.queryByRole("button", { name: "Fight Yama" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /Wake up/ }));
-  expect(toggleSleep).toHaveBeenCalled();
+  expect(toggleSleep).toHaveBeenCalledWith("ASLEEP");
 });
 
 it("keeps the tutorial fight action available for automatic waking", () => {
@@ -155,6 +165,94 @@ it("keeps the tutorial fight action available for automatic waking", () => {
   expect(mutate).toHaveBeenCalledWith({ aiId: "ai-1", autoCombat: false });
   expect(toggleSleep).not.toHaveBeenCalled();
 });
+
+it("leaves the player asleep on cancel and starts the chosen fight once on confirmation", async () => {
+  status = "ASLEEP";
+  vi.spyOn(sleep, "useArenaWakeConfirmationSetting").mockReturnValue([true, vi.fn()]);
+  render(<ArenaMode aiId="ai-1" setAiId={vi.fn()} />);
+  const fight = screen.getByRole("button", { name: "Fight Yama" });
+  fight.focus();
+  fireEvent.click(fight);
+  const dialog = screen.getByRole("dialog", {
+    name: "Wake up and start the fight?",
+  });
+  expect(mutate).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Stay asleep" }));
+  await act(async () => flushRadixFocus());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(fight);
+  expect(mutate).not.toHaveBeenCalled();
+  expect(toggleSleep).not.toHaveBeenCalled();
+
+  fireEvent.click(fight);
+  const confirm = screen.getByRole("button", { name: "Wake up and start the fight" });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  expect(mutate).toHaveBeenCalledTimes(1);
+  expect(mutate).toHaveBeenCalledWith({ aiId: "ai-1", autoCombat: true });
+  expect(toggleSleep).not.toHaveBeenCalled();
+});
+
+it.each(["rejected", "transport error"] as const)(
+  "returns focus to retry after a confirmed start ends with %s",
+  async (failure) => {
+    status = "ASLEEP";
+    vi.spyOn(sleep, "useArenaWakeConfirmationSetting").mockReturnValue([true, vi.fn()]);
+    let isPending = false;
+    let callbacks!: {
+      onSuccess: (result: { success: false; message: string }) => Promise<void>;
+      onError: (error: Error) => void;
+    };
+    mutate.mockImplementation(() => {
+      isPending = true;
+    });
+    Object.assign(client.api.combat.startArenaBattle, {
+      useMutation: (options: typeof callbacks) => {
+        callbacks = options;
+        return { mutate, isPending };
+      },
+    });
+    render(<ArenaMode aiId="ai-1" setAiId={vi.fn()} />);
+    const fight = screen.getByRole("button", { name: "Fight Yama" });
+    fight.focus();
+    fireEvent.click(fight);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Wake up and start the fight" }),
+    );
+    await act(async () => flushRadixFocus());
+    expect(screen.getByRole("dialog").getAttribute("aria-busy")).toBe("true");
+    expect(
+      screen.getByRole("button", { name: "Stay asleep" }).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(fight.matches(":disabled")).toBe(true);
+    await act(async () => {
+      isPending = false;
+      if (failure === "rejected")
+        await callbacks.onSuccess({ success: false, message: "Cannot start" });
+      else callbacks.onError(new Error("Connection lost"));
+    });
+    await act(async () => flushRadixFocus());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fight.matches(":disabled")).toBe(false);
+    expect(document.activeElement).toBe(fight);
+  },
+);
+
+it.each([true, false])(
+  "prevents an unconfirmed wake if an awake profile goes stale with auto-wake %s",
+  (preference) => {
+    autoWakeUp = preference;
+    vi.spyOn(sleep, "useArenaWakeConfirmationSetting").mockReturnValue([true, vi.fn()]);
+    render(<ArenaMode aiId="ai-1" setAiId={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Fight Yama" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mutate).toHaveBeenCalledWith({
+      aiId: "ai-1",
+      autoCombat: true,
+      preventAutoWake: true,
+    });
+  },
+);
 
 it("scrolls opponents in one row and gives the battle setup its own row below", () => {
   render(<ArenaMode aiId="ai-1" setAiId={vi.fn()} />);

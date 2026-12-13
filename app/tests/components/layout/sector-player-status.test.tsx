@@ -87,6 +87,20 @@ it("keeps five live HUD meters while profile pools update", () => {
   expect(view.getByRole("button", { name: "HP: 35 / 90" })).toBeTruthy();
 });
 
+it("shows the live sleep state with a visible route home while asleep", () => {
+  const view = render(<SectorPlayerStatus hasLocation={false} />);
+  expect(view.getByText("Awake")).toBeTruthy();
+  expect(view.queryByRole("link", { name: "Awake" })).toBeNull();
+  user = { ...user, status: "ASLEEP" };
+  view.rerender(<SectorPlayerStatus hasLocation={false} />);
+  expect(view.getByRole("link", { name: "Asleep" }).getAttribute("href")).toBe("/home");
+  expect(view.queryByText("Awake")).toBeNull();
+  user = { ...user, status: "TRAVEL" };
+  view.rerender(<SectorPlayerStatus hasLocation={false} />);
+  expect(view.queryByText("Asleep")).toBeNull();
+  expect(view.getByText("TRAVEL")).toBeTruthy();
+});
+
 it("keeps combat readings rank-capped and mastery modifiers separate from earned values", () => {
   user = {
     ...user,
@@ -184,7 +198,7 @@ it("keeps profile, status, village, balances and daily destinations accessible",
   expect(
     view.getByRole("link", { name: "Shinobi's profile" }).getAttribute("href"),
   ).toBe("/profile");
-  expect(view.getByRole("link", { name: "AWAKE" }).getAttribute("href")).toBe("/home");
+  expect(view.getByRole("link", { name: "Awake" }).getAttribute("href")).toBe("/home");
   expect(view.getByRole("link", { name: "Horizon" }).getAttribute("href")).toBe(
     "/village",
   );
@@ -203,7 +217,7 @@ it("keeps profile, status, village, balances and daily destinations accessible",
   ).toBe("/points");
   user = { ...user, status: "ASLEEP", dailyMissions: MISSIONS_PER_DAY };
   view.rerender(<SectorPlayerStatus hasLocation={false} />);
-  expect(view.getByRole("link", { name: "ASLEEP" }).getAttribute("href")).toBe("/home");
+  expect(view.getByRole("link", { name: "Asleep" }).getAttribute("href")).toBe("/home");
   expect(
     view.getByRole("link", { name: "Money on hand: 1,200" }).getAttribute("href"),
   ).toBe("/profile");

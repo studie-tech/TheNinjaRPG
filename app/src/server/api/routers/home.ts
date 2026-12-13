@@ -104,7 +104,13 @@ const homeStorageInputSchema = z.object({ userItemId: z.string() });
 
 const homeSleepResponseSchema = baseServerResponse.extend({
   newStatus: z.enum(["AWAKE", "ASLEEP"]).optional(),
+  statusChanged: z.literal(true).optional(),
 });
+
+const sleepStatusChanged = {
+  ...errorResponse("Your status changed. Refresh and try again."),
+  statusChanged: true as const,
+};
 
 export const homeRouter = createTRPCRouter({
   /** Return authorized, placed decorations without repairing the owner's home or exposing inventory. */
@@ -292,13 +298,14 @@ export const homeRouter = createTRPCRouter({
         : errorResponse("Your home changed. Refresh and try again");
     }),
 
-  /** Toggle sleep with a single status CAS; publish only after the write succeeds. */
+  /** Toggle sleep from the expected status and publish only after the guarded write succeeds. */
   toggleSleep: protectedProcedure
     .meta({
       mcp: { description: "Toggle between awake and asleep status" },
     })
+    .input(z.object({ expectedStatus: z.enum(["AWAKE", "ASLEEP"]) }).nullish())
     .output(homeSleepResponseSchema)
-    .mutation(async ({ ctx }) => {
+    .mutation(async ({ ctx, input }) => {
       // Query
       const { user, isPyramidIsolated } = await fetchUpdatedUser({
         client: ctx.drizzle,
@@ -309,6 +316,7 @@ export const homeRouter = createTRPCRouter({
       // Guard
       if (isPyramidIsolated) return errorResponse(ISOLATED_PYRAMID_MESSAGE);
       if (!user) return errorResponse("User not found");
+      if (input && user.status !== input.expectedStatus) return sleepStatusChanged;
       // Derived
       const newStatus: UserStatus = user.status === "ASLEEP" ? "AWAKE" : "ASLEEP";
       // Guards
@@ -341,7 +349,7 @@ export const homeRouter = createTRPCRouter({
         user,
       );
       if (result.rowsAffected === 0) {
-        return errorResponse("Your status changed. Refresh and try again.");
+        return sleepStatusChanged;
       }
       // Push status update to sector
       const pusher = getServerPusher();
