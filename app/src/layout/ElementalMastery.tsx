@@ -71,7 +71,7 @@ export const ElementalMastery = () => {
       <p className="text-muted-foreground text-sm">
         Train elements to {ELEMENTAL_MASTERY_CAP.toLocaleString()} mastery for +
         {ELEMENTAL_MASTERY_BOOST}% damage. One active at a time; no character XP.
-        Excludes your innate and bloodline elements.
+        Excludes elements your innate pair or bloodline currently provides.
       </p>
       {message && (
         <p role="status" className="text-sm">
