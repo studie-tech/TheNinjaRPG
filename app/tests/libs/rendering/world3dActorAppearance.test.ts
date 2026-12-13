@@ -6,6 +6,51 @@ import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it("keeps the training outfit and orange hair on the trainee's exact artwork", () => {
+  const image =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-PtVQCFCZBk3SkhhYaDoHR-main-08bf51e412f4.webp";
+  const look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(look?.body).toBe("male");
+  expect(look?.layers.find((layer) => layer.slot === "CHEST")).toMatchObject({
+    profile: "crossed-training-tunic",
+    materialColors: {
+      cloth: "ochre",
+      secondary: "brown",
+      trim: "brown",
+      leather: "black",
+    },
+  });
+  expect(look?.layers.find((layer) => layer.slot === "legs")?.profile).toBe(
+    "loose-training-trousers",
+  );
+  expect(look?.layers.find((layer) => layer.slot === "hair")).toMatchObject({
+    profile: "hair-low-spikes",
+    color: "orange",
+  });
+  expect(
+    resolveWorldActorAppearance({
+      isNpc: true,
+      avatarLight:
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-PtVQCFCZBk3SkhhYaDoHR-thumbnail-5c4079c17311.png?width=128",
+    }),
+  ).toBe(look);
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image.replace("ui0arpl8sm.ufs.sh", "unrelated.example"),
+    }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
+
 it("keeps NPC layers in distinct slots so their looks can be imported", () => {
   for (const { appearance } of worldNpcAppearances) {
     const slots = appearance.layers.map((layer) => layer.slot);

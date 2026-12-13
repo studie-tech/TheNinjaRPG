@@ -335,6 +335,8 @@ describeWithDatabase("native character catalog migration", () => {
       ["oathkeeper-left-knife-kit", "Lantern and left-hand knife"],
       ["wayfinder-compass-spike-kit", "Compass and waymark spike"],
       ["wayfinder-left-spike-kit", "Compass and left-hand spike"],
+      ["crossed-training-tunic", "Crossed training tunic"],
+      ["loose-training-trousers", "Loose training trousers"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -442,6 +444,8 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "oathkeeper-left-knife-kit", name: "Custom left lantern kit" },
       { ...asset, id: "wayfinder-compass-spike-kit", name: "Custom compass kit" },
       { ...asset, id: "wayfinder-left-spike-kit", name: "Custom left compass kit" },
+      { ...asset, id: "crossed-training-tunic", name: "Custom crossed tunic" },
+      { ...asset, id: "loose-training-trousers", name: "Custom loose trousers" },
       { ...asset, id: "plated-headband", name: "Custom plated headband" },
       { ...asset, id: "close-segmented-armour", name: "Custom segmented armour" },
       { ...asset, id: "lapped-hip-guards", name: "Custom hip guards" },

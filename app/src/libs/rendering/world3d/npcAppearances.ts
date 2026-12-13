@@ -17,6 +17,71 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             slot: "head",
             profile: "head-hard",
             color: "light",
+            eyes: "green",
+          },
+          {
+            slot: "legs",
+            profile: "loose-training-trousers",
+            color: "brown",
+            materialColors: {
+              cloth: "brown",
+              leather: "brown",
+              wraps: "brown",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "brown",
+            materialColors: {
+              cloth: "brown",
+              leather: "brown",
+              secondary: "brown",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "cloth-wrist-wraps",
+            color: "brown",
+          },
+          {
+            slot: "hair",
+            profile: "hair-low-spikes",
+            color: "orange",
+          },
+          {
+            slot: "CHEST",
+            profile: "crossed-training-tunic",
+            color: "brown",
+            materialColors: {
+              cloth: "ochre",
+              secondary: "brown",
+              trim: "brown",
+              leather: "black",
+            },
+          },
+        ],
+      },
+      files: [
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-PtVQCFCZBk3SkhhYaDoHR-main-08bf51e412f4.webp",
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-PtVQCFCZBk3SkhhYaDoHR-thumbnail-5c4079c17311.png",
+      ],
+    },
+
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
             eyes: "blue",
           },
           {
