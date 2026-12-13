@@ -33,7 +33,7 @@ const compile = (material: Material) => {
   return shader;
 };
 
-const fixture = () => {
+const fixture = (compact = false) => {
   const template = new Group();
   template.position.set(13, 4, -7);
   template.rotation.y = 0.6;
@@ -52,7 +52,7 @@ const fixture = () => {
     new Matrix4().makeTranslation(3, 5, -4),
     new Matrix4().makeScale(2, 2, 2).setPosition(40, 9, 6),
   ];
-  const batch = instanceWorldModel(template, matrices, 16, 0.018);
+  const batch = instanceWorldModel(template, matrices, 16, 0.018, compact);
   const meshes = batch.container.children.filter(
     (c): c is InstancedMesh => c instanceof InstancedMesh,
   );
@@ -109,6 +109,32 @@ const fixture = () => {
     dispose,
   };
 };
+
+it("keeps compact colour and shadow pools on the same wind clock and releases their visible owners", () => {
+  const f = fixture(true);
+  try {
+    const visible = f.meshes.filter((mesh) => mesh.visible);
+    const colour = visible.find((mesh) => mesh.receiveShadow)!;
+    const shadow = visible.find((mesh) => mesh.castShadow)!;
+    const colourShader = compile(colour.material as Material);
+    const depthShader = compile(shadow.customDepthMaterial!);
+    f.update(2000);
+    f.beforeShadow(shadow);
+    f.beforeColour(colour);
+    expect(f.wind.isMoving()).toBe(true);
+    expect((colourShader.uniforms.worldWind!.value as Vector4).toArray()).toEqual(
+      (depthShader.uniforms.worldWind!.value as Vector4).toArray(),
+    );
+    expect(colourShader.vertexShader).toContain("instanceMatrix");
+    const bounds = createWorldShadowBounds()(f.scene);
+    for (const cell of f.meshes.filter((mesh) => !mesh.visible))
+      expect(bounds.containsBox(cell.boundingBox!)).toBe(true);
+    f.batch.dispose();
+    expect(f.wind.isMoving()).toBe(false);
+  } finally {
+    f.dispose();
+  }
+});
 
 it("updates the shadow pass on the same clock before colour and stops for preferences, reduced motion and cancellation", async () => {
   const f = fixture(),

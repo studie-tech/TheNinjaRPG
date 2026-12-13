@@ -1,15 +1,22 @@
-import type { Object3D } from "three";
+import type { Camera, Object3D } from "three";
 import {
+  Box3,
   Color,
   DynamicDrawUsage,
+  Frustum,
   Group,
   InstancedMesh,
   Matrix4,
   Mesh,
   SkinnedMesh,
+  Sphere,
 } from "three";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 import { createWorldWindMaterials } from "@/libs/rendering/world3d/wind";
+
+/** Compact render passes stay separate from source cells used by default-layer ray picking. */
+export const WORLD_MODEL_RENDER_LAYER = 1;
+export const WORLD_MODEL_SHADOW_LAYER = 2;
 
 /** Batch static copies with shared source resources; finite ground cells let the camera cull distant copies independently. */
 export const instanceWorldModel = (
@@ -17,10 +24,19 @@ export const instanceWorldModel = (
   placements: readonly Matrix4[],
   cellSize = Number.POSITIVE_INFINITY,
   windBend?: number,
+  compact = false,
 ) => {
   if (!(cellSize > 0)) throw new Error("Instance cells require a positive size");
   const container = new Group();
   const meshes: InstancedMesh[] = [];
+  const pools: {
+    mesh: InstancedMesh;
+    cells: InstancedMesh[];
+    shadow: boolean;
+    projection: Matrix4;
+    frustum: Frustum;
+    selected: boolean[];
+  }[] = [];
   const cells = new Map<string, Matrix4[]>();
   for (const placement of placements) {
     const key = `${Math.floor(placement.elements[12] / cellSize)},${Math.floor(placement.elements[14] / cellSize)}`;
@@ -41,6 +57,7 @@ export const instanceWorldModel = (
         if (source instanceof SkinnedMesh)
           throw new Error("Animated models require their own character rig");
         const local = source.matrixWorld.clone().premultiply(inverse);
+        const parts: InstancedMesh[] = [];
         for (const cell of cells.values()) {
           const mesh = new InstancedMesh(source.geometry, source.material, cell.length);
           for (const [index, placement] of cell.entries())
@@ -53,6 +70,55 @@ export const instanceWorldModel = (
           wind?.apply(source, local, mesh);
           container.add(mesh);
           meshes.push(mesh);
+          parts.push(mesh);
+        }
+        if (
+          compact &&
+          parts.length > 1 &&
+          !Array.isArray(source.material) &&
+          !source.material.transparent
+        ) {
+          // Hidden cells retain exact CPU picking and culling bounds; each GPU pass owns its compact buffer.
+          for (const part of parts) part.visible = false;
+          for (const shadow of [false, true]) {
+            const mesh = new InstancedMesh(
+              source.geometry,
+              source.material,
+              placements.length,
+            );
+            let offset = 0;
+            for (const part of parts) {
+              mesh.instanceMatrix.array.set(part.instanceMatrix.array, offset);
+              offset += part.count * 16;
+            }
+            mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+            mesh.instanceMatrix.needsUpdate = true;
+            mesh.castShadow = shadow;
+            mesh.receiveShadow = !shadow;
+            mesh.layers.set(
+              shadow ? WORLD_MODEL_SHADOW_LAYER : WORLD_MODEL_RENDER_LAYER,
+            );
+            mesh.computeBoundingBox();
+            mesh.computeBoundingSphere();
+            wind?.apply(source, local, mesh);
+            // Keep the shadow-fitting volume identical to the original independently padded cells.
+            mesh.boundingBox = parts.reduce(
+              (bounds, part) =>
+                part.boundingBox ? bounds.union(part.boundingBox) : bounds,
+              new Box3(),
+            );
+            mesh.boundingSphere = mesh.boundingBox.getBoundingSphere(new Sphere());
+            container.add(mesh);
+            meshes.push(mesh);
+            pools.push({
+              mesh,
+              cells: parts,
+              shadow,
+              projection: new Matrix4().makeScale(0, 0, 0),
+              frustum: new Frustum(),
+              selected: parts.map(() => true),
+            });
+          }
         }
       });
   } catch (error) {
@@ -61,9 +127,61 @@ export const instanceWorldModel = (
     throw error;
   }
   const releaseLighting = configureWorldCloudMaterials(container);
+  const colourProjection = new Matrix4(),
+    shadowProjection = new Matrix4();
   let disposed = false;
   return {
     container,
+    /** Preserve each pass's original cell visibility, uploading matrices only when its visible cells change. */
+    updateCulling: (camera: Camera, shadowCamera: Camera) => {
+      if (disposed || !pools.length) return;
+      colourProjection
+        .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+        .multiply(container.matrixWorld);
+      shadowProjection
+        .multiplyMatrices(
+          shadowCamera.projectionMatrix,
+          shadowCamera.matrixWorldInverse,
+        )
+        .multiply(container.matrixWorld);
+      for (const pool of pools) {
+        const projection = pool.shadow ? shadowProjection : colourProjection;
+        if (pool.projection.equals(projection)) continue;
+        pool.projection.copy(projection);
+        pool.frustum.setFromProjectionMatrix(projection);
+        let firstChanged = pool.cells.length;
+        for (const [index, cell] of pool.cells.entries()) {
+          const visible =
+            !!cell.boundingSphere && pool.frustum.intersectsSphere(cell.boundingSphere);
+          if (visible !== pool.selected[index])
+            firstChanged = Math.min(firstChanged, index);
+          pool.selected[index] = visible;
+        }
+        if (firstChanged === pool.cells.length) continue;
+        let count = 0,
+          start = 0;
+        for (const [index, cell] of pool.cells.entries()) {
+          if (index === firstChanged) start = count;
+          if (!pool.selected[index]) continue;
+          if (index >= firstChanged)
+            pool.mesh.instanceMatrix.array.set(cell.instanceMatrix.array, count * 16);
+          count += cell.count;
+        }
+        pool.mesh.count = count;
+        if (count > start) {
+          // A culled or disabled shadow pass may still have an upload pending.
+          const pending = pool.mesh.instanceMatrix.updateRanges[0];
+          if (pending) {
+            const end = Math.max(count * 16, pending.start + pending.count);
+            pending.start = Math.min(start * 16, pending.start);
+            pending.count = end - pending.start;
+          } else {
+            pool.mesh.instanceMatrix.addUpdateRange(start * 16, (count - start) * 16);
+          }
+          pool.mesh.instanceMatrix.needsUpdate = true;
+        }
+      }
+    },
     dispose: () => {
       if (disposed) return;
       disposed = true;

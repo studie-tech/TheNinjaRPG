@@ -27,6 +27,10 @@ import {
   reportRendererFailure,
 } from "@/libs/rendering/telemetry";
 import { acquireWorldEnvironment } from "@/libs/rendering/world3d/environment";
+import {
+  WORLD_MODEL_RENDER_LAYER,
+  WORLD_MODEL_SHADOW_LAYER,
+} from "@/libs/rendering/world3d/modelInstances";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import { createWorldShadowCamera } from "@/libs/rendering/world3d/shadowCamera";
 import { createWorldTerrainSurface } from "@/libs/rendering/world3d/terrainSurface";
@@ -80,6 +84,7 @@ export const createWorldScene = (options: {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   const camera = new OrthographicCamera(-20, 20, 15, -15, 0.1, 400);
+  camera.layers.enable(WORLD_MODEL_RENDER_LAYER);
   camera.position.set(30, 40, 35);
   const controls = new OrbitControls(camera, canvas);
   if (!portrait) controls.listenToKeyEvents(canvas);
@@ -96,6 +101,7 @@ export const createWorldScene = (options: {
   const sun = new DirectionalLight("#fff0ce", 3);
   sun.position.set(-25, 45, 20);
   sun.castShadow = true;
+  sun.shadow.camera.layers.enable(WORLD_MODEL_SHADOW_LAYER);
   sun.shadow.mapSize.set(portrait ? 512 : 2048, portrait ? 512 : 2048);
   sun.shadow.normalBias = 0.035;
   sun.shadow.bias = -0.0002;
@@ -113,6 +119,12 @@ export const createWorldScene = (options: {
     height = 400,
     width = Math.max(1, options.width ?? options.mount.clientWidth);
   let onChange = () => {};
+  let beforeRender = (
+    _camera: OrthographicCamera,
+    _shadowCamera: OrthographicCamera,
+  ) => {};
+  // Scene callbacks run after shadow fitting and before Three uploads either pass's instance buffers.
+  scene.onBeforeRender = () => beforeRender(camera, sun.shadow.camera);
   const isActive = () =>
     !disposed &&
     visible &&
@@ -265,6 +277,7 @@ export const createWorldScene = (options: {
     telemetry.dispose();
     if (isScene) setGameSceneVisible(canvas, false);
     onChange = () => {};
+    beforeRender = () => {};
     controls.dispose();
     document.removeEventListener("visibilitychange", changed);
     options.signal.removeEventListener("abort", dispose);
@@ -302,6 +315,10 @@ export const createWorldScene = (options: {
     /** Scene controllers resample lighting and motion when quality or visibility changes. */
     setOnChange: (callback: () => void) => {
       onChange = callback;
+    },
+    /** Prepare camera-specific instance buffers after both render frusta have been fitted. */
+    setBeforeRender: (callback: typeof beforeRender) => {
+      beforeRender = callback;
     },
     /** A retained canvas stays intact while an overlaid host owns interaction. */
     setPaused: (value: boolean) => {

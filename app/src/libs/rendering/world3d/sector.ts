@@ -35,6 +35,8 @@ export const createWorldSector = async (options: {
   tiles?: SectorTileResults;
   wallPlan?: VillageWallPlan | null;
   lightLayout?: boolean;
+  /** Compact the same visible scenery cells into one native instance draw per source part. */
+  compactScenery?: boolean;
 }) => {
   options.signal.throwIfAborted();
   const container = new Group();
@@ -109,7 +111,13 @@ export const createWorldSector = async (options: {
       await Promise.allSettled([
         createWorldStructures(data.structures ?? [], grid, options.signal),
         createWorldVillageWalls(grid, villageWallPlan, options.signal),
-        createWorldScenery(descriptions, grid, options.signal),
+        createWorldScenery(
+          descriptions,
+          grid,
+          options.signal,
+          16,
+          options.compactScenery,
+        ),
         createWorldRoads(grid, roads, data.sector, {
           entrances: worldStructureLayout(data.structures ?? [], grid).map(
             (site) => site.point,

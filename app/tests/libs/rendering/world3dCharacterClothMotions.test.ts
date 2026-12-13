@@ -79,7 +79,7 @@ it.each(["male", "female"] as const)(
         };
       });
     for (const name of characterAnimationNames) {
-      const key = name === "stand" ? "idle" : name === "thrust" ? "slash" : name;
+      const key = name === "stand" ? "idle" : name;
       const lease = acquireCharacterModelAnimation(body, name, {
         motions: f.motions,
         cloth: cloth.clips,
