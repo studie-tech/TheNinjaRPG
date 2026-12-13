@@ -3070,10 +3070,7 @@ const olderPreventResponse = (
   target: BattleUserState,
   message = kind === "buffprevent" ? "cannot be buffed" : "cannot be debuffed",
 ) => {
-  const configured = COMBAT_EFFECT_PREVENTS[effect.type];
-  const resolvedKind =
-    configured === "buffprevent" || configured === "debuffprevent" ? configured : kind;
-  const { pass } = preventCheck(usersEffects, resolvedKind, target, effect);
+  const { pass } = preventCheck(usersEffects, kind, target, effect);
   return pass ? undefined : preventResponse(effect, target, message);
 };
 

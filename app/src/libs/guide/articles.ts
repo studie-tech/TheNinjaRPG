@@ -2,6 +2,7 @@ import type { GuideCategory } from "@/drizzle/constants";
 import {
   AI_PROFILE_MAX_RULES,
   CoreVillages,
+  FARMING_MAX_LEVEL,
   RANKS_RESTRICTED_FROM_PVP,
 } from "@/drizzle/constants";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
@@ -26,6 +27,8 @@ export interface GuideSeedArticle {
   reviewNotes?: string;
 }
 
+const pvpRestricted = RANKS_RESTRICTED_FROM_PVP.join(" and ");
+
 const articles: GuideSeedArticle[] = [
   {
     slug: "getting-started",
@@ -42,8 +45,7 @@ const articles: GuideSeedArticle[] = [
     published: true,
     sourceUrl: "https://the-ninja-rpg.fandom.com/wiki/Getting_Started",
     faq: [],
-    content:
-      '<p>Create your shinobi, choose a D-rank starter bloodline and follow Lemu’s Academy Trials. Learn Sonic Slash, practise in the arena and complete the masked-courier encounter using the active quest’s highlighted controls.</p><h2>Graduate and choose your village</h2><p>Claim completed objectives and follow Road to Genin. Check its current level and quest requirements, complete the exam and follow the village-choice instructions. Visit Science on Wake Island after graduating to check the single natural bloodline roll.</p><h2>Build your routine</h2><p>Use <a href="/guide/training">Training</a> and <a href="/guide/stat-caps">Progression Requirements</a> to plan gains, <a href="/guide/combat">Combat</a> to learn the battlefield, and <a href="/guide/bracket-system">PvP Brackets</a> before fighting other players. Students and Genin are restricted from open PvP.</p>',
+    content: `<p>Create your shinobi, choose a D-rank starter bloodline and follow Lemu’s Academy Trials. Learn Sonic Slash, practise in the arena and complete the masked-courier encounter using the active quest’s highlighted controls.</p><h2>Graduate and choose your village</h2><p>Claim completed objectives and follow Road to Genin. Check its current level and quest requirements, complete the exam and follow the village-choice instructions. Visit Science on Wake Island after graduating to check the single natural bloodline roll.</p><h2>Build your routine</h2><p>Use <a href="/guide/training">Training</a> and <a href="/guide/stat-caps">Progression Requirements</a> to plan gains, <a href="/guide/combat">Combat</a> to learn the battlefield, and <a href="/guide/bracket-system">PvP Brackets</a> before fighting other players. ${pvpRestricted} are restricted from open PvP.</p>`,
   },
   {
     slug: "combat",
@@ -215,8 +217,7 @@ const articles: GuideSeedArticle[] = [
     sortOrder: 19,
     published: true,
     sourceUrl: "https://the-ninja-rpg.fandom.com/wiki/Bracket_System",
-    content:
-      "<p>Open PvP eligibility depends on rank, combat bracket, effective allegiance and sector rules. Students and Genin are PvP restricted. Elite Jonin use a rank-based bracket independently of accumulated XP.</p><h2>Directional targeting</h2><p>The eligibility table shows ordinary bracket targets before exemptions. Lower-bracket players can attack higher brackets, while downward targeting is limited. Elite Jonin can only pair with the top ordinary bracket or another Elite Jonin; that gate remains before sector, war and exposure exemptions.</p><h2>Village, war and sector rules</h2><p>Outside the War-Torn Battleground, own-village, alliance and effective war-side checks apply. The War-Torn Battleground bypasses ordinary village and XP-bracket restrictions, but not the absolute Elite Jonin gate or Student/Genin restrictions. Effective allegiance includes accepted war allies and exclusive mercenary appointments.</p><h2>Temporary exposure</h2><p>Eligible hostile activity can lift bracket protection. The exposure timer pauses while you are in battle. Cross-bracket targeting can also be allowed when both sides qualify as opposing war participants; mercenary rules affect participation. Current durations are below. Each target is checked individually.</p>",
+    content: `<p>Open PvP eligibility depends on rank, combat bracket, effective allegiance and sector rules. ${pvpRestricted} are PvP restricted. Elite Jonin use a rank-based bracket independently of accumulated XP.</p><h2>Directional targeting</h2><p>The eligibility table shows ordinary bracket targets before exemptions. Lower-bracket players can attack higher brackets, while downward targeting is limited. Elite Jonin can only pair with the top ordinary bracket or another Elite Jonin; that gate remains before sector, war and exposure exemptions.</p><h2>Village, war and sector rules</h2><p>Outside the War-Torn Battleground, own-village, alliance and effective war-side checks apply. The War-Torn Battleground bypasses ordinary village and XP-bracket restrictions, but not the absolute Elite Jonin gate or Student/Genin restrictions. Effective allegiance includes accepted war allies and exclusive mercenary appointments.</p><h2>Temporary exposure</h2><p>Eligible hostile activity can lift bracket protection. The exposure timer pauses while you are in battle. Cross-bracket targeting can also be allowed when both sides qualify as opposing war participants; mercenary rules affect participation. Current durations are below. Each target is checked individually.</p>`,
     faq: [],
   },
   {
@@ -227,8 +228,7 @@ const articles: GuideSeedArticle[] = [
     excerpt:
       "Grow crops from Home, earn farm coins and unlock extra plots and seed extractors.",
     seoTitle: "Farming Guide",
-    seoDescription:
-      "How farming works in TheNinja-RPG: plots, watering, seed extractors, crop tiers and the level 100 cap.",
+    seoDescription: `How farming works in TheNinja-RPG: plots, watering, seed extractors, crop tiers and the level ${FARMING_MAX_LEVEL} cap.`,
     category: "farming",
     sortOrder: 20,
     published: true,
@@ -266,8 +266,7 @@ const articles: GuideSeedArticle[] = [
     category: "world",
     sortOrder: 31,
     published: true,
-    content:
-      '<p>Travel has two scales: move between hexes inside your current sector, or use the globe to choose another sector. Read your active quest before travelling so you know whether the next objective is a local marker or a different destination.</p><h2>Move within a sector</h2><p>Open <a href="/travel">Travel</a> to see the local map. Buildings, players, quest markers and patrols share this view. Select the destination or marker required by your objective and read the available action. Being in the correct sector may not be enough when an objective requires a particular local hex or interaction.</p><h2>Use the globe</h2><p>Switch to the global map to see countries, village locations and other sectors. Check the destination label and any travel confirmation before committing. Follow quest markers and available routes rather than relying on a screenshot’s old marker positions.</p><h2>Example: visiting Wake Island</h2><ol><li>Read the quest or activity you want to complete on Wake Island and check its requirements.</li><li>Open Travel and switch to the globe.</li><li>Locate Wake Island and confirm that it is the intended destination.</li><li>After arriving, use the local sector view to find the required building or marker.</li><li>For bloodline activities, read the <a href="/guide/wake-island">Wake Island guide</a> and <a href="/guide/bloodlines">Bloodlines guide</a> before selecting a roll or purchase.</li></ol><p>During the academy, follow the active objective’s destination and return instructions. Visiting Wake Island early does not automatically complete a quest.</p><h2>Travel safety</h2><p>Your rank, village relationships, experience bracket and special sector rules affect player combat. Students and Genin are restricted from open PvP; higher-rank players should check the current situation before remaining in the field. Read <a href="/guide/bracket-system">PvP Bracket System</a> for the rules and exceptions. Use your <a href="/home">home</a> controls when you intend to rest safely instead of assuming every village or open sector is protected.</p><h2>Where to go next</h2><ul><li><a href="/guide/villages">Villages</a> — your home community and allegiance choices.</li><li><a href="/guide/getting-started">Getting started</a> — the first-session academy path.</li><li><a href="/guide/ranks">Ranks</a> — promotion and access to later activities.</li></ul>',
+    content: `<p>Travel has two scales: move between hexes inside your current sector, or use the globe to choose another sector. Read your active quest before travelling so you know whether the next objective is a local marker or a different destination.</p><h2>Move within a sector</h2><p>Open <a href="/travel">Travel</a> to see the local map. Buildings, players, quest markers and patrols share this view. Select the destination or marker required by your objective and read the available action. Being in the correct sector may not be enough when an objective requires a particular local hex or interaction.</p><h2>Use the globe</h2><p>Switch to the global map to see countries, village locations and other sectors. Check the destination label and any travel confirmation before committing. Follow quest markers and available routes rather than relying on a screenshot’s old marker positions.</p><h2>Example: visiting Wake Island</h2><ol><li>Read the quest or activity you want to complete on Wake Island and check its requirements.</li><li>Open Travel and switch to the globe.</li><li>Locate Wake Island and confirm that it is the intended destination.</li><li>After arriving, use the local sector view to find the required building or marker.</li><li>For bloodline activities, read the <a href="/guide/wake-island">Wake Island guide</a> and <a href="/guide/bloodlines">Bloodlines guide</a> before selecting a roll or purchase.</li></ol><p>During the academy, follow the active objective’s destination and return instructions. Visiting Wake Island early does not automatically complete a quest.</p><h2>Travel safety</h2><p>Your rank, village relationships, experience bracket and special sector rules affect player combat. ${pvpRestricted} are restricted from open PvP; higher-rank players should check the current situation before remaining in the field. Read <a href="/guide/bracket-system">PvP Bracket System</a> for the rules and exceptions. Use your <a href="/home">home</a> controls when you intend to rest safely instead of assuming every village or open sector is protected.</p><h2>Where to go next</h2><ul><li><a href="/guide/villages">Villages</a> — your home community and allegiance choices.</li><li><a href="/guide/getting-started">Getting started</a> — the first-session academy path.</li><li><a href="/guide/ranks">Ranks</a> — promotion and access to later activities.</li></ul>`,
   },
   {
     slug: "wake-island",
