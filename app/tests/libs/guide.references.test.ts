@@ -6,29 +6,63 @@ import { refreshGuideReferenceTables } from "@/libs/guide/referenceTables";
 import sanitize from "@/utils/sanitize";
 
 describe("live guide references", () => {
-  it("replaces a sanitized snapshot in place without dropping adjacent staff writing or tables", () => {
-    const stored = sanitize(
-      '<p>Before</p><h2 id="guide-reference-price">Prices</h2><table><tr><td>old</td></tr></table><p>After</p><table><tr><td>Authored comparison</td></tr></table>',
-    );
-    const rendered = refreshGuideReferenceTables(stored, [
-      {
-        key: "price",
-        title: "Current prices",
-        columns: ["Item"],
-        rows: [
-          [{ text: "<script>Named & safe</script>", href: '/manual/item/one"two' }],
-        ],
-      },
-    ]);
-    expect(rendered).toContain("Before");
-    expect(rendered).toContain("After");
-    expect(rendered).toContain("Authored comparison");
-    expect(rendered).not.toContain(">old<");
-    expect(rendered).not.toContain("<script>");
-    expect(rendered).toContain("&lt;script&gt;");
-    expect(rendered).toContain("one&quot;two");
-    expect(rendered.indexOf("Current prices")).toBeLessThan(rendered.indexOf("After"));
-  });
+  it.each(["", "<p>Staff explanation</p>"])(
+    "replaces a sanitized snapshot without dropping staff writing or tables (%j)",
+    (staffProse) => {
+      const stored = sanitize(
+        `<p>Before</p><h2 id="guide-reference-price">Prices</h2>${staffProse}<table><tr><td>old</td></tr></table><h2>Authored comparison</h2><table><tr><td>Staff comparison</td></tr></table><p>After</p>`,
+      );
+      const tables = [
+        {
+          key: "price",
+          title: "Current prices",
+          columns: ["Item"],
+          rows: [
+            [{ text: "<script>Named & safe</script>", href: '/manual/item/one"two' }],
+          ],
+        },
+      ];
+      const rendered = refreshGuideReferenceTables(stored, tables);
+      expect(rendered).toContain("Before");
+      expect(rendered).toContain("After");
+      expect(rendered).toContain(staffProse);
+      expect(rendered).toContain(`Current prices</h2>${staffProse}<table>`);
+      expect(rendered).toContain("Authored comparison");
+      expect(rendered).toContain("<table><tr><td>Staff comparison</td></tr></table>");
+      expect(rendered.match(/id="guide-reference-price"/g)).toHaveLength(1);
+      expect(rendered).not.toContain(">old<");
+      expect(rendered).not.toContain("<script>");
+      expect(rendered).toContain("&lt;script&gt;");
+      expect(rendered).toContain("one&quot;two");
+      expect(rendered.indexOf("Current prices")).toBeLessThan(
+        rendered.indexOf("After"),
+      );
+      expect(refreshGuideReferenceTables(rendered, tables)).toBe(rendered);
+    },
+  );
+  it.each([
+    ["h2", ""],
+    ["h3", ""],
+    ["h2", "<table><tr><td>unfinished</td></tr>"],
+  ])(
+    "preserves a separate authored %s section after %j",
+    (heading, unfinishedTable) => {
+      const stored = `<h2 id="guide-reference-price">Prices</h2><p>Staff explanation</p>${unfinishedTable}<${heading}>Authored comparison</${heading}><table><tr><td>Staff comparison</td></tr></table><p>After</p>`;
+      const tables = [
+        {
+          key: "price",
+          title: "Current prices",
+          columns: ["Item"],
+          rows: [["Current item"]],
+        },
+      ];
+      const rendered = refreshGuideReferenceTables(stored, tables);
+      expect(rendered).toStartWith(stored);
+      expect(rendered).toContain("Current prices");
+      expect(rendered).toContain("Current item");
+      expect(refreshGuideReferenceTables(rendered, tables)).toBe(rendered);
+    },
+  );
   it("adds a missing reference and remains idempotent on another render", () => {
     const tables = getGuideConstantReferences("training");
     const rendered = refreshGuideReferenceTables("<p>Train</p>", tables);

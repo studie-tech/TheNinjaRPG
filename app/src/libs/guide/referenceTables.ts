@@ -27,12 +27,17 @@ export const refreshGuideReferenceTables = (
   let html = content;
   for (const table of tables) {
     const snapshot = renderGuideReferenceTable(table);
+    // Staff prose may separate the heading and table, but another heading starts its own section.
     const marker = new RegExp(
-      `<h2\\b[^>]*\\bid=["']guide-reference-${table.key}["'][^>]*>[\\s\\S]*?<\\/h2>\\s*<table\\b[^>]*>[\\s\\S]*?<\\/table>`,
+      `<h2\\b[^>]*\\bid=["']guide-reference-${table.key}["'][^>]*>(?:(?!<\\/h2>)[\\s\\S])*<\\/h2>` +
+        `((?:(?!<\\/?h[1-6]\\b|<table\\b)[\\s\\S])*)` +
+        `<table\\b[^>]*>(?:(?!<\\/?(?:h[1-6]|table)\\b)[\\s\\S])*<\\/table>`,
       "gi",
     );
     html = marker.test(html)
-      ? html.replace(marker, () => snapshot)
+      ? html.replace(marker, (_match, staffProse: string) =>
+          snapshot.replace("</h2>", () => `</h2>${staffProse}`),
+        )
       : `${html}${snapshot}`;
   }
   return html;
