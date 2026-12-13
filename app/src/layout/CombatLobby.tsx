@@ -4,7 +4,11 @@ import type React from "react";
 import { useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import { IMG_INITIATIVE_D20, PvpBattleTypes } from "@/drizzle/constants";
+import {
+  IMG_INITIATIVE_D20,
+  LobbyLoadoutBattleTypes,
+  PvpBattleTypes,
+} from "@/drizzle/constants";
 import Countdown from "@/layout/Countdown";
 import Image from "@/layout/Image";
 import ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
@@ -281,8 +285,7 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
                 disabled={isMarkingReady || hasSettledReady || !!activePendingLoadout}
                 aria-busy={isMarkingReady || !!activePendingLoadout}
               >
-                {(battle.battleType === "COMBAT" ||
-                  battle.battleType === "SPARRING") && (
+                {LobbyLoadoutBattleTypes.includes(battle.battleType) && (
                   <>
                     <div className="text-left sm:w-44">
                       <ItemLoadoutSelector

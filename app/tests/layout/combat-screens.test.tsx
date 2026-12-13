@@ -587,6 +587,7 @@ describe("combat lobby", () => {
   it.each([
     ["RANKED_PVP", true, false],
     ["SPARRING", true, true],
+    ["QUICK_PVP", true, true],
     ["ARENA", false, false],
   ] as const)(
     "%s lobbies show the overlay=%s with loadouts=%s",

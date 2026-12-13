@@ -1162,6 +1162,13 @@ export const BattleTypeLabels: Record<BattleType, string> = {
   CARAVAN: "Caravan",
 };
 
+/** PvP lobbies that fight with the player's own loadouts, so the lobby lets them switch. */
+export const LobbyLoadoutBattleTypes: BattleType[] = [
+  "COMBAT",
+  "SPARRING",
+  "QUICK_PVP",
+];
+
 export const PvpBattleTypes: BattleType[] = [
   "QUICK_PVP",
   "COMBAT",

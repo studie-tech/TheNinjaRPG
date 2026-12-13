@@ -39,6 +39,7 @@ import {
   DUNGEON_SOLO_PETS,
   ELEMENTAL_MASTERY_BOOST,
   IMG_AVATAR_DEFAULT,
+  LobbyLoadoutBattleTypes,
   MAP_RESERVED_SECTORS,
   MAP_WAKE_ISLAND_SECTOR,
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
@@ -1385,7 +1386,7 @@ export const combatRouter = createTRPCRouter({
         return errorResponse("AI match loadouts are frozen for this battle");
       if (user.iAmHere) return errorResponse("You are already marked as ready");
       if (
-        (userBattle.battleType !== "COMBAT" && userBattle.battleType !== "SPARRING") ||
+        !LobbyLoadoutBattleTypes.includes(userBattle.battleType) ||
         new Date() > userBattle.roundStartAt
       ) {
         return errorResponse("You can only update loadouts in the combat lobby");
