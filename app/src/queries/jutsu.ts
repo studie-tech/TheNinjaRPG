@@ -49,6 +49,7 @@ import type { JutsuCapFlags, JutsuEquipCap } from "@/libs/jutsu";
 import { JUTSU_FREE_TRANSFER_MARKER } from "@/libs/jutsu";
 import type { getJutsuReskinMechanics } from "@/libs/jutsu/reskins";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
+import { insertValuesWhere } from "@/queries/concurrency";
 import { revisionSql } from "@/queries/definitionRevisions";
 import type { DrizzleClient } from "@/server/db";
 import type {
@@ -166,25 +167,23 @@ const linkedReskinAlias = alias(jutsu, "linkedReskinName");
 
 /** Table alias for parent jutsu alias joins, keeping its columns distinct from other participants. */
 const parentJutsuAlias = alias(jutsu, "parentJutsu");
+/** The user's jutsu level transfers inside the quota window; transfers are always logged against `userjutsu`. */
+const recentTransfersWhere = (userId: string) =>
+  and(
+    eq(actionLog.userId, userId),
+    eq(actionLog.tableName, "userjutsu"),
+    eq(actionLog.relatedMsg, "JutsuLevelTransfer"),
+    gte(actionLog.createdAt, secondsFromDate(-JUTSU_TRANSFER_DAYS * DAY_S, new Date())),
+  );
+
 /**
  * Build the `actionLog` listing for `getRecentTransfers`, using predicates on `userId`,
- * `tableName`, `relatedMsg` and `createdAt`; transfers are always logged against `userjutsu`.
+ * `tableName`, `relatedMsg` and `createdAt`.
  */
 export const listActionLogForGetRecentTransfers = (
   client: Pick<DrizzleClient, "query">,
   ctx: { userId: string },
-) =>
-  client.query.actionLog.findMany({
-    where: and(
-      eq(actionLog.userId, ctx.userId),
-      eq(actionLog.tableName, "userjutsu"),
-      eq(actionLog.relatedMsg, "JutsuLevelTransfer"),
-      gte(
-        actionLog.createdAt,
-        secondsFromDate(-JUTSU_TRANSFER_DAYS * DAY_S, new Date()),
-      ),
-    ),
-  });
+) => client.query.actionLog.findMany({ where: recentTransfersWhere(ctx.userId) });
 
 /** Execute the database statement for `transferLevel`. */
 export const executeTransferredForTransferLevel = (
@@ -215,29 +214,59 @@ export const executeTransferredForTransferLevel = (
           AND owner.reputationPoints >= ${cost}
       `);
 
-/** Build the `actionLog` insert for `transferLevel`. */
+/**
+ * Record a jutsu level transfer before its levels move. A free transfer (`freeTransfers`
+ * set) is recorded only while fewer than that many free transfers sit in the quota
+ * window when the insert runs, so the record claims the free slot and concurrent
+ * transfers cannot share one; check `rowsAffected`. The free count is an aggregate in a
+ * derived table, which MySQL materializes, so the insert may consult its own table.
+ */
 export const insertActionLogForTransferLevel = (
-  client: Pick<DrizzleClient, "insert">,
+  client: Pick<DrizzleClient, "execute">,
+  id: string,
   ctx: { userId: string },
   transfer: number,
   fromJutsu: { name: string },
   fromUserJutsu: { level: number },
   toJutsu: { name: string },
   toUserJutsu: { level: number },
-  needsReputation: false | true,
+  freeTransfers: number | null,
   user: { avatarLight: null | string },
 ) =>
-  client.insert(actionLog).values({
-    id: nanoid(),
-    userId: ctx.userId,
-    tableName: "userjutsu",
-    changes: [
-      `Transferred ${transfer} level(s) from ${fromJutsu.name} (new level: ${fromUserJutsu.level - transfer}) to ${toJutsu.name} (new level: ${toUserJutsu.level + transfer}). ${!needsReputation ? ` ${JUTSU_FREE_TRANSFER_MARKER}` : ""}`,
-    ],
-    relatedId: ctx.userId,
-    relatedMsg: "JutsuLevelTransfer",
-    relatedImage: user.avatarLight,
-  });
+  insertValuesWhere(
+    client,
+    actionLog,
+    {
+      id,
+      userId: ctx.userId,
+      tableName: "userjutsu",
+      changes: [
+        `Transferred ${transfer} level(s) from ${fromJutsu.name} (new level: ${fromUserJutsu.level - transfer}) to ${toJutsu.name} (new level: ${toUserJutsu.level + transfer}). ${freeTransfers !== null ? ` ${JUTSU_FREE_TRANSFER_MARKER}` : ""}`,
+      ],
+      relatedId: ctx.userId,
+      relatedMsg: "JutsuLevelTransfer",
+      relatedImage: user.avatarLight,
+    },
+    freeTransfers === null
+      ? sql`TRUE`
+      : sql`(
+          SELECT used.total FROM (
+            SELECT COUNT(*) AS total FROM ${actionLog}
+            WHERE ${recentTransfersWhere(ctx.userId)}
+              AND JSON_SEARCH(${actionLog.changes}, 'one', ${`%${JUTSU_FREE_TRANSFER_MARKER}%`}) IS NOT NULL
+          ) AS used
+        ) < ${freeTransfers}`,
+  );
+
+/** Withdraw the record of a transfer whose levels did not move, returning any free slot it claimed. */
+export const deleteActionLogForTransferLevel = (
+  client: Pick<DrizzleClient, "delete">,
+  id: string,
+  ctx: { userId: string },
+) =>
+  client
+    .delete(actionLog)
+    .where(and(eq(actionLog.id, id), eq(actionLog.userId, ctx.userId)));
 
 /**
  * Build the `jutsu` listing for `getAllNames`. Hidden jutsu are included only when
@@ -421,11 +450,21 @@ export const executeWriteForImportJutsuLoadout = (
   return client.execute(write);
 };
 
-/** Build the `jutsu` listing for `getReskinParents`, using predicates on `reskinParentJutsuId` and `jutsuRank`. */
-export const listJutsuForGetReskinParents = (client: Pick<DrizzleClient, "query">) =>
+/**
+ * Build the `jutsu` listing for `getReskinParents`, using predicates on `reskinParentJutsuId`,
+ * `jutsuRank` and, unless `allowHidden`, `hidden`.
+ */
+export const listJutsuForGetReskinParents = (
+  client: Pick<DrizzleClient, "query">,
+  allowHidden: boolean,
+) =>
   client.query.jutsu.findMany({
     columns: { id: true, name: true, bloodlineId: true },
-    where: and(isNull(jutsu.reskinParentJutsuId), ne(jutsu.jutsuRank, "H")),
+    where: and(
+      isNull(jutsu.reskinParentJutsuId),
+      ne(jutsu.jutsuRank, "H"),
+      allowHidden ? undefined : eq(jutsu.hidden, false),
+    ),
     orderBy: asc(jutsu.name),
   });
 
@@ -1367,43 +1406,43 @@ const injectsJutsuSql = (effects: AnyMySqlColumn, jutsuId: string) =>
   sql`JSON_SEARCH(${effects}, 'one', ${jutsuId}, NULL, '$[*].jutsuIds[*]') IS NOT NULL
       AND JSON_SEARCH(${effects}, 'one', 'injectjutsus', NULL, '$[*].type') IS NOT NULL`;
 
-/** Build the `jutsu` listing for `getJutsuRelations`, selecting only `id` and `name`, using predicates on `effects`. */
+/** Build the `jutsu` listing for `getJutsuRelations`, selecting `id`, `name` and `hidden`, using predicates on `effects`. */
 export const listJutsuForGetJutsuRelations = (
   client: Pick<DrizzleClient, "query">,
   jutsuId: string,
 ) =>
   client.query.jutsu.findMany({
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, hidden: true },
     where: injectsJutsuSql(jutsu.effects, jutsuId),
   });
 
-/** Build the `bloodline` listing for `getJutsuRelations`, selecting only `id` and `name`, using predicates on `effects`. */
+/** Build the `bloodline` listing for `getJutsuRelations`, selecting `id`, `name` and `hidden`, using predicates on `effects`. */
 export const listBloodlineForGetJutsuRelations = (
   client: Pick<DrizzleClient, "query">,
   jutsuId: string,
 ) =>
   client.query.bloodline.findMany({
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, hidden: true },
     where: injectsJutsuSql(bloodline.effects, jutsuId),
   });
 
-/** Build the `skillTree` listing for `getJutsuRelations`, selecting only `id` and `name`, using predicates on `effects`. */
+/** Build the `skillTree` listing for `getJutsuRelations`, selecting `id`, `name` and `hidden`, using predicates on `effects`. */
 export const listSkillTreeForGetJutsuRelations = (
   client: Pick<DrizzleClient, "query">,
   jutsuId: string,
 ) =>
   client.query.skillTree.findMany({
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, hidden: true },
     where: injectsJutsuSql(skillTree.effects, jutsuId),
   });
 
-/** Build the `item` listing for `getJutsuRelations`, selecting only `id` and `name`, using predicates on `effects`. */
+/** Build the `item` listing for `getJutsuRelations`, selecting `id`, `name` and `hidden`, using predicates on `effects`. */
 export const listItemForGetJutsuRelations = (
   client: Pick<DrizzleClient, "query">,
   jutsuId: string,
 ) =>
   client.query.item.findMany({
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, hidden: true },
     where: injectsJutsuSql(item.effects, jutsuId),
   });
 
@@ -1421,13 +1460,13 @@ export const selectUserJutsuForGetJutsuRelations = (
     .innerJoin(userData, eq(userJutsu.userId, userData.userId))
     .where(and(eq(userJutsu.jutsuId, jutsuId), eq(userData.isAi, true)));
 
-/** Build the `quest` listing for `getJutsuRelations`, selecting only `id` and `name`, using predicates on `content`. */
+/** Build the `quest` listing for `getJutsuRelations`, selecting `id`, `name` and `hidden`, using predicates on `content`. */
 export const listQuestForGetJutsuRelations = (
   client: Pick<DrizzleClient, "query">,
   jutsuId: string,
 ) =>
   client.query.quest.findMany({
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, hidden: true },
     where: sql`(
         JSON_SEARCH(${quest.content}, 'one', ${jutsuId}, NULL, '$.reward.reward_jutsus[*]') IS NOT NULL
         OR JSON_SEARCH(${quest.content}, 'one', ${jutsuId}, NULL, '$.objectives[*].reward_jutsus[*]') IS NOT NULL
@@ -1435,7 +1474,7 @@ export const listQuestForGetJutsuRelations = (
   });
 
 /**
- * Build the `jutsu` listing for `getJutsuRelations`, selecting only `id` and `name`,
+ * Build the `jutsu` listing for `getJutsuRelations`, selecting `id`, `name` and `hidden`,
  * using predicates on `parentJutsuId`.
  */
 export const listJutsuForGetJutsuRelations2 = (
@@ -1443,12 +1482,12 @@ export const listJutsuForGetJutsuRelations2 = (
   jutsuId: string,
 ) =>
   client.query.jutsu.findMany({
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, hidden: true },
     where: eq(jutsu.parentJutsuId, jutsuId),
   });
 
 /**
- * Build the `jutsu` listing for `getJutsuRelations`, selecting only `id` and `name`,
+ * Build the `jutsu` listing for `getJutsuRelations`, selecting `id`, `name` and `hidden`,
  * using predicates on `reskinParentJutsuId`.
  */
 export const listJutsuForGetJutsuRelations3 = (
@@ -1456,7 +1495,7 @@ export const listJutsuForGetJutsuRelations3 = (
   jutsuId: string,
 ) =>
   client.query.jutsu.findMany({
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, hidden: true },
     where: eq(jutsu.reskinParentJutsuId, jutsuId),
   });
 

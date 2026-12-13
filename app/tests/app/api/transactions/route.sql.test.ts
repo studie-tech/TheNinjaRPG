@@ -4,6 +4,7 @@ import { GET } from "@/app/api/transactions/route";
 import {
   paypalTransaction,
   recruitmentRewards,
+  recruitReferral,
   stripePayment,
   userData,
   webStoreOrder,
@@ -27,6 +28,7 @@ describeWithDatabase("PayPal transaction reconciliation", () => {
       webStoreOrder,
       paypalTransaction,
       recruitmentRewards,
+      recruitReferral,
       stripePayment,
       userData,
     );
@@ -253,5 +255,76 @@ describeWithDatabase("PayPal transaction reconciliation", () => {
         where: eq(userData.userId, "other-recruiter"),
       }),
     ).toMatchObject({ reputationPoints: 0 });
+  });
+
+  it("pays no purchase referral to a self-referral or a referral recorded as ineligible", async () => {
+    const db = await seedStripeReferrals();
+    const createdAt = new Date(Date.now() - 86400_000);
+    await insertUsers([
+      {
+        userId: "self",
+        username: "SelfRecruited",
+        createdAt,
+        recruiterId: "self",
+        reputationPoints: 0,
+        reputationPointsTotal: 0,
+      },
+      { userId: "alt", username: "SharedIpAlt", createdAt, recruiterId: "recruiter" },
+    ]);
+    // The self-referral has no eligibility record, so the recruiter check alone excludes it.
+    await db.insert(recruitReferral).values([
+      {
+        recruitUserId: "alt",
+        recruiterId: "recruiter",
+        isEligible: false,
+        eligibilityReason: "SHARED_IP",
+      },
+      {
+        recruitUserId: "buyer",
+        recruiterId: "recruiter",
+        isEligible: true,
+        eligibilityReason: "IP_NOT_SHARED",
+      },
+    ]);
+    await db
+      .insert(stripePayment)
+      .values([
+        { ...stripeReceipt("pi_self"), createdById: "self" },
+        { ...stripeReceipt("pi_alt"), createdById: "alt" },
+        stripeReceipt("pi_eligible"),
+      ]);
+    await db.insert(paypalTransaction).values(
+      ["self", "alt"].map((buyerId) => ({
+        id: `paypal-${buyerId}`,
+        createdById: buyerId,
+        affectedUserId: "recipient",
+        transactionId: `capture-${buyerId}`,
+        transactionUpdatedDate: new Date().toISOString(),
+        invoiceId: `invoice-${buyerId}`,
+        amount: 12.5,
+        reputationPoints: 100,
+        status: "COMPLETED",
+        type: "REP_PURCHASE" as const,
+        rawData: {},
+      })),
+    );
+
+    const response = await GET(new Request("https://example.com/api/transactions"));
+    expect(response.status).toBe(200);
+    // Only the eligible referral's receipt pays its recruiter.
+    expect(await db.query.recruitmentRewards.findMany()).toMatchObject([
+      { userId: "recruiter", recruitedUserId: "buyer", amount: 10 },
+    ]);
+    expect(
+      await db.query.paypalTransaction.findMany({
+        where: eq(paypalTransaction.type, "REFERRAL"),
+      }),
+    ).toHaveLength(0);
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "self") }),
+    ).toMatchObject({ reputationPoints: 0, reputationPointsTotal: 0 });
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "recruiter") }),
+    ).toMatchObject({ reputationPoints: 5010, reputationPointsTotal: 5010 });
   });
 });

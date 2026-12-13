@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import {
   getNextClosedAt,
+  getRestrictedTicketEditMessage,
   getStatusAfterComment,
   getTicketUpdateActivities,
+  RESTRICTED_TICKET_PUBLISH_MESSAGE,
 } from "@/libs/support";
 
 const now = new Date("2026-10-08T10:00:00Z");
@@ -129,5 +131,68 @@ describe("getStatusAfterComment", () => {
       expect(getStatusAfterComment(status, creator)).toBeUndefined();
       expect(getStatusAfterComment(status, staff)).toBeUndefined();
     }
+  });
+});
+
+describe("getRestrictedTicketEditMessage", () => {
+  const banned = { isBanned: true, isSilenced: false };
+  const silenced = { isBanned: false, isSilenced: true };
+  const free = { isBanned: false, isSilenced: false };
+  const privateTicket = { isPublic: false };
+  const publicTicket = { isPublic: true };
+
+  it("refuses to publish a ticket while banned or silenced", () => {
+    for (const user of [banned, silenced]) {
+      expect(
+        getRestrictedTicketEditMessage(user, privateTicket, { isPublic: true }),
+      ).toBe(RESTRICTED_TICKET_PUBLISH_MESSAGE);
+      expect(
+        getRestrictedTicketEditMessage(user, privateTicket, {
+          isPublic: true,
+          description: "Now everyone reads this",
+        }),
+      ).toBe(RESTRICTED_TICKET_PUBLISH_MESSAGE);
+    }
+  });
+
+  it("refuses to change the text of a public ticket while restricted", () => {
+    expect(
+      getRestrictedTicketEditMessage(banned, publicTicket, {
+        description: "Now everyone reads this",
+      }),
+    ).toBe(RESTRICTED_TICKET_PUBLISH_MESSAGE);
+    expect(
+      getRestrictedTicketEditMessage(silenced, publicTicket, { tags: ["visible"] }),
+    ).toBe(RESTRICTED_TICKET_PUBLISH_MESSAGE);
+  });
+
+  it("lets a restricted account work on private tickets and hide public ones", () => {
+    expect(
+      getRestrictedTicketEditMessage(banned, publicTicket, { isPublic: true }),
+    ).toBeNull();
+    expect(
+      getRestrictedTicketEditMessage(banned, privateTicket, {
+        description: "More detail for staff",
+      }),
+    ).toBeNull();
+    expect(
+      getRestrictedTicketEditMessage(banned, publicTicket, { isPublic: false }),
+    ).toBeNull();
+    expect(
+      getRestrictedTicketEditMessage(silenced, publicTicket, {
+        isPublic: false,
+        description: "Private again",
+      }),
+    ).toBeNull();
+    expect(getRestrictedTicketEditMessage(banned, publicTicket, {})).toBeNull();
+  });
+
+  it("never restricts an account in good standing", () => {
+    expect(
+      getRestrictedTicketEditMessage(free, privateTicket, { isPublic: true }),
+    ).toBeNull();
+    expect(
+      getRestrictedTicketEditMessage(free, publicTicket, { description: "Edited" }),
+    ).toBeNull();
   });
 });

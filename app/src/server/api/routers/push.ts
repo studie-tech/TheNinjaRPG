@@ -2,6 +2,7 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import {
   LIVE_ACTIVITY_KINDS,
+  LIVE_ACTIVITY_MAX_PER_KIND,
   PUSH_CATEGORIES,
   PUSH_MAX_DEVICES_PER_USER,
   PUSH_PLATFORMS,
@@ -12,12 +13,14 @@ import {
   deleteUserDeviceForEvictExcessDevices,
   deleteUserDeviceForUnregisterDevice,
   deleteUserLiveActivityForEndActivity,
+  deleteUserLiveActivityForEvictExcessActivities,
   findStoreUserIdAliasForIsLivePushUser,
   insertUserDeviceForRegisterDevice,
   insertUserLiveActivityForRegisterActivity,
   insertUserPushPreferenceForSetPreference,
   selectUserDeviceForGetPreferences,
   selectUserDeviceForRegisterDevice,
+  selectUserLiveActivityForRegisterActivity,
   selectUserPushPreferenceForGetPreferences,
 } from "@/queries/push";
 import {
@@ -171,7 +174,8 @@ export const pushRouter = createTRPCRouter({
   /**
    * Record a Live Activity the device just started, so the server can push updates to it.
    * Re-registering the same activity refreshes its token, while another device gets a row
-   * of its own.
+   * of its own. Older activities of the kind beyond `LIVE_ACTIVITY_MAX_PER_KIND` are
+   * evicted, so the account cannot grow the fan-out of a single update.
    */
   registerActivity: protectedProcedure
     .input(registerActivitySchema)
@@ -187,6 +191,15 @@ export const pushRouter = createTRPCRouter({
         input,
         createdAt,
       );
+      // Concurrent registrations can each read before the other's insert and leave the
+      // account briefly over the cap; the next registration evicts the surplus, and the
+      // fan-out applies the same cap, so the excess costs only rows.
+      const others = await selectUserLiveActivityForRegisterActivity(
+        ctx.drizzle,
+        ctx,
+        input,
+      );
+      await evictExcessActivities(ctx.drizzle, ctx, others);
       return { success: true, message: "Activity registered" };
     }),
 
@@ -248,4 +261,19 @@ const evictExcessDevices = async (client: DrizzleClient, others: { id: string }[
   const excess = others.slice(PUSH_MAX_DEVICES_PER_USER - 1).map((device) => device.id);
   if (excess.length === 0) return;
   await deleteUserDeviceForEvictExcessDevices(client, excess);
+};
+
+/**
+ * Keep the newest activities of a kind and drop the rest. A device shows one activity per
+ * kind, so anything past the cap is an abandoned or fabricated registration.
+ */
+const evictExcessActivities = async (
+  client: DrizzleClient,
+  ctx: { userId: string },
+  others: { id: string }[],
+) => {
+  // `others` excludes the activity that just registered, which holds the first slot.
+  const excess = others.slice(LIVE_ACTIVITY_MAX_PER_KIND - 1).map((row) => row.id);
+  if (excess.length === 0) return;
+  await deleteUserLiveActivityForEvictExcessActivities(client, ctx, excess);
 };

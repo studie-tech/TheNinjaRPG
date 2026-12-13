@@ -9,6 +9,7 @@ import { CONCEPT_PROMPT, conceptartRouter } from "@/server/api/routers/conceptar
 import { DATABASE_FAILURE_MESSAGE } from "@/server/utils/mysqlErrors";
 import { insertUsers } from "../../../setup/factories";
 import { queueEnergy } from "../../../setup/queues";
+import { beforeStatements } from "../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -68,27 +69,48 @@ describeWithDatabase("concept art confirmed debits", () => {
     ).toBe(true);
   });
 
-  it("does not deliver an image when funds change during generation", async () => {
+  it("generates nothing when a concurrent request spends the funds first", async () => {
     const db = await getTestDatabase();
-    vi.spyOn(replicate, "fastTxt2imgReplicate").mockImplementation(async () => {
-      await db
-        .update(userData)
-        .set({ reputationPoints: 0 })
-        .where(eq(userData.userId, userId));
-      return {
-        data: { ufsUrl: "https://example.com/ninja.webp" },
-        error: null,
-      } as Awaited<ReturnType<typeof replicate.fastTxt2imgReplicate>>;
-    });
-    const caller = callerForDatabase(conceptartRouter, userId, db);
+    // The balance is spent between the profile read and this request's debit.
+    const raced = beforeStatements(db, userData, [
+      () =>
+        db
+          .update(userData)
+          .set({ reputationPoints: 0 })
+          .where(eq(userData.userId, userId)),
+    ]);
+    const caller = callerForDatabase(conceptartRouter, userId, raced);
     const result = await caller.create(imageInput);
-    expect(result.success).toBe(false);
-    expect(result.userDelta).toBeUndefined();
+    expect(result).toEqual({ success: false, message: "Not enough reputation points" });
+    expect(replicate.fastTxt2imgReplicate).not.toHaveBeenCalled();
     expect(await db.query.conceptImage.findMany()).toEqual([]);
     expect(
       (await db.query.userData.findFirst({ where: eq(userData.userId, userId) }))
         ?.reputationPoints,
     ).toBe(0);
+  });
+
+  it("charges before generating and returns the charge when no image is produced", async () => {
+    const db = await getTestDatabase();
+    let balanceDuringGeneration: number | undefined;
+    vi.spyOn(replicate, "fastTxt2imgReplicate").mockImplementation(async () => {
+      balanceDuringGeneration = (
+        await db.query.userData.findFirst({ where: eq(userData.userId, userId) })
+      )?.reputationPoints;
+      return {
+        data: null,
+        error: { code: "UPLOAD_FAILED", message: "Upload failed" },
+      } as unknown as Awaited<ReturnType<typeof replicate.fastTxt2imgReplicate>>;
+    });
+    const caller = callerForDatabase(conceptartRouter, userId, db);
+    const result = await caller.create(imageInput);
+    expect(result).toEqual({ success: false, message: "Failed to create image" });
+    expect(balanceDuringGeneration).toBe(1000 - COST_CONCEPT_IMAGE);
+    expect(await db.query.conceptImage.findMany()).toEqual([]);
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, userId) }))
+        ?.reputationPoints,
+    ).toBe(1000);
   });
 
   it("rolls back the image debit when persistence fails", async () => {

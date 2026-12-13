@@ -4,6 +4,7 @@ import { hashKey, useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import { useStore } from "jotai";
 import type Pusher from "pusher-js";
+import type { ChannelAuthorizationHandler } from "pusher-js";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { SuperJSONResult } from "superjson";
 import superjson from "superjson";
@@ -30,6 +31,7 @@ import {
   chatViewedConversationsAtom,
   isConversationMuted,
 } from "@/libs/chatPanel";
+import { inboxChannel } from "@/libs/conversationEvents";
 import { showMutationToast } from "@/libs/toast";
 import { createModuleLoader } from "@/utils/async";
 import {
@@ -167,6 +169,12 @@ export const usePusherHandler = (
       // pusher-js loads after hydration, and only for a signed-in player.
       let pusher: Pusher | undefined;
       let accountChannel: ReturnType<Pusher["subscribe"]> | undefined;
+      // Inbox and mention notifications arrive on the account's private channel.
+      let accountInbox: ReturnType<Pusher["subscribe"]> | undefined;
+      let isInboxRefused = false;
+      /** Whether both account channels listen, or the private one was refused. */
+      const isAccountListening = () =>
+        !!accountChannel?.subscribed && (isInboxRefused || !!accountInbox?.subscribed);
       let isCancelled = false;
       // The socket with an active account subscription when the latest profile read
       // began, and when the read behind the cached profile began.
@@ -177,7 +185,7 @@ export const usePusherHandler = (
         if (event.query.queryHash === profileHash && event.action.type === "fetch") {
           profileInboxRevision = inboxReadRevision;
           profileReadSocket =
-            accountChannel?.subscribed && pusher?.connection.state === "connected"
+            isAccountListening() && pusher?.connection.state === "connected"
               ? pusher.connection.socket_id
               : undefined;
         }
@@ -239,13 +247,16 @@ export const usePusherHandler = (
         pushToCombat(router, battleId);
         void utils.combat.getBattle.invalidate();
       };
-      /** Bind the account's channel once the client has loaded. */
+      /** Bind the account's channels once the client has loaded. */
       const subscribe = (pusher: Pusher) => {
         // Listening on userId channel
         const channel = pusher.subscribe(userId);
         accountChannel = channel;
-        channel.bind("pusher:subscription_succeeded", async () => {
+        const inbox = pusher.subscribe(inboxChannel(userId));
+        accountInbox = inbox;
+        const onAccountListening = async () => {
           if (isCancelled || notificationSession.current !== session) return;
+          if (!isAccountListening()) return;
           const socket = pusher.connection.socket_id;
           // A snapshot read before subscription can miss events during the client download
           // or a reconnect. Join initial loading, then reconcile unless the profile was read
@@ -287,8 +298,8 @@ export const usePusherHandler = (
             pushToCombat(router, user.battleId);
             void utils.combat.getBattle.invalidate();
           }
-        });
-        channel.bind("event", async (data: UserEvent) => {
+        };
+        const onAccountEvent = async (data: UserEvent) => {
           if (data.type === "battle") {
             if (!data.battleId) return;
             const battleId = data.battleId;
@@ -559,13 +570,41 @@ export const usePusherHandler = (
               });
             }
           }
+        };
+        channel.bind("pusher:subscription_succeeded", onAccountListening);
+        channel.bind("event", onAccountEvent);
+        inbox.bind("pusher:subscription_succeeded", () => {
+          isInboxRefused = false;
+          return onAccountListening();
         });
+        // A refused inbox subscription must not hold back reconciling the account channel.
+        inbox.bind("pusher:subscription_error", () => {
+          isInboxRefused = true;
+          return onAccountListening();
+        });
+        inbox.bind("event", onAccountEvent);
       };
       let retryTimer: ReturnType<typeof setTimeout> | undefined;
       let failedAttempts = 0;
       const connect = (PusherClient: typeof Pusher) => {
         // A sign-out or account switch during the download must not open a connection.
         if (isCancelled) return;
+        // Private channels (conversations) are signed by the server for this account.
+        const authorizeChannel: ChannelAuthorizationHandler = (
+          { socketId, channelName },
+          callback,
+        ) => {
+          utils.client.comments.authorizeConversationChannel
+            .mutate({ socketId, channelName })
+            .then(
+              (result) =>
+                result.success && result.auth
+                  ? callback(null, { auth: result.auth })
+                  : callback(new Error(result.message), null),
+              (error: Error) => callback(error, null),
+            );
+        };
+        const channelAuthorization = { customHandler: authorizeChannel };
         const connection = new PusherClient(
           process.env.NEXT_PUBLIC_PUSHER_APP_KEY,
           env.NEXT_PUBLIC_NODE_ENV === "development"
@@ -577,6 +616,7 @@ export const usePusherHandler = (
                 disableStats: true,
                 enabledTransports: ["ws", "wss"],
                 cluster: process.env.NEXT_PUBLIC_PUSHER_APP_CLUSTER,
+                channelAuthorization,
               }
             : {
                 wsHost: "soketi.theninja-rpg.com",
@@ -584,6 +624,7 @@ export const usePusherHandler = (
                 disableStats: true,
                 enabledTransports: ["ws", "wss"],
                 cluster: process.env.NEXT_PUBLIC_PUSHER_APP_CLUSTER,
+                channelAuthorization,
               },
         );
         pusher = connection;
@@ -614,6 +655,7 @@ export const usePusherHandler = (
         for (const unsubscribe of pendingBattleSubscriptions) unsubscribe();
         if (!pusher) return;
         pusher.unsubscribe(userId);
+        pusher.unsubscribe(inboxChannel(userId));
         pusher.disconnect();
         setPusher(undefined);
       };

@@ -110,6 +110,17 @@ export const getContentRole = (
   user: Pick<UserData, "role" | "playsAsPlayer">,
 ): UserRole => (user.playsAsPlayer ? "USER" : user.role);
 
+/**
+ * Whether a viewer may open one content definition by id. Released definitions are
+ * public; unreleased ones are for the content editors who work on them (by their own
+ * role, as editors load them) and for a character already wearing that definition.
+ */
+export const canViewContentDefinition = (
+  definition: { hidden: boolean },
+  viewerRole: UserRole,
+  isWornByViewer = false,
+) => !definition.hidden || isWornByViewer || canChangeContent(viewerRole);
+
 export const isStaffRole = (role?: UserRole | null) => {
   return !!role && role !== "USER";
 };
@@ -193,11 +204,13 @@ export const canTransferJutsu = (user?: UserData) => {
 };
 
 /**
- * The site owner's own account, matched by username: no role grant confers its powers
- * (delisting any ryo offer before its freeze ends, renaming user ids).
+ * The site owner's own account: the owner's username held by an OWNER-role character
+ * (delisting any ryo offer before its freeze ends, renaming user ids). Neither half is
+ * enough alone: other OWNER-role characters lack these powers, and a player who takes
+ * the username after the owner leaves it holds no role grant.
  */
-export const isSiteOwnerAccount = (user: Pick<UserData, "username">) =>
-  user.username === CREATOR_USERNAME;
+export const isSiteOwnerAccount = (user: Pick<UserData, "username" | "role">) =>
+  user.role === "OWNER" && user.username === CREATOR_USERNAME;
 
 /** Staff review records and aggregates are restricted to the owner role. */
 export const canViewStaffReviews = (role?: UserRole) => role === "OWNER";
@@ -470,6 +483,9 @@ export const RESTRICTED_SUPPORT_TICKET_REPLY_MESSAGE =
 export const RESTRICTED_STAFF_CONVERSATION_MESSAGE =
   "You cannot participate in this conversation while banned or silenced";
 
+export const RESTRICTED_PUBLIC_TICKET_REPLY_MESSAGE =
+  "While banned or silenced you can only reply to private support tickets. Make this ticket private to reply";
+
 /**
  * Banned/silenced users may only reply to support tickets they created.
  * Staff applications and other people's tickets are not allowed.
@@ -495,7 +511,11 @@ export const getConversationComposeRestriction = (
     | null
     | undefined,
   convo:
-    | { sendRestriction?: string | null; isStaffAvailable?: boolean }
+    | {
+        sendRestriction?: string | null;
+        isStaffAvailable?: boolean;
+        isPublic?: boolean;
+      }
     | null
     | undefined,
   supportTicketCreatedByUserId: string | null | undefined,
@@ -509,7 +529,8 @@ export const getConversationComposeRestriction = (
     return messagingRestriction;
   }
   if (canReplyToStaffConversationWhileRestricted(user, supportTicketCreatedByUserId)) {
-    return null;
+    // A public ticket's replies are public posts, which a ban or silence forbids.
+    return convo.isPublic ? RESTRICTED_PUBLIC_TICKET_REPLY_MESSAGE : null;
   }
   return supportTicketCreatedByUserId
     ? RESTRICTED_SUPPORT_TICKET_REPLY_MESSAGE

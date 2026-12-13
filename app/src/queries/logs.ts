@@ -7,6 +7,7 @@ import {
   actionLog,
   bloodline,
   bloodlineRolls,
+  guideArticle,
   userData,
   village,
 } from "@/drizzle/schema";
@@ -22,9 +23,14 @@ export const findUserDataForGetContentChanges = (
     where: like(userData.username, `%${input.username}%`),
   });
 
-/** Build the `actionLog` listing for `getContentChanges`, including predicates on `tableName`, `relatedId`, `changes`. */
+/**
+ * Build the `actionLog` listing for `getContentChanges`, including predicates on `tableName`,
+ * `relatedId`, `changes`. Guide entries are limited to guides that are currently published
+ * unless `includeUnpublishedGuides`, so drafts never surface through their edit history.
+ * The author's role and avatars are loaded for the caller's identity masking.
+ */
 export const listActionLogForGetContentChanges = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "query" | "select">,
   input: {
     logtype: LogType;
     relatedId?: undefined | string;
@@ -35,6 +41,7 @@ export const listActionLogForGetContentChanges = (
   user: null | import("@/drizzle/schema").UserData,
   target: undefined | null | import("@/drizzle/schema").UserData,
   skip: number,
+  includeUnpublishedGuides: boolean,
 ) =>
   client.query.actionLog.findMany({
     where: and(
@@ -44,6 +51,17 @@ export const listActionLogForGetContentChanges = (
       // Username filtering if allowed
       ...(input.username && user && target && canSeeSecretData(user.role)
         ? [eq(actionLog.userId, target.userId)]
+        : []),
+      ...(input.logtype === "guide" && !includeUnpublishedGuides
+        ? [
+            inArray(
+              actionLog.relatedId,
+              client
+                .select({ id: guideArticle.id })
+                .from(guideArticle)
+                .where(eq(guideArticle.published, true)),
+            ),
+          ]
         : []),
     ),
     columns: {
@@ -58,6 +76,9 @@ export const listActionLogForGetContentChanges = (
       user: {
         columns: {
           username: true,
+          role: true,
+          avatar: true,
+          avatarLight: true,
         },
       },
     },

@@ -2,6 +2,8 @@ import { expect, it, vi } from "bun:test";
 import type Pusher from "pusher-js";
 import {
   type ConversationEvent,
+  conversationChannel,
+  conversationIdFromChannel,
   subscribeConversation,
 } from "@/libs/conversationEvents";
 import { getNewReactions } from "@/utils/chat";
@@ -49,7 +51,8 @@ it("shares cache updates and keeps the conversation live until its last surface 
   expect(reactions).toEqual({});
   closePanel();
   expect(channel.unbind).toHaveBeenCalledWith("event", receive);
-  expect(pusher.unsubscribe).toHaveBeenCalledWith("chat");
+  expect(pusher.subscribe).toHaveBeenCalledWith(conversationChannel("chat"));
+  expect(pusher.unsubscribe).toHaveBeenCalledWith(conversationChannel("chat"));
 });
 
 it("updates distinct query caches independently on a shared channel", () => {
@@ -71,4 +74,12 @@ it("updates distinct query caches independently on a shared channel", () => {
   expect(team).toHaveBeenCalledWith(event, true);
   closePage();
   closeTeam();
+});
+
+it("names private conversation channels and reads them back", () => {
+  expect(conversationChannel("chat")).toBe("private-conversation-chat");
+  expect(conversationIdFromChannel(conversationChannel("chat"))).toBe("chat");
+  expect(conversationIdFromChannel("private-conversation-")).toBeNull();
+  expect(conversationIdFromChannel("chat")).toBeNull();
+  expect(conversationIdFromChannel("private-user-chat")).toBeNull();
 });

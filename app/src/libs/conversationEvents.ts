@@ -10,6 +10,30 @@ export type ConversationEvent = {
   contentHash?: string;
 };
 
+/**
+ * Conversation events travel on private channels: the socket server admits a subscriber
+ * only with a signature from `comments.authorizeConversationChannel`, which checks that
+ * the account may read the conversation.
+ */
+const CONVERSATION_CHANNEL_PREFIX = "private-conversation-";
+
+/** The websocket channel carrying a conversation's events. */
+export const conversationChannel = (conversationId: string) =>
+  `${CONVERSATION_CHANNEL_PREFIX}${conversationId}`;
+
+/** The conversation a channel name belongs to, or null for any other channel. */
+export const conversationIdFromChannel = (channelName: string) =>
+  channelName.startsWith(CONVERSATION_CHANNEL_PREFIX) &&
+  channelName.length > CONVERSATION_CHANNEL_PREFIX.length
+    ? channelName.slice(CONVERSATION_CHANNEL_PREFIX.length)
+    : null;
+
+/**
+ * The private channel carrying an account's inbox and mention notifications, which name
+ * its conversations, their titles and senders. Only the account itself is authorized.
+ */
+export const inboxChannel = (userId: string) => `private-inbox-${userId}`;
+
 /** Fingerprint exact saved text without placing private message bodies on socket channels. */
 export const conversationCommentContentHash = async (content: string) => {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content));
@@ -43,7 +67,8 @@ export const subscribeConversation = (
     subscriptions.set(pusher, channels);
   }
   let subscription = channels.get(conversationId);
-  const channel = pusher.subscribe(conversationId);
+  const channelName = conversationChannel(conversationId);
+  const channel = pusher.subscribe(channelName);
   if (!subscription) {
     const listeners = new Set<Listener>();
     subscription = {
@@ -66,7 +91,7 @@ export const subscribeConversation = (
     listeners.delete(listener);
     if (listeners.size > 0) return;
     channel.unbind("event", subscription.onEvent);
-    pusher.unsubscribe(conversationId);
+    pusher.unsubscribe(channelName);
     channels.delete(conversationId);
   };
 };

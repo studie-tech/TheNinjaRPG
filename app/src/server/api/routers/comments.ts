@@ -17,6 +17,11 @@ import {
   userData,
 } from "@/drizzle/schema";
 import { resolveSenderId } from "@/libs/comments";
+import {
+  conversationChannel,
+  conversationIdFromChannel,
+  inboxChannel,
+} from "@/libs/conversationEvents";
 import { fetchForumThreadPage, getForumContext } from "@/libs/forum";
 import { createForumReply, editForumPost, removeForumPost } from "@/libs/forumActions";
 import { deferModeration, deferReportReassessment } from "@/libs/moderation/defer";
@@ -24,7 +29,11 @@ import {
   conversationReadRestriction,
   privateConversationRestriction,
 } from "@/libs/parentalControls";
-import { getServerPusher } from "@/libs/pusher";
+import {
+  authorizePrivateChannel,
+  getServerPusher,
+  PUSHER_SOCKET_ID_PATTERN,
+} from "@/libs/pusher";
 import { isRaidChatConversationId } from "@/libs/raids";
 import { getStatusAfterComment } from "@/libs/support";
 import {
@@ -102,7 +111,11 @@ import {
 } from "@/utils/permissions";
 import { checkForBadWords, moderateUserText } from "@/utils/profanity";
 import { splitQuotedReply } from "@/utils/richText";
-import sanitize, { buildQuoteBlock } from "@/utils/sanitize";
+import sanitize, {
+  buildQuoteBlock,
+  sanitizeForStaffView,
+  sanitizeStoredForStaffView,
+} from "@/utils/sanitize";
 import {
   createConversationSchema,
   deleteCommentSchema,
@@ -496,10 +509,18 @@ export const commentsRouter = createTRPCRouter({
           : []),
       ]);
       const nextCursor = cursorAfter(comments);
+      // Staff read these in private: messages stored with media from hosts their author
+      // chose show those as links.
+      const shownComments = convo.isStaffAvailable
+        ? comments.map((comment) => ({
+            ...comment,
+            content: sanitizeStoredForStaffView(comment.content),
+          }))
+        : comments;
       return {
         restrictionMessage: null,
         convo: { ...convo, ...(lastReadAt && { lastReadAt }) },
-        data: comments,
+        data: shownComments,
         nextCursor: nextCursor,
       };
     }),
@@ -592,7 +613,9 @@ export const commentsRouter = createTRPCRouter({
           }),
         )
         .join("");
-      const sanitized = `${quoteContent}${quoteContent ? "\n\n" : ""}${sanitize(processedContent)}`;
+      // Staff read support tickets and applications in private: no player-chosen hosts.
+      const sanitizeReply = convo.isStaffAvailable ? sanitizeForStaffView : sanitize;
+      const sanitized = `${quoteContent}${quoteContent ? "\n\n" : ""}${sanitizeReply(processedContent)}`;
 
       // Derived
       const usersIdsInConvo = convo.users.map((u) => u.userId);
@@ -699,7 +722,7 @@ export const commentsRouter = createTRPCRouter({
               .filter((notified) => notified.type === type)
               .map(({ userId }) => userId);
             return userIds.length > 0
-              ? pusher.trigger(userIds, "event", {
+              ? pusher.trigger(userIds.map(inboxChannel), "event", {
                   type: "pinged",
                   conversationId: convo.id,
                   isPublic: convo.isPublic,
@@ -708,14 +731,14 @@ export const commentsRouter = createTRPCRouter({
               : undefined;
           }),
           // Trigger new comment event
-          pusher.trigger(convo.id, "event", {
+          pusher.trigger(conversationChannel(convo.id), "event", {
             message: "new",
             fromId: effectiveUserId,
             commentId: commentId,
           }),
           // Inbox news (pusher notifications)
           inboxRecipientIds.length > 0 && !convo.isPublic && !skipInboxNotifications
-            ? pusher.trigger(inboxRecipientIds, "event", {
+            ? pusher.trigger(inboxRecipientIds.map(inboxChannel), "event", {
                 type: "newInbox",
                 conversationId: convo.id,
                 countedAt,
@@ -778,7 +801,7 @@ export const commentsRouter = createTRPCRouter({
           newReactions,
           input,
         ),
-        pusher.trigger(convo.id, "event", {
+        pusher.trigger(conversationChannel(convo.id), "event", {
           message: "reaction",
           fromId: ctx.userId,
           commentId: comment.id,
@@ -808,22 +831,78 @@ export const commentsRouter = createTRPCRouter({
             ...typist.conversation,
             users: [],
           })
-        : await privateTypingRestriction(
+        : await privateMemberRestriction(
             ctx.drizzle,
             ctx.userId,
             typist.role,
             typist.conversation.id,
+            "sendRestriction",
           );
       if (restriction) return errorResponse(restriction);
       const pusher = getServerPusher();
       after(() =>
-        pusher.trigger(input.conversationId, "event", {
+        pusher.trigger(conversationChannel(input.conversationId), "event", {
           message: "typing",
           fromId: ctx.userId,
           username: typist.username,
         }),
       );
       return { success: true };
+    }),
+  /**
+   * Signs a socket's subscription to the caller's own inbox notifications, or to a
+   * conversation's events only for accounts that may read it.
+   */
+  authorizeConversationChannel: protectedProcedure
+    .meta({
+      mcp: {
+        description:
+          "Authorize a live-update subscription to your inbox or a conversation",
+      },
+    })
+    .input(
+      z.object({
+        socketId: z.string().max(64).regex(PUSHER_SOCKET_ID_PATTERN),
+        channelName: z.string().max(200),
+      }),
+    )
+    .output(baseServerResponse.extend({ auth: z.string().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      if (input.channelName === inboxChannel(ctx.userId)) {
+        return {
+          success: true,
+          message: "Subscription authorized",
+          auth: authorizePrivateChannel(input.socketId, input.channelName),
+        };
+      }
+      const conversationId = conversationIdFromChannel(input.channelName);
+      if (!conversationId) return errorResponse("Conversation not found");
+      const [reader] = await selectTypingContextForSendTypingIndicator(
+        ctx.drizzle,
+        ctx,
+        conversationId,
+      );
+      if (!reader?.conversation) return errorResponse("Conversation not found");
+      // The same rules as reading its history: a public conversation is open unless the
+      // reader's own rules close it; any other needs membership or staff access.
+      const restriction = reader.conversation.isPublic
+        ? conversationReadRestriction(reader.policy ?? undefined, {
+            ...reader.conversation,
+            users: [],
+          })
+        : await privateMemberRestriction(
+            ctx.drizzle,
+            ctx.userId,
+            reader.role,
+            reader.conversation.id,
+            "readRestriction",
+          );
+      if (restriction) return errorResponse(restriction);
+      return {
+        success: true,
+        message: "Subscription authorized",
+        auth: authorizePrivateChannel(input.socketId, input.channelName),
+      };
     }),
   editConversationComment: protectedProcedure
     .meta({ mcp: { description: "Edit your conversation message" } })
@@ -858,7 +937,8 @@ export const commentsRouter = createTRPCRouter({
       const commentId = input.object_id;
       // An edit replaces only the author's own text; the quotes attached when the message was
       // sent stay as stored, so they neither count toward the reply limit nor change.
-      const sanitized = `${splitQuotedReply(comment.content).quotes}${splitQuotedReply(moderated.sanitized).reply}`;
+      const { reply } = splitQuotedReply(moderated.sanitized);
+      const sanitized = `${splitQuotedReply(comment.content).quotes}${convo.isStaffAvailable ? sanitizeForStaffView(reply) : reply}`;
       await updateConversationCommentForEditConversationComment(
         ctx.drizzle,
         sanitized,
@@ -1011,19 +1091,20 @@ export const fetchConversation = async (params: FetchConvoOptions) => {
 };
 
 /**
- * The reason a member may not type in a conversation that is not public, or null.
+ * The reason a member may not read or type in a conversation that is not public, or null.
  * Non-members are told the conversation does not exist.
  */
-const privateTypingRestriction = async (
+const privateMemberRestriction = async (
   client: DrizzleClient,
   userId: string,
   role: UserRole,
   conversationId: string,
+  restriction: "readRestriction" | "sendRestriction",
 ) => {
   const convo = await fetchConversation({ client, id: conversationId, userId });
   if (!convo || !canViewConversation(convo, userId, role))
     return "Conversation not found";
-  return convo.sendRestriction;
+  return convo[restriction];
 };
 
 /**
@@ -1089,7 +1170,9 @@ export const createConvo = async (info: {
   const uniqueUserIds = [...new Set([...receiverUserIds, senderUserId, authorUserId])];
   // Update DB concurrently
   const messageId = nanoid();
-  const sanitized = sanitize(content);
+  const sanitized = isStaffAvailable
+    ? sanitizeForStaffView(content)
+    : sanitize(content);
   // Capture before the counter write, independently of other writes' completion times.
   const countedAt = Date.now();
   await Promise.all([
@@ -1129,7 +1212,7 @@ export const createConvo = async (info: {
   if (receiverUserIds.length > 0) {
     const pusher = getServerPusher();
     after(() =>
-      pusher.trigger(receiverUserIds, "event", {
+      pusher.trigger(receiverUserIds.map(inboxChannel), "event", {
         type: "newInbox",
         conversationId: insertId,
         countedAt,

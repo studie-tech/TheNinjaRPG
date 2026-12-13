@@ -229,6 +229,7 @@ import {
   canEditQuests,
   canEditStarterQuests,
   canPlayHiddenQuests,
+  canViewContentDefinition,
   getContentRole,
   isRestrictedToSelf,
 } from "@/utils/permissions";
@@ -351,9 +352,11 @@ export const questsRouter = createTRPCRouter({
       if (!result) {
         return null;
       }
+      // NPC-only and hidden quests are missing to everyone but content editors.
+      const viewerRole = user?.role ?? "USER";
       if (
-        isNpcOnlyQuestType(result.questType) &&
-        !canChangeContent(user?.role ?? "USER")
+        (isNpcOnlyQuestType(result.questType) && !canChangeContent(viewerRole)) ||
+        !canViewContentDefinition(result, viewerRole)
       ) {
         return null;
       }
@@ -1049,6 +1052,9 @@ export const questsRouter = createTRPCRouter({
       if (!canChangeContent(user.role)) {
         return errorResponse("Not allowed to clone quest");
       }
+      if (questData.questType === "starter" && !canEditStarterQuests(user.role)) {
+        return errorResponse("Not allowed to clone starter quests");
+      }
       // Clone quest
       questData.id = nanoid();
       questData.name = `${questData.name} - copy`;
@@ -1107,6 +1113,9 @@ export const questsRouter = createTRPCRouter({
         return errorResponse("You are banned and cannot perform this action");
       if (!entry) return errorResponse("Quest not found");
       // Permission check
+      if (entry.questType === "starter" && !canEditStarterQuests(user.role)) {
+        return errorResponse("Not allowed to delete starter quests");
+      }
       if (canChangeContent(user.role)) {
         const reservedError = reservedContentDeletionError("quest", entry.id);
         if (reservedError) return errorResponse(reservedError);

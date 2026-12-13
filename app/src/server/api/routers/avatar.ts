@@ -66,20 +66,17 @@ export const avatarRouter = createTRPCRouter({
         };
       const userPatch = getGeneratedAvatarPatch(avatarUrl, thumbnailUrl);
 
-      // Mutate
-      const [result] = await Promise.all([
-        updateUserDataForCreateAvatar(ctx.drizzle, userPatch, ctx),
-        insertHistoricalAvatarForCreateAvatar(ctx.drizzle, ctx, userPatch),
-      ]);
-      if (result.rowsAffected === 1) {
-        return {
-          success: true,
-          message: "Avatar created",
-          ...getCreatedAvatarUserUpdate({ userPatch }),
-        };
-      } else {
-        return errorResponse("Failed to upload avatar");
+      // Mutate: the avatar joins the selectable history only once its debit succeeded.
+      const result = await updateUserDataForCreateAvatar(ctx.drizzle, userPatch, ctx);
+      if (result.rowsAffected !== 1) {
+        return errorResponse("Not enough reputation points");
       }
+      await insertHistoricalAvatarForCreateAvatar(ctx.drizzle, ctx, userPatch);
+      return {
+        success: true,
+        message: "Avatar created",
+        ...getCreatedAvatarUserUpdate({ userPatch }),
+      };
     }),
   getHistoricalAvatars: protectedProcedure
     .meta({ mcp: { description: "Get user's historical avatars" } })
@@ -88,12 +85,21 @@ export const avatarRouter = createTRPCRouter({
       const relationId = input.relationId ?? ctx.userId;
       const limit = input.limit ?? 50;
       const { cursor } = input;
-      const avatars = await listHistoricalAvatarForGetHistoricalAvatars(
-        ctx.drizzle,
-        relationId,
-        cursor,
-        limit,
-      );
+      // Another relation's history is content artwork, listed only to content staff.
+      const isOwnHistory = relationId === ctx.userId;
+      const [user, avatars] = await Promise.all([
+        isOwnHistory ? undefined : fetchUser(ctx.drizzle, ctx.userId),
+        listHistoricalAvatarForGetHistoricalAvatars(
+          ctx.drizzle,
+          relationId,
+          cursor,
+          limit,
+          !isOwnHistory,
+        ),
+      ]);
+      if (user && !canChangeContent(user.role)) {
+        return { data: [], nextCursor: undefined };
+      }
       let nextCursor: number | undefined;
       if (avatars.length > limit) {
         const nextItem = avatars.pop();

@@ -170,7 +170,7 @@ const Tournament: React.FC<TournamentProps> = (props) => {
       initialBreak={true}
       topRightContent={
         <>
-          {data && props.canJoin && (
+          {data?.status === "OPEN" && props.canJoin && (
             <Confirm
               title="Join tournament"
               proceed_label="Join"

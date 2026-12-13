@@ -38,7 +38,7 @@ describeWithDatabase("blackmarket.delistOffer", () => {
     await insertUsers([
       { userId: "seller", username: "Seller", reputationPoints: 0 },
       { userId: "stranger", username: "Stranger" },
-      { userId: "owner", username: "Terriator" },
+      { userId: "owner", username: "Terriator", role: "OWNER" },
     ]);
   });
 

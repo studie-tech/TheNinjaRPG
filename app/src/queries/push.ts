@@ -197,6 +197,42 @@ export const insertUserLiveActivityForRegisterActivity = (
       },
     });
 
+/**
+ * Build the `userLiveActivity` selection for `registerActivity`: the account's other
+ * activities of the same kind, most recently registered first.
+ */
+export const selectUserLiveActivityForRegisterActivity = (
+  client: Pick<DrizzleClient, "select">,
+  ctx: { userId: string },
+  input: { activityId: string; kind: LiveActivityKind },
+) =>
+  client
+    .select({ id: userLiveActivity.id })
+    .from(userLiveActivity)
+    .where(
+      and(
+        eq(userLiveActivity.userId, ctx.userId),
+        eq(userLiveActivity.kind, input.kind),
+        ne(userLiveActivity.activityId, input.activityId),
+      ),
+    )
+    .orderBy(desc(userLiveActivity.createdAt));
+
+/** Build the `userLiveActivity` deletion for `evictExcessActivities`, scoped to the owning account. */
+export const deleteUserLiveActivityForEvictExcessActivities = (
+  client: Pick<DrizzleClient, "delete">,
+  ctx: { userId: string },
+  excess: string[],
+) =>
+  client
+    .delete(userLiveActivity)
+    .where(
+      and(
+        eq(userLiveActivity.userId, ctx.userId),
+        inArray(userLiveActivity.id, excess),
+      ),
+    );
+
 /** Build the `userLiveActivity` deletion for `endActivity`, using predicates on `userId` and `activityId`. */
 export const deleteUserLiveActivityForEndActivity = (
   client: Pick<DrizzleClient, "delete">,
@@ -267,21 +303,26 @@ export const deleteUserDeviceForPruneExpiredTokens = (
   tokens: string[],
 ) => client.delete(userDevice).where(inArray(userDevice.token, tokens));
 
-/** Build the `userLiveActivity` selection for `pushActivityUpdate`, using predicates on `userId` and `kind`. */
+/**
+ * Build the `userLiveActivity` selection for `pushActivityUpdate`, using predicates on
+ * `userId` and `kind`, most recently registered first so a per-account cap keeps the
+ * newest activities.
+ */
 export const selectUserLiveActivityForPushActivityUpdate = (
   client: Pick<DrizzleClient, "select">,
   recipients: string[],
-  kind: "war" | "training" | "hospital",
+  kind: LiveActivityKind,
 ) =>
   client
-    .select({ token: userLiveActivity.pushToken })
+    .select({ userId: userLiveActivity.userId, token: userLiveActivity.pushToken })
     .from(userLiveActivity)
     .where(
       and(
         inArray(userLiveActivity.userId, recipients),
         eq(userLiveActivity.kind, kind),
       ),
-    );
+    )
+    .orderBy(desc(userLiveActivity.createdAt));
 
 /** Build the `userLiveActivity` deletion for `pushActivityUpdate`, using predicates on `pushToken`. */
 export const deleteUserLiveActivityForPushActivityUpdate = (

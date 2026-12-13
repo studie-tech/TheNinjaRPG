@@ -397,13 +397,20 @@ export const deleteCaptchaForGET = (
     .orderBy(captcha.createdAt)
     .limit(rangeCleanupBatchSize);
 
-/** Execute the database statement for `GET`. */
+/**
+ * Delete day-old requests. Accepted home invitations stay, and so does an accepted spar
+ * while its battle log is retained: the spar's spectatable choice keeps that log private.
+ */
 export const executeRowsForGET7 = (client: Pick<DrizzleClient, "execute">) =>
   client.execute(sql`
         DELETE r, wa FROM ${userRequest} r
         LEFT JOIN ${warAlly} wa ON wa.id = r.id AND wa.acceptedAt IS NULL
         WHERE r.createdAt < ${secondsFromNow(-3600 * 24)}
           AND NOT (r.type = 'HOME' AND r.status = 'ACCEPTED')
+          AND NOT (
+            r.type = 'SPAR' AND r.status = 'ACCEPTED'
+            AND EXISTS (SELECT 1 FROM ${battleAction} a WHERE a.battleId = r.relatedId)
+          )
       `);
 
 /** Execute the database statement for `GET`. */

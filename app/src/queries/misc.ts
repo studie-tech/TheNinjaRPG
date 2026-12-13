@@ -112,7 +112,8 @@ export const listNotificationForGetPreviousNotifications = (
   client.query.notification.findMany({
     offset: skip,
     limit: input.limit,
-    with: { user: true },
+    // Every player reads this feed, so the author carries only their public identity.
+    with: { user: { columns: { userId: true, username: true, avatar: true } } },
     orderBy: [desc(notification.createdAt)],
   });
 

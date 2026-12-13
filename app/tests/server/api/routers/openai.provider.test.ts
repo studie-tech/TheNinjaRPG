@@ -9,7 +9,7 @@ import { callerForDatabase } from "../../../setup/testDatabase";
 const input = {
   preprompt: "Painted furniture",
   prompt: "Turn the bed ninety degrees while keeping the camera fixed",
-  previousImg: "https://example.com/bed.webp",
+  previousImg: "https://uploadthing.b-cdn.net/f/bed.webp",
   removeBg: true,
   relationId: "bed-content",
   size: "portrait" as const,
@@ -112,6 +112,28 @@ describe("content image provider routing", () => {
       expect(insert).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    "http://169.254.169.254/latest/meta-data/",
+    "http://localhost:3000/api/trpc",
+    "https://uploadthing.b-cdn.net.attacker.example/f/bed.webp",
+    "https://attacker.example/uploadthing.b-cdn.net/f/bed.webp",
+    "https://uploadthing.b-cdn.net:8443/f/bed.webp",
+    "http://uploadthing.b-cdn.net/f/bed.webp",
+    "file:///etc/passwd",
+  ])("refuses to edit %s before generation", async (previousImg) => {
+    const { caller, insert } = makeCaller();
+    for (const provider of ["OPENAI", "NANO_BANANA"] as const) {
+      expect(await caller.createImg({ ...input, previousImg, provider })).toEqual({
+        success: false,
+        message: "Only images uploaded to the game can be edited",
+        url: null,
+      });
+    }
+    expect(replicate.txt2imgGPT).not.toHaveBeenCalled();
+    expect(replicate.txt2imgNanoBanana).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
+  });
 
   it("allows the hundredth creation of the day", async () => {
     const { caller, insert } = makeCaller(100);

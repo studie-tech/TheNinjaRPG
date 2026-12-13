@@ -148,14 +148,37 @@ it("skips recovery for a profile read after account subscription, and recovers a
   expect(test.reads()).toBe(4);
 });
 
+it("reconciles once the private inbox channel listens or is refused", async () => {
+  const test = await mount({
+    refreshUser: { status: "BATTLE", battleId: "missed-battle" },
+  });
+  await act(async () => test.finish());
+  await test.view.findByText("Profile loaded");
+  test.holdInbox();
+  await act(async () => test.subscribed());
+  // Events on the inbox channel could still be missed, so the snapshot waits.
+  expect(test.reads()).toBe(1);
+  await act(async () => test.refuseInbox());
+  expect(test.reads()).toBe(2);
+  expect(routing.pushToCombat).toHaveBeenCalledWith(
+    navigation.useRouter(),
+    "missed-battle",
+  );
+});
+
 it("keeps one connection while the profile adds and changes membership channels", async () => {
   const test = await mount();
   const channels = () => test.socket.subscribe.mock.calls.map(([name]) => name);
   expect(test.construct).toHaveBeenCalledTimes(1);
-  expect(channels()).toEqual(["player"]);
+  expect(channels()).toEqual(["player", "private-inbox-player"]);
   await act(async () => test.finish());
   await test.view.findByText("Profile loaded");
-  expect(channels()).toEqual(["player", "clan", "village-village"]);
+  expect(channels()).toEqual([
+    "player",
+    "private-inbox-player",
+    "clan",
+    "village-village",
+  ]);
   await act(async () =>
     test.qc.setQueryData(test.key, (old: { userData: object } | undefined) =>
       old ? { ...old, userData: { ...old.userData, clanId: "other-clan" } } : old,
@@ -163,7 +186,13 @@ it("keeps one connection while the profile adds and changes membership channels"
   );
   await waitFor(() => expect(test.socket.unsubscribe).toHaveBeenCalledWith("clan"));
   expect(test.socket.unsubscribe).not.toHaveBeenCalledWith("village-village");
-  expect(channels()).toEqual(["player", "clan", "village-village", "other-clan"]);
+  expect(channels()).toEqual([
+    "player",
+    "private-inbox-player",
+    "clan",
+    "village-village",
+    "other-clan",
+  ]);
   expect(test.construct).toHaveBeenCalledTimes(1);
   expect(test.socket.disconnect).not.toHaveBeenCalled();
 });
@@ -431,17 +460,24 @@ async function mount(
   let receive!: (data: object) => Promise<void>;
   let subscribed!: () => Promise<void>;
   const connection = { socket_id: "startup-notifications", state: "connected" };
+  let inboxRefused!: () => Promise<void>;
   const accountChannel = { subscribed: false };
+  // The private inbox channel subscribes with the public one unless a test holds it back.
+  const inbox = { isHeld: false };
+  const accountChannels = new Set(["player", "private-inbox-player"]);
   const socket = {
     subscribe: vi.fn((channel: string) => ({
       get subscribed() {
-        return channel === "player" && accountChannel.subscribed;
+        if (channel === "private-inbox-player" && inbox.isHeld) return false;
+        return accountChannels.has(channel) && accountChannel.subscribed;
       },
       bind: (event: string, handler: typeof receive) => {
-        if (channel !== "player") return;
+        if (!accountChannels.has(channel)) return;
         if (event === "event") receive = handler;
         else if (event === "pusher:subscription_succeeded")
           subscribed = handler as typeof subscribed;
+        else if (event === "pusher:subscription_error")
+          inboxRefused = handler as typeof inboxRefused;
       },
       unbind: () => undefined,
     })),
@@ -542,6 +578,10 @@ async function mount(
       accountChannel.subscribed = true;
       return subscribed();
     },
+    holdInbox: () => {
+      inbox.isHeld = true;
+    },
+    refuseInbox: () => inboxRefused(),
     finish: () => finish(),
     finishRefresh: () => finishRefresh(),
     fail: () => fail(),

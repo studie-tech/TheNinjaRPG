@@ -180,10 +180,15 @@ export const registerRouter = createTRPCRouter({
           : null,
         selectCharacterLibrary(ctx.drizzle, requiredProfiles),
       ]);
-      const recruitEligibility = input.recruiter_userid
+      // A registrant cannot recruit themselves.
+      const recruiterUserId =
+        input.recruiter_userid && input.recruiter_userid !== ctx.userId
+          ? input.recruiter_userid
+          : null;
+      const recruitEligibility = recruiterUserId
         ? recruitSignupEligibility({
             recruitUserId: ctx.userId,
-            recruiterId: input.recruiter_userid,
+            recruiterId: recruiterUserId,
             isSignupIpShared,
           })
         : null;
@@ -288,7 +293,7 @@ export const registerRouter = createTRPCRouter({
       const values = {
         userId: ctx.userId,
         lastIp: ctx.userIp,
-        recruiterId: input.recruiter_userid,
+        recruiterId: recruiterUserId,
         username: input.username,
         gender: input.gender,
         spriteWardrobe: {
@@ -385,20 +390,20 @@ export const registerRouter = createTRPCRouter({
         ...(isKnownIp(ctx.userIp)
           ? [upsertHistoricalIp(ctx.drizzle, ctx.userId, ctx.userIp)]
           : []),
-        ...(input.recruiter_userid
+        ...(recruiterUserId
           ? [
               updateUserDataForCreateCharacter(ctx.drizzle, {
-                recruiter_userid: input.recruiter_userid,
+                recruiter_userid: recruiterUserId,
               }),
             ]
           : []),
-        // Every recruit counts as a recruit; eligibility only gates rank milestone rewards.
-        ...(input.recruiter_userid && recruitEligibility
+        // Every recruit counts as a recruit; eligibility gates rank milestone and purchase referral rewards.
+        ...(recruiterUserId && recruitEligibility
           ? [
               insertRecruitReferralForCreateCharacter(
                 ctx.drizzle,
                 ctx,
-                { recruiter_userid: input.recruiter_userid },
+                { recruiter_userid: recruiterUserId },
                 recruitEligibility,
               ),
             ]

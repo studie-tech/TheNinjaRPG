@@ -43,6 +43,8 @@ type RequestContext = {
   userIp: string;
   userAgent: string;
   scopes: string[];
+  /** A Clerk session token (full website access) rather than a scoped OAuth access token */
+  isSessionToken: boolean;
 };
 const requestContext = new AsyncLocalStorage<RequestContext>();
 
@@ -127,8 +129,8 @@ const clerkFrontendApiUrl = getClerkFrontendApiUrl();
 /**
  * Parse and normalize OAuth scopes from token claims.
  * Handles both string and array scope formats. Returns only the scopes as issued
- * without synthesizing additional scopes — authorization decisions (e.g. allowing
- * all authenticated users to mutate) are made explicitly in checkEndpointAuthorization.
+ * without synthesizing additional scopes; checkEndpointAuthorization decides which
+ * tokens may call mutations.
  *
  * @param oauthScopeClaim - OAuth scope claim from token (string, array, or undefined)
  * @returns Normalized array of unique scopes
@@ -148,11 +150,16 @@ const parseAndNormalizeScopes = (
 /**
  * Update request context with verified user information.
  */
-const updateRequestContext = (userId: string | null, scopes: string[]): void => {
+const updateRequestContext = (
+  userId: string | null,
+  scopes: string[],
+  isSessionToken: boolean,
+): void => {
   const requestData = requestContext.getStore();
   if (requestData) {
     requestData.userId = userId;
     requestData.scopes = scopes;
+    requestData.isSessionToken = isSessionToken;
   }
 };
 
@@ -196,7 +203,7 @@ const verifyOpaqueToken = async (
   const userId = userInfo.user_id ?? userInfo.sub ?? null;
   const scopes = parseAndNormalizeScopes(userInfo.scope);
 
-  updateRequestContext(userId, scopes);
+  updateRequestContext(userId, scopes, false);
 
   return {
     token: bearerToken,
@@ -296,7 +303,7 @@ const verifyJwtToken = async (
   }
   const scopes = parseAndNormalizeScopes(scopeClaim);
 
-  updateRequestContext(userId, scopes);
+  updateRequestContext(userId, scopes, auth.tokenType === "session_token" && !!userId);
 
   return {
     token: requestState.token,
@@ -364,8 +371,8 @@ const mcpHandler = trpcToModelContextProtocolHandler(appRouter, createMcpContext
   },
   // Provide scopes from request-scoped context for authorization checks
   getScopes: () => requestContext.getStore()?.scopes ?? [],
-  // Explicit authenticated check — decoupled from scope enforcement
-  getIsAuthenticated: () => !!requestContext.getStore()?.userId,
+  // Session tokens may mutate without scopes; OAuth access tokens need a write scope
+  getIsSessionToken: () => requestContext.getStore()?.isSessionToken ?? false,
 });
 
 // Wrapper around mcpHandler to add per-user rate limiting after auth
@@ -427,7 +434,7 @@ const mcpRequestHandlerWithContext = async (req: Request) => {
   // Run the handler within request-scoped context
   // The verifyToken callback will populate requestData.userId and requestData.scopes when called
   return requestContext.run(
-    { userId: null, userIp, userAgent, scopes: [] },
+    { userId: null, userIp, userAgent, scopes: [], isSessionToken: false },
     async () => {
       return authenticatedHandler(req);
     },

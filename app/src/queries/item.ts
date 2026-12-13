@@ -878,40 +878,53 @@ export const findUserItemForEvolveItem = (
     columns: { id: true },
   });
 
-/** Build the `userItemImbuement` deletion for `evolveItem`, using predicates on `id`. */
+/**
+ * Remove one imbuement the evolved copy can no longer hold. The delete is the claim on
+ * its crystal refund: only the request whose delete removed the row may refund it, so
+ * concurrent cleanups of the same copy cannot each return the crystal.
+ */
 export const deleteUserItemImbuementForEvolveItem = (
-  client: Pick<DrizzleClient, "delete">,
-  imbuementsToRemove: (import("@/drizzle/schema").UserItemImbuement & {
-    item: import("@/drizzle/schema").Item;
-  })[],
+  client: Pick<DrizzleClient, "delete" | "select">,
+  imbuement: { id: string },
+  input: { userItemId: string; evolutionItemId: string },
+  ctx: { userId: string },
 ) =>
   client.delete(userItemImbuement).where(
-    inArray(
-      userItemImbuement.id,
-      imbuementsToRemove.map((imb) => imb.id),
+    and(
+      eq(userItemImbuement.id, imbuement.id),
+      eq(userItemImbuement.userItemId, input.userItemId),
+      exists(
+        client
+          .select({ id: userItem.id })
+          .from(userItem)
+          .where(
+            and(
+              eq(userItem.id, input.userItemId),
+              eq(userItem.userId, ctx.userId),
+              eq(userItem.itemId, input.evolutionItemId),
+              eq(userItem.isInAuction, false),
+            ),
+          ),
+      ),
     ),
   );
 
-/** Build the `userItem` insert for `evolveItem`. */
+/** Return the crystal of an imbuement `deleteUserItemImbuementForEvolveItem` removed. */
 export const insertUserItemForEvolveItem = (
   client: Pick<DrizzleClient, "insert">,
-  imbuementsToRemove: (import("@/drizzle/schema").UserItemImbuement & {
-    item: import("@/drizzle/schema").Item;
-  })[],
+  imbuement: { imbuementItemId: string },
   ctx: { userId: string },
 ) =>
-  client.insert(userItem).values(
-    imbuementsToRemove.map((imb) => ({
-      id: nanoid(),
-      userId: ctx.userId,
-      itemId: imb.imbuementItemId,
-      quantity: 1,
-      equipped: "NONE" as const,
-      storedAtHome: false,
-      isInAuction: false,
-      craftingFinishedAt: null,
-    })),
-  );
+  client.insert(userItem).values({
+    id: nanoid(),
+    userId: ctx.userId,
+    itemId: imbuement.imbuementItemId,
+    quantity: 1,
+    equipped: "NONE",
+    storedAtHome: false,
+    isInAuction: false,
+    craftingFinishedAt: null,
+  });
 
 /** Build the `itemLoadout` update for `evolveItem`, setting `itemData`, using predicates on `id` and `userId`. */
 export const updateItemLoadoutForEvolveItem = (
@@ -2038,13 +2051,13 @@ export const selectUserItemForGetItemRelations = (
       ),
     );
 
-/** Build the `quest` listing for `getItemRelations`, selecting only `id` and `name`, using predicates on `content`. */
+/** Build the `quest` listing for `getItemRelations`, selecting `id`, `name` and `hidden`, using predicates on `content`. */
 export const listQuestForGetItemRelations = (
   client: Pick<DrizzleClient, "query">,
   itemId: string,
 ) =>
   client.query.quest.findMany({
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, hidden: true },
     where: sql`(
         JSON_SEARCH(${quest.content}, 'one', ${itemId}, NULL, '$.reward.reward_items[*].ids[*]') IS NOT NULL
         OR JSON_SEARCH(${quest.content}, 'one', ${itemId}, NULL, '$.reward.reward_hunter_items_ids[*]') IS NOT NULL

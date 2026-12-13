@@ -1,5 +1,15 @@
 import { beforeEach, expect, it } from "bun:test";
-import { cannedResponse, supportTicket, userData } from "@/drizzle/schema";
+import { eq } from "drizzle-orm";
+import {
+  cannedResponse,
+  supportTicket,
+  supportTicketActivity,
+  userData,
+} from "@/drizzle/schema";
+import {
+  MASKED_STAFF_USER_ID,
+  RESTRICTED_TICKET_PUBLISH_MESSAGE,
+} from "@/libs/support";
 import { supportRouter } from "@/server/api/routers/support";
 import { insertUsers } from "../../../../setup/factories";
 import {
@@ -23,10 +33,11 @@ const ids = async (userId: string, filters: TicketFilters) => {
 
 describeWithDatabase("support ticket listing", () => {
   beforeEach(async () => {
-    await resetTables(cannedResponse, supportTicket, userData);
+    await resetTables(cannedResponse, supportTicket, supportTicketActivity, userData);
     await insertUsers([
       { userId: "player", username: "Player" },
       { userId: "staff", username: "Staff", role: "MODERATOR" },
+      { userId: "banned", username: "Banned", isBanned: true },
     ]);
     const tickets = [
       {
@@ -169,5 +180,130 @@ describeWithDatabase("support ticket listing", () => {
     expect(await staff.getCannedResponses()).toEqual([
       expect.objectContaining({ id: "canned", title: "Greeting" }),
     ]);
+  });
+  it("hides a staff member's id wherever a player sees them masked", async () => {
+    await (await getTestDatabase()).insert(supportTicketActivity).values([
+      { id: "act-status", ticketId: "a", authorId: "staff", action: "STATUS_CHANGED" },
+      { id: "act-public", ticketId: "b", authorId: "staff", action: "UPDATED" },
+    ]);
+    const player = await callerFor(supportRouter, "player");
+    const [own, shared, listing] = await Promise.all([
+      player.getTicket({ ticketId: "a" }),
+      player.getTicket({ ticketId: "b" }),
+      player.getTickets({}),
+    ]);
+    for (const response of [own, shared, listing]) {
+      expect(JSON.stringify(response)).not.toContain('"staff"');
+    }
+    expect(own).toMatchObject({
+      createdByUserId: "player",
+      assignedToUserId: MASKED_STAFF_USER_ID,
+      assignedTo: { userId: MASKED_STAFF_USER_ID, username: "Staff Member" },
+      activities: [
+        { authorId: MASKED_STAFF_USER_ID, author: { userId: MASKED_STAFF_USER_ID } },
+      ],
+    });
+    expect(shared).toMatchObject({
+      createdByUserId: MASKED_STAFF_USER_ID,
+      createdBy: { userId: MASKED_STAFF_USER_ID, username: "Staff Member" },
+    });
+    // Staff keep the real ids
+    const staff = await callerFor(supportRouter, "staff");
+    expect(await staff.getTicket({ ticketId: "a" })).toMatchObject({
+      assignedToUserId: "staff",
+      assignedTo: { userId: "staff", username: "Staff" },
+    });
+  });
+
+  it("ignores another account's id in a player's ticket filters", async () => {
+    expect(await ids("player", { assignedToUserId: "staff" })).toEqual(["b", "a"]);
+    expect(await ids("player", { createdByUserId: "staff" })).toEqual(["b", "a"]);
+    expect(await ids("player", { createdByUserId: "player" })).toEqual(["a"]);
+  });
+
+  it("keeps a banned author's ticket private and its public text unchanged", async () => {
+    const database = await getTestDatabase();
+    await database.insert(supportTicket).values([
+      {
+        id: "d",
+        priority: "MEDIUM",
+        status: "OPEN",
+        category: "MODERATION_SUPPORT",
+        isPublic: false,
+        title: "Appeal",
+        tags: [],
+        description: "Private appeal",
+        createdByUserId: "banned",
+        conversationId: "d",
+      },
+      {
+        id: "e",
+        priority: "MEDIUM",
+        status: "OPEN",
+        category: "OTHER",
+        isPublic: true,
+        title: "Older question",
+        tags: [],
+        description: "Asked before the ban",
+        createdByUserId: "banned",
+        conversationId: "e",
+      },
+    ]);
+    const banned = await callerFor(supportRouter, "banned");
+    expect(await banned.updateTicket({ ticketId: "d", isPublic: true })).toEqual({
+      success: false,
+      message: RESTRICTED_TICKET_PUBLISH_MESSAGE,
+    });
+    expect(
+      await banned.updateTicket({
+        ticketId: "e",
+        description: "Text that would reach every player while its author is banned",
+      }),
+    ).toEqual({ success: false, message: RESTRICTED_TICKET_PUBLISH_MESSAGE });
+    const rows = await database
+      .select({
+        id: supportTicket.id,
+        isPublic: supportTicket.isPublic,
+        description: supportTicket.description,
+      })
+      .from(supportTicket)
+      .where(eq(supportTicket.createdByUserId, "banned"))
+      .orderBy(supportTicket.id);
+    expect(rows).toEqual([
+      { id: "d", isPublic: false, description: "Private appeal" },
+      { id: "e", isPublic: true, description: "Asked before the ban" },
+    ]);
+    // Private work on the appeal stays open to them
+    expect(
+      await banned.updateTicket({
+        ticketId: "d",
+        description: "More detail for staff about the appeal, kept private to them",
+      }),
+    ).toMatchObject({ success: true });
+  });
+  it("shows stored descriptions without images from hosts their author chose", async () => {
+    const pixel = "https://tracker.example/pixel.gif";
+    const upload = "https://uploadthing.b-cdn.net/f/screenshot.png";
+    await (await getTestDatabase())
+      .update(supportTicket)
+      .set({ description: `<p>Look <img src="${pixel}"><img src="${upload}"></p>` })
+      .where(eq(supportTicket.id, "a"));
+    const staff = await callerFor(supportRouter, "staff");
+    const player = await callerFor(supportRouter, "player");
+    const [staffTicket, staffList, playerTicket] = await Promise.all([
+      staff.getTicket({ ticketId: "a" }),
+      staff.getTickets({}),
+      player.getTicket({ ticketId: "a" }),
+    ]);
+    const descriptions = [
+      staffTicket?.description,
+      staffList.data.find((ticket) => ticket?.id === "a")?.description,
+      playerTicket?.description,
+    ];
+    for (const description of descriptions) {
+      expect(description).not.toContain(`<img src="${pixel}"`);
+      expect(description).toContain(`<a href="${pixel}">${pixel}</a>`);
+      expect(description).toContain(`<img src="${upload}" />`);
+    }
   });
 });

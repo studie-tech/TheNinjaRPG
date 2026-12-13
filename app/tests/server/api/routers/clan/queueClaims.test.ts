@@ -191,7 +191,7 @@ describeWithDatabase("clan queue claim ownership", () => {
         "utf8",
       );
       const callback = handlerSource.match(
-        /channel.bind\("event", (async [\s\S]*?\n {8}\})\);/,
+        /const onAccountEvent = (async [\s\S]*?\n {8}\});/,
       )?.[1];
       if (!callback) throw new Error("User event callback was not found");
       const transpiler = new (require("bun").Transpiler)({

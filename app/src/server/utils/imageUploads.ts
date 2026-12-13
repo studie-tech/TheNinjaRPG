@@ -3,18 +3,19 @@ import {
   AVATAR_UPLOAD_DAILY_LIMIT,
   TAVERN_IMAGE_MAX_SIZE_MB,
   TAVERN_IMAGE_UPLOAD_DAILY_LIMIT,
+  type UserRole,
 } from "@/drizzle/constants";
 import { classifyNsfwImage } from "@/libs/moderator";
 import { createThumbnail } from "@/libs/replicate";
 import { servedUfsUrl } from "@/libs/uploadthing";
 import {
   insertHistoricalAvatarForUploadHistoricalAvatar,
-  selectHistoricalAvatarForAvatarMiddleware,
   updateUserAvatar,
 } from "@/queries/avatar";
 import { findUserById, insertUserUploadForTavernUploader } from "@/queries/profile";
 import type { DrizzleClient } from "@/server/db";
 import { optimizeAvatarImage } from "@/server/utils/avatarImages";
+import { claimImageUploadAllowance } from "@/server/utils/imageUploadAllowance";
 import { claimTavernImageUpload } from "@/server/utils/tavernUploads";
 import { getUserFederalStatus } from "@/utils/paypal";
 import { canChangeContent } from "@/utils/permissions";
@@ -91,16 +92,7 @@ export const authorizeImageUpload = async (
   route: ImageUploadRoute,
 ) => {
   const { UploadThingError } = await import("uploadthing/server");
-  const needsAvatarAllowance =
-    route !== "characterSheetUploader" &&
-    route !== "spriteAnimationUploader" &&
-    route !== "tavernUploader";
-  const [user, avatars] = await Promise.all([
-    findUserById(database, userId),
-    needsAvatarAllowance
-      ? selectHistoricalAvatarForAvatarMiddleware(database, { userId })
-      : undefined,
-  ]);
+  const user = await findUserById(database, userId);
   if (!user) throw new UploadThingError("User not found");
   if (user.isBanned) throw new UploadThingError("You are banned");
   if (
@@ -111,10 +103,6 @@ export const authorizeImageUpload = async (
       `You do not have permission to upload content files. Your role: ${user.role}`,
     );
   }
-  if ((avatars?.[0]?.count ?? 0) >= AVATAR_UPLOAD_DAILY_LIMIT)
-    throw new UploadThingError(
-      `Can only upload ${AVATAR_UPLOAD_DAILY_LIMIT} files per day`,
-    );
   const federalRequirement =
     route === "avatarNormalUploader"
       ? "NORMAL"
@@ -133,8 +121,26 @@ export const authorizeImageUpload = async (
     throw new UploadThingError(
       `Can only make ${TAVERN_IMAGE_UPLOAD_DAILY_LIMIT} tavern image upload attempts per day`,
     );
+  // Claimed last, so a request refused by an earlier check keeps its attempt.
+  if (
+    usesImageUploadAllowance(route, user.role) &&
+    !(await claimImageUploadAllowance(userId))
+  )
+    throw new UploadThingError(
+      `Can only make ${AVATAR_UPLOAD_DAILY_LIMIT} image upload attempts per day`,
+    );
   return { userId };
 };
+
+/**
+ * Staff sprite routes and post images (which have their own allowance) skip the shared
+ * player allowance, as does content artwork uploaded by staff who edit game content.
+ */
+const usesImageUploadAllowance = (route: ImageUploadRoute, role: UserRole) =>
+  route !== "characterSheetUploader" &&
+  route !== "spriteAnimationUploader" &&
+  route !== "tavernUploader" &&
+  !(route === "imageUploader" && canChangeContent(role));
 
 /** Moderate stored images and remove rejected files before exposing a usable URL. */
 const moderateUploadedImage = async (file: UploadedImage) => {

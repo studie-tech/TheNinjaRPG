@@ -155,5 +155,32 @@ describeWithDatabase(
       ).toMatchObject({ bank: 0 });
       expect(await db.query.recruitmentRewards.findMany()).toHaveLength(0);
     });
+
+    it("pays no recruiter share to a character recorded as its own recruiter", async () => {
+      await seed();
+      const db = await getTestDatabase();
+      await db
+        .update(userData)
+        .set({ recruiterId: RECRUIT, bank: 0 })
+        .where(eq(userData.userId, RECRUIT));
+      expect((await (await callerFor(profileRouter, RECRUIT)).levelUp()).success).toBe(
+        true,
+      );
+      const recruit = (await db.query.userData.findFirst({
+        where: eq(userData.userId, RECRUIT),
+      }))!;
+      expect(recruit.bank).toBe(0);
+      await updateRewards({
+        client: db,
+        user: recruit,
+        rewards: PostProcessedRewardSchema.parse({ reward_prestige: 1000 }),
+        reason: "QUEST",
+        pvpBoostApplied: false,
+      });
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, RECRUIT) }),
+      ).toMatchObject({ bank: 0, villagePrestige: 1000 });
+      expect(await db.query.recruitmentRewards.findMany()).toHaveLength(0);
+    });
   },
 );

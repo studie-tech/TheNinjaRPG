@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { buildQuoteBlock, htmlToPlainText, stripBlockquotes } from "@/utils/sanitize";
+import {
+  buildQuoteBlock,
+  htmlToPlainText,
+  sanitizeForStaffView,
+  sanitizeStoredForStaffView,
+  stripBlockquotes,
+} from "@/utils/sanitize";
 
 const normalizeWhitespace = (value: string) => value.replace(/\s+/g, " ").trim();
 
@@ -90,4 +96,48 @@ test("buildQuoteBlock names a deleted author Unknown", () => {
       content: "x",
     }),
   ).toContain('author="Unknown"');
+});
+
+test("sanitizeForStaffView keeps images served by the game's own media hosts", () => {
+  const uploads = [
+    "https://uploadthing.b-cdn.net/f/a.png",
+    "https://tnr-storage-cdn.b-cdn.net/b.webp",
+    "https://ui0arpl8sm.ufs.sh/f/c.png",
+  ];
+  for (const src of uploads) {
+    expect(sanitizeForStaffView(`<p><img src="${src}" alt="Uploaded image"></p>`)).toBe(
+      `<p><img src="${src}" alt="Uploaded image" /></p>`,
+    );
+  }
+});
+
+test("sanitizeForStaffView turns images and embeds from other hosts into links", () => {
+  const html = sanitizeForStaffView(
+    '<p>See <img src="https://tracker.example/pixel.gif" width="1" height="1"> and <img src="http://uploadthing.b-cdn.net/f/a.png"> <iframe src="https://tracker.example/embed"></iframe> <img src="https://utfs.io/f/other-app.png"></p>',
+  );
+  expect(html).not.toContain("<img");
+  expect(html).not.toContain("<iframe");
+  expect(html).toContain(
+    '<a href="https://tracker.example/pixel.gif">https://tracker.example/pixel.gif</a>',
+  );
+  expect(html).toContain(
+    '<a href="https://tracker.example/embed">https://tracker.example/embed</a>',
+  );
+  expect(html).toContain('<a href="https://utfs.io/f/other-app.png">');
+});
+
+test("sanitizeForStaffView drops image sources that are not web addresses", () => {
+  const html = sanitizeForStaffView('<p><img src="javascript:alert(1)"><img></p>');
+  expect(html).toBe("<p><a></a><a></a></p>");
+});
+
+test("sanitizeStoredForStaffView keeps attached quote metadata and links other hosts", () => {
+  const quote =
+    '<blockquote author="A" date="01/02/2026" data-comment-id="c1">Earlier</blockquote>';
+  const html = sanitizeStoredForStaffView(
+    `${quote}<p><img src="https://tracker.example/pixel.gif"></p>`,
+  );
+  expect(html).toContain(quote);
+  expect(html).not.toContain("<img");
+  expect(sanitizeForStaffView(quote)).not.toContain("data-comment-id");
 });

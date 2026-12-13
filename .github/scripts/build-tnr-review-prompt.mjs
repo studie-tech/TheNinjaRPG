@@ -165,6 +165,7 @@ const scenarioBlock =
         "```",
         "",
         "The response is: `{ \"success\": true, \"result\": <endpoint-response> }` or `{ \"success\": false, \"message\": \"...\" }`",
+        "It acts only as users the broker provisioned; any other `userId` is refused with 403.",
         "",
         "### Example: Creating an active raid",
         "",

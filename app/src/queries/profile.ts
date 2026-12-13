@@ -1610,11 +1610,12 @@ export const findUserDataForGetPublicUser2 = (
       warParticipantUntil: true,
     },
     with: {
-      village: true,
+      // Only the names a profile shows; treasury, leadership and settings stay private.
+      village: { columns: { id: true, name: true } },
       bloodline: true,
       sageMode: true,
       nindo: true,
-      clan: true,
+      clan: { columns: { id: true, name: true } },
       jutsus: { with: { jutsu: { columns: { id: true, name: true } } } },
       items: { with: { item: { columns: { id: true, name: true } } } },
       badges: { with: { badge: true } },
@@ -1994,6 +1995,22 @@ export const findUserNindoByUserId = (
   client.query.userNindo.findFirst({
     where: eq(userNindo.userId, userId),
   });
+
+/**
+ * Build the public nindo lookup for a character. `userNindo` also stores clan,
+ * ANBU and kage orders keyed by their order id, so the join on `userData`
+ * restricts the lookup to a character's own nindo.
+ */
+export const findCharacterNindoContent = (
+  client: Pick<DrizzleClient, "select">,
+  userId: string,
+) =>
+  client
+    .select({ content: userNindo.content })
+    .from(userNindo)
+    .innerJoin(userData, eq(userData.userId, userNindo.userId))
+    .where(eq(userNindo.userId, userId))
+    .limit(1);
 
 /** Build the `userNindo` update for `updateNindo`, setting `content`, using predicates on `userId`. */
 export const updateUserNindoForUpdateNindo = (
@@ -2733,6 +2750,19 @@ export const findUserRoleById = (
 ) =>
   client.query.userData.findFirst({
     columns: { role: true, playsAsPlayer: true },
+    where: eq(userData.userId, userId),
+  });
+
+/**
+ * Build the lookup deciding which unreleased bloodline or sage mode a viewer may open:
+ * their role and the definitions their character wears. A missing account yields undefined.
+ */
+export const findDefinitionViewerById = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  client.query.userData.findFirst({
+    columns: { role: true, bloodlineId: true, sageModeId: true },
     where: eq(userData.userId, userId),
   });
 

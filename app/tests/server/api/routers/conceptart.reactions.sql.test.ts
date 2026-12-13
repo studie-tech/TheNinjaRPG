@@ -53,6 +53,45 @@ describeWithDatabase("concept art reactions", () => {
     ["love", "n_loves"],
     ["laugh", "n_laugh"],
   ] as const) {
+    it(`counts one ${type} when two requests add the same reaction at once`, async () => {
+      const db = await getTestDatabase();
+      const caller = await callerFor(conceptartRouter, "fan-a");
+      // Both requests read no reaction before either insert completes.
+      const raced = beforeStatements(db, userLikes, [
+        async () => {
+          expect((await caller.toggleEmotion({ imageId: "image", type })).success).toBe(
+            true,
+          );
+        },
+      ]);
+      const result = await callerForDatabase(
+        conceptartRouter,
+        "fan-a",
+        raced,
+      ).toggleEmotion({ imageId: "image", type });
+      expect(result.success).toBe(true);
+      expect(await db.query.userLikes.findMany()).toHaveLength(1);
+      expect((await db.query.conceptImage.findFirst())?.[counter]).toBe(1);
+    });
+  }
+
+  it("records no reaction for an image deleted before the reaction is saved", async () => {
+    const db = await getTestDatabase();
+    const raced = beforeStatements(db, userLikes, [() => db.delete(conceptImage)]);
+    const result = await callerForDatabase(
+      conceptartRouter,
+      "fan-a",
+      raced,
+    ).toggleEmotion({ imageId: "image", type: "like" });
+    expect(result.success).toBe(true);
+    expect(await db.query.userLikes.findMany()).toEqual([]);
+  });
+
+  for (const [type, counter] of [
+    ["like", "n_likes"],
+    ["love", "n_loves"],
+    ["laugh", "n_laugh"],
+  ] as const) {
     it(`counts one removal when two requests remove the same ${type} reaction`, async () => {
       const db = await getTestDatabase();
       const caller = await callerFor(conceptartRouter, "fan-a");

@@ -2,13 +2,31 @@ import { withAbortTimeout } from "@/utils/http";
 
 /** Bunny pull zones that support the image optimizer query parameters. */
 const BUNNY_CDN_HOSTS = ["uploadthing.b-cdn.net", "tnr-storage-cdn.b-cdn.net"];
-const LEGACY_UPLOADTHING_HOSTS = ["utfs.io", "ui0arpl8sm.ufs.sh"];
+/** The game's own UploadThing app; utfs.io serves every UploadThing app's files. */
+const UPLOADTHING_APP_HOST = "ui0arpl8sm.ufs.sh";
+const LEGACY_UPLOADTHING_HOSTS = ["utfs.io", UPLOADTHING_APP_HOST];
 // Match the runtime character-media download budget so slow connections can finish.
 const MEDIA_PREFETCH_TIMEOUT_MS = 30_000;
 
 export const isBunnyCdnUrl = (url: string) => {
   try {
     return BUNNY_CDN_HOSTS.includes(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Whether an image is served by the game's own media hosts (its Bunny pull zones or its
+ * UploadThing app), so loading it reveals nothing to a host a player chose.
+ */
+export const isFirstPartyMediaUrl = (src: string) => {
+  try {
+    const url = new URL(src);
+    return (
+      url.protocol === "https:" &&
+      [...BUNNY_CDN_HOSTS, UPLOADTHING_APP_HOST].includes(url.hostname)
+    );
   } catch {
     return false;
   }

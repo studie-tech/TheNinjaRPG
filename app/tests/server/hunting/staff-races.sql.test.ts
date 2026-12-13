@@ -91,7 +91,7 @@ describeWithDatabase("staff changes during hunting admission", () => {
         regeneration: 0,
       },
       { userId: "enemy", isAi: true },
-      { userId: "staff", username: "Terriator", role: "CODING-ADMIN" },
+      { userId: "staff", username: "Terriator", role: "OWNER" },
     ]);
     await insertItems([
       { id: "hide", canBeHunted: true },

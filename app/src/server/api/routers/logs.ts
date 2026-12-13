@@ -14,7 +14,8 @@ import {
   publicProcedure,
 } from "@/server/api/trpc";
 import { offsetPage } from "@/server/utils/pagination";
-import { canSeeSecretData } from "@/utils/permissions";
+import { matchesLogSearch, REDACTED_ACTOR, redactStaffActor } from "@/utils/actionLog";
+import { canChangeContent, canSeeSecretData } from "@/utils/permissions";
 import { extractValueFromJson } from "@/utils/regex";
 import { actionLogSchema } from "@/validators/logs";
 
@@ -38,18 +39,47 @@ export const logsRouter = createTRPCRouter({
           : null,
       ]);
       // Get entries
-      const entries = await listActionLogForGetContentChanges(
+      const canSeeAuthors = !!user && canSeeSecretData(user.role);
+      const rows = await listActionLogForGetContentChanges(
         ctx.drizzle,
         input,
         user,
         target,
         skip,
+        !!user && canChangeContent(user.role),
       );
+      // Viewers who may not see authors get every trace of a staff author removed, and
+      // lose entries their search matched only through that identity
+      const entries = rows.flatMap(({ user: author, ...row }) => {
+        const entry = {
+          ...row,
+          changes: row.changes as string[],
+          user: author ? { username: author.username } : null,
+        };
+        if (canSeeAuthors) return [entry];
+        const actor = author && row.userId ? { ...author, userId: row.userId } : null;
+        const redacted = redactStaffActor(entry, actor);
+        const isRedacted = redacted.changes.some((c, i) => c !== entry.changes[i]);
+        if (
+          isRedacted &&
+          input.search &&
+          !matchesLogSearch(redacted.changes, input.search)
+        ) {
+          return [];
+        }
+        return [
+          {
+            ...redacted,
+            userId: REDACTED_ACTOR,
+            user: entry.user ? { username: REDACTED_ACTOR } : null,
+          },
+        ];
+      });
       // Overwrite all villageIds, bloodlineIds, etc. with their names
       const villageIds = new Set<string>();
       const bloodlineIds = new Set<string>();
       entries.forEach((entry) => {
-        (entry.changes as string[]).forEach((change) => {
+        entry.changes.forEach((change) => {
           const bloodlineId = extractValueFromJson(change, "bloodlineId");
           const villageId = extractValueFromJson(change, "villageId");
           if (bloodlineId) bloodlineIds.add(bloodlineId);
@@ -64,22 +94,12 @@ export const logsRouter = createTRPCRouter({
           ? listVillageForGetContentChanges(ctx.drizzle, villageIds)
           : [],
       ]);
-      // If user is not set, or not allowed to see secret data, hide username
-      if (!user || !canSeeSecretData(user.role)) {
-        entries.forEach((entry) => {
-          entry.userId = "staff";
-          if (entry.user) {
-            entry.user.username = "staff";
-          }
-        });
-      }
-
       // Return
-      const nextCursor = cursorAfter(entries);
+      const nextCursor = cursorAfter(rows);
       return {
         data: entries.map((entry) => ({
           ...entry,
-          changes: (entry.changes as string[]).map((change) => {
+          changes: entry.changes.map((change) => {
             bloodlines.forEach((b) => {
               change = change.replace(b.id, `${b.id} - ${b.name}`);
             });

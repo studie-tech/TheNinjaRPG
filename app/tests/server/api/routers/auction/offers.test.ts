@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import {
   CRAFTING_REQUIRED_EXP,
   HOME_FURNITURE_STORAGE_CAPACITY,
+  RYO_CAP,
 } from "@/drizzle/constants";
 import {
   actionLog,
@@ -313,6 +314,57 @@ describeWithDatabase("Auction House fixed-term requests and trades", () => {
     ]);
     expect(results.filter((result) => result.success)).toHaveLength(1);
     expect((await balances()).owner).toBe(1000);
+  });
+
+  it("keeps a request open when its refund would overfill the owner's bank", async () => {
+    const offer = await postRequest();
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ bank: RYO_CAP - 100 })
+      .where(eq(userData.userId, "owner"));
+    const owner = await callerFor(auctionRouter, "owner");
+    const result = await owner.cancelAuctionOffer({ offerId: offer.id });
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("bank cannot hold");
+    expect((await balances()).owner).toBe(RYO_CAP - 100);
+    expect((await db.select().from(auctionOffer))[0]?.status).toBe("ACTIVE");
+  });
+
+  it("refuses to pay a request into a bank that cannot hold it", async () => {
+    const offer = await postRequest();
+    const db = await getTestDatabase();
+    const fill = () =>
+      db
+        .update(userData)
+        .set({ bank: RYO_CAP - 100 })
+        .where(eq(userData.userId, "supplier"));
+    const supplier = await callerFor(auctionRouter, "supplier");
+    await fill();
+    const refused = await supplier.acceptAuctionOffer({
+      offerId: offer.id,
+      userItemId: "supplier-ore",
+    });
+    expect(refused.success).toBe(false);
+    expect(refused.message).toContain("bank cannot hold");
+    // A bank filled after the read is caught by the guarded payment and rolls back.
+    await db.update(userData).set({ bank: 100 }).where(eq(userData.userId, "supplier"));
+    const racing = callerForDatabase(
+      auctionRouter,
+      "supplier",
+      inTransactions(db, (tx) =>
+        beforeStatements(tx, auctionOffer, [() => fill()], { operations: ["update"] }),
+      ),
+    );
+    const raced = await racing.acceptAuctionOffer({
+      offerId: offer.id,
+      userItemId: "supplier-ore",
+    });
+    expect(raced.success).toBe(false);
+    expect(await balances()).toMatchObject({ owner: 700, supplier: RYO_CAP - 100 });
+    expect((await db.select().from(auctionOffer))[0]?.status).toBe("ACTIVE");
+    const ore = await db.select().from(userItem).where(eq(userItem.id, "supplier-ore"));
+    expect(ore[0]?.quantity).toBe(100);
   });
 
   it("cannot overspend when two requests compete for the bank balance", async () => {

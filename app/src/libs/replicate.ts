@@ -4,7 +4,7 @@ import type Replicate from "replicate";
 import type { IMG_ORIENTATION } from "@/drizzle/constants";
 import type { UserData, UserRank } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
-import { servedUfsUrl } from "@/libs/uploadthing";
+import { isGameMediaUrl, servedUfsUrl } from "@/libs/uploadthing";
 import { fetchAttributes } from "@/queries/profile";
 import type { DrizzleClient } from "@/server/db";
 import type { GenerateAudioInput } from "@/validators/audio";
@@ -248,12 +248,21 @@ type Txt2ImgConfig = {
  * @returns The URLs of the uploaded images
  */
 export const txt2imgGPT = async (config: Txt2ImgConfig) => {
+  // Only the game's own uploads are fetched as the image to edit, without redirects.
+  if (config.previousImg && !isGameMediaUrl(config.previousImg)) {
+    throw new Error("Failed to generate image: the image to edit is not a game upload");
+  }
   const { default: OpenAIClient } = await import("openai");
   const client = new OpenAIClient();
 
   // Prepare the input image
   const inputImage = config.previousImg
-    ? await fetch(config.previousImg).then(async (response) => {
+    ? await fetch(config.previousImg, { redirect: "error" }).then(async (response) => {
+        if (!response.ok) {
+          throw new Error(
+            `Failed to generate image: input download (${response.status})`,
+          );
+        }
         const blob = await response.blob();
         return new File([blob], `${config.userId}-${nanoid()}.webp`, {
           type: "image/webp",
@@ -557,14 +566,17 @@ export const uploadImageFromOpenAI = async (config: {
 
 /**
  * Creates a 64px PNG thumbnail; contained sprites retain their complete silhouette and pixel sampling.
+ * Only the game's own uploads are downloaded; any other URL is returned unchanged.
  */
 export const createThumbnail = async (
   url?: string | null,
   fit: "cover" | "contain" = "cover",
 ) => {
   if (!url) return null;
+  if (!isGameMediaUrl(url)) return url;
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, { redirect: "error" });
+    if (!res.ok) return url;
     const blob = await res.arrayBuffer();
     const [{ default: sharp }, { UTApi, UTFile }] = await Promise.all([
       import("sharp"),

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { LIVE_ACTIVITY_MAX_PER_KIND } from "@/drizzle/constants";
 import {
+  activityTokensToNotify,
   activityTokensToPrune,
   buildActivityPayload,
 } from "@/server/utils/push/liveActivity";
@@ -63,5 +65,34 @@ describe("live activity content state", () => {
 
     expect(activityTokensToPrune(results, "update")).toEqual(["expired"]);
     expect(activityTokensToPrune(results, "end")).toEqual(["sent", "expired"]);
+  });
+});
+
+describe("live activity fan-out", () => {
+  it("caps one update to the newest activities of each account", () => {
+    const flood = Array.from(
+      { length: LIVE_ACTIVITY_MAX_PER_KIND * 5 },
+      (_, index) => ({
+        userId: "flooder",
+        token: `flood-${index}`,
+      }),
+    );
+    const tokens = activityTokensToNotify([
+      ...flood,
+      { userId: "other", token: "other-token" },
+    ]);
+    expect(tokens).toHaveLength(LIVE_ACTIVITY_MAX_PER_KIND + 1);
+    expect(tokens.slice(0, LIVE_ACTIVITY_MAX_PER_KIND)).toEqual(
+      flood.slice(0, LIVE_ACTIVITY_MAX_PER_KIND).map((row) => row.token),
+    );
+    expect(tokens).toContain("other-token");
+  });
+
+  it("addresses a token repeated across activity rows once", () => {
+    const repeated = Array.from({ length: 50 }, () => ({
+      userId: "repeater",
+      token: "same-token",
+    }));
+    expect(activityTokensToNotify(repeated)).toEqual(["same-token"]);
   });
 });

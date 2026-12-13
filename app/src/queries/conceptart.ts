@@ -28,7 +28,8 @@ export const fetchImage = async (
   return result;
 };
 
-import { and, gt, gte, sql } from "drizzle-orm";
+import { and, gt, gte, notExists, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
 import { COST_CONCEPT_IMAGE, COST_CONCEPT_VIDEO } from "@/drizzle/constants";
 import { userData, userLikes } from "@/drizzle/schema";
 
@@ -70,17 +71,44 @@ export const deleteUserLikesForToggleEmotion = (
       ),
     );
 
-/** Build the `userLikes` insert for `toggleEmotion`. */
+/**
+ * Add the user's reaction to an existing image unless it is already recorded, in one
+ * statement, so concurrent toggles insert it at most once; rowsAffected says whether it did.
+ */
 export const insertUserLikesForToggleEmotion = (
-  client: Pick<DrizzleClient, "insert">,
+  client: Pick<DrizzleClient, "insert" | "select">,
   ctx: { userId: string },
   input: { imageId: string; type: "like" | "love" | "laugh" },
-) =>
-  client.insert(userLikes).values({
-    userId: ctx.userId,
-    imageId: input.imageId,
-    type: input.type,
-  });
+) => {
+  const existing = alias(userLikes, "existing");
+  return client.insert(userLikes).select(
+    client
+      .select({
+        type: sql<typeof input.type>`${input.type}`.as("type"),
+        userId: sql<string>`${ctx.userId}`.as("userId"),
+        imageId: conceptImage.id,
+        createdAt: sql<Date>`CURRENT_TIMESTAMP(3)`.as("createdAt"),
+      })
+      .from(conceptImage)
+      .where(
+        and(
+          eq(conceptImage.id, input.imageId),
+          notExists(
+            client
+              .select({ found: sql`1` })
+              .from(existing)
+              .where(
+                and(
+                  eq(existing.userId, ctx.userId),
+                  eq(existing.imageId, input.imageId),
+                  eq(existing.type, input.type),
+                ),
+              ),
+          ),
+        ),
+      ),
+  );
+};
 
 /** Build the `conceptImage` deletion for `delete`, using predicates on `id`. */
 export const deleteConceptImageForDelete = (
@@ -107,6 +135,18 @@ export const updateUserDataForCreate = (
         gte(userData.reputationPoints, COST_CONCEPT_IMAGE),
       ),
     );
+
+/** Return the reputation points `create` debited when its image could not be saved. */
+export const refundUserDataForCreate = (
+  client: Pick<DrizzleClient, "update">,
+  ctx: { userId: string },
+) =>
+  client
+    .update(userData)
+    .set({
+      reputationPoints: sql`${userData.reputationPoints} + ${COST_CONCEPT_IMAGE}`,
+    })
+    .where(eq(userData.userId, ctx.userId));
 
 /** Build the `conceptImage` insert for `create`. */
 export const insertConceptImageForCreate = (

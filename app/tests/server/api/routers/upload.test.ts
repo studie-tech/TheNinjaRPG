@@ -13,6 +13,7 @@ import * as replicate from "@/libs/replicate";
 import { servedUfsUrl } from "@/libs/uploadthing";
 import { uploadRouter } from "@/server/api/routers/upload";
 import * as avatarImages from "@/server/utils/avatarImages";
+import * as imageUploadAllowance from "@/server/utils/imageUploadAllowance";
 import {
   MAX_INLINE_IMAGE_BYTES,
   prepareImageUpload,
@@ -47,7 +48,6 @@ let account:
       staffAccount: boolean;
     }
   | undefined;
-let count = 0;
 let affected = 1;
 let writes: { table: unknown; values: unknown }[];
 let savedWindow: PropertyDescriptor | undefined;
@@ -100,7 +100,6 @@ const mockDownload = () => {
 
 const database = () => ({
   query: { userData: { findFirst: async () => account } },
-  select: () => ({ from: () => ({ where: async () => [{ count }] }) }),
   insert: (table: unknown) => ({
     values: async (values: unknown) => {
       writes.push({ table, values });
@@ -141,7 +140,6 @@ beforeEach(() => {
     federalStatus: "NORMAL",
     staffAccount: false,
   };
-  count = 0;
   affected = 1;
   writes = [];
   vi.spyOn(UTApi.prototype, "uploadFiles").mockResolvedValue({
@@ -156,6 +154,7 @@ beforeEach(() => {
     "https://example.com/thumb.png",
   );
   vi.spyOn(tavernUploads, "claimTavernImageUpload").mockResolvedValue(true);
+  vi.spyOn(imageUploadAllowance, "claimImageUploadAllowance").mockResolvedValue(true);
   mockDownload();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (request) => {
     const url = request instanceof Request ? request.url : String(request);
@@ -234,7 +233,12 @@ describe("authenticated image uploads", () => {
       account.role = "USER";
       destination = "spriteAnimationUploader";
     }
-    if (reason === "allowance") count = AVATAR_UPLOAD_DAILY_LIMIT;
+    if (reason === "allowance") {
+      destination = "avatarNormalUploader";
+      vi.spyOn(imageUploadAllowance, "claimImageUploadAllowance").mockResolvedValue(
+        false,
+      );
+    }
     if (reason === "federal") destination = "avatarGoldUploader";
     if (reason === "tavern") {
       destination = "tavernUploader";
@@ -252,12 +256,39 @@ describe("authenticated image uploads", () => {
     expect(writes).toEqual([]);
   });
 
-  it("allows the last daily upload before the avatar limit", async () => {
-    count = AVATAR_UPLOAD_DAILY_LIMIT - 1;
+  it.each([
+    "imageUploader",
+    "conceptArtFrameUploader",
+    "anbuUploader",
+    "clanUploader",
+    "tournamentUploader",
+    "avatarNormalUploader",
+  ] as const)("charges %s to the shared daily image allowance", async (destination) => {
+    if (account) account.role = "USER";
+    expect((await api().image({ ...input, destination })).success).toBe(true);
+    expect(imageUploadAllowance.claimImageUploadAllowance).toHaveBeenCalledTimes(1);
+    expect(imageUploadAllowance.claimImageUploadAllowance).toHaveBeenCalledWith(userId);
+    vi.spyOn(imageUploadAllowance, "claimImageUploadAllowance").mockResolvedValue(
+      false,
+    );
+    expect(await api().image({ ...input, destination })).toEqual({
+      success: false,
+      message: `Can only make ${AVATAR_UPLOAD_DAILY_LIMIT} image upload attempts per day`,
+    });
+    expect(UTApi.prototype.uploadFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the allowance when a request is refused for its federal tier", async () => {
+    if (account) account.role = "USER";
     expect(
-      (await api().image({ ...input, destination: "avatarNormalUploader" })).success,
-    ).toBe(true);
-    expect(writes).toHaveLength(2);
+      (await api().image({ ...input, destination: "avatarGoldUploader" })).success,
+    ).toBe(false);
+    expect(imageUploadAllowance.claimImageUploadAllowance).not.toHaveBeenCalled();
+  });
+
+  it("does not charge content artwork uploaded by content staff", async () => {
+    expect((await api().image(input)).success).toBe(true);
+    expect(imageUploadAllowance.claimImageUploadAllowance).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -320,24 +351,24 @@ describe("authenticated image uploads", () => {
     },
   );
 
-  it("keeps post images independent of the avatar allowance and records ownership", async () => {
-    count = AVATAR_UPLOAD_DAILY_LIMIT + 1;
+  it("keeps post images independent of the image allowance and records ownership", async () => {
     expect(
       (await api().image({ ...input, destination: "tavernUploader" })).success,
     ).toBe(true);
     expect(tavernUploads.claimTavernImageUpload).toHaveBeenCalledWith(userId);
+    expect(imageUploadAllowance.claimImageUploadAllowance).not.toHaveBeenCalled();
     expect(writes).toHaveLength(1);
     expect(writes[0]?.values).toMatchObject({ userId, imageUrl: servedUfsUrl(stored) });
   });
 
-  it("moderates staff sprite animations without charging the avatar allowance", async () => {
-    count = AVATAR_UPLOAD_DAILY_LIMIT + 1;
+  it("moderates staff sprite animations without charging the image allowance", async () => {
     const result = await api().image({
       ...input,
       destination: "spriteAnimationUploader",
     });
     expect(result.fileUrl).toBe(servedUfsUrl(stored));
     expect(moderator.classifyNsfwImage).toHaveBeenCalledWith(stored.ufsUrl, true);
+    expect(imageUploadAllowance.claimImageUploadAllowance).not.toHaveBeenCalled();
     expect(writes).toEqual([]);
   });
 

@@ -18,7 +18,7 @@ describe("MCP HTTP transport", () => {
     const handler = trpcToModelContextProtocolHandler(
       router,
       () => ({ request: ++request }),
-      { config: {}, getIsAuthenticated: () => true },
+      { config: {}, getIsSessionToken: () => true },
     );
     const call = async (method: string, params: Record<string, unknown>) => {
       const response = await handler(

@@ -268,6 +268,7 @@ const spendFarmItemOnPlot = (
     plotWhere,
     eq(userItem.id, stack.id),
     eq(userItem.quantity, stack.quantity),
+    eq(userItem.isInAuction, false),
     isNull(userItem.fortification),
     hasNoHuntingBattle(userId),
   )}
@@ -461,6 +462,7 @@ export const sellFarmCrop = (
     readiness.where,
     eq(userItem.id, cropStack.id),
     eq(userItem.quantity, cropStack.quantity),
+    eq(userItem.isInAuction, false),
     isNull(userItem.fortification),
     hasNoHuntingBattle(userId),
   )}

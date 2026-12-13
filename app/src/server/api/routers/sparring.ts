@@ -30,6 +30,7 @@ import {
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import { cleanRankedProhibitedSelections } from "@/server/utils/ranked";
 import { getMessagingRestriction } from "@/utils/permissions";
+import { secondsFromNow } from "@/utils/time";
 import { idSchema } from "@/validators/misc";
 import { battleStartResponseSchema } from "@/validators/userCache";
 
@@ -92,6 +93,7 @@ export const sparringRouter = createTRPCRouter({
       });
       return { success: true, message: `Challenge sent to ${target.username}.` };
     }),
+  /** The receiver starts the spar while its challenge is pending and unexpired; an expired one is marked so. */
   acceptChallenge: protectedProcedure
     .meta({ mcp: { description: "Accept a sparring challenge" } })
     .input(idSchema.extend({ originSocketId: z.string().max(128).optional() }))
@@ -113,6 +115,18 @@ export const sparringRouter = createTRPCRouter({
       }
       if (challenge.status !== "PENDING") {
         return errorResponse("Challenge not pending");
+      }
+      // The sender agreed to fight only within the challenge's lifetime.
+      if (challenge.createdAt < secondsFromNow(-SPAR_EXPIRY_SECONDS)) {
+        await updateRequestState(
+          ctx.drizzle,
+          challenge.id,
+          "EXPIRED",
+          "SPAR",
+          undefined,
+          "PENDING",
+        );
+        return errorResponse("This challenge has expired");
       }
 
       // Determine battle type and setup based on challenge settings
@@ -226,7 +240,14 @@ export const sparringRouter = createTRPCRouter({
         route: "/battlearena",
         routeText: "To Arena",
       });
-      return await updateRequestState(ctx.drizzle, input.id, "REJECTED", "SPAR");
+      return await updateRequestState(
+        ctx.drizzle,
+        input.id,
+        "REJECTED",
+        "SPAR",
+        undefined,
+        "PENDING",
+      );
     }),
   cancelChallenge: protectedProcedure
     .meta({ mcp: { description: "Cancel your sparring challenge" } })
@@ -240,7 +261,14 @@ export const sparringRouter = createTRPCRouter({
       if (challenge.status !== "PENDING") {
         return errorResponse("Can only cancel pending challenges");
       }
-      return await updateRequestState(ctx.drizzle, input.id, "CANCELLED", "SPAR");
+      return await updateRequestState(
+        ctx.drizzle,
+        input.id,
+        "CANCELLED",
+        "SPAR",
+        undefined,
+        "PENDING",
+      );
     }),
 });
 

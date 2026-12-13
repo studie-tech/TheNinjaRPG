@@ -28,8 +28,22 @@ Makefile.agent
 /app/AGENTS.md
 /app/CLAUDE.md
 
-# Native shells
-mobile/.env
+# Environment files carry service credentials, and so does every copy of one: backups
+# (.env.bak, env.backup, .env.old, .env~, app.env.orig) and per-environment variants
+# (.env.production). Only templates and the devcontainer's committed placeholder
+# credentials are tracked. Backup suffixes are named rather than matching `env.*`, so
+# source files such as `client.env.ts` and `tests/setup/env.ts` stay visible.
+.env*
+*.env
+*env.bak*
+*env.backup*
+*env.old
+*env.orig
+*env.save
+*.env.local
+*env~
+!.env.example
+!/.devcontainer/.env
 
 # Layout
 TNR Pixel Web 2/

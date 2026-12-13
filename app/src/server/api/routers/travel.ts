@@ -228,6 +228,8 @@ export const travelRouter = createTRPCRouter({
 
       // Guard
       if (!user.isOutlaw) return errorResponse("Only outlaws can rob other players");
+      if (target.userId === user.userId)
+        return errorResponse("You cannot rob yourself");
       const readiness = prepareActionReadiness(user, settings);
       if (readiness.error) return errorResponse(readiness.error);
       user = readiness.user;

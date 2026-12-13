@@ -11,7 +11,12 @@ import {
 } from "@/drizzle/constants";
 import type { UserData } from "@/drizzle/schema";
 import { supportTicket } from "@/drizzle/schema";
-import { anonymizeStaffInfo, getTicketUpdateActivities } from "@/libs/support";
+import {
+  anonymizeStaffInfo,
+  getRestrictedTicketEditMessage,
+  getTicketUpdateActivities,
+  MASKED_STAFF_USER_ID,
+} from "@/libs/support";
 import { fetchUser } from "@/queries/profile";
 import {
   createSupportTicketActivity,
@@ -60,7 +65,7 @@ import {
   canViewSupportStatistics,
   canViewSupportTicket,
 } from "@/utils/permissions";
-import sanitize from "@/utils/sanitize";
+import { sanitizeForStaffView } from "@/utils/sanitize";
 import { idSchema } from "@/validators/misc";
 import {
   createSupportTicketSchema,
@@ -113,19 +118,31 @@ export const supportRouter = createTRPCRouter({
       const limit = input.limit;
       const { skip, cursorAfter } = offsetPage(input);
       const isStaff = canViewStaffOnlyComments(user.role);
+      // Players filter by their own tickets only: filtering by another account would
+      // reveal which tickets a masked staff member created or holds.
+      const filters = isStaff
+        ? input
+        : {
+            ...input,
+            assignedToUserId:
+              input.assignedToUserId === ctx.userId ? ctx.userId : undefined,
+            createdByUserId:
+              input.createdByUserId === ctx.userId ? ctx.userId : undefined,
+          };
       // Run filtered query
       const tickets = await getSupportTicketsWithRelations({
         client: ctx.drizzle,
         skip,
         limit,
-        filters: input,
+        filters,
         isStaff,
         userId: ctx.userId,
       });
       // Process tickets to hide information
-      const processedTickets = isStaff
-        ? tickets
-        : tickets.map((ticket) => sanitizeSupportTicketForPublic(ticket, user));
+      const processedTickets = tickets.map((ticket) => {
+        const shown = withStaffViewDescription(ticket);
+        return isStaff ? shown : sanitizeSupportTicketForPublic(shown, user);
+      });
 
       const nextCursor = cursorAfter(tickets);
 
@@ -150,11 +167,12 @@ export const supportRouter = createTRPCRouter({
       }
 
       // Sanitize ticket for public view if user is not staff
+      const shown = withStaffViewDescription(ticket);
       if (!canViewStaffOnlyComments(user.role)) {
-        return sanitizeSupportTicketForPublic(ticket, user);
+        return sanitizeSupportTicketForPublic(shown, user);
       }
 
-      return ticket;
+      return shown;
     }),
 
   // Create a new support ticket
@@ -179,7 +197,7 @@ export const supportRouter = createTRPCRouter({
       // Mutate
       const ticketId = nanoid(10);
       const convoId = nanoid();
-      const sanitizedDescription = sanitize(input.description);
+      const sanitizedDescription = sanitizeForStaffView(input.description);
       await Promise.all([
         insertSupportTicketForCreateTicket(
           ctx.drizzle,
@@ -240,11 +258,15 @@ export const supportRouter = createTRPCRouter({
       ) {
         return errorResponse("No permission to assign tickets");
       }
+      const restrictedEdit = getRestrictedTicketEditMessage(user, ticket, updateData);
+      if (restrictedEdit) return errorResponse(restrictedEdit);
 
       // Activity log entries for every field that actually changes
       const { description: nextDescription, ...ticketUpdate } = updateData;
       const cleanDescription =
-        nextDescription !== undefined ? sanitize(nextDescription) : undefined;
+        nextDescription !== undefined
+          ? sanitizeForStaffView(nextDescription)
+          : undefined;
       const activities = getTicketUpdateActivities(ticket, {
         ...updateData,
         description: cleanDescription,
@@ -731,6 +753,15 @@ export const calculateSupportMetrics = async (
 };
 
 /**
+ * A ticket with its description passed through `sanitizeForStaffView` as it is read, so
+ * no stored description loads an image or embed from a host its author chose.
+ */
+const withStaffViewDescription = <T extends { description: string }>(ticket: T): T => ({
+  ...ticket,
+  description: sanitizeForStaffView(ticket.description),
+});
+
+/**
  * Sanitize a support ticket for public view
  * @param ticket - The ticket to sanitize
  * @param viewer - The viewer of the ticket
@@ -743,9 +774,14 @@ export const sanitizeSupportTicketForPublic = (
   const sanitized = { ...ticket } as SupportTicketWithRelations;
   if (sanitized?.createdBy) {
     sanitized.createdBy = anonymizeStaffInfo(sanitized.createdBy, viewer);
+    sanitized.createdByUserId = sanitized.createdBy.userId;
   }
   if (sanitized?.assignedTo) {
     sanitized.assignedTo = anonymizeStaffInfo(sanitized.assignedTo, viewer);
+  }
+  // Only staff assign tickets, so an assignee whose card is gone is masked as staff too
+  if (sanitized?.assignedToUserId) {
+    sanitized.assignedToUserId = sanitized.assignedTo?.userId ?? MASKED_STAFF_USER_ID;
   }
   if (sanitized?.activities && !canViewStaffOnlyComments(viewer.role)) {
     sanitized.activities = sanitized.activities
@@ -754,10 +790,10 @@ export const sanitizeSupportTicketForPublic = (
           !["ASSIGNED", "UNASSIGNED", "TAGGED", "UNTAGGED"].includes(activity.action),
       )
       .filter((activity) => activity.author !== null)
-      .map((activity) => ({
-        ...activity,
-        author: anonymizeStaffInfo(activity.author, viewer),
-      }));
+      .map((activity) => {
+        const author = anonymizeStaffInfo(activity.author, viewer);
+        return { ...activity, authorId: author.userId, author };
+      });
   }
   return sanitized;
 };

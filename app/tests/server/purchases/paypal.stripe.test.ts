@@ -263,11 +263,7 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
       type: "REFERRAL",
       rawData: {},
     });
-    expect(
-      await (await callerFor(paypalRouter, BUYER)).getRecentRepsCount({
-        userId: BUYER,
-      }),
-    ).toBe(20);
+    expect(await (await callerFor(paypalRouter, BUYER)).getRecentRepsCount()).toBe(20);
     expect(
       (await (await callerFor(stripeRouter, BUYER)).createCheckout(stripeRequest(20)))
         .success,
@@ -409,9 +405,7 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
         expect(await db.query.paypalTransaction.findMany()).toHaveLength(2);
         expect((await stripe.createCheckout(stripeRequest(20))).success).toBe(false);
       }
-      expect(await paypal.getRecentRepsCount({ userId: BUYER })).toBe(
-        MAX_REPS_PER_MONTH - 10,
-      );
+      expect(await paypal.getRecentRepsCount()).toBe(MAX_REPS_PER_MONTH - 10);
       expect((await target())?.reputationPoints).toBe(MAX_REPS_PER_MONTH - 10);
     },
   );
@@ -428,11 +422,9 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
       }),
     ]);
     expect(results.filter((result) => result.success)).toHaveLength(1);
-    expect(
-      await (await callerFor(paypalRouter, BUYER)).getRecentRepsCount({
-        userId: BUYER,
-      }),
-    ).toBe(MAX_REPS_PER_MONTH - 10);
+    expect(await (await callerFor(paypalRouter, BUYER)).getRecentRepsCount()).toBe(
+      MAX_REPS_PER_MONTH - 10,
+    );
     expect((await target())?.reputationPoints).toBe(MAX_REPS_PER_MONTH - 1000);
   });
   it.each([false, true])(
@@ -448,7 +440,7 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
         .update(stripeCheckout)
         .set({ createdAt: new Date(old) })
         .where(eq(stripeCheckout.id, first.requestId));
-      expect(await paypal.getRecentRepsCount({ userId: BUYER })).toBe(0);
+      expect(await paypal.getRecentRepsCount()).toBe(0);
       const second = stripeRequest(3000);
       if (usePaypal) {
         for (let purchase = 0; purchase < 3; purchase++) {
@@ -471,7 +463,7 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
       ]);
       expect(results.slice(0, 2)).toEqual(["review_required", "review_required"]);
       expect((await target())?.reputationPoints).toBe(3000);
-      expect(await paypal.getRecentRepsCount({ userId: BUYER })).toBe(3000);
+      expect(await paypal.getRecentRepsCount()).toBe(3000);
       const outcome = await stripe.resolveSession({ sessionId });
       expect(outcome).toMatchObject({ success: false });
       expect(outcome.message).toContain("Contact support");
@@ -524,9 +516,7 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
         expect((await paypal.createStoreOrder(storeRequest(990))).success).toBe(true);
         expect((await stripe.createCheckout(stripeRequest(20))).success).toBe(false);
       }
-      expect(await paypal.getRecentRepsCount({ userId: BUYER })).toBe(
-        MAX_REPS_PER_MONTH - 10,
-      );
+      expect(await paypal.getRecentRepsCount()).toBe(MAX_REPS_PER_MONTH - 10);
     },
   );
   it("concurrent actual PayPal and Stripe checkouts reserve the allowance once", async () => {
@@ -538,9 +528,7 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
       stripe.createCheckout(stripeRequest(990)),
     ]);
     expect(outcomes.filter((outcome) => outcome.success)).toHaveLength(1);
-    expect(await paypal.getRecentRepsCount({ userId: BUYER })).toBe(
-      MAX_REPS_PER_MONTH - 10,
-    );
+    expect(await paypal.getRecentRepsCount()).toBe(MAX_REPS_PER_MONTH - 10);
   });
   it("actual PayPal capture delivers once and fetches minimal provider responses", async () => {
     const paypal = await callerFor(paypalRouter, BUYER);
@@ -557,7 +545,13 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
       true,
     );
     expect((await target())?.reputationPoints).toBe(20);
-    expect(await paypal.getRecentRepsCount({ userId: BUYER })).toBe(20);
+    expect(await paypal.getRecentRepsCount()).toBe(20);
+    // The allowance is always the session player's own; a supplied id is ignored.
+    const otherPaypal = await callerFor(paypalRouter, OTHER);
+    const readWithInput = otherPaypal.getRecentRepsCount as unknown as (
+      input: unknown,
+    ) => Promise<number>;
+    expect(await readWithInput({ userId: BUYER })).toBe(0);
     expect(
       await (await getTestDatabase()).query.paypalTransaction.findMany(),
     ).toHaveLength(1);
@@ -582,9 +576,7 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
         rawData: {},
       });
       const paypal = await callerFor(paypalRouter, BUYER);
-      expect(await paypal.getRecentRepsCount({ userId: BUYER })).toBe(
-        MAX_REPS_PER_MONTH - 500,
-      );
+      expect(await paypal.getRecentRepsCount()).toBe(MAX_REPS_PER_MONTH - 500);
       expect((await paypal.createStoreOrder(storeRequest(1000))).success).toBe(false);
       expect(
         (
@@ -596,7 +588,7 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
       await db
         .update(paypalTransaction)
         .set({ createdAt: new Date(Date.now() - 4 * 3600000) });
-      expect(await paypal.getRecentRepsCount({ userId: BUYER })).toBe(
+      expect(await paypal.getRecentRepsCount()).toBe(
         status === "RESERVED" ? 0 : MAX_REPS_PER_MONTH - 500,
       );
     },
@@ -1580,9 +1572,7 @@ describeWithDatabase("Shared PayPal and Stripe reputation reservations", () => {
     const granted = payment && "success" in payment && payment.success;
     expect([granted, checkout.success].filter(Boolean)).toHaveLength(1);
     expect(
-      await (await callerFor(paypalRouter, BUYER)).getRecentRepsCount({
-        userId: BUYER,
-      }),
+      await (await callerFor(paypalRouter, BUYER)).getRecentRepsCount(),
     ).toBeLessThanOrEqual(4000);
   });
   it.each([

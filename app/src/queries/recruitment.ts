@@ -11,10 +11,11 @@ import {
   isNotNull,
   isNull,
   ne,
+  or,
   type SQL,
   sql,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/mysql-core";
+import { type AnyMySqlColumn, alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
 import type { RecruitMilestoneRank, RecruitMilestoneStatus } from "@/drizzle/constants";
 import {
@@ -66,6 +67,7 @@ export const selectMainTransactionForGET = (client: Pick<DrizzleClient, "select"
     .from(mainTransaction)
     .leftJoin(buyerUser, eq(mainTransaction.createdById, buyerUser.userId))
     .leftJoin(recruiterUser, eq(buyerUser.recruiterId, recruiterUser.userId))
+    .leftJoin(recruitReferral, eq(recruitReferral.recruitUserId, buyerUser.userId))
     .leftJoin(
       refTransaction,
       and(
@@ -81,6 +83,7 @@ export const selectMainTransactionForGET = (client: Pick<DrizzleClient, "select"
         eq(mainTransaction.status, "COMPLETED"),
         isNotNull(mainTransaction.invoiceId),
         isNotNull(buyerUser.recruiterId),
+        payableReferral(buyerUser.userId, recruiterUser.userId),
         isNull(refTransaction.id),
         gte(mainTransaction.createdAt, buyerUser.createdAt),
       ),
@@ -106,10 +109,12 @@ export const selectStripePaymentForAwardStripeReferralReputation = (
     .from(stripePayment)
     .innerJoin(buyer, eq(buyer.userId, stripePayment.createdById))
     .innerJoin(recruiter, eq(recruiter.userId, buyer.recruiterId))
+    .leftJoin(recruitReferral, eq(recruitReferral.recruitUserId, buyer.userId))
     .leftJoin(recruitmentRewards, eq(recruitmentRewards.id, rewardId))
     .where(
       and(
         isNull(recruitmentRewards.id),
+        payableReferral(buyer.userId, recruiter.userId),
         isNotNull(stripePayment.grantedAt),
         eq(stripePayment.reviewRequired, false),
         eq(stripePayment.federalStatus, "NONE"),
@@ -334,3 +339,19 @@ export const selectRecruitRankMilestoneForFetchRecruitMilestoneSummary = (
     })
     .from(recruitRankMilestone)
     .where(eq(recruitRankMilestone.recruiterId, recruiterId));
+
+/**
+ * Purchase referral bonuses pay only a recruiter other than the buyer, and never one whose
+ * referral is recorded as ineligible (see `recruitSignupEligibility`: a self-referral, a
+ * signup IP shared with another account, or a backfilled referral that could not be
+ * verified), so a player cannot route a share of their own purchases to themselves or an
+ * alt. A referral without an eligibility record stays payable.
+ */
+const payableReferral = (
+  buyerUserId: AnyMySqlColumn,
+  recruiterUserId: AnyMySqlColumn,
+) =>
+  and(
+    ne(recruiterUserId, buyerUserId),
+    or(isNull(recruitReferral.recruitUserId), eq(recruitReferral.isEligible, true)),
+  );

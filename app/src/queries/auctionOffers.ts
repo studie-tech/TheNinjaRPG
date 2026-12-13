@@ -2,6 +2,7 @@ import {
   AUCTION_HOUSE_MIN_LEVEL,
   type AUCTION_OFFER_TYPES,
   type AuctionListingState,
+  RYO_CAP,
 } from "@/drizzle/constants";
 /**
  * Database access for auction offers; authorization and transaction scopes stay in callers.
@@ -183,7 +184,10 @@ export const updateAuctionOfferForAcceptAuctionOffer = (
     .set({ status: "SOLD", accepterId: ctx.userId, updatedAt: new Date() })
     .where(and(eq(auctionOffer.id, offer.id), eq(auctionOffer.status, "ACTIVE")));
 
-/** Build the `userData` update for `acceptAuctionOffer`, setting `bank` and `updatedAt`, using predicates on `userId`. */
+/**
+ * Build the `userData` credit of an offer's ryo for `acceptAuctionOffer` (payment) and
+ * `cancelAuctionOffer` (refund), matching only while the bank has room under RYO_CAP.
+ */
 export const updateUserDataForAcceptAuctionOffer = (
   client: Pick<DrizzleClient, "update">,
   offer: { ryo: number },
@@ -192,7 +196,9 @@ export const updateUserDataForAcceptAuctionOffer = (
   client
     .update(userData)
     .set({ bank: sql`${userData.bank} + ${offer.ryo}`, updatedAt: new Date() })
-    .where(eq(userData.userId, ctx.userId));
+    .where(
+      and(eq(userData.userId, ctx.userId), lte(userData.bank, RYO_CAP - offer.ryo)),
+    );
 
 /** Build the `auctionOffer` lookup for `cancelAuctionOffer` with the offered item's `itemId`, using predicates on `id` and `ownerId`. */
 export const findAuctionOfferForCancelAuctionOffer = (

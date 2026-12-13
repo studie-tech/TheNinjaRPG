@@ -21,7 +21,7 @@ describeWithDatabase("shared user request lifecycle", () => {
     );
   });
 
-  it("preserves incoming and outgoing home access when village or rank changes clear requests", async () => {
+  it("preserves home access and accepted spars when village or rank changes clear requests", async () => {
     const database = await getTestDatabase();
     await database.insert(userRequest).values([
       {
@@ -74,6 +74,14 @@ describeWithDatabase("shared user request lifecycle", () => {
         status: "PENDING",
       },
       {
+        id: "spar-accepted",
+        senderId: "visitor",
+        receiverId: "subject",
+        type: "SPAR",
+        status: "ACCEPTED",
+        relatedId: "spar-battle",
+      },
+      {
         id: "unrelated",
         senderId: "host",
         receiverId: "visitor",
@@ -91,6 +99,7 @@ describeWithDatabase("shared user request lifecycle", () => {
       "home-accepted-out",
       "home-pending-in",
       "home-pending-out",
+      "spar-accepted",
       "unrelated",
     ]);
   });

@@ -474,7 +474,8 @@ export const anbuRouter = createTRPCRouter({
         fetchSquadSummary(ctx.drizzle, input.squadId),
       ]);
       // Derived
-      const { isKage, isElder, isLeader, village } = getConvenienceStatus(user, squad);
+      const { isKageOfSquadVillage, isElderOfSquadVillage, isLeader, village } =
+        getConvenienceStatus(user, squad);
       // Guards
       if (!user) return errorResponse("User not found");
       if (user.isBanned) return errorResponse("User is banned");
@@ -482,7 +483,9 @@ export const anbuRouter = createTRPCRouter({
       if (!squad) return errorResponse("Squad not found");
       if (!village) return errorResponse("Village not found");
       if (input.type === "KAGE") {
-        if (!isKage && !isElder) return errorResponse("Not allowed");
+        if (!isKageOfSquadVillage && !isElderOfSquadVillage) {
+          return errorResponse("Not allowed");
+        }
       } else if (input.type === "LEADER") {
         if (!isLeader) return errorResponse("Not allowed");
       }

@@ -158,7 +158,7 @@ describeWithDatabase("staff user-id rename", () => {
     await invalidateCharacterSceneCatalog();
     await insertPetSpecies(initialPetSpecies);
     await insertUsers([
-      { userId: STAFF, username: "Terriator", role: "CODING-ADMIN" },
+      { userId: STAFF, username: "Terriator", role: "OWNER" },
       { userId: OLD_USER_ID, username: "rename-target", role: "USER" },
     ]);
   });
@@ -332,6 +332,25 @@ describeWithDatabase("staff user-id rename", () => {
       }
     },
   );
+
+  it("refuses a player who takes the owner's username after the owner leaves it", async () => {
+    const database = await getTestDatabase();
+    await database
+      .update(userData)
+      .set({ username: "FormerOwner" })
+      .where(eq(userData.userId, STAFF));
+    await insertUsers([{ userId: "squatter", username: "Terriator", role: "USER" }]);
+    const caller = await callerFor(staffRouter, "squatter");
+    expect(
+      await caller.updateUserId({ userId: OLD_USER_ID, newUserId: "squatter-alt" }),
+    ).toMatchObject({ success: false });
+    expect(
+      await database.query.userData.findFirst({
+        where: eq(userData.userId, OLD_USER_ID),
+      }),
+    ).toBeDefined();
+    expect(await database.query.storeUserIdAlias.findFirst()).toBeUndefined();
+  });
 
   it("rejects renaming a character that does not exist", async () => {
     const database = await getTestDatabase();

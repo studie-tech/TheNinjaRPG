@@ -194,6 +194,12 @@ describeWithDatabase("Avatar cache reconciliation", () => {
     expect(result.userPatch).toBeUndefined();
     expect(result.userDelta).toBeUndefined();
     expect(counted.getReads()).toBe(1);
+    // The unpaid generation never becomes a selectable history entry.
+    expect(
+      await database.query.historicalAvatar.findMany({
+        where: eq(historicalAvatar.userId, userId),
+      }),
+    ).toEqual([]);
   });
 
   it("returns the saved avatar and thumbnail together without generating either", async () => {

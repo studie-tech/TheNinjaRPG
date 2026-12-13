@@ -129,24 +129,33 @@ export const tournamentRouter = createTRPCRouter({
       }
       if (!clanData) return errorResponse("Clan not found.");
       if (user.clanId !== clanData.id) return errorResponse("User not in clan.");
-      // Mutate
-      const availableMatch = matches.find((m) => !m.userId2);
+      const now = new Date();
+      if (tournamentData.status !== "OPEN" || tournamentData.startedAt <= now) {
+        return errorResponse("The tournament has already started.");
+      }
+      // Mutate: both writes re-check that the tournament still accepts entrants
+      const availableMatch = matches.find((m) => !m.userId2 && !m.winnerId);
       if (availableMatch) {
         const joined = await updateTournamentMatchForJoinTournament(
           ctx.drizzle,
           user,
           availableMatch,
+          now,
         );
         if (joined.rowsAffected === 0) {
-          return errorResponse("That slot was just taken. Try again");
+          return errorResponse("That slot was just taken or the tournament started.");
         }
       } else {
-        await insertTournamentMatchForJoinTournament(
+        const joined = await insertTournamentMatchForJoinTournament(
           ctx.drizzle,
           input,
           tournamentData,
           user,
+          now,
         );
+        if (joined.rowsAffected === 0) {
+          return errorResponse("The tournament has already started.");
+        }
       }
       // Return
       return { success: true, message: "Joined Tournament" };
@@ -181,6 +190,10 @@ export const tournamentRouter = createTRPCRouter({
       if (!tournamentData) return errorResponse("Tournament not found.");
       if (tournamentData.type === "EVENT")
         return errorResponse("Use the event tournament page");
+      // Matches are decided only once the bracket is closed to new entrants (see joinTournament)
+      if (tournamentData.status === "OPEN" && tournamentData.startedAt > new Date()) {
+        return errorResponse("The tournament has not started yet.");
+      }
       if (tournamentData.round !== matchData.round) {
         return errorResponse("Match not in current round.");
       }
@@ -221,6 +234,7 @@ export const tournamentRouter = createTRPCRouter({
           input.matchId,
           user.userId,
           "NO_SHOW",
+          !matchData.userId2,
         );
         if (!awarded)
           return actionReadinessResponse(
@@ -264,6 +278,7 @@ const cleanupCompletedTournament = async (
  * @param {DrizzleClient} client - The Drizzle client used to update the tournament match.
  * @param {string} matchId - The ID of the match.
  * @param {string} winnerId - The ID of the winner.
+ * @param {boolean} isBye - Award only while the match still has no opponent.
  * @returns {Promise<boolean>} - A promise that resolves to true if the winner is successfully set.
  * Refused no-show awards return false; other missing result writes throw.
  */
@@ -272,12 +287,14 @@ export const setMatchWinner = async (
   matchId: string,
   winnerId: string,
   state: TournamentMatchState = "PLAYED",
+  isBye = false,
 ) => {
   const result = await updateTournamentMatchForSetMatchWinner(
     client,
     winnerId,
     state,
     matchId,
+    isBye,
   );
   if (result.rowsAffected === 0) {
     if (state === "NO_SHOW") return false;

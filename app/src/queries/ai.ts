@@ -203,13 +203,13 @@ export const insertAiProfileForToggleAiProfile = (
   target: { userId: string },
 ) => client.insert(aiProfile).values({ id, userId: target.userId, rules: [] });
 
-/** Build the `quest` listing for `getAiRelations`, selecting only `id` and `name`, using predicates on `content`. */
+/** Build the `quest` listing for `getAiRelations`, selecting `id`, `name` and `hidden`, using predicates on `content`. */
 export const listQuestForGetAiRelations = (
   client: Pick<DrizzleClient, "query">,
   aiId: string,
 ) =>
   client.query.quest.findMany({
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, hidden: true },
     where: sql`(
       JSON_SEARCH(${quest.content}, 'one', ${aiId}, NULL, '$.objectives[*].opponentAIs[*].ids[*]') IS NOT NULL
       OR JSON_SEARCH(${quest.content}, 'one', ${aiId}, NULL, '$.objectives[*].allyAIs[*].ids[*]') IS NOT NULL

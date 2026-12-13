@@ -63,6 +63,9 @@ export function SparringMode() {
           void utils.pvpRank.getRankedLoadout.invalidate(undefined, {
             refetchType: "none",
           });
+        } else if (!data.success) {
+          // A challenge that expired or changed leaves the list with its new status.
+          void utils.sparring.getUserChallenges.invalidate();
         }
       },
       onError: (error) => {

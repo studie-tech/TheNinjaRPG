@@ -1,7 +1,10 @@
 /** Original images shared through posts and conversations. */
 export const TAVERN_IMAGE_MAX_SIZE_MB = 4;
 export const TAVERN_IMAGE_UPLOAD_DAILY_LIMIT = 50;
-/** Avatar and concept-art image uploads allowed per rolling day. */
+/**
+ * Upload attempts per rolling day shared by moderated player image destinations
+ * (avatars, content artwork, concept art, ANBU, clan and tournament images).
+ */
 export const AVATAR_UPLOAD_DAILY_LIMIT = 50;
 
 export const OCCUPATIONS = ["GATHERING", "HUNTER", "CRAFTING"] as const;
@@ -62,6 +65,10 @@ export const PARENTAL_PIN_WINDOW_MINUTES = 15;
 
 export const PollOptionTypes = ["text", "user"] as const;
 export type PollOptionType = (typeof PollOptionTypes)[number];
+/** Player-suggested options one poll accepts, so its public listing stays bounded. */
+export const POLL_MAX_CUSTOM_OPTIONS = 30;
+/** Player-suggested options one player may add to a single poll. */
+export const POLL_MAX_CUSTOM_OPTIONS_PER_USER = 3;
 
 export const STARTER_VILLAGES = [
   "NONE",
@@ -2085,6 +2092,10 @@ export const BATTLE_LOG_FULL_LIMIT = 1000;
 export const BATTLE_LOG_DEFAULT_LIMIT = 30;
 export const MAX_EXTRA_RESKIN_SLOTS = 255;
 export const MAX_MARRIAGE_SLOTS = 7;
+/** How long a marriage proposal stays listed, and how long a rejection blocks a new one. */
+export const MARRIAGE_PROPOSAL_WINDOW_HOURS = 12;
+/** Proposals, cancelled ones included, one player may send another per proposal window. */
+export const MARRIAGE_PROPOSALS_PER_WINDOW = 3;
 
 /**
  * User-selectable tavern colours. These semantic IDs are persisted instead of
@@ -5186,6 +5197,13 @@ export const PUSH_TOKEN_STALE_DAYS = 90;
 
 /** Devices a single account may register before the oldest are evicted. */
 export const PUSH_MAX_DEVICES_PER_USER = 10;
+
+/**
+ * Live Activities of one kind a single account may hold before the oldest are evicted.
+ * A device shows at most one activity per kind, so this matches the device cap, and an
+ * update fans out to no more APNs requests per account than this.
+ */
+export const LIVE_ACTIVITY_MAX_PER_KIND = PUSH_MAX_DEVICES_PER_USER;
 
 /**
  * Oldest shell build the site still supports. Raise it when a release depends on a plugin

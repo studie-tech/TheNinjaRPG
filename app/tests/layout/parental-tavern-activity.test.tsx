@@ -11,6 +11,7 @@ import * as taverns from "@/hooks/useTaverns";
 import { ParentalControls } from "@/layout/ParentalControls";
 import { usePusherHandler } from "@/layout/PusherHandler";
 import { chatTavernActivityAtom, chatViewedConversationsAtom } from "@/libs/chatPanel";
+import { conversationChannel } from "@/libs/conversationEvents";
 import * as toast from "@/libs/toast";
 import * as routing from "@/utils/routing";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
@@ -123,10 +124,12 @@ for (const source of ["save", "event"] as const) {
         </TrpcTestProviders>,
       );
       await waitFor(() => expect(readTaverns).toHaveBeenCalledTimes(1));
-      await waitFor(() => expect(handlers.has("global")).toBe(!startingBlocked));
+      await waitFor(() =>
+        expect(handlers.has(conversationChannel("global"))).toBe(!startingBlocked),
+      );
       if (!startingBlocked) {
         await act(async () =>
-          handlers.get("global")?.({
+          handlers.get(conversationChannel("global"))?.({
             message: "new",
             fromId: "other",
             commentId: "new",
@@ -153,11 +156,13 @@ for (const source of ["save", "event"] as const) {
         );
       }
       await waitFor(() => expect(readTaverns).toHaveBeenCalledTimes(2));
-      await waitFor(() => expect(handlers.has("global")).toBe(startingBlocked));
+      await waitFor(() =>
+        expect(handlers.has(conversationChannel("global"))).toBe(startingBlocked),
+      );
       expect(store.get(chatTavernActivityAtom)).toEqual({});
       if (startingBlocked) {
         await act(async () =>
-          handlers.get("global")?.({
+          handlers.get(conversationChannel("global"))?.({
             message: "new",
             fromId: "other",
             commentId: "new",

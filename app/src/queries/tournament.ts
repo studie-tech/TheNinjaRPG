@@ -72,7 +72,7 @@ export const fetchMatch = async (client: DrizzleClient, matchId: string) => {
   });
 };
 
-import { gte, inArray, isNull, or, sql } from "drizzle-orm";
+import { exists, gt, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 
 import { clan, userData } from "@/drizzle/schema";
@@ -94,47 +94,71 @@ export const insertTournamentForCreateTournament = (
   input: import("@/validators/tournament").TournamentCreateSchema,
 ) => client.insert(tournament).values(input);
 
-/** Build the `tournamentMatch` update for `joinTournament`, claiming `userId2` only while it is still empty. */
+/** A tournament that still accepts entrants: open and before its start time. */
+const tournamentAcceptsEntrants = (tournamentId: string, now: Date) =>
+  and(
+    eq(tournament.id, tournamentId),
+    eq(tournament.status, "OPEN"),
+    gt(tournament.startedAt, now),
+  );
+
+/**
+ * Build the `tournamentMatch` update for `joinTournament`, claiming `userId2` only while it
+ * is still empty, the match is undecided and the tournament still accepts entrants.
+ */
 export const updateTournamentMatchForJoinTournament = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "update" | "select">,
   user: { userId: string },
-  availableMatch: { id: string },
+  availableMatch: { id: string; tournamentId: string },
+  now: Date,
 ) =>
   client
     .update(tournamentMatch)
     .set({ userId2: user.userId })
     .where(
-      and(eq(tournamentMatch.id, availableMatch.id), isNull(tournamentMatch.userId2)),
+      and(
+        eq(tournamentMatch.id, availableMatch.id),
+        isNull(tournamentMatch.userId2),
+        isNull(tournamentMatch.winnerId),
+        exists(
+          client
+            .select({ id: tournament.id })
+            .from(tournament)
+            .where(tournamentAcceptsEntrants(availableMatch.tournamentId, now)),
+        ),
+      ),
     );
 
-/** Build the `tournamentMatch` insert for `joinTournament`. */
+/**
+ * Build the `tournamentMatch` insert for `joinTournament`, seating the user in a new
+ * first-round match only while the tournament still accepts entrants.
+ */
 export const insertTournamentMatchForJoinTournament = (
-  client: Pick<DrizzleClient, "insert">,
+  client: Pick<DrizzleClient, "insert" | "select">,
   input: { tournamentId: string },
-  tournamentData: {
-    round: number;
-    matches: (import("@/drizzle/schema").TournamentMatch & {
-      user1: Pick<
-        import("@/drizzle/schema").UserData,
-        "userId" | "username" | "avatar"
-      >;
-      user2: null | Pick<
-        import("@/drizzle/schema").UserData,
-        "userId" | "username" | "avatar"
-      >;
-    })[];
-    startedAt: Date;
-  },
+  tournamentData: { matches: unknown[] },
   user: { userId: string },
+  now: Date,
 ) =>
-  client.insert(tournamentMatch).values({
-    id: nanoid(),
-    tournamentId: input.tournamentId,
-    round: tournamentData.round,
-    userId1: user.userId,
-    match: tournamentData.matches.length + 1,
-    startedAt: tournamentData.startedAt,
-  });
+  client.insert(tournamentMatch).select(
+    // Every column in table order, as the insert names them all
+    client
+      .select({
+        id: sql<string>`${nanoid()}`.as("id"),
+        tournamentId: tournament.id,
+        round: tournament.round,
+        match: sql<number>`${tournamentData.matches.length + 1}`.as("match"),
+        state: sql<"WAITING">`'WAITING'`.as("state"),
+        winnerId: sql<null>`NULL`.as("winnerId"),
+        battleId: sql<null>`NULL`.as("battleId"),
+        userId1: sql<string>`${user.userId}`.as("userId1"),
+        userId2: sql<null>`NULL`.as("userId2"),
+        createdAt: sql<Date>`CURRENT_TIMESTAMP(3)`.as("createdAt"),
+        startedAt: tournament.startedAt,
+      })
+      .from(tournament)
+      .where(tournamentAcceptsEntrants(input.tournamentId, now)),
+  );
 
 /** Reset scheduled participants while claiming any actor recovery atomically and preserving live dungeon reservations. */
 export const updateUserDataForJoinMatch = (
@@ -192,13 +216,16 @@ export const deleteTournamentForCleanupCompletedTournament = (
 
 /**
  * Build the `tournamentMatch` update for `setMatchWinner`, setting `winnerId` and
- * `state`, using predicates on `id`, `userId1`, `userId2`.
+ * `state`, using predicates on `id`, `userId1`, `userId2`. A bye (`isBye`) is awarded
+ * only while the match still has no opponent, so an entrant seated after the match was
+ * read is never skipped.
  */
 export const updateTournamentMatchForSetMatchWinner = (
   client: Pick<DrizzleClient, "update">,
   winnerId: string,
   state: "WAITING" | "PLAYED" | "NO_SHOW",
   matchId: string,
+  isBye = false,
 ) =>
   client
     .update(tournamentMatch)
@@ -211,15 +238,17 @@ export const updateTournamentMatchForSetMatchWinner = (
           eq(tournamentMatch.userId2, winnerId),
         ),
         // A genuine bye needs no battle; a rejected two-player admission is not a forfeit.
-        state === "NO_SHOW"
-          ? or(
-              isNull(tournamentMatch.userId2),
-              and(
-                withoutActivityReservation(tournamentMatch.userId1),
-                withoutActivityReservation(tournamentMatch.userId2),
-              ),
-            )
-          : undefined,
+        isBye
+          ? isNull(tournamentMatch.userId2)
+          : state === "NO_SHOW"
+            ? or(
+                isNull(tournamentMatch.userId2),
+                and(
+                  withoutActivityReservation(tournamentMatch.userId1),
+                  withoutActivityReservation(tournamentMatch.userId2),
+                ),
+              )
+            : undefined,
       ),
     );
 

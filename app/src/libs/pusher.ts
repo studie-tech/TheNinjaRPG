@@ -107,6 +107,22 @@ export const getServerPusher = () => {
 };
 export type PusherClient = ReturnType<typeof getServerPusher>;
 
+/** Pusher socket ids are two decimal numbers joined by a dot. */
+export const PUSHER_SOCKET_ID_PATTERN = /^\d+\.\d+$/;
+
+/**
+ * Signs a private channel subscription for one socket, in the Pusher protocol's
+ * `key:HMAC-SHA256(secret, "socketId:channel")` form. Callers decide whether the
+ * account may join the channel before signing.
+ */
+export const authorizePrivateChannel = (socketId: string, channelName: string) => {
+  const signature = crypto
+    .createHmac("sha256", process.env.PUSHER_APP_SECRET)
+    .update(`${socketId}:${channelName}`)
+    .digest("hex");
+  return `${process.env.NEXT_PUBLIC_PUSHER_APP_KEY}:${signature}`;
+};
+
 /**
  * Broadcast positions and status only. Viewer-specific identity and allegiance come
  * from the authenticated sector snapshot so anonymous fighters cannot leak through presence events.

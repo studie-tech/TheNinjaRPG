@@ -22,6 +22,7 @@ import {
   getMessagingRestriction,
   isRestrictedToSelf,
   isSiteOwnerAccount,
+  RESTRICTED_PUBLIC_TICKET_REPLY_MESSAGE,
   RESTRICTED_STAFF_CONVERSATION_MESSAGE,
   RESTRICTED_SUPPORT_TICKET_REPLY_MESSAGE,
 } from "@/utils/permissions";
@@ -263,10 +264,39 @@ test("conversation compose restriction lets banned users reply to their own tick
   expect(compose(banned, staffConvo, null)).toBe(RESTRICTED_STAFF_CONVERSATION_MESSAGE);
 });
 
+test("conversation compose restriction keeps banned users out of their public tickets", () => {
+  const banned = { userId: "me", isBanned: true, isSilenced: false, level: 50 };
+  const silenced = { ...banned, isBanned: false, isSilenced: true };
+  const free = { ...banned, isBanned: false };
+  const publicTicket = {
+    sendRestriction: null,
+    isStaffAvailable: true,
+    isPublic: true,
+  };
+  const privateTicket = { ...publicTicket, isPublic: false };
+  const compose = getConversationComposeRestriction;
+
+  expect(compose(banned, publicTicket, "me")).toBe(
+    RESTRICTED_PUBLIC_TICKET_REPLY_MESSAGE,
+  );
+  expect(compose(silenced, publicTicket, "me")).toBe(
+    RESTRICTED_PUBLIC_TICKET_REPLY_MESSAGE,
+  );
+  expect(compose(banned, privateTicket, "me")).toBeNull();
+  expect(compose(free, publicTicket, "me")).toBeNull();
+});
+
 test("isSiteOwnerAccount matches only the owner's exact username", () => {
-  expect(isSiteOwnerAccount({ username: "Terriator" })).toBe(true);
+  expect(isSiteOwnerAccount({ username: "Terriator", role: "OWNER" })).toBe(true);
   for (const username of ["terriator", "Terriator2", " Terriator", "Terr"]) {
-    expect(isSiteOwnerAccount({ username })).toBe(false);
+    expect(isSiteOwnerAccount({ username, role: "OWNER" })).toBe(false);
+  }
+});
+
+test("isSiteOwnerAccount refuses the owner's username without the OWNER role", () => {
+  // A player who registers or renames into a username the owner left holds no role grant.
+  for (const role of ["USER", "CODING-ADMIN", "MODERATOR-ADMIN"] as const) {
+    expect(isSiteOwnerAccount({ username: "Terriator", role })).toBe(false);
   }
 });
 

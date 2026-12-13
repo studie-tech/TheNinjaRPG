@@ -2,8 +2,13 @@
  * Database access for poll; authorization and transaction scopes stay in callers.
  */
 import type { SQL } from "drizzle-orm";
-import { and, count, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
+import {
+  POLL_MAX_CUSTOM_OPTIONS,
+  POLL_MAX_CUSTOM_OPTIONS_PER_USER,
+} from "@/drizzle/constants";
 import { actionLog, poll, pollOption, userData, userPollVote } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import { clampActionLogText } from "@/utils/actionLog";
@@ -100,6 +105,83 @@ export const insertPollOptions = (
   client: Pick<DrizzleClient, "insert">,
   options: ReturnType<typeof toPollOptionRow>[],
 ) => client.insert(pollOption).values(options);
+
+/**
+ * Add a player's suggested option to a poll that is open and accepts suggestions, in one
+ * statement that also holds the poll's and the player's suggestion caps, so concurrent
+ * requests cannot exceed them; rowsAffected says whether the option was added.
+ */
+export const insertCustomPollOption = (
+  client: Pick<DrizzleClient, "insert" | "select">,
+  row: ReturnType<typeof toPollOptionRow>,
+) => {
+  const custom = alias(pollOption, "custom");
+  const countCustom = (byUser: boolean) =>
+    client
+      .select({ total: count() })
+      .from(custom)
+      .where(
+        and(
+          eq(custom.pollId, row.pollId),
+          eq(custom.isCustomOption, true),
+          byUser ? eq(custom.createdByUserId, row.createdByUserId) : undefined,
+        ),
+      );
+  return client.insert(pollOption).select(
+    client
+      .select({
+        id: sql<string>`${row.id}`.as("id"),
+        pollId: poll.id,
+        text: sql<string>`${row.text}`.as("text"),
+        optionType: sql<typeof row.optionType>`${row.optionType}`.as("optionType"),
+        targetUserId: sql<
+          string | null
+        >`${row.optionType === "user" ? row.targetUserId : null}`.as("targetUserId"),
+        createdAt: sql<Date>`CURRENT_TIMESTAMP(3)`.as("createdAt"),
+        createdByUserId: sql<string>`${row.createdByUserId}`.as("createdByUserId"),
+        isCustomOption: sql<boolean>`true`.as("isCustomOption"),
+      })
+      .from(poll)
+      .where(
+        and(
+          eq(poll.id, row.pollId),
+          eq(poll.isActive, true),
+          eq(poll.allowCustomOptions, true),
+          or(isNull(poll.endDate), gt(poll.endDate, new Date())),
+          sql`(${countCustom(false)}) < ${POLL_MAX_CUSTOM_OPTIONS}`,
+          sql`(${countCustom(true)}) < ${POLL_MAX_CUSTOM_OPTIONS_PER_USER}`,
+        ),
+      ),
+  );
+};
+
+/** Count a poll's player-suggested options, in total and those added by one player. */
+export const countCustomPollOptions = async (
+  client: Pick<DrizzleClient, "select">,
+  pollId: string,
+  userId: string,
+) => {
+  const [counts] = await client
+    .select({
+      total: count(),
+      byUser: sql<
+        number | null
+      >`SUM(${pollOption.createdByUserId} = ${userId})`.mapWith(Number),
+    })
+    .from(pollOption)
+    .where(and(eq(pollOption.pollId, pollId), eq(pollOption.isCustomOption, true)));
+  return { total: counts?.total ?? 0, byUser: counts?.byUser ?? 0 };
+};
+
+/** Load the character a poll option names, so the option shows that character's username. */
+export const findPollTargetUser = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, userId),
+    columns: { userId: true, username: true },
+  });
 
 /** Build the `actionLog` insert for `createPoll`. */
 export const insertActionLogForCreatePoll = (

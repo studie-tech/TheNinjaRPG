@@ -20,6 +20,7 @@ import {
   chatTavernActivityAtom,
   chatViewedConversationsAtom,
 } from "@/libs/chatPanel";
+import { conversationIdFromChannel } from "@/libs/conversationEvents";
 import { commentsRouter } from "@/server/api/routers/comments";
 import { insertUsers } from "../setup/factories";
 import {
@@ -38,15 +39,18 @@ let handlers: Record<string, Handler>;
 let hiddenCommentIds: string[];
 let fetchComment: ReturnType<typeof vi.fn>;
 
+// Handlers are keyed by conversation id rather than by its private channel name.
+const conversationOf = (channelName: string) =>
+  conversationIdFromChannel(channelName) ?? channelName;
 const pusher = {
-  subscribe: (id: string) => ({
+  subscribe: (channelName: string) => ({
     bind: (_name: string, handler: Handler) => {
-      handlers[id] = handler;
+      handlers[conversationOf(channelName)] = handler;
     },
     unbind: () => {},
   }),
-  unsubscribe: (id: string) => {
-    delete handlers[id];
+  unsubscribe: (channelName: string) => {
+    delete handlers[conversationOf(channelName)];
   },
 } as unknown as Pusher;
 

@@ -51,6 +51,17 @@ type ProvisionedAiTestUser = {
 // Standard Clerk Backend API base — not instance-specific
 const CLERK_API_ENDPOINT = "https://api.clerk.com/v1";
 
+/**
+ * Prefix of the Clerk `external_id` the broker gives every account it provisions.
+ * Real players never carry it, so it marks the only accounts the broker may act as.
+ */
+export const AI_TEST_USER_EXTERNAL_ID_PREFIX = "tnr-test-";
+
+/** Whether a Clerk `external_id` marks an account provisioned by the broker. */
+export const isAiTestUserExternalId = (externalId: unknown) =>
+  typeof externalId === "string" &&
+  externalId.startsWith(AI_TEST_USER_EXTERNAL_ID_PREFIX);
+
 /** Build auth headers for Clerk Backend API calls. */
 const buildMachineHeaders = () => {
   if (!env.CLERK_SECRET_KEY) {
@@ -140,8 +151,32 @@ const findUserByEmail = async (email: string) => {
   const users = (await fetchClerkApi(
     `/users?limit=1&email_address=${encodeURIComponent(email)}`,
     { method: "GET" },
-  )) as Array<{ id: string }>;
+  )) as Array<{ id: string; external_id?: unknown }>;
   return users[0];
+};
+
+/**
+ * Whether `userId` is a Clerk account the broker provisioned. The broker token must
+ * never act as a real player, even on a deployment whose database holds them, so the
+ * call-endpoint broker checks this before impersonating anyone. An unknown Clerk user
+ * is not provisioned; any other Clerk failure throws.
+ */
+export const isProvisionedAiTestUser = async (userId: string) => {
+  const response = await fetch(
+    `${CLERK_API_ENDPOINT}/users/${encodeURIComponent(userId)}`,
+    {
+      method: "GET",
+      headers: buildMachineHeaders(),
+      signal: AbortSignal.timeout(CLERK_TIMEOUT_MS),
+    },
+  );
+  if (response.status === 404) return false;
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`Clerk API /users/${userId} failed (${response.status}): ${body}`);
+  }
+  const user = (await response.json()) as { external_id?: unknown };
+  return isAiTestUserExternalId(user.external_id);
 };
 
 /**
@@ -184,9 +219,13 @@ const upsertClerkUser = async (
     })) as { id: string };
     return { userId: created.id };
   } catch (_createError) {
-    // Step 3: creation failed — adopt a user that already holds this email
+    // Step 3: creation failed — adopt a user that already holds this email, unless
+    // another system tagged it: the broker only ever marks accounts as its own.
     const existingByEmail = await findUserByEmail(email);
-    if (existingByEmail?.id) {
+    const isAdoptable =
+      existingByEmail?.external_id == null ||
+      isAiTestUserExternalId(existingByEmail.external_id);
+    if (existingByEmail?.id && isAdoptable) {
       const updated = (await fetchClerkApi(`/users/${existingByEmail.id}`, {
         method: "PATCH",
         body: JSON.stringify({
@@ -352,7 +391,7 @@ export const provisionAiTestUsers = async (
       const username = createUsername(usernameBase);
 
       // Deterministic external_id so repeat runs reuse the same Clerk user
-      const externalId = `tnr-test-${runKey}-${userKey}`;
+      const externalId = `${AI_TEST_USER_EXTERNAL_ID_PREFIX}${runKey}-${userKey}`;
       // Use a hash-based local part to guarantee uniqueness even with long runKeys.
       // Plain truncation could drop the userKey, aliasing multiple profiles to one email.
       const emailHash = createHash("sha256")

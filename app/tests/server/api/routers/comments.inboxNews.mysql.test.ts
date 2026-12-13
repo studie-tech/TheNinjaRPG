@@ -82,7 +82,7 @@ describeWithDatabase("inbox news for a private message", () => {
       senderId: null,
     });
     expect(result.success).toBe(true);
-    expect(events).toHaveBeenCalledWith(["friend"], "event", {
+    expect(events).toHaveBeenCalledWith(["private-inbox-friend"], "event", {
       type: "newInbox",
       conversationId: "private-convo",
       countedAt: 1_000,
@@ -122,6 +122,6 @@ describeWithDatabase("inbox news for a private message", () => {
       .filter(([, , data]) => (data as { type?: string })?.type === "newInbox")
       .flatMap(([channels]) => channels)
       .sort();
-    expect(inboxEventsFor).toEqual(["friend", "sender"]);
+    expect(inboxEventsFor).toEqual(["private-inbox-friend", "private-inbox-sender"]);
   });
 });

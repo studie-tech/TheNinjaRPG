@@ -114,6 +114,28 @@ describe("universal MCP exposure", () => {
     expect(firstText(result)).toContain("Insufficient permissions");
     expect(createCaller).not.toHaveBeenCalled();
   });
+
+  it("lets an OAuth token change the account only with a write scope", async () => {
+    const callAsOAuth = (scopes: string[], endpointName = "profile.update") =>
+      handleCallEndpoint(
+        registry,
+        async () => router.createCaller({ isStaff: false }),
+        endpointName,
+        () => scopes,
+        () => false,
+        { id: "ninja" },
+      );
+    write.mockClear();
+    expect(firstText(await callAsOAuth(["profile", "email"]))).toContain(
+      "Insufficient permissions",
+    );
+    expect(write).not.toHaveBeenCalled();
+    expect(firstText(await callAsOAuth(["profile"], "profile.read"))).toContain(
+      "ninja",
+    );
+    expect(firstText(await callAsOAuth(["profile", "write"]))).toContain("true");
+    expect(write).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("JSON date inputs", () => {

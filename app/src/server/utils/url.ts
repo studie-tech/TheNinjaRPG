@@ -1,42 +1,56 @@
-import * as Sentry from "@sentry/nextjs";
-import { validateUrlForSsrf } from "@/server/utils/ssrf";
-import { isFetchOriginError } from "@/utils/error";
-import { fetchWithTimeout } from "@/utils/http";
+import http from "node:http";
+import https from "node:https";
+import { isIP } from "node:net";
+import { isPrivateIp, publicAddressLookup } from "@/server/utils/ssrf";
+
+/** Time a link's server has to answer a reachability probe. */
+const PROBE_TIMEOUT_MS = 5000;
 
 /**
- * Check if a URL is accessible by making a HEAD request.
- * Used for validating external links before displaying them.
- * SECURITY: Validates URLs to prevent SSRF attacks against internal networks.
+ * Check whether a player-supplied link's server answers a HEAD request. The connection
+ * goes only to public addresses, checked at connect time (`publicAddressLookup`), and a
+ * redirect is never followed: its target was never checked, and the answer already shows
+ * the server is reachable.
  *
  * @param url - URL to check
- * @returns true if URL is accessible (2xx-5xx status), false if network error or timeout
+ * @returns true if the server answered (any HTTP status), false for a non-http(s) or
+ *   private target, a network error or a timeout
  */
 export async function isUrlAccessible(url: string): Promise<boolean> {
-  // SECURITY: Block SSRF attempts (including DNS-based) before making request
-  const isSafe = await validateUrlForSsrf(url);
-  if (!isSafe) {
-    return false;
-  }
-
+  let parsed: URL;
   try {
-    await fetchWithTimeout(url, { method: "HEAD" }, 5000);
-    return true;
-  } catch (error: unknown) {
-    if (error instanceof Error) {
-      // Check stack trace to verify error origin before checking error type
-      const isFetchError = isFetchOriginError(error);
-
-      // Expected errors from fetch/timeout - check origin first to prevent false matches
-      if (error.name === "AbortError" || (error.name === "TypeError" && isFetchError)) {
-        console.log(`URL check failed (expected): ${url} - ${error.message}`);
-        return false;
-      }
-      // Unexpected errors should be reported
-      console.error(`URL check unexpected error: ${url}`, error);
-      Sentry.captureException(error, { tags: { source: "url-accessibility-check" } });
-    }
+    parsed = new URL(url);
+  } catch {
     return false;
   }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+  // Sockets connect to IP literals without a lookup; hostnames such as 0.gravatar.com are
+  // checked by `publicAddressLookup` instead, since their text says nothing of their address.
+  const host = parsed.hostname.replace(/^\[|\]$/g, "");
+  if (isIP(host) && isPrivateIp(host)) return false;
+
+  const client = parsed.protocol === "https:" ? https : http;
+  return new Promise<boolean>((resolve) => {
+    const request = client.request(
+      parsed,
+      {
+        method: "HEAD",
+        agent: false,
+        lookup: publicAddressLookup,
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      },
+      (response) => {
+        resolve(true);
+        response.destroy();
+        request.destroy();
+      },
+    );
+    request.on("error", (error) => {
+      console.log(`URL check failed: ${url} - ${error.message}`);
+      resolve(false);
+    });
+    request.end();
+  });
 }
 
 /**

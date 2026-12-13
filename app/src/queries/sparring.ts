@@ -3,7 +3,7 @@
  */
 import { and, eq, gt, inArray, ne, or } from "drizzle-orm";
 import type { UserRequestState, UserRequestType } from "@/drizzle/constants";
-import { userRequest } from "@/drizzle/schema";
+import { userData, userRequest } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import { secondsFromNow } from "@/utils/time";
 
@@ -61,6 +61,33 @@ export const findUserRequestForFetchRequest = (
 ) =>
   client.query.userRequest.findFirst({
     where: and(eq(userRequest.id, id), eq(userRequest.type, type)),
+  });
+
+/**
+ * Build the lookup of the accepted SPAR challenge that started a battle: its two fighters
+ * and whether they agreed to be watched. Absent for battles no challenge started.
+ */
+export const findSparChallengeForBattle = (
+  client: Pick<DrizzleClient, "query">,
+  battleId: string,
+) =>
+  client.query.userRequest.findFirst({
+    where: and(
+      eq(userRequest.relatedId, battleId),
+      eq(userRequest.type, "SPAR"),
+      eq(userRequest.status, "ACCEPTED"),
+    ),
+    columns: { senderId: true, receiverId: true, spectatable: true },
+  });
+
+/** Build the `userData` lookup of a viewer's role, which lets staff review private spars. */
+export const findUserRoleForSparSpectating = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, userId),
+    columns: { role: true },
   });
 
 /** Build the `userRequest` update for `updateRequestState`, setting `status`, using predicates on `id`, `type`, `status`. */
@@ -126,7 +153,8 @@ export const insertRequest = async (
 };
 
 /**
- * Clears requests affected by village or rank changes while preserving home access.
+ * Clears requests affected by village or rank changes while preserving home access and
+ * accepted spars, whose spectatable choice keeps their battle log private.
  *
  * @param client - The DrizzleClient instance used to perform the delete operation.
  * @param userId - The ID of the user whose requests should be deleted.
@@ -139,6 +167,7 @@ export const deleteRequests = async (client: DrizzleClient, userId: string) => {
       and(
         or(eq(userRequest.senderId, userId), eq(userRequest.receiverId, userId)),
         ne(userRequest.type, "HOME"),
+        or(ne(userRequest.type, "SPAR"), ne(userRequest.status, "ACCEPTED")),
       ),
     );
 };

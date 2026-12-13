@@ -7,7 +7,10 @@ import {
   user2conversation,
   userData,
 } from "@/drizzle/schema";
-import { conversationCommentContentHash } from "@/libs/conversationEvents";
+import {
+  conversationChannel,
+  conversationCommentContentHash,
+} from "@/libs/conversationEvents";
 import * as moderation from "@/libs/moderation/defer";
 import { Pusher } from "@/libs/pusher";
 import { commentsRouter } from "@/server/api/routers/comments";
@@ -138,7 +141,7 @@ describeWithDatabase("staff concern notices on inbox and tavern messages", () =>
     ).toBe(false);
     await Promise.all(tasks.map((task) => task()));
     expect(vi.spyOn(Pusher.prototype, "trigger")).toHaveBeenCalledWith(
-      "inbox",
+      conversationChannel("inbox"),
       "event",
       {
         message: "staffConcern",

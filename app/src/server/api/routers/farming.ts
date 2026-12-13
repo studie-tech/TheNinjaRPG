@@ -1,4 +1,4 @@
-import { isNull, sql } from "drizzle-orm";
+import { eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import {
@@ -1303,7 +1303,7 @@ export const farmingRouter = createTRPCRouter({
         userItemId: cropStack.id,
         expectedQuantity: cropStack.quantity,
         nextQuantity: cropStack.quantity - input.quantity,
-        where: [isNull(userItem.fortification)],
+        where: [isNull(userItem.fortification), eq(userItem.isInAuction, false)],
       });
       if (!consumed) {
         await deleteFarmExtractionForExtractSeeds(ctx.drizzle, extractionId, ctx);
@@ -1404,7 +1404,7 @@ const consumeFarmItemQuantity = async (
         userItemId: stack.id,
         expectedQuantity: stack.quantity,
         nextQuantity: stack.quantity - stackQuantity,
-        where: [isNull(userItem.fortification)],
+        where: [isNull(userItem.fortification), eq(userItem.isInAuction, false)],
       }),
     ),
   );
@@ -1552,7 +1552,7 @@ const fertilizeFarmPlots = async (
       userItemId: stack.id,
       expectedQuantity: stack.quantity,
       nextQuantity: stack.quantity - plots.length,
-      where: [isNull(userItem.fortification)],
+      where: [isNull(userItem.fortification), eq(userItem.isInAuction, false)],
     }),
   ]);
   const updates = updateResult.status === "fulfilled" ? updateResult.value : undefined;

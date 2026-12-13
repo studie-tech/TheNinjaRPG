@@ -1,0 +1,103 @@
+import { beforeEach, expect, it } from "bun:test";
+import { and, eq } from "drizzle-orm";
+import { skillTree, userData, userSkill } from "@/drizzle/schema";
+import { skillTreeRouter } from "@/server/api/routers/skillTree";
+import { insertUsers } from "../../../setup/factories";
+import { beforeStatements } from "../../../setup/statements";
+import {
+  callerFor,
+  callerForDatabase,
+  describeWithDatabase,
+  getTestDatabase,
+  resetTables,
+} from "../../../setup/testDatabase";
+
+const userId = "skill-buyer";
+const COST = 2;
+
+const skill = (id: string) => ({
+  id,
+  name: id,
+  image: "/skill.png",
+  description: "test skill",
+  effects: [],
+  requiredSkillIds: [],
+  costSkillPoints: COST,
+});
+
+/** Activate a skill the way a concurrent purchase of the same player would. */
+const activateElsewhere = (skillId: string) => async () =>
+  (await getTestDatabase())
+    .insert(userSkill)
+    .values({ id: `concurrent-${skillId}`, userId, skillId, activated: true });
+
+const activated = async () =>
+  (await getTestDatabase()).query.userSkill.findMany({
+    where: and(eq(userSkill.userId, userId), eq(userSkill.activated, true)),
+  });
+
+describeWithDatabase("skill purchases within the skill point budget", () => {
+  beforeEach(async () => {
+    await resetTables(userSkill, skillTree, userData);
+    await insertUsers([
+      { userId, username: "SkillBuyer", level: 30, status: "AWAKE", skillPoints: COST },
+    ]);
+    await (await getTestDatabase())
+      .insert(skillTree)
+      .values([skill("first"), skill("second")]);
+  });
+
+  it("buys a skill the unspent points cover and refuses the next", async () => {
+    const api = await callerFor(skillTreeRouter, userId);
+    expect(await api.purchaseSkill({ skillId: "first" })).toMatchObject({
+      success: true,
+    });
+    expect(await api.purchaseSkill({ skillId: "second" })).toMatchObject({
+      success: false,
+      message: "Not enough skill points",
+    });
+    expect(await activated()).toHaveLength(1);
+  });
+
+  it("refuses a purchase whose points a concurrent purchase spent", async () => {
+    const db = await getTestDatabase();
+    const raced = beforeStatements(db, userSkill, [activateElsewhere("second")], {
+      operations: ["execute"],
+    });
+    const result = await callerForDatabase(
+      skillTreeRouter,
+      userId,
+      raced,
+    ).purchaseSkill({ skillId: "first" });
+    expect(result.success).toBe(false);
+    expect((await activated()).map((row) => row.skillId)).toEqual(["second"]);
+  });
+
+  it("refuses to reactivate an owned skill whose points a concurrent purchase spent", async () => {
+    const db = await getTestDatabase();
+    await db
+      .insert(userSkill)
+      .values({ id: "owned-first", userId, skillId: "first", activated: false });
+    const raced = beforeStatements(db, userSkill, [activateElsewhere("second")], {
+      operations: ["update"],
+    });
+    const result = await callerForDatabase(
+      skillTreeRouter,
+      userId,
+      raced,
+    ).purchaseSkill({ skillId: "first" });
+    expect(result.success).toBe(false);
+    expect((await activated()).map((row) => row.skillId)).toEqual(["second"]);
+  });
+
+  it("reactivates an owned skill the unspent points cover", async () => {
+    await (await getTestDatabase())
+      .insert(userSkill)
+      .values({ id: "owned-first", userId, skillId: "first", activated: false });
+    const api = await callerFor(skillTreeRouter, userId);
+    expect(await api.purchaseSkill({ skillId: "first" })).toMatchObject({
+      success: true,
+    });
+    expect((await activated()).map((row) => row.skillId)).toEqual(["first"]);
+  });
+});

@@ -51,6 +51,22 @@ describe("fetchBankAccount", () => {
 });
 
 describe("bank amount validation", () => {
+  it("transfer rejects a zero amount before accessing balances or the ledger", async () => {
+    const database = {
+      query: { userData: { findFirst: vi.fn() } },
+      update: vi.fn(),
+      insert: vi.fn(),
+      execute: vi.fn(),
+    };
+    const caller = callerForDatabase(bankRouter, "bank-user", database as never);
+    await expect(
+      caller.transfer({ amount: 0, targetId: "bank-target" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(database.query.userData.findFirst).not.toHaveBeenCalled();
+    expect(database.execute).not.toHaveBeenCalled();
+    expect(database.insert).not.toHaveBeenCalled();
+  });
+
   for (const endpoint of ["toBank", "toPocket", "transfer"] as const) {
     it.each([0.5, 1.5, 1.6])(
       `${endpoint} rejects fractional ryo (%s) before accessing balances`,
@@ -200,7 +216,7 @@ describeWithDatabase("bank toBank/toPocket/transfer return committed deltas", ()
     await seedUsers();
     const database = await getTestDatabase();
     const racing = beforeStatements(database, userData, [() => spend("bank", 1900)], {
-      operations: ["update"],
+      operations: ["execute"],
     });
     const stale = callerForDatabase(bankRouter, "bank-user", racing);
     const result = await stale.transfer({ amount: 500, targetId: "bank-target" });
@@ -208,6 +224,49 @@ describeWithDatabase("bank toBank/toPocket/transfer return committed deltas", ()
     expect(result.userDelta).toBeUndefined();
     expect(await readBalances()).toEqual({ money: 1000, bank: 100 });
     expect(await readBalances("bank-target")).toEqual({ money: 0, bank: 300 });
+    expect(await database.select().from(bankTransfers)).toEqual([]);
+  });
+
+  /** Fill a bank on the same connection, between the caller's read and write. */
+  const fill = async (userId: string, bank: number) => {
+    const database = await getTestDatabase();
+    await database.update(userData).set({ bank }).where(eq(userData.userId, userId));
+  };
+
+  it("does not overfill the bank when it fills after a deposit's read", async () => {
+    await seedUsers();
+    const database = await getTestDatabase();
+    const racing = beforeStatements(
+      database,
+      userData,
+      [() => fill("bank-user", RYO_CAP - 50)],
+      { operations: ["update"] },
+    );
+    const stale = callerForDatabase(bankRouter, "bank-user", racing);
+    const result = await stale.toBank({ amount: 200 });
+    expect(result.success).toBe(false);
+    expect(result.userDelta).toBeUndefined();
+    expect(await readBalances()).toEqual({ money: 1000, bank: RYO_CAP - 50 });
+  });
+
+  it("does not overfill the recipient's bank when it fills after a transfer's read", async () => {
+    await seedUsers();
+    const database = await getTestDatabase();
+    const racing = beforeStatements(
+      database,
+      userData,
+      [() => fill("bank-target", RYO_CAP - 100)],
+      { operations: ["execute"] },
+    );
+    const stale = callerForDatabase(bankRouter, "bank-user", racing);
+    const result = await stale.transfer({ amount: 500, targetId: "bank-target" });
+    expect(result.success).toBe(false);
+    expect(result.userDelta).toBeUndefined();
+    expect(await readBalances()).toEqual({ money: 1000, bank: 2000 });
+    expect(await readBalances("bank-target")).toEqual({
+      money: 0,
+      bank: RYO_CAP - 100,
+    });
     expect(await database.select().from(bankTransfers)).toEqual([]);
   });
 });

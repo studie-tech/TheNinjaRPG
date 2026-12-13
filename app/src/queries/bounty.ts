@@ -3,6 +3,7 @@
  */
 import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import { BOUNTY_MAX_HUNTERS } from "@/drizzle/constants";
 import {
   actionLog,
   bounty,
@@ -158,18 +159,27 @@ export const findBountySignupForSignup = (
     where: eq(bountySignup.hunterUserId, ctx.userId),
   });
 
-/** Build the `bountySignup` insert for `signup`. */
+/**
+ * Execute the `signup` insert: a hunter tracks one bounty at a time, an OPEN bounty takes
+ * at most `BOUNTY_MAX_HUNTERS`, and the statement inserts nothing when either is taken. Its
+ * reads of `BountySignup` lock the ranges they cover, so concurrent signups of one hunter
+ * or onto one bounty are serialized (the loser of a deadlock is retried and then finds the
+ * slot taken).
+ */
 export const insertBountySignupForSignup = (
-  client: Pick<DrizzleClient, "insert">,
+  client: Pick<DrizzleClient, "execute">,
   bountyId: string,
   ctx: { userId: string },
 ) =>
-  client.insert(bountySignup).values({
-    id: nanoid(),
-    bountyId,
-    hunterUserId: ctx.userId,
-    createdAt: new Date(),
-  });
+  client.execute(sql`
+    INSERT INTO ${bountySignup} (id, bountyId, hunterUserId, createdAt)
+    SELECT ${nanoid()}, ${bounty.id}, ${ctx.userId}, ${new Date()}
+    FROM ${bounty}
+    WHERE ${bounty.id} = ${bountyId}
+      AND ${bounty.status} = 'OPEN'
+      AND NOT EXISTS (SELECT 1 FROM ${bountySignup} AS tracked WHERE tracked.hunterUserId = ${ctx.userId})
+      AND (SELECT COUNT(*) FROM ${bountySignup} AS hunters WHERE hunters.bountyId = ${bountyId}) < ${BOUNTY_MAX_HUNTERS}
+  `);
 
 /** Build the `bountySignup` deletion for `stopTracking`, using predicates on `id`. */
 export const deleteBountySignupForStopTracking = (

@@ -9,6 +9,7 @@ import * as moderator from "@/libs/moderator";
 import * as replicate from "@/libs/replicate";
 import { servedUfsUrl } from "@/libs/uploadthing";
 import * as avatarImages from "@/server/utils/avatarImages";
+import * as imageUploadAllowance from "@/server/utils/imageUploadAllowance";
 import * as tavernUploads from "@/server/utils/tavernUploads";
 import { restoreEnvAfterEach } from "../../../setup/env";
 import { insertUsers } from "../../../setup/factories";
@@ -65,6 +66,7 @@ describeWithDatabase("uploaded avatar cache responses", () => {
     });
     vi.spyOn(replicate, "createThumbnail").mockResolvedValue(avatarLight);
     vi.spyOn(avatarImages, "optimizeAvatarImage").mockResolvedValue(servedUfsUrl(file));
+    vi.spyOn(imageUploadAllowance, "claimImageUploadAllowance").mockResolvedValue(true);
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = input instanceof Request ? input.url : String(input);
       if (!url.endsWith("/v6/deleteFiles"))
@@ -107,39 +109,28 @@ describeWithDatabase("uploaded avatar cache responses", () => {
     },
   );
 
-  it.each([AVATAR_UPLOAD_DAILY_LIMIT - 1, AVATAR_UPLOAD_DAILY_LIMIT])(
-    "enforces the avatar upload boundary at %s historical files",
-    async (count) => {
-      const database = await getTestDatabase();
-      stubDatabase(database);
-      await database.insert(historicalAvatar).values(
-        Array.from({ length: count }, (_, index) => ({
-          userId,
-          avatar: `https://example.com/avatar-${index}.png`,
-          done: true,
-          status: "succeeded",
-        })),
-      );
-      if (count < AVATAR_UPLOAD_DAILY_LIMIT)
+  it.each([true, false])(
+    "enforces the shared image allowance for avatars (allowed: %s)",
+    async (allowed) => {
+      stubDatabase(await getTestDatabase());
+      const claim = vi
+        .spyOn(imageUploadAllowance, "claimImageUploadAllowance")
+        .mockResolvedValue(allowed);
+      if (allowed)
         expect(await runMiddleware("avatarNormalUploader")).toMatchObject({ userId });
       else
         await expect(runMiddleware("avatarNormalUploader")).rejects.toThrow(
-          `Can only upload ${AVATAR_UPLOAD_DAILY_LIMIT} files per day`,
+          `Can only make ${AVATAR_UPLOAD_DAILY_LIMIT} image upload attempts per day`,
         );
+      expect(claim).toHaveBeenCalledWith(userId);
     },
   );
 
-  it("does not charge tavern uploads against the avatar allowance", async () => {
-    const database = await getTestDatabase();
-    stubDatabase(database);
-    await database.insert(historicalAvatar).values(
-      Array.from({ length: 51 }, (_, index) => ({
-        userId,
-        avatar: `https://example.com/avatar-${index}.png`,
-        done: true,
-        status: "succeeded",
-      })),
-    );
+  it("does not charge tavern uploads against the image allowance", async () => {
+    stubDatabase(await getTestDatabase());
+    const allowance = vi
+      .spyOn(imageUploadAllowance, "claimImageUploadAllowance")
+      .mockResolvedValue(false);
     const claim = vi
       .spyOn(tavernUploads, "claimTavernImageUpload")
       .mockResolvedValue(true);
@@ -150,9 +141,10 @@ describeWithDatabase("uploaded avatar cache responses", () => {
       userId,
     });
     expect(claim).toHaveBeenCalledWith(userId);
+    expect(allowance).not.toHaveBeenCalled();
     const rejection = ourFileRouter.avatarNormalUploader.middleware(args);
     await expect(rejection).rejects.toThrow(
-      `Can only upload ${AVATAR_UPLOAD_DAILY_LIMIT} files per day`,
+      `Can only make ${AVATAR_UPLOAD_DAILY_LIMIT} image upload attempts per day`,
     );
     // UploadThing replaces any other middleware error with a generic message.
     await expect(rejection).rejects.toBeInstanceOf(UploadThingError);
@@ -233,7 +225,7 @@ describeWithDatabase("uploaded avatar cache responses", () => {
   });
 
   it.each(["anbuUploader", "clanUploader", "tournamentUploader"] as const)(
-    "%s applies the avatar allowance without a federal requirement",
+    "%s spends the shared image allowance without a federal requirement",
     async (endpoint) => {
       const database = await getTestDatabase();
       stubDatabase(database);
@@ -242,16 +234,14 @@ describeWithDatabase("uploaded avatar cache responses", () => {
         .set({ federalStatus: "NONE" })
         .where(eq(userData.userId, userId));
       expect(await runMiddleware(endpoint)).toMatchObject({ userId });
-      await database.insert(historicalAvatar).values(
-        Array.from({ length: 51 }, (_, index) => ({
-          userId,
-          avatar: `https://example.com/limit-${index}.png`,
-          done: true,
-          status: "succeeded",
-        })),
+      expect(imageUploadAllowance.claimImageUploadAllowance).toHaveBeenCalledWith(
+        userId,
+      );
+      vi.spyOn(imageUploadAllowance, "claimImageUploadAllowance").mockResolvedValue(
+        false,
       );
       await expect(runMiddleware(endpoint)).rejects.toThrow(
-        `Can only upload ${AVATAR_UPLOAD_DAILY_LIMIT} files per day`,
+        `Can only make ${AVATAR_UPLOAD_DAILY_LIMIT} image upload attempts per day`,
       );
     },
   );
