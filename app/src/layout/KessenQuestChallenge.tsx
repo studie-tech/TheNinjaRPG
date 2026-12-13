@@ -1,6 +1,14 @@
 "use client";
 
-import { CheckCircle2, Gauge, Hourglass, Play, ScrollText, Swords } from "lucide-react";
+import {
+  CheckCircle2,
+  Gauge,
+  GraduationCap,
+  Hourglass,
+  Play,
+  ScrollText,
+  Swords,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { KESSEN_NPC_NAMES } from "@/drizzle/constants";
 import Confirm from "@/layout/Confirm";
@@ -35,6 +43,8 @@ import { hasReward } from "@/validators/rewards";
  * duel's own when the player left it for the hall, otherwise the one blocking the seat.
  * Another NPC match or lesson may be conceded to take the seat, as on the Circuit; a
  * duel against a player only resumes.
+ * Until the player graduates from Lemu's Academy, a short note leads to its lessons, as
+ * the briefing takes the hall's place and players arriving from a quest never see them.
  */
 export const KessenQuestChallenge = (props: {
   challenge: FoundChallenge | null;
@@ -43,6 +53,8 @@ export const KessenQuestChallenge = (props: {
   decks: readonly KessenDeckSummary[];
   defaultDeckId: string | null | undefined;
   loanerFaction: DeckFaction;
+  /** Lemu's Academy lessons completed and in all; null once the player graduated. */
+  academy?: { completed: number; total: number } | null;
   isStarting: boolean;
   error: string | null;
   /**
@@ -123,6 +135,9 @@ export const KessenQuestChallenge = (props: {
         Win a best-of-three match against {name}&apos;s signature deck. This duel earns
         no ryo, cards or Circuit progress; it counts only for the quest.
       </p>
+      {props.academy && !challenge.done ? (
+        <AcademyNote completed={props.academy.completed} total={props.academy.total} />
+      ) : null}
       {challenge.done ? (
         <ChallengeNotice
           tone="success"
@@ -223,6 +238,24 @@ export const KessenQuestChallenge = (props: {
     </div>
   );
 };
+
+/** Points a player still learning the game to Lemu's lessons in the Card Hall. */
+const AcademyNote = (props: { completed: number; total: number }) => (
+  <div className="bg-muted/40 flex flex-wrap items-center gap-2 rounded-lg border p-2 text-sm">
+    <GraduationCap className="h-5 w-5 shrink-0 text-sky-500" aria-hidden />
+    <p className="min-w-[12rem] flex-1">
+      {props.completed > 0
+        ? `Lemu's Academy teaches the rest of the game: ${props.completed} of ${props.total} lessons done.`
+        : "New to Kessen? Lemu's Academy teaches the game in short lessons."}
+    </p>
+    <Button asChild size="sm" variant="outline" className="pointer-coarse:min-h-11">
+      <Link href={KESSEN_ACADEMY_HREF}>Open the Academy</Link>
+    </Button>
+  </div>
+);
+
+/** The hall's Play section, where the Academy leads until the player graduates. */
+const KESSEN_ACADEMY_HREF = "/kessen?tab=play";
 
 type FoundChallenge = NonNullable<
   ReturnType<typeof findQuestChallenge<"win_kessen_challenge">>
