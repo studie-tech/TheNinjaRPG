@@ -1,14 +1,12 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import { api } from "@/app/_trpc/client";
-import { Switch } from "@/components/ui/switch";
 import { useArenaWakeConfirmationSetting } from "@/hooks/sleep";
+import { SettingsToggle } from "@/layout/GameSettings";
 import { showMutationToast } from "@/libs/toast";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /** Persist how awake-only actions handle a sleeping character. */
 export const ActionSettings = () => {
-  const autoWakeId = useId();
-  const arenaWakeId = useId();
   const [confirmArenaWake, setConfirmArenaWake] = useArenaWakeConfirmationSetting();
   const { data: user, actionPreferences } = useRequiredUserDataSelector((u) => ({
     autoWakeUp: u.autoWakeUp,
@@ -35,44 +33,32 @@ export const ActionSettings = () => {
     onSettled: (_result, _error, _input, snapshot) => snapshot?.release(),
   });
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <Switch
-          id={autoWakeId}
-          checked={user?.autoWakeUp ?? true}
-          disabled={isPending}
-          onCheckedChange={(autoWakeUp) => mutate({ autoWakeUp })}
-        />
-        <label htmlFor={autoWakeId}>Wake automatically</label>
-      </div>
+    <div className="pb-2">
+      <SettingsToggle
+        compact
+        label="Wake automatically"
+        checked={user?.autoWakeUp ?? true}
+        disabled={isPending}
+        onCheckedChange={(autoWakeUp) => mutate({ autoWakeUp })}
+      />
+      <SettingsToggle
+        compact
+        label="Confirm waking in the Arena"
+        description="(this browser)"
+        checked={confirmArenaWake}
+        disabled={isPending || user?.autoWakeUp === false}
+        onCheckedChange={setConfirmArenaWake}
+      />
       {isPending && (
-        <p role="status" className="text-muted-foreground text-sm">
+        <p role="status" className="text-muted-foreground pt-1 text-sm">
           Saving…
         </p>
       )}
       {error && (
-        <p role="alert" className="text-destructive text-sm">
+        <p role="alert" className="text-destructive pt-1 text-sm">
           {error}
         </p>
       )}
-      <div className="flex items-center gap-2">
-        <Switch
-          id={arenaWakeId}
-          checked={confirmArenaWake}
-          disabled={isPending || user?.autoWakeUp === false}
-          onCheckedChange={setConfirmArenaWake}
-          aria-describedby={`${arenaWakeId}-description`}
-        />
-        <div>
-          <label htmlFor={arenaWakeId}>Confirm waking in the Arena</label>
-          <p
-            id={`${arenaWakeId}-description`}
-            className="text-muted-foreground text-sm"
-          >
-            This browser only.
-          </p>
-        </div>
-      </div>
     </div>
   );
 };
