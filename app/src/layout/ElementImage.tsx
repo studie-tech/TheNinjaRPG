@@ -79,6 +79,7 @@ interface ElementImageProps {
     | ZodAllTags["type"];
   hoverText?: string;
   className?: string;
+  decorative?: boolean;
 }
 
 const ELEMENT_IMAGES: Record<ElementName, string> = {
@@ -179,6 +180,16 @@ const ElementImage: React.FC<ElementImageProps> = (props) => {
         );
       }
     }
+  }
+
+  if (props.decorative) {
+    return (
+      image && (
+        <span aria-hidden="true" className="shrink-0">
+          {image}
+        </span>
+      )
+    );
   }
 
   // The label renders in a portal: icons sit at the edges of scrolling panels that would clip it.
