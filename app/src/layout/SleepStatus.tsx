@@ -16,13 +16,13 @@ export function SleepStatus({
     <span
       data-sleep-status={status}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] leading-tight font-semibold whitespace-nowrap",
+        "inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-sm leading-tight font-semibold whitespace-nowrap",
         isAsleep
           ? "border-indigo-300 bg-indigo-50 text-indigo-950 dark:border-indigo-500 dark:bg-indigo-950 dark:text-indigo-100"
           : "border-border bg-muted text-foreground",
       )}
     >
-      <Icon className="size-[12px]" aria-hidden />
+      <Icon className="size-4" aria-hidden />
       {isAsleep ? "Asleep" : "Awake"}
     </span>
   );

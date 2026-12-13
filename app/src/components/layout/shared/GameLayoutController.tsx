@@ -367,6 +367,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
     children: (
       <>
         {variant !== "sector" &&
+          pathname !== "/home" &&
           (layoutUser?.status === "AWAKE" || layoutUser?.status === "ASLEEP") && (
             <div
               className={

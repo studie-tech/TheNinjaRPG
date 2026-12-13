@@ -39,7 +39,6 @@ export const ActionSettings = () => {
       <div className="flex items-center gap-2">
         <Switch
           id={autoWakeId}
-          touchTarget
           checked={user?.autoWakeUp ?? true}
           disabled={isPending}
           onCheckedChange={(autoWakeUp) => mutate({ autoWakeUp })}
@@ -63,7 +62,6 @@ export const ActionSettings = () => {
       <div className="flex items-center gap-2">
         <Switch
           id={arenaWakeId}
-          touchTarget
           checked={confirmArenaWake}
           disabled={isPending || user?.autoWakeUp === false}
           onCheckedChange={setConfirmArenaWake}
