@@ -18,6 +18,7 @@ import {
   PoolTypes,
   PRE_BATTLE_SOURCE_TYPES,
 } from "@/drizzle/constants";
+import { EFFECT_SORT_ORDER } from "@/libs/combat/effectOrder";
 import {
   canPlaceCombatant,
   canSwapCombatants,
@@ -45,7 +46,6 @@ import {
   INITIATIVE_LEVEL_BONUS,
   INITIATIVE_PVP_STREAK_BONUSES,
   INITIATIVE_TERRITORY_BONUS,
-  POST_PIERCE_TAGS,
   SIPHON_ELIGIBLE_DAMAGE_KEYS,
 } from "./constants";
 import { stillInBattle } from "./inBattle";
@@ -1086,78 +1086,7 @@ export const sortEffects = (
  * Application stage of each effect type. Unlisted types share a final rank, which
  * keeps the comparator consistent so listed types always follow this order.
  */
-const EFFECT_SORT_RANK = new Map<string, number>(
-  (
-    [
-      // Prevents
-      "stealth",
-      "buffprevent",
-      "cleanseprevent",
-      "clearprevent",
-      "debuffprevent",
-      "fleeprevent",
-      "healprevent",
-      "moveprevent",
-      "onehitkillprevent",
-      "robprevent",
-      "sealprevent",
-      "stunprevent",
-      "summonprevent",
-      "disarm",
-      "weakness",
-      // Pre-modifiers
-      "elementalseal",
-      "injectjutsus",
-      "activatesagemode",
-      "cleanse",
-      "clear",
-      "increaseaggro",
-      "decreaseaggro",
-      "increasepotency",
-      "decreasepotency",
-      "decreasepoolcost",
-      "decreasestat",
-      "decreasemastery",
-      "increasepoolcost",
-      "increasestat",
-      "increasemastery",
-      // Mid-modifiers
-      "barrier",
-      "shield",
-      "finalstand",
-      "diffuse",
-      "clone",
-      "redirection",
-      "swap",
-      "damage",
-      "flee",
-      "heal",
-      "onehitkill",
-      "rob",
-      "seal",
-      "stun",
-      "puppet",
-      "summon",
-      // Post-modifiers before pierce
-      "decreasedamagegiven",
-      "decreasedamagetaken",
-      "increasedamagegiven",
-      "increasedamagetaken",
-      // Piercing damage
-      "pierce",
-      // Post-modifiers after pierce
-      ...(POST_PIERCE_TAGS as ZodAllTags["type"][]),
-      "copy",
-      "mirror",
-      // Time effects
-      "timecompression",
-      "timedilation",
-      // End-modifiers
-      "move",
-      "visual",
-    ] as ZodAllTags["type"][]
-  ).map((type, index) => [type, index]),
-);
+const EFFECT_SORT_RANK = new Map(EFFECT_SORT_ORDER.map((type, index) => [type, index]));
 
 /**
  * Given an action, list of user effects, and a target, calculate pool cost for the action

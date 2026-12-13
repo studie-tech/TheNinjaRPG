@@ -33,37 +33,38 @@ export const isGuideworthyEntityName = (name: string) =>
 const loreParagraph = (description: string | null | undefined) => {
   const plain = htmlToPlainText(description ?? "");
   if (plain.length < 40) return "";
-  return paragraph(escapeUTF8(plain.slice(0, 600)));
+  return paragraph(escapeUTF8(plain));
 };
 
 export const generateBloodlineGuide = (
   bloodline: BloodlineEntity,
 ): GuideSeedArticle => {
   const rank = bloodline.rank ?? "unranked";
-  const slug = slugifyGuideTitle(bloodline.name);
+  const name = bloodline.name.trim();
+  const slug = slugifyGuideTitle(name);
   return {
     slug,
-    title: `${bloodline.name} Bloodline`,
+    title: `${name} Bloodline`,
     subtitle: `${rank}-rank bloodline`,
-    excerpt: `${bloodline.name} is ${indefiniteArticle(rank)} ${rank}-rank bloodline in TheNinja-RPG. Roll or buy it on Wake Island, then read the live effects in game data.`,
-    seoTitle: `${bloodline.name} Bloodline Guide`,
-    seoDescription: `${bloodline.name} is ${indefiniteArticle(rank)} ${rank}-rank bloodline in TheNinja-RPG. How to obtain it on Wake Island and where to read its jutsu and tags.`,
+    excerpt: `${name} is ${indefiniteArticle(rank)} ${rank}-rank bloodline in TheNinja-RPG. Check its acquisition options and current effects before choosing a build.`,
+    seoTitle: `${name} Bloodline Guide`,
+    seoDescription: `${name} is ${indefiniteArticle(rank)} ${rank}-rank bloodline in TheNinja-RPG. How to obtain it on Wake Island and where to read its jutsu and tags.`,
     category: "bloodlines" satisfies GuideCategory,
     image: bloodline.image || IMG_MANUAL_BLOODLINE,
     sortOrder: 80,
     published: true,
     content: [
       paragraph(
-        `${escapeUTF8(bloodline.name)} is ${indefiniteArticle(rank)} ${escapeUTF8(rank)}-rank bloodline in TheNinja-RPG. This page is the how-to: where to get it and how it plays. Numbers stay on the encyclopedia.`,
+        `${escapeUTF8(name)} is ${indefiniteArticle(rank)} ${escapeUTF8(rank)}-rank bloodline in TheNinja-RPG. This page is the how-to: where to get it and how it plays. Numbers stay on the encyclopedia.`,
       ),
       loreParagraph(bloodline.description),
       heading("How to obtain"),
       paragraph(
-        `Travel to ${link("/guide/wake-island", "Wake Island")} and roll or purchase the line. Rank prices and free starter rolls are listed there. S-rank lines are event-only.`,
+        `Read ${link("/guide/bloodlines", "bloodline acquisition")} and visit Science on ${link("/guide/wake-island", "Wake Island")} to check eligibility. The single natural roll can award an eligible C-, B-, A- or S-rank line, or no new bloodline. H-ranks use separate acquisition routes. Confirm the selected line's requirements and availability before removing an existing bloodline.`,
       ),
       heading("How it plays"),
       paragraph(
-        `Open ${link(`/manual/bloodline/${bloodline.id}`, `${bloodline.name} in game data`)} for elements, tags and exclusive jutsu. Pair it with a ${link("/guide/loadout-building", "loadout")} that uses those tags instead of copying an old PvP paste.`,
+        `Open ${link(`/manual/bloodline/${bloodline.id}`, `${name} in game data`)} for elements, tags and exclusive jutsu. Pair it with a ${link("/guide/loadout-building", "loadout")} that uses those tags instead of copying an old PvP paste.`,
       ),
       heading("See also"),
       paragraph(

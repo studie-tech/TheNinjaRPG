@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { GUIDE_HUB_CATEGORY_ORDER } from "@/drizzle/constants";
 import { SYSTEM_GUIDE_ARTICLES } from "@/libs/guide/articles";
-import { isGuideworthyEntityName } from "@/libs/guide/generate";
+import { generateBloodlineGuide, isGuideworthyEntityName } from "@/libs/guide/generate";
 import {
   isReservedGuideSlug,
   prepareGuideHtml,
@@ -26,6 +26,21 @@ describe("isGuideworthyEntityName", () => {
     expect(isGuideworthyEntityName("Basic Onion Seeds - copy")).toBe(false);
     expect(isGuideworthyEntityName("Sunroot")).toBe(true);
   });
+});
+
+it("keeps complete bloodline lore and directs acquisition to the current rules", () => {
+  const lore = `${"A complete sentence about the bloodline. ".repeat(20)}Final sentence.`;
+  const article = generateBloodlineGuide({
+    id: "line",
+    name: " Reptilian ",
+    rank: "B",
+    description: lore,
+  });
+  expect(article.title).toBe("Reptilian Bloodline");
+  expect(article.content).toContain("Final sentence.");
+  expect(article.content).toContain("/guide/bloodlines");
+  expect(article.content).toContain("single natural roll");
+  expect(article.content).not.toContain("S-rank lines are event-only");
 });
 
 describe("slugifyGuideTitle", () => {
@@ -86,14 +101,12 @@ describe("system guide articles", () => {
       const found = SYSTEM_GUIDE_ARTICLES.find((entry) => entry.slug === slug);
       return JSON.stringify(found);
     };
-    expect(article("combat")).toContain("60-second rounds");
+    expect(article("combat")).toContain("guide-reference-combat-rules");
     const farming = article("farming");
-    expect(farming).toContain("Level farming to 100");
-    expect(farming).toContain("through 4 growth stages");
-    expect(farming).toContain("require at least level 10");
-    expect(farming).toContain(
-      "Seed extractors unlock at levels 10, 55 and 100 (up to 3).",
-    );
+    expect(farming).toContain("guide-reference-farm-shop");
+    expect(farming).toContain("Farm coins");
+    expect(farming).toContain("guide-reference-farm-unlocks");
+    expect(farming).not.toContain("250 ryo");
   });
 });
 

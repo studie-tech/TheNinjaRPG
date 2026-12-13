@@ -49,6 +49,7 @@ import {
   isPuppetRedirectedBuff,
   resolvePuppetController,
 } from "@/libs/combat/puppet";
+import { SHARED_COOLDOWN_GROUPS } from "@/libs/combat/sharedCooldown";
 import { getPower, realizeTag, updateStatUsage } from "@/libs/combat/tags";
 import { calcApReduction, hasNoAvailableActions } from "@/libs/combat/turn";
 import type {
@@ -1590,13 +1591,7 @@ export const performBattleAction = (props: {
   return { newBattle, actionEffects };
 };
 
-/**
- * Tags that share a single global cooldown (GCD) bucket because they occupy the
- * same AP-denial budget. Casting any tag in a group locks every other action
- * carrying any tag in the same group for the longest configured GCD among them.
- */
-const SHARED_COOLDOWN_GROUPS: readonly (readonly string[])[] = [["stun", "puppet"]];
-
+/** Resolve the shared AP-denial bucket used when applying cooldowns. */
 const getSharedCooldownGroup = (tag: string): readonly string[] =>
   SHARED_COOLDOWN_GROUPS.find((group) => group.includes(tag)) ?? [tag];
 

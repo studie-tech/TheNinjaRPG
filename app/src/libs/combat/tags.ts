@@ -41,6 +41,7 @@ import { stillInBattle } from "@/libs/combat/inBattle";
 import { storeMasteryBases } from "@/libs/combat/mastery";
 import { getPotencyDescription } from "@/libs/combat/potency";
 import { getEffectPower } from "@/libs/combat/power";
+import { COMBAT_EFFECT_PREVENTS } from "@/libs/combat/prevention";
 import {
   getPuppetApBudget,
   hasActivePuppetByController,
@@ -3069,7 +3070,10 @@ const olderPreventResponse = (
   target: BattleUserState,
   message = kind === "buffprevent" ? "cannot be buffed" : "cannot be debuffed",
 ) => {
-  const { pass } = preventCheck(usersEffects, kind, target, effect);
+  const configured = COMBAT_EFFECT_PREVENTS[effect.type];
+  const resolvedKind =
+    configured === "buffprevent" || configured === "debuffprevent" ? configured : kind;
+  const { pass } = preventCheck(usersEffects, resolvedKind, target, effect);
   return pass ? undefined : preventResponse(effect, target, message);
 };
 
@@ -3236,7 +3240,7 @@ const preventCheck = (
   const preventTag = getActiveTargetEffects(
     usersEffects,
     target.userId,
-    type,
+    (effect && COMBAT_EFFECT_PREVENTS[effect.type]) || type,
     false,
   )[0];
 

@@ -11,6 +11,7 @@ import {
 } from "@/queries/guide";
 import { getGuide } from "@/screens/guide/GuideArticleScreen.metadata";
 import { drizzleDB } from "@/server/db";
+import { withGuideReferences } from "@/server/utils/guideReferences";
 
 /** Render the guide screen independently of its route adapter. */
 export async function GuideArticleScreen(props: Props) {
@@ -23,9 +24,10 @@ export async function GuideArticleScreen(props: Props) {
     notFound();
   }
 
-  const [neighbors, catalog] = await Promise.all([
+  const [neighbors, catalog, renderedArticle] = await Promise.all([
     fetchNeighborGuides(drizzleDB, article.category, article.slug),
     HUB_CATALOGS[article.slug]?.() ?? null,
+    withGuideReferences(drizzleDB, article),
   ]);
 
   return (
@@ -40,7 +42,7 @@ export async function GuideArticleScreen(props: Props) {
         faq={article.faq}
       />
       <GuideArticleView
-        article={article}
+        article={renderedArticle}
         previous={neighbors.previous}
         next={neighbors.next}
         related={neighbors.related}

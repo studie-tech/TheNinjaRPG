@@ -1,0 +1,71 @@
+import { POST_PIERCE_TAGS } from "@/libs/combat/constants";
+
+/** Stable tag order within combat resolution phases, shared with the guide reference. */
+export const EFFECT_SORT_ORDER: readonly string[] = [
+  // Prevents
+  "stealth",
+  "buffprevent",
+  "cleanseprevent",
+  "clearprevent",
+  "debuffprevent",
+  "fleeprevent",
+  "healprevent",
+  "moveprevent",
+  "onehitkillprevent",
+  "robprevent",
+  "sealprevent",
+  "stunprevent",
+  "summonprevent",
+  "disarm",
+  "weakness",
+  // Pre-modifiers
+  "elementalseal",
+  "injectjutsus",
+  "activatesagemode",
+  "cleanse",
+  "clear",
+  "increaseaggro",
+  "decreaseaggro",
+  "increasepotency",
+  "decreasepotency",
+  "decreasepoolcost",
+  "decreasestat",
+  "decreasemastery",
+  "increasepoolcost",
+  "increasestat",
+  "increasemastery",
+  // Mid-modifiers
+  "barrier",
+  "shield",
+  "finalstand",
+  "diffuse",
+  "clone",
+  "redirection",
+  "swap",
+  "damage",
+  "flee",
+  "heal",
+  "onehitkill",
+  "rob",
+  "seal",
+  "stun",
+  "puppet",
+  "summon",
+  // Post-modifiers before pierce
+  "decreasedamagegiven",
+  "decreasedamagetaken",
+  "increasedamagegiven",
+  "increasedamagetaken",
+  // Piercing damage
+  "pierce",
+  // Post-modifiers after pierce
+  ...POST_PIERCE_TAGS,
+  "copy",
+  "mirror",
+  // Time effects
+  "timecompression",
+  "timedilation",
+  // End-modifiers
+  "move",
+  "visual",
+];

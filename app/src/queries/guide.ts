@@ -1,9 +1,9 @@
 /**
  * Database access for guide; authorization and transaction scopes stay in callers.
  */
-import { and, asc, eq, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, or } from "drizzle-orm";
 import type { GuideCategory } from "@/drizzle/constants";
-import { bloodline, guideArticle, item } from "@/drizzle/schema";
+import { bloodline, guideArticle, item, jutsu } from "@/drizzle/schema";
 import { isGuideworthyEntityName } from "@/libs/guide/generate";
 import type { DrizzleClient } from "@/server/db";
 
@@ -41,6 +41,59 @@ export const fetchPublishedGuides = async (client: DrizzleClient) => {
   });
 };
 export type GuideSummary = Awaited<ReturnType<typeof fetchPublishedGuides>>[number];
+
+/** Published economy definitions for the guide; names and bounds follow staff edits. */
+export const fetchGuideAuctionCatalog = async (client: DrizzleClient) => {
+  const rows = await client.query.item.findMany({
+    columns: {
+      id: true,
+      name: true,
+      rarity: true,
+      canBeTraded: true,
+      auctionMinPrice: true,
+      auctionMaxPrice: true,
+    },
+    where: and(
+      eq(item.hidden, false),
+      or(
+        eq(item.canBeCrafted, true),
+        eq(item.canBeHunted, true),
+        eq(item.canBeGathered, true),
+        isNotNull(item.auctionMinPrice),
+        isNotNull(item.auctionMaxPrice),
+      ),
+    ),
+    orderBy: [asc(item.rarity), asc(item.name)],
+  });
+  return rows.filter((row) => isGuideworthyEntityName(row.name));
+};
+
+/** Resolve a guide's bloodline kit and explicitly linked jutsu without leaking hidden definitions. */
+export const fetchGuideJutsuCatalog = async (
+  client: DrizzleClient,
+  bloodlineId: string | null,
+  linkedIds: string[],
+) => {
+  if (!bloodlineId && !linkedIds.length) return [];
+  const rows = await client.query.jutsu.findMany({
+    columns: {
+      id: true,
+      name: true,
+      actionCostPerc: true,
+      cooldown: true,
+      effects: true,
+    },
+    where: and(
+      eq(jutsu.hidden, false),
+      or(
+        bloodlineId ? eq(jutsu.bloodlineId, bloodlineId) : undefined,
+        linkedIds.length ? inArray(jutsu.id, linkedIds) : undefined,
+      ),
+    ),
+    orderBy: [asc(jutsu.name)],
+  });
+  return rows.filter((row) => isGuideworthyEntityName(row.name));
+};
 
 /** Load published guides in one category and return adjacent guides plus up to four other related guides. */
 export const fetchNeighborGuides = async (
