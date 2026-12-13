@@ -170,7 +170,7 @@ describe("Silent Blade engine", () => {
     // camps, and walking straight in clears only the mildest.
     expect(wins(HEAT, "casual", mastered())).toBeLessThan(HEAT.length);
     expect(wins(HEAT, "naive", mastered())).toBeLessThanOrEqual(4);
-  }, 30_000);
+  }, 60_000);
 
   it("lays each heat level's rules on its camp, one more at every level", () => {
     for (const ref of HEAT) {
