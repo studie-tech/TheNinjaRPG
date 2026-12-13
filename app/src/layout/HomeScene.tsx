@@ -12,7 +12,7 @@ import {
   Save,
   Sprout,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -217,14 +217,15 @@ export const HomeScene = ({
   const [storageTargetId, setStorageTargetId] = useState<string | null>(null);
   const [placementError, setPlacementError] = useState<string | null>(null);
   const furnitureById = new Map(furniture.map((piece) => [piece.id, piece]));
-  const placements = useMemo(
-    () => draft?.placements ?? recoverHomeLayout(layout, furniture, homeType),
-    [draft?.placements, layout, furniture, homeType],
-  );
-  const nativeState = useMemo(
-    () => ({ camera, biome, furniture, placements, styles: draft?.styles ?? styles }),
-    [camera, biome, furniture, placements, draft?.styles, styles],
-  );
+  const placements =
+    draft?.placements ?? recoverHomeLayout(layout, furniture, homeType);
+  const nativeState = {
+    camera,
+    biome,
+    furniture,
+    placements,
+    styles: draft?.styles ?? styles,
+  };
   const isNativeLoading =
     !nativeStatus.hasError &&
     (!nativeStatus.isReady ||
