@@ -143,7 +143,7 @@ export function TrainingMode({
         {...wakeConfirmation}
         isPending={isAttacking}
         action="start training"
-        restoreFocus={() => startButtonRef.current?.focus({ preventScroll: true })}
+        returnFocusRef={startButtonRef}
       />
       <section
         aria-label="Dummy stats"

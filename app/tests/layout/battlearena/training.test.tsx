@@ -168,6 +168,7 @@ it("returns focus to training after a confirmed request fails", async () => {
     isPending = false;
     callbacks.onError(new Error("Connection lost"));
   });
+  await act(async () => flushRadixFocus());
   expect(start.matches(":disabled")).toBe(false);
   expect(document.activeElement).toBe(start);
 });

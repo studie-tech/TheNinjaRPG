@@ -724,15 +724,6 @@ html[data-game-layout="sector"] {
   align-items: center;
   gap: 3px;
 }
-/* Status shares the compact identity stack so drawers retain their header offset. */
-.player-status-state > a {
-  min-height: 0;
-}
-.player-status-state [data-sleep-status] {
-  padding-block: 0;
-  font-size: inherit;
-  line-height: inherit;
-}
 @container (min-width: 1000px) {
   .player-status-identity [data-player-summary-label] {
     display: inline;

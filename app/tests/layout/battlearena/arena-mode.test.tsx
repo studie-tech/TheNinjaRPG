@@ -173,13 +173,13 @@ it("leaves the player asleep on cancel and starts the chosen fight once on confi
   const fight = screen.getByRole("button", { name: "Fight Yama" });
   fight.focus();
   fireEvent.click(fight);
-  const dialog = screen.getByRole("alertdialog", {
+  const dialog = screen.getByRole("dialog", {
     name: "Wake up and start the fight?",
   });
   expect(mutate).not.toHaveBeenCalled();
   fireEvent.click(within(dialog).getByRole("button", { name: "Stay asleep" }));
   await act(async () => flushRadixFocus());
-  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(fight);
   expect(mutate).not.toHaveBeenCalled();
   expect(toggleSleep).not.toHaveBeenCalled();
@@ -220,7 +220,10 @@ it.each(["rejected", "transport error"] as const)(
       screen.getByRole("button", { name: "Wake up and start the fight" }),
     );
     await act(async () => flushRadixFocus());
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("dialog").getAttribute("aria-busy")).toBe("true");
+    expect(
+      screen.getByRole("button", { name: "Stay asleep" }).hasAttribute("disabled"),
+    ).toBe(true);
     expect(fight.matches(":disabled")).toBe(true);
     await act(async () => {
       isPending = false;
@@ -228,6 +231,8 @@ it.each(["rejected", "transport error"] as const)(
         await callbacks.onSuccess({ success: false, message: "Cannot start" });
       else callbacks.onError(new Error("Connection lost"));
     });
+    await act(async () => flushRadixFocus());
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(fight.matches(":disabled")).toBe(false);
     expect(document.activeElement).toBe(fight);
   },
@@ -240,7 +245,7 @@ it.each([true, false])(
     vi.spyOn(sleep, "useArenaWakeConfirmationSetting").mockReturnValue([true, vi.fn()]);
     render(<ArenaMode aiId="ai-1" setAiId={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Fight Yama" }));
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(mutate).toHaveBeenCalledWith({
       aiId: "ai-1",
       autoCombat: true,

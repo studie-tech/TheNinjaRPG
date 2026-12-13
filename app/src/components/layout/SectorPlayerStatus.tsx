@@ -78,7 +78,7 @@ export function SectorPlayerStatus({ hasLocation }: { hasLocation: boolean }) {
           </Link>
           <span className="player-status-rank">{identity.rank}</span>
           <div className="player-status-standing">
-            <span className="player-status-state">
+            <span className="player-status-state [&_[data-sleep-status]]:py-0 [&_[data-sleep-status]]:leading-[inherit] [&_[data-sleep-status]]:text-[inherit]">
               <span data-player-summary-label>Status:</span>
               <StatusLink status={identity.status} hasLocation={hasLocation} />
             </span>

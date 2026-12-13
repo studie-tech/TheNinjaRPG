@@ -171,7 +171,7 @@ export function ArenaMode({ aiId, setAiId }: ArenaModeProps) {
         {...wakeConfirmation}
         isPending={isAttacking}
         action="start the fight"
-        restoreFocus={() => startButtonRef.current?.focus({ preventScroll: true })}
+        returnFocusRef={startButtonRef}
       />
       <section
         aria-label="Choose your opponent"

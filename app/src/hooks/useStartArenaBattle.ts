@@ -37,7 +37,9 @@ export const useStartArenaBattle = (
   const shouldConfirm = confirmWake && actor?.status === "ASLEEP" && actor.autoWakeUp;
   const { pending, release } = wakePrompt;
   const wakeRequest =
-    shouldConfirm && pending?.userId === actor?.userId ? pending : null;
+    (shouldConfirm || flight.isPending) && pending?.userId === actor?.userId
+      ? pending
+      : null;
   useEffect(() => {
     if (pending && !wakeRequest) release(pending);
   }, [pending, wakeRequest, release]);
@@ -83,7 +85,6 @@ export const useStartArenaBattle = (
   };
   const confirm = () => {
     if (!wakeRequest || !wakePrompt.owns(wakeRequest)) return;
-    wakePrompt.release(wakeRequest);
     dispatch(wakeRequest, true);
   };
 

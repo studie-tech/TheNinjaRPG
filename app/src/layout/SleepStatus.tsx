@@ -29,7 +29,7 @@ export function SleepStatus({
   return linkHome ? (
     <Link
       href="/home"
-      className="focus-visible:outline-ring inline-flex min-h-[44px] items-center rounded-md hover:underline focus-visible:outline-2"
+      className="focus-visible:outline-ring inline-flex items-center rounded-md align-middle hover:underline focus-visible:outline-2"
     >
       {badge}
     </Link>
