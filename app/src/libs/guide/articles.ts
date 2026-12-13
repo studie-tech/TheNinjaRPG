@@ -296,13 +296,7 @@ const articles: GuideSeedArticle[] = [
     sortOrder: 40,
     published: true,
     sourceUrl: "https://the-ninja-rpg.fandom.com/wiki/Bloodlines",
-    faq: [
-      {
-        question: "Can I buy an S-rank bloodline?",
-        answer:
-          "No. S-rank bloodlines are event-limited. D through A can be purchased for reputation on Wake Island.",
-      },
-    ],
+    faq: [],
     content:
       '<p>Bloodlines add passive combat effects, elements and access to bloodline jutsu. Their strengths and restrictions differ, so use the live bloodline catalog below to compare the line you are considering.</p><h2>Start with your D-rank bloodline</h2><p>You choose a D-rank starter at registration. Follow the in-game bloodline progression quests when you meet their requirements; do not assume that every line has the same upgrade path. Keep the <a href="/guide/getting-started">beginner guide</a> and <a href="/guide/stat-caps">progression requirements</a> nearby while completing the academy.</p><h2>Natural rolls on Wake Island</h2><p>After graduating from the academy, visit the science building on <a href="/guide/wake-island">Wake Island</a> to check your genetics. The natural bloodline roll can return a C-, B-, A- or S-rank bloodline, or no bloodline. S-ranks are not exclusively event rewards. Eligibility and the available pool matter, and a particular rank or bloodline is not guaranteed.</p><p>Read the confirmation before rolling or removing a bloodline. A starter bloodline can be kept when the natural roll awards no new bloodline; a successful roll can replace it. The game prevents repeated use of the natural roll.</p><h2>Purchases and other acquisition methods</h2><p>Regular D- through A-rank bloodline purchases use reputation points. Check the current purchase screen for the cost and any village restriction. H-ranks are not included in the natural roll; their acquisition is separate from the regular D- through A-rank purchase path. Consult the current <a href="/blackmarket">Black Market</a> offers and item descriptions before choosing an item-based roll or another option.</p><p>Current effects, elements and restrictions belong in <a href="/manual/bloodline">game data</a>. Use the catalog below to open a specific line and any available guide rather than relying on an old price or availability claim.</p>',
   },
