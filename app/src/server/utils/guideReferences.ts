@@ -5,6 +5,7 @@ import {
   type GuideReferenceTable,
   refreshGuideReferenceTables,
 } from "@/libs/guide/referenceTables";
+import { WAR_RULE_ENABLED_LABEL, WAR_RULE_GROUPS } from "@/libs/objectiveWar";
 import { fetchGuideAuctionCatalog, fetchGuideJutsuCatalog } from "@/queries/guide";
 import { fetchJutsuEquipLimits } from "@/queries/jutsuEquipLimit";
 import { fetchSharedCooldowns } from "@/queries/sharedCooldown";
@@ -84,10 +85,12 @@ export const fetchGuideReferenceTables = async (
       key: "war-rules",
       title: "Rules for newly approved objective wars",
       columns: ["Rule", "Value"],
-      rows: Object.entries(rules).map(([name, value]) => [
-        name,
-        typeof value === "boolean" ? (value ? "Enabled" : "Disabled") : value,
-      ]),
+      rows: [
+        [WAR_RULE_ENABLED_LABEL, rules.enabled ? "Enabled" : "Disabled"],
+        ...WAR_RULE_GROUPS.flatMap((group) =>
+          group.fields.map(({ name, label }) => [label, rules[name]]),
+        ),
+      ],
     });
   if (jutsus)
     tables.push({
