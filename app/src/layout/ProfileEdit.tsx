@@ -174,8 +174,7 @@ export function ProfileEdit() {
         {
           id: "preferences",
           title: "Combat preferences",
-          description:
-            "Automatic waking, battle settings, elemental mastery, and AI behavior",
+          description: "Wake behavior, elements and battle rules",
           keywords:
             "wake up automatically for actions waking auto combat damage generals description sleep awake hospital",
           icon: Swords,

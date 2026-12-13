@@ -312,15 +312,13 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
                 </Button>
               </form>
               <FormDescription>
-                Preferred Generals 1 and 2 select the general stats used by attacks with
-                &quot;Highest&quot; general scaling, such as the basic attack. Selecting
-                Highest uses your strongest available generals.
+                Generals set &quot;Highest&quot; attack scaling. Choose Highest to use
+                your strongest stats.
               </FormDescription>
               <FormDescription className="mt-2">
-                Your primary damage element controls Elemental Damage effects in future
-                battles, including ranked combat. Choose any basic element. This is
-                separate from Elemental Mastery's active element and does not change
-                your innate elements or jutsu requirements.
+                Damage element affects Elemental Damage in future battles, including
+                ranked. It doesn’t change your innate or trained elements, or jutsu
+                requirements.
               </FormDescription>
             </Form>
           </TabsContent>
@@ -364,9 +362,7 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
                   void onSubmit({ showPvpRecord: checked });
                 }}
               />
-              <Label htmlFor="show-pvp-record">
-                Show PvP wins, losses, and win rate on profile
-              </Label>
+              <Label htmlFor="show-pvp-record">Show PvP record on profile</Label>
               {isUpdatingPreferences && (
                 <span
                   role="status"
@@ -386,8 +382,7 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
                 onCheckedChange={setAutoCombat}
               />
               <Label htmlFor="default-auto-combat">
-                Start non-PvP battles with auto combat (your rules for the active jutsu
-                loadout fight for you)
+                Auto combat for non-PvP battles
               </Label>
             </div>
             <br />
@@ -398,10 +393,12 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
                 onCheckedChange={setPvpAutoCombat}
               />
               <Label htmlFor="default-pvp-auto-combat">
-                Start PvP battles and shrine wars with auto combat, whether you attack
-                or are attacked
+                Auto combat for PvP and shrine wars
               </Label>
             </div>
+            <p className="text-muted-foreground mt-2 text-sm">
+              Uses your active loadout’s rules when attacking or defending.
+            </p>
           </TabsContent>
           <TabsContent value="aiprofile">
             <div className="mb-3 flex flex-col gap-2 px-3">
@@ -424,8 +421,10 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
               )}
               <p className="text-muted-foreground text-sm">
                 {userData?.aiProfileId
-                  ? "These rules belong to your active jutsu loadout. Kage seat, patrol and auto combat use whichever loadout is active. Changing loadout here also equips its jutsu. Only jutsu this loadout equips and your equipped items can be chosen."
-                  : "Your active jutsu loadout fights with the Default rules. Choose Custom to write its own rules. Kage seat, patrol and auto combat use whichever loadout is active. Changing loadout here also equips its jutsu."}
+                  ? "Rules for your active loadout, using equipped jutsu and items."
+                  : "Default rules are active. Choose Custom to edit this loadout’s rules."}{" "}
+                Kage seats, patrols and auto combat use this loadout. Switching also
+                equips its jutsu.
               </p>
             </div>
             <AiProfileEdit
@@ -502,20 +501,14 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
                     });
                   }}
                 >
-                  Replace all rules for your active jutsu loadout with a single "move
-                  towards opponent" rule plus the fallback rules? Other loadouts are not
-                  affected. This cannot be undone.
+                  Reset this loadout to one "move towards opponent" rule and fallback
+                  rules? Other loadouts stay unchanged. This cannot be undone.
                 </Confirm>
               </div>
             )}
           </TabsContent>
         </Tabs>
       </div>
-
-      <p className="italic">
-        This changes how your character fights when it fights for you, e.g. in Kage seat
-        battles, village patrols and auto combat.
-      </p>
     </div>
   );
 };

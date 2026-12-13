@@ -67,16 +67,11 @@ export const ElementalMastery = () => {
         <h3 id="elemental-mastery-heading" className="font-semibold text-base">
           Elemental Mastery
         </h3>
-        <p className="text-muted-foreground text-sm">
-          Choose your active trained element
-        </p>
       </div>
-      <p className="text-sm text-muted-foreground">
-        Each element caps at {ELEMENTAL_MASTERY_CAP.toLocaleString()} mastery and
-        unlocks at its cap with a {ELEMENTAL_MASTERY_BOOST}% damage boost. One
-        additional trained element can be active. Elemental progress adds no character
-        XP and has its own cap. Bloodline elements replace your primary and secondary
-        elements; any element not currently provided can be trained.
+      <p className="text-muted-foreground text-sm">
+        Train elements to {ELEMENTAL_MASTERY_CAP.toLocaleString()} mastery for +
+        {ELEMENTAL_MASTERY_BOOST}% damage. One active at a time; no character XP.
+        Excludes your innate and bloodline elements.
       </p>
       {message && (
         <p role="status" className="text-sm">
@@ -110,17 +105,16 @@ export const ElementalMastery = () => {
         </Select>
         {user.activeTrainedElement && !active && (
           <p className="text-sm">
-            Your saved element is now provided by your innate elements or bloodline.
-            Choose another mastered element.
+            Your innate elements or bloodline now provide this element. Choose another.
           </p>
         )}
         {unlocked.length === 0 && (
           <p className="text-sm">
-            Fully train an element at the{" "}
+            Unlock elements at the{" "}
             <Link href="/traininggrounds" className="underline">
               Training Grounds
-            </Link>{" "}
-            to select it here.
+            </Link>
+            .
           </p>
         )}
       </div>

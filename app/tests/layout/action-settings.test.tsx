@@ -118,7 +118,7 @@ const show = () =>
   );
 const autoWakeSwitch = (view: ReturnType<typeof show>) =>
   view.getByRole("switch", {
-    name: "Wake up automatically for actions",
+    name: "Wake automatically",
   });
 
 const toggle = async (view: ReturnType<typeof show>) => {
@@ -133,7 +133,7 @@ const settle = async (view: ReturnType<typeof show>) => {
 it("offers the browser's arena prompt only when automatic waking is enabled", async () => {
   const view = show();
   const arenaPrompt = view.getByRole("switch", {
-    name: "Ask before waking in the Battle Arena",
+    name: "Confirm waking in the Arena",
   });
   expect(arenaPrompt.hasAttribute("disabled")).toBe(true);
   await toggle(view);
@@ -268,7 +268,7 @@ it("does not overwrite a newer preference projection, even after a stale read re
   await settle(view);
   expect(cache.getQueryData<UserCache>(key)?.userData?.autoWakeUp).toBe(false);
   expect(announce).not.toHaveBeenCalled();
-  expect(view.getByRole("alert").textContent).toContain("could not be applied");
+  expect(view.getByRole("alert").textContent).toContain("out of sync");
 });
 
 it("lets a newer save supersede an earlier captured preference", async () => {
@@ -295,7 +295,7 @@ it("leaves a failed existing read intact and displays reconciliation feedback", 
     await fetching;
   });
   await settle(view);
-  expect(view.getByRole("alert").textContent).toContain("could not be applied");
+  expect(view.getByRole("alert").textContent).toContain("out of sync");
   expect(announce).not.toHaveBeenCalled();
   expect(cache.getQueryData<UserCache>(key)?.userData?.autoWakeUp).toBe(false);
 });

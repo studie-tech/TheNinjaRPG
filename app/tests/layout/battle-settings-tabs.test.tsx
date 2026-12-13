@@ -121,9 +121,7 @@ it("opens on preferences and switches between the battle settings tabs", () => {
   expect(view.getByText("AI profile editor")).toBeTruthy();
   // The rules belong to the active jutsu loadout, chosen right above them.
   expect(view.getByText("Jutsu loadout selector")).toBeTruthy();
-  expect(
-    view.getByText(/These rules belong to your active jutsu loadout/),
-  ).toBeTruthy();
+  expect(view.getByText(/Rules for your active loadout/)).toBeTruthy();
   fireEvent.mouseDown(view.getByRole("tab", { name: "Preferences" }));
   expect(view.getByText("Primary damage element")).toBeTruthy();
 });
@@ -147,12 +145,8 @@ it("keeps the AI Profile tab open while its rules have unsaved edits", () => {
 it("tells a player on the Default rules how to give the loadout its own", () => {
   const view = render(<BattleSettingsEdit userId="actor" />);
   fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
-  expect(
-    view.getByText(/Your active jutsu loadout fights with the Default rules/),
-  ).toBeTruthy();
-  expect(
-    view.queryByText(/These rules belong to your active jutsu loadout/),
-  ).toBeNull();
+  expect(view.getByText(/Default rules are active/)).toBeTruthy();
+  expect(view.queryByText(/Rules for your active loadout/)).toBeNull();
 });
 
 it("keeps the rules read-only while the loadout switches", () => {
@@ -204,8 +198,8 @@ it("keeps the loadout and Reset rules out of reach while the Default or Custom c
 it("shows and saves the non-PvP and PvP auto combat defaults separately", () => {
   const view = render(<BattleSettingsEdit userId="actor" />);
   fireEvent.mouseDown(view.getByRole("tab", { name: "Settings" }));
-  const pve = view.getByRole("switch", { name: /Start non-PvP battles/ });
-  const pvp = view.getByRole("switch", { name: /Start PvP battles and shrine wars/ });
+  const pve = view.getByRole("switch", { name: /Auto combat for non-PvP battles/ });
+  const pvp = view.getByRole("switch", { name: /Auto combat for PvP and shrine wars/ });
   expect(pve.getAttribute("aria-checked")).toBe("false");
   expect(pvp.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(pvp);

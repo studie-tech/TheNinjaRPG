@@ -27,6 +27,7 @@ import {
 import { HomePropertyBackdrop } from "@/layout/HomePropertyBackdrop";
 import Image from "@/layout/Image";
 import { SleepStatus } from "@/layout/SleepStatus";
+import { getGameLayout } from "@/libs/gameLayouts";
 import {
   fitHomeFurniturePlacement,
   getHomeFurnitureGeometry,
@@ -53,6 +54,7 @@ import {
 import { HOME_ART_PLANS } from "@/libs/homeRoomGeometry";
 import { cn } from "@/libs/shadui";
 import { bunnyImageUrl } from "@/utils/image";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import type { HomePlacement, HomeRoomStyle } from "@/validators/home";
 
 /** A furnished residence with a reversible draft; the page owns persistence and game actions. */
@@ -79,6 +81,7 @@ export const HomeScene = ({
   styles = [],
   isVisiting = false,
 }: HomeSceneProps) => {
+  const { frame } = getGameLayout(useActiveLayout());
   const isAsleep = sleepStatus === "ASLEEP";
   const canToggleSleep = sleepStatus === "AWAKE" || isAsleep;
   // Keep SVG clip paths unique across rendered scene instances.
@@ -1143,7 +1146,17 @@ export const HomeScene = ({
         </div>
       )}
       {!isVisiting && canToggleSleep && (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-2">
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-2",
+            // The sidebar or sector HUD already shows the character's sleep state.
+            frame === "sector"
+              ? "hidden"
+              : frame === "panel"
+                ? "min-[1100px]:hidden"
+                : "md:hidden",
+          )}
+        >
           {/* Local changes already announce their result through the mutation toast. */}
           <span
             role="status"

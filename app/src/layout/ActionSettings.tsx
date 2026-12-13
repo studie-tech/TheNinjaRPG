@@ -28,7 +28,7 @@ export const ActionSettings = () => {
         showMutationToast(result, { hideSuccess: true });
       else
         setError(
-          "Your preference was saved, but could not be applied to this page. Check the setting and try again.",
+          "Saved, but this page is out of sync. Check the setting and try again.",
         );
     },
     onError: (error) => setError(error.message),
@@ -43,11 +43,11 @@ export const ActionSettings = () => {
           disabled={isPending}
           onCheckedChange={(autoWakeUp) => mutate({ autoWakeUp })}
         />
-        <label htmlFor={autoWakeId}>Wake up automatically for actions</label>
+        <label htmlFor={autoWakeId}>Wake automatically</label>
       </div>
       {isPending && (
         <p role="status" className="text-muted-foreground text-sm">
-          Saving preference…
+          Saving…
         </p>
       )}
       {error && (
@@ -56,8 +56,7 @@ export const ActionSettings = () => {
         </p>
       )}
       <p className="text-muted-foreground text-sm">
-        Actions that require you to be awake will wake you up and tell you. Turn this
-        off to stay asleep until you wake up manually.
+        Wake for actions that need it. Turn off to stay asleep.
       </p>
       <div className="flex items-center gap-2">
         <Switch
@@ -68,19 +67,17 @@ export const ActionSettings = () => {
           aria-describedby={`${arenaWakeId}-description`}
         />
         <div>
-          <label htmlFor={arenaWakeId}>Ask before waking in the Battle Arena</label>
+          <label htmlFor={arenaWakeId}>Confirm waking in the Arena</label>
           <p
             id={`${arenaWakeId}-description`}
             className="text-muted-foreground text-sm"
           >
-            Applies to arena fights and dummy training in this browser when automatic
-            waking is on.
+            Fights and dummy training. This browser only.
           </p>
         </div>
       </div>
       <p className="text-muted-foreground text-sm">
-        If you can leave the hospital for free, these actions will check you out
-        automatically.
+        Leave hospital automatically when checkout is free.
       </p>
     </div>
   );
