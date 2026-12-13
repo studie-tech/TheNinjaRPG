@@ -5,7 +5,6 @@ import type {
   BufferGeometry,
   Object3D,
   Skeleton,
-  SkinnedMesh,
 } from "three";
 import {
   Box3,
@@ -15,13 +14,16 @@ import {
   Matrix4,
   Mesh,
   Quaternion,
+  SkinnedMesh,
   Vector3,
 } from "three";
 import {
   configureCharacterCloth,
+  readCharacterClothSettings,
   restoreCharacterCloth,
   sampleCharacterCloth,
 } from "@/libs/rendering/world3d/characterCloth";
+import { applyCharacterBoneTransform } from "@/libs/rendering/world3d/characterSkinning";
 
 const equipment = new WeakMap<Object3D, EquipmentState>();
 const up = new Vector3(0, 1, 0);
@@ -39,72 +41,101 @@ export const configureCharacterEquipment = (
   if (!sockets.length) return releaseCloth;
   root.updateMatrixWorld(true);
   const states: HeldEquipment[] = [];
-  for (const socket of sockets) {
-    const parent = socket.parent;
-    if (!parent) throw new Error("Dropped equipment needs an attachment joint");
-    const inverse = socket.matrixWorld.clone().invert(),
-      values: number[] = [],
-      transform = new Matrix4(),
-      normalMatrix = new Matrix3(),
-      point = new Vector3(),
-      normal = new Vector3(1, 0, 0);
-    let largest = 0;
-    socket.traverseVisible((mesh) => {
-      if (!(mesh instanceof Mesh)) return;
-      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      // Rising energy is not a solid collider and must not choose a torch's landing plane.
-      if (materials.some((material) => material.userData.characterFlame)) return;
-      const positions = mesh.geometry.getAttribute("position");
-      transform.multiplyMatrices(inverse, mesh.matrixWorld);
-      for (let i = 0; i < positions.count; i++) {
-        point.fromBufferAttribute(positions, i).applyMatrix4(transform);
-        values.push(point.x, point.y, point.z);
-      }
-      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-      const size = mesh.geometry.boundingBox?.getSize(point);
-      if (!size) return;
-      const scale = new Vector3().setFromMatrixScale(transform),
-        extents = [size.x * scale.x, size.y * scale.y, size.z * scale.z],
-        thin = extents.indexOf(Math.min(...extents)),
-        area = extents.reduce(
-          (value, extent, axis) => (axis === thin ? value : value * extent),
-          1,
-        );
-      if (area > largest) {
-        largest = area;
-        normal
-          .set(thin === 0 ? 1 : 0, thin === 1 ? 1 : 0, thin === 2 ? 1 : 0)
-          .applyNormalMatrix(normalMatrix.getNormalMatrix(transform));
-      }
-    });
-    const followers = clothRoots?.get(socket);
-    if (followers?.length && !values.length)
-      throw new Error("Equipment cloth needs solid attachment geometry");
-    let followerFrame: Group | undefined;
-    if (followers?.length) {
-      if (followers.some((bone) => bone.parent !== parent))
-        throw new Error("Equipment cloth must share its attachment joint");
-      // Animation tracks keep their local values; one identity frame follows the released socket.
-      followerFrame = new Group();
-      followerFrame.matrixAutoUpdate = false;
-      parent.add(followerFrame);
-      followerFrame.add(...followers);
-    }
-    if (values.length)
-      states.push({
-        socket,
-        parent,
-        local: socket.matrix.clone(),
-        points: new Float32Array(values),
-        normal,
-        ...(followerFrame
-          ? { followerFrame, inverseLocal: socket.matrix.clone().invert() }
-          : {}),
+  try {
+    for (const socket of sockets) {
+      const parent = socket.parent;
+      if (!parent) throw new Error("Dropped equipment needs an attachment joint");
+      const inverse = socket.matrixWorld.clone().invert(),
+        values: number[] = [],
+        transform = new Matrix4(),
+        normalMatrix = new Matrix3(),
+        point = new Vector3(),
+        normal = new Vector3(1, 0, 0);
+      let largest = 0;
+      socket.traverseVisible((mesh) => {
+        if (!(mesh instanceof Mesh)) return;
+        const materials = Array.isArray(mesh.material)
+          ? mesh.material
+          : [mesh.material];
+        // Rising energy is not a solid collider and must not choose a torch's landing plane.
+        if (materials.some((material) => material.userData.characterFlame)) return;
+        const positions = mesh.geometry.getAttribute("position");
+        transform.multiplyMatrices(inverse, mesh.matrixWorld);
+        for (let i = 0; i < positions.count; i++) {
+          point.fromBufferAttribute(positions, i).applyMatrix4(transform);
+          values.push(point.x, point.y, point.z);
+        }
+        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+        const size = mesh.geometry.boundingBox?.getSize(point);
+        if (!size) return;
+        const scale = new Vector3().setFromMatrixScale(transform),
+          extents = [size.x * scale.x, size.y * scale.y, size.z * scale.z],
+          thin = extents.indexOf(Math.min(...extents)),
+          area = extents.reduce(
+            (value, extent, axis) => (axis === thin ? value : value * extent),
+            1,
+          );
+        if (area > largest) {
+          largest = area;
+          normal
+            .set(thin === 0 ? 1 : 0, thin === 1 ? 1 : 0, thin === 2 ? 1 : 0)
+            .applyNormalMatrix(normalMatrix.getNormalMatrix(transform));
+        }
       });
+      const followers = clothRoots?.get(socket),
+        solidRoots = followers?.filter((bone) => {
+          if (!bone.userData.characterCloth?.supportsEquipment) return false;
+          return readCharacterClothSettings(bone).supportsEquipment;
+        }),
+        solidFollowers = solidRoots?.length
+          ? solidFollowerGeometry(root, solidRoots)
+          : [];
+      if (followers?.length && !values.length)
+        throw new Error("Equipment cloth needs solid attachment geometry");
+      let followerFrame: Group | undefined;
+      if (followers?.length) {
+        if (followers.some((bone) => bone.parent !== parent))
+          throw new Error("Equipment cloth must share its attachment joint");
+        // Animation tracks keep their local values; one identity frame follows the released socket.
+        followerFrame = new Group();
+        followerFrame.matrixAutoUpdate = false;
+        parent.add(followerFrame);
+        followerFrame.add(...followers);
+      }
+      if (values.length)
+        states.push({
+          socket,
+          parent,
+          local: socket.matrix.clone(),
+          points: new Float32Array(values),
+          normal,
+          normalArea: largest,
+          followers: solidFollowers,
+          ...(solidFollowers.length
+            ? {
+                followerPoints: new Float32Array(
+                  values.length +
+                    solidFollowers.reduce(
+                      (count, follower) => count + follower.vertices.length * 3,
+                      0,
+                    ),
+                ),
+              }
+            : {}),
+          ...(followerFrame
+            ? { followerFrame, inverseLocal: socket.matrix.clone().invert() }
+            : {}),
+        });
+    }
+  } catch (cause) {
+    for (const state of states) restoreEquipmentFollowers(state);
+    releaseCloth();
+    throw cause;
   }
   if (states.length)
     equipment.set(root, {
       states,
+      hasSolidFollowers: states.some((state) => state.followers.length),
       frames: new WeakMap(),
       matrix: new Matrix4(),
       quaternion: new Quaternion(),
@@ -112,11 +143,7 @@ export const configureCharacterEquipment = (
     });
   return () => {
     restoreCharacterEquipment(root);
-    for (const state of states) {
-      if (!state.followerFrame) continue;
-      state.parent.add(...state.followerFrame.children);
-      state.followerFrame.removeFromParent();
-    }
+    for (const state of states) restoreEquipmentFollowers(state);
     equipment.delete(root);
     releaseCloth();
   };
@@ -171,6 +198,9 @@ const sampleHeldEquipment = (
   }
   let frames = held.frames.get(clip);
   if (!frames) {
+    // Solid followers must be probed in their authored frame, including a different fall after a late seek.
+    const hasSolidFollowers = held.hasSolidFollowers;
+    if (hasSolidFollowers) restoreCharacterEquipment(root);
     // Probe the authored hand at release once. Restoring explicit time also supports a first draw at the final pose.
     const action = mixer.clipAction(clip),
       at = mixer.time,
@@ -205,57 +235,83 @@ const sampleHeldEquipment = (
     mixer.setTime(release);
     root.updateMatrixWorld(true);
     const inverse = root.matrixWorld.clone().invert();
-    frames = held.states.map((state, index) => {
-      const start = new Matrix4()
-          .multiplyMatrices(inverse, state.parent.matrixWorld)
-          .multiply(state.local),
-        position = new Vector3(),
-        rotation = new Quaternion(),
-        scale = new Vector3();
-      start.decompose(position, rotation, scale);
-      // Retain authored hand momentum, bounded so a short release never sends equipment across the arena.
-      const velocity = position
-        .clone()
-        .sub(before[index]!)
-        .divideScalar(interval)
-        .clampLength(0, 2);
-      const normal = state.normal.clone().applyQuaternion(rotation);
-      if (normal.y < 0) normal.negate();
-      const resting = new Quaternion()
-        .setFromUnitVectors(normal, up)
-        .multiply(rotation);
-      held.matrix.makeRotationFromQuaternion(resting).scale(scale);
-      const floor = 0.01 - minimumEquipmentY(state.points, held.matrix),
-        fallTime =
-          (velocity.y +
-            Math.sqrt(
-              velocity.y * velocity.y + 2 * 9.81 * Math.max(0.01, position.y - floor),
-            )) /
-          9.81,
-        duration = Math.max(
-          0.001,
-          Math.min(0.8, clip.duration - release, Math.max(0.18, fallTime)),
-        ),
-        // The fall settles within the death cue, including a high release or a short clip.
-        gravity = Math.max(
-          0.001,
-          (2 * (position.y + velocity.y * duration - floor)) / (duration * duration),
-        );
-      // Land beside the joint's final pose so the falling figure cannot land on a loose accessory.
-      if (state.parent.name !== "hand_r" && state.parent.name !== "hand_l") {
-        const width = new Box3()
-          .setFromBufferAttribute(new BufferAttribute(state.points, 3))
-          .applyMatrix4(held.matrix)
-          .getSize(new Vector3()).x;
-        const target = (landingJoints?.[index]?.x ?? position.x) + width / 2 + 0.25;
-        velocity.x = Math.max(velocity.x, (target - position.x) / duration);
-      }
-      return { position, rotation, resting, scale, duration, floor, velocity, gravity };
-    });
+    try {
+      frames = held.states.map((state, index) => {
+        const start = new Matrix4()
+            .multiplyMatrices(inverse, state.parent.matrixWorld)
+            .multiply(state.local),
+          position = new Vector3(),
+          rotation = new Quaternion(),
+          scale = new Vector3();
+        start.decompose(position, rotation, scale);
+        // Retain authored hand momentum, bounded so a short release never sends equipment across the arena.
+        const velocity = position
+          .clone()
+          .sub(before[index]!)
+          .divideScalar(interval)
+          .clampLength(0, 2);
+        const support = releasedFollowerSupport(state),
+          points = support?.points ?? state.points,
+          normal = (support?.normal ?? state.normal).clone().applyQuaternion(rotation);
+        if (normal.y < 0) normal.negate();
+        const resting = new Quaternion()
+          .setFromUnitVectors(normal, up)
+          .multiply(rotation);
+        held.matrix.makeRotationFromQuaternion(resting).scale(scale);
+        const floor = 0.01 - minimumEquipmentY(points, held.matrix),
+          fallTime =
+            (velocity.y +
+              Math.sqrt(
+                velocity.y * velocity.y + 2 * 9.81 * Math.max(0.01, position.y - floor),
+              )) /
+            9.81,
+          duration = Math.max(
+            0.001,
+            Math.min(0.8, clip.duration - release, Math.max(0.18, fallTime)),
+          ),
+          // The fall settles within the death cue, including a high release or a short clip.
+          gravity = Math.max(
+            0.001,
+            (2 * (position.y + velocity.y * duration - floor)) / (duration * duration),
+          );
+        // Land beside the joint's final pose so the falling figure cannot land on a loose accessory.
+        if (state.parent.name !== "hand_r" && state.parent.name !== "hand_l") {
+          const width = new Box3()
+            .setFromBufferAttribute(new BufferAttribute(state.points, 3))
+            .applyMatrix4(held.matrix)
+            .getSize(new Vector3()).x;
+          const target = (landingJoints?.[index]?.x ?? position.x) + width / 2 + 0.25;
+          velocity.x = Math.max(velocity.x, (target - position.x) / duration);
+        }
+        return {
+          position,
+          rotation,
+          resting,
+          scale,
+          duration,
+          floor,
+          velocity,
+          gravity,
+        };
+      });
+    } finally {
+      action.enabled = true;
+      action.paused = false;
+      mixer.setTime(at);
+      if (hasSolidFollowers) root.updateMatrixWorld(true);
+    }
     held.frames.set(clip, frames);
-    action.enabled = true;
-    action.paused = false;
-    mixer.setTime(at);
+  }
+  let followerSupport: ReturnType<typeof releasedFollowerSupport>[] | undefined;
+  if (held.hasSolidFollowers) {
+    // Sample continuing baked motion before applying this frame's released transforms.
+    for (const state of held.states)
+      if (state.followers.length && state.followerFrame) {
+        state.followerFrame.matrix.identity();
+        state.followerFrame.matrixWorldNeedsUpdate = true;
+      }
+    root.updateMatrixWorld(true);
+    followerSupport = held.states.map((state) => releasedFollowerSupport(state, false));
   }
   for (const [index, state] of held.states.entries()) {
     const frame = frames[index];
@@ -269,12 +325,18 @@ const sampleHeldEquipment = (
     );
     held.matrix.makeRotationFromQuaternion(held.quaternion).scale(frame.scale);
     held.position.copy(frame.position).addScaledVector(frame.velocity, elapsed);
-    held.position.y = Math.max(
-      held.position.y - 0.5 * frame.gravity * elapsed * elapsed,
-      progress === 1
-        ? frame.floor
-        : 0.01 - minimumEquipmentY(state.points, held.matrix),
-    );
+    const support = followerSupport?.[index],
+      floor =
+        progress === 1 && !support
+          ? frame.floor
+          : 0.01 - minimumEquipmentY(support?.points ?? state.points, held.matrix);
+    held.position.y =
+      progress === 1 && support
+        ? floor
+        : Math.max(
+            held.position.y - 0.5 * frame.gravity * elapsed * elapsed,
+            progress === 1 ? frame.floor : floor,
+          );
     if (state.socket.parent !== root) root.add(state.socket);
     state.socket.position.copy(held.position);
     state.socket.quaternion.copy(held.quaternion);
@@ -307,12 +369,124 @@ const minimumEquipmentY = (points: Float32Array, matrix: Matrix4) => {
   return min;
 };
 
+/** Restore source ownership on disposal or a failed setup without leaving detached baked roots. */
+const restoreEquipmentFollowers = (state: HeldEquipment) => {
+  if (!state.followerFrame) return;
+  if (state.followerFrame.children.length)
+    state.parent.add(...state.followerFrame.children);
+  state.followerFrame.removeFromParent();
+};
+
+/** Index only visible solid triangles moved by this socket's baked roots. */
+const solidFollowerGeometry = (
+  root: Object3D,
+  roots: readonly Bone[],
+): SolidFollower[] => {
+  const meshes: SkinnedMesh[] = [];
+  root.traverseVisible((node) => {
+    if (node instanceof SkinnedMesh) meshes.push(node);
+  });
+  return meshes.flatMap((mesh) => {
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    if (materials.some((material) => material.userData.characterFlame)) return [];
+    const joints = new Set(
+      mesh.skeleton.bones.flatMap((bone, index) => {
+        for (let parent: Object3D | null = bone; parent; parent = parent.parent)
+          if (roots.includes(parent as Bone)) return [index];
+        return [];
+      }),
+    );
+    if (!joints.size) return [];
+    const geometry = mesh.geometry,
+      influenced = new Set<number>(),
+      vertices = new Set<number>(),
+      triangles: [number, number, number][] = [];
+    for (const suffix of ["", "1"]) {
+      const indices = geometry.getAttribute(`skinIndex${suffix}`),
+        weights = geometry.getAttribute(`skinWeight${suffix}`);
+      if (!indices || !weights) continue;
+      for (let vertex = 0; vertex < indices.count; vertex++)
+        for (let component = 0; component < 4; component++)
+          if (
+            weights.getComponent(vertex, component) > 0 &&
+            joints.has(indices.getComponent(vertex, component))
+          )
+            influenced.add(vertex);
+    }
+    const index = geometry.index,
+      count = index?.count ?? geometry.getAttribute("position").count;
+    for (let offset = 0; offset + 2 < count; offset += 3) {
+      const ids: [number, number, number] = [
+        index ? index.getX(offset) : offset,
+        index ? index.getX(offset + 1) : offset + 1,
+        index ? index.getX(offset + 2) : offset + 2,
+      ];
+      if (!ids.some((vertex) => influenced.has(vertex))) continue;
+      triangles.push(ids);
+      for (const vertex of ids) vertices.add(vertex);
+    }
+    return vertices.size ? [{ mesh, vertices: [...vertices], triangles }] : [];
+  });
+};
+
+/** Choose the landing plane once; moving owned followers retain their current solid support. */
+const releasedFollowerSupport = (state: HeldEquipment, choosePlane = true) => {
+  if (!state.followers.length) return undefined;
+  const inverse = state.parent.matrixWorld.clone().multiply(state.local).invert(),
+    values = choosePlane
+      ? new Float32Array(state.followerPoints?.length ?? 0)
+      : state.followerPoints,
+    planes: { normal: Vector3; area: number }[] = [],
+    edge = new Vector3(),
+    otherEdge = new Vector3(),
+    normal = new Vector3(),
+    point = new Vector3();
+  if (!values) throw new Error("Solid follower support needs retained vertices");
+  values.set(state.points);
+  let offset = state.points.length;
+  for (const { mesh, vertices, triangles } of state.followers) {
+    const points = choosePlane ? new Map<number, Vector3>() : undefined;
+    for (const vertex of vertices) {
+      point.fromBufferAttribute(mesh.geometry.getAttribute("position"), vertex);
+      applyCharacterBoneTransform.call(mesh, vertex, point, false);
+      point.applyMatrix4(mesh.matrixWorld).applyMatrix4(inverse);
+      points?.set(vertex, point.clone());
+      values[offset++] = point.x;
+      values[offset++] = point.y;
+      values[offset++] = point.z;
+    }
+    if (!points) continue;
+    for (const [first, second, third] of triangles) {
+      const a = points.get(first),
+        b = points.get(second),
+        c = points.get(third);
+      if (!a || !b || !c)
+        throw new Error("Solid follower support needs complete triangles");
+      normal.crossVectors(edge.subVectors(b, a), otherEdge.subVectors(c, a));
+      const area = normal.length() / 2;
+      if (area < 1e-12) continue;
+      normal.normalize();
+      const plane = planes.find((plane) => Math.abs(plane.normal.dot(normal)) > 0.999);
+      if (plane) plane.area += area;
+      else planes.push({ normal: normal.clone(), area });
+    }
+  }
+  const largest = planes.reduce(
+    (best, plane) => (plane.area > best.area ? plane : best),
+    { normal: state.normal, area: state.normalArea },
+  );
+  return { points: values, normal: largest.normal };
+};
+
 type HeldEquipment = {
   socket: Object3D;
   parent: Object3D;
   local: Matrix4;
   points: Float32Array;
   normal: Vector3;
+  normalArea: number;
+  followers: SolidFollower[];
+  followerPoints?: Float32Array;
   followerFrame?: Group;
   inverseLocal?: Matrix4;
 };
@@ -326,8 +500,14 @@ type DropFrame = {
   velocity: Vector3;
   gravity: number;
 };
+type SolidFollower = {
+  mesh: SkinnedMesh;
+  vertices: number[];
+  triangles: [number, number, number][];
+};
 type EquipmentState = {
   states: HeldEquipment[];
+  hasSolidFollowers: boolean;
   frames: WeakMap<AnimationClip, DropFrame[]>;
   matrix: Matrix4;
   quaternion: Quaternion;
