@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { item, jutsu } from "@/drizzle/schema";
+import { refreshGuideReferenceTables } from "@/libs/guide/referenceTables";
 import { fetchGuideAuctionCatalog, fetchGuideJutsuCatalog } from "@/queries/guide";
 import { fetchGuideReferenceTables } from "@/server/utils/guideReferences";
 import { insertItems, insertJutsus } from "../setup/factories";
@@ -59,5 +60,37 @@ describeWithDatabase("guide references follow published definitions", () => {
       .where(eq(jutsu.id, "linked"));
     const rows = await fetchGuideJutsuCatalog(db, null, ["linked", "secret"]);
     expect(rows.map((r) => [r.name, r.actionCostPerc])).toEqual([["New name", 60]]);
+  });
+  it("drops a moved jutsu from a saved kit while keeping authored support links", async () => {
+    await insertJutsus([
+      { id: "moved", name: "Moved kit", bloodlineId: "line-a", hidden: false },
+      { id: "current", name: "Current kit", bloodlineId: "line-a", hidden: false },
+      { id: "support", name: "Support", bloodlineId: "line-b", hidden: false },
+    ]);
+    const db = await getTestDatabase();
+    const article = { slug: "line-a", content: "", relatedBloodlineId: "line-a" };
+    const saved = refreshGuideReferenceTables(
+      "",
+      await fetchGuideReferenceTables(db, article),
+    );
+    expect(saved).toContain("/manual/jutsu/moved");
+    const support = '<p>Consider <a href="/manual/jutsu/support">Support</a>.</p>';
+    article.content = saved.replace("</h2>", `</h2>${support}`);
+    await db.update(jutsu).set({ bloodlineId: "line-b" }).where(eq(jutsu.id, "moved"));
+
+    const tables = await fetchGuideReferenceTables(db, article);
+    expect(tables[0]?.rows.map((row) => row[0])).toEqual([
+      { text: "Current kit", href: "/manual/jutsu/current" },
+      { text: "Support", href: "/manual/jutsu/support" },
+    ]);
+    const refreshed = refreshGuideReferenceTables(article.content, tables);
+    expect(refreshed).toContain(support);
+    expect(refreshed).not.toContain("/manual/jutsu/moved");
+    const nextTables = await fetchGuideReferenceTables(db, {
+      ...article,
+      content: refreshed,
+    });
+    expect(nextTables).toEqual(tables);
+    expect(refreshGuideReferenceTables(refreshed, nextTables)).toBe(refreshed);
   });
 });

@@ -27,18 +27,51 @@ export const refreshGuideReferenceTables = (
   let html = content;
   for (const table of tables) {
     const snapshot = renderGuideReferenceTable(table);
-    // Staff prose may separate the heading and table, but another heading starts its own section.
-    const marker = new RegExp(
-      `<h2\\b[^>]*\\bid=["']guide-reference-${table.key}["'][^>]*>(?:(?!<\\/h2>)[\\s\\S])*<\\/h2>` +
-        `((?:(?!<\\/?h[1-6]\\b|<table\\b)[\\s\\S])*)` +
-        `<table\\b[^>]*>(?:(?!<\\/?(?:h[1-6]|table)\\b)[\\s\\S])*<\\/table>`,
-      "gi",
-    );
+    const marker = guideReferenceTablePattern(table.key);
     html = marker.test(html)
       ? html.replace(marker, (_match, staffProse: string) =>
           snapshot.replace("</h2>", () => `</h2>${staffProse}`),
         )
       : `${html}${snapshot}`;
+    // Retained staff headings must not steal the live snapshot's fragment anchor.
+    const managedHeadings = new Set(
+      [...html.matchAll(marker)].map((match) => match.index),
+    );
+    html = html.replace(
+      new RegExp(guideReferenceHeadingPattern(table.key), "gi"),
+      (heading: string, offset: number) =>
+        managedHeadings.has(offset)
+          ? heading
+          : heading.replace(/\s+id=["'][^"']*["']/i, ""),
+    );
   }
   return html;
 };
+
+/** Resolve authored jutsu links without treating the live reference snapshot as an editorial choice. */
+export const getGuideAuthoredJutsuIds = (content: string) => {
+  const authored = content.replace(
+    guideReferenceTablePattern("jutsu-effects"),
+    (section: string, _staffProse: string, table: string) =>
+      section.slice(0, -table.length),
+  );
+  return [
+    ...new Set(
+      [...authored.matchAll(/href=["']\/manual\/jutsu\/([\w-]+)["']/g)]
+        .map((match) => match[1])
+        .filter((id): id is string => !!id),
+    ),
+  ];
+};
+
+const guideReferenceHeadingPattern = (key: string) =>
+  `<h2\\b[^>]*\\sid=["']guide-reference-${key}["'][^>]*>`;
+
+/** Bound snapshots at headings and tables so authored sections remain independent. */
+const guideReferenceTablePattern = (key: string) =>
+  new RegExp(
+    `${guideReferenceHeadingPattern(key)}(?:(?!<\\/h2>)[\\s\\S])*<\\/h2>` +
+      `((?:(?!<\\/?h[1-6]\\b|<table\\b)[\\s\\S])*)` +
+      `(<table\\b[^>]*>(?:(?!<\\/?(?:h[1-6]|table)\\b)[\\s\\S])*<\\/table>)`,
+    "gi",
+  );

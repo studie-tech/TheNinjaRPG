@@ -3,6 +3,7 @@ import { SHARED_COOLDOWN_GROUPS } from "@/libs/combat/sharedCooldown";
 import { getGuideConstantReferences } from "@/libs/guide/references";
 import {
   type GuideReferenceTable,
+  getGuideAuthoredJutsuIds,
   refreshGuideReferenceTables,
 } from "@/libs/guide/referenceTables";
 import { WAR_RULE_ENABLED_LABEL, WAR_RULE_GROUPS } from "@/libs/objectiveWar";
@@ -17,13 +18,7 @@ export const fetchGuideReferenceTables = async (
   client: DrizzleClient,
   article: Pick<GuideArticle, "slug" | "content" | "relatedBloodlineId">,
 ): Promise<GuideReferenceTable[]> => {
-  const linkedIds = [
-    ...new Set(
-      [...article.content.matchAll(/href=["']\/manual\/jutsu\/([\w-]+)["']/g)]
-        .map((match) => match[1])
-        .filter((id): id is string => !!id),
-    ),
-  ];
+  const linkedIds = getGuideAuthoredJutsuIds(article.content);
   const [prices, cooldowns, limits, rules, jutsus] = await Promise.all([
     article.slug === "auction-house-pricing-list"
       ? fetchGuideAuctionCatalog(client)

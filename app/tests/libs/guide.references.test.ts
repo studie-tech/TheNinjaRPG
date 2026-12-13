@@ -1,8 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { TOTAL_MASTERY_CAP, USER_CAPS } from "@/drizzle/constants";
 import { COMBAT_EFFECT_PREVENTS } from "@/libs/combat/prevention";
+import { prepareGuideHtml } from "@/libs/guide/html";
 import { getGuideConstantReferences } from "@/libs/guide/references";
-import { refreshGuideReferenceTables } from "@/libs/guide/referenceTables";
+import {
+  getGuideAuthoredJutsuIds,
+  refreshGuideReferenceTables,
+  renderGuideReferenceTable,
+} from "@/libs/guide/referenceTables";
 import sanitize from "@/utils/sanitize";
 
 describe("live guide references", () => {
@@ -57,12 +62,40 @@ describe("live guide references", () => {
         },
       ];
       const rendered = refreshGuideReferenceTables(stored, tables);
-      expect(rendered).toStartWith(stored);
+      expect(rendered).toStartWith(stored.replace(' id="guide-reference-price"', ""));
       expect(rendered).toContain("Current prices");
       expect(rendered).toContain("Current item");
+      expect(rendered.match(/id="guide-reference-price"/g)).toHaveLength(1);
       expect(refreshGuideReferenceTables(rendered, tables)).toBe(rendered);
     },
   );
+  it.each([false, true])(
+    "reserves the managed anchor for its snapshot when an orphan heading remains (snapshot: %j)",
+    (hasSnapshot) => {
+      const table = {
+        key: "price",
+        title: "Current prices",
+        columns: ["Item"],
+        rows: [["Current item"]],
+      };
+      const orphan =
+        '<h2 class="staff" id="guide-reference-price" title="Keep">Staff prices</h2><p>Staff explanation</p><h3>Authored section</h3>';
+      const stored = orphan + (hasSnapshot ? renderGuideReferenceTable(table) : "");
+      const rendered = refreshGuideReferenceTables(stored, [table]);
+      expect(rendered).toStartWith(orphan.replace(' id="guide-reference-price"', ""));
+      expect(rendered.match(/id="guide-reference-price"/g)).toHaveLength(1);
+      expect(
+        prepareGuideHtml(rendered).headings.find(
+          (heading) => heading.id === "guide-reference-price",
+        )?.text,
+      ).toBe("Current prices");
+      expect(refreshGuideReferenceTables(rendered, [table])).toBe(rendered);
+    },
+  );
+  it("extracts authored jutsu links while excluding only the managed table", () => {
+    const stored = `<h2 id="guide-reference-jutsu-effects">Definitions</h2><p><a href="/manual/jutsu/support">Authored support</a></p><table><tr><td><a href="/manual/jutsu/stale">Old kit</a></td></tr></table><h2>Authored comparison</h2><table><tr><td><a href="/manual/jutsu/other">Other option</a></td></tr></table>`;
+    expect(getGuideAuthoredJutsuIds(stored)).toEqual(["support", "other"]);
+  });
   it("adds a missing reference and remains idempotent on another render", () => {
     const tables = getGuideConstantReferences("training");
     const rendered = refreshGuideReferenceTables("<p>Train</p>", tables);
