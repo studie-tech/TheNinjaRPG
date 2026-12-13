@@ -32,6 +32,8 @@ export const characterClothValidator = z
     collideWithBody: z.boolean().default(false),
     /** Offline-solved joints use embedded motion tracks instead of client-side cloth preparation. */
     animationOnly: z.boolean().default(false),
+    /** Baked roots carrying solid components contribute to the released equipment's landing. */
+    supportsEquipment: z.boolean().default(false),
     // Distance constraints preserve a panel's width and shear across its control chains.
     neighbors: z
       .array(z.string().regex(/^cloth_[a-z0-9_]{1,48}$/))
@@ -49,6 +51,10 @@ export const characterClothValidator = z
       .max(128)
       .optional(),
   })
+  .refine(
+    ({ supportsEquipment, animationOnly }) => !supportsEquipment || animationOnly,
+    "Solid equipment support requires a baked attachment root.",
+  )
   .refine(
     ({ collideWithBody, support, length }) =>
       !collideWithBody ||

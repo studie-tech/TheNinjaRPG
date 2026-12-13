@@ -4,6 +4,7 @@ import {
   AnimationMixer,
   Bone,
   BoxGeometry,
+  Float32BufferAttribute,
   Group,
   LoopOnce,
   Mesh,
@@ -12,13 +13,18 @@ import {
   NumberKeyframeTrack,
   Quaternion,
   QuaternionKeyframeTrack,
+  Skeleton,
+  SkinnedMesh,
   SphereGeometry,
+  Uint16BufferAttribute,
   Vector3,
 } from "three";
 import {
   configureCharacterEquipment,
   sampleCharacterEquipment,
 } from "@/libs/rendering/world3d/characterEquipment";
+import { applyCharacterBoneTransform } from "@/libs/rendering/world3d/characterSkinning";
+import { characterClothValidator } from "@/validators/characterModel";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -109,6 +115,385 @@ const fixture = (shape: "blade" | "shield" | "staff" | "head", follows = false) 
     release,
   };
 };
+
+const solidFollowerFixture = (
+  options: {
+    extraWeights?: boolean;
+    flame?: boolean;
+    deferSetup?: boolean;
+    mixed?: boolean;
+    solid?: boolean;
+  } = {},
+) => {
+  const root = new Group(),
+    hand = new Bone(),
+    follower = new Bone(),
+    child = new Bone(),
+    socket = new Group(),
+    barGeometry = new BoxGeometry(0.08, 0.012, 0.012),
+    caseGeometry = new BoxGeometry(0.12, 0.12, 0.02),
+    barMaterial = new MeshStandardMaterial(),
+    caseMaterial = new MeshStandardMaterial(),
+    bar = new Mesh(barGeometry, barMaterial);
+  hand.name = "hand_r";
+  hand.position.y = 1;
+  follower.name = "cloth_case_root";
+  follower.userData.characterCloth = {
+    length: 0.15,
+    animationOnly: true,
+    supportsEquipment: options.solid !== false,
+  };
+  child.name = "cloth_case_tip";
+  root.add(hand);
+  hand.add(socket, follower);
+  follower.add(child);
+  socket.add(bar);
+  caseGeometry.translate(0, 0.85, 0);
+  const count = caseGeometry.getAttribute("position").count,
+    indices = new Uint16BufferAttribute(new Uint16Array(count * 4), 4),
+    weights = new Float32BufferAttribute(
+      Float32Array.from({ length: count * 4 }, (_, i) => (i % 4 === 0 ? 1 : 0)),
+      4,
+    );
+  caseGeometry.setAttribute("skinIndex", indices);
+  caseGeometry.setAttribute(
+    "skinWeight",
+    options.extraWeights
+      ? new Float32BufferAttribute(new Float32Array(count * 4), 4)
+      : weights,
+  );
+  if (options.extraWeights) {
+    caseGeometry.setAttribute("skinIndex1", indices.clone());
+    caseGeometry.setAttribute("skinWeight1", weights);
+  }
+  if (options.flame) caseMaterial.userData.characterFlame = { height: 1 };
+  if (options.mixed) {
+    caseGeometry.setAttribute(
+      "skinWeight",
+      new Float32BufferAttribute(
+        Float32Array.from({ length: count * 4 }, (_, i) => (i % 4 === 0 ? 0.4 : 0)),
+        4,
+      ),
+    );
+    caseGeometry.setAttribute(
+      "skinIndex1",
+      new Uint16BufferAttribute(
+        Uint16Array.from({ length: count * 4 }, (_, i) => (i % 4 === 0 ? 1 : 0)),
+        4,
+      ),
+    );
+    caseGeometry.setAttribute(
+      "skinWeight1",
+      new Float32BufferAttribute(
+        Float32Array.from({ length: count * 4 }, (_, i) => (i % 4 === 0 ? 0.6 : 0)),
+        4,
+      ),
+    );
+  }
+  const mesh = new SkinnedMesh(caseGeometry, caseMaterial),
+    rotation = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 0.35);
+  root.add(mesh);
+  root.updateMatrixWorld(true);
+  const skeleton = new Skeleton([follower, child]);
+  mesh.bind(skeleton);
+  const clip = new AnimationClip("die", 1, [
+      new NumberKeyframeTrack("hand_r.position[x]", [0, 1], [0, 0.4]),
+      new NumberKeyframeTrack("hand_r.position[y]", [0, 1], [1, 0.05]),
+      new NumberKeyframeTrack(
+        "cloth_case_root.position[x]",
+        [0, 0.22, 1],
+        [0, 0.06, 0.06],
+      ),
+      new QuaternionKeyframeTrack(
+        "cloth_case_root.quaternion",
+        [0, 0.22, 1],
+        [0, 0, 0, 1, ...rotation.toArray(), ...rotation.toArray()],
+      ),
+      ...(options.mixed
+        ? [
+            new NumberKeyframeTrack(
+              "cloth_case_tip.position[z]",
+              [0, 0.22, 0.6, 1],
+              [0, 0, -0.2, 0.08],
+            ),
+            new QuaternionKeyframeTrack(
+              "cloth_case_tip.quaternion",
+              [0, 0.22, 0.6, 1],
+              [
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                1,
+                ...new Quaternion()
+                  .setFromAxisAngle(new Vector3(1, 0, 0), 0.8)
+                  .toArray(),
+                ...new Quaternion()
+                  .setFromAxisAngle(new Vector3(0, 1, 0), -0.6)
+                  .toArray(),
+              ],
+            ),
+            new QuaternionKeyframeTrack(
+              "hand_r.quaternion",
+              [0, 0.5, 1],
+              [
+                0,
+                0,
+                0,
+                1,
+                ...new Quaternion()
+                  .setFromAxisAngle(new Vector3(0, 0, 1), 0.7)
+                  .toArray(),
+                ...new Quaternion()
+                  .setFromAxisAngle(new Vector3(0, 1, 0), -0.8)
+                  .toArray(),
+              ],
+            ),
+          ]
+        : []),
+    ]),
+    mixer = new AnimationMixer(root);
+  let release = () => {},
+    selected: AnimationClip | undefined;
+  const configure = () => {
+    release = configureCharacterEquipment(
+      root,
+      [socket],
+      [],
+      [],
+      // Baked followers are outside the simulated fabric collection.
+      [],
+      new Map([[socket, [follower]]]),
+    );
+  };
+  if (!options.deferSetup) configure();
+  const sample = (time: number, motion = clip) => {
+    if (selected !== motion) {
+      mixer.stopAllAction();
+      const action = mixer.clipAction(motion).reset().setLoop(LoopOnce, 1);
+      action.clampWhenFinished = true;
+      action.play();
+      selected = motion;
+    }
+    const action = mixer.clipAction(motion);
+    action.enabled = true;
+    action.paused = false;
+    mixer.setTime(time);
+    sampleCharacterEquipment(root, mixer, motion, time);
+    root.updateMatrixWorld(true);
+  };
+  const floor = () => {
+    const point = new Vector3();
+    let min = Infinity;
+    for (let i = 0; i < count; i++) {
+      point.fromBufferAttribute(caseGeometry.getAttribute("position"), i);
+      applyCharacterBoneTransform.call(mesh, i, point, false);
+      min = Math.min(min, point.applyMatrix4(mesh.matrixWorld).y);
+    }
+    for (let i = 0; i < barGeometry.getAttribute("position").count; i++)
+      min = Math.min(
+        min,
+        point
+          .fromBufferAttribute(barGeometry.getAttribute("position"), i)
+          .applyMatrix4(bar.matrixWorld).y,
+      );
+    return min;
+  };
+  cleanups.push(() => {
+    release();
+    mixer.stopAllAction();
+    mixer.uncacheRoot(root);
+    skeleton.dispose();
+    barGeometry.dispose();
+    caseGeometry.dispose();
+    barMaterial.dispose();
+    caseMaterial.dispose();
+  });
+  return {
+    root,
+    hand,
+    follower,
+    socket,
+    mesh,
+    clip,
+    mixer,
+    sample,
+    floor,
+    configure,
+    release: () => release(),
+  };
+};
+
+it.each([false, true])(
+  "lands a posed solid follower using all eight influences (%s extra weights)",
+  (extraWeights) => {
+    const f = solidFollowerFixture({ extraWeights }),
+      placement = new Group();
+    placement.position.set(3, 4, -2);
+    placement.rotation.y = 0.7;
+    placement.scale.setScalar(2);
+    placement.add(f.root);
+    const positions = f.mesh.geometry.getAttribute("position").array.slice();
+    f.sample(1);
+    expect(f.floor()).toBeCloseTo(4.02, 5);
+    const landed = f.socket.matrixWorld.clone();
+    for (const phase of [1, 0.1, 0.22, 0.35, 0.5, 0.75, 1]) {
+      f.sample(phase);
+      expect(f.mixer.time).toBe(phase);
+      if (phase >= 0.22) expect(f.floor()).toBeGreaterThanOrEqual(4.01999);
+    }
+    expect(f.socket.matrixWorld.elements).toEqual(landed.elements);
+    f.sample(0.22);
+    const start = f.socket.position.x;
+    f.sample(0.35);
+    expect(f.socket.position.x).toBeGreaterThan(start);
+    expect(f.mesh.geometry.getAttribute("position").array).toEqual(positions);
+    f.release();
+    expect(f.follower.parent).toBe(f.hand);
+    expect(f.socket.parent).toBe(f.hand);
+  },
+);
+
+it("keeps flame followers out of solid landing support", () => {
+  const f = solidFollowerFixture({ flame: true });
+  f.sample(1);
+  expect(f.socket.position.y).toBeCloseTo(0.016, 6);
+  expect(f.floor()).toBeLessThan(0);
+});
+
+it("keeps flexible followers outside the solid landing contract", () => {
+  expect(characterClothValidator.parse({ length: 0.15 }).supportsEquipment).toBe(false);
+  expect(
+    characterClothValidator.safeParse({ length: 0.15, supportsEquipment: true })
+      .success,
+  ).toBe(false);
+  expect(
+    characterClothValidator.parse({
+      length: 0.15,
+      animationOnly: true,
+      supportsEquipment: true,
+    }).supportsEquipment,
+  ).toBe(true);
+  const f = solidFollowerFixture({ solid: false });
+  const sample = vi.spyOn(f.mesh.geometry, "getAttribute");
+  f.sample(0.5);
+  f.sample(1);
+  expect(sample).not.toHaveBeenCalled();
+  expect(f.socket.position.y).toBeCloseTo(0.016, 6);
+  expect(f.floor()).toBeLessThan(0);
+});
+
+it("keeps moving mixed followers above their actor's floor through forward frames, repeats and rewinds", () => {
+  const f = solidFollowerFixture({ mixed: true }),
+    placement = new Group();
+  placement.position.set(3, 4, -2);
+  placement.rotation.y = 1.2;
+  placement.scale.setScalar(1.7);
+  placement.add(f.root);
+  const track = f.clip.tracks.find((track) => track.name === "hand_r.quaternion");
+  if (!(track instanceof QuaternionKeyframeTrack))
+    throw new Error("Missing authored hand rotation");
+  const source = track.InterpolantFactoryMethodLinear(),
+    expected = new Quaternion();
+  for (const phase of [
+    ...Array.from({ length: 95 }, (_, i) => 0.22 + (i / 94) * 0.78),
+    1,
+    0.6,
+    0.6,
+    0.1,
+    0.22,
+    0.9,
+    1,
+  ]) {
+    f.sample(phase);
+    expected.fromArray(source.evaluate(phase));
+    for (const component of ["x", "y", "z", "w"] as const)
+      expect(Math.abs(f.hand.quaternion[component] - expected[component])).toBeLessThan(
+        1e-7,
+      );
+    expect(f.mixer.time).toBe(phase);
+    if (phase >= 0.22) expect(f.floor()).toBeGreaterThanOrEqual(4.01699);
+  }
+  expect(f.floor()).toBeCloseTo(4.017, 5);
+  const landed = f.socket.matrixWorld.clone();
+  f.sample(0.35);
+  f.sample(1);
+  expect(f.socket.matrixWorld.elements).toEqual(landed.elements);
+});
+
+it.each(["blade", "shield", "staff", "head"] as const)(
+  "keeps %s drops identical with an empty decoration root",
+  (shape) => {
+    const plain = fixture(shape),
+      decorated = fixture(shape, true);
+    for (const phase of [1, 0, 0.1, 0.22, 0.35, 0.5, 0.75, 1]) {
+      plain.sample(phase);
+      decorated.sample(phase);
+      expect(decorated.socket.matrixWorld.elements).toEqual(
+        plain.socket.matrixWorld.elements,
+      );
+    }
+  },
+);
+
+it("rolls back roots after failed setup and restores the requested clock after a failed release probe", () => {
+  const f = solidFollowerFixture({ deferSetup: true }),
+    other = new Group(),
+    wrong = new Bone(),
+    geometry = new BoxGeometry(0.02, 0.02, 0.02),
+    material = new MeshStandardMaterial();
+  f.hand.add(other);
+  f.root.add(wrong);
+  other.add(new Mesh(geometry, material));
+  cleanups.push(() => {
+    geometry.dispose();
+    material.dispose();
+  });
+  expect(() =>
+    configureCharacterEquipment(
+      f.root,
+      [f.socket, other],
+      [],
+      [],
+      [f.mesh],
+      new Map([
+        [f.socket, [f.follower]],
+        [other, [wrong]],
+      ]),
+    ),
+  ).toThrow("Equipment cloth must share its attachment joint");
+  expect(f.follower.parent).toBe(f.hand);
+  f.configure();
+  const bones = f.mesh.skeleton.bones;
+  f.mesh.skeleton.bones = [];
+  expect(() => f.sample(1)).toThrow();
+  expect(f.mixer.time).toBe(1);
+  expect(f.hand.position.y).toBeCloseTo(0.05, 6);
+  f.mesh.skeleton.bones = bones;
+  f.sample(1);
+  expect(f.floor()).toBeCloseTo(0.01, 5);
+});
+
+it("captures each clip's follower pose when switching between clamped falls", () => {
+  const f = solidFollowerFixture(),
+    other = f.clip.clone(),
+    track = other.tracks.find((track) => track.name === "cloth_case_root.position[x]")!;
+  track.values[1] = -0.07;
+  track.values[2] = -0.07;
+  f.sample(1);
+  const original = f.socket.matrixWorld.clone();
+  f.sample(1, other);
+  expect(f.floor()).toBeCloseTo(0.01, 5);
+  const switched = f.socket.matrixWorld.clone();
+  f.sample(0.1);
+  f.sample(1, other);
+  expect(f.socket.matrixWorld.elements).toEqual(switched.elements);
+  f.sample(1);
+  expect(f.socket.matrixWorld.elements).toEqual(original.elements);
+});
 
 it("keeps baked decoration roots with a released socket through repeat sampling, rewinds and cleanup", () => {
   const f = fixture("staff", true),
