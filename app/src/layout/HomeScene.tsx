@@ -12,8 +12,9 @@ import {
   Save,
   Sprout,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   type CombatBiome,
   HOME_FLOOR_TILES,
@@ -24,6 +25,8 @@ import {
   type HomeType,
   type UserStatus,
 } from "@/drizzle/constants";
+import type { HomeCanvasHandle } from "@/layout/HomeCanvas";
+import { HomeCanvas } from "@/layout/HomeCanvas";
 import { HomePropertyBackdrop } from "@/layout/HomePropertyBackdrop";
 import Image from "@/layout/Image";
 import { SleepStatus } from "@/layout/SleepStatus";
@@ -52,6 +55,7 @@ import {
   zoomHomeCameraTo,
 } from "@/libs/homeProperty";
 import { HOME_ART_PLANS } from "@/libs/homeRoomGeometry";
+import type { HomeVisibleBounds } from "@/libs/rendering/world3d/home";
 import { cn } from "@/libs/shadui";
 import { bunnyImageUrl } from "@/utils/image";
 import { useActiveLayout } from "@/utils/LayoutContext";
@@ -87,6 +91,42 @@ export const HomeScene = ({
   // Keep SVG clip paths unique across rendered scene instances.
   const floorClipId = useId();
   const sceneRef = useRef<HTMLFieldSetElement>(null);
+  const nativeRef = useRef<HomeCanvasHandle>(null);
+  const [nativeStatus, setNativeStatus] = useState({ isReady: false, hasError: false });
+  const [nativeBounds, setNativeBounds] = useState<
+    ReadonlyMap<string, HomeVisibleBounds>
+  >(new Map());
+  const [nativeFallbackIds, setNativeFallbackIds] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const updateNativeBounds = (
+    next: ReadonlyMap<string, HomeVisibleBounds>,
+    fallbackIds: ReadonlySet<string>,
+  ) => {
+    setNativeBounds((current) => {
+      if (
+        current.size === next.size &&
+        [...next].every(([id, bounds]) => {
+          const previous = current.get(id);
+          return (
+            previous &&
+            previous.x === bounds.x &&
+            previous.y === bounds.y &&
+            previous.width === bounds.width &&
+            previous.height === bounds.height
+          );
+        })
+      )
+        return current;
+      return next;
+    });
+    setNativeFallbackIds((current) =>
+      current.size === fallbackIds.size &&
+      [...fallbackIds].every((id) => current.has(id))
+        ? current
+        : fallbackIds,
+    );
+  };
   const dragRef = useRef<{
     placement: HomePlacement;
     clientX: number;
@@ -130,6 +170,8 @@ export const HomeScene = ({
   };
   /** Translate local furniture bounds into the continuous property's coordinate system. */
   const roomBounds = (piece: HomeFurniture, placement: HomePlacement) => {
+    const native = nativeBounds.get(piece.id);
+    if (native) return native;
     const room = rooms.find(({ id }) => id === getHomePlacementRoom(placement));
     const bounds = getHomeFurnitureGeometry(piece, placement, homeType).visibleBounds;
     return {
@@ -175,8 +217,21 @@ export const HomeScene = ({
   const [storageTargetId, setStorageTargetId] = useState<string | null>(null);
   const [placementError, setPlacementError] = useState<string | null>(null);
   const furnitureById = new Map(furniture.map((piece) => [piece.id, piece]));
-  const placements =
-    draft?.placements ?? recoverHomeLayout(layout, furniture, homeType);
+  const placements = useMemo(
+    () => draft?.placements ?? recoverHomeLayout(layout, furniture, homeType),
+    [draft?.placements, layout, furniture, homeType],
+  );
+  const nativeState = useMemo(
+    () => ({ camera, biome, furniture, placements, styles: draft?.styles ?? styles }),
+    [camera, biome, furniture, placements, draft?.styles, styles],
+  );
+  const isNativeLoading =
+    !nativeStatus.hasError &&
+    (!nativeStatus.isReady ||
+      placements.some(
+        ({ id }) =>
+          furnitureById.has(id) && !nativeBounds.has(id) && !nativeFallbackIds.has(id),
+      ));
   const selectedFurniture = selectedId ? furnitureById.get(selectedId) : undefined;
   const selected = placements.find((placement) => placement.id === selectedId);
   const isEditing = isDecorating && draft !== null;
@@ -540,6 +595,7 @@ export const HomeScene = ({
           cameraGesture.current = { rect, camera: next };
           if (cameraLayerRef.current)
             cameraLayerRef.current.style.transform = homeCameraTransform(next);
+          nativeRef.current?.setCamera(next);
           // The selected piece's actions follow the camera, so editing commits once a frame.
           if (selectedScreenBounds && cameraCommitFrame.current === null) {
             cameraCommitFrame.current = requestAnimationFrame(() => {
@@ -553,13 +609,27 @@ export const HomeScene = ({
         onPointerCancel={(event) => releaseCameraPointer(event.pointerId)}
         onLostPointerCapture={(event) => releaseCameraPointer(event.pointerId)}
       >
+        <HomeCanvas
+          key={homeType}
+          ref={nativeRef}
+          homeType={homeType}
+          state={nativeState}
+          onLayout={updateNativeBounds}
+          onStatus={setNativeStatus}
+        />
+        {!nativeStatus.isReady && !nativeStatus.hasError && (
+          <Skeleton
+            aria-hidden
+            className="pointer-events-none absolute inset-0 rounded-none motion-reduce:animate-none"
+          />
+        )}
         <div
           ref={cameraLayerRef}
           className="absolute inset-0 origin-top-left"
           data-home-camera
           style={{ transform: homeCameraTransform(camera) }}
         >
-          {!hasImageError && (
+          {nativeStatus.hasError && !hasImageError && (
             <HomePropertyBackdrop
               homeType={homeType}
               cameraScale={camera.scale}
@@ -651,22 +721,34 @@ export const HomeScene = ({
               isEditing
                 ? "cursor-grab touch-none active:cursor-grabbing"
                 : "cursor-pointer transition-[filter] hover:brightness-125",
+              !isEditing &&
+                nativeBounds.has(placement.id) &&
+                "hover:ring-1 hover:ring-amber-200/70",
               isSelected && "ring-2 ring-amber-300",
               storageTargetId === placement.id && "ring-4 ring-emerald-400",
               "disabled:cursor-not-allowed disabled:opacity-60",
             );
-            const image = (
-              <FurnitureImage
-                furniture={details}
-                rotation={placement.rotation}
-                isInScene
-              />
-            );
+            const image =
+              nativeStatus.hasError ||
+              (nativeStatus.isReady && nativeFallbackIds.has(placement.id)) ? (
+                <FurnitureImage
+                  furniture={details}
+                  rotation={placement.rotation}
+                  isInScene
+                />
+              ) : nativeBounds.has(placement.id) ? null : (
+                <Skeleton
+                  aria-hidden
+                  className="pointer-events-none h-full w-full motion-reduce:animate-none"
+                />
+              );
             if (!isEditing && (!details.action || isVisiting))
               return (
                 <div
                   key={placement.id}
-                  {...(isVisiting ? { role: "img", "aria-label": details.name } : {})}
+                  {...(isVisiting || nativeBounds.has(placement.id)
+                    ? { role: "img", "aria-label": details.name }
+                    : {})}
                   className="pointer-events-none absolute"
                   style={style}
                 >
@@ -829,17 +911,27 @@ export const HomeScene = ({
             );
           })}
         </div>
+        {isNativeLoading && (
+          <p
+            role="status"
+            className="pointer-events-none absolute top-3 right-3 z-[10000] rounded-md bg-slate-950/85 px-3 py-1 text-white text-xs"
+          >
+            {nativeStatus.isReady ? "Loading furniture…" : "Loading home…"}
+          </p>
+        )}
         {isEditing && !selectedScreenBounds && (
           <span className="pointer-events-none absolute top-3 left-3 z-[10000] rounded-full bg-slate-950/85 px-3 py-1 font-semibold text-amber-200 text-xs">
             Decorating
           </span>
         )}
-        {hasImageError && (
+        {(nativeStatus.hasError || (!nativeStatus.isReady && hasImageError)) && (
           <p
             role="status"
             className="pointer-events-none absolute inset-x-4 top-4 z-[10000] text-center text-sm text-white"
           >
-            Home artwork is unavailable. Your furniture and text controls still work.
+            {hasImageError
+              ? "Home artwork is unavailable. Your furniture and text controls still work."
+              : "The 3D home is unavailable. Furniture and decoration controls still work."}
           </p>
         )}
         {selectedScreenBounds &&
