@@ -55,9 +55,6 @@ export const ActionSettings = () => {
           {error}
         </p>
       )}
-      <p className="text-muted-foreground text-sm">
-        Wake for actions that need it. Turn off to stay asleep.
-      </p>
       <div className="flex items-center gap-2">
         <Switch
           id={arenaWakeId}
@@ -72,13 +69,10 @@ export const ActionSettings = () => {
             id={`${arenaWakeId}-description`}
             className="text-muted-foreground text-sm"
           >
-            Fights and dummy training. This browser only.
+            This browser only.
           </p>
         </div>
       </div>
-      <p className="text-muted-foreground text-sm">
-        Leave hospital automatically when checkout is free.
-      </p>
     </div>
   );
 };
