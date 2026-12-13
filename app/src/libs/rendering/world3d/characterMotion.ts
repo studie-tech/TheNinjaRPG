@@ -58,6 +58,7 @@ export const createCharacterModelMotion = async (options: {
         model: (typeof models)[number];
         animation: CharacterAnimationName;
         loop: boolean;
+        time?: number;
       }
     | undefined;
   const releaseModel = (record: (typeof models)[number]) => {
@@ -258,11 +259,17 @@ export const createCharacterModelMotion = async (options: {
           action.play();
           active = { model: shown, animation, loop };
         }
-        const action = shown.mixer.clipAction(clip);
-        action.enabled = true;
-        action.paused = false;
-        shown.mixer.setTime(Number.isFinite(seconds) ? Math.max(0, seconds) : 0);
-        sampleCharacterEquipment(shown.model.root, shown.mixer, clip, action.time);
+        const action = shown.mixer.clipAction(clip),
+          elapsed = Number.isFinite(seconds) ? Math.max(0, seconds) : 0,
+          time = loop ? elapsed % clip.duration : Math.min(elapsed, clip.duration);
+        // Reduced-motion scenes and completed falls retain their pose while other actors and effects advance.
+        if (active.time !== time) {
+          action.enabled = true;
+          action.paused = false;
+          shown.mixer.setTime(elapsed);
+          sampleCharacterEquipment(shown.model.root, shown.mixer, clip, action.time);
+          active.time = time;
+        }
         sampleCharacterFlames(
           shown.model.root,
           seconds,
