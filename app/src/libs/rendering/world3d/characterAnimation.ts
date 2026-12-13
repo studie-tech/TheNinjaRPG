@@ -5,7 +5,6 @@ import {
   QuaternionKeyframeTrack,
 } from "three";
 import references from "@/drizzle/data/characterModels/animations.json";
-import { characterPreviewAnimation } from "@/libs/characterSprites/actions";
 import { composeCharacterClothMotion } from "@/libs/rendering/world3d/characterClothMotions";
 import {
   type CharacterGroundContact,
@@ -30,8 +29,7 @@ export const acquireCharacterModelAnimation = (
   animation: CharacterAnimationName,
   sources?: CharacterModelMotionSources,
 ) => {
-  const mapped = characterPreviewAnimation(animation);
-  const key = mapped === "stand" ? "idle" : mapped;
+  const key = animation === "stand" ? "idle" : animation;
   const motions = sources && "motions" in sources ? sources.motions : sources;
   const lease = acquireModelMedia((motions ?? references[body])[key]);
   return {

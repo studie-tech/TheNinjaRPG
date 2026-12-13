@@ -33,8 +33,3 @@ export const spriteActionAnimation = (
     return "punch";
   return "spellcast";
 };
-
-/** Use a supported weapon grip when a preview requests the incompatible source thrust pose. */
-export const characterPreviewAnimation = (
-  animation: CharacterAnimationName,
-): CharacterAnimationName => (animation === "thrust" ? "slash" : animation);

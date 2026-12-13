@@ -112,6 +112,7 @@ describe("Silent Blade physical camp", () => {
     }));
     vi.spyOn(scenery, "createWorldScenery").mockResolvedValue({
       container: new Group(),
+      updateCulling: vi.fn(),
       dispose: clearScenery,
       missingAssets: 1,
     });
