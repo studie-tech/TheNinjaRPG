@@ -1,4 +1,5 @@
 import type { Grid } from "honeycomb-grid";
+import type { Camera } from "three";
 import { Group } from "three";
 import type { TerrainHex } from "@/libs/hexgrid";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
@@ -14,6 +15,7 @@ export const createWorldScenery = async (
   signal: AbortSignal,
   /** Compact battlefields can share one batch; travel retains cells for independent distance culling. */
   cellSize = 16,
+  compact = false,
 ) => {
   signal.throwIfAborted();
   const container = new Group();
@@ -43,6 +45,7 @@ export const createWorldScenery = async (
             matrices,
             cellSize,
             definition.wind,
+            compact,
           );
           if (locationId) batch.container.userData.locationId = locationId;
           instances.push(batch);
@@ -57,6 +60,10 @@ export const createWorldScenery = async (
     return {
       container,
       dispose,
+      /** Prepare separate colour and shadow instance buffers before either pass uploads them. */
+      updateCulling: (camera: Camera, shadowCamera: Camera) => {
+        for (const batch of instances) batch.updateCulling(camera, shadowCamera);
+      },
       missingAssets:
         layout.missingAssets + missing.reduce((sum, value) => sum + value, 0),
     };

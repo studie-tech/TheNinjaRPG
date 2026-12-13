@@ -141,11 +141,7 @@ it("uses each crowd tier's contact curve while sharing body motion downloads", a
 it("shares aliased motion tables and samples the actual clip name", async () => {
   vi.spyOn(clips, "acquireCharacterModelAnimation").mockImplementation((_, name) => ({
     resource: Promise.resolve(
-      new AnimationClip(
-        name === "stand" ? "idle" : name === "thrust" ? "slash" : name,
-        1,
-        [],
-      ),
+      new AnimationClip(name === "stand" ? "idle" : name, 1, []),
     ),
     release: vi.fn(),
   }));
@@ -176,6 +172,7 @@ it("shares aliased motion tables and samples the actual clip name", async () => 
   try {
     expect(batch.mock.calls[0]?.[1].map((clip) => clip.name)).toEqual([
       "idle",
+      "thrust",
       "slash",
     ]);
     pool.add(0, new Matrix4(), "stand", 0.1);
@@ -191,7 +188,7 @@ it("shares aliased motion tables and samples the actual clip name", async () => 
     expect(add).toHaveBeenNthCalledWith(
       2,
       expect.any(Matrix4),
-      "slash",
+      "thrust",
       0.2,
       true,
       undefined,

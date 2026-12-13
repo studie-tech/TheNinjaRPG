@@ -511,6 +511,10 @@ export const createWorldTravelScene = async (
     }
   }
   game.setOnChange(wake);
+  game.setBeforeRender((camera, shadow) => {
+    for (const sector of sectors.values())
+      sector.model.scenery.updateCulling(camera, shadow);
+  });
   const updateWindow = async (initial = false) => {
     const token = ++generation,
       snapshot = options.getSnapshot();
@@ -602,6 +606,7 @@ export const createWorldTravelScene = async (
         pending.add(controller);
         const model = await createWorldSector({
           signal: controller.signal,
+          compactScenery: true,
           lightLayout: options.lightLayout,
           tiles: generated.tiles,
           globalTileType: data.globalTileType,

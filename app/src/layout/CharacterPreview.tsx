@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useGameScene } from "@/hooks/game-scene";
-import { characterPreviewAnimation } from "@/libs/characterSprites/actions";
 import {
   resolveSpriteAppearance,
   type SpriteUser,
@@ -26,7 +25,7 @@ import type {
  */
 export const CharacterPreview = ({
   user,
-  animation: requestedAnimation = "idle",
+  animation = "idle",
   className,
   label = "Your ninja",
   appearance,
@@ -48,7 +47,6 @@ export const CharacterPreview = ({
   const sources = useCharacterModelSources();
   const drafts = useRef(modelDrafts);
   drafts.current = modelDrafts;
-  const animation = characterPreviewAnimation(requestedAnimation);
   const animationDuration = useRef(onAnimationDuration);
   animationDuration.current = onAnimationDuration;
   const mount = useRef<HTMLDivElement>(null);

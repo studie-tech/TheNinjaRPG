@@ -121,6 +121,7 @@ const fixture = () => {
     renderNow: vi.fn(),
     setShadows: vi.fn(),
     setOnChange: vi.fn(),
+    setBeforeRender: vi.fn(),
     isActive: () => true,
     setPaused: vi.fn(),
     visualEffects: readVisualEffects(),
@@ -143,6 +144,7 @@ const fixture = () => {
     return {
       container,
       missingAssets: 0,
+      updateCulling: vi.fn(),
       dispose: () => {
         container.removeFromParent();
       },
