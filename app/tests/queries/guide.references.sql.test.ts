@@ -8,6 +8,7 @@ import { insertItems, insertJutsus } from "../setup/factories";
 import {
   describeWithDatabase,
   getTestDatabase,
+  recordQueries,
   resetTables,
 } from "../setup/testDatabase";
 
@@ -93,4 +94,45 @@ describeWithDatabase("guide references follow published definitions", () => {
     expect(nextTables).toEqual(tables);
     expect(refreshGuideReferenceTables(refreshed, nextTables)).toBe(refreshed);
   });
+  it.each(["bloodline", "authored link"])(
+    "clears the saved snapshot after removing its last %s selector",
+    async (selector) => {
+      await insertJutsus([
+        {
+          id: "removed",
+          name: "Removed jutsu",
+          bloodlineId: "line-a",
+          actionCostPerc: 47,
+          hidden: false,
+        },
+      ]);
+      const db = await getTestDatabase();
+      const link = '<p><a href="/manual/jutsu/removed">Support</a></p>';
+      const article = {
+        slug: "custom-strategy",
+        content: selector === "authored link" ? link : "",
+        relatedBloodlineId: selector === "bloodline" ? "line-a" : null,
+      };
+      const saved = refreshGuideReferenceTables(
+        article.content,
+        await fetchGuideReferenceTables(db, article),
+      );
+      expect(saved).toContain("Removed jutsu");
+      expect(saved).toContain(">47</td>");
+      await db.update(jutsu).set({ hidden: true }).where(eq(jutsu.id, "removed"));
+
+      article.content = saved.replace(link, "");
+      article.relatedBloodlineId = null;
+      const { result: tables, statements } = await recordQueries(() =>
+        fetchGuideReferenceTables(db, article),
+      );
+      expect(statements).toEqual([]);
+      expect(tables[0]?.rows).toEqual([]);
+      const refreshed = refreshGuideReferenceTables(article.content, tables);
+      expect(refreshed).not.toContain("Removed jutsu");
+      expect(refreshed).not.toContain("/manual/jutsu/removed");
+      expect(refreshed).not.toContain(">47</td>");
+      expect(refreshGuideReferenceTables(refreshed, tables)).toBe(refreshed);
+    },
+  );
 });

@@ -4,6 +4,7 @@ import { getGuideConstantReferences } from "@/libs/guide/references";
 import {
   type GuideReferenceTable,
   getGuideAuthoredJutsuIds,
+  hasGuideReferenceTable,
   refreshGuideReferenceTables,
 } from "@/libs/guide/referenceTables";
 import { WAR_RULE_ENABLED_LABEL, WAR_RULE_GROUPS } from "@/libs/objectiveWar";
@@ -87,12 +88,12 @@ export const fetchGuideReferenceTables = async (
         ),
       ],
     });
-  if (jutsus)
+  if (jutsus || hasGuideReferenceTable(article.content, "jutsu-effects"))
     tables.push({
       key: "jutsu-effects",
       title: "Current jutsu definitions",
       columns: ["Jutsu", "Base AP", "Own cooldown", "Effects before potency modifiers"],
-      rows: jutsus.map((row) => [
+      rows: (jutsus ?? []).map((row) => [
         { text: row.name, href: `/manual/jutsu/${row.id}` },
         row.actionCostPerc,
         row.cooldown,

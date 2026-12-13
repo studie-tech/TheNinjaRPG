@@ -64,6 +64,10 @@ export const getGuideAuthoredJutsuIds = (content: string) => {
   ];
 };
 
+/** Detect a managed snapshot without claiming orphan headings or unrelated staff tables. */
+export const hasGuideReferenceTable = (content: string, key: string) =>
+  guideReferenceTablePattern(key).test(content);
+
 const guideReferenceHeadingPattern = (key: string) =>
   `<h2\\b[^>]*\\sid=["']guide-reference-${key}["'][^>]*>`;
 
