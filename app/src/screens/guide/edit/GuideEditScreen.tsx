@@ -149,9 +149,9 @@ const SingleEditGuide: React.FC<{
             onAccept={handleGuideSubmit}
           />
           <p className="text-muted-foreground mt-3 text-sm">
-            Reference tables refresh from game data on the published page. Keep their
-            reference headings when moving them; edit the surrounding explanation here.
-            This preview shows the saved table snapshots.
+            Published reference tables refresh from game data. Each reference heading
+            controls the first table before the next heading. Move them together; give
+            custom tables a separate heading. This preview shows saved snapshots.
           </p>
           <div className="mt-4 space-y-2">
             <div className="flex items-center justify-between">
