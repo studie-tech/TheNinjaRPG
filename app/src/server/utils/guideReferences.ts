@@ -58,7 +58,7 @@ export const fetchGuideReferenceTables = async (
   if (cooldowns)
     tables.push({
       key: "shared-cooldowns",
-      title: "Shared cooldowns",
+      title: "Current shared cooldown values",
       columns: ["Tag", "Rounds"],
       rows: cooldowns.map((row) => [row.tag, row.rounds]),
     });
