@@ -848,5 +848,22 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  {
+    "id": "hair-low-spikes",
+    "previous": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnVrlzgmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+      "sha256": "01ee4124cd4d5e0e8b401df6ff591d62875d2e09fb2c9f6907963f1315248035",
+      "bytes": 1276,
+      "category": "hair",
+      "format": "model"
+    },
+    "next": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJniG5tImojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+      "sha256": "c9b3717adc361508fb77c4121695d48807cece3493125129b2571cac57272602",
+      "bytes": 1294,
+      "category": "hair",
+      "format": "model"
+    }
   }
 ]
