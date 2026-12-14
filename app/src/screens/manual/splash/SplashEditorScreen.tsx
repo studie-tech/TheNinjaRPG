@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Eye, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { nanoid } from "nanoid";
 import type { RefObject } from "react";
 import { useRef, useState } from "react";
@@ -18,6 +19,7 @@ import type { SplashAnnouncement } from "@/drizzle/schema";
 import { useSplashMutations } from "@/hooks/useSplash";
 import ContentBox from "@/layout/ContentBox";
 import ContentImageSelector from "@/layout/ContentImageSelector";
+import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
@@ -30,6 +32,7 @@ import {
   visibleSplashAnnouncements,
 } from "@/libs/splash";
 import { canChangeContent } from "@/utils/permissions";
+import { formatDateTimeShort } from "@/utils/time";
 import { useRequiredUserData } from "@/utils/UserContext";
 import {
   type SplashFormInput,
@@ -45,6 +48,9 @@ export function SplashEditorScreen() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "enabled" | "disabled">("all");
   const [editing, setEditing] = useState<{ entry?: SplashAnnouncement }>();
+  const [deleting, setDeleting] = useState<SplashAnnouncement>();
+  const [sort, setSort] = useState<"priority" | "created" | "edited">("priority");
+  const searchRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<string>();
   const [previewOpen, setPreviewOpen] = useState(false);
   const previewToggleRef = useRef<HTMLButtonElement>(null);
@@ -52,14 +58,18 @@ export function SplashEditorScreen() {
   const mutations = useSplashMutations({
     onSuccess: (result, createdId) => {
       setMessage(result.success && createdId ? "Announcement created" : result.message);
-      if (result.success) setEditing(undefined);
+      if (result.success) {
+        setEditing(undefined);
+        setDeleting(undefined);
+      }
     },
     onError: (error) => setMessage(error.message),
   });
   const pending =
     mutations.create.isPending ||
     mutations.update.isPending ||
-    mutations.setEnabled.isPending;
+    mutations.setEnabled.isPending ||
+    mutations.remove.isPending;
   const entries = query.data ?? [];
   const term = search.trim().toLowerCase();
   const filtered = entries.filter(
@@ -70,7 +80,14 @@ export function SplashEditorScreen() {
           value.toLowerCase().includes(term),
         )),
   );
+  filtered.sort((a, b) => {
+    if (sort === "created") return b.createdAt.getTime() - a.createdAt.getTime();
+    if (sort === "edited") return b.updatedAt.getTime() - a.updatedAt.getTime();
+    return b.priority - a.priority || b.createdAt.getTime() - a.createdAt.getTime();
+  });
   const preview = visibleSplashAnnouncements(entries);
+  const visibleIds = new Set(preview.map((entry) => entry.id));
+  const liveCount = entries.filter((entry) => isSplashActive(entry)).length;
   if (!allowed) return <p>Only content staff can manage announcements.</p>;
   if (query.isPending) return <Loader explanation="Loading announcements" />;
   if (query.isError)
@@ -85,52 +102,76 @@ export function SplashEditorScreen() {
       title="Welcome board"
       subtitle="Manage individual announcements alongside daily rewards"
     >
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="max-w-prose text-sm">
-            The {SPLASH_MAX_VISIBLE} highest-priority live entries appear in the welcome
-            dialog. Disable old updates to retain their topic history for the reviewer.{" "}
-            <Link className="underline" href="/manual/review">
+      <div className="@container space-y-5">
+        <div className="bg-popover/50 rounded-lg border p-4">
+          <div className="flex flex-col items-start justify-between gap-4 @lg:flex-row">
+            <div className="min-w-0 flex-1 space-y-1">
+              <h2 className="font-semibold">
+                {preview.length} of {SPLASH_MAX_VISIBLE} welcome slots filled
+              </h2>
+              <p className="text-muted-foreground text-sm">
+                Live announcements appear in priority order, highest first.
+                {liveCount > preview.length &&
+                  ` ${liveCount - preview.length} more live entries are outside the limit.`}
+              </p>
+            </div>
+            <Button
+              onClick={(event) => {
+                returnFocusRef.current = event.currentTarget;
+                setMessage(undefined);
+                setEditing({});
+              }}
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              Create announcement
+            </Button>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+            <div className="flex items-center gap-2">
+              <Eye className="text-muted-foreground h-4 w-4" aria-hidden />
+              <Label htmlFor="splash-preview">
+                Preview splash screen ({preview.length}/{SPLASH_MAX_VISIBLE})
+              </Label>
+              <Switch
+                id="splash-preview"
+                ref={previewToggleRef}
+                checked={previewOpen}
+                onCheckedChange={setPreviewOpen}
+              />
+            </div>
+            <Link
+              className="text-sm underline underline-offset-2"
+              href="/manual/review"
+            >
               Review suggestions
             </Link>
-            .
-          </p>
-          <div className="flex items-center gap-3">
-            <Switch
-              id="splash-preview"
-              ref={previewToggleRef}
-              checked={previewOpen}
-              onCheckedChange={setPreviewOpen}
-            />
-            <Label htmlFor="splash-preview">
-              Preview splash screen ({preview.length}/{SPLASH_MAX_VISIBLE})
-            </Label>
           </div>
-          <Button
-            onClick={(event) => {
-              returnFocusRef.current = event.currentTarget;
-              setMessage(undefined);
-              setEditing({});
-            }}
-          >
-            Create announcement
-          </Button>
         </div>
         <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-0 flex-1">
+          <div className="w-full min-w-0 space-y-1.5 @lg:w-auto @lg:flex-1">
             <Label htmlFor="announcement-search">Search announcements</Label>
-            <Input
-              id="announcement-search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search title, topic or destination"
-            />
+            <div className="relative">
+              <Search
+                className="text-muted-foreground pointer-events-none absolute top-2.5 left-3 h-4 w-4"
+                aria-hidden
+              />
+              <Input
+                ref={searchRef}
+                id="announcement-search"
+                className="pl-9"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Title, text, topic or destination"
+              />
+            </div>
           </div>
-          <div>
-            <Label htmlFor="announcement-filter">Status</Label>
+          <div className="space-y-1.5">
+            <Label className="block" htmlFor="announcement-filter">
+              Status
+            </Label>
             <select
               id="announcement-filter"
-              className="bg-background h-9 rounded border px-2 text-sm"
+              className="bg-background border-input h-9 rounded-md border px-2 text-sm"
               value={filter}
               onChange={(event) => setFilter(event.target.value as typeof filter)}
             >
@@ -139,70 +180,189 @@ export function SplashEditorScreen() {
               <option value="disabled">Disabled</option>
             </select>
           </div>
+          <div className="space-y-1.5">
+            <Label className="block" htmlFor="announcement-sort">
+              Sort by
+            </Label>
+            <select
+              id="announcement-sort"
+              className="bg-background border-input h-9 rounded-md border px-2 text-sm"
+              value={sort}
+              onChange={(event) => setSort(event.target.value as typeof sort)}
+            >
+              <option value="priority">Highest priority</option>
+              <option value="created">Newest created</option>
+              <option value="edited">Recently edited</option>
+            </select>
+          </div>
         </div>
-        {message && !editing && <p role="status">{message}</p>}
-        <div className="space-y-3">
+        <div className="text-muted-foreground flex flex-wrap justify-between gap-2 text-xs">
+          <p role="status">
+            Showing {filtered.length} of {entries.length} announcements
+          </p>
+          <p>All dates in UTC</p>
+        </div>
+        {message && !editing && !deleting && <p role="status">{message}</p>}
+        <div className="space-y-4">
           {filtered.map((entry) => (
             <article
               key={entry.id}
-              className="flex flex-col justify-between gap-3 rounded border p-3 sm:flex-row"
+              className={`bg-popover/30 overflow-hidden rounded-lg border ${visibleIds.has(entry.id) ? "border-l-primary border-l-4" : ""}`}
             >
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="max-w-full font-bold break-words">{entry.name}</h2>
-                  <Badge variant={entry.enabled ? "default" : "secondary"}>
-                    {entry.enabled
-                      ? isSplashActive(entry)
-                        ? "Live"
-                        : entry.endsAt && entry.endsAt <= new Date()
-                          ? "Expired"
-                          : "Scheduled"
-                      : "Disabled"}
-                  </Badge>
-                  <span className="text-muted-foreground text-xs">
-                    Priority {entry.priority}
-                  </span>
+              <div className="flex items-start gap-4 p-4">
+                {entry.image && (
+                  <Image
+                    src={entry.image}
+                    alt=""
+                    width={64}
+                    height={80}
+                    className="hidden h-20 w-16 shrink-0 rounded object-cover @lg:block"
+                  />
+                )}
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base font-semibold break-words">
+                      {entry.name}
+                    </h2>
+                    <Badge variant={entry.enabled ? "default" : "secondary"}>
+                      {entry.enabled
+                        ? isSplashActive(entry)
+                          ? "Live"
+                          : entry.endsAt && entry.endsAt <= new Date()
+                            ? "Expired"
+                            : "Scheduled"
+                        : "Disabled"}
+                    </Badge>
+                    {isSplashActive(entry) && !visibleIds.has(entry.id) && (
+                      <Badge variant="outline">Outside limit</Badge>
+                    )}
+                  </div>
+                  <p className="line-clamp-2 text-sm leading-relaxed break-words">
+                    {entry.description}
+                  </p>
+                  <p className="text-muted-foreground text-xs break-all">
+                    {entry.topicKey} · {entry.href}
+                  </p>
                 </div>
-                <p className="text-muted-foreground text-xs break-all">
-                  {entry.topicKey} · {entry.href}
-                </p>
-                <p className="line-clamp-2 text-sm break-words">{entry.description}</p>
               </div>
-              <div className="flex shrink-0 items-start gap-2">
-                <Button
-                  variant="outline"
-                  disabled={pending}
-                  onClick={(event) => {
-                    returnFocusRef.current = event.currentTarget;
-                    setMessage(undefined);
-                    setEditing({ entry });
-                  }}
-                >
-                  Edit
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={pending}
-                  onClick={() =>
-                    mutations.setEnabled.mutate({
-                      id: entry.id,
-                      enabled: !entry.enabled,
-                    })
-                  }
-                >
-                  {entry.enabled ? "Disable" : "Enable"}
-                </Button>
+              <div className="mx-4 grid grid-cols-2 gap-3 border-t py-3 text-xs">
+                <div>
+                  <p className="text-muted-foreground mb-1">Created</p>
+                  <time dateTime={entry.createdAt.toISOString()}>
+                    {formatDateTimeShort(entry.createdAt)}
+                  </time>
+                </div>
+                <div>
+                  <p className="text-muted-foreground mb-1">Last edited</p>
+                  <time dateTime={entry.updatedAt.toISOString()}>
+                    {formatDateTimeShort(entry.updatedAt)}
+                  </time>
+                </div>
+              </div>
+              <div className="bg-secondary/40 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+                <span className="text-muted-foreground text-xs">
+                  Priority <strong className="text-foreground">{entry.priority}</strong>
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={pending}
+                    onClick={(event) => {
+                      returnFocusRef.current = event.currentTarget;
+                      setMessage(undefined);
+                      setEditing({ entry });
+                    }}
+                  >
+                    <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                    Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() => {
+                      setMessage(undefined);
+                      mutations.setEnabled.mutate({
+                        id: entry.id,
+                        enabled: !entry.enabled,
+                      });
+                    }}
+                  >
+                    {entry.enabled ? "Disable" : "Enable"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive hover:text-destructive"
+                    disabled={pending}
+                    onClick={() => {
+                      setMessage(undefined);
+                      setDeleting(entry);
+                    }}
+                  >
+                    <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                    Delete
+                  </Button>
+                </div>
               </div>
             </article>
           ))}
           {!filtered.length && (
-            <p className="rounded border border-dashed p-5 text-sm">
-              {entries.length
-                ? "No announcements match these filters."
-                : "Create an announcement to add news to the welcome dialog. Daily rewards remain available."}
-            </p>
+            <div className="rounded-lg border border-dashed p-6 text-center text-sm">
+              <p>
+                {entries.length
+                  ? "No announcements match these filters."
+                  : "Create an announcement to add news to the welcome dialog. Daily rewards remain available."}
+              </p>
+              {!!entries.length && (
+                <Button
+                  variant="link"
+                  onClick={() => {
+                    setSearch("");
+                    setFilter("all");
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )}
+            </div>
           )}
         </div>
+        <p className="text-muted-foreground text-xs">
+          Disable an announcement to keep its topic history. Deleting permanently
+          removes the entry and allows its topic to be suggested again.
+        </p>
+        {deleting && (
+          <Modal
+            title="Delete announcement?"
+            isOpen
+            setIsOpen={(open) => {
+              if (!open) setDeleting(undefined);
+            }}
+            tone="destructive"
+            proceed_label="Delete announcement"
+            proceed_loading_label="Deleting…"
+            isLoading={mutations.remove.isPending}
+            keepOpenOnAccept
+            returnFocusRef={searchRef}
+            onAccept={() => {
+              setMessage(undefined);
+              mutations.remove.mutate({ id: deleting.id });
+            }}
+          >
+            <p>
+              Permanently delete <strong>{deleting.name}</strong>? This removes it from
+              the welcome board and releases its topic for future suggestions. Disable
+              it instead to keep its topic history.
+            </p>
+            {message && (
+              <p role="alert" className="text-destructive mt-3">
+                {message}
+              </p>
+            )}
+          </Modal>
+        )}
         {previewOpen && (
           <WelcomeDialog
             announcements={preview}

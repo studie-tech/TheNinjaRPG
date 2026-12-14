@@ -63,7 +63,7 @@ import {
   updateContentProposalMediaForApplyProposal,
 } from "@/queries/contentReview";
 import { fetchUser } from "@/queries/profile";
-import { deleteSplashEntryForRollback } from "@/queries/splash";
+import { deleteSplashEntry } from "@/queries/splash";
 import { gameAssetRouter } from "@/routers/asset";
 import { badgeRouter } from "@/routers/badge";
 import { bloodlineRouter } from "@/routers/bloodline";
@@ -842,7 +842,7 @@ const rollback = async (
       plan.entity
         ? updateEntity(ctx, type, entityId, plan.entity.payload)
         : type === "SPLASH"
-          ? deleteSplashEntryForRollback(ctx.drizzle, entityId).then(() => ({
+          ? deleteSplashEntry(ctx.drizzle, entityId).then(() => ({
               success: true,
               message: "Incomplete announcement removed",
             }))

@@ -70,5 +70,9 @@ export const useSplashMutations = (feedback: {
     onSuccess: (result) => reconcile(result),
     onError: feedback.onError,
   });
-  return { create, update, setEnabled };
+  const remove = api.splash.delete.useMutation({
+    onSuccess: (result) => reconcile(result),
+    onError: feedback.onError,
+  });
+  return { create, update, setEnabled, remove };
 };

@@ -44,8 +44,8 @@ export const insertSplashEntry = (
   data: SplashInput,
 ) => client.insert(splashAnnouncement).values({ id, ...columnValues(data) });
 
-/** Remove a newly inserted announcement when its creation or approval fails. */
-export const deleteSplashEntryForRollback = (client: DrizzleClient, id: string) =>
+/** Remove an announcement by identity for editorial deletion or creation rollback. */
+export const deleteSplashEntry = (client: DrizzleClient, id: string) =>
   client.delete(splashAnnouncement).where(eq(splashAnnouncement.id, id));
 
 /** Save one entry without replacing neighboring announcements or their enabled states. */
@@ -77,14 +77,18 @@ export const logSplashUpdate = (
   id: string,
   before: Partial<SplashInput>,
   after: Partial<SplashInput>,
+  operation: "Update" | "Delete" = "Update",
 ) =>
   client.insert(actionLog).values({
     id: nanoid(),
     userId,
     tableName: "splashAnnouncement",
     relatedId: id,
-    relatedMsg: `Update: ${after.name ?? id}`,
-    changes: calculateContentDiff(before, after),
+    relatedMsg: `${operation}: ${after.name ?? before.name ?? id}`,
+    changes:
+      operation === "Delete"
+        ? [`Deleted: ${JSON.stringify(before)}`]
+        : calculateContentDiff(before, after),
   });
 
 /** Recent announcements give the daily reviewer verified release/event context. */

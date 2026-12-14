@@ -99,7 +99,73 @@ describeWithDatabase("structured welcome announcements", () => {
     expect(
       (await player.setEnabled({ id: "tower-dispatch", enabled: false })).success,
     ).toBe(false);
+    expect((await player.delete({ id: "tower-dispatch" })).success).toBe(false);
     await expect(player.getForEdit()).rejects.toThrow("Only content staff");
+  });
+  it("deletes one entry, records its content, releases its topic and outdates suggestions", async () => {
+    const db = await getTestDatabase();
+    await db
+      .insert(splashAnnouncement)
+      .values([
+        splashEntry(),
+        splashEntry({ id: "neighbor", topicKey: "neighbor", name: "Neighbor" }),
+      ]);
+    const reviewer = await callerFor(contentReviewRouter, "splash-editor");
+    expect(
+      (
+        await reviewer.create({
+          entityType: "SPLASH",
+          entityId: "tower-dispatch",
+          category: "CONSISTENCY",
+          title: "Clarify the announcement",
+          rationale: "Explain the village activity.",
+          data: splashInput({ name: "Clearer news" }),
+        })
+      ).success,
+    ).toBe(true);
+    const player = await callerFor(splashRouter, "splash-player");
+    expect((await player.delete({ id: "tower-dispatch" })).success).toBe(false);
+    const editor = await callerFor(splashRouter, "splash-editor");
+    expect((await editor.delete({ id: "tower-dispatch" })).success).toBe(true);
+    expect((await editor.getForEdit()).map((entry) => entry.id)).toEqual(["neighbor"]);
+    expect((await player.get()).announcements.map((entry) => entry.id)).toEqual([
+      "neighbor",
+    ]);
+    expect((await db.query.contentProposal.findFirst())?.status).toBe("OUTDATED");
+    const log = await db.query.actionLog.findFirst();
+    expect(log).toMatchObject({
+      relatedId: "tower-dispatch",
+      relatedMsg: "Delete: Defend the village",
+      userId: "splash-editor",
+    });
+    expect(JSON.stringify(log?.changes)).toContain("Defend the village");
+    expect((await editor.delete({ id: "tower-dispatch" })).success).toBe(false);
+    expect((await editor.create({ data: splashInput() })).success).toBe(true);
+  });
+  it("preserves creation time while recording edits and status changes", async () => {
+    const db = await getTestDatabase();
+    const entry = splashEntry();
+    await db.insert(splashAnnouncement).values(entry);
+    const editor = await callerFor(splashRouter, "splash-editor");
+    expect(
+      (
+        await editor.update({
+          id: entry.id,
+          data: splashInput({ name: "Edited news" }),
+        })
+      ).success,
+    ).toBe(true);
+    const [edited] = await editor.getForEdit();
+    expect(edited?.createdAt).toEqual(entry.createdAt);
+    expect(edited!.updatedAt.getTime()).toBeGreaterThan(entry.updatedAt.getTime());
+    expect((await editor.setEnabled({ id: entry.id, enabled: false })).success).toBe(
+      true,
+    );
+    const [disabled] = await editor.getForEdit();
+    expect(disabled?.createdAt).toEqual(entry.createdAt);
+    expect(disabled!.updatedAt.getTime()).toBeGreaterThanOrEqual(
+      edited!.updatedAt.getTime(),
+    );
   });
   it("publishes up to ten entries independently, with priority and schedule boundaries", async () => {
     const db = await getTestDatabase();
