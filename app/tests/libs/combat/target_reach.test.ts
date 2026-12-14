@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   actionAimsAtFighter,
+  getReachMiss,
   validateActionTarget,
 } from "@/libs/combat/targetValidation";
 import type { CombatAction, ReturnedBattle } from "@/libs/combat/types";
@@ -75,7 +76,20 @@ const scenario = (actorActionPoints: number, activeUserId = "actor") => {
       },
       fighterId,
     );
-  return { check, aimsFromTile };
+  /** Why a tap with the action on the column did nothing, judged by the hit fighter. */
+  const reachMiss = (action: CombatAction, col: number, fighterId?: string) =>
+    getReachMiss(
+      {
+        user: battle.usersState.find((user) => user.userId === "actor")!,
+        battle,
+        action,
+        grid,
+        target: tile(col),
+        timeDiff: 0,
+      },
+      fighterId,
+    );
+  return { check, aimsFromTile, reachMiss };
 };
 
 const heal = makeCombatAction({
@@ -151,5 +165,60 @@ describe("actionAimsAtFighter", () => {
     // The heal lands on the ally's tile; the sprite hit is a teammate out of its reach.
     expect(check(heal, "distant", 2)).toEqual({ valid: true, aims: false });
     expect(check(heal, "distant", 4)).toEqual({ valid: false, aims: false });
+  });
+});
+
+describe("getReachMiss", () => {
+  const jab = { ...strike, id: "jab", name: "Jab", range: 1 };
+
+  it("names the reach and the distance of a fighter beyond it", () => {
+    const { reachMiss } = scenario(100);
+    expect(reachMiss(jab, 3, "enemy")).toEqual({
+      range: 1,
+      distance: 2,
+      fighterName: "enemy",
+    });
+    expect(reachMiss(jab, 4, "distant")).toMatchObject({ range: 1, distance: 3 });
+  });
+
+  it("names the distance of an empty tile beyond reach", () => {
+    const { reachMiss } = scenario(100);
+    expect(reachMiss(jab, 4)).toEqual({
+      range: 1,
+      distance: 3,
+      fighterName: undefined,
+    });
+  });
+
+  it("stays quiet within reach", () => {
+    const { reachMiss } = scenario(100);
+    expect(reachMiss(jab, 2, "ally")).toBeUndefined();
+    expect(reachMiss(strike, 3, "enemy")).toBeUndefined();
+  });
+
+  it("judges a tapped fighter by where it stands, not the tile under the tap", () => {
+    const { reachMiss } = scenario(100);
+    // A tall sprite drawn over a tile in reach is still out of reach.
+    expect(reachMiss(jab, 2, "enemy")).toMatchObject({ distance: 2 });
+    expect(reachMiss(jab, 4, "ally")).toBeUndefined();
+  });
+
+  it("leaves taps the actor cannot act on to other feedback", () => {
+    expect(scenario(100, "enemy").reachMiss(jab, 3, "enemy")).toBeUndefined();
+    expect(scenario(30).reachMiss(jab, 3, "enemy")).toBeUndefined();
+    const cooling = { ...jab, cooldown: 3, lastUsedRound: 2 };
+    expect(scenario(100).reachMiss(cooling, 3, "enemy")).toBeUndefined();
+  });
+
+  it("names a reach of the actor's own tile", () => {
+    const { reachMiss } = scenario(100);
+    expect(reachMiss(selfBuff, 3, "enemy")).toMatchObject({ range: 0, distance: 2 });
+  });
+
+  it("ignores actions whose reach is not limited", () => {
+    const { reachMiss } = scenario(100);
+    expect(
+      reachMiss({ ...strike, method: "ALL", range: 1 }, 4, "distant"),
+    ).toBeUndefined();
   });
 });

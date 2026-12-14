@@ -29,6 +29,7 @@ import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { useTutorialSky } from "@/hooks/useTutorialSky";
 import { CombatAggro } from "@/layout/CombatAggro";
 import { CombatLobby } from "@/layout/CombatLobby";
+import { type CombatReachMiss, CombatReachNotice } from "@/layout/CombatReachNotice";
 import { CombatResourceBars } from "@/layout/CombatResourceBars";
 import { CombatResultScreen } from "@/layout/CombatResultScreen";
 import Loader from "@/layout/Loader";
@@ -51,6 +52,7 @@ import { stillInBattle } from "@/libs/combat/inBattle";
 import { inspectsBattlefieldTap } from "@/libs/combat/inspection";
 import {
   actionAimsAtFighter,
+  getReachMiss,
   validateActionTarget,
 } from "@/libs/combat/targetValidation";
 import { getTurnControl, resolveControlledActorId } from "@/libs/combat/turn";
@@ -169,6 +171,8 @@ const Combat: React.FC<CombatProps> = (props) => {
   const [guidedTile, setGuidedTile] = useState<{ col: number; row: number } | null>(
     null,
   );
+  // The field's answer to the last tap beyond the selected action's reach.
+  const [reachMiss, setReachMiss] = useState<CombatReachMiss>();
 
   // Mutation protection
 
@@ -877,6 +881,21 @@ const Combat: React.FC<CombatProps> = (props) => {
           }
         : undefined;
     const isValid = !!check && validateActionTarget(check).isValid;
+    // A tap the action cannot reach says so, at the tile or the fighter it landed on.
+    const miss = check && !isValid ? getReachMiss(check, character?.userId) : undefined;
+    setReachMiss((shown) =>
+      miss && action
+        ? {
+            ...miss,
+            key: (shown?.key ?? 0) + 1,
+            tile: character
+              ? parseTileKey(character.tileKey)
+              : { col: target.col, row: target.row },
+            actionName: action.name,
+            isMove: action.effects.some((effect) => effect.type === "move"),
+          }
+        : undefined,
+    );
     if (
       character?.userId &&
       inspectsBattlefieldTap(
@@ -1013,7 +1032,18 @@ const Combat: React.FC<CombatProps> = (props) => {
   useEffect(() => {
     dismissHoverDetails();
     setAggroTarget(null);
+    setReachMiss(undefined);
   }, [battleId, result, config.showAggro, selectedActionId]);
+  // The answer to a tap out of reach fades once read, and when the field moves on.
+  useEffect(() => {
+    if (!reachMiss) return;
+    const timer = setTimeout(() => setReachMiss(undefined), REACH_MISS_MS);
+    return () => clearTimeout(timer);
+  }, [reachMiss]);
+  const battleVersion = battleState.battle?.version;
+  useEffect(() => {
+    setReachMiss(undefined);
+  }, [battleVersion]);
 
   // Clear hover state on mouse leave from combat area
   useEffect(() => {
@@ -1052,6 +1082,7 @@ const Combat: React.FC<CombatProps> = (props) => {
           id={TUTORIAL_COMBAT_TILE_ID}
           onPlaced={announceTutorialLayout}
         />
+        {!result && <CombatReachNotice anchors={fieldAnchors} notice={reachMiss} />}
       </div>
 
       {!result &&
@@ -1139,6 +1170,15 @@ const isSameTile = (
   a: { col: number; row: number } | null,
   b: { col: number; row: number } | null,
 ) => (a && b ? a.col === b.col && a.row === b.row : a === b);
+
+/** The tile a fighter stands on, from the scene's `col,row` key. */
+const parseTileKey = (key: string) => {
+  const [col = 0, row = 0] = key.split(",").map(Number);
+  return { col, row };
+};
+
+/** How long the field's answer to a tap out of reach stays up. */
+const REACH_MISS_MS = 3500;
 
 /** A combatant standing on a guided hex, in tiles from the hex's front edge: its ring passes behind them. */
 const GUIDED_TILE_FIGURE = { width: 0.6, height: 1.45, isFigure: true };

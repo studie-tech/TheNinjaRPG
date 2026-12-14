@@ -1591,7 +1591,9 @@ describe("getTutorialFightNudge", () => {
         { kind: "tile" } as const,
       ]) {
         expect(getTutorialFightNudge({ ...info, press: basicAttack, pointsAt })).toBe(
-          accepted ? undefined : "Not Basic Attack yet.",
+          accepted
+            ? undefined
+            : "Basic Attack reaches 1 tile, but your opponent is 2 tiles away.",
         );
       }
     }
@@ -1625,6 +1627,80 @@ describe("getTutorialFightNudge", () => {
     expect(nudge(basicAttack, undefined, false)).toBe(wait);
     expect(nudge({ kind: "actionPoints" }, undefined, false)).toBe(wait);
     expect(nudge({ kind: "field" }, undefined, false)).toBeUndefined();
+  });
+
+  it("answers a strike out of reach with its reach and the opponent's distance", () => {
+    const far = (press: Parameters<typeof nudge>[0], selectedActionId?: string) =>
+      getTutorialFightNudge({
+        press,
+        pointsAt: { kind: "action", actionId: "move" },
+        isPlayersTurn: true,
+        distanceToEnemy: 2,
+        options,
+        selectedActionId,
+      });
+    const reach = "Basic Attack reaches 1 tile, but your opponent is 2 tiles away.";
+    expect(far(basicAttack)).toBe(reach);
+    expect(far({ kind: "field" }, "basicAttack")).toBe(reach);
+    expect(far({ kind: "field" })).toBe("Not the field yet.");
+    // Meditate reaches no opponent, so the field is simply not the lesson's control.
+    expect(far({ kind: "field" }, "meditate")).toBe("Not the field yet.");
+    expect(far({ kind: "action", actionId: "meditate" })).toBe("Not Meditate yet.");
+  });
+
+  it("names the reach on a field tap while the lesson points at a tile", () => {
+    const tapped = (distanceToEnemy: number) =>
+      getTutorialFightNudge({
+        press: { kind: "field" },
+        pointsAt: { kind: "tile" },
+        isPlayersTurn: true,
+        distanceToEnemy,
+        options,
+        selectedActionId: "basicAttack",
+      });
+    expect(tapped(3)).toBe(
+      "Basic Attack reaches 1 tile, but your opponent is 3 tiles away.",
+    );
+    expect(tapped(1)).toBeUndefined();
+  });
+
+  it("leaves a coached turn's field tap to the coaching", () => {
+    expect(
+      getTutorialFightNudge({
+        press: { kind: "field" },
+        isPlayersTurn: true,
+        distanceToEnemy: 2,
+        options,
+        selectedActionId: "basicAttack",
+      }),
+    ).toBeUndefined();
+  });
+
+  it("answers only a strike out of reach before the guided turn", () => {
+    const intro = (
+      press: Parameters<typeof nudge>[0],
+      selectedActionId?: string,
+      distanceToEnemy = 2,
+      isPlayersTurn = true,
+    ) =>
+      getTutorialFightNudge({
+        press,
+        isPlayersTurn,
+        distanceToEnemy,
+        options,
+        selectedActionId,
+        isIntro: true,
+      });
+    expect(intro({ kind: "field" }, "basicAttack")).toBe(
+      "Basic Attack reaches 1 tile, but your opponent is 2 tiles away. Move closer first.",
+    );
+    expect(intro({ kind: "field" }, "basicAttack", 1)).toBeUndefined();
+    expect(intro({ kind: "field" }, "basicAttack", 2, false)).toBeUndefined();
+    expect(intro({ kind: "field" }, "meditate")).toBeUndefined();
+    expect(intro({ kind: "field" })).toBeUndefined();
+    expect(intro(basicAttack)).toBeUndefined();
+    expect(intro({ kind: "action", actionId: "move" })).toBeUndefined();
+    expect(intro({ kind: "actionPoints" }, "basicAttack")).toBeUndefined();
   });
 
   it("ignores an action the fight does not offer", () => {

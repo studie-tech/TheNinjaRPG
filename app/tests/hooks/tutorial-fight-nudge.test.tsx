@@ -186,6 +186,32 @@ describe("useTutorialFightNudge", () => {
     expect(result.current).toBeUndefined();
   });
 
+  it("answers a strike tapped out of reach before the guided turn", () => {
+    const { result } = renderHook(() =>
+      useTutorialFightNudge({
+        guide: {
+          ...guide,
+          distanceToEnemy: 2,
+          selectedActionId: "basicAttack",
+          isIntro: true,
+        },
+        step: {
+          id: "combat-turns",
+          title: "Action Points",
+          elementIds: ["tutorial-combat-action-timer"],
+        },
+      }),
+    );
+    click("ap-bar");
+    click("meditate-label");
+    expect(result.current).toBeUndefined();
+    click("canvas");
+    expect(result.current).toEqual({
+      key: 1,
+      text: "Basic Attack reaches 1 tile, but your opponent is 2 tiles away. Move closer first.",
+    });
+  });
+
   it("does nothing outside a guided fight", () => {
     const { result } = renderHook(() =>
       useTutorialFightNudge({ guide: undefined, step: selectBasicAttack }),
