@@ -12,6 +12,7 @@ import { conversationChannel, subscribeConversation } from "@/libs/conversationE
 import { SESSION_CHANGED_MESSAGE, SESSION_EXPIRED_MESSAGE } from "@/libs/trpcSession";
 import * as audio from "@/utils/audio";
 import * as routing from "@/utils/routing";
+import { deferred } from "../setup/deferred";
 import { testRouter } from "../setup/router";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 
@@ -103,7 +104,7 @@ it.each([SESSION_CHANGED_MESSAGE, SESSION_EXPIRED_MESSAGE])(
   },
 );
 
-it.each(["unmount", "account switch", "disconnect", "new socket", "unsubscribe"])(
+it.each(["unmount", "account switch", "disconnect", "new socket"])(
   "cancels a pending retry after %s",
   async (change) => {
     const test = await mount();
@@ -112,60 +113,134 @@ it.each(["unmount", "account switch", "disconnect", "new socket", "unsubscribe"]
     act(() => test.change(change));
     await advance(30_000);
     expect(test.respond).toHaveBeenCalledTimes(1);
-    if (change === "unsubscribe")
-      expect(callback).toHaveBeenCalledWith(expect.any(Error), null);
-    else expect(callback).not.toHaveBeenCalled();
+    expect(callback).not.toHaveBeenCalled();
   },
 );
-
-it("settles a cancelled pending subscription and authorizes when the conversation reopens", async () => {
-  const test = await mount();
-  test.respond.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-  const cancelled = await test.authorize("private-conversation-open");
-  test.socket.unsubscribe("private-conversation-open");
-  await advance(1000);
-  expect(cancelled).toHaveBeenCalledWith(expect.any(Error), null);
-  expect(test.respond).toHaveBeenCalledTimes(1);
-  const reopened = await test.authorize("private-conversation-open");
-  expect(reopened).toHaveBeenCalledWith(null, { auth: "signed" });
-  expect(test.respond).toHaveBeenCalledTimes(2);
-});
 
 it.each(["response", "retry"])(
-  "removes closed conversation channels during authorization %s before reconnecting",
+  "keeps a closed conversation out of reconnect subscriptions while its %s is pending",
   async (pending) => {
     const test = await mount();
-    const finishes: Array<(value: object) => void> = [];
-    test.respond.mockImplementation(() =>
+    const finish = deferred<object>();
+    test.respond.mockImplementationOnce(() =>
       pending === "retry"
         ? Promise.reject(new TypeError("Failed to fetch"))
-        : new Promise<object>((resolve) => finishes.push(resolve)),
+        : finish.promise,
     );
-    for (const conversationId of ["first", "second"]) {
-      let close!: () => void;
-      await act(async () => {
-        close = subscribeConversation(test.socket, conversationId, "history", vi.fn());
-      });
-      close();
-      expect(test.socket.channel(conversationChannel(conversationId))).toBeDefined();
-    }
+    let close!: () => void;
     await act(async () => {
-      for (const finish of finishes) finish({ success: true, auth: "closed" });
+      close = subscribeConversation(test.socket, "closed", "history", vi.fn());
     });
-    if (pending === "retry") await advance(1000);
-    for (const conversationId of ["first", "second"])
-      expect(test.socket.channel(conversationChannel(conversationId))).toBeUndefined();
-    const attempts = test.respond.mock.calls.length;
-    await act(async () => test.socket.subscribeAll());
-    expect(test.respond).toHaveBeenCalledTimes(attempts + 1);
-    expect(test.respond.mock.calls.at(-1)?.[1]).toEqual({
-      socketId: "socket-player",
-      channelName: "private-inbox-player",
-    });
+    close();
+    test.disconnect();
+    await act(async () => finish.resolve({ success: true, auth: "closed" }));
+    await advance(30_000);
+    expect(test.socket.channel(conversationChannel("closed"))).toBeUndefined();
+    await act(async () => test.reconnect());
+    expect(
+      test.respond.mock.calls.filter(
+        ([, input]) =>
+          (input as { channelName: string }).channelName ===
+          conversationChannel("closed"),
+      ),
+    ).toHaveLength(1);
+    expect(test.respond).toHaveBeenLastCalledWith(
+      "comments.authorizeConversationChannel",
+      { socketId: "reconnected-player", channelName: "private-inbox-player" },
+    );
   },
 );
 
-it.each(["unmount", "account switch", "disconnect", "new socket", "unsubscribe"])(
+it.each(["response", "retry"])(
+  "authorizes a rapidly reopened conversation independently of its closed %s",
+  async (pending) => {
+    const test = await mount();
+    const finish = deferred<object>();
+    test.respond.mockImplementationOnce(() =>
+      pending === "retry"
+        ? Promise.reject(new TypeError("Failed to fetch"))
+        : finish.promise,
+    );
+    let close!: () => void;
+    await act(async () => {
+      close = subscribeConversation(test.socket, "reopened", "history", vi.fn());
+    });
+    const oldChannel = test.socket.channel(conversationChannel("reopened"));
+    close();
+    const onEvent = vi.fn();
+    await act(async () => {
+      close = subscribeConversation(test.socket, "reopened", "history", onEvent);
+    });
+    const channel = test.socket.channel(conversationChannel("reopened"))!;
+    expect(channel).not.toBe(oldChannel);
+    await act(async () => finish.resolve({ success: true, auth: "stale" }));
+    await advance(30_000);
+    expect(test.respond).toHaveBeenCalledTimes(2);
+    expect(
+      test.send.mock.calls.filter(
+        ([event, data]) =>
+          event === "pusher:subscribe" && data.channel === channel.name,
+      ),
+    ).toEqual([
+      [
+        "pusher:subscribe",
+        { auth: "signed", channel_data: undefined, channel: channel.name },
+      ],
+    ]);
+    channel.emit("event", { message: "new" });
+    expect(onEvent).toHaveBeenCalledWith({ message: "new" }, true);
+    close();
+  },
+);
+
+it("unsubscribes an authorized conversation awaiting confirmation only after its last view closes", async () => {
+  const test = await mount();
+  const liveEvent = vi.fn();
+  let closeLive!: () => void;
+  let closePage!: () => void;
+  let closePanel!: () => void;
+  await act(async () => {
+    closeLive = subscribeConversation(test.socket, "live", "other", liveEvent);
+    closePage = subscribeConversation(test.socket, "shared", "history", vi.fn());
+    closePanel = subscribeConversation(test.socket, "shared", "history", vi.fn());
+  });
+  const live = test.socket.channel(conversationChannel("live"))!;
+  live.handleEvent({ event: "pusher_internal:subscription_succeeded", data: {} });
+  const shared = test.socket.channel(conversationChannel("shared"))!;
+  expect(shared.subscriptionPending).toBe(true);
+  closePage();
+  expect(test.socket.channel(shared.name)).toBe(shared);
+  expect(test.send).not.toHaveBeenCalledWith("pusher:unsubscribe", {
+    channel: shared.name,
+  });
+  closePanel();
+  expect(test.socket.channel(shared.name)).toBeUndefined();
+  expect(
+    test.send.mock.calls.filter(([, data]) => data.channel === shared.name),
+  ).toEqual([
+    [
+      "pusher:subscribe",
+      { auth: "signed", channel_data: undefined, channel: shared.name },
+    ],
+    ["pusher:unsubscribe", { channel: shared.name }],
+  ]);
+  live.emit("event", { message: "new" });
+  expect(liveEvent).toHaveBeenCalledWith({ message: "new" }, true);
+  expect(test.socket.channel(live.name)).toBe(live);
+  test.disconnect();
+  await act(async () => test.reconnect());
+  expect(test.socket.channel(live.name)).toBe(live);
+  expect(test.respond).toHaveBeenCalledWith("comments.authorizeConversationChannel", {
+    socketId: "reconnected-player",
+    channelName: live.name,
+  });
+  live.emit("event", { message: "reconnected" });
+  expect(liveEvent).toHaveBeenCalledWith({ message: "reconnected" }, true);
+  closeLive();
+  expect(test.send).toHaveBeenCalledWith("pusher:unsubscribe", { channel: live.name });
+});
+
+it.each(["unmount", "account switch", "disconnect", "new socket"])(
   "discards an authorization response after %s",
   async (change) => {
     const test = await mount();
@@ -179,9 +254,7 @@ it.each(["unmount", "account switch", "disconnect", "new socket", "unsubscribe"]
     const callback = await test.authorize();
     act(() => test.change(change));
     await act(async () => finish({ success: true, auth: "stale" }));
-    if (change === "unsubscribe")
-      expect(callback).toHaveBeenCalledWith(expect.any(Error), null);
-    else expect(callback).not.toHaveBeenCalled();
+    expect(callback).not.toHaveBeenCalled();
     expect(test.respond).toHaveBeenCalledTimes(1);
   },
 );
@@ -214,7 +287,7 @@ async function mount() {
     },
   });
   sockets.push(socket);
-  vi.spyOn(socket, "send_event").mockReturnValue(true);
+  const send = vi.spyOn(socket, "send_event").mockReturnValue(true);
   vi.spyOn(socket, "disconnect").mockImplementation(() => undefined);
   vi.spyOn(Pusher, "default").mockImplementation(((
     _key: string,
@@ -252,6 +325,16 @@ async function mount() {
   return {
     respond,
     socket,
+    send,
+    disconnect: () => {
+      socket.connection.state = "disconnected";
+      socket.connection.emit("disconnected", {});
+    },
+    reconnect: () => {
+      socket.connection.state = "connected";
+      socket.connection.socket_id = "reconnected-player";
+      socket.connection.emit("connected", {});
+    },
     change: (change: string) => {
       if (change === "unmount") view.unmount();
       else if (change === "account switch") {
@@ -259,7 +342,6 @@ async function mount() {
         view.rerender({ userId: "other-player" });
       } else if (change === "disconnect") socket.connection.state = "disconnected";
       else if (change === "new socket") socket.connection.socket_id = "new-socket";
-      else socket.unsubscribe("private-inbox-player");
     },
     authorize: async (channelName = "private-inbox-player") => {
       await act(async () => socket.subscribe(channelName));

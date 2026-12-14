@@ -111,6 +111,12 @@ export const subscribeConversation = (
     if (listeners.size > 0) return;
     channel.unbind("event", subscription.onEvent);
     channel.unbind("pusher:subscription_succeeded", subscription.onSubscribed);
+    // A pending channel stays registered for reconnects until its confirmation arrives.
+    // Send the unsubscribe even if its subscribe frame is still awaiting confirmation.
+    if (channel.subscriptionPending) {
+      channel.unsubscribe();
+      channel.disconnect();
+    }
     pusher.unsubscribe(channelName);
     channels.delete(conversationId);
   };

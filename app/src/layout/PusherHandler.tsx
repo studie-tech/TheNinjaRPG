@@ -604,26 +604,19 @@ export const usePusherHandler = (
             pusher?.channel(channelName) === channel &&
             pusher.connection.state === "connected" &&
             pusher.connection.socket_id === socketId;
-          // Settle pending authorization before removing the channel from reconnect subscriptions.
-          const cancelIfUnsubscribed = () => {
-            if (!channel?.subscriptionCancelled) return false;
-            callback(new Error("Subscription cancelled"), null);
-            pusher?.unsubscribe(channelName);
-            return true;
-          };
           const authorize = (attempt: number) => {
-            if (!isCurrent() || cancelIfUnsubscribed()) return;
+            if (!isCurrent()) return;
             utils.client.comments.authorizeConversationChannel
               .mutate({ socketId, channelName })
               .then(
                 (result) => {
-                  if (!isCurrent() || cancelIfUnsubscribed()) return;
+                  if (!isCurrent()) return;
                   if (result.success && result.auth)
                     callback(null, { auth: result.auth });
                   else callback(new Error(result.message), null);
                 },
                 (error: unknown) => {
-                  if (!isCurrent() || cancelIfUnsubscribed()) return;
+                  if (!isCurrent()) return;
                   const isTransient =
                     error instanceof TRPCClientError &&
                     error.message !== SESSION_CHANGED_MESSAGE &&
