@@ -22,7 +22,7 @@ import {
   updateUserAvatar,
   updateUserDataForCreateAvatar,
 } from "@/queries/avatar";
-import { fetchUser, findUserById } from "@/queries/profile";
+import { fetchUser, findUserById, refundUserReputationPoints } from "@/queries/profile";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -53,25 +53,31 @@ export const avatarRouter = createTRPCRouter({
         return errorResponse("Not enough reputation points");
       }
       if (user.isBanned) return errorResponse("You are banned");
-      // Create avatar
+      // Only a successful reservation may spend generation and upload credits.
+      const debit = await updateUserDataForCreateAvatar(ctx.drizzle, ctx);
+      if (debit.rowsAffected !== 1) {
+        return errorResponse("Not enough reputation points");
+      }
       const { avatarUrl, thumbnailUrl } = await createUserAvatar(
         ctx.drizzle,
         user,
         true,
-      );
-      if (!avatarUrl)
+      ).catch(async (error: unknown) => {
+        await refundUserReputationPoints(ctx.drizzle, COST_GENERATE_AVATAR, ctx.userId);
+        throw error;
+      });
+      if (!avatarUrl) {
+        await refundUserReputationPoints(ctx.drizzle, COST_GENERATE_AVATAR, ctx.userId);
         return {
           ...errorResponse("Failed to create avatar"),
           ...getUnchargedAvatarUserUpdate(),
         };
-      const userPatch = getGeneratedAvatarPatch(avatarUrl, thumbnailUrl);
-
-      // Mutate: the avatar joins the selectable history only once its debit succeeded.
-      const result = await updateUserDataForCreateAvatar(ctx.drizzle, userPatch, ctx);
-      if (result.rowsAffected !== 1) {
-        return errorResponse("Not enough reputation points");
       }
-      await insertHistoricalAvatarForCreateAvatar(ctx.drizzle, ctx, userPatch);
+      const userPatch = getGeneratedAvatarPatch(avatarUrl, thumbnailUrl);
+      await Promise.all([
+        updateUserAvatar(ctx.drizzle, userPatch, ctx.userId),
+        insertHistoricalAvatarForCreateAvatar(ctx.drizzle, ctx, userPatch),
+      ]);
       return {
         success: true,
         message: "Avatar created",

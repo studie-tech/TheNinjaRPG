@@ -5,7 +5,7 @@ import * as replicate from "@/libs/replicate";
 import { avatarRouter } from "@/server/api/routers/avatar";
 import * as avatarImages from "@/server/utils/avatarImages";
 import { insertUsers } from "../../../setup/factories";
-import { beforeStatements } from "../../../setup/statements";
+import { beforeStatements, holdReads } from "../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -155,7 +155,7 @@ describeWithDatabase("Avatar cache reconciliation", () => {
       userDelta: {},
     });
     expect(counted.getReads()).toBe(1);
-    expect(counted.getUserWrites()).toBe(0);
+    expect(counted.getUserWrites()).toBe(2);
     expect(writeHistory).not.toHaveBeenCalled();
     expect(
       await database.query.userData.findFirst({
@@ -194,7 +194,62 @@ describeWithDatabase("Avatar cache reconciliation", () => {
     expect(result.userPatch).toBeUndefined();
     expect(result.userDelta).toBeUndefined();
     expect(counted.getReads()).toBe(1);
-    // The unpaid generation never becomes a selectable history entry.
+    expect(replicate.fastTxt2imgReplicate).not.toHaveBeenCalled();
+    // A refused reservation does not generate or enter selectable history.
+    expect(
+      await database.query.historicalAvatar.findMany({
+        where: eq(historicalAvatar.userId, userId),
+      }),
+    ).toEqual([]);
+  });
+
+  it("generates only one paid avatar when concurrent requests share the same balance", async () => {
+    const database = await getTestDatabase();
+    await database
+      .update(userData)
+      .set({ reputationPoints: 1 })
+      .where(eq(userData.userId, userId));
+    stubGeneration();
+    const caller = callerForDatabase(
+      avatarRouter,
+      userId,
+      holdReads(database, "userData", 2),
+    );
+    const results = await Promise.all([caller.createAvatar(), caller.createAvatar()]);
+    expect(results.filter((result) => result.success)).toHaveLength(1);
+    expect(replicate.fastTxt2imgReplicate).toHaveBeenCalledTimes(1);
+    expect(replicate.createThumbnail).toHaveBeenCalledTimes(1);
+    expect(
+      (await database.query.userData.findFirst({ where: eq(userData.userId, userId) }))
+        ?.reputationPoints,
+    ).toBe(0);
+    expect(
+      await database.query.historicalAvatar.findMany({
+        where: eq(historicalAvatar.userId, userId),
+      }),
+    ).toHaveLength(1);
+  });
+
+  it("refunds generation exceptions without overwriting concurrent earnings", async () => {
+    const database = await getTestDatabase();
+    await database
+      .update(userData)
+      .set({ reputationPoints: 1 })
+      .where(eq(userData.userId, userId));
+    stubGeneration();
+    vi.spyOn(replicate, "fastTxt2imgReplicate").mockImplementation(async () => {
+      await database
+        .update(userData)
+        .set({ reputationPoints: sql`${userData.reputationPoints} + 5` })
+        .where(eq(userData.userId, userId));
+      throw new Error("Generation unavailable");
+    });
+    const caller = callerForDatabase(avatarRouter, userId, database);
+    await expect(caller.createAvatar()).rejects.toThrow("Generation unavailable");
+    expect(
+      (await database.query.userData.findFirst({ where: eq(userData.userId, userId) }))
+        ?.reputationPoints,
+    ).toBe(6);
     expect(
       await database.query.historicalAvatar.findMany({
         where: eq(historicalAvatar.userId, userId),

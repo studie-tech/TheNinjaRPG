@@ -20,18 +20,16 @@ export const fetchAvatar = async (client: DrizzleClient, id: number) => {
 };
 
 /**
- * Set the active avatar and debit its shared cost in one balance-guarded statement.
- * The caller checks rowsAffected before reporting a successful purchase.
+ * Reserve the generation cost before provider work; the caller checks rowsAffected
+ * and refunds failed generation.
  */
 export const updateUserDataForCreateAvatar = (
   client: Pick<DrizzleClient, "update">,
-  userPatch: { avatar: string; avatarLight: null | string },
   ctx: { userId: string },
 ) =>
   client
     .update(userData)
     .set({
-      ...userPatch,
       reputationPoints: sql`${userData.reputationPoints} - ${COST_GENERATE_AVATAR}`,
     })
     .where(
