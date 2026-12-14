@@ -686,6 +686,10 @@
     {
       "image": "https://ui0arpl8sm.ufs.sh/f/N7kF1TGWfhs3XzWODNibz.png",
       "profile": "quest.kuzenbo-shrine"
+    },
+    {
+      "image": "https://ui0arpl8sm.ufs.sh/f/3zD8fV-vgJEtRt-lO_lcW.png",
+      "profile": "quest.skyglass-wreck"
     }
   ],
   "models": {
@@ -1572,6 +1576,16 @@
         "decodedBytes": 98204
       },
       "displayHeight": 5.048836351848756,
+      "randomRotation": false
+    },
+    "quest.skyglass-wreck": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZJgsbRaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
+        "sha256": "4341bcfcbe5d06c31d299aa24975006757f501da2a57d916ce69325fb3c79b38",
+        "bytes": 1097279,
+        "decodedBytes": 1214392
+      },
+      "displayHeight": 1.8062477925081715,
       "randomRotation": false
     }
   }
