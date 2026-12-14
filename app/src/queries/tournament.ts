@@ -1,9 +1,17 @@
 /**
  * Database access for tournament; authorization and transaction scopes stay in callers.
  */
-import { and, eq, ne, type SQL } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import { and, eq, exists, gt, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { nanoid } from "nanoid";
 import type { TournamentMatch } from "@/drizzle/schema";
-import { tournament, tournamentMatch, tournamentRecord } from "@/drizzle/schema";
+import {
+  clan,
+  tournament,
+  tournamentMatch,
+  tournamentRecord,
+  userData,
+} from "@/drizzle/schema";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
 import { withoutActivityReservation } from "@/queries/activityReservation";
 import { nextSnapshotSql } from "@/queries/concurrency";
@@ -71,11 +79,6 @@ export const fetchMatch = async (client: DrizzleClient, matchId: string) => {
     with: matchUsers,
   });
 };
-
-import { exists, gt, gte, inArray, isNull, or, sql } from "drizzle-orm";
-import { nanoid } from "nanoid";
-
-import { clan, userData } from "@/drizzle/schema";
 
 /** Build the `clan` bank debit for `createTournament`, guarded by the bank covering the prize. */
 export const updateClanForCreateTournament = (

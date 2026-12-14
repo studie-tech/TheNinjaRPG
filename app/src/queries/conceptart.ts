@@ -2,8 +2,10 @@
  * Database access for conceptart; authorization and transaction scopes stay in callers.
  */
 
-import { eq } from "drizzle-orm";
-import { conceptImage } from "@/drizzle/schema";
+import { and, eq, gt, gte, notExists, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
+import { COST_CONCEPT_IMAGE, COST_CONCEPT_VIDEO } from "@/drizzle/constants";
+import { conceptImage, userData, userLikes } from "@/drizzle/schema";
 import { indexableConceptArt } from "@/libs/conceptart";
 import { userCardColumns } from "@/queries/userColumns";
 import type { DrizzleClient } from "@/server/db";
@@ -27,11 +29,6 @@ export const fetchImage = async (
   });
   return result;
 };
-
-import { and, gt, gte, notExists, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/mysql-core";
-import { COST_CONCEPT_IMAGE, COST_CONCEPT_VIDEO } from "@/drizzle/constants";
-import { userData, userLikes } from "@/drizzle/schema";
 
 /** Build the `conceptImage` reaction counter change for `toggleEmotion`, using predicates on `id`. */
 export const updateConceptImageForToggleEmotion = (
@@ -135,18 +132,6 @@ export const updateUserDataForCreate = (
         gte(userData.reputationPoints, COST_CONCEPT_IMAGE),
       ),
     );
-
-/** Return the reputation points `create` debited when its image could not be saved. */
-export const refundUserDataForCreate = (
-  client: Pick<DrizzleClient, "update">,
-  ctx: { userId: string },
-) =>
-  client
-    .update(userData)
-    .set({
-      reputationPoints: sql`${userData.reputationPoints} + ${COST_CONCEPT_IMAGE}`,
-    })
-    .where(eq(userData.userId, ctx.userId));
 
 /** Build the `conceptImage` insert for `create`. */
 export const insertConceptImageForCreate = (

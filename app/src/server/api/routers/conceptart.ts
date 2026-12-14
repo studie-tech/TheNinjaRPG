@@ -27,7 +27,6 @@ import {
   insertConceptImageForCreateVideo,
   insertUserLikesForToggleEmotion,
   listConceptImageForGetAll,
-  refundUserDataForCreate,
   updateConceptImageForFinalizeVideoUpload,
   updateConceptImageForFinalizeVideoUpload2,
   updateConceptImageForFinalizeVideoUpload3,
@@ -37,7 +36,7 @@ import {
   updateUserDataForCreateVideo,
   updateUserDataForCreateVideo2,
 } from "@/queries/conceptart";
-import { fetchUser } from "@/queries/profile";
+import { fetchUser, refundUserReputationPoints } from "@/queries/profile";
 
 import {
   baseServerResponse,
@@ -131,11 +130,11 @@ export const conceptartRouter = createTRPCRouter({
           await insertConceptImageForCreate(ctx.drizzle, imageId, ctx, input, imageUrl);
         }
       } catch (error) {
-        await refundUserDataForCreate(ctx.drizzle, ctx);
+        await refundUserReputationPoints(ctx.drizzle, COST_CONCEPT_IMAGE, ctx.userId);
         throw error;
       }
       if (!imageUrl) {
-        await refundUserDataForCreate(ctx.drizzle, ctx);
+        await refundUserReputationPoints(ctx.drizzle, COST_CONCEPT_IMAGE, ctx.userId);
         return errorResponse("Failed to create image");
       }
       return {
