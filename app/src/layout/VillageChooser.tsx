@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useVillageChoices, villageArtSrc } from "@/hooks/villageChoice";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
 import { WideDialog, WideDialogTitle } from "@/layout/TutorialScreens";
@@ -17,9 +17,10 @@ export type VillageChoiceOption = { text: string; nextObjectiveId?: string | nul
  * bloodline's combat focus, and a "Needs shinobi" tag on the quietest one. Villages too
  * busy to take new Genin are left out and named below the cards, so new players fill
  * the quieter villages.
- * Picking a village asks for confirmation first, since it is for good. It
- * stacks above the Activity dock, so the confirmation is part of the dialog rather than
- * a modal that would open underneath it, and the lesson's words are shown here instead.
+ * Tapping a village picks it and a second tap on Join confirms, since it is for good;
+ * tapping another village changes the pick. The footer holding Join stays in view at the
+ * bottom of the dialog, so the confirmation never needs a scroll. It stacks above the
+ * Activity dock, so the lesson's words are shown here instead.
  */
 export const VillageChooser: React.FC<{
   options: readonly VillageChoiceOption[];
@@ -32,11 +33,7 @@ export const VillageChooser: React.FC<{
 }> = ({ options, isPending, onChoose, onHide, guide }) => {
   const [selected, setSelected] = useState<VillageChoiceOption>();
   const cardList = useRef<HTMLUListElement>(null);
-  const {
-    data: villages,
-    isPending: isLoading,
-    refetch,
-  } = api.village.getVillageChoices.useQuery(undefined, { staleTime: 60_000 });
+  const { data: villages, isPending: isLoading, refetch } = useVillageChoices();
   // While the villages load, "Not yet" is the dialog's only control and takes its opening
   // focus, so a stray Enter would close the choice. Focus moves to the first village once
   // the cards are in; choosing one still asks for confirmation.
@@ -63,18 +60,15 @@ export const VillageChooser: React.FC<{
 
   return (
     <WideDialog id="tutorial-village-chooser">
-      <div className="@container mx-auto flex min-h-full max-w-[120rem] flex-col justify-center gap-4 px-4 py-6">
+      <div className="@container mx-auto flex max-w-[120rem] flex-col gap-3 px-3 pt-4 pb-3 @2xl:gap-4 @2xl:px-4 @2xl:pt-6">
         <header className="flex flex-col gap-1 text-center">
           <WideDialogTitle className="text-2xl font-bold">
             Choose your village
           </WideDialogTitle>
-          <p className="text-muted-foreground">
-            Your village is your home for good. It decides who fights beside you, the
-            missions you are given and the village bloodline you can earn.
-          </p>
-          <p className="text-muted-foreground">
-            Choose by friends, setting or the bloodline’s elements. Joining does not
-            grant a bloodline: roll for one at the Science Building on Wake Island
+          <p className="text-muted-foreground mx-auto max-w-4xl text-base">
+            Your village is your home for good: it decides who fights beside you, the
+            missions you are given and the village bloodline you can earn. Joining does
+            not grant a bloodline: roll for one at the Science Building on Wake Island
             (chance) or buy it with reputation points.
           </p>
           {guide && (
@@ -88,7 +82,10 @@ export const VillageChooser: React.FC<{
         ) : (
           <ul
             ref={cardList}
-            className={cn("mx-auto grid w-full grid-cols-1 gap-4", layout.grid)}
+            className={cn(
+              "mx-auto grid w-full grid-cols-1 gap-2 @2xl:gap-4",
+              layout.grid,
+            )}
           >
             {choices.map(({ option, village, lore }) => (
               <li key={option.text}>
@@ -99,35 +96,38 @@ export const VillageChooser: React.FC<{
                   disabled={isPending}
                   onClick={() => setSelected(option)}
                   className={cn(
-                    // A single column lays each village out sideways, so a phone sees most of them at once.
+                    // A single column lays each village out sideways with a thumbnail of
+                    // its art, so a phone shows every village at once.
                     "group bg-card hover:border-primary focus-visible:border-primary focus-visible:ring-ring focus-visible:ring-offset-background flex h-full w-full flex-row overflow-hidden rounded-xl border-2 text-left shadow-sm transition focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none @2xl:flex-col",
                     selected?.text === option.text &&
-                      "border-primary ring-2 ring-primary",
+                      "border-primary ring-primary ring-2",
                   )}
                 >
                   {village?.villageGraphic && (
                     <div
                       className={cn(
-                        "relative aspect-square w-2/5 shrink-0 overflow-hidden @2xl:aspect-[16/9] @2xl:w-full",
+                        "relative w-28 shrink-0 overflow-hidden @2xl:aspect-[16/9] @2xl:w-full",
                         layout.art,
                       )}
                     >
                       <Image
-                        src={village.villageGraphic}
+                        src={villageArtSrc(village.villageGraphic)}
                         alt={option.text}
                         fill
                         className="object-cover transition group-hover:scale-105"
                       />
                     </div>
                   )}
-                  <div className="flex flex-1 flex-col gap-1 p-3">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-1 flex-col gap-0.5 p-2 @2xl:gap-1 @2xl:p-3">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span
                         className="h-3 w-3 rounded-full border"
                         style={{ backgroundColor: village?.hexColor ?? undefined }}
                         aria-hidden="true"
                       />
-                      <span className="font-bold text-xl">{option.text}</span>
+                      <span className="text-lg font-bold @2xl:text-xl">
+                        {option.text}
+                      </span>
                       {village?.needsShinobi && (
                         <Badge variant="secondary">Needs shinobi</Badge>
                       )}
@@ -138,10 +138,8 @@ export const VillageChooser: React.FC<{
                           {lore.title}
                         </span>
                         <span className="text-sm">
-                          Village bloodline: <b>{lore.bloodline}</b>
-                        </span>
-                        <span className="text-sm">
-                          Boosts {lore.damage} damage; resists {lore.resistance}.
+                          Bloodline <b>{lore.bloodline}</b>: boosts {lore.damage}{" "}
+                          damage; resists {lore.resistance}.
                         </span>
                       </>
                     )}
@@ -158,47 +156,38 @@ export const VillageChooser: React.FC<{
             most active shinobi, and the other villages need you more.
           </p>
         )}
-        <div className={cn("flex justify-center", selected && "pb-40")}>
-          <Button variant="ghost" onClick={onHide}>
-            Not yet, let me look around
-          </Button>
-        </div>
       </div>
-      {selected && (
-        <div
-          role="alertdialog"
-          aria-labelledby="village-confirm-title"
-          className="fixed inset-x-0 bottom-0 border-t-2 border-primary bg-card p-4 shadow-2xl"
-        >
-          <div className="mx-auto flex max-w-3xl flex-col gap-3 @container">
-            <p id="village-confirm-title">
-              Join <b>{selected.text}</b>? This choice is permanent: your village stays
-              your home for the rest of your career.
-            </p>
-            <div className="grid gap-2 sm:grid-cols-2">
+      <footer className="border-primary bg-card @container sticky bottom-0 border-t-2 px-3 py-3 shadow-2xl">
+        <div className="mx-auto flex max-w-3xl flex-col gap-2 text-center">
+          <p id="village-confirm-title" className="text-base" aria-live="polite">
+            {selected ? (
+              <>
+                Join <b>{selected.text}</b>? This choice is permanent: your village
+                stays your home for the rest of your career.
+              </>
+            ) : (
+              "Tap a village to pick it, then join. You can change your pick until you join."
+            )}
+          </p>
+          <div className="flex flex-col gap-1 @lg:flex-row-reverse @lg:justify-center @lg:gap-2">
+            {selected && (
               <Button
                 id="tutorial-village-confirm"
                 size="lg"
                 decoration="gold"
-                className="w-full"
+                className="w-full @lg:w-auto @lg:min-w-60"
                 disabled={isPending}
                 onClick={() => onChoose(selected, onRejected)}
               >
                 {isPending ? "Joining…" : `Join ${selected.text}`}
               </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                className="w-full"
-                disabled={isPending}
-                onClick={() => setSelected(undefined)}
-              >
-                Choose again
-              </Button>
-            </div>
+            )}
+            <Button variant="ghost" disabled={isPending} onClick={onHide}>
+              Not yet, let me look around
+            </Button>
           </div>
         </div>
-      )}
+      </footer>
     </WideDialog>
   );
 };

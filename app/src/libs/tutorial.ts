@@ -49,6 +49,17 @@ export const TUTORIAL_QUEUE_CHECK_STEP_ID = "tools-queue-check";
 /** Step where the player picks their village on the full-page chooser. */
 export const TUTORIAL_VILLAGE_CHOICE_STEP_ID = "exam-choose";
 
+/**
+ * Steps from the proctor's fight to the village choice. The villages to choose from load
+ * during them, so the chooser opens with every village in place.
+ */
+export const TUTORIAL_VILLAGE_CHOICE_LEAD_STEP_IDS: ReadonlySet<string> = new Set([
+  "exam-proctor",
+  "exam-proctor-retry",
+  "exam-tour",
+  TUTORIAL_VILLAGE_CHOICE_STEP_ID,
+]);
+
 /** Step that asks the player to learn Sonic Slash at the training grounds. */
 export const TUTORIAL_JUTSU_PICK_STEP_ID = "tools-train-jutsu";
 

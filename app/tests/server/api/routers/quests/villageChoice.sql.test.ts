@@ -120,6 +120,31 @@ describeWithDatabase("village choice for new Genin", () => {
     );
   });
 
+  it("offers only joinable villages, with what the chooser shows", async () => {
+    const database = await getTestDatabase();
+    await database.insert(village).values({
+      id: "wake",
+      name: "Wake Island",
+      sector: 5,
+      kageId: "kage",
+      type: "SAFEZONE",
+    });
+    const api = await callerFor(villageRouter, "genin");
+    const choices = await api.getVillageChoices();
+    expect(choices.map((entry) => entry.name).sort()).toEqual([
+      "Akasumi",
+      "Akikaze",
+      "Hyorin",
+    ]);
+    expect(Object.keys(choices[0] ?? {}).sort()).toEqual([
+      "hexColor",
+      "isFull",
+      "name",
+      "needsShinobi",
+      "villageGraphic",
+    ]);
+  });
+
   it("refuses an answer into a full village before the dialog advances", async () => {
     const api = await callerFor(questsRouter, "genin");
     expect(

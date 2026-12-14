@@ -285,6 +285,18 @@ export const fetchVillages = async (client: DrizzleClient) => {
   });
 };
 
+/** Build the selection of the villages a new Genin may join, with what the chooser shows. */
+export const listJoinableVillages = (client: Pick<DrizzleClient, "select">) =>
+  client
+    .select({
+      id: village.id,
+      name: village.name,
+      villageGraphic: village.villageGraphic,
+      hexColor: village.hexColor,
+    })
+    .from(village)
+    .where(and(eq(village.type, "VILLAGE"), eq(village.joinable, true)));
+
 /** Build the count of players active since `since`, per village. */
 export const countActivePlayersByVillage = (
   client: Pick<DrizzleClient, "select">,

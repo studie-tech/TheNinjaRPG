@@ -1060,7 +1060,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "exam",
     title: "Choose your village",
     description:
-      "Your village will be your home from here on. Read about each one before you choose.",
+      "Every village is a good start. Choose by friends, setting or the elements its bloodline boosts.",
     action: "Talk to the proctor to choose your village.",
     ...sceneAnswers,
     scenePage: "/travel",
