@@ -16,12 +16,14 @@ import * as client from "@/app/_trpc/client";
 import * as mutes from "@/hooks/useChatMutes";
 import { useConversationCacheUpdate } from "@/hooks/useConversationCacheUpdate";
 import * as media from "@/hooks/useMediaQuery";
+import * as nativeShell from "@/hooks/useNativeShell";
 import * as tavernActivity from "@/hooks/useTavernActivity";
 import * as taverns from "@/hooks/useTaverns";
 import * as chatConversation from "@/layout/ChatConversation";
 import ChatPanelBody from "@/layout/ChatPanelContent";
 import { CompactComment } from "@/layout/CompactComment";
-import { useConversation } from "@/layout/Conversation";
+import * as contentBox from "@/layout/ContentBox";
+import Conversation, { useConversation } from "@/layout/Conversation";
 import * as conversationComments from "@/layout/ConversationComments";
 import * as modal from "@/layout/Modal";
 import * as richInput from "@/layout/RichInput";
@@ -1020,3 +1022,60 @@ it.each(["", "<p>Unsent Tavern draft</p>"])(
     expect(document.activeElement).toBe(editor);
   },
 );
+
+it("waits for the requested conversation before accepting new writing", async () => {
+  const loaded = (id: string, title: string) => ({
+    data: [],
+    convo: { id, title, isPublic: true },
+    nextCursor: null,
+  });
+  let finish!: (result: ReturnType<typeof loaded>) => void;
+  const pending = new Promise((resolve) => {
+    finish = resolve;
+  });
+  const { wrapper } = session((path, input) => {
+    if (path === "comments.getConversationComments")
+      return (input as { convo_title: string }).convo_title === "B"
+        ? pending
+        : loaded("a", "A");
+    if (path === "comments.sendTypingIndicator") return { success: true };
+    throw new Error(path);
+  });
+  vi.spyOn(nativeShell, "useNativeShell").mockReturnValue(false);
+  vi.spyOn(contentBox, "default").mockImplementation(({ children }) => (
+    <div>{children}</div>
+  ));
+  vi.spyOn(conversationComments, "ConversationComments").mockReturnValue(<div />);
+  vi.spyOn(richInput, "default").mockImplementation(({ control, id, disabled }) => {
+    const { field } = useController({ control, name: id });
+    return (
+      <textarea
+        aria-label="Composer"
+        disabled={disabled}
+        {...field}
+        value={field.value ?? ""}
+      />
+    );
+  });
+  const view = render(
+    <Conversation convo_title="A" refreshKey={0} title="Tavern" subtitle="" />,
+    { wrapper },
+  );
+  await view.findByRole("textbox", { name: "Composer" });
+  writePlayerDraft(
+    playerDraftKey("me", "conversation:b"),
+    { comment: "Saved writing for B", quoteIds: null },
+    { comment: "", quoteIds: null },
+  );
+  view.rerender(
+    <Conversation convo_title="B" refreshKey={0} title="Tavern" subtitle="" />,
+  );
+  expect(await view.findByText("Loading conversation…")).toBeTruthy();
+  expect(view.queryByRole("textbox", { name: "Composer" })).toBeNull();
+  await act(async () => finish(loaded("b", "B")));
+  await waitFor(() =>
+    expect(
+      (view.getByRole("textbox", { name: "Composer" }) as HTMLTextAreaElement).value,
+    ).toBe("Saved writing for B"),
+  );
+});

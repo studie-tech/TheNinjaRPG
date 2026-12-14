@@ -408,14 +408,16 @@ const SurveyAnswer = ({
     <form
       className="bg-muted/20 space-y-5 border-t p-4 sm:p-6"
       aria-label={`Respond to ${prompt.title}`}
-      onSubmit={form.handleSubmit((values) => {
+      onSubmit={form.handleSubmit(async (values) => {
         if (!isSubmitting) {
           const snapshot = draft.prepare(values);
-          submit.mutate(values, {
-            onSuccess: (result) => {
-              if (result.success) draft.complete(snapshot);
-            },
-          });
+          try {
+            // The promise acknowledges the captured draft even after this form unmounts.
+            const result = await submit.mutateAsync(values);
+            if (result.success) draft.complete(snapshot);
+          } catch {
+            // Mutation state presents transport failures beside the retained feedback.
+          }
         }
       })}
     >

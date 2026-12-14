@@ -3,19 +3,13 @@ import { getQueryKey } from "@trpc/react-query";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { getAnsweredSurveys, getSurveyNotifications } from "@/deltas/survey";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
-import {
-  captureStoredPlayerDraft,
-  clearStoredPlayerDraft,
-  playerDraftKey,
-} from "@/libs/playerDrafts";
 import { showMutationToast } from "@/libs/toast";
-import { useUserDataSelector, useUserInfo } from "@/utils/UserContext";
+import { useUserInfo } from "@/utils/UserContext";
 
 const surveyListInput = { limit: 20 };
 
 /** Share the survey listing and bind submissions to its exact query key and profile revision. */
 export const useSurveys = (enabled: boolean) => {
-  const { data: writer } = useUserDataSelector((u) => ({ userId: u.userId }));
   const utils = api.useUtils();
   const { prepareUserUpdate, updateUser, updateNotifications } = useUserInfo();
   const listCache = useQueryCacheUpdate<
@@ -29,14 +23,7 @@ export const useSurveys = (enabled: boolean) => {
     // Keep an offline response in the form with an inline retry message.
     networkMode: "always",
     meta: { handlesTransportError: true },
-    onMutate: (input) => ({
-      draft: captureStoredPlayerDraft(
-        writer?.userId
-          ? playerDraftKey(writer.userId, `survey:${input.surveyId}`)
-          : null,
-        input,
-        ["description", "score"],
-      ),
+    onMutate: () => ({
       list: listCache.prepareUpdate(),
       userRevision: prepareUserUpdate(),
     }),
@@ -46,7 +33,6 @@ export const useSurveys = (enabled: boolean) => {
         await utils.survey.getSurveys.invalidate();
         return;
       }
-      clearStoredPlayerDraft(snapshot.draft);
       await Promise.all([
         listCache.updateCache(
           (current) => getAnsweredSurveys(current, input.surveyId),

@@ -167,11 +167,17 @@ export const useConversation = (props: ConversationLogicProps) => {
   });
   const conversation = comments?.pages[0]?.convo;
   useConversationViewing(conversation?.id, isPageActive, props.isInChatPanel);
-  const composeRestrictionMessage = getConversationComposeRestriction(
-    userData,
-    conversation,
-    props.supportTicketCreatedByUserId,
-  );
+  const requestedConversation = props.convo_id
+    ? conversation?.id === props.convo_id
+    : conversation?.title === props.convo_title;
+  // Cached history stays visible while switching, but writing waits for its exact destination.
+  const composeRestrictionMessage = requestedConversation
+    ? getConversationComposeRestriction(
+        userData,
+        conversation,
+        props.supportTicketCreatedByUserId,
+      )
+    : "Loading conversation…";
   const canComposeMessage = !!userData && !composeRestrictionMessage;
   // Quote previews need the sanitizer; it loads with the composer, after the page itself.
   const { sanitizer, failed: sanitizerFailed } = useHtmlSanitizer(canComposeMessage);
@@ -454,16 +460,11 @@ export const useConversation = (props: ConversationLogicProps) => {
     }
   }, [conversation?.id]);
 
-  const requestedConversation = props.convo_id
-    ? conversation?.id === props.convo_id
-    : conversation?.title === props.convo_title;
   const draft = usePlayerDraft({
     form: commentForm,
     ownerId: userData?.userId,
     scope:
-      conversation?.id && requestedConversation && canComposeMessage
-        ? `conversation:${conversation.id}`
-        : null,
+      conversation?.id && canComposeMessage ? `conversation:${conversation.id}` : null,
     fields: ["comment", "quoteIds"],
     validate: (values) =>
       values.quoteIds == null ||
@@ -688,12 +689,13 @@ export const useConversation = (props: ConversationLogicProps) => {
    * cannot memoize what a render-time `handleSubmit(...)` captures.
    */
   const handleSubmitComment = (event?: React.BaseSyntheticEvent) =>
-    handleSubmit((data) =>
+    handleSubmit((data) => {
+      if (!canComposeMessage) return;
       createComment({
         ...data,
         ...(senderUser?.userId ? { senderId: senderUser.userId } : {}),
-      }),
-    )(event);
+      });
+    })(event);
 
   /**
    * Invalidate comments & allow refetches again

@@ -219,6 +219,8 @@ it("unavailable or full browser storage leaves the writing usable and reports th
     expect((view.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
       "Still editable",
     );
+    fireEvent.click(view.getByRole("button", { name: "Discard draft" }));
+    expect((view.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
   } finally {
     cleanup();
     restore();
@@ -340,8 +342,124 @@ it("acknowledges writing saved when its owner becomes available", () => {
   );
   editor.rerender({ owner: "alice" });
   const submitted = editor.result.current.draft.prepare();
-  expect(submitted.raw).not.toBeNull();
+  expect(submitted.receipt).not.toBeNull();
   act(() => expect(editor.result.current.draft.complete(submitted)).toBe(true));
   expect(editor.result.current.form.getValues("body")).toBe("");
   expect(sessionStorage.getItem(submitted.key!)).toBeNull();
+});
+
+it.each(["retry", "destination"] as const)(
+  "restores recovery availability after a successful %s write",
+  async (change) => {
+    const editor = renderHook((props) => useEditor(props), {
+      initialProps: { scope: "first" },
+    });
+    const storage = window.sessionStorage;
+    const restore = swapProperty(window, "sessionStorage", {
+      getItem: storage.getItem.bind(storage),
+      removeItem: storage.removeItem.bind(storage),
+      setItem() {
+        throw Error("quota");
+      },
+    });
+    try {
+      await act(async () => editor.result.current.form.setValue("body", "Unsent"));
+      expect(editor.result.current.draft.available).toBe(false);
+      restore();
+      if (change === "destination") editor.rerender({ scope: "second" });
+      else await act(async () => editor.result.current.form.setValue("body", "Saved"));
+      expect(editor.result.current.draft.available).toBe(true);
+    } finally {
+      restore();
+    }
+  },
+);
+
+it.each(["discard", "complete"] as const)(
+  "%s retires this surface's saved version after a newer write fails",
+  async (action) => {
+    const editor = renderHook(() => useEditor());
+    act(() => editor.result.current.form.setValue("body", "Saved A"));
+    const key = editor.result.current.draft.prepare().key!;
+    const storage = window.sessionStorage;
+    const restore = swapProperty(window, "sessionStorage", {
+      getItem: storage.getItem.bind(storage),
+      removeItem: storage.removeItem.bind(storage),
+      setItem() {
+        throw Error("quota");
+      },
+    });
+    try {
+      await act(async () => editor.result.current.form.setValue("body", "Unsaved AB"));
+      const snapshot = editor.result.current.draft.prepare();
+      expect(snapshot.receipt).toBeNull();
+      act(() =>
+        action === "complete"
+          ? editor.result.current.draft.complete(snapshot)
+          : editor.result.current.draft.discard(),
+      );
+      expect(editor.result.current.form.getValues("body")).toBe("");
+      expect(sessionStorage.getItem(key)).toBeNull();
+    } finally {
+      restore();
+    }
+  },
+);
+
+it.each(["discard", "complete"] as const)(
+  "%s of unsaved writing preserves a newer version saved by another surface",
+  async (action) => {
+    const editor = renderHook(() => useEditor());
+    act(() => editor.result.current.form.setValue("body", "Saved A"));
+    const storage = window.sessionStorage;
+    const restore = swapProperty(window, "sessionStorage", {
+      getItem: storage.getItem.bind(storage),
+      removeItem: storage.removeItem.bind(storage),
+      setItem() {
+        throw Error("quota");
+      },
+    });
+    try {
+      await act(async () => editor.result.current.form.setValue("body", "Unsaved AB"));
+      const snapshot = editor.result.current.draft.prepare();
+      restore();
+      const other = renderHook(() => useEditor());
+      act(() => other.result.current.form.setValue("body", "Newer C elsewhere"));
+      const newer = sessionStorage.getItem(snapshot.key!);
+      act(() =>
+        action === "complete"
+          ? editor.result.current.draft.complete(snapshot)
+          : editor.result.current.draft.discard(),
+      );
+      expect(sessionStorage.getItem(snapshot.key!)).toBe(newer);
+      expect(other.result.current.form.getValues("body")).toBe("Newer C elsewhere");
+    } finally {
+      restore();
+    }
+  },
+);
+
+it("keeps a newer saved version of the same words after an unsaved submission", async () => {
+  const editor = renderHook(() => useEditor());
+  const storage = window.sessionStorage;
+  const restore = swapProperty(window, "sessionStorage", {
+    getItem: storage.getItem.bind(storage),
+    removeItem: storage.removeItem.bind(storage),
+    setItem() {
+      throw Error("quota");
+    },
+  });
+  try {
+    await act(async () => editor.result.current.form.setValue("body", "Same words"));
+    const snapshot = editor.result.current.draft.prepare();
+    restore();
+    act(() => editor.result.current.form.setValue("body", "Different words"));
+    act(() => editor.result.current.form.setValue("body", "Same words"));
+    const newer = sessionStorage.getItem(snapshot.key!);
+    act(() => expect(editor.result.current.draft.complete(snapshot)).toBe(false));
+    expect(editor.result.current.form.getValues("body")).toBe("Same words");
+    expect(sessionStorage.getItem(snapshot.key!)).toBe(newer);
+  } finally {
+    restore();
+  }
 });

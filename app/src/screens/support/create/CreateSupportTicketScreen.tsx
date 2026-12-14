@@ -94,8 +94,10 @@ export function CreateSupportTicketScreen() {
   const createTicket = api.support.createTicket.useMutation({
     onMutate: (input) => ({ draft: draft.prepare(input) }),
     onSuccess: (data, _input, context) => {
-      showMutationToast(data, { hideSuccess: true });
-      if (data.success && context?.draft && draft.complete(context.draft)) {
+      const cleared = data.success && context?.draft && draft.complete(context.draft);
+      // Navigation acknowledges an unchanged submission; retained writing still needs feedback.
+      showMutationToast(data, { hideSuccess: !!cleared });
+      if (cleared) {
         if (data.data?.ticketId) {
           router.push(`/support/${data.data.ticketId}`);
         } else {

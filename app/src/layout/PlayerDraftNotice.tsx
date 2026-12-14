@@ -13,18 +13,15 @@ export function PlayerDraftNotice({
   };
   disabled?: boolean;
 }) {
-  if (!draft.available)
-    return (
-      <p role="status" className="text-muted-foreground text-sm">
-        Draft recovery is unavailable in this tab. Keep a copy of your writing before
-        leaving.
-      </p>
-    );
-  if (!draft.hasDraft) return null;
+  if (!draft.hasDraft && draft.available) return null;
   return (
     <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
       <span role="status">
-        {draft.restored ? "Draft restored from this tab." : "Draft kept in this tab."}
+        {!draft.available
+          ? "Draft recovery is unavailable in this tab. Keep a copy of your writing before leaving."
+          : draft.restored
+            ? "Draft restored from this tab."
+            : "Draft kept in this tab."}
       </span>
       <Button
         type="button"

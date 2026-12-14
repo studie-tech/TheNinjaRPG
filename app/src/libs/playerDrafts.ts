@@ -112,23 +112,6 @@ export const syncPlayerDraftSession = (sessionId: string | null) => {
   safeSessionStorageSetItem(SESSION_KEY, sessionId ?? "");
 };
 
-/** Capture the retained version matching a submitted payload, for callbacks that outlive the form. */
-export const captureStoredPlayerDraft = (
-  key: string | null,
-  values: DraftValues,
-  fields: readonly string[],
-) => {
-  const stored = key ? readPlayerDraft(key, fields) : null;
-  const expected = Object.fromEntries(fields.map((field) => [field, values[field]]));
-  return {
-    key,
-    raw:
-      stored &&
-      draftFingerprint({ ...expected, ...stored.values }) === draftFingerprint(expected)
-        ? stored.raw
-        : null,
-  };
-};
 /**
  * Remove only the captured stored version, preserving newer writing. Compound forms can
  * suppress companion broadcasts so their primary writing receipt controls shared resets.

@@ -19,7 +19,8 @@ import * as Post from "@/layout/Post";
 import ReportUser from "@/layout/Report";
 import * as RichInput from "@/layout/RichInput";
 import * as userSelect from "@/layout/UserSearchSelect";
-import { playerDraftKey, readPlayerDraft } from "@/libs/playerDrafts";
+import { playerDraftKey, readPlayerDraft, writePlayerDraft } from "@/libs/playerDrafts";
+import * as toast from "@/libs/toast";
 import { CreateSupportTicketScreen } from "@/screens/support/create/CreateSupportTicketScreen";
 import {
   installBrowserGlobals,
@@ -28,17 +29,18 @@ import {
 } from "../setup/browserGlobals";
 import { mockUserContextValue } from "../setup/userContext";
 
-let resolveSend: (value: {
-  success: boolean;
-  message: string;
-  conversationId?: string;
-}) => void;
+let resolveSend: (value: TestResult) => void;
 const wrapper = ({ children }: PropsWithChildren) => (
   <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
 );
 const push = vi.fn();
 const sent = vi.fn();
-type TestResult = { success: boolean; message: string; conversationId?: string };
+type TestResult = {
+  success: boolean;
+  message: string;
+  conversationId?: string;
+  data?: { ticketId: string };
+};
 type Callbacks = {
   onMutate?: (input: unknown) => unknown;
   onSuccess?: (result: TestResult, input: unknown, context: unknown) => unknown;
@@ -49,11 +51,9 @@ const mutation = (options: Callbacks = {}) => ({
   mutate: async (input: unknown, callbacks: Callbacks = {}) => {
     const context = await options.onMutate?.(input);
     sent(input);
-    const result = await new Promise<{ success: boolean; message: string }>(
-      (resolve) => {
-        resolveSend = resolve;
-      },
-    );
+    const result = await new Promise<TestResult>((resolve) => {
+      resolveSend = resolve;
+    });
     await options.onSuccess?.(result, input, context);
     await callbacks.onSuccess?.(result, input, context);
     options.onSettled?.();
@@ -893,4 +893,52 @@ it("clearing a saved inbox draft retains another surface's unsaved writing and r
     cleanup();
     restore();
   }
+});
+
+it("acknowledges a created ticket while retaining newer pending edits", async () => {
+  const values = {
+    title: "A valid support ticket title",
+    description:
+      "Original support description with enough detail to satisfy the validation minimum.",
+    category: "BUG_REPORT",
+    priority: "MEDIUM",
+    isPublic: false,
+    tags: [],
+  };
+  const key = playerDraftKey("writer", "support:new");
+  writePlayerDraft(key, values, {});
+  const notify = vi.spyOn(toast, "showMutationToast").mockImplementation(() => {});
+  const view = render(<CreateSupportTicketScreen />);
+  const title = view.getByRole("textbox", { name: "Title *" }) as HTMLInputElement;
+  const description = view.getByRole("textbox", {
+    name: /Description/,
+  }) as HTMLTextAreaElement;
+  await act(async () => {});
+  fireEvent.click(view.getByRole("button", { name: "Create Ticket" }));
+  await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+  expect(title.disabled).toBe(false);
+  expect(description.disabled).toBe(false);
+  fireEvent.change(title, {
+    target: { value: "Newer support ticket title being composed" },
+  });
+  fireEvent.change(description, {
+    target: {
+      value:
+        "Newer support description that should be preserved after the first request succeeds.",
+    },
+  });
+  await act(async () =>
+    resolveSend({
+      success: true,
+      message: "Support ticket created successfully",
+      data: { ticketId: "created-one" },
+    }),
+  );
+  expect(push).not.toHaveBeenCalled();
+  expect(title.value).toBe("Newer support ticket title being composed");
+  expect(readPlayerDraft(key, Object.keys(values))?.values.title).toBe(title.value);
+  expect(view.queryByText("Support ticket created successfully")).toBeNull();
+  expect(notify).toHaveBeenCalledTimes(1);
+  // The successful request has neither navigation nor an inline outcome, so its standard toast must stay visible.
+  expect(notify.mock.calls[0]?.[1]?.hideSuccess).not.toBe(true);
 });

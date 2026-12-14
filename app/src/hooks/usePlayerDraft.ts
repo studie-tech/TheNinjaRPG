@@ -60,6 +60,8 @@ export function usePlayerDraft<T extends FieldValues>({
   const previousKey = useRef<string | null>(null);
   const suppress = useRef(false);
   const receipt = useRef<string | null>(null);
+  // Keep the last owned saved version when a newer edit cannot be persisted.
+  const savedReceipt = useRef<string | null>(null);
   const active = useRef<string | null>(null);
   const watched = useWatch({ control: form.control, name: fields as Path<T>[] });
   useEffect(() => {
@@ -94,6 +96,8 @@ export function usePlayerDraft<T extends FieldValues>({
     }
     if (saved && legacyKey) safeLocalStorageRemoveItem(legacyKey);
     receipt.current = saved?.raw ?? null;
+    savedReceipt.current = receipt.current;
+    setAvailable(true);
     if (saved) {
       for (const name of names)
         if (name in saved.values)
@@ -103,9 +107,12 @@ export function usePlayerDraft<T extends FieldValues>({
       setRestored(true);
     }
     if (!saved) {
-      if (writePlayerDraft(key, pick(form.getValues(), names), defaults))
+      const available = writePlayerDraft(key, pick(form.getValues(), names), defaults);
+      if (available) {
         receipt.current = safeSessionStorageGetItem(key);
-      else setAvailable(false);
+        savedReceipt.current = receipt.current;
+      }
+      setAvailable(available);
     }
     const unsubscribe = form.subscribe({
       formState: { values: true },
@@ -114,10 +121,10 @@ export function usePlayerDraft<T extends FieldValues>({
         const saved = writePlayerDraft(key, pick(values, names), defaults);
         // Unsaved writing must not acknowledge the older version still in storage.
         receipt.current = saved ? safeSessionStorageGetItem(key) : null;
-        if (!saved)
-          queueMicrotask(() => {
-            if (active.current === key) setAvailable(false);
-          });
+        if (saved) savedReceipt.current = receipt.current;
+        queueMicrotask(() => {
+          if (active.current === key) setAvailable(saved);
+        });
       },
     });
     const onStoredClear = (event: Event) => {
@@ -127,6 +134,7 @@ export function usePlayerDraft<T extends FieldValues>({
       if (sent.key !== key || !receipt.current || active.current !== key) return;
       resetDraftFields(form, defaults, names, suppress);
       receipt.current = null;
+      savedReceipt.current = null;
       setRestored(false);
       notifyClear();
     };
@@ -137,52 +145,62 @@ export function usePlayerDraft<T extends FieldValues>({
       if (active.current === key) active.current = null;
     };
   }, [key, fieldKey, form, defaults, legacyKey]);
+  /** Capture local editor identity separately from the stored version safe to remove. */
   const prepare = (values?: Partial<T>, submittedScope = scope) => {
     const snapshotKey =
       ownerId && submittedScope ? playerDraftKey(ownerId, submittedScope) : null;
     const expected = pick(values ?? form.getValues(), fields);
     const stored = snapshotKey ? readPlayerDraft(snapshotKey, fields) : null;
+    const raw =
+      stored &&
+      draftFingerprint(pick(stored.values, fields)) === draftFingerprint(expected)
+        ? stored.raw
+        : null;
     return {
       key: snapshotKey,
       legacyKey,
       expected,
-      raw:
-        stored &&
-        draftFingerprint(pick(stored.values, fields)) === draftFingerprint(expected)
+      receipt: active.current === snapshotKey ? receipt.current : null,
+      // Failed writes retain this surface's saved version, never another surface's newer one.
+      clearRaw:
+        raw ??
+        (stored && active.current === snapshotKey && stored.raw === savedReceipt.current
           ? stored.raw
-          : null,
+          : null),
     };
   };
   /** Reset this editor without removing recovery data shared with another surface. */
   const resetFields = () => {
     resetDraftFields(form, defaults, fields, suppress);
     receipt.current = null;
+    savedReceipt.current = null;
     setRestored(false);
   };
+  /** Acknowledge a submission without resetting newer writing or deleting another surface's draft. */
   const complete = (snapshot: ReturnType<typeof prepare>) => {
     const current = snapshot.key ? safeSessionStorageGetItem(snapshot.key) : null;
     const canReset =
       active.current === snapshot.key &&
       // Another surface's newer saved draft does not prevent clearing this unchanged editor.
-      (snapshot.raw === null || receipt.current === snapshot.raw) &&
+      receipt.current === snapshot.receipt &&
       draftFingerprint(pick(form.getValues(), fields)) ===
         draftFingerprint(snapshot.expected);
-    clearStoredPlayerDraft(snapshot);
-    if (snapshot.legacyKey && snapshot.raw && current === snapshot.raw)
+    clearStoredPlayerDraft({ ...snapshot, raw: snapshot.clearRaw });
+    if (snapshot.legacyKey && snapshot.clearRaw && current === snapshot.clearRaw)
       safeLocalStorageRemoveItem(snapshot.legacyKey);
     if (!canReset) return false;
     resetFields();
-    onClear?.(current !== null && current !== snapshot.raw);
+    onClear?.(current !== null && current !== snapshot.clearRaw);
     return true;
   };
   /** Clear this saved draft; compound controls can suppress their secondary broadcast. */
   const discard = ({ broadcast = true }: { broadcast?: boolean } = {}) => {
     const snapshot = prepare();
     const current = snapshot.key ? safeSessionStorageGetItem(snapshot.key) : null;
-    clearStoredPlayerDraft(snapshot, broadcast);
+    clearStoredPlayerDraft({ ...snapshot, raw: snapshot.clearRaw }, broadcast);
     resetFields();
     if (legacyKey) safeLocalStorageRemoveItem(legacyKey);
-    onClear?.(current !== null && current !== snapshot.raw);
+    onClear?.(current !== null && current !== snapshot.clearRaw);
   };
   return {
     prepare,
