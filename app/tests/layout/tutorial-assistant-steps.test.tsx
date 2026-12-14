@@ -1364,7 +1364,11 @@ describe("mobile game menu", () => {
       );
       const prompt = await waitFor(() => lesson(menu, step.title));
       expect(prompt.getAttribute("data-tutorial-step")).toBe("menu-genin-level-up");
-      expect(prompt.textContent).toContain(express.whileUnassigned.gameMenuLead!);
+      // Why and how far, in the first words a phone shows after the skip.
+      expect(prompt.textContent).toContain(
+        `Level 1 of 5: 4 levels to take. ${textOf(parseHtml(express.whileUnassigned.gameMenuLead!))}`,
+      );
+      expect(prompt.textContent).toContain("The Genin exam asks for level 5.");
       cleanup();
       const page = show(
         index,
@@ -1454,7 +1458,7 @@ describe("mobile game menu", () => {
       expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
     });
 
-    it("opens on the experience page with the levels ahead and the choice to make", async () => {
+    it("asks for the choice with the levels ahead on the experience page", async () => {
       const view = show(
         index,
         { ...returning, earnedExperience: 5000 },

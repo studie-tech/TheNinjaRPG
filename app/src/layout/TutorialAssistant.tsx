@@ -1601,7 +1601,6 @@ const PlayerTutorialAssistant: React.FC<
         createPortal(
           <ExpressTrialsScreen
             examStep={EXPRESS_TRIALS_EXAM_STEP}
-            landingPage={EXPRESS_TRIALS_LANDING}
             onDecline={() => setHasDeclinedExpress(true)}
           />,
           document.body,
@@ -2843,7 +2842,8 @@ const getPostTutorialQuest = (
  * leads to the experience first while some is left to assign. Once none is, it asks for
  * the level alone, and leads a player who needs pointers along the way back to its pages
  * from anywhere else. A step with a `levelGoal` opens with the player's level of it and
- * the levels still to take.
+ * the levels still to take, as
+ * does the phone's call to open the game menu, which has words of its own.
  */
 const placeLesson = (
   lesson: TutorialStepConfig | undefined,
@@ -2851,11 +2851,15 @@ const placeLesson = (
 ): TutorialStepConfig | undefined => {
   const step = placeLessonWords(lesson, options);
   const goal = step?.levelGoal;
-  if (!step || !goal || options.level >= goal || typeof step.description !== "string")
-    return step;
+  if (!step || !goal || options.level >= goal) return step;
+  const progress = levelGoalProgress(options.level, goal);
   return {
     ...step,
-    description: `${levelGoalProgress(options.level, goal)} ${step.description}`,
+    description:
+      typeof step.description === "string"
+        ? `${progress} ${step.description}`
+        : step.description,
+    gameMenuLead: step.gameMenuLead && `${progress} ${step.gameMenuLead}`,
   };
 };
 
@@ -3427,8 +3431,3 @@ const hasSkippedTrials = (
 const EXPRESS_TRIALS_EXAM_STEP = TUTORIAL_STEPS.findIndex(
   (step) => step.id === "genin-level-up",
 );
-
-/** Where Express Trials land the player: the page holding that lesson's first control. */
-const EXPRESS_TRIALS_LANDING =
-  TUTORIAL_STEPS[EXPRESS_TRIALS_EXAM_STEP]?.fadedPointers?.whileUnassigned
-    .gameMenuEntryPage;

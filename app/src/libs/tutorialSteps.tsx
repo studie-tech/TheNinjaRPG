@@ -961,11 +961,12 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     levelGoal: GENIN_EXAM_LEVEL,
     // Express Trials start here at level 1, with all of it unassigned and none of the
     // rounds before that show where it waits and where the Level up button is, so they
-    // are pointed the way from the start, on the experience page they land on.
+    // are pointed the way from the start.
     fadedPointers: {
       ...assignAndLevelUpPointers,
       whileUnassigned: {
         ...assignExperienceWay,
+        gameMenuLead: `The Genin exam asks for level ${GENIN_EXAM_LEVEL}. Your experience waits under <b>Assign XP</b> in the game menu.`,
         sidebarDescription: `The Genin exam asks for level ${GENIN_EXAM_LEVEL}. Your experience waits under <b>Assign XP</b>, in the <b>Notifications</b> at the top of the right sidebar: spend it on the stats you want, then take the levels it covers.`,
         onEntryPage: {
           description: `The Genin exam asks for level ${GENIN_EXAM_LEVEL}. Spend your experience first: a specialization, or <b>Advanced</b> to place each point yourself. Then tap <b>Level up</b> for each level.`,

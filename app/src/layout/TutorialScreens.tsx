@@ -12,7 +12,6 @@ import {
   TUTORIAL_STEPS_FINGERPRINT,
   USER_CAPS,
 } from "@/drizzle/constants";
-import { useNavigationRouter } from "@/hooks/navigation";
 import Image from "@/layout/Image";
 import { getEnergyQueue } from "@/libs/queue";
 import { cn } from "@/libs/shadui";
@@ -304,12 +303,9 @@ const describeStreakReward = (day: { rewards: Partial<ObjectiveRewardType> }) =>
  */
 export const ExpressTrialsScreen: React.FC<{
   examStep: number;
-  /** The page the lesson they skip to opens with, where its first control waits. */
-  landingPage?: string;
   onDecline: () => void;
-}> = ({ examStep, landingPage, onDecline }) => {
+}> = ({ examStep, onDecline }) => {
   const utils = api.useUtils();
-  const router = useNavigationRouter();
   const { updateUser, prepareUserUpdate } = useRequiredUserDataSelector((u) => ({
     userId: u.userId,
   }));
@@ -327,9 +323,6 @@ export const ExpressTrialsScreen: React.FC<{
         revision: context?.userRevision,
         achievementProgress: result.achievementProgress,
       });
-      // The skip lands on the first thing left to do, the lesson open and pointing at it,
-      // rather than leaving a player who chose it to find the way from the map.
-      if (landingPage) router.push(landingPage);
     },
   });
   return (
