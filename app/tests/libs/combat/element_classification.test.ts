@@ -143,6 +143,90 @@ describe("classification potency", () => {
       ).toEqual([40, 70, 40]);
     },
   );
+
+  // Skill-tree "Element-less" nodes (e.g. Offense Specialist, Advance Defensive
+  // Skills) use affectedElements ["None"]. A classified jutsu is elemental for
+  // every tag, so its element-less tags must not also count as non-elemental.
+  it.each(ElementNames.filter((element) => element !== "None"))(
+    "never treats tags of a %s-classified jutsu as non-elemental",
+    (element) => {
+      const { action } = fixture(element);
+      if (action.type !== "jutsu") throw new Error("expected jutsu action");
+      action.effects = [
+        makeTag("damage", { elements: ["Water"], power: 40 }),
+        makeTag("heal", { power: 40 }),
+        makeTag("increasedamagegiven", { power: 40 }),
+        makeTag("decreasedamagetaken", { power: 40, elements: [] }),
+        makeTag("damage", { elements: ["None"], power: 40 }),
+      ];
+      for (const affectedTag of ["all", "none"] as const) {
+        const effect = makeEffect(
+          "increasepotency",
+          {
+            affectedTag: [affectedTag],
+            affectedElements: ["None"],
+            power: 5,
+            powerPerLevel: 0,
+            calculation: "static",
+          },
+          { targetId: "caster", fromType: "skill" },
+        );
+        expect(
+          resolvePotencyTags(action, [effect], "caster").map((tag) => tag.power),
+        ).toEqual([40, 40, 40, 40, 40]);
+      }
+    },
+  );
+
+  it("does not apply both an element and a non-elemental bonus to the same tag", () => {
+    const { action } = fixture("Fire");
+    const skill = (affectedElements: ElementName[]) =>
+      makeEffect(
+        "increasepotency",
+        {
+          affectedTag: ["heal"],
+          affectedElements,
+          power: 5,
+          powerPerLevel: 0,
+          calculation: "static",
+        },
+        { targetId: "caster", fromType: "skill" },
+      );
+    const tags = resolvePotencyTags(
+      action,
+      [skill(["Fire"]), skill(["None"])],
+      "caster",
+    );
+    // Heal (base 40 + 10 levels) inherits the Fire classification: +5 once, not +10.
+    expect(tags.map((tag) => tag.power)).toEqual([40, 55, 40]);
+  });
+
+  it.each([null, "None"] as const)(
+    "applies non-elemental skill potency to element-less tags of a %s-classified jutsu",
+    (classification) => {
+      const { action } = fixture(classification);
+      if (action.type !== "jutsu") throw new Error("expected jutsu action");
+      action.effects = [
+        makeTag("increasedamagegiven", { power: 40 }),
+        makeTag("decreasedamagetaken", { power: 40, elements: ["None"] }),
+        makeTag("increasedamagegiven", { power: 40, elements: ["Fire"] }),
+      ];
+      const effect = makeEffect(
+        "increasepotency",
+        {
+          affectedTag: ["increasedamagegiven", "decreasedamagetaken"],
+          affectedElements: ["None"],
+          power: 5,
+          powerPerLevel: 0,
+          calculation: "static",
+        },
+        { targetId: "caster", fromType: "skill" },
+      );
+      expect(
+        resolvePotencyTags(action, [effect], "caster").map((tag) => tag.power),
+      ).toEqual([45, 45, 40]);
+    },
+  );
 });
 
 describe("classification combat restrictions", () => {
