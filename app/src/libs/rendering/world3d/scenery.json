@@ -670,6 +670,14 @@
     {
       "image": "https://ui0arpl8sm.ufs.sh/f/content-3TRoxt7ym-14QzSebAfm-.webp",
       "profile": "quest.prison-island-gate"
+    },
+    {
+      "image": "https://ui0arpl8sm.ufs.sh/f/oleJt0JgcUkdLzJHHZmhD.png",
+      "profile": "quest.wyrmspire-citadel"
+    },
+    {
+      "image": "https://ui0arpl8sm.ufs.sh/f/OZwsCdJLe55T7Yc58iNXG.png",
+      "profile": "quest.wyrmspire-cavern"
     }
   ],
   "models": {
@@ -1516,6 +1524,26 @@
         "decodedBytes": 261916
       },
       "displayHeight": 9.008991368416114,
+      "randomRotation": false
+    },
+    "quest.wyrmspire-citadel": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJW9auzlvszvj71yaSYC0MDOmbko5q9JAGuLHf",
+        "sha256": "a742cd820304e68e1c34ec9d4ce215f36e02aac979f57ec569eb9d38323ac8d8",
+        "bytes": 46193,
+        "decodedBytes": 117600
+      },
+      "displayHeight": 6.7556786122633365,
+      "randomRotation": false
+    },
+    "quest.wyrmspire-cavern": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeEGjgjyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "sha256": "f594c3913327f3e590a95905062d3c6f03dc0f82bb9852026b2f69bde7de3040",
+        "bytes": 705590,
+        "decodedBytes": 728480
+      },
+      "displayHeight": 1.498412545369856,
       "randomRotation": false
     }
   }
