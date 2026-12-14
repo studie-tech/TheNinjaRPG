@@ -17,6 +17,7 @@ import {
   settleStripePayments,
   upgradeStripeFederalWithReps,
 } from "@/server/utils/stripe/fulfillment";
+import { secondsFromNow } from "@/utils/time";
 import { insertUsers } from "../../setup/factories";
 import { failStatements, inTransactions } from "../../setup/statements";
 import {
@@ -34,7 +35,8 @@ const receipt = (overrides: Partial<StripeReceipt> = {}): StripeReceipt => ({
   amountCents: 1000,
   reputationPoints: 20,
   federalStatus: "NONE",
-  purchasedAt: new Date(),
+  // Paid fixtures are already active despite small process/database clock differences.
+  purchasedAt: secondsFromNow(-60),
   ...overrides,
 });
 const user = async () =>
