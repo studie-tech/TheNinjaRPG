@@ -392,6 +392,9 @@ export const commentsRouter = createTRPCRouter({
       const { readerRole, conversation: joined, readerPolicy, ...result } = found;
       const answer = (lastReadAt?: Date) => ({
         ...result,
+        content: joined?.isStaffAvailable
+          ? sanitizeStoredForStaffView(result.content)
+          : result.content,
         ...(lastReadAt && { lastReadAt }),
       });
       // Everyone may read a public conversation unless their own rules close it, and
@@ -606,6 +609,9 @@ export const commentsRouter = createTRPCRouter({
         .map((q) =>
           buildQuoteBlock({
             ...q,
+            content: convo.isStaffAvailable
+              ? sanitizeStoredForStaffView(q.content)
+              : q.content,
             username:
               q.challengeMatch?.type === "BATTLE"
                 ? "Battle announcer"
