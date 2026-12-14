@@ -43,6 +43,9 @@ it("labels the explanation as public and reports validation next to its input", 
     "true",
   );
   expect(view.getByRole("alert").textContent).toContain("Explain why");
+  expect(document.activeElement === view.getByLabelText("Public change note")).toBe(
+    true,
+  );
   fireEvent.change(view.getByLabelText("Public change note"), {
     target: { value: "A public reason for the affected builds" },
   });

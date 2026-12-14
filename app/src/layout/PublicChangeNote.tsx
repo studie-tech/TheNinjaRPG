@@ -1,9 +1,10 @@
-import { useId } from "react";
+import { type Ref, useId } from "react";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 /** Explain the public contract before staff commit an individual or bulk content edit. */
 export function PublicChangeNote(props: {
+  inputRef: Ref<HTMLTextAreaElement>;
   value: string;
   error?: string;
   onChange: (value: string) => void;
@@ -14,6 +15,7 @@ export function PublicChangeNote(props: {
     <div className="my-3 space-y-2">
       <Label htmlFor={id}>Public change note</Label>
       <Textarea
+        ref={props.inputRef}
         id={id}
         value={props.value}
         onChange={(event) => props.onChange(event.target.value)}
