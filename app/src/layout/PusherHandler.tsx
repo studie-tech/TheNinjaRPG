@@ -1,6 +1,7 @@
 "use client";
 
 import { hashKey, useQueryClient } from "@tanstack/react-query";
+import { TRPCClientError } from "@trpc/client";
 import { getQueryKey } from "@trpc/react-query";
 import { useStore } from "jotai";
 import type Pusher from "pusher-js";
@@ -33,6 +34,7 @@ import {
 } from "@/libs/chatPanel";
 import { inboxChannel } from "@/libs/conversationEvents";
 import { showMutationToast } from "@/libs/toast";
+import { SESSION_CHANGED_MESSAGE, SESSION_EXPIRED_MESSAGE } from "@/libs/trpcSession";
 import { createModuleLoader } from "@/utils/async";
 import {
   addUserInteractionListeners,
@@ -586,6 +588,7 @@ export const usePusherHandler = (
       };
       let retryTimer: ReturnType<typeof setTimeout> | undefined;
       let failedAttempts = 0;
+      const authorizationTimers = new Set<ReturnType<typeof setTimeout>>();
       const connect = (PusherClient: typeof Pusher) => {
         // A sign-out or account switch during the download must not open a connection.
         if (isCancelled) return;
@@ -594,15 +597,65 @@ export const usePusherHandler = (
           { socketId, channelName },
           callback,
         ) => {
-          utils.client.comments.authorizeConversationChannel
-            .mutate({ socketId, channelName })
-            .then(
-              (result) =>
-                result.success && result.auth
-                  ? callback(null, { auth: result.auth })
-                  : callback(new Error(result.message), null),
-              (error: Error) => callback(error, null),
-            );
+          const channel = pusher?.channel(channelName);
+          const isCurrent = () =>
+            !isCancelled &&
+            !!channel &&
+            pusher?.channel(channelName) === channel &&
+            pusher.connection.state === "connected" &&
+            pusher.connection.socket_id === socketId;
+          // Pusher retains a cancelled pending channel; settle it so reopening can authorize again.
+          const cancelIfUnsubscribed = () => {
+            if (!channel?.subscriptionCancelled) return false;
+            callback(new Error("Subscription cancelled"), null);
+            return true;
+          };
+          const authorize = (attempt: number) => {
+            if (!isCurrent() || cancelIfUnsubscribed()) return;
+            utils.client.comments.authorizeConversationChannel
+              .mutate({ socketId, channelName })
+              .then(
+                (result) => {
+                  if (!isCurrent() || cancelIfUnsubscribed()) return;
+                  if (result.success && result.auth)
+                    callback(null, { auth: result.auth });
+                  else callback(new Error(result.message), null);
+                },
+                (error: unknown) => {
+                  if (!isCurrent() || cancelIfUnsubscribed()) return;
+                  const isTransient =
+                    error instanceof TRPCClientError &&
+                    error.message !== SESSION_CHANGED_MESSAGE &&
+                    error.message !== SESSION_EXPIRED_MESSAGE &&
+                    (!error.data ||
+                      [
+                        "INTERNAL_SERVER_ERROR",
+                        "TIMEOUT",
+                        "TOO_MANY_REQUESTS",
+                        "BAD_GATEWAY",
+                        "SERVICE_UNAVAILABLE",
+                        "GATEWAY_TIMEOUT",
+                      ].includes(error.data.code));
+                  // Pusher does not retry failed authorization while its socket stays connected.
+                  if (isTransient && attempt < 3) {
+                    const timer = setTimeout(
+                      () => {
+                        authorizationTimers.delete(timer);
+                        authorize(attempt + 1);
+                      },
+                      1000 * 2 ** attempt,
+                    );
+                    authorizationTimers.add(timer);
+                  } else {
+                    callback(
+                      error instanceof Error ? error : new Error("Subscription failed"),
+                      null,
+                    );
+                  }
+                },
+              );
+          };
+          authorize(0);
         };
         const channelAuthorization = { customHandler: authorizeChannel };
         const connection = new PusherClient(
@@ -651,6 +704,7 @@ export const usePusherHandler = (
       return () => {
         isCancelled = true;
         clearTimeout(retryTimer);
+        for (const timer of authorizationTimers) clearTimeout(timer);
         unsubscribeInboxReads();
         for (const unsubscribe of pendingBattleSubscriptions) unsubscribe();
         if (!pusher) return;
