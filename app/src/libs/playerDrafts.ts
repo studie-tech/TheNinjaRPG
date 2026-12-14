@@ -58,13 +58,8 @@ export const readPlayerDraft = (key: string, fields: readonly string[]) => {
             value.every(
               (v) =>
                 typeof v === "string" ||
-                (v &&
-                  typeof v === "object" &&
-                  !Array.isArray(v) &&
-                  Object.values(v).every(
-                    (x) =>
-                      x === null || ["string", "number", "boolean"].includes(typeof x),
-                  )),
+                // Structured companion fields are checked by the form's recovery validator.
+                (v && typeof v === "object" && !Array.isArray(v)),
             ))
         )
       )

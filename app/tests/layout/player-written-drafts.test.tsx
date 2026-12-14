@@ -67,15 +67,20 @@ beforeEach(() => {
   vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => (
     <div>{children}</div>
   ));
-  vi.spyOn(Modal, "default").mockImplementation(({ children, onAccept, isOpen }) =>
-    isOpen ? (
-      <div role="dialog">
-        {children}
-        <button type="button" onClick={() => onAccept?.({} as never)}>
-          Submit writing
-        </button>
-      </div>
-    ) : null,
+  vi.spyOn(Modal, "default").mockImplementation(
+    ({ children, onAccept, isOpen, proceedDisabled }) =>
+      isOpen ? (
+        <div role="dialog">
+          {children}
+          <button
+            type="button"
+            disabled={proceedDisabled}
+            onClick={() => onAccept?.({} as never)}
+          >
+            Submit writing
+          </button>
+        </div>
+      ) : null,
   );
   vi.spyOn(Post, "default").mockImplementation(({ children }) => <div>{children}</div>);
   vi.spyOn(RichInput, "default").mockImplementation(({ control, id, label }) => {
@@ -94,6 +99,7 @@ beforeEach(() => {
             level: 10,
             avatar: null,
             federalStatus: "NONE",
+            village: { name: "Akikaze", hexColor: "#003366", kageId: null },
           },
         ])
       }
@@ -168,6 +174,12 @@ it("report reasons are tied to the reported content and clear on confirmed succe
   expect((recovered.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
     "The context for my report.",
   );
+  await waitFor(() =>
+    expect(
+      (recovered.getByRole("button", { name: "Submit writing" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
+  );
   fireEvent.click(recovered.getByRole("button", { name: "Submit writing" }));
   await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
   recovered.unmount();
@@ -208,6 +220,12 @@ it("new inbox conversations recover visible receivers and text and retain failed
       "users",
     ])?.values.users,
   ).toMatchObject([{ userId: "friend" }]);
+  await waitFor(() =>
+    expect(
+      (recovered.getByRole("button", { name: "Submit writing" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
+  );
   fireEvent.click(recovered.getByRole("button", { name: "Submit writing" }));
   await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
   resolveSend({ success: false, message: "Try again" });
@@ -225,7 +243,7 @@ it("new inbox conversations recover visible receivers and text and retain failed
   resolveSend({ success: true, message: "Sent", conversationId: "new-thread" });
   await waitFor(() =>
     expect(
-      sessionStorage.getItem(playerDraftKey("writer", 'new-conversation:["friend"]')),
+      sessionStorage.getItem(playerDraftKey("writer", "new-conversation:new")),
     ).toBeNull(),
   );
 });
@@ -291,4 +309,86 @@ it("does not read draft storage for report buttons whose forms are closed", () =
     />,
   );
   expect(read).not.toHaveBeenCalled();
+});
+
+it("selecting receivers preserves writing composed before choosing them", () => {
+  const view = render(
+    <NewConversationPrompt newButton="New conversation" defaultOpen />,
+    { wrapper },
+  );
+  fireEvent.change(view.getByRole("textbox", { name: "Conversation name" }), {
+    target: { value: "A title before choosing receivers" },
+  });
+  fireEvent.change(
+    view.getByRole("textbox", { name: "Initial conversation message" }),
+    { target: { value: "The message I wrote before choosing a friend." } },
+  );
+  fireEvent.click(view.getByRole("button", { name: "Pick Friend" }));
+  expect(
+    (view.getByRole("textbox", { name: "Conversation name" }) as HTMLInputElement)
+      .value,
+  ).toBe("A title before choosing receivers");
+  expect(
+    (
+      view.getByRole("textbox", {
+        name: "Initial conversation message",
+      }) as HTMLTextAreaElement
+    ).value,
+  ).toBe("The message I wrote before choosing a friend.");
+});
+
+it("a late inbox send preserves writing reassigned to another receiver", async () => {
+  const view = render(
+    <NewConversationPrompt newButton="New conversation" defaultOpen />,
+    { wrapper },
+  );
+  fireEvent.change(view.getByRole("textbox", { name: "Conversation name" }), {
+    target: { value: "A message with a changed receiver" },
+  });
+  fireEvent.change(
+    view.getByRole("textbox", { name: "Initial conversation message" }),
+    { target: { value: "Keep this writing for my next conversation." } },
+  );
+  fireEvent.click(view.getByRole("button", { name: "Pick Friend" }));
+  await waitFor(() =>
+    expect(
+      (view.getByRole("button", { name: "Submit writing" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
+  );
+  fireEvent.click(view.getByRole("button", { name: "Submit writing" }));
+  await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+  view.unmount();
+  vi.spyOn(userSelect, "default").mockImplementation(({ useFormMethods }) => (
+    <button
+      type="button"
+      onClick={() =>
+        useFormMethods.setValue("users", [
+          {
+            userId: "other",
+            username: "Other",
+            rank: "GENIN",
+            level: 10,
+            federalStatus: "NONE",
+          },
+        ])
+      }
+    >
+      Pick Other
+    </button>
+  ));
+  const recovered = render(
+    <NewConversationPrompt newButton="New conversation" defaultOpen />,
+    { wrapper },
+  );
+  fireEvent.click(recovered.getByRole("button", { name: "Pick Other" }));
+  resolveSend({ success: true, message: "Sent", conversationId: "sent-thread" });
+  await waitFor(() => expect(recovered.queryByRole("dialog")).not.toBeNull());
+  expect(
+    (
+      recovered.getByRole("textbox", {
+        name: "Initial conversation message",
+      }) as HTMLTextAreaElement
+    ).value,
+  ).toBe("Keep this writing for my next conversation.");
 });

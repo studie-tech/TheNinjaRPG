@@ -113,8 +113,9 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
   const draft = usePlayerDraft({
     form: create,
     ownerId: userData?.userId,
-    scope: `new-conversation:${JSON.stringify((users ?? []).map((u) => u.userId).sort())}`,
-    fields: ["title", "comment"],
+    // Receiver edits belong to this composer; opening another player still has its own draft.
+    scope: `new-conversation:${props.preSelectedUser?.userId ?? "new"}`,
+    fields: ["title", "comment", "users"],
   });
 
   // User search for sender selection (AI posting)
@@ -126,15 +127,13 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
     create.setValue(
       "users",
       (users ?? []).filter((u) => u?.userId).map((u) => u.userId),
+      { shouldValidate: true },
     );
   }, [users, create]);
 
   const createConversation = api.comments.createConversation.useMutation({
     onMutate: (input) => ({
-      draft: draft.prepare(
-        input,
-        `new-conversation:${JSON.stringify([...input.users].sort())}`,
-      ),
+      draft: draft.prepare(input),
       recipients:
         JSON.stringify(
           userSearchMethods
