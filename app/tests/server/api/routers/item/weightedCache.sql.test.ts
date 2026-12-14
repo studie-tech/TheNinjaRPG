@@ -427,7 +427,13 @@ describeWithDatabase("weighted cache consumption", () => {
         target: "SELF",
         method: "SINGLE",
       });
-      expect(await caller.update({ id: "cache", data })).toMatchObject({
+      expect(
+        await caller.update({
+          changeNote: "Explain this fixture update and its player impact",
+          id: "cache",
+          data,
+        }),
+      ).toMatchObject({
         success: false,
         message: `${CACHE_RESTRICTED_REWARD_MESSAGE}: Gear`,
       });
@@ -503,7 +509,13 @@ describeWithDatabase("weighted cache consumption", () => {
           { ...cacheEffect(), rewardMode: "standard" },
         ],
       });
-      expect(await caller.update({ id: "cache", data })).toMatchObject({
+      expect(
+        await caller.update({
+          changeNote: "Explain this fixture update and its player impact",
+          id: "cache",
+          data,
+        }),
+      ).toMatchObject({
         success: false,
         message: `${CACHE_RESTRICTED_REWARD_MESSAGE}: Gear`,
       });
@@ -585,7 +597,11 @@ describeWithDatabase("weighted cache consumption", () => {
         target: "SELF",
         method: "SINGLE",
       });
-      const save = await caller.update({ id: "cache", data });
+      const save = await caller.update({
+        changeNote: "Explain this fixture update and its player impact",
+        id: "cache",
+        data,
+      });
       const consume = await caller.consume({
         userItemId: "cache-stack",
         requestId: "combined-material-allowlist",
@@ -636,7 +652,15 @@ describeWithDatabase("weighted cache consumption", () => {
         method: "SINGLE",
         effects,
       });
-      expect((await caller.update({ id: "cache", data })).success).toBe(true);
+      expect(
+        (
+          await caller.update({
+            changeNote: "Explain this fixture update and its player impact",
+            id: "cache",
+            data,
+          })
+        ).success,
+      ).toBe(true);
       expect(
         (
           await caller.consume({
@@ -690,7 +714,13 @@ describeWithDatabase("weighted cache consumption", () => {
         target: "SELF",
         method: "SINGLE",
       });
-      expect(await caller.update({ id: "cache", data })).toMatchObject({
+      expect(
+        await caller.update({
+          changeNote: "Explain this fixture update and its player impact",
+          id: "cache",
+          data,
+        }),
+      ).toMatchObject({
         success: false,
         message: `${CACHE_RESTRICTED_REWARD_MESSAGE}: Forbidden`,
       });
@@ -751,7 +781,15 @@ describeWithDatabase("weighted cache consumption", () => {
         target: "SELF",
         method: "SINGLE",
       });
-      expect((await caller.update({ id: "cache", data })).success).toBe(true);
+      expect(
+        (
+          await caller.update({
+            changeNote: "Explain this fixture update and its player impact",
+            id: "cache",
+            data,
+          })
+        ).success,
+      ).toBe(true);
       expect(
         (
           await caller.consume({

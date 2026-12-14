@@ -139,8 +139,8 @@ import {
   bloodlineReskinUpdateSchema,
   reskinBaseSchema,
 } from "@/validators/bloodline";
-
 import { BloodlineValidator, type ZodAllTags } from "@/validators/combat";
+import { publicChangeNoteSchema } from "@/validators/contentChange";
 
 import { idSchema } from "@/validators/misc";
 import { userDeltaResponseSchema } from "@/validators/userCache";
@@ -735,7 +735,13 @@ export const bloodlineRouter = createTRPCRouter({
     }),
   // Update a bloodline
   update: protectedProcedure
-    .input(z.object({ id: z.string(), data: BloodlineValidator }))
+    .input(
+      z.object({
+        id: z.string(),
+        data: BloodlineValidator,
+        changeNote: publicChangeNoteSchema,
+      }),
+    )
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       const [user, entry, bloodlineWithName] = await Promise.all([
@@ -775,7 +781,7 @@ export const bloodlineRouter = createTRPCRouter({
       await updateBloodlineForUpdate(ctx.drizzle, newData, input);
       await invalidateBloodlineCollectionCatalogue();
       await Promise.all([
-        insertActionLogForUpdate(ctx.drizzle, ctx, diff, entry),
+        insertActionLogForUpdate(ctx.drizzle, ctx, diff, entry, input.changeNote),
         outdateProposalsFor(
           ctx.drizzle,
           "BLOODLINE",

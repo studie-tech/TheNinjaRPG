@@ -155,6 +155,9 @@ describe("staff item economy editor", () => {
     const { result } = renderHook(() =>
       useItemEditForm(pageData, async () => undefined),
     );
+    act(() =>
+      result.current.changeNote.onChange("Clarify the shop item name for players."),
+    );
     await act(async () => {
       result.current.form.setValue("name", "Renamed shop item", { shouldDirty: true });
       await result.current.handleItemSubmit();
@@ -299,6 +302,11 @@ describe("staff item economy editor", () => {
       savedFurniture.furnitureData,
     );
     expect(view.getByTestId("dirty").textContent).toBe("true");
+    act(() =>
+      editor.changeNote.onChange(
+        "Update the furniture placement settings for players.",
+      ),
+    );
     await act(async () => {
       expect(await editor.form.trigger()).toBe(true);
       await editor.handleItemSubmit();
@@ -482,6 +490,11 @@ describe("staff item economy editor", () => {
     expect(editor.form.formState.defaultValues?.furnitureData).toEqual(
       originalFurniture,
     );
+    act(() =>
+      editor.changeNote.onChange(
+        "Update the furniture placement settings for players.",
+      ),
+    );
     await act(async () => {
       expect(await editor.form.trigger()).toBe(true);
       fireEvent.click(view.getByRole("button", { name: "Save to Database" }));
@@ -617,6 +630,11 @@ describe("staff item selector refreshes", () => {
         preventBattleUsage: true,
       };
       const { result } = renderHook(() => useItemEditForm(token, refetch), { wrapper });
+      act(() =>
+        result.current.changeNote.onChange(
+          "Clarify which cosmetic variant the token unlocks.",
+        ),
+      );
       await act(async () => {
         result.current.form.setValue("name", "Renamed token", { shouldDirty: true });
         result.current.form.setValue(

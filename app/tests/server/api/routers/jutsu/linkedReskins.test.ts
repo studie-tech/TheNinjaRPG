@@ -37,6 +37,7 @@ const read = async (id: string) => {
 };
 const save = async (id: string, patch: Record<string, unknown> = {}) =>
   (await staff()).update({
+    changeNote: "Explain this fixture update and its player impact",
     id,
     data: JutsuValidator.parse({ ...(await read(id)), ...patch }),
   });
@@ -376,7 +377,19 @@ describeWithDatabase("linked H-rank jutsu against real MySQL", () => {
     expect(logs.length).toBe(3);
     const synced = logs.find((log) => log.relatedMsg === "Sync parent: Parent");
     const changes = synced?.changes as string[];
-    expect(changes.length).toBe(1);
+    expect(changes.length).toBe(2);
+    expect(changes).toContain(
+      "Change note: Explain this fixture update and its player impact",
+    );
+    expect(
+      (
+        await db.query.actionLog.findMany({ where: eq(actionLog.relatedId, "parent") })
+      ).some((log) =>
+        (log.changes as string[]).includes(
+          "Change note: Explain this fixture update and its player impact",
+        ),
+      ),
+    ).toBe(true);
     expect(JSON.parse(changes[0]!.replace(/^Updated: /, ""))).toEqual({
       cooldown: 19,
       chakraCost: 0.2,
@@ -500,6 +513,7 @@ describeWithDatabase("linked H-rank jutsu against real MySQL", () => {
           ? { parentJutsuId: "candidate" }
           : { reskinParentJutsuId: "parent" };
       const pending = caller.update({
+        changeNote: "Explain this fixture update and its player impact",
         id: pausedId,
         data: JutsuValidator.parse({ ...(await read(pausedId)), ...pausedPatch }),
       });
@@ -583,6 +597,7 @@ describeWithDatabase("linked H-rank jutsu against real MySQL", () => {
       const paused = pauseBeforeTransaction(db);
       const caller = callerForDatabase(jutsuRouter, "staff", paused.client);
       const pending = caller.update({
+        changeNote: "Explain this fixture update and its player impact",
         id: childId,
         data: JutsuValidator.parse({
           ...(await read(childId)),

@@ -565,12 +565,13 @@ export const insertActionLogForUpdate = (
   ctx: { userId: string },
   diff: string[],
   entry: { id: string; name: string; image: string },
+  changeNote: string,
 ) =>
   client.insert(actionLog).values({
     id: nanoid(),
     userId: ctx.userId,
     tableName: "bloodline",
-    changes: diff,
+    changes: [...diff, `Change note: ${changeNote}`],
     relatedId: entry.id,
     relatedMsg: `Update: ${entry.name}`,
     relatedImage: entry.image,

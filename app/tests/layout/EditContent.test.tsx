@@ -12,7 +12,7 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
+  render as renderWithoutChangeNote,
   waitFor,
   within,
 } from "@testing-library/react";
@@ -32,6 +32,7 @@ import {
   MassEffectEditor,
 } from "@/layout/MassEffectEditor";
 import { ObjectiveFormWrapper } from "@/layout/ObjectiveFormWrapper";
+import { PublicChangeNote } from "@/layout/PublicChangeNote";
 import { RewardEditor, RewardFormWrapper } from "@/layout/RewardEditor";
 import { packCharacterDesigns } from "@/libs/characterSprites/transport";
 import { JUTSU_EFFECT_COSMETICS } from "@/libs/jutsu/reskins";
@@ -67,6 +68,17 @@ import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGl
 import { deferred } from "../setup/deferred";
 import { spyOnToasts } from "../setup/toastMock";
 import { mockUserContextValue } from "../setup/userContext";
+
+// Save scenarios supply a public explanation just as an editor must before committing.
+const render = (...args: Parameters<typeof renderWithoutChangeNote>) => {
+  const view = renderWithoutChangeNote(...args);
+  const note = view.queryByLabelText("Public change note");
+  if (note)
+    fireEvent.change(note, {
+      target: { value: "Tune effect power so the affected builds retain counterplay." },
+    });
+  return view;
+};
 
 const packedAssetPage = <T extends { data: { id: string }[] }>(page: T) => ({
   ...page,
@@ -2020,16 +2032,15 @@ const cacheItem = {
 } as unknown as Item & { craftingRequirements: [] };
 
 const ItemCacheDraftForm = ({ item = cacheItem }: { item?: typeof cacheItem }) => {
-  const { form, effects, setEffects, handleItemSubmit, isUpdating } = useItemEditForm(
-    item,
-    async () => undefined,
-  );
+  const { form, effects, setEffects, handleItemSubmit, isUpdating, changeNote } =
+    useItemEditForm(item, async () => undefined);
   const validEffects = (effects?.filter(
     (effect): effect is ZodAllTags => effect !== undefined,
   ) ?? []) as ZodAllTags[];
   return (
     <>
       <FormErrorSummary form={form} />
+      <PublicChangeNote {...changeNote} />
       <EffectFormWrapper
         type="item"
         idx={0}
@@ -2048,15 +2059,14 @@ const ItemCacheDraftForm = ({ item = cacheItem }: { item?: typeof cacheItem }) =
 
 const ItemQuestDraftForm = ({ initial }: { initial: ZodAllTags }) => {
   const [item] = useState(() => ({ ...cacheItem, effects: [initial] }));
-  const { form, effects, setEffects, handleItemSubmit, isUpdating } = useItemEditForm(
-    item,
-    async () => undefined,
-  );
+  const { form, effects, setEffects, handleItemSubmit, isUpdating, changeNote } =
+    useItemEditForm(item, async () => undefined);
   const validEffects = effects as ZodAllTags[];
   const tag = validEffects[0]!;
   return (
     <>
       <FormErrorSummary form={form} />
+      <PublicChangeNote {...changeNote} />
       <EffectFormWrapper
         key={tag.type}
         type="item"
@@ -3392,6 +3402,37 @@ describe("schema-derived field visibility", () => {
 });
 
 describe("MassEffectEditor save failures", () => {
+  it("requires a public explanation before any bulk editor write", async () => {
+    const view = renderWithoutChangeNote(
+      <MassEffectEditor
+        kind="jutsu"
+        entries={[
+          {
+            id: "first",
+            name: "First",
+            effects: [DamageTag.parse({})],
+            updatedAt: new Date(),
+          },
+        ]}
+        selectedFields={["power"]}
+        onPendingChange={pending}
+      />,
+    );
+    fireEvent.input(view.getByRole("spinbutton"), { target: { value: "4" } });
+    fireEvent.click(view.getByRole("button", { name: "Save jutsu effects for First" }));
+    await waitFor(() =>
+      expect(view.getByRole("alert").textContent).toContain("Explain why"),
+    );
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.change(view.getByLabelText("Public change note"), {
+      target: { value: "Reduce burst damage for builds with limited counterplay." },
+    });
+    fireEvent.click(view.getByRole("button", { name: "Save jutsu effects for First" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]?.[0]).toMatchObject({
+      changeNote: "Reduce burst damage for builds with limited counterplay.",
+    });
+  });
   for (const kind of ["item", "jutsu", "bloodline"] as const) {
     it(`reports ${kind} save failures once and releases the pending state`, async () => {
       const mutation = vi.spyOn(update, "useMutation");

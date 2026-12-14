@@ -9,6 +9,7 @@ import {
 import type { Bloodline } from "@/drizzle/schema";
 import { useContentSubmit } from "@/hooks/contentSubmit";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { usePublicChangeNote } from "@/hooks/usePublicChangeNote";
 import type { FormEntry } from "@/layout/EditContent";
 import type {
   ZodAllTags,
@@ -24,6 +25,7 @@ import { BloodlineValidator } from "@/validators/combat";
 export const useBloodlineEditForm = (data: Bloodline, refetch: () => void) => {
   const bloodline = { ...data };
 
+  const changeNote = usePublicChangeNote();
   // Form handling
   const saveFeedback = useMutationFeedback();
   const form = useForm<ZodBloodlineInput, unknown, ZodBloodlineType>({
@@ -46,16 +48,22 @@ export const useBloodlineEditForm = (data: Bloodline, refetch: () => void) => {
     api.bloodline.update.useMutation({
       onSuccess: (data) => {
         saveFeedback.report(data, "Saved");
-        if (data.success) form.reset(form.getValues());
+        if (data.success) {
+          form.reset(form.getValues());
+          changeNote.reset();
+        }
         if (data.success) refetch();
       },
     });
 
   // Form submission
   const handleBloodlineSubmit = form.handleSubmit((data: ZodBloodlineType) =>
-    submitContent(bloodline, { ...bloodline, ...data }, (newBloodline) =>
-      updateBloodline({ id: bloodline.id, data: newBloodline }),
-    ),
+    submitContent(bloodline, { ...bloodline, ...data }, (newBloodline) => {
+      const note = changeNote.validate();
+      return note
+        ? updateBloodline({ id: bloodline.id, data: newBloodline, changeNote: note })
+        : Promise.resolve();
+    }),
   );
 
   // Watch the effects
@@ -99,6 +107,7 @@ export const useBloodlineEditForm = (data: Bloodline, refetch: () => void) => {
   ];
 
   return {
+    changeNote,
     saveFeedback: saveFeedback.feedback,
     bloodline,
     effects,

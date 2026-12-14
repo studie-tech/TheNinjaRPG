@@ -1867,13 +1867,14 @@ export const insertActionLogForSaveJutsuFamily = (
     updated: import("@/drizzle/schema").Jutsu;
   }[],
   data: { name: string },
+  changeNote: string,
 ) =>
   client.insert(actionLog).values([
     {
       id: nanoid(),
       userId,
       tableName: "jutsu",
-      changes: diff,
+      changes: [...diff, `Change note: ${changeNote}`],
       relatedId: entry.id,
       relatedMsg: `Update: ${entry.name}`,
       relatedImage: entry.image,
@@ -1882,7 +1883,10 @@ export const insertActionLogForSaveJutsuFamily = (
       id: nanoid(),
       userId,
       tableName: "jutsu",
-      changes: calculateContentDiff(original, updated),
+      changes: [
+        ...calculateContentDiff(original, updated),
+        `Change note: ${changeNote}`,
+      ],
       relatedId: original.id,
       relatedMsg: `Sync parent: ${data.name}`,
       relatedImage: original.image,

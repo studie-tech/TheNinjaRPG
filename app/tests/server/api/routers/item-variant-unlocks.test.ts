@@ -123,6 +123,7 @@ describeWithDatabase("item variant unlock requirements", () => {
       const row = await fetchItemWithCraftingRequirements(db, "token");
       if (!row) throw new Error("Missing token fixture");
       return (await callerFor(itemRouter, "staff")).update({
+        changeNote: "Explain this fixture update and its player impact",
         id: "token",
         data: ItemValidator.parse({
           ...row,

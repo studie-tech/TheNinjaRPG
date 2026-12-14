@@ -82,10 +82,16 @@ describe("content editor rejected saves", () => {
 
     await act(async () => {
       result.current.form.setValue("name", "Edited", { shouldValidate: true });
+      result.current.changeNote.onChange(
+        "Reduce excessive regeneration for defensive builds.",
+      );
+    });
+    await act(async () => {
       await result.current.handleBloodlineSubmit();
     });
     expect(save).toHaveBeenCalledTimes(1);
     expect(refetch).not.toHaveBeenCalled();
+    expect(result.current.changeNote.value).toContain("Reduce excessive");
 
     save.mockResolvedValueOnce({ success: true, message: "Saved" });
     await act(async () => {
@@ -93,5 +99,6 @@ describe("content editor rejected saves", () => {
     });
     expect(save).toHaveBeenCalledTimes(2);
     expect(refetch).toHaveBeenCalledTimes(1);
+    expect(result.current.changeNote.value).toBe("");
   });
 });

@@ -1014,12 +1014,34 @@ describeWithDatabase("content review", () => {
     );
     const [row] = await proposalRows();
     expect(row?.changes[0]?.applied).toEqual({ effects: stored?.editable.effects });
+    expect(
+      (
+        await database.query.actionLog.findMany({
+          where: eq(actionLog.relatedId, ref.entityId),
+        })
+      ).some((log) =>
+        (log.changes as string[]).includes(
+          "Change note: Give the blade a sound: The blade makes no sound when it hits.",
+        ),
+      ),
+    ).toBe(true);
     // A record without the filled-in defaults still matches the row they were saved into.
     await database
       .update(contentProposalChange)
       .set({ applied: { effects: [{ ...effect, appearSfx: "sfx-slash" }] } })
       .where(eq(contentProposalChange.id, row?.changes[0]?.id ?? ""));
     expect((await editor.revert({ id: created?.id ?? "" })).success).toBe(true);
+    expect(
+      (
+        await database.query.actionLog.findMany({
+          where: eq(actionLog.relatedId, ref.entityId),
+        })
+      ).some((log) =>
+        (log.changes as string[]).includes(
+          "Change note: Revert reviewed suggestion: Give the blade a sound",
+        ),
+      ),
+    ).toBe(true);
   });
 
   it("applies an approval through the badge's own update and can revert it", async () => {

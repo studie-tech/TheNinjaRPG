@@ -45,6 +45,37 @@ export function StaffGuidelines() {
               account; that account is still subject to the same fair-play expectations.
             </p>
           </section>
+          <section id="balance-change-notices">
+            <h3 className="font-semibold">Publishing gameplay and balance changes</h3>
+            <p>
+              Changes to damage, effects, costs, cooldowns, targeting, prerequisites,
+              rewards, acquisition or a build’s identity need a player-facing
+              explanation. Jutsu, item and bloodline edits record a public reason with
+              their content history. Explain why the change is needed and which players
+              or builds are affected. Cosmetic corrections should be labeled clearly.
+            </p>
+            <p className="mt-2">
+              Content leadership should announce a regular balance window in News. Group
+              routine tuning into that window and avoid disruptive changes during active
+              wars. A serious bug, exploit or urgent fairness issue can justify an
+              emergency change: identify it as an emergency, explain the reason and
+              record when it took effect. Editor saves apply immediately; an announced
+              future time does not schedule a save.
+            </p>
+            <p className="mt-2">
+              Before release, check both the current reference data and explanatory
+              guide text. Publish a concise{" "}
+              <Link href="/news" className="underline">
+                News
+              </Link>{" "}
+              digest with the effective UTC time, the reason and player impact, links to
+              each affected reference/history and relevant guide, and any follow-up.
+              Returning players should be able to catch up from this digest. Announce
+              consequential changes before applying them when possible, and urgent fixes
+              promptly after release. Protect private cases and unreleased content in
+              public notes.
+            </p>
+          </section>
           <section>
             <h3 className="font-semibold">Disagreements and staff conduct</h3>
             <p>

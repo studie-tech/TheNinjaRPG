@@ -288,6 +288,7 @@ import {
   type ZodAllTags,
   type ZodJutsuType,
 } from "@/validators/combat";
+import { publicChangeNoteSchema } from "@/validators/contentChange";
 import {
   createLinkedJutsuSchema,
   type JutsuFilteringSchema,
@@ -351,7 +352,11 @@ const updateJutsuReskinSchema = getJutsuReskinSchema.extend({
   data: jutsuReskinUpdateSchema,
 });
 
-const updateJutsuSchema = z.object({ id: z.string(), data: JutsuValidator });
+const updateJutsuSchema = z.object({
+  id: z.string(),
+  data: JutsuValidator,
+  changeNote: publicChangeNoteSchema,
+});
 
 /** A confirmed equip change; its loadout is the order loaded before the change, a baseline
  *  for the client rather than a replacement for concurrent SQL appends. */
@@ -1361,7 +1366,13 @@ export const jutsuRouter = createTRPCRouter({
       }
       // Parent and child mechanics must commit together. Lock the family root so
       // concurrent parent edits and newly linked children cannot leave stale copies.
-      const saved = await saveJutsuFamily(ctx.drizzle, entry, input.data, ctx.userId);
+      const saved = await saveJutsuFamily(
+        ctx.drizzle,
+        entry,
+        input.data,
+        ctx.userId,
+        input.changeNote,
+      );
       if (!saved.success) return errorResponse(saved.message);
       const diff = saved.diff;
       if (input.data.hidden) {
@@ -3363,6 +3374,7 @@ const saveJutsuFamily = async (
   entry: Jutsu,
   data: ZodJutsuType,
   userId: string,
+  changeNote: string,
 ) =>
   retryOnDeadlock(() =>
     client.transaction(async (tx) => {
@@ -3462,7 +3474,15 @@ const saveJutsuFamily = async (
         );
         await updateJutsuForSaveJutsuFamily2(tx, mechanics, cases, updatedAt, children);
       }
-      await insertActionLogForSaveJutsuFamily(tx, userId, diff, entry, updates, data);
+      await insertActionLogForSaveJutsuFamily(
+        tx,
+        userId,
+        diff,
+        entry,
+        updates,
+        data,
+        changeNote,
+      );
       return {
         success: true as const,
         diff,

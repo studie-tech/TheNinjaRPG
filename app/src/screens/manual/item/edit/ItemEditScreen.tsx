@@ -52,6 +52,7 @@ import {
 } from "@/layout/kessen/balance/CardBalancePanel";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
+import { PublicChangeNote } from "@/layout/PublicChangeNote";
 import { QueryError } from "@/layout/QueryError";
 import { SuggestChange } from "@/layout/SuggestChange";
 import { isKessenPackId } from "@/libs/kessen/packs";
@@ -131,6 +132,7 @@ const SingleEditItem: React.FC<SingleEditItemProps> = (props) => {
   // Form handling
   const {
     saveFeedback,
+    changeNote,
     item,
     effects,
     form,
@@ -212,6 +214,7 @@ const SingleEditItem: React.FC<SingleEditItemProps> = (props) => {
           <ItemHelper item={form.getValues() as unknown as ZodItemType} />
         }
       >
+        {props.canSave && <PublicChangeNote {...changeNote} disabled={isUpdating} />}
         <EditContent
           feedback={saveFeedback}
           guardUnsavedChanges

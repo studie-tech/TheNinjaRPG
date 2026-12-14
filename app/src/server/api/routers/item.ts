@@ -431,6 +431,7 @@ import {
   NonCombatQuestTag,
   type ZodAllTags,
 } from "@/validators/combat";
+import { publicChangeNoteSchema } from "@/validators/contentChange";
 import {
   type InventoryQuantityChange,
   inventoryDurabilityChangeSchema,
@@ -875,7 +876,13 @@ export const itemRouter = createTRPCRouter({
     }),
   // Update an item
   update: protectedProcedure
-    .input(z.object({ id: z.string(), data: ItemValidator }))
+    .input(
+      z.object({
+        id: z.string(),
+        data: ItemValidator,
+        changeNote: publicChangeNoteSchema,
+      }),
+    )
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       setEmptyStringsToNulls(input.data, item);
@@ -1082,7 +1089,7 @@ export const itemRouter = createTRPCRouter({
             );
           }
         })(),
-        insertActionLogForUpdate(ctx.drizzle, ctx, diff, entry),
+        insertActionLogForUpdate(ctx.drizzle, ctx, diff, entry, input.changeNote),
         ...(input.data.hidden ? [updateUserItemForUpdate(ctx.drizzle, entry)] : []),
       ]);
       await outdateProposalsFor(

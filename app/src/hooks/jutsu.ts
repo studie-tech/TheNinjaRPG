@@ -19,6 +19,7 @@ import type { Jutsu } from "@/drizzle/schema";
 import { useContentSubmit } from "@/hooks/contentSubmit";
 import { useTargetingMethodFields } from "@/hooks/targetingMethod";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { usePublicChangeNote } from "@/hooks/usePublicChangeNote";
 import type { FormEntry } from "@/layout/EditContent";
 import { EVOLUTION_STAT_FORM_FIELDS } from "@/libs/evolution";
 import {
@@ -36,6 +37,7 @@ import { JutsuValidator } from "@/validators/combat";
  * @param refetch - Reload saved content after a successful update.
  */
 export const useJutsuEditForm = (data: Jutsu, refetch: () => void) => {
+  const changeNote = usePublicChangeNote();
   // Case type
   const jutsu = {
     ...data,
@@ -137,7 +139,10 @@ export const useJutsuEditForm = (data: Jutsu, refetch: () => void) => {
   const { mutateAsync: updateJutsu, isPending: l3 } = api.jutsu.update.useMutation({
     onSuccess: (data) => {
       saveFeedback.report(data, "Saved");
-      if (data.success) form.reset(form.getValues());
+      if (data.success) {
+        form.reset(form.getValues());
+        changeNote.reset();
+      }
       setUpdateError(data.success ? null : data.message);
       if (data.success) refetch();
     },
@@ -154,7 +159,12 @@ export const useJutsuEditForm = (data: Jutsu, refetch: () => void) => {
         requiredPetSpeciesId:
           data.jutsuType === "PETS" ? data.requiredPetSpeciesId : null,
       },
-      (newJutsu) => updateJutsu({ id: jutsu.id, data: newJutsu }),
+      (newJutsu) => {
+        const note = changeNote.validate();
+        return note
+          ? updateJutsu({ id: jutsu.id, data: newJutsu, changeNote: note })
+          : Promise.resolve();
+      },
     ),
   );
 
@@ -292,6 +302,7 @@ export const useJutsuEditForm = (data: Jutsu, refetch: () => void) => {
     ? formData.filter((field) => cosmeticFields.has(field.id))
     : formData;
   return {
+    changeNote,
     saveFeedback: saveFeedback.feedback,
     jutsu,
     effects,

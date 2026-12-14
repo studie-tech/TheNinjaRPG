@@ -2,6 +2,7 @@
 
 import { BookOpen } from "lucide-react";
 import ContentBox from "@/layout/ContentBox";
+import { ContentChangeHistory } from "@/layout/ContentChangeHistory";
 import ItemWithEffects, { type ItemWithEffectsProps } from "@/layout/ItemWithEffects";
 import Link from "@/layout/Link";
 
@@ -42,6 +43,13 @@ export const ContentDetail: React.FC<ContentDetailProps> = ({
             Read the guide: {guide.title}
           </Link>
         </p>
+      )}
+      {(showEdit === "jutsu" || showEdit === "bloodline" || showEdit === "item") && (
+        <ContentChangeHistory
+          key={`${showEdit}:${item.id}`}
+          id={item.id}
+          type={showEdit}
+        />
       )}
     </ContentBox>
   );
