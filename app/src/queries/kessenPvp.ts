@@ -36,6 +36,23 @@ import type { KessenDeckSource, KessenStoredPvpMatch } from "@/validators/kessen
 
 const DUEL_KINDS = ["FRIENDLY", "RANKED"] as const;
 
+/** Bracket polls need the participants and result, without the engine and replay. */
+export const listTournamentDuels = (client: DrizzleClient, ids: string[]) =>
+  client
+    .select({
+      id: kessenMatch.id,
+      userId: kessenMatch.userId,
+      opponentId: kessenMatch.opponentId,
+      status: kessenMatch.status,
+      turnDeadline: kessenMatch.turnDeadline,
+      engineVersion: kessenMatch.engineVersion,
+      winner: sql<
+        string | null
+      >`JSON_UNQUOTE(JSON_EXTRACT(${kessenMatch.state}, '$.result.winner'))`,
+    })
+    .from(kessenMatch)
+    .where(and(inArray(kessenMatch.id, ids), eq(kessenMatch.kind, "FRIENDLY")));
+
 /** A duel the player sits in (either seat), with its stored state. */
 export const findKessenPvpMatch = (
   client: Pick<DrizzleClient, "select">,

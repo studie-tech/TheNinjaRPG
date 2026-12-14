@@ -298,11 +298,35 @@ export const NpcDetail = ({
               : entry.ascendedFirstWinAt
                 ? "First win claimed in both modes. Rematch wins still pay ryo"
                 : "First win claimed. Rematch wins still pay ryo"}
-            {rematchPaysDrops ? " and can drop cards from this deck" : ""} while today's
-            rewarded matches last.
+            {rematchPaysDrops ? " and can drop cards" : ""} while today's rewarded
+            matches last.
           </p>
         ) : null}
 
+        {!!entry.repeat?.length && (
+          <p className="text-sm">
+            Each rewarded win ·{" "}
+            {entry.repeat
+              .map(
+                (item) =>
+                  `${item.quantity} × ${kessenItemName(item.itemId, lookup, packs)}`,
+              )
+              .join(", ")}
+          </p>
+        )}
+        {entry.dropTable && (
+          <details className="text-sm">
+            <summary className="cursor-pointer">
+              Repeat drops · {entry.dropTable.toLowerCase()} odds
+            </summary>
+            {entry.dropTable === "KAGE" && (
+              <p>Also has a separate chance for a Forbidden card.</p>
+            )}
+            {entry.dropCardIds
+              ?.map((id) => kessenItemName(id, lookup, packs))
+              .join(", ")}
+          </details>
+        )}
         {houseRule && !hasModeSwitch ? (
           <HouseRule label={houseRuleLabel} rule={houseRule} />
         ) : null}
@@ -381,6 +405,10 @@ export const NpcDetail = ({
               {entry.firstWinPreview.map((itemId) => (
                 <RewardItem
                   key={itemId}
+                  quantity={
+                    entry.firstWinItems?.find((item) => item.itemId === itemId)
+                      ?.quantity
+                  }
                   itemId={itemId}
                   lookup={lookup}
                   packs={packs}
@@ -610,10 +638,12 @@ export const NpcDetail = ({
 
 /** One first-win reward: the card face, or a pack's art with its name. */
 const RewardItem = ({
+  quantity,
   itemId,
   lookup,
   packs,
 }: {
+  quantity?: number;
   itemId: string;
   lookup: ReturnType<typeof catalogLookup>;
   packs: readonly KessenPackEntry[];
@@ -621,6 +651,7 @@ const RewardItem = ({
   const card = lookup[itemId];
   return (
     <li className="kh-reward-item">
+      {quantity && quantity > 1 ? `×${quantity}` : null}
       {card ? (
         <CardFace card={card} renderSize={112} className="w-[96px]" />
       ) : isKessenPackId(itemId) ? (

@@ -470,6 +470,7 @@ export const defaultDeck = (summaries: readonly KessenDeckSummary[]) => {
 
 /** Live sources of a card for the collection book's "Where to find" list. */
 export interface KessenFindContext {
+  chapters?: KessenHub["chapters"];
   packs: readonly KessenPackEntry[];
   /** First wins already earned here are no longer listed as sources. */
   circuit: readonly KessenCircuitEntry[];
@@ -557,15 +558,26 @@ export const whereToFind = (card: KessenCatalogEntry, context: KessenFindContext
     }
   }
 
-  if (card.kind !== "LEADER" && card.variant === "STANDARD") {
-    for (const entry of context.circuit) {
-      if (
-        entry.key.startsWith("gauntlet:") &&
+  for (const chapter of context.chapters ?? []) {
+    if (!chapter.complete && chapter.completion.some((item) => item.itemId === card.id))
+      firstWins.push(`Complete ${chapter.name}`);
+  }
+  for (const entry of context.circuit) {
+    if (!entry.key.startsWith("gauntlet:")) continue;
+    const chapter = context.chapters?.find((c) =>
+      c.keys.some((key) => key === entry.key),
+    );
+    const opponent = chapter ? `${entry.name} (${chapter.name})` : entry.name;
+    if (!entry.firstWinAt && entry.firstWinPreview.includes(card.id))
+      firstWins.push(`First win against ${opponent}`);
+    if (
+      entry.repeat?.some((item) => item.itemId === card.id) ||
+      (card.kind !== "LEADER" &&
+        card.variant === "STANDARD" &&
         entry.hasCardDrops &&
-        entry.dropCardIds?.includes(card.id)
-      )
-        drops.push(`Wins against ${entry.name}`);
-    }
+        entry.dropCardIds?.includes(card.id))
+    )
+      drops.push(`Wins against ${opponent}`);
   }
 
   // A Neutral card sits in every Village Bundle: one line names them all.

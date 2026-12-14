@@ -33,6 +33,7 @@ import { aiRng, decide } from "@/libs/kessen/ai";
 import { kessenCardToCardData, snapshotCatalog } from "@/libs/kessen/catalog";
 import { KESSEN_DECK_RULES, starterDeck } from "@/libs/kessen/deck";
 import { createMatch } from "@/libs/kessen/engine";
+import { kessenNpc } from "@/libs/kessen/npcs";
 import { buildKessenPackEffects } from "@/libs/kessen/packContents";
 import { KESSEN_PACK_IDS } from "@/libs/kessen/packs";
 import { CARD_ENGINE_VERSION } from "@/libs/kessen/rules";
@@ -348,6 +349,72 @@ describeWithDatabase("kessen router", () => {
     ]);
   });
 
+  it("pays a chapter once, opens its successor and separates the same AI across maps", async () => {
+    const database = await db();
+    await setProgress({ academy: FIRST_LESSON_DONE });
+    await insertUsers([
+      { userId: "guard", username: "Guard", isAi: true, isGauntlet: true },
+    ]);
+    await database
+      .insert(kessenNpcProgress)
+      .values({ userId: PLAYER, npcKey: "kazehiko", firstWinAt: new Date() });
+    const deck = kessenNpc("lemu")!.standard.deck;
+    const opponent = {
+      aiId: "guard",
+      id: "gate",
+      location: "Pass",
+      tier: "GENIN" as const,
+      x: 50,
+      y: 50,
+      leaderId: deck.leaderId,
+      cards: [...deck.cards],
+      dropTable: "NONE" as const,
+    };
+    const reward = KESSEN_PACK_IDS.lacquer;
+    const chapter = {
+      name: "A",
+      id: "a",
+      published: true,
+      mapImage: "",
+      boardImage: "",
+      opponents: [opponent],
+      completion: [{ itemId: reward, quantity: 2 }],
+    };
+    await database.insert(kessenGauntlet).values({
+      id: "circuit",
+      configuration: { ...chapter, chapters: [{ ...chapter, id: "b", name: "B" }] },
+    });
+    const caller = await api();
+    const start = (key: string) =>
+      caller.startMatch({
+        npcKey: key,
+        mode: "standard",
+        deck: { source: "loaner", faction: "AKASUMI" },
+      });
+    expect((await start("gauntlet:b:gate")).success).toBe(false);
+    for (let pass = 0; pass < 2; pass++) {
+      for (const seed of SEEDS) {
+        const started = await start("gauntlet:a:gate");
+        if (!started.success || !("match" in started) || !started.match)
+          throw new Error(started.message);
+        await reseed(started.match.id, seed);
+        await backdate(started.match.id);
+        const { match } = await playOut(started.match.id, { caller });
+        if (match?.result?.winner === 0) {
+          expect(!!match.result.chapterWin).toBe(pass === 0);
+          break;
+        }
+      }
+      expect(await owned(reward)).toBe(2);
+    }
+    const hub = await caller.getHub();
+    expect(hub.chapters?.[1]).toMatchObject({
+      count: 0,
+      complete: false,
+      lockReason: null,
+    });
+    expect((await start("gauntlet:b:gate")).success).toBe(true);
+  });
   it("serves the catalog with every card, numbered collectibles and pack odds", async () => {
     const titled = KESSEN_SEED_CATALOG.find((card) => card.kind === "LEADER")?.id ?? "";
     await (await db())

@@ -45,6 +45,7 @@ import { getServerPusher } from "@/libs/pusher";
 import {
   insertKessenMatch,
   insertKessenProgressRowsIfMissing,
+  insertTournamentDuel,
   type listKessenCards,
   updateKessenMatchForTurn,
   updateUserDataForKessenPayout,
@@ -431,6 +432,7 @@ export const settleKessenDuel = async (
 export const createKessenDuel = async (
   client: DrizzleClient,
   input: {
+    tournamentGameId?: string;
     matchId: string;
     kind: Exclude<KessenMatchKind, "NPC">;
     now: Date;
@@ -483,10 +485,14 @@ export const createKessenDuel = async (
     updatedAt: now,
     finishedAt: null,
   };
-  await Promise.all([
-    insertKessenMatch(client, { ...row, state }),
+  const [inserted] = await Promise.all([
+    input.tournamentGameId
+      ? insertTournamentDuel(client, input.tournamentGameId, row)
+      : insertKessenMatch(client, { ...row, state }),
     insertKessenProgressRowsIfMissing(client, userIds),
   ]);
+  if (inserted.rowsAffected !== 1)
+    return { error: "This game is no longer available." };
   const active = await listActiveKessenMatchesForPlayers(client, userIds);
   if (active.some((entry) => entry.id !== row.id)) {
     await updateKessenPvpMatchesForVoid(client, [row.id], now);

@@ -108,6 +108,14 @@ export type KessenNpcAiProfile = Omit<KessenAiProfile, "tier">;
 
 /** One Circuit opponent: identity, unlock, variants, barks and AI personality. */
 export interface KessenNpc {
+  chapter?: {
+    id: string;
+    name: string;
+    keys: string[];
+    items: { itemId: string; quantity: number }[];
+  };
+  dropCardIds?: string[];
+  repeat?: { itemId: string; quantity: number }[];
   key: KessenNpcKey;
   name: string;
   title: string;
@@ -852,12 +860,13 @@ export const npcVariant = (
 ): KessenNpcVariant | null =>
   mode === "standard" ? npc.standard : mode === "ascended" ? npc.ascended : null;
 
-/** Distinct cards an NPC's drop table picks from: its signature and Ascended decks. */
+/** Drop from the configured pool or the combined signature and Ascended decks. */
 export const npcDropPool = (npc: KessenNpc, cards: Iterable<KessenCard>) => {
-  const ids = new Set<string>();
-  for (const variant of [npc.standard, npc.ascended]) {
-    for (const entry of variant?.deck.cards ?? []) ids.add(entry.itemId);
-  }
+  const ids = new Set<string>(npc.dropCardIds);
+  if (!npc.dropCardIds?.length)
+    for (const variant of [npc.standard, npc.ascended]) {
+      for (const entry of variant?.deck.cards ?? []) ids.add(entry.itemId);
+    }
   return [...cards]
     .filter((card) => ids.has(card.id) && card.isCollectible && card.kind !== "LEADER")
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

@@ -32,7 +32,7 @@ export const eventTournamentConfigSchema = z
     registration: z.enum(["OPEN", "INVITE_ONLY"]),
     format: z.enum(["SINGLE_ELIMINATION", "DOUBLE_ELIMINATION", "ROUND_ROBIN"]),
     seeding: z.enum(["RANDOM", "PVP_WINS"]),
-    rules: z.enum(["OPEN", "RANKED", "AI"]),
+    rules: z.enum(["OPEN", "RANKED", "AI", "KESSEN"]),
     scheduling: z.enum(["SIMULTANEOUS", "SEQUENTIAL"]),
     capacity: z
       .number()

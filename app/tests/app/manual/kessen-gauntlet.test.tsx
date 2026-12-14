@@ -8,7 +8,7 @@ import * as ContentBox from "@/layout/ContentBox";
 import * as CircuitMap from "@/layout/kessen/hub/CircuitMap";
 import * as Link from "@/layout/Link";
 import { starterDeck } from "@/libs/kessen/deck";
-import { KESSEN_NPCS } from "@/libs/kessen/npcs";
+
 import { ManualKessenGauntletScreen } from "@/screens/manual/kessen/ManualKessenGauntletScreen";
 import * as upload from "@/utils/uploadthing";
 import { KESSEN_SEED_CATALOG } from "../../libs/kessen/fixtures/catalog";
@@ -122,15 +122,32 @@ const data = {
   ais: [{ userId: "gauntlet-ai", username: "Challenger", avatar: null, npcTitle: "" }],
 };
 
-it("previews every Circuit opponent and keeps labeled, collapsible decks before the save controls and map", () => {
+it("keeps chapter drafts separate when reordering and revisiting maps", () => {
+  mockQueries();
+  const view = render(<ManualKessenGauntletScreen />);
+  fireEvent.click(view.getByRole("button", { name: "Add chapter" }));
+  expect((view.getByLabelText("Published") as HTMLInputElement).checked).toBe(false);
+  fireEvent.change(view.getByLabelText("Chapter name"), {
+    target: { value: "Mountain" },
+  });
+  fireEvent.click(view.getByRole("button", { name: "Move earlier" }));
+  fireEvent.change(view.getByRole("combobox", { name: "Chapter" }), {
+    target: { value: "1" },
+  });
+  expect(view.getByRole("button", { name: /Opponent 1: Challenger/ })).toBeTruthy();
+  fireEvent.change(view.getByRole("combobox", { name: "Chapter" }), {
+    target: { value: "0" },
+  });
+  expect((view.getByLabelText("Chapter name") as HTMLInputElement).value).toBe(
+    "Mountain",
+  );
+});
+it("previews only selected chapter opponents and keeps labeled, collapsible decks before the save controls and map", () => {
   mockQueries();
   const map = vi.spyOn(CircuitMap, "CircuitMap");
   const view = render(<ManualKessenGauntletScreen />);
   const circuit = map.mock.calls.at(-1)![0].circuit;
-  expect(circuit.map((npc) => npc.key)).toEqual([
-    ...KESSEN_NPCS.map((npc) => npc.key),
-    "gauntlet:gauntlet-ai",
-  ]);
+  expect(circuit.map((npc) => npc.key)).toEqual(["gauntlet:gauntlet-ai"]);
   expect(circuit.find((npc) => npc.key === "gauntlet:gauntlet-ai")?.position).toEqual({
     x: 26,
     y: 22,

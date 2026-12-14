@@ -10,6 +10,8 @@ import {
   RANKED_PVP_STATS,
 } from "@/drizzle/constants";
 import type { UserData } from "@/drizzle/schema";
+import { finishedFirstLesson } from "@/libs/kessen/academy";
+import { CARD_ENGINE_VERSION } from "@/libs/kessen/rules";
 import { getExpBracket, getPvpWinRate } from "@/libs/profile";
 import { getServerPusher } from "@/libs/pusher";
 import { postProcessRewards } from "@/libs/quest/rewards";
@@ -27,6 +29,12 @@ import {
   isSeriesAwaitingBegin,
 } from "@/libs/tournament/events";
 import { fetchJutsuEquipLimits } from "@/queries/jutsuEquipLimit";
+import { findKessenProgress } from "@/queries/kessen";
+import {
+  findKessenPvpMatchById,
+  listActiveKessenMatchesForPlayers,
+  listTournamentDuels,
+} from "@/queries/kessenPvp";
 import {
   fetchAllGameSettings,
   findUserById,
@@ -50,6 +58,7 @@ import {
   listTournamentForMaintainEventTournaments,
   listTournamentRewardClaimForPayEventRewards,
   listUserDataForLaunchEventGame,
+  settleTournamentDuel,
   updateTournamentForMarkEventRewardsPaid,
   updateTournamentForPayEventRewards,
   updateTournamentForSaveEventState,
@@ -57,6 +66,7 @@ import {
   updateTournamentMatchForSyncEventTournament,
 } from "@/queries/tournamentEvents";
 import { initiateBattle } from "@/routers/combat";
+import { launchKessenTournamentDuel } from "@/routers/kessenPvp";
 import {
   baseServerResponse,
   errorResponse,
@@ -69,6 +79,7 @@ import {
   prepareActionReadiness,
 } from "@/server/utils/actionReadiness";
 import { invalidateEventNoticeParticipants } from "@/server/utils/caches/eventNoticeParticipants";
+import { advanceKessenDuel, storedDuelOf } from "@/server/utils/kessenPvp";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { updateRewards } from "@/server/utils/questRewards";
 import { cleanRankedProhibitedSelections } from "@/server/utils/ranked";
@@ -384,9 +395,10 @@ export const eventTournamentProcedures = {
     )
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
-      let [user, settings] = await Promise.all([
+      let [user, settings, tournament] = await Promise.all([
         fetchEventUser(ctx.drizzle, ctx.userId),
         fetchAllGameSettings(ctx.drizzle),
+        fetchEvent(ctx.drizzle, input.tournamentId),
       ]);
       if (!user || user.isAi || user.isBanned)
         return errorResponse("An active player account is required");
@@ -395,7 +407,20 @@ export const eventTournamentProcedures = {
         : prepareActionReadiness(user, settings);
       if (readiness?.error) return errorResponse(readiness.error);
       if (readiness) user = readiness.user;
-      await syncEventTournament(ctx.drizzle, input.tournamentId);
+      if (!tournament?.eventData) return errorResponse("Tournament not found");
+      const checkKessen =
+        tournament.eventData.config.rules === "KESSEN" &&
+        ["JOIN", "READY", "ACCEPT"].includes(input.action);
+      const [, progress, active] = await Promise.all([
+        syncEventTournament(ctx.drizzle, input.tournamentId, tournament),
+        checkKessen ? findKessenProgress(ctx.drizzle, ctx.userId) : [],
+        checkKessen && input.action !== "JOIN"
+          ? listActiveKessenMatchesForPlayers(ctx.drizzle, [ctx.userId])
+          : [],
+      ]);
+      if (checkKessen && !finishedFirstLesson(progress[0]?.academy))
+        return errorResponse("Complete Lemu's first Kessen lesson first.");
+      if (active.length) return errorResponse("Finish your active Kessen match first.");
       const result = await editEvent(
         ctx.drizzle,
         input.tournamentId,
@@ -557,6 +582,62 @@ export const syncEventTournament = async (
     (event.status === "REGISTRATION" && now < event.config.endsAt)
   )
     return { needsRefresh: false, activities: [] };
+  const kessen = event.config.rules === "KESSEN";
+  const liveDuels = new Set<string>();
+  if (kessen) {
+    const games = event.series.flatMap((series) => {
+      const game = series.games.at(-1);
+      return !series.complete && game && isGameInFlight(game) ? [game] : [];
+    });
+    const duels = games.length
+      ? await listTournamentDuels(
+          client,
+          games.map((g) => g.battleId),
+        )
+      : [];
+    await Promise.all(
+      games.map(async (game) => {
+        const token = row.matches.find((m) => m.id === game.id);
+        if (token?.state !== "WAITING") return;
+        const duel = duels.find((d) => d.id === game.battleId);
+        if (
+          !duel ||
+          duel.userId !== game.userIds[0] ||
+          duel.opponentId !== game.userIds[1]
+        )
+          return;
+        liveDuels.add(game.id);
+        let winner = duel.winner === "0" ? 0 : duel.winner === "1" ? 1 : null;
+        if (duel.status === "ACTIVE") {
+          game.status = "FIGHTING";
+          if (
+            duel.engineVersion === CARD_ENGINE_VERSION &&
+            duel.turnDeadline &&
+            duel.turnDeadline.getTime() > now
+          )
+            return;
+          const [expired] = await findKessenPvpMatchById(client, game.battleId);
+          if (!expired) return;
+          const advanced = await advanceKessenDuel(client, expired, {
+            now: new Date(now),
+          });
+          if (advanced.row.status === "ACTIVE") return;
+          winner = storedDuelOf(advanced.row).result?.winner ?? null;
+        }
+        const winnerId = winner == null ? null : (game.userIds[winner] ?? null);
+        const write = await settleTournamentDuel(
+          client,
+          game.id,
+          game.battleId,
+          winnerId,
+        );
+        if (write.rowsAffected === 1) {
+          token.state = "PLAYED";
+          token.winnerId = winnerId;
+        }
+      }),
+    );
+  }
   for (const series of event.series.filter((s) => !s.complete)) {
     const game = series.games.at(-1);
     if (!game) continue;
@@ -613,7 +694,9 @@ export const syncEventTournament = async (
       isGameInFlight(game) &&
       now > game.deadline + EVENT_TOURNAMENT_LAUNCH_RECOVERY_SECONDS * 1000
     ) {
-      const running = await findBattleForSyncEventTournament(client, game);
+      const running = kessen
+        ? liveDuels.has(game.id)
+        : await findBattleForSyncEventTournament(client, game);
       if (running) game.status = "FIGHTING";
       else {
         let token = saved;
@@ -665,7 +748,9 @@ export const syncEventTournament = async (
     userIds: game.userIds,
     // FIGHTING is published only after combat commits; STARTING is only a reservation.
     activity:
-      game.status === "FIGHTING" ? { status: "BATTLE", battleId: game.battleId } : null,
+      !kessen && game.status === "FIGHTING"
+        ? { status: "BATTLE", battleId: game.battleId }
+        : null,
   }));
   const changed = JSON.stringify(event) !== JSON.stringify(row.eventData);
   if (changed && !(await saveEventState(client, row, event)))
@@ -741,6 +826,19 @@ const launchEventGame = async (client: DrizzleClient, id: string, seriesId: stri
       game.id,
       available.map((u) => u.userId),
     );
+    return;
+  }
+  if (event.config.rules === "KESSEN") {
+    const duel = await launchKessenTournamentDuel(client, game);
+    if ("error" in duel) {
+      await recordLaunchFailure(client, id, seriesId, game.id, [], duel.error);
+      return;
+    }
+    await editEvent(client, id, (e) => {
+      const current = e.series.find((s) => s.id === seriesId)?.games.at(-1);
+      if (current?.id === game.id && current.status === "STARTING")
+        current.status = "FIGHTING";
+    });
     return;
   }
   const cleaned = await Promise.all(

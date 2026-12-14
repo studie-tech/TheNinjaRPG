@@ -10,6 +10,7 @@ import * as Match from "@/hooks/kessen/useKessenMatch";
 import * as Lobby from "@/hooks/kessen/useKessenPvpLobby";
 import * as screenNavigation from "@/hooks/navigation";
 import * as ContentBox from "@/layout/ContentBox";
+import * as CircuitMap from "@/layout/kessen/hub/CircuitMap";
 import * as DuelsPanel from "@/layout/kessen/hub/DuelsPanel";
 import * as Motion from "@/layout/kessen/useKessenMotion";
 import * as Link from "@/layout/Link";
@@ -130,6 +131,45 @@ function Screen() {
   );
 }
 
+it("offers the next chapter without moving the player until they choose it", () => {
+  const map = vi
+    .spyOn(CircuitMap, "CircuitMap")
+    .mockImplementation(({ mapImage }) => <p>{mapImage || "World"}</p>);
+  const base = {
+    name: "Pass",
+    id: "pass",
+    mapImage: "Pass map",
+    complete: true,
+    keys: ["gauntlet:guard"],
+    count: 1,
+    lockReason: null,
+    completion: [],
+  };
+  const chapters = [
+    base,
+    {
+      ...base,
+      name: "Peak",
+      id: "peak",
+      mapImage: "Peak map",
+      complete: false,
+      count: 0,
+      keys: ["gauntlet:peak:guard"],
+    },
+  ];
+  vi.spyOn(Hub, "useKessenHub").mockReturnValue({
+    hub: { data: { ...hub, chapters } },
+    catalog: { data: { cards: [], packs: [] } },
+  } as never);
+  const view = render(<Screen />);
+  const selector = view.getByRole("combobox", { name: /Circuit map/ });
+  fireEvent.change(selector, { target: { value: "pass" } });
+  expect(map.mock.calls.at(-1)?.[0].mapImage).toBe("Pass map");
+  fireEvent.click(view.getByRole("button", { name: "Continue to Peak" }));
+  expect(map.mock.calls.at(-1)?.[0].mapImage).toBe("Peak map");
+  fireEvent.change(selector, { target: { value: "pass" } });
+  expect(view.getByText(/Chapter complete!/)).toBeTruthy();
+});
 it.each([
   ["session loading", "Loading user data"],
   ["profile loading", "Loading user data"],

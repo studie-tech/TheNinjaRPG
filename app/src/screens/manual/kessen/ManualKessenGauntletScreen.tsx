@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Save, Trash2 } from "lucide-react";
+import { nanoid } from "nanoid";
 import type { Dispatch, SetStateAction } from "react";
 import { useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
@@ -24,13 +25,18 @@ import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { SearchSelect } from "@/layout/SearchSelect";
 import { catalogById, starterDeck, validateDeck } from "@/libs/kessen/deck";
-import { gauntletNpcs } from "@/libs/kessen/gauntlet";
-import { KESSEN_NPCS } from "@/libs/kessen/npcs";
+import {
+  EMPTY_KESSEN_GAUNTLET,
+  gauntletChapters,
+  gauntletNpcs,
+} from "@/libs/kessen/gauntlet";
 import { canChangeContent } from "@/utils/permissions";
 import { readUploadResult, showUploadError } from "@/utils/uploadResult";
 import { UploadButton } from "@/utils/uploadthing";
 import type { KessenCatalog, KessenCircuitEntry } from "@/validators/kessen";
 import type {
+  GauntletChapter,
+  GauntletRewards,
   KessenGauntletConfiguration,
   KessenGauntletOpponent,
 } from "@/validators/kessenGauntlet";
@@ -98,7 +104,27 @@ function GauntletEditor({
   onReload: () => Promise<void>;
 }) {
   const actionFeedback = useMutationFeedback();
-  const [draft, setDraft] = useState(data.configuration);
+  const [maps, setMaps] = useState(() => gauntletChapters(data.configuration));
+  const [selected, setSelected] = useState(0);
+  const draft = maps[selected]!;
+  const setDraft: Dispatch<SetStateAction<GauntletChapter>> = (change) =>
+    setMaps((all) =>
+      all.map((map, i) =>
+        i !== selected ? map : typeof change === "function" ? change(map) : change,
+      ),
+    );
+  const selectChapter = (index: number) => {
+    setSelected(index);
+    setOpenOpponent("");
+    setMessage(null);
+  };
+  const moveChapter = (index: number) => {
+    const next = [...maps];
+    next.splice(selected, 1);
+    next.splice(index, 0, draft);
+    setMaps(next);
+    selectChapter(index);
+  };
   const [message, setMessage] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [reloading, setReloading] = useState(false);
@@ -106,7 +132,8 @@ function GauntletEditor({
   const opponentsRef = useRef<HTMLDivElement>(null);
   const save = useKessenGauntlet();
   const busy = save.isPending || uploading || reloading;
-  const dirty = JSON.stringify(draft) !== JSON.stringify(data.configuration);
+  const dirty =
+    JSON.stringify(maps) !== JSON.stringify(gauntletChapters(data.configuration));
   const { confirmDiscard, dialog } = useUnsavedChangesGuard(dirty);
   const updateOpponent = (index: number, patch: Partial<KessenGauntletOpponent>) =>
     setDraft((current) => ({
@@ -115,7 +142,7 @@ function GauntletEditor({
         at === index ? { ...opponent, ...patch } : opponent,
       ),
     }));
-  const roster = [...KESSEN_NPCS, ...gauntletNpcs(draft, data.ais, catalog.cards)];
+  const roster = gauntletNpcs(draft, data.ais, catalog.cards);
   const preview: KessenCircuitEntry[] = roster.map((npc) => ({
     key: npc.key,
     name: npc.name,
@@ -150,6 +177,7 @@ function GauntletEditor({
       opponents: [
         ...current.opponents,
         {
+          id: nanoid(),
           aiId: ai.userId,
           location: "Circuit table",
           tier: "GENIN",
@@ -164,10 +192,16 @@ function GauntletEditor({
   const submit = () => {
     setMessage(null);
     // Closed opponents unmount their inputs, so validate the complete draft as well.
-    const parsed = kessenGauntletConfigurationSchema.safeParse(draft);
+    const parsed = kessenGauntletConfigurationSchema.safeParse({
+      ...maps[0],
+      ...(maps.length > 1 ? { chapters: maps.slice(1) } : {}),
+    });
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       if (!issue) return;
+      const chapterIndex = issue.path[0] === "chapters" ? Number(issue.path[1]) + 1 : 0;
+      if (chapterIndex !== selected) selectChapter(chapterIndex);
+      if (chapterIndex) issue.path.splice(0, 2);
       const index = issue.path[0] === "opponents" ? issue.path[1] : undefined;
       const labels: Record<string, string> = {
         mapImage: "Circuit map background",
@@ -225,11 +259,93 @@ function GauntletEditor({
           <Link href="/manual/ai" className="underline">
             AI Opponents
           </Link>{" "}
-          and enable Gauntlet AI, then assign their decks here. Additional opponents
-          unlock after Kazehiko. Built-in opponents and Academy lessons keep their
-          progression and rewards. Matches use the settings saved when they start.
+          and enable Gauntlet AI, then assign their decks here. Beat Kazehiko to unlock
+          the first published chapter. Defeat every opponent in any order to open the
+          next. Built-in opponents and Academy lessons keep their progression and
+          rewards. Matches use the settings saved when they start.
         </p>
         <div className="grid gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              className="min-w-0 max-w-full rounded border bg-background p-2"
+              aria-label="Chapter"
+              disabled={busy}
+              value={selected}
+              onChange={(event) => selectChapter(Number(event.target.value))}
+            >
+              {maps.map((c, i) => (
+                <option key={c.id ?? "circuit"} value={i}>
+                  {i + 1}. {c.name ?? "Gauntlet"}{" "}
+                  {c.published === false ? "(draft)" : ""}
+                </option>
+              ))}
+            </select>
+            <Button
+              disabled={busy || maps.length >= 50}
+              onClick={() => {
+                setMaps([
+                  ...maps,
+                  {
+                    ...EMPTY_KESSEN_GAUNTLET,
+                    id: nanoid(),
+                    name: `Chapter ${maps.length + 1}`,
+                    published: false,
+                  },
+                ]);
+                selectChapter(maps.length);
+              }}
+            >
+              Add chapter
+            </Button>
+            <Button
+              variant="outline"
+              disabled={busy || !selected}
+              onClick={() => moveChapter(selected - 1)}
+            >
+              Move earlier
+            </Button>
+            <Button
+              variant="outline"
+              disabled={busy || selected === maps.length - 1}
+              onClick={() => moveChapter(selected + 1)}
+            >
+              Move later
+            </Button>
+          </div>
+          <label htmlFor="chapter-0">
+            Chapter name
+            <Input
+              id="chapter-0"
+              value={draft.name ?? "Gauntlet"}
+              disabled={busy}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+            />
+          </label>
+          <label htmlFor="chapter-1">
+            Description
+            <Input
+              id="chapter-1"
+              value={draft.description ?? ""}
+              disabled={busy}
+              onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={draft.published ?? true}
+              disabled={busy}
+              onChange={(e) => setDraft({ ...draft, published: e.target.checked })}
+            />{" "}
+            Published
+          </label>
+          <RewardEditor
+            label="Chapter completion"
+            catalog={catalog}
+            value={draft.completion ?? []}
+            disabled={busy}
+            onChange={(completion) => setDraft({ ...draft, completion })}
+          />
           {(["mapImage", "boardImage"] as const).map((field) => (
             <Field
               key={field}
@@ -320,8 +436,8 @@ function GauntletEditor({
           Add opponent
         </Button>
         <p className="text-muted-foreground mt-3">
-          Gauntlet matches use the usual daily Ryo limits. Card drops follow their
-          difficulty and deck. Additional opponents grant no first-win items.
+          Gauntlet matches use the usual daily Ryo limits. Repeat drops use the daily
+          roll limit. First wins and chapter rewards pay once, even after roster edits.
         </p>
         {message && (
           <p role="alert" className="mt-3">
@@ -357,6 +473,76 @@ function GauntletEditor({
         />
       </ContentBox>
     </>
+  );
+}
+
+function RewardEditor({
+  label,
+  catalog,
+  value,
+  onChange,
+  disabled,
+  pool = false,
+}: {
+  label: string;
+  catalog: KessenCatalog;
+  value: GauntletRewards;
+  onChange: (v: GauntletRewards) => void;
+  disabled: boolean;
+  pool?: boolean;
+}) {
+  const options = [
+    ...catalog.cards.filter(
+      (c) =>
+        c.isCollectible && (!pool || (c.kind !== "LEADER" && c.variant === "STANDARD")),
+    ),
+    ...(pool ? [] : catalog.packs),
+  ]
+    .filter((c) => !value.some((item) => item.itemId === c.id))
+    .map((c) => ({ value: c.id, label: c.name }));
+  return (
+    <fieldset className="mb-2 grid min-w-0 gap-2" disabled={disabled}>
+      <legend className="font-semibold">{label}</legend>
+      {pool && <p>Leave empty to use the deck. Default odds follow difficulty.</p>}
+      {value.map(({ itemId, quantity }, index) => (
+        <div key={itemId} className="flex items-center gap-2">
+          <span className="flex-1">
+            {catalog.cards.find((c) => c.id === itemId)?.name ??
+              catalog.packs.find((p) => p.id === itemId)?.name ??
+              itemId}
+          </span>
+          {!pool && (
+            <NumberInput
+              className="w-20"
+              aria-label={`${label} quantity`}
+              min={1}
+              max={99}
+              value={quantity}
+              onValueChange={(amount) =>
+                onChange(
+                  value.map((v, i) => (i === index ? { ...v, quantity: amount } : v)),
+                )
+              }
+            />
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onChange(value.filter((v) => v.itemId !== itemId))}
+          >
+            Remove
+          </Button>
+        </div>
+      ))}
+      <SearchSelect
+        label={label}
+        options={options}
+        value=""
+        placeholder={pool ? "Add card" : "Add card or pack"}
+        disabled={disabled || value.length >= (pool ? 60 : 10)}
+        onChange={(itemId) => onChange([...value, { itemId, quantity: 1 }])}
+      />
+    </fieldset>
   );
 }
 
@@ -421,6 +607,48 @@ function OpponentEditor({
           <Trash2 className="size-4" />
         </Button>
       </div>
+      <RewardEditor
+        label="First win"
+        catalog={catalog}
+        disabled={disabled}
+        value={opponent.firstWin ?? []}
+        onChange={(firstWin) => onChange({ firstWin })}
+      />
+      <RewardEditor
+        label="Every rewarded win"
+        catalog={catalog}
+        disabled={disabled}
+        value={opponent.repeat ?? []}
+        onChange={(repeat) => onChange({ repeat })}
+      />
+      <EnumField
+        id={`${prefix}-drops`}
+        label="Repeat drops"
+        values={["DEFAULT", "NONE", "NOVICE", "ADEPT", "MASTER", "KAGE"] as const}
+        value={opponent.dropTable ?? "DEFAULT"}
+        disabled={disabled}
+        onChange={(table) =>
+          onChange({ dropTable: table === "DEFAULT" ? undefined : table })
+        }
+      />
+      {opponent.dropTable === "KAGE" && (
+        <p>Kage also rolls for a Forbidden card from the full catalog.</p>
+      )}
+      {opponent.dropTable !== "NONE" && (
+        <RewardEditor
+          label="Custom drop pool"
+          catalog={catalog}
+          disabled={disabled}
+          pool
+          value={(opponent.dropCardIds ?? []).map((itemId) => ({
+            itemId,
+            quantity: 1,
+          }))}
+          onChange={(items) =>
+            onChange({ dropCardIds: items.map((item) => item.itemId) })
+          }
+        />
+      )}
       {/* Two fields fit above 432px at the game's root font size. */}
       <div className="grid gap-3 @xl:grid-cols-2">
         <Field id={`${prefix}-ai`} label="Gauntlet AI">
@@ -431,7 +659,14 @@ function OpponentEditor({
             options={ais.map((ai) => ({ value: ai.userId, label: ai.username }))}
             placeholder="Choose Gauntlet AI"
             disabled={disabled}
-            onChange={(aiId) => onChange({ aiId })}
+            onChange={(aiId) =>
+              onChange({
+                aiId,
+                ...(!opponent.id
+                  ? { legacyId: opponent.legacyId ?? opponent.aiId }
+                  : {}),
+              })
+            }
           />
         </Field>
         <EnumField

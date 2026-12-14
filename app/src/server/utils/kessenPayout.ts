@@ -50,6 +50,7 @@ import {
   updateUserDataForKessenPayout,
   upsertKessenNpcProgressForStandardWin,
 } from "@/queries/kessen";
+import { recordChapterWins } from "@/queries/kessenGauntlet";
 import { fetchUser } from "@/queries/profile";
 import {
   fetchQuestTrackerState,
@@ -81,7 +82,26 @@ export const settleKessenPayout = async (
   const { client, plan, userId, match, now } = input;
   const claims = await claimKessenPayout(client, userId, match, plan);
 
+  const chapter = input.state.opponent?.chapter;
+  let chapterWin: KessenMatchResult["chapterWin"];
+  if (chapter && plan.win && !plan.challenge) {
+    const receipt = await recordChapterWins(
+      client,
+      chapter.id,
+      chapter.keys,
+      match.finishedAt,
+      userId,
+    );
+    if (
+      receipt.rowsAffected === 1 ||
+      (
+        await findKessenNpcProgressRows(client, userId, "chapter:" + chapter.id)
+      )[0]?.firstWinAt?.getTime() === match.finishedAt.getTime()
+    )
+      chapterWin = { name: chapter.name, items: chapter.items };
+  }
   const result: KessenMatchResult = {
+    ...(chapterWin ? { chapterWin } : {}),
     ...plan.result,
     ...(plan.result.rewarded && !claims.rewarded
       ? {
@@ -89,6 +109,7 @@ export const settleKessenPayout = async (
           reason: "Another match used today's reward first; this one was practice.",
           ryo: 0,
           drops: [],
+          repeat: undefined,
           weeklyFirstWinPack: false,
         }
       : {}),
@@ -108,6 +129,7 @@ export const settleKessenPayout = async (
       : {}),
   };
   const grants: ItemGrant[] = [
+    ...(chapterWin?.items ?? []),
     ...(claims.rewarded ? plan.rewardItems : []),
     ...(claims.firstWin ? plan.firstWinItems : []),
     ...(claims.graduation
@@ -211,6 +233,7 @@ export const unsettledKessenResult = (plan: KessenSettlement): KessenMatchResult
   reason: "This match's reward is still being settled.",
   ryo: 0,
   drops: [],
+  repeat: undefined,
   firstWin: null,
   weeklyFirstWinPack: false,
   lessonCompleted: false,
@@ -278,7 +301,8 @@ export const planKessenFinish = (input: PlanInput): KessenSettlement => {
   const lookup = catalogById(pool);
   const variant = lesson ? null : npcVariant(npc, stored.mode);
   let ryo = payout.ryo;
-  const rewardItems: ItemGrant[] = [];
+  const repeat = payout.rewarded && win ? npc.repeat : undefined;
+  const rewardItems: ItemGrant[] = [...(repeat ?? [])];
   const drops: KessenMatchResult["drops"] = [];
   if (payout.rewarded && payout.dropRoll && variant?.dropTable) {
     // Seeded by the match's hidden seed, which the player never sees, so a drop cannot
@@ -389,6 +413,7 @@ export const planKessenFinish = (input: PlanInput): KessenSettlement => {
     result: {
       winner,
       rewarded: payout.rewarded,
+      ...(repeat?.length ? { repeat } : {}),
       reason: payout.reason,
       ryo: payout.rewarded ? ryo : (academy?.ryo ?? 0),
       drops,

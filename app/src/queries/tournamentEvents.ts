@@ -5,6 +5,7 @@ import { and, eq, gte, inArray, isNull, notExists, sql } from "drizzle-orm";
 import { IMG_MANUAL_TOURNAMENTS, JUTSU_TRAIN_LEVEL_CAP } from "@/drizzle/constants";
 import {
   battle,
+  kessenMatch,
   rankedLoadout,
   tournament,
   tournamentMatch,
@@ -235,10 +236,34 @@ export const updateTournamentMatchForSyncEventTournament = (
         isNull(tournamentMatch.winnerId),
         notExists(
           client
+            .select({ id: kessenMatch.id })
+            .from(kessenMatch)
+            .where(eq(kessenMatch.id, game.battleId)),
+        ),
+        notExists(
+          client
             .select({ id: battle.id })
             .from(battle)
             .where(eq(battle.id, game.battleId)),
         ),
+      ),
+    );
+
+/** Persist a finished duel on its reserved bracket game exactly once. */
+export const settleTournamentDuel = (
+  client: DrizzleClient,
+  id: string,
+  battleId: string,
+  winnerId: string | null,
+) =>
+  client
+    .update(tournamentMatch)
+    .set({ state: "PLAYED", winnerId })
+    .where(
+      and(
+        eq(tournamentMatch.id, id),
+        eq(tournamentMatch.battleId, battleId),
+        eq(tournamentMatch.state, "WAITING"),
       ),
     );
 

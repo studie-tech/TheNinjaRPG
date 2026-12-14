@@ -76,6 +76,27 @@ const seedWithBothDrops = () => {
 };
 
 describe("Kessen match payout plan", () => {
+  it("pays repeat items only on eligible wins while first-win items ignore daily limits", () => {
+    const repeat = [{ itemId: "pack", quantity: 2 }];
+    const npc = { ...SHISHI, repeat };
+    const input = {
+      dropSeed: "repeat",
+      npc,
+      tier: "KAGE" as const,
+      stored: wonMatch(),
+      startedAt: new Date(NOW.getTime() - 600000),
+      now: NOW,
+      progress: null,
+      npcProgress: null,
+      owned: {},
+    };
+    const plan = planKessenFinish(input);
+    expect(plan.rewardItems).toContainEqual(repeat[0]!);
+    expect(unsettledKessenResult(plan).repeat).toBeUndefined();
+    const practice = planKessenFinish({ ...input, startedAt: NOW });
+    expect(practice.rewardItems).toEqual([]);
+    expect(practice.firstWinItems).toEqual(npc.standard.firstWin.items);
+  });
   it("grants the card and the Forbidden variant when a Kage win rolls both", () => {
     const planned = plan(seedWithBothDrops());
     expect(planned.result.drops.map((drop) => drop.forbidden)).toEqual([false, true]);

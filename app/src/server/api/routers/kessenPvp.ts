@@ -23,7 +23,7 @@ import {
   ownedCardCounts,
   snapshotCatalog,
 } from "@/libs/kessen/catalog";
-import { buildPlayerDeck } from "@/libs/kessen/deck";
+import { buildPlayerDeck, loanerFaction } from "@/libs/kessen/deck";
 import { redactEvents } from "@/libs/kessen/engine";
 import { pickKessenOpponent } from "@/libs/kessen/pvp";
 import type { KessenEvent, Seat } from "@/libs/kessen/types";
@@ -32,6 +32,7 @@ import { findPublicConversationId } from "@/queries/comments";
 import {
   findKessenDeck,
   listKessenCards,
+  listKessenDecks,
   listOwnedKessenCardCounts,
 } from "@/queries/kessen";
 import {
@@ -890,6 +891,69 @@ const buildDuelDeck = (input: {
   });
   if ("error" in deck) return deck;
   return { leaderId: deck.leaderId, cards: deck.cards, borrowed: deck.borrowed };
+};
+
+/** Tournament games use the newest playable saved deck, falling back to the daily loaner. */
+export const launchKessenTournamentDuel = async (
+  client: DrizzleClient,
+  game: { id: string; battleId: string; userIds: string[] },
+) => {
+  const ids = game.userIds;
+  const now = new Date();
+  const [players, progress, active, catalogRows, collections] = await Promise.all([
+    listKessenDuelists(client, ids),
+    listKessenProgressRows(client, ids),
+    listActiveKessenMatchesForPlayers(client, ids),
+    listKessenCards(client),
+    Promise.all(
+      ids.map((id) =>
+        Promise.all([
+          listKessenDecks(client, id),
+          listOwnedKessenCardCounts(client, id),
+        ]),
+      ),
+    ),
+  ]);
+  if (active.length) return { error: "Finish active Kessen matches first." };
+  const seats: KessenDuelSeat[] = [];
+  for (const [index, userId] of ids.entries()) {
+    const player = players.find((p) => p.userId === userId);
+    if (
+      !isActivePlayer(player) ||
+      !finishedFirstLesson(progress.find((p) => p.userId === userId)?.academy)
+    )
+      return { error: "Both players must complete Lemu's first lesson." };
+    const [decks, ownedRows] = collections[index]!;
+    const inputs = { userId, now, catalogRows, ownedRows };
+    const saved = decks
+      .reverse()
+      .map((deckRow) =>
+        buildDuelDeck({
+          ...inputs,
+          deckRow,
+          source: { source: "saved", deckId: deckRow.id },
+        }),
+      )
+      .find((d) => !("error" in d));
+    const deck =
+      saved ??
+      buildDuelDeck({
+        ...inputs,
+        deckRow: null,
+        source: { source: "loaner", faction: loanerFaction(null, getUtcDayKey(now)) },
+      });
+    if ("error" in deck) return { error: deck.error };
+    seats.push({ player: duelPlayer(player, null), deck });
+  }
+  return createKessenDuel(client, {
+    matchId: game.battleId,
+    tournamentGameId: game.id,
+    startedBy: ids[0]!,
+    seats: [seats[0]!, seats[1]!],
+    catalogRows,
+    now,
+    kind: "FRIENDLY",
+  });
 };
 
 /** A player who can duel: a real character, neither banned nor scheduled for deletion. */

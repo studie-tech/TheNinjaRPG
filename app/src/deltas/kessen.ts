@@ -149,6 +149,8 @@ export const kessenResultGrantsItems = (match: KessenMatchPayload) => {
   const result = match.result;
   if (!result || match.status === "ACTIVE") return false;
   return (
+    !!result.repeat?.length ||
+    !!result.chapterWin?.items.length ||
     result.drops.some((drop) => drop.soldFor === null) ||
     (result.firstWin?.itemIds.length ?? 0) > 0 ||
     result.weeklyFirstWinPack
@@ -161,4 +163,6 @@ export const kessenGrantsPacks = (granted: readonly { itemId: string }[]) =>
 
 /** Whether an ended match changed what the hub derives from progress (unlocks, starter). */
 export const kessenEndNeedsHubRefresh = (match: KessenMatchPayload) =>
-  !!match.result?.firstWin || !!match.result?.lessonCompleted;
+  !!match.result?.chapterWin ||
+  !!match.result?.firstWin ||
+  !!match.result?.lessonCompleted;

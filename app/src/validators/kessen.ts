@@ -14,6 +14,7 @@ import type {
 } from "@/libs/kessen/academy";
 import { type DeckFaction, KESSEN_DECK_FACTIONS } from "@/libs/kessen/deck";
 import type { KessenDuelRecording } from "@/libs/kessen/duelReplay";
+import type { chapterProgress } from "@/libs/kessen/gauntlet";
 import type { KessenNpc, KessenNpcKey, KessenNpcMode } from "@/libs/kessen/npcs";
 import type {
   KessenCard,
@@ -94,6 +95,8 @@ export type KessenFirstWinChoice =
 
 /** What a finished match paid, as shown on the match-end screen. */
 export interface KessenMatchResult {
+  repeat?: { itemId: string; quantity: number }[];
+  chapterWin?: { name: string; items: { itemId: string; quantity: number }[] };
   /** Engine winner (seat 0 is the player); null for a draw or a match that did not finish. */
   winner: Seat | null;
   rewarded: boolean;
@@ -217,6 +220,9 @@ export interface KessenDeckRow {
 
 /** One NPC of the Circuit with the player's record against it. */
 export interface KessenCircuitEntry {
+  repeat?: { itemId: string; quantity: number }[];
+  firstWinItems?: { itemId: string; quantity: number }[];
+  dropTable?: string | null;
   hasCardDrops?: boolean;
   dropCardIds?: string[];
   position?: { x: number; y: number };
@@ -255,6 +261,7 @@ export interface KessenOwnedPack {
 
 /** Everything the Card Hall lobby needs for the signed-in player. */
 export interface KessenHub {
+  chapters?: ReturnType<typeof chapterProgress>;
   mapImage?: string;
   progress: {
     lessonCompleted: boolean;

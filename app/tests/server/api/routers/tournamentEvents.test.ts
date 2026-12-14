@@ -18,6 +18,9 @@ import {
   battleHistory,
   item,
   jutsuEquipLimit,
+  kessenDeck,
+  kessenMatch,
+  kessenProgress,
   quest,
   questHistory,
   rankedLoadout,
@@ -32,6 +35,7 @@ import {
 } from "@/drizzle/schema";
 import { updateUser } from "@/libs/combat/database";
 import { calcBattleResult } from "@/libs/combat/settlement";
+import { kessenCardToCardData } from "@/libs/kessen/catalog";
 import * as pusherModule from "@/libs/pusher";
 import { getServerPusher, Pusher } from "@/libs/pusher";
 import {
@@ -44,6 +48,7 @@ import * as questQueries from "@/queries/quests";
 import * as eventQueries from "@/queries/tournamentEvents";
 import { fetchEvent, fetchEventNoticeState } from "@/queries/tournamentEvents";
 import { combatRouter, initiateBattle } from "@/server/api/routers/combat";
+import { kessenPvpRouter } from "@/server/api/routers/kessenPvp";
 import { profileRouter } from "@/server/api/routers/profile";
 import { tournamentRouter } from "@/server/api/routers/tournament";
 import {
@@ -52,11 +57,13 @@ import {
 } from "@/server/api/routers/tournamentEvents";
 import type { DrizzleClient } from "@/server/db";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
+import { CARD_ITEM_DEFAULTS } from "@/validators/itemCard";
 import { ObjectiveReward } from "@/validators/rewards";
 import {
   type EventParticipant,
   eventTournamentConfigSchema,
 } from "@/validators/tournament";
+import { KESSEN_SEED_CATALOG } from "../../../libs/kessen/fixtures/catalog";
 import { afterTasks, withAfterTasks } from "../../../setup/after";
 import { deferred } from "../../../setup/deferred";
 import {
@@ -86,6 +93,9 @@ describeWithDatabase("event tournament persistence", () => {
     // Rate limiting is external to settlement; SQL tests must not contact Redis.
     stubRateLimitTransport({ answerOtherRequests: true });
     await resetTables(
+      kessenMatch,
+      kessenProgress,
+      kessenDeck,
       tournamentRewardClaim,
       tournamentMatch,
       tournament,
@@ -750,7 +760,7 @@ describeWithDatabase("event tournament persistence", () => {
     });
 
   const readyEvent = async (
-    rules: "OPEN" | "RANKED" = "OPEN",
+    rules: "OPEN" | "RANKED" | "KESSEN" = "OPEN",
     userIds = ["hero", "foe"],
     scheduling: "SIMULTANEOUS" | "SEQUENTIAL" = "SIMULTANEOUS",
   ) => {
@@ -811,6 +821,42 @@ describeWithDatabase("event tournament persistence", () => {
     return { database, game, accept };
   };
 
+  it("runs a Kessen ready check, launches a friendly duel and advances its winner without combat", async () => {
+    const { database, game, accept } = await readyEvent("KESSEN");
+    const [first, second] = game.userIds as [string, string];
+    expect((await accept(second)).success).toBe(false);
+    await database.insert(kessenProgress).values(
+      game.userIds.map((userId) => ({
+        userId,
+        academy: { "first-blood": "done" },
+        seenKeywords: [],
+        npcWinsToday: {},
+      })),
+    );
+    await insertItems(
+      KESSEN_SEED_CATALOG.map((card) => ({
+        ...CARD_ITEM_DEFAULTS,
+        id: card.id,
+        name: card.variant === "FORBIDDEN" ? card.id : card.name,
+        rarity: card.rarity,
+        itemType: "CARD",
+        cardData: kessenCardToCardData(card),
+      })),
+    );
+    expect((await accept(second)).success).toBe(true);
+    expect(await database.query.battle.findFirst()).toBeUndefined();
+    expect((await database.select().from(kessenMatch))[0]).toMatchObject({
+      id: game.battleId,
+      kind: "FRIENDLY",
+      rated: false,
+    });
+    const player = await callerFor(kessenPvpRouter, first);
+    expect((await player.concede({ matchId: game.battleId })).success).toBe(true);
+    await syncEventTournament(database, "launch");
+    expect(
+      (await fetchEvent(database, "launch"))?.eventData?.series[0]?.games[0]?.winnerId,
+    ).toBe(second);
+  });
   it("reads one rules snapshot for both ranked loadouts and battle admission", async () => {
     const { database, game, accept } = await readyEvent("RANKED");
     await insertItems([

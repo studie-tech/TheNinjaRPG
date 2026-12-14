@@ -32,6 +32,7 @@ import {
   kessenNpcProgress,
   kessenProgress,
   title,
+  tournamentMatch,
   userBadge,
   userData,
   userItem,
@@ -466,6 +467,54 @@ export const findUserItemForOpenPack = (
     .from(userItem)
     .where(and(eq(userItem.id, userItemId), eq(userItem.userId, userId)))
     .limit(1);
+
+/** Admit the duel only while the event holds its launch reservation. */
+export const insertTournamentDuel = (
+  client: DrizzleClient,
+  gameId: string,
+  row: KessenMatch,
+) => {
+  // INSERT SELECT holds the same launch token that timeout recovery can revoke.
+  return client.insert(kessenMatch).select(
+    client
+      .select({
+        id: tournamentMatch.battleId,
+        kind: sql`'FRIENDLY'`.as("kind"),
+        userId: tournamentMatch.userId1,
+        opponentId: tournamentMatch.userId2,
+        npcKey: sql`NULL`.as("npcKey"),
+        tier: sql`NULL`.as("tier"),
+        deckId: sql`NULL`.as("deckId"),
+        status: sql`'ACTIVE'`.as("status"),
+        version: sql`1`.as("version"),
+        engineVersion: sql`${row.engineVersion}`.as("engineVersion"),
+        seed: sql`${row.seed}`.as("seed"),
+        state: sql`${JSON.stringify(row.state)}`.as("state"),
+        rewarded: sql`false`.as("rewarded"),
+        rated: sql`false`.as("rated"),
+        turnDeadline: sql`${sql.param(row.turnDeadline, kessenMatch.turnDeadline)}`.as(
+          "turnDeadline",
+        ),
+        startedAt: sql`${sql.param(row.startedAt, kessenMatch.startedAt)}`.as(
+          "startedAt",
+        ),
+        updatedAt: sql`${sql.param(row.updatedAt, kessenMatch.updatedAt)}`.as(
+          "updatedAt",
+        ),
+        finishedAt: sql`NULL`.as("finishedAt"),
+      })
+      .from(tournamentMatch)
+      .where(
+        and(
+          eq(tournamentMatch.id, gameId),
+          eq(tournamentMatch.battleId, row.id),
+          eq(tournamentMatch.state, "WAITING"),
+          eq(tournamentMatch.userId1, row.userId),
+          eq(tournamentMatch.userId2, row.opponentId!),
+        ),
+      ),
+  );
+};
 
 /** Stores a new NPC match or duel. */
 export const insertKessenMatch = (
