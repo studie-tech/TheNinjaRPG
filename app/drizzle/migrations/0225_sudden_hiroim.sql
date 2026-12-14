@@ -3368,3 +3368,6 @@ SELECT 'hair-low-spikes' AS id, CAST('{"url":"https://uploadthing.b-cdn.net/f/Hz
 SET asset.`characterManifest` = source.nextManifest, asset.`updatedAt` = CURRENT_TIMESTAMP
 WHERE asset.`type` = 'CHARACTER' AND asset.`characterConfig` IS NULL
   AND asset.`characterManifest` = source.previousManifest;
+
+-- Travel-wrap design preserves staff-owned definitions.
+INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('open-travel-kimono', 'Open-front travel wrap', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPAY45L2pKeUGyX2kj6u45AOQiSa1zYH0mqZo', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxQKeESWZsq9k0Von5rUfP6OgQ2TyptCKHS4u","sha256":"cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6","bytes":1853,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
