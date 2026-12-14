@@ -224,6 +224,7 @@ const saveAppearance = async (
     const row = await fetchItemWithCraftingRequirements(database, "character-coat");
     if (!row) throw new Error("Missing character coat fixture");
     return api.update({
+      changeNote: "Explain this fixture update and its player impact",
       id: row.id,
       data: ItemValidator.parse({
         ...row,

@@ -106,6 +106,7 @@ describeWithDatabase("orphaned jutsu reskins against a real MySQL", () => {
         .from(jutsu)
         .where(eq(jutsu.id, "jutsu-a"));
       const result = await (await caller(STAFF)).update({
+        changeNote: "Explain this fixture update and its player impact",
         id: "jutsu-a",
         data: JutsuValidator.parse({
           ...injected,

@@ -12,6 +12,7 @@ import { EditContent } from "@/layout/EditContent";
 import { EditorQueryFeedback } from "@/layout/EditorQueryFeedback";
 import { EffectTagListEditor } from "@/layout/EffectTagListEditor";
 import Loader from "@/layout/Loader";
+import { PublicChangeNote } from "@/layout/PublicChangeNote";
 import { SuggestChange } from "@/layout/SuggestChange";
 import { canChangeContent, isStaffRole } from "@/utils/permissions";
 import { setNullsToEmptyStrings } from "@/utils/typeutils";
@@ -70,6 +71,7 @@ const SingleEditBloodline: React.FC<SingleEditBloodlineProps> = (props) => {
   // Form handling
   const {
     saveFeedback,
+    changeNote,
     loading,
     bloodline,
     effects,
@@ -96,6 +98,7 @@ const SingleEditBloodline: React.FC<SingleEditBloodlineProps> = (props) => {
       >
         {!loading && (
           <>
+            {props.canSave && <PublicChangeNote {...changeNote} disabled={loading} />}
             <EditContent
               feedback={saveFeedback}
               guardUnsavedChanges

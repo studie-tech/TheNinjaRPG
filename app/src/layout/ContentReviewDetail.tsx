@@ -283,6 +283,11 @@ const ProposalReview: React.FC<ContentReviewDetailProps & { proposal: Proposal }
         <p className="whitespace-pre-line text-sm">
           <WithPlaceholders text={proposal.rationale} />
         </p>
+        <p className="text-muted-foreground text-sm">
+          For jutsu, item and bloodline edits, approving publishes this title and
+          rationale as the public change note. Keep private cases and unreleased
+          information out.
+        </p>
       </section>
 
       {proposal.changes.map((change) => (

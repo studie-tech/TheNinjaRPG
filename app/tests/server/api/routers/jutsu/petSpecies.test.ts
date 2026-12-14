@@ -37,6 +37,7 @@ describeWithDatabase("companion species requirements in jutsu editing", () => {
       where: eq(jutsu.id, "pet-strike"),
     });
     return callerForDatabase(jutsuRouter, "staff", database).update({
+      changeNote: "Explain this fixture update and its player impact",
       id: "pet-strike",
       data: JutsuValidator.parse({ ...entry, requiredPetSpeciesId, jutsuType }),
     });

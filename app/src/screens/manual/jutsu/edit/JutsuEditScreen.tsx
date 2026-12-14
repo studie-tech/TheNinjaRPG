@@ -12,6 +12,7 @@ import { EditContent } from "@/layout/EditContent";
 import { EditorQueryFeedback } from "@/layout/EditorQueryFeedback";
 import { EffectTagListEditor } from "@/layout/EffectTagListEditor";
 import Loader from "@/layout/Loader";
+import { PublicChangeNote } from "@/layout/PublicChangeNote";
 import { SuggestChange } from "@/layout/SuggestChange";
 import { JUTSU_EFFECT_COSMETICS } from "@/libs/jutsu/reskins";
 import { canChangeContent, isStaffRole } from "@/utils/permissions";
@@ -80,6 +81,7 @@ const SingleEditJutsu: React.FC<SingleEditJutsuProps> = (props) => {
   // Form handling
   const {
     saveFeedback,
+    changeNote,
     loading,
     isSaving,
     jutsu,
@@ -112,6 +114,7 @@ const SingleEditJutsu: React.FC<SingleEditJutsuProps> = (props) => {
               visibility. Saving a reskin copies its parent's mechanics and sets its
               rank to H. Future parent edits update all linked reskins automatically.
             </p>
+            {props.canSave && <PublicChangeNote {...changeNote} disabled={isSaving} />}
             <EditContent
               feedback={saveFeedback}
               guardUnsavedChanges

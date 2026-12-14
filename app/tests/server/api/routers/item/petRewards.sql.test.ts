@@ -367,6 +367,7 @@ describeWithDatabase("consumable companion rewards", () => {
       const row = await fetchItemWithCraftingRequirements(db, "pet-gift");
       if (!row) throw new Error("Missing companion reward item");
       const response = await callerForDatabase(itemRouter, USER, db).update({
+        changeNote: "Explain this fixture update and its player impact",
         id: row.id,
         data: ItemValidator.parse({
           ...row,
@@ -386,6 +387,7 @@ describeWithDatabase("consumable companion rewards", () => {
     const row = await fetchItemWithCraftingRequirements(db, "pet-gift");
     if (!row) throw new Error("Missing companion reward item");
     const response = await callerForDatabase(itemRouter, USER, db).update({
+      changeNote: "Explain this fixture update and its player impact",
       id: row.id,
       data: ItemValidator.parse({ ...row, cost: 1, target: "SELF", method: "SINGLE" }),
     });

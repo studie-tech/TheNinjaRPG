@@ -135,7 +135,7 @@ describe("logs.getContentChanges", () => {
       expect(findUser).toHaveBeenCalledTimes(2);
       expect(params(findUser.mock.calls[1]![0])).toEqual(["%Auth%"]);
       expect(params(findEntries.mock.calls[0]![0])).toEqual(
-        role === "CONTENT-ADMIN" ? ["jutsu", "author"] : ["jutsu"],
+        role === "CONTENT-ADMIN" ? ["jutsu", "author"] : ["jutsu", false],
       );
       expect(result.data[0]?.userId).toBe(
         role === "CONTENT-ADMIN" ? "author" : "staff",
@@ -159,7 +159,7 @@ describe("logs.getContentChanges", () => {
     const result = await query({ username: "Auth" });
 
     expect(findUser).not.toHaveBeenCalled();
-    expect(params(findEntries.mock.calls[0]![0])).toEqual(["jutsu"]);
+    expect(params(findEntries.mock.calls[0]![0])).toEqual(["jutsu", false]);
     expect(result.data[0]).toMatchObject({
       userId: "staff",
       user: { username: "staff" },

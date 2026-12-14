@@ -36,6 +36,7 @@ const saveEffects = async (effects: ReturnType<typeof reward>[]) => {
     effects,
   });
   const result = await (await callerFor(itemRouter, "editor")).update({
+    changeNote: "Explain this fixture update and its player impact",
     id: "gift",
     data,
   });

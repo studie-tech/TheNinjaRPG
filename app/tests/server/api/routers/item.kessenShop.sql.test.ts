@@ -412,6 +412,7 @@ describeWithDatabase("item router and Kessen goods", () => {
           KESSEN_SEED_CATALOG,
         );
         const result = await staff.update({
+          changeNote: "Explain this fixture update and its player impact",
           id: saved.id,
           data: ItemValidator.parse({ ...saved, hidden: false, inShop: true, effects }),
         });
@@ -450,6 +451,7 @@ describeWithDatabase("item router and Kessen goods", () => {
           KESSEN_SEED_CATALOG,
         );
         const result = await staff.update({
+          changeNote: "Explain this fixture update and its player impact",
           id: saved.id,
           data: ItemValidator.parse({ ...saved, hidden: false, inShop: true, effects }),
         });
@@ -564,6 +566,7 @@ describeWithDatabase("item router and Kessen goods", () => {
         const row = await db.query.item.findFirst({ where: eq(item.id, card.id) });
         if (!row) throw new Error("No card row");
         return staff.update({
+          changeNote: "Explain this fixture update and its player impact",
           id: card.id,
           data: ItemValidator.parse({
             ...row,

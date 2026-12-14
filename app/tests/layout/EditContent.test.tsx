@@ -12,7 +12,7 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
+  render as renderWithoutChangeNote,
   waitFor,
   within,
 } from "@testing-library/react";
@@ -32,6 +32,7 @@ import {
   MassEffectEditor,
 } from "@/layout/MassEffectEditor";
 import { ObjectiveFormWrapper } from "@/layout/ObjectiveFormWrapper";
+import { PublicChangeNote } from "@/layout/PublicChangeNote";
 import { RewardEditor, RewardFormWrapper } from "@/layout/RewardEditor";
 import { packCharacterDesigns } from "@/libs/characterSprites/transport";
 import { JUTSU_EFFECT_COSMETICS } from "@/libs/jutsu/reskins";
@@ -67,6 +68,17 @@ import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGl
 import { deferred } from "../setup/deferred";
 import { spyOnToasts } from "../setup/toastMock";
 import { mockUserContextValue } from "../setup/userContext";
+
+// Save scenarios supply a public explanation just as an editor must before committing.
+const render = (...args: Parameters<typeof renderWithoutChangeNote>) => {
+  const view = renderWithoutChangeNote(...args);
+  const note = view.queryByLabelText("Public change note");
+  if (note)
+    fireEvent.change(note, {
+      target: { value: "Tune effect power so the affected builds retain counterplay." },
+    });
+  return view;
+};
 
 const packedAssetPage = <T extends { data: { id: string }[] }>(page: T) => ({
   ...page,
@@ -1185,6 +1197,11 @@ describe("MassEffectEditor numeric drafts", () => {
 
       fireEvent.input(inputs[0]!, { target: { value: "3.5" } });
       fireEvent.input(invalid, { target: { value: "7" } });
+      fireEvent.change(view.getByLabelText("Public change note"), {
+        target: {
+          value: "Repair both effect values so the entry has valid combat power.",
+        },
+      });
       fireEvent.click(
         view.getAllByRole("button", { name: `Save ${kind} effects for First` })[0]!,
       );
@@ -1355,6 +1372,9 @@ describe("MassEffectEditor drafts overview", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(view.getByText("2 entries with unsaved changes")).toBeTruthy();
     expect(
+      (view.getByLabelText("Public change note") as HTMLTextAreaElement).value,
+    ).toBe("Tune effect power so the affected builds retain counterplay.");
+    expect(
       (
         view.getAllByRole("button", {
           name: "Save jutsu effects for First",
@@ -1402,6 +1422,9 @@ describe("MassEffectEditor drafts overview", () => {
       expect(pending.mock.calls).toEqual([[true]]);
       await act(async () => firstWrite.resolve({ success: true, message: "Saved" }));
       await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      expect(
+        (view.getByLabelText("Public change note") as HTMLTextAreaElement).value,
+      ).toBe("");
       expect(save).toHaveBeenCalledTimes(mode === "batch" ? 2 : 1);
       for (const input of view.getAllByRole("spinbutton"))
         expect(input.matches(":disabled")).toBe(true);
@@ -1454,6 +1477,11 @@ describe("MassEffectEditor drafts overview", () => {
     ).toBe(true);
     view.rerender(mount(entries));
     expect((view.getAllByRole("spinbutton")[0] as HTMLInputElement).value).toBe("5");
+    fireEvent.change(view.getByLabelText("Public change note"), {
+      target: {
+        value: "Finish the remaining effect adjustment for the filtered entry.",
+      },
+    });
     fireEvent.click(view.getByRole("button", { name: "Save all" }));
     await waitFor(() => expect(view.getByText("No unsaved changes")).toBeTruthy());
     expect(save.mock.calls.map((call) => call[0].id)).toEqual(["second", "first"]);
@@ -2020,16 +2048,15 @@ const cacheItem = {
 } as unknown as Item & { craftingRequirements: [] };
 
 const ItemCacheDraftForm = ({ item = cacheItem }: { item?: typeof cacheItem }) => {
-  const { form, effects, setEffects, handleItemSubmit, isUpdating } = useItemEditForm(
-    item,
-    async () => undefined,
-  );
+  const { form, effects, setEffects, handleItemSubmit, isUpdating, changeNote } =
+    useItemEditForm(item, async () => undefined);
   const validEffects = (effects?.filter(
     (effect): effect is ZodAllTags => effect !== undefined,
   ) ?? []) as ZodAllTags[];
   return (
     <>
       <FormErrorSummary form={form} />
+      <PublicChangeNote {...changeNote} />
       <EffectFormWrapper
         type="item"
         idx={0}
@@ -2048,15 +2075,14 @@ const ItemCacheDraftForm = ({ item = cacheItem }: { item?: typeof cacheItem }) =
 
 const ItemQuestDraftForm = ({ initial }: { initial: ZodAllTags }) => {
   const [item] = useState(() => ({ ...cacheItem, effects: [initial] }));
-  const { form, effects, setEffects, handleItemSubmit, isUpdating } = useItemEditForm(
-    item,
-    async () => undefined,
-  );
+  const { form, effects, setEffects, handleItemSubmit, isUpdating, changeNote } =
+    useItemEditForm(item, async () => undefined);
   const validEffects = effects as ZodAllTags[];
   const tag = validEffects[0]!;
   return (
     <>
       <FormErrorSummary form={form} />
+      <PublicChangeNote {...changeNote} />
       <EffectFormWrapper
         key={tag.type}
         type="item"
@@ -3392,6 +3418,37 @@ describe("schema-derived field visibility", () => {
 });
 
 describe("MassEffectEditor save failures", () => {
+  it("requires a public explanation before any bulk editor write", async () => {
+    const view = renderWithoutChangeNote(
+      <MassEffectEditor
+        kind="jutsu"
+        entries={[
+          {
+            id: "first",
+            name: "First",
+            effects: [DamageTag.parse({})],
+            updatedAt: new Date(),
+          },
+        ]}
+        selectedFields={["power"]}
+        onPendingChange={pending}
+      />,
+    );
+    fireEvent.input(view.getByRole("spinbutton"), { target: { value: "4" } });
+    fireEvent.click(view.getByRole("button", { name: "Save jutsu effects for First" }));
+    await waitFor(() =>
+      expect(view.getByRole("alert").textContent).toContain("Explain why"),
+    );
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.change(view.getByLabelText("Public change note"), {
+      target: { value: "Reduce burst damage for builds with limited counterplay." },
+    });
+    fireEvent.click(view.getByRole("button", { name: "Save jutsu effects for First" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]?.[0]).toMatchObject({
+      changeNote: "Reduce burst damage for builds with limited counterplay.",
+    });
+  });
   for (const kind of ["item", "jutsu", "bloodline"] as const) {
     it(`reports ${kind} save failures once and releases the pending state`, async () => {
       const mutation = vi.spyOn(update, "useMutation");
@@ -3433,6 +3490,9 @@ describe("MassEffectEditor save failures", () => {
         await waitFor(() => expect(pending).toHaveBeenLastCalledWith(false));
         await waitFor(() => expect(view.queryByRole("status")).toBeNull());
       }
+      expect(
+        (view.getByLabelText("Public change note") as HTMLTextAreaElement).value,
+      ).toBe("Tune effect power so the affected builds retain counterplay.");
       expect(pending.mock.calls).toEqual([
         [true],
         [false],

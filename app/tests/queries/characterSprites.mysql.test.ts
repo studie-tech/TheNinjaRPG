@@ -145,6 +145,7 @@ describeWithDatabase("sprite appearance database snapshots", () => {
     );
     if (!row) throw new Error("Missing coat fixture");
     const response = await api.update({
+      changeNote: "Explain this fixture update and its player impact",
       id: row.id,
       data: ItemValidator.parse({
         ...row,

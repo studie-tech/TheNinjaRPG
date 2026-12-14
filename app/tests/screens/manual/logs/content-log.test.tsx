@@ -47,7 +47,25 @@ beforeEach(() => {
   );
   push.mockClear();
   retrySubjects.mockClear();
-  contentQuery.mockReset().mockReturnValue({ data: { pages: [{ data: [] }] } });
+  contentQuery.mockReset().mockReturnValue({
+    data: {
+      pages: [
+        {
+          data: [
+            {
+              userId: "staff",
+              user: null,
+              relatedId: "content",
+              relatedMsg: "Update",
+              relatedImage: null,
+              createdAt: new Date(0),
+              changes: [],
+            },
+          ],
+        },
+      ],
+    },
+  });
   subjects.mockReset().mockReturnValue({
     data: [
       { userId: "staff", username: "Staff", role: "OWNER", staffAccount: false },

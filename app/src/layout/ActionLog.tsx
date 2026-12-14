@@ -47,6 +47,8 @@ export function ActionLogEntries(props: Pick<ActionLogsProps, "state" | "related
     fetchNextPage,
     hasNextPage,
     isFetching,
+    isError,
+    refetch,
   } = api.logs.getContentChanges.useInfiniteQuery(
     { limit: 50, relatedId: props.relatedId, ...props.state },
     {
@@ -105,7 +107,23 @@ export function ActionLogEntries(props: Pick<ActionLogsProps, "state" | "related
 
   return (
     <>
-      {allEntries && (
+      {isError && (
+        <p role="alert" className="p-3">
+          Could not load content history.{" "}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+          >
+            Try again
+          </button>
+        </p>
+      )}
+      {allEntries?.length === 0 && !isFetching && !isError && (
+        <p className="text-muted-foreground p-3">No recorded changes found.</p>
+      )}
+      {!!allEntries?.length && (
         <Table
           data={allEntries}
           columns={columns}

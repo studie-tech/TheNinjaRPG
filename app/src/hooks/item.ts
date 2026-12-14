@@ -18,6 +18,7 @@ import type { CraftingRequirement, Item } from "@/drizzle/schema";
 import { useContentSubmit } from "@/hooks/contentSubmit";
 import { useTargetingMethodFields } from "@/hooks/targetingMethod";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { usePublicChangeNote } from "@/hooks/usePublicChangeNote";
 import type { FormEntry } from "@/layout/EditContent";
 import { focusWeightedCacheError } from "@/layout/WeightedCacheEditor";
 import { EVOLUTION_STAT_FORM_FIELDS } from "@/libs/evolution";
@@ -41,6 +42,7 @@ export const useItemEditForm = (
   const utils = api.useUtils();
   const saveFeedback = useMutationFeedback();
 
+  const changeNote = usePublicChangeNote();
   // Case type
   const expireFromStoreAt = data.expireFromStoreAt
     ? data.expireFromStoreAt.slice(0, 10)
@@ -85,7 +87,10 @@ export const useItemEditForm = (
     api.item.update.useMutation({
       onSuccess: async (data) => {
         saveFeedback.report(data, "Saved");
-        if (data.success) form.reset(form.getValues());
+        if (data.success) {
+          form.reset(form.getValues());
+          changeNote.reset();
+        }
         if (data.success) {
           // Token selectors use compatibility metadata; variant labels use the item name.
           await Promise.all([
@@ -105,9 +110,12 @@ export const useItemEditForm = (
         form.clearErrors("effects");
         return;
       }
-      await submitContent(item, { ...item, ...data }, (newItem) =>
-        updateItem({ id: item.id, data: newItem }),
-      );
+      await submitContent(item, { ...item, ...data }, (newItem) => {
+        const note = changeNote.validate();
+        return note
+          ? updateItem({ id: item.id, data: newItem, changeNote: note })
+          : Promise.resolve();
+      });
     },
     (errors) => {
       const cacheError = errors.effects ? focusWeightedCacheError() : undefined;
@@ -488,6 +496,7 @@ export const useItemEditForm = (
   }
 
   return {
+    changeNote,
     saveFeedback: saveFeedback.feedback,
     item,
     effects,

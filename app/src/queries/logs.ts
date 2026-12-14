@@ -12,12 +12,14 @@ import {
   bloodline,
   bloodlineRolls,
   guideArticle,
+  item,
+  jutsu,
   userData,
   village,
 } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import { ACTION_LOG_ACTOR_CHARACTERS, REDACTED_ACTOR } from "@/utils/actionLog";
-import { canSeeSecretData, isStaffRole } from "@/utils/permissions";
+import { canChangeContent, canSeeSecretData, isStaffRole } from "@/utils/permissions";
 
 /** Build the `userData` lookup for `getContentChanges`, using predicates on `username`. */
 export const findUserDataForGetContentChanges = (
@@ -48,11 +50,28 @@ export const listActionLogForGetContentChanges = (
   target: undefined | null | UserData,
   skip: number,
   includeUnpublishedGuides: boolean,
-) =>
-  client.query.actionLog.findMany({
+) => {
+  const definition =
+    input.logtype === "jutsu"
+      ? jutsu
+      : input.logtype === "item"
+        ? item
+        : input.logtype === "bloodline"
+          ? bloodline
+          : undefined;
+  const releasedIds =
+    definition && (!user || !canChangeContent(user.role))
+      ? client
+          .select({ id: definition.id })
+          .from(definition)
+          .where(eq(definition.hidden, false))
+      : undefined;
+  return client.query.actionLog.findMany({
     where: (log) =>
       and(
         eq(log.tableName, input.logtype),
+        // Both the global log and direct-id histories follow the current release visibility.
+        releasedIds ? inArray(log.relatedId, releasedIds) : undefined,
         ...(input.relatedId ? [eq(log.relatedId, input.relatedId)] : []),
         ...(input.search
           ? [
@@ -102,6 +121,7 @@ export const listActionLogForGetContentChanges = (
     orderBy: (table, { desc }) => desc(table.createdAt),
     limit: input.limit,
   });
+};
 
 /**
  * Build the response redactor's public JSON value before pagination. Scalar expressions

@@ -12,14 +12,14 @@ import {
 } from "../../../setup/testDatabase";
 import { countUserReads } from "../../../setup/userReads";
 
-/** Read the real public resolver with the requested fixture identity. */
+/** Read actor privacy independently of the gameplay definitions' release-visibility guard. */
 const query = async (
   input: { search?: string; limit?: number; cursor?: number; relatedId?: string } = {},
   userId: string | null = null,
 ) =>
   resolverOf(logsRouter.getContentChanges)({
     ctx: { drizzle: await getTestDatabase(), userId },
-    input: { logtype: "jutsu", limit: 1, ...input },
+    input: { logtype: "badge", limit: 1, ...input },
   });
 
 /** Store one controlled content edit, keeping its public metadata independent of its author. */
@@ -30,7 +30,7 @@ const insertLog = async (
   (await getTestDatabase()).insert(actionLog).values({
     id: "log",
     userId: "staff-id",
-    tableName: "jutsu",
+    tableName: "badge",
     changes,
     relatedId: "content",
     relatedMsg: "Entry",
@@ -98,7 +98,7 @@ describeWithDatabase("content-log search privacy", () => {
     ] as const) {
       await resolverOf(logsRouter.getContentChanges)({
         ctx: { drizzle: client, userId },
-        input: { logtype: "jutsu", limit: 1, search },
+        input: { logtype: "badge", limit: 1, search },
       });
     }
     expect(logReads).toBe(3);

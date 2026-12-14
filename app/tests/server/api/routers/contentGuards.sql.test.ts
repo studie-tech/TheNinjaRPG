@@ -207,6 +207,7 @@ describeWithDatabase("content procedure guards", () => {
       }))!;
       expect(
         await caller.update({
+          changeNote: "Explain this fixture update and its player impact",
           id: "line",
           data: { ...entry, description: "Renamed" } as never,
         }),

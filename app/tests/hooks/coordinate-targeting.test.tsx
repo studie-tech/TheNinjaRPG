@@ -153,6 +153,7 @@ const editors: {
       trigger: () => Promise<boolean>;
     };
     formData: { id: string }[];
+    changeNote: { onChange: (value: string) => void };
     submit: () => Promise<void>;
   };
 }[] = [
@@ -161,6 +162,7 @@ const editors: {
     useEditor: () => {
       const editor = useJutsuEditForm(jutsu, refetch);
       return {
+        changeNote: editor.changeNote,
         form: editor.form,
         formData: editor.formData,
         submit: editor.handleJutsuSubmit,
@@ -172,6 +174,7 @@ const editors: {
     useEditor: () => {
       const editor = useItemEditForm(item, refetch);
       return {
+        changeNote: editor.changeNote,
         form: editor.form,
         formData: editor.formData,
         submit: editor.handleItemSubmit,
@@ -211,6 +214,11 @@ describe("coordinate method drafts", () => {
     );
     it(`clears invalid ${kind} coordinates when changing to SINGLE`, async () => {
       const { result } = renderHook(() => useEditor());
+      act(() =>
+        result.current.changeNote.onChange(
+          "Adjust the targeting pattern to match the intended area.",
+        ),
+      );
       await act(async () => {
         expect(await result.current.form.trigger()).toBe(true);
         result.current.form.setValue("coordinateTargeting", {
@@ -281,6 +289,11 @@ describe("coordinate method drafts", () => {
 
     it(`blocks active invalid ${kind} coordinates and saves a corrected draft`, async () => {
       const { result } = renderHook(() => useEditor());
+      act(() =>
+        result.current.changeNote.onChange(
+          "Adjust the targeting pattern to match the intended area.",
+        ),
+      );
       await act(async () => {
         result.current.form.setValue("coordinateTargeting", {
           ...coordinateTargeting,

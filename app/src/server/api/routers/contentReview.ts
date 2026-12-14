@@ -88,6 +88,7 @@ import type {
   ItemValidator,
   JutsuValidator,
 } from "@/validators/combat";
+import { publicChangeNoteSchema } from "@/validators/contentChange";
 import {
   reviewStatsSchema,
   staffCreateProposalSchema,
@@ -530,7 +531,13 @@ export const contentReviewRouter = createTRPCRouter({
           )
             continue;
           const outcome = await settleOutcome(
-            updateEntity(ctx, change.entityType, entity.id, entity.payload),
+            updateEntity(
+              ctx,
+              change.entityType,
+              entity.id,
+              entity.payload,
+              `Restore reviewed suggestion after a failed revert: ${proposal.title}`,
+            ),
           );
           if (!outcome.success) {
             console.error(
@@ -555,15 +562,21 @@ export const contentReviewRouter = createTRPCRouter({
           const outcome =
             change.operation === "CREATE"
               ? await deleteEntity(ctx, change.entityType, entity.id)
-              : await updateEntity(ctx, change.entityType, entity.id, {
-                  ...entity.payload,
-                  ...Object.fromEntries(
-                    Object.keys(change.applied ?? {}).map((field) => [
-                      field,
-                      change.before[field] ?? null,
-                    ]),
-                  ),
-                });
+              : await updateEntity(
+                  ctx,
+                  change.entityType,
+                  entity.id,
+                  {
+                    ...entity.payload,
+                    ...Object.fromEntries(
+                      Object.keys(change.applied ?? {}).map((field) => [
+                        field,
+                        change.before[field] ?? null,
+                      ]),
+                    ),
+                  },
+                  `Revert reviewed suggestion: ${proposal.title}`,
+                );
           if (!outcome.success) {
             await restore(undone);
             return errorResponse(
@@ -767,11 +780,22 @@ const applyProposal = async (
       // overwritten, as two editor saves overwrite each other. The ActionLog keeps both, and
       // the freshness check above has already refused anything edited earlier.
       const outcome: Outcome & { id?: string } = plan.entity
-        ? await updateEntity(ctx, type, plan.entity.id, {
-            ...plan.entity.payload,
-            ...plan.editable,
-          })
-        : await createEntity(ctx, type, plan.editable);
+        ? await updateEntity(
+            ctx,
+            type,
+            plan.entity.id,
+            {
+              ...plan.entity.payload,
+              ...plan.editable,
+            },
+            `${proposal.title}: ${proposal.rationale}`,
+          )
+        : await createEntity(
+            ctx,
+            type,
+            plan.editable,
+            `${proposal.title}: ${proposal.rationale}`,
+          );
       const entityId = plan.entity?.id ?? outcome.id;
       if (!outcome.success || !entityId) {
         await rollback(ctx, proposal.id, done, added, startedAt);
@@ -840,7 +864,13 @@ const rollback = async (
     const type = plan.change.entityType;
     const outcome = await settleOutcome(
       plan.entity
-        ? updateEntity(ctx, type, entityId, plan.entity.payload)
+        ? updateEntity(
+            ctx,
+            type,
+            entityId,
+            plan.entity.payload,
+            `Restore content after failed suggestion ${proposalId}`,
+          )
         : type === "SPLASH"
           ? deleteSplashEntry(ctx.drizzle, entityId).then(() => ({
               success: true,
@@ -889,22 +919,29 @@ const updateEntity = (
   type: ContentProposalEntityType,
   id: string,
   data: Record<string, unknown>,
+  publicNote: string,
 ): Promise<Outcome> => {
+  // The length guard counts UTF-16 units; discard an emoji's first half if the cut splits it.
+  const changeNote = ["JUTSU", "ITEM", "BLOODLINE"].includes(type)
+    ? publicChangeNoteSchema.parse(
+        publicNote.slice(0, 2000).replace(/[\uD800-\uDBFF]$/, ""),
+      )
+    : "";
   switch (type) {
     case "SPLASH":
       return splashRouter.createCaller(ctx).update({ id, data: data as SplashInput });
     case "JUTSU":
       return jutsuRouter
         .createCaller(ctx)
-        .update({ id, data: data as z.input<typeof JutsuValidator> });
+        .update({ id, data: data as z.input<typeof JutsuValidator>, changeNote });
     case "ITEM":
       return itemRouter
         .createCaller(ctx)
-        .update({ id, data: data as z.input<typeof ItemValidator> });
+        .update({ id, data: data as z.input<typeof ItemValidator>, changeNote });
     case "BLOODLINE":
       return bloodlineRouter
         .createCaller(ctx)
-        .update({ id, data: data as z.input<typeof BloodlineValidator> });
+        .update({ id, data: data as z.input<typeof BloodlineValidator>, changeNote });
     case "QUEST":
       return questsRouter
         .createCaller(ctx)
@@ -937,6 +974,7 @@ const createEntity = async (
   ctx: CallerContext,
   type: ContentProposalEntityType,
   editable: Record<string, unknown>,
+  publicNote: string,
 ): Promise<Outcome & { id?: string }> => {
   // Announcement creation needs its final immutable topic; no placeholder identity can represent it.
   if (type === "SPLASH") {
@@ -978,10 +1016,16 @@ const createEntity = async (
     await discardPlaceholder(ctx, type, id);
     return { success: false, message: "The new entry could not be loaded" };
   }
-  const updated = await updateEntity(ctx, type, id, {
-    ...entity.payload,
-    ...editable,
-  }).catch(async (error: unknown) => {
+  const updated = await updateEntity(
+    ctx,
+    type,
+    id,
+    {
+      ...entity.payload,
+      ...editable,
+    },
+    publicNote,
+  ).catch(async (error: unknown) => {
     await discardPlaceholder(ctx, type, id);
     throw error;
   });

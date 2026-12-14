@@ -979,6 +979,40 @@ describeWithDatabase("content review", () => {
     });
   });
 
+  it("approves a long public reason without splitting an emoji in the content log", async () => {
+    const database = await getTestDatabase();
+    const ref = { entityType: "ITEM" as const, entityId: "review-blade" };
+    await insertItems([{ id: ref.entityId, hidden: true }]);
+    const live = (await loadEntities(database, [ref])).get(
+      entityKey("ITEM", ref.entityId),
+    );
+    const title = "Explain the blade change";
+    // The emoji crosses the public note's 2,000 UTF-16-unit limit.
+    const rationale = `${"a".repeat(1999 - title.length - 2)}😀 trailing rationale`;
+    const author = await callerFor(contentReviewRouter, AUTHOR);
+    expect(
+      (
+        await author.create({
+          ...ref,
+          category: "GRAMMAR",
+          title,
+          rationale,
+          data: { ...live?.payload, description: "A well balanced blade." },
+        })
+      ).success,
+    ).toBe(true);
+    const [created] = await proposalRows();
+    const editor = await callerFor(contentReviewRouter, EDITOR);
+    expect((await editor.approve({ id: created!.id })).success).toBe(true);
+    const logs = await database.query.actionLog.findMany({
+      where: eq(actionLog.relatedId, ref.entityId),
+    });
+    expect(logs[0]?.changes).toContain(
+      `Change note: ${title}: ${rationale.split("😀")[0]}`,
+    );
+    expect((await proposalRows())[0]?.status).toBe("APPLIED");
+  });
+
   it("records the defaults an update fills in, so an effect change can be reverted", async () => {
     const database = await getTestDatabase();
     const ref = { entityType: "ITEM" as const, entityId: "review-blade" };
@@ -1014,12 +1048,34 @@ describeWithDatabase("content review", () => {
     );
     const [row] = await proposalRows();
     expect(row?.changes[0]?.applied).toEqual({ effects: stored?.editable.effects });
+    expect(
+      (
+        await database.query.actionLog.findMany({
+          where: eq(actionLog.relatedId, ref.entityId),
+        })
+      ).some((log) =>
+        (log.changes as string[]).includes(
+          "Change note: Give the blade a sound: The blade makes no sound when it hits.",
+        ),
+      ),
+    ).toBe(true);
     // A record without the filled-in defaults still matches the row they were saved into.
     await database
       .update(contentProposalChange)
       .set({ applied: { effects: [{ ...effect, appearSfx: "sfx-slash" }] } })
       .where(eq(contentProposalChange.id, row?.changes[0]?.id ?? ""));
     expect((await editor.revert({ id: created?.id ?? "" })).success).toBe(true);
+    expect(
+      (
+        await database.query.actionLog.findMany({
+          where: eq(actionLog.relatedId, ref.entityId),
+        })
+      ).some((log) =>
+        (log.changes as string[]).includes(
+          "Change note: Revert reviewed suggestion: Give the blade a sound",
+        ),
+      ),
+    ).toBe(true);
   });
 
   it("applies an approval through the badge's own update and can revert it", async () => {
