@@ -1632,3 +1632,210 @@ it("keeps lantern and compass outfits on their exact artwork across delivery ali
     }),
   ).toBeUndefined();
 });
+
+it.each([
+  [
+    "Kael Thunderfang",
+    "ai-sprite-20261018-n3gOf7UqZNBErr7yTfuR7-main-cc691ce8a4cc.webp",
+    "ai-sprite-20261018-n3gOf7UqZNBErr7yTfuR7-thumbnail-d1ea73f03ea9.png",
+    "male",
+    "tunic-08a834ade5",
+    null,
+    "hair-high-spikes",
+  ],
+  [
+    "Wandering Samurai",
+    "ai-sprite-20261018-nQMWgYekEooSmiQbm-GqY-main-36ba9fe26b1b.webp",
+    "ai-sprite-20261018-nQMWgYekEooSmiQbm-GqY-thumbnail-ad0a3dcf129c.png",
+    "male",
+    "tunic-43ca6c36b9",
+    "katana",
+    null,
+  ],
+  [
+    "Harbor Breaker",
+    "5gxAIBuvZ5cHKFW-dyz4c.webp",
+    "thumbnail-SH8AtJEETtvqV_qMaTY9H.png",
+    "male",
+    "tunic-08a834ade5",
+    "axe",
+    "hair-low-knot",
+  ],
+  [
+    "Lockjaw Runner",
+    "K25DGKIVwgDnTpLmrNwvT.webp",
+    "thumbnail-OXvOqDDNnT8ZnIkYFy-H_.png",
+    "male",
+    "tunic-08a834ade5",
+    "dagger",
+    "hair-low-spikes",
+  ],
+  [
+    "Floodcell Stalker",
+    "KHZVAC_W9-rKLUJcVGPVp.webp",
+    "thumbnail-28fZqMkFu3jXOh-f76fMD.png",
+    "male",
+    "tunic-08a834ade5",
+    "dagger",
+    null,
+  ],
+  [
+    "Cinder Saboteur",
+    "1BmUTmWYDfxNhwK-PWayM.webp",
+    "thumbnail-W2YoHmramx4RT5D44AAty.png",
+    "male",
+    "tunic-08a834ade5",
+    "dagger",
+    "hair-low-spikes",
+  ],
+  [
+    "Violent Outlaw",
+    "ai-sprite-20261018-YGWuZN__c1OD0Y1p2CtI9-main-d20a74dd054d.webp",
+    "ai-sprite-20261018-YGWuZN__c1OD0Y1p2CtI9-thumbnail-dbb7d0692a91.png",
+    "male",
+    "tunic-08a834ade5",
+    "katana",
+    null,
+  ],
+  [
+    "Brigg Tusk",
+    "content-pIFYUPRaHCsD0ZWO4Kybu-0.webp",
+    "thumbnail-tdAPtqoF4bdYxk3jfh6Gb.png",
+    "male",
+    "tunic-08a834ade5",
+    "studded-war-club",
+    "hair-short",
+  ],
+  [
+    "Nameless Ninja",
+    "ai-sprite-20261019-v3-l-QeI1-lml0SMiEGL2qIh-main-b091767b7268.webp",
+    "ai-sprite-20261019-v3-l-QeI1-lml0SMiEGL2qIh-thumbnail-45d195ccf380.png",
+    "male",
+    "long-sleeved-field-wrap",
+    null,
+    null,
+  ],
+  [
+    "Hana Fireghost",
+    "ai-sprite-20261018-sroLF1dVFAee1g26UiBfP-main-4401a067a22f.webp",
+    "ai-sprite-20261018-sroLF1dVFAee1g26UiBfP-thumbnail-0b59a10c2d03.png",
+    "female",
+    "open-travel-kimono",
+    null,
+    "hairstyle-0f0698794a",
+  ],
+  [
+    "Veyra",
+    "ai-sprite-20261018-4Eo44biJr4J4FaJZk2iCC-main-b8baf9507f4a.webp",
+    "ai-sprite-20261018-4Eo44biJr4J4FaJZk2iCC-thumbnail-a168b7150187.png",
+    "female",
+    "robe",
+    "jewel-staff",
+    "hairstyle-17b4801af2",
+  ],
+  [
+    "Akari Fubuki",
+    "ai-sprite-20261018-MkGKpH0vWRXkjpK75-WYB-main-a460fde596d8.webp",
+    "ai-sprite-20261018-MkGKpH0vWRXkjpK75-WYB-thumbnail-bfc084405807.png",
+    "female",
+    "open-travel-kimono",
+    null,
+    "hair-bob",
+  ],
+  [
+    "Mio Hoshino",
+    "ai-sprite-20261018-TusExXW6jzGCbClfde7zF-main-0d2d9de6547c.webp",
+    "ai-sprite-20261018-TusExXW6jzGCbClfde7zF-thumbnail-d381a4d34d98.png",
+    "female",
+    "student-wrap-top",
+    null,
+    "hair-bob",
+  ],
+  [
+    "Kimiko",
+    "ai-sprite-20261018-h0tkhn358lux6kr4xztqed3s-main-6144f84f3bf3.webp",
+    "ai-sprite-20261018-h0tkhn358lux6kr4xztqed3s-thumbnail-0bc2aee45847.png",
+    "female",
+    "open-travel-kimono",
+    "katana",
+    "hairstyle-0f0698794a",
+  ],
+  [
+    "Junko",
+    "ai-sprite-20261018-rwh7txta9l7y9baz48olnaao-main-944739a9a2ae.webp",
+    "ai-sprite-20261018-rwh7txta9l7y9baz48olnaao-thumbnail-679ed6b2769e.png",
+    "female",
+    "open-travel-kimono",
+    null,
+    "hairstyle-0f0698794a",
+  ],
+  [
+    "Yuki Onna",
+    "ai-sprite-20261018-OJ4mfMTWWr0sITFH8C2Au-main-14aa580ddd66.webp",
+    "ai-sprite-20261018-OJ4mfMTWWr0sITFH8C2Au-thumbnail-7d715d4bad61.png",
+    "female",
+    "ceremonial-wrap",
+    null,
+    "hairstyle-0f0698794a",
+  ],
+  [
+    "Ravena Bloodsilk",
+    "ai-sprite-20261018-Vg5Tqp6mBvOJsm5zPMpdv-main-6727156fd8c8.webp",
+    "ai-sprite-20261018-Vg5Tqp6mBvOJsm5zPMpdv-thumbnail-9fe48d3fa557.png",
+    "female",
+    "sleeved-segmented-cuirass",
+    "sickle",
+    "hairstyle-0f0698794a",
+  ],
+  [
+    "Nyra Shinkai",
+    "ai-sprite-20261019-v3-PyOD1yzV9rtQiiMXwW38H-main-2e944dc607fc.webp",
+    "ai-sprite-20261019-v3-PyOD1yzV9rtQiiMXwW38H-thumbnail-e1f13bfbf40c.png",
+    "female",
+    "open-travel-kimono",
+    "katana",
+    "hairstyle-0f0698794a",
+  ],
+  [
+    "Mira Kagetsu",
+    "ai-sprite-20261018-V2qtmcqQ7encMGIbay1TS-main-bd36ddc3bbe7.webp",
+    "ai-sprite-20261018-V2qtmcqQ7encMGIbay1TS-thumbnail-963eacc528a8.png",
+    "female",
+    "sleeved-segmented-cuirass",
+    "katana",
+    "hairstyle-0f0698794a",
+  ],
+] as const)(
+  "keeps %s's outfit and equipment on its exact main art and portrait",
+  (_name, main, portrait, body, top, weapon, hair) => {
+    const image = `https://ui0arpl8sm.ufs.sh/f/${main}`;
+    const look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+    expect(look?.body).toBe(body);
+    expect(look?.layers.find((layer) => layer.slot === "CHEST")?.profile).toBe(top);
+    expect(look?.layers.find((layer) => layer.slot === "HAND_1")?.profile ?? null).toBe(
+      weapon,
+    );
+    expect(
+      look?.layers.find((layer) => layer.slot?.toLowerCase() === "hair")?.profile ??
+        null,
+    ).toBe(hair);
+    expect(
+      resolveWorldActorAppearance({
+        isNpc: true,
+        avatarLight: `https://uploadthing.b-cdn.net/f/${portrait}?width=128`,
+      }),
+    ).toBe(look);
+    expect(
+      resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
+    ).toBeUndefined();
+    expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+    const player = resolveSpriteAppearance({ gender: "Female" });
+    expect(
+      resolveWorldActorAppearance({
+        isAi: true,
+        avatar: image,
+        spriteAppearance: player,
+      }),
+    ).toBe(player);
+  },
+);
