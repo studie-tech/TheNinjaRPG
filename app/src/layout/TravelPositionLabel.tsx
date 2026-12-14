@@ -6,7 +6,8 @@ import { useUserDataRef } from "@/utils/UserContext";
 
 /**
  * Confirmed coordinates update one subtitle text node without reconciling the travel controls.
- * A fixed minimum width keeps movement from shifting the header around them.
+ * A fixed minimum width keeps movement from shifting the header around them, and
+ * `translate="no"` keeps page translation from re-translating the numbers after every step.
  */
 export const TravelPositionLabel = () => {
   const label = useRef<HTMLSpanElement>(null);
@@ -17,7 +18,7 @@ export const TravelPositionLabel = () => {
     if (label.current) label.current.textContent = positionText(user.current);
   }, [user]);
   return (
-    <span ref={label} className="inline-block min-w-[6ch] tabular-nums">
+    <span ref={label} translate="no" className="inline-block min-w-[6ch] tabular-nums">
       {positionText(user.current)}
     </span>
   );

@@ -11,6 +11,7 @@ import {
 } from "@/libs/browserRouteTelemetry";
 import { stripQueryMetricUserAttributes } from "@/libs/queryTelemetry";
 import { SENTRY_BASE_OPTIONS } from "@/libs/sentryOptions";
+import { installTranslatedPageDomGuard } from "@/libs/translatedPageDom";
 import {
   isNetworkError as isNetworkErrorPattern,
   isHtmlResponseError as isHtmlResponseErrorPattern,
@@ -58,9 +59,6 @@ Sentry.init({
     "CanvasRenderingContext2D.setTransform",
     "Java bridge method invocation error",
     "Java object is gone", // Android WebView JavaScript-Java bridge error - occurs when password managers/autofill services scan for forms and the native component is garbage collected
-    "Failed to execute 'removeChild' on 'Node': The node to be removed is not a child of this node.",
-    "The object can not be found here.", // Safari's version of the above removeChild error (DOMException code 8) - DOM modified externally during React reconciliation
-    "Failed to execute 'insertBefore' on 'Node': The node before which the new node is to be inserted is not a child of this node.", // DOM modified externally (browser extensions, third-party scripts)
     "GME Provider is disconnected or locked", // timeout error
     "Connection closed", // timeout error
     "The play method is not allowed by the user agent or the platform in the current context, possibly because the user denied permission.", // audio permission denied
@@ -2312,6 +2310,26 @@ const ensureBrowserErrorHandler = () => {
 
 // Ensure handlers are registered immediately after Sentry.init
 ensureBrowserErrorHandler();
+
+// A machine-translated page swaps React's text nodes for <font> elements; without the
+// guard React's next removal or insertion beside one throws NotFoundError and the error
+// boundary replaces the screen. It must patch the DOM before hydration commits anything.
+// The first repair of each kind leaves a breadcrumb, so an error later in the session
+// shows that the page was translated without crowding out other breadcrumbs. A
+// NotFoundError that still reaches Sentry is one the guard did not cover, which is why
+// these errors are not in ignoreErrors.
+const repairedDomOperations = new Set<string>();
+installTranslatedPageDomGuard({
+  onMismatch: (operation) => {
+    if (repairedDomOperations.has(operation)) return;
+    repairedDomOperations.add(operation);
+    Sentry.addBreadcrumb({
+      category: "dom.repair",
+      level: "warning",
+      message: `Repaired ${operation} on a node the page no longer holds`,
+    });
+  },
+});
 
 // Vercel BotID: attaches the challenge headers to tRPC mutations, which the server checks
 // in botIdMiddleware. It patches window.fetch, so it must run before the tRPC client is
