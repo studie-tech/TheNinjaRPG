@@ -303,6 +303,26 @@ describe("useTutorialStep after a fight", () => {
     expect(result.current.currentStep?.page).toBe("/combat");
   });
 
+  it("names the reward that waits behind the first win's Continue", () => {
+    tutorialStep = TUTORIAL_STEPS.findIndex(
+      (step) => step.id === "combat-claim-reward",
+    );
+    pathname = "/combat";
+    const { result } = renderHook(() => useTutorialStep());
+    expect(result.current.currentStep?.title).toBe(TUTORIAL_STEPS[tutorialStep]?.title);
+    expect(result.current.currentStep?.description).toContain("<b>reward</b>");
+    expect(result.current.currentStep?.action).toBe(
+      "Tap Continue to collect your reward.",
+    );
+    expect(result.current.currentStep?.elementIds).toEqual(["return"]);
+    expect(result.current.currentStep?.page).toBe("/combat");
+    // On the profile the lesson goes back to its own words and points at the Claim.
+    pathname = "/profile";
+    const profile = renderHook(() => useTutorialStep()).result.current.currentStep;
+    expect(profile?.action).toBe("Tap Claim to collect your reward.");
+    expect(profile?.elementIds?.[0]).toBe("tutorial-objective-claim");
+  });
+
   it("keeps the step itself while the player is still in a fight", () => {
     tutorialStep = examTour();
     pathname = "/combat";

@@ -113,9 +113,11 @@ export const MobileGameNav: React.FC<MobileGameNavProps> = ({
       <div className="min-w-0" data-nav-center>
         {centerControl ??
           (location ? (
+            // The raised button draws the eye, so it gives way to a lesson's lit control.
             <Link
               href="/village"
               aria-label="Village"
+              data-spotlight-yields=""
               className="relative -top-8 flex justify-center"
             >
               <div className="rounded-full bg-linear-to-b from-black/5 to-black/50 p-4">
@@ -126,6 +128,7 @@ export const MobileGameNav: React.FC<MobileGameNavProps> = ({
             <Link
               href="/travel"
               aria-label="Travel"
+              data-spotlight-yields=""
               className="relative -top-8 flex justify-center"
             >
               <div className="rounded-full bg-linear-to-b from-black/5 to-black/50 p-4">

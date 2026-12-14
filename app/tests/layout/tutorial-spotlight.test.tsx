@@ -138,6 +138,18 @@ describe("tutorial spotlight", () => {
     expect(card.hasAttribute("data-tutorial-spotlit")).toBe(false);
   });
 
+  it("greys a shortcut styled to draw the eye, unless it is the lit control", () => {
+    stubHits(() => [document.body]);
+    render(<Spotlight box={box} />);
+    const style = document.querySelector(
+      "[data-battle-focus-layer] style",
+    )?.textContent;
+    expect(style).toContain(
+      "[data-spotlight-yields]:not([data-tutorial-spotlit], :has([data-tutorial-spotlit]))",
+    );
+    expect(style).toContain("filter: grayscale(1)");
+  });
+
   it("skips its own layer when hit testing and moves the light with the box", () => {
     const first = place(document.body.appendChild(document.createElement("div")), box);
     const nextBox = { ...box, left: 300 };

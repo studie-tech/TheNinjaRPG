@@ -119,6 +119,20 @@ describe("mobile game navigation cookie settings", () => {
     );
   });
 
+  it("lets the raised center give way to a lesson's spotlight", () => {
+    const view = render(<MobileGameNav {...props} />);
+    expect(
+      view.getByRole("link", { name: "Village" }).hasAttribute("data-spotlight-yields"),
+    ).toBe(true);
+    view.unmount();
+    const travel = render(<MobileGameNav {...props} location={undefined} />);
+    expect(
+      travel
+        .getByRole("link", { name: "Travel" })
+        .hasAttribute("data-spotlight-yields"),
+    ).toBe(true);
+  });
+
   it("opens preferences without leaving the player's current page", () => {
     const open = vi
       .spyOn(cookieConsent, "openCookieConsentDialog")

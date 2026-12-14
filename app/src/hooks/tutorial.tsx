@@ -289,12 +289,16 @@ export const useTutorialStep = () => {
     if (!staticStep) return staticStep;
     if (pathname !== "/combat") return way ? getWayStep(staticStep, way) : staticStep;
     const isBattleStep = !!staticStep.onCombatWin || !!staticStep.onCombatLoss;
-    // After a guided fight the step has already moved on; point at the way back.
+    // After a guided fight the step has already moved on; point at the way back, with
+    // the step's own words for what waits there.
+    const { afterFight } = staticStep;
     const battleOver = {
       ...staticStep,
-      title: "Battle over",
-      description: "That's the fight done. Let's carry on where we left off.",
-      action: "Tap the highlighted button.",
+      title: afterFight ? staticStep.title : "Battle over",
+      description:
+        afterFight?.description ??
+        "That's the fight done. Let's carry on where we left off.",
+      action: afterFight?.action ?? "Tap the highlighted button.",
       elementIds: ["return"],
       isInScene: false,
       marks: undefined,
