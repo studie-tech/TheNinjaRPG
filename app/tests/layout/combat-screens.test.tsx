@@ -436,7 +436,7 @@ describe("combat lobby", () => {
     expect(view.getByText("Waiting for opponent")).toBeTruthy();
     expect(view.getByText("Initiative Winner: Rival", { exact: false })).toBeTruthy();
     expect(view.getByText("Player")).toBeTruthy();
-    expect(view.getByText("Rival (✓)")).toBeTruthy();
+    expect(view.getByRole("img", { name: "Rival is ready" })).toBeTruthy();
     expect(view.queryByText("Minion", { exact: false })).toBeNull();
     expect(view.getByText("12")).toBeTruthy();
     expect(view.getByText("15")).toBeTruthy();
@@ -482,7 +482,7 @@ describe("combat lobby", () => {
         true,
       ),
     );
-    expect(view.getByText("Player (✓)")).toBeTruthy();
+    expect(view.getByRole("img", { name: "Player is ready" })).toBeTruthy();
     expect(state.setBattleState).toHaveBeenCalledWith({
       battle: readyBattle,
       result: null,
@@ -498,7 +498,7 @@ describe("combat lobby", () => {
     expect(view.getByRole("button", { name: "Ready" }).hasAttribute("disabled")).toBe(
       true,
     );
-    expect(view.getByText("Player (✓)")).toBeTruthy();
+    expect(view.getByRole("img", { name: "Player is ready" })).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "Item loadout Item-current" }));
     expect(state.loadout).not.toHaveBeenCalled();
   });

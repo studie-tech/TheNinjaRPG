@@ -239,7 +239,7 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
       {isInLobby && battle && PvpBattleTypes.includes(battle.battleType) && (
         <div className="absolute top-0 right-0 bottom-0 left-0 z-20 m-auto overflow-y-auto bg-black/90">
           {/* Compact two-player lobbies fit the mobile field; larger groups can still scroll. */}
-          <div className="flex min-h-full flex-col items-center justify-center p-2 text-center text-white sm:p-4">
+          <div className="flex min-h-full flex-col items-center justify-center p-1.5 text-center text-white sm:p-4">
             <p className="text-lg sm:text-3xl">Waiting for opponent</p>
             <p className="text-sm sm:text-xl">
               Time Left: <Countdown targetDate={battle.createdAt} timeDiff={timeDiff} />
@@ -275,15 +275,21 @@ export const CombatLobby: React.FC<CombatLobbyProps> = ({
                       <p className="absolute top-3 text-sm sm:top-7 sm:text-base">
                         {Math.floor(u.initiative)}
                       </p>
-                      <p
-                        className="max-w-full truncate text-xs sm:text-base"
-                        title={u.username}
-                      >
-                        {u.username}{" "}
-                        {u.iAmHere ||
-                        (u.userId === suid && readySettledBattleId === battleId)
-                          ? "(✓)"
-                          : ""}
+                      {/* Keep readiness visible when a long name is ellipsized. */}
+                      <p className="flex max-w-full items-center gap-1 text-xs sm:text-base">
+                        <span className="truncate" title={u.username}>
+                          {u.username}
+                        </span>
+                        {(u.iAmHere ||
+                          (u.userId === suid && readySettledBattleId === battleId)) && (
+                          <span
+                            className="shrink-0"
+                            role="img"
+                            aria-label={`${u.username} is ready`}
+                          >
+                            (✓)
+                          </span>
+                        )}
                       </p>
                     </div>
                   );
