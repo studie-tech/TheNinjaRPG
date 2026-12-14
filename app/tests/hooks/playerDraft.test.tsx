@@ -117,6 +117,39 @@ it("a late success after unmount removes its own draft but preserves newer writi
   expect(sessionStorage.getItem(submitted.key!)).toBeNull();
 });
 
+it.each([false, true])(
+  "preserves newer unsaved writing when an older send succeeds (reopened: %s)",
+  async (reopen) => {
+    const original = renderHook(() => useEditor());
+    act(() => original.result.current.form.setValue("body", "Submitted text"));
+    const receipt = original.result.current.draft.prepare();
+    if (reopen) original.unmount();
+    const editor = reopen ? renderHook(() => useEditor()) : original;
+    const storage = window.sessionStorage;
+    const restore = swapProperty(window, "sessionStorage", {
+      getItem: storage.getItem.bind(storage),
+      removeItem: storage.removeItem.bind(storage),
+      setItem() {
+        throw Error("full");
+      },
+    });
+    try {
+      await act(async () =>
+        editor.result.current.form.setValue("body", "Newer unsaved writing"),
+      );
+      expect(editor.result.current.draft.available).toBe(false);
+      act(() => original.result.current.draft.complete(receipt));
+      expect(editor.result.current.form.getValues("body")).toBe(
+        "Newer unsaved writing",
+      );
+      expect(sessionStorage.getItem(receipt.key!)).toBeNull();
+    } finally {
+      cleanup();
+      restore();
+    }
+  },
+);
+
 it("does not clear another account after a pending submission switches owner", () => {
   const editor = renderHook((props) => useEditor(props), {
     initialProps: { owner: "alice" },

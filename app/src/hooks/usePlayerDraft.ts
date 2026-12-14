@@ -104,11 +104,13 @@ export function usePlayerDraft<T extends FieldValues>({
       formState: { values: true },
       callback: ({ values }) => {
         if (active.current !== key || suppress.current) return;
-        if (!writePlayerDraft(key, pick(values, names), defaults))
+        const saved = writePlayerDraft(key, pick(values, names), defaults);
+        // Unsaved writing must not acknowledge the older version still in storage.
+        receipt.current = saved ? safeSessionStorageGetItem(key) : null;
+        if (!saved)
           queueMicrotask(() => {
             if (active.current === key) setAvailable(false);
           });
-        receipt.current = safeSessionStorageGetItem(key);
       },
     });
     const onClear = (event: Event) => {
