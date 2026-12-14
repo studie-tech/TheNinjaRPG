@@ -106,7 +106,7 @@ import { getPublicQuestUser } from "@/libs/quest/projection";
 import { liveQueueRows } from "@/libs/queue";
 import { hasRequiredLevel, hasRequiredRank } from "@/libs/rank";
 import { reservedContentDeletionError } from "@/libs/reservedContent";
-import { hasRequiredSkill } from "@/libs/skillRequirements";
+import { hasRequiredSkill, isSkillVisible } from "@/libs/skillRequirements";
 import { callDiscordContent } from "@/libs/socials";
 import {
   calcJutsuTrainCost,
@@ -2606,7 +2606,9 @@ export const jutsuRouter = createTRPCRouter({
         ...results,
         jutsuInjectors: results.jutsuInjectors.filter(isVisible),
         bloodlineInjectors: results.bloodlineInjectors.filter(isVisible),
-        skillInjectors: results.skillInjectors.filter(isVisible),
+        skillInjectors: results.skillInjectors
+          .filter((skill) => isSkillVisible(skill, canAccessHiddenSkillTree(role)))
+          .map(({ folder: _folder, ...skill }) => skill),
         itemInjectors: results.itemInjectors.filter(isVisible),
         questsUsingJutsu: results.questsUsingJutsu.filter(isVisible),
         childEvolutions: results.childEvolutions.filter(isVisible),

@@ -1419,13 +1419,14 @@ export const listBloodlineForGetJutsuRelations = (
     where: injectsJutsuSql(bloodline.effects, jutsuId),
   });
 
-/** Build the `skillTree` listing for `getJutsuRelations`, selecting `id`, `name` and `hidden`, using predicates on `effects`. */
+/** Load injecting skills with their folder visibility so relation listings share the skill catalogue's access rules. */
 export const listSkillTreeForGetJutsuRelations = (
   client: Pick<DrizzleClient, "query">,
   jutsuId: string,
 ) =>
   client.query.skillTree.findMany({
     columns: { id: true, name: true, hidden: true },
+    with: { folder: { columns: { hidden: true } } },
     where: injectsJutsuSql(skillTree.effects, jutsuId),
   });
 

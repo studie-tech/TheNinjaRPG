@@ -26,7 +26,6 @@ import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
 import type { AiRelations } from "@/server/api/routers/ai";
 import type { ItemRelations } from "@/server/api/routers/item";
-import type { JutsuRelations } from "@/server/api/routers/jutsu";
 import { canChangeContent } from "@/utils/permissions";
 import type { DeepPartial } from "@/utils/typeutils";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
@@ -1146,7 +1145,9 @@ const renderJutsuInformation = () => {
 };
 
 /** Show linked jutsu content with navigation to each entity's manual editor. */
-const renderJutsuRelations = (relations?: JutsuRelations) => {
+const renderJutsuRelations = (
+  relations?: RouterOutputs["jutsu"]["getJutsuRelations"],
+) => {
   if (!relations) return null;
 
   const {
