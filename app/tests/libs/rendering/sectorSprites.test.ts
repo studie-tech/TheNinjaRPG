@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { VillageStructure } from "@/drizzle/schema";
+import { createHexGrid } from "@/libs/hexgrid";
 import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
 import scenery from "@/libs/rendering/world3d/scenery.json";
 import { worldSceneryLayout } from "@/libs/rendering/world3d/sceneryLayout";
@@ -13,6 +14,7 @@ import {
   createGenericStructure,
   createShrineStructure,
 } from "@/libs/sector-map/structures";
+import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { MapLocation } from "@/validators/mapLocation";
 
@@ -57,7 +59,111 @@ const descriptions = (
     ]),
   });
 
+const desertDecoration = (
+  object: NormalizedSectorMap["objects"][number],
+  water?: { col: number; row: number },
+  filepath?: string,
+) => {
+  const grid = createHexGrid(40, 26, 26, { x: 0, y: 0 }).map((tile) => {
+    tile.spec = BUILTIN_TERRAINS_BY_KEY.get(
+      tile.col === water?.col && tile.row === water.row ? "ocean" : "dessert",
+    );
+    return tile;
+  });
+  const registered = DECORATION_ASSETS_BY_KEY.get(object.assetKey!)!;
+  const sprites = sectorSpriteDescriptions({
+    grid,
+    map: { sector: 0, objects: [object] } as NormalizedSectorMap,
+    structures: [],
+    wall: null,
+    lightLayout: false,
+    decorations: new Map([
+      [registered.key, filepath ? { ...registered, filepath } : registered],
+    ]),
+  });
+  return { grid, sprite: sprites.find((sprite) => sprite.id === object.id)! };
+};
+
 describe("sector scenery recipes", () => {
+  it.each([
+    ["cactus.barrel", 5, 20, -0.01, 0, 5, 21],
+    ["cactus.saguaro", 1, 3, 0.12, 0, 2, 3],
+    ["cactus.cluster", 21, 11, -0.11, 0, 21, 10],
+    ["cactus.saguaro", 1, 3, 0, 0.2, 2, 3],
+  ] as const)(
+    "keeps %s at its authored contact when its offset would cluster it over water",
+    (assetKey, x, y, offsetX, offsetY, col, row) => {
+      const { grid, sprite } = desertDecoration(
+        { id: "cactus", type: "decoration", assetKey, x, y, offsetX, offsetY },
+        { col, row },
+      );
+      const tile = grid.getHex({ col: x, row: y })!;
+      expect(sprite.groundPoint).toEqual({
+        x: tile.x + tile.width * offsetX,
+        y: tile.y + tile.height * offsetY,
+      });
+      expect(grid.pointToHex(sprite.groundPoint!)?.spec?.isWater).toBe(false);
+      const native = worldSceneryLayout([sprite], grid, scenery);
+      expect(native.missingAssets).toBe(0);
+      expect([...native.groups.values()][0]?.matrices[0]?.elements[13]).toBe(0);
+    },
+  );
+  it("retains dry clustering and applies authored offsets once", () => {
+    const { grid, sprite } = desertDecoration({
+      id: "cactus",
+      type: "decoration",
+      assetKey: "cactus.saguaro",
+      x: 1,
+      y: 3,
+      offsetX: 0.12,
+      offsetY: 0.1,
+    });
+    const tile = grid.getHex({ col: 1, row: 3 })!,
+      center = grid.getHex({ col: 2, row: 2 })!;
+    expect(sprite.groundPoint).toEqual({
+      x: tile.x + (center.x - tile.x) * 0.6 + tile.width * 0.12,
+      y: tile.y + (center.y - tile.y) * 0.6 + tile.height * 0.1,
+    });
+  });
+  it("keeps a rejected patch anchor unchanged even when its offset contact is dry", () => {
+    const { grid, sprite } = desertDecoration(
+      {
+        id: "cactus",
+        type: "decoration",
+        assetKey: "cactus.cluster",
+        x: 19,
+        y: 8,
+        offsetX: 0.07,
+      },
+      { col: 18, row: 9 },
+    );
+    const tile = grid.getHex({ col: 19, row: 8 })!;
+    expect(sprite.groundPoint).toEqual({
+      x: tile.x + tile.width * 0.07,
+      y: tile.y,
+    });
+  });
+  it("preserves custom desert artwork and its authored contact", () => {
+    const { grid, sprite } = desertDecoration(
+      {
+        id: "custom-cactus",
+        type: "decoration",
+        assetKey: "cactus.saguaro",
+        x: 1,
+        y: 3,
+        offsetX: 0.12,
+        offsetY: 0.1,
+      },
+      undefined,
+      "custom-cactus.webp",
+    );
+    const tile = grid.getHex({ col: 1, row: 3 })!;
+    expect(sprite).toMatchObject({
+      image: "custom-cactus.webp",
+      groundPoint: { x: tile.x + tile.width * 0.12, y: tile.y + tile.height * 0.1 },
+    });
+    expect(sprite.frame).toBeUndefined();
+  });
   it("renders a synthetic wilderness shrine with its native artwork, physical materials and forecourt", () => {
     const structure = createShrineStructure(
       {
