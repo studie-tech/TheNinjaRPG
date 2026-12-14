@@ -134,13 +134,27 @@ export const sectorSpriteDescriptions = (options: {
             x: tile.x + (center.x - tile.x) * 0.6,
             y: tile.y + (center.y - tile.y) * 0.6,
           });
+        const contact =
+          center && (object.offsetX || object.offsetY)
+            ? grid.pointToHex({
+                x:
+                  tile.x +
+                  (center.x - tile.x) * 0.6 +
+                  tile.width * (object.offsetX ?? 0),
+                y: tile.y + (center.y - tile.y) * 0.6 + h * (object.offsetY ?? 0),
+              })
+            : target;
+        // The patch anchor and its authored offset contact both stay clear and dry.
         if (
           center &&
-          target &&
-          !target.spec?.isWater &&
-          !target.hasStructure &&
-          !options.roads?.has(`${target.col},${target.row}`) &&
-          !clearance.has(`${target.col},${target.row}`)
+          [target, contact].every(
+            (point) =>
+              point &&
+              !point.spec?.isWater &&
+              !point.hasStructure &&
+              !options.roads?.has(`${point.col},${point.row}`) &&
+              !clearance.has(`${point.col},${point.row}`),
+          )
         ) {
           x += (center.x - tile.x) * 0.6;
           y += (center.y - tile.y) * 0.6;
