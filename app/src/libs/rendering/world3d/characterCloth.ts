@@ -33,6 +33,7 @@ export const extendCharacterClothRig = (
         !existing.position.equals(source.position) ||
         !existing.quaternion.equals(source.quaternion) ||
         !existing.scale.equals(source.scale) ||
+        !!previous.visibilityOnly !== !!settings.visibilityOnly ||
         // Baked controls share a trajectory; each garment can retain its own unused contact bounds.
         (!(previous.animationOnly && settings.animationOnly) &&
           canonicalJson(previous) !== canonicalJson(settings))

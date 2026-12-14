@@ -8,6 +8,7 @@ import {
   Float32BufferAttribute,
   Group,
   InstancedMesh,
+  InterpolateDiscrete,
   LoopOnce,
   Matrix4,
   Mesh,
@@ -21,6 +22,7 @@ import {
   SkinnedMesh,
   Uint16BufferAttribute,
   Vector3,
+  VectorKeyframeTrack,
 } from "three";
 import { createCharacterCrowd } from "@/libs/rendering/world3d/characterCrowd";
 import {
@@ -106,6 +108,66 @@ const fixture = () => {
   });
   return { root, skeleton, body, hand, geometry, material, clip, weapon };
 };
+
+it("keeps rigid release visibility discrete in crowd colour and shadow passes without changing body interpolation", () => {
+  const f = fixture(),
+    arrow = new Bone();
+  arrow.name = "cloth_arrow";
+  arrow.userData.characterCloth = { animationOnly: true, visibilityOnly: true };
+  f.hand.add(arrow);
+  arrow.add(f.weapon);
+  f.root.updateMatrixWorld(true);
+  const skeleton = new Skeleton([f.body, f.hand, arrow]);
+  f.root.traverse((node) => {
+    if (node instanceof SkinnedMesh) node.bind(skeleton, new Matrix4());
+  });
+  const clip = new AnimationClip("shoot", 1, [
+      ...f.clip.tracks,
+      new VectorKeyframeTrack(
+        "cloth_arrow.scale",
+        [0, 0.125, 1],
+        [1, 1, 1, 0, 0, 0, 0, 0, 0],
+        InterpolateDiscrete,
+      ),
+    ]),
+    model = { root: f.root, skeleton },
+    atlas = createCharacterPoseAtlas(model, [clip]);
+  cleanups.push(atlas.dispose, () => skeleton.dispose());
+  for (const [time, visible] of [
+    [0.1249, true],
+    [0.125, false],
+    [1, false],
+  ] as const) {
+    const pose = atlas.sample("shoot", time, false),
+      values = atlas.texture.image.data as Float32Array,
+      matrix = new Matrix4().fromArray(
+        values,
+        pose.x * atlas.texture.image.width * 4 + 2 * 16,
+      );
+    // The row immediately before release stays fully sized; the release row is finite and collapsed.
+    expect(new Vector3().setFromMatrixScale(matrix).lengthSq() > 0).toBe(visible);
+    expect(matrix.elements.every(Number.isFinite)).toBe(true);
+  }
+  const crowd = createCharacterCrowd(model, [clip], 1);
+  cleanups.push(crowd.dispose);
+  for (const mesh of crowd.container.children) {
+    if (!(mesh instanceof InstancedMesh) || Array.isArray(mesh.material)) continue;
+    const isArrow = mesh.geometry.getAttribute("skinIndex").getX(0) === 2;
+    for (const material of [
+      mesh.material,
+      mesh.customDepthMaterial,
+      mesh.customDistanceMaterial,
+    ]) {
+      if (!material) throw new Error("Missing crowd pass");
+      expect(material.customProgramCacheKey().endsWith("/step")).toBe(isArrow);
+      expect(
+        "defines" in material &&
+          !!(material.defines as Record<string, unknown>) &&
+          "CROWD_STEP_VISIBILITY" in (material.defines as Record<string, unknown>),
+      ).toBe(isArrow);
+    }
+  }
+});
 
 it("bakes dropped equipment into independent rigid matrices without changing the body skeleton", () => {
   const f = fixture(),
