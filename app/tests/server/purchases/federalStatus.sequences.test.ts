@@ -1954,7 +1954,7 @@ describeWithDatabase("federal status across real webhook sequences", () => {
     );
     await database
       .update(storePurchase)
-      .set({ expiresAt: new Date(Date.now() - 1) })
+      .set({ expiresAt: new Date(Date.now() - MINUTE) })
       .where(eq(storePurchase.transactionId, silverTransactionId));
 
     const result = await grantStorePurchase(
