@@ -32,6 +32,8 @@ export const characterClothValidator = z
     collideWithBody: z.boolean().default(false),
     /** Offline-solved joints use embedded motion tracks instead of client-side cloth preparation. */
     animationOnly: z.boolean().default(false),
+    /** A leaf control may switch a rigid prop on or off through baked STEP scale keys. */
+    visibilityOnly: z.boolean().optional(),
     /** Baked roots carrying solid components contribute to the released equipment's landing. */
     supportsEquipment: z.boolean().default(false),
     // Distance constraints preserve a panel's width and shear across its control chains.
@@ -54,6 +56,11 @@ export const characterClothValidator = z
   .refine(
     ({ supportsEquipment, animationOnly }) => !supportsEquipment || animationOnly,
     "Solid equipment support requires a baked attachment root.",
+  )
+  .refine(
+    ({ visibilityOnly, animationOnly, collideWithBody, supportsEquipment }) =>
+      !visibilityOnly || (animationOnly && !collideWithBody && !supportsEquipment),
+    "Visibility controls require a baked rigid prop without physical support.",
   )
   .refine(
     ({ collideWithBody, support, length }) =>

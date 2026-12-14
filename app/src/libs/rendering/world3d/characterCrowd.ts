@@ -74,12 +74,17 @@ export const createCharacterCrowd = (
     extra: boolean,
     floor: boolean,
     depth = false,
+    discrete = false,
   ) => {
     const material = depth ? source : source.clone(),
       before = source.onBeforeCompile,
       key = source.customProgramCacheKey();
     Object.assign(material, {
-      defines: { ...("defines" in material ? material.defines : {}), USE_SKINNING: "" },
+      defines: {
+        ...("defines" in material ? material.defines : {}),
+        USE_SKINNING: "",
+        ...(discrete ? { CROWD_STEP_VISIBILITY: "" } : {}),
+      },
     });
     material.onBeforeRender = source.onBeforeRender;
     material.onBeforeCompile = (shader, renderer) => {
@@ -110,13 +115,16 @@ export const createCharacterCrowd = (
     // Hashed coverage preserves scene depth and shadows without sorting translucent crowd members or adding a pass.
     if (options.effects) material.alphaHash = true;
     material.customProgramCacheKey = () =>
-      `${key}/crowd-pose-v2/${extra}/${floor}/${depth}/${!!options.effects}`;
+      `${key}/crowd-pose-v2/${extra}/${floor}/${depth}/${!!options.effects}${discrete ? "/step" : ""}`;
     materials.add(material);
     return material;
   };
   try {
     model.root.traverseVisible((source) => {
       if (!(source instanceof Mesh)) return;
+      let discrete = false;
+      for (let parent = source.parent; parent; parent = parent.parent)
+        if (parent.userData.characterCloth?.visibilityOnly) discrete = true;
       if (Object.keys(source.geometry.morphAttributes).length)
         throw new Error("Crowd morphs must be resolved before instancing");
       const geometry = source.geometry.clone();
@@ -199,19 +207,23 @@ export const createCharacterCrowd = (
       geometry.boundingBox = atlas.bounds.clone();
       geometry.boundingSphere = atlas.bounds.getBoundingSphere(new Sphere());
       mesh.material = Array.isArray(source.material)
-        ? source.material.map((material) => patch(material, extra, floor))
-        : patch(source.material, extra, floor);
+        ? source.material.map((material) =>
+            patch(material, extra, floor, false, discrete),
+          )
+        : patch(source.material, extra, floor, false, discrete);
       mesh.customDepthMaterial = patch(
         new MeshDepthMaterial({ depthPacking: RGBADepthPacking }),
         extra,
         floor,
         true,
+        discrete,
       );
       mesh.customDistanceMaterial = patch(
         new MeshDistanceMaterial(),
         extra,
         floor,
         true,
+        discrete,
       );
       mesh.castShadow = source.castShadow;
       mesh.receiveShadow = source.receiveShadow;
@@ -317,7 +329,16 @@ const boneShader = `
       texelFetch(crowdBones, ivec2(x + 3, frame), 0));
   }
   mat4 getBoneMatrix(const in float index) {
+    #ifdef CROWD_STEP_VISIBILITY
+      mat4 first = crowdBoneFrame(int(index), int(crowdPose.x));
+      mat4 next = crowdBoneFrame(int(index), int(crowdPose.y));
+      // The exact release key is an atlas row: retain its preceding state until that row is reached.
+      if (dot(first[0].xyz, first[0].xyz) == 0.0 || dot(next[0].xyz, next[0].xyz) == 0.0)
+        return first;
+      return first * (1.0 - crowdPose.z) + next * crowdPose.z;
+    #else
     return crowdBoneFrame(int(index), int(crowdPose.x)) * (1.0 - crowdPose.z)
       + crowdBoneFrame(int(index), int(crowdPose.y)) * crowdPose.z;
+    #endif
   }
 `;
