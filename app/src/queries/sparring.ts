@@ -3,7 +3,7 @@
  */
 import { and, eq, gt, inArray, ne, or } from "drizzle-orm";
 import type { UserRequestState, UserRequestType } from "@/drizzle/constants";
-import { userData, userRequest } from "@/drizzle/schema";
+import { userRequest } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import { secondsFromNow } from "@/utils/time";
 
@@ -78,16 +78,6 @@ export const findSparChallengeForBattle = (
       eq(userRequest.status, "ACCEPTED"),
     ),
     columns: { senderId: true, receiverId: true, spectatable: true },
-  });
-
-/** Build the `userData` lookup of a viewer's role, which lets staff review private spars. */
-export const findUserRoleForSparSpectating = (
-  client: Pick<DrizzleClient, "query">,
-  userId: string,
-) =>
-  client.query.userData.findFirst({
-    where: eq(userData.userId, userId),
-    columns: { role: true },
   });
 
 /** Build the `userRequest` update for `updateRequestState`, setting `status`, using predicates on `id`, `type`, `status`. */

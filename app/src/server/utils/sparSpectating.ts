@@ -1,4 +1,4 @@
-import { findUserRoleForSparSpectating } from "@/queries/sparring";
+import { findUserRoleById } from "@/queries/profile";
 import { serverError } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { canModerate } from "@/utils/permissions";
@@ -18,7 +18,7 @@ export const assertSparViewable = async (
   spar: SparChallenge | null | undefined,
 ) => {
   if (!isPrivateSparForViewer(spar, viewerId)) return;
-  const viewer = await findUserRoleForSparSpectating(client, viewerId);
+  const viewer = await findUserRoleById(client, viewerId);
   if (!viewer || !canModerate(viewer.role))
     throw serverError("UNAUTHORIZED", PRIVATE_SPAR_MESSAGE);
 };
