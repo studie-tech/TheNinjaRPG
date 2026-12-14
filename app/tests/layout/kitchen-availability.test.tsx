@@ -14,6 +14,7 @@ import * as activeBuffs from "@/layout/ActiveTimedBuffs";
 import * as contentBox from "@/layout/ContentBox";
 import * as contentImage from "@/layout/ContentImage";
 import Kitchen from "@/layout/Kitchen";
+import * as link from "@/layout/Link";
 import * as modal from "@/layout/Modal";
 import * as timedQueue from "@/layout/TimedQueue";
 import * as userContext from "@/utils/UserContext";
@@ -105,6 +106,95 @@ describe("Kitchen recipe availability", () => {
           .disabled,
       ).toBe(disabled);
       if (disabled) expect(view.getAllByText(label)).toHaveLength(2);
+    },
+  );
+
+  it.each([
+    {
+      case: "no unlocked recipe has its ingredients",
+      owned: 0,
+      minLevel: 1,
+      requirements: true,
+      shown: true,
+    },
+    {
+      case: "a recipe can be cooked",
+      owned: 1,
+      minLevel: 1,
+      requirements: true,
+      shown: false,
+    },
+    {
+      case: "every recipe is still locked",
+      owned: 0,
+      minLevel: 99,
+      requirements: true,
+      shown: false,
+    },
+    {
+      case: "every recipe is unavailable",
+      owned: 0,
+      minLevel: 1,
+      requirements: false,
+      shown: false,
+    },
+  ])(
+    "points to the farm and Auction House only when $case is $shown",
+    ({ owned, minLevel, requirements, shown }) => {
+      vi.spyOn(link, "default").mockImplementation(({ href, children }) => (
+        <a href={String(href)}>{children}</a>
+      ));
+      const recipe = {
+        id: "rice-bowl",
+        name: "Rice Bowl",
+        description: "A warm bowl of rice.",
+        rarity: "COMMON",
+        cookingMinLevel: minLevel,
+        cookingTimeSeconds: 60,
+        cookingOutputQuantity: 1,
+        cookingExperience: 10,
+        mealDurationSeconds: 60,
+        effects: [],
+        craftingRequirements: requirements
+          ? [
+              {
+                id: "rice",
+                requirementItemId: "rice",
+                quantity: 1,
+                requirementItem: { name: "Rice" },
+              },
+            ]
+          : [],
+      } as unknown as RouterOutputs["occupation"]["getCookingRecipes"][number];
+      const query = <T,>(data: T) => ({ data, isPending: false, isError: false });
+      stubCraftingCache();
+      Object.assign(vi.spyOn(client, "api" as never), {
+        useUtils: () => ({}),
+        occupation: {
+          getCookingRecipes: { useQuery: () => query([recipe]) },
+          getCraftingQueue: { useQuery: () => query({ waiting: [], capacity: 2 }) },
+          craftItem: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
+          cancelQueuedCraft: {
+            useMutation: () => ({ mutate: vi.fn(), isPending: false }),
+          },
+        },
+        item: {
+          getUserItems: {
+            useQuery: () => query([{ itemId: "rice", quantity: owned }]),
+          },
+        },
+      });
+      const view = render(<Kitchen />);
+      const note = view.queryByRole("note");
+      expect(!!note).toBe(shown);
+      if (!shown) return;
+      expect(note?.textContent).toContain("Meals need crops");
+      expect(
+        view.getByRole("link", { name: "Open your farm" }).getAttribute("href"),
+      ).toBe("/farm");
+      expect(
+        view.getByRole("link", { name: "Auction House" }).getAttribute("href"),
+      ).toBe("/auctionhouse");
     },
   );
 

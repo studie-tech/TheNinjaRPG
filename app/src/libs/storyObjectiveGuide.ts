@@ -231,7 +231,7 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   cook_meal: {
     page: "/home",
-    how: "Your companion eats the meals you cook here.",
+    how: "Meals need crops: grow them on your Farm or buy them at the Auction House. Your companion eats the meals you cook here.",
     action: "Cook a meal at home.",
     targets: [],
   },
