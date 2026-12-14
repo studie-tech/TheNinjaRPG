@@ -1092,11 +1092,14 @@ type Fighter = {
 /**
  * An original AI fighter is drawn as its portrait. One that carries a character appearance,
  * such as a village patrol copied from a player, is drawn as that character, as on the map;
- * summons such as pets keep their portraits.
+ * fitted 3D NPCs and summons keep their portraits in the sprite scene.
  */
 const showsAiPortrait = (
   user: Pick<
     ReturnedUserState,
     "isAi" | "isOriginal" | "isSummon" | "spriteAppearance"
   >,
-) => user.isAi && user.isOriginal && (user.isSummon || !user.spriteAppearance);
+) =>
+  user.isAi &&
+  user.isOriginal &&
+  (user.isSummon || !user.spriteAppearance || user.spriteAppearance.npcOutfit === true);

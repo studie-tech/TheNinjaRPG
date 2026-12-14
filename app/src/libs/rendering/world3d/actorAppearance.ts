@@ -93,7 +93,8 @@ export const resolveWorldActorAppearance = (user: {
   isSummon?: boolean;
   isOriginal?: boolean;
 }) => {
-  if (user.spriteAppearance && !(user.isAi && user.isOriginal && user.isSummon))
+  const originalSummon = user.isAi && user.isOriginal && user.isSummon;
+  if (user.spriteAppearance && (!originalSummon || user.spriteAppearance.npcOutfit))
     return user.spriteAppearance;
   if (!user.isNpc && !user.isAi) return undefined;
   const image = user.avatar || user.avatarLight;

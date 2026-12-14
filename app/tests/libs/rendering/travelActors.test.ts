@@ -120,7 +120,13 @@ describe("travel actor snapshots", () => {
     (npcInteractionType) => {
       const result = recipes(
         [
-          player({ isNpc: true, npcPlacementId: "one", npcInteractionType }),
+          player({
+            isNpc: true,
+            npcPlacementId: "one",
+            npcInteractionType,
+            spriteAppearance: resolveSpriteAppearance({}),
+            npcScale: 0.75,
+          }),
           player({ isNpc: true, npcPlacementId: "two", npcInteractionType }),
         ],
         { bracketFilter: [8] },
@@ -133,7 +139,9 @@ describe("travel actor snapshots", () => {
         "avatar",
         npcInteractionType === "HOSTILE" ? "attack" : "talk",
       ]);
+      expect(result[0]?.parts[0]?.character).toBeUndefined();
       expect(result[0]?.parts[0]).toMatchObject({
+        size: 10 * 1.3 * 0.75,
         image: "avatar.webp",
         rendition: 256,
       });

@@ -142,7 +142,7 @@ export const createTravelActors = (
       previous.tile.width === tile.width &&
       previous.tile.height === tile.height &&
       previous.parts.find((part) => part.character)?.characterDetail ===
-        (user.spriteAppearance ? detail : undefined) &&
+        (travelSpriteAppearance(user) ? detail : undefined) &&
       sameAppearance(previous.inputs, user)
     )
       return previous.parts;
@@ -478,7 +478,7 @@ export const createTravelActors = (
         retainedFigure,
         contactY:
           recipe.tile.height *
-          (recipe.user?.spriteAppearance ? CHARACTER_TRAVEL_CONTACT_Y : 0.5),
+          (travelSpriteAppearance(recipe.user) ? CHARACTER_TRAVEL_CONTACT_Y : 0.5),
         footprint: null,
       };
       root.position.set(record.x, record.y);
@@ -1532,9 +1532,14 @@ const pin = (tile: TerrainHex, tint: number) => [
     mask: IMG_SECTOR_USER_MARKER,
   }),
 ];
+// Placed NPCs retain their authored sheets, scale and contact point in sprite mode.
+const travelSpriteAppearance = (user?: SectorUser | null) =>
+  user?.isNpc && user.npcPlacementId ? undefined : user?.spriteAppearance;
+
 const userParts = (user: SectorUser, tile: TerrainHex) => {
+  const appearance = travelSpriteAppearance(user);
   const parts =
-    user.isNpc || user.spriteAppearance
+    user.isNpc || appearance
       ? []
       : pin(
           tile,
@@ -1549,16 +1554,16 @@ const userParts = (user: SectorUser, tile: TerrainHex) => {
       tile,
       "avatar",
       travelAvatar(user),
-      user.spriteAppearance
+      appearance
         ? CHARACTER_TRAVEL_HEIGHT
         : user.isNpc
           ? NPC_TRAVEL_HEIGHT * (user.npcScale ?? 1)
           : 0.8,
       0.5,
-      user.spriteAppearance ? CHARACTER_TRAVEL_FOOT_Y + CHARACTER_TRAVEL_HEIGHT / 2 : 1,
-      user.spriteAppearance
+      appearance ? CHARACTER_TRAVEL_FOOT_Y + CHARACTER_TRAVEL_HEIGHT / 2 : 1,
+      appearance
         ? {
-            character: user.spriteAppearance,
+            character: appearance,
             characterMode: "travel",
             shadowCaster: "character",
             shadow: PLAYER_TRAVEL_SHADOW,
