@@ -3382,3 +3382,58 @@ ON DUPLICATE KEY UPDATE id=GameAsset.id;
 INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
 VALUES ('ceremonial-lantern', 'Ceremonial lantern', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7B54RvXKPBOUWGyFuM4DlL1v5HNTZhkte0z6', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWksNNzvszvj71yaSYC0MDOmbko5q9JAGuLHf","sha256":"d9a710e4ad9811b1ba3eeb4abd4258eadc91b74954763dad7043bf0975353214","bytes":7797,"category":"equipment","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('field-archer-bow', 'Field archer bow', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnvRyD9mojJ0EqeDCvBrNmZaXVdY97gSpOWiA', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4Dwvg9lYIif5CL8BKvMsOh2ZnmS7yHt0jTD3","sha256":"fbe8b75e592ffbd799b454aef46df5e9197259af9d347cef288534bd1b3e0410","bytes":3495,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('archer-quiver', 'Archer quiver', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlxnSBrjhzBPya1rwfCIqOTU0cV5xgsMeo3u', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0S8AJpDgrYldRWJcD6vE10SjNsXHeA9pVMfQ","sha256":"4c387005256f05a6b85d70293a29b631abbfd81eba2ec87c5754306bd8c0d60a","bytes":1518,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('crescent-warblade', 'Crescent warblade', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVnecNSF2veAXohUuE59nTQHRJIYjtiG18aF4', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQ8Y573jhzBPya1rwfCIqOTU0cV5xgsMeo3u2","sha256":"0d3a3547d35b2e382729054bc3f6da69e685f5dbf81d196493032e4e3bb0d56b","bytes":3069,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('royal-crescent-saber', 'Royal crescent saber', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ65yfxEDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJutD17vCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b","sha256":"0c7286395c32125c32a1c8ed5a1a33e1cc8ce21c5351f1b8ce62aad10133277c","bytes":3105,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('kiln-key-staff', 'Kiln key staff', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIvNGlP1xfOewksxBoS1HQCihpL7c42Ky9uUF', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpg9lXhbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D","sha256":"adfd3bbdd8d9de1a8a30c5a3c4fbc646fe304186b0ebb80c537c1c8d1d085b46","bytes":7177,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('long-chain-sickle', 'Long-chain sickle', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJns9P25mojJ0EqeDCvBrNmZaXVdY97gSpOWiA', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZ986qVaYQrBIUTu69nkMxWmS4ah0O7LVCp8b","sha256":"426ae9f2fed86b798938dafa9cca560a74ebc078e2f0c286a807b338871d31e2","bytes":3680,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('seal-card-fan', 'Paper seal fan', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIMejQzxfOewksxBoS1HQCihpL7c42Ky9uUFv', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzEq47yemvaQu94EYJs8HpxVzofny6iPtbgCZ","sha256":"d72dfebd023ab6df7e4dfa4938a2dcaa23d660af43036864555127891170475b","bytes":3081,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('jester-cap', 'Jester cap', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQSV06mojJ0EqeDCvBrNmZaXVdY97gSpOWiA', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ3ykYCH8pYHJX5rdkUTfOKtvu2eGIELmSWqBx","sha256":"82c1b136e7c41fbb0c8be874086671b4b4e5982eac348b364120c823e35b4eb9","bytes":1542,"category":"headgear","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('crystal-visage', 'Crystal visage', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0BCo1wgrYldRWJcD6vE10SjNsXHeA9pVMfQi', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1zDq5ss6bo95WClq4K0wxZUmJcvThgdVenO3","sha256":"6ae3dadd1bec417cb4bf3f9d5d6cd09110a0192335801fdd79ae0dca0fa01153","bytes":1425,"category":"head","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('crystal-guardian-armor', 'Crystal guardian armour', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1zexfuk6bo95WClq4K0wxZUmJcvThgdVenO3', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlECOQ4jhzBPya1rwfCIqOTU0cV5xgsMeo3u","sha256":"ced514d02f20af8333402de22bf6ec77989c95291bfacf1ce998ae96cd83179b","bytes":1339,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('long-chain-flail', 'Long-chain flail', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ3ucV2y8pYHJX5rdkUTfOKtvu2eGIELmSWqBx', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtEivPFUYJDfpFXWm3nrcPluEtIZqyLkaSV1j","sha256":"b7e59db4467f3c04dbc6bf1e85a95a7fdaa7de20de62302afc9dbb734f4d6ed6","bytes":3717,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
