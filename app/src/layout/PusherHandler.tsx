@@ -576,6 +576,11 @@ export const usePusherHandler = (
         channel.bind("pusher:subscription_succeeded", onAccountListening);
         channel.bind("event", onAccountEvent);
         inbox.bind("pusher:subscription_succeeded", () => {
+          if (isInboxRefused) {
+            // Reads while the inbox was refused cannot cover its subscription gap.
+            profileReadSocket = undefined;
+            profileSnapshotSocket = undefined;
+          }
           isInboxRefused = false;
           return onAccountListening();
         });
