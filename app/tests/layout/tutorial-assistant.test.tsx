@@ -84,6 +84,8 @@ function testMocks() {
   return globals.__tutorialAssistantMocks;
 }
 const mocks = testMocks();
+/** The `enabled` flag of each village choice read the assistant makes. */
+const villageChoiceReads: boolean[] = [];
 function mockApi() {
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
@@ -118,6 +120,14 @@ function mockApi() {
     quests: {
       retryBattle: {
         useMutation: () => ({ mutate: () => undefined, isPending: false }),
+      },
+    },
+    village: {
+      getVillageChoices: {
+        useQuery: (_input: unknown, options: { enabled?: boolean }) => {
+          villageChoiceReads.push(options.enabled ?? true);
+          return { data: undefined };
+        },
       },
     },
   });
@@ -439,6 +449,19 @@ afterEach(() => {
   restoreBrowserGlobals();
 });
 const renderAssistant = () => render(assistantElement());
+
+it("loads the village choice ahead only on the lessons leading up to it", () => {
+  villageChoiceReads.length = 0;
+  renderAssistant();
+  expect(villageChoiceReads.length).toBeGreaterThan(0);
+  expect(villageChoiceReads.some(Boolean)).toBe(false);
+  cleanup();
+
+  villageChoiceReads.length = 0;
+  mocks.step = { ...mocks.step, id: "exam-tour" };
+  renderAssistant();
+  expect(villageChoiceReads.at(-1)).toBe(true);
+});
 
 it("pauses tutorial controls while chatting and restores the saved lesson on close", () => {
   mocks.step = { ...mocks.step, showNextButton: true };

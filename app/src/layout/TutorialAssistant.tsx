@@ -54,6 +54,7 @@ import {
   storyScenePlayingAtom,
   villageChoiceHiddenAtom,
 } from "@/hooks/useStoryScene";
+import { usePreloadedVillageChoices } from "@/hooks/villageChoice";
 import { ActivityDock } from "@/layout/ActivityDock";
 import { SETTINGS_HREF } from "@/layout/GameSettings";
 import Image from "@/layout/Image";
@@ -121,6 +122,7 @@ import {
   isUsableHighlightRect,
   TUTORIAL_LAYOUT_EVENT,
   TUTORIAL_QUEUE_CHECK_STEP_ID,
+  TUTORIAL_VILLAGE_CHOICE_LEAD_STEP_IDS,
   TUTORIAL_VILLAGE_CHOICE_STEP_ID,
   toObjectiveIds,
 } from "@/libs/tutorial";
@@ -1054,6 +1056,10 @@ const PlayerTutorialAssistant: React.FC<
   const { retryBattle, isRetrying } = useRetryQuestBattle();
   // Placement-bound choices belong to the NPC's dialog on the map.
   const isVillageChoice = currentTutorialStep?.id === TUTORIAL_VILLAGE_CHOICE_STEP_ID;
+  usePreloadedVillageChoices(
+    !!currentTutorialStep &&
+      TUTORIAL_VILLAGE_CHOICE_LEAD_STEP_IDS.has(currentTutorialStep.id),
+  );
   const dialogOptions =
     activeRelatedObjective?.task === "dialog" &&
     !activeRelatedObjective.overworldPlacementId &&

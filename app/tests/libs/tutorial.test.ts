@@ -53,6 +53,8 @@ import {
   TUTORIAL_ITEM_BUY_STEP_ID,
   TUTORIAL_JUTSU_PICK_STEP_ID,
   TUTORIAL_QUEUE_CHECK_STEP_ID,
+  TUTORIAL_VILLAGE_CHOICE_LEAD_STEP_IDS,
+  TUTORIAL_VILLAGE_CHOICE_STEP_ID,
   TUTORIAL_WAKE_TRAVEL_STEP_ID,
   TutorialTriggers,
 } from "@/libs/tutorial";
@@ -88,6 +90,19 @@ const stepBlock = (stepId: string) => {
   expect(start).toBeGreaterThan(-1);
   return source.slice(start, source.indexOf("\n  },", start));
 };
+
+describe("TUTORIAL_VILLAGE_CHOICE_LEAD_STEP_IDS", () => {
+  it("covers the lessons from the proctor's fight through the village choice", () => {
+    const ids = stepIds();
+    const choice = ids.indexOf(TUTORIAL_VILLAGE_CHOICE_STEP_ID);
+    const fight = ids.indexOf("exam-proctor");
+    expect(fight).toBeGreaterThan(-1);
+    expect(choice).toBeGreaterThan(fight);
+    expect(ids.slice(fight, choice + 1)).toEqual([
+      ...TUTORIAL_VILLAGE_CHOICE_LEAD_STEP_IDS,
+    ]);
+  });
+});
 
 describe("getHighlightScrollDirection", () => {
   it("points the way to a highlight scrolled out of view", () => {

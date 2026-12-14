@@ -14,7 +14,7 @@ const village = (
   flags: { isFull?: boolean; needsShinobi?: boolean },
 ) => ({
   name,
-  villageGraphic: null,
+  villageGraphic: null as string | null,
   hexColor: "#fff",
   isFull: false,
   needsShinobi: false,
@@ -27,15 +27,25 @@ let query: {
   refetch: () => Promise<unknown>;
 };
 let refetch: ReturnType<typeof vi.fn>;
+let queryOptions: unknown;
 
 beforeEach(() => {
   installBrowserGlobals();
   refetch = vi.fn(async () => undefined);
   query = { data: undefined, isPending: true, refetch };
   Object.assign(vi.spyOn(client, "api" as never), {
-    village: { getVillageChoices: { useQuery: () => query } },
+    village: {
+      getVillageChoices: {
+        useQuery: (_input: unknown, options: unknown) => {
+          queryOptions = options;
+          return query;
+        },
+      },
+    },
   });
-  vi.spyOn(Image, "default").mockImplementation(({ alt }) => <img alt={alt} />);
+  vi.spyOn(Image, "default").mockImplementation(({ alt, src }) => (
+    <img alt={alt} src={String(src)} />
+  ));
 });
 
 afterEach(async () => {
@@ -107,4 +117,50 @@ it("returns to the choice and reloads the villages when joining is refused", asy
   fireEvent.click(screen.getByRole("button", { name: "Join Akikaze" }));
   expect(screen.queryByRole("button", { name: "Join Akikaze" })).toBeNull();
   expect(refetch).toHaveBeenCalledTimes(1);
+});
+
+it("reads the villages on a request of their own, unbatched", () => {
+  render(chooser());
+  expect(queryOptions).toEqual(
+    expect.objectContaining({ trpc: { context: { skipBatch: true } } }),
+  );
+});
+
+it("offers Join only once a village is picked, and a new tap changes the pick", async () => {
+  query = { data: villages, isPending: false, refetch };
+  const onChoose = vi.fn();
+  render(chooser(onChoose));
+  await act(flushRadixFocus);
+  expect(document.getElementById("tutorial-village-confirm")).toBeNull();
+  expect(screen.getByText(/Tap a village to pick it, then join/)).toBeTruthy();
+
+  fireEvent.click(screen.getByText("Akikaze"));
+  expect(screen.getByRole("button", { name: "Join Akikaze" })).toBeTruthy();
+  expect(screen.getByText(/This choice is permanent/)).toBeTruthy();
+
+  fireEvent.click(screen.getByText("Hyorin"));
+  expect(screen.queryByRole("button", { name: "Join Akikaze" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Join Hyorin" }));
+  expect(onChoose).toHaveBeenCalledWith({ text: "Hyorin" }, expect.any(Function));
+});
+
+it("leaves the choice to the player: no village is picked when the cards load", async () => {
+  query = { data: villages, isPending: false, refetch };
+  render(chooser());
+  await act(flushRadixFocus);
+  expect(screen.getAllByRole("button", { pressed: false })).toHaveLength(2);
+  expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
+  expect(document.getElementById("tutorial-village-confirm")).toBeNull();
+});
+
+it("draws each village's art from a card-sized rendition", async () => {
+  query = {
+    data: [{ ...village("Akikaze", {}), villageGraphic: "https://utfs.io/f/aki.webp" }],
+    isPending: false,
+    refetch,
+  };
+  render(chooser(undefined, ["Akikaze"]));
+  expect(screen.getByAltText("Akikaze").getAttribute("src")).toBe(
+    "https://uploadthing.b-cdn.net/f/aki.webp?width=512",
+  );
 });

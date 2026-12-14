@@ -3,7 +3,7 @@ import {
   getFullVillageIds,
   villageFullMessage,
 } from "@/libs/villageChoice";
-import { fetchVillages } from "@/queries/village";
+import { listJoinableVillages } from "@/queries/village";
 import type { DrizzleClient } from "@/server/db";
 import { fetchVillageActivity } from "@/server/utils/caches/villageActivity";
 import type { QuestContentType } from "@/validators/objectives";
@@ -14,15 +14,13 @@ import type { QuestContentType } from "@/validators/objectives";
  */
 export const fetchVillageChoices = async (client: DrizzleClient) => {
   const [villages, activity] = await Promise.all([
-    fetchVillages(client),
+    listJoinableVillages(client),
     fetchVillageActivity(client),
   ]);
-  const joinable = villages
-    .filter((entry) => entry.type === "VILLAGE" && entry.joinable)
-    .map((entry) => ({
-      village: entry,
-      players: activity.find((row) => row.villageId === entry.id)?.players ?? 0,
-    }));
+  const joinable = villages.map((entry) => ({
+    village: entry,
+    players: activity.find((row) => row.villageId === entry.id)?.players ?? 0,
+  }));
   const fullIds = getFullVillageIds(
     joinable.map(({ village, players }) => ({ id: village.id, players })),
   );
