@@ -14,6 +14,7 @@ import {
 import { prepareEncounterWaves } from "@/libs/combat/encounters";
 import type { CombatQueryUser } from "@/libs/combat/types";
 import { Pusher } from "@/libs/pusher";
+import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import { SAGE_MODE_ACTIVATION_JUTSU } from "@/libs/sageMode";
 import { initiateBattle, processUsersForBattle } from "@/server/api/routers/combat";
 import type { DrizzleClient } from "@/server/db";
@@ -117,6 +118,28 @@ it("captures an NPC costume at initiation without adding equipment or another re
   expect(
     usersState[0]?.spriteAppearance?.layers.find((layer) => layer.slot === "CHEST"),
   ).toMatchObject({ profile: "leather-work-apron", color: "red" });
+});
+
+it("keeps a summoned humanoid in its own dyed outfit using the template read", async () => {
+  const npc = participant("deckhand");
+  npc.avatar =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp";
+  npc.cosmeticSlots = [
+    {
+      slot: "HEAD",
+      item: { slot: "HEAD", characterProfile: "rounded-hood", characterColor: "red" },
+    },
+  ];
+  const { client, reads } = database([npc]);
+  const { usersState } = await prepare(client, ["deckhand"]);
+  const summon = usersState.find((u) => u.isSummonTemplate);
+  expect(reads).toEqual([["deckhand"]]);
+  expect(summon).toMatchObject({ isAi: true, isSummon: true, isOriginal: true });
+  expect(
+    resolveWorldActorAppearance(summon ?? {})?.layers.find(
+      (layer) => layer.slot === "HEAD",
+    ),
+  ).toMatchObject({ profile: "rounded-hood", color: "red" });
 });
 
 describe("summon template preparation scope", () => {

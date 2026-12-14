@@ -67,6 +67,18 @@ describe("combat fighter recipes", () => {
       character: spriteAppearance,
     });
   });
+  it("keeps the original AI sprite when only its 3D outfit is equipped", () => {
+    const parts = combatActorParts(
+      user({
+        isAi: true,
+        isOriginal: true,
+        spriteAppearance: { ...resolveSpriteAppearance({}), npcOutfit: true },
+      }),
+      tile,
+      battle,
+    );
+    expect(parts.map((part) => part.kind)).toEqual(["aiAvatar", "tombstone"]);
+  });
   it("keeps a summon such as a pet as its portrait even when it carries character artwork", () => {
     const parts = combatActorParts(
       user({
