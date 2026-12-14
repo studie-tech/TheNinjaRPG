@@ -1197,6 +1197,11 @@ describe("MassEffectEditor numeric drafts", () => {
 
       fireEvent.input(inputs[0]!, { target: { value: "3.5" } });
       fireEvent.input(invalid, { target: { value: "7" } });
+      fireEvent.change(view.getByLabelText("Public change note"), {
+        target: {
+          value: "Repair both effect values so the entry has valid combat power.",
+        },
+      });
       fireEvent.click(
         view.getAllByRole("button", { name: `Save ${kind} effects for First` })[0]!,
       );
@@ -1367,6 +1372,9 @@ describe("MassEffectEditor drafts overview", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(view.getByText("2 entries with unsaved changes")).toBeTruthy();
     expect(
+      (view.getByLabelText("Public change note") as HTMLTextAreaElement).value,
+    ).toBe("Tune effect power so the affected builds retain counterplay.");
+    expect(
       (
         view.getAllByRole("button", {
           name: "Save jutsu effects for First",
@@ -1414,6 +1422,9 @@ describe("MassEffectEditor drafts overview", () => {
       expect(pending.mock.calls).toEqual([[true]]);
       await act(async () => firstWrite.resolve({ success: true, message: "Saved" }));
       await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      expect(
+        (view.getByLabelText("Public change note") as HTMLTextAreaElement).value,
+      ).toBe("");
       expect(save).toHaveBeenCalledTimes(mode === "batch" ? 2 : 1);
       for (const input of view.getAllByRole("spinbutton"))
         expect(input.matches(":disabled")).toBe(true);
@@ -1466,6 +1477,11 @@ describe("MassEffectEditor drafts overview", () => {
     ).toBe(true);
     view.rerender(mount(entries));
     expect((view.getAllByRole("spinbutton")[0] as HTMLInputElement).value).toBe("5");
+    fireEvent.change(view.getByLabelText("Public change note"), {
+      target: {
+        value: "Finish the remaining effect adjustment for the filtered entry.",
+      },
+    });
     fireEvent.click(view.getByRole("button", { name: "Save all" }));
     await waitFor(() => expect(view.getByText("No unsaved changes")).toBeTruthy());
     expect(save.mock.calls.map((call) => call[0].id)).toEqual(["second", "first"]);
@@ -3474,6 +3490,9 @@ describe("MassEffectEditor save failures", () => {
         await waitFor(() => expect(pending).toHaveBeenLastCalledWith(false));
         await waitFor(() => expect(view.queryByRole("status")).toBeNull());
       }
+      expect(
+        (view.getByLabelText("Public change note") as HTMLTextAreaElement).value,
+      ).toBe("Tune effect power so the affected builds retain counterplay.");
       expect(pending.mock.calls).toEqual([
         [true],
         [false],

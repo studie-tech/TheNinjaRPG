@@ -284,7 +284,10 @@ export const MassEffectEditor = <
         delete next[entryId];
         return next;
       });
-      if (!inBatch) await refreshEntries();
+      if (!inBatch) {
+        changeNote.reset();
+        await refreshEntries();
+      }
       return true;
     } catch (error) {
       // The draft is retained for a retry.
@@ -305,12 +308,14 @@ export const MassEffectEditor = <
   const saveAll = async () => {
     if (visibleDirtyEntryIds.length === 0 || !saveFlight.claim(true)) return;
     props.onPendingChange?.(true);
-    let saved = false;
+    let saved = 0;
     try {
       for (const entryId of visibleDirtyEntryIds) {
         if (!(await saveEntry(entryId, true))) break;
-        saved = true;
+        saved++;
       }
+      // Partial batches keep their explanation for the remaining drafts.
+      if (saved === visibleDirtyEntryIds.length) changeNote.reset();
       if (saved) await refreshEntries();
     } finally {
       saveFlight.release(true);
