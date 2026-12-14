@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { z } from "zod";
 import { txt2imgGPT, txt2imgNanoBanana } from "@/libs/replicate";
+import { isGameMediaUrl } from "@/libs/uploadthing";
 import {
   countHistoricalAvatarForCreateImg,
   insertHistoricalAvatarForCreateImg,
@@ -29,6 +30,12 @@ export const generativeAiRouter = createTRPCRouter({
       // Guard
       if (!canChangeContent(user.role)) {
         return { ...errorResponse("You are not allowed to change content"), url: null };
+      }
+      if (input.previousImg && !isGameMediaUrl(input.previousImg)) {
+        return {
+          ...errorResponse("Only images uploaded to the game can be edited"),
+          url: null,
+        };
       }
       if (createdToday > 100) {
         return {

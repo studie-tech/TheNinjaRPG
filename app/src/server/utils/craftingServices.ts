@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/nextjs";
 import { nanoid } from "nanoid";
 import { after } from "next/server";
 import type { CraftingServiceRequest } from "@/drizzle/schema";
+import { inboxChannel } from "@/libs/conversationEvents";
 import { getEffectiveStackSize, splitIntoStacks } from "@/libs/item";
 import { getServerPusher } from "@/libs/pusher";
 import {
@@ -204,7 +205,7 @@ export const publishServiceNotification = (
     const pusher = getServerPusher();
     await Promise.all(
       notification.recipientIds.map((userId) =>
-        pusher.trigger(userId, "event", {
+        pusher.trigger(inboxChannel(userId), "event", {
           type: "newInbox",
           craftingService: true,
           conversationId: notification.conversationId,

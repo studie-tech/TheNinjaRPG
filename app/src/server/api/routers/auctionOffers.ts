@@ -9,6 +9,7 @@ import {
   AUCTION_LISTING_STATES,
   AUCTION_OFFER_TYPES,
   auctionHouseLevelMessage,
+  RYO_CAP,
 } from "@/drizzle/constants";
 import type { UserData, UserItemWithRelations } from "@/drizzle/schema";
 import { isEquippableUserItem, isImbuing } from "@/libs/item";
@@ -170,6 +171,12 @@ export const auctionOfferProcedures = {
       const itemError = offerItemError(supplied, offer.requestedQuantity);
       if (itemError) return errorResponse(itemError);
       if (
+        offer.offerType === "REQUEST" &&
+        accepter &&
+        accepter.bank + offer.ryo > RYO_CAP
+      )
+        return errorResponse(acceptBankFullMessage);
+      if (
         offer.offerType === "TRADE" &&
         (!offer.offeredUserItem ||
           !isOfferTradeableItem(offer.offeredUserItem.item) ||
@@ -206,7 +213,7 @@ export const auctionOfferProcedures = {
         );
         if (offer.offerType === "REQUEST") {
           const payment = await updateUserDataForAcceptAuctionOffer(tx, offer, ctx);
-          requireOfferWrite(payment.rowsAffected, "Recipient account is unavailable");
+          requireOfferWrite(payment.rowsAffected, acceptBankFullMessage);
         } else if (offer.offeredUserItem) {
           await moveOfferItem(
             tx,
@@ -274,8 +281,12 @@ export const auctionOfferProcedures = {
           "Offer was accepted or cancelled; please refresh",
         );
         if (offer.offerType === "REQUEST") {
+          // A bank too full for the refund keeps the offer open rather than losing ryo.
           const refund = await updateUserDataForAcceptAuctionOffer(tx, offer, ctx);
-          requireOfferWrite(refund.rowsAffected, "Account is unavailable");
+          requireOfferWrite(
+            refund.rowsAffected,
+            "Your bank cannot hold the returned ryo; move some to your pocket first",
+          );
         } else {
           // Cancellation reclaims the owner's row even if an in-flight grant changed its quantity.
           const release = await updateUserItemForCancelAuctionOffer(tx, offer, ctx);
@@ -306,6 +317,9 @@ export const auctionOfferProcedures = {
       return result;
     }),
 };
+
+const acceptBankFullMessage =
+  "Your bank cannot hold this payment; move some ryo to your pocket first";
 
 const offerUserError = (user: UserData | undefined | null) => {
   if (!user) return "Account not found";

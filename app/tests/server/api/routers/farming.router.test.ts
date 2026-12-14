@@ -218,6 +218,35 @@ describeWithDatabase("farming router guards against a real MySQL", () => {
     },
   );
 
+  it("keeps a crop stack listed at auction after the sale's read", async () => {
+    await farmer();
+    await giveItem("sale-stack", "crop-1", 3);
+    const database = await getTestDatabase();
+    const listed = beforeStatements(database, userItem, [
+      async () => {
+        await database
+          .update(userItem)
+          .set({ isInAuction: true })
+          .where(eq(userItem.id, "sale-stack"));
+      },
+    ]);
+    const result = await callerForDatabase(farmingRouter, "farm-user", listed).sellCrop(
+      {
+        userItemId: "sale-stack",
+        quantity: 3,
+      },
+    );
+    expect(result.success).toBe(false);
+    expect(
+      await database.query.userItem.findFirst({ where: eq(userItem.id, "sale-stack") }),
+    ).toMatchObject({ quantity: 3, isInAuction: true });
+    expect(
+      await database.query.userData.findFirst({
+        where: eq(userData.userId, "farm-user"),
+      }),
+    ).toMatchObject({ farmCurrency: 1000 });
+  });
+
   it.each(["AWAKE", "ASLEEP", "HOSPITALIZED"] as const)(
     "atomically sells the last %s crop stack with its recovery",
     async (status) => {

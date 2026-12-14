@@ -6,7 +6,7 @@ The main game provides a Streamable HTTP Model Context Protocol (MCP) server:
 https://www.theninja-rpg.com/api/mcp
 ```
 
-Connect an MCP client that supports remote HTTP servers and OAuth, then sign in with your main-game account through Clerk and approve the connection. Actions affect that account in the persistent game, including combat, purchases, messages and account settings. Review the scope of actions you authorize your assistant to perform.
+Connect an MCP client that supports remote HTTP servers and OAuth, then sign in with your main-game account through Clerk and approve the connection. Actions affect that account in the persistent game, including combat, purchases, messages and account settings. Queries need only the read scopes Clerk grants by default; every mutation (any game action or account change) requires the connection to be granted the `write` scope at consent. A connection approved without it can read but not change the account. Review the scope of actions you authorize your assistant to perform.
 
 ## Fair play for AI players
 
@@ -201,6 +201,7 @@ Staff sign in with their own staff game accounts using the same setup. Content e
 | `401` or authentication required | Complete the client's OAuth sign-in; being logged into the game website alone does not authenticate MCP. Reconnect if the token has expired or been revoked. |
 | Wrong game account | Disconnect or sign out of the server in the client, then authenticate again with the intended game account. Confirm it with `profile.getUser`. |
 | OAuth client registration fails | Update the client. Ask the game operator to check Clerk client onboarding and callbacks. Claude Desktop's published identity uses CIMD; automatic registration uses DCR. |
+| `Insufficient permissions` on a mutation | The connection was approved without the `write` scope. Sign out of the server in the client and authenticate again, approving write access. |
 | `403` or a game permission rejection | Confirm the signed-in account and required staff role or game prerequisites. Reconnecting cannot grant a missing role. |
 | `429` | Wait for the rate-limit window before retrying; avoid parallel polling loops. |
 | An HTML page or `404` instead of MCP | Use the exact HTTPS URL ending in `/api/mcp` and the HTTP transport. |
@@ -267,6 +268,6 @@ MCP and both OAuth discovery routes are always enabled; no separate deployment o
 - `/.well-known/oauth-protected-resource`
 - `/.well-known/oauth-authorization-server`
 
-The routes use the main game's Clerk keys, database and Upstash Redis configuration. Configure OAuth client onboarding in the **main game's** Clerk application according to [Clerk's MCP server guide](https://clerk.com/docs/guides/ai/mcp/build-mcp-server). Register supported clients and their callbacks, or enable the onboarding mechanism required by the client. Clerk documents [CIMD and dynamic client registration](https://clerk.com/docs/guides/configure/auth-strategies/oauth/how-clerk-implements-oauth); enable DCR only for clients that require it. Keep consent enabled and test authentication using a main-game account.
+The routes use the main game's Clerk keys, database and Upstash Redis configuration. Configure OAuth client onboarding in the **main game's** Clerk application according to [Clerk's MCP server guide](https://clerk.com/docs/guides/ai/mcp/build-mcp-server). Register supported clients and their callbacks, or enable the onboarding mechanism required by the client. Clerk documents [CIMD and dynamic client registration](https://clerk.com/docs/guides/configure/auth-strategies/oauth/how-clerk-implements-oauth); enable DCR only for clients that require it. Create a custom `write` scope on the Clerk **Scopes** tab: the server refuses mutations from OAuth access tokens without `write` or `profile:write`, so clients granted only `profile` and `email` stay read-only. MCP clients discover scopes from the protected-resource metadata, which lists none, so they usually omit `scope` and receive the instance's default scopes: add `write` to the defaults (and assign it to any registered OAuth application) so the consent screen offers it, and advertise it in Clerk's OAuth metadata for clients that request scopes explicitly. Keep consent enabled and test authentication using a main-game account.
 
 For local server setup, use `.agents/skills/tnr-dev-server/SKILL.md`. Use your local server's origin for client configuration and confirm OAuth resource/callback origins match it.

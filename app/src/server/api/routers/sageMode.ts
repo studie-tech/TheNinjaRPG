@@ -11,6 +11,7 @@ import {
   fetchAllGameSettings,
   fetchContentViewerRole,
   fetchUser,
+  findDefinitionViewerById,
 } from "@/queries/profile";
 import {
   deleteSageModeForDelete,
@@ -43,7 +44,7 @@ import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
 import { offsetPage } from "@/server/utils/pagination";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import { calculateContentDiff } from "@/utils/diff";
-import { canChangeContent } from "@/utils/permissions";
+import { canChangeContent, canViewContentDefinition } from "@/utils/permissions";
 import type { ZodAllTags } from "@/validators/combat";
 import { SageModeValidator } from "@/validators/combat";
 import { idSchema } from "@/validators/misc";
@@ -103,12 +104,22 @@ export const sageModeRouter = createTRPCRouter({
     }),
 
   /**
-   * Single catalog row by id, including hidden. Matches bloodline `get` so the
-   * equipped-mode removal UI can still load a hidden mode the player already wears.
+   * Single catalog row by id. A hidden mode answers as missing except to content editors
+   * and to the character wearing it, whose removal UI still loads it.
    */
   get: publicProcedure.input(idSchema).query(async ({ ctx, input }) => {
-    const result = await fetchSageMode(ctx.drizzle, input.id);
-    if (!result) {
+    const [result, viewer] = await Promise.all([
+      fetchSageMode(ctx.drizzle, input.id),
+      ctx.userId ? findDefinitionViewerById(ctx.drizzle, ctx.userId) : undefined,
+    ]);
+    if (
+      !result ||
+      !canViewContentDefinition(
+        result,
+        viewer?.role ?? "USER",
+        viewer?.sageModeId === result.id,
+      )
+    ) {
       throw serverError("NOT_FOUND", "Sage Mode not found");
     }
     return result;

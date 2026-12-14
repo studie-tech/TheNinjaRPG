@@ -344,6 +344,7 @@ import {
   fetchContentViewerRole,
   fetchLoadoutUser,
   fetchUser,
+  fetchViewerRole,
   incrementUserMoney,
   selectUserMoney,
 } from "@/queries/profile";
@@ -414,6 +415,7 @@ import {
   canAwardReputation,
   canChangeContent,
   canEditItems,
+  canViewContentDefinition,
   getContentRole,
   isRestrictedToSelf,
 } from "@/utils/permissions";
@@ -639,9 +641,13 @@ export const itemRouter = createTRPCRouter({
     .input(idSchema)
     .query(async ({ ctx, input }) => {
       // Deleted items stay reachable through stale links on this public endpoint,
-      // so a missing row is an ordinary answer rather than an error
-      const result = await fetchItem(ctx.drizzle, input.id);
-      if (!result) return null;
+      // so a missing row is an ordinary answer rather than an error. A hidden item is
+      // missing to everyone but content editors.
+      const [result, viewerRole] = await Promise.all([
+        fetchItem(ctx.drizzle, input.id),
+        fetchViewerRole(ctx.drizzle, ctx.userId),
+      ]);
+      if (!result || !canViewContentDefinition(result, viewerRole)) return null;
       return result as Omit<typeof result, "effects"> & { effects: ZodAllTags[] };
     }),
   getBloodlineRollOdds: protectedProcedure
@@ -681,8 +687,12 @@ export const itemRouter = createTRPCRouter({
     })
     .input(idSchema)
     .query(async ({ ctx, input }) => {
-      const result = await fetchItemWithCraftingRequirements(ctx.drizzle, input.id);
-      if (!result) {
+      const [result, viewerRole] = await Promise.all([
+        fetchItemWithCraftingRequirements(ctx.drizzle, input.id),
+        fetchViewerRole(ctx.drizzle, ctx.userId),
+      ]);
+      // A hidden item is missing to everyone but content editors.
+      if (!result || !canViewContentDefinition(result, viewerRole)) {
         throw serverError("NOT_FOUND", "Item not found");
       }
       return result;
@@ -1326,12 +1336,18 @@ export const itemRouter = createTRPCRouter({
         userItemObj.imbuements,
         evolutionItem,
       );
-      if (imbuementsToRemove.length > 0) {
+      // A refund follows only the delete that removed its imbuement, so a concurrent
+      // evolve or cleanup of this copy that removed it first keeps the single refund.
+      imbuementsToRemove.forEach((imbuement) => {
         cleanupWrites.push(
-          deleteUserItemImbuementForEvolveItem(ctx.drizzle, imbuementsToRemove),
-          insertUserItemForEvolveItem(ctx.drizzle, imbuementsToRemove, ctx),
+          deleteUserItemImbuementForEvolveItem(ctx.drizzle, imbuement, input, ctx).then(
+            (removed) =>
+              removed.rowsAffected === 1
+                ? insertUserItemForEvolveItem(ctx.drizzle, imbuement, ctx)
+                : undefined,
+          ),
         );
-      }
+      });
 
       // Copy-specific entries can be updated directly. Legacy entries — and
       // entries whose saved inventory row no longer exists — only identify the
@@ -1958,14 +1974,23 @@ export const itemRouter = createTRPCRouter({
         ctx.drizzle,
       );
     }),
+  /** Content referencing an item; unreleased quests are listed for content editors only. */
   getItemRelations: publicProcedure
     .meta({
       mcp: { description: "Get item relations and dependencies" },
     })
     .input(z.object({ itemId: z.string() }))
     .query(async ({ ctx, input }) => {
-      const results = await getItemRelations(ctx.drizzle, input.itemId);
-      return results;
+      const [results, role] = await Promise.all([
+        getItemRelations(ctx.drizzle, input.itemId),
+        fetchContentViewerRole(ctx.drizzle, ctx.userId),
+      ]);
+      return {
+        ...results,
+        questsUsingItem: results.questsUsingItem.filter((entry) =>
+          canViewContentDefinition(entry, role),
+        ),
+      };
     }),
   // Merge item stacks
   mergeStacks: protectedProcedure

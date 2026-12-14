@@ -106,7 +106,7 @@ import { getPublicQuestUser } from "@/libs/quest/projection";
 import { liveQueueRows } from "@/libs/queue";
 import { hasRequiredLevel, hasRequiredRank } from "@/libs/rank";
 import { reservedContentDeletionError } from "@/libs/reservedContent";
-import { hasRequiredSkill } from "@/libs/skillRequirements";
+import { hasRequiredSkill, isSkillVisible } from "@/libs/skillRequirements";
 import { callDiscordContent } from "@/libs/socials";
 import {
   calcJutsuTrainCost,
@@ -116,6 +116,7 @@ import {
 } from "@/libs/train";
 import { fetchItemLoadouts } from "@/queries/item";
 import {
+  deleteActionLogForTransferLevel,
   deleteJutsuForDelete,
   deleteUserJutsuForDelete,
   deleteUserJutsuForForget,
@@ -230,6 +231,7 @@ import {
   fetchContentViewerRole,
   fetchLoadoutUser,
   fetchUser,
+  fetchViewerRole,
   findUserDataForGetUsername,
   incrementUserMoney,
   refundUserReputationPoints,
@@ -276,6 +278,7 @@ import {
   canModerateReskin,
   canReskinFreely,
   canTransferJutsu,
+  canViewContentDefinition,
   getContentRole,
   isRestrictedToSelf,
 } from "@/utils/permissions";
@@ -441,6 +444,26 @@ export const jutsuRouter = createTRPCRouter({
       const cost = needsReputation ? transferCost : 0;
       if (user.reputationPoints < cost)
         return errorResponse("Not enough reputation points");
+      // The transfer log is the free-transfer quota, so it is written first: a free
+      // transfer's record claims its slot only while one is still unused, and a
+      // transfer whose levels do not move withdraws its record again.
+      const transferLogId = nanoid();
+      const recorded = await retryOnDeadlock(() =>
+        insertActionLogForTransferLevel(
+          ctx.drizzle,
+          transferLogId,
+          ctx,
+          transfer,
+          fromJutsu,
+          fromUserJutsu,
+          toJutsu,
+          toUserJutsu,
+          needsReputation ? null : availFreeTransfers,
+          user,
+        ),
+      );
+      if (recorded.rowsAffected === 0)
+        return errorResponse("Your free transfers changed. Please try again.");
       // Drizzle's update builder cannot change both ownership rows and the fee together.
       // This joined statement commits all three atomically; level and owner snapshot
       // guards reject stale transfers after concurrent progression or account changes.
@@ -455,19 +478,10 @@ export const jutsuRouter = createTRPCRouter({
           ctx,
         ),
       );
-      if (transferred.rowsAffected === 0)
+      if (transferred.rowsAffected === 0) {
+        await deleteActionLogForTransferLevel(ctx.drizzle, transferLogId, ctx);
         return errorResponse("Your jutsu or balance changed. Please try again.");
-      await insertActionLogForTransferLevel(
-        ctx.drizzle,
-        ctx,
-        transfer,
-        fromJutsu,
-        fromUserJutsu,
-        toJutsu,
-        toUserJutsu,
-        needsReputation,
-        user,
-      );
+      }
 
       return {
         success: true,
@@ -501,10 +515,14 @@ export const jutsuRouter = createTRPCRouter({
     })
     .input(idSchema)
     .query(async ({ ctx, input }) => {
-      const result = await fetchJutsu(ctx.drizzle, input.id);
+      const [result, viewerRole] = await Promise.all([
+        fetchJutsu(ctx.drizzle, input.id),
+        fetchViewerRole(ctx.drizzle, ctx.userId),
+      ]);
       // React Query rejects undefined query data, so a missing jutsu resolves to null
-      // and each page shows its own not-found state.
-      if (!result) return null;
+      // and each page shows its own not-found state. A hidden jutsu is missing to
+      // everyone but content editors.
+      if (!result || !canViewContentDefinition(result, viewerRole)) return null;
       return result as Omit<typeof result, "effects"> & { effects: ZodAllTags[] };
     }),
 
@@ -806,13 +824,25 @@ export const jutsuRouter = createTRPCRouter({
       return { success: true, message: "Loadout replaced", ...appliedUpdate };
     }),
 
-  getReskinParents: protectedProcedure.query(({ ctx }) =>
-    listJutsuForGetReskinParents(ctx.drizzle),
-  ),
+  /** Jutsu a reskin may be built on; unreleased ones are listed for content editors only. */
+  getReskinParents: protectedProcedure.query(async ({ ctx }) => {
+    const [allowHidden, parents] = await Promise.all([
+      fetchCanListHiddenContent(ctx.drizzle, ctx.userId),
+      listJutsuForGetReskinParents(ctx.drizzle),
+    ]);
+    return parents.flatMap(({ hidden, ...parent }) =>
+      allowHidden || !hidden ? [parent] : [],
+    );
+  }),
 
-  getLinkedReskins: publicProcedure
-    .input(idSchema)
-    .query(({ ctx, input }) => listJutsuForGetLinkedReskins(ctx.drizzle, input)),
+  /** Jutsu linked to a bloodline reskin; hidden ones are listed for content editors only. */
+  getLinkedReskins: publicProcedure.input(idSchema).query(async ({ ctx, input }) => {
+    const [linked, viewerRole] = await Promise.all([
+      listJutsuForGetLinkedReskins(ctx.drizzle, input),
+      fetchViewerRole(ctx.drizzle, ctx.userId),
+    ]);
+    return linked.filter((row) => canViewContentDefinition(row, viewerRole));
+  }),
 
   createLinkedReskin: protectedProcedure
     .input(createLinkedJutsuSchema)
@@ -2559,6 +2589,7 @@ export const jutsuRouter = createTRPCRouter({
       };
     }),
 
+  /** Content referencing a jutsu; unreleased entries are listed for content editors only. */
   getJutsuRelations: publicProcedure
     .meta({
       mcp: { description: "Get jutsu relations and dependencies" },
@@ -2569,8 +2600,19 @@ export const jutsuRouter = createTRPCRouter({
         getJutsuRelations(ctx.drizzle, input.jutsuId),
         fetchContentViewerRole(ctx.drizzle, ctx.userId),
       ]);
+      const isVisible = (entry: { hidden: boolean }) =>
+        canViewContentDefinition(entry, role);
       return {
         ...results,
+        jutsuInjectors: results.jutsuInjectors.filter(isVisible),
+        bloodlineInjectors: results.bloodlineInjectors.filter(isVisible),
+        skillInjectors: results.skillInjectors
+          .filter((skill) => isSkillVisible(skill, canAccessHiddenSkillTree(role)))
+          .map(({ folder: _folder, ...skill }) => skill),
+        itemInjectors: results.itemInjectors.filter(isVisible),
+        questsUsingJutsu: results.questsUsingJutsu.filter(isVisible),
+        childEvolutions: results.childEvolutions.filter(isVisible),
+        linkedReskins: results.linkedReskins.filter(isVisible),
         bloodrightOptions: results.bloodrightOptions.filter(
           (option) =>
             canAccessHiddenSkillTree(role) || (!option.hidden && !option.jutsuHidden),

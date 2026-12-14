@@ -10,6 +10,7 @@ import {
   removeBackgroundReplicate,
   removeBackgroundToBuffer,
   toReplicateFile,
+  txt2imgGPT,
   txt2imgNanoBanana,
 } from "@/libs/replicate";
 import { restoreEnvAfterEach } from "../setup/env";
@@ -57,7 +58,7 @@ describe("createThumbnail", () => {
     const uploading = vi
       .spyOn(UTApi.prototype, "uploadFiles")
       .mockResolvedValue(upload as never);
-    expect(await createThumbnail("https://example.com/ai.png", "contain")).toBe(
+    expect(await createThumbnail("https://ui0arpl8sm.ufs.sh/f/ai.png", "contain")).toBe(
       upload.data.ufsUrl,
     );
     const file = uploading.mock.calls[0]![0] as unknown as File;
@@ -75,6 +76,17 @@ describe("createThumbnail", () => {
     expect(at(32, 0)).toEqual([255, 0, 0, 255]);
     expect(at(32, 63)).toEqual([0, 0, 255, 255]);
     expect(at(0, 32)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("returns a URL outside the game's media storage without downloading it", async () => {
+    const download = vi.spyOn(globalThis, "fetch");
+    for (const url of [
+      "http://169.254.169.254/latest/meta-data/",
+      "https://ui0arpl8sm.ufs.sh.attacker.example/f/ai.png",
+    ]) {
+      expect(await createThumbnail(url)).toBe(url);
+    }
+    expect(download).not.toHaveBeenCalled();
   });
 });
 
@@ -212,6 +224,30 @@ describe("txt2imgNanoBanana", () => {
     ).toEqual([upload.data.ufsUrl]);
     expect(run).toHaveBeenCalledTimes(1);
     expect(run.mock.calls[0]![0]).toBe("google/nano-banana");
+  });
+});
+
+describe("txt2imgGPT", () => {
+  it("never downloads an image to edit from outside the game's media storage", async () => {
+    const download = vi.spyOn(globalThis, "fetch");
+    for (const previousImg of [
+      "http://169.254.169.254/latest/meta-data/",
+      "https://uploadthing.b-cdn.net.attacker.example/f/bed.webp",
+    ]) {
+      await expect(
+        txt2imgGPT({
+          preprompt: "",
+          prompt: "Edit",
+          previousImg,
+          removeBg: false,
+          userId: "content-author",
+          width: 256,
+          height: 256,
+          size: "square",
+        }),
+      ).rejects.toThrow("Failed to generate image");
+    }
+    expect(download).not.toHaveBeenCalled();
   });
 });
 

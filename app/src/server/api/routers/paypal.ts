@@ -404,10 +404,10 @@ export const paypalRouter = createTRPCRouter({
         callerId: ctx.userId,
       });
     }),
-  // Includes reservations from both web payment providers.
-  getRecentRepsCount: protectedProcedure
-    .input(z.object({ userId: z.string() }))
-    .query(({ ctx, input }) => reputationAllowanceUsed(ctx.drizzle, input.userId)),
+  /** The session player's own monthly allowance use; another player's spending stays private. */
+  getRecentRepsCount: protectedProcedure.query(({ ctx }) =>
+    reputationAllowanceUsed(ctx.drizzle, ctx.userId),
+  ),
   // Get all paypal transactions by this user
   getPaypalTransactions: protectedProcedure
     .input(

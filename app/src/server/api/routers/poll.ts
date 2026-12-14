@@ -1,9 +1,14 @@
 import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import {
+  POLL_MAX_CUSTOM_OPTIONS,
+  POLL_MAX_CUSTOM_OPTIONS_PER_USER,
+} from "@/drizzle/constants";
 import { poll } from "@/drizzle/schema";
 import { getVoteCountsForPolls, processPollWithVotes } from "@/libs/poll";
 import {
+  countCustomPollOptions,
   deletePollOptionForDeletePollOption,
   deleteUserPollVoteForDeletePollOption,
   deleteUserPollVoteForRetractVote,
@@ -12,12 +17,14 @@ import {
   findPollOptionForAddOption,
   findPollOptionForDeletePollOption,
   findPollOptionForVote,
+  findPollTargetUser,
   findUserDataForGetUserVote,
   insertActionLogForAddOption,
   insertActionLogForClosePoll,
   insertActionLogForCreatePoll,
   insertActionLogForDeletePollOption,
   insertActionLogForUpdatePoll,
+  insertCustomPollOption,
   insertPollForCreatePoll,
   insertPollOptions,
   insertUserPollVoteForVote,
@@ -46,7 +53,9 @@ import {
   canDeletePollOptions,
   canEditPolls,
   canInteractWithPolls,
+  getBanOrSilenceRestriction,
 } from "@/utils/permissions";
+import type { AddPollOptionSchema } from "@/validators/poll";
 import {
   addPollOptionSchema,
   createPollSchema,
@@ -209,15 +218,20 @@ export const pollRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Query
-      const [user, existingPoll, existingOption] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
-        fetchPoll(ctx.drizzle, input.pollId),
-        findPollOptionForAddOption(ctx.drizzle, input),
-      ]);
+      const [user, existingPoll, existingOption, targetUser, customCounts] =
+        await Promise.all([
+          fetchUser(ctx.drizzle, ctx.userId),
+          fetchPoll(ctx.drizzle, input.pollId),
+          findPollOptionForAddOption(ctx.drizzle, input),
+          input.type === "user" ? findPollTargetUser(ctx.drizzle, input.userId) : null,
+          countCustomPollOptions(ctx.drizzle, input.pollId, ctx.userId),
+        ]);
       // Guard
       if (!canInteractWithPolls(user.rank)) {
         return errorResponse(POLL_RANK_MESSAGE);
       }
+      const restriction = getBanOrSilenceRestriction(user);
+      if (restriction) return errorResponse(restriction);
       if (!existingPoll) return errorResponse("Poll not found");
       if (existingOption) return errorResponse("Option already exists");
       if (!existingPoll.isActive) return errorResponse("Poll is not active");
@@ -228,13 +242,37 @@ export const pollRouter = createTRPCRouter({
       if (hasPollEnded(existingPoll)) {
         return errorResponse("Poll has ended");
       }
+      if (input.type === "user" && !targetUser) return errorResponse("User not found");
+      if (!isAdmin && customCounts.total >= POLL_MAX_CUSTOM_OPTIONS) {
+        return errorResponse(
+          `This poll already has the maximum of ${POLL_MAX_CUSTOM_OPTIONS} suggested options`,
+        );
+      }
+      if (!isAdmin && customCounts.byUser >= POLL_MAX_CUSTOM_OPTIONS_PER_USER) {
+        return errorResponse(
+          `You can suggest at most ${POLL_MAX_CUSTOM_OPTIONS_PER_USER} options per poll`,
+        );
+      }
 
-      // Create new option
-      // Only mark as custom if not admin
-      await insertPollOptions(ctx.drizzle, [
-        toPollOptionRow(input, input.pollId, user.userId, !isAdmin),
-      ]);
-      await insertActionLogForAddOption(ctx.drizzle, user, existingPoll, input);
+      // A user option shows the named character's own username, never caller text
+      const option: AddPollOptionSchema =
+        input.type === "user" && targetUser
+          ? { ...input, userId: targetUser.userId, username: targetUser.username }
+          : input;
+      const row = toPollOptionRow(option, input.pollId, user.userId, !isAdmin);
+
+      // Create new option; only staff options are exempt from the suggestion caps
+      if (isAdmin) {
+        await insertPollOptions(ctx.drizzle, [row]);
+      } else {
+        const inserted = await insertCustomPollOption(ctx.drizzle, row);
+        if (inserted.rowsAffected === 0) {
+          return errorResponse(
+            "The poll changed or its suggestion limit was reached. Refresh and try again.",
+          );
+        }
+      }
+      await insertActionLogForAddOption(ctx.drizzle, user, existingPoll, option);
 
       return { success: true, message: "Option added successfully" };
     }),

@@ -379,8 +379,8 @@ it("keeps team and panel messages synchronized in both send directions without d
   let receive!: (event: object) => void;
   const pusher = {
     subscribe: () => ({
-      bind: (_event: string, handler: typeof receive) => {
-        receive = handler;
+      bind: (event: string, handler: typeof receive) => {
+        if (event === "event") receive = handler;
       },
       unbind: vi.fn(),
     }),
@@ -498,8 +498,8 @@ it.each(["sender", "quoted sender", "recipient"])(
     const saved = { ...comment("saved", content), staffConcern: false };
     const pusher = {
       subscribe: () => ({
-        bind: (_event: string, handler: typeof receive) => {
-          receive = handler;
+        bind: (event: string, handler: typeof receive) => {
+          if (event === "event") receive = handler;
         },
         unbind: vi.fn(),
       }),
@@ -789,8 +789,8 @@ it("clears cached unread markers only after authorized reads, including messages
   let singleReadInput: unknown;
   const pusher = {
     subscribe: () => ({
-      bind: (_event: string, handler: typeof receive) => {
-        receive = handler;
+      bind: (event: string, handler: typeof receive) => {
+        if (event === "event") receive = handler;
       },
       unbind: vi.fn(),
     }),

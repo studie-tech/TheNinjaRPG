@@ -24,6 +24,7 @@ import { farmingRouter } from "@/server/api/routers/farming";
 import { itemRouter } from "@/server/api/routers/item";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
 import { settleJutsuTrainingQueue } from "@/server/utils/userQueue";
+import { secondsFromNow } from "@/utils/time";
 import {
   CombatActivityTasks,
   getObjectiveSchema,
@@ -88,6 +89,8 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
         questData: [
           QuestTracker.parse({
             id: achievementId,
+            // Established progress must differ from the definition-time placeholder.
+            startAt: secondsFromNow(-60).toISOString(),
             goals: tasks.map((task) => ({
               id: task,
               value: CombatActivityTasks.some((activity) => activity === task) ? 4 : 10,

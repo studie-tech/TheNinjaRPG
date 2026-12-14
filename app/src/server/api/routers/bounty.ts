@@ -50,6 +50,7 @@ import {
   serverError,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
+import { isMysqlDuplicateKeyError } from "@/server/utils/mysqlErrors";
 import { missingUserMessage } from "@/server/utils/sentry";
 import { canSeeHiddenBountyInfo } from "@/utils/permissions";
 import { addBountyMoneySchema, createBountySchema } from "@/validators/bounty";
@@ -229,8 +230,17 @@ export const bountyRouter = createTRPCRouter({
         return errorResponse("Cannot take bounties on players in the same village");
       }
 
-      // Sign up for the bounty hunt
-      await insertBountySignupForSignup(ctx.drizzle, bountyId, ctx);
+      // Sign up for the bounty hunt; the insert repeats the tracking and capacity guards
+      try {
+        const signup = await insertBountySignupForSignup(ctx.drizzle, bountyId, ctx);
+        if (signup.rowsAffected !== 1)
+          return errorResponse(
+            "Already tracking a bounty, or this bounty is closed or full",
+          );
+      } catch (error) {
+        if (isMysqlDuplicateKeyError(error)) return errorResponse("Already sign up");
+        throw error;
+      }
       return {
         success: true,
         message: "Tracking this bounty",

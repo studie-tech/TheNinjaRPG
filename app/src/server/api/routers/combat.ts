@@ -51,6 +51,7 @@ import {
   RANKS_RESTRICTED_FROM_PVP,
   RankedBattleTypes,
   REGEN_SECONDS,
+  SPARRING_BATTLE_TYPES,
   TERRITORY_WAR_TEAM_SIZE,
   VILLAGE_PROTECTOR_AI_ID,
   VILLAGE_SYNDICATE_ID,
@@ -300,6 +301,7 @@ import { fetchAllGameSettings } from "@/queries/profile";
 import { fetchQuestEntryInventory, listVisibleRaidQuests } from "@/queries/quests";
 import { findSectorWithVillage } from "@/queries/shrine";
 import { fetchUserSkills } from "@/queries/skillTree";
+import { findSparChallengeForBattle } from "@/queries/sparring";
 import { fetchActiveTerritoryWar } from "@/queries/territoryWar";
 import { fetchUserSectorVillageAccess } from "@/queries/village";
 import {
@@ -350,6 +352,7 @@ import {
 import { fetchSanninRankedPlayers } from "@/server/utils/ranked";
 import { fetchPublishedSectorMap } from "@/server/utils/sectorMap";
 import { flushSafe } from "@/server/utils/sentry";
+import { assertSparViewable } from "@/server/utils/sparSpectating";
 import { hasDueTimedJob, settleDueTimedQueues } from "@/server/utils/userQueue";
 import {
   ensureVillageDutyShift,
@@ -421,6 +424,17 @@ export const combatRouter = createTRPCRouter({
               result: null,
             }
           );
+        }
+        // Fighters poll their own battle; anyone else is a spectator.
+        if (
+          attempts === 1 &&
+          SPARRING_BATTLE_TYPES.includes(userBattle.battleType) &&
+          !userBattle.usersState.some(
+            (u) => u.userId === ctx.userId || u.controllerId === ctx.userId,
+          )
+        ) {
+          const spar = await findSparChallengeForBattle(ctx.drizzle, userBattle.id);
+          await assertSparViewable(ctx.drizzle, ctx.userId, spar);
         }
         const replay = createBattleReplayRecorder(userBattle);
         const stateBaseline = captureCombatStateUpdate(userBattle);
@@ -610,11 +624,11 @@ export const combatRouter = createTRPCRouter({
       z.object({ battleId: z.string(), cursor: z.number().int().min(-2).nullish() }),
     )
     .query(async ({ ctx, input }) => {
-      const entries = await listBattleReplay(
-        ctx.drizzle,
-        input.battleId,
-        input.cursor ?? -2,
-      );
+      const [entries, spar] = await Promise.all([
+        listBattleReplay(ctx.drizzle, input.battleId, input.cursor ?? -2),
+        findSparChallengeForBattle(ctx.drizzle, input.battleId),
+      ]);
+      await assertSparViewable(ctx.drizzle, ctx.userId, spar);
       const hasMore = entries.length > 100;
       const page = entries.slice(0, 100);
       return {
@@ -664,12 +678,11 @@ export const combatRouter = createTRPCRouter({
         conditions.push(notInArray(battleAction.actionId, basicActionIds));
       }
 
-      const entries = await listBattleActionForGetBattleEntries(
-        ctx.drizzle,
-        limit,
-        input,
-        conditions,
-      );
+      const [entries, spar] = await Promise.all([
+        listBattleActionForGetBattleEntries(ctx.drizzle, limit, input, conditions),
+        findSparChallengeForBattle(ctx.drizzle, input.battleId),
+      ]);
+      await assertSparViewable(ctx.drizzle, ctx.userId, spar);
       return entries;
     }),
   getGraph: protectedProcedure

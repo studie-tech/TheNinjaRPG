@@ -536,33 +536,32 @@ function hasWriteScope(scopes: string[]): boolean {
 }
 
 /**
- * Check if user has required scope for the endpoint.
+ * Check if the caller may run the endpoint.
  * Returns error response if unauthorized, undefined if authorized.
  *
- * For mutation endpoints the caller needs either:
- *  - To be an authenticated user (game policy: all authenticated users may mutate), OR
- *  - To hold an explicit write scope (for non-session tokens such as service-to-service).
+ * Mutation endpoints need either:
+ *  - A Clerk session token, which already carries the account's full website access, OR
+ *  - An OAuth access token granted an explicit write scope.
  *
- * This keeps the "authenticated users can mutate" policy decision separate from
- * OAuth scope enforcement — scopes are never synthetically injected.
- *
- * NOTE: Any write scope authorizes every mutation endpoint; there are no endpoint-specific scopes.
+ * OAuth clients act with the scopes the player approved at consent, so a client granted
+ * only read scopes (profile, email) can call queries but never change the account.
+ * Any write scope authorizes every mutation endpoint; there are no endpoint-specific scopes.
  */
 function checkEndpointAuthorization(
   endpoint: EndpointData,
   endpointName: string,
   getScopes?: () => string[],
-  getIsAuthenticated?: () => boolean,
+  getIsSessionToken?: () => boolean,
 ) {
   if (endpoint.isMutationEndpoint) {
-    const isAuthenticated = getIsAuthenticated?.() ?? false;
+    const isSessionToken = getIsSessionToken?.() ?? false;
     const scopes = getScopes?.() ?? [];
-    if (!isAuthenticated && !hasWriteScope(scopes)) {
+    if (!isSessionToken && !hasWriteScope(scopes)) {
       return {
         content: [
           {
             type: "text" as const,
-            text: `Insufficient permissions: ${endpointName} is a mutation and requires authentication or write scope. Current scopes: ${scopes.join(", ") || "none"}`,
+            text: `Insufficient permissions: ${endpointName} is a mutation and requires a write scope (${WRITE_SCOPES.join(" or ")}). Reconnect and approve write access to change the account. Current scopes: ${scopes.join(", ") || "none"}`,
           },
         ],
       };
@@ -659,7 +658,7 @@ export const handleCallEndpoint = async (
   createCaller: () => Promise<unknown>,
   endpointName: string,
   getScopes?: () => string[],
-  getIsAuthenticated?: () => boolean,
+  getIsSessionToken?: () => boolean,
   input?: Record<string, unknown>,
   filters?: ResponseFilters,
 ) => {
@@ -680,7 +679,7 @@ export const handleCallEndpoint = async (
     endpoint,
     endpointName,
     getScopes,
-    getIsAuthenticated,
+    getIsSessionToken,
   );
   if (authError) {
     return authError;

@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { decodeHTML, encodeXML } from "entities";
 import sanitizeHtml from "sanitize-html";
+import { isFirstPartyMediaUrl } from "@/utils/image";
 
 const sanitizeOptions: sanitizeHtml.IOptions = {
   allowedTags: sanitizeHtml.defaults.allowedTags.concat([
@@ -50,6 +51,45 @@ const sanitize = (
 ) => sanitizeHtml(html, { ...sanitizeOptions, ...hooks });
 
 export default sanitize;
+
+/**
+ * `sanitize` for content staff read in private (support tickets and other staff
+ * conversations): images keep loading only from the game's own media hosts, and other
+ * images and embeds become links to their source, so opening the content never contacts
+ * a host its author chose.
+ */
+export const sanitizeForStaffView = (html: string) =>
+  sanitizeHtml(html, staffViewOptions);
+
+/**
+ * `sanitizeForStaffView` for a stored staff-conversation message as it is read, keeping
+ * the quote metadata the server attached after sanitizing its author's text.
+ */
+export const sanitizeStoredForStaffView = (html: string) =>
+  sanitizeHtml(html, {
+    ...staffViewOptions,
+    allowedAttributes: {
+      ...sanitizeOptions.allowedAttributes,
+      blockquote: ["author", "date", "data-comment-id"],
+    },
+  });
+
+const staffViewOptions: sanitizeHtml.IOptions = {
+  ...sanitizeOptions,
+  transformTags: {
+    img: (tagName, attribs) =>
+      attribs.src && isFirstPartyMediaUrl(attribs.src)
+        ? { tagName, attribs }
+        : sourceLink(attribs.src),
+    iframe: (_tagName, attribs) => sourceLink(attribs.src),
+  },
+};
+
+/** A plain link to an embed's web source; other sources leave an empty element. */
+const sourceLink = (src: string | undefined): sanitizeHtml.Tag =>
+  src && /^https?:\/\//i.test(src)
+    ? { tagName: "a", attribs: { href: src }, text: src }
+    : { tagName: "a", attribs: {}, text: "" };
 
 /** Plain text must not be interpreted as markup when opening an existing draft. */
 export const richTextInput = (value: string): { html: string } | { text: string } =>

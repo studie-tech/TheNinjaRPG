@@ -162,6 +162,16 @@ export const updateWebStoreOrderForCreateStoreOrder = (
     .set({ expiresAt: new Date(0) })
     .where(eq(webStoreOrder.id, order.id));
 
+/**
+ * The other party of a purchase, as the buyer or recipient sees them: only their public
+ * identity, never their account or moderation fields.
+ */
+const purchaseCounterpartColumns = {
+  userId: true,
+  username: true,
+  avatar: true,
+} as const;
+
 /** Build the `paypalTransaction` listing for `getPaypalTransactions`, using predicates on `createdById`. */
 export const listPaypalTransactionForGetPaypalTransactions = (
   client: Pick<DrizzleClient, "query">,
@@ -173,7 +183,7 @@ export const listPaypalTransactionForGetPaypalTransactions = (
     offset: skip,
     limit: input.limit,
     where: eq(paypalTransaction.createdById, targetUserId),
-    with: { affectedUser: true },
+    with: { affectedUser: { columns: purchaseCounterpartColumns } },
     orderBy: desc(paypalTransaction.createdAt),
   });
 
@@ -193,7 +203,10 @@ export const listPaypalSubscriptionForGetPaypalSubscriptions = (
       ),
       eq(paypalSubscription.status, "ACTIVE"),
     ),
-    with: { affectedUser: true, createdBy: true },
+    with: {
+      affectedUser: { columns: purchaseCounterpartColumns },
+      createdBy: { columns: purchaseCounterpartColumns },
+    },
     orderBy: desc(paypalSubscription.createdAt),
   });
 

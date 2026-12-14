@@ -14,9 +14,13 @@ export const fetchGuide = async (client: DrizzleClient, id: string) => {
   });
 };
 
-/** Load a guide by slug without applying publication visibility; the caller owns access checks. */
+/**
+ * Load a guide by slug for its public page without applying publication visibility; the
+ * caller owns access checks. The last editor's id is left out so staff stay anonymous.
+ */
 export const fetchGuideBySlug = async (client: DrizzleClient, slug: string) => {
   return await client.query.guideArticle.findFirst({
+    columns: { updatedByUserId: false },
     where: eq(guideArticle.slug, slug),
   });
 };

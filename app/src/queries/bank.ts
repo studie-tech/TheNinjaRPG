@@ -10,6 +10,7 @@ import {
   inArray,
   lt,
   lte,
+  ne,
   or,
   type SQL,
   sql,
@@ -51,16 +52,29 @@ const receiver = alias(userData, "receiver");
 /** Table alias for sender joins, keeping its columns distinct from other participants. */
 const sender = alias(userData, "sender");
 
-/** Build the `userData` update for `transfer`, setting `bank`, using predicates on `userId` and `bank`. */
-export const updateUserDataForTransfer = (
-  client: Pick<DrizzleClient, "update">,
+/**
+ * Move `value` from the sender's bank to the receiver's as one statement. The sender's
+ * balance and the receiver's room under RYO_CAP are both guarded in the WHERE, so a lost
+ * race on either account moves nothing. Callers must check `rowsAffected`.
+ */
+export const executeBankTransfer = (
+  client: Pick<DrizzleClient, "execute">,
   value: number,
-  ctx: { userId: string },
+  senderId: string,
+  receiverId: string,
 ) =>
-  client
-    .update(userData)
-    .set({ bank: sql`${userData.bank} - ${value}` })
-    .where(and(eq(userData.userId, ctx.userId), gte(userData.bank, value)));
+  client.execute(sql`
+    UPDATE ${userData} AS sender
+    INNER JOIN ${userData} AS receiver ON ${receiver.userId} = ${receiverId}
+    SET ${sender.bank} = ${sender.bank} - ${value},
+        ${receiver.bank} = ${receiver.bank} + ${value}
+    WHERE ${and(
+      eq(sender.userId, senderId),
+      ne(receiver.userId, sender.userId),
+      gte(sender.bank, value),
+      lte(receiver.bank, RYO_CAP - value),
+    )}
+  `);
 
 /** Build an atomic bank balance increment for one user. */
 export const incrementUserBank = (
@@ -149,7 +163,10 @@ export const listDailyBankInterestForGetPendingInterest = (
     },
   });
 
-/** Build the `userData` update for `transferRyo`, using predicates on `userId`, `money`, `bank`. */
+/**
+ * Build the `userData` update for `transferRyo`, guarding the source balance and the
+ * destination's room under RYO_CAP so concurrent moves cannot overfill it.
+ */
 export const updateUserDataForTransferRyo = (
   client: Pick<DrizzleClient, "update">,
   fromPocket: false | true,
@@ -173,6 +190,7 @@ export const updateUserDataForTransferRyo = (
       and(
         eq(userData.userId, userId),
         gte(fromPocket ? userData.money : userData.bank, value),
+        lte(fromPocket ? userData.bank : userData.money, RYO_CAP - value),
       ),
     );
 

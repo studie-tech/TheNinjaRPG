@@ -74,8 +74,11 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
       },
     });
 
+  const hasLoadedHistory = !!commentsData;
   useEffect(() => {
-    if (!pusher || !conversationId) return;
+    // Recover only after initial history has settled, so its in-flight request
+    // cannot absorb the subscription catch-up read with an earlier snapshot.
+    if (!pusher || !conversationId || !hasLoadedHistory) return;
 
     return subscribeConversation(
       pusher,
@@ -91,9 +94,12 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
           void util.comments.getConversationComments.invalidate(queryKey);
         }
       },
+      () => void refetch(),
     );
   }, [
     conversationId,
+    hasLoadedHistory,
+    refetch,
     pusher,
     queryKey,
     userData?.userId,

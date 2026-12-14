@@ -4,6 +4,36 @@ import { nanoid } from "nanoid";
 export const UPLOADTHING_HOST = "https://ui0arpl8sm.ufs.sh";
 
 /**
+ * Hosts serving the game's uploads: the UploadThing app, its Bunny pull zones and
+ * UploadThing's shared file host, which older content URLs still name.
+ */
+const GAME_MEDIA_HOSTS = [
+  new URL(UPLOADTHING_HOST).hostname,
+  "utfs.io",
+  "uploadthing.b-cdn.net",
+  "tnr-storage-cdn.b-cdn.net",
+];
+
+/**
+ * Whether a URL is an https file on the game's media storage, matched by exact hostname,
+ * so a server-side fetch of it cannot reach another host.
+ */
+export const isGameMediaUrl = (value: string) => {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      GAME_MEDIA_HOSTS.includes(url.hostname)
+    );
+  } catch {
+    return false;
+  }
+};
+
+/**
  * File extension for an upload, derived from its name with the MIME type as
  * fallback. The Bunny CDN optimizer only engages when the served URL path
  * carries a file extension, so every upload gets one via its customId.

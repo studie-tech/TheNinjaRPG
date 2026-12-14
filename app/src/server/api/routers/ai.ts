@@ -28,7 +28,7 @@ import {
   updateUserDataForToggleAiProfile,
   upsertAiProfileForToggleAiProfile,
 } from "@/queries/ai";
-import { fetchUser } from "@/queries/profile";
+import { fetchContentViewerRole, fetchUser } from "@/queries/profile";
 import {
   fetchAnimationAiName,
   insertSpriteAnimationLog,
@@ -43,7 +43,11 @@ import {
   serverError,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
-import { canChangeContent, canChangeDefaultAiProfile } from "@/utils/permissions";
+import {
+  canChangeContent,
+  canChangeDefaultAiProfile,
+  canViewContentDefinition,
+} from "@/utils/permissions";
 import {
   countCustomRules,
   updateAiProfileSchema,
@@ -290,12 +294,20 @@ export const aiRouter = createTRPCRouter({
       );
       return { success: true, message: "Boss transformation saved" };
     }),
+  /** Quests referencing an AI; unreleased quests are listed for content editors only. */
   getAiRelations: publicProcedure
     .meta({ mcp: { description: "Get quests referencing an AI" } })
     .input(z.object({ aiId: z.string() }))
     .query(async ({ ctx, input }) => {
-      const results = await getAiRelations(ctx.drizzle, input.aiId);
-      return results;
+      const [results, role] = await Promise.all([
+        getAiRelations(ctx.drizzle, input.aiId),
+        fetchContentViewerRole(ctx.drizzle, ctx.userId),
+      ]);
+      return {
+        questsUsingAi: results.questsUsingAi.filter((entry) =>
+          canViewContentDefinition(entry, role),
+        ),
+      };
     }),
 });
 

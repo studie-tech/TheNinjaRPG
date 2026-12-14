@@ -136,6 +136,23 @@ describeWithDatabase("robbery generated prestige PvP boost", () => {
     expect(await db.query.actionLog.findMany()).toHaveLength(0);
   });
 
+  it("refuses a clanless outlaw robbing their own account", async () => {
+    const result = await (await callerFor(travelRouter, ROBBER)).robPlayer({
+      userId: ROBBER,
+      ...location,
+    });
+    expect(result).toMatchObject({
+      success: false,
+      message: "You cannot rob yourself",
+    });
+    expect(await readRobber()).toMatchObject({
+      money: 500,
+      villagePrestige: 0,
+      clanId: null,
+    });
+    expect(await (await getTestDatabase()).query.battle.findMany()).toHaveLength(0);
+  });
+
   it.each([
     {
       change: "gains robbery immunity",

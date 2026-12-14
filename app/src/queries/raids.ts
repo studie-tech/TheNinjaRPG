@@ -298,6 +298,15 @@ export const insertRaidDamageThresholdForCreateDamageThreshold = (
     effectDurationMinutes: input.effectDurationMinutes,
   });
 
+/** Build the stored `raidDamageThreshold` lookup by `id` for `updateDamageThreshold`. */
+export const findRaidDamageThresholdForUpdateDamageThreshold = (
+  client: Pick<DrizzleClient, "query">,
+  input: { thresholdId: string },
+) =>
+  client.query.raidDamageThreshold.findFirst({
+    where: eq(raidDamageThreshold.id, input.thresholdId),
+  });
+
 /** Build the `raidDamageThreshold` update for `updateDamageThreshold`, using predicates on `id`. */
 export const updateRaidDamageThresholdForUpdateDamageThreshold = (
   client: Pick<DrizzleClient, "update">,

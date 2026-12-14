@@ -4,7 +4,7 @@ import {
   insertHistoricalSoundEffect,
   selectHistoricalSoundEffectForGetHistorical,
 } from "@/queries/audio";
-import { findUserById } from "@/queries/profile";
+import { findUserById, findUserRoleById } from "@/queries/profile";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -42,12 +42,19 @@ export const audioRouter = createTRPCRouter({
       const relationId = input.relationId ?? ctx.userId;
       const limit = input.limit ?? 50;
       const { cursor } = input;
-      const rows = await selectHistoricalSoundEffectForGetHistorical(
-        ctx.drizzle,
-        relationId,
-        cursor,
-        limit,
-      );
+      const [user, rows] = await Promise.all([
+        findUserRoleById(ctx.drizzle, ctx.userId),
+        selectHistoricalSoundEffectForGetHistorical(
+          ctx.drizzle,
+          relationId,
+          cursor,
+          limit,
+        ),
+      ]);
+      // Sound effects are content audio, listed only to the staff who generate it.
+      if (!user || !canChangeContent(user.role)) {
+        return { data: [], nextCursor: undefined };
+      }
 
       let nextCursor: number | undefined;
       if (rows.length > limit) {

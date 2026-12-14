@@ -258,7 +258,7 @@ const PaypalShopContent = ({
   const [activeTab, setActiveTab] = useState<string>("Reputation");
   const [, dispatch] = usePayPalScriptReducer();
 
-  const allowance = api.paypal.getRecentRepsCount.useQuery({ userId: userData.userId });
+  const allowance = api.paypal.getRecentRepsCount.useQuery();
 
   // Properly update SDK options when tab changes
   useEffect(() => {
@@ -329,10 +329,7 @@ const ReputationStore = () => {
     isPending: isLoadingLimit,
     isError,
     refetch,
-  } = api.paypal.getRecentRepsCount.useQuery(
-    { userId: userData?.userId ?? "-" },
-    { enabled: !!userData },
-  );
+  } = api.paypal.getRecentRepsCount.useQuery(undefined, { enabled: !!userData });
   const repFormMethods = useForm<BuyRepsSchema>({
     defaultValues: { reputationPoints: WEB_REP_PRESETS[0] },
   });

@@ -109,7 +109,9 @@ export const fetchGuideReferenceTables = async (
 };
 
 /** Hydrate managed table snapshots without writing over editable prose or changing article dates. */
-export const withGuideReferences = async <T extends GuideArticle>(
+export const withGuideReferences = async <
+  T extends Pick<GuideArticle, "slug" | "content" | "relatedBloodlineId">,
+>(
   client: DrizzleClient,
   article: T,
 ): Promise<T> => ({

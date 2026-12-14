@@ -9,11 +9,21 @@ import type { SupportTicket, UserData } from "@/drizzle/schema";
 import type { UserCard } from "@/queries/userColumns";
 import type { UpdateSupportTicketSchema } from "@/validators/support";
 
-/** Hide staff identity from regular users. */
+/** The id every staff member shares wherever their identity is hidden from players. */
+export const MASKED_STAFF_USER_ID = "staff-member";
+
+/** The message for a ticket edit a banned or silenced account may not make. */
+export const RESTRICTED_TICKET_PUBLISH_MESSAGE =
+  "You cannot publish support tickets or edit public ones while banned or silenced";
+
+/**
+ * Hide staff identity from regular users. The id is replaced too, since a real id leads
+ * straight to the staff member's profile.
+ */
 export const anonymizeStaffInfo = (user: UserCard, viewer: UserData) => {
   if (viewer.role === "USER" && user.role !== "USER") {
     return {
-      userId: user.userId,
+      userId: MASKED_STAFF_USER_ID,
       username: "Staff Member",
       avatar: IMG_AVATAR_DEFAULT,
       role: "USER" as const,
@@ -25,6 +35,24 @@ export const anonymizeStaffInfo = (user: UserCard, viewer: UserData) => {
     };
   }
   return user;
+};
+
+/**
+ * Why a ticket edit is refused for a banned or silenced account, or null. Such an account
+ * may keep working on a private ticket, but may not make a ticket public or change the
+ * text or tags of one that is, mirroring the private-only rule for the tickets it creates.
+ */
+export const getRestrictedTicketEditMessage = (
+  user: Pick<UserData, "isBanned" | "isSilenced">,
+  ticket: Pick<SupportTicket, "isPublic">,
+  update: Pick<UpdateSupportTicketSchema, "isPublic" | "description" | "tags">,
+): string | null => {
+  if (!user.isBanned && !user.isSilenced) return null;
+  const isPublicAfter = update.isPublic ?? ticket.isPublic;
+  if (!isPublicAfter) return null;
+  const isPublishing = !ticket.isPublic;
+  const isChangingText = update.description !== undefined || update.tags !== undefined;
+  return isPublishing || isChangingText ? RESTRICTED_TICKET_PUBLISH_MESSAGE : null;
 };
 
 /** Resolve a validated ticket priority to its configured display colour. */

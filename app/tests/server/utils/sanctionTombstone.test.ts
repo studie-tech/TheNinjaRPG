@@ -29,6 +29,7 @@ import {
   removeExpiredSanctionTombstones,
   type SanctionIdentity,
 } from "@/server/utils/sanctionTombstone";
+import { secondsFromNow } from "@/utils/time";
 import { deferred } from "../../setup/deferred";
 import { insertUsers } from "../../setup/factories";
 import { insertRegistrationContent, registerCharacter } from "../../setup/registration";
@@ -187,7 +188,7 @@ describeWithDatabase("sanction tombstones", () => {
           isBanned: true,
           villageId: "tombstone-horizon",
           updatedAt: new Date(Date.now() - 360_000),
-          deletionAt: new Date(Date.now() - 1),
+          deletionAt: secondsFromNow(-60),
         },
       ]);
       await addSanction(
@@ -330,7 +331,7 @@ describeWithDatabase("sanction tombstones", () => {
       await sanctions.recordSanctionTombstone(database, SANCTIONED);
       await database
         .update(sanctionTombstone)
-        .set({ sanctionEndsAt: new Date(Date.now() - 1) });
+        .set({ sanctionEndsAt: secondsFromNow(-60) });
       if (failsOnce) {
         const broken = failStatements(database, userReport);
         await expect(removeExpiredSanctionTombstones(broken)).rejects.toThrow(
@@ -464,9 +465,10 @@ describeWithDatabase("sanction tombstones", () => {
     expect(await register("noip", database, "unknown")).toMatchObject({
       success: true,
     });
+    // The source is expired on both clocks despite small process/database differences.
     await database
       .update(sanctionTombstone)
-      .set({ sanctionEndsAt: new Date(Date.now() - 1) });
+      .set({ sanctionEndsAt: secondsFromNow(-60) });
     expect(await register("expiredip", database, "192.0.2.1")).toMatchObject({
       success: true,
     });

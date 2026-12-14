@@ -178,3 +178,32 @@ it("answers an expired OAuth access token with 401", async () => {
   expect(response.status).toBe(401);
   expect(Sentry.captureMessage).not.toHaveBeenCalled();
 });
+
+const callEndpointRequest = (bearerToken: string, endpointName: string) =>
+  new Request("http://localhost/api/mcp", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${bearerToken}`,
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "callEndpoint",
+        arguments: { endpointName, input: { showBattleDescription: false } },
+      },
+    }),
+  });
+
+it("refuses a mutation for an OAuth access token granted only read scopes", async () => {
+  const response = await POST(
+    callEndpointRequest(oauthAccessToken(), "profile.updateBattleDescription"),
+  );
+  expect(response.status).toBe(200);
+  const body = await response.text();
+  expect(body).toContain("Insufficient permissions");
+  expect(body).toContain("profile.updateBattleDescription");
+});

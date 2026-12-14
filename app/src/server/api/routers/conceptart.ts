@@ -36,7 +36,7 @@ import {
   updateUserDataForCreateVideo,
   updateUserDataForCreateVideo2,
 } from "@/queries/conceptart";
-import { fetchUser } from "@/queries/profile";
+import { fetchUser, refundUserReputationPoints } from "@/queries/profile";
 
 import {
   baseServerResponse,
@@ -45,7 +45,7 @@ import {
   protectedProcedure,
   publicProcedure,
 } from "@/server/api/trpc";
-import { clientErrorMessage, retryOnDeadlock } from "@/server/utils/mysqlErrors";
+import { clientErrorMessage } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";
 import { logDatabaseFailure } from "@/server/utils/sentry";
 import { canDeleteConceptArt, getBanOrSilenceRestriction } from "@/utils/permissions";
@@ -71,15 +71,12 @@ export const conceptartRouter = createTRPCRouter({
       if (!result) return errorResponse("Image not found");
       // Mutate
       const hasLike = result.likes.find((like) => like.type === input.type);
-      // Concurrent removals decrement only the reactions this request deletes.
+      // Concurrent toggles count only the reactions this request deletes or inserts.
       const delta = hasLike
         ? -(await deleteUserLikesForToggleEmotion(ctx.drizzle, ctx, input)).rowsAffected
-        : 1;
+        : (await insertUserLikesForToggleEmotion(ctx.drizzle, ctx, input)).rowsAffected;
       if (delta !== 0) {
         await updateConceptImageForToggleEmotion(ctx.drizzle, input, delta);
-      }
-      if (!hasLike) {
-        await insertUserLikesForToggleEmotion(ctx.drizzle, ctx, input);
       }
       return { success: true, message: "Emotion toggled" };
     }),
@@ -116,25 +113,29 @@ export const conceptartRouter = createTRPCRouter({
       // NSFW Check
       const promptRejection = await rejectNsfwPrompt(input.prompt);
       if (promptRejection) return promptRejection;
-      // Generate
-      const avatar = await generateConceptThumbnail(
-        `${input.prompt}, ${CONCEPT_PROMPT}`,
-      );
-      const imageUrl = avatar.data?.ufsUrl;
-      if (!imageUrl) return errorResponse("Failed to create image");
-      // Mutate
-      const imageId = nanoid();
-      // The charge and image must commit together so a failed insert cannot spend points.
-      const saved = await retryOnDeadlock(() =>
-        ctx.drizzle.transaction(async (tx) => {
-          const debit = await updateUserDataForCreate(tx, ctx);
-          if (debit.rowsAffected === 0) return false;
-          await insertConceptImageForCreate(tx, imageId, ctx, input, imageUrl);
-          return true;
-        }),
-      );
-      if (!saved) {
+      // Charge before generating, so concurrent requests generate only what they paid for.
+      const debit = await updateUserDataForCreate(ctx.drizzle, ctx);
+      if (debit.rowsAffected === 0) {
         return errorResponse("Not enough reputation points");
+      }
+      // Generate and save; a failure returns the charge.
+      const imageId = nanoid();
+      let imageUrl: string | undefined;
+      try {
+        const avatar = await generateConceptThumbnail(
+          `${input.prompt}, ${CONCEPT_PROMPT}`,
+        );
+        imageUrl = avatar.data?.ufsUrl;
+        if (imageUrl) {
+          await insertConceptImageForCreate(ctx.drizzle, imageId, ctx, input, imageUrl);
+        }
+      } catch (error) {
+        await refundUserReputationPoints(ctx.drizzle, COST_CONCEPT_IMAGE, ctx.userId);
+        throw error;
+      }
+      if (!imageUrl) {
+        await refundUserReputationPoints(ctx.drizzle, COST_CONCEPT_IMAGE, ctx.userId);
+        return errorResponse("Failed to create image");
       }
       return {
         success: true,

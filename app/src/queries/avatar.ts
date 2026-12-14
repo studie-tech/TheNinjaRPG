@@ -1,7 +1,7 @@
 /**
  * Database access for avatar; authorization and transaction scopes stay in callers.
  */
-import { and, count, desc, eq, gt, gte, isNotNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
 import { COST_GENERATE_AVATAR } from "@/drizzle/constants";
 import { historicalAvatar, userData } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
@@ -20,18 +20,16 @@ export const fetchAvatar = async (client: DrizzleClient, id: number) => {
 };
 
 /**
- * Set the active avatar and debit its shared cost in one balance-guarded statement.
- * The caller checks rowsAffected before reporting a successful purchase.
+ * Reserve the generation cost before provider work; the caller checks rowsAffected
+ * and refunds failed generation.
  */
 export const updateUserDataForCreateAvatar = (
   client: Pick<DrizzleClient, "update">,
-  userPatch: { avatar: string; avatarLight: null | string },
   ctx: { userId: string },
 ) =>
   client
     .update(userData)
     .set({
-      ...userPatch,
       reputationPoints: sql`${userData.reputationPoints} - ${COST_GENERATE_AVATAR}`,
     })
     .where(
@@ -54,18 +52,23 @@ export const insertHistoricalAvatarForCreateAvatar = (
     done: true,
   });
 
-/** Build the `historicalAvatar` listing for `getHistoricalAvatars`, including predicates on `userId`, `done`, `avatar`. */
+/**
+ * Build the `historicalAvatar` listing for `getHistoricalAvatars`, including predicates on
+ * `userId`, `done`, `avatar`; `contentOnly` keeps only staff-generated content artwork.
+ */
 export const listHistoricalAvatarForGetHistoricalAvatars = (
   client: Pick<DrizzleClient, "query">,
   relationId: string,
   cursor: undefined | null | number,
   limit: number,
+  contentOnly: boolean,
 ) =>
   client.query.historicalAvatar.findMany({
     where: and(
       eq(historicalAvatar.userId, relationId),
       eq(historicalAvatar.done, true),
       isNotNull(historicalAvatar.avatar),
+      contentOnly ? eq(historicalAvatar.status, "content-success") : undefined,
       cursor != null ? lte(historicalAvatar.id, cursor) : undefined,
     ),
     limit: limit + 1,
@@ -104,22 +107,6 @@ export const findHistoricalAvatarByImage = (
   client.query.historicalAvatar.findFirst({
     where: eq(historicalAvatar.avatar, input.image),
   });
-
-/** Build the `historicalAvatar` selection for `avatarMiddleware`, using predicates on `userId`, `avatar`, `createdAt`. */
-export const selectHistoricalAvatarForAvatarMiddleware = (
-  client: Pick<DrizzleClient, "select">,
-  user: { userId: string },
-) =>
-  client
-    .select({ count: count() })
-    .from(historicalAvatar)
-    .where(
-      and(
-        eq(historicalAvatar.userId, user.userId),
-        isNotNull(historicalAvatar.avatar),
-        gt(historicalAvatar.createdAt, sql`NOW() - INTERVAL 1 DAY`),
-      ),
-    );
 
 /** Build the `historicalAvatar` insert for `uploadHistoricalAvatar`. */
 export const insertHistoricalAvatarForUploadHistoricalAvatar = (

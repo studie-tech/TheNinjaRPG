@@ -60,7 +60,8 @@ export const guideRouter = createTRPCRouter({
           throw serverError("NOT_FOUND", "Guide not found");
         }
       }
-      return article;
+      // Editors stay anonymous, as in the content log
+      return { ...article, updatedByUserId: null };
     }),
   create: protectedProcedure.output(baseServerResponse).mutation(async ({ ctx }) => {
     const user = await fetchUser(ctx.drizzle, ctx.userId);

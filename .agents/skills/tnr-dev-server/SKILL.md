@@ -81,7 +81,9 @@ configuration/database.
 Credentials and `loginUrl` values are saved with mode 0600 in gitignored
 `app/scripts/.artifacts/dev-users.json`. Only IDs/names and that path are printed.
 Never post passwords, tickets, tokens or the credentials file on a PR. `dev-call` resolves
-`USER_KEY` from this file and prints the endpoint's JSON result. Shapes vary by procedure:
+`USER_KEY` from this file and prints the endpoint's JSON result. The broker acts only as
+accounts it provisioned (Clerk `external_id` prefix `tnr-test-`); any other user is refused
+with 403. Shapes vary by procedure:
 `profile.getUser` returns `result.userData.username`. HTTP/broker errors and procedure
 results with `success:false` exit nonzero.
 

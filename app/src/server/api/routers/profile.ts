@@ -209,6 +209,7 @@ import {
   fetchUser,
   fetchViewerRole,
   findAbEventForUpdateTutorialStep,
+  findCharacterNindoContent,
   findOwnedUserPet,
   findSageModeForUpdateUser,
   findUserBlackListForToggleBlacklistEntry,
@@ -1077,7 +1078,8 @@ export const profileRouter = createTRPCRouter({
           eq(userData.skillPoints, user.skillPoints),
         ],
       });
-      if (result.success && user.recruiterId) {
+      // A character recorded as its own recruiter earns no recruiter share of itself.
+      if (result.success && user.recruiterId && user.recruiterId !== ctx.userId) {
         const amount = Math.floor(
           boostPvpGain(
             recruiterLevelReward(newLevel),
@@ -2286,8 +2288,8 @@ export const profileRouter = createTRPCRouter({
     })
     .input(z.object({ userId: z.string() }))
     .query(async ({ ctx, input }) => {
-      const nindo = await findUserNindoByUserId(ctx.drizzle, input.userId);
-      return nindo ? nindo.content : "";
+      const [nindo] = await findCharacterNindoContent(ctx.drizzle, input.userId);
+      return nindo?.content ?? "";
     }),
   // Update nindo
   updateNindo: protectedProcedure
@@ -2435,6 +2437,7 @@ export const profileRouter = createTRPCRouter({
         user.earnedExperience = 8008;
         user.isBanned = false;
         user.aiProfileId = null;
+        user.deletionAt = null;
         // Editors submit these ownership lists with the full profile form.
         const canEditTarget = !canOnlyEditSelf(viewerRole);
         if (!canEditTarget || !canEditJutsus(viewerRole)) {
@@ -2466,9 +2469,11 @@ export const profileRouter = createTRPCRouter({
       // Null (not omit) so the public payload shape stays stable for clients.
       const canSeePvpRecord =
         isSelf || user.showPvpRecord || canSeeSecretData(viewerRole);
-      const { staffAccount, ...publicUser } = user;
+      const { staffAccount, movedTooFastCount, ...publicUser } = user;
       const profile = {
         ...publicUser,
+        // Movement infractions are moderation records, shown to staff only.
+        movedTooFastCount: canSeeSecretData(viewerRole) ? movedTooFastCount : null,
         ...(canEditStaffAccountFlag(viewerRole) ? { staffAccount } : {}),
       };
       if (!canSeePvpRecord) {

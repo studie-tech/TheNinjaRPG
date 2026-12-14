@@ -11,6 +11,7 @@ import {
 } from "@/drizzle/schema";
 import { Pusher } from "@/libs/pusher";
 import { commentsRouter } from "@/server/api/routers/comments";
+import { RESTRICTED_PUBLIC_TICKET_REPLY_MESSAGE } from "@/utils/permissions";
 import { insertUsers } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
 import {
@@ -122,5 +123,174 @@ describeWithDatabase("support ticket status after a comment", () => {
     await reply("player");
     await reply("staff");
     expect(await ticketStatus()).toBe("RESOLVED");
+  });
+  it("stores images from hosts a player chose as links in a ticket's conversation", async () => {
+    await insertTicket("OPEN");
+    const pixel = "https://tracker.example/pixel.gif";
+    const api = await callerFor(commentsRouter, "player");
+    const result = await api.createConversationComment({
+      object_id: "ticket-convo",
+      comment: `<p>Screenshot <img src="${pixel}"></p>`,
+      quoteIds: null,
+      senderId: null,
+    });
+    expect(result.success).toBe(true);
+    const db = await getTestDatabase();
+    const [comment] = await db.query.conversationComment.findMany({
+      where: eq(conversationComment.conversationId, "ticket-convo"),
+    });
+    expect(comment?.content).not.toContain("<img");
+    expect(comment?.content).toContain(`<a href="${pixel}">${pixel}</a>`);
+  });
+
+  it.each([
+    { isPublic: false, isStaffAvailable: true },
+    { isPublic: true, isStaffAvailable: true },
+    { isPublic: false, isStaffAvailable: false },
+    { isPublic: true, isStaffAvailable: false },
+  ])(
+    "applies the same media policy to history and live messages: %j",
+    async (flags) => {
+      await insertTicket("OPEN");
+      const pixel = "https://tracker.example/pixel.gif";
+      const embed = "https://tracker.example/embed";
+      const upload = "https://uploadthing.b-cdn.net/f/screenshot.png";
+      const quote =
+        '<blockquote author="player" date="01/02/2026" data-comment-id="first">Earlier</blockquote>';
+      const storedContent = `${quote}\n\n<p>Screenshot <img src="${pixel}"><iframe src="${embed}"></iframe><img src="${upload}"></p>`;
+      const db = await getTestDatabase();
+      await db
+        .update(conversation)
+        .set(flags)
+        .where(eq(conversation.id, "ticket-convo"));
+      await db.insert(conversationComment).values({
+        id: "stored",
+        conversationId: "ticket-convo",
+        userId: "player",
+        authorId: "player",
+        content: storedContent,
+      });
+      const api = await callerFor(
+        commentsRouter,
+        flags.isStaffAvailable ? "staff" : "player",
+      );
+      const page = await api.getConversationComments({
+        convo_id: "ticket-convo",
+        limit: 10,
+      });
+      const content = page.data.find((comment) => comment.id === "stored")?.content;
+      for (const input of [
+        {
+          commentId: "stored",
+          conversationId: "ticket-convo",
+          isPublic: flags.isPublic,
+        },
+        { commentId: "stored" },
+      ]) {
+        expect((await api.fetchConversationComment(input))?.content).toBe(content);
+      }
+      expect(content).toContain(quote);
+      if (flags.isStaffAvailable) {
+        expect(content).toContain(`<a href="${pixel}">${pixel}</a>`);
+        expect(content).toContain(`<a href="${embed}">${embed}</a>`);
+        expect(content).not.toContain(`<img src="${pixel}"`);
+        expect(content).not.toContain("<iframe");
+        expect(content).toContain(`<img src="${upload}" />`);
+      } else {
+        expect(content).toBe(storedContent);
+      }
+    },
+  );
+
+  it.each([
+    { isPublic: false, isStaffAvailable: true },
+    { isPublic: true, isStaffAvailable: true },
+    { isPublic: false, isStaffAvailable: false },
+    { isPublic: true, isStaffAvailable: false },
+  ])(
+    "applies the conversation media policy to quoted legacy messages: %j",
+    async (flags) => {
+      await insertTicket("OPEN");
+      const pixel = "https://tracker.example/quoted.gif";
+      const embed = "https://tracker.example/quoted-embed";
+      const upload = "https://uploadthing.b-cdn.net/f/quoted.png";
+      const db = await getTestDatabase();
+      await db
+        .update(conversation)
+        .set(flags)
+        .where(eq(conversation.id, "ticket-convo"));
+      await db.insert(conversationComment).values({
+        id: "legacy",
+        conversationId: "ticket-convo",
+        userId: "player",
+        authorId: "player",
+        content: `<blockquote data-comment-id="nested">Earlier quote</blockquote><p><img src="${pixel}"><iframe src="${embed}"></iframe><img src="${upload}"></p>`,
+      });
+      const author = await callerFor(commentsRouter, "player");
+      const result = await author.createConversationComment({
+        object_id: "ticket-convo",
+        comment: "<p>Here is my screenshot</p>",
+        quoteIds: ["legacy"],
+        senderId: null,
+      });
+      expect(result.success).toBe(true);
+      expect(result.content).toContain('data-comment-id="legacy"');
+      expect(result.content).not.toContain('data-comment-id="nested"');
+      expect(result.content).toContain(`<img src="${upload}" />`);
+      if (flags.isStaffAvailable) {
+        expect(result.content).toContain(`<a href="${pixel}">${pixel}</a>`);
+        expect(result.content).toContain(`<a href="${embed}">${embed}</a>`);
+        expect(result.content).not.toContain(`<img src="${pixel}"`);
+        expect(result.content).not.toContain("<iframe");
+      } else {
+        expect(result.content).toContain(`<img src="${pixel}" />`);
+        expect(result.content).toContain(`<iframe src="${embed}"></iframe>`);
+      }
+      const saved = await db.query.conversationComment.findFirst({
+        where: eq(conversationComment.id, result.commentId!),
+      });
+      expect(saved?.content).toBe(result.content);
+      const subscriber = await callerFor(
+        commentsRouter,
+        flags.isStaffAvailable ? "staff" : "player",
+      );
+      expect(
+        (
+          await subscriber.fetchConversationComment({
+            commentId: result.commentId!,
+            conversationId: "ticket-convo",
+            isPublic: flags.isPublic,
+          })
+        )?.content,
+      ).toBe(result.content);
+    },
+  );
+
+  it("refuses a banned creator's reply while their ticket is public", async () => {
+    await insertTicket("OPEN");
+    const db = await getTestDatabase();
+    await Promise.all([
+      db.update(userData).set({ isBanned: true }).where(eq(userData.userId, "player")),
+      db
+        .update(conversation)
+        .set({ isPublic: true })
+        .where(eq(conversation.id, "ticket-convo")),
+    ]);
+    const api = await callerFor(commentsRouter, "player");
+    const send = () =>
+      api.createConversationComment({
+        object_id: "ticket-convo",
+        comment: "Please lift my ban",
+        quoteIds: null,
+        senderId: null,
+      });
+    const refused = await send();
+    expect(refused.success).toBe(false);
+    expect(refused.message).toBe(RESTRICTED_PUBLIC_TICKET_REPLY_MESSAGE);
+    await db
+      .update(conversation)
+      .set({ isPublic: false })
+      .where(eq(conversation.id, "ticket-convo"));
+    expect((await send()).success).toBe(true);
   });
 });

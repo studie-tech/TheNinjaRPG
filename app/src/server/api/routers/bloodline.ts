@@ -96,6 +96,7 @@ import {
   fetchAllGameSettings,
   fetchCanListHiddenContent,
   fetchUser,
+  findDefinitionViewerById,
 } from "@/queries/profile";
 import { fetchQuestBootstrap, fetchUpdatedUser } from "@/routers/profile";
 import {
@@ -126,7 +127,11 @@ import { fetchQueuedJutsuIds } from "@/server/utils/userQueue";
 import { getRandomElement } from "@/utils/array";
 import { calculateContentDiff } from "@/utils/diff";
 import { freeAllowanceNote } from "@/utils/paypal";
-import { canChangeContent, canRemoveBloodlineFromPool } from "@/utils/permissions";
+import {
+  canChangeContent,
+  canRemoveBloodlineFromPool,
+  canViewContentDefinition,
+} from "@/utils/permissions";
 import { getTimeLeftStr, secondsFromDate, secondsPassed } from "@/utils/time";
 import {
   type BloodlineFilteringSchema,
@@ -194,13 +199,26 @@ export const bloodlineRouter = createTRPCRouter({
         nextCursor: nextCursor,
       };
     }),
-  // Get a specific bloodline
+  /**
+   * Get a specific bloodline. A hidden bloodline answers as missing except to content
+   * editors and to the character wearing it, whose removal UI still loads it.
+   */
   get: publicProcedure
     .meta({ mcp: { description: "Get a specific bloodline by ID" } })
     .input(idSchema)
     .query(async ({ ctx, input }) => {
-      const result = await fetchBloodline(ctx.drizzle, input.id);
-      if (!result) {
+      const [result, viewer] = await Promise.all([
+        fetchBloodline(ctx.drizzle, input.id),
+        ctx.userId ? findDefinitionViewerById(ctx.drizzle, ctx.userId) : undefined,
+      ]);
+      if (
+        !result ||
+        !canViewContentDefinition(
+          result,
+          viewer?.role ?? "USER",
+          viewer?.bloodlineId === result.id,
+        )
+      ) {
         throw serverError("NOT_FOUND", "Bloodline not found");
       }
       return result as Omit<typeof result, "effects"> & { effects: ZodAllTags[] };

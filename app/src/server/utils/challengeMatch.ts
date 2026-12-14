@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import { after } from "next/server";
 import { type BattleType, SPARRING_BATTLE_TYPES } from "@/drizzle/constants";
 import type { BattleUserState } from "@/libs/combat/types";
+import { conversationChannel } from "@/libs/conversationEvents";
 import { getServerPusher } from "@/libs/pusher";
 import {
   insertConversationComment,
@@ -117,7 +118,7 @@ const publishMatch = async (
     ),
     updateConversationForCreateConversationComment(client, { id: conversationId }),
   ]);
-  await getServerPusher().trigger(conversationId, "event", {
+  await getServerPusher().trigger(conversationChannel(conversationId), "event", {
     message: "new",
     commentId,
   });

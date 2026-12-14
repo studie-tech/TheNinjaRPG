@@ -19,7 +19,7 @@ interface NeighborGuide {
 }
 
 interface GuideArticleViewProps {
-  article: GuideArticle;
+  article: PublicGuideArticle;
   previous?: NeighborGuide;
   next?: NeighborGuide;
   related: NeighborGuide[];
@@ -233,7 +233,7 @@ const GuideThumb: React.FC<{ src?: string | null; alt: string }> = ({ src, alt }
     </div>
   );
 
-const relatedManualHref = (article: GuideArticle) => {
+const relatedManualHref = (article: PublicGuideArticle) => {
   if (article.relatedBloodlineId) {
     return `/manual/bloodline/${article.relatedBloodlineId}`;
   }
@@ -241,3 +241,6 @@ const relatedManualHref = (article: GuideArticle) => {
   if (article.relatedJutsuId) return `/manual/jutsu/${article.relatedJutsuId}`;
   return null;
 };
+
+/** A guide as its public page receives it, without the last editor's id. */
+type PublicGuideArticle = Omit<GuideArticle, "updatedByUserId">;

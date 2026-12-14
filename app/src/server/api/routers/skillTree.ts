@@ -287,8 +287,10 @@ export const skillTreeRouter = createTRPCRouter({
         const result = await updateUserSkillForPurchaseSkill(
           ctx.drizzle,
           existingUserSkill,
+          skill,
         );
-        // A reset can remove the unlocked row after the opening reads.
+        // A reset can remove the unlocked row after the opening reads, and a
+        // concurrent purchase can spend the points this activation counted on.
         if (result.rowsAffected === 0) {
           return errorResponse("Your skills changed. Please try again.");
         }
@@ -300,16 +302,23 @@ export const skillTreeRouter = createTRPCRouter({
         };
       }
 
-      // Purchase the skill (add to userSkill table, activated by default)
-      // Uses onDuplicateKeyUpdate to handle race conditions where concurrent requests
-      // both pass the ownership check. The unique index on (userId, skillId) ensures
-      // only one record exists, and we simply update activated=true if it already exists.
-      await insertUserSkillForPurchaseSkill(ctx.drizzle, {
-        id: purchasedSkill.id,
-        userId: ctx.userId,
-        skillId: skill.id,
-        purchasedAt: purchasedSkill.purchasedAt,
-      });
+      // Purchase the skill (add to userSkill table, activated by default). The insert
+      // re-checks the point budget against the skills activated when it runs, and the
+      // unique index on (userId, skillId) leaves a concurrent purchase of the same
+      // skill as the only row, so neither race grants more than the points allow.
+      const inserted = await insertUserSkillForPurchaseSkill(
+        ctx.drizzle,
+        {
+          id: purchasedSkill.id,
+          userId: ctx.userId,
+          skillId: skill.id,
+          purchasedAt: purchasedSkill.purchasedAt,
+        },
+        skill,
+      );
+      if (inserted.rowsAffected === 0) {
+        return errorResponse("Your skills changed. Please try again.");
+      }
 
       return {
         success: true,
@@ -452,8 +461,10 @@ export const skillTreeRouter = createTRPCRouter({
       if (!user || !canChangeContent(user.role)) {
         return errorResponse("You are not authorized to delete this content");
       }
-
-      if (!skill) return errorResponse("Skill not found");
+      // A hidden skill, or a skill in a hidden folder, is invisible to this role.
+      if (!skill || !isSkillVisible(skill, canAccessHiddenSkillTree(user.role))) {
+        return errorResponse("Skill not found");
+      }
       const reservedError = reservedContentDeletionError("skillTree", skill.id);
       if (reservedError) return errorResponse(reservedError);
       if (requiredItems.length || requiredJutsus.length) {
@@ -771,12 +782,23 @@ export const skillTreeRouter = createTRPCRouter({
       if (!user || !canChangeContent(user.role)) {
         return errorResponse("You are not authorized to edit folders");
       }
-      if (input.data.hidden && !canAccessHiddenSkillTree(user.role)) {
+      const canViewHidden = canAccessHiddenSkillTree(user.role);
+      // A hidden folder is invisible to this role, so it can neither edit nor publish it.
+      if (!folder || (folder.hidden && !canViewHidden)) {
+        return errorResponse("Folder not found");
+      }
+      if (input.data.hidden && !canViewHidden) {
         return errorResponse("You are not authorized to hide folders");
       }
-      if (!folder) return errorResponse("Folder not found");
 
-      await updateSkillTreeFolderForUpdateFolder(ctx.drizzle, input);
+      const result = await updateSkillTreeFolderForUpdateFolder(
+        ctx.drizzle,
+        input,
+        folder,
+      );
+      if (result.rowsAffected === 0) {
+        return errorResponse("Folder changed. Refresh and try again");
+      }
 
       return { success: true, message: "Folder updated successfully" };
     }),
@@ -795,7 +817,8 @@ export const skillTreeRouter = createTRPCRouter({
       if (!user || !canChangeContent(user.role)) {
         return errorResponse("You are not authorized to delete folders");
       }
-      if (!folder) {
+      // A hidden folder is invisible to this role.
+      if (!folder || (folder.hidden && !canAccessHiddenSkillTree(user.role))) {
         return errorResponse("Folder not found");
       }
       const reservedError = reservedContentDeletionError("skillTreeFolder", folder.id);

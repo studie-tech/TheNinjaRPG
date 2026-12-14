@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
+import { RYO_CAP } from "@/drizzle/constants";
 import {
   actionLog,
   auctionBid,
@@ -742,5 +743,107 @@ describeWithDatabase("auction settlement", () => {
     });
     expect((await balances("bank")).seller).toBe(1000);
     expect(queuePush).not.toHaveBeenCalled();
+  });
+
+  const setBank = async (userId: string, bank: number) =>
+    (await getTestDatabase())
+      .update(userData)
+      .set({ bank })
+      .where(eq(userData.userId, userId));
+
+  it.each([true, false])(
+    "holds expiry payouts and refunds to the ryo cap with refunds=%p",
+    async (withRefunds) => {
+      await seedAuction("MONEY");
+      const db = await getTestDatabase();
+      if (!withRefunds)
+        await db.delete(auctionBid).where(eq(auctionBid.id, "losing-bid"));
+      await setBank("seller", RYO_CAP - 10);
+      await setBank("loser", RYO_CAP - 5);
+      expect((await completeAuctionInternal(db, "auction")).success).toBe(true);
+      expect(await balances("bank")).toEqual({
+        seller: RYO_CAP,
+        winner: 900,
+        loser: RYO_CAP - (withRefunds ? 0 : 5),
+      });
+      expect((await db.select().from(auctionListing))[0]).toMatchObject({
+        status: "SOLD",
+        buyerId: "winner",
+      });
+    },
+  );
+
+  it("refuses a direct buyout whose payout the seller's bank cannot hold", async () => {
+    await seedAuction("MONEY", false, false);
+    const db = await getTestDatabase();
+    await db
+      .update(auctionListing)
+      .set({ listingType: "DIRECT", targetUserId: "winner", buyoutPrice: 99 })
+      .where(eq(auctionListing.id, "auction"));
+    await setBank("seller", RYO_CAP - 10);
+    const buyer = await callerFor(auctionRouter, "winner");
+    const result = await buyer.placeBid({ auctionId: "auction", amount: 99 });
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("seller's bank cannot hold");
+    expect(await balances("bank")).toEqual({
+      seller: RYO_CAP - 10,
+      winner: 900,
+      loser: 930,
+    });
+    expect((await db.select().from(auctionListing))[0]?.status).toBe("ACTIVE");
+    expect(await db.select().from(auctionBid)).toEqual([]);
+  });
+
+  it("refuses a single-bid buyout if the seller's bank fills before its guarded statement", async () => {
+    await seedAuction("MONEY", true, false);
+    const db = await getTestDatabase();
+    await db.delete(auctionBid).where(eq(auctionBid.id, "losing-bid"));
+    const filled = beforeStatements(db, auctionListing, [
+      () => setBank("seller", RYO_CAP - 10),
+    ]);
+    const buyer = callerForDatabase(auctionRouter, "winner", filled);
+    expect((await buyer.placeBid({ auctionId: "auction", amount: 150 })).success).toBe(
+      false,
+    );
+    expect(await balances("bank")).toEqual({
+      seller: RYO_CAP - 10,
+      winner: 900,
+      loser: 930,
+    });
+    expect((await db.select().from(auctionListing))[0]).toMatchObject({
+      status: "ACTIVE",
+      currentPrice: 100,
+    });
+    expect((await db.select().from(userItem))[0]?.isInAuction).toBe(true);
+  });
+
+  it("rolls back a buyout with refunds if the seller's bank fills before its payment", async () => {
+    await seedAuction("MONEY", true, false);
+    const db = await getTestDatabase();
+    const filled = inTransactions(db, (tx) =>
+      beforeStatements(tx, userData, [() => setBank("seller", RYO_CAP - 10)], {
+        operations: ["update"],
+      }),
+    );
+    const buyer = callerForDatabase(auctionRouter, "loser", filled);
+    const result = await buyer.placeBid({ auctionId: "auction", amount: 150 });
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("seller's bank cannot hold");
+    expect(await balances("bank")).toEqual({
+      seller: RYO_CAP - 10,
+      winner: 900,
+      loser: 930,
+    });
+    expect((await db.select().from(auctionListing))[0]).toMatchObject({
+      status: "ACTIVE",
+      currentPrice: 100,
+    });
+    expect(
+      (await db.select().from(auctionBid).where(eq(auctionBid.id, "losing-bid")))[0],
+    ).toMatchObject({ status: "ACTIVE", amount: 70 });
+    expect((await db.select().from(userItem))[0]).toMatchObject({
+      userId: "seller",
+      isInAuction: true,
+    });
   });
 });

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { POST as callEndpoint } from "@/app/api/ai-test-user/call-endpoint/route";
 import { POST as provisionUsers } from "@/app/api/ai-test-user/route";
+import { env } from "@/env/server.mjs";
+import { isAiTestUserExternalId } from "@/libs/testing/ai-test-users";
 import { restoreEnvAfterEach } from "../../../setup/env";
 
 restoreEnvAfterEach("VERCEL_ENV", "NODE_ENV", "AI_TEST_USER_BROKER_TOKEN");
@@ -108,6 +110,67 @@ describe.each([
     },
   );
 });
+
+describe("call endpoint account scope", () => {
+  const savedClerkKey = env.CLERK_SECRET_KEY;
+  beforeEach(() => {
+    env.CLERK_SECRET_KEY = "sk_test_broker";
+  });
+  afterEach(() => {
+    env.CLERK_SECRET_KEY = savedClerkKey;
+  });
+
+  it.each([
+    ["an unknown Clerk user", new Response("not found", { status: 404 })],
+    ["a player without an external id", Response.json({ external_id: null })],
+    ["a player with another external id", Response.json({ external_id: "crm-42" })],
+  ])("refuses to act as %s before touching the database", async (_name, reply) => {
+    const clerk = spyOn(globalThis, "fetch").mockResolvedValue(reply);
+
+    const response = await callEndpoint(callRequest("user_real/../player"));
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      success: false,
+      message:
+        'User "user_real/../player" was not provisioned by the AI test-user broker',
+    });
+    expect(clerk).toHaveBeenCalledTimes(1);
+    expect(String(clerk.mock.calls[0]?.[0])).toBe(
+      "https://api.clerk.com/v1/users/user_real%2F..%2Fplayer",
+    );
+  });
+
+  it("fails closed when Clerk cannot confirm the account", async () => {
+    spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("unavailable", { status: 503 }),
+    );
+
+    const response = await callEndpoint(callRequest("user_123"));
+
+    expect(response.status).toBe(500);
+    expect((await response.json()).success).toBe(false);
+  });
+
+  it.each([
+    ["tnr-test-run-hero", true],
+    ["tnr-test-", true],
+    ["tnr-tests-run-hero", false],
+    ["x-tnr-test-run-hero", false],
+    ["", false],
+    [null, false],
+    [undefined, false],
+  ])("recognises broker external id %p as %p", (externalId, expected) => {
+    expect(isAiTestUserExternalId(externalId)).toBe(expected);
+  });
+});
+
+const callRequest = (userId: string) =>
+  new Request("https://example.com/api/ai-test-user/call-endpoint", {
+    method: "POST",
+    headers: { "x-tnr-reviewer-token": brokerToken },
+    body: JSON.stringify({ userId, endpointName: "profile.getUser" }),
+  });
 
 const brokerRequest = (token?: string) => {
   // An Authorization header alone must never substitute for the broker's own header.

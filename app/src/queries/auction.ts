@@ -17,8 +17,9 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/mysql-core";
+import { type AnyMySqlColumn, alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
+import { RYO_CAP } from "@/drizzle/constants";
 import {
   actionLog,
   auctionBid,
@@ -46,6 +47,7 @@ export const fetchAuctionListing = async (
     where: eq(auctionListing.id, auctionId),
     with: {
       bids: true,
+      seller: { columns: { bank: true } },
       userItem: {
         with: {
           item: {
@@ -94,6 +96,16 @@ export const findAuctionListingForGetAuctionListing = (
         orderBy: desc(auctionBid.createdAt),
       },
     },
+  });
+
+/** Build the viewer lookup for `getAuctionListing`: the role and level its visibility rules read. */
+export const findAuctionListingViewer = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, userId),
+    columns: { role: true, level: true },
   });
 
 /** Relations every auction listing read loads; each query adds its own `bids`. */
@@ -446,14 +458,16 @@ export const executeResultForSettleAuctionWithoutRefunds = (
         AND NOT EXISTS (SELECT 1 FROM ${auctionBid} WHERE ${auctionBid.auctionId} = ${auctionListing.id})
     `);
 
-/** Execute the database statement for `settleAuctionWithoutRefunds`. */
+/**
+ * Execute the sale statement for `settleAuctionWithoutRefunds`. A buyout (`isBuyout`)
+ * in ryo matches only while the seller's bank can hold the whole payout, so the buyer
+ * is refused rather than the payout cut at RYO_CAP; expiry settlement credits up to it.
+ */
 export const executeResultForSettleAuctionWithoutRefunds2 = (
   client: Pick<DrizzleClient, "execute">,
   winningBid: { bidderId: string; amount: number },
-  sellerBalance: (typeof seller)["bank"] | (typeof seller)["reputationPoints"],
-  buyerBalance:
-    | typeof import("@/drizzle/schema").userData["bank"]
-    | typeof import("@/drizzle/schema").userData["reputationPoints"],
+  currencyType: "MONEY" | "REPUTATION",
+  isBuyout: boolean,
   raise:
     | {
         amountToDeduct: undefined | number;
@@ -463,8 +477,13 @@ export const executeResultForSettleAuctionWithoutRefunds2 = (
   listingGuard: undefined | SQL<unknown>,
   itemGuard: undefined | SQL<unknown>,
   bid: { id: string; bidderId: string; amount: number },
-) =>
-  client.execute(sql`
+) => {
+  const sellerBalance =
+    currencyType === "MONEY" ? seller.bank : seller.reputationPoints;
+  const buyerBalance =
+    currencyType === "MONEY" ? userData.bank : userData.reputationPoints;
+  const payout = getAuctionSellerPayout(winningBid.amount);
+  return client.execute(sql`
       UPDATE ${auctionListing}
       STRAIGHT_JOIN ${userItem} ON ${userItem.id} = ${auctionListing.userItemId}
       STRAIGHT_JOIN ${auctionBid} ON ${auctionBid.auctionId} = ${auctionListing.id}
@@ -480,7 +499,7 @@ export const executeResultForSettleAuctionWithoutRefunds2 = (
           ${userItem.homeX} = NULL, ${userItem.homeY} = NULL, ${userItem.homeRotation} = 0,
           ${userItem.updatedAt} = CURRENT_TIMESTAMP(3),
           ${auctionBid.amount} = ${winningBid.amount}, ${auctionBid.status} = 'WON',
-          ${sellerBalance} = ${sellerBalance} + ${getAuctionSellerPayout(winningBid.amount)},
+          ${sellerBalance} = ${auctionCreditSql(sellerBalance, currencyType, payout)},
           ${seller.updatedAt} = ${nextSnapshotSql(seller.updatedAt)},
           ${buyerBalance} = ${buyerBalance} - ${raise?.amountToDeduct ?? 0},
           ${userData.updatedAt} = ${nextSnapshotSql(userData.updatedAt)}
@@ -494,8 +513,12 @@ export const executeResultForSettleAuctionWithoutRefunds2 = (
         eq(auctionBid.status, "ACTIVE"),
         ne(userData.userId, seller.userId),
         isNull(otherBid.id),
+        isBuyout && currencyType === "MONEY"
+          ? lte(seller.bank, RYO_CAP - payout)
+          : undefined,
       )}
     `);
+};
 
 /**
  * Build the `auctionListing` update for `settleAuction`, setting `updatedAt`, using
@@ -557,25 +580,39 @@ export const updateUserItemForSettleAuction = (
       ),
     );
 
-/** Build the `userData` update for `settleAuction`, setting `updatedAt`, using predicates on `userId`. */
+/**
+ * Build the `userData` payment for `settleAuction`: the seller's payout and every losing
+ * bid's refund in one statement, with bank credits held to RYO_CAP. With `buyoutPayout`
+ * the seller's row matches only while its bank can hold that whole payout, so a full bank
+ * leaves a row unmatched and the caller's row count refuses the buyout.
+ */
 export const updateUserDataForSettleAuction = (
   client: Pick<DrizzleClient, "update">,
-  auction: { currencyType: "MONEY" | "REPUTATION" },
+  auction: { currencyType: "MONEY" | "REPUTATION"; sellerId: string },
   amounts: SQL<unknown>,
   accounts: [string, number][],
+  buyoutPayout?: number,
 ) =>
   client
     .update(userData)
     .set({
       ...(auction.currencyType === "MONEY"
-        ? { bank: sql`${userData.bank} + ${amounts}` }
+        ? { bank: auctionCreditSql(userData.bank, auction.currencyType, amounts) }
         : { reputationPoints: sql`${userData.reputationPoints} + ${amounts}` }),
       updatedAt: nextSnapshotSql(userData.updatedAt),
     })
     .where(
-      inArray(
-        userData.userId,
-        accounts.map(([id]) => id),
+      and(
+        inArray(
+          userData.userId,
+          accounts.map(([id]) => id),
+        ),
+        buyoutPayout !== undefined && auction.currencyType === "MONEY"
+          ? or(
+              ne(userData.userId, auction.sellerId),
+              lte(userData.bank, RYO_CAP - buyoutPayout),
+            )
+          : undefined,
       ),
     );
 
@@ -668,3 +705,18 @@ export const listAuctionListingForGET = (
   client.query.auctionListing.findMany({
     where: and(eq(auctionListing.status, "ACTIVE"), lt(auctionListing.expiresAt, now)),
   });
+
+/**
+ * Settlement credits for `column`. A bank credit stops at RYO_CAP, so expiry settlement
+ * always completes and returns escrow instead of stranding it behind a full bank; it never
+ * lowers a balance that is already above the cap. Buyers are refused a buyout whose payout
+ * the seller's bank cannot hold before reaching this statement.
+ */
+const auctionCreditSql = (
+  column: AnyMySqlColumn,
+  currencyType: "MONEY" | "REPUTATION",
+  amount: number | SQL,
+) =>
+  currencyType === "MONEY"
+    ? sql`GREATEST(${column}, LEAST(${column} + ${amount}, ${RYO_CAP}))`
+    : sql`${column} + ${amount}`;

@@ -1,3 +1,5 @@
+# Every published port binds to loopback: the services use committed placeholder
+# credentials, so they must not be reachable from other machines on the network.
 services:
   ####################################
   ## Services for local development ##
@@ -11,7 +13,7 @@ services:
     env_file:
       - .env
     ports:
-      - "3307:3306"
+      - "127.0.0.1:3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     # Without this, `compose up --wait` treats the container as ready the moment
@@ -32,7 +34,7 @@ services:
       context: ./phpmyadmin
     restart: always
     ports:
-      - "3005:80"
+      - "127.0.0.1:3005:80"
     env_file:
       - .env
     depends_on:
@@ -48,7 +50,7 @@ services:
     depends_on:
       - db
     ports:
-      - 3002:8080
+      - "127.0.0.1:3002:8080"
     environment:
       - MYSQL_URL=mysql://tnr:placeholder@db:3306/tnr
       - PORT=8080
@@ -59,13 +61,13 @@ services:
     image: redis
     restart: always
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
   serverless-redis-http:
     container_name: tnr_redis_http
     image: hiett/serverless-redis-http:latest
     restart: always
     ports:
-      - "8079:80"
+      - "127.0.0.1:8079:80"
     environment:
       SRH_MODE: env
       SRH_TOKEN: placeholder
@@ -77,8 +79,8 @@ services:
     image: quay.io/soketi/soketi:1.6-16-debian
     restart: always
     ports:
-      - "6001:6001"
-      - "9601:9601"
+      - "127.0.0.1:6001:6001"
+      - "127.0.0.1:9601:9601"
 
   ###############################################################
   ## PROXY for https on certain services, e.g. upstash mocking ##
@@ -88,7 +90,7 @@ services:
     restart: always
     image: nanomathias/nginx-local-ssl:release-1.0.1
     ports:
-      - "3003:3003" # Upstash
+      - "127.0.0.1:3003:3003" # Upstash
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/mysite.template:ro
     env_file:

@@ -1,4 +1,6 @@
+import type { UserRole } from "@/drizzle/constants";
 import { USER_RANK_ORDER } from "@/drizzle/constants";
+import { canAwardReputation } from "@/utils/permissions";
 import {
   hasMasteryPromotion,
   ObjectiveReward,
@@ -70,3 +72,16 @@ export const mergeMaterialDrops = (
   target.reward_hunter_items_ids.push(...(reward.reward_hunter_items_ids ?? []));
   target.reward_gathering_items_ids.push(...(reward.reward_gathering_items_ids ?? []));
 };
+
+/**
+ * A reward as the given role may save it: roles that may not award reputation keep
+ * the reputation already stored for it (none for a new reward).
+ */
+export const withPermittedReputation = <T extends { reward_reputation: number }>(
+  role: UserRole,
+  reward: T,
+  storedReputation: number | undefined,
+): T =>
+  canAwardReputation(role)
+    ? reward
+    : { ...reward, reward_reputation: storedReputation ?? 0 };

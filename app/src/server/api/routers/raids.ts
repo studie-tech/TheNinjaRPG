@@ -30,6 +30,7 @@ import {
   raidRewardBlockMessage,
   validateRaidIsActive,
 } from "@/libs/raids";
+import { withPermittedReputation } from "@/libs/rewards";
 import {
   deleteBattleQueueMemberById,
   deleteBattleQueueMembersForTeam,
@@ -72,6 +73,7 @@ import {
   findQuestForGetRaidDetails,
   findQuestForGetUserRaidQueue,
   findRaidDamageThresholdForClaimDamageReward,
+  findRaidDamageThresholdForUpdateDamageThreshold,
   findRaidParticipationForGetRaidDetails,
   findSectorForJoinRaidQueue,
   findUser2conversationForGetRaidDetails,
@@ -472,7 +474,10 @@ export const raidsRouter = createTRPCRouter({
 
       if (titleError) return errorResponse(titleError);
       // Mutation
-      await insertRaidDamageThresholdForCreateDamageThreshold(ctx.drizzle, input);
+      await insertRaidDamageThresholdForCreateDamageThreshold(ctx.drizzle, {
+        ...input,
+        rewards: withPermittedReputation(user.role, input.rewards, 0),
+      });
 
       return { success: true, message: "Damage threshold created" };
     }),
@@ -492,8 +497,9 @@ export const raidsRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Query
-      const [user, titleError] = await Promise.all([
+      const [user, threshold, titleError] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
+        findRaidDamageThresholdForUpdateDamageThreshold(ctx.drizzle, input),
         validateTitleRewardIds(ctx.drizzle, input.rewards),
       ]);
 
@@ -501,12 +507,20 @@ export const raidsRouter = createTRPCRouter({
       if (!canChangeContent(user.role)) {
         return errorResponse("Not authorized to update damage thresholds");
       }
+      if (!threshold) return errorResponse("Threshold not found");
 
       if (titleError) return errorResponse(titleError);
       // Mutation
       const result = await updateRaidDamageThresholdForUpdateDamageThreshold(
         ctx.drizzle,
-        input,
+        {
+          ...input,
+          rewards: withPermittedReputation(
+            user.role,
+            input.rewards,
+            threshold.rewards.reward_reputation,
+          ),
+        },
       );
 
       // Guard

@@ -651,29 +651,15 @@ export const useConversation = (props: ConversationLogicProps) => {
               break;
           }
         },
+        () => void refetch(),
       );
     }
   }, [isPaused, conversationId, isPublicConversation, pusher, queryKey]);
 
-  // Resuming after the subscription above is restored fetches what arrived meanwhile.
+  // Subscription confirmation catches up once the resumed channel is listening.
   useEffect(() => {
-    if (isPageActive && isPaused) {
-      setIsPaused(false);
-      void refetch();
-    }
-  }, [isPageActive, isPaused, refetch]);
-
-  // Reconnecting restores live events but does not replay messages missed offline.
-  useEffect(() => {
-    if (!pusher) return;
-    const refreshConversation = () => {
-      if (!isPaused) void refetch();
-    };
-    pusher.connection.bind("connected", refreshConversation);
-    return () => {
-      pusher.connection.unbind("connected", refreshConversation);
-    };
-  }, [pusher, refetch, isPaused]);
+    if (isPageActive && isPaused) setIsPaused(false);
+  }, [isPageActive, isPaused]);
 
   /**
    * Submit comment. The handler is built on submit, not during render: the compiler

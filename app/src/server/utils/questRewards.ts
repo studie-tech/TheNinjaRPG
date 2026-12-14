@@ -291,7 +291,8 @@ export const updateRewards = async (info: {
   // Update database
   await runRewardTasks(inTransaction)([
     () => updateUserDataForUpdateRewards(client, updatedUserData, user),
-    ...(user.recruiterId && prestigeReward > 0
+    // A character recorded as its own recruiter earns no recruiter share of itself.
+    ...(user.recruiterId && user.recruiterId !== user.userId && prestigeReward > 0
       ? [
           incrementUserVillagePrestige(client, prestigeReward, user.recruiterId),
           insertRecruitmentRewardsForUpdateRewards(

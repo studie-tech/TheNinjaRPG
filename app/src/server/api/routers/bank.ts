@@ -5,8 +5,8 @@ import { RYO_CAP } from "@/drizzle/constants";
 
 import { bankAccessBlockMessage, clampToRyoCap } from "@/libs/bank";
 import {
+  executeBankTransfer,
   fetchBankAccount,
-  incrementUserBank,
   insertBankTransfersForTransfer,
   listBankTransfersForGetTransfers,
   listDailyBankInterestForGetPendingInterest,
@@ -15,7 +15,6 @@ import {
   selectUserDataForClaimBankInterest,
   updateDailyBankInterestForClaimBankInterest,
   updateUserDataForClaimBankInterest,
-  updateUserDataForTransfer,
   updateUserDataForTransferRyo,
 } from "@/queries/bank";
 import {
@@ -51,7 +50,7 @@ export const bankRouter = createTRPCRouter({
         description: "Transfer ryo from your bank to another user",
       },
     })
-    .input(z.object({ amount: z.number().int().min(0), targetId: z.string() }))
+    .input(z.object({ amount: z.number().int().min(1), targetId: z.string() }))
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Guard
@@ -71,12 +70,18 @@ export const bankRouter = createTRPCRouter({
       const block = bankAccessBlockMessage(user);
       if (block) return errorResponse(block);
       // Update
-      const result = await updateUserDataForTransfer(ctx.drizzle, value, ctx);
-      if (result.rowsAffected === 0) return errorResponse("Not enough money in bank");
-      await Promise.all([
-        incrementUserBank(ctx.drizzle, value, input.targetId),
-        insertBankTransfersForTransfer(ctx.drizzle, ctx, input, value),
-      ]);
+      const result = await executeBankTransfer(
+        ctx.drizzle,
+        value,
+        ctx.userId,
+        input.targetId,
+      );
+      if (result.rowsAffected === 0) {
+        return errorResponse(
+          "Not enough money in bank, or the recipient's bank is full; please try again",
+        );
+      }
+      await insertBankTransfersForTransfer(ctx.drizzle, ctx, input, value);
       return {
         success: true,
         message: `Successfully transferred ${value} ryo to ${target.username}`,

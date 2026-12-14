@@ -35,8 +35,8 @@ type ModelContextProtocolHandlerOptions = {
   serverOptions?: ModelContextProtocolServerOptions;
   /** Function to get current OAuth scopes for authorization checks */
   getScopes?: () => string[];
-  /** Function to check if the current request is from an authenticated user */
-  getIsAuthenticated?: () => boolean;
+  /** Whether the current request is authenticated by a Clerk session token rather than an OAuth access token */
+  getIsSessionToken?: () => boolean;
 };
 
 /**
@@ -53,14 +53,14 @@ type ModelContextProtocolHandlerOptions = {
  * @param tools - Array of extracted MCP tools (used to build the registry)
  * @param createTrpcCaller - Factory function to create a fresh tRPC caller for each request
  * @param getScopes - Optional function to get current OAuth scopes for authorization
- * @param getIsAuthenticated - Optional function to check if the user is authenticated
+ * @param getIsSessionToken - Optional function telling whether a Clerk session token authenticated the request
  */
 const setRequestHandler = (
   modelContextProtocolServer: McpServer,
   tools: ReturnType<typeof extractToolsFromProcedures>,
   createTrpcCaller: () => Promise<unknown>,
   getScopes?: () => string[],
-  getIsAuthenticated?: () => boolean,
+  getIsSessionToken?: () => boolean,
 ) => {
   // Build registry from all extracted tools
   const registry = buildToolRegistry(tools);
@@ -128,7 +128,7 @@ const setRequestHandler = (
             createTrpcCaller,
             endpointName,
             getScopes,
-            getIsAuthenticated,
+            getIsSessionToken,
             input as Record<string, unknown> | undefined,
             filters,
           );
@@ -159,7 +159,7 @@ export const trpcToModelContextProtocolHandler = <
   context: TRoot["ctx"] | (() => MaybePromise<TRoot["ctx"]>),
   handlerOptions: ModelContextProtocolHandlerOptions,
 ): ((request: Request) => Promise<Response>) => {
-  const { serverOptions, config, getScopes, getIsAuthenticated } = handlerOptions;
+  const { serverOptions, config, getScopes, getIsSessionToken } = handlerOptions;
 
   // Extract tools once at startup
   const tools = extractToolsFromProcedures(appRouter);
@@ -177,7 +177,7 @@ export const trpcToModelContextProtocolHandler = <
   const handler = createMcpHandler(
     (server) => {
       // Pass the factory function, not a pre-created caller
-      setRequestHandler(server, tools, createTrpcCaller, getScopes, getIsAuthenticated);
+      setRequestHandler(server, tools, createTrpcCaller, getScopes, getIsSessionToken);
     },
     {
       capabilities: {

@@ -1,16 +1,19 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import type { z } from "zod";
-import { historicalAvatar, historicalSoundEffect } from "@/drizzle/schema";
+import { historicalAvatar, historicalSoundEffect, userData } from "@/drizzle/schema";
 import { audioRouter } from "@/server/api/routers/audio";
 import { avatarRouter } from "@/server/api/routers/avatar";
 import type { mediaHistoryQuerySchema } from "@/validators/mediaHistory";
+import { insertUsers } from "../../../setup/factories";
 import {
   callerFor,
+  callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
   resetTables,
 } from "../../../setup/testDatabase";
+import { countUserReads } from "../../../setup/userReads";
 
 const userId = "media-history-user";
 type HistoryInput = z.input<typeof mediaHistoryQuerySchema>;
@@ -40,6 +43,8 @@ const seedHistory = async (
       ids.map((id) => ({
         id,
         userId: relationId,
+        // Another relation's history lists the content artwork generated for it.
+        status: relationId === userId ? "success" : "content-success",
         done,
         avatar: hasMedia ? `https://example.com/avatar-${id}.png` : null,
       })),
@@ -60,7 +65,8 @@ const seedHistory = async (
 for (const history of histories) {
   describeWithDatabase(`${history.name} history pagination`, () => {
     beforeEach(async () => {
-      await resetTables(historicalAvatar, historicalSoundEffect);
+      await resetTables(historicalAvatar, historicalSoundEffect, userData);
+      await insertUsers([{ userId, username: "MediaHistory", role: "CONTENT" }]);
     });
 
     it("returns the lookahead row on the next page when IDs exceed offsets", async () => {
@@ -166,3 +172,107 @@ for (const history of histories) {
     });
   });
 }
+
+describeWithDatabase("media history access", () => {
+  const playerId = "media-history-player";
+  const otherId = "media-history-other";
+
+  beforeEach(async () => {
+    await resetTables(historicalAvatar, historicalSoundEffect, userData);
+    await insertUsers([
+      { userId: playerId, username: "MediaPlayer", role: "USER" },
+      { userId, username: "MediaStaff", role: "CONTENT" },
+    ]);
+    const database = await getTestDatabase();
+    await Promise.all([
+      database.insert(historicalAvatar).values([
+        {
+          id: 1,
+          userId: playerId,
+          status: "success",
+          done: true,
+          avatar: "https://example.com/own.png",
+        },
+        {
+          id: 2,
+          userId: otherId,
+          status: "success",
+          done: true,
+          avatar: "https://example.com/other.png",
+        },
+        {
+          id: 3,
+          userId: "jutsu-1",
+          status: "content-success",
+          done: true,
+          avatar: "https://example.com/jutsu.png",
+        },
+      ]),
+      database.insert(historicalSoundEffect).values({
+        id: 4,
+        userId,
+        relationId: playerId,
+        done: true,
+        url: "https://example.com/sound.mp3",
+        prompt: "staff prompt",
+      }),
+    ]);
+  });
+
+  it("lists a player's own avatars but no other player's or content history", async () => {
+    const counted = countUserReads(await getTestDatabase(), (options) => {
+      expect(options?.columns).toEqual({ role: true, playsAsPlayer: true });
+      return true;
+    });
+    const caller = callerForDatabase(avatarRouter, playerId, counted.client);
+    expect((await caller.getHistoricalAvatars({})).data.map((row) => row.id)).toEqual([
+      1,
+    ]);
+    expect(counted.getReads()).toBe(0);
+    for (const relationId of [otherId, "jutsu-1"]) {
+      expect(await caller.getHistoricalAvatars({ relationId })).toEqual({
+        data: [],
+        nextCursor: undefined,
+      });
+    }
+    expect(counted.getReads()).toBe(2);
+  });
+
+  it("lists content artwork to content staff without other players' avatars", async () => {
+    const caller = await callerFor(avatarRouter, userId);
+    expect(
+      (await caller.getHistoricalAvatars({ relationId: "jutsu-1" })).data.map(
+        (row) => row.id,
+      ),
+    ).toEqual([3]);
+    expect((await caller.getHistoricalAvatars({ relationId: otherId })).data).toEqual(
+      [],
+    );
+  });
+
+  it("lists sound effect history only to content staff", async () => {
+    const player = await callerFor(audioRouter, playerId);
+    expect(await player.getHistorical({})).toEqual({ data: [], nextCursor: undefined });
+    const counted = countUserReads(await getTestDatabase(), (options) => {
+      expect(options?.columns).toEqual({ role: true, playsAsPlayer: true });
+      return true;
+    });
+    const staff = callerForDatabase(audioRouter, userId, counted.client);
+    expect(
+      (await staff.getHistorical({ relationId: playerId })).data.map((row) => row.id),
+    ).toEqual([4]);
+    expect(counted.getReads()).toBe(1);
+  });
+
+  it("denies content media history to a missing account", async () => {
+    const avatars = await callerFor(avatarRouter, "missing-account");
+    await expect(
+      avatars.getHistoricalAvatars({ relationId: "jutsu-1" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const audio = await callerFor(audioRouter, "missing-account");
+    expect(await audio.getHistorical({ relationId: playerId })).toEqual({
+      data: [],
+      nextCursor: undefined,
+    });
+  });
+});

@@ -5,9 +5,11 @@
  * Same security model as the main AI test-user broker:
  *  1. VERCEL_ENV === "preview" (or NODE_ENV === "development")
  *  2. A shared bearer token in the `x-tnr-reviewer-token` header
+ * and it acts only as accounts the broker provisioned, never as another player.
  */
 import { TRPCError } from "@trpc/server";
 import { NextResponse } from "next/server";
+import { isProvisionedAiTestUser } from "@/libs/testing/ai-test-users";
 import { findUserIdentityById } from "@/queries/profile";
 
 import { appRouter } from "@/server/api/root";
@@ -45,6 +47,25 @@ export async function POST(request: Request) {
   }
 
   const { userId, endpointName, input } = parsed.data;
+
+  // Checked before any database access, so a foreign account is never touched.
+  let isProvisioned: boolean;
+  try {
+    isProvisioned = await isProvisionedAiTestUser(userId);
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to verify the test user";
+    return NextResponse.json({ success: false, message }, { status: 500 });
+  }
+  if (!isProvisioned) {
+    return NextResponse.json(
+      {
+        success: false,
+        message: `User "${userId}" was not provisioned by the AI test-user broker`,
+      },
+      { status: 403 },
+    );
+  }
 
   // Verify the user exists in the database
   const user = await findUserIdentityById(drizzleDB, userId);

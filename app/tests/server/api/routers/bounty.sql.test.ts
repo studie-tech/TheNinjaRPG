@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import * as Sentry from "@sentry/nextjs";
 import { eq } from "drizzle-orm";
 import { GET } from "@/app/api/hourly-maintainance/route";
+import { BOUNTY_MAX_HUNTERS } from "@/drizzle/constants";
 import {
   bounty,
   bountyContribution,
@@ -263,6 +264,141 @@ describeWithDatabase("Bounty money guards", () => {
     ]) {
       expect((listing as Record<string, unknown>)[key]).toBeUndefined();
     }
+  });
+});
+
+describeWithDatabase("Bounty signup guards", () => {
+  /** Seed OPEN bounties on distinct targets and the given CHUNIN hunters. */
+  const seedOpenBounties = async (bountyIds: string[], hunterIds: string[]) => {
+    const db = await getTestDatabase();
+    await insertUsers([
+      { userId: "creator", username: "creator" },
+      ...bountyIds.map((id) => ({
+        userId: `target-${id}`,
+        username: `target-${id}`,
+        rank: "CHUNIN" as const,
+        villageId: "elsewhere",
+      })),
+      ...hunterIds.map((userId) => ({
+        userId,
+        username: userId,
+        rank: "CHUNIN" as const,
+      })),
+    ]);
+    await db.insert(bounty).values(
+      bountyIds.map((id) => ({
+        id,
+        targetUserId: `target-${id}`,
+        creatorUserId: "creator",
+        amountRyo: 500,
+        originalAmountRyo: 500,
+        status: "OPEN" as const,
+      })),
+    );
+    return db;
+  };
+
+  const signupsOf = async (hunterUserId: string) =>
+    (
+      await (
+        await getTestDatabase()
+      ).query.bountySignup.findMany({
+        where: eq(bountySignup.hunterUserId, hunterUserId),
+        columns: { bountyId: true },
+      })
+    ).map((signup) => signup.bountyId);
+
+  beforeEach(async () => resetTables(bounty, bountySignup, userData));
+
+  it("tracks only one bounty when a hunter signs up for two at the same time", async () => {
+    const db = await seedOpenBounties(["first", "second"], ["hunter"]);
+    const results: boolean[] = [];
+    const raced = beforeStatements(db, bountySignup, [
+      async () => {
+        results.push(
+          (
+            await (
+              await callerFor(bountyRouter, "hunter")
+            ).signup({ bountyId: "second" })
+          ).success,
+        );
+      },
+    ]);
+    results.unshift(
+      (
+        await callerForDatabase(bountyRouter, "hunter", raced).signup({
+          bountyId: "first",
+        })
+      ).success,
+    );
+    expect({ results, tracked: await signupsOf("hunter") }).toEqual({
+      results: [false, true],
+      tracked: ["second"],
+    });
+  });
+
+  it("keeps a bounty at its hunter limit when the last slot is taken at the same time", async () => {
+    const early = Array.from(
+      { length: BOUNTY_MAX_HUNTERS - 1 },
+      (_, i) => `hunter-${i}`,
+    );
+    const late = "late";
+    const last = "last";
+    const db = await seedOpenBounties(["first"], [...early, late, last]);
+    for (const hunter of early) {
+      expect(
+        (await (await callerFor(bountyRouter, hunter)).signup({ bountyId: "first" }))
+          .success,
+      ).toBe(true);
+    }
+    const raced = beforeStatements(db, bountySignup, [
+      async () => {
+        expect(
+          (await (await callerFor(bountyRouter, last)).signup({ bountyId: "first" }))
+            .success,
+        ).toBe(true);
+      },
+    ]);
+    const result = await callerForDatabase(bountyRouter, late, raced).signup({
+      bountyId: "first",
+    });
+    expect(result).toEqual({
+      success: false,
+      message: "Already tracking a bounty, or this bounty is closed or full",
+    });
+    expect(
+      await db.query.bountySignup.findMany({
+        where: eq(bountySignup.bountyId, "first"),
+      }),
+    ).toHaveLength(BOUNTY_MAX_HUNTERS);
+  });
+
+  it("does not track a bounty claimed after the signup read it", async () => {
+    const db = await seedOpenBounties(["first"], ["hunter"]);
+    const raced = beforeStatements(db, bountySignup, [
+      async () => {
+        await db
+          .update(bounty)
+          .set({ status: "CLAIMED" })
+          .where(eq(bounty.id, "first"));
+      },
+    ]);
+    expect(
+      (
+        await callerForDatabase(bountyRouter, "hunter", raced).signup({
+          bountyId: "first",
+        })
+      ).success,
+    ).toBe(false);
+    expect(await signupsOf("hunter")).toEqual([]);
+  });
+
+  it("tracks an open bounty", async () => {
+    await seedOpenBounties(["first"], ["hunter"]);
+    expect(
+      await (await callerFor(bountyRouter, "hunter")).signup({ bountyId: "first" }),
+    ).toMatchObject({ success: true, message: "Tracking this bounty" });
+    expect(await signupsOf("hunter")).toEqual(["first"]);
   });
 });
 

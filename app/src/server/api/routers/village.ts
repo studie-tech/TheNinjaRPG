@@ -634,12 +634,27 @@ export const villageRouter = createTRPCRouter({
         if (!check.success) return check;
       }
 
+      // Claim the still-pending request first, so a request cancelled or rejected after
+      // the read above never changes diplomacy.
+      const claim = await updateRequestState(
+        ctx.drizzle,
+        input.id,
+        "ACCEPTED",
+        request.type,
+        undefined,
+        "PENDING",
+      );
+      if (!claim.success) return claim;
+
       // Update
       const state = request.type === "ALLIANCE" ? "ALLY" : "NEUTRAL";
-      await Promise.all([
-        upsertAllianceStatus(ctx.drizzle, relationships, senderId, receiverId, state),
-        updateRequestState(ctx.drizzle, input.id, "ACCEPTED", request.type),
-      ]);
+      await upsertAllianceStatus(
+        ctx.drizzle,
+        relationships,
+        senderId,
+        receiverId,
+        state,
+      );
 
       // Return
       return { success: true, message: "Request accepted" };
@@ -661,7 +676,15 @@ export const villageRouter = createTRPCRouter({
       if (!request) return errorResponse("Request not found");
       if (request.receiverId !== user.userId) return errorResponse("Go away");
       // Update
-      await updateRequestState(ctx.drizzle, input.id, "REJECTED", request.type);
+      const result = await updateRequestState(
+        ctx.drizzle,
+        input.id,
+        "REJECTED",
+        request.type,
+        undefined,
+        "PENDING",
+      );
+      if (!result.success) return result;
       return { success: true, message: "Request rejected" };
     }),
   cancelRequest: protectedProcedure
@@ -681,7 +704,15 @@ export const villageRouter = createTRPCRouter({
       if (!request) return errorResponse("Request not found");
       if (request.senderId !== user.userId) return errorResponse("Go away");
       // Update
-      await updateRequestState(ctx.drizzle, input.id, "CANCELLED", request.type);
+      const result = await updateRequestState(
+        ctx.drizzle,
+        input.id,
+        "CANCELLED",
+        request.type,
+        undefined,
+        "PENDING",
+      );
+      if (!result.success) return result;
       return { success: true, message: "Request cancelled" };
     }),
   leaveAlliance: protectedProcedure

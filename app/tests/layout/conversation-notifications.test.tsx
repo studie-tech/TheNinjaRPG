@@ -247,10 +247,12 @@ function mount(
     profileKey,
     showToast,
     removePanel: () => view.rerender(<Page showPanel={false} />),
+    // Inbox and mention notifications arrive on the account's private inbox channel.
     receive: async (data: object) => {
-      await waitFor(() => expect(channels.get("player")?.size).toBeGreaterThan(0));
+      const inbox = "private-inbox-player";
+      await waitFor(() => expect(channels.get(inbox)?.size).toBeGreaterThan(0));
       await Promise.all(
-        [...(channels.get("player") ?? [])].map((handler) => handler(data)),
+        [...(channels.get(inbox) ?? [])].map((handler) => handler(data)),
       );
     },
   };

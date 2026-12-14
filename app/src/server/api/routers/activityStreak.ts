@@ -20,6 +20,7 @@ import {
 import { getRewardPreview } from "@/libs/objectives";
 import { postProcessRewards } from "@/libs/quest/rewards";
 import { reservedContentDeletionError } from "@/libs/reservedContent";
+import { withPermittedReputation } from "@/libs/rewards";
 import {
   createRewardsForConfig,
   deleteActivityStreakConfigForDeleteConfig,
@@ -630,6 +631,10 @@ export const activityStreakRouter = createTRPCRouter({
       }
 
       if (titleError) return errorResponse(titleError);
+      const rewards = input.rewards.map((day) => ({
+        ...day,
+        rewards: withPermittedReputation(user.role, day.rewards, 0),
+      }));
       // Create config
       const configId = nanoid();
       await insertActivityStreakConfigForCreateConfig(
@@ -640,8 +645,8 @@ export const activityStreakRouter = createTRPCRouter({
       );
 
       // Create rewards for each day
-      if (input.rewards.length > 0) {
-        await createRewardsForConfig(ctx.drizzle, configId, input.rewards);
+      if (rewards.length > 0) {
+        await createRewardsForConfig(ctx.drizzle, configId, rewards);
       }
       await invalidateActiveStreakConfigs();
 
@@ -656,7 +661,7 @@ export const activityStreakRouter = createTRPCRouter({
       // Fetch user and existing config
       const [user, existingConfig, titleError] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
-        findActivityStreakConfigById(ctx.drizzle, input.id),
+        findActivityStreakConfigForGetConfig(ctx.drizzle, input),
         validateTitleRewardIds(ctx.drizzle, input),
       ]);
 
@@ -673,6 +678,16 @@ export const activityStreakRouter = createTRPCRouter({
       }
 
       if (titleError) return errorResponse(titleError);
+      // Each day keeps its stored reputation unless the editor may award it
+      const rewards = input.rewards.map((day) => ({
+        ...day,
+        rewards: withPermittedReputation(
+          user.role,
+          day.rewards,
+          existingConfig.rewards.find((r) => r.dayNumber === day.dayNumber)?.rewards
+            .reward_reputation,
+        ),
+      }));
       // Update config and delete existing rewards in parallel
       await Promise.all([
         updateActivityStreakConfigForUpdateConfig(ctx.drizzle, input),
@@ -680,8 +695,8 @@ export const activityStreakRouter = createTRPCRouter({
       ]);
 
       // Recreate rewards
-      if (input.rewards.length > 0) {
-        await createRewardsForConfig(ctx.drizzle, input.id, input.rewards);
+      if (rewards.length > 0) {
+        await createRewardsForConfig(ctx.drizzle, input.id, rewards);
       }
       await invalidateActiveStreakConfigs();
 

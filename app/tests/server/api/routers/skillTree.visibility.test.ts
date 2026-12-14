@@ -108,6 +108,8 @@ const setup = (role: UserRole | null, playsAsPlayer = false) => {
     },
     update: vi.fn(() => ({ set: vi.fn(() => ({ where: write })) })),
     insert: vi.fn(() => ({ values: vi.fn(() => ({ onDuplicateKeyUpdate: write })) })),
+    // A purchased skill is inserted through one guarded INSERT ... SELECT.
+    execute: write,
   };
   return { drizzle, skills, owned, write, user };
 };
@@ -143,6 +145,27 @@ describe("hidden skill-tree permissions", () => {
       expect(drizzle.update).toHaveBeenCalledTimes(allowed ? 1 : 0);
     },
   );
+
+  it("saves a folder only while it keeps the visibility the guard read", async () => {
+    const { drizzle, write } = setup("MODERATOR-ADMIN");
+    const data = { name: "Folder", hidden: false };
+
+    expect(
+      await invoke("updateFolder", drizzle, { id: "visible", data }),
+    ).toMatchObject({ success: true });
+    const where = new MySqlDialect().sqlToQuery(write.mock.calls[0]![0] as SQL);
+    expect(where.sql).toContain("`SkillTreeFolder`.`hidden` = ?");
+    expect(where.params).toEqual(["visible", false]);
+
+    // A folder hidden after the opening read no longer matches, so the save stops.
+    write.mockResolvedValueOnce({ rowsAffected: 0 });
+    expect(
+      await invoke("updateFolder", drizzle, { id: "visible", data }),
+    ).toMatchObject({
+      success: false,
+      message: "Folder changed. Refresh and try again",
+    });
+  });
 
   it("returns the database page without applying the offset a second time", async () => {
     const { drizzle, skills } = setup("USER");
@@ -288,6 +311,51 @@ describe("hidden skill-tree permissions", () => {
       visible.image,
     );
   });
+
+  it.each([
+    { role: "MODERATOR-ADMIN", allowed: false },
+    { role: "CONTENT", allowed: true },
+  ] as const)(
+    "guards hidden folders and skills from edits and deletion for $role",
+    async ({ role, allowed }) => {
+      const { drizzle, skills, write } = setup(role);
+      const remove = vi.fn().mockResolvedValue({ rowsAffected: 1 });
+      Object.assign(drizzle, { delete: vi.fn(() => ({ where: remove })) });
+      Object.assign(drizzle.query, {
+        item: { findMany: vi.fn().mockResolvedValue([]) },
+        jutsu: { findMany: vi.fn().mockResolvedValue([]) },
+      });
+      drizzle.query.skillTree.findMany.mockResolvedValue([]);
+      drizzle.query.userSkill.findMany.mockResolvedValue([]);
+      drizzle.query.skillTreeFolder.findFirst.mockResolvedValue(folders[1]);
+      const notFound = (message: string) =>
+        allowed ? { success: true } : { success: false, message };
+
+      // Publishing a hidden folder edits a folder this role cannot see.
+      expect(
+        await invoke("updateFolder", drizzle, {
+          id: "hidden",
+          data: { name: "Hidden", hidden: false },
+        }),
+      ).toMatchObject(notFound("Folder not found"));
+      expect(drizzle.update).toHaveBeenCalledTimes(allowed ? 1 : 0);
+      expect(await invoke("deleteFolder", drizzle, { id: "hidden" })).toMatchObject(
+        notFound("Folder not found"),
+      );
+      for (const hiddenSkill of [skills[1]!, skills[2]!]) {
+        drizzle.query.skillTree.findFirst.mockResolvedValue(hiddenSkill);
+        expect(await invoke("delete", drizzle, { id: hiddenSkill.id })).toMatchObject(
+          notFound("Skill not found"),
+        );
+      }
+      expect(remove).toHaveBeenCalledTimes(allowed ? 3 : 0);
+      if (!allowed) {
+        expect(write).not.toHaveBeenCalled();
+        expect(drizzle.insert).not.toHaveBeenCalled();
+        expect(socials.callDiscordContent).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it("logs a deleted skill to the audit trail", async () => {
     const { drizzle, skills, user } = setup("CONTENT");

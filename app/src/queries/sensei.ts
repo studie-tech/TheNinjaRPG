@@ -25,7 +25,7 @@ export const fetchStudents = async (client: DrizzleClient, userId: string) => {
   });
 };
 
-/** Build the `userData` update for `acceptRequest`, setting `senseiId`, using predicates on `userId` and `senseiId`. */
+/** Assign a sensei to a student who is still a Genin without one; zero rows means either changed. */
 export const updateUserDataForAcceptRequest = (
   client: Pick<DrizzleClient, "update">,
   senseiId: string,
@@ -34,7 +34,13 @@ export const updateUserDataForAcceptRequest = (
   client
     .update(userData)
     .set({ senseiId })
-    .where(and(eq(userData.userId, studentId), isNull(userData.senseiId)));
+    .where(
+      and(
+        eq(userData.userId, studentId),
+        eq(userData.rank, "GENIN"),
+        isNull(userData.senseiId),
+      ),
+    );
 
 /** Build the `userData` update for `removeStudent`, setting `senseiId`, using predicates on `userId`. */
 export const updateUserDataForRemoveStudent = (

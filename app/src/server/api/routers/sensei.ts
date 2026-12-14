@@ -2,6 +2,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { getAcceptRequestUserUpdate, getLeaveSenseiUserUpdate } from "@/deltas/sensei";
 import { SENSEI_MAX_ACTIVE_STUDENTS, SENSEI_REQUIRED_RANK } from "@/drizzle/constants";
+import type { UserData } from "@/drizzle/schema";
 import { getServerPusher } from "@/libs/pusher";
 import { hasRequiredRank } from "@/libs/rank";
 import { fetchUser } from "@/queries/profile";
@@ -53,18 +54,11 @@ export const senseiRouter = createTRPCRouter({
       if (recent.length > 0) {
         return errorResponse("Max 1 sensei request per 10 seconds");
       }
-      if (target.villageId !== user.villageId) {
-        return errorResponse("Sensei must be from same village");
-      }
-      if (hasRequiredRank(user.rank, SENSEI_REQUIRED_RANK) && target.rank !== "GENIN") {
-        return errorResponse("Can only teach Genin");
-      }
-      if (
-        user.rank === "GENIN" &&
-        !hasRequiredRank(target.rank, SENSEI_REQUIRED_RANK)
-      ) {
-        return errorResponse("Genin can only learn from Jonin and higher");
-      }
+      const pairingError =
+        user.rank === "GENIN"
+          ? senseiPairingError({ sensei: target, student: user })
+          : senseiPairingError({ sensei: user, student: target });
+      if (pairingError) return errorResponse(pairingError);
       // Mutate
       await insertRequest(ctx.drizzle, user.userId, target.userId, "SENSEI");
       notifySenseiUpdate(input.targetId);
@@ -123,8 +117,6 @@ export const senseiRouter = createTRPCRouter({
       // Derived
       const studentId = user.rank === "GENIN" ? user.userId : request.senderId;
       const senseiId = user.rank === "GENIN" ? request.senderId : user.userId;
-      const students = await fetchStudents(ctx.drizzle, senseiId);
-      const activeStudents = students.filter((s) => s.rank === "GENIN");
       // Guards
       if (request.receiverId !== ctx.userId) {
         return errorResponse("Not your challenge to accept");
@@ -135,12 +127,24 @@ export const senseiRouter = createTRPCRouter({
       if (user.rank === "GENIN" && user.senseiId) {
         return errorResponse("You already have a sensei");
       }
+      // Fetch the requester and the sensei's students
+      const [sender, students] = await Promise.all([
+        fetchUser(ctx.drizzle, request.senderId),
+        fetchStudents(ctx.drizzle, senseiId),
+      ]);
+      const activeStudents = students.filter((s) => s.rank === "GENIN");
+      // Ranks and villages may have changed since the request was sent
+      const pairingError =
+        user.rank === "GENIN"
+          ? senseiPairingError({ sensei: sender, student: user })
+          : senseiPairingError({ sensei: user, student: sender });
+      if (pairingError) return errorResponse(pairingError);
       if (activeStudents.length >= SENSEI_MAX_ACTIVE_STUDENTS) {
         return errorResponse(
           `Can only have ${SENSEI_MAX_ACTIVE_STUDENTS} active students`,
         );
       }
-      // Mutate. If not successfull, assume student already has a sensei
+      // Mutate. No row means the student found a sensei or left Genin meanwhile
       const result = await updateUserDataForAcceptRequest(
         ctx.drizzle,
         senseiId,
@@ -155,7 +159,7 @@ export const senseiRouter = createTRPCRouter({
           ...getAcceptRequestUserUpdate({ userRank: user.rank, senseiId }),
         };
       }
-      return errorResponse("Student already has a sensei");
+      return errorResponse("Student already has a sensei or is no longer Genin");
     }),
   removeStudent: protectedProcedure
     .meta({
@@ -195,6 +199,25 @@ export const senseiRouter = createTRPCRouter({
       return { success: true, message: "Left sensei", ...getLeaveSenseiUserUpdate() };
     }),
 });
+
+/**
+ * Explain why two players cannot form a sensei bond: both must share a village, the
+ * sensei must hold {@link SENSEI_REQUIRED_RANK} or higher and the student must be Genin.
+ */
+const senseiPairingError = ({
+  sensei,
+  student,
+}: {
+  sensei: Pick<UserData, "rank" | "villageId">;
+  student: Pick<UserData, "rank" | "villageId">;
+}) => {
+  if (sensei.villageId !== student.villageId) return "Sensei must be from same village";
+  if (!hasRequiredRank(sensei.rank, SENSEI_REQUIRED_RANK)) {
+    return "Genin can only learn from Jonin and higher";
+  }
+  if (student.rank !== "GENIN") return "Can only teach Genin";
+  return undefined;
+};
 
 /** Point the other party of a sensei request to the training grounds. */
 const notifySenseiUpdate = (userId: string) => {

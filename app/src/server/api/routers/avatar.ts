@@ -22,15 +22,22 @@ import {
   updateUserAvatar,
   updateUserDataForCreateAvatar,
 } from "@/queries/avatar";
-import { fetchUser, findUserById } from "@/queries/profile";
+import {
+  fetchUser,
+  findUserById,
+  findUserRoleById,
+  refundUserReputationPoints,
+} from "@/queries/profile";
 import {
   baseServerResponse,
   createTRPCRouter,
   errorResponse,
   protectedProcedure,
+  serverError,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { optimizeAvatarImage } from "@/server/utils/avatarImages";
+import { missingUserMessage } from "@/server/utils/sentry";
 import { canChangeContent } from "@/utils/permissions";
 import { mediaHistoryQuerySchema } from "@/validators/mediaHistory";
 import { userDeltaResponseSchema } from "@/validators/userCache";
@@ -53,33 +60,36 @@ export const avatarRouter = createTRPCRouter({
         return errorResponse("Not enough reputation points");
       }
       if (user.isBanned) return errorResponse("You are banned");
-      // Create avatar
+      // Only a successful reservation may spend generation and upload credits.
+      const debit = await updateUserDataForCreateAvatar(ctx.drizzle, ctx);
+      if (debit.rowsAffected !== 1) {
+        return errorResponse("Not enough reputation points");
+      }
       const { avatarUrl, thumbnailUrl } = await createUserAvatar(
         ctx.drizzle,
         user,
         true,
-      );
-      if (!avatarUrl)
+      ).catch(async (error: unknown) => {
+        await refundUserReputationPoints(ctx.drizzle, COST_GENERATE_AVATAR, ctx.userId);
+        throw error;
+      });
+      if (!avatarUrl) {
+        await refundUserReputationPoints(ctx.drizzle, COST_GENERATE_AVATAR, ctx.userId);
         return {
           ...errorResponse("Failed to create avatar"),
           ...getUnchargedAvatarUserUpdate(),
         };
+      }
       const userPatch = getGeneratedAvatarPatch(avatarUrl, thumbnailUrl);
-
-      // Mutate
-      const [result] = await Promise.all([
-        updateUserDataForCreateAvatar(ctx.drizzle, userPatch, ctx),
+      await Promise.all([
+        updateUserAvatar(ctx.drizzle, userPatch, ctx.userId),
         insertHistoricalAvatarForCreateAvatar(ctx.drizzle, ctx, userPatch),
       ]);
-      if (result.rowsAffected === 1) {
-        return {
-          success: true,
-          message: "Avatar created",
-          ...getCreatedAvatarUserUpdate({ userPatch }),
-        };
-      } else {
-        return errorResponse("Failed to upload avatar");
-      }
+      return {
+        success: true,
+        message: "Avatar created",
+        ...getCreatedAvatarUserUpdate({ userPatch }),
+      };
     }),
   getHistoricalAvatars: protectedProcedure
     .meta({ mcp: { description: "Get user's historical avatars" } })
@@ -88,12 +98,23 @@ export const avatarRouter = createTRPCRouter({
       const relationId = input.relationId ?? ctx.userId;
       const limit = input.limit ?? 50;
       const { cursor } = input;
-      const avatars = await listHistoricalAvatarForGetHistoricalAvatars(
-        ctx.drizzle,
-        relationId,
-        cursor,
-        limit,
-      );
+      // Another relation's history is content artwork, listed only to content staff.
+      const isOwnHistory = relationId === ctx.userId;
+      const [user, avatars] = await Promise.all([
+        isOwnHistory ? undefined : findUserRoleById(ctx.drizzle, ctx.userId),
+        listHistoricalAvatarForGetHistoricalAvatars(
+          ctx.drizzle,
+          relationId,
+          cursor,
+          limit,
+          !isOwnHistory,
+        ),
+      ]);
+      if (!isOwnHistory && !user)
+        throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
+      if (user && !canChangeContent(user.role)) {
+        return { data: [], nextCursor: undefined };
+      }
       let nextCursor: number | undefined;
       if (avatars.length > limit) {
         const nextItem = avatars.pop();

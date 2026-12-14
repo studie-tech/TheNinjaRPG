@@ -1,12 +1,17 @@
 import { z } from "zod";
 import {
+  MARRIAGE_PROPOSAL_WINDOW_HOURS,
+  MARRIAGE_PROPOSALS_PER_WINDOW,
+} from "@/drizzle/constants";
+import {
   deleteAssociation,
   fetchAssociations,
-  insertAssociation,
+  insertMarriageProposal,
+  insertMarriageWithinSlots,
   updateAssociation,
 } from "@/queries/marriage";
 import { fetchUser } from "@/queries/profile";
-import { fetchRequests, insertRequest } from "@/queries/sparring";
+import { fetchRequests } from "@/queries/sparring";
 
 import { fetchRequest, updateRequestState } from "@/routers/sparring";
 import {
@@ -16,7 +21,10 @@ import {
   protectedProcedure,
   publicProcedure,
 } from "@/server/api/trpc";
+import { secondsFromNow } from "@/utils/time";
 import { idSchema } from "@/validators/misc";
+
+const PROPOSAL_WINDOW_SECONDS = MARRIAGE_PROPOSAL_WINDOW_HOURS * 3600;
 
 export const marriageRouter = createTRPCRouter({
   createRequest: protectedProcedure
@@ -33,6 +41,9 @@ export const marriageRouter = createTRPCRouter({
         fetchAssociations(ctx.drizzle, ctx.userId, ["MARRIAGE"]),
       ]);
       // Guards
+      if (targetUser.userId === user.userId) {
+        return errorResponse("You cannot propose to yourself");
+      }
       if (
         userAssociations.length > 0 &&
         userAssociations.filter(
@@ -43,14 +54,29 @@ export const marriageRouter = createTRPCRouter({
       )
         return errorResponse("You are already married to this user");
       // Mutate
-      await insertRequest(ctx.drizzle, user.userId, targetUser.userId, "MARRIAGE");
-      // Create
+      const proposed = await insertMarriageProposal(
+        ctx.drizzle,
+        user.userId,
+        targetUser.userId,
+        secondsFromNow(-PROPOSAL_WINDOW_SECONDS),
+        MARRIAGE_PROPOSALS_PER_WINDOW,
+      );
+      if (proposed.rowsAffected === 0) {
+        return errorResponse(
+          `You cannot propose to ${targetUser.username} right now: a proposal between you is pending, they rejected you, or you sent them ${MARRIAGE_PROPOSALS_PER_WINDOW} proposals within the last ${MARRIAGE_PROPOSAL_WINDOW_HOURS} hours`,
+        );
+      }
       return { success: true, message: "You have proposed!" };
     }),
   getRequests: protectedProcedure
     .meta({ mcp: { description: "Get pending marriage requests" } })
     .query(async ({ ctx }) => {
-      return await fetchRequests(ctx.drizzle, ["MARRIAGE"], 3600 * 12, ctx.userId);
+      return await fetchRequests(
+        ctx.drizzle,
+        ["MARRIAGE"],
+        PROPOSAL_WINDOW_SECONDS,
+        ctx.userId,
+      );
     }),
   rejectRequest: protectedProcedure
     .meta({ mcp: { description: "Reject a marriage proposal" } })
@@ -123,13 +149,25 @@ export const marriageRouter = createTRPCRouter({
         "PENDING",
       );
       if (!accepted.success) return accepted;
-      await insertAssociation(
+      const married = await insertMarriageWithinSlots(
         ctx.drizzle,
         request.senderId,
         request.receiverId,
-        "MARRIAGE",
       );
-      // Create
+      if (married.rowsAffected === 0) {
+        // A concurrent marriage took a slot: reopen the proposal, as the guards above leave it
+        await updateRequestState(
+          ctx.drizzle,
+          input.id,
+          "PENDING",
+          "MARRIAGE",
+          undefined,
+          "ACCEPTED",
+        );
+        return errorResponse(
+          "No free marriage slot is left, or you are already married to this user",
+        );
+      }
       return { success: true, message: "Proposal Accepted" };
     }),
   getMarriedUsers: publicProcedure

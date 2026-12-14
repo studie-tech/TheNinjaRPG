@@ -51,7 +51,7 @@ it.each([false, true])(
       expect(notify).not.toHaveBeenCalled();
     } else {
       expect(await pending).toBe("chat");
-      expect(trigger).toHaveBeenCalledWith(["recipient"], "event", {
+      expect(trigger).toHaveBeenCalledWith(["private-inbox-recipient"], "event", {
         type: "newInbox",
         conversationId: "chat",
         countedAt: 1_000,

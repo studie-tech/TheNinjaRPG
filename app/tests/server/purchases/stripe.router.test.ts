@@ -212,11 +212,7 @@ describeWithDatabase("Stripe router guards and durable checkout terms", () => {
       .set({ createdAt: new Date(Date.now() - 25 * 3600000 - 5000) })
       .where(eq(stripeCheckout.id, purchase.requestId));
     expect((await caller.createCheckout(purchase)).success).toBe(false);
-    expect(
-      await (await callerFor(paypalRouter, BUYER)).getRecentRepsCount({
-        userId: BUYER,
-      }),
-    ).toBe(0);
+    expect(await (await callerFor(paypalRouter, BUYER)).getRecentRepsCount()).toBe(0);
     expect(
       (await caller.cancelCheckout({ checkoutId: purchase.requestId })).success,
     ).toBe(true);

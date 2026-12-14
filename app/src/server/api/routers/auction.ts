@@ -24,6 +24,8 @@ import {
   AUCTION_LISTING_STATES,
   AUCTION_LISTING_TYPES,
   auctionHouseLevelMessage,
+  RYO_CAP,
+  type UserRole,
 } from "@/drizzle/constants";
 import {
   type actionLog,
@@ -44,6 +46,7 @@ import {
   findAuctionBidForCancelAuction,
   findAuctionListingForCancelAuction,
   findAuctionListingForGetAuctionListing,
+  findAuctionListingViewer,
   findUserItemForCreateAuctionListing,
   insertActionLogForCancelAuction,
   insertActionLogForCreateAuctionListing,
@@ -62,7 +65,7 @@ import {
   updateUserItemForCreateAuctionListing,
   updateUserItemForSettleAuction,
 } from "@/queries/auction";
-import { fetchUser, findUserIdentityById, findUserRoleById } from "@/queries/profile";
+import { fetchUser, findUserIdentityById } from "@/queries/profile";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -106,18 +109,12 @@ export const auctionRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const { auctionId } = input;
 
-      const [listing, caller] = await Promise.all([
+      const [listing, viewer] = await Promise.all([
         findAuctionListingForGetAuctionListing(ctx.drizzle, auctionId),
-        findUserRoleById(ctx.drizzle, ctx.userId),
+        findAuctionListingViewer(ctx.drizzle, ctx.userId),
       ]);
 
-      if (
-        listing &&
-        caller?.role === "USER" &&
-        listing.listingType === "DIRECT" &&
-        listing.sellerId !== ctx.userId &&
-        listing.targetUserId !== ctx.userId
-      ) {
+      if (listing && !canViewAuctionListing(listing, viewer, ctx.userId)) {
         return null;
       }
 
@@ -491,6 +488,13 @@ export const auctionRouter = createTRPCRouter({
 
       // Check if bid meets or exceeds buyout price
       const isBuyoutBid = auction.buyoutPrice != null && amount >= auction.buyoutPrice;
+      if (
+        isBuyoutBid &&
+        auction.currencyType === "MONEY" &&
+        (auction.seller?.bank ?? 0) + getAuctionSellerPayout(amount) > RYO_CAP
+      ) {
+        return errorResponse(sellerBankFullMessage);
+      }
 
       let outbidUserId: string | null = null;
       if (auction.bids.length > 0) {
@@ -859,19 +863,13 @@ const settleAuctionWithoutRefunds = async (
     );
     rowsAffected = result.rowsAffected;
   } else {
-    const seller = alias(userData, "auctionSettlementSeller");
-
-    const sellerBalance =
-      auction.currencyType === "MONEY" ? seller.bank : seller.reputationPoints;
-    const buyerBalance =
-      auction.currencyType === "MONEY" ? userData.bank : userData.reputationPoints;
     // Separate seller and buyer aliases yield exactly one match. Constant prices avoid
     // depending on MySQL's unspecified multi-table assignment order during a bid raise.
     const result = await executeResultForSettleAuctionWithoutRefunds2(
       database,
       winningBid,
-      sellerBalance,
-      buyerBalance,
+      auction.currencyType,
+      winnerId !== undefined,
       raise,
       listingGuard,
       itemGuard,
@@ -966,9 +964,14 @@ const settleAuction = async (
       auction,
       amounts,
       accounts,
+      winnerId && winningBid ? getAuctionSellerPayout(winningBid.amount) : undefined,
     );
     if (payment.rowsAffected !== credits.size)
-      throwAuctionSettlementConflict("Auction recipient account is unavailable");
+      throwAuctionSettlementConflict(
+        winnerId
+          ? "The seller's bank cannot hold this payment, or a recipient account is unavailable; please try again later"
+          : "Auction recipient account is unavailable",
+      );
   }
   if (winningBid) {
     const won = await updateAuctionBidForSettleAuction(tx, winningBid);
@@ -1024,6 +1027,41 @@ export const mergeDeliveredItems = async (
     ),
   );
 };
+
+/**
+ * Whether a listing's details and bids are visible to the viewer, matching the privacy
+ * `getAuctionListings` applies: its seller, target and bidders always see it; other players
+ * see only auctions whose bidder level band includes them; staff roles see every listing.
+ */
+const canViewAuctionListing = (
+  listing: {
+    sellerId: string;
+    targetUserId: string | null;
+    listingType: (typeof AUCTION_LISTING_TYPES)[number];
+    bidderMinLevel: number;
+    bidderMaxLevel: number;
+    bids: { bidderId: string }[];
+  },
+  viewer: { role: UserRole; level: number } | undefined,
+  userId: string,
+) => {
+  if (
+    listing.sellerId === userId ||
+    listing.targetUserId === userId ||
+    listing.bids.some((bid) => bid.bidderId === userId)
+  )
+    return true;
+  if (!viewer) return false;
+  if (viewer.role !== "USER") return true;
+  return (
+    listing.listingType === "AUCTION" &&
+    viewer.level >= listing.bidderMinLevel &&
+    viewer.level <= listing.bidderMaxLevel
+  );
+};
+
+const sellerBankFullMessage =
+  "The seller's bank cannot hold this payment right now; try again later";
 
 const throwAuctionSettlementConflict = (message: string): never => {
   throw Object.assign(new Error(message), { name: "AuctionSettlementConflict" });

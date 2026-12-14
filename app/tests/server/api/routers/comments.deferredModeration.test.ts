@@ -8,6 +8,7 @@ import {
   forumThread,
   userNindo,
 } from "@/drizzle/schema";
+import { conversationChannel } from "@/libs/conversationEvents";
 import * as moderation from "@/libs/moderation/defer";
 import * as pusher from "@/libs/pusher";
 import { commentsRouter } from "@/routers/comments";
@@ -258,7 +259,7 @@ describe("posting moderation scheduling", () => {
   it("broadcasts a public message before its moderation callback runs", async () => {
     expect((await cases[0]!.run(makeClient())).success).toBe(true);
     expect(trigger).toHaveBeenCalledWith(
-      "conversation",
+      conversationChannel("conversation"),
       "event",
       expect.objectContaining({ message: "new" }),
     );

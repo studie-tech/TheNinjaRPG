@@ -26,6 +26,7 @@ import * as achievementCatalogue from "@/server/utils/caches/achievementCatalogu
 import { getPurchaseUserUpdate } from "@/server/utils/purchases/cache";
 import { grantStorePurchase } from "@/server/utils/purchases/grant";
 import { calcFedUgradeCost } from "@/utils/paypal";
+import { secondsFromNow } from "@/utils/time";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import { InstantNewQuestObjective, SimpleObjective } from "@/validators/objectives";
 import { ObjectiveReward } from "@/validators/rewards";
@@ -100,7 +101,7 @@ const seedUpgrade = async (source: "paypal" | "stripe") => {
       federalStatus: "NORMAL",
       amountCents: 500,
       reputationPoints: 0,
-      purchasedAt: new Date(),
+      purchasedAt: secondsFromNow(-60),
       grantedAt: new Date(),
       expiresAt: new Date(Date.now() + 86400000),
     });

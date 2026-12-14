@@ -1,4 +1,5 @@
 import dns from "node:dns";
+import type { RequestOptions } from "node:http";
 import { isIPv4 } from "node:net";
 import { sleep } from "@/utils/time";
 
@@ -183,3 +184,28 @@ export async function validateUrlForSsrf(
     return false;
   }
 }
+
+/**
+ * Connection `lookup` for `http.request` / `https.request` that refuses a host when any
+ * address it resolves to is private. The socket connects to exactly the addresses checked
+ * here, so a resolver cannot answer differently between validation and connection.
+ * Sockets skip `lookup` for IP-literal hosts: check those with `isPrivateIp` first.
+ */
+export const publicAddressLookup: NonNullable<RequestOptions["lookup"]> = (
+  hostname,
+  options,
+  callback,
+) => {
+  dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
+    if (error) return callback(error, []);
+    const first = addresses[0];
+    if (!first || addresses.some(({ address }) => isPrivateIp(address))) {
+      return callback(
+        new Error(`${hostname} does not resolve to public addresses`),
+        [],
+      );
+    }
+    if (options.all) callback(null, addresses);
+    else callback(null, first.address, first.family);
+  });
+};

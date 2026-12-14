@@ -1,13 +1,20 @@
 import { forumPost, userNindo } from "@/drizzle/schema";
 import { lockWithDailyTimer, runClaimedCron } from "@/libs/gamesettings";
 import {
+  extractContentUrls,
+  LINK_CLEANER_CONCURRENCY,
+  planLinkProbes,
+} from "@/libs/linkCleaner";
+import {
   listForumPostForGET,
   listUserNindoForGET,
   updateTableForProcessContentUrls,
 } from "@/queries/cleaner";
 import { drizzleDB } from "@/server/db";
 import { authenticateCronRequest } from "@/server/utils/cron";
+import { mapWithConcurrency } from "@/server/utils/push/batch";
 import { isUrlAccessible, isWithinImgTag } from "@/server/utils/url";
+import { shuffle } from "@/utils/array";
 
 const ENDPOINT_NAME = "daily-link-cleaner";
 
@@ -20,67 +27,61 @@ export const GET = async (request: Request) => {
 
   return runClaimedCron(timerCheck, "/api/daily-link-cleaner", async () => {
     // Find all content with URLs
-    const urlRegex = /(https?:\/\/[^\s"]+)/g;
     const [nindos, posts] = await Promise.all([
       listUserNindoForGET(drizzleDB),
       listForumPostForGET(drizzleDB),
     ]);
 
-    // Process nindos and forum posts in parallel
-    await Promise.all([
-      processContentUrls(nindos, userNindo, urlRegex),
-      processContentUrls(posts, forumPost, urlRegex),
+    // The probe budget is spent in a fresh order each run, so links it leaves out
+    // one day are reached on another.
+    const items = shuffle([
+      ...nindos.map((item) => ({ item, table: userNindo })),
+      ...posts.map((item) => ({ item, table: forumPost })),
     ]);
+    const reachability = await probeUrls(planLinkProbes(items.map(({ item }) => item)));
+
+    await Promise.all(
+      items.map(({ item, table }) => replaceUnreachableUrls(item, table, reachability)),
+    );
 
     return Response.json(`OK`);
   });
 };
 
-function processContentUrls<T extends { id: string; content: string }>(
-  items: T[],
-  table: typeof userNindo | typeof forumPost,
-  urlRegex: RegExp,
-) {
-  return Promise.all(
-    items.map(async (item) => {
-      // Extract all URLs from the content
-      const urls = [...item.content.matchAll(urlRegex)].map((match) => match[0]);
-
-      // Check all URLs in parallel
-      const urlChecks = await Promise.all(
-        urls.map(async (url) => {
-          // Replacing a link is permanent, so one failed probe is retried before it counts.
-          const isAccessible =
-            (await isUrlAccessible(url)) || (await isUrlAccessible(url));
-          const imgCheck = isWithinImgTag(item.content, url);
-          return { url, keep: isAccessible, ...imgCheck } as UrlCheckResult;
-        }),
-      );
-
-      // Replace inaccessible URLs
-      let newContent = item.content;
-      urlChecks.forEach(({ url, keep, isImg, fullTag }) => {
-        if (!keep) {
-          // Always replace image tags first if present
-          if (isImg && fullTag) {
-            newContent = newContent.replaceAll(fullTag, "[UNREACHABLE_IMG]");
-          }
-          // Then replace any remaining text occurrences of the URL
-          newContent = newContent.replaceAll(url, "[UNREACHABLE_URL]");
-        }
-      });
-
-      // Only update if content changed
-      if (newContent !== item.content) {
-        await updateTableForProcessContentUrls(drizzleDB, table, newContent, item);
-      }
-    }),
+/** Probe each planned link once, with bounded concurrency. */
+const probeUrls = async (urls: Set<string>) => {
+  const results = await mapWithConcurrency(
+    [...urls],
+    async (url) => {
+      // Replacing a link is permanent, so one failed probe is retried before it counts.
+      const isAccessible = (await isUrlAccessible(url)) || (await isUrlAccessible(url));
+      return [url, isAccessible] as const;
+    },
+    LINK_CLEANER_CONCURRENCY,
   );
-}
+  return new Map(results);
+};
 
-interface UrlCheckResult {
-  url: string;
-  keep: boolean;
-  isImg: boolean;
-  fullTag?: string;
-}
+/** Replace the links of `item` its probes found unreachable; unprobed links are kept. */
+const replaceUnreachableUrls = async (
+  item: { id: string; content: string },
+  table: typeof userNindo | typeof forumPost,
+  reachability: Map<string, boolean>,
+) => {
+  let newContent = item.content;
+  for (const url of extractContentUrls(item.content)) {
+    if (reachability.get(url) !== false) continue;
+    // Always replace image tags first if present
+    const { isImg, fullTag } = isWithinImgTag(item.content, url);
+    if (isImg && fullTag) {
+      newContent = newContent.replaceAll(fullTag, "[UNREACHABLE_IMG]");
+    }
+    // Then replace any remaining text occurrences of the URL
+    newContent = newContent.replaceAll(url, "[UNREACHABLE_URL]");
+  }
+
+  // Only update if content changed
+  if (newContent !== item.content) {
+    await updateTableForProcessContentUrls(drizzleDB, table, newContent, item);
+  }
+};

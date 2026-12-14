@@ -12,7 +12,7 @@ import {
  */
 
 import * as Sentry from "@sentry/nextjs";
-import type { LiveActivityKind } from "@/drizzle/constants";
+import { LIVE_ACTIVITY_MAX_PER_KIND, type LiveActivityKind } from "@/drizzle/constants";
 import type { DrizzleClient } from "@/server/db";
 import * as apns from "./apns";
 import type { PushResult } from "./types";
@@ -71,8 +71,29 @@ export const activityTokensToPrune = (
     .map((result) => result.token);
 
 /**
- * Push a new state to every one of `userIds`' activities of this kind. Never throws;
- * activities whose token APNs has retired are deleted.
+ * The distinct tokens one update addresses: at most `LIVE_ACTIVITY_MAX_PER_KIND` per
+ * account, taken in the order given (newest first), and each token once however many
+ * activity rows repeat it.
+ */
+export const activityTokensToNotify = (
+  activities: { userId: string; token: string }[],
+): string[] => {
+  const perUser = new Map<string, number>();
+  const tokens = new Set<string>();
+  for (const { userId, token } of activities) {
+    if (tokens.has(token)) continue;
+    const count = perUser.get(userId) ?? 0;
+    if (count >= LIVE_ACTIVITY_MAX_PER_KIND) continue;
+    perUser.set(userId, count + 1);
+    tokens.add(token);
+  }
+  return [...tokens];
+};
+
+/**
+ * Push a new state to `userIds`' activities of this kind, newest first and capped per
+ * account by `activityTokensToNotify`. Never throws; activities whose token APNs has
+ * retired are deleted.
  */
 export const pushActivityUpdate = async (
   client: DrizzleClient,
@@ -90,12 +111,14 @@ export const pushActivityUpdate = async (
       recipients,
       kind,
     );
-    if (activities.length === 0) return;
+    const tokens = activityTokensToNotify(activities);
+    if (tokens.length === 0) return;
 
+    const payload = buildActivityPayload(state, event);
     const results = await apns.sendBatch(
-      activities.map((activity) => ({
-        token: activity.token,
-        payload: buildActivityPayload(state, event),
+      tokens.map((token) => ({
+        token,
+        payload,
         pushType: "liveactivity" as const,
       })),
     );

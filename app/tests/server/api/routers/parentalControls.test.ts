@@ -10,6 +10,7 @@ import {
   userBlackList,
   userData,
 } from "@/drizzle/schema";
+import { conversationChannel } from "@/libs/conversationEvents";
 import { Pusher } from "@/libs/pusher";
 import { renameParentalContact } from "@/queries/parentalControls";
 import {
@@ -881,7 +882,7 @@ describeWithDatabase("parental controls", () => {
         for (const task of deferred) await task();
         expect(Moderations.prototype.create).toHaveBeenCalledTimes(1);
         expect(Pusher.prototype.trigger).toHaveBeenCalledWith(
-          "exempt",
+          conversationChannel("exempt"),
           "event",
           expect.objectContaining({
             message: "new",

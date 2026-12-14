@@ -4,7 +4,10 @@ import {
   OPENAI_DECISION_MODEL,
   STAFF_CONCERN_PROBABILITY_THRESHOLD,
 } from "@/drizzle/constants";
-import { conversationCommentContentHash } from "@/libs/conversationEvents";
+import {
+  conversationChannel,
+  conversationCommentContentHash,
+} from "@/libs/conversationEvents";
 import { getServerPusher } from "@/libs/pusher";
 import { flagConversationCommentStaffConcern } from "@/queries/comments";
 import type { DrizzleClient } from "@/server/db";
@@ -22,11 +25,15 @@ export const deferStaffConcern = (
       if (!(await classifyStaffConcern(info.content, info.title))) return;
       const { rowsAffected } = await flagConversationCommentStaffConcern(client, info);
       if (!rowsAffected) return;
-      await getServerPusher().trigger(info.conversationId, "event", {
-        message: "staffConcern",
-        commentId: info.commentId,
-        contentHash: await conversationCommentContentHash(info.content),
-      });
+      await getServerPusher().trigger(
+        conversationChannel(info.conversationId),
+        "event",
+        {
+          message: "staffConcern",
+          commentId: info.commentId,
+          contentHash: await conversationCommentContentHash(info.content),
+        },
+      );
     } catch {
       // Posting has succeeded; never attach private message text or SQL parameters to errors.
       Sentry.captureException(new Error("Deferred staff concern update unavailable"), {

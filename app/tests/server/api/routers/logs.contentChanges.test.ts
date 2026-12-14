@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "bun:test";
 import type { SQL } from "drizzle-orm";
-import { MySqlDialect } from "drizzle-orm/mysql-core";
+import { MySqlDialect, QueryBuilder } from "drizzle-orm/mysql-core";
 import type { UserRole } from "@/drizzle/constants";
+import { actionLog } from "@/drizzle/schema";
 import { logsRouter } from "@/routers/logs";
 import { resolverOf } from "../../../setup/testDatabase";
 
@@ -9,7 +10,14 @@ type ContentChanges = ReturnType<typeof logsRouter.createCaller>["getContentChan
 type Input = Parameters<ContentChanges>[0];
 type Entry = Awaited<ReturnType<ContentChanges>>["data"][number];
 type Label = { id: string; name: string };
-type Query = { where: SQL };
+type Query = { where: SQL | ((log: typeof actionLog) => SQL) };
+type Author = {
+  username: string;
+  role?: UserRole;
+  avatar?: string | null;
+  avatarLight?: string | null;
+};
+type Row = Omit<Entry, "user"> & { user: Author | null };
 
 const entry = (changes: string[] = []): Entry => ({
   userId: "author",
@@ -26,7 +34,7 @@ const setup = (
     role?: UserRole;
     userId?: string | null;
     targetExists?: boolean;
-    entries?: Entry[];
+    entries?: Row[];
     bloodlines?: Label[];
     villages?: Label[];
   } = {},
@@ -43,7 +51,9 @@ const setup = (
   const findEntries = vi.fn(async (_query: Query) => options.entries ?? [entry()]);
   const findBloodlines = vi.fn(async (_query: Query) => options.bloodlines ?? []);
   const findVillages = vi.fn(async (_query: Query) => options.villages ?? []);
+  const queryBuilder = new QueryBuilder();
   const drizzle = {
+    select: queryBuilder.select.bind(queryBuilder),
     query: {
       userData: { findFirst: findUser },
       actionLog: { findMany: findEntries },
@@ -64,7 +74,27 @@ const setup = (
   return { query, findUser, findEntries, findBloodlines, findVillages };
 };
 
-const params = (query: Query) => new MySqlDialect().sqlToQuery(query.where).params;
+const dialect = new MySqlDialect();
+const condition = (query: Query) =>
+  typeof query.where === "function" ? query.where(actionLog) : query.where;
+const params = (query: Query) => dialect.sqlToQuery(condition(query)).params;
+const whereSql = (query: Query) => dialect.sqlToQuery(condition(query)).sql;
+
+/** An entry written by a staff member whose name, id and avatar appear in its text. */
+const staffEntry = (relatedId: string | null = "content"): Row => ({
+  userId: "staff-id",
+  user: {
+    username: "Kakashi",
+    role: "CONTENT",
+    avatar: "https://cdn/kakashi.png",
+    avatarLight: "https://cdn/kakashi-light.png",
+  },
+  createdAt: new Date(0),
+  changes: ['Updated: {"updatedByUserId":"staff-id"}', "Reset by Kakashi"],
+  relatedId,
+  relatedMsg: "Mass reset by Kakashi",
+  relatedImage: "https://cdn/kakashi-light.png",
+});
 
 describe("logs.getContentChanges", () => {
   it.each([undefined, ""])(
@@ -187,5 +217,109 @@ describe("logs.getContentChanges", () => {
       ],
     ]);
     expect(result.nextCursor).toBe(1);
+  });
+  it.each([
+    [null, true],
+    ["USER", true],
+    ["MODERATOR", true],
+    ["CONTENT-ADMIN", false],
+  ] as const)(
+    "limits guide history to published guides for viewer role %p",
+    async (role, isLimited) => {
+      const { query, findEntries } = setup(role ? { role } : { userId: null });
+
+      await query({ logtype: "guide" });
+
+      const where = findEntries.mock.calls[0]![0];
+      expect(whereSql(where).includes("`GuideArticle`.`published`")).toBe(isLimited);
+      expect(params(where)).toEqual(isLimited ? ["guide", true] : ["guide"]);
+    },
+  );
+
+  it("leaves other log types unfiltered by guide publication", async () => {
+    const { query, findEntries } = setup();
+
+    await query({ logtype: "jutsu" });
+
+    expect(whereSql(findEntries.mock.calls[0]![0])).not.toContain("GuideArticle");
+  });
+
+  it.each([null, "USER"] as const)(
+    "removes a staff author's name, id and avatar for viewer %p",
+    async (role) => {
+      const { query } = setup({
+        ...(role ? { role } : { userId: null }),
+        entries: [staffEntry()],
+      });
+
+      expect((await query()).data[0]).toEqual({
+        userId: "staff",
+        user: { username: "staff" },
+        createdAt: new Date(0),
+        changes: ['Updated: {"updatedByUserId":"staff"}', "Reset by staff"],
+        relatedId: "content",
+        relatedMsg: "Mass reset by staff",
+        relatedImage: null,
+      });
+    },
+  );
+
+  it("keeps staff author details for viewers allowed to see them", async () => {
+    const { query } = setup({ role: "MODERATOR", entries: [staffEntry()] });
+
+    const { user, ...row } = staffEntry();
+    expect((await query()).data[0]).toEqual({
+      ...row,
+      user: { username: user!.username },
+    });
+  });
+
+  it("filters public searches on redacted SQL before pagination", async () => {
+    const { query, findEntries } = setup({ entries: [] });
+
+    expect(await query({ search: "Kakashi", limit: 1 })).toEqual({
+      data: [],
+      nextCursor: null,
+    });
+    const where = whereSql(findEntries.mock.calls[0]![0]);
+    expect(where).toContain("REGEXP_REPLACE");
+    expect(where).toContain("logSearchActor");
+    expect(findEntries).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps unsearched public browsing on its simple query", async () => {
+    const { query, findEntries } = setup();
+    await query();
+    expect(whereSql(findEntries.mock.calls[0]![0])).not.toContain("REGEXP_REPLACE");
+  });
+
+  it("does not filter searches for viewers allowed to see authors", async () => {
+    const { query, findEntries } = setup({
+      role: "MODERATOR",
+      entries: [staffEntry()],
+    });
+
+    expect((await query({ search: "Kakashi" })).data).toHaveLength(1);
+    expect(whereSql(findEntries.mock.calls[0]![0])).not.toContain("REGEXP_REPLACE");
+  });
+
+  it("keeps entries about the author's own character and by players", async () => {
+    const own = staffEntry("staff-id");
+    const player: Row = {
+      ...staffEntry(),
+      user: { ...staffEntry().user!, role: "USER" },
+    };
+    const { query } = setup({ entries: [own, player] });
+
+    const data = (await query()).data;
+    for (const [index, row] of [own, player].entries()) {
+      expect(data[index]).toMatchObject({
+        userId: "staff",
+        user: { username: "staff" },
+        changes: row.changes,
+        relatedMsg: row.relatedMsg,
+        relatedImage: row.relatedImage,
+      });
+    }
   });
 });

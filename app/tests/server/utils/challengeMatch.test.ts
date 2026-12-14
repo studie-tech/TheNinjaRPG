@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import * as Sentry from "@sentry/nextjs";
 import * as nextServer from "next/server";
 import type { BattleType } from "@/drizzle/constants";
+import { conversationChannel } from "@/libs/conversationEvents";
 import { Pusher } from "@/libs/pusher";
 import * as comments from "@/queries/comments";
 import type { DrizzleClient } from "@/server/db";
@@ -82,10 +83,14 @@ it.each([
         opponentName: "Rival",
       },
     ]);
-    expect(Pusher.prototype.trigger).toHaveBeenCalledWith("global", "event", {
-      message: "new",
-      commentId: expect.any(String),
-    });
+    expect(Pusher.prototype.trigger).toHaveBeenCalledWith(
+      conversationChannel("global"),
+      "event",
+      {
+        message: "new",
+        commentId: expect.any(String),
+      },
+    );
   },
 );
 

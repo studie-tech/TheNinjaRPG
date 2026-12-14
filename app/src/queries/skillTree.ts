@@ -17,6 +17,7 @@ import {
   userSkill,
 } from "@/drizzle/schema";
 import type { MasterySources } from "@/libs/mastery";
+import { insertValuesWhere } from "@/queries/concurrency";
 import type { DrizzleClient } from "@/server/db";
 import { getNextUserSnapshotAt } from "@/utils/time";
 
@@ -141,25 +142,56 @@ export const findSkillWithFolderById = (
     with: { folder: true },
   });
 
-/** Build the `userSkill` update for `purchaseSkill`, setting `activated`, using predicates on `id`. */
+/**
+ * Whether the user's unspent skill points still cover `cost`, counted from the skills
+ * activated when the write runs rather than from the request's opening read, so
+ * concurrent purchases cannot each spend the same points. The spent total is an
+ * aggregate in a derived table, which MySQL materializes, so a write to `userSkill`
+ * may consult it.
+ */
+const affordsSkillGuard = (userId: string, cost: number) => sql`EXISTS (
+  SELECT 1 FROM ${userData}
+  WHERE ${userData.userId} = ${userId}
+    AND ${userData.skillPoints} >= ${cost} + (
+      SELECT spent.total FROM (
+        SELECT COALESCE(SUM(${skillTree.costSkillPoints}), 0) AS total
+        FROM ${userSkill}
+        INNER JOIN ${skillTree} ON ${skillTree.id} = ${userSkill.skillId}
+        WHERE ${userSkill.userId} = ${userId} AND ${userSkill.activated} = true
+      ) AS spent
+    )
+)`;
+
+/** Activate an owned skill while it is inactive and the user's unspent points cover it; check `rowsAffected`. */
 export const updateUserSkillForPurchaseSkill = (
   client: Pick<DrizzleClient, "update">,
-  existingUserSkill: { id: string },
+  existingUserSkill: { id: string; userId: string },
+  skill: { costSkillPoints: number },
 ) =>
   client
     .update(userSkill)
     .set({ activated: true })
-    .where(eq(userSkill.id, existingUserSkill.id));
+    .where(
+      and(
+        eq(userSkill.id, existingUserSkill.id),
+        eq(userSkill.activated, false),
+        affordsSkillGuard(existingUserSkill.userId, skill.costSkillPoints),
+      ),
+    );
 
-/** Build the `userSkill` insert for `purchaseSkill`, updating duplicate keys. */
+/** Insert a purchased skill, activated, while the user's unspent points cover it; check `rowsAffected`. */
 export const insertUserSkillForPurchaseSkill = (
-  client: Pick<DrizzleClient, "insert">,
+  client: Pick<DrizzleClient, "execute">,
   row: { id: string; userId: string; skillId: string; purchasedAt: Date },
+  skill: { costSkillPoints: number },
 ) =>
-  client
-    .insert(userSkill)
-    .values({ ...row, activated: true })
-    .onDuplicateKeyUpdate({ set: { activated: true } });
+  insertValuesWhere(
+    client,
+    userSkill,
+    { ...row, activated: true },
+    affordsSkillGuard(row.userId, skill.costSkillPoints),
+    { ignoreDuplicate: true },
+  );
 
 /** Build the `skillTree` insert for `create`. */
 export const insertSkillTreeForCreate = (
@@ -243,11 +275,15 @@ export const updateSkillTreeForUpdate = (
     .set({ ...data, updatedAt: getNextUserSnapshotAt(skill.updatedAt) })
     .where(and(eq(skillTree.id, input.id), eq(skillTree.updatedAt, skill.updatedAt)));
 
-/** Build the `skillTree` lookup for `delete`, using predicates on `id`. */
+/** Build the `skillTree` lookup for `delete`, with its folder's visibility, using predicates on `id`. */
 export const findSkillTreeForDelete = (
   client: Pick<DrizzleClient, "query">,
   input: { id: string },
-) => client.query.skillTree.findFirst({ where: eq(skillTree.id, input.id) });
+) =>
+  client.query.skillTree.findFirst({
+    where: eq(skillTree.id, input.id),
+    with: { folder: { columns: { hidden: true } } },
+  });
 
 /** Build the `userSkill` listing for `delete`, selecting one `id` to test for any owner. */
 export const listUserSkillForDelete = (
@@ -467,13 +503,17 @@ export const findSkillTreeFolderForUpdateFolder = (
     where: eq(skillTreeFolder.id, input.id),
   });
 
-/** Build the `skillTreeFolder` update for `updateFolder`, using predicates on `id`. */
+/**
+ * Update a folder while its visibility is still the `hidden` value the caller checked,
+ * so a save cannot revert a concurrent hide; check `rowsAffected`.
+ */
 export const updateSkillTreeFolderForUpdateFolder = (
   client: Pick<DrizzleClient, "update">,
   input: {
     data: SkillTreeFolderInput;
     id: string;
   },
+  folder: { hidden: boolean },
 ) =>
   client
     .update(skillTreeFolder)
@@ -485,16 +525,18 @@ export const updateSkillTreeFolderForUpdateFolder = (
       order: input.data.order || 0,
       updatedAt: new Date(),
     })
-    .where(eq(skillTreeFolder.id, input.id));
+    .where(
+      and(eq(skillTreeFolder.id, input.id), eq(skillTreeFolder.hidden, folder.hidden)),
+    );
 
-/** Build the `skillTreeFolder` lookup for `deleteFolder`, selecting only `id`, using predicates on `id`. */
+/** Build the `skillTreeFolder` lookup for `deleteFolder`, selecting `id` and `hidden`, using predicates on `id`. */
 export const findSkillTreeFolderForDeleteFolder = (
   client: Pick<DrizzleClient, "query">,
   input: { id: string },
 ) =>
   client.query.skillTreeFolder.findFirst({
     where: eq(skillTreeFolder.id, input.id),
-    columns: { id: true },
+    columns: { id: true, hidden: true },
   });
 
 /** Build the `skillTree` listing for `deleteFolder`, selecting only `id`, using predicates on `folderId`. */
