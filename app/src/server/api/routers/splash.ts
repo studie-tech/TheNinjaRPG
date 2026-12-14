@@ -1,6 +1,10 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { editedReason, outdateProposalsFor } from "@/libs/contentReview/outdate";
+import {
+  deletedReason,
+  editedReason,
+  outdateProposalsFor,
+} from "@/libs/contentReview/outdate";
 import {
   nextSplashChangeAt,
   splashEditable,
@@ -8,7 +12,7 @@ import {
 } from "@/libs/splash";
 import { fetchUser } from "@/queries/profile";
 import {
-  deleteSplashEntryForRollback,
+  deleteSplashEntry,
   findSplashEntry,
   findSplashTopic,
   insertSplashEntry,
@@ -91,7 +95,7 @@ export const splashRouter = createTRPCRouter({
         await logSplashUpdate(ctx.drizzle, ctx.userId, id, {}, input.data);
       } catch (error) {
         // Creation is incomplete without its audit record; do not publish a partial write.
-        await deleteSplashEntryForRollback(ctx.drizzle, id);
+        await deleteSplashEntry(ctx.drizzle, id);
         throw error;
       }
       return { success: true, message: id };
@@ -128,6 +132,37 @@ export const splashRouter = createTRPCRouter({
         ),
       ]);
       return { success: true, message: "Announcement saved" };
+    }),
+  delete: protectedProcedure
+    .input(z.object({ id: z.string().min(1).max(191) }))
+    .output(baseServerResponse)
+    .mutation(async ({ ctx, input }) => {
+      const [user, entry] = await Promise.all([
+        fetchUser(ctx.drizzle, ctx.userId),
+        findSplashEntry(ctx.drizzle, input.id),
+      ]);
+      if (user.isBanned || !canChangeContent(user.role))
+        return errorResponse("Only content staff can manage announcements");
+      if (!entry) return errorResponse("Announcement not found");
+      const result = await deleteSplashEntry(ctx.drizzle, input.id);
+      if (!result.rowsAffected) return errorResponse("Announcement not found");
+      await Promise.all([
+        logSplashUpdate(
+          ctx.drizzle,
+          ctx.userId,
+          input.id,
+          splashEditable(entry),
+          {},
+          "Delete",
+        ),
+        outdateProposalsFor(
+          ctx.drizzle,
+          "SPLASH",
+          [input.id],
+          deletedReason("SPLASH", entry.name, user.username),
+        ),
+      ]);
+      return { success: true, message: "Announcement deleted" };
     }),
   setEnabled: protectedProcedure
     .input(z.object({ id: z.string().min(1).max(191), enabled: z.boolean() }))

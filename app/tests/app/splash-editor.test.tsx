@@ -23,6 +23,7 @@ let entries = [splashEntry()];
 let pending = false;
 const create = vi.fn();
 const update = vi.fn();
+const remove = vi.fn();
 
 beforeEach(() => {
   installBrowserGlobals();
@@ -34,6 +35,7 @@ beforeEach(() => {
   entries = [splashEntry()];
   create.mockClear();
   update.mockClear();
+  remove.mockClear();
   vi.spyOn(userContext, "useRequiredUserData").mockReturnValue({
     data: { role: "CONTENT-ADMIN" },
   } as never);
@@ -46,6 +48,7 @@ beforeEach(() => {
         create: { mutate: create, isPending: pending },
         update: { mutate: update, isPending: false },
         setEnabled: { mutate: vi.fn(), isPending: false },
+        remove: { mutate: remove, isPending: pending },
       }) as never,
   );
   vi.spyOn(ContentImageSelector, "default").mockImplementation((props) => {
@@ -138,4 +141,62 @@ it("disables image operations while an announcement save is pending", () => {
   pending = true;
   view.rerender(<SplashEditorPage />);
   expect(selector.disabled).toBe(true);
+});
+
+it("shows exact creation and last-edit times in UTC and sorts by recency", () => {
+  entries = [
+    splashEntry({ priority: 100, updatedAt: new Date("2026-12-01T10:15:00Z") }),
+    splashEntry({
+      id: "recent",
+      name: "Recent news",
+      priority: 1,
+      createdAt: new Date("2026-12-02T11:30:00Z"),
+      updatedAt: new Date("2026-12-03T12:45:00Z"),
+    }),
+  ];
+  const view = render(<SplashEditorPage />);
+  expect(view.getByText("All dates in UTC")).toBeTruthy();
+  expect(view.getByText("2026-12-01 10:15").getAttribute("dateTime")).toBe(
+    "2026-12-01T10:15:00.000Z",
+  );
+  expect(view.getAllByRole("article")[0]!.textContent).toContain("Defend the village");
+  for (const value of ["created", "edited"]) {
+    fireEvent.change(view.getByLabelText("Sort by"), { target: { value } });
+    expect(view.getAllByRole("article")[0]!.textContent).toContain("Recent news");
+  }
+});
+
+it("requires confirmation before deleting and retains the dialog on failure", async () => {
+  let feedback: Parameters<typeof splash.useSplashMutations>[0];
+  vi.spyOn(splash, "useSplashMutations").mockImplementation((callbacks) => {
+    feedback = callbacks;
+    return {
+      create: { mutate: create },
+      update: { mutate: update },
+      setEnabled: {},
+      remove: { mutate: remove, isPending: pending },
+    } as never;
+  });
+  const view = render(<SplashEditorPage />);
+  fireEvent.click(view.getByRole("button", { name: "Delete" }));
+  const dialog = await view.findByRole("dialog", { name: "Delete announcement?" });
+  expect(dialog.textContent).toContain("Defend the village");
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(view.getByRole("button", { name: "Delete announcement" }));
+  expect(remove).toHaveBeenCalledWith({ id: "tower-dispatch" });
+  await act(async () =>
+    feedback.onSuccess({ success: false, message: "Could not delete" }),
+  );
+  expect(view.getByRole("alert").textContent).toBe("Could not delete");
+  expect(view.getByRole("dialog")).toBeTruthy();
+  pending = true;
+  view.rerender(<SplashEditorPage />);
+  expect(
+    (view.getByRole("button", { name: "Deleting…" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+  await act(async () =>
+    feedback.onSuccess({ success: true, message: "Announcement deleted" }),
+  );
+  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  expect(view.getByText("Announcement deleted")).toBeTruthy();
 });
