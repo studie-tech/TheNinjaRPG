@@ -44,8 +44,8 @@ const conversationOf = (channelName: string) =>
   conversationIdFromChannel(channelName) ?? channelName;
 const pusher = {
   subscribe: (channelName: string) => ({
-    bind: (_name: string, handler: Handler) => {
-      handlers[conversationOf(channelName)] = handler;
+    bind: (name: string, handler: Handler) => {
+      if (name === "event") handlers[conversationOf(channelName)] = handler;
     },
     unbind: () => {},
   }),

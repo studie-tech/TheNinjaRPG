@@ -45,11 +45,13 @@ export const conversationCommentContentHash = async (content: string) => {
 type Listener = {
   cacheKey: string;
   onEvent: (event: ConversationEvent, ownsCacheUpdate: boolean) => void;
+  onSubscribed?: () => void;
 };
 
 type Subscription = {
   listeners: Set<Listener>;
   onEvent: (event: ConversationEvent) => void;
+  onSubscribed: () => void;
 };
 
 const subscriptions = new WeakMap<Pusher, Map<string, Subscription>>();
@@ -60,6 +62,7 @@ export const subscribeConversation = (
   conversationId: string,
   cacheKey: string,
   onEvent: Listener["onEvent"],
+  onSubscribed?: Listener["onSubscribed"],
 ) => {
   let channels = subscriptions.get(pusher);
   if (!channels) {
@@ -80,17 +83,34 @@ export const subscribeConversation = (
           updated.add(listener.cacheKey);
         }
       },
+      onSubscribed: () => {
+        const refreshed = new Set<string>();
+        for (const listener of listeners) {
+          if (!listener.onSubscribed || refreshed.has(listener.cacheKey)) continue;
+          listener.onSubscribed();
+          refreshed.add(listener.cacheKey);
+        }
+      },
     };
     channels.set(conversationId, subscription);
     channel.bind("event", subscription.onEvent);
+    // Private authorization finishes after connection; confirmation closes the
+    // history/subscribe gap initially and after every reconnect.
+    channel.bind("pusher:subscription_succeeded", subscription.onSubscribed);
   }
   const { listeners } = subscription;
-  const listener = { cacheKey, onEvent };
+  const isCacheFollowed = [...listeners].some(
+    (listener) => listener.cacheKey === cacheKey && listener.onSubscribed,
+  );
+  const listener = { cacheKey, onEvent, onSubscribed };
   listeners.add(listener);
+  // Another surface may already hold this channel open when its history view joins.
+  if (channel.subscribed && !isCacheFollowed) onSubscribed?.();
   return () => {
     listeners.delete(listener);
     if (listeners.size > 0) return;
     channel.unbind("event", subscription.onEvent);
+    channel.unbind("pusher:subscription_succeeded", subscription.onSubscribed);
     pusher.unsubscribe(channelName);
     channels.delete(conversationId);
   };

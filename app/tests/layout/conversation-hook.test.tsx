@@ -59,6 +59,7 @@ const row = (id: string, content: string, username = "Me") => ({
 });
 const clients: QueryClient[] = [];
 let receive: (event: object) => void;
+let subscribed: () => void;
 let typingSent: unknown[];
 let createInputs: unknown[];
 let finishCreate: (value: object) => void;
@@ -68,8 +69,9 @@ let searchReads: string[] = [];
 let fetchInputs: unknown[] = [];
 const pusher = {
   subscribe: () => ({
-    bind: (_event: string, handler: typeof receive) => {
-      receive = handler;
+    bind: (event: string, handler: typeof receive) => {
+      if (event === "event") receive = handler;
+      if (event === "pusher:subscription_succeeded") subscribed = handler as () => void;
     },
     unbind: vi.fn(),
   }),
@@ -106,6 +108,7 @@ afterEach(async () => {
 const mount = (
   isPublic = true,
   rows = [row("a", "Alpha"), row("b", "Bravo", "Peer")],
+  withFloatingView = false,
 ) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false } },
@@ -149,7 +152,13 @@ const mount = (
     hook.result.current = useConversation({ convo_id: "chat", refreshKey: 0 });
     return hook.result.current.searchButtonElement;
   };
-  render(<Harness />, { wrapper });
+  render(
+    <>
+      <Harness />
+      {withFloatingView && <Harness />}
+    </>,
+    { wrapper },
+  );
   return hook;
 };
 
@@ -586,3 +595,29 @@ it("gives an AI sender's missing details defaults rather than the poster's", asy
   expect(createInputs[0]).toEqual(expect.objectContaining({ senderId: "ai" }));
   await act(async () => finishCreate({ success: false, message: "Nope" }));
 });
+
+for (const withFloatingView of [false, true]) {
+  it(`catches up messages missed during private authorization and reconnect${withFloatingView ? " with a shared floating view" : ""}`, async () => {
+    const rows = [row("a", "Alpha"), row("b", "Bravo", "Peer")];
+    const hook = mount(false, rows, withFloatingView);
+    await loaded(hook);
+    const initialReads = reads;
+    rows.unshift(row("auth-gap", "Sent during authorization", "Peer"));
+    expect(hook.result.current.allComments?.map((comment) => comment.id)).toEqual([
+      "a",
+      "b",
+    ]);
+    await act(async () => subscribed());
+    await waitFor(() =>
+      expect(hook.result.current.allComments?.[0]?.id).toBe("auth-gap"),
+    );
+    expect(reads).toBe(initialReads + 1);
+    rows.unshift(row("offline-gap", "Sent while offline", "Peer"));
+    await act(async () => subscribed());
+    await waitFor(() =>
+      expect(hook.result.current.allComments?.[0]?.id).toBe("offline-gap"),
+    );
+    expect(reads).toBe(initialReads + 2);
+    expect(fetchInputs).toEqual([]);
+  });
+}
