@@ -666,6 +666,10 @@
     {
       "image": "https://ui0arpl8sm.ufs.sh/f/content-Lqse0syYsnLnV0wGxhDb7.webp",
       "profile": "quest.hollow-bellworks-entrance"
+    },
+    {
+      "image": "https://ui0arpl8sm.ufs.sh/f/content-3TRoxt7ym-14QzSebAfm-.webp",
+      "profile": "quest.prison-island-gate"
     }
   ],
   "models": {
@@ -1502,6 +1506,16 @@
         "decodedBytes": 83584
       },
       "displayHeight": 5.893922199153645,
+      "randomRotation": false
+    },
+    "quest.prison-island-gate": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7SPU2OXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "sha256": "090977262962de794a9c6116b50c2273545660cb77e9db3f1d9ed9bd78dcac85",
+        "bytes": 69014,
+        "decodedBytes": 261916
+      },
+      "displayHeight": 9.008991368416114,
       "randomRotation": false
     }
   }
