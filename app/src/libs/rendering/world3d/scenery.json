@@ -678,6 +678,14 @@
     {
       "image": "https://ui0arpl8sm.ufs.sh/f/OZwsCdJLe55T7Yc58iNXG.png",
       "profile": "quest.wyrmspire-cavern"
+    },
+    {
+      "image": "https://ui0arpl8sm.ufs.sh/f/KTknSDPjxrjmGQj-icWnX.png",
+      "profile": "quest.wyrmspire-range"
+    },
+    {
+      "image": "https://ui0arpl8sm.ufs.sh/f/N7kF1TGWfhs3XzWODNibz.png",
+      "profile": "quest.kuzenbo-shrine"
     }
   ],
   "models": {
@@ -1544,6 +1552,26 @@
         "decodedBytes": 728480
       },
       "displayHeight": 1.498412545369856,
+      "randomRotation": false
+    },
+    "quest.wyrmspire-range": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4hELujnlYIif5CL8BKvMsOh2ZnmS7yHt0jTD",
+        "sha256": "a861f20841cd729bd635086e245e9c325236b08a1d43dfbd8face1b3b18046e0",
+        "bytes": 768144,
+        "decodedBytes": 790736
+      },
+      "displayHeight": 1.6282654951018574,
+      "randomRotation": false
+    },
+    "quest.kuzenbo-shrine": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcmyK1FSnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
+        "sha256": "6ca1ef267d0f2bc2d9c79f69fb61a813b7d848a945afbac1c93b2eb48ea582a5",
+        "bytes": 51105,
+        "decodedBytes": 98204
+      },
+      "displayHeight": 5.048836351848756,
       "randomRotation": false
     }
   }
