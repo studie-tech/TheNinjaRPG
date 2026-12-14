@@ -30,6 +30,7 @@ export async function isUrlAccessible(url: string): Promise<boolean> {
   if (isIP(host) && isPrivateIp(host)) return false;
 
   const client = parsed.protocol === "https:" ? https : http;
+  // Malformed credentials can make request construction throw before error listeners exist.
   return new Promise<boolean>((resolve) => {
     const request = client.request(
       parsed,
@@ -50,7 +51,7 @@ export async function isUrlAccessible(url: string): Promise<boolean> {
       resolve(false);
     });
     request.end();
-  });
+  }).catch(() => false);
 }
 
 /**

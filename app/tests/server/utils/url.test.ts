@@ -100,6 +100,13 @@ describe("isUrlAccessible", () => {
     expect(await isUrlAccessible("https://example.com/")).toBe(false);
   });
 
+  it.each(["http://%zz@example.com/", "https://user:%zz@example.com/"])(
+    "treats malformed credentials in %s as unreachable",
+    async (url) => {
+      await expect(isUrlAccessible(url)).resolves.toBe(false);
+    },
+  );
+
   it.each(["127.0.0.1", "::1", "::ffff:127.0.0.1", "169.254.169.254"])(
     "refuses a host resolving to private address %s at connect time",
     async (address) => {
