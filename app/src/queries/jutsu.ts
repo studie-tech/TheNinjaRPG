@@ -451,20 +451,13 @@ export const executeWriteForImportJutsuLoadout = (
 };
 
 /**
- * Build the `jutsu` listing for `getReskinParents`, using predicates on `reskinParentJutsuId`,
- * `jutsuRank` and, unless `allowHidden`, `hidden`.
+ * Build the minimal reskin-parent catalog, including visibility for the caller's
+ * permission filter so the catalog and account can load in parallel.
  */
-export const listJutsuForGetReskinParents = (
-  client: Pick<DrizzleClient, "query">,
-  allowHidden: boolean,
-) =>
+export const listJutsuForGetReskinParents = (client: Pick<DrizzleClient, "query">) =>
   client.query.jutsu.findMany({
-    columns: { id: true, name: true, bloodlineId: true },
-    where: and(
-      isNull(jutsu.reskinParentJutsuId),
-      ne(jutsu.jutsuRank, "H"),
-      allowHidden ? undefined : eq(jutsu.hidden, false),
-    ),
+    columns: { id: true, name: true, bloodlineId: true, hidden: true },
+    where: and(isNull(jutsu.reskinParentJutsuId), ne(jutsu.jutsuRank, "H")),
     orderBy: asc(jutsu.name),
   });
 

@@ -826,8 +826,13 @@ export const jutsuRouter = createTRPCRouter({
 
   /** Jutsu a reskin may be built on; unreleased ones are listed for content editors only. */
   getReskinParents: protectedProcedure.query(async ({ ctx }) => {
-    const allowHidden = await fetchCanListHiddenContent(ctx.drizzle, ctx.userId);
-    return await listJutsuForGetReskinParents(ctx.drizzle, allowHidden);
+    const [allowHidden, parents] = await Promise.all([
+      fetchCanListHiddenContent(ctx.drizzle, ctx.userId),
+      listJutsuForGetReskinParents(ctx.drizzle),
+    ]);
+    return parents.flatMap(({ hidden, ...parent }) =>
+      allowHidden || !hidden ? [parent] : [],
+    );
   }),
 
   /** Jutsu linked to a bloodline reskin; hidden ones are listed for content editors only. */

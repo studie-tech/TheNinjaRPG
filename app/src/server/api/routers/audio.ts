@@ -4,7 +4,7 @@ import {
   insertHistoricalSoundEffect,
   selectHistoricalSoundEffectForGetHistorical,
 } from "@/queries/audio";
-import { findUserById } from "@/queries/profile";
+import { findUserById, findUserRoleById } from "@/queries/profile";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -43,7 +43,7 @@ export const audioRouter = createTRPCRouter({
       const limit = input.limit ?? 50;
       const { cursor } = input;
       const [user, rows] = await Promise.all([
-        findUserById(ctx.drizzle, ctx.userId),
+        findUserRoleById(ctx.drizzle, ctx.userId),
         selectHistoricalSoundEffectForGetHistorical(
           ctx.drizzle,
           relationId,

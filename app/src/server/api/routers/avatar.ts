@@ -22,15 +22,22 @@ import {
   updateUserAvatar,
   updateUserDataForCreateAvatar,
 } from "@/queries/avatar";
-import { fetchUser, findUserById, refundUserReputationPoints } from "@/queries/profile";
+import {
+  fetchUser,
+  findUserById,
+  findUserRoleById,
+  refundUserReputationPoints,
+} from "@/queries/profile";
 import {
   baseServerResponse,
   createTRPCRouter,
   errorResponse,
   protectedProcedure,
+  serverError,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { optimizeAvatarImage } from "@/server/utils/avatarImages";
+import { missingUserMessage } from "@/server/utils/sentry";
 import { canChangeContent } from "@/utils/permissions";
 import { mediaHistoryQuerySchema } from "@/validators/mediaHistory";
 import { userDeltaResponseSchema } from "@/validators/userCache";
@@ -94,7 +101,7 @@ export const avatarRouter = createTRPCRouter({
       // Another relation's history is content artwork, listed only to content staff.
       const isOwnHistory = relationId === ctx.userId;
       const [user, avatars] = await Promise.all([
-        isOwnHistory ? undefined : fetchUser(ctx.drizzle, ctx.userId),
+        isOwnHistory ? undefined : findUserRoleById(ctx.drizzle, ctx.userId),
         listHistoricalAvatarForGetHistoricalAvatars(
           ctx.drizzle,
           relationId,
@@ -103,6 +110,8 @@ export const avatarRouter = createTRPCRouter({
           !isOwnHistory,
         ),
       ]);
+      if (!isOwnHistory && !user)
+        throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       if (user && !canChangeContent(user.role)) {
         return { data: [], nextCursor: undefined };
       }

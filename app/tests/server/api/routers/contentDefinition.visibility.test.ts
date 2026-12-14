@@ -7,6 +7,7 @@ import { jutsuRouter } from "@/server/api/routers/jutsu";
 import { questsRouter } from "@/server/api/routers/quests";
 import { sageModeRouter } from "@/server/api/routers/sageMode";
 import { canViewContentDefinition } from "@/utils/permissions";
+import { deferred } from "../../../setup/deferred";
 import { resolverOf } from "../../../setup/testDatabase";
 
 type Viewer = {
@@ -209,6 +210,28 @@ const relationLists = {
 } as const;
 
 const allRelationLists = Object.keys(relationLists) as (keyof typeof relationLists)[];
+
+describe("reskin parent visibility", () => {
+  it.each([
+    { role: "USER" as const, playsAsPlayer: false, ids: ["released"] },
+    { role: "CONTENT" as const, playsAsPlayer: false, ids: ["released", "draft"] },
+    { role: "CONTENT" as const, playsAsPlayer: true, ids: ["released"] },
+  ])("loads the catalog alongside the viewer's content permission", async (viewer) => {
+    const account = deferred<Viewer>();
+    const drizzle = relationsDatabase(viewer);
+    drizzle.query.userData.findFirst.mockReturnValue(account.promise);
+    const pending = resolverOf(jutsuRouter.getReskinParents)({
+      ctx: { drizzle, userId: "viewer" },
+      input: undefined,
+    } as never);
+    const catalogStarted = drizzle.query.jutsu.findMany.mock.calls.length;
+    account.resolve(viewer);
+    const rows = (await pending) as { id: string; hidden?: boolean }[];
+    expect(catalogStarted).toBe(1);
+    expect(rows.map((entry) => entry.id)).toEqual([...viewer.ids]);
+    expect(rows.every((entry) => !("hidden" in entry))).toBe(true);
+  });
+});
 
 describe("content listed through relations", () => {
   it.each(allRelationLists)(

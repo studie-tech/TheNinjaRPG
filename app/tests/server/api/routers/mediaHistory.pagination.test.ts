@@ -8,10 +8,12 @@ import type { mediaHistoryQuerySchema } from "@/validators/mediaHistory";
 import { insertUsers } from "../../../setup/factories";
 import {
   callerFor,
+  callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
   resetTables,
 } from "../../../setup/testDatabase";
+import { countUserReads } from "../../../setup/userReads";
 
 const userId = "media-history-user";
 type HistoryInput = z.input<typeof mediaHistoryQuerySchema>;
@@ -218,16 +220,22 @@ describeWithDatabase("media history access", () => {
   });
 
   it("lists a player's own avatars but no other player's or content history", async () => {
-    const caller = await callerFor(avatarRouter, playerId);
+    const counted = countUserReads(await getTestDatabase(), (options) => {
+      expect(options?.columns).toEqual({ role: true, playsAsPlayer: true });
+      return true;
+    });
+    const caller = callerForDatabase(avatarRouter, playerId, counted.client);
     expect((await caller.getHistoricalAvatars({})).data.map((row) => row.id)).toEqual([
       1,
     ]);
+    expect(counted.getReads()).toBe(0);
     for (const relationId of [otherId, "jutsu-1"]) {
       expect(await caller.getHistoricalAvatars({ relationId })).toEqual({
         data: [],
         nextCursor: undefined,
       });
     }
+    expect(counted.getReads()).toBe(2);
   });
 
   it("lists content artwork to content staff without other players' avatars", async () => {
@@ -245,9 +253,26 @@ describeWithDatabase("media history access", () => {
   it("lists sound effect history only to content staff", async () => {
     const player = await callerFor(audioRouter, playerId);
     expect(await player.getHistorical({})).toEqual({ data: [], nextCursor: undefined });
-    const staff = await callerFor(audioRouter, userId);
+    const counted = countUserReads(await getTestDatabase(), (options) => {
+      expect(options?.columns).toEqual({ role: true, playsAsPlayer: true });
+      return true;
+    });
+    const staff = callerForDatabase(audioRouter, userId, counted.client);
     expect(
       (await staff.getHistorical({ relationId: playerId })).data.map((row) => row.id),
     ).toEqual([4]);
+    expect(counted.getReads()).toBe(1);
+  });
+
+  it("denies content media history to a missing account", async () => {
+    const avatars = await callerFor(avatarRouter, "missing-account");
+    await expect(
+      avatars.getHistoricalAvatars({ relationId: "jutsu-1" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const audio = await callerFor(audioRouter, "missing-account");
+    expect(await audio.getHistorical({ relationId: playerId })).toEqual({
+      data: [],
+      nextCursor: undefined,
+    });
   });
 });
