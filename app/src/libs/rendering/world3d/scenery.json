@@ -662,6 +662,10 @@
     {
       "image": "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz48ar73ZAqlIcWXTdkU8Gpz39eEjMFSVxv7r6",
       "profile": "wreck.skyglass.planks"
+    },
+    {
+      "image": "https://ui0arpl8sm.ufs.sh/f/content-Lqse0syYsnLnV0wGxhDb7.webp",
+      "profile": "quest.hollow-bellworks-entrance"
     }
   ],
   "models": {
@@ -1488,6 +1492,16 @@
         "decodedBytes": 147196
       },
       "displayHeight": 1.2390301350338946,
+      "randomRotation": false
+    },
+    "quest.hollow-bellworks-entrance": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8fOJIskkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+        "sha256": "001ffc733bb55ec9b30cf69ddea8da074260ed85d72872aa8c38d1352efacb28",
+        "bytes": 42232,
+        "decodedBytes": 83584
+      },
+      "displayHeight": 5.893922199153645,
       "randomRotation": false
     }
   }
