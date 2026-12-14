@@ -356,3 +356,64 @@ it.each([
   expect(hp(result, "attacker")).toBe(9700 + healing);
   expect(hp(result, "defender")).toBe(9300);
 });
+
+it("combines absorption across direct and returned damage without combining recipients or pools", () => {
+  const reverseHit = {
+    ...hit(),
+    id: "reverse-hit",
+    creatorId: "defender",
+    targetId: "attacker",
+  };
+  const absorptions = ["attacker", "defender"].map((targetId) =>
+    makeEffect(
+      "absorb",
+      {
+        power: 50,
+        calculation: "percentage",
+        rounds: 3,
+        poolsAffected: ["Health", "Stamina", "Chakra"],
+      },
+      {
+        id: `absorb-${targetId}`,
+        creatorId: targetId,
+        targetId,
+        targetType: "user",
+        createdRound: 1,
+      },
+    ),
+  );
+  const { actionEffects } = applyEffects(
+    makeCompleteBattle({
+      round: 3,
+      usersState: [
+        makeBattleUser("attacker", { curHealth: 10000, maxHealth: 10000 }),
+        makeBattleUser("defender", { curHealth: 10000, maxHealth: 10000 }),
+      ],
+      usersEffects: [
+        hit(),
+        reverseHit,
+        defense(50),
+        defense(50, "attacker"),
+        ...absorptions,
+      ],
+    }),
+    "attacker",
+  );
+  const lines = actionEffects.filter((effect) => effect.txt.includes("converts it to"));
+  expect(lines).toHaveLength(6);
+  for (const recipient of ["attacker", "defender"]) {
+    for (const pool of ["health", "stamina", "chakra"]) {
+      const line = lines.find(
+        (effect) =>
+          effect.txt.startsWith(`${recipient} absorbs`) && effect.txt.endsWith(pool),
+      );
+      expect(line?.txt).toBe(
+        `${recipient} absorbs ${(400 / 3).toFixed(2)} damage and converts it to ${pool}`,
+      );
+      if (pool === "health") {
+        expect(line?.hp?.userId).toBe(recipient);
+        expect(line?.hp?.amount).toBeCloseTo(400 / 3);
+      }
+    }
+  }
+});

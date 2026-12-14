@@ -806,13 +806,21 @@ export const applyEffects = (
       .map((effect) => effect.targetId),
   );
 
+  // Absorption shares one log line per recipient and pool, without merging combat packets.
+  const absorptionLog = new Map<string, { amount: number; message: ActionEffect }>();
   // Apply consequences to users
   Array.from(consequences.values())
     // Before collapsing consequences, we process each consequence indicidually
     .map((c) => mitigateConsequence(resolution, shieldConversionsByUser, c))
     .reduce(collapseConsequences, [] as Consequence[])
     .forEach((c) => {
-      applyConsequence(resolution, shieldConversionsByUser, curseHolders, c);
+      applyConsequence(
+        resolution,
+        shieldConversionsByUser,
+        curseHolders,
+        c,
+        absorptionLog,
+      );
     });
 
   grantConversionShields(resolution, shieldConversionsByUser);
@@ -1300,6 +1308,7 @@ const applyConsequence = (
   shieldConversionsByUser: ShieldConversionsByUser,
   curseHolders: Set<string>,
   c: Consequence,
+  absorptionLog: Map<string, { amount: number; message: ActionEffect }>,
 ) => {
   const { usersEffects, round } = battle;
   // Convenience variables & methods
@@ -1313,6 +1322,20 @@ const applyConsequence = (
 
   // Apply all the consequences
   if (target && user) {
+    // Preserve the first line's position, summing only the same recipient and destination pool.
+    const logAbsorption = (pool: "health" | "stamina" | "chakra", amount: number) => {
+      const key = `${target.userId}:${pool}`;
+      const previous = absorptionLog.get(key);
+      const total = (previous?.amount ?? 0) + amount;
+      const message: ActionEffect = {
+        txt: `${target.username} absorbs ${total.toFixed(2)} damage and converts it to ${pool}`,
+        color: "green",
+        ...(pool === "health" ? { hp: { userId: target.userId, amount: total } } : {}),
+      };
+      if (previous) Object.assign(previous.message, message);
+      else actionEffects.push(message);
+      absorptionLog.set(key, { amount: total, message: previous?.message ?? message });
+    };
     // Vamp + lifesteal share one 60%-of-damage budget per consequence. Declared
     // before the damage block because lifesteal is applied later, outside it, and
     // still needs the budget when a shield-reduced damage===0 was dropped in merge.
@@ -1488,11 +1511,7 @@ const applyConsequence = (
       const absorbAmount = Math.min(c.absorb_hp, maxAbsorb);
       target.curHealth += absorbAmount;
       target.curHealth = Math.min(cap(target, "Health"), target.curHealth);
-      actionEffects.push({
-        txt: `${target.username} absorbs ${absorbAmount.toFixed(2)} damage and converts it to health`,
-        color: "green",
-        hp: { userId: target.userId, amount: absorbAmount },
-      });
+      logAbsorption("health", absorbAmount);
     }
     if (
       c.absorb_sp !== undefined &&
@@ -1501,10 +1520,7 @@ const applyConsequence = (
     ) {
       target.curStamina += c.absorb_sp;
       target.curStamina = Math.min(cap(target, "Stamina"), target.curStamina);
-      actionEffects.push({
-        txt: `${target.username} absorbs ${c.absorb_sp.toFixed(2)} damage and converts it to stamina`,
-        color: "green",
-      });
+      logAbsorption("stamina", c.absorb_sp);
     }
     if (
       c.absorb_cp !== undefined &&
@@ -1513,10 +1529,7 @@ const applyConsequence = (
     ) {
       target.curChakra += c.absorb_cp;
       target.curChakra = Math.min(cap(target, "Chakra"), target.curChakra);
-      actionEffects.push({
-        txt: `${target.username} absorbs ${c.absorb_cp.toFixed(2)} damage and converts it to chakra`,
-        color: "green",
-      });
+      logAbsorption("chakra", c.absorb_cp);
     }
     // Handle drain effects for each pool
     if (c.drain_hp !== undefined && c.drain_hp >= 0 && target.curHealth > 0) {
