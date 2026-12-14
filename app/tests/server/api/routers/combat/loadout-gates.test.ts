@@ -94,10 +94,10 @@ const processFor = async (battleType: BattleType, onlyEquipped = true) => {
   return { raw, essentials, processed };
 };
 
-const seedLobby = async () => {
+const seedLobby = async (battleType: BattleType = "COMBAT") => {
   const db = await getTestDatabase();
-  const { raw, processed } = await processFor("COMBAT");
-  await insertSnapshotLobby(db, BATTLE, "COMBAT", raw, processed);
+  const { raw, processed } = await processFor(battleType);
+  await insertSnapshotLobby(db, BATTLE, battleType, raw, processed);
 };
 
 const equippedIds = async () => {
@@ -171,6 +171,34 @@ describeWithDatabase("combat lobby jutsu gates", () => {
     });
     expect(page.success).toBe(true);
     expect(await equippedIds()).toEqual(lobbyEquipped);
+  });
+
+  it.each([
+    ["QUICK_PVP", true],
+    ["RANKED_PVP", false],
+  ] as const)("%s lobbies accept a loadout switch=%s", async (battleType, allowed) => {
+    const db = await getTestDatabase();
+    await seedLobby(battleType);
+    const before = (await storedBattle(db, BATTLE))!.usersState[0]!;
+    const result = await (await callerFor(combatRouter, USER)).updateCombatLoadout({
+      battleId: BATTLE,
+      jutsuLoadoutId: "gates",
+    });
+    expect(result.success).toBe(allowed);
+    const after = (await storedBattle(db, BATTLE))!.usersState[0]!;
+    if (!allowed) {
+      expect(result.message).toBe("You can only update loadouts in the combat lobby");
+      expect(after.jutsuLoadout).toBe(before.jutsuLoadout);
+      return;
+    }
+    expect(after.jutsuLoadout).toBe("gates");
+    expect(after.jutsus.map((owned) => owned.jutsuId).sort()).toEqual(
+      [...VALID].sort(),
+    );
+    // Quick PvP keeps its normalized level and pools through the reprocessing.
+    expect(after.level).toBe(before.level);
+    expect(after.maxHealth).toBe(before.maxHealth);
+    expect(after.curHealth).toBe(before.curHealth);
   });
 
   it("fights with the AI rules of the jutsu loadout chosen in the lobby", async () => {

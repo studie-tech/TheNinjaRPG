@@ -119,6 +119,7 @@ export const repayDiffuseDamage = (
   const target = users.find((u) => u.userId === actorId);
   if (!target?.diffuseDamage?.length || target.curHealth <= 0) return;
   const enmityByDebt = new Map<string, { user: BattleUserState; healthLost: number }>();
+  let totalDamage: number | undefined;
   for (const debt of target.diffuseDamage) {
     if (debt.lastAppliedRound >= round || debt.remainingTurns <= 0) continue;
     // Reduction recipes share generation only when ownership and repayment timing match.
@@ -161,11 +162,15 @@ export const repayDiffuseDamage = (
       debt.creditConsume ?? true,
       debt.creditSiphon ?? true,
     );
+    totalDamage = (totalDamage ?? 0) + damage;
+  }
+  // Debts retain their individual credit and mitigation; the log reports one target total.
+  if (totalDamage !== undefined) {
     messages.push({
-      txt: `${target.username} takes ${damage.toFixed(2)} diffuse damage`,
+      txt: `${target.username} takes ${totalDamage.toFixed(2)} diffuse damage`,
       color: "red",
       types: ["diffuse"],
-      hp: { userId: target.userId, amount: -damage },
+      hp: { userId: target.userId, amount: -totalDamage },
     });
   }
   for (const { user, healthLost } of enmityByDebt.values()) {

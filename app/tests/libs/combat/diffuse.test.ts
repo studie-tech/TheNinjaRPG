@@ -75,6 +75,42 @@ const debt = (user: BattleUserState) =>
 const run = (effects: UserEffect[], hp = 1000, actorId = "attacker") =>
   applyEffects(battle(effects, hp), actorId);
 
+it("logs one repayment total while preserving each debt's damage credit", () => {
+  const state = battle([]);
+  const target = defender(state);
+  target.diffuseDamage = ["attacker", "other-attacker"].map((attackerId) => ({
+    attackerId,
+    sourceUserId: attackerId,
+    remainingDamage: 100,
+    remainingTurns: 2,
+    lastAppliedRound: ROUND - 1,
+    creditDamage: true,
+  }));
+  state.usersState.push(makeBattleUser("other-attacker", { direction: "left" }));
+  const { newBattle, actionEffects } = applyEffects(state, "defender");
+  const lines = actionEffects.filter(
+    (effect) => effect.txt.includes("takes") && effect.txt.includes("diffuse damage"),
+  );
+  expect(lines).toEqual([
+    {
+      txt: "defender takes 100.00 diffuse damage",
+      color: "red",
+      types: ["diffuse"],
+      hp: { userId: "defender", amount: -100 },
+    },
+  ]);
+  expect(defender(newBattle).curHealth).toBe(900);
+  expect(
+    newBattle.usersState.find((user) => user.userId === "attacker")!.damageDealt,
+  ).toBe(50);
+  expect(
+    newBattle.usersState.find((user) => user.userId === "other-attacker")!.damageDealt,
+  ).toBe(50);
+  expect(
+    defender(newBattle).diffuseDamage?.map((debt) => debt.remainingDamage),
+  ).toEqual([50, 50]);
+});
+
 describe("Diffuse content contract", () => {
   it("is discoverable in the shared tag registry", () => {
     expect(tagTypes).toContain("diffuse");
