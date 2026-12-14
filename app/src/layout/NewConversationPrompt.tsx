@@ -146,9 +146,10 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
       draft: draft.prepare(input),
     }),
     onSuccess: async (data, _input, context) => {
-      showMutationToast(data, { hideSuccess: true });
+      const cleared = data.success && context?.draft && draft.complete(context.draft);
+      // Opening the sent conversation acknowledges success; retained writing needs feedback.
+      showMutationToast(data, { hideSuccess: !!cleared });
       if (data.success) {
-        const cleared = context?.draft && draft.complete(context.draft);
         await refreshConversationList();
         if (!cleared) return;
         setIsCreateDialogOpen(false);

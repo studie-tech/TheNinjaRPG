@@ -27,6 +27,7 @@ import {
   restoreBrowserGlobals,
   swapProperty,
 } from "../setup/browserGlobals";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
 let resolveSend: (value: TestResult) => void;
@@ -566,10 +567,37 @@ it("a late inbox send preserves writing reassigned to another receiver", async (
   ).toBe("Keep this writing for my next conversation.");
 });
 
-it("a late inbox send preserves receivers for newer writing", async () => {
+it("a late inbox send acknowledges success and preserves receivers for newer writing", async () => {
+  Object.assign(vi.spyOn(client, "api" as never), {
+    comments: testApi.comments,
+    useUtils: testApi.useUtils,
+  });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const trpcClient = fakeTrpcClient((path, input) => {
+    if (path !== "comments.createConversation") {
+      throw new Error(`Unexpected request ${path}`);
+    }
+    sent(input);
+    return new Promise<TestResult>((resolve) => {
+      resolveSend = resolve;
+    });
+  });
+  const liveWrapper = ({ children }: PropsWithChildren) => (
+    <TrpcTestProviders queryClient={queryClient} client={trpcClient}>
+      {children}
+    </TrpcTestProviders>
+  );
+  const notify = vi.spyOn(toast, "showMutationToast").mockImplementation(() => {});
+  const selected = vi.fn();
   const view = render(
-    <NewConversationPrompt newButton="New conversation" defaultOpen />,
-    { wrapper },
+    <NewConversationPrompt
+      newButton="New conversation"
+      defaultOpen
+      setSelectedConvo={selected}
+    />,
+    { wrapper: liveWrapper },
   );
   fireEvent.change(view.getByRole("textbox", { name: "Conversation name" }), {
     target: { value: "A conversation title" },
@@ -587,18 +615,23 @@ it("a late inbox send preserves receivers for newer writing", async () => {
   );
   fireEvent.click(view.getByRole("button", { name: "Submit writing" }));
   await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+  expect(
+    (view.getByRole("button", { name: "Submit writing" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
   fireEvent.change(
     view.getByRole("textbox", { name: "Initial conversation message" }),
     { target: { value: "A newer message for the same Friend." } },
   );
-  resolveSend({ success: true, message: "Sent", conversationId: "first-thread" });
-  await waitFor(() =>
-    expect(
-      readPlayerDraft(playerDraftKey("writer", "new-conversation-receivers:new"), [
-        "users",
-      ])?.values.users,
-    ).toMatchObject([{ userId: "friend" }]),
+  await act(async () =>
+    resolveSend({ success: true, message: "Sent", conversationId: "first-thread" }),
   );
+  await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+  expect(
+    readPlayerDraft(playerDraftKey("writer", "new-conversation-receivers:new"), [
+      "users",
+    ])?.values.users,
+  ).toMatchObject([{ userId: "friend" }]);
   expect(
     readPlayerDraft(playerDraftKey("writer", "new-conversation:new"), [
       "title",
@@ -609,6 +642,10 @@ it("a late inbox send preserves receivers for newer writing", async () => {
     comment: "A newer message for the same Friend.",
     users: ["friend"],
   });
+  expect(view.queryByRole("dialog")).not.toBeNull();
+  expect(selected).not.toHaveBeenCalled();
+  expect(notify.mock.calls[0]?.[1]?.hideSuccess).not.toBe(true);
+  queryClient.clear();
 });
 
 it.each(["unchanged", "saved", "unsaved"] as const)(
