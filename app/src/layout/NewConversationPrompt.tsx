@@ -148,7 +148,8 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
       showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         const cleared = context?.draft && draft.complete(context.draft);
-        if (context?.recipients) recipientsDraft.complete(context.recipients);
+        if (cleared && context?.recipients)
+          recipientsDraft.complete(context.recipients);
         await refreshConversationList();
         if (!cleared) return;
         setIsCreateDialogOpen(false);
