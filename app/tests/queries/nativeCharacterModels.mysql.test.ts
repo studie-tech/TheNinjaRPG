@@ -338,6 +338,8 @@ describeWithDatabase("native character catalog migration", () => {
       ["crossed-training-tunic", "Crossed training tunic"],
       ["loose-training-trousers", "Loose training trousers"],
       ["open-travel-kimono", "Open-front travel wrap"],
+      ["single-hand-flames", "Single-hand flames"],
+      ["radiant-wheel", "Radiant wheel"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -448,6 +450,8 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "crossed-training-tunic", name: "Custom crossed tunic" },
       { ...asset, id: "loose-training-trousers", name: "Custom loose trousers" },
       { ...asset, id: "open-travel-kimono", name: "Custom travel wrap" },
+      { ...asset, id: "single-hand-flames", name: "Custom single-hand effect" },
+      { ...asset, id: "radiant-wheel", name: "Custom ceremonial headpiece" },
       { ...asset, id: "plated-headband", name: "Custom plated headband" },
       { ...asset, id: "close-segmented-armour", name: "Custom segmented armour" },
       { ...asset, id: "lapped-hip-guards", name: "Custom hip guards" },
