@@ -24007,6 +24007,1306 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         "https://uploadthing.b-cdn.net/f/thumbnail-c-8_7aulVK3Vu_2rp_mBx.png",
       ],
     },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "ivory",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "ivory",
+            eyes: "blue",
+          },
+          {
+            slot: "legs",
+            profile: "loose-training-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+              wraps: "black",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "hair",
+            profile: "hair-low-knot",
+            color: "black",
+          },
+          {
+            slot: "CHEST",
+            profile: "tidebound-travel-coat",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "blue",
+              leather: "black",
+              metal: "gray",
+              trim: "gray",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "hood",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "blue",
+              trim: "gray",
+            },
+          },
+          {
+            slot: "FACE",
+            profile: "mask",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "blue",
+              trim: "black",
+            },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "field-shoulder-guards",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              cloth: "black",
+              leather: "black",
+              trim: "gray",
+            },
+          },
+          {
+            slot: "FOREARMS",
+            profile: "wrapped-forearm-plates",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              cloth: "black",
+              leather: "black",
+              trim: "blue",
+              secondary: "black",
+              wraps: "black",
+            },
+          },
+          {
+            slot: "SASH",
+            profile: "hanging-side-sash",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+              secondary: "black",
+              trim: "gray",
+              leather: "black",
+            },
+          },
+          {
+            slot: "SHINS",
+            profile: "bound-shin-guards",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+              secondary: "black",
+              trim: "gray",
+              leather: "black",
+            },
+          },
+        ],
+      },
+      files: [
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-RBW5KsIXmTGR710D2y2Y7-main-5cda5e3df1ac.webp",
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-RBW5KsIXmTGR710D2y2Y7-thumbnail-d8585a1cbbce.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "ivory",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "ivory",
+            eyes: "red",
+          },
+          {
+            slot: "legs",
+            profile: "loose-training-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+              wraps: "black",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "sleeved-segmented-cuirass",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              cloth: "black",
+              secondary: "black",
+              leather: "black",
+              trim: "red",
+              wraps: "black",
+            },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "field-shoulder-guards",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              cloth: "black",
+              leather: "black",
+              trim: "red",
+            },
+          },
+          {
+            slot: "FOREARMS",
+            profile: "wrapped-forearm-plates",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              cloth: "black",
+              leather: "black",
+              trim: "red",
+              secondary: "black",
+              wraps: "black",
+            },
+          },
+          {
+            slot: "SHINS",
+            profile: "legarmour",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              leather: "black",
+              trim: "red",
+            },
+          },
+          {
+            slot: "hair",
+            profile: "hair-long",
+            color: "black",
+          },
+          {
+            slot: "HEAD",
+            profile: "headwear-54ce832f68",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              secondary: "white",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "dagger",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              wood: "black",
+              leather: "black",
+              trim: "silver",
+              gem: "silver",
+            },
+          },
+        ],
+      },
+      files: [
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261019-v3-mt3fylpp3DSvKamRuYvJo-main-18502289d430.webp",
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261019-v3-mt3fylpp3DSvKamRuYvJo-thumbnail-13df93667da0.png",
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261019-v3-G7k1lg5nJCV0etLjuE1-I-main-18502289d430.webp",
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261019-v3-G7k1lg5nJCV0etLjuE1-I-thumbnail-13df93667da0.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "ivory",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "ivory",
+            eyes: "blue",
+          },
+          {
+            slot: "legs",
+            profile: "loose-training-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "footarmour",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "gray",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "hair",
+            profile: "hair-long",
+            color: "white",
+          },
+          {
+            slot: "CHEST",
+            profile: "tide-robe",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+              secondary: "white",
+              trim: "gold",
+              leather: "blue",
+              metal: "gold",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "plain-travel-cloak",
+            color: "white",
+            materialColors: {
+              cloth: "white",
+              secondary: "blue",
+              trim: "gold",
+              leather: "blue",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "crown",
+            color: "blue",
+            materialColors: {
+              metal: "blue",
+              trim: "gold",
+              gem: "white",
+            },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "field-shoulder-guards",
+            color: "gold",
+            materialColors: {
+              metal: "gold",
+              cloth: "gold",
+              leather: "black",
+              trim: "blue",
+            },
+          },
+          {
+            slot: "FOREARMS",
+            profile: "wrapped-forearm-plates",
+            color: "blue",
+            materialColors: {
+              metal: "blue",
+              cloth: "blue",
+              leather: "black",
+              trim: "gold",
+              secondary: "black",
+              wraps: "black",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "elemental-staff",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              wood: "black",
+              cloth: "blue",
+              secondary: "blue",
+              trim: "blue",
+              gem: "blue",
+            },
+          },
+        ],
+      },
+      files: [
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-uzAaQSkGakjsC-xUkEZgQ-main-e7cb75c6216a.webp",
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-uzAaQSkGakjsC-xUkEZgQ-thumbnail-8d55c8d04a7c.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "female",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "ivory",
+          },
+          {
+            slot: "head",
+            profile: "head-soft",
+            color: "ivory",
+            eyes: "blue",
+          },
+          {
+            slot: "legs",
+            profile: "loose-training-trousers",
+            color: "white",
+            materialColors: {
+              cloth: "white",
+              secondary: "white",
+              leather: "white",
+              trim: "white",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "white",
+            materialColors: {
+              cloth: "white",
+              leather: "white",
+              wraps: "white",
+              trim: "gold",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "hair",
+            profile: "hair-long",
+            color: "white",
+          },
+          {
+            slot: "CHEST",
+            profile: "open-travel-kimono",
+            color: "white",
+            materialColors: {
+              cloth: "white",
+              secondary: "green",
+              trim: "gold",
+              leather: "green",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "plain-travel-cloak",
+            color: "white",
+            materialColors: {
+              cloth: "white",
+              secondary: "green",
+              trim: "gold",
+              leather: "green",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "headwear-eb65865e8b",
+            color: "gold",
+            materialColors: {
+              metal: "gold",
+              cloth: "white",
+              trim: "gold",
+            },
+          },
+          {
+            slot: "FACE",
+            profile: "smooth-face-mask",
+            color: "white",
+            materialColors: {
+              cloth: "white",
+              secondary: "white",
+              trim: "green",
+              leather: "white",
+            },
+          },
+          {
+            slot: "SASH",
+            profile: "hanging-side-sash",
+            color: "green",
+            materialColors: {
+              cloth: "green",
+              secondary: "black",
+              trim: "gold",
+              leather: "black",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "fan",
+            color: "green",
+            materialColors: {
+              cloth: "green",
+              secondary: "white",
+              wood: "gold",
+              metal: "gold",
+              trim: "gold",
+            },
+          },
+        ],
+      },
+      files: [
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-jTB6PFXFDNF2RsIoFhZoz-main-0f700839dd42.webp",
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-jTB6PFXFDNF2RsIoFhZoz-thumbnail-6d7fad763bbb.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "ivory",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "ivory",
+            eyes: "red",
+          },
+          {
+            slot: "legs",
+            profile: "loose-training-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "footarmour",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "gray",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "sleeved-segmented-cuirass",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              cloth: "black",
+              secondary: "black",
+              leather: "black",
+              trim: "red",
+              wraps: "black",
+            },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "field-shoulder-guards",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              cloth: "black",
+              leather: "black",
+              trim: "red",
+            },
+          },
+          {
+            slot: "FOREARMS",
+            profile: "wrapped-forearm-plates",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              cloth: "black",
+              leather: "black",
+              trim: "red",
+              secondary: "black",
+              wraps: "black",
+            },
+          },
+          {
+            slot: "SHINS",
+            profile: "legarmour",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              leather: "black",
+              trim: "red",
+            },
+          },
+          {
+            slot: "hair",
+            profile: "hair-long",
+            color: "black",
+          },
+          {
+            slot: "HEAD",
+            profile: "pact-horns",
+            color: "red",
+          },
+          {
+            slot: "SASH",
+            profile: "hanging-side-sash",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              secondary: "black",
+              trim: "gold",
+              leather: "black",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "ragged-serpent-cloak",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              secondary: "black",
+              trim: "red",
+              leather: "black",
+            },
+          },
+          {
+            slot: "HAND_2",
+            profile: "shield",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              wood: "black",
+              leather: "black",
+              trim: "red",
+              gem: "red",
+            },
+            mirror: true,
+          },
+        ],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzM4sGF31cLXcweuU7CfBRq2T3S1iWhVAz8Glb",
+        "https://uploadthing.b-cdn.net/f/thumbnail-YHxwGb2kk9iQNT3YabF9w.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "ivory",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "ivory",
+            eyes: "red",
+          },
+          {
+            slot: "legs",
+            profile: "loose-training-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "footarmour",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "gray",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "sleeved-segmented-cuirass",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              cloth: "black",
+              secondary: "black",
+              leather: "black",
+              trim: "red",
+              wraps: "black",
+            },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "field-shoulder-guards",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              cloth: "black",
+              leather: "black",
+              trim: "red",
+            },
+          },
+          {
+            slot: "FOREARMS",
+            profile: "wrapped-forearm-plates",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              cloth: "black",
+              leather: "black",
+              trim: "red",
+              secondary: "black",
+              wraps: "black",
+            },
+          },
+          {
+            slot: "SHINS",
+            profile: "legarmour",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              leather: "black",
+              trim: "red",
+            },
+          },
+          {
+            slot: "hair",
+            profile: "hair-long",
+            color: "white",
+          },
+          {
+            slot: "HEAD",
+            profile: "pact-horns",
+            color: "red",
+          },
+          {
+            slot: "NECK",
+            profile: "long-field-scarf",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              secondary: "red",
+              trim: "red",
+              leather: "red",
+            },
+          },
+          {
+            slot: "SASH",
+            profile: "hanging-side-sash",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              secondary: "black",
+              trim: "red",
+              leather: "black",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "ragged-serpent-cloak",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              secondary: "black",
+              trim: "red",
+              leather: "black",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "katana",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              wood: "black",
+              leather: "black",
+              trim: "red",
+              gem: "red",
+            },
+          },
+          {
+            slot: "HAND_2",
+            profile: "katana",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              wood: "black",
+              leather: "black",
+              trim: "red",
+              gem: "red",
+            },
+            mirror: true,
+          },
+        ],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzjXr8HCImc39ZTe6WMYKBx5v7QSbuFdLykit8",
+        "https://uploadthing.b-cdn.net/f/thumbnail-LIabS-_RELg6xbneXMrnj.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "female",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "ivory",
+          },
+          {
+            slot: "head",
+            profile: "head-soft",
+            color: "ivory",
+            eyes: "brown",
+          },
+          {
+            slot: "legs",
+            profile: "loose-training-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "footarmour",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "gray",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "hair",
+            profile: "hair-long",
+            color: "black",
+          },
+          {
+            slot: "HEAD",
+            profile: "pact-horns",
+            color: "red",
+          },
+          {
+            slot: "CHEST",
+            profile: "open-travel-kimono",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "red",
+              trim: "gold",
+              leather: "red",
+            },
+          },
+          {
+            slot: "SASH",
+            profile: "hanging-side-sash",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              secondary: "black",
+              trim: "gold",
+              leather: "black",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "ragged-serpent-cloak",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "red",
+              trim: "gold",
+              leather: "red",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "fan",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              secondary: "black",
+              wood: "gold",
+              metal: "gold",
+              trim: "gold",
+            },
+          },
+        ],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzezoMaEw9S8VReqhaitN7XMmEsl9YOz6rxW2k",
+        "https://uploadthing.b-cdn.net/f/thumbnail-oInW9JfXFgmP3YVdxnS4x.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "ivory",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "ivory",
+            eyes: "red",
+          },
+          {
+            slot: "legs",
+            profile: "loose-training-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "footarmour",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "gray",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "sleeved-segmented-cuirass",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              cloth: "black",
+              secondary: "black",
+              leather: "black",
+              trim: "gold",
+              wraps: "black",
+            },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "field-shoulder-guards",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              cloth: "black",
+              leather: "black",
+              trim: "gold",
+            },
+          },
+          {
+            slot: "FOREARMS",
+            profile: "wrapped-forearm-plates",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              cloth: "black",
+              leather: "black",
+              trim: "gold",
+              secondary: "black",
+              wraps: "black",
+            },
+          },
+          {
+            slot: "SHINS",
+            profile: "legarmour",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              leather: "black",
+              trim: "gold",
+            },
+          },
+          {
+            slot: "hair",
+            profile: "hair-long",
+            color: "black",
+          },
+          {
+            slot: "HEAD",
+            profile: "pact-horns",
+            color: "red",
+          },
+          {
+            slot: "SASH",
+            profile: "hanging-side-sash",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              secondary: "black",
+              trim: "gold",
+              leather: "black",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "ragged-serpent-cloak",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              secondary: "black",
+              trim: "gold",
+              leather: "black",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "katana",
+            color: "red",
+            materialColors: {
+              metal: "red",
+              wood: "black",
+              leather: "black",
+              trim: "gold",
+              gem: "gold",
+            },
+          },
+        ],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzT6SrXREUitJKAXwp5ZWhojMyv4gO2kaPrdYn",
+        "https://uploadthing.b-cdn.net/f/thumbnail-xTNHMGxI5PzIP7vVWd_OO.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "female",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "blue",
+          },
+          {
+            slot: "head",
+            profile: "head-soft",
+            color: "light",
+            eyes: "blue",
+          },
+          {
+            slot: "legs",
+            profile: "loose-training-trousers",
+            color: "black",
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "blue",
+          },
+          {
+            slot: "hair",
+            profile: "hair-wavy",
+            color: "blue",
+          },
+          {
+            slot: "CHEST",
+            profile: "robe",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+              secondary: "blue",
+              trim: "white",
+              leather: "blue",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "plain-travel-cloak",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+              secondary: "blue",
+              trim: "white",
+            },
+          },
+          {
+            slot: "BELT",
+            profile: "sash",
+            color: "white",
+            materialColors: {
+              cloth: "white",
+              trim: "silver",
+            },
+          },
+        ],
+      },
+      files: [
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-mGZm1NTqwcRNkDr5bLsaQ-main-5f2587d5e159.webp",
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-mGZm1NTqwcRNkDr5bLsaQ-thumbnail-8af5cfb86078.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "green",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "blue",
+          },
+          {
+            slot: "legs",
+            profile: "loose-training-trousers",
+            color: "black",
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+          },
+          {
+            slot: "CHEST",
+            profile: "ragged-wrap-tunic",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "hood",
+            color: "black",
+          },
+          {
+            slot: "NECKLACE",
+            profile: "low-neck-wrap",
+            color: "black",
+          },
+          {
+            slot: "BACK",
+            profile: "ragged-serpent-cloak",
+            color: "black",
+          },
+          {
+            slot: "HAND",
+            profile: "flame-fists",
+            color: "green",
+            materialColors: {
+              gem: "green",
+              secondary: "green",
+            },
+          },
+        ],
+      },
+      files: [
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-KmP-42NPoaW0kPZZSQlZi-main-36a7062d4366.webp",
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-KmP-42NPoaW0kPZZSQlZi-thumbnail-b25ac6f8baef.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "green",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "blue",
+          },
+          {
+            slot: "legs",
+            profile: "loose-training-trousers",
+            color: "black",
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+          },
+          {
+            slot: "hair",
+            profile: "hair-windswept",
+            color: "black",
+          },
+          {
+            slot: "CHEST",
+            profile: "tunic-43ca6c36b9",
+            color: "black",
+          },
+          {
+            slot: "HEAD",
+            profile: "headband-tied",
+            color: "black",
+          },
+          {
+            slot: "NECKLACE",
+            profile: "low-neck-wrap",
+            color: "black",
+          },
+          {
+            slot: "ARMS",
+            profile: "cloth-wrist-wraps",
+            color: "black",
+          },
+        ],
+      },
+      files: [
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-d-t1xbnAoIZWEE2F8U8iS-main-ffdb05f48f77.webp",
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-d-t1xbnAoIZWEE2F8U8iS-thumbnail-69affe0aa189.png",
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-7rTiCa1loO3kyEewmxHJH-main-ffdb05f48f77.webp",
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-7rTiCa1loO3kyEewmxHJH-thumbnail-69affe0aa189.png",
+      ],
+    },
   ];
 
 /** Keep field clothing, wraps and held equipment independently selectable on authored NPCs. */
