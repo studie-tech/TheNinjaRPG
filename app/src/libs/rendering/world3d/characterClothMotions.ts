@@ -1,4 +1,4 @@
-import { AnimationClip } from "three";
+import { AnimationClip, Bone, InterpolateDiscrete, SkinnedMesh } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { z } from "zod";
 import type { CharacterModelAnimations } from "@/validators/characterModel";
@@ -17,13 +17,53 @@ const variantsValidator = z.partialRecord(
 const inspected = new WeakMap<GLTF, CharacterClothMotions | null>();
 const composed = new WeakMap<AnimationClip, ClipCache>();
 
-/** Inspect embedded garment tracks once per leased model, without fetching body clips or simulating cloth. */
+/** Inspect baked garment and rigid-prop tracks once per leased model, without fetching body clips or simulating cloth. */
 export const readCharacterClothMotions = (model: GLTF) => {
   if (inspected.has(model)) return inspected.get(model) ?? undefined;
   const joints = new Set<string>();
+  const visibility = new Set<string>();
   model.scene.traverse((node) => {
     if (node.userData.characterCloth?.animationOnly) joints.add(node.name);
+    if (node.userData.characterCloth?.visibilityOnly) {
+      if (
+        !node.userData.characterCloth.animationOnly ||
+        node.userData.characterCloth.collideWithBody ||
+        node.userData.characterCloth.supportsEquipment ||
+        node.scale
+          .toArray()
+          .some((value) => !Number.isFinite(value) || Math.abs(value - 1) > 1e-6)
+      )
+        throw new Error("Visibility controls need a unit-scale baked rigid prop.");
+      node.traverse((child) => {
+        if (child !== node && child instanceof Bone)
+          throw new Error("Visibility controls cannot scale descendant joints.");
+      });
+      visibility.add(node.name);
+    }
   });
+  // Only rigid attachments may disappear: scaling a weighted joint would collapse the garment.
+  if (visibility.size)
+    model.scene.traverse((node) => {
+      if (!(node instanceof SkinnedMesh)) return;
+      const controlled = new Set(
+        node.skeleton.bones.flatMap((bone, index) =>
+          visibility.has(bone.name) ? [index] : [],
+        ),
+      );
+      if (!controlled.size) return;
+      for (const suffix of ["", "1"]) {
+        const indices = node.geometry.getAttribute(`skinIndex${suffix}`),
+          weights = node.geometry.getAttribute(`skinWeight${suffix}`);
+        if (!indices || !weights) continue;
+        for (let vertex = 0; vertex < indices.count; vertex++)
+          for (let component = 0; component < 4; component++)
+            if (
+              controlled.has(indices.getComponent(vertex, component)) &&
+              weights.getComponent(vertex, component) > 0
+            )
+              throw new Error("Visibility controls cannot deform skinned vertices.");
+      }
+    });
   const raw = model.scene.userData.characterClothMotionSources;
   const rawVariants = model.scene.userData.characterClothMotionVariants;
   const clips = model.animations.filter((clip) => clip.name.startsWith("cloth:"));
@@ -54,16 +94,20 @@ export const readCharacterClothMotions = (model: GLTF) => {
       !Number.isFinite(clip.duration) ||
       clip.duration <= 0 ||
       clip.duration > 30 ||
-      clip.tracks.length !== joints.size * 2
+      clip.tracks.length !== joints.size * 2 + visibility.size
     )
       throw new Error("Baked cloth must include one bounded clip for every motion.");
     const bindings = new Set<string>();
     for (const track of clip.tracks) {
-      const match = /^(cloth_[a-z0-9_]{1,48})\.(position|quaternion)$/.exec(track.name);
-      const size = match?.[2] === "position" ? 3 : 4;
+      const match = /^(cloth_[a-z0-9_]{1,48})\.(position|quaternion|scale)$/.exec(
+        track.name,
+      );
+      const scale = match?.[2] === "scale";
+      const size = match?.[2] === "quaternion" ? 4 : 3;
       if (
         !match ||
         !joints.has(match[1]!) ||
+        (scale && !visibility.has(match[1]!)) ||
         bindings.has(track.name) ||
         track.ValueTypeName !== (size === 3 ? "vector" : "quaternion") ||
         track.getValueSize() !== size ||
@@ -83,6 +127,16 @@ export const readCharacterClothMotions = (model: GLTF) => {
         throw new Error(
           "Baked cloth tracks must target their own joints with finite ordered keys.",
         );
+      if (
+        scale &&
+        (track.getInterpolation() !== InterpolateDiscrete ||
+          track.values.some(
+            (value, index) =>
+              (value !== 0 && value !== 1) ||
+              value !== track.values[index - (index % 3)],
+          ))
+      )
+        throw new Error("Rigid prop visibility needs binary uniform STEP scale keys.");
       if (size === 4)
         for (let index = 0; index < track.values.length; index += 4) {
           let length = 0;

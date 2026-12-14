@@ -3,9 +3,16 @@ import {
   AnimationClip,
   AnimationMixer,
   Bone,
+  BufferGeometry,
+  Float32BufferAttribute,
   Group,
+  InterpolateDiscrete,
+  InterpolateLinear,
   LoopOnce,
   QuaternionKeyframeTrack,
+  Skeleton,
+  SkinnedMesh,
+  Uint16BufferAttribute,
   VectorKeyframeTrack,
 } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
@@ -14,6 +21,7 @@ import {
   configureCharacterCloth,
   isCharacterClothReady,
   prepareCharacterCloth,
+  readCharacterClothSettings,
   sampleCharacterCloth,
 } from "@/libs/rendering/world3d/characterCloth";
 import {
@@ -96,6 +104,85 @@ it.each(["male", "female"] as const)(
     plain.release();
   },
 );
+
+const visibilityFixture = () => {
+  const f = fixture("cloth_arrow");
+  f.bone.userData.characterCloth = {
+    length: 0.1,
+    animationOnly: true,
+    visibilityOnly: true,
+  };
+  for (const clip of f.model.animations)
+    clip.tracks.push(
+      new VectorKeyframeTrack(
+        "cloth_arrow.scale",
+        [0, 0.125, 1],
+        clip.name === "cloth:shoot"
+          ? [1, 1, 1, 0, 0, 0, 0, 0, 0]
+          : [0, 0, 0, 0, 0, 0, 0, 0, 0],
+        InterpolateDiscrete,
+      ),
+    );
+  return f;
+};
+
+it("uses the same composed clock to release and restore a rigid prop when seeking", () => {
+  const f = visibilityFixture();
+  expect(readCharacterClothSettings(f.bone).visibilityOnly).toBe(true);
+  const cloth = readCharacterClothMotions(f.model)!,
+    clip = composeCharacterClothMotion(new AnimationClip("shoot", 1, []), cloth.clips),
+    mixer = new AnimationMixer(f.model.scene),
+    action = mixer.clipAction(clip).setLoop(LoopOnce, 1);
+  action.clampWhenFinished = true;
+  for (const [time, visible] of [
+    [0, 1],
+    [0.1249, 1],
+    [0.125, 0],
+    [1, 0],
+    [0, 1],
+  ] as const) {
+    action.reset().play();
+    mixer.setTime(time);
+    expect(f.bone.scale.toArray()).toEqual([visible, visible, visible]);
+  }
+  mixer.stopAllAction();
+  mixer.uncacheRoot(f.model.scene);
+});
+
+it.each([
+  "linear",
+  "partial",
+  "nonuniform",
+  "ordinary",
+  "weighted",
+  "descendant",
+  "support",
+  "rest-scale",
+])("rejects an unsafe rigid-prop visibility control: %s", (kind) => {
+  const f = visibilityFixture(),
+    track = f.model.animations[0]!.tracks[2]!;
+  if (kind === "linear") track.setInterpolation(InterpolateLinear);
+  if (kind === "partial") track.values[0] = 0.5;
+  if (kind === "nonuniform") track.values[0] = 1;
+  if (kind === "ordinary") delete f.bone.userData.characterCloth.visibilityOnly;
+  if (kind === "support") f.bone.userData.characterCloth.supportsEquipment = true;
+  if (kind === "rest-scale") f.bone.scale.setScalar(0.5);
+  if (kind === "descendant") f.bone.add(new Bone());
+  if (kind === "weighted") {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("skinIndex", new Uint16BufferAttribute([0, 0, 0, 0], 4));
+    geometry.setAttribute("skinWeight", new Float32BufferAttribute([1, 0, 0, 0], 4));
+    const mesh = new SkinnedMesh(geometry),
+      skeleton = new Skeleton([f.bone]);
+    mesh.bind(skeleton);
+    f.model.scene.add(mesh);
+    expect(() => readCharacterClothMotions(f.model)).toThrow("skinned vertices");
+    geometry.dispose();
+    skeleton.dispose();
+    return;
+  }
+  expect(() => readCharacterClothMotions(f.model)).toThrow();
+});
 
 it("keeps body clips unchanged for ordinary clothing and caches palette-independent compositions", () => {
   const first = fixture(),
