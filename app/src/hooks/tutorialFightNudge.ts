@@ -12,12 +12,13 @@ import {
 
 /**
  * Lemu's answer to a press in a guided fight that does not do what the lesson asks: a
- * dimmed or unavailable action, the Action Point bar, or the field before the highlighted
- * action. A tap, a keyboard press on an action and its battle hotkey count alike, and the
- * press itself still reaches the fight. The answer stays beside the lesson the press leaves
- * on screen (a dimmed action it selects keeps the lesson's call to action) until the lesson
- * or the battle moves on. `key` grows with every answer, so the same words replay their
- * animation.
+ * dimmed or unavailable action, the Action Point bar, the field before the highlighted
+ * action, or a strike out of reach. The lessons that show the fight before its guided turn
+ * answer only that last one. A tap, a keyboard press on an action and its battle hotkey
+ * count alike, and the press itself still reaches the fight. The answer stays beside the
+ * lesson the press leaves on screen (a dimmed action it selects keeps the lesson's call to
+ * action) until the lesson or the battle moves on. `key` grows with every answer, so the
+ * same words replay their animation.
  */
 export const useTutorialFightNudge = ({
   guide,
@@ -29,6 +30,8 @@ export const useTutorialFightNudge = ({
     isPlayersTurn: boolean;
     distanceToEnemy: number | null;
     options: readonly TutorialCombatOption[];
+    selectedActionId?: string;
+    isIntro?: boolean;
   };
   /** The lesson on screen, whose highlighted control the answer points to. */
   step?: { id: string; title: string; action?: string; elementIds?: string[] };

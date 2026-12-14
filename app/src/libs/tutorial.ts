@@ -838,9 +838,7 @@ export const getTutorialCombatCoaching = (info: {
   const { isPlayersTurn, distanceToEnemy, actionPoints, selectedActionId, options } =
     info;
   if (!isPlayersTurn || distanceToEnemy === null) return { kind: "wait" };
-  const attacks = options.filter(
-    (option) => !["move", "wait", "meditate"].includes(option.id),
-  );
+  const attacks = options.filter((option) => !NON_ATTACK_IDS.includes(option.id));
   const inReach = attacks
     .filter((option) => option.isUsable && option.range >= distanceToEnemy)
     .sort((a, b) => typeRank(a.type) - typeRank(b.type))
@@ -881,10 +879,13 @@ export type TutorialFightPointer =
  * What Lemu says when the player presses a control of a guided fight that does not do what
  * the lesson asks: a dimmed or unavailable action, the Action Point bar, or the field before
  * the action the lesson points at is selected. It says why; the lesson's call to action
- * beside it says what to do instead. Undefined for the control the lesson asks for, for End
- * Turn (which ends the turn, and the lesson moves on with it), for an attack the lesson
- * accepts or an action chosen freely on a coached turn, and for a field tap on the
- * opponent's turn, which inspects a fighter.
+ * beside it says what to do instead. An attack that cannot reach the opponent from where the
+ * player stands, pressed or held while the field is tapped, is answered with its reach and
+ * the opponent's distance; a lesson that shows the fight before its guided turn (`isIntro`)
+ * answers only a field tap with such an attack, and adds that the player has to move closer.
+ * Undefined for the control the lesson asks for, for End Turn (which ends the turn, and the
+ * lesson moves on with it), for an attack the lesson accepts or an action chosen freely on a
+ * coached turn, and for a field tap on the opponent's turn, which inspects a fighter.
  */
 export const getTutorialFightNudge = (info: {
   press: TutorialFightPress;
@@ -892,8 +893,28 @@ export const getTutorialFightNudge = (info: {
   isPlayersTurn: boolean;
   distanceToEnemy: number | null;
   options: readonly TutorialCombatOption[];
+  /** The action the player holds. */
+  selectedActionId?: string;
+  isIntro?: boolean;
 }): string | undefined => {
-  const { press, pointsAt, isPlayersTurn, options } = info;
+  const { press, pointsAt, isPlayersTurn, distanceToEnemy, options } = info;
+  const beyondReach = (id: string | undefined) => {
+    const option = options.find((each) => each.id === id);
+    return option?.isUsable &&
+      !NON_ATTACK_IDS.includes(option.id) &&
+      option.range > 0 &&
+      distanceToEnemy !== null &&
+      option.range < distanceToEnemy
+      ? `${option.name} reaches ${tilesAway(option.range)}, but your opponent is ${tilesAway(distanceToEnemy)} away.`
+      : undefined;
+  };
+  if (info.isIntro) {
+    const reach =
+      isPlayersTurn && press.kind === "field"
+        ? beyondReach(info.selectedActionId)
+        : undefined;
+    return reach && `${reach} Move closer first.`;
+  }
   if (!isPlayersTurn) {
     return press.kind === "field"
       ? undefined
@@ -901,7 +922,12 @@ export const getTutorialFightNudge = (info: {
   }
   if (press.kind === "actionPoints") return "That bar only counts your Action Points.";
   if (press.kind === "field") {
-    return pointsAt?.kind === "action" ? "Not the field yet." : undefined;
+    // A coached turn already explains an attack held out of reach.
+    if (!pointsAt) return undefined;
+    return (
+      beyondReach(info.selectedActionId) ??
+      (pointsAt.kind === "action" ? "Not the field yet." : undefined)
+    );
   }
   if (pointsAt?.kind === "action" && press.actionId === pointsAt.actionId) return;
   const option = options.find((each) => each.id === press.actionId);
@@ -915,13 +941,19 @@ export const getTutorialFightNudge = (info: {
   // The lesson accepts any usable attack in reach, even when it highlights another one.
   const guidance = getTutorialCombatGuidance({
     isPlayersTurn,
-    distanceToEnemy: info.distanceToEnemy,
+    distanceToEnemy,
     selectedActionId: option.id,
     options,
   });
   if (guidance.kind === "target") return;
-  return `Not ${option.name} yet.`;
+  return beyondReach(option.id) ?? `Not ${option.name} yet.`;
 };
+
+/** A distance on the battlefield, in words. */
+const tilesAway = (count: number) => `${count} ${count === 1 ? "tile" : "tiles"}`;
+
+/** Actions that are not attacks: they reach no opponent. */
+const NON_ATTACK_IDS = ["move", "wait", "meditate"];
 
 /** Jutsu first, then thrown tools, then the basic attack. */
 const typeRank = (type: TutorialCombatOption["type"]) =>

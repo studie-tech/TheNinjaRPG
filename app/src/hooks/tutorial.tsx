@@ -50,6 +50,11 @@ const GUIDED_COMBAT_STEP_IDS = ["combat-fight", "arena-fight", "mission-find-pup
  * has been shown a whole turn before.
  */
 const COACHED_COMBAT_STEP_IDS = ["mission-find-pup"];
+/**
+ * Lessons that show the first fight before its guided turn. The battle is already live under
+ * them, so a strike tapped there beyond its reach is answered too.
+ */
+const FIGHT_INTRO_STEP_IDS = ["combat-battlefield", "combat-turns"];
 /** Title of a lost lesson's rematch, whose advice stays on screen beside the fight. */
 export const TUTORIAL_REMATCH_TITLE = "Rematch";
 const noBattleAtom = atom<ReturnedBattle | undefined>(undefined);
@@ -99,6 +104,12 @@ export const useTutorialStep = () => {
     pathname === "/combat" &&
     !!staticStep &&
     GUIDED_COMBAT_STEP_IDS.includes(staticStep.id);
+  const isFightIntro =
+    pathname === "/combat" &&
+    !!staticStep &&
+    FIGHT_INTRO_STEP_IDS.includes(staticStep.id);
+  // A lesson the player fights under by hand, guided or about to be.
+  const followsFight = isGuidedCombat || isFightIntro;
   // A step past a fight, shown on /combat while the profile still says BATTLE: the fight
   // that moved the tutorial on has ended, or the player is in another one.
   const isAfterFight =
@@ -107,11 +118,10 @@ export const useTutorialStep = () => {
     !!staticStep &&
     !staticStep.onCombatWin &&
     !staticStep.onCombatLoss;
-  // Only a guided combat lesson, or one just past a fight, follows the battle; every
-  // other caller reads constant atoms, so battle updates and action selection do not
-  // re-render it.
+  // Only a lesson of a fight, or one just past a fight, follows the battle; every other
+  // caller reads constant atoms, so battle updates and action selection do not re-render it.
   const battle = useAtomValue(
-    isGuidedCombat || isAfterFight ? userBattleAtom : noBattleAtom,
+    followsFight || isAfterFight ? userBattleAtom : noBattleAtom,
   );
   // The battle on the page is over for the player: its result is in, though the profile
   // may still say BATTLE.
@@ -121,13 +131,13 @@ export const useTutorialStep = () => {
     (!userData?.battleId || battle.id === userData.battleId) &&
     !!battle.usersState.find((u) => u.userId === userId)?.leftBattle;
   const selectedActionId = useAtomValue(
-    isGuidedCombat ? combatActionIdAtom : noSelectedActionAtom,
+    followsFight ? combatActionIdAtom : noSelectedActionAtom,
   );
 
   // Whose turn it is in the guided battle; a snapshot without an acting combatant
   // (between rounds) has no answer rather than breaking the battle page.
   const isPlayersTurn = (() => {
-    if (!battle || !userId || !isGuidedCombat) return undefined;
+    if (!battle || !userId || !followsFight) return undefined;
     try {
       return calcActiveUser(battle, userId, timeDiff).actor.userId === userId;
     } catch {
@@ -137,7 +147,7 @@ export const useTutorialStep = () => {
 
   // The player's side of the guided battle while they fight it by hand.
   const self =
-    battle && userId && isGuidedCombat
+    battle && userId && followsFight
       ? battle.usersState.find((u) => u.userId === userId)
       : undefined;
   const isManual = !!self && !self.isAutoCombat;
@@ -167,14 +177,16 @@ export const useTutorialStep = () => {
       ? getDistanceToClosestEnemy(battle, userId)
       : null;
 
+  // The player's selected action, by its id among the options.
+  const selectedId = actions.find(
+    (action) => getActionSelectionId(action) === selectedActionId,
+  )?.id;
+
   // Live guidance for the hands-on combat lesson
   const combatGuidance = (() => {
-    if (!battle || !userId || !self || !staticStep) return undefined;
+    if (!battle || !userId || !self || !staticStep || !isGuidedCombat) return undefined;
     if (self.isAutoCombat) return { kind: "auto" } as const;
     if (isPlayersTurn === undefined) return undefined;
-    const selectedId = actions.find(
-      (action) => getActionSelectionId(action) === selectedActionId,
-    )?.id;
     // Everyone acts once a round, so from round 2 the player has played a turn under
     // instruction; from then on, and in a fight that points out only its first strike once
     // that has landed, they choose and are only coached.
@@ -464,12 +476,20 @@ export const useTutorialStep = () => {
         ? { actionId: guidanceActionId, reason: guidanceReason }
         : undefined,
     /**
-     * The guided battle as the lesson reads it while the player fights it by hand: its
-     * version, whose turn it is and what each of the player's actions can do now.
+     * The battle as a lesson of the fight reads it while the player fights it by hand: its
+     * version, whose turn it is, what each of the player's actions can do now and which one
+     * they hold. `isIntro` marks a lesson that shows the fight before its guided turn.
      */
     fightGuide:
       battle && isManual && isPlayersTurn !== undefined
-        ? { version: battle.version, isPlayersTurn, distanceToEnemy, options }
+        ? {
+            version: battle.version,
+            isPlayersTurn,
+            distanceToEnemy,
+            options,
+            selectedActionId: selectedId,
+            isIntro: isFightIntro,
+          }
         : undefined,
     updateTutorialStep,
     handleNextStep,

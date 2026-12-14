@@ -4,7 +4,11 @@ import {
   calcActiveUser,
   getRemainingCooldown,
 } from "@/libs/combat/actions";
-import { combatFootprintRadius, combatFootprintTiles } from "@/libs/combat/footprint";
+import {
+  combatFootprintDistance,
+  combatFootprintRadius,
+  combatFootprintTiles,
+} from "@/libs/combat/footprint";
 import { resolvePuppetController } from "@/libs/combat/puppet";
 import { getTurnControl } from "@/libs/combat/turn";
 import type {
@@ -14,7 +18,11 @@ import type {
 } from "@/libs/combat/types";
 import { getActionAffectedTiles } from "@/libs/combat/util";
 import type { TerrainHex } from "@/libs/hexgrid";
-import { getPossibleActionTiles } from "@/libs/hexgrid";
+import {
+  getPossibleActionTiles,
+  isActionRangeLimited,
+  oddQHexDistance,
+} from "@/libs/hexgrid";
 
 /** Shared by interaction and highlights so desktop and touch use identical target rules. */
 export const validateActionTarget = (
@@ -26,35 +34,43 @@ export const validateActionTarget = (
   greenTiles?: Set<TerrainHex>;
   redTiles?: Set<TerrainHex>;
 } => {
-  const { user, battle, action, timeDiff } = info;
-
-  // No action selected
-  if (!action) return { isValid: false };
-
-  // Check if user is the active actor. `user` here is the actor the human
-  // controls (self, or piloted summon on its turn — callers pass the controlled
-  // actor), and precomputedUserId is keyed to that same actor, so this correctly
-  // permits a piloted summon to target on its own turn.
-  const { actor } = calcActiveUser(battle, user.userId, timeDiff, {
-    precomputedUserId: info.precomputedUserId,
-    precomputedActions: info.precomputedActions,
-  });
-  if (actor.userId !== user.userId) return { isValid: false };
-  if (
-    info.sessionUserId &&
-    !getTurnControl(actor, info.sessionUserId, battle).isUserTurn
-  ) {
-    return { isValid: false };
-  }
-
-  // Check if user has enough action points
-  const { canAct } = actionPointsAfterAction(user, battle, action);
-  if (!canAct) return { isValid: false };
-
-  // Check action cooldown
-  if (getRemainingCooldown(action, battle.round) > 0) return { isValid: false };
-
+  if (!canUseNow(info)) return { isValid: false };
   return aimAction(info);
+};
+
+/**
+ * Why a tap on the field did nothing, when the selected action's reach is the reason: on the
+ * actor's turn, with an action they can use now that reaches only so far, the tapped fighter
+ * stands wholly beyond that reach, or, with no fighter tapped, the tapped tile lies beyond it.
+ * A fighter's sprite rises over the tiles behind it, so a tap on it is judged by where it
+ * stands. `distance` counts tiles from the actor's edge to the fighter's edge, or to the tile.
+ * Undefined for a tap within reach.
+ */
+export const getReachMiss = (info: TargetCheck, fighterId?: string) => {
+  const { user, battle, action, grid, target } = info;
+  if (!action || !isActionRangeLimited(action) || !canUseNow(info)) return undefined;
+  const origin = grid.getHex({ col: user.longitude, row: user.latitude });
+  const radius = combatFootprintRadius(user);
+  const reach = getPossibleActionTiles(action, origin, grid, radius);
+  if (!reach) return undefined;
+  const fighter = fighterId
+    ? battle.usersState.find((state) => state.userId === fighterId)
+    : undefined;
+  const tapped = fighter
+    ? combatFootprintTiles(fighter).map((tile) => grid.getHex(tile))
+    : [target];
+  if (tapped.some((tile) => tile && reach.hasHex(tile))) return undefined;
+  return {
+    range: action.range,
+    distance: fighter
+      ? combatFootprintDistance(user, fighter)
+      : Math.max(
+          0,
+          oddQHexDistance(user.longitude, user.latitude, target.col, target.row) -
+            radius,
+        ),
+    fighterName: fighter?.username,
+  };
 };
 
 /**
@@ -131,6 +147,39 @@ const aimAction = (info: TargetCheck) => {
     greenTiles.size > 0 && (hasCoordinatePattern || !redTiles.has(target));
 
   return { isValid, origin, possibleTiles, greenTiles, redTiles };
+};
+
+/**
+ * Whether the actor can use the selected action right now: it is their turn (a piloted
+ * summon's own, for its controller), they have the action points for it and it has recharged.
+ */
+const canUseNow = (info: TargetCheck) => {
+  const { user, battle, action, timeDiff } = info;
+
+  // No action selected
+  if (!action) return false;
+
+  // Check if user is the active actor. `user` here is the actor the human
+  // controls (self, or piloted summon on its turn — callers pass the controlled
+  // actor), and precomputedUserId is keyed to that same actor, so this correctly
+  // permits a piloted summon to target on its own turn.
+  const { actor } = calcActiveUser(battle, user.userId, timeDiff, {
+    precomputedUserId: info.precomputedUserId,
+    precomputedActions: info.precomputedActions,
+  });
+  if (actor.userId !== user.userId) return false;
+  if (
+    info.sessionUserId &&
+    !getTurnControl(actor, info.sessionUserId, battle).isUserTurn
+  ) {
+    return false;
+  }
+
+  // Check if user has enough action points
+  if (!actionPointsAfterAction(user, battle, action).canAct) return false;
+
+  // Check action cooldown
+  return getRemainingCooldown(action, battle.round) <= 0;
 };
 
 type TargetCheck = {
