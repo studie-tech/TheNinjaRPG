@@ -23,6 +23,7 @@ import {
   getTutorialCombatCoaching,
   getTutorialCombatGuidance,
   getTutorialRewindStepIndex,
+  getTutorialStartedStepIndex,
   getTutorialStepPath,
   hasStruckThisRound,
   TUTORIAL_ANY_PAGE,
@@ -413,9 +414,9 @@ export const useTutorialStep = () => {
   };
 
   /**
-   * Report a game action. Only the step waiting for that action moves on, so
-   * an action reported twice, or after the player already moved past the
-   * step, changes nothing.
+   * Report a game action. Only the step waiting for that action moves on, or the
+   * Next-only steps in front of a step it begins, so an action reported twice, or
+   * after the player already moved past the step, changes nothing.
    */
   const completeTutorialAction = async (trigger: TutorialTrigger) => {
     if (!staticStep) return;
@@ -429,6 +430,17 @@ export const useTutorialStep = () => {
       nextStep?.advanceOn === trigger
     ) {
       await saveStep(stepNumber + (nextStep.afterAction ? 1 : 2));
+      return;
+    }
+    // A player who begins a lesson ahead while the ones in front of it only wait for Next
+    // (fighting while the fight's introductions are on screen) goes straight to it.
+    const startedIndex = getTutorialStartedStepIndex(
+      TUTORIAL_STEPS,
+      stepNumber,
+      trigger,
+    );
+    if (startedIndex !== undefined) {
+      await saveStep(startedIndex);
       return;
     }
     if (staticStep.advanceOn !== trigger) return;

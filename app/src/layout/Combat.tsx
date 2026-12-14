@@ -163,7 +163,8 @@ const Combat: React.FC<CombatProps> = (props) => {
   } | null>(null);
 
   // Tutorial step
-  const { currentStep, handleNextStepAsync, combatTarget } = useTutorialStep();
+  const { currentStep, handleNextStepAsync, completeTutorialAction, combatTarget } =
+    useTutorialStep();
   // Overlays held over the field's tiles, such as the hex a guided turn marks.
   const [fieldAnchors] = useState(createMapAnchors);
   const [guidedTile, setGuidedTile] = useState<{ col: number; row: number } | null>(
@@ -542,8 +543,11 @@ const Combat: React.FC<CombatProps> = (props) => {
           !!data.result,
         );
       }
-      // Check if tutorial should progress
-      if (data.result) {
+      // Check if tutorial should progress: the player's own action (the AI driver sends
+      // none) is acting in the fight, and its outcome ends the fight's lesson.
+      if (!data.result && variables.actionId) {
+        await completeTutorialAction("combatAction");
+      } else if (data.result) {
         if (currentStep?.onCombatWin && data.result?.outcome === "Won") {
           await handleNextStepAsync(currentStep.onCombatWin);
         } else if (currentStep?.onCombatLoss && data.result?.outcome !== "Won") {

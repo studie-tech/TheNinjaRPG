@@ -105,6 +105,11 @@ export interface TutorialStepConfig {
   /** Game action that completes the step. */
   advanceOn?: TutorialTrigger;
   /**
+   * Game action that shows the player has begun the step: a player who does it while still
+   * on the steps in front of it that only wait for Next is moved here.
+   */
+  startsOn?: TutorialTrigger;
+  /**
    * Lemu's closing words once game data shows `advanceOn` has happened, or that there is
    * nothing left to do; the step then offers its Next button, labelled `nextLabel`,
    * instead of moving on.
@@ -353,6 +358,9 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     page: "/combat",
     relatedValue: TUTORIAL_STARTER_QUEST_ID,
     objectiveId: STARTER_QUEST_OBJECTIVES.double,
+    // A player who acts while the fight's introductions are still on screen gets its
+    // guidance at once.
+    startsOn: "combatAction",
     onCombatWin: "combat-claim-reward",
     onCombatLoss: "combat-rematch",
   },

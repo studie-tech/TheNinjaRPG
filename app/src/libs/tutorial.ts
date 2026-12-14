@@ -33,6 +33,7 @@ export const TutorialTriggers = [
   "petAdopt",
   "queueEnergy",
   "claimStreak",
+  "combatAction",
 ] as const;
 export type TutorialTrigger = (typeof TutorialTriggers)[number];
 
@@ -615,6 +616,29 @@ export const getTutorialCatchUpStepIndex = (
     index += 1;
   }
   return index !== stepIndex ? index : undefined;
+};
+
+/**
+ * Index of the step a game action shows the player has begun, or undefined to stay put. A
+ * player still on the steps in front of it that only wait for Next, such as the
+ * introductions to a fight they have already started fighting, goes straight to the step
+ * whose `startsOn` names the action, so its guidance applies to what they are doing.
+ */
+export const getTutorialStartedStepIndex = (
+  steps: readonly {
+    advanceOn?: TutorialTrigger;
+    showNextButton?: boolean;
+    startsOn?: TutorialTrigger;
+  }[],
+  stepIndex: number,
+  trigger: TutorialTrigger,
+) => {
+  for (let index = stepIndex; index < steps.length; index += 1) {
+    const step = steps[index];
+    if (index > stepIndex && step?.startsOn === trigger) return index;
+    if (!step?.showNextButton || step.advanceOn) return undefined;
+  }
+  return undefined;
 };
 
 /**
