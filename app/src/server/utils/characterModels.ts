@@ -3,7 +3,8 @@ import { gzipSync } from "node:zlib";
 import type { BufferGeometry, Material, Skeleton } from "three";
 import { z } from "zod";
 import motionReferences from "@/drizzle/data/characterModels/animations.json";
-import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
+import type { CharacterModelDyeMask } from "@/libs/characterSprites/dyeMasks";
+import { readCharacterModelDyeMask } from "@/libs/characterSprites/dyeMasks";
 import { readCharacterImage } from "@/libs/characterSprites/import";
 import { CHARACTER_CORE_PROFILES } from "@/libs/characterSprites/library";
 import { readWorldMediaResource } from "@/libs/rendering/world3d/mediaResource";
@@ -856,19 +857,18 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
       new TextDecoder().decode(bytes.subarray(20, 20 + length)),
     ) as {
       materials?: {
-        extras?: { characterDyes?: { channels: string[]; region: number } };
+        extras?: { characterDyes?: CharacterModelDyeMask };
       }[];
     };
     for (const row of document.materials ?? []) {
       const mask = row.extras?.characterDyes;
       if (!mask) continue;
       let cloth = false;
-      for (const encoded of mask.channels)
-        for (const value of characterDyeMask(encoded)) {
-          const code = Number(value);
-          if (code) materials.add(code);
-          if (code === 1) cloth = true;
-        }
+      for (const value of readCharacterModelDyeMask(mask)) {
+        const code = Number(value);
+        if (code) materials.add(code);
+        if (code === 1) cloth = true;
+      }
       if (cloth && mask.region) regions.add(mask.region);
     }
     if (

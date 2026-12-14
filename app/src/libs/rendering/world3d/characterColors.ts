@@ -8,7 +8,8 @@ import {
   UnsignedByteType,
 } from "three";
 import { characterDyeIntensity } from "@/libs/characterSprites/characterMedia";
-import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
+import type { CharacterModelDyeMask } from "@/libs/characterSprites/dyeMasks";
+import { readCharacterModelDyeMask } from "@/libs/characterSprites/dyeMasks";
 import type { CharacterMaterial } from "@/validators/characterSprites";
 import { characterMaterials } from "@/validators/characterSprites";
 
@@ -56,50 +57,18 @@ export const colorCharacterGeometry = (
 /** Keep painted textures and alpha while applying their embedded, bounded material-zone masks. */
 export const colorCharacterPixels = (
   source: Uint8Array | Uint8ClampedArray,
-  metadata: ModelDyeMask,
+  metadata: CharacterModelDyeMask,
   selection: CharacterModelColors,
   base: ModelRgb = [1, 1, 1],
 ) => {
-  const { width, height, surface, region, reference, channels } = metadata;
-  if (
-    metadata.version !== 1 ||
-    !Number.isInteger(width) ||
-    !Number.isInteger(height) ||
-    width < 1 ||
-    height < 1 ||
-    width * height > 2048 * 2048 ||
-    source.length !== width * height * 4 ||
-    !Number.isInteger(surface) ||
-    surface < 1 ||
-    surface > 8 ||
-    !Number.isInteger(region) ||
-    region < 0 ||
-    region > 7 ||
-    !Number.isFinite(reference) ||
-    (metadata.fixedZero !== undefined && typeof metadata.fixedZero !== "boolean") ||
-    (metadata.references !== undefined &&
-      (!Array.isArray(metadata.references) ||
-        metadata.references.length > characterMaterials.length ||
-        metadata.references.some((value) => !Number.isFinite(value) || value <= 0))) ||
-    !Array.isArray(channels) ||
-    channels.length > 256
-  )
+  if (source.length !== metadata.width * metadata.height * 4)
     throw new Error("Character model texture labels are invalid");
-  let length = 0;
-  const masks = channels.map((encoded) => {
-    const mask = characterDyeMask(encoded);
-    length += mask.length;
-    if (length > width * height)
-      throw new Error("Character model dye mask is too long");
-    return mask;
-  });
-  if (length !== width * height)
-    throw new Error("Character model dye mask does not match its texture");
-  const mask = masks.join("");
+  const mask = readCharacterModelDyeMask(metadata);
+  const { surface, region, reference } = metadata;
   const pixels = new Uint8Array(source);
   const cache = new Map<number, number>();
   const color = new Color();
-  for (let pixel = 0; pixel < length; pixel++) {
+  for (let pixel = 0; pixel < mask.length; pixel++) {
     const at = pixel * 4,
       red = source[at] ?? 0,
       green = source[at + 1] ?? 0,
@@ -148,7 +117,7 @@ export const createCharacterColorMaterial = (
   source: MeshStandardMaterial,
   selection: CharacterModelColors,
 ) => {
-  const metadata = source.userData.characterDyes as ModelDyeMask | undefined;
+  const metadata = source.userData.characterDyes as CharacterModelDyeMask | undefined;
   const original = source.map;
   if (!metadata || !original) return { material: source, dispose: () => undefined };
   const targets = Array.from({ length: characterMaterials.length + 1 }, (_, channel) =>
@@ -271,18 +240,4 @@ export type CharacterModelColors = {
   base?: ModelRgb;
   materials?: Partial<Record<CharacterMaterial, ModelRgb>>;
   regions?: Partial<Record<number, ModelRgb>>;
-};
-type ModelDyeMask = {
-  version: 1;
-  width: number;
-  height: number;
-  surface: number;
-  region: number;
-  reference: number;
-  original?: boolean;
-  /** Unpainted emblems retain their authored colour even when the garment's base colour changes. */
-  fixedZero?: boolean;
-  /** Painted surfaces keep their individual shading range when one texture carries several materials. */
-  references?: number[];
-  channels: string[];
 };

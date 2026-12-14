@@ -625,6 +625,47 @@ it("rejects incomplete or invalid garment dye labels before publication", async 
   await expect(validateZonedModel([2, 8, 2])).rejects.toThrow("invalid cloth region");
 });
 
+it.each([
+  { width: 2, height: 1, channels: ["11"], valid: true },
+  { width: 514, height: 1, channels: Array(257).fill("11"), valid: false },
+  { width: 2, height: 1, channels: ["1"], valid: false },
+  { width: 2, height: 1, channels: ["19"], valid: false },
+  { width: 8192, height: 1, channels: ["11"], valid: false },
+])("validates painted masks with the renderer's decoder: %j", async (mask) => {
+  const { valid, ...dyes } = mask;
+  const raw = zonedModel([1, 1, 1]),
+    length = new DataView(raw.buffer).getUint32(12, true),
+    data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
+  data.materials = [
+    {
+      extras: {
+        characterDyes: {
+          version: 1,
+          surface: 4,
+          region: 0,
+          reference: 0.25,
+          ...dyes,
+        },
+      },
+    },
+  ];
+  const encoded = glb(data, raw.subarray(28 + length)),
+    bytes = gzipSync(encoded),
+    model = nativeCharacterModel(),
+    reference = {
+      url: "https://uploadthing.b-cdn.net/f/native-painted-mask-test",
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      bytes: bytes.length,
+      decodedBytes: encoded.length,
+    };
+  for (const body of ["male", "female"] as const)
+    model.variants[body].main[0]!.media = reference;
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(bytes));
+  const pending = validateCharacterModelResources(model, null);
+  if (valid) await expect(pending).resolves.toBeDefined();
+  else await expect(pending).rejects.toThrow();
+});
+
 it.each(["valid", "stale", "invalid", "released"] as const)(
   "validates %s ground-contact metadata before saving geometry",
   async (kind) => {

@@ -1,3 +1,5 @@
+import { characterMaterials } from "@/validators/characterSprites";
+
 /** Expand bounded palette masks; runs keep detailed painted atlases within the design-size limit. */
 export const characterDyeMask = (encoded?: string) => {
   if (!encoded) return "";
@@ -17,4 +19,58 @@ export const characterDyeMask = (encoded?: string) => {
     runs.push(run.charAt(0).repeat(count));
   }
   return runs.join("");
+};
+
+/** Enforce the same bounded painted-surface contract before publication and browser recolouring. */
+export const readCharacterModelDyeMask = (metadata: CharacterModelDyeMask) => {
+  const { width, height, surface, region, reference, channels } = metadata;
+  if (
+    metadata.version !== 1 ||
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width < 1 ||
+    height < 1 ||
+    width * height > 2048 * 2048 ||
+    !Number.isInteger(surface) ||
+    surface < 1 ||
+    surface > 8 ||
+    !Number.isInteger(region) ||
+    region < 0 ||
+    region > 7 ||
+    !Number.isFinite(reference) ||
+    (metadata.fixedZero !== undefined && typeof metadata.fixedZero !== "boolean") ||
+    (metadata.references !== undefined &&
+      (!Array.isArray(metadata.references) ||
+        metadata.references.length > characterMaterials.length ||
+        metadata.references.some((value) => !Number.isFinite(value) || value <= 0))) ||
+    !Array.isArray(channels) ||
+    channels.length > 256
+  )
+    throw new Error("Character model texture labels are invalid");
+  let length = 0;
+  const masks = channels.map((encoded) => {
+    const mask = characterDyeMask(encoded);
+    length += mask.length;
+    if (length > width * height)
+      throw new Error("Character model dye mask is too long");
+    return mask;
+  });
+  if (length !== width * height)
+    throw new Error("Character model dye mask does not match its texture");
+  return masks.join("");
+};
+
+export type CharacterModelDyeMask = {
+  version: 1;
+  width: number;
+  height: number;
+  surface: number;
+  region: number;
+  reference: number;
+  original?: boolean;
+  /** Unpainted emblems retain their authored colour even when the garment's base colour changes. */
+  fixedZero?: boolean;
+  /** Painted surfaces keep their individual shading range when one texture carries several materials. */
+  references?: number[];
+  channels: string[];
 };
