@@ -27365,6 +27365,309 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         ],
       },
     },
+    {
+      files: [
+        "https://uploadthing.b-cdn.net/f/lzAi8J-6y6bxAPPyL3POX.webp",
+        "https://uploadthing.b-cdn.net/f/thumbnail-kGjeBY9I9c1Ucgj-Dr87M.png",
+      ],
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "blue",
+          },
+          {
+            slot: "hair",
+            profile: "hair-short",
+            color: "black",
+          },
+          {
+            slot: "legs",
+            profile: "loose-field-trousers",
+            color: "black",
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              leather: "black",
+              metal: "silver",
+              trim: "brown",
+              cloth: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "leather-work-apron",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              leather: "brown",
+              trim: "silver",
+              gem: "brown",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "headband-tied",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "silver",
+            },
+          },
+          {
+            slot: "FACE",
+            profile: "mask",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+            },
+          },
+          {
+            slot: "SCARF",
+            profile: "long-field-scarf",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "field-shoulder-guards",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              cloth: "black",
+              trim: "brown",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "ARMS",
+            profile: "armarmour",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              cloth: "black",
+              trim: "brown",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              leather: "black",
+              metal: "silver",
+              cloth: "black",
+            },
+          },
+          {
+            slot: "BELT",
+            profile: "sash",
+            color: "brown",
+            materialColors: {
+              cloth: "brown",
+              leather: "brown",
+              trim: "silver",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "industrial-tank-pack",
+            color: "brown",
+            materialColors: {
+              leather: "brown",
+              metal: "silver",
+              gem: "blue",
+              trim: "brown",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "caged-crystal-staff",
+            color: "brown",
+            materialColors: {
+              wood: "brown",
+              metal: "silver",
+              gem: "blue",
+              trim: "brown",
+            },
+          },
+          {
+            slot: "HAND_2",
+            profile: "foundry-crucible",
+            color: "brown",
+            materialColors: {
+              wood: "brown",
+              metal: "silver",
+              gem: "blue",
+              trim: "brown",
+            },
+            mirror: true,
+          },
+        ],
+      },
+    },
+    {
+      files: [
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-2OXJEXoktxJcjqMkE851g-main-e5ee91c495de.webp",
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-2OXJEXoktxJcjqMkE851g-thumbnail-cf69cebe4abd.png",
+      ],
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "blue",
+          },
+          {
+            slot: "hair",
+            profile: "hair-short",
+            color: "black",
+          },
+          {
+            slot: "legs",
+            profile: "loose-field-trousers",
+            color: "black",
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "brown",
+            materialColors: {
+              leather: "brown",
+              cloth: "black",
+              trim: "brown",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "long-sleeved-field-coat",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+              secondary: "brown",
+              trim: "brown",
+              gem: "blue",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "headband-tied",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "silver",
+            },
+          },
+          {
+            slot: "FACE",
+            profile: "mask",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+            },
+          },
+          {
+            slot: "SCARF",
+            profile: "long-field-scarf",
+            color: "white",
+            materialColors: {
+              cloth: "white",
+              secondary: "white",
+            },
+          },
+          {
+            slot: "ARMS",
+            profile: "armarmour",
+            color: "brown",
+            materialColors: {
+              metal: "brown",
+              leather: "brown",
+              cloth: "black",
+              trim: "brown",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "fingerless-gloves",
+            color: "brown",
+            materialColors: {
+              leather: "brown",
+              cloth: "black",
+            },
+          },
+          {
+            slot: "SASH",
+            profile: "ragged-guard-sash",
+            color: "brown",
+            materialColors: {
+              cloth: "white",
+              secondary: "white",
+              trim: "brown",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "industrial-tank-pack",
+            color: "brown",
+            materialColors: {
+              leather: "brown",
+              metal: "silver",
+              gem: "blue",
+              trim: "brown",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "inspection-canister",
+            color: "brown",
+            materialColors: {
+              wood: "brown",
+              metal: "silver",
+              gem: "blue",
+              trim: "brown",
+            },
+          },
+          {
+            slot: "HAND_2",
+            profile: "ampoule-toolcase",
+            color: "brown",
+            materialColors: {
+              wood: "brown",
+              metal: "silver",
+              gem: "blue",
+              trim: "brown",
+            },
+            mirror: true,
+          },
+        ],
+      },
+    },
   ];
 
 /** Keep field clothing, wraps and held equipment independently selectable on authored NPCs. */
