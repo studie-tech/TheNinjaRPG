@@ -308,6 +308,47 @@ it("acknowledges unchanged unsaved writing despite repeated and unrelated form n
   }
 });
 
+it.each(["same", "reopened", "sibling"] as const)(
+  "preserves saved writing edited away and back while storage is blocked (%s surface)",
+  async (surface) => {
+    const original = renderHook(() => useEditor());
+    act(() => original.result.current.form.setValue("body", "Saved A"));
+    const sent = original.result.current.draft.prepare();
+    expect(sent.receipt).not.toBeNull();
+    if (surface === "reopened") original.unmount();
+    const editor = surface === "same" ? original : renderHook(() => useEditor());
+    const storage = window.sessionStorage;
+    const restore = swapProperty(window, "sessionStorage", {
+      getItem: storage.getItem.bind(storage),
+      removeItem: storage.removeItem.bind(storage),
+      setItem() {
+        throw Error("quota");
+      },
+    });
+    try {
+      await act(async () => editor.result.current.form.setValue("body", "Unsaved B"));
+      await act(async () => editor.result.current.form.setValue("body", "Saved A"));
+      // Neither redundant selected values nor unrelated notifications can reclaim the old receipt.
+      await act(async () => {
+        editor.result.current.form.setValue("body", "Saved A");
+        editor.result.current.form.setValue("unrelated", "Not part of this draft");
+      });
+      expect(editor.result.current.draft.available).toBe(false);
+      expect(editor.result.current.draft.prepare().receipt).toBeNull();
+      act(() => {
+        expect(original.result.current.draft.complete(sent)).toBe(
+          surface === "sibling",
+        );
+      });
+      expect(editor.result.current.form.getValues("body")).toBe("Saved A");
+      expect(sessionStorage.getItem(sent.key!)).toBeNull();
+    } finally {
+      cleanup();
+      restore();
+    }
+  },
+);
+
 it("a global mutation acknowledgement and mounted form cleanup can share the same receipt", () => {
   const { result } = renderHook(() => useEditor());
   act(() => result.current.form.setValue("body", "Submitted"));

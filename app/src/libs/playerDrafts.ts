@@ -72,15 +72,16 @@ export const readPlayerDraft = (key: string, fields: readonly string[]) => {
   }
 };
 
-/** Persist selected writing synchronously; unchanged fields keep their receipt for send cleanup. */
+/** Persist writing synchronously, renewing edited versions while unchanged copies keep their receipt. */
 export const writePlayerDraft = (
   key: string,
   values: DraftValues,
   defaults: DraftValues,
+  renewReceipt = false,
 ) => {
   if (draftFingerprint(values) === draftFingerprint(defaults))
     return safeSessionStorageRemoveItem(key);
-  const previous = readPlayerDraft(key, Object.keys(values));
+  const previous = renewReceipt ? null : readPlayerDraft(key, Object.keys(values));
   if (
     previous &&
     draftFingerprint({ ...defaults, ...previous.values }) === draftFingerprint(values)

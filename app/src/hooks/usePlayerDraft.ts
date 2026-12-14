@@ -116,6 +116,7 @@ export function usePlayerDraft<T extends FieldValues>({
       setAvailable(available);
     }
     let fingerprint = draftFingerprint(pick(form.getValues(), names));
+    let savedEditVersion = editVersion.current;
     const unsubscribe = form.subscribe({
       formState: { values: true },
       callback: ({ values }) => {
@@ -125,10 +126,19 @@ export function usePlayerDraft<T extends FieldValues>({
         if (nextFingerprint !== fingerprint) editVersion.current++;
         fingerprint = nextFingerprint;
         if (suppress.current) return;
-        const saved = writePlayerDraft(key, pick(values, names), defaults);
+        // Failed edits keep needing a fresh receipt, including when their text returns to a saved value.
+        const saved = writePlayerDraft(
+          key,
+          pick(values, names),
+          defaults,
+          editVersion.current !== savedEditVersion,
+        );
         // Unsaved writing must not acknowledge the older version still in storage.
         receipt.current = saved ? safeSessionStorageGetItem(key) : null;
-        if (saved) savedReceipt.current = receipt.current;
+        if (saved) {
+          savedReceipt.current = receipt.current;
+          savedEditVersion = editVersion.current;
+        }
         queueMicrotask(() => {
           if (active.current === key) setAvailable(saved);
         });
