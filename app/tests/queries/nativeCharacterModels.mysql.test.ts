@@ -7,6 +7,7 @@ import {
   actionLog,
   gameAsset,
   item,
+  itemVariant,
   userCosmeticSlot,
   userData,
 } from "@/drizzle/schema";
@@ -66,7 +67,7 @@ const asset = {
 };
 describeWithDatabase("native character model persistence", () => {
   beforeEach(async () => {
-    await resetTables(actionLog, gameAsset, userData, item, userCosmeticSlot);
+    await resetTables(actionLog, gameAsset, userData);
     await invalidateCharacterSceneCatalog();
     await insertUsers([
       { userId: staff, role: "CONTENT-ADMIN" },
@@ -164,7 +165,7 @@ describeWithDatabase("native character model persistence", () => {
 /** Exercise the complete catalog statement against real JSON columns and repeat/concurrency guards. */
 describeWithDatabase("native character catalog migration", () => {
   beforeEach(async () => {
-    await resetTables(gameAsset, item, userCosmeticSlot, userData);
+    await resetTables(gameAsset, item, itemVariant, userCosmeticSlot, userData);
     await invalidateCharacterSceneCatalog();
   });
   it("converts every matching design and preserves revised, differently cased or non-character rows", async () => {
