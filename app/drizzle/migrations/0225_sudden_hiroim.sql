@@ -3437,3 +3437,48 @@ ON DUPLICATE KEY UPDATE id=GameAsset.id;
 INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
 VALUES ('long-chain-flail', 'Long-chain flail', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ3ucV2y8pYHJX5rdkUTfOKtvu2eGIELmSWqBx', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtEivPFUYJDfpFXWm3nrcPluEtIZqyLkaSV1j","sha256":"b7e59db4467f3c04dbc6bf1e85a95a7fdaa7de20de62302afc9dbb734f4d6ed6","bytes":3717,"category":"equipment","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('caged-crystal-staff', 'Caged crystal staff', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcB5lR6SnxBpQqGNDcTHbLmYz8uXAl3oa54ti', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSL2y5B3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH","sha256":"b7d21bb7767a754b61955911167f39dc05bdcc16045691cea8a6fed4c623b4d3","bytes":7224,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('inspection-canister', 'Inspection canister', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunrVEzhCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTlm6HS5IU29dZYJPoOKSh5vmlqatMub3EigH","sha256":"7e673915df27514688589eecd5f9041428ac2f58215f312fe198351f24aaab81","bytes":7172,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('foundry-crucible', 'Foundry crucible', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGkmsCwRfoVrha0LP4mAS5KM7wtiZbUNXJxdC', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWgZzZDvszvj71yaSYC0MDOmbko5q9JAGuLHf","sha256":"8e0b47771aa36024b9b68d4ac14c30794560a1efeb524fd0d9c9eff3d14c5508","bytes":7249,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('ampoule-toolcase', 'Twin ampoule toolcase', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQxFhPgjhzBPya1rwfCIqOTU0cV5xgsMeo3u2', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOuHw2iVHevxIThUauQkGJEBY3D2cPqy8f5sp","sha256":"f229e37a2a9691541c8976181289a054d3494e1990c1b2b23f81e8cef9afbe2e","bytes":7277,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('industrial-tank-pack', 'Industrial twin tank pack', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzoSE13emvaQu94EYJs8HpxVzofny6iPtbgCZ', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYPmsWVOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d","sha256":"8266163317ae3569711f84407e310e72bbf8decca77d3e74a8f241b041694b58","bytes":1568,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('leather-work-apron', 'Leather work apron', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuBtZ6JCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxEymXXUYJDfpFXWm3nrcPluEtIZqyLkaSV1","sha256":"5d3d1d208cb01e0f11f1587d8d80807d34bb98dceb723f04c8f42e933d612b8e","bytes":1933,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('winter-scout-coat', 'Winter scout coat', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbPkKQ1AtYUndMi56GkX19q0A4PzyeIloBrEa', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2DmeFVnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8","sha256":"c59c254bc899f5c03d592a0fe7af954013173377e8d10c391e52455d34dafe5d","bytes":1774,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('winter-scout-cap', 'Winter scout cap', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH5HLGwQvYURJhgs76VZtf9wxpMa13Cq0iOnr', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjLUcuQ4XzPI8f1v96qBot0Q3wsUp2nxu7SMb","sha256":"1727179fabef30cb5fd8e260dda2cc1a9a8d6f135e75465702abd4f9729cbeb9","bytes":1538,"category":"headgear","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular design keeps any existing staff-owned definition with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('skeletal-visage', 'Skeletal visage', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhfcyPFMfUBdnwAX5LTajlNc4mrgzi0RJtqpM', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEOKAJoLfKL5D7TAFe29bymSaPCIQ846MdzGg","sha256":"584f52be0bf21a4656b292eb27eafe4c869802c0a75898d01c2e928502713ee8","bytes":1385,"category":"head","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
