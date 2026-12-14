@@ -141,6 +141,9 @@ it("support tickets recover their title and rich description after interruption"
   ).toContain("do not want to lose");
   fireEvent.click(recovered.getByRole("button", { name: "Discard draft" }));
   expect(sessionStorage.getItem(playerDraftKey("writer", "support:new"))).toBeNull();
+  expect(recovered.getAllByRole("combobox")[0]?.textContent).not.toContain(
+    "BUG REPORT",
+  );
 });
 
 it("report reasons are tied to the reported content and clear on confirmed success", async () => {

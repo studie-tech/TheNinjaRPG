@@ -217,7 +217,7 @@ export function CreateSupportTicketScreen() {
             <div className="space-y-2">
               <Label htmlFor="category">Category *</Label>
               <Select
-                value={watchedCategory}
+                value={watchedCategory ?? ""}
                 onValueChange={(value) =>
                   setValue("category", value as SupportTicketCategory)
                 }
