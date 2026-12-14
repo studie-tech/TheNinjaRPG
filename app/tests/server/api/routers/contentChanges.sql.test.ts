@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import { actionLog, bloodline, item, jutsu, userData } from "@/drizzle/schema";
 import { fetchItemWithCraftingRequirements } from "@/queries/item";
@@ -8,6 +8,7 @@ import { jutsuRouter } from "@/server/api/routers/jutsu";
 import { logsRouter } from "@/server/api/routers/logs";
 import { BloodlineValidator, ItemValidator, JutsuValidator } from "@/validators/combat";
 import { insertItems, insertJutsus, insertUsers } from "../../../setup/factories";
+import { stubRateLimitTransport } from "../../../setup/rateLimit";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -19,6 +20,7 @@ const reason = "Reduce the cooldown so support builds have a usable defensive op
 
 describeWithDatabase("public content change reasons and visibility", () => {
   beforeEach(async () => {
+    stubRateLimitTransport();
     await resetTables(actionLog, bloodline, item, jutsu, userData);
     await insertUsers([
       { userId: "editor", username: "Editor", role: "CONTENT" },
@@ -54,6 +56,8 @@ describeWithDatabase("public content change reasons and visibility", () => {
       },
     ]);
   });
+
+  afterEach(() => vi.restoreAllMocks());
 
   it("rejects missing and empty notes before any definition or log write", async () => {
     const db = await getTestDatabase();

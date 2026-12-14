@@ -921,8 +921,11 @@ const updateEntity = (
   data: Record<string, unknown>,
   publicNote: string,
 ): Promise<Outcome> => {
+  // The length guard counts UTF-16 units; discard an emoji's first half if the cut splits it.
   const changeNote = ["JUTSU", "ITEM", "BLOODLINE"].includes(type)
-    ? publicChangeNoteSchema.parse(publicNote.slice(0, 2000))
+    ? publicChangeNoteSchema.parse(
+        publicNote.slice(0, 2000).replace(/[\uD800-\uDBFF]$/, ""),
+      )
     : "";
   switch (type) {
     case "SPLASH":
