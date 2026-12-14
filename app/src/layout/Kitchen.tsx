@@ -157,14 +157,12 @@ export default function Kitchen({ image }: { image?: string }) {
               : !hasIngredients
                 ? "Missing ingredients"
                 : null;
-  const isMissingIngredients = (
-    recipe: NonNullable<typeof recipes.data>[number],
-    count = 1,
-  ) =>
+  /** Checks whether one recipe batch lacks a usable ingredient. */
+  const isMissingIngredients = (recipe: NonNullable<typeof recipes.data>[number]) =>
     recipe.craftingRequirements.some(
       (requirement) =>
         getTotalItemQuantity(inventory.data ?? [], requirement.requirementItemId) <
-        requirement.quantity * count,
+        requirement.quantity,
     );
   // Recipes this player could cook now if they had the ingredients.
   const unlockedRecipes =
