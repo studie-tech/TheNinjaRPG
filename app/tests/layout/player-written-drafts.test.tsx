@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { useController } from "react-hook-form";
 import * as client from "@/app/_trpc/client";
@@ -14,7 +21,11 @@ import * as RichInput from "@/layout/RichInput";
 import * as userSelect from "@/layout/UserSearchSelect";
 import { playerDraftKey, readPlayerDraft } from "@/libs/playerDrafts";
 import { CreateSupportTicketScreen } from "@/screens/support/create/CreateSupportTicketScreen";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import {
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+  swapProperty,
+} from "../setup/browserGlobals";
 import { mockUserContextValue } from "../setup/userContext";
 
 let resolveSend: (value: {
@@ -437,3 +448,152 @@ it("a late inbox send preserves receivers for newer writing", async () => {
     users: ["friend"],
   });
 });
+
+it.each(["unchanged", "saved", "unsaved"] as const)(
+  "a reopened inbox send acknowledges only its complete draft (%s)",
+  async (change) => {
+    const view = render(
+      <NewConversationPrompt newButton="New conversation" defaultOpen />,
+      { wrapper },
+    );
+    fireEvent.change(view.getByRole("textbox", { name: "Conversation name" }), {
+      target: { value: "A conversation title" },
+    });
+    fireEvent.change(
+      view.getByRole("textbox", { name: "Initial conversation message" }),
+      { target: { value: "First message to Friend." } },
+    );
+    fireEvent.click(view.getByRole("button", { name: "Pick Friend" }));
+    await waitFor(() =>
+      expect(
+        (view.getByRole("button", { name: "Submit writing" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(view.getByRole("button", { name: "Submit writing" }));
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+    const key = playerDraftKey("writer", "new-conversation:new");
+    const receiversKey = playerDraftKey("writer", "new-conversation-receivers:new");
+    const submitted = sessionStorage.getItem(key);
+    view.unmount();
+    const recovered = render(
+      <NewConversationPrompt newButton="New conversation" defaultOpen />,
+      { wrapper },
+    );
+    // Restoring both forms must preserve the receipt belonging to the pending send.
+    expect(sessionStorage.getItem(key)).toBe(submitted);
+    const storage = window.sessionStorage;
+    const restore =
+      change === "unsaved"
+        ? swapProperty(window, "sessionStorage", {
+            getItem: storage.getItem.bind(storage),
+            removeItem: storage.removeItem.bind(storage),
+            setItem() {
+              throw Error("full");
+            },
+          })
+        : () => {};
+    try {
+      if (change !== "unchanged")
+        fireEvent.change(
+          recovered.getByRole("textbox", { name: "Initial conversation message" }),
+          { target: { value: "A newer message for the same Friend." } },
+        );
+      await act(async () => {
+        resolveSend({ success: true, message: "Sent", conversationId: "first-thread" });
+      });
+      const message = recovered.getByRole("textbox", {
+        name: "Initial conversation message",
+      }) as HTMLTextAreaElement;
+      if (change === "unchanged") {
+        expect(message.value).toBe("");
+        expect(sessionStorage.getItem(key)).toBeNull();
+        expect(sessionStorage.getItem(receiversKey)).toBeNull();
+        fireEvent.change(
+          recovered.getByRole("textbox", { name: "Conversation name" }),
+          {
+            target: { value: "A second conversation" },
+          },
+        );
+        fireEvent.change(message, { target: { value: "A new message." } });
+        expect(
+          readPlayerDraft(key, ["title", "comment", "users"])?.values.users,
+        ).toEqual([]);
+      } else {
+        expect(message.value).toBe("A newer message for the same Friend.");
+        expect(readPlayerDraft(receiversKey, ["users"])?.values.users).toMatchObject([
+          { userId: "friend" },
+        ]);
+        if (change === "saved")
+          expect(
+            readPlayerDraft(key, ["title", "comment", "users"])?.values,
+          ).toMatchObject({
+            comment: "A newer message for the same Friend.",
+            users: ["friend"],
+          });
+        else expect(sessionStorage.getItem(key)).toBeNull();
+      }
+    } finally {
+      cleanup();
+      restore();
+    }
+  },
+);
+
+it.each([false, true])(
+  "discarding an inbox surface clears only its complete draft (newer surface: %s)",
+  (hasNewerSurface) => {
+    const first = render(
+      <NewConversationPrompt newButton="New conversation" defaultOpen />,
+      { wrapper },
+    );
+    const firstFields = within(first.container);
+    fireEvent.change(firstFields.getByRole("textbox", { name: "Conversation name" }), {
+      target: { value: "A conversation title" },
+    });
+    fireEvent.change(
+      firstFields.getByRole("textbox", { name: "Initial conversation message" }),
+      { target: { value: "First writing." } },
+    );
+    fireEvent.click(firstFields.getByRole("button", { name: "Pick Friend" }));
+    const second = hasNewerSurface
+      ? render(<NewConversationPrompt newButton="New conversation" defaultOpen />, {
+          wrapper,
+        })
+      : null;
+    if (second)
+      fireEvent.change(
+        within(second.container).getByRole("textbox", {
+          name: "Initial conversation message",
+        }),
+        { target: { value: "Newer writing elsewhere." } },
+      );
+    const key = playerDraftKey("writer", "new-conversation:new");
+    const receiversKey = playerDraftKey("writer", "new-conversation-receivers:new");
+    const saved = sessionStorage.getItem(key);
+    fireEvent.click(firstFields.getByRole("button", { name: "Discard draft" }));
+    if (second) {
+      expect(sessionStorage.getItem(key)).toBe(saved);
+      expect(readPlayerDraft(receiversKey, ["users"])?.values.users).toMatchObject([
+        { userId: "friend" },
+      ]);
+      expect(
+        (
+          within(second.container).getByRole("textbox", {
+            name: "Initial conversation message",
+          }) as HTMLTextAreaElement
+        ).value,
+      ).toBe("Newer writing elsewhere.");
+    } else {
+      expect(sessionStorage.getItem(key)).toBeNull();
+      expect(sessionStorage.getItem(receiversKey)).toBeNull();
+    }
+    expect(
+      (
+        firstFields.getByRole("textbox", {
+          name: "Initial conversation message",
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe("");
+  },
+);

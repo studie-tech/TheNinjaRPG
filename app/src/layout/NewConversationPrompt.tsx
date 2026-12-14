@@ -116,6 +116,8 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
     // Receiver edits belong to this composer; opening another player still has its own draft.
     scope: `new-conversation:${props.preSelectedUser?.userId ?? "new"}`,
     fields: ["title", "comment", "users"],
+    onClear: (hasNewerDraft) =>
+      hasNewerDraft ? recipientsDraft.resetFields() : recipientsDraft.discard(),
   });
 
   // User search for sender selection (AI posting)
@@ -124,32 +126,24 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
   const composeRestriction = userData ? getMessagingRestriction(userData) : null;
 
   useEffect(() => {
-    create.setValue(
-      "users",
-      (users ?? []).filter((u) => u?.userId).map((u) => u.userId),
-      { shouldValidate: true },
-    );
-  }, [users, create]);
+    // Recovery updates the picker before this render's watched selection catches up.
+    const receivers = userSearchMethods.getValues("users").map((u) => u.userId);
+    if (JSON.stringify(create.getValues("users")) === JSON.stringify(receivers)) {
+      // Validate recovered writing without publishing unchanged IDs over another surface.
+      void create.trigger();
+      return;
+    }
+    create.setValue("users", receivers, { shouldValidate: true });
+  }, [users, create, userSearchMethods]);
 
   const createConversation = api.comments.createConversation.useMutation({
     onMutate: (input) => ({
       draft: draft.prepare(input),
-      recipients:
-        JSON.stringify(
-          userSearchMethods
-            .getValues("users")
-            .map((u) => u.userId)
-            .sort(),
-        ) === JSON.stringify([...input.users].sort())
-          ? recipientsDraft.prepare()
-          : null,
     }),
     onSuccess: async (data, _input, context) => {
       showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         const cleared = context?.draft && draft.complete(context.draft);
-        if (cleared && context?.recipients)
-          recipientsDraft.complete(context.recipients);
         await refreshConversationList();
         if (!cleared) return;
         setIsCreateDialogOpen(false);
@@ -281,10 +275,6 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
                   draft={{
                     ...draft,
                     hasDraft: draft.hasDraft || recipientsDraft.hasDraft,
-                    discard: () => {
-                      draft.discard();
-                      recipientsDraft.discard();
-                    },
                   }}
                   disabled={createConversation.isPending}
                 />

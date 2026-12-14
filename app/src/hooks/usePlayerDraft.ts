@@ -27,6 +27,7 @@ export function usePlayerDraft<T extends FieldValues>({
   fields,
   legacyKey,
   validate,
+  onClear,
 }: {
   form: UseFormReturn<T>;
   ownerId?: string;
@@ -34,6 +35,8 @@ export function usePlayerDraft<T extends FieldValues>({
   fields: readonly (keyof T & string)[];
   legacyKey?: string;
   validate?: (values: DraftValues) => boolean;
+  /** Reset companion controls, retaining shared data when another surface has newer writing. */
+  onClear?: (hasNewerDraft: boolean) => void;
 }) {
   const validateSaved = useEffectEvent(
     (values: DraftValues) =>
@@ -48,6 +51,7 @@ export function usePlayerDraft<T extends FieldValues>({
         );
       }),
   );
+  const notifyClear = useEffectEvent(() => onClear?.(false));
   const key = ownerId && scope ? playerDraftKey(ownerId, scope) : null;
   const fieldKey = fields.join(",");
   const [defaults] = useState(() => pick(form.getValues(), fields));
@@ -113,17 +117,18 @@ export function usePlayerDraft<T extends FieldValues>({
           });
       },
     });
-    const onClear = (event: Event) => {
+    const onStoredClear = (event: Event) => {
       const sent = (event as CustomEvent<{ key: string; raw: string }>).detail;
       if (sent.key !== key || sent.raw !== receipt.current || active.current !== key)
         return;
       resetDraftFields(form, defaults, names, suppress);
       receipt.current = null;
       setRestored(false);
+      notifyClear();
     };
-    window.addEventListener(PLAYER_DRAFT_CLEARED_EVENT, onClear);
+    window.addEventListener(PLAYER_DRAFT_CLEARED_EVENT, onStoredClear);
     return () => {
-      window.removeEventListener(PLAYER_DRAFT_CLEARED_EVENT, onClear);
+      window.removeEventListener(PLAYER_DRAFT_CLEARED_EVENT, onStoredClear);
       unsubscribe();
       if (active.current === key) active.current = null;
     };
@@ -144,6 +149,12 @@ export function usePlayerDraft<T extends FieldValues>({
           : null,
     };
   };
+  /** Reset this editor without removing recovery data shared with another surface. */
+  const resetFields = () => {
+    resetDraftFields(form, defaults, fields, suppress);
+    receipt.current = null;
+    setRestored(false);
+  };
   const complete = (snapshot: ReturnType<typeof prepare>) => {
     const current = snapshot.key ? safeSessionStorageGetItem(snapshot.key) : null;
     const unchanged =
@@ -157,22 +168,23 @@ export function usePlayerDraft<T extends FieldValues>({
     if (snapshot.legacyKey && snapshot.raw && current === snapshot.raw)
       safeLocalStorageRemoveItem(snapshot.legacyKey);
     if (!canReset) return false;
-    resetDraftFields(form, defaults, fields, suppress);
-    receipt.current = null;
-    setRestored(false);
+    resetFields();
+    onClear?.(current !== null && current !== snapshot.raw);
     return true;
   };
   const discard = () => {
-    clearStoredPlayerDraft(prepare());
-    resetDraftFields(form, defaults, fields, suppress);
-    receipt.current = null;
+    const snapshot = prepare();
+    const current = snapshot.key ? safeSessionStorageGetItem(snapshot.key) : null;
+    clearStoredPlayerDraft(snapshot);
+    resetFields();
     if (legacyKey) safeLocalStorageRemoveItem(legacyKey);
-    setRestored(false);
+    onClear?.(current !== null && current !== snapshot.raw);
   };
   return {
     prepare,
     complete,
     discard,
+    resetFields,
     restored,
     available,
     hasDraft:
