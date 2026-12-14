@@ -49,6 +49,7 @@ import { mockUserContextValue } from "../../setup/userContext";
 // Keep the real page and query lifecycles, substituting only its WebGL scene.
 const loadingEvents: string[] = [];
 const endTurn = vi.fn();
+const completeTutorialAction = vi.fn(async (_trigger: string) => {});
 let sceneCatalogLoader: (() => Promise<unknown>) | undefined;
 let heldSceneCatalog: unknown;
 const actualDynamic = dynamic.default;
@@ -109,6 +110,7 @@ afterEach(async () => {
   clients.splice(0).forEach((queryClient) => queryClient.clear());
   loadingEvents.length = 0;
   endTurn.mockClear();
+  completeTutorialAction.mockClear();
   sceneCatalogLoader = undefined;
   heldSceneCatalog = undefined;
   vi.restoreAllMocks();
@@ -229,6 +231,7 @@ const mount = (
   );
   vi.spyOn(tutorial, "useTutorialStep").mockReturnValue({
     handleNextStep: vi.fn(),
+    completeTutorialAction,
   } as never);
   vi.spyOn(battleHotkeys, "useBattleHotkeys").mockReturnValue({
     ...resolveHotkeys(null, null),
@@ -1157,6 +1160,8 @@ it("preserves the selected action while settings controls handle battle keys", a
   const store = getDefaultStore();
   fireEvent.keyDown(document, { key: "a" });
   expect(store.get(userContext.combatActionIdAtom)).toBe("basicAttack");
+  // Picking an action is acting in the fight, for a lesson still introducing it.
+  expect(completeTutorialAction).toHaveBeenCalledWith("combatAction");
   for (const role of ["dialog", "combobox", "listbox", "option"]) {
     const control = document.createElement("div");
     control.setAttribute("role", role);
@@ -1323,6 +1328,25 @@ it("clears an unavailable targeted action once its AP is spent without ending th
   fireEvent.keyDown(document, { key: "h" });
   expect(store.get(userContext.combatActionIdAtom)).toBeUndefined();
   expect(endTurn).not.toHaveBeenCalled();
+});
+
+it("tells the tutorial when the player picks an action, not when they put it down", async () => {
+  const battle = makeCompleteBattle({
+    id: "tutorial-pick",
+    usersState: [makeUser({ userId: "player" })],
+  });
+  const { view } = mount(
+    battle.id,
+    async () => ({ battle, result: null }) as unknown as Response,
+    { layoutOrder: ["battlefield", "actions"] },
+  );
+  const action = await view.findByRole("button", { name: "Basic Heal" });
+  fireEvent.click(action);
+  expect(completeTutorialAction).toHaveBeenCalledTimes(1);
+  expect(completeTutorialAction).toHaveBeenCalledWith("combatAction");
+  fireEvent.click(action);
+  expect(getDefaultStore().get(userContext.combatActionIdAtom)).toBeUndefined();
+  expect(completeTutorialAction).toHaveBeenCalledTimes(1);
 });
 
 it("starts each battle and each visit without the previous battle's selection", async () => {

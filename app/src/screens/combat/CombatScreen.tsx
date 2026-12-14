@@ -287,7 +287,7 @@ export function CombatScreen() {
   }, [config.showBattleLog, config.showTimeline, activeTab]);
 
   // Tutorial step
-  const { currentStep, handleNextStep } = useTutorialStep();
+  const { currentStep, handleNextStep, completeTutorialAction } = useTutorialStep();
 
   // Redirect hospitalized users without a battle to hospital
   useEffect(() => {
@@ -567,7 +567,12 @@ export function CombatScreen() {
       const selectionId = getActionSelectionId(action);
       if (actionId !== selectionId && (onCooldown || tooExpensive)) return;
       event.preventDefault();
-      setActionId(actionId === selectionId ? undefined : selectionId);
+      if (actionId === selectionId) {
+        setActionId(undefined);
+        return;
+      }
+      setActionId(selectionId);
+      void completeTutorialAction("combatAction");
     };
     document.addEventListener("keydown", onDocumentKeyDown);
     return () => {
@@ -583,6 +588,7 @@ export function CombatScreen() {
     results,
     setActionId,
     availableActionPoints,
+    completeTutorialAction,
   ]);
 
   // Action click handler
@@ -596,9 +602,11 @@ export function CombatScreen() {
         setActionId(undefined);
       } else {
         setActionId(id);
+        // Picking an action is acting in the fight, for a lesson still introducing it.
+        void completeTutorialAction("combatAction");
       }
     },
-    [actionId, setActionId],
+    [actionId, setActionId, completeTutorialAction],
   );
 
   /** Shares the same handover guards and feedback in settings and the focus view. */

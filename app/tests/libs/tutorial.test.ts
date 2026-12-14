@@ -27,6 +27,7 @@ import {
   getTutorialNextLessonPage,
   getTutorialObjectiveSector,
   getTutorialRewindStepIndex,
+  getTutorialStartedStepIndex,
   getTutorialStepPath,
   getTutorialStrandedBattleStepId,
   getTutorialTakeQuestId,
@@ -376,7 +377,7 @@ describe("TUTORIAL_STEPS", () => {
 
   it("only waits for game actions that a page reports", () => {
     const triggers = [
-      ...readTutorialStepsSource().matchAll(/advanceOn: "([^"]+)"/g),
+      ...readTutorialStepsSource().matchAll(/(?:advanceOn|startsOn): "([^"]+)"/g),
     ].map((match) => match[1] ?? "");
     for (const trigger of triggers) {
       expect(TutorialTriggers as readonly string[]).toContain(trigger);
@@ -721,6 +722,47 @@ describe("getTutorialRewindStepIndex", () => {
       getTutorialRewindStepIndex(steps, 1, { userQuests: [], questData: [] }),
     ).toBeUndefined();
     expect(getTutorialRewindStepIndex(steps, 1, {})).toBeUndefined();
+  });
+});
+
+describe("getTutorialStartedStepIndex", () => {
+  const steps = [
+    { showNextButton: true },
+    { showNextButton: true },
+    { startsOn: "combatAction" as const },
+    { showNextButton: true, advanceOn: "trainStats" as const },
+    { startsOn: "combatAction" as const },
+  ];
+
+  it("moves a player on the Next-only steps in front of the step their action begins", () => {
+    expect(getTutorialStartedStepIndex(steps, 0, "combatAction")).toBe(2);
+    expect(getTutorialStartedStepIndex(steps, 1, "combatAction")).toBe(2);
+  });
+
+  it("leaves the step itself, other actions and steps waiting for an action alone", () => {
+    expect(getTutorialStartedStepIndex(steps, 2, "combatAction")).toBeUndefined();
+    expect(getTutorialStartedStepIndex(steps, 0, "trainStats")).toBeUndefined();
+    expect(getTutorialStartedStepIndex(steps, 3, "combatAction")).toBeUndefined();
+  });
+
+  it("carries a player acting in the first fight from its introductions to its guidance", () => {
+    const index = (id: string) => TUTORIAL_STEPS.findIndex((step) => step.id === id);
+    const fight = index("combat-fight");
+    for (const id of ["combat-battlefield", "combat-turns"]) {
+      expect(
+        getTutorialStartedStepIndex(TUTORIAL_STEPS, index(id), "combatAction"),
+      ).toBe(fight);
+    }
+    for (const id of [
+      "combat-fight",
+      "combat-rematch",
+      "arena-fight",
+      "mission-find-pup",
+    ]) {
+      expect(
+        getTutorialStartedStepIndex(TUTORIAL_STEPS, index(id), "combatAction"),
+      ).toBeUndefined();
+    }
   });
 });
 

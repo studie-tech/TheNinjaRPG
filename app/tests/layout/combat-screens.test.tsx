@@ -60,6 +60,7 @@ const state = {
   currentStep: undefined as tutorialSteps.TutorialStepConfig | undefined,
   push: vi.fn(),
   nextStep: vi.fn(async (_step?: string) => {}),
+  completeAction: vi.fn(async (_trigger: string) => {}),
   invalidateBattle: vi.fn(async () => {}),
   fetchProfile: vi.fn(async () => ({
     userData: { tutorialOn: true, tutorialStep: 9, status: "AWAKE" },
@@ -99,6 +100,7 @@ beforeEach(() => {
   for (const fn of [
     state.push,
     state.nextStep,
+    state.completeAction,
     state.invalidateBattle,
     state.fetchProfile,
     state.ready,
@@ -140,6 +142,7 @@ beforeEach(() => {
   stub(tutorialHooks, "useTutorialStep", () => ({
     currentStep: state.currentStep,
     handleNextStepAsync: state.nextStep,
+    completeTutorialAction: state.completeAction,
   }));
   stub(navigation, "useNavigationRouter", () => ({ push: state.push }));
   stub(pageActive, "usePageActive", () => true);
@@ -908,6 +911,31 @@ describe("combat action notifications", () => {
     });
     expect(state.publishBattle).toHaveBeenCalledTimes(1);
     expect(state.nextStep).toHaveBeenCalledWith("combat-claim-reward");
+  });
+
+  it("reports the player's own actions to the tutorial, but not the AI's or a fight's end", async () => {
+    const battle = makeBattle();
+    mount({ battle, result: null, isPending: false });
+    const settle = (input: object, outcome?: CombatResult) =>
+      act(() =>
+        state.performOptions.onSuccess(
+          {
+            updateClient: true,
+            battleUpdate: { ...battle, version: 4 },
+            result: outcome ?? null,
+            logEntries: undefined,
+            updatedQuestIds: [],
+          },
+          { battleId: battle.id, ...input },
+          {},
+        ),
+      );
+    await settle({ actionId: "wait" });
+    expect(state.completeAction).toHaveBeenCalledWith("combatAction");
+    state.completeAction.mockClear();
+    await settle({});
+    await settle({ actionId: "basicAttack" }, result());
+    expect(state.completeAction).not.toHaveBeenCalled();
   });
 
   it("opens the next quest's update after a fight outside the tutorial", async () => {

@@ -491,6 +491,29 @@ describe("useTutorialStep actions done ahead of their lesson", () => {
     });
   });
 
+  it("carries a player who acts in the first fight past its introductions to its guidance", async () => {
+    const fight = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-fight");
+    pathname = "/combat";
+    status = "BATTLE";
+    for (const id of ["combat-battlefield", "combat-turns"]) {
+      saveMutation.mockClear();
+      tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === id);
+      const { result, unmount } = renderHook(() => useTutorialStep());
+      await act(() => result.current.completeTutorialAction("combatAction"));
+      expect(saveMutation).toHaveBeenCalledWith({
+        step: fight,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      });
+      unmount();
+    }
+    // Once the fight's lesson is on screen, acting in it is what it asks for.
+    saveMutation.mockClear();
+    tutorialStep = fight;
+    const { result } = renderHook(() => useTutorialStep());
+    await act(() => result.current.completeTutorialAction("combatAction"));
+    expect(saveMutation).not.toHaveBeenCalled();
+  });
+
   it("ignores an action no nearby lesson asks for", async () => {
     tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === "tools-energy");
     pathname = "/traininggrounds";
