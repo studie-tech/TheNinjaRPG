@@ -298,11 +298,13 @@ export const useConsumeItem = ({
   useritem,
   inventoryQuery,
   onSettled,
+  onConsumed,
   onPackReveal,
 }: {
   useritem: { item: Pick<Item, "itemType" | "effects"> } | undefined;
   inventoryQuery: "getUserItems" | "getUserItemsWithVariants";
   onSettled: () => void;
+  onConsumed?: () => void;
   onPackReveal?: (reveal: CardPackReveal) => void;
 }) => {
   // Selecting the id alone keeps the travel map from rendering on every move.
@@ -354,13 +356,17 @@ export const useConsumeItem = ({
         );
       }
       if (data.success) {
-        // The action is complete; keep reconciliation off the dialog's pending path.
-        void Promise.allSettled([
+        const reconciliation = Promise.allSettled([
           updateUser(data, { revision: context.userRevision }).then((profileApplied) =>
             updateConsumption(data, context.consumption, profileApplied),
           ),
         ]);
-      } else if (useritem?.item.itemType === "MEAL") {
+        // The held result stays open; make a second tap wait for these confirmed values.
+        if (variables.preparedHealing) {
+          await reconciliation;
+          onConsumed?.();
+        } else void reconciliation;
+      } else if (variables.preparedHealing || useritem?.item.itemType === "MEAL") {
         // A rejected snapshot must refresh the next view's quantity and account state.
         await Promise.all([
           utils.profile.getUser.invalidate(),

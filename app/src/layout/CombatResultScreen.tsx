@@ -7,12 +7,14 @@ import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { CombatNotices, CombatRewards } from "@/layout/CombatRewards";
 import { HuntingBoard } from "@/layout/HuntingBoard";
 import Link from "@/layout/Link";
+import { PreparedCombatHealing } from "@/layout/PreparedCombatHealing";
 import {
   isPvpEnergyRewardBattle,
   sendsToHospital,
   WIN_TRACKER_TASKS,
 } from "@/libs/combat/settlement";
 import type { BattleState, CombatResult, ReturnedBattle } from "@/libs/combat/types";
+import { getPreparedHealingStacks, isPreparedHealingWin } from "@/libs/itemHealing";
 import { getIsolatedPyramid } from "@/libs/questRun";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
@@ -39,10 +41,12 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
   const utils = api.useUtils();
   const [isReturningFromTutorial, setIsReturningFromTutorial] = useState(false);
   const tutorialReturnLockRef = useRef(false);
-  const battleType = battleRef.current?.battleType;
+  const battle = battleRef.current;
+  const battleType = battle?.battleType;
   const setBattleAtom = useSetAtom(userBattleAtom);
   const { data: userData } = useRequiredUserDataSelector((u) => ({
     isOutlaw: u.isOutlaw,
+    status: u.status,
     tutorialOn: u.tutorialOn,
     userQuests: u.userQuests,
   }));
@@ -56,8 +60,19 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     !!battleRef.current?.extraState?.tutorialGuided;
   const showShrineAgain =
     !isTutorialFight && result?.outcome === "Won" && battleType === "SHRINE_WAR";
-  const showTravelBtn =
-    !isTutorialFight && battleType === "QUEST" && !getIsolatedPyramid(userData);
+  const isPyramid = getIsolatedPyramid(userData);
+  const showQuestMap = !isTutorialFight && battleType === "QUEST" && !isPyramid;
+  const showPvpMap =
+    !!battle &&
+    !battle.extraState.dungeon &&
+    !isPyramid &&
+    isPreparedHealingWin(battle, result, props.userId);
+  // Travel redirects a cached BATTLE profile to Combat until settlement reconciles it.
+  const isMapReturnPending = showPvpMap && (!userData || userData.status === "BATTLE");
+  const preparedHealingStacks =
+    result.preparedHealingSettlement && battle
+      ? getPreparedHealingStacks(battle, props.userId)
+      : [];
   const toHospital =
     !!battleRef.current &&
     !!result &&
@@ -131,7 +146,11 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             id="return"
             size={isTutorialFight ? "xl" : undefined}
             decoration={isTutorialFight ? "gold" : undefined}
-            className={cn("w-full", isReturningFromTutorial && returningClassName)}
+            className={cn(
+              "w-full",
+              showPvpMap && "min-h-[44px]",
+              isReturningFromTutorial && returningClassName,
+            )}
           >
             <Link
               href={
@@ -181,11 +200,38 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
               <Link href="/dungeon">Return to party</Link>
             </Button>
           )}
-          {showTravelBtn && (
-            <Button asChild id="toTravel" className="w-full">
-              <Link href="/travel">To Map</Link>
+          {(showQuestMap || showPvpMap) && (
+            <Button
+              asChild
+              id="toTravel"
+              className={cn(
+                "w-full",
+                showPvpMap && "min-h-[44px]",
+                isMapReturnPending && "opacity-50",
+              )}
+            >
+              <Link
+                href="/travel"
+                aria-disabled={isMapReturnPending || undefined}
+                onClick={(event) => {
+                  if (isMapReturnPending) event.preventDefault();
+                }}
+              >
+                {showPvpMap ? "Return to Map" : "To Map"}
+              </Link>
             </Button>
           )}
+          {battle &&
+            result.preparedHealingSettlement &&
+            preparedHealingStacks.length > 0 && (
+              <PreparedCombatHealing
+                key={battle.id}
+                battleId={battle.id}
+                userId={props.userId}
+                settlement={result.preparedHealingSettlement}
+                prepared={preparedHealingStacks}
+              />
+            )}
         </div>
       </div>
     </div>

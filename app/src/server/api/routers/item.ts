@@ -132,6 +132,7 @@ import {
   itemPurchaseLimitKey,
   itemPurchaseLimitMessage,
 } from "@/libs/itemEconomy";
+import { isAvailablePreparedHealing, previewPreparedHealing } from "@/libs/itemHealing";
 import {
   bulkSellBlockReason,
   bulkSellMessage,
@@ -527,10 +528,18 @@ const equipmentChangesSchema = z
   )
   .optional();
 
-/** Meals require a stack snapshot; collection grants and weighted caches require a retry ID. */
+/** Meals and prepared heals require a stack snapshot; cache grants require a retry ID. */
 const consumeItemInputSchema = z.object({
   userItemId: z.string(),
   expectedQuantity: z.int().positive().optional(),
+  preparedHealing: z
+    .object({
+      settlement: z.date(),
+      slot: z.enum(ItemSlots),
+      quantity: z.int().positive(),
+      itemUpdatedAt: z.date(),
+    })
+    .optional(),
   requestId: z
     .string()
     .regex(/^[\w-]{10,64}$/)
@@ -2573,6 +2582,22 @@ export const itemRouter = createTRPCRouter({
       // Effects apply to regenerated pools, which the consumption claim persists.
       const readiness = withPassiveRegeneration(recovery);
       const user = readiness.user;
+      const prepared = input.preparedHealing;
+      if (
+        prepared &&
+        (initialUser.status !== "AWAKE" ||
+          initialUser.battleId ||
+          initialUser.stealthCooldownAt?.getTime() !== prepared.settlement.getTime() ||
+          useritem.equipped !== prepared.slot ||
+          useritem.quantity !== prepared.quantity ||
+          useritem.item.updatedAt.getTime() !== prepared.itemUpdatedAt.getTime() ||
+          !isAvailablePreparedHealing(useritem, { userSkills }) ||
+          previewPreparedHealing(useritem.item, user).HP <= 0)
+      ) {
+        return errorResponse(
+          "Your character or prepared item changed. Your item was not consumed.",
+        );
+      }
       if (useritem.item.itemType === "MEAL") {
         const result = await consumeMeal({
           client: ctx.drizzle,
