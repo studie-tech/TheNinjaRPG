@@ -130,6 +130,7 @@ import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { TutorialStepConfig } from "@/libs/tutorialSteps";
 import {
   lessonReadingSeconds,
+  levelGoalProgress,
   TUTORIAL_CHAPTERS,
   TUTORIAL_HOSPITALIZED_STEP,
   TUTORIAL_STEPS,
@@ -516,6 +517,7 @@ const PlayerTutorialAssistant: React.FC<
       isSidebarShown: !usesGameMenuDrawer,
       needsPointers: hasSkippedTrials(userData) || isLostInLesson,
       hasUnassignedExperience: (userData?.earnedExperience ?? 0) > 0,
+      level: userData?.level ?? 1,
     },
   );
 
@@ -2845,9 +2847,30 @@ const getPostTutorialQuest = (
  * round that faded its pointers out brings them back for a player who needs them, and
  * leads to the experience first while some is left to assign. Once none is, it asks for
  * the level alone, and leads a player who needs pointers along the way back to its pages
- * from anywhere else.
+ * from anywhere else. A step with a `levelGoal` opens with the player's level of it and
+ * the levels still to take, as
+ * does the phone's call to open the game menu, which has words of its own.
  */
 const placeLesson = (
+  lesson: TutorialStepConfig | undefined,
+  options: Parameters<typeof placeLessonWords>[1] & { level: number },
+): TutorialStepConfig | undefined => {
+  const step = placeLessonWords(lesson, options);
+  const goal = step?.levelGoal;
+  if (!step || !goal || options.level >= goal) return step;
+  const progress = levelGoalProgress(options.level, goal);
+  return {
+    ...step,
+    description:
+      typeof step.description === "string"
+        ? `${progress} ${step.description}`
+        : step.description,
+    gameMenuLead: step.gameMenuLead && `${progress} ${step.gameMenuLead}`,
+  };
+};
+
+/** The words of `placeLesson`, before a level goal's progress opens them. */
+const placeLessonWords = (
   lesson: TutorialStepConfig | undefined,
   {
     tripPhase,

@@ -892,8 +892,7 @@ export const profileRouter = createTRPCRouter({
           : undefined;
       return {
         success: true,
-        message:
-          "Academy Trials skipped. Sonic Slash and shuriken are in your kit, and the Genin exam awaits you on Wake Island.",
+        message: `Academy Trials skipped. Sonic Slash and shuriken are in your kit. Reach level ${GENIN_EXAM_LEVEL} and the Genin exam awaits you on Wake Island.`,
         ...getExpressTrialsUserUpdate({
           step: input.step,
           sector: MAP_WAKE_ISLAND_SECTOR,

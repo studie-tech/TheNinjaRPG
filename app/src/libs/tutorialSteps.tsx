@@ -2,6 +2,7 @@ import { MapPin } from "lucide-react";
 import { isValidElement, type ReactNode } from "react";
 import {
   EXPRESS_TRIALS_SHURIKEN,
+  GENIN_EXAM_LEVEL,
   IMG_BONDKEEPER_ELDER,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
   TUTORIAL_ITEM_ID,
@@ -117,6 +118,11 @@ export interface TutorialStepConfig {
   afterAction?: { description: string; action: string; nextLabel?: string };
   /** Skipped while the player has no unassigned experience to spend. */
   needsUnassignedExperience?: boolean;
+  /**
+   * The level a levelling step works towards: its words open with the player's level of
+   * it and the levels still to take, so a player several levels short sees the whole road.
+   */
+  levelGoal?: number;
   showNextButton?: boolean;
   nextLabel?: string;
   /** The page the marked control leads to; reaching it, by any way, completes the step. */
@@ -286,6 +292,12 @@ const assignExperienceWay = {
   gameMenuLead: "Your experience waits under Assign XP in the game menu.",
   gameMenuEntryPage: "/profile/experience",
   revealId: "tutorial-specialization-options",
+};
+
+/** The player's level of a step's `levelGoal`, and the levels still to take. */
+export const levelGoalProgress = (level: number, goal: number) => {
+  const levelsLeft = goal - level;
+  return `<b>Level ${level} of ${goal}</b>: ${levelsLeft} ${levelsLeft === 1 ? "level" : "levels"} to take.`;
 };
 
 export const TUTORIAL_STEPS: TutorialStepConfig[] = [
@@ -952,9 +964,9 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     id: "genin-level-up",
     chapter: "genin",
     title: "Level 5",
-    description:
-      "The Genin exam asks for level 5. Spend your experience on the stats you want, then take the levels it covers.",
-    action: "Assign your experience and reach level 5.",
+    description: `The Genin exam asks for level ${GENIN_EXAM_LEVEL}. Spend your experience on the stats you want, then take the levels it covers.`,
+    action: `Assign your experience and reach level ${GENIN_EXAM_LEVEL}.`,
+    levelGoal: GENIN_EXAM_LEVEL,
     // Express Trials start here at level 1, with all of it unassigned and none of the
     // rounds before that show where it waits and where the Level up button is, so they
     // are pointed the way from the start.
@@ -962,17 +974,16 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
       ...assignAndLevelUpPointers,
       whileUnassigned: {
         ...assignExperienceWay,
-        sidebarDescription:
-          "The Genin exam asks for level 5. Your experience waits under <b>Assign XP</b>, in the <b>Notifications</b> at the top of the right sidebar: spend it on the stats you want, then take the levels it covers.",
+        gameMenuLead: `The Genin exam asks for level ${GENIN_EXAM_LEVEL}. Your experience waits under <b>Assign XP</b> in the game menu.`,
+        sidebarDescription: `The Genin exam asks for level ${GENIN_EXAM_LEVEL}. Your experience waits under <b>Assign XP</b>, in the <b>Notifications</b> at the top of the right sidebar: spend it on the stats you want, then take the levels it covers.`,
         onEntryPage: {
-          description:
-            "Spend your experience on the stats you want: a specialization, or <b>Advanced</b> to place each point yourself. Then take the levels it covers.",
-          action: "Assign your experience, then level up to level 5.",
+          description: `The Genin exam asks for level ${GENIN_EXAM_LEVEL}. Spend your experience first: a specialization, or <b>Advanced</b> to place each point yourself. Then tap <b>Level up</b> for each level.`,
+          action: "Tap a specialization, then its Assign button.",
         },
       },
       onceAssigned: {
-        description: "Experience spent. On to level 5!",
-        action: "Tap Level up until you reach level 5.",
+        description: `Experience spent. On to level ${GENIN_EXAM_LEVEL}!`,
+        action: `Tap Level up until you reach level ${GENIN_EXAM_LEVEL}.`,
       },
     },
     page: TUTORIAL_ANY_PAGE,
