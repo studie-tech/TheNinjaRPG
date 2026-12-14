@@ -3482,3 +3482,124 @@ ON DUPLICATE KEY UPDATE id=GameAsset.id;
 INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
 VALUES ('skeletal-visage', 'Skeletal visage', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhfcyPFMfUBdnwAX5LTajlNc4mrgzi0RJtqpM', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEOKAJoLfKL5D7TAFe29bymSaPCIQ846MdzGg","sha256":"584f52be0bf21a4656b292eb27eafe4c869802c0a75898d01c2e928502713ee8","bytes":1385,"category":"head","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- NPC wardrobe items supply appearance independently of combat inventory.
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'foundry-work-apron', 'Foundry Work Apron', 'A brown leather apron with silver trim over black work clothes.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'CHEST', 'SELF', design.image, design.id, 'black',
+  JSON_OBJECT('cloth','black','gem','brown','leather','brown','secondary','black','trim','silver'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'leather-work-apron' AND BINARY design.id = 'leather-work-apron' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '5d3d1d208cb01e0f11f1587d8d80807d34bb98dceb723f04c8f42e933d612b8e'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+-- Preserve staff choices and only dress verified AI accounts with unchanged artwork.
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id IN ('foundry-work-apron')
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId IN (
+    '81lnIP-q97gItQYWl5vWD', 'hBbq6ZO4JJE11ZIjGwN4k', 'sXqGpkQlGDvPr8Tjf_G0J', 'ySwv3MDO5a-fzUF99M3pi')
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/lzAi8J-6y6bxAPPyL3POX.webp'
+  AND costume.itemType = 'COSMETIC' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND (
+    (BINARY costume.id = 'foundry-work-apron' AND BINARY costume.name = 'Foundry Work Apron' AND costume.slot = 'CHEST'
+      AND costume.characterColor = 'black' AND costume.characterMaterialColors = JSON_OBJECT('cloth','black','gem','brown','leather','brown','secondary','black','trim','silver')
+      AND BINARY costume.characterProfile = 'leather-work-apron' AND BINARY design.id = 'leather-work-apron' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '5d3d1d208cb01e0f11f1587d8d80807d34bb98dceb723f04c8f42e933d612b8e')
+  )
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'deck-warden-coat', 'Deck Warden Coat', 'Black segmented panels with brown fastenings and gold trim.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'CHEST', 'SELF', design.image, design.id, 'black',
+  JSON_OBJECT('cloth','black','leather','brown','metal','brown','secondary','black','trim','gold'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'sleeved-segmented-cuirass' AND BINARY design.id = 'sleeved-segmented-cuirass' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'e9b2e9b6930b1bb78909cac8b8697ac56b42112eef0b74e6296f898db3cfed5b'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'deck-warden-hood', 'Deck Warden Hood', 'A black hood lined with sea blue cloth.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'HEAD', 'SELF', design.image, design.id, 'black',
+  JSON_OBJECT('cloth','black','secondary','blue','trim','blue'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'rounded-hood' AND BINARY design.id = 'rounded-hood' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '41948f4eca30a1cf673075fa72ea16810b1411af648efde3fbf7e41535c0761b'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'deck-warden-tabard', 'Deck Warden Tabard', 'A blue tabard edged in black and secured with brown leather.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'WAIST', 'SELF', design.image, design.id, 'blue',
+  JSON_OBJECT('cloth','blue','leather','brown','secondary','blue','trim','black'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'draped-field-tabard' AND BINARY design.id = 'draped-field-tabard' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'd06bc47355de86ac086ac1cb571de79eb27756de51d32e6ee9f0a96d28d2ff62'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'deck-warden-trousers', 'Deck Warden Trousers', 'Black panelled trousers with bronze fittings.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'LEGS', 'SELF', design.image, design.id, 'black',
+  JSON_OBJECT('cloth','black','secondary','black','leather','black','metal','brown'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'panelled-field-trousers' AND BINARY design.id = 'panelled-field-trousers' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'deck-warden-boots', 'Deck Warden Boots', 'Black leather boots with dark cloth panels.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'FEET', 'SELF', design.image, design.id, 'black',
+  JSON_OBJECT('cloth','black','leather','black'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'shoes-9c8907d1e0' AND BINARY design.id = 'shoes-9c8907d1e0' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '0417c6711ca95286facc5da6bf83b10d36e0b45173c927212c00f64fbc239eaa'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+-- Preserve staff choices and only dress verified AI accounts with unchanged artwork.
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id IN ('deck-warden-coat', 'deck-warden-hood', 'deck-warden-tabard', 'deck-warden-trousers', 'deck-warden-boots')
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId IN (
+    'q3ZuQQ52cIyB6cpTGH8lA', '_MWGqy_lu7mNopka9nm3d', '0LON_CwaUuXj4EYL7BtxS', '1iJF8VBietrfvxJd_ZhFS',
+    '3qlQV9EAnTZldvyhv3YnM', '5U0WgIrowP6HdP5DrrxBS', '5z1MpmR9JC4StefFEDUuM', 'B41DtMALbOTpL82thkBZu',
+    'IJNhy83uB5Lc3sqn6Iqcr', 'jqxu13kNHhfNY-NF68Ftb', 'JZJTEc0mh389UmMcxcarK', 'kw5VgfWtdfOZkPY5r1eZg',
+    'LxHfxzLOoTyktwRYdW8F6', 'LZiunyinw9ScK3mh9HiR2', 'mm3C1bhpSuturfXR1hyPS', 'MVy7rX2FW9mvGQJNXUKCH',
+    'N3E3C6MGgVYql2pTvpuGf', 'pndCf5CeoeYwHZKUD3NuD', 'qCIur1yRxxbqXhVigb-kz', 'RWaARMwmG6pbM5is6m14e',
+    'tAIANvBBijQ-TSUzkVwek', 'texZaFi42S3EvJZBwQ8cd', 'veKt6fjJqqdDBRJyYiTOT', 'Ys9d_kNoBoVaAsFfh6_DN',
+    'z6FMqnPG0UL0eIXqxwf95')
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp'
+  AND costume.itemType = 'COSMETIC' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND (
+    (BINARY costume.id = 'deck-warden-coat' AND BINARY costume.name = 'Deck Warden Coat' AND costume.slot = 'CHEST'
+      AND costume.characterColor = 'black' AND costume.characterMaterialColors = JSON_OBJECT('cloth','black','leather','brown','metal','brown','secondary','black','trim','gold')
+      AND BINARY costume.characterProfile = 'sleeved-segmented-cuirass' AND BINARY design.id = 'sleeved-segmented-cuirass' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'e9b2e9b6930b1bb78909cac8b8697ac56b42112eef0b74e6296f898db3cfed5b')
+    OR (BINARY costume.id = 'deck-warden-hood' AND BINARY costume.name = 'Deck Warden Hood' AND costume.slot = 'HEAD'
+      AND costume.characterColor = 'black' AND costume.characterMaterialColors = JSON_OBJECT('cloth','black','secondary','blue','trim','blue')
+      AND BINARY costume.characterProfile = 'rounded-hood' AND BINARY design.id = 'rounded-hood' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '41948f4eca30a1cf673075fa72ea16810b1411af648efde3fbf7e41535c0761b')
+    OR (BINARY costume.id = 'deck-warden-tabard' AND BINARY costume.name = 'Deck Warden Tabard' AND costume.slot = 'WAIST'
+      AND costume.characterColor = 'blue' AND costume.characterMaterialColors = JSON_OBJECT('cloth','blue','leather','brown','secondary','blue','trim','black')
+      AND BINARY costume.characterProfile = 'draped-field-tabard' AND BINARY design.id = 'draped-field-tabard' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'd06bc47355de86ac086ac1cb571de79eb27756de51d32e6ee9f0a96d28d2ff62')
+    OR (BINARY costume.id = 'deck-warden-trousers' AND BINARY costume.name = 'Deck Warden Trousers' AND costume.slot = 'LEGS'
+      AND costume.characterColor = 'black' AND costume.characterMaterialColors = JSON_OBJECT('cloth','black','secondary','black','leather','black','metal','brown')
+      AND BINARY costume.characterProfile = 'panelled-field-trousers' AND BINARY design.id = 'panelled-field-trousers' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a')
+    OR (BINARY costume.id = 'deck-warden-boots' AND BINARY costume.name = 'Deck Warden Boots' AND costume.slot = 'FEET'
+      AND costume.characterColor = 'black' AND costume.characterMaterialColors = JSON_OBJECT('cloth','black','leather','black')
+      AND BINARY costume.characterProfile = 'shoes-9c8907d1e0' AND BINARY design.id = 'shoes-9c8907d1e0' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '0417c6711ca95286facc5da6bf83b10d36e0b45173c927212c00f64fbc239eaa')
+  )
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;

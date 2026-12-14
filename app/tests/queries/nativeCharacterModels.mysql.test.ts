@@ -3,7 +3,13 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { eq, inArray } from "drizzle-orm";
-import { actionLog, gameAsset, userData } from "@/drizzle/schema";
+import {
+  actionLog,
+  gameAsset,
+  item,
+  userCosmeticSlot,
+  userData,
+} from "@/drizzle/schema";
 import { selectCharacterLibrary } from "@/queries/asset";
 import { gameAssetRouter } from "@/server/api/routers/asset";
 import { invalidateCharacterSceneCatalog } from "@/server/utils/caches/characterSceneCatalog";
@@ -60,7 +66,7 @@ const asset = {
 };
 describeWithDatabase("native character model persistence", () => {
   beforeEach(async () => {
-    await resetTables(actionLog, gameAsset, userData);
+    await resetTables(actionLog, gameAsset, userData, item, userCosmeticSlot);
     await invalidateCharacterSceneCatalog();
     await insertUsers([
       { userId: staff, role: "CONTENT-ADMIN" },
@@ -158,7 +164,7 @@ describeWithDatabase("native character model persistence", () => {
 /** Exercise the complete catalog statement against real JSON columns and repeat/concurrency guards. */
 describeWithDatabase("native character catalog migration", () => {
   beforeEach(async () => {
-    await resetTables(gameAsset);
+    await resetTables(gameAsset, item, userCosmeticSlot, userData);
     await invalidateCharacterSceneCatalog();
   });
   it("converts every matching design and preserves revised, differently cased or non-character rows", async () => {

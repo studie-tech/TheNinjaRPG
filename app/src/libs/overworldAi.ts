@@ -339,6 +339,7 @@ type TemplateForRender = {
   level: number;
   rank: SectorUser["rank"];
   sheets?: SectorUser["npcSheets"];
+  spriteAppearance?: SectorUser["spriteAppearance"];
 };
 
 /**
@@ -373,6 +374,7 @@ export const placementToSectorUser = (
   status: "AWAKE",
   battleId: null,
   isNpc: true,
+  ...(template.spriteAppearance ? { spriteAppearance: template.spriteAppearance } : {}),
   npcPlacementId: placement.id,
   npcInteractionType: placement.interactionType,
   npcPositionVersion: placement.positionVersion,

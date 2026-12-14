@@ -26,6 +26,7 @@ import {
   anonymousSpriteAppearance,
   resolveSpriteAppearance,
 } from "@/libs/characterSprites/appearance";
+import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
 import { isCreator } from "@/libs/combat/creatorTrial";
 import { getQuestMapLocations } from "@/libs/mapLocations";
 import { isQuestComplete } from "@/libs/objectives";
@@ -562,6 +563,7 @@ export const travelRouter = createTRPCRouter({
         if (!isPlacementShownToViewer(p, viewerSees)) return [];
         const template = {
           ...p.aiTemplate,
+          spriteAppearance: resolveNpcEquipment(p.aiTemplate),
           sheets: snapshotSpriteAnimations(p.aiTemplate.spriteAnimationBindings),
         };
         // Without the map, only a placement's stored first copy can be placed safely; a biome

@@ -1,0 +1,193 @@
+import { beforeEach, expect, it } from "bun:test";
+import { readFile } from "node:fs/promises";
+import { eq } from "drizzle-orm";
+import {
+  gameAsset,
+  item,
+  overworldAiPlacement,
+  overworldAiPlacementQuest,
+  userCosmeticSlot,
+  userData,
+  userItem,
+} from "@/drizzle/schema";
+import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
+import { placementToSectorUser } from "@/libs/overworldAi";
+import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
+import { listCosmeticSlots } from "@/queries/cosmetic";
+import { selectActiveSectorPlacements } from "@/queries/overworldAi";
+import { invalidateCharacterSceneCatalog } from "@/server/utils/caches/characterSceneCatalog";
+import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
+import { insertItems, insertUsers } from "../setup/factories";
+import {
+  describeWithDatabase,
+  getTestDatabase,
+  resetTables,
+  runRawSql,
+} from "../setup/testDatabase";
+
+const avatar = "https://ui0arpl8sm.ufs.sh/f/lzAi8J-6y6bxAPPyL3POX.webp";
+const userId = "81lnIP-q97gItQYWl5vWD";
+const migration = await readFile(
+  new URL("../../drizzle/migrations/0225_sudden_hiroim.sql", import.meta.url),
+  "utf8",
+);
+const costumeId = "foundry-work-apron";
+
+describeWithDatabase("NPC visual equipment", () => {
+  beforeEach(async () => {
+    await resetTables(
+      gameAsset,
+      item,
+      userCosmeticSlot,
+      userData,
+      userItem,
+      overworldAiPlacement,
+      overworldAiPlacementQuest,
+    );
+    await Promise.all([
+      invalidateCharacterSceneCatalog(),
+      invalidateOverworldSectorPlacements(),
+    ]);
+  });
+  it("dresses only unchanged AI artwork and keeps existing choices across reapplication", async () => {
+    const db = await getTestDatabase();
+    const other = "ySwv3MDO5a-fzUF99M3pi";
+    await insertUsers([
+      { userId, avatar, isAi: true },
+      { userId: "hBbq6ZO4JJE11ZIjGwN4k", avatar, isAi: false },
+      { userId: "sXqGpkQlGDvPr8Tjf_G0J", avatar: `${avatar}.changed`, isAi: true },
+      { userId: other, avatar, isAi: true },
+      { userId: "unrelated", avatar, isAi: true },
+    ]);
+    await insertItems([{ id: "custom" }]);
+    await db
+      .insert(userCosmeticSlot)
+      .values({ userId: other, itemId: "custom", slot: "CHEST" });
+    await db.insert(overworldAiPlacement).values({
+      id: "test-placement",
+      aiTemplateUserId: userId,
+      interactionType: "FRIENDLY",
+      sectorList: [],
+    });
+    await runRawSql(migration);
+    await runRawSql(migration);
+    expect(await db.select().from(item).where(eq(item.id, costumeId))).toMatchObject([
+      {
+        itemType: "COSMETIC",
+        inShop: false,
+        preventBattleUsage: true,
+        canBeTraded: false,
+        characterProfile: "leather-work-apron",
+        effects: [],
+        slot: "CHEST",
+      },
+    ]);
+    expect(await db.select().from(userItem)).toHaveLength(0);
+    const slots = await db.select().from(userCosmeticSlot);
+    expect(slots).toHaveLength(2);
+    expect(slots.find((x) => x.userId === userId)?.itemId).toBe(costumeId);
+    expect(slots.find((x) => x.userId === other)?.itemId).toBe("custom");
+    const preview = async () => {
+      const [placement] = await selectActiveSectorPlacements(db);
+      const actor = placement!.aiTemplate!;
+      const appearance = resolveNpcEquipment(actor);
+      const sector = placementToSectorUser(placement!, {
+        ...actor,
+        spriteAppearance: appearance,
+      });
+      expect(sector).not.toHaveProperty("cosmeticSlots");
+      return sector.spriteAppearance;
+    };
+    expect(await preview()).toEqual(
+      resolveWorldActorAppearance({ isAi: true, avatar }),
+    );
+    await db
+      .update(item)
+      .set({ characterColor: "red", characterMaterialColors: { cloth: "blue" } })
+      .where(eq(item.id, costumeId));
+    await runRawSql(migration);
+    expect((await preview())?.layers.find((x) => x.slot === "CHEST")).toMatchObject({
+      color: "red",
+      materialColors: { cloth: "blue" },
+    });
+    await db.delete(userCosmeticSlot).where(eq(userCosmeticSlot.userId, userId));
+    expect(await preview()).toBeUndefined();
+  });
+  it("never adopts a conflicting staff item or replaces the staff design", async () => {
+    const db = await getTestDatabase();
+    await insertUsers([{ userId, avatar, isAi: true }]);
+    await insertItems([{ id: costumeId, name: "Custom apron" }]);
+    await runRawSql(migration);
+    expect(await db.select().from(userCosmeticSlot)).toHaveLength(0);
+    expect((await db.select().from(item).where(eq(item.id, costumeId)))[0]?.name).toBe(
+      "Custom apron",
+    );
+    await db.delete(item).where(eq(item.id, costumeId));
+    await db
+      .update(gameAsset)
+      .set({ hidden: true })
+      .where(eq(gameAsset.id, "leather-work-apron"));
+    await runRawSql(migration);
+    expect(await db.select().from(item).where(eq(item.id, costumeId))).toHaveLength(0);
+    expect(await db.select().from(userCosmeticSlot)).toHaveLength(0);
+  });
+  it("recreates the Deck Warden layer order and fills only free slots", async () => {
+    const db = await getTestDatabase();
+    const portrait =
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp";
+    const first = "q3ZuQQ52cIyB6cpTGH8lA";
+    const second = "_MWGqy_lu7mNopka9nm3d";
+    await insertUsers(
+      [first, second].map((id) => ({ userId: id, avatar: portrait, isAi: true })),
+    );
+    await insertItems([{ id: "custom", slot: "HEAD" }]);
+    await db
+      .insert(userCosmeticSlot)
+      .values({ userId: second, slot: "HEAD", itemId: "custom" });
+    await runRawSql(migration);
+    expect((await listCosmeticSlots(db, first)).map((x) => x.itemId)).not.toContain(
+      "deck-warden-boots",
+    );
+    // The catalog upgrades these shoes in place only if the matching source exists.
+    await db.insert(gameAsset).values({
+      id: "shoes-9c8907d1e0",
+      name: "Warden shoes",
+      type: "CHARACTER",
+      image: "https://uploadthing.b-cdn.net/f/shoe-poster",
+      frames: 1,
+      speed: 1,
+      licenseDetails: "",
+      url: "",
+      onInitialBattleField: false,
+      hidden: false,
+      characterManifest: {
+        url: "https://uploadthing.b-cdn.net/f/shoe-model",
+        sha256: "efd363d5703667abe2e8549d510e401211a08c33213ec977891d8dc8963a0af4",
+        bytes: 1024,
+        category: "equipment",
+      },
+    });
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const slots = await listCosmeticSlots(db, first);
+    expect(slots.map((x) => x.itemId).sort()).toEqual([
+      "deck-warden-boots",
+      "deck-warden-coat",
+      "deck-warden-hood",
+      "deck-warden-tabard",
+      "deck-warden-trousers",
+    ]);
+    const actor = { isAi: true, avatar: portrait };
+    expect(resolveNpcEquipment({ ...actor, cosmeticSlots: slots })).toEqual(
+      resolveWorldActorAppearance(actor),
+    );
+    expect((await listCosmeticSlots(db, second)).map((x) => x.itemId).sort()).toEqual([
+      "custom",
+      "deck-warden-boots",
+      "deck-warden-coat",
+      "deck-warden-tabard",
+      "deck-warden-trousers",
+    ]);
+    expect(await db.select().from(userItem)).toHaveLength(0);
+  });
+});
