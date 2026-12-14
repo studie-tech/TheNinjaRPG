@@ -2597,10 +2597,11 @@ describe("quest steps", () => {
     const dialog = document.createElement("div");
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("data-state", "open");
-    act(() => document.body.append(dialog));
+    // Let the portal observer settle before advancing its idle timers.
+    await act(async () => document.body.append(dialog));
     act(() => vi.advanceTimersByTime(30_000));
     expect(shortcut()).toBeNull();
-    act(() => dialog.remove());
+    await act(async () => dialog.remove());
     act(() => vi.advanceTimersByTime(10_000));
     expect(shortcut()).toBeTruthy();
     // A dialog opened over an offered shortcut hides it again.
