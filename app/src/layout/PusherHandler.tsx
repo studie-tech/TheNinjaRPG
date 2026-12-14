@@ -604,10 +604,11 @@ export const usePusherHandler = (
             pusher?.channel(channelName) === channel &&
             pusher.connection.state === "connected" &&
             pusher.connection.socket_id === socketId;
-          // Pusher retains a cancelled pending channel; settle it so reopening can authorize again.
+          // Settle pending authorization before removing the channel from reconnect subscriptions.
           const cancelIfUnsubscribed = () => {
             if (!channel?.subscriptionCancelled) return false;
             callback(new Error("Subscription cancelled"), null);
+            pusher?.unsubscribe(channelName);
             return true;
           };
           const authorize = (attempt: number) => {

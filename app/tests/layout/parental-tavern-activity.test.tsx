@@ -63,7 +63,9 @@ for (const source of ["save", "event"] as const) {
       const handlers = new Map<string, Handler>();
       vi.spyOn(Pusher, "default").mockImplementation((() => ({
         subscribe: (id: string) => ({
-          bind: (_name: string, handler: Handler) => handlers.set(id, handler),
+          bind: (name: string, handler: Handler) => {
+            if (name === "event") handlers.set(id, handler);
+          },
           unbind: () => handlers.delete(id),
         }),
         unsubscribe: (id: string) => handlers.delete(id),

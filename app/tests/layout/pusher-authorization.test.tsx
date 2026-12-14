@@ -8,6 +8,7 @@ import * as Pusher from "pusher-js";
 import type { PropsWithChildren } from "react";
 import * as client from "@/app/_trpc/client";
 import { usePusherHandler } from "@/layout/PusherHandler";
+import { conversationChannel, subscribeConversation } from "@/libs/conversationEvents";
 import { SESSION_CHANGED_MESSAGE, SESSION_EXPIRED_MESSAGE } from "@/libs/trpcSession";
 import * as audio from "@/utils/audio";
 import * as routing from "@/utils/routing";
@@ -15,6 +16,8 @@ import { testRouter } from "../setup/router";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 
 const clients: QueryClient[] = [];
+const PusherClient = Pusher.default;
+const sockets: Pusher.default[] = [];
 beforeEach(() => {
   vi.spyOn(navigation, "useRouter").mockReturnValue(testRouter("authorization"));
   vi.spyOn(routing, "usePublicPathname").mockReturnValue("/inbox");
@@ -30,6 +33,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   for (const qc of clients.splice(0)) qc.clear();
+  for (const socket of sockets.splice(0))
+    PusherClient.instances.splice(PusherClient.instances.indexOf(socket), 1);
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -126,6 +131,40 @@ it("settles a cancelled pending subscription and authorizes when the conversatio
   expect(test.respond).toHaveBeenCalledTimes(2);
 });
 
+it.each(["response", "retry"])(
+  "removes closed conversation channels during authorization %s before reconnecting",
+  async (pending) => {
+    const test = await mount();
+    const finishes: Array<(value: object) => void> = [];
+    test.respond.mockImplementation(() =>
+      pending === "retry"
+        ? Promise.reject(new TypeError("Failed to fetch"))
+        : new Promise<object>((resolve) => finishes.push(resolve)),
+    );
+    for (const conversationId of ["first", "second"]) {
+      let close!: () => void;
+      await act(async () => {
+        close = subscribeConversation(test.socket, conversationId, "history", vi.fn());
+      });
+      close();
+      expect(test.socket.channel(conversationChannel(conversationId))).toBeDefined();
+    }
+    await act(async () => {
+      for (const finish of finishes) finish({ success: true, auth: "closed" });
+    });
+    if (pending === "retry") await advance(1000);
+    for (const conversationId of ["first", "second"])
+      expect(test.socket.channel(conversationChannel(conversationId))).toBeUndefined();
+    const attempts = test.respond.mock.calls.length;
+    await act(async () => test.socket.subscribeAll());
+    expect(test.respond).toHaveBeenCalledTimes(attempts + 1);
+    expect(test.respond.mock.calls.at(-1)?.[1]).toEqual({
+      socketId: "socket-player",
+      channelName: "private-inbox-player",
+    });
+  },
+);
+
 it.each(["unmount", "account switch", "disconnect", "new socket", "unsubscribe"])(
   "discards an authorization response after %s",
   async (change) => {
@@ -157,28 +196,26 @@ const advance = (milliseconds: number) =>
 
 async function mount() {
   let authorize!: ChannelAuthorizationHandler;
-  const channels = new Map<
+  const callbacks = new Map<
     string,
-    { subscriptionCancelled: boolean; bind: () => void }
+    ReturnType<typeof vi.fn<Parameters<ChannelAuthorizationHandler>[1]>>
   >();
-  const socket = {
-    connection: { socket_id: "socket-player", state: "connected" },
-    channel: (name: string) => channels.get(name),
-    subscribe: (name: string) => {
-      let channel = channels.get(name);
-      if (!channel) {
-        channel = { subscriptionCancelled: false, bind: () => undefined };
-        channels.set(name, channel);
-      }
-      channel.subscriptionCancelled = false;
-      return channel;
+  // Keep the SDK's channel lifecycle while preventing any socket connection or sends.
+  vi.spyOn(PusherClient.prototype, "connect").mockImplementation(() => undefined);
+  const socket = new PusherClient("test-key", {
+    cluster: "mt1",
+    disableStats: true,
+    channelAuthorization: {
+      customHandler: (params, callback) => {
+        const tracked = vi.fn(callback);
+        callbacks.set(params.channelName, tracked);
+        authorize(params, tracked);
+      },
     },
-    unsubscribe: (name: string) => {
-      const channel = channels.get(name);
-      if (channel) channel.subscriptionCancelled = true;
-    },
-    disconnect: vi.fn(),
-  };
+  });
+  sockets.push(socket);
+  vi.spyOn(socket, "send_event").mockReturnValue(true);
+  vi.spyOn(socket, "disconnect").mockImplementation(() => undefined);
   vi.spyOn(Pusher, "default").mockImplementation(((
     _key: string,
     options: {
@@ -209,25 +246,24 @@ async function mount() {
   await act(async () => {
     await import("pusher-js");
   });
-  const initialAuthorize = authorize;
+  socket.connection.state = "connected";
+  socket.connection.socket_id = "socket-player";
   vi.useFakeTimers();
   return {
     respond,
     socket,
     change: (change: string) => {
       if (change === "unmount") view.unmount();
-      else if (change === "account switch") view.rerender({ userId: "other-player" });
-      else if (change === "disconnect") socket.connection.state = "disconnected";
+      else if (change === "account switch") {
+        socket.connection.state = "disconnected";
+        view.rerender({ userId: "other-player" });
+      } else if (change === "disconnect") socket.connection.state = "disconnected";
       else if (change === "new socket") socket.connection.socket_id = "new-socket";
       else socket.unsubscribe("private-inbox-player");
     },
     authorize: async (channelName = "private-inbox-player") => {
-      socket.subscribe(channelName);
-      const callback = vi.fn<Parameters<ChannelAuthorizationHandler>[1]>();
-      await act(async () =>
-        initialAuthorize({ socketId: "socket-player", channelName }, callback),
-      );
-      return callback;
+      await act(async () => socket.subscribe(channelName));
+      return callbacks.get(channelName)!;
     },
   };
 }
