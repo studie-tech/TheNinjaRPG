@@ -3603,3 +3603,85 @@ WHERE actor.userId IN (
       AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '0417c6711ca95286facc5da6bf83b10d36e0b45173c927212c00f64fbc239eaa')
   )
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+-- Alternate dyes reuse the same garments without introducing purchasable inventory.
+INSERT INTO ItemVariant (id, itemId, name, image, costType, cost, characterColor, characterMaterialColors)
+SELECT outfit.dyeId, garment.id, 'Night Watch', garment.image, 'MONEY', 0, 'black', CAST(outfit.palette AS JSON)
+FROM (
+    SELECT 'deck-warden-coat' AS parentId, 'CHEST' AS positionName, 'night-watch-coat' AS dyeId,
+      'Deck Warden Coat' AS parentName, 'black' AS baseColor, JSON_OBJECT('cloth','black','leather','brown','metal','brown','secondary','black','trim','gold') AS basePalette,
+      'sleeved-segmented-cuirass' AS profileId, 'e9b2e9b6930b1bb78909cac8b8697ac56b42112eef0b74e6296f898db3cfed5b' AS digest,
+      JSON_OBJECT('cloth','black','leather','black','metal','silver','secondary','black','trim','silver') AS palette
+    UNION ALL
+    SELECT 'deck-warden-tabard' AS parentId, 'WAIST' AS positionName, 'night-watch-tabard' AS dyeId,
+      'Deck Warden Tabard' AS parentName, 'blue' AS baseColor, JSON_OBJECT('cloth','blue','leather','brown','secondary','blue','trim','black') AS basePalette,
+      'draped-field-tabard' AS profileId, 'd06bc47355de86ac086ac1cb571de79eb27756de51d32e6ee9f0a96d28d2ff62' AS digest,
+      JSON_OBJECT('cloth','black','leather','black','secondary','black','trim','silver') AS palette
+    UNION ALL
+    SELECT 'deck-warden-trousers' AS parentId, 'LEGS' AS positionName, 'night-watch-trousers' AS dyeId,
+      'Deck Warden Trousers' AS parentName, 'black' AS baseColor, JSON_OBJECT('cloth','black','leather','black','metal','brown','secondary','black') AS basePalette,
+      'panelled-field-trousers' AS profileId, '1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a' AS digest,
+      JSON_OBJECT('cloth','black','leather','black','metal','gray','secondary','black') AS palette
+    UNION ALL
+    SELECT 'deck-warden-boots' AS parentId, 'FEET' AS positionName, NULL AS dyeId,
+      'Deck Warden Boots' AS parentName, 'black' AS baseColor, JSON_OBJECT('cloth','black','leather','black') AS basePalette,
+      'shoes-9c8907d1e0' AS profileId, '0417c6711ca95286facc5da6bf83b10d36e0b45173c927212c00f64fbc239eaa' AS digest,
+      NULL AS palette
+  ) AS outfit
+INNER JOIN Item AS garment ON garment.id = outfit.parentId AND BINARY garment.id = BINARY outfit.parentId
+INNER JOIN GameAsset AS design ON design.id = garment.characterProfile
+  AND BINARY design.id = BINARY outfit.profileId AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = BINARY outfit.digest
+WHERE outfit.dyeId IS NOT NULL AND garment.itemType = 'COSMETIC' AND garment.slot = outfit.positionName
+  AND BINARY garment.name = BINARY outfit.parentName AND garment.characterColor = outfit.baseColor
+  AND garment.characterMaterialColors = CAST(outfit.basePalette AS JSON)
+  AND BINARY garment.characterProfile = BINARY outfit.profileId
+  AND garment.inShop = FALSE AND garment.hidden = FALSE AND garment.preventBattleUsage = TRUE
+  AND garment.canBeTraded = FALSE AND garment.effects = JSON_ARRAY()
+ON DUPLICATE KEY UPDATE id = ItemVariant.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId, variantId)
+SELECT actor.userId, garment.slot, garment.id, dye.id
+FROM (
+    SELECT 'deck-warden-coat' AS parentId, 'CHEST' AS positionName, 'night-watch-coat' AS dyeId,
+      'Deck Warden Coat' AS parentName, 'black' AS baseColor, JSON_OBJECT('cloth','black','leather','brown','metal','brown','secondary','black','trim','gold') AS basePalette,
+      'sleeved-segmented-cuirass' AS profileId, 'e9b2e9b6930b1bb78909cac8b8697ac56b42112eef0b74e6296f898db3cfed5b' AS digest,
+      JSON_OBJECT('cloth','black','leather','black','metal','silver','secondary','black','trim','silver') AS palette
+    UNION ALL
+    SELECT 'deck-warden-tabard' AS parentId, 'WAIST' AS positionName, 'night-watch-tabard' AS dyeId,
+      'Deck Warden Tabard' AS parentName, 'blue' AS baseColor, JSON_OBJECT('cloth','blue','leather','brown','secondary','blue','trim','black') AS basePalette,
+      'draped-field-tabard' AS profileId, 'd06bc47355de86ac086ac1cb571de79eb27756de51d32e6ee9f0a96d28d2ff62' AS digest,
+      JSON_OBJECT('cloth','black','leather','black','secondary','black','trim','silver') AS palette
+    UNION ALL
+    SELECT 'deck-warden-trousers' AS parentId, 'LEGS' AS positionName, 'night-watch-trousers' AS dyeId,
+      'Deck Warden Trousers' AS parentName, 'black' AS baseColor, JSON_OBJECT('cloth','black','leather','black','metal','brown','secondary','black') AS basePalette,
+      'panelled-field-trousers' AS profileId, '1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a' AS digest,
+      JSON_OBJECT('cloth','black','leather','black','metal','gray','secondary','black') AS palette
+    UNION ALL
+    SELECT 'deck-warden-boots' AS parentId, 'FEET' AS positionName, NULL AS dyeId,
+      'Deck Warden Boots' AS parentName, 'black' AS baseColor, JSON_OBJECT('cloth','black','leather','black') AS basePalette,
+      'shoes-9c8907d1e0' AS profileId, '0417c6711ca95286facc5da6bf83b10d36e0b45173c927212c00f64fbc239eaa' AS digest,
+      NULL AS palette
+  ) AS outfit
+INNER JOIN Item AS garment ON garment.id = outfit.parentId AND BINARY garment.id = BINARY outfit.parentId
+INNER JOIN GameAsset AS design ON design.id = garment.characterProfile
+  AND BINARY design.id = BINARY outfit.profileId AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = BINARY outfit.digest
+LEFT JOIN ItemVariant AS dye ON dye.id = outfit.dyeId AND BINARY dye.id = BINARY outfit.dyeId
+  AND BINARY dye.itemId = BINARY garment.id AND dye.characterProfile IS NULL
+  AND BINARY dye.name = 'Night Watch' AND dye.costType = 'MONEY' AND dye.cost = 0 AND dye.requiredItemId IS NULL
+  AND dye.characterColor = 'black' AND dye.characterMaterialColors = CAST(outfit.palette AS JSON)
+INNER JOIN UserData AS actor ON actor.userId IN (
+    '1d5_FyPFnRyYSLw7Kyfgd', 'd6g0mOM7RBSsYI1hrUVT9', 'EDahtVzQ1TbDY1PuKOoMB',
+    'j3oNQLeCMEkrU6rH070eF', 'jS-toGkHmQBKdVo2fuGwb', 'kFOlHF2wGCEtG1RGGRSWt',
+    'OgRMrc8ZUY3GDqkTlWug8', 'RCyyhNmDmJq3xZAAItnG7', 'sJWVO5fFgmUWJ0NB8bSgm')
+WHERE actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-d6g0mOM7RBSsYI1hrUVT9-main-ae7a2d4e4029.webp'
+  AND garment.itemType = 'COSMETIC' AND garment.slot = outfit.positionName
+  AND BINARY garment.name = BINARY outfit.parentName AND garment.characterColor = outfit.baseColor
+  AND garment.characterMaterialColors = CAST(outfit.basePalette AS JSON)
+  AND BINARY garment.characterProfile = BINARY outfit.profileId
+  AND garment.inShop = FALSE AND garment.hidden = FALSE AND garment.preventBattleUsage = TRUE
+  AND garment.canBeTraded = FALSE AND garment.effects = JSON_ARRAY()
+  AND (outfit.dyeId IS NULL OR dye.id IS NOT NULL)
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
