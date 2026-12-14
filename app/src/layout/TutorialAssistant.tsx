@@ -128,6 +128,7 @@ import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { TutorialStepConfig } from "@/libs/tutorialSteps";
 import {
   lessonReadingSeconds,
+  levelGoalProgress,
   TUTORIAL_CHAPTERS,
   TUTORIAL_HOSPITALIZED_STEP,
   TUTORIAL_STEPS,
@@ -514,6 +515,7 @@ const PlayerTutorialAssistant: React.FC<
       isSidebarShown: !usesGameMenuDrawer,
       needsPointers: hasSkippedTrials(userData) || isLostInLesson,
       hasUnassignedExperience: (userData?.earnedExperience ?? 0) > 0,
+      level: userData?.level ?? 1,
     },
   );
 
@@ -1599,6 +1601,7 @@ const PlayerTutorialAssistant: React.FC<
         createPortal(
           <ExpressTrialsScreen
             examStep={EXPRESS_TRIALS_EXAM_STEP}
+            landingPage={EXPRESS_TRIALS_LANDING}
             onDecline={() => setHasDeclinedExpress(true)}
           />,
           document.body,
@@ -2839,9 +2842,25 @@ const getPostTutorialQuest = (
  * round that faded its pointers out brings them back for a player who needs them, and
  * leads to the experience first while some is left to assign. Once none is, it asks for
  * the level alone, and leads a player who needs pointers along the way back to its pages
- * from anywhere else.
+ * from anywhere else. A step with a `levelGoal` opens with the player's level of it and
+ * the levels still to take.
  */
 const placeLesson = (
+  lesson: TutorialStepConfig | undefined,
+  options: Parameters<typeof placeLessonWords>[1] & { level: number },
+): TutorialStepConfig | undefined => {
+  const step = placeLessonWords(lesson, options);
+  const goal = step?.levelGoal;
+  if (!step || !goal || options.level >= goal || typeof step.description !== "string")
+    return step;
+  return {
+    ...step,
+    description: `${levelGoalProgress(options.level, goal)} ${step.description}`,
+  };
+};
+
+/** The words of `placeLesson`, before a level goal's progress opens them. */
+const placeLessonWords = (
   lesson: TutorialStepConfig | undefined,
   {
     tripPhase,
@@ -3408,3 +3427,8 @@ const hasSkippedTrials = (
 const EXPRESS_TRIALS_EXAM_STEP = TUTORIAL_STEPS.findIndex(
   (step) => step.id === "genin-level-up",
 );
+
+/** Where Express Trials land the player: the page holding that lesson's first control. */
+const EXPRESS_TRIALS_LANDING =
+  TUTORIAL_STEPS[EXPRESS_TRIALS_EXAM_STEP]?.fadedPointers?.whileUnassigned
+    .gameMenuEntryPage;

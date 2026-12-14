@@ -1454,6 +1454,38 @@ describe("mobile game menu", () => {
       expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
     });
 
+    it("opens on the experience page with the levels ahead and the choice to make", async () => {
+      const view = show(
+        index,
+        { ...returning, earnedExperience: 5000 },
+        "/profile/experience",
+        <Target id="tutorial-specialization-options" />,
+        4000,
+      );
+      const region = await waitFor(() => lesson(view, step.title));
+      // Why, how far and the first move, before anything else.
+      expect(region.textContent).toContain(
+        "Level 1 of 5: 4 levels to take. The Genin exam asks for level 5.",
+      );
+      expect(region.textContent).toContain(
+        "Tap a specialization, then its Assign button.",
+      );
+      expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
+    });
+
+    it("counts down the levels left once the experience is spent", async () => {
+      const view = show(
+        index,
+        { ...returning, level: 3, earnedExperience: 0 },
+        "/profile/experience",
+        <Target id="tutorial-level-up-experience" />,
+        4000,
+      );
+      const region = await waitFor(() => lesson(view, step.title));
+      expect(region.textContent).toContain("Level 3 of 5: 2 levels to take.");
+      expect(region.textContent).toContain(String(express.onceAssigned.action));
+    });
+
     it("leaves a player who practised in the trials to find it alone", async () => {
       const view = show(
         index,
@@ -1464,7 +1496,9 @@ describe("mobile game menu", () => {
       );
       const region = await waitFor(() => lesson(view, step.title));
       expect(region.getAttribute("data-tutorial-step")).toBe("genin-level-up");
-      expect(region.textContent).toContain(textOf(parseHtml(String(step.description))));
+      expect(region.textContent).toContain(
+        `Level 4 of 5: 1 level to take. ${textOf(parseHtml(String(step.description)))}`,
+      );
       expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeFalsy();
     });
   });
