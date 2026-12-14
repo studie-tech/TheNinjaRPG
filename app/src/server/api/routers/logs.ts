@@ -14,7 +14,7 @@ import {
   publicProcedure,
 } from "@/server/api/trpc";
 import { offsetPage } from "@/server/utils/pagination";
-import { matchesLogSearch, REDACTED_ACTOR, redactStaffActor } from "@/utils/actionLog";
+import { REDACTED_ACTOR, redactStaffActor } from "@/utils/actionLog";
 import { canChangeContent, canSeeSecretData } from "@/utils/permissions";
 import { extractValueFromJson } from "@/utils/regex";
 import { actionLogSchema } from "@/validators/logs";
@@ -48,32 +48,22 @@ export const logsRouter = createTRPCRouter({
         skip,
         !!user && canChangeContent(user.role),
       );
-      // Viewers who may not see authors get every trace of a staff author removed, and
-      // lose entries their search matched only through that identity
-      const entries = rows.flatMap(({ user: author, ...row }) => {
+      // Searches already match the public text before pagination; response masking
+      // removes author columns and images without changing the page's membership.
+      const entries = rows.map(({ user: author, ...row }) => {
         const entry = {
           ...row,
           changes: row.changes as string[],
           user: author ? { username: author.username } : null,
         };
-        if (canSeeAuthors) return [entry];
+        if (canSeeAuthors) return entry;
         const actor = author && row.userId ? { ...author, userId: row.userId } : null;
         const redacted = redactStaffActor(entry, actor);
-        const isRedacted = redacted.changes.some((c, i) => c !== entry.changes[i]);
-        if (
-          isRedacted &&
-          input.search &&
-          !matchesLogSearch(redacted.changes, input.search)
-        ) {
-          return [];
-        }
-        return [
-          {
-            ...redacted,
-            userId: REDACTED_ACTOR,
-            user: entry.user ? { username: REDACTED_ACTOR } : null,
-          },
-        ];
+        return {
+          ...redacted,
+          userId: REDACTED_ACTOR,
+          user: entry.user ? { username: REDACTED_ACTOR } : null,
+        };
       });
       // Overwrite all villageIds, bloodlineIds, etc. with their names
       const villageIds = new Set<string>();

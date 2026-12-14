@@ -1,10 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { ACTION_LOG_RELATED_MSG_MAX_LENGTH } from "@/drizzle/constants";
-import {
-  clampActionLogText,
-  matchesLogSearch,
-  redactStaffActor,
-} from "@/utils/actionLog";
+import { clampActionLogText, redactStaffActor } from "@/utils/actionLog";
 
 describe("clampActionLogText", () => {
   it("leaves text within the column width untouched", () => {
@@ -70,45 +66,5 @@ describe("redactStaffActor", () => {
       entry.changes,
     );
     expect(redactStaffActor(entry, null)).toBe(entry);
-  });
-});
-
-describe("matchesLogSearch", () => {
-  const changes = ['Updated: {"title":"Fire_Ball 100%"}'];
-
-  it("matches substrings case-insensitively against the JSON text", () => {
-    expect(matchesLogSearch(changes, "fire_ball")).toBe(true);
-    expect(matchesLogSearch(changes, "Water")).toBe(false);
-  });
-
-  it("reads % and _ as LIKE wildcards and \\ as their escape", () => {
-    expect(matchesLogSearch(changes, "Updated%Ball")).toBe(true);
-    expect(matchesLogSearch(changes, "Fire_Bal_")).toBe(true);
-    expect(matchesLogSearch(changes, "100\\%")).toBe(true);
-    expect(matchesLogSearch(changes, "Fire\\_Ball")).toBe(true);
-    expect(matchesLogSearch(changes, "FireX\\_Ball")).toBe(false);
-  });
-
-  it("rejects missing redacted names after repeated or separated wildcards", () => {
-    const redacted = [`Updated description ${"a".repeat(80)} staff`];
-    expect(matchesLogSearch(redacted, `${"%".repeat(6)}Admin`)).toBe(false);
-    expect(matchesLogSearch(redacted, `${"%a".repeat(6)}Admin`)).toBe(false);
-    expect(matchesLogSearch(redacted, `${"%a".repeat(6)}%staff`)).toBe(true);
-  });
-
-  it("keeps wildcard segments ordered and consumes each matched character once", () => {
-    expect(matchesLogSearch(["aba"], "ab%ba")).toBe(false);
-    expect(matchesLogSearch(["aba"], "a%b%a")).toBe(true);
-    expect(matchesLogSearch(["aba"], "b%a%b")).toBe(false);
-    expect(matchesLogSearch(["a"], "_%_%_%_%_%_")).toBe(false);
-  });
-
-  it("keeps escaped wildcards literal and matches Unicode characters case-insensitively", () => {
-    const unicode = ["Fire%Σ🍥_Ball"];
-    expect(matchesLogSearch(unicode, "fire\\%%ς_\\_ball")).toBe(true);
-    expect(matchesLogSearch(unicode, "fire\\%%ς__\\_ball")).toBe(false);
-    expect(matchesLogSearch(["\\"], "\\")).toBe(true);
-    expect(matchesLogSearch(changes, "")).toBe(true);
-    expect(matchesLogSearch(changes, "%%%%")).toBe(true);
   });
 });

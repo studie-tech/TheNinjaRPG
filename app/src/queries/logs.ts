@@ -1,8 +1,12 @@
 /**
  * Database access for logs; authorization and transaction scopes stay in callers.
  */
-import { and, eq, inArray, isNotNull, like } from "drizzle-orm";
+import type { SQL, SQLWrapper } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, like, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
 import type { LogType } from "@/drizzle/constants";
+import { UserRoles } from "@/drizzle/constants";
+import type { UserData } from "@/drizzle/schema";
 import {
   actionLog,
   bloodline,
@@ -12,7 +16,8 @@ import {
   village,
 } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
-import { canSeeSecretData } from "@/utils/permissions";
+import { ACTION_LOG_ACTOR_CHARACTERS, REDACTED_ACTOR } from "@/utils/actionLog";
+import { canSeeSecretData, isStaffRole } from "@/utils/permissions";
 
 /** Build the `userData` lookup for `getContentChanges`, using predicates on `username`. */
 export const findUserDataForGetContentChanges = (
@@ -27,7 +32,8 @@ export const findUserDataForGetContentChanges = (
  * Build the `actionLog` listing for `getContentChanges`, including predicates on `tableName`,
  * `relatedId`, `changes`. Guide entries are limited to guides that are currently published
  * unless `includeUnpublishedGuides`, so drafts never surface through their edit history.
- * The author's role and avatars are loaded for the caller's identity masking.
+ * Public searches match redacted text before pagination, so both results and cursors
+ * are independent of hidden identities. The author is loaded for response masking.
  */
 export const listActionLogForGetContentChanges = (
   client: Pick<DrizzleClient, "query" | "select">,
@@ -38,32 +44,42 @@ export const listActionLogForGetContentChanges = (
     username?: undefined | string;
     limit: number;
   },
-  user: null | import("@/drizzle/schema").UserData,
-  target: undefined | null | import("@/drizzle/schema").UserData,
+  user: null | UserData,
+  target: undefined | null | UserData,
   skip: number,
   includeUnpublishedGuides: boolean,
 ) =>
   client.query.actionLog.findMany({
-    where: and(
-      eq(actionLog.tableName, input.logtype),
-      ...(input.relatedId ? [eq(actionLog.relatedId, input.relatedId)] : []),
-      ...(input.search ? [like(actionLog.changes, `%${input.search}%`)] : []),
-      // Username filtering if allowed
-      ...(input.username && user && target && canSeeSecretData(user.role)
-        ? [eq(actionLog.userId, target.userId)]
-        : []),
-      ...(input.logtype === "guide" && !includeUnpublishedGuides
-        ? [
-            inArray(
-              actionLog.relatedId,
-              client
-                .select({ id: guideArticle.id })
-                .from(guideArticle)
-                .where(eq(guideArticle.published, true)),
-            ),
-          ]
-        : []),
-    ),
+    where: (log) =>
+      and(
+        eq(log.tableName, input.logtype),
+        ...(input.relatedId ? [eq(log.relatedId, input.relatedId)] : []),
+        ...(input.search
+          ? [
+              like(
+                user && canSeeSecretData(user.role)
+                  ? log.changes
+                  : publicLogChanges(client, log),
+                `%${input.search}%`,
+              ),
+            ]
+          : []),
+        // Username filtering if allowed
+        ...(input.username && user && target && canSeeSecretData(user.role)
+          ? [eq(log.userId, target.userId)]
+          : []),
+        ...(input.logtype === "guide" && !includeUnpublishedGuides
+          ? [
+              inArray(
+                log.relatedId,
+                client
+                  .select({ id: guideArticle.id })
+                  .from(guideArticle)
+                  .where(eq(guideArticle.published, true)),
+              ),
+            ]
+          : []),
+      ),
     columns: {
       userId: true,
       createdAt: true,
@@ -86,6 +102,58 @@ export const listActionLogForGetContentChanges = (
     orderBy: (table, { desc }) => desc(table.createdAt),
     limit: input.limit,
   });
+
+/**
+ * Build the response redactor's public JSON value before pagination. Scalar expressions
+ * keep the filtering in one Vitess statement without per-element SQL iteration.
+ */
+const publicLogChanges = (
+  client: Pick<DrizzleClient, "select">,
+  log: Pick<typeof actionLog, "changes" | "userId" | "relatedId">,
+) => {
+  const actor = alias(userData, "logSearchActor");
+  const changes = sql`${log.changes}`;
+  // Self-entry exemptions use exact stored IDs, matching response redaction.
+  const redacted = redactJsonIdentity(
+    redactJsonIdentity(sql`CAST(${changes} AS CHAR CHARACTER SET utf8mb4)`, log.userId),
+    actor.username,
+  );
+  return sql`COALESCE((
+    ${client
+      .select({
+        changes: sql`CASE WHEN ${and(
+          inArray(actor.role, UserRoles.filter(isStaffRole)),
+          sql`CHAR_LENGTH(${log.userId}) > 0`,
+          sql`NOT (BINARY ${log.relatedId} <=> BINARY ${log.userId})`,
+        )} THEN CAST(${redacted} AS JSON) ELSE ${changes} END`,
+      })
+      .from(actor)
+      .where(eq(actor.userId, log.userId))
+      .limit(1)}
+  ), ${changes})`;
+};
+
+/**
+ * Replace a literal identity in serialized JSON using the response's token boundaries.
+ * Token starts exclude the middle of JSON escapes. Capture and retain escaped controls
+ * or literal backslashes in $1, taking the earliest valid identity. \G permits the next
+ * match immediately after an identity ending in an encoded non-word character.
+ * ICU quoting keeps stored identities literal, including embedded \Q/\E sequences.
+ */
+const redactJsonIdentity = (changes: SQL, identity: SQLWrapper) => {
+  const before = String.raw`(?:(?<![\\${ACTION_LOG_ACTOR_CHARACTERS}])|((?:(?<!\\)|\G)(?:\\\\)*?(?:\\\\|\\(?:[bfnrt]|u00[01][0-9a-fA-F]))))`;
+  const start = sql`CASE WHEN REGEXP_LIKE(RIGHT(${identity}, 1),
+    ${`[${ACTION_LOG_ACTOR_CHARACTERS}]`}, 'c') THEN ${before}
+    ELSE ${String.raw`(?:\G|${before})`} END`;
+  const after = `(?![${ACTION_LOG_ACTOR_CHARACTERS}])`;
+  const quoted = sql`CONCAT(${String.raw`\Q`}, REPLACE(
+    SUBSTRING(JSON_QUOTE(${identity}), 2, CHAR_LENGTH(JSON_QUOTE(${identity})) - 2),
+    ${String.raw`\E`}, ${String.raw`\E\\E\Q`}
+  ), ${String.raw`\E`})`;
+  return sql`REGEXP_REPLACE(${changes}, CASE WHEN CHAR_LENGTH(${identity}) = 0
+    THEN '(?!)' ELSE CONCAT(${start}, ${quoted}, ${after}) END,
+    ${`$1${REDACTED_ACTOR}`}, 1, 0, 'c')`;
+};
 
 /** Build the `bloodline` listing for `getContentChanges`, selecting only `id` and `name`, using predicates on `id`. */
 export const listBloodlineForGetContentChanges = (

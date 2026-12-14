@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "bun:test";
 import type { SQL } from "drizzle-orm";
 import { MySqlDialect, QueryBuilder } from "drizzle-orm/mysql-core";
 import type { UserRole } from "@/drizzle/constants";
+import { actionLog } from "@/drizzle/schema";
 import { logsRouter } from "@/routers/logs";
 import { resolverOf } from "../../../setup/testDatabase";
 
@@ -9,7 +10,7 @@ type ContentChanges = ReturnType<typeof logsRouter.createCaller>["getContentChan
 type Input = Parameters<ContentChanges>[0];
 type Entry = Awaited<ReturnType<ContentChanges>>["data"][number];
 type Label = { id: string; name: string };
-type Query = { where: SQL };
+type Query = { where: SQL | ((log: typeof actionLog) => SQL) };
 type Author = {
   username: string;
   role?: UserRole;
@@ -74,8 +75,10 @@ const setup = (
 };
 
 const dialect = new MySqlDialect();
-const params = (query: Query) => dialect.sqlToQuery(query.where).params;
-const whereSql = (query: Query) => dialect.sqlToQuery(query.where).sql;
+const condition = (query: Query) =>
+  typeof query.where === "function" ? query.where(actionLog) : query.where;
+const params = (query: Query) => dialect.sqlToQuery(condition(query)).params;
+const whereSql = (query: Query) => dialect.sqlToQuery(condition(query)).sql;
 
 /** An entry written by a staff member whose name, id and avatar appear in its text. */
 const staffEntry = (relatedId: string | null = "content"): Row => ({
@@ -271,30 +274,33 @@ describe("logs.getContentChanges", () => {
     });
   });
 
-  it("drops staff entries a search matched only through the hidden identity", async () => {
-    const player: Row = {
-      ...staffEntry(),
-      user: { ...staffEntry().user!, role: "USER" },
-    };
-    const { query } = setup({ entries: [staffEntry(), player] });
+  it("filters public searches on redacted SQL before pagination", async () => {
+    const { query, findEntries } = setup({ entries: [] });
 
-    const result = await query({ search: "staff-i", limit: 2 });
-
-    expect(result.data).toHaveLength(1);
-    expect(result.data[0]?.changes).toEqual(player.changes);
-    expect(result.nextCursor).toBe(1);
+    expect(await query({ search: "Kakashi", limit: 1 })).toEqual({
+      data: [],
+      nextCursor: null,
+    });
+    const where = whereSql(findEntries.mock.calls[0]![0]);
+    expect(where).toContain("REGEXP_REPLACE");
+    expect(where).toContain("logSearchActor");
+    expect(findEntries).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps staff entries whose redacted text still matches the search", async () => {
-    const { query } = setup({ entries: [staffEntry()] });
-
-    expect((await query({ search: "updatedby%id" })).data).toHaveLength(1);
+  it("keeps unsearched public browsing on its simple query", async () => {
+    const { query, findEntries } = setup();
+    await query();
+    expect(whereSql(findEntries.mock.calls[0]![0])).not.toContain("REGEXP_REPLACE");
   });
 
   it("does not filter searches for viewers allowed to see authors", async () => {
-    const { query } = setup({ role: "MODERATOR", entries: [staffEntry()] });
+    const { query, findEntries } = setup({
+      role: "MODERATOR",
+      entries: [staffEntry()],
+    });
 
     expect((await query({ search: "Kakashi" })).data).toHaveLength(1);
+    expect(whereSql(findEntries.mock.calls[0]![0])).not.toContain("REGEXP_REPLACE");
   });
 
   it("keeps entries about the author's own character and by players", async () => {

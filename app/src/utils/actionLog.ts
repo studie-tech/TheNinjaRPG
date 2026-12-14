@@ -40,7 +40,10 @@ export const redactStaffActor = <T extends RedactableLogEntry>(
       .reduce(
         (result, value) =>
           result.replace(
-            new RegExp(`(?<![\\w-])${escapeRegExp(value)}(?![\\w-])`, "g"),
+            new RegExp(
+              `(?<![${ACTION_LOG_ACTOR_CHARACTERS}])${escapeRegExp(value)}(?![${ACTION_LOG_ACTOR_CHARACTERS}])`,
+              "g",
+            ),
             REDACTED_ACTOR,
           ),
         text,
@@ -57,41 +60,8 @@ export const redactStaffActor = <T extends RedactableLogEntry>(
   };
 };
 
-/**
- * Whether redacted log changes still match a content-log `search`, read as the SQL `LIKE`
- * pattern the listing applied (`%` any run, `_` one character, `\` escapes, case-insensitive)
- * against the stored JSON text. An entry that matched only through an identity
- * `redactStaffActor` removed must be dropped, or the search would confirm who wrote it.
- */
-export const matchesLogSearch = (changes: string[], search: string): boolean => {
-  const segments: string[] = [];
-  let segment = "";
-  for (const [token, escaped] of search.matchAll(/\\([\s\S])|[\s\S]/gu)) {
-    if (escaped === undefined && token === "%") {
-      if (segment) segments.push(segment);
-      segment = "";
-    } else {
-      segment +=
-        escaped !== undefined
-          ? escapeRegExp(escaped)
-          : token === "_"
-            ? "[\\s\\S]"
-            : escapeRegExp(token);
-    }
-  }
-  if (segment) segments.push(segment);
-  const text = JSON.stringify(changes);
-  let cursor = 0;
-  // Taking each segment's earliest match leaves room for every later segment, without
-  // wildcard quantifiers that can backtrack exponentially when a redacted name is absent.
-  for (const pattern of segments) {
-    const matcher = new RegExp(pattern, "giu");
-    matcher.lastIndex = cursor;
-    if (!matcher.test(text)) return false;
-    cursor = matcher.lastIndex;
-  }
-  return true;
-};
+/** ASCII token characters shared by response redaction and public log-search SQL. */
+export const ACTION_LOG_ACTOR_CHARACTERS = "A-Za-z0-9_-";
 
 /** Label that replaces a hidden staff identity in content logs. */
 export const REDACTED_ACTOR = "staff";
