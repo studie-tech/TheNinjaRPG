@@ -100,23 +100,23 @@ export const kessenGauntletConfigurationSchema = chapterSchema
       if (ids.has(id.toLowerCase()))
         ctx.addIssue({
           code: "custom",
-          path,
+          path: [...path, "id"],
           message: "Each chapter needs a unique identity.",
         });
       ids.add(id.toLowerCase());
       if (c.published && !c.opponents.length)
         ctx.addIssue({
           code: "custom",
-          path,
+          path: [...path, "opponents"],
           message: "Add an opponent before publishing.",
         });
       const seats = new Set<string>();
-      for (const o of c.opponents) {
+      for (const [seat, o] of c.opponents.entries()) {
         const key = o.id ? `slot:${o.id}` : `legacy:${o.legacyId ?? o.aiId}`;
         if ((id !== "circuit" && !o.id) || seats.has(key.toLowerCase()))
           ctx.addIssue({
             code: "custom",
-            path,
+            path: [...path, "opponents", seat, "id"],
             message: "Each opponent needs a unique identity.",
           });
         seats.add(key.toLowerCase());

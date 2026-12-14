@@ -104,6 +104,7 @@ export const kessenGauntletRouter = createTRPCRouter({
         }
       }
       const previous = configurations[0];
+      const backfills: { id: string; keys: string[] }[] = [];
       if (previous?.revision === input.revision) {
         for (const chapter of gauntletChapters(previous.configuration)) {
           const keys = chapter.opponents.map((o) => opponentKey(chapter, o));
@@ -116,16 +117,30 @@ export const kessenGauntletRouter = createTRPCRouter({
               !current.opponents.length ||
               current.opponents.some((o) => !keys.includes(opponentKey(current, o))))
           ) {
-            await retryOnDeadlock(() =>
-              recordChapterWins(ctx.drizzle, chapter.id ?? "circuit", keys, new Date()),
-            );
+            backfills.push({ id: chapter.id ?? "circuit", keys });
           }
         }
       }
+      // The revision update and inserts for completed rosters cannot share one SQL statement.
       const result =
         input.revision === 0
           ? await insertKessenGauntlet(ctx.drizzle, configuration)
-          : await updateKessenGauntlet(ctx.drizzle, input.revision, configuration);
+          : backfills.length === 0
+            ? await updateKessenGauntlet(ctx.drizzle, input.revision, configuration)
+            : await retryOnDeadlock(() =>
+                ctx.drizzle.transaction(async (tx) => {
+                  const write = await updateKessenGauntlet(
+                    tx,
+                    input.revision,
+                    configuration,
+                  );
+                  if (write.rowsAffected !== 1) return write;
+                  const now = new Date();
+                  for (const { id, keys } of backfills)
+                    await recordChapterWins(tx, id, keys, now);
+                  return write;
+                }),
+              );
       if (result.rowsAffected !== 1)
         return errorResponse(
           "Another editor saved changes. Reload the configuration before saving again.",

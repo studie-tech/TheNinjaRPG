@@ -199,11 +199,17 @@ function GauntletEditor({
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       if (!issue) return;
-      const chapterIndex = issue.path[0] === "chapters" ? Number(issue.path[1]) + 1 : 0;
+      const chapterIndex =
+        issue.path[0] === "chapters" && typeof issue.path[1] === "number"
+          ? issue.path[1] + 1
+          : 0;
       if (chapterIndex !== selected) selectChapter(chapterIndex);
-      if (chapterIndex) issue.path.splice(0, 2);
-      const index = issue.path[0] === "opponents" ? issue.path[1] : undefined;
+      const path = issue.path.slice(chapterIndex ? 2 : 0);
+      const index = path[0] === "opponents" ? path[1] : undefined;
       const labels: Record<string, string> = {
+        id: typeof index === "number" ? "Opponent identity" : "Chapter identity",
+        opponents: "Opponents",
+        chapters: "Chapters",
         mapImage: "Circuit map background",
         boardImage: "Match background",
         aiId: "Gauntlet AI",
@@ -213,10 +219,11 @@ function GauntletEditor({
         x: "Map X (%)",
         y: "Map Y (%)",
       };
-      const field = typeof index === "number" ? issue.path[2] : issue.path[0];
+      const field =
+        typeof index === "number" ? (path[2] ?? "Opponent") : (path[0] ?? "Chapter");
       const label =
-        field === "cards" && typeof issue.path[3] === "number"
-          ? `${issue.path[4] === "count" ? "Copies of card" : "Card"} ${issue.path[3] + 1}`
+        field === "cards" && typeof path[3] === "number"
+          ? `${path[4] === "count" ? "Copies of card" : "Card"} ${path[3] + 1}`
           : (labels[String(field)] ?? String(field));
       setMessage(
         `${typeof index === "number" ? `Opponent ${index + 1}, ` : ""}${label}: ${

@@ -30,6 +30,19 @@ const second = {
   published: true,
   opponents: [{ ...configuration.opponents[0]!, id: "gate" }],
 };
+it("identifies chapter and opponent fields in validation errors", () => {
+  const result = kessenGauntletConfigurationSchema.safeParse({
+    ...second,
+    opponents: [],
+    chapters: [{ ...second, opponents: configuration.opponents }],
+  });
+  if (result.success) throw new Error("Expected invalid chapters");
+  expect(result.error.issues.map((issue) => issue.path)).toEqual([
+    ["opponents"],
+    ["chapters", 0, "id"],
+    ["chapters", 0, "opponents", 0, "id"],
+  ]);
+});
 it("keeps legacy wins, skips drafts and scopes the same AI to independent seats", () => {
   const maps = {
     ...configuration,

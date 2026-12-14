@@ -1009,7 +1009,6 @@ const buildHub = (input: {
       key: npc.key,
       name: npc.name,
       position: npc.position,
-      hasCardDrops: !!npc.standard.dropTable,
       ...(npc.chapter
         ? {
             repeat: npc.repeat,

@@ -20,6 +20,7 @@ import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { KESSEN_ACADEMY, type KessenAcademyLessonKey } from "@/libs/kessen/academy";
 import { type DeckFaction, KESSEN_DECK_RULES } from "@/libs/kessen/deck";
 import { kessenNpc } from "@/libs/kessen/npcs";
+import { canDropNpcCard } from "@/libs/kessen/rewards";
 import { KESSEN_KEYWORDS, type KessenKeyword } from "@/libs/kessen/text";
 import { cn } from "@/libs/shadui";
 import type {
@@ -149,7 +150,14 @@ export const NpcDetail = ({
   const pickMatchId =
     pendingPicks.find((pick) => pick.npcKey === entry.key)?.matchId ?? null;
   const wins = kessenWinText(entry);
-  const rematchPaysDrops = Boolean(npc?.standard.dropTable || entry.hasCardDrops);
+  const dropTable = entry.dropTable;
+  const dropNames = (entry.dropCardIds ?? []).flatMap((id) => {
+    const card = lookup[id];
+    return dropTable && card && canDropNpcCard(dropTable, card) ? [card.name] : [];
+  });
+  const rematchPaysDrops = Boolean(
+    npc?.standard.dropTable || dropNames.length || dropTable === "KAGE",
+  );
   // The rule of the match the mode switch would start; the server's `houseRule` is the
   // fallback when the NPC is missing from the bundled roster.
   const standardRule = npc ? npc.standard.houseRule : entry.houseRule;
@@ -314,17 +322,15 @@ export const NpcDetail = ({
               .join(", ")}
           </p>
         )}
-        {entry.dropTable && (
+        {dropTable && rematchPaysDrops && (
           <details className="text-sm">
             <summary className="cursor-pointer">
-              Repeat drops · {entry.dropTable.toLowerCase()} odds
+              Repeat drops · {dropTable.toLowerCase()} odds
             </summary>
-            {entry.dropTable === "KAGE" && (
+            {dropTable === "KAGE" && (
               <p>Also has a separate chance for a Forbidden card.</p>
             )}
-            {entry.dropCardIds
-              ?.map((id) => kessenItemName(id, lookup, packs))
-              .join(", ")}
+            {dropNames.join(", ")}
           </details>
         )}
         {houseRule && !hasModeSwitch ? (

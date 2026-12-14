@@ -16,6 +16,7 @@ import { type DeckFaction, KESSEN_DECK_FACTIONS } from "@/libs/kessen/deck";
 import type { KessenDuelRecording } from "@/libs/kessen/duelReplay";
 import type { chapterProgress } from "@/libs/kessen/gauntlet";
 import type { KessenNpc, KessenNpcKey, KessenNpcMode } from "@/libs/kessen/npcs";
+import type { KessenDropTableKey } from "@/libs/kessen/rewards";
 import type {
   KessenCard,
   KessenEvent,
@@ -222,8 +223,7 @@ export interface KessenDeckRow {
 export interface KessenCircuitEntry {
   repeat?: { itemId: string; quantity: number }[];
   firstWinItems?: { itemId: string; quantity: number }[];
-  dropTable?: string | null;
-  hasCardDrops?: boolean;
+  dropTable?: KessenDropTableKey | null;
   dropCardIds?: string[];
   position?: { x: number; y: number };
   key: KessenNpcKey;

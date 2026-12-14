@@ -57,7 +57,9 @@ import {
   insertUserBadgeForUpdateRewards,
 } from "@/queries/quests";
 import type { DrizzleClient } from "@/server/db";
+import { runRewardTasks } from "@/server/utils/concurrency";
 import { grantUserItems, type ItemGrant } from "@/server/utils/itemGrants";
+import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { grantTitles } from "@/server/utils/titleGrants";
 import { getUtcDayKey, periodStart } from "@/utils/time";
 import type {
@@ -79,8 +81,36 @@ import type {
 export const settleKessenPayout = async (
   input: SettleInput,
 ): Promise<SettleOutcome | null> => {
+  const { plan, state } = input;
+  if (
+    !plan.win ||
+    plan.challenge ||
+    (!state.opponent?.chapter && !plan.result.repeat?.length)
+  )
+    return applyKessenPayout(input, false);
+  // Roster completion, the match version and inventory stack updates/inserts cannot
+  // share one statement. Roll them all back so the saved plan remains retryable.
+  const stale = new Error("Kessen settlement already claimed");
+  try {
+    return await retryOnDeadlock(() =>
+      input.client.transaction(async (client) => {
+        const settled = await applyKessenPayout({ ...input, client }, true);
+        if (!settled) throw stale;
+        return settled;
+      }),
+    );
+  } catch (error) {
+    if (error === stale) return null;
+    throw error;
+  }
+};
+
+const applyKessenPayout = async (
+  input: SettleInput,
+  inTransaction: boolean,
+): Promise<SettleOutcome | null> => {
   const { client, plan, userId, match, now } = input;
-  const claims = await claimKessenPayout(client, userId, match, plan);
+  const claims = await claimKessenPayout(client, userId, match, plan, inTransaction);
 
   const chapter = input.state.opponent?.chapter;
   let chapterWin: KessenMatchResult["chapterWin"];
@@ -92,12 +122,7 @@ export const settleKessenPayout = async (
       match.finishedAt,
       userId,
     );
-    if (
-      receipt.rowsAffected === 1 ||
-      (
-        await findKessenNpcProgressRows(client, userId, "chapter:" + chapter.id)
-      )[0]?.firstWinAt?.getTime() === match.finishedAt.getTime()
-    )
+    if (receipt.rowsAffected === 1)
       chapterWin = { name: chapter.name, items: chapter.items };
   }
   const result: KessenMatchResult = {
@@ -149,27 +174,33 @@ export const settleKessenPayout = async (
   );
   if (write.rowsAffected !== 1) return null;
 
-  await Promise.all([
-    ryo > 0 || input.questData
-      ? updateUserDataForKessenPayout(client, userId, ryo, input.questData)
-      : null,
-    grants.length > 0 ? grantUserItems(client, userId, grants) : null,
-    badgeNames.length > 0
-      ? listKessenRewardBadges(client, userId, badgeNames).then((badges) =>
-          badges.length > 0
-            ? insertUserBadgeForUpdateRewards(client, badges, { userId })
-            : null,
-        )
-      : null,
-    titleNames.length > 0
-      ? listKessenRewardTitles(client, userId, titleNames).then((titles) =>
-          grantTitles(
-            client,
-            userId,
-            titles.map((entry) => entry.id),
-          ),
-        )
-      : null,
+  await runRewardTasks(inTransaction)([
+    () =>
+      ryo > 0 || input.questData
+        ? updateUserDataForKessenPayout(client, userId, ryo, input.questData)
+        : null,
+    () =>
+      grants.length > 0
+        ? grantUserItems(client, userId, grants, { inTransaction })
+        : null,
+    () =>
+      badgeNames.length > 0
+        ? listKessenRewardBadges(client, userId, badgeNames).then((badges) =>
+            badges.length > 0
+              ? insertUserBadgeForUpdateRewards(client, badges, { userId })
+              : null,
+          )
+        : null,
+    () =>
+      titleNames.length > 0
+        ? listKessenRewardTitles(client, userId, titleNames).then((titles) =>
+            grantTitles(
+              client,
+              userId,
+              titles.map((entry) => entry.id),
+            ),
+          )
+        : null,
   ]);
   return { result, state: settledState, version: match.version + 1, ryo, grants };
 };
@@ -475,41 +506,50 @@ const claimKessenPayout = async (
   userId: string,
   match: SettleInput["match"],
   plan: KessenSettlement,
+  inTransaction: boolean,
 ) => {
   const { npcKey, finishedAt } = match;
   const academy = plan.academy;
   const lessonWanted = plan.lesson && plan.win && academy?.first === true;
   const rewarded = plan.result.rewarded && !plan.lesson;
   const firstWinPlanned = plan.result.firstWin !== null;
-  const [progressWrite, npcWrite] = await Promise.all([
-    lessonWanted && academy
-      ? updateKessenProgressForAcademyLesson(client, {
-          userId,
-          lesson: academy.lesson,
-          matchId: match.id,
-          seenKeywords: plan.seenKeywords,
-        })
-      : rewarded
-        ? updateKessenProgressForRewardedMatch(client, {
-            matchId: match.id,
+  const [progressWrite, npcWrite] = await runRewardTasks(inTransaction)([
+    () =>
+      lessonWanted && academy
+        ? updateKessenProgressForAcademyLesson(client, {
             userId,
-            dayKey: plan.dayKey,
-            weekKey: plan.weekKey,
-            npcKey,
-            win: plan.win,
-            dropRoll: plan.dropRoll,
-            weeklyFirstWin: plan.result.weeklyFirstWinPack,
+            lesson: academy.lesson,
+            matchId: match.id,
             seenKeywords: plan.seenKeywords,
           })
-        : updateKessenProgressSeenKeywords(client, userId, plan.seenKeywords),
-    !plan.win || plan.lesson || plan.challenge
-      ? null
-      : plan.mode === "ascended"
-        ? updateKessenNpcProgressForAscendedFirstWin(client, userId, npcKey, finishedAt)
-        : upsertKessenNpcProgressForStandardWin(client, userId, npcKey, finishedAt),
-    plan.win && plan.mode === "ascended" && !plan.challenge
-      ? updateKessenNpcProgressForWin(client, userId, npcKey, finishedAt)
-      : null,
+        : rewarded
+          ? updateKessenProgressForRewardedMatch(client, {
+              matchId: match.id,
+              userId,
+              dayKey: plan.dayKey,
+              weekKey: plan.weekKey,
+              npcKey,
+              win: plan.win,
+              dropRoll: plan.dropRoll,
+              weeklyFirstWin: plan.result.weeklyFirstWinPack,
+              seenKeywords: plan.seenKeywords,
+            })
+          : updateKessenProgressSeenKeywords(client, userId, plan.seenKeywords),
+    () =>
+      !plan.win || plan.lesson || plan.challenge
+        ? null
+        : plan.mode === "ascended"
+          ? updateKessenNpcProgressForAscendedFirstWin(
+              client,
+              userId,
+              npcKey,
+              finishedAt,
+            )
+          : upsertKessenNpcProgressForStandardWin(client, userId, npcKey, finishedAt),
+    () =>
+      plan.win && plan.mode === "ascended" && !plan.challenge
+        ? updateKessenNpcProgressForWin(client, userId, npcKey, finishedAt)
+        : null,
   ]);
   const firstWinWanted = !plan.lesson && plan.win && firstWinPlanned;
   const held = {
@@ -523,9 +563,9 @@ const claimKessenPayout = async (
     (lessonWanted && !held.lesson) ||
     (firstWinWanted && !held.firstWin)
   ) {
-    const [progressRows, npcRows] = await Promise.all([
-      findKessenProgress(client, userId),
-      plan.lesson ? [] : findKessenNpcProgressRows(client, userId, npcKey),
+    const [progressRows, npcRows] = await runRewardTasks(inTransaction)([
+      () => findKessenProgress(client, userId),
+      () => (plan.lesson ? [] : findKessenNpcProgressRows(client, userId, npcKey)),
     ]);
     const progress = progressRows[0];
     const record = npcRows[0];

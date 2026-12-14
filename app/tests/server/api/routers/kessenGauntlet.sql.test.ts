@@ -17,7 +17,13 @@ import type { KessenGauntletConfiguration } from "@/validators/kessenGauntlet";
 import { KESSEN_SEED_CATALOG } from "../../../libs/kessen/fixtures/catalog";
 import { insertItems, insertUsers } from "../../../setup/factories";
 import {
+  beforeTransaction,
+  failStatements,
+  inTransactions,
+} from "../../../setup/statements";
+import {
   callerFor,
+  callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
   resetTables,
@@ -111,6 +117,36 @@ describeWithDatabase("staff Kessen Gauntlet", () => {
     expect((await staff.get()).revision).toBe(2);
   });
 
+  it("rolls back a failed backfill and leaves wins untouched if another editor wins the revision", async () => {
+    const database = await getTestDatabase();
+    const staff = await callerFor(kessenGauntletRouter, "staff");
+    const original = configuration();
+    await staff.save({ revision: 0, configuration: original });
+    await database.insert(kessenNpcProgress).values({
+      userId: "player",
+      npcKey: "gauntlet:gauntlet-ai",
+      firstWinAt: new Date(),
+    });
+    const request = { revision: 1, configuration: { ...original, published: false } };
+    const broken = inTransactions(database, (tx) =>
+      failStatements(tx, kessenNpcProgress),
+    );
+    await expect(
+      callerForDatabase(kessenGauntletRouter, "staff", broken).save(request),
+    ).rejects.toThrow("Statement failed on purpose");
+    expect((await staff.get()).revision).toBe(1);
+    const racing = beforeTransaction(database, async () => {
+      expect((await staff.save({ revision: 1, configuration: original })).success).toBe(
+        true,
+      );
+    });
+    expect(
+      (await callerForDatabase(kessenGauntletRouter, "staff", racing).save(request))
+        .success,
+    ).toBe(false);
+    expect(await database.select().from(kessenNpcProgress)).toHaveLength(1);
+    expect((await staff.get()).revision).toBe(2);
+  });
   it("preserves completed legacy rosters through unpublishing and adding a required AI", async () => {
     const staff = await callerFor(kessenGauntletRouter, "staff");
     const player = await callerFor(kessenRouter, "player");

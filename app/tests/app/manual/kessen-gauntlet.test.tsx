@@ -122,6 +122,16 @@ const data = {
   ais: [{ userId: "gauntlet-ai", username: "Challenger", avatar: null, npcTitle: "" }],
 };
 
+it("labels a chapter-wide publishing error on the selected map", () => {
+  mockQueries();
+  const view = render(<ManualKessenGauntletScreen />);
+  fireEvent.click(view.getByRole("button", { name: "Add chapter" }));
+  fireEvent.click(view.getByLabelText("Published"));
+  fireEvent.click(view.getByRole("button", { name: "Save Gauntlet" }));
+  expect(view.getByRole("alert").textContent).toBe(
+    "Opponents: Add an opponent before publishing.",
+  );
+});
 it("keeps chapter drafts separate when reordering and revisiting maps", () => {
   mockQueries();
   const view = render(<ManualKessenGauntletScreen />);

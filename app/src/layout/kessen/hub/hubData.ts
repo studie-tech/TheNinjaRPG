@@ -31,6 +31,7 @@ import {
   kessenPackName,
   kessenVillagePackFaction,
 } from "@/libs/kessen/packs";
+import { canDropNpcCard } from "@/libs/kessen/rewards";
 import { DEFAULT_KNOBS } from "@/libs/kessen/rules";
 import type { KessenCard, KessenKnobs } from "@/libs/kessen/types";
 import { clamp } from "@/utils/math";
@@ -572,10 +573,9 @@ export const whereToFind = (card: KessenCatalogEntry, context: KessenFindContext
       firstWins.push(`First win against ${opponent}`);
     if (
       entry.repeat?.some((item) => item.itemId === card.id) ||
-      (card.kind !== "LEADER" &&
-        card.variant === "STANDARD" &&
-        entry.hasCardDrops &&
-        entry.dropCardIds?.includes(card.id))
+      (entry.dropTable &&
+        entry.dropCardIds?.includes(card.id) &&
+        canDropNpcCard(entry.dropTable, card))
     )
       drops.push(`Wins against ${opponent}`);
   }

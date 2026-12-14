@@ -59,7 +59,11 @@ import {
   insertUserItems,
   insertUsers,
 } from "../../../setup/factories";
-import { aroundStatements } from "../../../setup/statements";
+import {
+  aroundStatements,
+  inTransactions,
+  oneStatementPerTransaction,
+} from "../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -369,6 +373,7 @@ describeWithDatabase("kessen router", () => {
       leaderId: deck.leaderId,
       cards: [...deck.cards],
       dropTable: "NONE" as const,
+      repeat: [{ itemId: KESSEN_PACK_IDS.first, quantity: 1 }],
     };
     const reward = KESSEN_PACK_IDS.lacquer;
     const chapter = {
@@ -392,6 +397,20 @@ describeWithDatabase("kessen router", () => {
         deck: { source: "loaner", faction: "AKASUMI" },
       });
     expect((await start("gauntlet:b:gate")).success).toBe(false);
+    const serial = oneStatementPerTransaction(database);
+    const interrupted = inTransactions(serial.client, (tx) =>
+      aroundStatements(
+        tx,
+        userItem,
+        async (run) => {
+          await run();
+          throw new Error("Inventory write interrupted");
+        },
+        { operations: ["insert"] },
+      ),
+    );
+    const broken = callerForDatabase(kessenRouter, PLAYER, interrupted);
+    let recovered = false;
     for (let pass = 0; pass < 2; pass++) {
       for (const seed of SEEDS) {
         const started = await start("gauntlet:a:gate");
@@ -399,14 +418,34 @@ describeWithDatabase("kessen router", () => {
           throw new Error(started.message);
         await reseed(started.match.id, seed);
         await backdate(started.match.id);
-        const { match } = await playOut(started.match.id, { caller });
+        const matchId = started.match.id;
+        const { match } = await playOut(matchId, {
+          caller: pass === 0 ? broken : caller,
+        }).catch(async (error) => {
+          if (!String(error).includes("Inventory write interrupted")) throw error;
+          const pending = (await matchRow(matchId))
+            ?.state as unknown as KessenStoredMatch;
+          expect(pending.settlement?.result.repeat).toEqual(opponent.repeat);
+          expect(await owned(reward)).toBe(0);
+          expect(await owned(KESSEN_PACK_IDS.first)).toBe(0);
+          expect((await caller.getHub()).chapters?.[0]?.complete).toBe(false);
+          const resumed = await Promise.all([
+            caller.getMatch({ matchId }),
+            caller.getMatch({ matchId }),
+          ]);
+          recovered = true;
+          return resumed[0];
+        });
         if (match?.result?.winner === 0) {
           expect(!!match.result.chapterWin).toBe(pass === 0);
           break;
         }
       }
       expect(await owned(reward)).toBe(2);
+      expect(await owned(KESSEN_PACK_IDS.first)).toBe(pass + 1);
     }
+    expect(recovered).toBe(true);
+    expect(serial.overlaps).toEqual([]);
     const hub = await caller.getHub();
     expect(hub.chapters?.[1]).toMatchObject({
       count: 0,
