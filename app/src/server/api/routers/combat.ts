@@ -91,6 +91,7 @@ import {
   resolveSpriteEquipment,
   withSpriteEquipment,
 } from "@/libs/characterSprites/appearance";
+import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
 import { prepareCombatLesson } from "@/libs/combat/academy";
 import {
   availableUserActions,
@@ -5110,6 +5111,15 @@ export const processUsersForBattle = async (
         user.spriteBaseAppearance,
         Object.values(user.spriteEquipment),
       );
+    } else if (
+      !usesPlayerLoadout &&
+      !user.spriteAppearance &&
+      !user.isMasked &&
+      !user.isSummon &&
+      user.username !== "ANBU Member"
+    ) {
+      const costume = resolveNpcEquipment(inputUser);
+      if (costume) user.spriteAppearance = costume;
     }
     return user;
   });

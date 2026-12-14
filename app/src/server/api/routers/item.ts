@@ -388,6 +388,7 @@ import {
   readCacheReceipt,
 } from "@/server/utils/cacheConsumption";
 import { itemDefinitions } from "@/server/utils/caches/itemDefinitions";
+import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import {
   consumeUserItemAtomically,
   MERGE_STACK_CLAIM_TIMEOUT_MS,
@@ -921,6 +922,7 @@ export const itemRouter = createTRPCRouter({
           deletedReason("ITEM", entry?.name ?? input.id, user.username),
         ),
       ]);
+      await invalidateOverworldSectorPlacements();
       const removed = owners.reduce((sum, owner) => sum + owner.quantity, 0);
       return {
         success: true,
@@ -1154,6 +1156,7 @@ export const itemRouter = createTRPCRouter({
         [entry.id],
         editedReason("ITEM", entry.name, user.username),
       );
+      await invalidateOverworldSectorPlacements();
       await callDiscordContent(user.username, entry.name, diff, entry.image);
       return { success: true, message: `Data updated: ${diff.join(". ")}` };
     }),
@@ -1728,6 +1731,7 @@ export const itemRouter = createTRPCRouter({
         [parentItem.id],
         editedReason("ITEM", parentItem.name, user.username),
       );
+      await invalidateOverworldSectorPlacements();
       return { success: true, message: "Variant saved" };
     }),
   // Admin: delete a variant
@@ -1754,6 +1758,7 @@ export const itemRouter = createTRPCRouter({
       // Step 2: delete the variant row itself (after FK dependents are cleared)
       await deleteItemVariantById(ctx.drizzle, input.variantId);
       await clearCosmeticVariant(ctx.drizzle, input.variantId);
+      await invalidateOverworldSectorPlacements();
       if (variant?.item) {
         await outdateProposalsFor(
           ctx.drizzle,
