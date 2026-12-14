@@ -96,6 +96,8 @@ export type SpriteLayer = {
 };
 /** Serializable public artwork recipe without raw inventory IDs, stats or content URLs. */
 export type SpriteAppearance = {
+  /** A fitted NPC costume may dress an original summon independently of its caster. */
+  npcOutfit?: true;
   version: 1;
   body: CharacterBody;
   layers: SpriteLayer[];

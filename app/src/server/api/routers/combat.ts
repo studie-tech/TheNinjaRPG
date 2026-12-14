@@ -5115,11 +5115,10 @@ export const processUsersForBattle = async (
       !usesPlayerLoadout &&
       !user.spriteAppearance &&
       !user.isMasked &&
-      !user.isSummon &&
       user.username !== "ANBU Member"
     ) {
       const costume = resolveNpcEquipment(inputUser);
-      if (costume) user.spriteAppearance = costume;
+      if (costume) user.spriteAppearance = { ...costume, npcOutfit: true };
     }
     return user;
   });
