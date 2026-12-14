@@ -101,18 +101,29 @@ export const selectPotencyBonuses = <T extends PotencyModifier>(
   return modifiers.filter((modifier) => !suppressed.has(modifier));
 };
 
-/** Match a potency scope against a tag's elements and optional jutsu classification. */
+/**
+ * Elements a jutsu tag counts as for potency. An elemental classification makes
+ * every tag of the jutsu elemental, so such tags never count as non-elemental
+ * ("None"); unclassified jutsu fall back to the tag's own elements.
+ */
+const getPotencyTagElements = (
+  tagElements: readonly ElementName[] | undefined,
+  classification?: ElementName | null,
+): readonly ElementName[] => {
+  const own = tagElements?.length ? tagElements : (["None"] as const);
+  if (!classification || classification === "None") return own;
+  return [...new Set([classification, ...own.filter((element) => element !== "None")])];
+};
+
+/** Match a potency scope against the elements a tag counts as. */
 const matchesPotencyScope = (
   modifier: Pick<PotencyTag, "affectedTag" | "affectedElements">,
   type: string,
   elements: readonly ElementName[],
-  classification?: ElementName | null,
 ) => {
   const selected = getPotencyTagSelection(modifier.affectedTag);
-  const matchesElement = modifier.affectedElements.some(
-    (element) =>
-      (classification !== "None" && element === classification) ||
-      elements.includes(element),
+  const matchesElement = modifier.affectedElements.some((element) =>
+    elements.includes(element),
   );
   if (selected.includes("none")) return matchesElement;
   return (
@@ -267,10 +278,12 @@ export const resolvePotencyTags = (
 
   for (const tag of tags) {
     if (!supportedTags.has(tag.type)) continue;
-    const elements: readonly ElementName[] =
-      "elements" in tag && tag.elements?.length ? tag.elements : ["None"];
+    const elements = getPotencyTagElements(
+      "elements" in tag ? tag.elements : undefined,
+      classification,
+    );
     const matching = modifiers.filter((modifier) =>
-      matchesPotencyScope(modifier, tag.type, elements, classification),
+      matchesPotencyScope(modifier, tag.type, elements),
     );
     if (matching.length === 0) continue;
     const total = (calculation: "static" | "percentage") =>
