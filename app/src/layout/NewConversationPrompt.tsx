@@ -105,10 +105,12 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
     ownerId: userData?.userId,
     scope: `new-conversation-receivers:${props.preSelectedUser?.userId ?? "new"}`,
     fields: ["users"],
+    // Recovery may retain an intentionally cleared suggestion; submission still requires a receiver.
     validate: (values) =>
-      getSearchValidator({ max: CONVERSATION_MAX_USERS }).shape.users.safeParse(
-        values.users,
-      ).success,
+      getSearchValidator({ max: CONVERSATION_MAX_USERS })
+        .shape.users.element.array()
+        .max(CONVERSATION_MAX_USERS)
+        .safeParse(values.users).success,
   });
   const draft = usePlayerDraft({
     form: create,
@@ -277,6 +279,7 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
                 <PlayerDraftNotice
                   draft={{
                     ...draft,
+                    available: draft.available && recipientsDraft.available,
                     hasDraft: draft.hasDraft || recipientsDraft.hasDraft,
                   }}
                   disabled={createConversation.isPending}

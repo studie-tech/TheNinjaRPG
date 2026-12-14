@@ -9,7 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
-import { useController } from "react-hook-form";
+import { useController, useWatch } from "react-hook-form";
 import * as client from "@/app/_trpc/client";
 import * as navigation from "@/hooks/navigation";
 import * as ContentBox from "@/layout/ContentBox";
@@ -163,6 +163,142 @@ it("new inbox writing does not show untouched title errors", async () => {
     ).toBe(false),
   );
   expect(title.getAttribute("aria-invalid")).not.toBe("true");
+});
+
+it("a cleared suggested receiver remains empty when its writing recovers", async () => {
+  const friend = {
+    userId: "friend",
+    username: "Friend",
+    rank: "GENIN" as const,
+    level: 10,
+    avatar: null,
+    federalStatus: "NONE" as const,
+    village: { name: "Akikaze", hexColor: "#003366", kageId: null },
+  };
+  vi.spyOn(userSelect, "default").mockImplementation(({ useFormMethods }) => {
+    const users = useWatch({ control: useFormMethods.control, name: "users" });
+    return (
+      <>
+        <output data-testid="selected-receivers">
+          {users.map((user) => user.username).join(",")}
+        </output>
+        <button type="button" onClick={() => useFormMethods.setValue("users", [])}>
+          Clear receivers
+        </button>
+        <button
+          type="button"
+          onClick={() => useFormMethods.setValue("users", [friend])}
+        >
+          Pick Friend
+        </button>
+      </>
+    );
+  });
+  const props = {
+    newButton: "New conversation",
+    defaultOpen: true,
+    preSelectedUser: friend,
+  };
+  const view = render(<NewConversationPrompt {...props} />, { wrapper });
+  fireEvent.change(view.getByRole("textbox", { name: "Conversation name" }), {
+    target: { value: "Waiting for a different recipient" },
+  });
+  fireEvent.change(
+    view.getByRole("textbox", { name: "Initial conversation message" }),
+    { target: { value: "Keep my writing, but I removed the suggested recipient." } },
+  );
+  fireEvent.click(view.getByRole("button", { name: "Clear receivers" }));
+  await waitFor(() =>
+    expect(view.getByTestId("selected-receivers").textContent).toBe(""),
+  );
+  view.unmount();
+  const recovered = render(<NewConversationPrompt {...props} />, { wrapper });
+  await act(async () => {});
+  expect(recovered.getByTestId("selected-receivers").textContent).toBe("");
+  expect(
+    (
+      recovered.getByRole("textbox", {
+        name: "Initial conversation message",
+      }) as HTMLTextAreaElement
+    ).value,
+  ).toBe("Keep my writing, but I removed the suggested recipient.");
+  expect(
+    readPlayerDraft(playerDraftKey("writer", "new-conversation:friend"), [
+      "title",
+      "comment",
+      "users",
+    ])?.values.users,
+  ).toEqual([]);
+  expect(
+    (recovered.getByRole("button", { name: "Submit writing" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.click(recovered.getByRole("button", { name: "Pick Friend" }));
+  await waitFor(() =>
+    expect(
+      (recovered.getByRole("button", { name: "Submit writing" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
+  );
+});
+
+it("inbox writing warns when only receiver recovery cannot be saved", async () => {
+  const receiversKey = playerDraftKey("writer", "new-conversation-receivers:new");
+  const storage = window.sessionStorage;
+  const restore = swapProperty(window, "sessionStorage", {
+    getItem: storage.getItem.bind(storage),
+    removeItem: storage.removeItem.bind(storage),
+    setItem(key: string, value: string) {
+      if (key === receiversKey) throw new DOMException("full", "QuotaExceededError");
+      storage.setItem(key, value);
+    },
+  });
+  try {
+    const view = render(
+      <NewConversationPrompt newButton="New conversation" defaultOpen />,
+      { wrapper },
+    );
+    fireEvent.change(view.getByRole("textbox", { name: "Conversation name" }), {
+      target: { value: "A recoverable inbox title" },
+    });
+    fireEvent.change(
+      view.getByRole("textbox", { name: "Initial conversation message" }),
+      { target: { value: "My main writing still fits in storage." } },
+    );
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Pick Friend" }));
+    });
+    expect(
+      readPlayerDraft(playerDraftKey("writer", "new-conversation:new"), [
+        "title",
+        "comment",
+        "users",
+      ])?.values,
+    ).toMatchObject({
+      comment: "My main writing still fits in storage.",
+      users: ["friend"],
+    });
+    expect(sessionStorage.getItem(receiversKey)).toBeNull();
+    expect(
+      view.queryByText(/Draft recovery is unavailable in this tab/),
+    ).not.toBeNull();
+    expect(
+      (
+        view.getByRole("textbox", {
+          name: "Initial conversation message",
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe("My main writing still fits in storage.");
+    await waitFor(() =>
+      expect(
+        (view.getByRole("button", { name: "Submit writing" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+  } finally {
+    cleanup();
+    restore();
+  }
 });
 
 it("support tickets recover their title and rich description after interruption", () => {
