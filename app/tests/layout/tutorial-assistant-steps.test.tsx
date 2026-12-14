@@ -1114,10 +1114,11 @@ describe("fight placement", () => {
   it("keeps the reason beside an instruction that points at a control", () => {
     const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
     const view = show(claim, {}, "/combat");
-    expect(lesson(view, "Battle over")).toBeTruthy();
+    expect(lesson(view, TUTORIAL_STEPS[claim]!.title)).toBeTruthy();
+    expect(view.getByText("Tap Continue to collect your reward.")).toBeTruthy();
     expect(
       view
-        .getByText("That's the fight done.", { exact: false })
+        .getByText("you held your ground on your very first day", { exact: false })
         .className.includes("max-md:hidden"),
     ).toBe(false);
   });

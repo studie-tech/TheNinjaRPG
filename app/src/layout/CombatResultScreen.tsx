@@ -101,7 +101,9 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
   };
 
   return (
-    <div className="relative z-20 bg-black/90">
+    // A lesson pointing at Continue leaves the whole result lit, so the win and its
+    // rewards stay readable around the way on.
+    <div data-spotlight-panel="" className="relative z-20 bg-black/90">
       <div className="mx-auto max-w-3xl px-3 pb-3 text-center text-white sm:px-5 sm:pb-5">
         <p className="p-5 pb-2 text-3xl">You {result.outcome}</p>
         <div className="space-y-4 bg-background p-3 text-foreground sm:p-4">

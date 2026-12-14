@@ -122,6 +122,11 @@ export interface TutorialStepConfig {
    * the move. Left out, the way speaks for itself.
    */
   wayLead?: string;
+  /**
+   * What Lemu says on the result screen of the fight that moved the tutorial on to this
+   * step, where the fight's Continue is the way there: what waits for the player.
+   */
+  afterFight?: { description: string; action: string };
   /** Set on the way to a step: where the next move leads, for a player who cannot find it. */
   wayHref?: string;
   requiresGameMenu?: boolean;
@@ -378,7 +383,13 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     title: "Only smoke",
     wayLead:
       "Only smoke... and the masked one is long gone, after the pup. Still, you held your ground on your very first day. That earns a reward: it waits in the logbook on your <b>profile</b>.",
-    // The win's Continue opens the profile, so the story beat is told here as well.
+    // The win's result screen tells of the reward before its Continue opens the profile.
+    afterFight: {
+      description:
+        "Only smoke... and the masked one is long gone, after the pup. Still, you held your ground on your very first day, and that earns a <b>reward</b>. It waits in your logbook.",
+      action: "Tap Continue to collect your reward.",
+    },
+    // The profile tells the beat again beside the Claim.
     description:
       "Only smoke... and the masked one is long gone. Still, you held your ground, and that earns a reward. Your <b>logbook</b> keeps your quests, and their rewards until you claim them.",
     action: "Tap Claim to collect your reward.",

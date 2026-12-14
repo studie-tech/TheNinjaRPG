@@ -950,13 +950,18 @@ const getLoneControl = (element: Element) => {
 
 /** Set on the element under the spotlight's hole while it is lit. */
 const SPOTLIT_ATTRIBUTE = "data-tutorial-spotlit";
+/** Marks a shortcut that gives way while the spotlight lights another control. */
+const SPOTLIGHT_YIELDS_ATTRIBUTE = "data-spotlight-yields";
 
 /**
  * Restores full opacity to the lit element and to whatever inside it a page fades with an
  * opacity utility (`hover:opacity-50`, `opacity-20`). Parts a page hides with `opacity-0`
- * in some state keep their own opacity.
+ * in some state keep their own opacity. A shortcut styled to draw the eye, marked
+ * `data-spotlight-yields` (the phone bar's raised village button), turns grey unless it is
+ * the lit control, so the dimmed page has one control that stands out.
  */
-const SPOTLIT_STYLE = `:is([${SPOTLIT_ATTRIBUTE}], [${SPOTLIT_ATTRIBUTE}] *)[class*="opacity-"]:not([class*="opacity-0"]) { opacity: 1 !important; }`;
+const SPOTLIT_STYLE = `:is([${SPOTLIT_ATTRIBUTE}], [${SPOTLIT_ATTRIBUTE}] *)[class*="opacity-"]:not([class*="opacity-0"]) { opacity: 1 !important; }
+[${SPOTLIGHT_YIELDS_ATTRIBUTE}]:not([${SPOTLIT_ATTRIBUTE}], :has([${SPOTLIT_ATTRIBUTE}])) { filter: grayscale(1); opacity: 0.4; }`;
 
 /** What a dodging dock keeps clear of inside a dialog. */
 const DIALOG_KEEP_SELECTOR =
