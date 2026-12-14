@@ -13,6 +13,7 @@ import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { ActiveTimedBuffs } from "@/layout/ActiveTimedBuffs";
 import ContentBox from "@/layout/ContentBox";
 import ContentImage from "@/layout/ContentImage";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import { TimedQueue } from "@/layout/TimedQueue";
@@ -156,6 +157,25 @@ export default function Kitchen({ image }: { image?: string }) {
               : !hasIngredients
                 ? "Missing ingredients"
                 : null;
+  const isMissingIngredients = (
+    recipe: NonNullable<typeof recipes.data>[number],
+    count = 1,
+  ) =>
+    recipe.craftingRequirements.some(
+      (requirement) =>
+        getTotalItemQuantity(inventory.data ?? [], requirement.requirementItemId) <
+        requirement.quantity * count,
+    );
+  // Recipes this player could cook now if they had the ingredients.
+  const unlockedRecipes =
+    recipes.data?.filter(
+      (recipe) =>
+        recipe.craftingRequirements.length > 0 && level >= recipe.cookingMinLevel,
+    ) ?? [];
+  // Meals need crops, which come from the farm or the Auction House, not from shops.
+  const needsIngredients =
+    unlockedRecipes.length > 0 &&
+    unlockedRecipes.every((recipe) => isMissingIngredients(recipe));
   const filtered =
     recipes.data?.filter((recipe) =>
       recipe.name.toLowerCase().includes(search.toLowerCase()),
@@ -247,19 +267,33 @@ export default function Kitchen({ image }: { image?: string }) {
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
+        {needsIngredients && (
+          <div
+            role="note"
+            className="mt-3 flex flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 sm:flex-row sm:items-center dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
+          >
+            <p className="grow">
+              You have no ingredients for any recipe yet. Meals need crops: plant, water
+              and harvest them on your Farm (seeds are in the farm Market), or buy them
+              at the Auction House.
+            </p>
+            <div className="flex shrink-0 gap-2">
+              <Button asChild size="sm">
+                <Link href="/farm">Open your farm</Link>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/auctionhouse">Auction House</Link>
+              </Button>
+            </div>
+          </div>
+        )}
         {filtered.length === 0 && (
           <p className="py-4 text-muted-foreground">No meal recipes available.</p>
         )}
         <div className="my-3 grid gap-3 sm:grid-cols-2">
           {filtered.map((recipe) => {
             const locked = level < recipe.cookingMinLevel;
-            const missing = recipe.craftingRequirements.some(
-              (requirement) =>
-                getTotalItemQuantity(
-                  inventory.data ?? [],
-                  requirement.requirementItemId,
-                ) < requirement.quantity,
-            );
+            const missing = isMissingIngredients(recipe);
             return (
               <button
                 type="button"

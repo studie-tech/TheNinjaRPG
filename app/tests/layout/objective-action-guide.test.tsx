@@ -72,6 +72,18 @@ describe("objective action guide", () => {
     expect(view.getByText(/Go to Home and press Farm/)).toBeTruthy();
   });
 
+  it("tells cooks that meals need crops from the farm or the Auction House", () => {
+    const guide = objectives.getObjectiveActionGuide({ task: "cook_meal" });
+    expect(guide?.href).toBe("/home");
+    expect(guide?.hint).toContain("press Farm to plant, water and harvest");
+    expect(guide?.hint).toContain("farm Market");
+    expect(guide?.hint).toContain("Auction House");
+    expect(guide?.hint).toContain("whatever your profession");
+
+    const view = renderObjective("cook_meal", 0);
+    expect(view.getByText(/Meals need crops/)).toBeTruthy();
+  });
+
   it("explains how to plant the Introduction to Farming seeds", () => {
     const view = renderObjective("seeds_planted", 2);
     expect(view.getByText(/tap an empty plot and plant a seed/)).toBeTruthy();
