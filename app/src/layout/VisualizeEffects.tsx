@@ -400,13 +400,17 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
 
   const renderCompact = (e: CollapsedEffect, i: number) => {
     const isDamageModifier = e.type === "damagegiven" || e.type === "damagetaken";
+    const isResidualDamage = e.type === "damage" || e.type === "wound";
+    const roundedValue = Math.round(e.value);
+    const isPositiveEffect = isDamageModifier
+      ? isIncrease(e) === (e.type === "damagegiven")
+      : !isResidualDamage && e.value > 0;
     const duration = roundsTxt(e);
-    const label =
-      e.type === "damage" || e.type === "wound"
-        ? addScope(e.type === "damage" ? "Damage" : "Wound", e.category)
-        : e.category === "All"
-          ? ""
-          : scopeLabel(e.category);
+    const label = isResidualDamage
+      ? addScope(e.type === "damage" ? "Damage" : "Wound", e.category)
+      : e.category === "All"
+        ? ""
+        : scopeLabel(e.category);
 
     return (
       <div
@@ -417,10 +421,21 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
         <div className="min-w-0">
           <div>
             {label && <>{label} </>}
-            <span className={cn("font-medium", e.sealed && "line-through")}>
+            <span
+              className={cn(
+                "font-medium",
+                e.sealed && "line-through",
+                // Map tooltips and shell sidebars can stay dark in light mode.
+                roundedValue !== 0 &&
+                  !e.sealed &&
+                  (isPositiveEffect
+                    ? "text-green-700 in-[:is([role=tooltip],[data-sidebar-content],.tnr-pixel-side-panel)]:text-green-400 dark:text-green-400"
+                    : "text-red-700 in-[:is([role=tooltip],[data-sidebar-content],.tnr-pixel-side-panel)]:text-red-400 dark:text-red-400"),
+              )}
+            >
               {/* Damage section headings carry the direction. */}
               {isDamageModifier
-                ? `${Math.abs(Math.round(e.value))}${e.calculation === "percentage" ? "%" : ""}`
+                ? `${Math.abs(roundedValue)}${e.calculation === "percentage" ? "%" : ""}`
                 : valueTxt(e)}
             </span>
           </div>
