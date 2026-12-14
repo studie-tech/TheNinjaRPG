@@ -139,6 +139,32 @@ afterEach(() => {
   restoreBrowserGlobals();
 });
 
+it("new inbox writing does not show untouched title errors", async () => {
+  const view = render(
+    <NewConversationPrompt newButton="New conversation" defaultOpen />,
+    { wrapper },
+  );
+  await act(async () => {});
+  const title = view.getByRole("textbox", { name: "Conversation name" });
+  expect(title.getAttribute("aria-invalid")).not.toBe("true");
+  expect(view.queryByText(/Too small: expected string/)).toBeNull();
+  fireEvent.change(title, { target: { value: "A valid conversation title" } });
+  fireEvent.change(
+    view.getByRole("textbox", { name: "Initial conversation message" }),
+    {
+      target: { value: "A valid first message." },
+    },
+  );
+  fireEvent.click(view.getByRole("button", { name: "Pick Friend" }));
+  await waitFor(() =>
+    expect(
+      (view.getByRole("button", { name: "Submit writing" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
+  );
+  expect(title.getAttribute("aria-invalid")).not.toBe("true");
+});
+
 it("support tickets recover their title and rich description after interruption", () => {
   const view = render(<CreateSupportTicketScreen />);
   fireEvent.change(view.getByRole("textbox", { name: "Title *" }), {

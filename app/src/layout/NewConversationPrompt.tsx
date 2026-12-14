@@ -132,8 +132,8 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
     // Recovery updates the picker before this render's watched selection catches up.
     const receivers = userSearchMethods.getValues("users").map((u) => u.userId);
     if (JSON.stringify(create.getValues("users")) === JSON.stringify(receivers)) {
-      // Validate recovered writing without publishing unchanged IDs over another surface.
-      void create.trigger();
+      // Validate recovered receivers without publishing unchanged IDs or untouched writing errors.
+      void create.trigger("users");
       return;
     }
     create.setValue("users", receivers, { shouldValidate: true });
