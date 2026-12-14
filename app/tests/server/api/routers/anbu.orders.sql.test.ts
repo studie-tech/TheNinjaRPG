@@ -5,6 +5,7 @@ import * as moderation from "@/libs/moderation/defer";
 import { anbuRouter } from "@/server/api/routers/anbu";
 import { profileRouter } from "@/server/api/routers/profile";
 import { insertUsers } from "../../../setup/factories";
+import { stubRateLimitTransport } from "../../../setup/rateLimit";
 import {
   callerFor,
   describeWithDatabase,
@@ -15,6 +16,7 @@ import {
 describeWithDatabase("ANBU orders", () => {
   beforeEach(async () => {
     vi.spyOn(moderation, "deferModeration").mockImplementation(() => {});
+    stubRateLimitTransport();
     await resetTables(anbuSquad, userData, userNindo, village);
     const db = await getTestDatabase();
     await db.insert(village).values([
