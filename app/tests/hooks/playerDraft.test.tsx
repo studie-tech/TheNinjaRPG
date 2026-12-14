@@ -11,7 +11,7 @@ import {
 } from "@/libs/playerDrafts";
 import { swapProperty } from "../setup/browserGlobals";
 
-type Writing = { body: string; subject: string; rating?: number };
+type Writing = { body: string; subject: string; rating?: number; unrelated?: string };
 const defaults = { body: "", subject: "", rating: undefined };
 const useEditor = ({
   owner = "alice",
@@ -250,17 +250,62 @@ it("explicit discard clears the form and does not resurrect it on remount", () =
   expect(next.result.current.draft.hasDraft).toBe(false);
 });
 
-it("a late acknowledgement cannot delete a new draft that returns to the same words", () => {
-  const { result } = renderHook(() => useEditor());
-  act(() => result.current.form.setValue("body", "Same words"));
-  const sent = result.current.draft.prepare();
-  act(() => result.current.form.setValue("body", "Different words"));
-  act(() => result.current.form.setValue("body", "Same words"));
-  act(() => {
-    expect(result.current.draft.complete(sent)).toBe(false);
+it.each([false, true])(
+  "a late acknowledgement preserves edits that return to the same words (storage blocked: %s)",
+  async (blocked) => {
+    const storage = window.sessionStorage;
+    const restore = blocked
+      ? swapProperty(window, "sessionStorage", {
+          getItem: storage.getItem.bind(storage),
+          removeItem: storage.removeItem.bind(storage),
+          setItem() {
+            throw Error("quota");
+          },
+        })
+      : () => {};
+    try {
+      const { result } = renderHook(() => useEditor());
+      await act(async () => result.current.form.setValue("body", "Same words"));
+      const sent = result.current.draft.prepare();
+      expect(sent.receipt === null).toBe(blocked);
+      await act(async () => result.current.form.setValue("body", "Different words"));
+      await act(async () => result.current.form.setValue("body", "Same words"));
+      act(() => expect(result.current.draft.complete(sent)).toBe(false));
+      expect(result.current.form.getValues("body")).toBe("Same words");
+      if (!blocked) expect(sessionStorage.getItem(sent.key!)).not.toBeNull();
+    } finally {
+      cleanup();
+      restore();
+    }
+  },
+);
+
+it("acknowledges unchanged unsaved writing despite repeated and unrelated form notifications", async () => {
+  const storage = window.sessionStorage;
+  const restore = swapProperty(window, "sessionStorage", {
+    getItem: storage.getItem.bind(storage),
+    removeItem: storage.removeItem.bind(storage),
+    setItem() {
+      throw Error("quota");
+    },
   });
-  expect(result.current.form.getValues("body")).toBe("Same words");
-  expect(sessionStorage.getItem(sent.key!)).not.toBeNull();
+  try {
+    const { result } = renderHook(() => useEditor());
+    await act(async () => result.current.form.setValue("body", "Unchanged writing"));
+    const sent = result.current.draft.prepare();
+    expect(sent.receipt).toBeNull();
+    await act(async () => {
+      result.current.form.setValue("body", "Unchanged writing");
+      result.current.form.setValue("unrelated", "Not part of this draft");
+      await result.current.form.trigger("body");
+    });
+    act(() => expect(result.current.draft.complete(sent)).toBe(true));
+    expect(result.current.form.getValues("body")).toBe("");
+    expect(result.current.form.getValues("unrelated")).toBe("Not part of this draft");
+  } finally {
+    cleanup();
+    restore();
+  }
 });
 
 it("a global mutation acknowledgement and mounted form cleanup can share the same receipt", () => {

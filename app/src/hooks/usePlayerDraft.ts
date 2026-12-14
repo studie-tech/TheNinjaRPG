@@ -60,6 +60,7 @@ export function usePlayerDraft<T extends FieldValues>({
   const previousKey = useRef<string | null>(null);
   const suppress = useRef(false);
   const receipt = useRef<string | null>(null);
+  const editVersion = useRef(0);
   // Keep the last owned saved version when a newer edit cannot be persisted.
   const savedReceipt = useRef<string | null>(null);
   const active = useRef<string | null>(null);
@@ -114,10 +115,16 @@ export function usePlayerDraft<T extends FieldValues>({
       }
       setAvailable(available);
     }
+    let fingerprint = draftFingerprint(pick(form.getValues(), names));
     const unsubscribe = form.subscribe({
       formState: { values: true },
       callback: ({ values }) => {
-        if (active.current !== key || suppress.current) return;
+        if (active.current !== key) return;
+        const nextFingerprint = draftFingerprint(pick(values, names));
+        // Local edits retain their identity even when storage cannot issue a receipt.
+        if (nextFingerprint !== fingerprint) editVersion.current++;
+        fingerprint = nextFingerprint;
+        if (suppress.current) return;
         const saved = writePlayerDraft(key, pick(values, names), defaults);
         // Unsaved writing must not acknowledge the older version still in storage.
         receipt.current = saved ? safeSessionStorageGetItem(key) : null;
@@ -160,6 +167,7 @@ export function usePlayerDraft<T extends FieldValues>({
       key: snapshotKey,
       legacyKey,
       expected,
+      editVersion: editVersion.current,
       receipt: active.current === snapshotKey ? receipt.current : null,
       // Failed writes retain this surface's saved version, never another surface's newer one.
       clearRaw:
@@ -181,6 +189,7 @@ export function usePlayerDraft<T extends FieldValues>({
     const current = snapshot.key ? safeSessionStorageGetItem(snapshot.key) : null;
     const canReset =
       active.current === snapshot.key &&
+      editVersion.current === snapshot.editVersion &&
       // Another surface's newer saved draft does not prevent clearing this unchanged editor.
       receipt.current === snapshot.receipt &&
       draftFingerprint(pick(form.getValues(), fields)) ===
