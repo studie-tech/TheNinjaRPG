@@ -57,7 +57,8 @@ export const sectorSpriteDescriptions = (options: {
   roads?: ReadonlySet<string>;
   roadLayout?: ReturnType<typeof getVillageRoadLayout>;
   locations?: MapLocation[];
-  mapAssets?: Pick<MapAsset, "id" | "imageUrl" | "renderScale">[];
+  mapAssets?: (Pick<MapAsset, "id" | "imageUrl" | "renderScale"> &
+    Partial<Pick<MapAsset, "key">>)[];
 }) => {
   const { grid, map, decorations, structures, wall, lightLayout } = options;
   const roadLayout =
@@ -351,12 +352,24 @@ export const sectorSpriteDescriptions = (options: {
     const asset = options.mapAssets?.find(
       (candidate) => candidate.id === location.assetId,
     );
-    if (asset)
+    if (asset) {
+      const registered = asset.key && decorations.get(asset.key);
+      const artwork = registered
+        ? resolveWorldDecoration(
+            { ...registered, filepath: asset.imageUrl },
+            tile.spec?.battleBiome,
+          )
+        : undefined;
       sprites.push({
         id: `location:${location.id}`,
         kind: "questStructure",
-        image: asset.imageUrl,
-        size: tile.height * asset.renderScale * location.scale,
+        image: artwork?.filepath ?? asset.imageUrl,
+        frame: artwork?.frame,
+        size:
+          tile.height *
+          asset.renderScale *
+          location.scale *
+          (artwork?.heightScale ?? 1),
         preserveAspect: true,
         x: tile.x,
         y: tile.y + tile.height / 10,
@@ -365,6 +378,7 @@ export const sectorSpriteDescriptions = (options: {
         rendition: 512,
         locationId: location.id,
       });
+    }
     sprites.push({
       id: `location-pin:${location.id}`,
       kind: "questStructure",

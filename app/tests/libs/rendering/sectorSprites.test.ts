@@ -1,8 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import type { VillageStructure } from "@/drizzle/schema";
 import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
+import scenery from "@/libs/rendering/world3d/scenery.json";
+import { worldSceneryLayout } from "@/libs/rendering/world3d/sceneryLayout";
+import { resolveWorldDecoration } from "@/libs/rendering/worldArt";
 import { WORLD_STRUCTURE_ART } from "@/libs/rendering/worldStructures";
-import type { DecorationAsset } from "@/libs/sector-map/decorations";
+import {
+  DECORATION_ASSETS_BY_KEY,
+  type DecorationAsset,
+} from "@/libs/sector-map/decorations";
 import {
   createGenericStructure,
   createShrineStructure,
@@ -137,6 +143,65 @@ describe("sector scenery recipes", () => {
     expect(sprites).toHaveLength(1);
     expect(sprites[0]?.locationId).toBe("tower");
   });
+  it.each([
+    "cactus.barrel",
+    "cactus.cluster",
+    "cactus.saguaro",
+    "grass.flower",
+    "grass.pebble",
+    "grass.sprout",
+    "grass.tuft",
+    "ice.floe",
+    "rock.grey",
+    "rock.sand",
+    "rock.slate",
+    "tree.green.round",
+    "tree.green.tall",
+    "tree.green.wide",
+    "tree.snow.pine",
+  ])(
+    "resolves the native %s artwork at a quest arrival without moving its pin",
+    (key) => {
+      const registered = DECORATION_ASSETS_BY_KEY.get(key)!;
+      const tile = { col: 3, row: 4, x: 60, y: 80, width: 20, height: 20 };
+      const destinationGrid = {
+        getHex: () => tile,
+        pointToHex: () => tile,
+      } as never;
+      const draw = (imageUrl: string) =>
+        sectorSpriteDescriptions({
+          grid: destinationGrid,
+          map: { sector: 0, objects: [] } as unknown as NormalizedSectorMap,
+          structures: [],
+          wall: null,
+          lightLayout: true,
+          locations: [{ ...location, scale: 1.7 }],
+          mapAssets: [{ ...asset, key, imageUrl }],
+          decorations: new Map([[key, registered]]),
+        });
+      const sprites = draw(registered.filepath);
+      const artwork = resolveWorldDecoration(registered);
+      expect(sprites[0]).toMatchObject({
+        image: artwork.filepath,
+        frame: artwork.frame,
+        x: 60,
+        y: 82,
+        groundY: 80,
+        locationId: location.id,
+        size: 20 * asset.renderScale * 1.7 * (artwork.heightScale ?? 1),
+      });
+      const native = worldSceneryLayout(sprites, destinationGrid, scenery);
+      expect(native.missingAssets).toBe(0);
+      expect([...native.groups.values()].map((group) => group.locationId)).toEqual([
+        location.id,
+      ]);
+      const replacement = draw("creator-replacement.webp");
+      expect(replacement[0]).toMatchObject({ image: "creator-replacement.webp" });
+      expect(replacement[0]?.frame).toBeUndefined();
+      expect(replacement[0]?.size).toBe(20 * asset.renderScale * 1.7);
+      expect(replacement[1]).toEqual(sprites[1]);
+    },
+  );
   it("restores overlapping decoration after its private entrance ends", () => {
     expect(descriptions([location]).some((sprite) => sprite.id === "tree")).toBe(false);
     expect(descriptions([]).some((sprite) => sprite.id === "tree")).toBe(true);
