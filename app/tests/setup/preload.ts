@@ -32,6 +32,14 @@ export const actualUserContext = { ...userContext };
 
 // Suites seed their own players and content, so none may read another suite's cache.
 beforeEach(async () => {
+  // Each test owns its writing; persistence is exercised across remounts within that test.
+  try {
+    if (typeof window !== "undefined")
+      for (const key of Object.keys(window.sessionStorage))
+        if (key.startsWith("player-draft:")) window.sessionStorage.removeItem(key);
+  } catch {
+    /* Storage-failure tests can intentionally block access. */
+  }
   invalidatePublishedMapCache();
   await invalidateRuntimeCaches();
 });

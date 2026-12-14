@@ -28,13 +28,13 @@ import * as richInput from "@/layout/RichInput";
 import { TeamChatPanel } from "@/layout/TeamChatPanel";
 import * as userSearch from "@/layout/UserSearchSelect";
 import {
-  chatDraftsAtom,
   chatPanelAtom,
   chatViewedConversationsAtom,
   isConversationUnread,
 } from "@/libs/chatPanel";
 import { conversationCommentContentHash } from "@/libs/conversationEvents";
 import * as pagination from "@/libs/pagination";
+import { playerDraftKey, readPlayerDraft, writePlayerDraft } from "@/libs/playerDrafts";
 import * as toast from "@/libs/toast";
 import { buildQuoteBlock } from "@/utils/sanitize";
 import {
@@ -100,7 +100,7 @@ afterEach(async () => {
   await flushRadixFocus();
   for (const queryClient of clients.splice(0)) queryClient.clear();
   getDefaultStore().set(chatPanelAtom, { owner: null, tab: "tavern" });
-  getDefaultStore().set(chatDraftsAtom, {});
+  sessionStorage.clear();
   getDefaultStore().set(chatViewedConversationsAtom, {});
   localStorage.removeItem("selectedTavern2");
   vi.restoreAllMocks();
@@ -681,9 +681,18 @@ it.each(["sent", "failed", "newer draft"])(
     fireEvent.click(view.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(finish).toBeDefined());
     view.unmount();
-    expect(getDefaultStore().get(chatDraftsAtom).chat).toBe("Submitted message");
+    expect(
+      readPlayerDraft(playerDraftKey(user.userId, "conversation:chat"), [
+        "comment",
+        "quoteIds",
+      ])?.values.comment,
+    ).toBe("Submitted message");
     if (outcome === "newer draft")
-      getDefaultStore().set(chatDraftsAtom, { chat: "New unsent text" });
+      writePlayerDraft(
+        playerDraftKey(user.userId, "conversation:chat"),
+        { comment: "New unsent text", quoteIds: null },
+        { comment: "", quoteIds: null },
+      );
     await act(async () =>
       finish({ success: outcome !== "failed", message: "Result", commentId: "saved" }),
     );
@@ -928,7 +937,11 @@ it.each(["", "<p>Unsent Tavern draft</p>"])(
       throw new Error(path);
     });
     localStorage.removeItem("selectedTavern2");
-    getDefaultStore().set(chatDraftsAtom, { Global: draft });
+    writePlayerDraft(
+      playerDraftKey(user.userId, "conversation:global-id"),
+      { comment: draft, quoteIds: null },
+      { comment: "", quoteIds: null },
+    );
     vi.spyOn(taverns, "useTaverns").mockReturnValue({
       availTaverns: ["Global"],
       canAccessGlobal: true,

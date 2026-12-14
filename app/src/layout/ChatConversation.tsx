@@ -1,20 +1,15 @@
 "use client";
 
 import { format } from "date-fns";
-import { useAtom } from "jotai";
 import { ArrowDown, Reply, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useConversation } from "@/layout/Conversation";
 import { ConversationComments } from "@/layout/ConversationComments";
 import Loader from "@/layout/Loader";
+import { PlayerDraftNotice } from "@/layout/PlayerDraftNotice";
 import RichInput from "@/layout/RichInput";
-import {
-  type ChatStartUser,
-  chatDraftsAtom,
-  clearSentChatDraft,
-  saveChatDraft,
-} from "@/libs/chatPanel";
+import type { ChatStartUser } from "@/libs/chatPanel";
 import { stripHtmlPreview } from "@/utils/string";
 
 /**
@@ -31,9 +26,8 @@ export function ChatConversation({
   toolbarStart,
   toolbarEnd,
 }: ChatConversationProps) {
-  const draftKey = convoId ?? convoTitle ?? "";
-  const [drafts, setDrafts] = useAtom(chatDraftsAtom);
   const {
+    draft,
     userData,
     comments,
     allComments,
@@ -64,10 +58,6 @@ export function ChatConversation({
     convo_title: convoTitle,
     refreshKey: 0,
     isInChatPanel: true,
-    onCommentPosted: (submittedText) => {
-      // A send can finish after closing chat saved its pending text as a draft.
-      setDrafts((current) => clearSentChatDraft(current, draftKey, submittedText));
-    },
   });
 
   const listRef = useRef<HTMLDivElement>(null);
@@ -105,16 +95,6 @@ export function ChatConversation({
     }
     scrollHeightRef.current = list.scrollHeight;
   }, [newestId, loadedCount, newestIsOwn]);
-
-  // Keep unsent text when the panel closes or another chat opens, and restore it.
-  const savedDraft = useRef(drafts[draftKey]);
-  useEffect(() => {
-    if (savedDraft.current) setValue("comment", savedDraft.current);
-    return () => {
-      const text = getValues("comment") ?? "";
-      setDrafts((current) => saveChatDraft(current, draftKey, text));
-    };
-  }, [draftKey, getValues, setValue, setDrafts]);
 
   // Late layout (quotes, images, fonts) grows the list; stay pinned to the newest.
   const contentRef = useRef<HTMLDivElement>(null);
@@ -292,6 +272,7 @@ export function ChatConversation({
                 </button>
               </div>
             ))}
+            {draft && <PlayerDraftNotice draft={draft} disabled={isCommenting} />}
             <RichInput
               compact
               // The id names the form field the editor writes to.

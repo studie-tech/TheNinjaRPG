@@ -37,10 +37,11 @@ beforeEach(() => {
     data: undefined,
   });
   create.isPending = false;
+  sessionStorage.clear();
   submit.mutate.mockClear();
   create.mutate.mockClear();
   vi.spyOn(UserContext, "useUserDataSelector").mockImplementation(
-    () => ({ data: { role } }) as never,
+    () => ({ data: { role, userId: "survey-player" } }) as never,
   );
   vi.spyOn(ContentBox, "default").mockImplementation(
     ({ children, topRightContent }) => (
@@ -83,11 +84,14 @@ it("validates both response fields and submits a numeric rating without owner co
   });
   fireEvent.click(view.getByRole("button", { name: "Submit feedback" }));
   await waitFor(() =>
-    expect(submit.mutate).toHaveBeenCalledWith({
-      surveyId: prompt.id,
-      score: 4,
-      description: "More cooperative events would help.",
-    }),
+    expect(submit.mutate).toHaveBeenCalledWith(
+      {
+        surveyId: prompt.id,
+        score: 4,
+        description: "More cooperative events would help.",
+      },
+      expect.any(Object),
+    ),
   );
   expect((rating as HTMLInputElement).checked).toBe(true);
 });

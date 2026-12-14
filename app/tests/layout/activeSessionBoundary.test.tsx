@@ -67,3 +67,47 @@ it("preserves hydration state, then resets the query client and atoms on account
     act(() => view.getByRole("button").click());
   }
 });
+
+it("clears persisted writing on confirmed account switches and sign-out while allowing same-session recovery", () => {
+  sessionStorage.clear();
+  vi.spyOn(navigation, "useRouter").mockReturnValue({
+    push: vi.fn(),
+    replace: vi.fn(),
+  } as never);
+  let auth = {
+    isLoaded: true,
+    session: { id: "draft-session-a" } as { id: string } | null,
+  };
+  vi.spyOn(clerk, "useSession").mockImplementation(
+    () => auth as ReturnType<typeof clerk.useSession>,
+  );
+  const view = render(
+    <ActiveSessionBoundary>
+      <Probe />
+    </ActiveSessionBoundary>,
+  );
+  const draftKey = "player-draft:v1:test-fixture";
+  sessionStorage.setItem(draftKey, "private writing");
+  view.rerender(
+    <ActiveSessionBoundary>
+      <Probe />
+    </ActiveSessionBoundary>,
+  );
+  expect(sessionStorage.getItem(draftKey)).toBe("private writing");
+  auth = { isLoaded: true, session: { id: "draft-session-b" } };
+  view.rerender(
+    <ActiveSessionBoundary>
+      <Probe />
+    </ActiveSessionBoundary>,
+  );
+  expect(sessionStorage.getItem(draftKey)).toBeNull();
+  sessionStorage.setItem(draftKey, "other private writing");
+  auth = { isLoaded: true, session: null };
+  view.rerender(
+    <ActiveSessionBoundary>
+      <Probe />
+    </ActiveSessionBoundary>,
+  );
+  expect(sessionStorage.getItem(draftKey)).toBeNull();
+  sessionStorage.clear();
+});

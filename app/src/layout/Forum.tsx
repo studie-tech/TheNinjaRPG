@@ -24,16 +24,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { usePlayerDraft } from "@/hooks/usePlayerDraft";
 import ContentImageSelector from "@/layout/ContentImageSelector";
 import { ForumAttachments } from "@/layout/ForumAttachments";
 import { LazyPublishingReview } from "@/layout/LazyPublishingReview";
 import Link from "@/layout/Link";
+import { PlayerDraftNotice } from "@/layout/PlayerDraftNotice";
 import RichInput from "@/layout/RichInput";
 import UserSearchSelect from "@/layout/UserSearchSelect";
 import { showMutationToast } from "@/libs/toast";
 import { canPostAsAi } from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
-import { safeLocalStorageRemoveItem } from "@/utils/storage";
 import { forumTitleText } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 
@@ -242,7 +243,7 @@ export const ForumWatchButton = ({
     </div>
   );
 };
-/** Account-scoped drafts recover only on request; successful submissions clear the stored copy. */
+/** Account-scoped writing survives interruption; successful submissions clear only their saved version. */
 export const ForumComposer = ({
   draftKey,
   title = false,
@@ -281,55 +282,29 @@ export const ForumComposer = ({
     defaultValues: { content: "", title: "", kind: defaultKind, tags: "", image: "" },
   });
   const { methods: senderForm, users: senders } = useUserPicker();
-  const [storageAvailable, setStorageAvailable] = useState(true);
   const values = useWatch({ control: form.control });
-  const [recovery, setRecovery] = useState<Draft | null>(null);
-  const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
   const processedQuote = useRef("");
-  // Submitting covers the content check that runs before the mutation starts.
   const { isSubmitting } = useFormState({ control: form.control });
-  const isBlocked = pending || isSubmitting || !ready || !!recovery;
-  const storageKey = `forum-draft:${user?.userId}:${draftKey}`;
+  const draft = usePlayerDraft({
+    form,
+    ownerId: user?.userId,
+    scope: `forum:${draftKey}`,
+    fields: ["content", "title", "tags", "kind", "image"],
+    legacyKey: user?.userId ? `forum-draft:${user.userId}:${draftKey}` : undefined,
+  });
+  const isBlocked = pending || isSubmitting;
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw) {
-        const value = JSON.parse(raw) as Draft;
-        if (
-          typeof value.content === "string" &&
-          typeof value.title === "string" &&
-          typeof value.tags === "string" &&
-          ["DISCUSSION", "QUESTION", "ANNOUNCEMENT"].includes(value.kind)
-        )
-          setRecovery({ ...value, image: value.image ?? "" });
-      }
-    } catch {
-      setStorageAvailable(false);
-    }
-    setReady(true);
-  }, [storageKey]);
-  useEffect(() => {
-    if (!ready || recovery || !user) return;
-    try {
-      if (values.content || values.title)
-        localStorage.setItem(storageKey, JSON.stringify(values));
-      else localStorage.removeItem(storageKey);
-    } catch {
-      setStorageAvailable(false);
-    }
-  }, [ready, recovery, storageKey, user, values]);
-  useEffect(() => {
-    if (!ready || !quote || processedQuote.current === quote) return;
+    if (!quote || processedQuote.current === quote) return;
     processedQuote.current = quote;
-    if (recovery) {
-      form.reset({ ...recovery, content: `${recovery.content}\n${quote}` });
-      setRecovery(null);
-    } else form.setValue("content", `${form.getValues("content")}\n${quote}`);
-  }, [quote, ready, recovery, form]);
+    form.setValue("content", `${form.getValues("content")}\n${quote}`, {
+      shouldDirty: true,
+    });
+  }, [quote, form]);
   const submit = form.handleSubmit(async (value) => {
     setError("");
+    const snapshot = draft.prepare(value);
     const tags = [
       ...new Set(
         value.tags
@@ -364,11 +339,7 @@ export const ForumComposer = ({
         image: value.image || null,
         senderId: senders?.[0]?.userId ?? null,
       });
-      if (success) {
-        form.reset({ content: "", title: "", kind: defaultKind, tags: "", image: "" });
-        setRecovery(null);
-        safeLocalStorageRemoveItem(storageKey);
-      }
+      if (success) draft.complete(snapshot);
     } catch (e) {
       setError(
         e instanceof Error
@@ -390,33 +361,7 @@ export const ForumComposer = ({
             ? "Start a discussion"
             : "Write a reply"}
       </h3>
-      {recovery && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm">
-          <span>A saved draft is available.</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              form.reset(recovery);
-              setRecovery(null);
-            }}
-          >
-            Restore draft
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setRecovery(null);
-              safeLocalStorageRemoveItem(storageKey);
-            }}
-          >
-            Discard draft
-          </Button>
-        </div>
-      )}
+      <PlayerDraftNotice draft={draft} disabled={isBlocked} />
       {title && (
         <>
           <label className="block text-sm" htmlFor={`${fieldPrefix}-1`}>
@@ -535,11 +480,7 @@ export const ForumComposer = ({
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-muted-foreground text-xs">
-          {!storageAvailable
-            ? "Draft recovery is unavailable on this device. Keep a copy before leaving."
-            : ready
-              ? "Draft saved on this device as you write."
-              : "Preparing draft recovery…"}
+          Drafts recover in this tab for up to 24 hours.
         </span>
         <Button type="submit" disabled={isBlocked || uploading}>
           {pending ? "Posting…" : title ? "Create topic" : "Post reply"}

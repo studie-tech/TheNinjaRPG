@@ -1,0 +1,291 @@
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import type { PropsWithChildren } from "react";
+import { useController } from "react-hook-form";
+import * as client from "@/app/_trpc/client";
+import * as navigation from "@/hooks/navigation";
+import * as ContentBox from "@/layout/ContentBox";
+import * as Modal from "@/layout/Modal";
+import { NewConversationPrompt } from "@/layout/NewConversationPrompt";
+import * as Post from "@/layout/Post";
+import ReportUser from "@/layout/Report";
+import * as RichInput from "@/layout/RichInput";
+import * as userSelect from "@/layout/UserSearchSelect";
+import { playerDraftKey, readPlayerDraft } from "@/libs/playerDrafts";
+import { CreateSupportTicketScreen } from "@/screens/support/create/CreateSupportTicketScreen";
+import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import { mockUserContextValue } from "../setup/userContext";
+
+let resolveSend: (value: {
+  success: boolean;
+  message: string;
+  conversationId?: string;
+}) => void;
+const wrapper = ({ children }: PropsWithChildren) => (
+  <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+);
+const push = vi.fn();
+const sent = vi.fn();
+type TestResult = { success: boolean; message: string; conversationId?: string };
+type Callbacks = {
+  onMutate?: (input: unknown) => unknown;
+  onSuccess?: (result: TestResult, input: unknown, context: unknown) => unknown;
+  onSettled?: () => void;
+};
+const mutation = (options: Callbacks = {}) => ({
+  isPending: false,
+  mutate: async (input: unknown, callbacks: Callbacks = {}) => {
+    const context = await options.onMutate?.(input);
+    sent(input);
+    const result = await new Promise<{ success: boolean; message: string }>(
+      (resolve) => {
+        resolveSend = resolve;
+      },
+    );
+    await options.onSuccess?.(result, input, context);
+    await callbacks.onSuccess?.(result, input, context);
+    options.onSettled?.();
+  },
+});
+beforeEach(() => {
+  sessionStorage.clear();
+  installBrowserGlobals({ resizeObserver: true });
+  sent.mockClear();
+  push.mockClear();
+  mockUserContextValue({
+    data: {
+      userId: "writer",
+      username: "Writer",
+      role: "USER",
+      level: 50,
+      isBanned: false,
+      isSilenced: false,
+    },
+  } as never);
+  vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
+  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => (
+    <div>{children}</div>
+  ));
+  vi.spyOn(Modal, "default").mockImplementation(({ children, onAccept, isOpen }) =>
+    isOpen ? (
+      <div role="dialog">
+        {children}
+        <button type="button" onClick={() => onAccept?.({} as never)}>
+          Submit writing
+        </button>
+      </div>
+    ) : null,
+  );
+  vi.spyOn(Post, "default").mockImplementation(({ children }) => <div>{children}</div>);
+  vi.spyOn(RichInput, "default").mockImplementation(({ control, id, label }) => {
+    const { field } = useController({ control, name: id });
+    return <textarea aria-label={label || id} {...field} value={field.value ?? ""} />;
+  });
+  vi.spyOn(userSelect, "default").mockImplementation(({ useFormMethods }) => (
+    <button
+      type="button"
+      onClick={() =>
+        useFormMethods.setValue("users", [
+          {
+            userId: "friend",
+            username: "Friend",
+            rank: "GENIN",
+            level: 10,
+            avatar: null,
+            federalStatus: "NONE",
+          },
+        ])
+      }
+    >
+      Pick Friend
+    </button>
+  ));
+  const invalidate = async () => {};
+  Object.assign(vi.spyOn(client, "api" as never), {
+    useUtils: () => ({
+      reports: { getAll: { invalidate } },
+      comments: {
+        getUserConversations: { invalidate },
+        getConversationComments: { invalidate },
+        getForumComments: { invalidate },
+      },
+    }),
+    support: { createTicket: { useMutation: mutation } },
+    reports: { create: { useMutation: mutation } },
+    comments: { createConversation: { useMutation: mutation } },
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  restoreBrowserGlobals();
+});
+
+it("support tickets recover their title and rich description after interruption", () => {
+  const view = render(<CreateSupportTicketScreen />);
+  fireEvent.change(view.getByRole("textbox", { name: "Title *" }), {
+    target: { value: "A ticket about training" },
+  });
+  fireEvent.change(view.getByRole("textbox", { name: /Description/ }), {
+    target: { value: "<p>The details I do not want to lose.</p>" },
+  });
+  view.unmount();
+  const recovered = render(<CreateSupportTicketScreen />);
+  expect(
+    (recovered.getByRole("textbox", { name: "Title *" }) as HTMLInputElement).value,
+  ).toBe("A ticket about training");
+  expect(
+    (recovered.getByRole("textbox", { name: /Description/ }) as HTMLTextAreaElement)
+      .value,
+  ).toContain("do not want to lose");
+  fireEvent.click(recovered.getByRole("button", { name: "Discard draft" }));
+  expect(sessionStorage.getItem(playerDraftKey("writer", "support:new"))).toBeNull();
+});
+
+it("report reasons are tied to the reported content and clear on confirmed success", async () => {
+  const props = {
+    button: "Report",
+    system: "conversation_comment" as const,
+    user: { userId: "reported", username: "Reported" } as never,
+    content: { id: "message-one" },
+  };
+  const view = render(<ReportUser {...props} />);
+  fireEvent.click(view.getByRole("button", { name: "Report Reported" }));
+  fireEvent.change(view.getByRole("textbox", { name: "Report reason" }), {
+    target: { value: "The context for my report." },
+  });
+  view.unmount();
+  const other = render(<ReportUser {...props} content={{ id: "message-two" }} />);
+  fireEvent.click(other.getByRole("button", { name: "Report Reported" }));
+  expect((other.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+  other.unmount();
+  const recovered = render(<ReportUser {...props} />);
+  fireEvent.click(recovered.getByRole("button", { name: "Report Reported" }));
+  expect((recovered.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+    "The context for my report.",
+  );
+  fireEvent.click(recovered.getByRole("button", { name: "Submit writing" }));
+  await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+  recovered.unmount();
+  resolveSend({ success: true, message: "Reported" });
+  await waitFor(() =>
+    expect(
+      sessionStorage.getItem(
+        playerDraftKey("writer", "report:conversation_comment:message-one:reported"),
+      ),
+    ).toBeNull(),
+  );
+});
+
+it("new inbox conversations recover visible receivers and text and retain failed sends", async () => {
+  const view = render(
+    <NewConversationPrompt newButton="New conversation" defaultOpen />,
+    { wrapper },
+  );
+  fireEvent.click(view.getByRole("button", { name: "Pick Friend" }));
+  fireEvent.change(view.getByRole("textbox", { name: "Conversation name" }), {
+    target: { value: "An unfinished conversation" },
+  });
+  fireEvent.change(
+    view.getByRole("textbox", { name: "Initial conversation message" }),
+    { target: { value: "My unsent message to a friend." } },
+  );
+  view.unmount();
+  const recovered = render(
+    <NewConversationPrompt newButton="New conversation" defaultOpen />,
+    { wrapper },
+  );
+  expect(
+    (recovered.getByRole("textbox", { name: "Conversation name" }) as HTMLInputElement)
+      .value,
+  ).toBe("An unfinished conversation");
+  expect(
+    readPlayerDraft(playerDraftKey("writer", "new-conversation-receivers:new"), [
+      "users",
+    ])?.values.users,
+  ).toMatchObject([{ userId: "friend" }]);
+  fireEvent.click(recovered.getByRole("button", { name: "Submit writing" }));
+  await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+  resolveSend({ success: false, message: "Try again" });
+  await waitFor(() =>
+    expect(
+      (
+        recovered.getByRole("textbox", {
+          name: "Initial conversation message",
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe("My unsent message to a friend."),
+  );
+  fireEvent.click(recovered.getByRole("button", { name: "Submit writing" }));
+  await waitFor(() => expect(sent).toHaveBeenCalledTimes(2));
+  resolveSend({ success: true, message: "Sent", conversationId: "new-thread" });
+  await waitFor(() =>
+    expect(
+      sessionStorage.getItem(playerDraftKey("writer", 'new-conversation:["friend"]')),
+    ).toBeNull(),
+  );
+});
+
+it("changing the preselected recipient creates an isolated composer", () => {
+  const friend = {
+    userId: "friend",
+    username: "Friend",
+    rank: "GENIN" as const,
+    level: 10,
+    federalStatus: "NONE" as const,
+  };
+  const view = render(
+    <NewConversationPrompt
+      newButton="New conversation"
+      defaultOpen
+      preSelectedUser={friend}
+    />,
+    { wrapper },
+  );
+  fireEvent.change(
+    view.getByRole("textbox", { name: "Initial conversation message" }),
+    { target: { value: "A private draft for Friend" } },
+  );
+  view.rerender(
+    <NewConversationPrompt
+      newButton="New conversation"
+      defaultOpen
+      preSelectedUser={{ ...friend, userId: "other", username: "Other" }}
+    />,
+  );
+  expect(
+    (
+      view.getByRole("textbox", {
+        name: "Initial conversation message",
+      }) as HTMLTextAreaElement
+    ).value,
+  ).toBe("");
+  view.rerender(
+    <NewConversationPrompt
+      newButton="New conversation"
+      defaultOpen
+      preSelectedUser={friend}
+    />,
+  );
+  expect(
+    (
+      view.getByRole("textbox", {
+        name: "Initial conversation message",
+      }) as HTMLTextAreaElement
+    ).value,
+  ).toBe("A private draft for Friend");
+});
+
+it("does not read draft storage for report buttons whose forms are closed", () => {
+  const read = vi.spyOn(window.sessionStorage, "getItem");
+  render(
+    <ReportUser
+      button="Report"
+      system="conversation_comment"
+      user={{ userId: "other", username: "Other" } as never}
+      content={{ id: "message" }}
+    />,
+  );
+  expect(read).not.toHaveBeenCalled();
+});

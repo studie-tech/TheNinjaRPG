@@ -2,9 +2,10 @@
 
 import { useSession } from "@clerk/nextjs";
 import { Provider as AtomProvider } from "jotai";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { NavigationProvider } from "@/layout/NavigationProvider";
 import { activeSessionKey } from "@/libs/activeSession";
+import { syncPlayerDraftSession } from "@/libs/playerDrafts";
 
 /**
  * Rebuilds the app when the active Clerk session changes, so nothing tied to the previous
@@ -30,6 +31,9 @@ export const ActiveSessionBoundary: React.FC<{ children: React.ReactNode }> = ({
     const next = activeSessionKey({ sessionId, firstSessionId: first });
     if (next !== key) setKey(next);
   }
+  useLayoutEffect(() => {
+    if (isLoaded) syncPlayerDraftSession(session?.id ?? null);
+  }, [isLoaded, session?.id]);
   return (
     <AtomProvider key={key}>
       <NavigationProvider>{children}</NavigationProvider>

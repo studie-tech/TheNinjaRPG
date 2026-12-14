@@ -36,8 +36,10 @@ import {
   type SupportTicketPriority,
 } from "@/drizzle/constants";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { usePlayerDraft } from "@/hooks/usePlayerDraft";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
+import { PlayerDraftNotice } from "@/layout/PlayerDraftNotice";
 import RichInput from "@/layout/RichInput";
 import { getCategoryColor, getPriorityColor } from "@/libs/support";
 import { showMutationToast } from "@/libs/toast";
@@ -51,21 +53,38 @@ export function CreateSupportTicketScreen() {
   const [currentTag, setCurrentTag] = useState("");
   const [imageUploading, setImageUploading] = useState(false);
 
+  const ticketForm = useForm<CreateTicketFormDataInput, unknown, CreateTicketFormData>({
+    resolver: zodResolver(createSupportTicketSchema),
+    defaultValues: {
+      title: "",
+      description: "",
+      priority: "MEDIUM",
+      isPublic: false,
+      tags: [],
+    },
+  });
+  const draft = usePlayerDraft({
+    form: ticketForm,
+    ownerId: userData,
+    scope: "support:new",
+    fields: ["title", "description", "priority", "isPublic", "tags", "category"],
+    validate: (values) =>
+      (values.category == null ||
+        SupportTicketCategories.some((category) => category === values.category)) &&
+      (values.tags == null ||
+        (Array.isArray(values.tags) &&
+          values.tags.every((tag) => typeof tag === "string"))),
+  });
   const {
     register,
     handleSubmit,
     formState: { errors },
     setValue,
     control,
-  } = useForm<CreateTicketFormDataInput, unknown, CreateTicketFormData>({
-    resolver: zodResolver(createSupportTicketSchema),
-    defaultValues: {
-      priority: "MEDIUM",
-      isPublic: false,
-      tags: [],
-    },
-  });
+  } = ticketForm;
 
+  const watchedCategory = useWatch({ control, name: "category" });
+  const watchedPriority = useWatch({ control, name: "priority" });
   const watchedTitle = useWatch({ control, name: "title" });
   const watchedDescription = useWatch({ control, name: "description" });
   const watchedIsPublic = useWatch({ control, name: "isPublic" });
@@ -73,9 +92,10 @@ export function CreateSupportTicketScreen() {
 
   // Create ticket mutation
   const createTicket = api.support.createTicket.useMutation({
-    onSuccess: (data) => {
+    onMutate: (input) => ({ draft: draft.prepare(input) }),
+    onSuccess: (data, _input, context) => {
       showMutationToast(data, { hideSuccess: true });
-      if (data.success) {
+      if (data.success && context?.draft && draft.complete(context.draft)) {
         if (data.data?.ticketId) {
           router.push(`/support/${data.data.ticketId}`);
         } else {
@@ -124,6 +144,10 @@ export function CreateSupportTicketScreen() {
       defaultBackHref="/support"
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        <PlayerDraftNotice
+          draft={draft}
+          disabled={createTicket.isPending || imageUploading}
+        />
         {/* Basic Information */}
         <Card>
           <CardHeader>
@@ -193,6 +217,7 @@ export function CreateSupportTicketScreen() {
             <div className="space-y-2">
               <Label htmlFor="category">Category *</Label>
               <Select
+                value={watchedCategory}
                 onValueChange={(value) =>
                   setValue("category", value as SupportTicketCategory)
                 }
@@ -224,6 +249,7 @@ export function CreateSupportTicketScreen() {
             <div className="space-y-2">
               <Label htmlFor="priority">Priority</Label>
               <Select
+                value={watchedPriority}
                 onValueChange={(value) =>
                   setValue("priority", value as SupportTicketPriority)
                 }

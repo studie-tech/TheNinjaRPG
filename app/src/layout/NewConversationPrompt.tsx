@@ -24,9 +24,11 @@ import {
 import type { FederalStatus, UserRank } from "@/drizzle/constants";
 import { CONVERSATION_MAX_USERS, MESSAGING_MIN_LEVEL } from "@/drizzle/constants";
 import { useConversationCacheUpdate } from "@/hooks/useConversationCacheUpdate";
+import { usePlayerDraft } from "@/hooks/usePlayerDraft";
 import { AiSenderSelect } from "@/layout/AiSenderSelect";
 import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import Modal from "@/layout/Modal";
+import { PlayerDraftNotice } from "@/layout/PlayerDraftNotice";
 import RichInput from "@/layout/RichInput";
 import UserSearchSelect from "@/layout/UserSearchSelect";
 import { showMutationToast } from "@/libs/toast";
@@ -37,6 +39,7 @@ import {
   type CreateConversationSchema,
   createConversationSchema,
 } from "@/validators/comments";
+import { getSearchValidator } from "@/validators/register";
 
 /**
  * Component for creating a new conversation
@@ -57,8 +60,13 @@ export interface NewConversationPromptProps {
   onOpenChange?: (open: boolean) => void;
 }
 
-export const NewConversationPrompt: React.FC<NewConversationPromptProps> = (props) => {
+export const NewConversationPrompt: React.FC<NewConversationPromptProps> = (props) => (
+  <NewConversationForm key={props.preSelectedUser?.userId ?? "new"} {...props} />
+);
+
+const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
   const { data: userData } = useRequiredUserDataSelector((u) => ({
+    userId: u.userId,
     role: u.role,
     isBanned: u.isBanned,
     isSilenced: u.isSilenced,
@@ -92,6 +100,23 @@ export const NewConversationPrompt: React.FC<NewConversationPromptProps> = (prop
     props.preSelectedUser ? [props.preSelectedUser] : [],
   );
 
+  const recipientsDraft = usePlayerDraft({
+    form: userSearchMethods,
+    ownerId: userData?.userId,
+    scope: `new-conversation-receivers:${props.preSelectedUser?.userId ?? "new"}`,
+    fields: ["users"],
+    validate: (values) =>
+      getSearchValidator({ max: CONVERSATION_MAX_USERS }).shape.users.safeParse(
+        values.users,
+      ).success,
+  });
+  const draft = usePlayerDraft({
+    form: create,
+    ownerId: userData?.userId,
+    scope: `new-conversation:${JSON.stringify((users ?? []).map((u) => u.userId).sort())}`,
+    fields: ["title", "comment"],
+  });
+
   // User search for sender selection (AI posting)
   const { methods: senderSearchMethods, user: senderUser } = useUserPicker();
   const canPostAsAI = userData && canPostAsAi(userData.role);
@@ -105,11 +130,28 @@ export const NewConversationPrompt: React.FC<NewConversationPromptProps> = (prop
   }, [users, create]);
 
   const createConversation = api.comments.createConversation.useMutation({
-    onSuccess: async (data) => {
+    onMutate: (input) => ({
+      draft: draft.prepare(
+        input,
+        `new-conversation:${JSON.stringify([...input.users].sort())}`,
+      ),
+      recipients:
+        JSON.stringify(
+          userSearchMethods
+            .getValues("users")
+            .map((u) => u.userId)
+            .sort(),
+        ) === JSON.stringify([...input.users].sort())
+          ? recipientsDraft.prepare()
+          : null,
+    }),
+    onSuccess: async (data, _input, context) => {
       showMutationToast(data, { hideSuccess: true });
       if (data.success) {
+        const cleared = context?.draft && draft.complete(context.draft);
+        if (context?.recipients) recipientsDraft.complete(context.recipients);
         await refreshConversationList();
-        create.reset();
+        if (!cleared) return;
         setIsCreateDialogOpen(false);
         if (data.conversationId) props.setSelectedConvo?.(data.conversationId);
       }
@@ -119,16 +161,17 @@ export const NewConversationPrompt: React.FC<NewConversationPromptProps> = (prop
     },
   });
 
-  const onSubmit = create.handleSubmit((data) => {
-    // React Query's pending state arrives on the next render. Guard synchronously
-    // as well so a rapid click/Enter sequence cannot create two conversations.
-    if (createSubmissionRef.current) return;
-    createSubmissionRef.current = true;
-    createConversation.mutate({
-      ...data,
-      ...(senderUser?.userId ? { senderId: senderUser.userId } : {}),
-    });
-  });
+  const onSubmit = (event?: React.BaseSyntheticEvent) =>
+    create.handleSubmit((data) => {
+      // React Query's pending state arrives on the next render. Guard synchronously
+      // as well so a rapid click/Enter sequence cannot create two conversations.
+      if (createSubmissionRef.current) return;
+      createSubmissionRef.current = true;
+      createConversation.mutate({
+        ...data,
+        ...(senderUser?.userId ? { senderId: senderUser.userId } : {}),
+      });
+    })(event);
 
   const setCreateDialogOpen: React.Dispatch<React.SetStateAction<boolean>> = (
     value,
@@ -233,6 +276,17 @@ export const NewConversationPrompt: React.FC<NewConversationPromptProps> = (prop
                       <FormMessage />
                     </FormItem>
                   )}
+                />
+                <PlayerDraftNotice
+                  draft={{
+                    ...draft,
+                    hasDraft: draft.hasDraft || recipientsDraft.hasDraft,
+                    discard: () => {
+                      draft.discard();
+                      recipientsDraft.discard();
+                    },
+                  }}
+                  disabled={createConversation.isPending}
                 />
                 <RichInput
                   id="comment"
