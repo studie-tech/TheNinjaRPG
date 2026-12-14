@@ -116,8 +116,11 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
     // Receiver edits belong to this composer; opening another player still has its own draft.
     scope: `new-conversation:${props.preSelectedUser?.userId ?? "new"}`,
     fields: ["title", "comment", "users"],
+    // The writing receipt coordinates shared clearing; the picker resets only this surface.
     onClear: (hasNewerDraft) =>
-      hasNewerDraft ? recipientsDraft.resetFields() : recipientsDraft.discard(),
+      hasNewerDraft
+        ? recipientsDraft.resetFields()
+        : recipientsDraft.discard({ broadcast: false }),
   });
 
   // User search for sender selection (AI posting)

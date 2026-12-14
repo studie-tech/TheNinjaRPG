@@ -317,3 +317,31 @@ it("discarding one surface cannot delete newer writing in another surface of the
     ])?.values.body,
   ).toBe("Newer other draft");
 });
+
+it("clears an unchanged submitted surface without changing another surface's newer draft", () => {
+  const first = renderHook(() => useEditor());
+  act(() => first.result.current.form.setValue("body", "Submitted writing"));
+  const submitted = first.result.current.draft.prepare();
+  const second = renderHook(() => useEditor());
+  act(() => second.result.current.form.setValue("body", "Newer writing elsewhere"));
+  const newer = sessionStorage.getItem(submitted.key!);
+  act(() => first.result.current.draft.complete(submitted));
+  expect(first.result.current.form.getValues("body")).toBe("");
+  expect(second.result.current.form.getValues("body")).toBe("Newer writing elsewhere");
+  expect(sessionStorage.getItem(submitted.key!)).toBe(newer);
+});
+
+it("acknowledges writing saved when its owner becomes available", () => {
+  const editor = renderHook((props) => useEditor(props), {
+    initialProps: { owner: "" },
+  });
+  act(() =>
+    editor.result.current.form.setValue("body", "Writing started while loading"),
+  );
+  editor.rerender({ owner: "alice" });
+  const submitted = editor.result.current.draft.prepare();
+  expect(submitted.raw).not.toBeNull();
+  act(() => expect(editor.result.current.draft.complete(submitted)).toBe(true));
+  expect(editor.result.current.form.getValues("body")).toBe("");
+  expect(sessionStorage.getItem(submitted.key!)).toBeNull();
+});

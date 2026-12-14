@@ -129,18 +129,21 @@ export const captureStoredPlayerDraft = (
         : null,
   };
 };
-/** A late success removes only its original saved version, preserving any newer writing. */
-export const clearStoredPlayerDraft = (snapshot: {
-  key: string | null;
-  raw: string | null;
-}) => {
+/**
+ * Remove only the captured stored version, preserving newer writing. Compound forms can
+ * suppress companion broadcasts so their primary writing receipt controls shared resets.
+ */
+export const clearStoredPlayerDraft = (
+  snapshot: { key: string | null; raw: string | null },
+  broadcast = true,
+) => {
   if (
     snapshot.key &&
     snapshot.raw &&
     safeSessionStorageGetItem(snapshot.key) === snapshot.raw
   ) {
     safeSessionStorageRemoveItem(snapshot.key);
-    if (typeof window !== "undefined")
+    if (broadcast && typeof window !== "undefined")
       window.dispatchEvent(
         new window.CustomEvent(PLAYER_DRAFT_CLEARED_EVENT, { detail: snapshot }),
       );

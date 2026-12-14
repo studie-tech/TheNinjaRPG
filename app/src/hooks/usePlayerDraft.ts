@@ -102,8 +102,11 @@ export function usePlayerDraft<T extends FieldValues>({
           });
       setRestored(true);
     }
-    if (!saved && !writePlayerDraft(key, pick(form.getValues(), names), defaults))
-      setAvailable(false);
+    if (!saved) {
+      if (writePlayerDraft(key, pick(form.getValues(), names), defaults))
+        receipt.current = safeSessionStorageGetItem(key);
+      else setAvailable(false);
+    }
     const unsubscribe = form.subscribe({
       formState: { values: true },
       callback: ({ values }) => {
@@ -118,9 +121,10 @@ export function usePlayerDraft<T extends FieldValues>({
       },
     });
     const onStoredClear = (event: Event) => {
-      const sent = (event as CustomEvent<{ key: string; raw: string }>).detail;
-      if (sent.key !== key || sent.raw !== receipt.current || active.current !== key)
-        return;
+      const sent = (event as CustomEvent<{ key: string }>).detail;
+      // The clear guards the current stored version, so other saved copies are older.
+      // Unsaved writing has no receipt and must remain in its own editor.
+      if (sent.key !== key || !receipt.current || active.current !== key) return;
       resetDraftFields(form, defaults, names, suppress);
       receipt.current = null;
       setRestored(false);
@@ -157,11 +161,10 @@ export function usePlayerDraft<T extends FieldValues>({
   };
   const complete = (snapshot: ReturnType<typeof prepare>) => {
     const current = snapshot.key ? safeSessionStorageGetItem(snapshot.key) : null;
-    const unchanged =
-      snapshot.raw === null || current === snapshot.raw || current === null;
     const canReset =
       active.current === snapshot.key &&
-      unchanged &&
+      // Another surface's newer saved draft does not prevent clearing this unchanged editor.
+      (snapshot.raw === null || receipt.current === snapshot.raw) &&
       draftFingerprint(pick(form.getValues(), fields)) ===
         draftFingerprint(snapshot.expected);
     clearStoredPlayerDraft(snapshot);
@@ -172,10 +175,11 @@ export function usePlayerDraft<T extends FieldValues>({
     onClear?.(current !== null && current !== snapshot.raw);
     return true;
   };
-  const discard = () => {
+  /** Clear this saved draft; compound controls can suppress their secondary broadcast. */
+  const discard = ({ broadcast = true }: { broadcast?: boolean } = {}) => {
     const snapshot = prepare();
     const current = snapshot.key ? safeSessionStorageGetItem(snapshot.key) : null;
-    clearStoredPlayerDraft(snapshot);
+    clearStoredPlayerDraft(snapshot, broadcast);
     resetFields();
     if (legacyKey) safeLocalStorageRemoveItem(legacyKey);
     onClear?.(current !== null && current !== snapshot.raw);

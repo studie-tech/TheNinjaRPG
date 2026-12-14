@@ -597,3 +597,138 @@ it.each([false, true])(
     ).toBe("");
   },
 );
+
+it.each(["discard", "send"] as const)(
+  "clearing the current inbox draft does not resurrect older writing (%s)",
+  async (action) => {
+    const first = render(
+      <NewConversationPrompt newButton="New conversation" defaultOpen />,
+      { wrapper },
+    );
+    const older = within(first.container);
+    fireEvent.change(older.getByRole("textbox", { name: "Conversation name" }), {
+      target: { value: "A conversation title" },
+    });
+    fireEvent.change(
+      older.getByRole("textbox", { name: "Initial conversation message" }),
+      { target: { value: "Older writing." } },
+    );
+    fireEvent.click(older.getByRole("button", { name: "Pick Friend" }));
+    const second = render(
+      <NewConversationPrompt newButton="New conversation" defaultOpen />,
+      { wrapper },
+    );
+    const current = within(second.container);
+    fireEvent.change(
+      current.getByRole("textbox", { name: "Initial conversation message" }),
+      { target: { value: "Current writing." } },
+    );
+    if (action === "discard") {
+      fireEvent.click(current.getByRole("button", { name: "Discard draft" }));
+    } else {
+      await waitFor(() =>
+        expect(
+          (current.getByRole("button", { name: "Submit writing" }) as HTMLButtonElement)
+            .disabled,
+        ).toBe(false),
+      );
+      fireEvent.click(current.getByRole("button", { name: "Submit writing" }));
+      await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        resolveSend({ success: true, message: "Sent", conversationId: "new-thread" });
+      });
+    }
+    await act(async () => {});
+    expect(
+      sessionStorage.getItem(playerDraftKey("writer", "new-conversation:new")),
+    ).toBeNull();
+    expect(
+      sessionStorage.getItem(
+        playerDraftKey("writer", "new-conversation-receivers:new"),
+      ),
+    ).toBeNull();
+    expect(
+      (
+        older.getByRole("textbox", {
+          name: "Initial conversation message",
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe("");
+    first.unmount();
+    second.unmount();
+    const reopened = render(
+      <NewConversationPrompt newButton="New conversation" defaultOpen />,
+      { wrapper },
+    );
+    expect(
+      (
+        reopened.getByRole("textbox", {
+          name: "Initial conversation message",
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe("");
+  },
+);
+
+it("clearing a saved inbox draft retains another surface's unsaved writing and receivers", async () => {
+  const first = render(
+    <NewConversationPrompt newButton="New conversation" defaultOpen />,
+    { wrapper },
+  );
+  const saved = within(first.container);
+  fireEvent.change(saved.getByRole("textbox", { name: "Conversation name" }), {
+    target: { value: "A conversation title" },
+  });
+  fireEvent.change(
+    saved.getByRole("textbox", { name: "Initial conversation message" }),
+    { target: { value: "Saved writing." } },
+  );
+  fireEvent.click(saved.getByRole("button", { name: "Pick Friend" }));
+  const second = render(
+    <NewConversationPrompt newButton="New conversation" defaultOpen />,
+    { wrapper },
+  );
+  const unsaved = within(second.container);
+  const storage = window.sessionStorage;
+  const restore = swapProperty(window, "sessionStorage", {
+    getItem: storage.getItem.bind(storage),
+    removeItem: storage.removeItem.bind(storage),
+    setItem() {
+      throw Error("full");
+    },
+  });
+  try {
+    await act(async () => {
+      fireEvent.change(
+        unsaved.getByRole("textbox", { name: "Initial conversation message" }),
+        { target: { value: "Newer unsaved writing." } },
+      );
+    });
+    fireEvent.click(saved.getByRole("button", { name: "Discard draft" }));
+    expect(
+      (
+        unsaved.getByRole("textbox", {
+          name: "Initial conversation message",
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe("Newer unsaved writing.");
+    await waitFor(() =>
+      expect(
+        (unsaved.getByRole("button", { name: "Submit writing" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(unsaved.getByRole("button", { name: "Submit writing" }));
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+    expect(sent.mock.calls[0]?.[0]).toMatchObject({
+      comment: "Newer unsaved writing.",
+      users: ["friend"],
+    });
+    await act(async () => {
+      resolveSend({ success: false, message: "Try again" });
+    });
+  } finally {
+    cleanup();
+    restore();
+  }
+});
