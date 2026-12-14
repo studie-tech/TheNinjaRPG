@@ -1365,7 +1365,7 @@ export type EffectType = (typeof tagTypes)[number];
 // These sets decide what clear (positive), cleanse (negative), copy (positive) and
 // mirror (negative) act on. Every questBuffTypes entry is positive and every
 // questDebuffTypes entry negative; no type is both.
-const POSITIVE_USER_EFFECT_TYPES: ReadonlySet<string> = new Set([
+export const POSITIVE_USER_EFFECT_TYPES: ReadonlySet<string> = new Set([
   "absorb",
   "consume",
   "siphon",
@@ -1399,7 +1399,7 @@ const POSITIVE_USER_EFFECT_TYPES: ReadonlySet<string> = new Set([
   "immunity",
 ]);
 
-const NEGATIVE_USER_EFFECT_TYPES: ReadonlySet<string> = new Set([
+export const NEGATIVE_USER_EFFECT_TYPES: ReadonlySet<string> = new Set([
   "afterburn",
   "buffprevent",
   "clear",

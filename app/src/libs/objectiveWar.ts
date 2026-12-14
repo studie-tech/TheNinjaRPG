@@ -8,6 +8,44 @@ import { shuffle } from "@/utils/array";
 import { DAY_S } from "@/utils/time";
 import type { WarObjectiveState, WarRules } from "@/validators/war";
 
+/** Shared enabled-state label for staff settings and player-facing rules. */
+export const WAR_RULE_ENABLED_LABEL = "Enable objective village wars";
+
+/** Field labels and units shared by the war settings form and live guide references. */
+export const WAR_RULE_GROUPS = [
+  {
+    label: "General rules",
+    fields: [
+      { name: "townhallHp", label: "Town hall HP" },
+      { name: "shrineHp", label: "Shrine HP" },
+      { name: "declarationCost", label: "Declaration cost (tokens)" },
+      { name: "noticeHours", label: "Notice period (hours)" },
+      { name: "durationDays", label: "War duration (days)" },
+      { name: "dailyDecay", label: "Daily town hall HP decay" },
+      { name: "guardianDamage", label: "Guardian victory damage" },
+      { name: "objectiveDamage", label: "Objective capture damage" },
+      { name: "campDamage", label: "Camp victory damage" },
+    ],
+  },
+  {
+    label: "Role damage and recovery",
+    fields: [
+      { name: "regularDamage", label: "Regular damage" },
+      { name: "regularRecovery", label: "Regular recovery" },
+      { name: "anbuDamage", label: "ANBU damage" },
+      { name: "anbuRecovery", label: "ANBU recovery" },
+      { name: "assassinDamage", label: "Assassin damage" },
+      { name: "assassinRecovery", label: "Assassin recovery" },
+      { name: "elderDamage", label: "Elder damage" },
+      { name: "elderRecovery", label: "Elder recovery" },
+      { name: "coleaderDamage", label: "Co-leader damage" },
+      { name: "coleaderRecovery", label: "Co-leader recovery" },
+      { name: "leaderDamage", label: "Leader damage" },
+      { name: "leaderRecovery", label: "Leader recovery" },
+    ],
+  },
+] as const;
+
 /** Whether the user holds a mercenary appointment in any of the wars. */
 export const isWarMercenary = (
   wars: { warMercenaries?: { userId: string }[] }[],

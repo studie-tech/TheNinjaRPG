@@ -77,32 +77,22 @@ export const GuideArticleView: React.FC<GuideArticleViewProps> = ({
           />
         )}
         {headings.length > 1 && (
-          <details className="mb-4 rounded-md border bg-popover p-3 shadow-sm lg:hidden">
+          // Collapsible contents leave the full guide width available to reference tables.
+          <details className="bg-popover mb-4 rounded-md border p-3 shadow-sm">
             <summary className="cursor-pointer font-bold text-muted-foreground text-xs uppercase tracking-[0.14em]">
               On this page
             </summary>
-            <GuideToc headings={headings} />
-          </details>
-        )}
-        <div className="lg:grid lg:grid-cols-[1fr_13rem] lg:items-start lg:gap-6">
-          <article
-            data-reading-text
-            className="min-w-0 space-y-3 [&_a]:font-bold [&_a]:text-orange-500 [&_a]:hover:text-orange-700 [&_h2]:mt-5 [&_h2]:scroll-mt-24 [&_h2]:font-bold [&_h2]:text-xl [&_h3]:mt-4 [&_h3]:scroll-mt-24 [&_h3]:font-semibold [&_h3]:text-lg [&_ul]:ml-5 [&_ul]:list-disc"
-          >
-            {parseHtml(html)}
-          </article>
-          {headings.length > 1 && (
-            <nav
-              className="sticky top-24 hidden h-fit rounded-md border bg-popover p-3 shadow-sm lg:block"
-              aria-label="On this page"
-            >
-              <p className="mb-2 font-bold text-muted-foreground text-xs uppercase tracking-[0.14em]">
-                On this page
-              </p>
+            <nav aria-label="On this page" className="max-h-80 overflow-y-auto">
               <GuideToc headings={headings} />
             </nav>
-          )}
-        </div>
+          </details>
+        )}
+        <article
+          data-reading-text
+          className="min-w-0 space-y-3 [&_a]:font-bold [&_a]:text-orange-500 [&_a]:hover:text-orange-700 [&_h2]:mt-5 [&_h2]:scroll-mt-24 [&_h2]:font-bold [&_h2]:text-xl [&_h3]:mt-4 [&_h3]:scroll-mt-24 [&_h3]:font-semibold [&_h3]:text-lg [&_ul]:ml-5 [&_ul]:list-disc"
+        >
+          {parseHtml(html)}
+        </article>
         {catalog}
         <GuideFaq faq={article.faq ?? []} />
         {dataHref && (

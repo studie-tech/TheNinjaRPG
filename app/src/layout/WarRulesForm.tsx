@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/form";
 import { NumberInput } from "@/components/ui/number-input";
 import Loader from "@/layout/Loader";
+import { WAR_RULE_ENABLED_LABEL, WAR_RULE_GROUPS } from "@/libs/objectiveWar";
 import { showMutationToast } from "@/libs/toast";
 import { defaultWarRules, warRulesSchema } from "@/validators/war";
 
@@ -83,7 +84,7 @@ export const WarRulesForm = () => {
                         onCheckedChange={field.onChange}
                       />
                     </FormControl>
-                    <FormLabel>Enable objective village wars</FormLabel>
+                    <FormLabel>{WAR_RULE_ENABLED_LABEL}</FormLabel>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -131,37 +132,3 @@ export const WarRulesForm = () => {
     </section>
   );
 };
-
-const WAR_RULE_GROUPS = [
-  {
-    label: "General rules",
-    fields: [
-      { name: "townhallHp", label: "Town hall HP" },
-      { name: "shrineHp", label: "Shrine HP" },
-      { name: "declarationCost", label: "Declaration cost (tokens)" },
-      { name: "noticeHours", label: "Notice period (hours)" },
-      { name: "durationDays", label: "War duration (days)" },
-      { name: "dailyDecay", label: "Daily town hall HP decay" },
-      { name: "guardianDamage", label: "Guardian victory damage" },
-      { name: "objectiveDamage", label: "Objective capture damage" },
-      { name: "campDamage", label: "Camp victory damage" },
-    ],
-  },
-  {
-    label: "Role damage and recovery",
-    fields: [
-      { name: "regularDamage", label: "Regular damage" },
-      { name: "regularRecovery", label: "Regular recovery" },
-      { name: "anbuDamage", label: "ANBU damage" },
-      { name: "anbuRecovery", label: "ANBU recovery" },
-      { name: "assassinDamage", label: "Assassin damage" },
-      { name: "assassinRecovery", label: "Assassin recovery" },
-      { name: "elderDamage", label: "Elder damage" },
-      { name: "elderRecovery", label: "Elder recovery" },
-      { name: "coleaderDamage", label: "Co-leader damage" },
-      { name: "coleaderRecovery", label: "Co-leader recovery" },
-      { name: "leaderDamage", label: "Leader damage" },
-      { name: "leaderRecovery", label: "Leader recovery" },
-    ],
-  },
-] as const;

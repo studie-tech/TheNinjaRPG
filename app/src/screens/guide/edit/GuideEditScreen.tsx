@@ -148,6 +148,11 @@ const SingleEditGuide: React.FC<{
             allowImageUpload={true}
             onAccept={handleGuideSubmit}
           />
+          <p className="text-muted-foreground mt-3 text-sm">
+            Published reference tables refresh from game data. Each reference heading
+            controls the first table before the next heading. Move them together; give
+            custom tables a separate heading. This preview shows saved snapshots.
+          </p>
           <div className="mt-4 space-y-2">
             <div className="flex items-center justify-between">
               <p className="font-bold">FAQ</p>
