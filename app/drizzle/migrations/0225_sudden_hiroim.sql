@@ -3377,3 +3377,8 @@ INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, chara
 VALUES ('single-hand-flames', 'Single-hand flames', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFvm7I6G2iOewJtjGzvNcmEX3TBnoSfMDZPH4', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJttgxS5UYJDfpFXWm3nrcPluEtIZqyLkaSV1j","sha256":"80c298733d875ab037f0d7818d633530d2ac0a2e45e7eaa2fb770574fcb159fd","bytes":1164,"category":"equipment","format":"model"}'),
 ('radiant-wheel', 'Radiant wheel', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJM8UK9EtsO4cexqW2RDgkE3zZbNXSFGitmnar', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1QZJzy6bo95WClq4K0wxZUmJcvThgdVenO3P","sha256":"4e6e3a3b01b570e9c0b50d9c30192638d064ff2acc7fb3e87ac3f055510bce5b","bytes":1491,"category":"equipment","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- A handheld lantern retains existing staff designs with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('ceremonial-lantern', 'Ceremonial lantern', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7B54RvXKPBOUWGyFuM4DlL1v5HNTZhkte0z6', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWksNNzvszvj71yaSYC0MDOmbko5q9JAGuLHf","sha256":"d9a710e4ad9811b1ba3eeb4abd4258eadc91b74954763dad7043bf0975353214","bytes":7797,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;

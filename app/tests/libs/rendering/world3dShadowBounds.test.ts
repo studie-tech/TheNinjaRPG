@@ -4,6 +4,7 @@ import {
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
+  Euler,
   Group,
   InstancedMesh,
   Matrix4,
@@ -147,6 +148,66 @@ it.each([4, 8])(
     dispose();
   },
 );
+
+it("keeps exact per-mesh culling bounds through reflected, sheared and collapsed bone poses", () => {
+  const root = new Group(),
+    bone = new Bone(),
+    geometry = new BoxGeometry(2, 3, 1).translate(0.7, 0.4, -1),
+    material = new MeshStandardMaterial(),
+    count = geometry.getAttribute("position").count;
+  geometry.setAttribute("skinIndex", new BufferAttribute(new Uint8Array(count * 4), 4));
+  geometry.setAttribute(
+    "skinWeight",
+    new BufferAttribute(
+      Float32Array.from({ length: count * 4 }, (_, i) => (i % 4 === 0 ? 1 : 0)),
+      4,
+    ),
+  );
+  const mesh = new SkinnedMesh(geometry, material);
+  mesh.castShadow = true;
+  root.add(bone, mesh);
+  root.updateMatrixWorld(true);
+  const skeleton = new Skeleton([bone]);
+  mesh.bind(skeleton);
+  geometry.computeBoundingBox();
+  const source = geometry.boundingBox!.clone(),
+    bound = createWorldShadowBounds(),
+    origin = new Vector3();
+  bone.matrixAutoUpdate = false;
+  const poses = [
+    new Matrix4().makeRotationFromEuler(new Euler(0.37, -0.61, 0.23)),
+    new Matrix4().makeScale(-1.3, 0.7, 2.1).setPosition(3, -2, 5),
+    new Matrix4()
+      .makeShear(0.3, -0.4, 0.2, 0.1, -0.2, 0.5)
+      .scale(new Vector3(-0.7, 1.8, 0.6))
+      .setPosition(-3, 4, -2),
+    new Matrix4().makeScale(0, 2, -1).setPosition(2, -1, 3),
+    new Matrix4(),
+  ];
+  try {
+    for (const pose of poses) {
+      bone.matrix.copy(pose);
+      root.updateMatrixWorld(true);
+      const expected = source.clone().applyMatrix4(pose).expandByPoint(origin),
+        measured = bound(root).clone();
+      expect(mesh.boundingBox?.equals(expected)).toBe(true);
+      expect(measured.equals(expected)).toBe(true);
+      const positions = geometry.getAttribute("position");
+      for (let vertex = 0; vertex < positions.count; vertex++) {
+        const point = mesh.getVertexPosition(vertex, new Vector3());
+        expect(expected.containsPoint(point)).toBe(true);
+        expect(point.distanceTo(mesh.boundingSphere!.center)).toBeLessThanOrEqual(
+          mesh.boundingSphere!.radius + 1e-10,
+        );
+      }
+    }
+    expect(geometry.boundingBox?.equals(source)).toBe(true);
+  } finally {
+    skeleton.dispose();
+    geometry.dispose();
+    material.dispose();
+  }
+});
 
 it.each([31, 32])(
   "keeps quantized eight-weight shader vertices and picking inside the shadow volume (%s/255)",

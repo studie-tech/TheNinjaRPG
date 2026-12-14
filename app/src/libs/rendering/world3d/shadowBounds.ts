@@ -80,7 +80,7 @@ export const createWorldShadowBounds = (includeNonShadowing = false) => {
           const bone = object.skeleton.bones[index];
           if (!bone) continue;
           matrix.multiplyMatrices(object.bindMatrixInverse, bone.matrixWorld);
-          part.union(transformed.copy(box).applyMatrix4(matrix));
+          part.union(affineBounds(box, matrix, transformed));
         }
         // Positive skin weights form a convex combination. Quantized sums may slightly exceed one.
         part.expandByPoint(origin);
@@ -115,6 +115,49 @@ export const createWorldShadowBounds = (includeNonShadowing = false) => {
     });
     return bounds;
   };
+};
+
+/** Evaluate affine box extrema directly instead of transforming all eight corners per bone. */
+const affineBounds = (box: Box3, matrix: Matrix4, target: Box3) => {
+  const e = matrix.elements;
+  if (e[3] !== 0 || e[7] !== 0 || e[11] !== 0 || e[15] !== 1)
+    return target.copy(box).applyMatrix4(matrix);
+  if (box.isEmpty()) return target.copy(box);
+  const x0 = box.min.x,
+    y0 = box.min.y,
+    z0 = box.min.z,
+    x1 = box.max.x,
+    y1 = box.max.y,
+    z1 = box.max.z;
+  target.min.set(
+    e[0] * (e[0] >= 0 ? x0 : x1) +
+      e[4] * (e[4] >= 0 ? y0 : y1) +
+      e[8] * (e[8] >= 0 ? z0 : z1) +
+      e[12],
+    e[1] * (e[1] >= 0 ? x0 : x1) +
+      e[5] * (e[5] >= 0 ? y0 : y1) +
+      e[9] * (e[9] >= 0 ? z0 : z1) +
+      e[13],
+    e[2] * (e[2] >= 0 ? x0 : x1) +
+      e[6] * (e[6] >= 0 ? y0 : y1) +
+      e[10] * (e[10] >= 0 ? z0 : z1) +
+      e[14],
+  );
+  target.max.set(
+    e[0] * (e[0] >= 0 ? x1 : x0) +
+      e[4] * (e[4] >= 0 ? y1 : y0) +
+      e[8] * (e[8] >= 0 ? z1 : z0) +
+      e[12],
+    e[1] * (e[1] >= 0 ? x1 : x0) +
+      e[5] * (e[5] >= 0 ? y1 : y0) +
+      e[9] * (e[9] >= 0 ? z1 : z0) +
+      e[13],
+    e[2] * (e[2] >= 0 ? x1 : x0) +
+      e[6] * (e[6] >= 0 ? y1 : y0) +
+      e[10] * (e[10] >= 0 ? z1 : z0) +
+      e[14],
+  );
+  return target;
 };
 
 /** Cache world-upright effect extents, including bounded shader sway, without scanning vertices for every pose. */
