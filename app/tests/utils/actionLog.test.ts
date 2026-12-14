@@ -88,4 +88,27 @@ describe("matchesLogSearch", () => {
     expect(matchesLogSearch(changes, "Fire\\_Ball")).toBe(true);
     expect(matchesLogSearch(changes, "FireX\\_Ball")).toBe(false);
   });
+
+  it("rejects missing redacted names after repeated or separated wildcards", () => {
+    const redacted = [`Updated description ${"a".repeat(80)} staff`];
+    expect(matchesLogSearch(redacted, `${"%".repeat(6)}Admin`)).toBe(false);
+    expect(matchesLogSearch(redacted, `${"%a".repeat(6)}Admin`)).toBe(false);
+    expect(matchesLogSearch(redacted, `${"%a".repeat(6)}%staff`)).toBe(true);
+  });
+
+  it("keeps wildcard segments ordered and consumes each matched character once", () => {
+    expect(matchesLogSearch(["aba"], "ab%ba")).toBe(false);
+    expect(matchesLogSearch(["aba"], "a%b%a")).toBe(true);
+    expect(matchesLogSearch(["aba"], "b%a%b")).toBe(false);
+    expect(matchesLogSearch(["a"], "_%_%_%_%_%_")).toBe(false);
+  });
+
+  it("keeps escaped wildcards literal and matches Unicode characters case-insensitively", () => {
+    const unicode = ["Fire%Σ🍥_Ball"];
+    expect(matchesLogSearch(unicode, "fire\\%%ς_\\_ball")).toBe(true);
+    expect(matchesLogSearch(unicode, "fire\\%%ς__\\_ball")).toBe(false);
+    expect(matchesLogSearch(["\\"], "\\")).toBe(true);
+    expect(matchesLogSearch(changes, "")).toBe(true);
+    expect(matchesLogSearch(changes, "%%%%")).toBe(true);
+  });
 });

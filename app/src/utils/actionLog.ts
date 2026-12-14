@@ -64,16 +64,33 @@ export const redactStaffActor = <T extends RedactableLogEntry>(
  * `redactStaffActor` removed must be dropped, or the search would confirm who wrote it.
  */
 export const matchesLogSearch = (changes: string[], search: string): boolean => {
-  const pattern = Array.from(
-    search.matchAll(/\\([\s\S])|[\s\S]/gu),
-    ([token, escaped]) => {
-      if (escaped !== undefined) return escapeRegExp(escaped);
-      if (token === "%") return "[\\s\\S]*";
-      if (token === "_") return "[\\s\\S]";
-      return escapeRegExp(token);
-    },
-  ).join("");
-  return new RegExp(pattern, "iu").test(JSON.stringify(changes));
+  const segments: string[] = [];
+  let segment = "";
+  for (const [token, escaped] of search.matchAll(/\\([\s\S])|[\s\S]/gu)) {
+    if (escaped === undefined && token === "%") {
+      if (segment) segments.push(segment);
+      segment = "";
+    } else {
+      segment +=
+        escaped !== undefined
+          ? escapeRegExp(escaped)
+          : token === "_"
+            ? "[\\s\\S]"
+            : escapeRegExp(token);
+    }
+  }
+  if (segment) segments.push(segment);
+  const text = JSON.stringify(changes);
+  let cursor = 0;
+  // Taking each segment's earliest match leaves room for every later segment, without
+  // wildcard quantifiers that can backtrack exponentially when a redacted name is absent.
+  for (const pattern of segments) {
+    const matcher = new RegExp(pattern, "giu");
+    matcher.lastIndex = cursor;
+    if (!matcher.test(text)) return false;
+    cursor = matcher.lastIndex;
+  }
+  return true;
 };
 
 /** Label that replaces a hidden staff identity in content logs. */
