@@ -539,7 +539,7 @@ describe("combat lobby", () => {
       expect.anything(),
     );
     expect(
-      view.getByRole("button", { name: "I'm Ready" }).hasAttribute("disabled"),
+      view.getByRole("button", { name: "Saving loadout" }).hasAttribute("disabled"),
     ).toBe(true);
     fireEvent.click(view.getByRole("button", { name: "Jutsu loadout Jutsu-current" }));
     expect(state.loadout).toHaveBeenCalledTimes(1);
