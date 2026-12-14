@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import {
   gameAsset,
   item,
+  itemVariant,
   overworldAiPlacement,
   overworldAiPlacementQuest,
   userCosmeticSlot,
@@ -38,6 +39,7 @@ describeWithDatabase("NPC visual equipment", () => {
     await resetTables(
       gameAsset,
       item,
+      itemVariant,
       userCosmeticSlot,
       userData,
       userItem,
@@ -140,6 +142,14 @@ describeWithDatabase("NPC visual equipment", () => {
     await insertUsers(
       [first, second].map((id) => ({ userId: id, avatar: portrait, isAi: true })),
     );
+    const night = {
+      username: "Night Watch",
+      isAi: true,
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-d6g0mOM7RBSsYI1hrUVT9-main-ae7a2d4e4029.webp",
+      userId: "d6g0mOM7RBSsYI1hrUVT9",
+    };
+    await insertUsers([night]);
     await insertItems([{ id: "custom", slot: "HEAD" }]);
     await db
       .insert(userCosmeticSlot)
@@ -188,6 +198,53 @@ describeWithDatabase("NPC visual equipment", () => {
       "deck-warden-tabard",
       "deck-warden-trousers",
     ]);
+    const alternate = await listCosmeticSlots(db, night.userId);
+    expect(alternate.map((x) => x.itemId).sort()).toEqual([
+      "deck-warden-boots",
+      "deck-warden-coat",
+      "deck-warden-tabard",
+      "deck-warden-trousers",
+    ]);
+    expect(alternate.filter((x) => x.variantId)).toHaveLength(3);
+    const layers = resolveNpcEquipment({ ...night, cosmeticSlots: alternate })?.layers;
+    expect(layers?.find((l) => l.slot === "legs")?.materialColors?.metal).toBe("gray");
+    expect(layers?.find((l) => l.slot === "CHEST")?.materialColors?.metal).toBe(
+      "silver",
+    );
+    expect(layers?.find((l) => l.slot === "WAIST")?.color).toBe("black");
+    expect(layers?.map((l) => l.profile)).toEqual(
+      resolveWorldActorAppearance(night)?.layers.map((l) => l.profile),
+    );
     expect(await db.select().from(userItem)).toHaveLength(0);
+  });
+  it("does not equip an edited dye when a new actor is added", async () => {
+    const db = await getTestDatabase();
+    await runRawSql(migration);
+    await db
+      .update(itemVariant)
+      .set({ characterColor: "red" })
+      .where(eq(itemVariant.id, "night-watch-coat"));
+    const id = "1d5_FyPFnRyYSLw7Kyfgd";
+    await insertUsers([
+      {
+        userId: id,
+        isAi: true,
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-d6g0mOM7RBSsYI1hrUVT9-main-ae7a2d4e4029.webp",
+      },
+    ]);
+    await runRawSql(migration);
+    expect((await listCosmeticSlots(db, id)).map((x) => x.slot).sort()).toEqual([
+      "LEGS",
+      "WAIST",
+    ]);
+    expect(
+      (
+        await db
+          .select()
+          .from(itemVariant)
+          .where(eq(itemVariant.id, "night-watch-coat"))
+      )[0]?.characterColor,
+    ).toBe("red");
   });
 });
