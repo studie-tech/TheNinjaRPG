@@ -273,9 +273,9 @@ export default function Kitchen({ image }: { image?: string }) {
             className="mt-3 flex flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 sm:flex-row sm:items-center dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
           >
             <p className="grow">
-              You have no ingredients for any recipe yet. Meals need crops: plant, water
-              and harvest them on your Farm (seeds are in the farm Market), or buy them
-              at the Auction House.
+              You are missing ingredients for every recipe. Meals need crops: plant,
+              water and harvest them on your Farm (seeds are in the farm Market), or buy
+              them at the Auction House.
             </p>
             <div className="flex shrink-0 gap-2">
               <Button asChild size="sm">
