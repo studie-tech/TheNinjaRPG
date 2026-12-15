@@ -51,6 +51,52 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("shares cinder mail only with matching colors and preserves each outfit", async () => {
+    const db = await getTestDatabase();
+    const actors = [
+      {
+        userId: "Q1ufQB8unfxIqkoGmRjuj",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Q1ufQB8unfxIqkoGmRjuj-main-b61bc6509ad7.webp",
+        isAi: true,
+      },
+      {
+        userId: "5NelTeyn5V54f907iQH2w",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-5NelTeyn5V54f907iQH2w-main-598d1a9fff71.webp",
+        isAi: true,
+      },
+      {
+        userId: "HMFa6Mu3XNvKBXvDH3-0K",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-HMFa6Mu3XNvKBXvDH3-0K-main-7e9af83eb0b0.webp",
+        isAi: true,
+      },
+      {
+        userId: "Zap3M6sNddUf3G5YXAzqA",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Zap3M6sNddUf3G5YXAzqA-main-3a3d7ab95bf9.webp",
+        isAi: true,
+      },
+      {
+        userId: "2r5LghYdi8AjThUJ4EvEU",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-2r5LghYdi8AjThUJ4EvEU-main-281218bd810b.webp",
+        isAi: true,
+      },
+    ];
+    await insertUsers(actors);
+    await runRawSql(migration);
+    for (const actor of actors) {
+      const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+      expect(cosmeticSlots.map((x) => x.itemId)).toEqual(["cinder-watch-mail"]);
+      const appearance = resolveWorldActorAppearance(actor);
+      expect(appearance?.layers.find((l) => l.slot === "CHEST")?.profile).toBe(
+        "cinder-mail",
+      );
+      expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
+    }
+  });
   it("keeps the court and cellar dyes on their own garments", async () => {
     const db = await getTestDatabase();
     const actors = [
