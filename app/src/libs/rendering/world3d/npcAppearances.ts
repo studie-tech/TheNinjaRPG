@@ -27562,40 +27562,25 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         version: 1,
         body: "female",
         layers: [
-          {
-            slot: "body",
-            profile: "body",
-            color: "blue",
-          },
-          {
-            slot: "head",
-            profile: "head-soft",
-            color: "blue",
-            eyes: "brown",
-          },
-          {
-            slot: "hair",
-            profile: "hair-windswept",
-            color: "blue",
-          },
+          { slot: "body", profile: "body", color: "ivory" },
+          { slot: "head", profile: "head-soft", color: "ivory", eyes: "blue" },
+          { slot: "hair", profile: "hair-windswept", color: "blue" },
+          { slot: "legs", profile: "pants", color: "blue" },
           {
             slot: "feet",
             profile: "open-toe-training-sandals",
             color: "blue",
-            materialColors: {
-              cloth: "blue",
-              leather: "blue",
-            },
+            materialColors: { cloth: "blue", leather: "blue" },
           },
           {
             slot: "CHEST",
-            profile: "water-wrap-tunic",
+            profile: "ceremonial-wrap",
             color: "blue",
             materialColors: {
               cloth: "blue",
+              trim: "white",
               secondary: "white",
-              trim: "silver",
-              leather: "blue",
+              leather: "red",
             },
           },
           {

@@ -4267,3 +4267,30 @@ WHERE actor.userId = 'yyl49IwWOet9jax-5Dv0a' AND BINARY actor.userId = 'yyl49IwW
   AND BINARY costume.characterProfile = 'blossom-wheel' AND BINARY design.id = 'blossom-wheel' AND design.type = 'CHARACTER' AND design.hidden = FALSE
   AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'db83a5c6f15ebdec6fc889a81f49c8e9010d0ae165e763c575119feb693401f3'
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'river-spirit-wrap', 'River Spirit Wrap', 'A deep blue robe with a pale collar and a rippling hem.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'CHEST', 'SELF', design.image, design.id, 'blue',
+  JSON_OBJECT('cloth','blue','trim','white','secondary','white','leather','red'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'ceremonial-wrap' AND BINARY design.id = 'ceremonial-wrap' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '1a3e019008f5447512f34e253289962cf49ac6e00227408abbc1fa15b05f593c'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'river-spirit-wrap'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId = '71AN-IjKcA8FrjirWLyDY' AND BINARY actor.userId = '71AN-IjKcA8FrjirWLyDY'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE AND actor.inArena = TRUE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-71AN-IjKcA8FrjirWLyDY-main-e04323156f1a.webp'
+  AND BINARY costume.id = 'river-spirit-wrap' AND BINARY costume.name = 'River Spirit Wrap'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'CHEST' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'blue'
+  AND costume.characterMaterialColors = JSON_OBJECT('cloth','blue','trim','white','secondary','white','leather','red')
+  AND BINARY costume.characterProfile = 'ceremonial-wrap' AND BINARY design.id = 'ceremonial-wrap' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '1a3e019008f5447512f34e253289962cf49ac6e00227408abbc1fa15b05f593c'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
