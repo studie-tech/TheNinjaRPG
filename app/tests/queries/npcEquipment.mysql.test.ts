@@ -51,6 +51,40 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("uses only the coat for Crownhold and never claims the shared thumbnail", async () => {
+    const db = await getTestDatabase();
+    const actors = [
+      {
+        userId: "09gLgh9sCtshISC0dvpka",
+        avatar: "https://ui0arpl8sm.ufs.sh/f/NZKVM_yx5ZHfXSRvzYvX4.webp",
+        isAi: true,
+      },
+      {
+        userId: "Q6QjSoH6d1SabfQOLb12-",
+        avatar: "https://ui0arpl8sm.ufs.sh/f/VShwDbcrioVMHPyaxQXu-.webp",
+        isAi: true,
+      },
+      {
+        userId: "qQn9h2FY3GUUqgaFIRAuf",
+        avatar: "https://ui0arpl8sm.ufs.sh/f/_UkBt5Mh77IUp6GOh-cUT.webp",
+        isAi: true,
+      },
+    ];
+    const avatarLight =
+      "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp";
+    await insertUsers(actors);
+    await runRawSql(migration);
+    expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toBeUndefined();
+    for (const actor of actors) {
+      const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+      expect(cosmeticSlots.map((x) => x.itemId)).toEqual(["deck-warden-coat"]);
+      const appearance = resolveWorldActorAppearance(actor);
+      expect(appearance?.layers.find((l) => l.slot === "CHEST")?.profile).toBe(
+        "sleeved-segmented-cuirass",
+      );
+      expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
+    }
+  });
   it("shares the Spiral wrap across matching portraits without granting loot", async () => {
     const db = await getTestDatabase();
     const actors = [

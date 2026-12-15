@@ -7,6 +7,173 @@ export type WorldNpcOutfit = {
   appearance: SpriteAppearance;
   equipmentSlots?: ItemSlot[];
 };
+const crownholdOutfit = (role: "sealbearer" | "herald" | "watch"): SpriteAppearance => {
+  const herald = role === "herald";
+  const sealbearer = role === "sealbearer";
+  const appearance: SpriteAppearance = {
+    version: 1,
+    body: "male",
+    layers: [
+      { slot: "body", profile: "shadow-body", color: "shadow" },
+      herald
+        ? { slot: "head", profile: "shadow-head", color: "shadow", eyes: "yellow" }
+        : { slot: "head", profile: "shadow-head", color: "shadow", eyes: "blue" },
+      {
+        slot: "legs",
+        profile: "loose-training-trousers",
+        color: "black",
+        materialColors: {
+          cloth: "black",
+          secondary: "black",
+          trim: "black",
+          leather: "black",
+        },
+      },
+      {
+        slot: "feet",
+        profile: "boots",
+        color: "black",
+        materialColors: {
+          cloth: "black",
+          secondary: "black",
+          trim: "black",
+          leather: "black",
+        },
+      },
+      { slot: "HAND", profile: "gloves", color: "black" },
+      sealbearer
+        ? {
+            slot: "HEAD",
+            profile: "conical-travel-hat",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+              metal: "gray",
+              trim: "silver",
+              secondary: "black",
+              leather: "black",
+            },
+          }
+        : {
+            slot: "HEAD",
+            profile: "hood",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "black",
+              trim: "black",
+              leather: "black",
+              secondary: "black",
+              gem: "black",
+            },
+          },
+      { slot: "FACE", profile: "mask", color: "black" },
+      {
+        slot: "CHEST",
+        profile: "sleeved-segmented-cuirass",
+        color: "black",
+        materialColors: {
+          cloth: "black",
+          secondary: "black",
+          leather: "brown",
+          metal: "brown",
+          trim: "gold",
+        },
+      },
+      {
+        slot: "SASH",
+        profile: "ragged-guard-sash",
+        color: "blue",
+        materialColors: {
+          cloth: "blue",
+          secondary: "blue",
+          trim: "black",
+          metal: "black",
+          wood: "black",
+          leather: "black",
+        },
+      },
+      {
+        slot: "NECKLACE",
+        profile: "scarf",
+        color: "blue",
+        materialColors: { cloth: "blue", secondary: "black", trim: "blue" },
+      },
+      {
+        slot: "FOREARMS",
+        profile: "wrapped-forearm-plates",
+        color: "black",
+        materialColors: {
+          cloth: "black",
+          metal: "black",
+          leather: "black",
+          trim: "gray",
+        },
+      },
+      {
+        slot: "SHINS",
+        profile: "bound-shin-guards",
+        color: "black",
+        materialColors: {
+          cloth: "black",
+          metal: "black",
+          leather: "black",
+          trim: "gray",
+        },
+      },
+      herald
+        ? { slot: "EYES", profile: "glowing-eyes", color: "yellow" }
+        : {
+            slot: "EYES",
+            profile: "glowing-eyes",
+            color: "blue",
+            materialColors: { cloth: "blue" },
+          },
+    ],
+  };
+  if (herald)
+    appearance.layers.push({
+      slot: "BACK",
+      profile: "ragged-serpent-cloak",
+      color: "black",
+      materialColors: { cloth: "black", secondary: "blue", trim: "gray" },
+    });
+  else
+    appearance.layers.push(
+      {
+        slot: "SCARF",
+        profile: "long-field-scarf",
+        color: "blue",
+        materialColors: {
+          cloth: "blue",
+          secondary: "blue",
+          trim: "blue",
+          leather: "blue",
+        },
+      },
+      {
+        slot: "SHOULDERS",
+        profile: "left-lapped-pauldron",
+        color: "blue",
+        materialColors: {
+          metal: "blue",
+          trim: "silver",
+          leather: "black",
+          cloth: "black",
+        },
+      },
+    );
+  if (sealbearer)
+    appearance.layers.push({
+      slot: "HAND_2",
+      profile: "seal-card-fan",
+      color: "blue",
+      materialColors: { cloth: "blue", trim: "silver", leather: "black" },
+      mirror: true,
+    });
+  return appearance;
+};
+
 const spiralOutfit = (tone: "black" | "brown"): SpriteAppearance => ({
   version: 1,
   body: "male",
@@ -258,6 +425,12 @@ const equippedNpcAppearances: WorldNpcOutfit[] = [
 export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[] }[] =
   [
     ...equippedNpcAppearances,
+    {
+      appearance: crownholdOutfit("sealbearer"),
+      files: ["NZKVM_yx5ZHfXSRvzYvX4.webp"],
+    },
+    { appearance: crownholdOutfit("herald"), files: ["VShwDbcrioVMHPyaxQXu-.webp"] },
+    { appearance: crownholdOutfit("watch"), files: ["_UkBt5Mh77IUp6GOh-cUT.webp"] },
     {
       appearance: spiralOutfit("black"),
       files: [
