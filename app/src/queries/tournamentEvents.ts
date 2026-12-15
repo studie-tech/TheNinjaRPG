@@ -151,6 +151,7 @@ export const insertTournamentForSaveEvent = (
 /**
  * Save the event revision, claiming a failed launch in the same statement when requested.
  * Publishing its outcome together with token revocation prevents recovery from winning in between.
+ * A duel's recorded result takes priority over launch cleanup, including an early concession.
  */
 export const updateTournamentForSaveEventState = (
   client: Pick<DrizzleClient, "update" | "execute">,
@@ -169,12 +170,15 @@ export const updateTournamentForSaveEventState = (
       UPDATE ${tournament}
       INNER JOIN ${tournamentMatch} ON ${tournamentMatch.tournamentId} = ${tournament.id}
         AND ${tournamentMatch.id} = ${failedLaunchGameId}
+      LEFT JOIN ${kessenMatch} ON ${kessenMatch.id} = ${tournamentMatch.battleId}
       SET ${tournament.eventData} = CAST(${JSON.stringify(event)} AS JSON),
         ${tournament.version} = ${tournament.version} + 1,
         ${tournament.status} = ${status},
         ${tournamentMatch.state} = 'NO_SHOW'
       WHERE ${tournament.id} = ${row.id} AND ${tournament.version} = ${row.version}
         AND ${tournamentMatch.state} = 'WAITING'
+        AND (${kessenMatch.id} IS NULL
+          OR COALESCE(JSON_TYPE(JSON_EXTRACT(${kessenMatch.state}, '$.result')), 'NULL') <> 'OBJECT')
     `);
   return readiness?.notice
     ? client.execute(sql`

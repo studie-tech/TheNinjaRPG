@@ -43,6 +43,7 @@ import { CARD_ENGINE_VERSION } from "@/libs/kessen/rules";
 import type { KessenAction, KessenEvent, MatchState, Seat } from "@/libs/kessen/types";
 import { getServerPusher } from "@/libs/pusher";
 import {
+  admitKessenMatch,
   insertKessenMatch,
   insertKessenProgressRowsIfMissing,
   insertTournamentDuel,
@@ -141,6 +142,16 @@ export const advanceKessenDuel = async (
     };
   }
   const stored = storedDuelOf(row);
+  if (stored.launchPending && !decision) {
+    // A clock cannot establish admission for an abandoned candidate. Expire it
+    // without a result only if no admission or player decision has won meanwhile.
+    if (row.turnDeadline && row.turnDeadline <= now) {
+      const expired = await updateKessenPvpMatchesForVoid(client, [row.id], now, true);
+      if (expired.rowsAffected !== 1) return lostAdvance(client, row, decision);
+      row = nextRow(row, stored, now, null, "EXPIRED");
+    }
+    return { row, events: [], refused: null, lost: false, paid: null };
+  }
   if (row.engineVersion !== CARD_ENGINE_VERSION) {
     const state: KessenStoredPvpMatch = { ...stored, result: voidResult() };
     const write = await updateKessenMatchForTurn(client, row, {
@@ -426,7 +437,7 @@ export const settleKessenDuel = async (
  * Creates a duel between two players whose decks are already built, after the request
  * or queue claim that decided it. Keeps the one-active-match rule: when either player
  * has another ACTIVE match once the duel is written (a concurrent start), the duel is
- * voided and its busy players are returned for tournament no-show rules. Pushes both
+ * voided; only admitted conflicts count as busy players for tournament no-show rules. Pushes both
  * players once the response is sent and notifies the one who did not start it.
  */
 export const createKessenDuel = async (
@@ -454,6 +465,7 @@ export const createKessenDuel = async (
     return { error: "One of the decks has cards that are not available right now." };
   const engine = createMatch(setup);
   const state: KessenStoredPvpMatch = {
+    launchPending: true,
     engine,
     players: [seats[0].player, seats[1].player],
     borrowed: [borrowedIds(seats[0]), borrowedIds(seats[1])],
@@ -494,18 +506,28 @@ export const createKessenDuel = async (
   if (inserted.rowsAffected !== 1)
     return { error: "This game is no longer available." };
   const active = await listActiveKessenMatchesForPlayers(client, userIds);
-  if (active.some((entry) => entry.id !== row.id)) {
+  const conflicts = active.filter((entry) => entry.id !== row.id);
+  if (conflicts.length) {
     await updateKessenPvpMatchesForVoid(client, [row.id], now);
+    const unavailableUserIds = userIds.filter((id) =>
+      conflicts.some(
+        (entry) =>
+          !entry.launchPending && (entry.userId === id || entry.opponentId === id),
+      ),
+    );
     return {
       error: "Another match is starting; try again in a moment.",
-      unavailableUserIds: userIds.filter((id) =>
-        active.some(
-          (entry) =>
-            entry.id !== row.id && (entry.userId === id || entry.opponentId === id),
-        ),
-      ),
+      ...(unavailableUserIds.length ? { unavailableUserIds } : {}),
     };
   }
+  const admitted = await admitKessenMatch(client, row.id);
+  if (admitted.rowsAffected !== 1) {
+    // A recorded concession wins admission/recovery races and remains the bracket result.
+    const [fresh] = await findKessenPvpMatchById(client, row.id);
+    if (fresh && storedDuelOf(fresh).result) return { row: fresh };
+    return { error: "This game is no longer available." };
+  }
+  delete state.launchPending;
   const kindLabel = input.kind === "RANKED" ? "ranked duel" : "duel";
   after(() =>
     Promise.all(

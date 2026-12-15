@@ -34,6 +34,7 @@ import {
   findKessenPvpMatchById,
   listActiveKessenMatchesForPlayers,
   listTournamentDuels,
+  updateKessenPvpMatchesForVoid,
 } from "@/queries/kessenPvp";
 import {
   fetchAllGameSettings,
@@ -620,6 +621,13 @@ export const syncEventTournament = async (
           duel.opponentId !== game.userIds[1]
         )
           return;
+        if (duel.status === "ACTIVE" && duel.launchPending) {
+          // A candidate is not a running game. Recovery may expire it only while
+          // it is still pending, so a concurrent admission or decision wins.
+          if (now > game.deadline + EVENT_TOURNAMENT_LAUNCH_RECOVERY_SECONDS * 1000)
+            await updateKessenPvpMatchesForVoid(client, [duel.id], new Date(now), true);
+          return;
+        }
         liveDuels.add(game.id);
         let winner = duel.winner === "0" ? 0 : duel.winner === "1" ? 1 : null;
         if (duel.status === "ACTIVE") {
@@ -780,7 +788,7 @@ export const syncEventTournament = async (
   // Each launch first claims the event version. Acceptance never starts a second battle.
   for (const [index, { seriesId, game }] of activeGames.entries()) {
     if (game.status === "READY") {
-      const launched = await launchEventGame(client, id, seriesId);
+      const launched = await launchEventGame(client, id, seriesId, event.config.rules);
       if (launched) activities[index] = launched;
       needsRefresh = true;
     }
@@ -789,8 +797,18 @@ export const syncEventTournament = async (
 };
 
 /** Claim the current ready roster once, then publish the revocable token combat must claim. */
-const launchEventGame = async (client: DrizzleClient, id: string, seriesId: string) => {
-  const row = await fetchEvent(client, id);
+const launchEventGame = async (
+  client: DrizzleClient,
+  id: string,
+  seriesId: string,
+  rules: EventTournamentState["config"]["rules"],
+) => {
+  // Published rules are immutable. Load combat configuration before reserving the game,
+  // so a failed read leaves it ready for the next acceptance or synchronization.
+  const [row, jutsuEquipLimits] = await Promise.all([
+    fetchEvent(client, id),
+    rules === "KESSEN" ? [] : fetchJutsuEquipLimits(client),
+  ]);
   const event = row?.eventData;
   const series = event?.series.find((s) => s.id === seriesId && !s.complete);
   const game = series?.games.at(-1);
@@ -816,12 +834,11 @@ const launchEventGame = async (client: DrizzleClient, id: string, seriesId: stri
     if (isMysqlDuplicateKeyError(error)) return;
     throw error;
   }
-  const [users, loadouts, jutsuEquipLimits] = await Promise.all([
+  const [users, loadouts] = await Promise.all([
     listUserDataForLaunchEventGame(client, game),
     event.config.rules === "RANKED"
       ? listRankedLoadoutForLaunchEventGame(client, game)
       : [],
-    event.config.rules === "KESSEN" ? [] : fetchJutsuEquipLimits(client),
   ]);
   const available = users.filter(
     (u) =>
@@ -843,7 +860,7 @@ const launchEventGame = async (client: DrizzleClient, id: string, seriesId: stri
   if (event.config.rules === "KESSEN") {
     const duel = await launchKessenTournamentDuel(client, game);
     if ("error" in duel) {
-      // Another active match is a player absence, including a concurrent start.
+      // Only an admitted conflict proves absence; provisional overlap is a setup failure.
       const unavailable =
         "unavailableUserIds" in duel ? duel.unavailableUserIds : undefined;
       await recordLaunchFailure(

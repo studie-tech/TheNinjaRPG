@@ -63,6 +63,7 @@ import { CARD_ENGINE_VERSION } from "@/libs/kessen/rules";
 import type { KessenEvent } from "@/libs/kessen/types";
 import { findQuestChallenge } from "@/libs/quest/challenge";
 import {
+  admitKessenMatch,
   findKessenDeck,
   findKessenMatch,
   findKessenNpcProgressRows,
@@ -709,6 +710,7 @@ const openNpcMatch = async (
   const ai = runNpcReplies(opening, input.npc, input.tier);
   const stored: KessenStoredMatch = {
     ...opening,
+    launchPending: true,
     opponent: input.npc.key.startsWith("gauntlet:") ? input.npc : undefined,
     engine: ai.engine,
     plays: addPlays(opening.plays, ai.events),
@@ -754,6 +756,9 @@ const openNpcMatch = async (
     await updateKessenMatchesForConcede(client, userId, [row.id], now);
     return errorResponse(STARTING_MESSAGE);
   }
+  if ((await admitKessenMatch(client, row.id)).rowsAffected !== 1)
+    return errorResponse(STARTING_MESSAGE);
+  delete stored.launchPending;
   await startMinigameProtection(client, userId, "kessen", row.id);
   return {
     success: true,

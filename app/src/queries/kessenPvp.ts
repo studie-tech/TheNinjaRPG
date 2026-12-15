@@ -46,6 +46,7 @@ export const listTournamentDuels = (client: DrizzleClient, ids: string[]) =>
       status: kessenMatch.status,
       turnDeadline: kessenMatch.turnDeadline,
       engineVersion: kessenMatch.engineVersion,
+      launchPending: sql<number>`COALESCE(JSON_EXTRACT(${kessenMatch.state}, '$.launchPending') = true, false)`,
       winner: sql<
         string | null
       >`JSON_UNQUOTE(JSON_EXTRACT(${kessenMatch.state}, '$.result.winner'))`,
@@ -111,6 +112,7 @@ export const listActiveKessenMatchesForPlayers = (
       userId: kessenMatch.userId,
       opponentId: kessenMatch.opponentId,
       turnDeadline: kessenMatch.turnDeadline,
+      launchPending: sql<number>`COALESCE(JSON_EXTRACT(${kessenMatch.state}, '$.launchPending') = true, false)`,
       standing: sql<string | null>`CAST(JSON_OBJECT(
         'phase', JSON_EXTRACT(${kessenMatch.state}, '$.engine.phase'),
         'turn', JSON_EXTRACT(${kessenMatch.state}, '$.engine.turn'),
@@ -155,12 +157,13 @@ export const updateKessenPvpMatchResult = (
 
 /**
  * Ends ACTIVE duels without a winner or rating (a clashing match of one of the players);
- * `version` moves on.
+ * `version` moves on. Recovery restricts this to pending candidates so admission wins the race.
  */
 export const updateKessenPvpMatchesForVoid = (
   client: Pick<DrizzleClient, "update">,
   matchIds: string[],
   now: Date,
+  onlyPending = false,
 ) =>
   client
     .update(kessenMatch)
@@ -175,6 +178,9 @@ export const updateKessenPvpMatchesForVoid = (
       and(
         inArray(kessenMatch.id, matchIds.length > 0 ? matchIds : [""]),
         eq(kessenMatch.status, "ACTIVE"),
+        onlyPending
+          ? sql`JSON_EXTRACT(${kessenMatch.state}, '$.launchPending') = true`
+          : undefined,
       ),
     );
 

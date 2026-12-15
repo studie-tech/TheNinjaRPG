@@ -322,6 +322,8 @@ export interface KessenHub {
  * list, one id per copy.
  */
 export interface KessenStoredMatch {
+  /** The post-insert overlap check has not admitted this match yet. */
+  launchPending?: true;
   opponent?: KessenNpc;
   boardImage?: string;
   engine: MatchState;
@@ -445,6 +447,8 @@ export interface KessenPvpSettlement {
  * never leaves the server; each seat reads it through `redactEvents`.
  */
 export interface KessenStoredPvpMatch {
+  /** The post-insert overlap check has not admitted this duel yet. */
+  launchPending?: true;
   engine: MatchState;
   players: [KessenPvpPlayer, KessenPvpPlayer];
   /** Card item ids lent to each seat (loaner or fill). */

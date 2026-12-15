@@ -526,6 +526,16 @@ export const insertKessenMatch = (
     state: row.state as unknown as Record<string, unknown>,
   });
 
+/**
+ * Distinguish an admitted match from an ACTIVE candidate that can still lose its overlap
+ * check. Preserve gameplay state and version so an opening decision can race admission.
+ */
+export const admitKessenMatch = (client: DrizzleClient, id: string) =>
+  client
+    .update(kessenMatch)
+    .set({ state: sql`JSON_REMOVE(${kessenMatch.state}, '$.launchPending')` })
+    .where(and(eq(kessenMatch.id, id), eq(kessenMatch.status, "ACTIVE")));
+
 /** Ends ACTIVE matches as unrewarded (concession or a replaced match). */
 export const updateKessenMatchesForConcede = (
   client: Pick<DrizzleClient, "update">,
@@ -591,7 +601,11 @@ export const updateKessenMatchForTurn = (
   client
     .update(kessenMatch)
     .set({
-      state: change.state as unknown as Record<string, unknown>,
+      // A committed decision establishes the match even if its opening check is still pending.
+      state: { ...change.state, launchPending: undefined } as unknown as Record<
+        string,
+        unknown
+      >,
       version: match.version + 1,
       updatedAt: change.now,
       ...(change.deadline !== undefined ? { turnDeadline: change.deadline } : {}),
