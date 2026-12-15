@@ -1198,5 +1198,65 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  "hair-messy": {
+    "source": "7afec6970a51173da2805b18d8cba38b5c59acfaf9bfea32f60ed0352756fc9b",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPSAlr7pKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
+      "sha256": "388ecfe2c9f15ad19e3ab2e273cc098c2d68208c29b667cf51ef3c57d0c67d63",
+      "bytes": 1252,
+      "category": "hair",
+      "format": "model"
+    }
+  },
+  "jester-cap": {
+    "source": "82c1b136e7c41fbb0c8be874086671b4b4e5982eac348b364120c823e35b4eb9",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqpcRg6LdkOZgJQ8mGRcdx3SsWvPelyYFTt5V",
+      "sha256": "664dcd0ac0d3d7404eba43708fa2f6686a87e47e7e716c1706cb2fc13f790a3c",
+      "bytes": 1517,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "single-hand-flames": {
+    "source": "80c298733d875ab037f0d7818d633530d2ac0a2e45e7eaa2fb770574fcb159fd",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJP0snQfpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
+      "sha256": "3ec14954a964f48e30df69f64adb1b4e304397215914a4931188cf72c42fd3bb",
+      "bytes": 1511,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "field-wrap-top": {
+    "source": "2846e9028f401a24ac241d2fb081b654b0465a747e20508118df1b1788a7be97",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqpVfDOodkOZgJQ8mGRcdx3SsWvPelyYFTt5V",
+      "sha256": "f9254da98c78a866d1d07b17c71ce16afed9dee4454c4e774464237401474fd4",
+      "bytes": 1705,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "conical-travel-hat": {
+    "source": "39c501a63a764a25d8712717b3deccccd0097f0585439b17ab8d45fbe24ac5c1",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWkVU5Xvszvj71yaSYC0MDOmbko5q9JAGuLHf",
+      "sha256": "6d96a7d696533262d106bd0dd4637de6b9c035dbf9fbd785908ed1fe6212e467",
+      "bytes": 1539,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "industrial-tank-pack": {
+    "source": "b557329b413a2e9bc9800040e4be19088f8dfd224d615ab293a2a3984f070209",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnS2UQAmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+      "sha256": "cda4b7ab18ae23d646c480f1bffdbf0de6d80335c4f66f42ebd4cbd4b6618e15",
+      "bytes": 1569,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }
