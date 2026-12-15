@@ -232,9 +232,9 @@
   "scarf": {
     "source": "fc71432ef9f5ed9b19323da8f0f0a406d45036d29693dd0b981e00ab29db35af",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUdpAQJILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
-      "sha256": "03119531352f001b7a0ce9d129cf561c91e6828a60a431cca925e8e6547b0d40",
-      "bytes": 1457,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8niwLNkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+      "sha256": "6040f7a56dbb15ef33c57b855350ee0ea7be3ec49280f1cbe05dbec7eca1ed96",
+      "bytes": 1459,
       "category": "equipment",
       "format": "model"
     }
@@ -322,9 +322,9 @@
   "hairstyle-8ce97878bc": {
     "source": "cc6650bfead0b3faf07494771f1e74376e591f8fbe0c16b9511aa3ee6fe1b970",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaNcQXjYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
-      "sha256": "010374eea5b4cb1b06643ef74deed0f689e782cd478f4f77ed0c3f72298717d6",
-      "bytes": 1272,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZoCVsIaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
+      "sha256": "c3571ec31afcae4556e69023dc59ab63cb22ac595f57c8cd581137db9144cb09",
+      "bytes": 1275,
       "category": "hair",
       "format": "model"
     }
