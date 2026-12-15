@@ -168,12 +168,40 @@ const rockveilOutfit = new Map([
   ["BELT", "sash"],
 ]);
 
+const spiralLayers = [
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["HAND", "fingerless-gloves"],
+  ["FACE", "mask"],
+  ["CHEST", "spiral-scout-wrap"],
+  ["FOREARMS", "wrapped-forearm-plates"],
+  ["SHINS", "bound-shin-guards"],
+] as const;
+
+const spiralScoutOutfit = new Map<string, string>([
+  ...spiralLayers,
+  ["feet", "open-toe-training-sandals"],
+  ["HEAD", "rounded-hood"],
+  ["NECKLACE", "scarf"],
+]);
+
+const spiralAdeptOutfit = new Map<string, string>([
+  ...spiralLayers,
+  ["feet", "boots"],
+  ["HEAD", "hood"],
+  ["MANTLE", "frayed-shoulder-mantle"],
+  ["SCARF", "long-field-scarf"],
+]);
+
 const completeOutfits = [
   plateOutfit,
   windOutfit,
   examOutfit,
   sealwrightOutfit,
   rockveilOutfit,
+  spiralScoutOutfit,
+  spiralAdeptOutfit,
 ];
 
 /** Keep the entire outfit on one skeleton. A staff edit or an unfitted layer invalidates the whole fit. */

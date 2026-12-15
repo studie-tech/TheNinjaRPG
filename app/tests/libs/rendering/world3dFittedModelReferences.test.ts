@@ -519,3 +519,59 @@ it("keeps the complete Taro Rockveil tunic and bandana together across portrait 
     fittedModelReferences(look, (id) => (id === "bandana" ? undefined : lookup(id))),
   ).toBeUndefined();
 });
+
+it.each([
+  {
+    name: "Spiral Saboteur",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-thumbnail-7461ed19aed9.png",
+    size: 11,
+  },
+  {
+    name: "Spiral Scout",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-z-GRVaZZ6NG_FCig4UwhD-main-9230149bf0d5.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-z-GRVaZZ6NG_FCig4UwhD-thumbnail-97d536b171b2.png",
+    size: 11,
+  },
+  {
+    name: "Spiral Dust Adept",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0Jf6KNZgKQWtVGUzFkpnk-main-ad99cd83a31d.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0Jf6KNZgKQWtVGUzFkpnk-thumbnail-9e12aa240a95.png",
+    size: 12,
+  },
+])(
+  "fits the complete $name outfit across portrait sizes",
+  ({ avatar, avatarLight, size }) => {
+    const look = resolveWorldActorAppearance({ isAi: true, avatar });
+    if (!look) throw Error("Missing Spiral outfit");
+    expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
+    const refs = fittedModelReferences(look, lookup);
+    expect(refs?.size).toBe(size);
+    expect(refs?.get("spiral-scout-wrap")?.sha256).toBe(
+      fitted["spiral-scout-wrap"].manifest.sha256,
+    );
+    expect(
+      fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+    ).toEqual(refs);
+    expect(fittedModelReferences({ ...look, body: "female" }, lookup)).toBeUndefined();
+    for (const layer of look.layers) {
+      expect(
+        fittedModelReferences(
+          { ...look, layers: look.layers.filter((other) => other !== layer) },
+          lookup,
+        ),
+      ).toBeUndefined();
+      expect(
+        fittedModelReferences(look, (id) =>
+          id === layer.profile ? undefined : lookup(id),
+        ),
+      ).toBeUndefined();
+    }
+  },
+);
