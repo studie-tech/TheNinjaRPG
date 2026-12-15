@@ -47,7 +47,35 @@ it("fits complete side-game uniforms and falls back when a garment is unavailabl
   const missingShirt = (id: string) =>
     id === "shirt-sleeveless" ? undefined : lookup(id);
   expect(fittedModelReferences(horizon.crew[2]!, missingShirt)).toBeUndefined();
+  const akikaze = silentBladeOutlawLooks("akikaze");
+  const knight = tower[2]!.appearance;
+  expect(
+    fittedModelReferences(
+      {
+        ...knight,
+        layers: knight.layers.map((layer) => ({ ...layer, mirror: false })),
+      },
+      lookup,
+    ),
+  ).toBeUndefined();
+  const mailed = [tower[2]!.appearance, tower[5]!.appearance, akikaze.captain];
+  for (const outfit of mailed) {
+    expect(outfit.layers).toContainEqual(
+      expect.objectContaining({ slot: "legs", profile: "pants" }),
+    );
+    expect(
+      fittedModelReferences(
+        { ...outfit, layers: outfit.layers.filter((l) => l.slot !== "legs") },
+        lookup,
+      ),
+    ).toBeUndefined();
+  }
+  expect(
+    fittedModelReferences(tower[5]!.appearance, lookup)?.get("cloak")?.sha256,
+  ).toBe(fitted.cloak.withChainmail.sha256);
   const uniforms = [
+    ...mailed,
+    akikaze.crew[0]!,
     ...wrapped,
     horizon.crew[2]!,
     tower[0]!.appearance,

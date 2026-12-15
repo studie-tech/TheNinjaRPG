@@ -1355,6 +1355,13 @@
       "bytes": 1416,
       "category": "equipment",
       "format": "model"
+    },
+    "withChainmail": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJW6jmiDvszvj71yaSYC0MDOmbko5q9JAGuLHf",
+      "sha256": "460a1207a6bdf946693389780f4a5d8aed999ae8817156b6ba3722087accb319",
+      "bytes": 1413,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "hairstyle-0f0698794a": {
@@ -2859,6 +2866,44 @@
       "sha256": "4663ebbe665a94f92ab1a80411a7aed264d93bfd15255f9b2934ed9a53650af7",
       "bytes": 2054,
       "category": "equipment",
+      "format": "model"
+    }
+  },
+  "chainmail": {
+    "source": "02759ac78ea7bd01393171a7607e9fc0162ac1e58365cd27e4c7b5803b26513b",
+    "defaultColor": "gray",
+    "artwork": [
+      "6554c72a2f00886e86c650cc653aaf2ef24fb0f96829bc5e9b8bc58a15f04475"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnUrWXEmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+      "sha256": "290061d2dd2dbd33c76a843c7d7a1fc1518c1853aeb49e9180990288ad197200",
+      "bytes": 1615,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "helmet": {
+    "source": "1b682732706d4007cd3cd19d35ba288a07f2412bdf643e032320a41460ceec18",
+    "defaultColor": "gray",
+    "artwork": [
+      "fa4e1de13db3d2fe9781bdab3195bcc55ad86bdcec65790ddd7d4839b5088796"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1dOaDL6bo95WClq4K0wxZUmJcvThgdVenO3P",
+      "sha256": "47c1b09b72a53693326f7f1b9e54a41cdd04decf00489ae1657847ff8360a9cf",
+      "bytes": 1487,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "beard-long": {
+    "source": "1767fba14938f75892ede2e31691d1bd7e774be77723a1742a0ca699f3204023",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVzAkNTF2veAXohUuE59nTQHRJIYjtiG18aF4",
+      "sha256": "52eb02a4d4188f4d3e0bf47112339c0606c8680fc2da11f518f8a749d656ad50",
+      "bytes": 1276,
+      "category": "beard",
       "format": "model"
     }
   }
