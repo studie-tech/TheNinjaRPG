@@ -50,11 +50,11 @@ export const towerDefenseEnemyLooks = (): EnemyLook[] => {
       ["dagger", "silver", "HAND"],
     ]),
     look("female", "light", [
-      ["shirt-sleeveless", "green"],
-      ["pants", "brown"],
-      ["boots", "brown"],
-      ["hair-ponytail", "brown"],
-      ["kerchief", "green"],
+      ["shirt-sleeveless", "green", "shirt"],
+      ["pants", "brown", "legs"],
+      ["boots", "brown", "feet"],
+      ["hair-ponytail", "brown", "hair"],
+      ["kerchief", "green", "HEAD"],
       ["dagger", "silver", "HAND"],
     ]),
     look("male", "light", [

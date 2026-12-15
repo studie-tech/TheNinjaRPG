@@ -1188,6 +1188,13 @@
       "bytes": 1474,
       "category": "headgear",
       "format": "model"
+    },
+    "withTuckedHair": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqNiQZFdkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
+      "sha256": "e21417e47919380df2980d3667739fd59eb6cfd45b464f8c8cfd4e1cea9334f4",
+      "bytes": 1478,
+      "category": "headgear",
+      "format": "model"
     }
   },
   "leather-work-apron": {
@@ -2837,6 +2844,20 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuJW6SSCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
       "sha256": "a7c40573627e78e265f2e20eb2066db87b9e57f1e1b8e64e2a5e298fe19e31e8",
       "bytes": 7703,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "shirt-sleeveless": {
+    "source": "5a1d40025805c1f797b010ddfd80214aab5e8401f9fff54b353b23b5628e4d82",
+    "defaultColor": "gray",
+    "artwork": [
+      "afe89150842b20e6e1d988d369264d51479aa178b4b1c1dc63c8074bc311c310"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJP6ex76pKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
+      "sha256": "4663ebbe665a94f92ab1a80411a7aed264d93bfd15255f9b2934ed9a53650af7",
+      "bytes": 2054,
       "category": "equipment",
       "format": "model"
     }
