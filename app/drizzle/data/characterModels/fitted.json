@@ -2534,5 +2534,175 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  "tunic-499b33e637": {
+    "source": "b774b87dc3b4ebf0c14d28cacb304ff354233fa912bc4b956898f31d6c3599df",
+    "defaultColor": "gray",
+    "artwork": [
+      "0e02065011a94e25676a9da87befcc6fb30e85eef223b5abc39d31826499440b"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJz9gv85emvaQu94EYJs8HpxVzofny6iPtbgCZ",
+      "sha256": "18b8b0a08aadf6b24cc9beb84867bec459b5b6847f2fac0d5f5bbb0fb62acb4e",
+      "bytes": 1529,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "trousers-dc67cb83f6": {
+    "source": "873d8d61c6d4742b62d4ab4022980927fc3ced2d6e5c62d3c45d508ae0b8f118",
+    "defaultColor": "gray",
+    "artwork": [
+      "b66b8c7a3da0b6925c73a531865daa0135def2fa6387b0a0dbb39758ff529034",
+      "e15fdcc411d9d329d16584c6b5d380303cc2bde0fbfbd2ecb7980aa7148e6f00"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhU58q2aMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+      "sha256": "ec40db4024dd777f744cfb1badf85e2ee4516d3b4124e38765c61a58bb5189fc",
+      "bytes": 1537,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "gloves-25562ed69d": {
+    "source": "422ea0d029d27accd655c20a3c25cd948b340bce7a453bea60dc9d84aa748b85",
+    "defaultColor": "gray",
+    "artwork": [
+      "dbfb5e2f64b5036d5d9b798f3a9372e175588ff15ddddb20bc6bbab4361a4da8"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJg63yfZcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
+      "sha256": "bd5ae0595c114108f35ea5773d111f1ad1cb6f8962507fcab11a55aaa1591019",
+      "bytes": 1507,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "shoulders-41990342d7": {
+    "source": "eb034e8a573ec64bdd6799c0174dd13a9f350999af30db22aaa698d43af0b089",
+    "defaultColor": "gray",
+    "artwork": [
+      "d116359283bb766897cb355b1783c01f6c327afb0462d238ff9ef970f4ff123a",
+      "f10a04b7bc75b81b7a1aced892bb39afd5e06cc82307ac8cd958ca0cf5fd5d70"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQrHUApjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+      "sha256": "41fd03ee266828f9c0b49a8294b0e43e49ee85a9571e42e3d51bada8befda618",
+      "bytes": 1474,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "facewear-17ed62eb8d": {
+    "source": "dab117d45fb57550f2caff0df8ad3b2ed77413bc354f6f3059c5b6646a0fa895",
+    "defaultColor": "gray",
+    "artwork": [
+      "6ba2c29dba4352fd2c2c86f3eae0af0896ff2581451923972b0ad35535c2f720"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJI0UTTVxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+      "sha256": "7f726f6d830eec0afbfb2fe209936d95ce1ed8bac4609d3b97d539d65b1a4b9c",
+      "bytes": 1538,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "training-wrap-trousers": {
+    "source": "f3abfb8bc4143f34a222ac8b06f6318ab6b406ac9ee711d188483dc73ff9dfaa",
+    "defaultColor": "blue",
+    "artwork": [
+      "bfa415814015fa9d13249c16325a8e6e70ab4e76a3bab4810a46de8a5a15ef85"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIBjN1DxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+      "sha256": "71a53e4e22980fc42322b2fb8efca756846cc1446a78fe072893e5ff52e3e067",
+      "bytes": 1520,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "field-armguards": {
+    "source": "3dd2a47c6c1f8227daa8e162c20fe68b65ae3081a81deeac6fb9d6f9a671b5f3",
+    "defaultColor": "black",
+    "artwork": [
+      "7c4c8e89f853039ecd5315ec3aa16b4d4c79aacafe10e7cafd44d6dc78c21039"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJAMszYkoZUC4muiGcQNzjfEndY5y1w20B8hTW",
+      "sha256": "5565cf78f384fc0253968ba1eb1aae26bb2ca06441245b9f6323fc0230e22b67",
+      "bytes": 1518,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "headwear-43568c5d3f": {
+    "source": "a25cc795c10dd760a76ffa89726e5421830aa69ca39ef61d9e75339e3282eb1c",
+    "defaultColor": "gray",
+    "artwork": [
+      "0291e35d96c2b8ca9bb08f916bdff3f502d298eb771319552939801161695680"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJP97DcjpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
+      "sha256": "dde2c412455087d7d9e43194848a55700929c0806acc5e575ac2de190579630e",
+      "bytes": 1482,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "hood-sack": {
+    "source": "04693b86fda1ad5ff5351f1a47fbe74df8204a23c6f5b06fc964ccab4853f1cf",
+    "defaultColor": "gray",
+    "artwork": [
+      "24e0945aee7d4e8f63cfd4616991e7012a9708edfc97ef7c8acb6966c681bd7c"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHqZkFmQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "385d3db8803c5a8dc9cf5f8180679a662f07a3694c16cd23467725ab90ce1354",
+      "bytes": 1451,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "paired-serpent-pauldrons": {
+    "source": "b4076f480e75f1385d3a77b63bdf992be0b57c8b5bcfb918b207ffd3f4ba594c",
+    "defaultColor": "serpent-iron",
+    "artwork": [
+      "396bea0c03a92c70de11a8b05c81983ea6351c5ac53a3682427e454b47f67521"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyW4gFUukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+      "sha256": "be0c7ca9f8acfd5dc29578f22e5ac499959deb8205b91761f3cb185756c0958a",
+      "bytes": 1692,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "hollow-sun-hood": {
+    "source": "1288e61487e564fe7f135b271a9998b857f82ad0d0c12e366accc1cb1e7be386",
+    "defaultColor": "midnight",
+    "artwork": [
+      "eecdc50057ce5dc2a7716cd50e0cd1ac2f0093e25df712cd2cd0322d42e1ff48"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEjKe5LfKL5D7TAFe29bymSaPCIQ846MdzGgV",
+      "sha256": "08940d4ba26d2dc878cf94fd0fd24eb147983a3511054308ce4f23c978f8cec0",
+      "bytes": 1666,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "flame-aura": {
+    "source": "40e1a7b2eb2ada3429895d79b5d2272e686d4d0129642c3b42f68adde19f4eeb",
+    "defaultColor": "blue",
+    "artwork": [
+      "b256f0c56175a5b9bab8bd50fb51b83e6f786fe0bc44c22c7865feb8618cb637"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJwG3rs2T2j854CWbaITZyegfXimvd7s16cO0h",
+      "sha256": "8e1003590039fe1c075167fe1fe181b7a72414deb6d90940b2a844dd46934bb4",
+      "bytes": 1296,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }
