@@ -4616,3 +4616,36 @@ WHERE actor.userId = '2ynvJXB7NSFaa-Ygyuy_c' AND BINARY actor.userId = '2ynvJXB7
       AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6')
   )
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+-- The shipwright shares the default portrait. Only its published quest and exact template identify it.
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id IN ('foundry-work-apron', 'deck-warden-trousers', 'deck-warden-boots')
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId = '6_c1fpF8YXIjoaLX0mIRT' AND BINARY actor.userId = '6_c1fpF8YXIjoaLX0mIRT'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND BINARY actor.avatar = 'https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp' AND BINARY actor.avatarLight = BINARY actor.avatar
+  AND EXISTS (
+    SELECT 1 FROM Quest AS cradle
+    WHERE cradle.id = 'pCFFWT8ZNDMfXCrvR-0hk' AND BINARY cradle.id = 'pCFFWT8ZNDMfXCrvR-0hk'
+      AND cradle.hidden = FALSE
+      AND JSON_CONTAINS(JSON_EXTRACT(cradle.content, '$.objectives[*].opponentAIs[*].ids[*]'), JSON_QUOTE(actor.userId))
+  )
+  AND costume.itemType = 'COSMETIC' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND (
+    (BINARY costume.id = 'foundry-work-apron' AND BINARY costume.name = 'Foundry Work Apron' AND costume.slot = 'CHEST'
+      AND costume.characterColor = 'black' AND costume.characterMaterialColors = JSON_OBJECT('cloth','black','gem','brown','leather','brown','secondary','black','trim','silver')
+      AND BINARY costume.characterProfile = 'leather-work-apron' AND BINARY design.id = 'leather-work-apron' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '5d3d1d208cb01e0f11f1587d8d80807d34bb98dceb723f04c8f42e933d612b8e')
+    OR (BINARY costume.id = 'deck-warden-trousers' AND BINARY costume.name = 'Deck Warden Trousers' AND costume.slot = 'LEGS'
+      AND costume.characterColor = 'black' AND costume.characterMaterialColors = JSON_OBJECT('cloth','black','secondary','black','leather','black','metal','brown')
+      AND BINARY costume.characterProfile = 'panelled-field-trousers' AND BINARY design.id = 'panelled-field-trousers' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a')
+    OR (BINARY costume.id = 'deck-warden-boots' AND BINARY costume.name = 'Deck Warden Boots' AND costume.slot = 'FEET'
+      AND costume.characterColor = 'black' AND costume.characterMaterialColors = JSON_OBJECT('cloth','black','leather','black')
+      AND BINARY costume.characterProfile = 'shoes-9c8907d1e0' AND BINARY design.id = 'shoes-9c8907d1e0' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '0417c6711ca95286facc5da6bf83b10d36e0b45173c927212c00f64fbc239eaa')
+  )
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
