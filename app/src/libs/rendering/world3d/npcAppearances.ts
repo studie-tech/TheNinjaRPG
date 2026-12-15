@@ -506,6 +506,61 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         layers: [
           { slot: "body", profile: "body", color: "light" },
           { slot: "head", profile: "head-soft", color: "light", eyes: "black" },
+          { slot: "legs", profile: "pants", color: "white" },
+          {
+            slot: "feet",
+            profile: "tabi",
+            color: "red",
+            materialColors: { cloth: "white", secondary: "red" },
+          },
+          {
+            slot: "LEGS",
+            profile: "skirt",
+            color: "white",
+            materialColors: { cloth: "white", secondary: "red", leather: "gold" },
+          },
+          {
+            slot: "CHEST",
+            profile: "open-travel-kimono",
+            color: "red",
+            materialColors: { cloth: "white", secondary: "red", trim: "red" },
+          },
+          {
+            slot: "HEAD",
+            profile: "daybreak-crown",
+            color: "umber",
+            materialColors: {
+              cloth: "umber",
+              metal: "gilt",
+              trim: "rose",
+              secondary: "chestnut",
+            },
+          },
+          {
+            slot: "WAIST",
+            profile: "daybreak-train",
+            color: "pearl",
+            materialColors: {
+              cloth: "pearl",
+              secondary: "cream",
+              metal: "gilt",
+              trim: "rose",
+            },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-2ynvJXB7NSFaa-Ygyuy_c-main-3905dd4ba72b.webp",
+        "ai-sprite-20261018-2ynvJXB7NSFaa-Ygyuy_c-thumbnail-1d4d1c113295.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "female",
+        layers: [
+          { slot: "body", profile: "body", color: "light" },
+          { slot: "head", profile: "head-soft", color: "light", eyes: "black" },
           { slot: "legs", profile: "pants", color: "black" },
           {
             slot: "CHEST",
