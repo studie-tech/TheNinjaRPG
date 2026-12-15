@@ -446,3 +446,41 @@ it.each(["Male", "Female"])(
       ).toBeUndefined();
   },
 );
+
+it.each(["Male", "Female"])(
+  "resolves the %s vest, plate and helmet without redundant sleeves",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const wear = (slot: string, profile: string, color = "black") => ({
+      slot,
+      profile,
+      color,
+    });
+    for (const [slot, profile, color] of [
+      ["HEAD", "helmet-horned", "gold"],
+      ["CHEST", "rugged-flak-jacket", "original"],
+      ["CHEST", "plate", "black"],
+      ["ITEM_1", "plate", "gray"],
+    ] as const) {
+      const look = withSpriteEquipment(starter, [wear(slot, profile, color)]);
+      expect(fittedModelReferences(look, lookup)?.get(profile)?.sha256).toBe(
+        fitted[profile].manifest.sha256,
+      );
+    }
+    for (const pair of [
+      [wear("CHEST", "rugged-flak-jacket"), wear("ITEM_1", "plate")],
+      [wear("CHEST", "kitsune-armor"), wear("ITEM_2", "plate")],
+      [wear("CHEST", "robe"), wear("ITEM_1", "plate")],
+      [wear("CHEST", "plate"), wear("ITEM_1", "armarmour")],
+      [wear("HEAD", "helmet-horned"), wear("KEYSTONE", "crown")],
+      [wear("HEAD", "helmet-horned"), wear("WAIST", "scarf")],
+      [wear("CHEST", "rugged-flak-jacket"), wear("ITEM_1", "necklace")],
+    ]) {
+      const worn = withSpriteEquipment(starter, pair);
+      expect(fittedModelReferences(worn, lookup)).toBeUndefined();
+      expect(
+        fittedModelReferences({ ...worn, layers: [...worn.layers].reverse() }, lookup),
+      ).toBeUndefined();
+    }
+  },
+);
