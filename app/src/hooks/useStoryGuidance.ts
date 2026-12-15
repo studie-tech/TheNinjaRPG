@@ -1,6 +1,6 @@
 "use client";
 
-import { atom } from "jotai";
+import { atom, useAtomValue } from "jotai";
 import { useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { getSeenIntroPatch } from "@/deltas/profile";
@@ -49,11 +49,22 @@ export const selectStoryUser = (user: NonNullable<UserWithRelations>) =>
     jutsuLoadoutSize: user.loadout?.jutsuIds.length ?? 0,
   }) satisfies StoryUser & Record<string, unknown>;
 
+/**
+ * The lessons the Academy lists for the player, kept by `AcademyLessonsSync` while a
+ * chapter looks ready. Undefined until known, when a ready chapter is trusted as before.
+ */
+export const academyQuestIdsAtom = atom<readonly string[] | undefined>(undefined);
+
 /** The player's story state and what the dock should show for it. */
 export const useStoryGuidance = () => {
   const { data: user } = useUserDataSelector(selectStoryUser);
+  const academyQuestIds = useAtomValue(academyQuestIdsAtom);
   if (!user) return { user: undefined, item: null, story: undefined };
-  return { user, item: getStoryDockItem(user), story: getStoryProgress(user) };
+  return {
+    user,
+    item: getStoryDockItem(user, academyQuestIds),
+    story: getStoryProgress(user),
+  };
 };
 
 /**

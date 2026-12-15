@@ -56,6 +56,9 @@ const TutorialAssistant = dynamic(() => import("@/layout/TutorialAssistant"));
 const ChapterCompleteWatcher = dynamic(() =>
   import("@/layout/ChapterComplete").then((module) => module.ChapterCompleteWatcher),
 );
+const AcademyLessonsSync = dynamic(() =>
+  import("@/layout/AcademyLessonsSync").then((module) => module.AcademyLessonsSync),
+);
 
 /** Share navigation, live notifications and sidebar state across layout variants. */
 const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
@@ -413,6 +416,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
   return (
     <GlobalAudioProvider userData={layoutUser}>
       {layoutUser && <ChapterCompleteWatcher />}
+      {layoutUser && <AcademyLessonsSync />}
       {layoutUser && (
         <TutorialAssistant
           sidebarBreakpoint={getGameLayout(variant).sidebarBreakpoint}
