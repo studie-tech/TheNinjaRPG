@@ -27,6 +27,12 @@ import { applyCharacterBoneTransform } from "@/libs/rendering/world3d/characterS
 
 const equipment = new WeakMap<Object3D, EquipmentState>();
 const up = new Vector3(0, 1, 0);
+export const fittedHandBones: ReadonlyMap<string, string> = new Map([
+  ["hand_r", "hand-1"],
+  ["hand_l", "hand1"],
+]);
+
+const handJoints = new Set([...fittedHandBones.keys(), ...fittedHandBones.values()]);
 
 /** Retain fitted sockets and solid geometry for deterministic, actor-owned equipment drops. */
 export const configureCharacterEquipment = (
@@ -218,11 +224,7 @@ const sampleHeldEquipment = (
       ),
     );
     let landingJoints: Vector3[] | undefined;
-    if (
-      held.states.some(
-        ({ parent }) => parent.name !== "hand_r" && parent.name !== "hand_l",
-      )
-    ) {
+    if (held.states.some(({ parent }) => !handJoints.has(parent.name))) {
       mixer.setTime(clip.duration);
       root.updateMatrixWorld(true);
       const inverse = root.matrixWorld.clone().invert();
@@ -275,7 +277,7 @@ const sampleHeldEquipment = (
             (2 * (position.y + velocity.y * duration - floor)) / (duration * duration),
           );
         // Land beside the joint's final pose so the falling figure cannot land on a loose accessory.
-        if (state.parent.name !== "hand_r" && state.parent.name !== "hand_l") {
+        if (!handJoints.has(state.parent.name)) {
           const width = new Box3()
             .setFromBufferAttribute(new BufferAttribute(state.points, 3))
             .applyMatrix4(held.matrix)
