@@ -952,7 +952,7 @@ export const fittedModelReferences = (
   // supplies its palette and must pass the same source revision check.
   const replacesHair = coversHair || foxEars.some((id) => result.has(id));
   if (!replacesHair && coveredOnlyHair.some((id) => result.has(id))) return;
-  // The upswept cut clears these two collars even when the head tilts back.
+  // The upswept cut clears these collars even when the head tilts back.
   const upswept = result.has("hairstyle-8ce97878bc");
   if (
     !replacesHair &&
@@ -962,7 +962,10 @@ export const fittedModelReferences = (
         slot !== "hair" &&
         slot !== "head" &&
         !clearOfHair.has(profile) &&
-        !(upswept && (profile === "robe" || profile === "kitsune-armor")),
+        !(
+          upswept &&
+          (profile === "robe" || profile === "kitsune-armor" || profile === "plate")
+        ),
     )
   )
     return;

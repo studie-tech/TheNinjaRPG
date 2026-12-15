@@ -114,7 +114,7 @@ it.each(["Male", "Female"])(
         const refs = fittedModelReferences(look, lookup);
         if (
           trait === "Flame Spikes" &&
-          (design === "robe" || design === "kitsune-armor")
+          (design === "robe" || design === "kitsune-armor" || design === "plate")
         ) {
           expect(refs?.get(design)?.sha256).toBe(fitted[design].manifest.sha256);
           expect(refs?.get(profile)?.sha256).toBe(fitted[profile].manifest.sha256);
