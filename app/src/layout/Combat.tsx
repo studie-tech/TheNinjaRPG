@@ -123,7 +123,10 @@ const Combat: React.FC<CombatProps> = (props) => {
   const utils = api.useUtils();
 
   // State
-  const [logbookModalQuestId, setLogbookModalQuestId] = useState<string | null>(null);
+  const [questUpdate, setQuestUpdate] = useState<{
+    battleId: string;
+    questId: string;
+  } | null>(null);
 
   // Hover tooltip state for effects (can include both user and ground effects)
   const [hoveredEffect, setHoveredEffect] = useState<CombatHover | null>(null);
@@ -547,7 +550,7 @@ const Combat: React.FC<CombatProps> = (props) => {
           userData?.userQuests,
           data.updatedQuestIds,
         );
-        if (questId) setLogbookModalQuestId(questId);
+        if (questId) setQuestUpdate({ battleId: data.battleUpdate.id, questId });
       }
       // Reuse the same committed-delta path as PvP websocket observers.
       if (data.logEntries && data.battleUpdate) {
@@ -1182,10 +1185,10 @@ const Combat: React.FC<CombatProps> = (props) => {
           arenaActions={props.arenaActions}
         />
       )}
-      {logbookModalQuestId && (
+      {result && questUpdate && questUpdate.battleId === battleState.battle?.id && (
         <QuestUpdateModal
-          questId={logbookModalQuestId}
-          onClose={() => setLogbookModalQuestId(null)}
+          questId={questUpdate.questId}
+          onClose={() => setQuestUpdate(null)}
         />
       )}
     </>

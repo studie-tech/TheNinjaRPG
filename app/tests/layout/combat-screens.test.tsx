@@ -34,7 +34,7 @@ import * as combatScene from "@/libs/rendering/scenes/combat";
 import * as toast from "@/libs/toast";
 import * as tutorialLib from "@/libs/tutorial";
 import * as tutorialSteps from "@/libs/tutorialSteps";
-import { combatActionIdAtom } from "@/utils/UserContext";
+import { combatActionIdAtom, combatHeldResultAtom } from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import {
   makeCombatAction,
@@ -938,7 +938,7 @@ describe("combat action notifications", () => {
     expect(state.completeAction).not.toHaveBeenCalled();
   });
 
-  it("opens the next quest's update after a fight outside the tutorial", async () => {
+  it("holds the quest update through final playback and scopes it to the finished battle", async () => {
     state.profile = {
       ...state.profile,
       userQuests: [{ questId: "chain-1", quest: { id: "chain-1" } }],
@@ -948,13 +948,15 @@ describe("combat action notifications", () => {
       .mockReturnValue("chain-2");
     spies.push(findQuest);
     const battle = makeBattle();
-    const { view } = mount({ battle, result: null, isPending: false });
+    const finalBattle = { ...battle, version: 4 };
+    const outcome = result();
+    const { view, rerender } = mount({ battle, result: null, isPending: false });
     await act(() =>
       state.performOptions.onSuccess(
         {
           updateClient: true,
-          battleUpdate: { ...battle, version: 4 },
-          result: result({ outcome: "Lost" }),
+          battleUpdate: finalBattle,
+          result: outcome,
           updatedQuestIds: ["chain-1"],
         },
         { battleId: battle.id },
@@ -962,7 +964,19 @@ describe("combat action notifications", () => {
       ),
     );
     expect(findQuest).toHaveBeenCalledWith(state.profile.userQuests, ["chain-1"]);
+    const finished = { battle: finalBattle, result: outcome, isPending: false };
+    rerender(finished);
+    const store = getDefaultStore();
+    expect(store.get(combatHeldResultAtom)).toBe(4);
+    expect(view.queryByText("You Won")).toBeNull();
+    expect(view.queryByText("Quest update chain-2")).toBeNull();
+
+    act(() => store.set(combatHeldResultAtom, undefined));
+    expect(view.getByText("You Won")).toBeTruthy();
     expect(view.getByText("Quest update chain-2")).toBeTruthy();
+
+    rerender({ ...finished, battle: { ...finalBattle, id: "another-battle" } });
+    expect(view.queryByText("Quest update chain-2")).toBeNull();
     expect(state.nextStep).not.toHaveBeenCalled();
   });
 });
