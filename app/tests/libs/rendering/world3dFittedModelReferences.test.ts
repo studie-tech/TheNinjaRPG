@@ -73,7 +73,20 @@ it("fits complete side-game uniforms and falls back when a garment is unavailabl
   expect(
     fittedModelReferences(tower[5]!.appearance, lookup)?.get("cloak")?.sha256,
   ).toBe(fitted.cloak.withChainmail.sha256);
+  const winter = silentBladeOutlawLooks("hyorin").captain;
+  const winterFits = fittedModelReferences(winter, lookup);
+  expect(winterFits?.get("hooded-cloak")?.sha256).toBe(
+    fitted["hooded-cloak"].withLayeredHair.sha256,
+  );
+  expect(winterFits?.get("hair-long")?.sha256).toBe(
+    fitted["hair-long"].withFoldedHood.sha256,
+  );
+  expect(fittedModelReferences(horizon.crew[1]!, lookup)?.get("bandana")?.sha256).toBe(
+    fitted.bandana.withPonytail.sha256,
+  );
   const uniforms = [
+    winter,
+    horizon.crew[1]!,
     ...mailed,
     akikaze.crew[0]!,
     ...wrapped,
@@ -126,9 +139,7 @@ it("fits complete side-game uniforms and falls back when a garment is unavailabl
       "headband-tied",
     )?.sha256,
   ).toBe(fitted["headband-tied"].withClockworkMask.sha256);
-  expect(
-    fittedModelReferences(silentBladeOutlawLooks("horizon").crew[1]!, lookup),
-  ).toBeUndefined();
+  expect(fittedModelReferences(horizon.captain, lookup)).toBeUndefined();
 });
 
 it("keeps the artwork identity across presentation and default dye edits only", async () => {

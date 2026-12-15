@@ -1681,8 +1681,32 @@ const akikazeCaptain = new Map([
   ["HAND", "axe"],
 ]);
 
+const horizonScout = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["shirt", "shirt"],
+  ["legs", "pants"],
+  ["feet", "sandals"],
+  ["bandana", "bandana"],
+  ["hair", "hair-ponytail"],
+  ["HAND", "dagger"],
+]);
+const hyorinCaptain = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["CHEST", "plate"],
+  ["legs", "pants"],
+  ["SHINS", "legarmour"],
+  ["feet", "boots"],
+  ["BACK", "hooded-cloak"],
+  ["hair", "hair-long"],
+  ["HAND", "katana"],
+]);
+
 const completeOutfits = {
   female: [
+    horizonScout,
+    hyorinCaptain,
     towerScout,
     towerMystic,
     akasumiCaptain,
@@ -1978,6 +2002,25 @@ const tuckedKerchief = new Map([
   ],
 ]);
 const outfitFits = new Map([
+  [
+    horizonScout,
+    new Map([
+      [
+        "bandana",
+        characterManifestReferenceValidator.parse(fitted.bandana.withPonytail),
+      ],
+    ]),
+  ],
+  [
+    hyorinCaptain,
+    new Map([
+      [
+        "hair-long",
+        characterManifestReferenceValidator.parse(fitted["hair-long"].withFoldedHood),
+      ],
+      ["hooded-cloak", foldedCloak],
+    ]),
+  ],
   [
     towerWarlord,
     new Map([
