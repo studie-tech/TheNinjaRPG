@@ -25,6 +25,25 @@ const mask = {
 };
 
 describe("3D character colours", () => {
+  it("keeps prismatic fur gradients off fixed details and cloth", () => {
+    const geometry = new BufferGeometry();
+    for (const [name, values] of [
+      ["position", [0, 1, 0, 0, 1.2, 0, 0, 1, 0, 0, 1, 0]],
+      ["color", [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]],
+      ["_surface", [4, 4, 8, 4]],
+      ["_body_region", [0, 0, 0, 0]],
+      ["_dye_channel", [8, 8, 8, 1]],
+      ["_dye_shade", [1, 1, 1, 1]],
+    ] as const)
+      geometry.setAttribute(
+        name,
+        new BufferAttribute(new Float32Array(values), values.length / 4),
+      );
+    colorCharacterGeometry(geometry, { base: [0, 0, 1], prismaticFur: true });
+    const colors = Array.from(geometry.getAttribute("color").array);
+    expect(colors.slice(0, 3)).not.toEqual(colors.slice(3, 6));
+    expect(colors.slice(6)).toEqual([1, 0, 0, 0, 0, 1]);
+  });
   it("dyes garment zones independently of the natural body hidden beneath equipment", () => {
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(new Float32Array(9), 3));

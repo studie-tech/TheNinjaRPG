@@ -37,6 +37,8 @@ export const colorCharacterGeometry = (
   )
     throw new Error("Character model colour labels do not match its vertices");
   const values = new Float32Array(color.count * 3);
+  const spectrum = selection.prismaticFur ? new Color() : undefined;
+  const position = spectrum ? geometry.getAttribute("position") : undefined;
   for (let vertex = 0; vertex < color.count; vertex++) {
     const target = targetColor(
       selection,
@@ -47,6 +49,23 @@ export const colorCharacterGeometry = (
     const intensity = shade.getX(vertex);
     if (!Number.isFinite(intensity) || intensity < 0)
       throw new Error("Character model dye intensity is invalid");
+    // Use bind coordinates so the colour bands follow the fur through each pose.
+    if (
+      spectrum &&
+      position &&
+      surface.getX(vertex) !== 8 &&
+      characterMaterials[channel.getX(vertex) - 1] === "fur"
+    ) {
+      const hue =
+        position.getY(vertex) * 2.7 +
+        Math.abs(position.getX(vertex)) * 0.8 +
+        position.getZ(vertex) * 0.5;
+      spectrum
+        .setHSL(hue, 0.78, 0.62, SRGBColorSpace)
+        .multiplyScalar(intensity)
+        .toArray(values, vertex * 3);
+      continue;
+    }
     values[vertex * 3] = target ? target[0] * intensity : color.getX(vertex);
     values[vertex * 3 + 1] = target ? target[1] * intensity : color.getY(vertex);
     values[vertex * 3 + 2] = target ? target[2] * intensity : color.getZ(vertex);
@@ -246,6 +265,7 @@ export type CharacterModelColors = {
   hair?: ModelRgb;
   eyes?: ModelRgb;
   base?: ModelRgb;
+  prismaticFur?: boolean;
   materials?: Partial<Record<CharacterMaterial, ModelRgb>>;
   regions?: Partial<Record<number, ModelRgb>>;
 };
