@@ -12,10 +12,12 @@ export const EMPTY_KESSEN_GAUNTLET: KessenGauntletConfiguration = {
   opponents: [],
 };
 
+/** Read chapters in order, with the root configuration as the first chapter. */
 export const gauntletChapters = ({
   chapters,
   ...first
 }: KessenGauntletConfiguration): GauntletChapter[] => [first, ...(chapters ?? [])];
+/** Preserve persisted legacy keys and scope stable opponent slots to their chapter. */
 export const opponentKey = (
   c: GauntletChapter,
   o: KessenGauntletOpponent,
