@@ -32,11 +32,30 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   ["ITEM", ["beads", "necklace", "ring"]],
 ]);
 
+// The plate sleeves and greaves share the tunic rig and require matching boots.
+const plateOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-ponytail"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "tunic-26461ceca3"],
+  ["FACE", "mask"],
+  ["BELT", "sash"],
+  ["HEAD", "headband"],
+]);
+
 /** Keep the entire outfit on one skeleton. A staff edit or an unfitted layer invalidates the whole fit. */
 export const fittedModelReferences = (
   appearance: SpriteAppearance,
   reference: (id: string) => CharacterManifestReference | null | undefined,
 ) => {
+  const plated =
+    appearance.body === "male" &&
+    appearance.layers.length === plateOutfit.size &&
+    appearance.layers.every(
+      ({ slot, profile }) => slot && plateOutfit.get(slot) === profile,
+    );
   const slots = new Set<string>();
   const accessories = new Set<string>();
   const result = new Map<string, CharacterManifestReference>();
@@ -45,6 +64,11 @@ export const fittedModelReferences = (
     if (!slot || slots.has(slot) || layer.mirror) return;
     const fit = fittings.get(profile);
     if (!fit || reference(profile)?.sha256 !== fit.source) return;
+    if (plated) {
+      slots.add(slot);
+      result.set(profile, fit.manifest);
+      continue;
+    }
     if (slot === "head") {
       if (profile !== (appearance.body === "male" ? "head-hard" : "head-soft")) return;
     } else {
@@ -59,6 +83,7 @@ export const fittedModelReferences = (
     slots.add(slot);
     result.set(profile, fit.manifest);
   }
+  if (plated) return result;
   if (
     ["body", "head", "hair", "shirt", "legs", "feet"].every((slot) => slots.has(slot))
   )
