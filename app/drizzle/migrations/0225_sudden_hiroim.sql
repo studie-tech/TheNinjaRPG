@@ -3685,3 +3685,34 @@ WHERE actor.isAi = TRUE AND actor.isSummon = FALSE
   AND garment.canBeTraded = FALSE AND garment.effects = JSON_ARRAY()
   AND (outfit.dyeId IS NULL OR dye.id IS NOT NULL)
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+-- Fit existing enemy-only waist items without changing their combat or reward data.
+UPDATE Item AS sash
+INNER JOIN UserItem AS worn ON worn.itemId = sash.id AND worn.equipped = 'WAIST' AND worn.quantity > 0
+INNER JOIN UserData AS actor ON actor.userId = worn.userId AND actor.isAi = TRUE
+INNER JOIN GameAsset AS design ON design.id = 'sash'
+SET sash.characterProfile = design.id, sash.characterColor = 'brown',
+    sash.characterMaterialColors = JSON_OBJECT('cloth','brown','secondary','black','leather','brown','trim','black')
+WHERE sash.id = 'Rj9kQ4rq-xU9ezJfQkIMe' AND BINARY sash.id = 'Rj9kQ4rq-xU9ezJfQkIMe'
+  AND BINARY sash.name = 'Houndmaster''s Sash' AND sash.hidden = TRUE AND sash.inShop = FALSE
+  AND sash.slot = 'WAIST' AND sash.itemType = 'ARMOR'
+  AND sash.characterProfile IS NULL AND sash.characterColor IS NULL AND sash.characterMaterialColors IS NULL
+  AND BINARY actor.userId = 'pAaX2OHLq10nv3Stm3UZl'
+  AND BINARY actor.avatar = 'https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz5ShLwG3k4sAT0ftkQShaR5EpVFJWLueXM6co'
+  AND BINARY design.id = 'sash' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '268b9eb523fd6c3f613b5ef11d6671f15da090132bf8848adf84a4d5c21626c1';
+
+UPDATE Item AS sash
+INNER JOIN UserItem AS worn ON worn.itemId = sash.id AND worn.equipped = 'WAIST' AND worn.quantity > 0
+INNER JOIN UserData AS actor ON actor.userId = worn.userId AND actor.isAi = TRUE
+INNER JOIN GameAsset AS design ON design.id = 'ragged-guard-sash'
+SET sash.characterProfile = design.id, sash.characterColor = 'black',
+    sash.characterMaterialColors = JSON_OBJECT('cloth','black','secondary','red','leather','red','trim','gray')
+WHERE sash.id = '1ol3foKQE3WxQrCqJzYGF' AND BINARY sash.id = '1ol3foKQE3WxQrCqJzYGF'
+  AND BINARY sash.name = 'Gatemaster''s Sash' AND sash.hidden = TRUE AND sash.inShop = FALSE
+  AND sash.slot = 'WAIST' AND sash.itemType = 'ARMOR'
+  AND sash.characterProfile IS NULL AND sash.characterColor IS NULL AND sash.characterMaterialColors IS NULL
+  AND BINARY actor.userId = 'kKCxwHPGp72xtKJ84iak-'
+  AND BINARY actor.avatar = 'https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzPdc6U4YLO23pR7lfVXK58YSMqjdWDakGBhJA'
+  AND BINARY design.id = 'ragged-guard-sash' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '32a59ae4ab30694c003ce6998ba044bfea26c0cdf823247e4b0acf0d0886cbd6';

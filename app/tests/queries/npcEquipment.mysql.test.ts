@@ -18,7 +18,7 @@ import { listCosmeticSlots } from "@/queries/cosmetic";
 import { selectActiveSectorPlacements } from "@/queries/overworldAi";
 import { invalidateCharacterSceneCatalog } from "@/server/utils/caches/characterSceneCatalog";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
-import { insertItems, insertUsers } from "../setup/factories";
+import { insertItems, insertUserItems, insertUsers } from "../setup/factories";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -246,5 +246,104 @@ describeWithDatabase("NPC visual equipment", () => {
           .where(eq(itemVariant.id, "night-watch-coat"))
       )[0]?.characterColor,
     ).toBe("red");
+  });
+  it("uses the actual worn sashes without adding inventory, overwriting staff dyes or exposing the loadout", async () => {
+    const db = await getTestDatabase();
+    const actors = [
+      {
+        userId: "pAaX2OHLq10nv3Stm3UZl",
+        avatar:
+          "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz5ShLwG3k4sAT0ftkQShaR5EpVFJWLueXM6co",
+        itemId: "Rj9kQ4rq-xU9ezJfQkIMe",
+        name: "Houndmaster's Sash",
+      },
+      {
+        userId: "kKCxwHPGp72xtKJ84iak-",
+        avatar:
+          "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzPdc6U4YLO23pR7lfVXK58YSMqjdWDakGBhJA",
+        itemId: "1ol3foKQE3WxQrCqJzYGF",
+        name: "Gatemaster's Sash",
+      },
+    ];
+    await insertUsers(
+      actors.map(({ userId, avatar }) => ({ userId, avatar, isAi: true })),
+    );
+    await insertItems(
+      actors.map(({ itemId, name }) => ({
+        id: itemId,
+        name,
+        itemType: "ARMOR",
+        slot: "WAIST",
+        hidden: true,
+        inShop: false,
+        characterProfile: null,
+        characterColor: null,
+        characterMaterialColors: null,
+      })),
+    );
+    await db.insert(gameAsset).values({
+      id: "sash",
+      name: "Sash",
+      type: "CHARACTER",
+      image: "https://uploadthing.b-cdn.net/f/sash-image",
+      frames: 1,
+      speed: 1,
+      licenseDetails: "",
+      url: "",
+      onInitialBattleField: false,
+      hidden: false,
+      characterManifest: {
+        url: "https://uploadthing.b-cdn.net/f/sash",
+        sha256: "474b319a586ed127b91cff38b925ec13d8425440a054efe1bd19404a4d8c8824",
+        bytes: 1024,
+        category: "equipment",
+      },
+    });
+    await runRawSql(migration);
+    for (const { itemId } of actors)
+      expect(
+        (await db.select().from(item).where(eq(item.id, itemId)))[0]?.characterProfile,
+      ).toBeNull();
+    await insertUserItems(
+      actors.map(({ userId, itemId }) => ({ userId, itemId, equipped: "WAIST" })),
+    );
+    await db.insert(overworldAiPlacement).values(
+      actors.map(({ userId }) => ({
+        id: userId,
+        aiTemplateUserId: userId,
+        interactionType: "HOSTILE" as const,
+        sectorList: [],
+      })),
+    );
+    const original = await db.select().from(userItem);
+    await runRawSql(migration);
+    const placements = await selectActiveSectorPlacements(db);
+    expect(placements).toHaveLength(2);
+    for (const placement of placements) {
+      const actor = placement.aiTemplate;
+      if (!actor) throw Error("Missing actor");
+      const appearance = resolveNpcEquipment(actor);
+      expect(appearance).toBeDefined();
+      expect(appearance).toEqual(resolveWorldActorAppearance(actor));
+      const sector = placementToSectorUser(placement, {
+        ...actor,
+        spriteAppearance: appearance,
+      });
+      expect(sector).not.toHaveProperty("items");
+    }
+    await db
+      .update(item)
+      .set({ characterColor: "purple" })
+      .where(eq(item.id, "Rj9kQ4rq-xU9ezJfQkIMe"));
+    await runRawSql(migration);
+    const changed = (await selectActiveSectorPlacements(db)).find(
+      (p) => p.aiTemplateUserId === "pAaX2OHLq10nv3Stm3UZl",
+    )?.aiTemplate;
+    if (!changed) throw Error("Missing actor");
+    expect(
+      resolveNpcEquipment(changed)?.layers.find((x) => x.slot === "WAIST")?.color,
+    ).toBe("purple");
+    expect(await db.select().from(userItem)).toEqual(original);
+    expect(await db.select().from(userCosmeticSlot)).toHaveLength(0);
   });
 });

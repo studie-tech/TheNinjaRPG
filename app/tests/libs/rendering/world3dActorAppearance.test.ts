@@ -3516,3 +3516,50 @@ it.each([
     color,
   });
 });
+
+it("keeps a full leg layer beneath the split apron when its bib covers the hips", () => {
+  const aprons = worldNpcAppearances.filter(({ appearance }) =>
+    appearance.layers.some((layer) => layer.profile === "leather-work-apron"),
+  );
+  expect(aprons.length).toBeGreaterThan(0);
+  for (const { appearance } of aprons) {
+    expect(appearance.layers.find((layer) => layer.slot === "legs")?.profile).toBe(
+      "pants",
+    );
+  }
+});
+
+it("limits fitted dungeon outfits to their own images and thumbnails", () => {
+  for (const [image, thumbnail, profile] of [
+    [
+      "0tzd8oDeiVIz5ShLwG3k4sAT0ftkQShaR5EpVFJWLueXM6co",
+      "thumbnail-9Vc74gDCmLZboby4BRje9.png",
+      "sash",
+    ],
+    [
+      "0tzd8oDeiVIzPdc6U4YLO23pR7lfVXK58YSMqjdWDakGBhJA",
+      "thumbnail-ZcnO756FBRnsTIQSimdLt.png",
+      "ragged-guard-sash",
+    ],
+  ]) {
+    const original = resolveWorldActorAppearance({
+      isAi: true,
+      avatar: `https://bbenpyo9uu.ufs.sh/f/${image}`,
+    });
+    expect(original?.layers.find((layer) => layer.slot === "WAIST")?.profile).toBe(
+      profile,
+    );
+    expect(
+      resolveWorldActorAppearance({
+        isNpc: true,
+        avatarLight: `https://ui0arpl8sm.ufs.sh/f/${thumbnail}`,
+      }),
+    ).toBe(original);
+    expect(
+      resolveWorldActorAppearance({
+        isAi: true,
+        avatar: `https://ui0arpl8sm.ufs.sh/f/${image}`,
+      }),
+    ).toBeUndefined();
+  }
+});
