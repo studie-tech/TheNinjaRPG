@@ -318,6 +318,18 @@ const foundryOutfit = new Map([
   ["SASH", "ragged-guard-sash"],
 ]);
 
+const goroOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-field-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "long-sleeved-field-coat"],
+  ["NECK", "neck-wrap"],
+  ["hair", "hair-low-knot"],
+  ["beard", "beard-stubble"],
+  ["BELT", "belt-double"],
+]);
+
 const completeOutfits = {
   female: [fieldCoatOutfit, hoodedFieldCoatOutfit, salvagerOutfit],
   male: [
@@ -335,6 +347,7 @@ const completeOutfits = {
     houndmasterOutfit,
     doormanOutfit,
     foundryOutfit,
+    goroOutfit,
   ],
 };
 
