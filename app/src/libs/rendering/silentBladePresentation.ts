@@ -130,9 +130,10 @@ export const silentBladeOutlawLooks = (region: SbRegion) => {
     akasumi: {
       crew: [
         look("male", "light", [
-          ["robe", "green"],
-          ["sandals", "brown"],
-          ["hood-sack", "brown"],
+          ["robe", "green", "CHEST"],
+          ["pants", "black", "legs"],
+          ["sandals", "brown", "feet"],
+          ["hood-sack", "brown", "FACE"],
           ["dagger", "silver", "HAND"],
         ]),
         look("female", "light", [
@@ -152,10 +153,11 @@ export const silentBladeOutlawLooks = (region: SbRegion) => {
         ]),
       ],
       captain: look("female", "light", [
-        ["robe", "purple"],
-        ["sandals", "black"],
-        ["hooded-cloak", "black"],
-        ["hair-long", "white"],
+        ["robe", "purple", "CHEST"],
+        ["pants", "black", "legs"],
+        ["sandals", "black", "feet"],
+        ["hooded-cloak", "black", "BACK"],
+        ["hair-long", "white", "hair"],
         ["fan", "red", "HAND"],
       ]),
     },
@@ -169,11 +171,11 @@ export const silentBladeOutlawLooks = (region: SbRegion) => {
           ["spear", "brown", "HAND"],
         ]),
         look("male", "light", [
-          ["shirt", "orange"],
-          ["pants", "brown"],
-          ["boots", "brown"],
-          ["headband-tied", "orange"],
-          ["hair-short", "brown"],
+          ["shirt", "orange", "shirt"],
+          ["pants", "brown", "legs"],
+          ["boots", "brown", "feet"],
+          ["headband-tied", "orange", "HEAD"],
+          ["hair-short", "brown", "hair"],
           ["hammer", "brown", "HAND"],
         ]),
         look("female", "olive", [
@@ -212,11 +214,11 @@ export const silentBladeOutlawLooks = (region: SbRegion) => {
           ["crossbow", "brown", "HAND"],
         ]),
         look("male", "light", [
-          ["leather", "gray"],
-          ["pants", "gray"],
-          ["boots", "black"],
-          ["scarf", "blue"],
-          ["hair-short", "black"],
+          ["leather", "gray", "CHEST"],
+          ["pants", "gray", "legs"],
+          ["boots", "black", "feet"],
+          ["scarf", "blue", "NECK"],
+          ["hair-short", "black", "hair"],
           ["sword", "silver", "HAND"],
         ]),
       ],

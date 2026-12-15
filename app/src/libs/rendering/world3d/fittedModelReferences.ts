@@ -1547,8 +1547,60 @@ const layeredPlateOutfit = (head: "head-hard" | "head-soft") =>
     ["WAIST", "sash"],
   ]);
 
+const towerMystic = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["CHEST", "robe"],
+  ["legs", "pants"],
+  ["feet", "sandals"],
+  ["BACK", "hooded-cloak"],
+  ["hair", "hair-long"],
+  ["HAND", "staff"],
+]);
+const akasumiGrunt = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["CHEST", "robe"],
+  ["legs", "pants"],
+  ["feet", "sandals"],
+  ["FACE", "hood-sack"],
+  ["HAND", "dagger"],
+]);
+const akasumiCaptain = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["CHEST", "robe"],
+  ["legs", "pants"],
+  ["feet", "sandals"],
+  ["BACK", "hooded-cloak"],
+  ["hair", "hair-long"],
+  ["HAND", "fan"],
+]);
+const hyorinScout = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["CHEST", "leather"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["NECK", "scarf"],
+  ["hair", "hair-short"],
+  ["HAND", "sword"],
+]);
+const akikazeScout = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["shirt", "shirt"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["HEAD", "headband-tied"],
+  ["hair", "hair-short"],
+  ["HAND", "hammer"],
+]);
+
 const completeOutfits = {
   female: [
+    towerMystic,
+    akasumiCaptain,
     new Map([
       ["body", "body"],
       ["head", "head-soft"],
@@ -1597,6 +1649,9 @@ const completeOutfits = {
     yokuboshiOutfit,
   ],
   male: [
+    akasumiGrunt,
+    hyorinScout,
+    akikazeScout,
     new Map([
       ["body", "body"],
       ["head", "head-hard"],
@@ -1823,7 +1878,31 @@ const amethystFits = new Map([
     ),
   ],
 ]);
+const mysticFits = new Map([["hooded-cloak", foldedCloak]]);
 const outfitFits = new Map([
+  [
+    akasumiGrunt,
+    new Map([
+      [
+        "hood-sack",
+        characterManifestReferenceValidator.parse(fitted["hood-sack"].withEyeOpenings),
+      ],
+    ]),
+  ],
+  [towerMystic, mysticFits],
+  [akasumiCaptain, mysticFits],
+  [hyorinScout, new Map([["scarf", lowScarf]])],
+  [
+    akikazeScout,
+    new Map([
+      [
+        "headband-tied",
+        characterManifestReferenceValidator.parse(
+          fitted["headband-tied"].withClockworkMask,
+        ),
+      ],
+    ]),
+  ],
   [pulseOutfit, pulseFits],
   [amethystOutfit, amethystFits],
   [clockworkOutfit, clockworkFits],
