@@ -108,3 +108,37 @@ it("retains the original outfit when a design changes or a required piece is abs
     ).toBeUndefined();
   }
 });
+
+it.each(["Male", "Female"])(
+  "keeps the %s rig when the same accessory design is worn in different inventory slots",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const wear = (slot: string, profile: string) => ({ slot, profile, color: "blue" });
+    for (const slot of ["HEAD", "CHEST", "LEGS", "ITEM_1", "ITEM_6"]) {
+      const dressed = withSpriteEquipment(starter, [wear(slot, "necklace")]);
+      expect(fittedModelReferences(dressed, lookup)?.get("necklace")?.sha256).toBe(
+        fitted.necklace.manifest.sha256,
+      );
+    }
+    const layers = [
+      wear("glasses", "glasses"),
+      wear("piercing", "piercing"),
+      wear("KEYSTONE", "mask"),
+      wear("ITEM_2", "ring"),
+      wear("WAIST", "sash"),
+      wear("CHEST", "necklace"),
+    ];
+    const covered = withSpriteEquipment(starter, layers);
+    expect(fittedModelReferences(covered, lookup)?.size).toBe(covered.layers.length);
+    for (const conflict of [
+      wear("ITEM_1", "beads"),
+      wear("ITEM_3", "ring"),
+      wear("HEAD", "glasses"),
+      wear("ITEM_7", "necklace"),
+    ]) {
+      expect(
+        fittedModelReferences(withSpriteEquipment(covered, [conflict]), lookup),
+      ).toBeUndefined();
+    }
+  },
+);
