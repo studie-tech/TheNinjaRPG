@@ -92,7 +92,8 @@ export const RESERVED_CONTENT_IDS: Readonly<
     "bandana",
     "tattoo",
     "scar",
-    // Worn by Lemu on the map, in the opening of the Academy Trials.
+    // Story encounters and the opening of the Academy Trials.
+    "tactical-cuirass",
     "leather",
     "leggings",
     "boots",
