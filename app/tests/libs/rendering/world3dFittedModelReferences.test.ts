@@ -35,6 +35,11 @@ it("fits complete side-game uniforms and falls back when a garment is unavailabl
   const mei = silentBladeOutlawLooks("mei");
   const uniforms = [
     tower[0]!.appearance,
+    tower[4]!.appearance,
+    silentBladeOutlawLooks("akasumi").crew[0]!,
+    silentBladeOutlawLooks("akasumi").captain,
+    silentBladeOutlawLooks("akikaze").crew[1]!,
+    silentBladeOutlawLooks("hyorin").crew[2]!,
     silentBladeOutlawLooks("akasumi").crew[1]!,
     silentBladeOutlawLooks("hyorin").crew[0]!,
     mei.crew[1]!,
@@ -48,9 +53,37 @@ it("fits complete side-game uniforms and falls back when a garment is unavailabl
     expect(fittedModelReferences(uniform, missing)).toBeUndefined();
     expect(await resolveFittedModelReferences(uniform, missing)).toBeUndefined();
   }
-  expect(fittedModelReferences(tower[4]!.appearance, lookup)).toBeUndefined();
   expect(
-    fittedModelReferences(silentBladeOutlawLooks("akasumi").captain, lookup),
+    fittedModelReferences(silentBladeOutlawLooks("akasumi").crew[0]!, lookup)?.get(
+      "hood-sack",
+    )?.sha256,
+  ).toBe(fitted["hood-sack"].withEyeOpenings.sha256);
+  for (const outfit of [
+    tower[4]!.appearance,
+    silentBladeOutlawLooks("akasumi").captain,
+  ]) {
+    expect(fittedModelReferences(outfit, lookup)?.get("hooded-cloak")?.sha256).toBe(
+      fitted["hooded-cloak"].withLayeredHair.sha256,
+    );
+    expect(
+      fittedModelReferences(
+        { ...outfit, layers: outfit.layers.filter((l) => l.slot !== "legs") },
+        lookup,
+      ),
+    ).toBeUndefined();
+  }
+  expect(
+    fittedModelReferences(silentBladeOutlawLooks("hyorin").crew[2]!, lookup)?.get(
+      "scarf",
+    )?.sha256,
+  ).toBe(fitted.scarf.withFaceAccessory.sha256);
+  expect(
+    fittedModelReferences(silentBladeOutlawLooks("akikaze").crew[1]!, lookup)?.get(
+      "headband-tied",
+    )?.sha256,
+  ).toBe(fitted["headband-tied"].withClockworkMask.sha256);
+  expect(
+    fittedModelReferences(silentBladeOutlawLooks("horizon").crew[0]!, lookup),
   ).toBeUndefined();
 });
 
