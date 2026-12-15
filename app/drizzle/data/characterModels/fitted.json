@@ -738,5 +738,15 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  "open-travel-kimono": {
+    "source": "cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpoFqeQFbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75",
+      "sha256": "31f75fb6eedf3a826c608ea453ee4852f6313318ef52a9429711b0b8186d2aba",
+      "bytes": 1605,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }

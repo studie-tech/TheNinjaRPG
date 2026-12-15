@@ -236,7 +236,7 @@ const ghostOutfit = new Map([
   ["hair", "hair-parted"],
   ["legs", "pants"],
   ["feet", "boots"],
-  ["CHEST", "robe"],
+  ["CHEST", "open-travel-kimono"],
   ["FACE", "smooth-face-mask"],
   ["NECK", "neck-wrap"],
 ]);

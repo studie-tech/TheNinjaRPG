@@ -4773,3 +4773,35 @@ WHERE (fit.dyeId IS NULL OR dye.id IS NOT NULL)
       AND JSON_CONTAINS(JSON_EXTRACT(voyage.content, '$.objectives[*].opponentAIs[*].ids[*]'), JSON_QUOTE(actor.userId))
   )
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'ash-travel-kimono', 'Ash Travel Kimono', 'A charcoal wrap with a gray sash and weathered sleeves.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'CHEST', 'SELF', design.image, design.id, 'black',
+  JSON_OBJECT('cloth','black','secondary','gray','trim','black'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'open-travel-kimono' AND BINARY design.id = 'open-travel-kimono' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'ash-travel-kimono'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId = 'g8l7lt-ua1ptrWvhqjrnl' AND BINARY actor.userId = 'g8l7lt-ua1ptrWvhqjrnl'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-g8l7lt-ua1ptrWvhqjrnl-main-7118349e6c67.webp'
+  AND EXISTS (
+    SELECT 1 FROM Quest AS encounter
+    WHERE encounter.hidden = FALSE
+      AND JSON_CONTAINS(JSON_EXTRACT(encounter.content, '$.objectives[*].opponentAIs[*].ids[*]'), JSON_QUOTE(actor.userId))
+  )
+  AND BINARY costume.id = 'ash-travel-kimono' AND BINARY costume.name = 'Ash Travel Kimono'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'CHEST' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'black'
+  AND costume.characterMaterialColors = JSON_OBJECT('cloth','black','secondary','gray','trim','black')
+  AND BINARY costume.characterProfile = 'open-travel-kimono' AND BINARY design.id = 'open-travel-kimono' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
