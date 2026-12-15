@@ -3440,7 +3440,7 @@ ON DUPLICATE KEY UPDATE id=GameAsset.id;
 
 -- Modular design keeps any existing staff-owned definition with the same identity.
 INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
-VALUES ('caged-crystal-staff', 'Caged crystal staff', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcB5lR6SnxBpQqGNDcTHbLmYz8uXAl3oa54ti', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSL2y5B3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH","sha256":"b7d21bb7767a754b61955911167f39dc05bdcc16045691cea8a6fed4c623b4d3","bytes":7224,"category":"equipment","format":"model"}')
+VALUES ('caged-crystal-staff', 'Caged crystal staff', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcB5lR6SnxBpQqGNDcTHbLmYz8uXAl3oa54ti', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSkCl9Sc3jWrEB7TyZlmpoAxMK5Qi16kNPVJu","sha256":"2c2ea3c90f32071ef9793cdf490910c27a32ad9d5534e0fb3b43c6b9ae270db6","bytes":7264,"category":"equipment","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
 
 -- Modular design keeps any existing staff-owned definition with the same identity.
