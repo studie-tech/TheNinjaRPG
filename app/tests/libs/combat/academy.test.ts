@@ -1,10 +1,14 @@
 import { describe, expect, it } from "bun:test";
+import { ID_ACADEMY_CINDER_FIELD } from "@/drizzle/constants";
 import { LEMU_APPEARANCE } from "@/libs/characterSprites/lemu";
 import { prepareCombatLesson, settleCombatLesson } from "@/libs/combat/academy";
 import { availableUserActions, performBattleAction } from "@/libs/combat/actions";
 import { performAIaction } from "@/libs/combat/ai_v2";
 import { dmgConfig } from "@/libs/combat/constants";
 import { CombatLessons, curriculum } from "@/libs/combat/curriculum";
+import { lessonConditions } from "@/libs/combat/lessonGuidance";
+import { maskBattle } from "@/libs/combat/masking";
+import { expireGroundEffects } from "@/libs/combat/process";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import { hasNoAvailableActions } from "@/libs/combat/turn";
 import type { CompleteBattle } from "@/libs/combat/types";
@@ -80,6 +84,8 @@ describe("Academy practice", () => {
         spriteAnimations: {},
         battleFootprintRadius: 0,
       });
+      const actions = availableUserActions(battle, "player", true, true);
+      expect(new Set(actions.map((a) => a.image)).size).toBe(actions.length);
       for (const [i, id] of plan.steps.entries()) {
         const [me, foe] = battle.usersState;
         if (!me || !foe) throw new Error("Missing practice pair");
@@ -110,6 +116,65 @@ describe("Academy practice", () => {
       expect(calcBattleResult(battle, "player")?.outcome).toBe("Won");
     });
   }
+  it.each(["Ground", "Attrition"] as const)(
+    "anchors the %s fire to its original tile until expiry",
+    (lesson) => {
+      const battle = play(practice(lesson), "field", 3);
+      const field = battle.groundEffects.find((e) => e.actionId === "field");
+      if (!field) throw new Error("Missing Cinder Field");
+      expect(field).toMatchObject({
+        type: "damage",
+        staticAssetPath: ID_ACADEMY_CINDER_FIELD,
+        groundStyle: "DECAL",
+        longitude: 3,
+        latitude: 2,
+        rounds: 3,
+      });
+      const foe = battle.usersState.find((user) => user.isAi);
+      if (!foe) throw new Error("Missing sparring partner");
+      foe.longitude = 4;
+      const view = maskBattle(battle, "player");
+      expect(view.extraState.textureAssets).toContain(ID_ACADEMY_CINDER_FIELD);
+      expect(view.groundEffects[0]?.longitude).toBe(3);
+      expect(lessonConditions(view, "player", "foe")).toEqual({
+        tile: ["Cinder Field · 3 rounds"],
+        player: [],
+        foe: [],
+      });
+      field.rounds = 0;
+      expireGroundEffects(battle, []);
+      const expired = maskBattle(battle, "player");
+      expect(expired.extraState.textureAssets).not.toContain(ID_ACADEMY_CINDER_FIELD);
+      expect(lessonConditions(expired, "player", "foe").tile).toEqual([]);
+    },
+  );
+
+  it("distinguishes the two fighters' effects and updates them after Cleanse and Clear", () => {
+    const initial = practice("Removal");
+    const statuses = (battle: CompleteBattle) =>
+      lessonConditions(maskBattle(battle, "player"), "player", "foe");
+    expect(statuses(initial)).toEqual({
+      tile: [],
+      player: ["Weakened · 5 rounds"],
+      foe: ["Guard · 10 rounds"],
+    });
+    const cleansed = play(initial, "cleanse", 2);
+    expect(statuses(cleansed).player).toEqual([]);
+    expect(statuses(cleansed).foe).toEqual(["Guard · 10 rounds"]);
+    expect(statuses(play(practice("Tinman"), "clear", 3)).foe).toEqual([]);
+  });
+
+  it("distinguishes a delayed stance from an immediate attack boost", () => {
+    const playerEffects = (battle: CompleteBattle) =>
+      lessonConditions(maskBattle(battle, "player"), "player", "foe").player;
+    expect(playerEffects(play(practice("Timing"), "offensiveStance", 2))).toEqual([
+      "Attack boost next round",
+    ]);
+    expect(playerEffects(play(practice("Instant"), "flash", 2))).toEqual([
+      "Attack boost · 1 round",
+    ]);
+  });
+
   it("does not award a knockout that skipped the lesson or exceeded its limit", () => {
     const battle = practice("Nanu");
     const rival = battle.usersState.find((u) => u.isAi);

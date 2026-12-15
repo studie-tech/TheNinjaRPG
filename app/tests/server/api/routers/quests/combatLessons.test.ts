@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
+import { ID_ACADEMY_BARRIER, ID_ACADEMY_CINDER_FIELD } from "@/drizzle/constants";
 import {
   aiProfile,
   badge,
   battle,
   battleHistory,
+  gameAsset,
   quest,
   questHistory,
   userBadge,
@@ -36,6 +38,7 @@ describeWithDatabase("Academy lesson settlement", () => {
       userBadge,
       badge,
       battleHistory,
+      gameAsset,
       battle,
       questHistory,
       quest,
@@ -174,6 +177,76 @@ describeWithDatabase("Academy lesson settlement", () => {
       where: eq(quest.id, "academy-combat-01"),
     });
     expect(first?.image).toBe("custom.webp");
+  });
+
+  it("publishes the two lesson props without adding them to random battlefields", async () => {
+    const db = await getTestDatabase();
+    const migration = await readMigration("0228_academy_cinder_field.sql");
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const props = await db.query.gameAsset.findMany();
+    expect(props.map((asset) => asset.id).sort()).toEqual([
+      ID_ACADEMY_CINDER_FIELD,
+      ID_ACADEMY_BARRIER,
+    ]);
+    for (const asset of props) {
+      expect(asset).toMatchObject({
+        type: "STATIC",
+        onInitialBattleField: false,
+        hidden: false,
+      });
+      expect(asset.image).toStartWith("https://uploadthing.b-cdn.net/f/");
+    }
+  });
+
+  it("places the barricade between the two fighters in Over the Barrier", async () => {
+    const db = await getTestDatabase();
+    const quests = await callerFor(questsRouter, "hero");
+    await insertQuestHistory(completedLessons("hero", 1));
+    expect(
+      await quests.startQuest({ questId: "academy-combat-02", userSector: 100 }),
+    ).toMatchObject({ success: true });
+    await quests.checkRewards({ questId: "academy-combat-02" });
+    const crossing = await db.query.battle.findFirst();
+    expect(crossing?.groundEffects).toContainEqual(
+      expect.objectContaining({
+        type: "barrier",
+        staticAssetPath: ID_ACADEMY_BARRIER,
+        longitude: 3,
+        latitude: 2,
+      }),
+    );
+  });
+
+  it("hands control back after Bind without repeating the player's End Turn", async () => {
+    const db = await getTestDatabase();
+    const quests = await callerFor(questsRouter, "hero");
+    const combat = await callerFor(combatRouter, "hero");
+    await insertQuestHistory(completedLessons("hero", 10));
+    const questId = "academy-combat-11";
+    await quests.startQuest({ questId, userSector: 100 });
+    await quests.checkRewards({ questId });
+    const created = await db.query.battle.findFirst();
+    if (!created) throw new Error("Missing practice battle");
+    const bind = await combat.performAction({
+      battleId: created.id,
+      version: created.version,
+      actionId: "bind",
+      longitude: 3,
+      latitude: 2,
+    });
+    if (!bind.battleUpdate) throw new Error("Missing Bind result");
+    const reply = await combat.performAction({
+      battleId: created.id,
+      version: bind.battleUpdate.version,
+      actionId: "wait",
+      longitude: 2,
+      latitude: 2,
+    });
+    expect(reply.battleUpdate?.round).toBe(2);
+    expect(reply.battleUpdate?.activeUserId).toBe("hero");
+    expect(reply.battleUpdate?.extraState.lessonProgress).toMatchObject({ step: 2 });
+    expect(reply.battleUpdate?.extraState.lessonProgress?.feedback).toBeUndefined();
   });
 
   it("publishes every preset in a single playable prerequisite chain", async () => {

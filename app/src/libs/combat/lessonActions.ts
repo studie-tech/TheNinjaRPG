@@ -1,11 +1,8 @@
 import {
-  IMG_BASIC_ATTACK,
-  IMG_BASIC_CLEANSE,
-  IMG_BASIC_CLEAR,
-  IMG_BASIC_DEFENSIVE_STANCE,
-  IMG_BASIC_HEAL,
-  IMG_BASIC_MEDITATE,
-  IMG_BASIC_OFFENSIVE_STANCE,
+  ACADEMY_ACTION_IMAGES,
+  ID_ACADEMY_CINDER_FIELD,
+  ID_ANIMATION_HEAL,
+  ID_ANIMATION_HIT,
 } from "@/drizzle/constants";
 import { oddQHexDistance } from "@/libs/hexgrid";
 import { FleeTag, getTagSchema, type ZodAllTags } from "@/validators/combat";
@@ -32,103 +29,79 @@ export function lessonTag(
   }) as ZodAllTags;
 }
 const tag = lessonTag;
-const hit = () => tag("damage", 10, 0, { generalTypes: ["Highest"] });
+const hit = () =>
+  tag("damage", 10, 0, {
+    generalTypes: ["Highest"],
+    appearAnimation: ID_ANIMATION_HIT,
+  });
 const self = { target: "SELF" };
-const borrowed: Partial<
-  Record<LessonMove, [string, string, CombatAction["target"], () => ZodAllTags[]]>
+const borrowed: Record<
+  keyof typeof ACADEMY_ACTION_IMAGES,
+  [string, CombatAction["target"], () => ZodAllTags[]]
 > = {
   field: [
     "Cinder Field",
-    IMG_BASIC_OFFENSIVE_STANCE,
     "GROUND",
-    () => [tag("damage", 2, 3, { calculation: "static" })],
+    () => [
+      tag("damage", 2, 3, {
+        calculation: "static",
+        staticAssetPath: ID_ACADEMY_CINDER_FIELD,
+        groundStyle: "DECAL",
+        groundFeather: 0.06,
+      }),
+    ],
   ],
-  tonic: ["Last Tonic", IMG_BASIC_HEAL, "SELF", () => [tag("heal", 45, 0)]],
-  wave: ["Chakra Wave", IMG_BASIC_MEDITATE, "OTHER_USER", () => [hit()]],
-  expose: [
-    "Expose",
-    IMG_BASIC_CLEAR,
-    "OTHER_USER",
-    () => [tag("increasedamagetaken", 60)],
+  tonic: [
+    "Last Tonic",
+    "SELF",
+    () => [tag("heal", 45, 0, { appearAnimation: ID_ANIMATION_HEAL })],
   ],
-  renew: ["Regeneration", IMG_BASIC_HEAL, "SELF", () => [tag("heal", 10, 2)]],
-  bind: [
-    "Bind",
-    IMG_BASIC_CLEANSE,
-    "OTHER_USER",
-    () => [tag("stun", 100, 1, { apReduction: 100 })],
-  ],
+  wave: ["Chakra Wave", "OTHER_USER", () => [hit()]],
+  expose: ["Expose", "OTHER_USER", () => [tag("increasedamagetaken", 60)]],
+  renew: ["Regeneration", "SELF", () => [tag("heal", 10, 2)]],
+  bind: ["Bind", "OTHER_USER", () => [tag("stun", 100, 1, { apReduction: 100 })]],
   ward: [
     "Immunity",
-    IMG_BASIC_DEFENSIVE_STANCE,
     "SELF",
     () => [
       tag("immunity", 100, 3, { blocks: "buffprevent" }),
       tag("buffprevent", 100, 2),
     ],
   ],
-  flash: [
-    "Flash Focus",
-    IMG_BASIC_OFFENSIVE_STANCE,
-    "SELF",
-    () => [tag("increasedamagegiven", 50, 1)],
-  ],
+  flash: ["Flash Focus", "SELF", () => [tag("increasedamagegiven", 50, 1)]],
   pierce: [
     "Pierce",
-    IMG_BASIC_ATTACK,
     "OTHER_USER",
-    () => [tag("pierce", 10, 0, { generalTypes: ["Highest"] })],
+    () => [
+      tag("pierce", 10, 0, {
+        generalTypes: ["Highest"],
+        appearAnimation: ID_ANIMATION_HIT,
+      }),
+    ],
   ],
   ember: [
     "Ember Fang",
-    IMG_BASIC_ATTACK,
     "OTHER_USER",
     () => [hit(), tag("vamp", 30, 0), tag("afterburn", 10, 2)],
   ],
-  feast: [
-    "Feast",
-    IMG_BASIC_MEDITATE,
-    "SELF",
-    () => [tag("lifesteal", 25), tag("consume", 25)],
-  ],
-  mirror: [
-    "Mirror Guard",
-    IMG_BASIC_DEFENSIVE_STANCE,
-    "SELF",
-    () => [tag("absorb", 30), tag("reflect", 25)],
-  ],
-  siphon: ["Siphon", IMG_BASIC_MEDITATE, "SELF", () => [tag("siphon", 30)]],
+  feast: ["Feast", "SELF", () => [tag("lifesteal", 25), tag("consume", 25)]],
+  mirror: ["Mirror Guard", "SELF", () => [tag("absorb", 30), tag("reflect", 25)]],
+  siphon: ["Siphon", "SELF", () => [tag("siphon", 30)]],
   wound: [
     "Open Wound",
-    IMG_BASIC_ATTACK,
     "OTHER_USER",
     () => [hit(), tag("wound", 20), tag("damage", 2, 3, { calculation: "static" })],
   ],
-  drain: ["Pool Drain", IMG_BASIC_MEDITATE, "OTHER_USER", () => [tag("drain", 3)]],
-  seal: [
-    "Heal Prevent",
-    IMG_BASIC_CLEANSE,
-    "OTHER_USER",
-    () => [tag("healprevent", 100)],
-  ],
-  guard: [
-    "Heavy Guard",
-    IMG_BASIC_DEFENSIVE_STANCE,
-    "SELF",
-    () => [tag("decreasedamagetaken", 30)],
-  ],
-  strike: [
-    "Reckless Strike",
-    IMG_BASIC_ATTACK,
-    "OTHER_USER",
-    () => [hit(), tag("recoil", 80, 1, self)],
-  ],
+  drain: ["Pool Drain", "OTHER_USER", () => [tag("drain", 3)]],
+  seal: ["Heal Prevent", "OTHER_USER", () => [tag("healprevent", 100)]],
+  guard: ["Heavy Guard", "SELF", () => [tag("decreasedamagetaken", 30)]],
+  strike: ["Reckless Strike", "OTHER_USER", () => [hit(), tag("recoil", 80, 1, self)]],
 };
 
 const replyEffects = (lesson: CombatLesson, round: number) => {
   if (lesson === "Layering" && round % 2 === 1) return [tag("clear", 100, 0)];
   if (lesson === "Nanu" || (lesson === "Raccoon" && round === 2))
-    return [tag("heal", 100, 0, self)];
+    return [tag("heal", 100, 0, { ...self, appearAnimation: ID_ANIMATION_HEAL })];
   if (lesson === "Adaptation" || (lesson === "Raccoon" && round >= 3))
     return [tag("decreasedamagetaken", 90, 3, self)];
   return [];
@@ -163,17 +136,18 @@ export function lessonActions(
       effects: [FleeTag.parse({ power: 100, rounds: 0 })],
     });
   for (const id of moves) {
-    const entry = borrowed[id];
-    if (!entry) continue;
+    if (!(id in borrowed)) continue;
+    const key = id as keyof typeof borrowed;
+    const entry = borrowed[key];
     const lastUsedRound =
       user.basicActions?.find((a) => a.id === id)?.lastUsedRound ?? -10;
     const item = id === "tonic";
     if (item && lastUsedRound > 0) continue;
-    const [name, image, target, effects] = entry;
+    const [name, target, effects] = entry;
     result.push({
       id,
       name,
-      image,
+      image: ACADEMY_ACTION_IMAGES[key],
       target,
       effects: effects(),
       battleDescription: `%user uses ${name} on %target`,

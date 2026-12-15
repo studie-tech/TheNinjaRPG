@@ -3325,6 +3325,8 @@ export const RANKED_LOADOUT_MAX_POISON_ITEMS = 1;
 export const RANKED_LOADOUT_MAX_INCREASECOST_ITEMS = 1;
 
 // Game assets
+export const ID_ACADEMY_BARRIER = "academy-training-barrier";
+export const ID_ACADEMY_CINDER_FIELD = "academy-cinder-field";
 export const ID_ANIMATION_SMOKE = "gkYHdSzsHu";
 export const ID_ANIMATION_HIT = "oh4kVNrAwF";
 export const ID_ANIMATION_HEAL = "I9aYhT5wMB";
@@ -3946,6 +3948,40 @@ export const IMG_BASIC_HEAL =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnlXNSKmojJ0EqeDCvBrNmZaXVdY97gSpOWiA.webp";
 export const IMG_BASIC_MEDITATE =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgt4hLTcU9cpECTimBdjaqbNn7vQsxGR1wLk4.webp";
+export const ACADEMY_ACTION_IMAGES = {
+  field:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCDGGbj26OYrIJuNP1pvSyz29edFtKbngjRcA",
+  tonic:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhkyBEvMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+  wave: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCm9i9026OYrIJuNP1pvSyz29edFtKbngjRcA",
+  expose:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgTgUmPcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
+  renew:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzaFs8PemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+  bind: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHbjtasQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+  ward: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIumbyVxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+  flash:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5qdXiMV797jl4ubX8xrRqTZasyMp2WA5eLGU",
+  pierce:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmBuKI6HE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+  ember:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzP9vf8emvaQu94EYJs8HpxVzofny6iPtbgCZ",
+  feast:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJydB0i1ukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+  mirror:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUIz7c0MfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+  siphon:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFx0jDVG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+  wound:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJc8D5zIASnxBpQqGNDcTHbLmYz8uXAl3oa54t",
+  drain:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJc4ekTMSnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
+  seal: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6iF2PODfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+  guard:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeCIXFQxyV3OvUJQExAi0bGoIZDF74LqSnHRd",
+  strike:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmSA35BHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+} as const;
 export const IMG_BASIC_ATTACK =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdMXlCrP62PI3ciLaYzgVX8FopBADxSrGmvQl.webp";
 export const IMG_BASIC_OFFENSIVE_STANCE =
