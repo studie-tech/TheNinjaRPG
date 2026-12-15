@@ -164,10 +164,10 @@ export const silentBladeOutlawLooks = (region: SbRegion) => {
     akikaze: {
       crew: [
         look("male", "olive", [
-          ["leather", "brown"],
-          ["pants", "brown"],
-          ["boots", "brown"],
-          ["helmet", "gray"],
+          ["leather", "brown", "CHEST"],
+          ["pants", "brown", "legs"],
+          ["boots", "brown", "feet"],
+          ["helmet", "gray", "HEAD"],
           ["spear", "brown", "HAND"],
         ]),
         look("male", "light", [
@@ -188,11 +188,12 @@ export const silentBladeOutlawLooks = (region: SbRegion) => {
         ]),
       ],
       captain: look("male", "olive", [
-        ["chainmail", "gray"],
-        ["legarmour", "gray"],
-        ["boots", "black"],
-        ["helmet-horned", "gray"],
-        ["beard-long", "black"],
+        ["chainmail", "gray", "CHEST"],
+        ["pants", "black", "legs"],
+        ["legarmour", "gray", "SHINS"],
+        ["boots", "black", "feet"],
+        ["helmet-horned", "gray", "HEAD"],
+        ["beard-long", "black", "beard"],
         ["axe", "silver", "HAND"],
       ]),
     },
