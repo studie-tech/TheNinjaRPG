@@ -449,8 +449,15 @@ const characterModelLayerColors = (
 ): CharacterModelColors => {
   const palette = profile.metadata.materialPalette;
   const normalize = (color: string) => (color === "blonde" ? "yellow" : color);
-  const tint = (color: string | null | undefined) =>
-    color ? palette?.[normalize(color)] : undefined;
+  const fur = profile.metadata.materialLabels?.fur;
+  const tint = (color: string | null | undefined) => {
+    if (!color) return undefined;
+    const value = palette?.[normalize(color)];
+    if (value || !fur) return value;
+    if (color === "pink") return [0.94, 0.25, 0.46] as const;
+    if (color === "prismatic") return [0.19, 0.14, 0.42] as const;
+    return undefined;
+  };
   const materials: CharacterModelColors["materials"] = {};
   for (const material of characterMaterials) {
     const value = tint(layer.materialColors?.[material]);
@@ -472,6 +479,11 @@ const characterModelLayerColors = (
     eyes:
       profile.identity.eyes?.[normalize(identity.eyes)] ??
       fallback.eyes?.[normalize(identity.eyes)],
+    ...(fur &&
+    !palette?.prismatic &&
+    (layer.materialColors?.fur ?? layer.color) === "prismatic"
+      ? { prismaticFur: true }
+      : {}),
     base: tint(layer.color) ?? tint(profile.metadata.defaultColor),
     materials,
     regions,
