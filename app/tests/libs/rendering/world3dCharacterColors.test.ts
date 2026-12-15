@@ -106,6 +106,34 @@ describe("3D character colours", () => {
     );
   });
 
+  it("preserves warm face paint when changing the base complexion", () => {
+    const face = {
+      ...mask,
+      width: 4,
+      surface: 1,
+      original: true,
+      fixedZero: true,
+      identityChannels: ["skin" as const, "eyes" as const],
+      channels: ["1120"],
+      references: [0.535, 0.148],
+    };
+    const source = new Uint8Array([
+      255, 194, 158, 255, 225, 121, 96, 185, 98, 88, 82, 255, 66, 33, 40, 255,
+    ]);
+    const result = colorCharacterPixels(source, face, {
+      skin: [0.3, 0.3, 0.3],
+      eyes: [0, 1, 0],
+    });
+    expect(result[0]).toBe(result[1]);
+    expect(result[1]).toBe(result[2]);
+    expect(result[4]).toBeGreaterThan(result[5]!);
+    expect(result[7]).toBe(185);
+    expect(result[8]).toBe(0);
+    expect(result[9]).toBeGreaterThan(0);
+    expect(result[10]).toBe(0);
+    expect(result.slice(12)).toEqual(source.slice(12));
+  });
+
   it("matches painted palette intensity and preserves texture alpha", () => {
     const source = new Uint8Array([128, 96, 64, 32, 240, 180, 90, 128]);
     const target = [0.2, 0.4, 0.6] as const;
