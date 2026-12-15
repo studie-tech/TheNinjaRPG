@@ -37,7 +37,18 @@ for (const [id, entry] of Object.entries(fitted)) {
     );
   }
 }
+const foldedCloak = characterManifestReferenceValidator.parse(
+  fitted["hooded-cloak"].withLayeredHair,
+);
+const highScarf = characterManifestReferenceValidator.parse(
+  fitted.scarf.withLayeredHair,
+);
+const lowScarf = characterManifestReferenceValidator.parse(
+  fitted.scarf.withFaceAccessory,
+);
 const raisedCollars = new Set([
+  "hooded-cloak",
+  "scarf",
   "robe",
   "kitsune-armor",
   "plate",
@@ -987,6 +998,8 @@ export const fittedModelReferences = (
         return;
       }
       if (needsTuck) result.set(hair.profile, tucked);
+      if (result.has("hooded-cloak")) result.set("hooded-cloak", foldedCloak);
+      if (result.has("scarf")) result.set("scarf", highScarf);
     }
   }
   // The tail needs an open back and the pouch sits against the fitted waistband.
@@ -1019,6 +1032,9 @@ export const fittedModelReferences = (
     (result.has("glasses") || result.has("crown") || result.has("piercing"))
   )
     return;
+  // Lower the rim to leave the mask and hanging jewelry exposed.
+  if (result.has("scarf") && (result.has("mask") || result.has("piercing")))
+    result.set("scarf", lowScarf);
   // The folded cloak clears a hood, but its clasp crosses a scarf or necklace.
   if (
     result.has("hooded-cloak") &&
