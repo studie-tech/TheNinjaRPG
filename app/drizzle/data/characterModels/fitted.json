@@ -913,6 +913,13 @@
       "bytes": 1439,
       "category": "headgear",
       "format": "model"
+    },
+    "withPonytail": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxMtHGEWZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
+      "sha256": "052d10a91c780ce3bc131e0eaa2d6a22ce62d12279a4973dd5ec55cf12da5696",
+      "bytes": 1471,
+      "category": "headgear",
+      "format": "model"
     }
   },
   "frayed-shoulder-mantle": {
@@ -2115,6 +2122,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJotJvl9Z9MPZpHJ7VliuEWDfATdxhv62SXnm4",
       "sha256": "de1ca0a2ca32c52a59d6171077008fd6d244063236c2d1519164b7287c87fb03",
       "bytes": 1280,
+      "category": "hair",
+      "format": "model"
+    },
+    "withFoldedHood": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVhYljVF2veAXohUuE59nTQHRJIYjtiG18aF4",
+      "sha256": "4e15a960e10613a72ca48b9b0f3faf406749359b4450e9784a8ef8760aa26c5c",
+      "bytes": 1281,
       "category": "hair",
       "format": "model"
     }
