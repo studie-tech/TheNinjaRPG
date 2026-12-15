@@ -60,7 +60,6 @@ import { AttributeChange } from "@/layout/profileEdit/AttributeChange";
 import { AvatarSettings } from "@/layout/profileEdit/AvatarSettings";
 import { BattleSettingsEdit } from "@/layout/profileEdit/BattleSettingsEdit";
 import { ChangeGender } from "@/layout/profileEdit/ChangeGender";
-import { CookieSettingsLink } from "@/layout/profileEdit/CookieSettingsLink";
 import { EmailReminderSettings } from "@/layout/profileEdit/EmailReminderSettings";
 import { FontScaleSettings } from "@/layout/profileEdit/FontScaleSettings";
 import { ManagementCommands } from "@/layout/profileEdit/ManagementCommands";
@@ -74,6 +73,7 @@ import { ResetStats } from "@/layout/profileEdit/ResetStats";
 import { SwapBloodline } from "@/layout/profileEdit/SwapBloodline";
 import { SwapVillage } from "@/layout/profileEdit/SwapVillage";
 import { TavernColors } from "@/layout/profileEdit/TavernColors";
+import { useCookieSetting } from "@/layout/profileEdit/useCookieSetting";
 import { CurrentSageMode } from "@/layout/SageMode";
 import { Titles } from "@/layout/Titles";
 import { TutorialSettings } from "@/layout/TutorialSettings";
@@ -91,6 +91,7 @@ import { useRequiredUserData } from "@/utils/UserContext";
  */
 export function ProfileEdit() {
   const { data: userData, updateUser } = useRequiredUserData();
+  const cookieSetting = useCookieSetting();
   const { data: emailReminder } = api.misc.getPersonalEmailReminder.useQuery();
   const { data: discordStatus } = api.discord.getStatus.useQuery();
 
@@ -361,9 +362,12 @@ export function ProfileEdit() {
     {
       id: "privacy",
       title: "Connections & privacy",
-      description: "Parental controls, blacklist, marriage, and linked accounts",
+      description: cookieSetting
+        ? "Cookies, parental controls, blacklist, marriage, and linked accounts"
+        : "Parental controls, blacklist, marriage, and linked accounts",
       icon: Shield,
       settings: [
+        ...(cookieSetting ? [cookieSetting] : []),
         {
           id: "parental-controls",
           title: "Parental controls",
@@ -469,11 +473,7 @@ export function ProfileEdit() {
   ];
 
   return (
-    <ContentBox
-      title="Settings"
-      padding={false}
-      topRightContent={<CookieSettingsLink />}
-    >
+    <ContentBox title="Settings" padding={false}>
       <ProfileSettingsNavigation groups={groups} />
     </ContentBox>
   );

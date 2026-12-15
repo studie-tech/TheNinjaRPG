@@ -7,7 +7,7 @@ import { ActivityDockButton } from "@/layout/ActivityDockButton";
 import Link from "@/layout/Link";
 import type { NavBarDropdownLink } from "@/libs/menus";
 import type { MobileNavConfig } from "@/libs/mobileNavConfig";
-import { getNavOptionById } from "@/libs/mobileNavConfig";
+import { getExtraShortcut, getNavOptionById } from "@/libs/mobileNavConfig";
 import { cn } from "@/libs/shadui";
 
 interface MobileGameNavProps {
@@ -57,20 +57,27 @@ export const MobileGameNav: React.FC<MobileGameNavProps> = ({
 }) => {
   const navRef = useRef<HTMLDivElement>(null);
   useBottomNavInset(navRef);
+  const extra = (
+    <div className="min-w-0">
+      <MobileGameNavButton
+        optionId={getExtraShortcut(mobileNavConfig)}
+        hasTravelCenter={!location && !centerControl}
+        mobileNavbarButtonClassName={mobileNavbarButtonClassName}
+      />
+    </div>
+  );
   return (
     <div
       ref={navRef}
       data-travel-controls={!!travelControls}
       className={cn(
-        // Balance unequal shortcut counts without shifting the compass or map controls.
+        // Move the outer shortcut to the right on sector maps to keep the compass centered.
         "grid items-center justify-center pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]",
-        travelControls
-          ? "grid-cols-[repeat(5,3fr)_repeat(3,4fr)]"
-          : "grid-cols-[1.5fr_1.5fr_1fr_1fr_1fr_1fr]",
+        travelControls ? "grid-cols-9" : "grid-cols-7",
         className,
       )}
     >
-      {travelControls?.menu}
+      {travelControls ? travelControls.menu : extra}
       {mobileNavConfig.left.map((optionId) => (
         <div key={optionId} className="min-w-0">
           <MobileGameNavButton
@@ -121,6 +128,7 @@ export const MobileGameNav: React.FC<MobileGameNavProps> = ({
           />
         </div>
       ))}
+      {travelControls && extra}
     </div>
   );
 };

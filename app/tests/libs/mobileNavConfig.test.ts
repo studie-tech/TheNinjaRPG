@@ -113,3 +113,13 @@ describe("normalizeMobileNavConfig", () => {
     ).toBe(DEFAULT_MOBILE_NAV_CONFIG);
   });
 });
+
+it("keeps a unique outer shortcut and ignores invalid or duplicate choices", () => {
+  const saved = { ...DEFAULT_MOBILE_NAV_CONFIG, extra: "academy" };
+  expect(normalizeMobileNavConfig(saved)).toEqual(saved);
+  for (const extra of ["unknown", "profile", "inbox"]) {
+    expect(normalizeMobileNavConfig({ ...saved, extra })).toEqual(
+      DEFAULT_MOBILE_NAV_CONFIG,
+    );
+  }
+});

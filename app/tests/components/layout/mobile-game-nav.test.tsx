@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
+import * as navigation from "next/navigation";
 import { MobileGameNav } from "@/components/layout/shared/MobileGameNav";
 import * as nativeShell from "@/hooks/useNativeShell";
-import { CookieSettingsLink } from "@/layout/profileEdit/CookieSettingsLink";
+import { ProfileSettingsNavigation } from "@/layout/ProfileSettingsNavigation";
+import { useCookieSetting } from "@/layout/profileEdit/useCookieSetting";
 import * as cookieConsent from "@/libs/cookieConsent";
 import type { MobileNavConfig } from "@/libs/mobileNavConfig";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
@@ -45,7 +47,15 @@ describe("mobile game navigation", () => {
       Array.from(view.container.querySelectorAll("a, button"), (control) =>
         control.getAttribute("aria-label"),
       ),
-    ).toEqual(["Profile", "Activity", "Village", "Inbox", "Tavern", "Settings"]);
+    ).toEqual([
+      "Items",
+      "Profile",
+      "Activity",
+      "Village",
+      "Inbox",
+      "Tavern",
+      "Settings",
+    ]);
   });
   it.each([false, true, undefined])(
     "keeps sector controls in order with the compass centered (native=%s)",
@@ -74,6 +84,7 @@ describe("mobile game navigation", () => {
         "Inbox",
         "Tavern",
         "Settings",
+        "Items",
       ]);
     },
   );
@@ -132,6 +143,7 @@ describe("mobile game navigation", () => {
         .getAllByRole("link")
         .map((link) => [link.getAttribute("aria-label"), link.getAttribute("href")]),
     ).toEqual([
+      ["Profile", "/profile"],
       ["Academy", "/academy"],
       ["Village", "/village"],
       ["Items", "/items"],
@@ -154,7 +166,7 @@ describe("mobile game navigation", () => {
       "/travel",
     );
     expect(view.queryByRole("link", { name: "Village" })).toBeNull();
-    expect(view.queryByRole("link", { name: "Cookie settings" })).toBeNull();
+    expect(view.queryByRole("link", { name: /Cookie settings/ })).toBeNull();
   });
 
   it("keeps configured Travel reachable when a compass replaces the location link", () => {
@@ -173,13 +185,37 @@ describe("mobile game navigation", () => {
   });
 });
 
+function PrivacySettings() {
+  const setting = useCookieSetting();
+  return setting ? (
+    <ProfileSettingsNavigation
+      groups={[
+        {
+          id: "privacy",
+          title: "Connections & privacy",
+          description: "Privacy",
+          icon: setting.icon,
+          settings: [setting],
+        },
+      ]}
+    />
+  ) : null;
+}
+
 describe("cookie preferences in Settings", () => {
+  beforeEach(() => {
+    vi.spyOn(navigation, "useSearchParams").mockReturnValue(
+      new URLSearchParams("settings=privacy") as ReturnType<
+        typeof navigation.useSearchParams
+      >,
+    );
+  });
   it("opens preferences without leaving the player's current page", () => {
     const open = vi
       .spyOn(cookieConsent, "openCookieConsentDialog")
       .mockReturnValue(true);
-    const view = render(<CookieSettingsLink />);
-    const link = view.getByRole("link", { name: "Cookie settings" });
+    const view = render(<PrivacySettings />);
+    const link = view.getByRole("link", { name: /Cookie settings/ });
     expect(link.getAttribute("aria-haspopup")).toBe("dialog");
     expect(fireEvent.click(link)).toBe(false);
     expect(open).toHaveBeenCalledTimes(1);
@@ -197,10 +233,10 @@ describe("cookie preferences in Settings", () => {
           event.preventDefault();
         }}
       >
-        <CookieSettingsLink />
+        <PrivacySettings />
       </div>,
     );
-    const link = view.getByRole("link", { name: "Cookie settings" });
+    const link = view.getByRole("link", { name: /Cookie settings/ });
     expect(link.getAttribute("href")).toBe("/consent");
     fireEvent.click(link);
     expect(open).toHaveBeenCalledTimes(1);
@@ -211,8 +247,8 @@ describe("cookie preferences in Settings", () => {
     "keeps web consent out of an unconfirmed or native shell (%s)",
     (native) => {
       vi.spyOn(nativeShell, "useNativeShell").mockReturnValue(native);
-      const view = render(<CookieSettingsLink />);
-      expect(view.queryByRole("link", { name: "Cookie settings" })).toBeNull();
+      const view = render(<PrivacySettings />);
+      expect(view.queryByRole("link", { name: /Cookie settings/ })).toBeNull();
     },
   );
 
@@ -221,7 +257,7 @@ describe("cookie preferences in Settings", () => {
       configurable: true,
       value: "Mozilla/5.0 TNR-Native/1.0.0 (ios)",
     });
-    const view = render(<CookieSettingsLink />);
-    expect(view.queryByRole("link", { name: "Cookie settings" })).toBeNull();
+    const view = render(<PrivacySettings />);
+    expect(view.queryByRole("link", { name: /Cookie settings/ })).toBeNull();
   });
 });
