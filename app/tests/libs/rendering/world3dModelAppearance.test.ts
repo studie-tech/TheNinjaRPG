@@ -8,6 +8,7 @@ import {
   characterModelMotionPlan,
 } from "@/libs/rendering/world3d/characterAppearance";
 import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
+import { characterBodyParts } from "@/validators/characterAsset";
 import type { CharacterModelProfile } from "@/validators/characterModel";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 import {
@@ -470,4 +471,37 @@ describe("3D appearance selection", () => {
     geometry.dispose();
     source.dispose();
   });
+});
+
+it("retains the animated rig without drawing anatomy through a full costume", () => {
+  const base = profile("body", {
+    category: "body",
+    replacesBodyParts: [...characterBodyParts],
+  });
+  base.variants.male.animations = nativeCharacterAnimations();
+  const suit = profile("suit", { replacesBodyParts: [...characterBodyParts] });
+  const definitions = new Map([base, suit].map((p) => [p.profile, p]));
+  const appearance: SpriteAppearance = {
+    version: 1,
+    body: "male",
+    layers: [
+      { slot: "body", profile: "body", color: "light" },
+      { slot: "CHEST", profile: "suit", color: "gray" },
+    ],
+  };
+  const covered = characterModelAppearancePlan(appearance, definitions, "walk");
+  expect(covered[0]?.rigOnly).toBe(true);
+  expect(covered[1]?.rigOnly).toBeUndefined();
+  expect(characterModelMotionPlan(covered, base, "male").motions).toBe(
+    base.variants.male.animations,
+  );
+  suit.metadata.replacesBodyParts = characterBodyParts.filter(
+    (part) => part !== "hands",
+  );
+  const gloves = profile("gloves", { replacesBodyParts: ["hands"] });
+  definitions.set("gloves", gloves);
+  appearance.layers.push({ slot: "HAND", profile: "gloves", color: "gray" });
+  const separate = characterModelAppearancePlan(appearance, definitions, "walk");
+  expect(separate[0]?.rigOnly).toBe(false);
+  expect(characterModelLayoutsMatch(covered, separate)).toBe(false);
 });

@@ -35,6 +35,7 @@ import {
   type CharacterModelSources,
   readCharacterModelIndex,
 } from "@/libs/rendering/world3d/modelProfile";
+import { characterBodyParts } from "@/validators/characterAsset";
 import type {
   CharacterModelAnimations,
   CharacterModelDetail,
@@ -292,16 +293,23 @@ export const characterModelAppearancePlan = (
     else for (const hand of hands) occupied.add(hand);
   }
   // Stowed or displaced handwear cannot keep covering the hand used by the active pose.
-  const masks = spriteBodyPartMasks(
-    catalog,
-    visible.filter((layer) => {
-      const profile = definitions.get(layer.profile);
-      return (
-        selected.has(layer) &&
-        (!profile || pose(profile) === profile.variants[appearance.body])
-      );
-    }),
-  );
+  const covering = visible.filter((layer) => {
+    const profile = definitions.get(layer.profile);
+    return (
+      selected.has(layer) &&
+      (!profile || pose(profile) === profile.variants[appearance.body])
+    );
+  });
+  const masks = spriteBodyPartMasks(catalog, covering);
+  // A one-piece costume supplies its own hands and limbs. Separates still use
+  // the exposed anatomy between their individual region boundaries.
+  const fullCostume = covering.some(({ profile }) => {
+    const design = catalog.designs[profile];
+    return (
+      design?.category === "equipment" &&
+      characterBodyParts.every((part) => design.replacesBodyParts?.includes(part))
+    );
+  });
   // A hood can replace the full hairstyle while its fringe still needs the saved dye.
   const identity = (category: "body" | "hair" | "head") =>
     visible.find(
@@ -366,7 +374,7 @@ export const characterModelAppearancePlan = (
         colors,
         hiddenRegions: masks.get(layer),
         ...(profile.metadata.category === "body" && variants.animations
-          ? { animations: variants.animations }
+          ? { animations: variants.animations, rigOnly: fullCostume }
           : {}),
         ...(variant === chosen[0] && held.includes(layer)
           ? {
@@ -430,6 +438,7 @@ export const characterModelLayoutsMatch = (
     const other = next[index];
     return (
       part.variant === other?.variant &&
+      part.rigOnly === other.rigOnly &&
       part.equipmentMotion === other?.equipmentMotion &&
       part.isTwoHanded === other?.isTwoHanded &&
       part.motionPriority === other?.motionPriority &&
@@ -502,7 +511,7 @@ const characterModelPiece = (
   };
   // Overlapping node selections own the same physical surface only once.
   const meshes = new Set<SkinnedMesh>();
-  for (const part of plan.variant.parts) {
+  for (const part of plan.rigOnly ? [] : plan.variant.parts) {
     const root = node(part.node);
     if (!part.skinned) continue;
     root.traverse((object) => {
