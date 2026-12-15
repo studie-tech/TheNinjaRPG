@@ -648,5 +648,55 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  "hair-bob": {
+    "source": "23d5c07bbd87838a22a4757114fc5c7bb621e20949ae82425e5e10cd3da32961",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH58laxQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "82375b28cf90b453108ae5c598aceac857bd3b62f587548e47c405210e657f75",
+      "bytes": 1244,
+      "category": "hair",
+      "format": "model"
+    }
+  },
+  "long-sleeved-field-coat": {
+    "source": "858137a581ba7e06bc27989a5f23039a4bb512f1bc106979e93604f703602c2a",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPDuuZfpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
+      "sha256": "be46f51fe5492030c54e899a629666f21df59baf3741053e730440b12b8c4302",
+      "bytes": 1848,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "belt-double": {
+    "source": "20a4133ce5f1ecbbcef3fcda422b8759c60e5eb74801954bf9c7dd0517ae500e",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyREpQbukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+      "sha256": "35d2e4c8f9024220f9fdb164b5d40b386fe657d544ed2d580206185c46cfca6d",
+      "bytes": 1429,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "loose-field-trousers": {
+    "source": "1c68cde0793ffb272262b3f3eaa4d5627eeadc2fda9d7e24511780198dc44571",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaCqQ3pYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
+      "sha256": "55d417fca4f992e71612fa56f29d3cfba7fac482ec14329f53ad1034fedab097",
+      "bytes": 1564,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "long-sleeved-field-wrap": {
+    "source": "168c03529701216fa48c28e087f33ed079299db592307df3da080ea3621bc913",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6c0Y2tDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+      "sha256": "b0186dab091d83c444a2707c25a604a9a815daac4bb1c6c8ff964f7343929a1f",
+      "bytes": 1780,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }

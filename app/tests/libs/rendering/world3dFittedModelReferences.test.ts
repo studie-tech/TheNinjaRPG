@@ -575,3 +575,60 @@ it.each([
     }
   },
 );
+
+it.each([
+  {
+    name: "Mara Vane",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/content-AIIydZ6pbGGpU1JTXPNRP-0.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-adG0NzQWm_h2PD5PQdNls.png",
+    size: 9,
+  },
+  {
+    name: "Haki",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-T7TYehJfXths45JKAutZe-main-05c6b2e5aa80.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-T7TYehJfXths45JKAutZe-thumbnail-99202f0704e9.png",
+    size: 9,
+  },
+  {
+    name: "Sable Crow",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/content-L-g9faFE3GKLVRSs-LTid-0.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-Lx9kRwgV8kZZFQcG7AuyA.png",
+    size: 9,
+  },
+])(
+  "fits the complete $name outfit across portrait sizes",
+  ({ avatar, avatarLight, size }) => {
+    const look = resolveWorldActorAppearance({ isAi: true, avatar });
+    if (!look) throw Error("Missing field outfit");
+    expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
+    const profile =
+      look.body === "female" ? "long-sleeved-field-coat" : "long-sleeved-field-wrap";
+    const refs = fittedModelReferences(look, lookup);
+    expect(refs?.size).toBe(size);
+    expect(refs?.get(profile)?.sha256).toBe(fitted[profile].manifest.sha256);
+    expect(
+      fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+    ).toEqual(refs);
+    expect(
+      fittedModelReferences(
+        { ...look, body: look.body === "female" ? "male" : "female" },
+        lookup,
+      ),
+    ).toBeUndefined();
+    for (const layer of look.layers) {
+      expect(
+        fittedModelReferences(
+          { ...look, layers: look.layers.filter((other) => other !== layer) },
+          lookup,
+        ),
+      ).toBeUndefined();
+      expect(
+        fittedModelReferences(look, (id) =>
+          id === layer.profile ? undefined : lookup(id),
+        ),
+      ).toBeUndefined();
+    }
+  },
+);

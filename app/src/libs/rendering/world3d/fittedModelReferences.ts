@@ -194,30 +194,68 @@ const spiralAdeptOutfit = new Map<string, string>([
   ["SCARF", "long-field-scarf"],
 ]);
 
-const completeOutfits = [
-  plateOutfit,
-  windOutfit,
-  examOutfit,
-  sealwrightOutfit,
-  rockveilOutfit,
-  spiralScoutOutfit,
-  spiralAdeptOutfit,
-];
+const fieldCoatOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["legs", "loose-field-trousers"],
+  ["feet", "boots"],
+  ["hair", "hair-bob"],
+  ["CHEST", "long-sleeved-field-coat"],
+  ["NECK", "neck-wrap"],
+  ["BELT", "belt-double"],
+  ["HANDS", "fingerless-gloves"],
+]);
+
+const fieldWrapOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-field-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "long-sleeved-field-wrap"],
+  ["HEAD", "rounded-hood"],
+  ["FACE", "mask"],
+  ["NECK", "neck-wrap"],
+  ["HANDS", "gloves"],
+]);
+
+const hoodedFieldCoatOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["HEAD", "hood"],
+  ["NECK", "neck-wrap"],
+  ["CHEST", "long-sleeved-field-coat"],
+  ["BELT", "belt"],
+  ["HANDS", "fingerless-gloves"],
+]);
+
+const completeOutfits = {
+  female: [fieldCoatOutfit, hoodedFieldCoatOutfit],
+  male: [
+    plateOutfit,
+    windOutfit,
+    examOutfit,
+    sealwrightOutfit,
+    rockveilOutfit,
+    spiralScoutOutfit,
+    spiralAdeptOutfit,
+    fieldWrapOutfit,
+  ],
+};
 
 /** Keep the entire outfit on one skeleton. A staff edit or an unfitted layer invalidates the whole fit. */
 export const fittedModelReferences = (
   appearance: SpriteAppearance,
   reference: (id: string) => CharacterManifestReference | null | undefined,
 ) => {
-  const matchedSet =
-    appearance.body === "male" &&
-    completeOutfits.some(
-      (outfit) =>
-        outfit.size === appearance.layers.length &&
-        appearance.layers.every(
-          ({ slot, profile }) => slot && outfit.get(slot) === profile,
-        ),
-    );
+  const matchedSet = completeOutfits[appearance.body].some(
+    (outfit) =>
+      outfit.size === appearance.layers.length &&
+      appearance.layers.every(
+        ({ slot, profile }) => slot && outfit.get(slot) === profile,
+      ),
+  );
   const slots = new Set<string>();
   const accessories = new Set<string>();
   const result = new Map<string, CharacterManifestReference>();
