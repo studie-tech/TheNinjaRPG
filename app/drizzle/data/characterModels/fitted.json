@@ -1,0 +1,92 @@
+{
+  "loose-training-trousers": {
+    "source": "d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvtaZN9EmSnXwslYEpV1yOeNL8gMtqhjPdf36",
+      "sha256": "77150eebd6d9855bf6a502ef901279534f01d48138d560bbae63c8e190777565",
+      "bytes": 1976,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "head-hard": {
+    "source": "c2c662e8d00255fe702c943a2f89187e373c884acb78372bb0814e9163e84121",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUWq78k3ILCIhwPniJ69VxpvAbTDWkOyGzS8r",
+      "sha256": "ecf79638b2ddf0ad9c23270525bcc788c89074160421e68bbef6e28a35f303e8",
+      "bytes": 1815,
+      "category": "head",
+      "format": "model"
+    }
+  },
+  "pants": {
+    "source": "a422da05a86b3ee15069d477d9f4a1573db87347a0a72e9d0a4827bce6c38719",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQtog4RjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+      "sha256": "13dd3007de7e5268a77be00f0142f080ad2d5b76abbaa0e0ba5f7bf9f04f6690",
+      "bytes": 2092,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "hair-short": {
+    "source": "ef34296e02fca07cdedcac5f0740e1e94b06c10fcb18429d59a69c9c8050cfb8",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1neH8P6bo95WClq4K0wxZUmJcvThgdVenO3P",
+      "sha256": "5641750fa136d35c46589f560eae084b8d7e6fefb302d64cc53b8c7d2c921403",
+      "bytes": 1253,
+      "category": "hair",
+      "format": "model"
+    }
+  },
+  "sandals": {
+    "source": "7b42e0eb6c3881592c2c204f112f50cbf09beb1526cf6925f0d9ac17cae03101",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEJJYQiMLfKL5D7TAFe29bymSaPCIQ846MdzG",
+      "sha256": "0c2040380c6ca08fc9e615a95f5d46509f5afc331e59d1300422c4eb253aabf2",
+      "bytes": 1482,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "hair-ponytail": {
+    "source": "ba4aed276fabc25ef01f13070fb80b6313787a0f40c0dcac6f384d8610dcb788",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjTNXyT4XzPI8f1v96qBot0Q3wsUp2nxu7SMb",
+      "sha256": "fe76224e832b031087ed116d0697eaf582b073214313de914137284af681948f",
+      "bytes": 1270,
+      "category": "hair",
+      "format": "model"
+    }
+  },
+  "head-soft": {
+    "source": "a79cfbe33a5bff33985231c6fc8c4e64aff2b3e5be1c4ef6f62247e4f30b4ca0",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVyhEYcF2veAXohUuE59nTQHRJIYjtiG18aF4",
+      "sha256": "6323be3be2f64aee37769c4e06783ac4fef10ca0b1432e2f4ba29ae35d3a3303",
+      "bytes": 1815,
+      "category": "head",
+      "format": "model"
+    }
+  },
+  "shirt": {
+    "source": "e4b114184c6d03f7cfa24813a6c660627a74fc40181971a8968934ddc9b5f120",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvsFFxPEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
+      "sha256": "b930991c9484173d4afe4edfdfad95d76b2fd8daeb305f8a139c798dbabb9a39",
+      "bytes": 1992,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "body": {
+    "source": "7dd1b08a26917f164b5d3b4434e007b833b43fe2c4f19969ecc0f039e0415718",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOuIXYQVHevxIThUauQkGJEBY3D2cPqy8f5sp",
+      "sha256": "6c68d76cbdb3f61c970e82535b6e9cd2d35a658f79d42abf07c8597bff3d7405",
+      "bytes": 3456,
+      "category": "body",
+      "format": "model"
+    }
+  }
+}

@@ -43,6 +43,12 @@ export const readCharacterModelDyeMask = (metadata: CharacterModelDyeMask) => {
       (!Array.isArray(metadata.references) ||
         metadata.references.length > characterMaterials.length ||
         metadata.references.some((value) => !Number.isFinite(value) || value <= 0))) ||
+    (metadata.identityChannels !== undefined &&
+      (!Array.isArray(metadata.identityChannels) ||
+        metadata.identityChannels.length > characterMaterials.length ||
+        metadata.identityChannels.some(
+          (value) => value !== "skin" && value !== "eyes" && value !== "hair",
+        ))) ||
     !Array.isArray(channels) ||
     channels.length > 256
   )
@@ -57,7 +63,13 @@ export const readCharacterModelDyeMask = (metadata: CharacterModelDyeMask) => {
   });
   if (length !== width * height)
     throw new Error("Character model dye mask does not match its texture");
-  return masks.join("");
+  const decoded = masks.join("");
+  if (metadata.identityChannels) {
+    for (let i = 0; i < decoded.length; i++)
+      if (decoded.charCodeAt(i) - 48 > metadata.identityChannels.length)
+        throw new Error("Missing character identity channel");
+  }
+  return decoded;
 };
 
 export type CharacterModelDyeMask = {
@@ -72,5 +84,7 @@ export type CharacterModelDyeMask = {
   fixedZero?: boolean;
   /** Painted surfaces keep their individual shading range when one texture carries several materials. */
   references?: number[];
+  /** A painted face can tint skin, brows and irises separately while keeping highlights fixed. */
+  identityChannels?: ("skin" | "hair" | "eyes")[];
   channels: string[];
 };

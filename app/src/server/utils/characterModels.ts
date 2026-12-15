@@ -864,7 +864,9 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
       const mask = row.extras?.characterDyes;
       if (!mask) continue;
       let cloth = false;
-      for (const value of readCharacterModelDyeMask(mask)) {
+      const channels = readCharacterModelDyeMask(mask);
+      if (mask.identityChannels) continue;
+      for (const value of channels) {
         const code = Number(value);
         if (code) materials.add(code);
         if (code === 1) cloth = true;

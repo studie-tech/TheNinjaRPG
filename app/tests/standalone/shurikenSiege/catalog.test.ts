@@ -34,6 +34,14 @@ const fixture = () => {
         decodedBytes: 100,
         textures: [{ ...resource(`${id}-texture`), width: 16, height: 16 }],
       },
+      detail: {
+        medium: { ...resource(`${id}-${body}-medium`), decodedBytes: 100 },
+        distant: {
+          ...resource(`${id}-${body}-distant`),
+          decodedBytes: 100,
+          textures: [{ ...resource(`${id}-small-texture`), width: 8, height: 8 }],
+        },
+      },
       parts: [{ node: "mesh", skinned: true }],
       attachments: ["bow", "shield"].includes(id) ? [{ node: "mesh", bone: hand }] : [],
     });
@@ -93,6 +101,9 @@ it("archives complete native appearance and texture dependencies, including the 
   expect(media.has(f.url("bow-female-right"))).toBe(true);
   expect(media.has(f.url("bow-texture"))).toBe(true);
   expect(media.has(f.url("body-male-right"))).toBe(true);
+  expect(media.has(f.url("body-male-medium"))).toBe(true);
+  expect(media.has(f.url("body-female-distant"))).toBe(true);
+  expect(media.has(f.url("shield-small-texture"))).toBe(true);
   expect(media.has(f.url("body-female-right"))).toBe(true);
   expect([...media].some((url) => url.endsWith("-poster"))).toBe(false);
   expect(f.requested.length).toBe(f.profiles.size + 1);
