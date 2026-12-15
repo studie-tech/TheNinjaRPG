@@ -431,9 +431,10 @@ describeWithDatabase("staff changes during hunting admission", () => {
         })
       ).success,
     ).toBe(true);
-    expect(await items.delete({ id: "hide" })).toMatchObject({
+    // The victory left the hunter owning hides, so only a forced delete goes ahead.
+    expect(await items.delete({ id: "hide", force: true })).toMatchObject({
       success: true,
-      message: "Item deleted",
+      message: expect.stringContaining("Item deleted"),
     });
   });
 

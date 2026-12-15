@@ -761,56 +761,110 @@ describe("staff item selector refreshes", () => {
     },
   );
 
+  /** Render the item list with one item whose delete dialog reports `impact`. */
+  const renderManualItems = (
+    impact: client.RouterOutputs["item"]["getDeleteImpact"],
+    deleteItem: (
+      input: client.RouterInputs["item"]["delete"],
+    ) => Promise<client.RouterOutputs["item"]["delete"]>,
+  ) => {
+    const refetch = vi.fn(async () => undefined);
+    const refetchImpact = vi.fn(async () => undefined);
+    Object.assign(client.api.item, {
+      getAll: {
+        useInfiniteQuery: () => ({
+          data: { pages: [{ data: [data] }] },
+          isFetching: false,
+          isPending: false,
+          refetch,
+          fetchNextPage: async () => undefined,
+          hasNextPage: false,
+        }),
+      },
+      getDeleteImpact: {
+        useQuery: () => ({ data: impact, refetch: refetchImpact }),
+      },
+      create: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
+      delete: {
+        useMutation: (
+          options?: UseMutationOptions<
+            client.RouterOutputs["item"]["delete"],
+            Error,
+            client.RouterInputs["item"]["delete"]
+          >,
+        ) => useMutation({ ...options, mutationFn: deleteItem }),
+      },
+    });
+    vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
+    vi.spyOn(itemFiltering, "default").mockImplementation(() => null);
+    vi.spyOn(itemFiltering, "useFiltering").mockReturnValue({
+      itemType: "ANY",
+      cf: { isReady: true },
+    } as never);
+    vi.spyOn(itemFiltering, "getFilter").mockReturnValue({} as never);
+    vi.spyOn(ItemWithEffects, "default").mockImplementation(({ deleteControl }) => (
+      <div>{deleteControl}</div>
+    ));
+    const view = render(<ManualItems />, { wrapper });
+    fireEvent.click(view.getByRole("button", { name: `Delete ${data.name}` }));
+    return { view, refetch, refetchImpact };
+  };
+
   it.each([true, false])(
     "refreshes token variant choices only after a successful parent deletion (success=%s)",
     async (success) => {
-      const refetch = vi.fn(async () => undefined);
       const deleteItem = vi.fn(async () => ({
         success,
         message: success ? "Deleted" : "Cannot delete",
       }));
-      Object.assign(client.api.item, {
-        getAll: {
-          useInfiniteQuery: () => ({
-            data: { pages: [{ data: [data] }] },
-            isFetching: false,
-            isPending: false,
-            refetch,
-            fetchNextPage: async () => undefined,
-            hasNextPage: false,
-          }),
-        },
-        create: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
-        delete: {
-          useMutation: (
-            options: UseMutationOptions<
-              client.RouterOutputs["item"]["delete"],
-              Error,
-              client.RouterInputs["item"]["delete"]
-            >,
-          ) => useMutation({ ...options, mutationFn: deleteItem }),
-        },
-      });
-      vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
-      vi.spyOn(itemFiltering, "default").mockImplementation(() => null);
-      vi.spyOn(itemFiltering, "useFiltering").mockReturnValue({
-        itemType: "ANY",
-        cf: { isReady: true },
-      } as never);
-      vi.spyOn(itemFiltering, "getFilter").mockReturnValue({} as never);
-      vi.spyOn(ItemWithEffects, "default").mockImplementation(({ item, onDelete }) => (
-        <button type="button" onClick={() => onDelete?.(item.id)}>
-          Delete parent item
-        </button>
-      ));
-      const view = render(<ManualItems />, { wrapper });
-      fireEvent.click(view.getByRole("button", { name: "Delete parent item" }));
-      await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
-      expect(deleteItem).toHaveBeenCalledWith({ id: data.id }, expect.anything());
+      const { view, refetch, refetchImpact } = renderManualItems(
+        { ownerCount: 0, quantity: 0, quests: [], items: [], inUse: false },
+        deleteItem,
+      );
+      fireEvent.click(view.getByRole("button", { name: "Delete item" }));
+      await waitFor(() => expect(deleteItem).toHaveBeenCalledTimes(1));
+      expect(deleteItem).toHaveBeenCalledWith(
+        { id: data.id, force: false },
+        expect.anything(),
+      );
+      // A refused delete re-checks who owns the item instead of refreshing the list.
+      await waitFor(() =>
+        expect(success ? refetch : refetchImpact).toHaveBeenCalledTimes(1),
+      );
+      expect(refetch).toHaveBeenCalledTimes(success ? 1 : 0);
       expect(catalogueInvalidations.getVariantNames).toHaveBeenCalledTimes(
         success ? 1 : 0,
       );
       expect(catalogueInvalidations.getAllNames).toHaveBeenCalledTimes(success ? 1 : 0);
     },
   );
+
+  it("forces the delete of an owned item only after its name is typed", async () => {
+    const deleteItem = vi.fn(async () => ({ success: true, message: "Deleted" }));
+    const { view, refetch } = renderManualItems(
+      {
+        ownerCount: 3,
+        quantity: 5,
+        quests: [{ id: "q", name: "Pick the presents!" }],
+        items: [],
+        inUse: true,
+      },
+      deleteItem,
+    );
+    expect(view.getByText(/3 players own it/)).toBeTruthy();
+    expect(view.getByText(/Pick the presents!/)).toBeTruthy();
+    expect(view.getByRole("link", { name: /Open editor to hide/ })).toBeTruthy();
+    const proceed = view.getByRole("button", { name: "Delete from 3 players" });
+    expect(proceed.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(view.getByLabelText("Delete anyway"), {
+      target: { value: data.name },
+    });
+    expect(proceed.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(proceed);
+    await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    expect(deleteItem).toHaveBeenCalledWith(
+      { id: data.id, force: true },
+      expect.anything(),
+    );
+  });
 });
