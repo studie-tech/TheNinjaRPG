@@ -1674,3 +1674,84 @@ it.each([
     ).toBeUndefined();
   },
 );
+
+it.each([
+  {
+    name: "Unmarked Blade",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-JBTjl1mvOWRfTPX0Igj03-main-d255a2fffa3a.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-JBTjl1mvOWRfTPX0Igj03-thumbnail-4db30c39b6e3.png",
+    thumb: true,
+  },
+  {
+    name: "Ninjutsu Specialist",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ZokDoe5lurxifxdivMmPE-main-40774f74fd50.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ZokDoe5lurxifxdivMmPE-thumbnail-5e43ffbbef67.png",
+    thumb: true,
+  },
+  {
+    name: "Mermaid Jade",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RPyVKLWMVYK6nkznxkJas-main-772821913a45.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RPyVKLWMVYK6nkznxkJas-thumbnail-224a77740a5b.png",
+    thumb: true,
+  },
+  {
+    name: "Water Grunt #1",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-f8F9ZRiwifvb5qkFVXW0W-main-d5db3c80aea1.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-f8F9ZRiwifvb5qkFVXW0W-thumbnail-a491bce6d674.png",
+    thumb: true,
+  },
+  {
+    name: "Moon Shrine Guardian",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-A65jEDcPuAXRGryWd6_05-main-7d6a53e18c41.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-A65jEDcPuAXRGryWd6_05-thumbnail-97139251fd42.png",
+    thumb: true,
+  },
+  {
+    name: "Vaultshade Guard",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/Y9Fl-qUUSb6HJWuOlHDUx.png",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-6Epsi6Q6XFmZi2XnV2EUg-thumbnail-f5af92f09187.png",
+    thumb: true,
+  },
+  {
+    name: "Samurai Guard",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-LmDfPrPIIJY-f9hzv7IJE-main-4e5cb7f3ea34.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-LmDfPrPIIJY-f9hzv7IJE-thumbnail-50526a6e56e2.png",
+    thumb: true,
+  },
+  {
+    name: "ANBU Member Mot-Zoella",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ZBIkFSPX25psvyIS2Is_y-main-b29d27c797e0.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ZBIkFSPX25psvyIS2Is_y-thumbnail-8053c06f190d.png",
+    thumb: true,
+  },
+])("fits the complete $name encounter outfit", ({ avatar, avatarLight, thumb }) => {
+  const look = resolveWorldActorAppearance({ isAi: true, avatar });
+  if (!look) throw Error("Missing encounter outfit");
+  const alternate = resolveWorldActorAppearance({ isAi: true, avatarLight });
+  if (thumb) expect(alternate).toEqual(look);
+  else expect(alternate).toBeFalsy();
+  const refs = fittedModelReferences(look, lookup);
+  expect(refs?.size).toBe(new Set(look.layers.map((l) => l.profile)).size);
+  for (const layer of look.layers) expect(refs?.has(layer.profile)).toBe(true);
+  expect(
+    fittedModelReferences(
+      { ...look, layers: look.layers.filter((layer) => layer.slot !== "CHEST") },
+      lookup,
+    ),
+  ).toBeUndefined();
+});

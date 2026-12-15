@@ -1067,6 +1067,259 @@ const anbuOutfit = new Map([
   ["HAND_1", "katana"],
 ]);
 
+const unmarkedBladeOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-tied"],
+  ["legs", "field-wrap-trousers"],
+  ["feet", "open-toe-training-sandals"],
+  ["CHEST", "ragged-wrap-tunic"],
+  ["HAND_1", "katana"],
+  ["HAND", "fingerless-gloves"],
+]);
+
+const veyraOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hairstyle-17b4801af2"],
+  ["legs", "loose-field-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "robe"],
+  ["NECK", "neck-wrap"],
+  ["HAND", "gloves"],
+  ["HAND_1", "jewel-staff"],
+  ["FACE", "mask"],
+]);
+
+const unmarkedShadowOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-low-spikes"],
+  ["legs", "field-wrap-trousers"],
+  ["feet", "open-toe-training-sandals"],
+  ["CHEST", "ragged-wrap-tunic"],
+  ["HEAD", "hood"],
+  ["FACE", "mask"],
+  ["HAND_1", "dagger"],
+  ["HAND", "fingerless-gloves"],
+  ["NECKLACE", "neck-wrap"],
+]);
+
+const ninjutsuSpecialistOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hairstyle-0f0698794a"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "open-toe-training-sandals"],
+  ["CHEST", "student-wrap-top"],
+  ["HEAD", "hood"],
+  ["BACK", "cloak"],
+  ["HAND_1", "dagger"],
+  ["BELT", "sash"],
+]);
+
+const mermaidJadeOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hairstyle-0f0698794a"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "single-shoulder-wrap"],
+  ["BELT", "hanging-side-sash"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["ARMS", "wrapped-forearm-plates"],
+  ["BACK", "plain-travel-cloak"],
+  ["HAND_1", "sword"],
+]);
+
+const waterGruntOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "water-wrap-tunic"],
+  ["HEAD", "hood"],
+  ["FACE", "mask"],
+  ["HAND", "gloves"],
+  ["HAND_1", "dagger"],
+]);
+
+const winterCrowOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "close-segmented-armour"],
+  ["HEAD", "headwear-85d99e4047"],
+  ["ARMS", "armarmour"],
+  ["LEGS", "legarmour"],
+  ["HAND", "gloves"],
+  ["SHOULDERS", "frayed-shoulder-mantle"],
+  ["BACK", "plain-travel-cloak"],
+  ["HAND_1", "sword"],
+]);
+
+const anbuCoordinatorOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-long"],
+  ["legs", "field-wrap-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "segmented-field-vest"],
+  ["FACE", "mask"],
+  ["HAND", "gloves"],
+  ["FOREARMS", "armarmour"],
+  ["NECK", "long-field-scarf"],
+  ["HAND_1", "katana"],
+]);
+
+const crownTagwrightOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "ragged-wrap-tunic"],
+  ["BACK", "ragged-serpent-cloak"],
+  ["NECKLACE", "low-neck-wrap"],
+  ["HAND_1", "dagger"],
+  ["HAND_2", "seal-card-fan"],
+  ["HEAD", "hood"],
+  ["FACE", "mask"],
+]);
+
+const moonShrineGuardianOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hairstyle-0f0698794a"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "tide-robe"],
+  ["HEAD", "crown"],
+  ["HAND_1", "elemental-staff"],
+]);
+
+const sparrowAgentOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["HAND", "fingerless-gloves"],
+  ["HEAD", "hood"],
+  ["FACE", "smooth-face-mask"],
+  ["CHEST", "edged-field-coat"],
+  ["NECK", "neck-wrap"],
+  ["SCARF", "long-field-scarf"],
+  ["FOREARMS", "wrapped-forearm-plates"],
+  ["SHINS", "bound-shin-guards"],
+  ["HAND_1", "dagger"],
+]);
+
+const vaultshadeGuardOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "footarmour"],
+  ["HAND", "gloves"],
+  ["CHEST", "plate"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["FOREARMS", "armarmour"],
+  ["SHINS", "legarmour"],
+  ["HEAD", "headwear-6c7ff7217b"],
+  ["BACK", "ragged-serpent-cloak"],
+  ["SASH", "ragged-guard-sash"],
+  ["HAND_1", "sword"],
+  ["HAND_2", "shield"],
+  ["FACE", "smooth-face-mask"],
+]);
+
+const shroudedTravellerOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "footarmour"],
+  ["HAND", "gloves"],
+  ["hair", "hair-long"],
+  ["HEAD", "hood"],
+  ["FACE", "mask"],
+  ["CHEST", "ragged-wrap-tunic"],
+  ["BACK", "ragged-serpent-cloak"],
+  ["NECK", "long-field-scarf"],
+  ["FOREARMS", "armarmour"],
+  ["HAND_1", "dagger"],
+]);
+
+const samuraiGuardOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "footarmour"],
+  ["HAND", "fingerless-gloves"],
+  ["HEAD", "headwear-85d99e4047"],
+  ["CHEST", "close-segmented-armour"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["SHINS", "legarmour"],
+  ["SASH", "ragged-guard-sash"],
+  ["HAND_1", "sword"],
+]);
+
+const warCommanderOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-low-knot"],
+  ["legs", "field-wrap-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["HEAD", "headwear-67c0b038be"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["FOREARMS", "armarmour"],
+  ["BACK", "ragged-serpent-cloak"],
+  ["SASH", "hanging-side-sash"],
+  ["HAND_1", "katana"],
+]);
+
+const kaizenArakuroOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-windswept"],
+  ["legs", "field-wrap-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "brawler-wrap-tunic"],
+  ["SHOULDERS", "left-lapped-pauldron"],
+  ["FOREARMS", "armarmour"],
+  ["NECK", "long-field-scarf"],
+  ["SASH", "hanging-side-sash"],
+  ["HAND_1", "katana"],
+]);
+
+const motZoellaOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-topknot"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["FACE", "smooth-face-mask"],
+  ["FOREARMS", "armarmour"],
+  ["HAND", "gloves"],
+  ["SASH", "hanging-side-sash"],
+  ["HAND_1", "katana"],
+]);
+
+const waywardBladeOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-topknot"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "close-segmented-armour"],
+  ["SHOULDERS", "left-lapped-pauldron"],
+  ["FOREARMS", "armarmour"],
+  ["MANTLE", "frayed-shoulder-mantle"],
+  ["NECK", "long-field-scarf"],
+  ["SASH", "hanging-side-sash"],
+  ["HAND_1", "sword"],
+]);
+
 const starterClothes = (head: "head-hard" | "head-soft") =>
   new Map([
     ["body", "body"],
@@ -1103,6 +1356,10 @@ const layeredPlateOutfit = (head: "head-hard" | "head-soft") =>
 const completeOutfits = {
   female: [
     academyOutfit,
+    veyraOutfit,
+    ninjutsuSpecialistOutfit,
+    mermaidJadeOutfit,
+    moonShrineGuardianOutfit,
     nyraOutfit,
     miraOutfit,
     mizuOutfit,
@@ -1125,6 +1382,20 @@ const completeOutfits = {
   ],
   male: [
     chuninOutlawOutfit,
+    unmarkedBladeOutfit,
+    unmarkedShadowOutfit,
+    waterGruntOutfit,
+    winterCrowOutfit,
+    anbuCoordinatorOutfit,
+    crownTagwrightOutfit,
+    sparrowAgentOutfit,
+    vaultshadeGuardOutfit,
+    shroudedTravellerOutfit,
+    samuraiGuardOutfit,
+    warCommanderOutfit,
+    kaizenArakuroOutfit,
+    motZoellaOutfit,
+    waywardBladeOutfit,
     bilgeCrewOutfit,
     forbiddenSorcererOutfit,
     wanderingSamuraiOutfit,

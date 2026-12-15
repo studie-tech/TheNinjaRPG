@@ -81,8 +81,8 @@ it("keeps the water guards' wrap colours on their exact artwork and thumbnails",
       "dagger",
     );
     expect(look?.layers.find((layer) => layer.slot === "HEAD")).toMatchObject({
-      profile: "rounded-hood",
-      materialColors: { cloth: "water-blue", trim: "water-white" },
+      profile: "hood",
+      materialColors: { cloth: "blue", secondary: "white", trim: "white" },
     });
     expect(
       resolveWorldActorAppearance({
@@ -2395,7 +2395,7 @@ it.each([
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-LmDfPrPIIJY-f9hzv7IJE-main-4e5cb7f3ea34.webp",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-LmDfPrPIIJY-f9hzv7IJE-thumbnail-50526a6e56e2.png",
     "male",
-    "tunic-43ca6c36b9",
+    "close-segmented-armour",
     "sword",
     null,
   ],

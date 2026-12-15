@@ -2318,5 +2318,207 @@
       "category": "hair",
       "format": "model"
     }
+  },
+  "water-wrap-tunic": {
+    "source": "d738097e0d4c109c70b8f0d170f5e04917f0cb7629d98c8727159c0a761cf6fe",
+    "defaultColor": "water-blue",
+    "artwork": [
+      "5f22b7f5df19626fac6ca713494ee77f3790eef188a98ddfe20c96c878ba31e9"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJndBl43mojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+      "sha256": "42b7aa6179c23e681e216d3b9b96e50edacc0b34cc2dbaa7491a42522d2cef77",
+      "bytes": 1737,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "brawler-wrap-tunic": {
+    "source": "78dd8f75a566b872ab11f352054242073507063c5f4b133986da83d978678836",
+    "defaultColor": "black",
+    "artwork": [
+      "a42b33fd4f25f4af83ab53926632786b878f7bb4437cb8518f2ab5ac2cd41e81"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJwynekOT2j854CWbaITZyegfXimvd7s16cO0h",
+      "sha256": "435a648c477470b08f288077ecc17862b8ae2b1b67292d4ab4092934398835b9",
+      "bytes": 1819,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "headwear-67c0b038be": {
+    "source": "fc03192dcf77932cf8bfee68d4e8468d090d5cc212b4e15500ca2b73a88e3fc2",
+    "defaultColor": "gray",
+    "artwork": [
+      "e031f94f07e7b23e78d707cc4b7f0337d26be2511c96ec20ab29941405559fc8",
+      "9e3c0a6a92f2544eb16945a37f03edc7cc023b9bdec589da4ddca725b97fd297"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmVljo1HE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+      "sha256": "6833ac6cf95b1748e53e4bbbb4304e4c2c950ce67a48b69ab029a36255734133",
+      "bytes": 1468,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "segmented-field-vest": {
+    "source": "8e2df0bf569c08f5ffd8f18b7568d3a1234ec37dbed6a05359fe2d9e0c3a0030",
+    "defaultColor": "black",
+    "artwork": [
+      "26041bdc6d0e813b124c12c6ffd819c96bd77eddd8369b17dcdecb6eb37e6206"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeLbumsyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+      "sha256": "2085b3a568ec2ce3339ddea0c94e24f6704b2e20e7eaf9d085d4cafd78b5dea4",
+      "bytes": 1554,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "headwear-85d99e4047": {
+    "source": "0b3c5b3dfe62c2052b3cbf5f891cc4b76db0747e1b4a8601d13c38e72e5ccf33",
+    "defaultColor": "gray",
+    "artwork": [
+      "c7668effd42d11731e5c5caa70b6b6cfc30ad81294cb92b8d7eec0ea8c28bbbc",
+      "dd72bd8b523aa35f4abeee61c6f7ebc1892a74fd8340949c8884799822c81598"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMuOKngtsO4cexqW2RDgkE3zZbNXSFGitmnar",
+      "sha256": "3164cd3fce171f8e75eb8ca66a22d1f56f507e92500230b0a06529540e77d0ee",
+      "bytes": 1494,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "student-wrap-top": {
+    "source": "07e0a5b9301cadd8ccf978d5c27eb6d6d30368fd779e00df243d344c15ce33f3",
+    "defaultColor": "blue",
+    "artwork": [
+      "dc66e96780abff16fb76abb7877ddebcc2e4dba87d2989a9de041cc5048987b5"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJayMmFMYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
+      "sha256": "47cebf64f0a37afb9ee95688c4b991c92cffc5cd97e919c55d373885e95a132f",
+      "bytes": 1661,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "hair-topknot": {
+    "source": "1d361953e33840f890636dee6c2731003294bdabfb410ba7ae19797fafcbb7a7",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ39k2kjf8pYHJX5rdkUTfOKtvu2eGIELmSWqB",
+      "sha256": "359f8e55c4fac1c4ccc160386dd4736ab39a792f59867c576db91fd724378b47",
+      "bytes": 1249,
+      "category": "hair",
+      "format": "model"
+    }
+  },
+  "close-segmented-armour": {
+    "source": "5b742990751bd7b90112e772ba55e3f92a48706058afc833dc51846fc1ad8c59",
+    "defaultColor": "black",
+    "artwork": [
+      "15caff0fc6be9c7dade462f716ba8071ff87ff61a310d04ec02e5d3d7b5734a1",
+      "2973f92180b73e25a82b4074e2fa2586af34d5ccb588de597cb816c5ec9ecbfe"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrQjSW7huJPmdY8zI2ptZXAoEj1c6BMKvrQOx",
+      "sha256": "db8d8cb5915a6e0757e0826baa8ed1b33559ddb2d4cdcc19f345b90a6cd63f9f",
+      "bytes": 1721,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "hair-tied": {
+    "source": "c1395ee0139bcfb8a4cc1e84493d307f9f244d0032eaa1001dd9bbf3c34b7058",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrtLFU6nhuJPmdY8zI2ptZXAoEj1c6BMKvrQO",
+      "sha256": "149cc6f812c6adce6227b19ac63d4d3d9ce7eec24292a19560615179515a0e0a",
+      "bytes": 1266,
+      "category": "hair",
+      "format": "model"
+    }
+  },
+  "single-shoulder-wrap": {
+    "source": "437b8c2c9975dc4e04b5be81ede53778094abf6dd4ef0c5c695c10461d408582",
+    "defaultColor": "orange",
+    "artwork": [
+      "4682bc47723a10be5e4e51e95c9fa306b02e22bf72895ea3da5970777b025755"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxEEARzhWZsq9k0Von5rUfP6OgQ2TyptCKHS4",
+      "sha256": "70db790817dac1e7f38ad4d2b43ec9121b8f68e2dc6d476afccfb82c98e9d52a",
+      "bytes": 1771,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "hairstyle-17b4801af2": {
+    "source": "dc46bf2ec1e1cb3ca85591888be6e91291afb1f338b202bc40e7513d1099a9f1",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJryANoghuJPmdY8zI2ptZXAoEj1c6BMKvrQOx",
+      "sha256": "625d03d8b006e5d361edb8a63fd49af30e75af28ddbe38d6d9b1f8ff1636b106",
+      "bytes": 1258,
+      "category": "hair",
+      "format": "model"
+    }
+  },
+  "tide-robe": {
+    "source": "6f5ba8d97eb8465139e99a11621eb2968eb75004d40d8d1cdf43d0da23a51e8f",
+    "defaultColor": "tide-blue",
+    "artwork": [
+      "39304fd3a0f41ee145da821611da75a1d70b85a39b3efe0b16229628e91dfe35"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJP4xooSpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
+      "sha256": "a0e61ef2c809fdf81d40fc7bbcc952ad1181e5630d27902e90d04381d28bb231",
+      "bytes": 1613,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "ragged-wrap-tunic": {
+    "source": "8d2bb51b38280ee209854f3bc594434ae4bee32cfe95f2214d15d47175d24685",
+    "defaultColor": "weathered-gray",
+    "artwork": [
+      "8e34709ee740d0afc682872c02d8c4d5868bed6c7c5bd9896c8a6151d2609abd"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCgi77M26OYrIJuNP1pvSyz29edFtKbngjRcA",
+      "sha256": "0955d5f8813a897f7009a57447f7c903e52fc33bf08135052ade8c2740710038",
+      "bytes": 1800,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "headwear-6c7ff7217b": {
+    "source": "93534a71816f86f357be981e32b477243ef6e3517ac99f3d4f4cae885d8a784a",
+    "defaultColor": "gray",
+    "artwork": [
+      "937d4af9c1ed2a4930c3a4b5ec40a7b3a70b074e0b02323fc49647114d585020",
+      "02b385788ba0e7a38832109b3a241bd31f316e2a6d92214b454c247c62712f22"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQsS1UGjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+      "sha256": "33676f10848a7adac48b20f6a03896f785ffb5ce3227519f8feeab2b8a083d1c",
+      "bytes": 1493,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "edged-field-coat": {
+    "source": "5a493009fd81b9aa852f5b3d03af832a550028e3b686e2f84abae7d51b82fd18",
+    "defaultColor": "black",
+    "artwork": [
+      "35278ce8c980c70245ea4df17bd77c54f2ff9134b7b391727f5dcf5753b28edd"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHVRk40QvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "f5cc4699c17adb87b38fc075dc851083b5b8631ddb794ef110bba0dec2989c39",
+      "bytes": 1840,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }

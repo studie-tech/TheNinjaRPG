@@ -2161,11 +2161,12 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
           {
             slot: "HEAD",
-            profile: "rounded-hood",
-            color: "water-blue",
+            profile: "hood",
+            color: "blue",
             materialColors: {
-              cloth: "water-blue",
-              trim: "water-white",
+              cloth: "blue",
+              secondary: "white",
+              trim: "white",
             },
           },
           {
@@ -13993,7 +13994,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             eyes: "brown",
           },
           {
-            slot: "HAIR",
+            slot: "hair",
             profile: "hairstyle-0f0698794a",
             color: "brown",
           },
@@ -14038,7 +14039,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
           {
             slot: "HEAD",
-            profile: "rounded-hood",
+            profile: "hood",
             color: "black",
             materialColors: {
               cloth: "black",
@@ -18079,7 +18080,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
           {
             slot: "CHEST",
-            profile: "tunic-43ca6c36b9",
+            profile: "close-segmented-armour",
             color: "black",
             materialColors: {
               cloth: "black",
