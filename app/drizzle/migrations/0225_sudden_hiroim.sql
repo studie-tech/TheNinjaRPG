@@ -4174,3 +4174,96 @@ WHERE actor.userId = 'H3pNj2qUWpMpVRINiH6Vn' AND BINARY actor.userId = 'H3pNj2qU
   AND BINARY costume.characterProfile = 'echo-fan' AND BINARY design.id = 'echo-fan' AND design.type = 'CHARACTER' AND design.hidden = FALSE
   AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '1c5a3c47129f901e3add117d143ef81366165130e497cf808cc50a1e2c0cb2f8'
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('blossom-wheel', 'Blossom wheel', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnPqzCqmojJ0EqeDCvBrNmZaXVdY97gSpOWiA', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPNWzJDpKeUGyX2kj6u45AOQiSa1zYH0mqZoc","sha256":"db83a5c6f15ebdec6fc889a81f49c8e9010d0ae165e763c575119feb693401f3","bytes":1701,"category":"headgear","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('icebranch-crown', 'Icebranch crown', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJz8ClCdemvaQu94EYJs8HpxVzofny6iPtbgCZ', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuWN1ytCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b","sha256":"9a266841d36b803d85ccea637d2f645b818882b42c70a99231a065cbb644474c","bytes":1663,"category":"headgear","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('thatch-hat', 'Woven straw hat', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJURWoCcILCIhwPniJ69VxpvAbTDWkOyGzS8rM', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCCq9Tp26OYrIJuNP1pvSyz29edFtKbngjRcA","sha256":"36f192bbc06ae93cbee2bfaa91cb764d7e2680ae70e502eaf3e7b7c6fbe6d68a","bytes":1722,"category":"headgear","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'harvest-travel-hat', 'Harvest Travel Hat', 'A woven straw hat with a ribbed brim and a dark fringe.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'HEAD', 'SELF', design.image, design.id, 'straw',
+  JSON_OBJECT('cloth','straw','metal','reed','secondary','black'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'thatch-hat' AND BINARY design.id = 'thatch-hat' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '36f192bbc06ae93cbee2bfaa91cb764d7e2680ae70e502eaf3e7b7c6fbe6d68a'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'harvest-travel-hat'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId = 'z-5yOixqfgvxakGkP-2mE' AND BINARY actor.userId = 'z-5yOixqfgvxakGkP-2mE'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE AND actor.inArena = TRUE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-z-5yOixqfgvxakGkP-2mE-main-b349f9771cb4.webp'
+  AND BINARY costume.id = 'harvest-travel-hat' AND BINARY costume.name = 'Harvest Travel Hat'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'HEAD' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'straw'
+  AND costume.characterMaterialColors = JSON_OBJECT('cloth','straw','metal','reed','secondary','black')
+  AND BINARY costume.characterProfile = 'thatch-hat' AND BINARY design.id = 'thatch-hat' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '36f192bbc06ae93cbee2bfaa91cb764d7e2680ae70e502eaf3e7b7c6fbe6d68a'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'icebranch-diadem', 'Icebranch Diadem', 'Pale branching antlers edged with glacial blue.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'HEAD', 'SELF', design.image, design.id, 'rime',
+  JSON_OBJECT('cloth','rime','metal','silverice','trim','silverice'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'icebranch-crown' AND BINARY design.id = 'icebranch-crown' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '9a266841d36b803d85ccea637d2f645b818882b42c70a99231a065cbb644474c'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'icebranch-diadem'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId = 'HF7DU5E-Eo3bgxQ-R0pS8' AND BINARY actor.userId = 'HF7DU5E-Eo3bgxQ-R0pS8'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE AND actor.inArena = TRUE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/jP9H2n07VZ7SmKj8-YfcK.webp'
+  AND BINARY costume.id = 'icebranch-diadem' AND BINARY costume.name = 'Icebranch Diadem'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'HEAD' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'rime'
+  AND costume.characterMaterialColors = JSON_OBJECT('cloth','rime','metal','silverice','trim','silverice')
+  AND BINARY costume.characterProfile = 'icebranch-crown' AND BINARY design.id = 'icebranch-crown' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '9a266841d36b803d85ccea637d2f645b818882b42c70a99231a065cbb644474c'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'flowering-halo', 'Flowering Halo', 'A gilded wheel of spokes framed by flowering branches.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'HEAD', 'SELF', design.image, design.id, 'plum',
+  JSON_OBJECT('cloth','plum','metal','brass','trim','blush'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'blossom-wheel' AND BINARY design.id = 'blossom-wheel' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'db83a5c6f15ebdec6fc889a81f49c8e9010d0ae165e763c575119feb693401f3'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'flowering-halo'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId = 'yyl49IwWOet9jax-5Dv0a' AND BINARY actor.userId = 'yyl49IwWOet9jax-5Dv0a'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE AND actor.inArena = TRUE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/m-Dl27oHF1rtNlyAm-dv6.webp'
+  AND BINARY costume.id = 'flowering-halo' AND BINARY costume.name = 'Flowering Halo'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'HEAD' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'plum'
+  AND costume.characterMaterialColors = JSON_OBJECT('cloth','plum','metal','brass','trim','blush')
+  AND BINARY costume.characterProfile = 'blossom-wheel' AND BINARY design.id = 'blossom-wheel' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'db83a5c6f15ebdec6fc889a81f49c8e9010d0ae165e763c575119feb693401f3'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;

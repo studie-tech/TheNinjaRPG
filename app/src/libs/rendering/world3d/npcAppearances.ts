@@ -504,6 +504,146 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
     {
       appearance: {
         version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "shadow-body", color: "shadow" },
+          { slot: "head", profile: "skeletal-visage", color: "ivory", eyes: "orange" },
+          { slot: "hair", profile: "hair-flowing", color: "gray" },
+          { slot: "legs", profile: "pants", color: "black" },
+          { slot: "feet", profile: "boots", color: "black" },
+          {
+            slot: "CHEST",
+            profile: "ceremonial-wrap",
+            color: "purple",
+            materialColors: {
+              cloth: "purple",
+              trim: "gold",
+              secondary: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "blossom-wheel",
+            color: "plum",
+            materialColors: { cloth: "plum", metal: "brass", trim: "blush" },
+          },
+          {
+            slot: "HAND_1",
+            profile: "caged-crystal-staff",
+            color: "gold",
+            materialColors: { metal: "gold", wood: "brown", trim: "gold", gem: "red" },
+          },
+        ],
+      },
+      files: ["m-Dl27oHF1rtNlyAm-dv6.webp", "thumbnail-3HSEIuoWRX10JnUkvXvkT.png"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "light" },
+          { slot: "head", profile: "head-hard", color: "light", eyes: "blue" },
+          { slot: "hair", profile: "hair-messy", color: "white" },
+          { slot: "legs", profile: "pants", color: "black" },
+          { slot: "feet", profile: "boots", color: "black" },
+          {
+            slot: "CHEST",
+            profile: "sleeved-segmented-cuirass",
+            color: "gray",
+            materialColors: {
+              metal: "gray",
+              cloth: "blue",
+              secondary: "gray",
+              trim: "silver",
+              leather: "black",
+            },
+          },
+          { slot: "FACE", profile: "mask", color: "black" },
+          {
+            slot: "MANTLE",
+            profile: "frayed-shoulder-mantle",
+            color: "white",
+            materialColors: {
+              cloth: "white",
+              secondary: "gray",
+              trim: "white",
+              leather: "gray",
+            },
+          },
+          { slot: "HAND", profile: "gloves", color: "black" },
+          {
+            slot: "HEAD",
+            profile: "icebranch-crown",
+            color: "rime",
+            materialColors: { cloth: "rime", metal: "silverice", trim: "silverice" },
+          },
+          {
+            slot: "BACK",
+            profile: "archer-quiver",
+            color: "gray",
+            materialColors: {
+              leather: "gray",
+              wood: "black",
+              cloth: "white",
+              trim: "silver",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "field-archer-bow",
+            color: "blue",
+            materialColors: { wood: "blue", metal: "silver", cloth: "white" },
+          },
+        ],
+      },
+      files: ["jP9H2n07VZ7SmKj8-YfcK.webp", "thumbnail-78wldmETs4iaW1-pdme9B.png"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "olive" },
+          { slot: "head", profile: "head-soft", color: "olive", eyes: "brown" },
+          { slot: "legs", profile: "field-wrap-trousers", color: "brown" },
+          { slot: "feet", profile: "open-toe-training-sandals", color: "brown" },
+          {
+            slot: "CHEST",
+            profile: "open-travel-kimono",
+            color: "teal",
+            materialColors: { cloth: "teal", trim: "brown", secondary: "brown" },
+          },
+          { slot: "BELT", profile: "field-sash-pouch", color: "brown" },
+          {
+            slot: "HEAD",
+            profile: "thatch-hat",
+            color: "straw",
+            materialColors: { cloth: "straw", metal: "reed", secondary: "black" },
+          },
+          {
+            slot: "NECK",
+            profile: "low-neck-wrap",
+            color: "green",
+            materialColors: { cloth: "green" },
+          },
+          {
+            slot: "BACK",
+            profile: "plain-travel-cloak",
+            color: "green",
+            materialColors: { cloth: "green", secondary: "green", trim: "brown" },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-z-5yOixqfgvxakGkP-2mE-main-b349f9771cb4.webp",
+        "ai-sprite-20261018-z-5yOixqfgvxakGkP-2mE-thumbnail-97dba04fe7eb.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
         body: "female",
         layers: [
           { slot: "body", profile: "body", color: "ivory" },
