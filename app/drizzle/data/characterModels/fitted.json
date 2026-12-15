@@ -1014,6 +1014,13 @@
       "bytes": 1244,
       "category": "hair",
       "format": "model"
+    },
+    "withStarterShirt": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqWit24dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
+      "sha256": "2dea47b594c4d60687bf6eaa7638a0c653a3a341495c2e1778e11422ec068112",
+      "bytes": 1262,
+      "category": "hair",
+      "format": "model"
     }
   },
   "long-sleeved-field-coat": {
@@ -1344,6 +1351,13 @@
       "bytes": 1255,
       "category": "hair",
       "format": "model"
+    },
+    "withStarterShirt": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtsaliBUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
+      "sha256": "32b8a4fa949f691cdf196b2a5f4f681544adc5b76d8181fca976bb7427a460ba",
+      "bytes": 1279,
+      "category": "hair",
+      "format": "model"
     }
   },
   "plain-travel-cloak": {
@@ -1539,6 +1553,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7dYMSI4XKPBOUWGyFuM4DlL1v5HNTZhkte0z",
       "sha256": "9e15e28cd50f5e3e477b12ff13c59b6614dc28a7ea9106042f67145320b1a7c6",
       "bytes": 1247,
+      "category": "hair",
+      "format": "model"
+    },
+    "withStarterShirt": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYUn5jROMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
+      "sha256": "b4892bf904321aa9881ff514cab57227e67614ac923aa8b852617e87fd72b426",
+      "bytes": 1245,
       "category": "hair",
       "format": "model"
     }
@@ -1985,6 +2006,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnojXcWmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
       "sha256": "79f330b0b939c4e606551dacacf405e7440f1a68cacd6f37b2b1eb7d56e76d39",
       "bytes": 1271,
+      "category": "hair",
+      "format": "model"
+    },
+    "withStarterShirt": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCVQLhk26OYrIJuNP1pvSyz29edFtKbngjRcA",
+      "sha256": "6fb95cc56b6e581d8c63b200087011a65b8bef8144400a031030393611cf0566",
+      "bytes": 1274,
       "category": "hair",
       "format": "model"
     }

@@ -446,18 +446,49 @@ it.each(["Male", "Female"])(
       }
       expect(starter).toEqual(saved);
     }
-    for (const trait of [
-      "Bob Hair",
-      "Flowing Hair",
-      "Windswept Hair",
-      "Waist Length Hair",
-    ]) {
+  },
+);
+
+it.each(["Male", "Female"])(
+  "restores the %s open-collar hairstyle after removing a hood",
+  (gender) => {
+    for (const [trait, profile] of [
+      ["Bob Hair", "hair-bob"],
+      ["Flowing Hair", "hair-flowing"],
+      ["Windswept Hair", "hair-windswept"],
+      ["Waist Length Hair", "hairstyle-0f0698794a"],
+    ] as const) {
+      const starter = resolveSpriteAppearance({
+        gender,
+        attributes: [trait, "Blue Hair"],
+      });
+      const hood = { slot: "HEAD", profile: "hood", color: "black" };
+      const covered = withSpriteEquipment(starter, [hood]);
+      expect(fittedModelReferences(covered, lookup)?.get(profile)?.sha256).toBe(
+        fitted[profile].manifest.sha256,
+      );
+      const bare = {
+        ...covered,
+        layers: covered.layers.filter((l) => l.slot !== "HEAD"),
+      };
+      expect(bare).toEqual(starter);
+      expect(fittedModelReferences(bare, lookup)?.get(profile)?.sha256).toBe(
+        fitted[profile].withStarterShirt.sha256,
+      );
       expect(
-        fittedModelReferences(
-          resolveSpriteAppearance({ gender, attributes: [trait] }),
-          lookup,
+        fittedModelReferences(bare, (id) =>
+          id === profile ? lookup("shirt") : lookup(id),
         ),
       ).toBeUndefined();
+      for (const layer of [
+        { slot: "CHEST", profile: "robe", color: "blue" },
+        { slot: "ITEM_1", profile: "scarf", color: "red" },
+        { slot: "LEGS", profile: "yT1hFiwBqw7ZTu3eQOW9P", color: "black" },
+      ]) {
+        expect(
+          fittedModelReferences(withSpriteEquipment(bare, [layer]), lookup),
+        ).toBeUndefined();
+      }
     }
   },
 );
