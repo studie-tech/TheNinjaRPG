@@ -701,6 +701,40 @@ it.each([
     profile: "flame-fists",
   },
   {
+    name: "Gatemaster Monzen",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzPdc6U4YLO23pR7lfVXK58YSMqjdWDakGBhJA",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-ZcnO756FBRnsTIQSimdLt.png",
+    size: 13,
+    profile: "lapped-guard-cuirass",
+  },
+  {
+    name: "Veteran Skyglass Sentinel",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",
+    avatarLight:
+      "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    size: 14,
+    profile: "lapped-guard-cuirass",
+  },
+  {
+    name: "Skyglass Sentinel",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-thumbnail-722e20ed5d0f.png",
+    size: 14,
+    profile: "lapped-guard-cuirass",
+  },
+  {
+    name: "Looting Sentinel",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-_qoItl47G3PrNevcPsxw7.png",
+    size: 14,
+    profile: "lapped-guard-cuirass",
+  },
+  {
     name: "Spiral Saboteur",
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",

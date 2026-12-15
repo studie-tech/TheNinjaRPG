@@ -342,9 +342,9 @@
   "wrapped-forearm-plates": {
     "source": "025a3d76054011627aae3a8340ab1a423b8cc8cee475857f190c6dcc44113d69",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJn8VKOSmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
-      "sha256": "2dfb02b6f5c56ac9e82b30a75e1a8e25bd2d283de7f245ee3076009c2ccaf262",
-      "bytes": 1558,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0WFYH8grYldRWJcD6vE10SjNsXHeA9pVMfQi",
+      "sha256": "0079690195a4320c01d55da5933d30634cf33272ddc78051443d076677857572",
+      "bytes": 1582,
       "category": "equipment",
       "format": "model"
     }
@@ -1055,6 +1055,66 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhQh3wNMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
       "sha256": "87059fce43d3fb24ea803f31b1bbb05efb3eb9494a3ebd70cf803e1216811b09",
       "bytes": 1615,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "shoes-253094259c": {
+    "source": "8504ad3be4f8605e2827bc17049f3e8e68af17ca308fbb84f6c04560866c7e6f",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1zCEysb6bo95WClq4K0wxZUmJcvThgdVenO3",
+      "sha256": "7559db60b0b8499e9f141f98a0875902ea42f4e0bafd8a2e9986d61ac34f0879",
+      "bytes": 1562,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "ridged-guard-visor": {
+    "source": "f5f2d2eea0142fe2e8dad08765bd71db855b664c4f86d1c9e5882122e0aefdba",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHLwHoCQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "4030242146663a5dd921246bff6ae8f4640121cdae8162b2ececd553df451694",
+      "bytes": 1583,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "panelled-field-trousers": {
+    "source": "1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQyDSyjhzBPya1rwfCIqOTU0cV5xgsMeo3u2E",
+      "sha256": "0aa3c99c9102565295e7301d22887d908b3f6b7087f170f1fc13705d70ee77c6",
+      "bytes": 1554,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "rounded-knee-greaves": {
+    "source": "5393867a220548930e11b28ddcf40b1997c254a2488d5e4bb5ba2a989a46da59",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCmxUqjr26OYrIJuNP1pvSyz29edFtKbngjRc",
+      "sha256": "a052680bb0c5426d1ceef25cd4bd2635f7d1cc27a75cf34568bb8f932e54d410",
+      "bytes": 1587,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "gloves-564c192a68": {
+    "source": "3fb89838aae8eb4ca327161b3edf43c07f1a776942866e8bc8baf8009951dd75",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqFbjlQdkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
+      "sha256": "7d4ceff3bd0d8fbb9040c647f8b01b88ce148e25bf82c78557795d812a1ebe78",
+      "bytes": 1564,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "lapped-guard-cuirass": {
+    "source": "050cdb61014da794e938d0616fecce47aa8950c84f457e1fb36fbebe4f693a57",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWZeNX9vszvj71yaSYC0MDOmbko5q9JAGuLHf",
+      "sha256": "0192c72763a8b37c44a2bbd22ed981c3ef413fc867d810153308fdd3261db1dc",
+      "bytes": 1598,
       "category": "equipment",
       "format": "model"
     }
