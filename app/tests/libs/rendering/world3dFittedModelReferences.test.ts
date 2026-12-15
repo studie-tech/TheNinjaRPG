@@ -597,6 +597,33 @@ it.each([
     profile: "ceremonial-wrap",
   },
   {
+    name: "Yokai: Momo",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-kkRImVBXHpsbT5umRzTEo-main-e1ecfa3b3e99.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-kkRImVBXHpsbT5umRzTEo-thumbnail-16d46154826b.png",
+    size: 7,
+    profile: "open-travel-kimono",
+  },
+  {
+    name: "Sun Praiser",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-z-5yOixqfgvxakGkP-2mE-main-b349f9771cb4.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-z-5yOixqfgvxakGkP-2mE-thumbnail-97dba04fe7eb.png",
+    size: 9,
+    profile: "open-travel-kimono",
+  },
+  {
+    name: "Amaterasu's Avatar",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2ynvJXB7NSFaa-Ygyuy_c-main-3905dd4ba72b.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2ynvJXB7NSFaa-Ygyuy_c-thumbnail-1d4d1c113295.png",
+    size: 8,
+    profile: "open-travel-kimono",
+  },
+  {
     name: "Spiral Saboteur",
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",
