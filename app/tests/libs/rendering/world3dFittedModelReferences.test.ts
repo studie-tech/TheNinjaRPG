@@ -412,6 +412,27 @@ it.each(["Male", "Female"])(
         fittedModelReferences(worn, (id) => (id === profile ? null : lookup(id))),
       ).toBeUndefined();
     }
+    const shortEars = "H910LySdhM5FzVjAiMOo-";
+    for (const garment of ["AOIDPvY_Ko3lPbdUxofKL", "VdFaEliF0d6rz-1orjL6S"] as const) {
+      const set = [
+        wear("HEAD", shortEars, "orange"),
+        wear("LEGS", garment, "prismatic"),
+      ];
+      const outfit = withSpriteEquipment(starter, set);
+      const selected = fittedModelReferences(outfit, lookup);
+      expect(selected?.get(garment)?.sha256).toBe(fitted[garment].manifest.sha256);
+      expect(selected?.get(shortEars)?.sha256).toBe(fitted[shortEars].manifest.sha256);
+      for (const extra of [
+        wear("CHEST", "robe"),
+        wear("WAIST", "skirt"),
+        wear("KEYSTONE", "crown"),
+        wear("WAIST", "belt"),
+      ]) {
+        expect(
+          fittedModelReferences(withSpriteEquipment(starter, [...set, extra]), lookup),
+        ).toBeUndefined();
+      }
+    }
     for (const pair of [
       [wear("HEAD", ears), wear("KEYSTONE", "crown")],
       [wear("LEGS", tail), wear("WAIST", "skirt")],
