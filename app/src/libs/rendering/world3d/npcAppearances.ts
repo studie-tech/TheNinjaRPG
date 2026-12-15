@@ -1537,7 +1537,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261019-v3-d6g0mOM7RBSsYI1hrUVT9-main-ae7a2d4e4029.webp"],
+      files: [
+        "ai-sprite-20261019-v3-d6g0mOM7RBSsYI1hrUVT9-main-ae7a2d4e4029.webp",
+        "ai-sprite-20261019-v3-d6g0mOM7RBSsYI1hrUVT9-thumbnail-dca00cd102c1.png",
+      ],
     },
     {
       appearance: {
@@ -1688,7 +1691,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp"],
+      files: [
+        "ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp",
+        "ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-thumbnail-165e9af90702.png",
+      ],
     },
     {
       appearance: {
@@ -2442,7 +2448,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261018-CtJJwiyX3Vch5WcqBQGVF-main-20941ae16687.webp"],
+      files: [
+        "ai-sprite-20261018-CtJJwiyX3Vch5WcqBQGVF-main-20941ae16687.webp",
+        "ai-sprite-20261018-CtJJwiyX3Vch5WcqBQGVF-thumbnail-4822b4dc6b8f.png",
+      ],
     },
     {
       appearance: {
@@ -2577,7 +2586,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261018-5uEZ5he_7epGbeS2OnZd--main-3a476fb4e895.webp"],
+      files: [
+        "ai-sprite-20261018-5uEZ5he_7epGbeS2OnZd--main-3a476fb4e895.webp",
+        "ai-sprite-20261018-5uEZ5he_7epGbeS2OnZd--thumbnail-cae89ab5b2fc.png",
+      ],
     },
     {
       appearance: {
@@ -2687,7 +2699,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261018-Z3vzT_0GsIgvRUfg9aNhQ-main-67c013c555e5.webp"],
+      files: [
+        "ai-sprite-20261018-Z3vzT_0GsIgvRUfg9aNhQ-main-67c013c555e5.webp",
+        "ai-sprite-20261018-Z3vzT_0GsIgvRUfg9aNhQ-thumbnail-89461a8a3b1e.png",
+      ],
     },
     {
       appearance: {
@@ -2780,7 +2795,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261019-v3-bCTTWqMLn_clRjR21aB2N-main-026fa96d4dcf.webp"],
+      files: [
+        "ai-sprite-20261019-v3-bCTTWqMLn_clRjR21aB2N-main-026fa96d4dcf.webp",
+        "ai-sprite-20261019-v3-bCTTWqMLn_clRjR21aB2N-thumbnail-9f0e325d50e3.png",
+      ],
     },
     {
       appearance: {
@@ -2851,7 +2869,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261018-Pa4EvM_KWsTaKhnFjoSLo-main-5efcc27bdf94.webp"],
+      files: [
+        "ai-sprite-20261018-Pa4EvM_KWsTaKhnFjoSLo-main-5efcc27bdf94.webp",
+        "ai-sprite-20261018-Pa4EvM_KWsTaKhnFjoSLo-thumbnail-71008d2dec18.png",
+      ],
     },
     {
       appearance: {
@@ -2920,7 +2941,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261018-cmDVrDjtqNZx0-5drdUFg-main-a806a1211160.webp"],
+      files: [
+        "ai-sprite-20261018-cmDVrDjtqNZx0-5drdUFg-main-a806a1211160.webp",
+        "ai-sprite-20261018-cmDVrDjtqNZx0-5drdUFg-thumbnail-c3abd45a6376.png",
+      ],
     },
     {
       appearance: {
@@ -2989,7 +3013,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261018-UrAEVY5QvtQqKs-XB92PX-main-66ecba90b2d4.webp"],
+      files: [
+        "ai-sprite-20261018-UrAEVY5QvtQqKs-XB92PX-main-66ecba90b2d4.webp",
+        "ai-sprite-20261018-UrAEVY5QvtQqKs-XB92PX-thumbnail-e6f338e601f6.png",
+      ],
     },
     {
       appearance: {
@@ -3068,7 +3095,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261018-wx3d7Kei4hg4oFdyC_RzA-main-6b13f590ed49.webp"],
+      files: [
+        "ai-sprite-20261018-wx3d7Kei4hg4oFdyC_RzA-main-6b13f590ed49.webp",
+        "ai-sprite-20261018-wx3d7Kei4hg4oFdyC_RzA-thumbnail-fe753f05727b.png",
+      ],
     },
     {
       appearance: {
@@ -3130,7 +3160,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261018-xGoYjB_ZkuHH8WPWRGapd-main-790ad439d27d.webp"],
+      files: [
+        "ai-sprite-20261018-xGoYjB_ZkuHH8WPWRGapd-main-790ad439d27d.webp",
+        "ai-sprite-20261018-xGoYjB_ZkuHH8WPWRGapd-thumbnail-f1cbbd4b876b.png",
+      ],
     },
     {
       appearance: {
@@ -3269,7 +3302,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261018-SJs7nn-cUwy-VtLt_vMwC-main-1ce543afc1c1.webp"],
+      files: [
+        "ai-sprite-20261018-SJs7nn-cUwy-VtLt_vMwC-main-1ce543afc1c1.webp",
+        "ai-sprite-20261018-SJs7nn-cUwy-VtLt_vMwC-thumbnail-079d5f7ad07d.png",
+      ],
     },
     {
       appearance: {
@@ -3419,7 +3455,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261018-2ZF5jMvECgiNBgrr4icqk-main-bed7ec52b7fd.webp"],
+      files: [
+        "ai-sprite-20261018-2ZF5jMvECgiNBgrr4icqk-main-bed7ec52b7fd.webp",
+        "ai-sprite-20261018-2ZF5jMvECgiNBgrr4icqk-thumbnail-11412b99be5b.png",
+      ],
     },
     {
       appearance: {
@@ -3538,7 +3577,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261018-rKWmoT0Ez1q4r8jEqprWP-main-648922cea9c5.webp"],
+      files: [
+        "ai-sprite-20261018-rKWmoT0Ez1q4r8jEqprWP-main-648922cea9c5.webp",
+        "ai-sprite-20261018-rKWmoT0Ez1q4r8jEqprWP-thumbnail-ade046c3a5ce.png",
+      ],
     },
     {
       appearance: {
@@ -3959,53 +4001,81 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261018-dyfMWA6XKYYW4hVkXVKIj-main-b924c89051a5.webp"],
+      files: [
+        "ai-sprite-20261018-dyfMWA6XKYYW4hVkXVKIj-main-b924c89051a5.webp",
+        "ai-sprite-20261018-dyfMWA6XKYYW4hVkXVKIj-thumbnail-371bb8ddf5c6.png",
+      ],
     },
     {
       appearance: fieldNinjaAppearance({ sheath: true }),
-      files: ["ai-sprite-20261018-k39_BaK1sl9v5XJtCSVE9-main-1f2ace64b05b.webp"],
+      files: [
+        "ai-sprite-20261018-k39_BaK1sl9v5XJtCSVE9-main-1f2ace64b05b.webp",
+        "ai-sprite-20261018-k39_BaK1sl9v5XJtCSVE9-thumbnail-f1dce91d43bb.png",
+      ],
     },
     {
       appearance: fieldNinjaAppearance({ shinWraps: "blue" }),
-      files: ["ai-sprite-20261018--OLzmohHbypVgSE2uc2vk-main-894aae1672d4.webp"],
+      files: [
+        "ai-sprite-20261018--OLzmohHbypVgSE2uc2vk-main-894aae1672d4.webp",
+        "ai-sprite-20261018--OLzmohHbypVgSE2uc2vk-thumbnail-d0a9048cd2aa.png",
+      ],
     },
     {
       appearance: fieldNinjaAppearance({}),
       files: [
         "ai-sprite-20261018-1hWItxdiMIDC8IWOsDQ0d-main-498d624d99dc.webp",
+        "ai-sprite-20261018-1hWItxdiMIDC8IWOsDQ0d-thumbnail-0df140741dff.png",
         "ai-sprite-20261018-USYQilNC5mu6XS6b2w22M-main-d505396d7bcc.webp",
+        "ai-sprite-20261018-USYQilNC5mu6XS6b2w22M-thumbnail-d138b8a01989.png",
       ],
     },
     {
       appearance: fieldNinjaAppearance({ scarf: "blue", shinWraps: "blue" }),
       files: [
         "ai-sprite-20261018-4BtEg_Y_S6feRX2t0Hk5p-main-847e2c5f1525.webp",
+        "ai-sprite-20261018-4BtEg_Y_S6feRX2t0Hk5p-thumbnail-7c984062b4ce.png",
         "ai-sprite-20261018-a0aW--enMMeCkrdtq9WBF-main-d343b5b3f241.webp",
+        "ai-sprite-20261018-a0aW--enMMeCkrdtq9WBF-thumbnail-37dc6285aa89.png",
       ],
     },
     {
       appearance: fieldNinjaAppearance({ knife: true }),
       files: [
         "ai-sprite-20261018-DLo5FmA4_ApytoDvB1yKf-main-34ce4519e321.webp",
+        "ai-sprite-20261018-DLo5FmA4_ApytoDvB1yKf-thumbnail-b9cc63272539.png",
         "ai-sprite-20261018-RNgpE8mdc6O-Sd2iH4Q00-main-d6f2f9ebc9ac.webp",
+        "ai-sprite-20261018-RNgpE8mdc6O-Sd2iH4Q00-thumbnail-6a3237b7976a.png",
         "ai-sprite-20261018-RR6OfD7LM1qROoWCQq6hg-main-9e537af4b87a.webp",
+        "ai-sprite-20261018-RR6OfD7LM1qROoWCQq6hg-thumbnail-2ba2faaef16a.png",
       ],
     },
     {
       appearance: fieldNinjaAppearance({ shinWraps: "blue", wristWraps: "blue" }),
-      files: ["ai-sprite-20261018-J0qawUtTaCQ5VuX_LqWT_-main-a2c58e1ce993.webp"],
+      files: [
+        "ai-sprite-20261018-J0qawUtTaCQ5VuX_LqWT_-main-a2c58e1ce993.webp",
+        "ai-sprite-20261018-J0qawUtTaCQ5VuX_LqWT_-thumbnail-3326c542eb44.png",
+      ],
     },
     {
       appearance: fieldNinjaAppearance({ knife: true, scarf: "black" }),
-      files: ["ai-sprite-20261018-RDjBjfdMyxSGAeP_FomvB-main-83ade87802f4.webp"],
+      files: [
+        "ai-sprite-20261018-RDjBjfdMyxSGAeP_FomvB-main-83ade87802f4.webp",
+        "ai-sprite-20261018-RDjBjfdMyxSGAeP_FomvB-thumbnail-3b78f8440c87.png",
+      ],
     },
     {
       appearance: fieldNinjaAppearance({ shinWraps: "blue", top: "blue" }),
-      files: ["ai-sprite-20261018-rH4BhUTsiQA2PjUqqjueY-main-f31b44f8385a.webp"],
+      files: [
+        "ai-sprite-20261018-rH4BhUTsiQA2PjUqqjueY-main-f31b44f8385a.webp",
+        "ai-sprite-20261018-rH4BhUTsiQA2PjUqqjueY-thumbnail-183eeb468936.png",
+      ],
     },
     {
       appearance: fieldNinjaAppearance({ top: "blue" }),
-      files: ["ai-sprite-20261018-SWSUdkqrTTBpDKGH1w2yq-main-e71ba5ce8a2e.webp"],
+      files: [
+        "ai-sprite-20261018-SWSUdkqrTTBpDKGH1w2yq-main-e71ba5ce8a2e.webp",
+        "ai-sprite-20261018-SWSUdkqrTTBpDKGH1w2yq-thumbnail-03d41ea05aa5.png",
+      ],
     },
     {
       appearance: {
@@ -4083,7 +4153,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261018-CCxiEpGjKR-8vj92Q5uPP-main-b704895cdf3b.webp"],
+      files: [
+        "ai-sprite-20261018-CCxiEpGjKR-8vj92Q5uPP-main-b704895cdf3b.webp",
+        "ai-sprite-20261018-CCxiEpGjKR-8vj92Q5uPP-thumbnail-120249a3b5f5.png",
+      ],
     },
     {
       appearance: {
@@ -4091,7 +4164,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         body: "male",
         layers: [{ slot: "body", profile: "probe-dummy", color: "brown" }],
       },
-      files: ["ai-sprite-20261018-rSKiAHdA6JYDzYjhsthAW-main-70c6f7159393.webp"],
+      files: [
+        "ai-sprite-20261018-rSKiAHdA6JYDzYjhsthAW-main-70c6f7159393.webp",
+        "ai-sprite-20261018-rSKiAHdA6JYDzYjhsthAW-thumbnail-7d7bec3e91c9.png",
+      ],
     },
     {
       appearance: {
@@ -4172,6 +4248,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJ2HlPwhynMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
         "ai-sprite-20261018-7GYw-Bj5wEPth1WvJB5RI-main-11abb3c5ac23.webp",
+        "ai-sprite-20261018-7GYw-Bj5wEPth1WvJB5RI-thumbnail-17bd65e66774.png",
       ],
     },
     {
@@ -4216,6 +4293,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         "Hzww9EQvYURJHzcxhkQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
         "Hzww9EQvYURJtxxDnnmUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
         "ai-sprite-20261018-7T_S65RAV7gVg9AsfKlMK-main-56947ece2205.webp",
+        "ai-sprite-20261018-7T_S65RAV7gVg9AsfKlMK-thumbnail-4f06a4726b3a.png",
       ],
     },
     {
@@ -4302,6 +4380,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         "Hzww9EQvYURJCmmHx0H26OYrIJuNP1pvSyz29edFtKbngjRc",
         "Hzww9EQvYURJHoa5isQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
         "ai-sprite-20261019-v3-8Zb-tCyDv56qXWMtYR52O-main-863a4993bae9.webp",
+        "ai-sprite-20261019-v3-8Zb-tCyDv56qXWMtYR52O-thumbnail-18c2350f16a0.png",
       ],
     },
     {
@@ -4338,6 +4417,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJFz3mToG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
         "ai-sprite-20261018-0u86UviUkzLpJqHkHAGjG-main-792eeac07064.webp",
+        "ai-sprite-20261018-0u86UviUkzLpJqHkHAGjG-thumbnail-51e9333a5cca.png",
       ],
     },
     {
@@ -4414,6 +4494,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJOyy9xQVHevxIThUauQkGJEBY3D2cPqy8f5sp",
         "ai-sprite-20261019-v3-5B27WnJCI4qoym-T5QeQ3-main-574318727ff0.webp",
+        "ai-sprite-20261019-v3-5B27WnJCI4qoym-T5QeQ3-thumbnail-7448f38f3af5.png",
       ],
     },
     {
@@ -4461,6 +4542,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJUWiiuGPILCIhwPniJ69VxpvAbTDWkOyGzS8r",
         "ai-sprite-20261018-74xF0NHo17yxa4NbdcCeq-main-816efed564b3.webp",
+        "ai-sprite-20261018-74xF0NHo17yxa4NbdcCeq-thumbnail-5eee4534bd5d.png",
       ],
     },
     {
@@ -4498,6 +4580,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJUWvGOYUILCIhwPniJ69VxpvAbTDWkOyGzS8r",
         "ai-sprite-20261018-57HSSIgFAuUiFFzJH8n7g-main-d7f03e1523e0.webp",
+        "ai-sprite-20261018-57HSSIgFAuUiFFzJH8n7g-thumbnail-13bbe9a1cd98.png",
       ],
     },
     {
@@ -4545,6 +4628,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJQDFel1jhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
         "ai-sprite-20261018-C87dej_zb3p1JcpkoFsjn-main-3bbf8e324534.webp",
+        "ai-sprite-20261018-C87dej_zb3p1JcpkoFsjn-thumbnail-aeb91f1e1f31.png",
       ],
     },
     {
@@ -4581,6 +4665,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJUWX1a0ILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
         "ai-sprite-20261018-9dixqe9EOZgFA0_-qo0oB-main-289c0f06daef.webp",
+        "ai-sprite-20261018-9dixqe9EOZgFA0_-qo0oB-thumbnail-e812ba10b873.png",
       ],
     },
     {
@@ -4625,6 +4710,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "061acfd1-d3c6-4cf7-b055-46483e03b4c4-9b12xj.png",
         "ai-sprite-20261018-97U7ui81xEMFFVz1Isn-z-main-17401b3d5ba7.webp",
+        "ai-sprite-20261018-97U7ui81xEMFFVz1Isn-z-thumbnail-db5af56b34dd.png",
       ],
     },
     {
@@ -4672,6 +4758,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJ6sTnvrDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
         "ai-sprite-20261018-CDrv0pENw8HPXzrHEhzv--main-8b8a7ce920e0.webp",
+        "ai-sprite-20261018-CDrv0pENw8HPXzrHEhzv--thumbnail-9d9ce63610d3.png",
       ],
     },
     {
@@ -4749,6 +4836,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJpHUDxtbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
         "ai-sprite-20261018-1NPyinrS1ihiYlZK9dtjK-main-f426cec29ce3.webp",
+        "ai-sprite-20261018-1NPyinrS1ihiYlZK9dtjK-thumbnail-49100470ac9f.png",
       ],
     },
     {
@@ -4790,6 +4878,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJQNreYGjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
         "ai-sprite-20261018-8qER-JhOO0qVwLt6h_4YC-main-4f2d3c2b1cf7.webp",
+        "ai-sprite-20261018-8qER-JhOO0qVwLt6h_4YC-thumbnail-b46a2660ee54.png",
       ],
     },
     {
@@ -4826,6 +4915,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJv4LkhhEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
         "ai-sprite-20261018-68rxfOxV_k6fD8QetaMBe-main-6c7a0c968a66.webp",
+        "ai-sprite-20261018-68rxfOxV_k6fD8QetaMBe-thumbnail-9ff216bf799c.png",
       ],
     },
     {
@@ -5044,7 +5134,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp"],
+      files: [
+        "ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp",
+        "ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-thumbnail-84e05b831101.png",
+      ],
     },
     {
       appearance: {
@@ -5128,10 +5221,15 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         "Hzww9EQvYURJYiZTrMOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
         "Hzww9EQvYURJzutuUjlemvaQu94EYJs8HpxVzofny6iPtbgC",
         "ai-sprite-20261018-1pU-t1n_dwfGIq0Ho74Wi-main-dd3cf5911dfb.webp",
+        "ai-sprite-20261018-1pU-t1n_dwfGIq0Ho74Wi-thumbnail-01f4c580b4b4.png",
         "ai-sprite-20261018-1X8NoFSiiKkVMaoNGm31m-main-dd3cf5911dfb.webp",
+        "ai-sprite-20261018-1X8NoFSiiKkVMaoNGm31m-thumbnail-01f4c580b4b4.png",
         "ai-sprite-20261018-aaPEcvVH2uAOqE_ckEhHz-main-dd3cf5911dfb.webp",
+        "ai-sprite-20261018-aaPEcvVH2uAOqE_ckEhHz-thumbnail-01f4c580b4b4.png",
         "ai-sprite-20261018-s-XOrHp2hHdEMZxBVzszH-main-dd3cf5911dfb.webp",
+        "ai-sprite-20261018-s-XOrHp2hHdEMZxBVzszH-thumbnail-01f4c580b4b4.png",
         "ai-sprite-20261018-SzTGAACDnLgHadF64PUfW-main-dd3cf5911dfb.webp",
+        "ai-sprite-20261018-SzTGAACDnLgHadF64PUfW-thumbnail-01f4c580b4b4.png",
       ],
     },
     {
@@ -5224,13 +5322,21 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         "Hzww9EQvYURJeCmP948yV3OvUJQExAi0bGoIZDF74LqSnHRd",
         "Hzww9EQvYURJrJzcGqhuJPmdY8zI2ptZXAoEj1c6BMKvrQOx",
         "ai-sprite-20261018-A3E3wKFqOZ0e9o1SquwCm-main-319c60ea1924.webp",
+        "ai-sprite-20261018-A3E3wKFqOZ0e9o1SquwCm-thumbnail-e9bcd561d463.png",
         "ai-sprite-20261018-aYqqS2pD0H1hPGS97DO06-main-319c60ea1924.webp",
+        "ai-sprite-20261018-aYqqS2pD0H1hPGS97DO06-thumbnail-e9bcd561d463.png",
         "ai-sprite-20261018-GpWTTkyhQT9bUIZVKQsFd-main-319c60ea1924.webp",
+        "ai-sprite-20261018-GpWTTkyhQT9bUIZVKQsFd-thumbnail-e9bcd561d463.png",
         "ai-sprite-20261018-i3rNym7JgAeB482Oczviy-main-319c60ea1924.webp",
+        "ai-sprite-20261018-i3rNym7JgAeB482Oczviy-thumbnail-e9bcd561d463.png",
         "ai-sprite-20261018-jxVMlt-LhCfyt-bFu3V7X-main-319c60ea1924.webp",
+        "ai-sprite-20261018-jxVMlt-LhCfyt-bFu3V7X-thumbnail-e9bcd561d463.png",
         "ai-sprite-20261018-KQapdHD7S1eXPzZ_9pRzs-main-319c60ea1924.webp",
+        "ai-sprite-20261018-KQapdHD7S1eXPzZ_9pRzs-thumbnail-e9bcd561d463.png",
         "ai-sprite-20261018-W_8Om9rVIdCegbltmXvHQ-main-319c60ea1924.webp",
+        "ai-sprite-20261018-W_8Om9rVIdCegbltmXvHQ-thumbnail-e9bcd561d463.png",
         "ai-sprite-20261018-zy5IqBD_qGmivUr8abWEY-main-319c60ea1924.webp",
+        "ai-sprite-20261018-zy5IqBD_qGmivUr8abWEY-thumbnail-e9bcd561d463.png",
       ],
     },
     {
@@ -5319,6 +5425,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJ8BzIa3Ykkp45TvAnoIBa0rtCf1lbyXYjVKQ2",
         "ai-sprite-20261018-3_REzav8wh6sUuSm-2cCo-main-9e9b113b14b6.webp",
+        "ai-sprite-20261018-3_REzav8wh6sUuSm-2cCo-thumbnail-d1550238b43d.png",
       ],
     },
     {
@@ -5432,8 +5539,11 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJhItWPDMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
         "ai-sprite-20261018-yXORSbA5ulnF4oR0iuscw-main-4af745206253.webp",
+        "ai-sprite-20261018-yXORSbA5ulnF4oR0iuscw-thumbnail-b820f8edf2b7.png",
         "ai-sprite-20261018-3U0KRTg2ko93OlyezMrQS-main-1da9dbd91b29.webp",
+        "ai-sprite-20261018-3U0KRTg2ko93OlyezMrQS-thumbnail-e3cab0e43fbc.png",
         "ai-sprite-20261018-aCZRjRc1Iemx41nkjwA94-main-1da9dbd91b29.webp",
+        "ai-sprite-20261018-aCZRjRc1Iemx41nkjwA94-thumbnail-e3cab0e43fbc.png",
       ],
     },
     {
@@ -5557,6 +5667,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJdwDwY0P62PI3ciLaYzgVX8FopBADxSrGmvQl",
         "ai-sprite-20261018-7WY2QmiPnbWnir7RPS1X9-main-eee0b1ddac58.webp",
+        "ai-sprite-20261018-7WY2QmiPnbWnir7RPS1X9-thumbnail-fc7892e35c65.png",
       ],
     },
     {
@@ -5610,6 +5721,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJtxNzH9GUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
         "ai-sprite-20261018-BLXFQ_tLkytd8fMAA9rMX-main-c4c32bd2bb06.webp",
+        "ai-sprite-20261018-BLXFQ_tLkytd8fMAA9rMX-thumbnail-2246997e2e75.png",
       ],
     },
     {
@@ -5830,6 +5942,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJvWQ2jpEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
         "ai-sprite-20261018-4cS42hlE24BN8IPse-jLu-main-c8c892adcf3a.webp",
+        "ai-sprite-20261018-4cS42hlE24BN8IPse-jLu-thumbnail-37d4d3488077.png",
       ],
     },
     {
@@ -5931,9 +6044,13 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJuJlo2UCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
         "ai-sprite-20261019-v3-3K5S1f3bguURTXtIArEkD-main-3d4685f5ea89.webp",
+        "ai-sprite-20261019-v3-3K5S1f3bguURTXtIArEkD-thumbnail-f25ea719a7cf.png",
         "ai-sprite-20261019-v3-PdsZeCsshdcStNSl8YlVk-main-3d4685f5ea89.webp",
+        "ai-sprite-20261019-v3-PdsZeCsshdcStNSl8YlVk-thumbnail-f25ea719a7cf.png",
         "ai-sprite-20261019-v3-rMzJyw8eU1EoIDu0C5yei-main-3d4685f5ea89.webp",
+        "ai-sprite-20261019-v3-rMzJyw8eU1EoIDu0C5yei-thumbnail-f25ea719a7cf.png",
         "ai-sprite-20261019-v3-V8QVNzhZv2V2WXY4npulZ-main-3d4685f5ea89.webp",
+        "ai-sprite-20261019-v3-V8QVNzhZv2V2WXY4npulZ-thumbnail-f25ea719a7cf.png",
       ],
     },
     {
@@ -5965,6 +6082,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJnd9XELmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
         "ai-sprite-20261018--QvAUrUMI0K76iUf648i5-main-96850d8fd29b.webp",
+        "ai-sprite-20261018--QvAUrUMI0K76iUf648i5-thumbnail-a15cd26304e6.png",
       ],
     },
     {
@@ -6043,9 +6161,13 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJ73xeseXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
         "ai-sprite-20261018-76agufMNnRmDMqFvfCNhC-main-f66abae157c0.webp",
+        "ai-sprite-20261018-76agufMNnRmDMqFvfCNhC-thumbnail-6e29dbdb5015.png",
         "ai-sprite-20261018-qbpVUXSCQ43qrxTBVCGhk-main-f66abae157c0.webp",
+        "ai-sprite-20261018-qbpVUXSCQ43qrxTBVCGhk-thumbnail-6e29dbdb5015.png",
         "ai-sprite-20261018-VidPR8ZOB0NFHfVkAqNKn-main-f66abae157c0.webp",
+        "ai-sprite-20261018-VidPR8ZOB0NFHfVkAqNKn-thumbnail-6e29dbdb5015.png",
         "ai-sprite-20261018-y5NvXwqU9D7_28loEi9Cf-main-f66abae157c0.webp",
+        "ai-sprite-20261018-y5NvXwqU9D7_28loEi9Cf-thumbnail-6e29dbdb5015.png",
       ],
     },
     {
@@ -6167,6 +6289,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         files: [
           "Hzww9EQvYURJQTnB4kjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
           "ai-sprite-20261018-3-2jbHJN_4IjEs4765e91-main-d5ad27158537.webp",
+          "ai-sprite-20261018-3-2jbHJN_4IjEs4765e91-thumbnail-7da75a3faa0f.png",
         ],
         cloth: "tide-blue",
         leather: "tide-dark",
@@ -6264,6 +6387,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJQPyaAVjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
         "ai-sprite-20261018-2ejpsLOsXHp1CnPb6XMw_-main-87ccfc756f51.webp",
+        "ai-sprite-20261018-2ejpsLOsXHp1CnPb6XMw_-thumbnail-a000ade6a96a.png",
       ],
     },
     {
@@ -6370,6 +6494,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "184710dd-a52e-4a52-93d6-39dcab9c1012-3opsc9.webp",
         "ai-sprite-20261019-v3-bK524DZpr62sl3pSSUMud-main-204290f43936.webp",
+        "ai-sprite-20261019-v3-bK524DZpr62sl3pSSUMud-thumbnail-f15f3b52239d.png",
       ],
     },
     {

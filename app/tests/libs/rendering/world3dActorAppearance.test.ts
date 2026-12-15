@@ -3563,3 +3563,20 @@ it("limits fitted dungeon outfits to their own images and thumbnails", () => {
     ).toBeUndefined();
   }
 });
+
+it("resolves every registered portrait independently without replacing an unknown main image", () => {
+  for (const { files, appearance } of worldNpcAppearances) {
+    for (const file of files) {
+      const avatarLight = new URL(file, "https://uploadthing.b-cdn.net/f/").href;
+      expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toBe(appearance);
+      expect(
+        resolveWorldActorAppearance({
+          isAi: true,
+          avatar: "https://example.org/unknown.webp",
+          avatarLight,
+        }),
+      ).toBeUndefined();
+      expect(resolveWorldActorAppearance({ avatarLight })).toBeUndefined();
+    }
+  }
+});
