@@ -46,7 +46,10 @@ export const listTournamentDuels = (client: DrizzleClient, ids: string[]) =>
       status: kessenMatch.status,
       turnDeadline: kessenMatch.turnDeadline,
       engineVersion: kessenMatch.engineVersion,
-      launchPending: sql<number>`COALESCE(JSON_EXTRACT(${kessenMatch.state}, '$.launchPending') = true, false)`,
+      launchPending:
+        sql<number>`COALESCE(JSON_EXTRACT(${kessenMatch.state}, '$.launchPending') = true, false)`.mapWith(
+          Number,
+        ),
       winner: sql<
         string | null
       >`JSON_UNQUOTE(JSON_EXTRACT(${kessenMatch.state}, '$.result.winner'))`,
@@ -112,7 +115,10 @@ export const listActiveKessenMatchesForPlayers = (
       userId: kessenMatch.userId,
       opponentId: kessenMatch.opponentId,
       turnDeadline: kessenMatch.turnDeadline,
-      launchPending: sql<number>`COALESCE(JSON_EXTRACT(${kessenMatch.state}, '$.launchPending') = true, false)`,
+      launchPending:
+        sql<number>`COALESCE(JSON_EXTRACT(${kessenMatch.state}, '$.launchPending') = true, false)`.mapWith(
+          Number,
+        ),
       standing: sql<string | null>`CAST(JSON_OBJECT(
         'phase', JSON_EXTRACT(${kessenMatch.state}, '$.engine.phase'),
         'turn', JSON_EXTRACT(${kessenMatch.state}, '$.engine.turn'),

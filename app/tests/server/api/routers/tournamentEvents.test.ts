@@ -1062,38 +1062,51 @@ describeWithDatabase("event tournament persistence", () => {
     },
   );
 
-  it("does not restore the pending marker when an opening turn races admission", async () => {
-    const { database, game } = await readyKessenEvent();
-    const client = aroundStatements(
-      database,
-      kessenMatch,
-      async (run) => {
-        const stale = (await database.query.kessenMatch.findFirst({
-          where: eq(kessenMatch.id, game.battleId),
-        }))!;
-        expect(stale.state.launchPending).toBe(true);
-        const admitted = await run();
-        const turn = await advanceKessenDuel(database, stale, {
-          now: new Date(),
-          decision: {
-            seat: 0,
-            version: stale.version,
-            action: { t: "mull", cards: [] },
-          },
-        });
-        expect(turn.refused).toBeNull();
-        return admitted;
-      },
-      { when: (values) => Object.keys(values).length === 1 && "state" in values },
-    );
-    await withAfterTasks({ run: () => syncEventTournament(client, "launch") }).run();
-    const duel = (await database.query.kessenMatch.findFirst())!;
-    expect(duel).toMatchObject({ status: "ACTIVE", version: 2 });
-    expect(duel.state.launchPending).toBeUndefined();
-    expect(
-      (await fetchEvent(database, "launch"))!.eventData!.series[0]!.games[0]!.status,
-    ).toBe("FIGHTING");
-  });
+  it.each([false, true])(
+    "preserves an opening turn racing admission (turn first: %s)",
+    async (turnFirst) => {
+      const { database, game } = await readyKessenEvent();
+      const client = aroundStatements(
+        database,
+        kessenMatch,
+        async (run) => {
+          const stale = (await database.query.kessenMatch.findFirst({
+            where: eq(kessenMatch.id, game.battleId),
+          }))!;
+          expect(stale.state.launchPending).toBe(true);
+          const play = () =>
+            advanceKessenDuel(database, stale, {
+              now: new Date(),
+              decision: {
+                seat: 0,
+                version: stale.version,
+                action: { t: "mull", cards: [] },
+              },
+            });
+          const admitted = turnFirst ? null : await run();
+          const turn = await play();
+          expect(turn.refused).toBeNull();
+          if (turnFirst) {
+            expect(
+              (await database.query.kessenMatch.findFirst())?.state.launchPending,
+            ).toBeUndefined();
+            await run();
+            // PlanetScale reports changed rows; the MySQL fixture reports matched rows.
+            return { rowsAffected: 0 };
+          }
+          return admitted;
+        },
+        { when: (values) => Object.keys(values).length === 1 && "state" in values },
+      );
+      await withAfterTasks({ run: () => syncEventTournament(client, "launch") }).run();
+      const duel = (await database.query.kessenMatch.findFirst())!;
+      expect(duel).toMatchObject({ status: "ACTIVE", version: 2 });
+      expect(duel.state.launchPending).toBeUndefined();
+      expect(
+        (await fetchEvent(database, "launch"))!.eventData!.series[0]!.games[0]!.status,
+      ).toBe("FIGHTING");
+    },
+  );
 
   it.each([false, true])(
     "recovers an abandoned pending duel unless admission wins (admitted: %s)",

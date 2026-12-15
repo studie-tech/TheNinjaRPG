@@ -756,14 +756,20 @@ const openNpcMatch = async (
     await updateKessenMatchesForConcede(client, userId, [row.id], now);
     return errorResponse(STARTING_MESSAGE);
   }
-  if ((await admitKessenMatch(client, row.id)).rowsAffected !== 1)
-    return errorResponse(STARTING_MESSAGE);
+  let admittedRow = row;
+  if ((await admitKessenMatch(client, row.id)).rowsAffected !== 1) {
+    // An opening decision can clear the marker before admission, making its write a no-op.
+    const [fresh] = await findKessenMatch(client, userId, row.id);
+    if (fresh?.status !== "ACTIVE" || storedOf(fresh).launchPending)
+      return errorResponse(STARTING_MESSAGE);
+    admittedRow = fresh;
+  }
   delete stored.launchPending;
   await startMinigameProtection(client, userId, "kessen", row.id);
   return {
     success: true,
     message: stored.mode === "lesson" ? "Lesson started." : "Match started.",
-    match: toPayload(row),
+    match: toPayload(admittedRow),
   };
 };
 

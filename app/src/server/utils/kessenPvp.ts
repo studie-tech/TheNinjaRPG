@@ -522,9 +522,14 @@ export const createKessenDuel = async (
   }
   const admitted = await admitKessenMatch(client, row.id);
   if (admitted.rowsAffected !== 1) {
-    // A recorded concession wins admission/recovery races and remains the bracket result.
+    // An opening decision can clear the marker before admission, making its write a no-op.
     const [fresh] = await findKessenPvpMatchById(client, row.id);
-    if (fresh && storedDuelOf(fresh).result) return { row: fresh };
+    if (
+      fresh &&
+      (storedDuelOf(fresh).result ||
+        (fresh.status === "ACTIVE" && !storedDuelOf(fresh).launchPending))
+    )
+      return { row: fresh };
     return { error: "This game is no longer available." };
   }
   delete state.launchPending;

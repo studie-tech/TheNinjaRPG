@@ -604,6 +604,42 @@ describeWithDatabase("kessen router", () => {
     ]);
   });
 
+  it("returns the opening turn when NPC admission reports no changed rows", async () => {
+    await setProgress({ academy: FIRST_LESSON_DONE });
+    const database = await db();
+    const racing = aroundStatements(
+      database,
+      kessenMatch,
+      async (run) => {
+        const row = (await database.query.kessenMatch.findFirst())!;
+        expect(row.state.launchPending).toBe(true);
+        const turn = await (await api()).playTurn({
+          matchId: row.id,
+          version: row.version,
+          action: { t: "mull", cards: [] },
+        });
+        expect(turn.success, turn.message).toBe(true);
+        expect((await matchRow(row.id))?.state.launchPending).toBeUndefined();
+        await run();
+        // PlanetScale reports changed rows; the MySQL fixture reports matched rows.
+        return { rowsAffected: 0 };
+      },
+      { when: (values) => Object.keys(values).length === 1 && "state" in values },
+    );
+    const started = await callerForDatabase(kessenRouter, PLAYER, racing).startMatch({
+      npcKey: "lemu",
+      mode: "standard",
+      deck: { source: "loaner", faction: "AKASUMI" },
+    });
+    expect(started).toMatchObject({
+      success: true,
+      match: { status: "ACTIVE", version: 2 },
+    });
+    const row = (await database.query.kessenMatch.findFirst())!;
+    expect(row).toMatchObject({ status: "ACTIVE", version: 2 });
+    expect(row.state.launchPending).toBeUndefined();
+  });
+
   it("rejects saved decks the player does not own or that no longer exist", async () => {
     await setProgress({ academy: FIRST_LESSON_DONE });
     const starter = starterDeck("AKASUMI");
