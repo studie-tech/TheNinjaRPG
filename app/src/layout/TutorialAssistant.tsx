@@ -1816,7 +1816,9 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
     useHighlightPlacement({
       step: placedTarget,
       enabled: true,
-      find: (target) => findGuidedTarget(target.selector),
+      find: (target) =>
+        findGuidedTarget(target.selector) ??
+        findCombatActionsTab(target.selector.slice(1)),
       revealOnly: true,
       pathname,
     });
@@ -3295,6 +3297,12 @@ const useGuidedMarks = (
   return marks;
 };
 
+/** Inactive tabs unmount their actions. Guide the player back before pointing at a move. */
+const findCombatActionsTab = (id: string) =>
+  id.startsWith("tutorial-combat-action-") && id !== "tutorial-combat-action-timer"
+    ? findGuidedTarget('[data-combat-actions-tab][aria-selected="false"]')
+    : null;
+
 /** A guided step's target: the first visible match outside inert content. */
 const findGuidedTarget = (selector: string): HighlightTarget | null => {
   for (const element of document.querySelectorAll<HTMLElement>(selector)) {
@@ -3349,6 +3357,8 @@ const findElementToHighlight = (
   }
 
   if (!element) {
+    const actions = step.elementIds?.map(findCombatActionsTab).find(Boolean);
+    if (actions) return actions;
     const revealed = getUsableHighlightElement(revealId);
     return revealed && { element: revealed, isRevealed: true };
   }

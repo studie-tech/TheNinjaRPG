@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { MobileGameNav } from "@/components/layout/shared/MobileGameNav";
 import * as nativeShell from "@/hooks/useNativeShell";
+import { CookieSettingsLink } from "@/layout/profileEdit/CookieSettingsLink";
 import * as cookieConsent from "@/libs/cookieConsent";
 import type { MobileNavConfig } from "@/libs/mobileNavConfig";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
@@ -35,7 +36,7 @@ afterEach(() => {
   else Reflect.deleteProperty(navigator, "userAgent");
 });
 
-describe("mobile game navigation cookie settings", () => {
+describe("mobile game navigation", () => {
   it("places Activity beside Profile and balances the default shortcuts around the center", () => {
     const view = render(
       <MobileGameNav {...props} mobileNavConfig={DEFAULT_MOBILE_NAV_CONFIG} />,
@@ -44,18 +45,10 @@ describe("mobile game navigation cookie settings", () => {
       Array.from(view.container.querySelectorAll("a, button"), (control) =>
         control.getAttribute("aria-label"),
       ),
-    ).toEqual([
-      "Cookie settings",
-      "Profile",
-      "Activity",
-      "Village",
-      "Inbox",
-      "Tavern",
-      "Settings",
-    ]);
+    ).toEqual(["Profile", "Activity", "Village", "Inbox", "Tavern", "Settings"]);
   });
   it.each([false, true, undefined])(
-    "places four sector controls on each side of the location action (native=%s)",
+    "keeps sector controls in order with the compass centered (native=%s)",
     (native) => {
       vi.spyOn(nativeShell, "useNativeShell").mockReturnValue(native);
       const view = render(
@@ -81,7 +74,6 @@ describe("mobile game navigation cookie settings", () => {
         "Inbox",
         "Tavern",
         "Settings",
-        ...(native === false ? ["Cookie settings"] : []),
       ]);
     },
   );
@@ -133,39 +125,6 @@ describe("mobile game navigation cookie settings", () => {
     ).toBe(true);
   });
 
-  it("opens preferences without leaving the player's current page", () => {
-    const open = vi
-      .spyOn(cookieConsent, "openCookieConsentDialog")
-      .mockReturnValue(true);
-    const view = render(<MobileGameNav {...props} />);
-    const link = view.getByRole("link", { name: "Cookie settings" });
-    expect(link.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(fireEvent.click(link)).toBe(false);
-    expect(open).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps a navigable consent page fallback when the manager is unavailable", () => {
-    const open = vi
-      .spyOn(cookieConsent, "openCookieConsentDialog")
-      .mockReturnValue(false);
-    let isNavigationPrevented: boolean | undefined;
-    const view = render(
-      <div
-        onClick={(event) => {
-          isNavigationPrevented = event.defaultPrevented;
-          event.preventDefault();
-        }}
-      >
-        <MobileGameNav {...props} />
-      </div>,
-    );
-    const link = view.getByRole("link", { name: "Cookie settings" });
-    expect(link.getAttribute("href")).toBe("/consent");
-    fireEvent.click(link);
-    expect(open).toHaveBeenCalledTimes(1);
-    expect(isNavigationPrevented).toBe(false);
-  });
-
   it("retains four configured shortcuts beside Activity and the village destination", () => {
     const view = render(<MobileGameNav {...props} />);
     expect(
@@ -173,7 +132,6 @@ describe("mobile game navigation cookie settings", () => {
         .getAllByRole("link")
         .map((link) => [link.getAttribute("aria-label"), link.getAttribute("href")]),
     ).toEqual([
-      ["Cookie settings", "/consent"],
       ["Academy", "/academy"],
       ["Village", "/village"],
       ["Items", "/items"],
@@ -196,27 +154,7 @@ describe("mobile game navigation cookie settings", () => {
       "/travel",
     );
     expect(view.queryByRole("link", { name: "Village" })).toBeNull();
-    expect(view.getByRole("link", { name: "Cookie settings" })).toBeTruthy();
-  });
-
-  it.each([undefined, true])(
-    "keeps web consent out of an unconfirmed or native shell (%s)",
-    (native) => {
-      vi.spyOn(nativeShell, "useNativeShell").mockReturnValue(native);
-      const view = render(<MobileGameNav {...props} />);
-      expect(view.queryByRole("link", { name: "Cookie settings" })).toBeNull();
-      expect(view.getAllByRole("link")).toHaveLength(5);
-    },
-  );
-
-  it("keeps web consent out of a native user agent when the bridge is unavailable", () => {
-    Object.defineProperty(navigator, "userAgent", {
-      configurable: true,
-      value: "Mozilla/5.0 TNR-Native/1.0.0 (ios)",
-    });
-    const view = render(<MobileGameNav {...props} />);
     expect(view.queryByRole("link", { name: "Cookie settings" })).toBeNull();
-    expect(view.getAllByRole("link")).toHaveLength(5);
   });
 
   it("keeps configured Travel reachable when a compass replaces the location link", () => {
@@ -232,5 +170,58 @@ describe("mobile game navigation cookie settings", () => {
       "/travel",
     );
     expect(view.getByRole("button", { name: "Compass" })).toBeTruthy();
+  });
+});
+
+describe("cookie preferences in Settings", () => {
+  it("opens preferences without leaving the player's current page", () => {
+    const open = vi
+      .spyOn(cookieConsent, "openCookieConsentDialog")
+      .mockReturnValue(true);
+    const view = render(<CookieSettingsLink />);
+    const link = view.getByRole("link", { name: "Cookie settings" });
+    expect(link.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(fireEvent.click(link)).toBe(false);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a navigable consent page fallback when the manager is unavailable", () => {
+    const open = vi
+      .spyOn(cookieConsent, "openCookieConsentDialog")
+      .mockReturnValue(false);
+    let isNavigationPrevented: boolean | undefined;
+    const view = render(
+      <div
+        onClick={(event) => {
+          isNavigationPrevented = event.defaultPrevented;
+          event.preventDefault();
+        }}
+      >
+        <CookieSettingsLink />
+      </div>,
+    );
+    const link = view.getByRole("link", { name: "Cookie settings" });
+    expect(link.getAttribute("href")).toBe("/consent");
+    fireEvent.click(link);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(isNavigationPrevented).toBe(false);
+  });
+
+  it.each([undefined, true])(
+    "keeps web consent out of an unconfirmed or native shell (%s)",
+    (native) => {
+      vi.spyOn(nativeShell, "useNativeShell").mockReturnValue(native);
+      const view = render(<CookieSettingsLink />);
+      expect(view.queryByRole("link", { name: "Cookie settings" })).toBeNull();
+    },
+  );
+
+  it("keeps web consent out of a native user agent when the bridge is unavailable", () => {
+    Object.defineProperty(navigator, "userAgent", {
+      configurable: true,
+      value: "Mozilla/5.0 TNR-Native/1.0.0 (ios)",
+    });
+    const view = render(<CookieSettingsLink />);
+    expect(view.queryByRole("link", { name: "Cookie settings" })).toBeNull();
   });
 });

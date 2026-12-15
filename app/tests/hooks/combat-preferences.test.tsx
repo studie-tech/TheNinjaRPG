@@ -9,6 +9,7 @@ import {
   useAutoCombatSetting,
   useCombatPreferences,
 } from "@/hooks/combat";
+import * as media from "@/hooks/useMediaQuery";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -22,6 +23,46 @@ afterEach(() => {
   window.localStorage.clear();
   restoreBrowserGlobals();
   vi.restoreAllMocks();
+});
+
+it("uses mobile tabs and history only until the player makes a choice", () => {
+  const viewport = vi.spyOn(media, "useMediaQuery").mockReturnValue(false);
+  const { result, rerender, unmount } = renderHook(useCombatPreferences);
+  expect(result.current.useTabs).toBe(false);
+  viewport.mockReturnValue(true);
+  rerender();
+  expect(result.current.useTabs).toBe(true);
+  expect(result.current.showBattleLog).toBe(true);
+  act(() => result.current.toggleBattleLog());
+  act(() => result.current.toggleUseTabs());
+  unmount();
+  const restored = renderHook(useCombatPreferences);
+  expect(restored.result.current.useTabs).toBe(false);
+  expect(restored.result.current.showBattleLog).toBe(false);
+  act(() => restored.result.current.toggleUseTabs());
+  viewport.mockReturnValue(false);
+  restored.rerender();
+  expect(restored.result.current.useTabs).toBe(true);
+  expect(restored.result.current.showBattleLog).toBe(false);
+});
+
+it("respects stored off values and custom panel order on phones", () => {
+  vi.spyOn(media, "useMediaQuery").mockReturnValue(true);
+  window.localStorage.setItem("combatUseTabs", "false");
+  window.localStorage.setItem("combatShowBattleLog", "true");
+  window.localStorage.setItem("combatShowTimeline", "false");
+  const saved = renderHook(useCombatPreferences);
+  expect(saved.result.current).toMatchObject({
+    useTabs: false,
+    showBattleLog: true,
+    showTimeline: false,
+  });
+  saved.unmount();
+  window.localStorage.clear();
+  const order = [...DEFAULT_LAYOUT_ORDER].reverse();
+  window.localStorage.setItem("combatLayoutOrder", JSON.stringify(order));
+  const custom = renderHook(useCombatPreferences);
+  expect(custom.result.current).toMatchObject({ useTabs: false, layoutOrder: order });
 });
 
 it("restores the desktop panel preference independently of battle focus", () => {

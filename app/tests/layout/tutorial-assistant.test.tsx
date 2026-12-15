@@ -285,6 +285,39 @@ describe("TutorialAssistant highlight activation", () => {
   });
 
   it.each(["main", "guided"])(
+    "points back to Actions when the %s tutorial move is in an inactive tab",
+    (tutorial) => {
+      const move = "tutorial-combat-action-move";
+      if (tutorial === "main") {
+        mocks.step = { ...mocks.step, elementIds: [move] };
+      } else {
+        getDefaultStore().set(guidedLessonAtom, {
+          id: "lesson",
+          step: { id: "choose", title: "Choose Move", target: `#${move}` },
+        });
+      }
+      render(
+        <>
+          <button
+            type="button"
+            role="tab"
+            data-combat-actions-tab
+            aria-selected="false"
+            ref={(element) => {
+              if (element)
+                element.getBoundingClientRect = () => new DOMRect(20, 120, 160, 48);
+            }}
+          >
+            Actions
+          </button>
+          {assistantElement()}
+        </>,
+      );
+      expect(document.body.querySelector("[data-spotlight-keep]")).toBeTruthy();
+    },
+  );
+
+  it.each(["main", "guided"])(
     "reveals crowded choices loaded above the viewport in the %s tutorial",
     async (tutorial) => {
       let scrollY = 500;

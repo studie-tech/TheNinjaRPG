@@ -60,6 +60,7 @@ import { AttributeChange } from "@/layout/profileEdit/AttributeChange";
 import { AvatarSettings } from "@/layout/profileEdit/AvatarSettings";
 import { BattleSettingsEdit } from "@/layout/profileEdit/BattleSettingsEdit";
 import { ChangeGender } from "@/layout/profileEdit/ChangeGender";
+import { CookieSettingsLink } from "@/layout/profileEdit/CookieSettingsLink";
 import { EmailReminderSettings } from "@/layout/profileEdit/EmailReminderSettings";
 import { FontScaleSettings } from "@/layout/profileEdit/FontScaleSettings";
 import { ManagementCommands } from "@/layout/profileEdit/ManagementCommands";
@@ -468,7 +469,11 @@ export function ProfileEdit() {
   ];
 
   return (
-    <ContentBox title="Settings" padding={false}>
+    <ContentBox
+      title="Settings"
+      padding={false}
+      topRightContent={<CookieSettingsLink />}
+    >
       <ProfileSettingsNavigation groups={groups} />
     </ContentBox>
   );

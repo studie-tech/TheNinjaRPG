@@ -1,16 +1,13 @@
 "use client";
 
-import { Compass, Cookie, House } from "lucide-react";
+import { Compass, House } from "lucide-react";
 import type { ReactNode } from "react";
 import { useLayoutEffect, useRef } from "react";
-import { useNativeShell } from "@/hooks/useNativeShell";
 import { ActivityDockButton } from "@/layout/ActivityDockButton";
 import Link from "@/layout/Link";
-import { openCookieConsentDialog } from "@/libs/cookieConsent";
 import type { NavBarDropdownLink } from "@/libs/menus";
 import type { MobileNavConfig } from "@/libs/mobileNavConfig";
 import { getNavOptionById } from "@/libs/mobileNavConfig";
-import { isNativeUserAgent } from "@/libs/native/userAgent";
 import { cn } from "@/libs/shadui";
 
 interface MobileGameNavProps {
@@ -48,7 +45,7 @@ const MobileGameNavButton: React.FC<{
   );
 };
 
-/** Shared mobile shortcuts, a fixed web consent control and the raised location action. */
+/** Shared mobile shortcuts, Activity and the raised location action. */
 export const MobileGameNav: React.FC<MobileGameNavProps> = ({
   mobileNavConfig,
   location,
@@ -58,44 +55,22 @@ export const MobileGameNav: React.FC<MobileGameNavProps> = ({
   centerControl,
   travelControls,
 }) => {
-  const isNativeShell = useNativeShell();
-  const showCookieSettings =
-    isNativeShell === false && !isNativeUserAgent(navigator.userAgent);
   const navRef = useRef<HTMLDivElement>(null);
   useBottomNavInset(navRef);
-  const cookieControl = showCookieSettings ? (
-    <Link
-      href="/consent"
-      aria-label="Cookie settings"
-      aria-haspopup="dialog"
-      title="Cookie settings"
-      className="relative -top-2 flex min-h-[44px] min-w-0 justify-center"
-      onClick={(event) => {
-        if (openCookieConsentDialog()) event.preventDefault();
-      }}
-    >
-      <Cookie className={cn(mobileNavbarButtonClassName, "max-w-full")} />
-    </Link>
-  ) : null;
   return (
     <div
       ref={navRef}
-      data-has-cookie-control={showCookieSettings}
       data-travel-controls={!!travelControls}
       className={cn(
-        // Travel adds two left controls and moves web consent to the last right slot.
-        // Other native bars keep two wider left slots; the insets clear a landscape notch.
+        // Balance unequal shortcut counts without shifting the compass or map controls.
         "grid items-center justify-center pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]",
         travelControls
-          ? "grid-cols-9"
-          : showCookieSettings
-            ? "grid-cols-7"
-            : "grid-cols-[1.5fr_1.5fr_1fr_1fr_1fr_1fr]",
+          ? "grid-cols-[repeat(5,3fr)_repeat(3,4fr)]"
+          : "grid-cols-[1.5fr_1.5fr_1fr_1fr_1fr_1fr]",
         className,
       )}
     >
       {travelControls?.menu}
-      {!travelControls && cookieControl}
       {mobileNavConfig.left.map((optionId) => (
         <div key={optionId} className="min-w-0">
           <MobileGameNavButton
@@ -146,7 +121,6 @@ export const MobileGameNav: React.FC<MobileGameNavProps> = ({
           />
         </div>
       ))}
-      {travelControls && cookieControl}
     </div>
   );
 };

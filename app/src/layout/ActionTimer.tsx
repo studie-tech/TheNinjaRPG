@@ -141,7 +141,7 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
       <div className="relative w-full overflow-hidden rounded-lg border bg-slate-700/70 shadow-lg backdrop-blur-sm">
         <div className="flex flex-row">
           {/* Round & action bar */}
-          <div className="flex grow flex-col px-2 py-1 @min-[400px]/timer:px-4">
+          <div className="flex min-w-0 grow flex-col px-2 py-1 @min-[400px]/timer:px-4">
             <div className="flex flex-wrap items-center gap-3 font-semibold text-[11px] text-slate-200 uppercase tracking-wide">
               <div className="flex w-full items-center gap-1 whitespace-nowrap @min-[400px]/timer:gap-3">
                 {/* Compact labels leave room for both controls in narrow timers. */}
@@ -152,14 +152,14 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
                 </span>
                 <div className="grow"></div>
                 <div
-                  className={`flex items-center gap-2 rounded-full px-2 pt-1 text-[11px] @min-[400px]/timer:px-3 ${state.waiting ? "bg-amber-500/10 text-amber-200" : "bg-emerald-500/10 text-emerald-200"}`}
+                  className={`flex min-w-0 items-center gap-2 rounded-full px-2 pt-1 text-[11px] @min-[400px]/timer:px-3 ${state.waiting ? "bg-amber-500/10 text-amber-200" : "bg-emerald-500/10 text-emerald-200"}`}
                 >
                   <span
                     className={`h-2 w-2 rounded-full ${state.waiting ? "bg-amber-300" : "bg-emerald-300"}`}
                   />
                   <span
                     title={state.label}
-                    className={`font-semibold ${state.label ? "" : "invisible"}`}
+                    className={`font-semibold whitespace-normal ${state.label ? "" : "invisible"}`}
                   >
                     {state.label.startsWith("Opponent:") ? (
                       <>
