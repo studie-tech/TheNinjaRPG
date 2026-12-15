@@ -5,6 +5,7 @@ import {
   withSpriteEquipment,
 } from "@/libs/characterSprites/appearance";
 import { LEMU_APPEARANCE } from "@/libs/characterSprites/lemu";
+import { silentBladeOutlawLooks } from "@/libs/rendering/silentBladePresentation";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import {
   fittedArtworkFingerprint,
@@ -13,6 +14,7 @@ import {
   resolveFittedModelReferences,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
+import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
 import { characterManifestReferenceValidator } from "@/validators/characterManifest";
 
 import { nativeCharacterModel } from "../../setup/nativeCharacterModel";
@@ -27,6 +29,30 @@ const baseline = new Map(
   ]),
 );
 const lookup = (id: string) => baseline.get(id);
+
+it("fits complete side-game uniforms and falls back when a garment is unavailable", async () => {
+  const tower = towerDefenseEnemyLooks();
+  const mei = silentBladeOutlawLooks("mei");
+  const uniforms = [
+    tower[0]!.appearance,
+    silentBladeOutlawLooks("akasumi").crew[1]!,
+    silentBladeOutlawLooks("hyorin").crew[0]!,
+    mei.crew[1]!,
+    mei.crew[2]!,
+  ];
+  for (const uniform of uniforms) {
+    const references = fittedModelReferences(uniform, lookup);
+    expect(references?.size).toBe(uniform.layers.length);
+    expect(await resolveFittedModelReferences(uniform, lookup)).toEqual(references);
+    const missing = (id: string) => (id === "pants" ? undefined : lookup(id));
+    expect(fittedModelReferences(uniform, missing)).toBeUndefined();
+    expect(await resolveFittedModelReferences(uniform, missing)).toBeUndefined();
+  }
+  expect(fittedModelReferences(tower[4]!.appearance, lookup)).toBeUndefined();
+  expect(
+    fittedModelReferences(silentBladeOutlawLooks("akasumi").captain, lookup),
+  ).toBeUndefined();
+});
 
 it("keeps the artwork identity across presentation and default dye edits only", async () => {
   const source = nativeCharacterModel();

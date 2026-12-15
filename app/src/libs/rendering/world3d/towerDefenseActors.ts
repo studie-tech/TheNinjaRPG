@@ -25,8 +25,9 @@ export const towerDefenseEnemyLooks = (): EnemyLook[] => {
       version: 1,
       body,
       layers: [
-        { profile: "body", color: skin },
+        { slot: "body", profile: "body", color: skin },
         {
+          slot: "head",
           profile: body === "male" ? "head-hard" : "head-soft",
           color: skin,
           eyes: "brown",
@@ -42,10 +43,10 @@ export const towerDefenseEnemyLooks = (): EnemyLook[] => {
   });
   return [
     look("male", "olive", [
-      ["shirt", "brown"],
-      ["pants", "black"],
-      ["boots", "brown"],
-      ["hair-short", "black"],
+      ["shirt", "brown", "shirt"],
+      ["pants", "black", "legs"],
+      ["boots", "brown", "feet"],
+      ["hair-short", "black", "hair"],
       ["dagger", "silver", "HAND"],
     ]),
     look("female", "light", [
