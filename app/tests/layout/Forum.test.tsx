@@ -5,11 +5,13 @@ import { ForumComposer, ForumSearch, ForumTopicList } from "@/layout/Forum";
 import * as Review from "@/layout/LazyPublishingReview";
 import { PublishingReview } from "@/layout/PublishingReview";
 import * as RichInput from "@/layout/RichInput";
+import { playerDraftKey } from "@/libs/playerDrafts";
 import { mockUserContextValue } from "../setup/userContext";
 
 const storageKey = "forum-draft:forum-draft-player:thread:topic";
 beforeEach(() => {
   localStorage.removeItem(storageKey);
+  sessionStorage.clear();
   mockUserContextValue({
     data: { userId: "forum-draft-player", role: "USER" },
   } as never);
@@ -103,12 +105,12 @@ it("restores a saved draft before appending a quote once and retains it after fa
   const props = { draftKey: "thread:topic", pending: false, uploads: false, onSubmit };
   const view = render(<ForumComposer {...props} />);
   await waitFor(() =>
-    expect(view.getByText("A saved draft is available.")).toBeTruthy(),
+    expect(view.getByText("Draft restored from this tab.")).toBeTruthy(),
   );
   expect(
     (view.getByRole("textbox", { name: "Reply message" }) as HTMLTextAreaElement)
       .disabled,
-  ).toBe(true);
+  ).toBe(false);
   const quote = "<blockquote>Useful training advice</blockquote><p><br></p>";
   view.rerender(<ForumComposer {...props} quote={quote} />);
   await waitFor(() =>
@@ -121,11 +123,16 @@ it("restores a saved draft before appending a quote once and retains it after fa
   expect(editor.value.split("Useful training advice")).toHaveLength(2);
   fireEvent.click(view.getByRole("button", { name: "Post reply" }));
   await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-  expect(localStorage.getItem(storageKey)).toContain("My saved training question.");
+  expect(
+    sessionStorage.getItem(playerDraftKey("forum-draft-player", "forum:thread:topic")),
+  ).toContain("My saved training question.");
   expect(editor.value).toContain("Useful training advice");
   fireEvent.click(view.getByRole("button", { name: "Post reply" }));
   await waitFor(() => expect(editor.value).toBe(""));
   expect(localStorage.getItem(storageKey)).toBeNull();
+  expect(
+    sessionStorage.getItem(playerDraftKey("forum-draft-player", "forum:thread:topic")),
+  ).toBeNull();
 });
 
 it("blocks a second submission while the first one is still being checked and sent", async () => {

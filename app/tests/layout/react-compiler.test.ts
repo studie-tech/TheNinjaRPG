@@ -22,6 +22,11 @@ const require = createRequire(import.meta.url);
 const { c } = require("react/compiler-runtime") as { c: (size: number) => unknown[] };
 
 const targets = [
+  ["hooks/usePlayerDraft.ts", ["usePlayerDraft"]],
+  [
+    "layout/NewConversationPrompt.tsx",
+    ["NewConversationPrompt", "NewConversationForm"],
+  ],
   ["components/layout/SectorPlayerStatus.tsx", ["SectorPlayerStatus"]],
   ["layout/StatusBar.tsx", ["StatusBar"]],
   [
@@ -185,7 +190,6 @@ const compilerExceptions = [
   "layout/MassEffectEditor.tsx#MassEffectEditor",
   "layout/MissionHall.tsx#MissionHall",
   "layout/ModerationSummary.tsx#ModerationSummary",
-  "layout/NewConversationPrompt.tsx#NewConversationPrompt",
   "layout/OccupationCrafting.tsx#OccupationCrafting",
   "layout/PetAcquisition.tsx#PetAcquisition",
   "layout/PetProfile.tsx#PetProfile",

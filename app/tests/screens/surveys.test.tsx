@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as surveyHooks from "@/hooks/useSurveys";
 import * as ContentBox from "@/layout/ContentBox";
+import { playerDraftKey, readPlayerDraft } from "@/libs/playerDrafts";
 import { Surveys } from "@/screens/manual/opinions/Surveys";
 import * as UserContext from "@/utils/UserContext";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import {
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+  swapProperty,
+} from "../setup/browserGlobals";
 
 const prompt = {
   id: "game-feedback",
@@ -18,7 +23,10 @@ const prompt = {
 let prompts = [{ ...prompt }];
 let role = "USER";
 const submit = {
-  mutate: vi.fn(),
+  mutateAsync: vi.fn(
+    (_values: unknown): Promise<{ success: boolean; message: string }> =>
+      new Promise(() => {}),
+  ),
   isPending: false,
   variables: undefined as { surveyId: string } | undefined,
   error: undefined as Error | undefined,
@@ -37,10 +45,11 @@ beforeEach(() => {
     data: undefined,
   });
   create.isPending = false;
-  submit.mutate.mockClear();
+  sessionStorage.clear();
+  submit.mutateAsync.mockReset().mockImplementation(() => new Promise(() => {}));
   create.mutate.mockClear();
   vi.spyOn(UserContext, "useUserDataSelector").mockImplementation(
-    () => ({ data: { role } }) as never,
+    () => ({ data: { role, userId: "survey-player" } }) as never,
   );
   vi.spyOn(ContentBox, "default").mockImplementation(
     ({ children, topRightContent }) => (
@@ -75,7 +84,7 @@ it("validates both response fields and submits a numeric rating without owner co
   expect(view.getAllByRole("listitem")).toHaveLength(2);
   fireEvent.click(view.getByRole("button", { name: "Submit feedback" }));
   await waitFor(() => expect(view.getAllByRole("alert")).toHaveLength(2));
-  expect(submit.mutate).not.toHaveBeenCalled();
+  expect(submit.mutateAsync).not.toHaveBeenCalled();
   const rating = view.getByRole("radio", { name: "Rating 4 of 5" });
   fireEvent.click(rating);
   fireEvent.change(view.getByRole("textbox", { name: "Your feedback" }), {
@@ -83,7 +92,7 @@ it("validates both response fields and submits a numeric rating without owner co
   });
   fireEvent.click(view.getByRole("button", { name: "Submit feedback" }));
   await waitFor(() =>
-    expect(submit.mutate).toHaveBeenCalledWith({
+    expect(submit.mutateAsync).toHaveBeenCalledWith({
       surveyId: prompt.id,
       score: 4,
       description: "More cooperative events would help.",
@@ -109,7 +118,7 @@ it("preserves feedback through pending, transport and expected rejection states"
     ),
   ).toBe(true);
   fireEvent.submit(view.getByRole("form"));
-  await waitFor(() => expect(submit.mutate).not.toHaveBeenCalled());
+  await waitFor(() => expect(submit.mutateAsync).not.toHaveBeenCalled());
   Object.assign(submit, { isPending: false, error: new Error("offline") });
   view.rerender(<Surveys />);
   expect(view.getByRole("alert").textContent).toContain("Your feedback is still here");
@@ -183,3 +192,63 @@ it("shows closed surveys without an answer form or a zero reward promise", () =>
     view.getByText("This survey is closed and no longer accepts responses."),
   ).toBeDefined();
 });
+
+it.each([false, true])(
+  "acknowledges unsaved survey feedback after unmount without removing newer writing (%s)",
+  async (hasNewerDraft) => {
+    let finish!: (result: { success: boolean; message: string }) => void;
+    submit.mutateAsync.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const view = render(<Surveys />);
+    fireEvent.click(view.getByRole("radio", { name: "Rating 4 of 5" }));
+    fireEvent.change(view.getByRole("textbox", { name: "Your feedback" }), {
+      target: { value: "Saved survey writing A" },
+    });
+    const key = playerDraftKey("survey-player", `survey:${prompt.id}`);
+    const storage = window.sessionStorage;
+    const restore = swapProperty(window, "sessionStorage", {
+      getItem: storage.getItem.bind(storage),
+      removeItem: storage.removeItem.bind(storage),
+      setItem() {
+        throw Error("quota");
+      },
+    });
+    try {
+      fireEvent.change(view.getByRole("textbox", { name: "Your feedback" }), {
+        target: { value: "New unsaved survey writing AB" },
+      });
+      expect(readPlayerDraft(key, ["description", "score"])?.values.description).toBe(
+        "Saved survey writing A",
+      );
+      fireEvent.click(view.getByRole("button", { name: "Submit feedback" }));
+      await waitFor(() => expect(submit.mutateAsync).toHaveBeenCalledTimes(1));
+      expect(submit.mutateAsync).toHaveBeenCalledWith({
+        surveyId: prompt.id,
+        score: 4,
+        description: "New unsaved survey writing AB",
+      });
+      view.unmount();
+      restore();
+      if (hasNewerDraft) {
+        const next = render(<Surveys />);
+        fireEvent.change(next.getByRole("textbox", { name: "Your feedback" }), {
+          target: { value: "Newer feedback after reopening" },
+        });
+      }
+      const current = sessionStorage.getItem(key);
+      await act(async () => finish({ success: true, message: "Saved" }));
+      if (hasNewerDraft) {
+        expect(sessionStorage.getItem(key)).toBe(current);
+        expect(readPlayerDraft(key, ["description", "score"])?.values.description).toBe(
+          "Newer feedback after reopening",
+        );
+      } else expect(sessionStorage.getItem(key)).toBeNull();
+    } finally {
+      restore();
+    }
+  },
+);

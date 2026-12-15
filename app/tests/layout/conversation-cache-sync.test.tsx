@@ -16,25 +16,27 @@ import * as client from "@/app/_trpc/client";
 import * as mutes from "@/hooks/useChatMutes";
 import { useConversationCacheUpdate } from "@/hooks/useConversationCacheUpdate";
 import * as media from "@/hooks/useMediaQuery";
+import * as nativeShell from "@/hooks/useNativeShell";
 import * as tavernActivity from "@/hooks/useTavernActivity";
 import * as taverns from "@/hooks/useTaverns";
 import * as chatConversation from "@/layout/ChatConversation";
 import ChatPanelBody from "@/layout/ChatPanelContent";
 import { CompactComment } from "@/layout/CompactComment";
-import { useConversation } from "@/layout/Conversation";
+import * as contentBox from "@/layout/ContentBox";
+import Conversation, { useConversation } from "@/layout/Conversation";
 import * as conversationComments from "@/layout/ConversationComments";
 import * as modal from "@/layout/Modal";
 import * as richInput from "@/layout/RichInput";
 import { TeamChatPanel } from "@/layout/TeamChatPanel";
 import * as userSearch from "@/layout/UserSearchSelect";
 import {
-  chatDraftsAtom,
   chatPanelAtom,
   chatViewedConversationsAtom,
   isConversationUnread,
 } from "@/libs/chatPanel";
 import { conversationCommentContentHash } from "@/libs/conversationEvents";
 import * as pagination from "@/libs/pagination";
+import { playerDraftKey, readPlayerDraft, writePlayerDraft } from "@/libs/playerDrafts";
 import * as toast from "@/libs/toast";
 import { buildQuoteBlock } from "@/utils/sanitize";
 import {
@@ -100,7 +102,7 @@ afterEach(async () => {
   await flushRadixFocus();
   for (const queryClient of clients.splice(0)) queryClient.clear();
   getDefaultStore().set(chatPanelAtom, { owner: null, tab: "tavern" });
-  getDefaultStore().set(chatDraftsAtom, {});
+  sessionStorage.clear();
   getDefaultStore().set(chatViewedConversationsAtom, {});
   localStorage.removeItem("selectedTavern2");
   vi.restoreAllMocks();
@@ -681,9 +683,18 @@ it.each(["sent", "failed", "newer draft"])(
     fireEvent.click(view.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(finish).toBeDefined());
     view.unmount();
-    expect(getDefaultStore().get(chatDraftsAtom).chat).toBe("Submitted message");
+    expect(
+      readPlayerDraft(playerDraftKey(user.userId, "conversation:chat"), [
+        "comment",
+        "quoteIds",
+      ])?.values.comment,
+    ).toBe("Submitted message");
     if (outcome === "newer draft")
-      getDefaultStore().set(chatDraftsAtom, { chat: "New unsent text" });
+      writePlayerDraft(
+        playerDraftKey(user.userId, "conversation:chat"),
+        { comment: "New unsent text", quoteIds: null },
+        { comment: "", quoteIds: null },
+      );
     await act(async () =>
       finish({ success: outcome !== "failed", message: "Result", commentId: "saved" }),
     );
@@ -928,7 +939,11 @@ it.each(["", "<p>Unsent Tavern draft</p>"])(
       throw new Error(path);
     });
     localStorage.removeItem("selectedTavern2");
-    getDefaultStore().set(chatDraftsAtom, { Global: draft });
+    writePlayerDraft(
+      playerDraftKey(user.userId, "conversation:global-id"),
+      { comment: draft, quoteIds: null },
+      { comment: "", quoteIds: null },
+    );
     vi.spyOn(taverns, "useTaverns").mockReturnValue({
       availTaverns: ["Global"],
       canAccessGlobal: true,
@@ -1007,3 +1022,60 @@ it.each(["", "<p>Unsent Tavern draft</p>"])(
     expect(document.activeElement).toBe(editor);
   },
 );
+
+it("waits for the requested conversation before accepting new writing", async () => {
+  const loaded = (id: string, title: string) => ({
+    data: [],
+    convo: { id, title, isPublic: true },
+    nextCursor: null,
+  });
+  let finish!: (result: ReturnType<typeof loaded>) => void;
+  const pending = new Promise((resolve) => {
+    finish = resolve;
+  });
+  const { wrapper } = session((path, input) => {
+    if (path === "comments.getConversationComments")
+      return (input as { convo_title: string }).convo_title === "B"
+        ? pending
+        : loaded("a", "A");
+    if (path === "comments.sendTypingIndicator") return { success: true };
+    throw new Error(path);
+  });
+  vi.spyOn(nativeShell, "useNativeShell").mockReturnValue(false);
+  vi.spyOn(contentBox, "default").mockImplementation(({ children }) => (
+    <div>{children}</div>
+  ));
+  vi.spyOn(conversationComments, "ConversationComments").mockReturnValue(<div />);
+  vi.spyOn(richInput, "default").mockImplementation(({ control, id, disabled }) => {
+    const { field } = useController({ control, name: id });
+    return (
+      <textarea
+        aria-label="Composer"
+        disabled={disabled}
+        {...field}
+        value={field.value ?? ""}
+      />
+    );
+  });
+  const view = render(
+    <Conversation convo_title="A" refreshKey={0} title="Tavern" subtitle="" />,
+    { wrapper },
+  );
+  await view.findByRole("textbox", { name: "Composer" });
+  writePlayerDraft(
+    playerDraftKey("me", "conversation:b"),
+    { comment: "Saved writing for B", quoteIds: null },
+    { comment: "", quoteIds: null },
+  );
+  view.rerender(
+    <Conversation convo_title="B" refreshKey={0} title="Tavern" subtitle="" />,
+  );
+  expect(await view.findByText("Loading conversation…")).toBeTruthy();
+  expect(view.queryByRole("textbox", { name: "Composer" })).toBeNull();
+  await act(async () => finish(loaded("b", "B")));
+  await waitFor(() =>
+    expect(
+      (view.getByRole("textbox", { name: "Composer" }) as HTMLTextAreaElement).value,
+    ).toBe("Saved writing for B"),
+  );
+});

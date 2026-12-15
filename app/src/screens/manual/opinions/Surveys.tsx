@@ -17,11 +17,13 @@ import {
   SURVEY_SCORE_MAX,
   SURVEY_SCORE_MIN,
 } from "@/drizzle/constants";
+import { usePlayerDraft } from "@/hooks/usePlayerDraft";
 import { useManageSurveys, useSurveys } from "@/hooks/useSurveys";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import { EmptyState } from "@/layout/EmptyState";
 import Loader from "@/layout/Loader";
+import { PlayerDraftNotice } from "@/layout/PlayerDraftNotice";
 import { QueryError } from "@/layout/QueryError";
 import { canManageSurveys } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -385,6 +387,19 @@ const SurveyAnswer = ({
     resolver: zodResolver(submitSurveySchema),
     defaultValues: { surveyId: prompt.id, description: "" },
   });
+  const { data: writer } = useUserDataSelector((u) => ({ userId: u.userId }));
+  const draft = usePlayerDraft({
+    form,
+    ownerId: writer?.userId,
+    scope: `survey:${prompt.id}`,
+    fields: ["description", "score"],
+    validate: (values) =>
+      values.score == null ||
+      (typeof values.score === "number" &&
+        Number.isInteger(values.score) &&
+        values.score >= SURVEY_SCORE_MIN &&
+        values.score <= SURVEY_SCORE_MAX),
+  });
   const score = useWatch({ control: form.control, name: "score" });
   const description = useWatch({ control: form.control, name: "description" });
   const isSubmitting = submit.isPending;
@@ -393,10 +408,20 @@ const SurveyAnswer = ({
     <form
       className="bg-muted/20 space-y-5 border-t p-4 sm:p-6"
       aria-label={`Respond to ${prompt.title}`}
-      onSubmit={form.handleSubmit((values) => {
-        if (!isSubmitting) submit.mutate(values);
+      onSubmit={form.handleSubmit(async (values) => {
+        if (!isSubmitting) {
+          const snapshot = draft.prepare(values);
+          try {
+            // The promise acknowledges the captured draft even after this form unmounts.
+            const result = await submit.mutateAsync(values);
+            if (result.success) draft.complete(snapshot);
+          } catch {
+            // Mutation state presents transport failures beside the retained feedback.
+          }
+        }
       })}
     >
+      <PlayerDraftNotice draft={draft} disabled={isSubmitting} />
       <fieldset disabled={isSubmitting} className="space-y-5">
         <legend className="sr-only">Your response</legend>
         <fieldset

@@ -5,7 +5,9 @@ import type React from "react";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { api } from "@/app/_trpc/client";
+import { usePlayerDraft } from "@/hooks/usePlayerDraft";
 import Modal from "@/layout/Modal";
+import { PlayerDraftNotice } from "@/layout/PlayerDraftNotice";
 import Post from "@/layout/Post";
 import RichInput from "@/layout/RichInput";
 import { cn } from "@/libs/shadui";
@@ -35,7 +37,10 @@ interface ReportUserProps {
 }
 
 const ReportUser: React.FC<ReportUserProps> = (props) => {
-  const { data: userData } = useUserDataSelector((u) => ({ isBanned: u.isBanned }));
+  const { data: userData } = useUserDataSelector((u) => ({
+    userId: u.userId,
+    isBanned: u.isBanned,
+  }));
   const [showModal, setShowModal] = useState<boolean>(false);
   // React mutation state updates on the next render. This ref closes the same-tick
   // double-click / Enter gap before tRPC can expose `isPending`.
@@ -45,20 +50,41 @@ const ReportUser: React.FC<ReportUserProps> = (props) => {
   const utils = api.useUtils();
 
   // Mutations
-  const createReport = api.reports.create.useMutation();
 
-  const {
-    handleSubmit,
-    reset,
-    control,
-    formState: { errors, isValid },
-  } = useForm<UserReportSchema>({
+  const reportForm = useForm<UserReportSchema>({
     defaultValues: {
       system: props.system,
       system_id: props.content.id,
       reported_userId: props.user.userId,
+      reason: "",
     },
     resolver: zodResolver(userReportSchema),
+  });
+  const draft = usePlayerDraft({
+    form: reportForm,
+    ownerId: userData?.userId,
+    scope: showModal
+      ? `report:${props.system}:${props.content.id}:${props.user.userId}`
+      : null,
+    fields: ["reason"],
+  });
+  const {
+    handleSubmit,
+    control,
+    formState: { errors, isValid },
+  } = reportForm;
+
+  const createReport = api.reports.create.useMutation({
+    onMutate: (input) => ({
+      draft: draft.prepare(
+        input,
+        `report:${input.system}:${input.system_id}:${input.reported_userId}`,
+      ),
+    }),
+    onSuccess: (result, _input, context) => {
+      if (result.success && context?.draft && draft.complete(context.draft))
+        setShowModal(false);
+    },
   });
 
   const onSubmit = handleSubmit(
@@ -67,25 +93,30 @@ const ReportUser: React.FC<ReportUserProps> = (props) => {
 
       pendingRequestRef.current = true;
 
-      createReport.mutate(data, {
-        onSuccess: (response) => {
-          showMutationToast(response);
-          if (!response.success) return;
+      createReport.mutate(
+        {
+          ...data,
+          system: props.system,
+          system_id: props.content.id,
+          reported_userId: props.user.userId,
+        },
+        {
+          onSuccess: (response) => {
+            showMutationToast(response);
+            if (!response.success) return;
 
-          // Clear the draft only after the server reports success.
-          reset();
-          setShowModal(false);
-          void Promise.allSettled([
-            utils.reports.getAll.invalidate(),
-            utils.comments.getConversationComments.invalidate(),
-            utils.comments.getForumComments.invalidate(),
-          ]);
+            void Promise.allSettled([
+              utils.reports.getAll.invalidate(),
+              utils.comments.getConversationComments.invalidate(),
+              utils.comments.getForumComments.invalidate(),
+            ]);
+          },
+          // Failures are presented by the shared tRPC mutation error handler.
+          onSettled: () => {
+            pendingRequestRef.current = false;
+          },
         },
-        // Failures are presented by the shared tRPC mutation error handler.
-        onSettled: () => {
-          pendingRequestRef.current = false;
-        },
-      });
+      );
     },
     (errors) => console.error(errors),
   );
@@ -120,6 +151,7 @@ const ReportUser: React.FC<ReportUserProps> = (props) => {
                   </div>
                 )}
               </Post>
+              <PlayerDraftNotice draft={draft} disabled={createReport.isPending} />
               <RichInput
                 id="reason"
                 label="Report reason"

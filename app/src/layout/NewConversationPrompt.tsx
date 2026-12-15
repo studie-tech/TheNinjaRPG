@@ -24,9 +24,11 @@ import {
 import type { FederalStatus, UserRank } from "@/drizzle/constants";
 import { CONVERSATION_MAX_USERS, MESSAGING_MIN_LEVEL } from "@/drizzle/constants";
 import { useConversationCacheUpdate } from "@/hooks/useConversationCacheUpdate";
+import { usePlayerDraft } from "@/hooks/usePlayerDraft";
 import { AiSenderSelect } from "@/layout/AiSenderSelect";
 import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import Modal from "@/layout/Modal";
+import { PlayerDraftNotice } from "@/layout/PlayerDraftNotice";
 import RichInput from "@/layout/RichInput";
 import UserSearchSelect from "@/layout/UserSearchSelect";
 import { showMutationToast } from "@/libs/toast";
@@ -37,6 +39,7 @@ import {
   type CreateConversationSchema,
   createConversationSchema,
 } from "@/validators/comments";
+import { getSearchValidator } from "@/validators/register";
 
 /**
  * Component for creating a new conversation
@@ -57,8 +60,13 @@ export interface NewConversationPromptProps {
   onOpenChange?: (open: boolean) => void;
 }
 
-export const NewConversationPrompt: React.FC<NewConversationPromptProps> = (props) => {
+export const NewConversationPrompt: React.FC<NewConversationPromptProps> = (props) => (
+  <NewConversationForm key={props.preSelectedUser?.userId ?? "new"} {...props} />
+);
+
+const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
   const { data: userData } = useRequiredUserDataSelector((u) => ({
+    userId: u.userId,
     role: u.role,
     isBanned: u.isBanned,
     isSilenced: u.isSilenced,
@@ -92,24 +100,58 @@ export const NewConversationPrompt: React.FC<NewConversationPromptProps> = (prop
     props.preSelectedUser ? [props.preSelectedUser] : [],
   );
 
+  const recipientsDraft = usePlayerDraft({
+    form: userSearchMethods,
+    ownerId: userData?.userId,
+    scope: `new-conversation-receivers:${props.preSelectedUser?.userId ?? "new"}`,
+    fields: ["users"],
+    // Recovery may retain an intentionally cleared suggestion; submission still requires a receiver.
+    validate: (values) =>
+      getSearchValidator({ max: CONVERSATION_MAX_USERS })
+        .shape.users.element.array()
+        .max(CONVERSATION_MAX_USERS)
+        .safeParse(values.users).success,
+  });
+  const draft = usePlayerDraft({
+    form: create,
+    ownerId: userData?.userId,
+    // Receiver edits belong to this composer; opening another player still has its own draft.
+    scope: `new-conversation:${props.preSelectedUser?.userId ?? "new"}`,
+    fields: ["title", "comment", "users"],
+    // The writing receipt coordinates shared clearing; the picker resets only this surface.
+    onClear: (hasNewerDraft) =>
+      hasNewerDraft
+        ? recipientsDraft.resetFields()
+        : recipientsDraft.discard({ broadcast: false }),
+  });
+
   // User search for sender selection (AI posting)
   const { methods: senderSearchMethods, user: senderUser } = useUserPicker();
   const canPostAsAI = userData && canPostAsAi(userData.role);
   const composeRestriction = userData ? getMessagingRestriction(userData) : null;
 
   useEffect(() => {
-    create.setValue(
-      "users",
-      (users ?? []).filter((u) => u?.userId).map((u) => u.userId),
-    );
-  }, [users, create]);
+    // Recovery updates the picker before this render's watched selection catches up.
+    const receivers = userSearchMethods.getValues("users").map((u) => u.userId);
+    if (JSON.stringify(create.getValues("users")) === JSON.stringify(receivers)) {
+      // Validate recovered receivers without publishing unchanged IDs or untouched writing errors.
+      void create.trigger("users");
+      return;
+    }
+    create.setValue("users", receivers, { shouldValidate: true });
+  }, [users, create, userSearchMethods]);
 
   const createConversation = api.comments.createConversation.useMutation({
-    onSuccess: async (data) => {
-      showMutationToast(data, { hideSuccess: true });
+    onMutate: (input) => ({
+      draft: draft.prepare(input),
+    }),
+    onSuccess: async (data, _input, context) => {
+      const cleared = data.success && context?.draft && draft.complete(context.draft);
+      // Opening the sent conversation acknowledges success; retained writing needs feedback.
+      showMutationToast(data, { hideSuccess: !!cleared });
       if (data.success) {
         await refreshConversationList();
-        create.reset();
+        if (!cleared) return;
         setIsCreateDialogOpen(false);
         if (data.conversationId) props.setSelectedConvo?.(data.conversationId);
       }
@@ -119,16 +161,17 @@ export const NewConversationPrompt: React.FC<NewConversationPromptProps> = (prop
     },
   });
 
-  const onSubmit = create.handleSubmit((data) => {
-    // React Query's pending state arrives on the next render. Guard synchronously
-    // as well so a rapid click/Enter sequence cannot create two conversations.
-    if (createSubmissionRef.current) return;
-    createSubmissionRef.current = true;
-    createConversation.mutate({
-      ...data,
-      ...(senderUser?.userId ? { senderId: senderUser.userId } : {}),
-    });
-  });
+  const onSubmit = (event?: React.BaseSyntheticEvent) =>
+    create.handleSubmit((data) => {
+      // React Query's pending state arrives on the next render. Guard synchronously
+      // as well so a rapid click/Enter sequence cannot create two conversations.
+      if (createSubmissionRef.current) return;
+      createSubmissionRef.current = true;
+      createConversation.mutate({
+        ...data,
+        ...(senderUser?.userId ? { senderId: senderUser.userId } : {}),
+      });
+    })(event);
 
   const setCreateDialogOpen: React.Dispatch<React.SetStateAction<boolean>> = (
     value,
@@ -233,6 +276,14 @@ export const NewConversationPrompt: React.FC<NewConversationPromptProps> = (prop
                       <FormMessage />
                     </FormItem>
                   )}
+                />
+                <PlayerDraftNotice
+                  draft={{
+                    ...draft,
+                    available: draft.available && recipientsDraft.available,
+                    hasDraft: draft.hasDraft || recipientsDraft.hasDraft,
+                  }}
+                  disabled={createConversation.isPending}
                 />
                 <RichInput
                   id="comment"

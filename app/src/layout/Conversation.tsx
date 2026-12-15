@@ -27,11 +27,13 @@ import {
 } from "@/hooks/useHtmlSanitizer";
 import { useNativeShell } from "@/hooks/useNativeShell";
 import { usePageActive } from "@/hooks/usePageActive";
+import { usePlayerDraft } from "@/hooks/usePlayerDraft";
 import { useTypingIndicators } from "@/hooks/useTypingIndicators";
 import { AiSenderSelect } from "@/layout/AiSenderSelect";
 import ContentBox from "@/layout/ContentBox";
 import { ConversationComments } from "@/layout/ConversationComments";
 import Loader from "@/layout/Loader";
+import { PlayerDraftNotice } from "@/layout/PlayerDraftNotice";
 import RichInput from "@/layout/RichInput";
 import { subscribeConversation } from "@/libs/conversationEvents";
 import { useInfinitePagination } from "@/libs/pagination";
@@ -165,11 +167,17 @@ export const useConversation = (props: ConversationLogicProps) => {
   });
   const conversation = comments?.pages[0]?.convo;
   useConversationViewing(conversation?.id, isPageActive, props.isInChatPanel);
-  const composeRestrictionMessage = getConversationComposeRestriction(
-    userData,
-    conversation,
-    props.supportTicketCreatedByUserId,
-  );
+  const requestedConversation = props.convo_id
+    ? conversation?.id === props.convo_id
+    : conversation?.title === props.convo_title;
+  // Cached history stays visible while switching, but writing waits for its exact destination.
+  const composeRestrictionMessage = requestedConversation
+    ? getConversationComposeRestriction(
+        userData,
+        conversation,
+        props.supportTicketCreatedByUserId,
+      )
+    : "Loading conversation…";
   const canComposeMessage = !!userData && !composeRestrictionMessage;
   // Quote previews need the sanitizer; it loads with the composer, after the page itself.
   const { sanitizer, failed: sanitizerFailed } = useHtmlSanitizer(canComposeMessage);
@@ -362,16 +370,7 @@ export const useConversation = (props: ConversationLogicProps) => {
   useInfinitePagination({ fetchNextPage, hasNextPage, lastElement });
 
   // Handle for submission of comment
-  const {
-    handleSubmit,
-    setError,
-    clearErrors,
-    getValues,
-    setValue,
-    reset,
-    control,
-    formState: { errors },
-  } = useForm<MutateCommentSchema>({
+  const commentForm = useForm<MutateCommentSchema>({
     defaultValues: {
       object_id: props.convo_id ?? "",
       comment: "",
@@ -380,6 +379,15 @@ export const useConversation = (props: ConversationLogicProps) => {
     },
     resolver: zodResolver(mutateCommentSchema),
   });
+  const {
+    handleSubmit,
+    setError,
+    clearErrors,
+    getValues,
+    setValue,
+    control,
+    formState: { errors },
+  } = commentForm;
 
   // User search for sender selection (AI posting)
   const { methods: userSearchMethods, user: senderUser } = useUserPicker();
@@ -451,6 +459,18 @@ export const useConversation = (props: ConversationLogicProps) => {
       setValue("quoteIds", null);
     }
   }, [conversation?.id]);
+
+  const draft = usePlayerDraft({
+    form: commentForm,
+    ownerId: userData?.userId,
+    scope:
+      conversation?.id && canComposeMessage ? `conversation:${conversation.id}` : null,
+    fields: ["comment", "quoteIds"],
+    validate: (values) =>
+      values.quoteIds == null ||
+      (Array.isArray(values.quoteIds) &&
+        values.quoteIds.every((id) => typeof id === "string")),
+  });
 
   /** Prepend a comment another player posted, fetched after its live event. */
   const prependFetchedComment = async (comment: ReturnedComment) => {
@@ -542,20 +562,23 @@ export const useConversation = (props: ConversationLogicProps) => {
       onMutate: async (newMessage) => {
         const input = queryKey;
         const revision = prepareUserUpdate();
-        return { ...(await insertOptimisticComment(newMessage)), input, revision };
+        const draftSnapshot = draft.prepare(
+          newMessage,
+          `conversation:${newMessage.object_id}`,
+        );
+        return {
+          ...(await insertOptimisticComment(newMessage)),
+          input,
+          revision,
+          draftSnapshot,
+        };
       },
       onSuccess: async (data, newComment, context) => {
         if (data.success) {
           // A message can finish a story objective.
           void updateUser(data, { revision: context?.revision });
-          if (conversation)
-            reset({
-              object_id: conversation.id,
-              comment: "",
-              quoteIds: null,
-              senderId: null,
-            });
-          setEditorKey((prev) => prev + 1);
+          if (context?.draftSnapshot && draft.complete(context.draftSnapshot))
+            setEditorKey((prev) => prev + 1);
           if (props.onCommentPosted) {
             props.onCommentPosted(newComment.comment);
           }
@@ -666,12 +689,13 @@ export const useConversation = (props: ConversationLogicProps) => {
    * cannot memoize what a render-time `handleSubmit(...)` captures.
    */
   const handleSubmitComment = (event?: React.BaseSyntheticEvent) =>
-    handleSubmit((data) =>
+    handleSubmit((data) => {
+      if (!canComposeMessage) return;
       createComment({
         ...data,
         ...(senderUser?.userId ? { senderId: senderUser.userId } : {}),
-      }),
-    )(event);
+      });
+    })(event);
 
   /**
    * Invalidate comments & allow refetches again
@@ -686,6 +710,7 @@ export const useConversation = (props: ConversationLogicProps) => {
   const allComments = comments?.pages.flatMap((page) => page.data);
 
   return {
+    draft,
     userData,
     isNativeShell,
     comments,
@@ -721,6 +746,7 @@ export const useConversation = (props: ConversationLogicProps) => {
 
 const Conversation: React.FC<ConversationProps> = (props) => {
   const {
+    draft,
     userData,
     isNativeShell,
     comments,
@@ -837,6 +863,7 @@ const Conversation: React.FC<ConversationProps> = (props) => {
                     </Quote>
                   );
                 })}
+              <PlayerDraftNotice draft={draft} disabled={isCommenting} />
               <div id="tutorial-conversation-composer" className="relative">
                 {isNativeShell !== undefined && (
                   <RichInput
