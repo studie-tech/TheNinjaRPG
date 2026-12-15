@@ -508,6 +508,60 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         layers: [
           { slot: "body", profile: "shadow-body", color: "shadow" },
           { slot: "head", profile: "skeletal-visage", color: "ivory", eyes: "orange" },
+          { slot: "hair", profile: "hair-flowing", color: "white" },
+          { slot: "legs", profile: "pants", color: "black" },
+          { slot: "feet", profile: "boots", color: "black" },
+          {
+            slot: "CHEST",
+            profile: "ceremonial-wrap",
+            color: "purple",
+            materialColors: {
+              cloth: "purple",
+              secondary: "gold",
+              trim: "gold",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "blossom-wheel",
+            color: "plum",
+            materialColors: { cloth: "plum", metal: "brass", trim: "blush" },
+          },
+          {
+            slot: "HAND_1",
+            profile: "caged-crystal-staff",
+            color: "gold",
+            materialColors: { metal: "gold", wood: "brown", trim: "gold", gem: "red" },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "field-shoulder-guards",
+            color: "gold",
+            materialColors: {
+              metal: "gold",
+              trim: "purple",
+              cloth: "purple",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "ragged-serpent-cloak",
+            color: "purple",
+            materialColors: { cloth: "purple", secondary: "purple", trim: "gold" },
+          },
+        ],
+      },
+      files: ["bn0WSLZhQDTiNPWveEtmy.webp", "thumbnail-1HyvJfydYtxpJALCz7DWC.png"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "shadow-body", color: "shadow" },
+          { slot: "head", profile: "skeletal-visage", color: "ivory", eyes: "orange" },
           { slot: "hair", profile: "hair-flowing", color: "gray" },
           { slot: "legs", profile: "pants", color: "black" },
           { slot: "feet", profile: "boots", color: "black" },
