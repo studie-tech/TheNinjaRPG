@@ -1497,6 +1497,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: [
         "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzphGdIHUCToatIj3q1EcUVmCM7KRrQ2d4ObS0",
+        "thumbnail-VykZ_I33dlu2TwNm9aDiE.png",
       ],
     },
     {
@@ -1648,6 +1649,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: [
         "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzlwDv3KMlzDgXyOdtPciChIBs0SK9ja2qJex5",
+        "thumbnail-SLLwvCJ5VjM9qiGFs5s6m.png",
       ],
     },
     {
@@ -1810,6 +1812,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: [
         "ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",
+        "thumbnail-_qoItl47G3PrNevcPsxw7.png",
         "ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-thumbnail-722e20ed5d0f.png",
       ],
     },
@@ -1977,6 +1980,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: [
         "ai-sprite-20261019-v3-d6g0mOM7RBSsYI1hrUVT9-main-ae7a2d4e4029.webp",
+        "thumbnail-f-MlE21IKMvLC9fmH4aU5.png",
+        "thumbnail-5SHaomx0z1qE9gQler2UN.png",
         "ai-sprite-20261019-v3-d6g0mOM7RBSsYI1hrUVT9-thumbnail-dca00cd102c1.png",
       ],
     },
@@ -2131,6 +2136,12 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: [
         "ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp",
+        "thumbnail-xjpQJvQRDB7CkTLmaaqrq.png",
+        "thumbnail-mz-uc5Zy0elVjdz4Gbwde.png",
+        "thumbnail-lXCl09XLteY2z3VfDuV5s.png",
+        "thumbnail-btITjmQEYbP12vCGSlPHX.png",
+        "thumbnail-Ysn6Kq0NEmOtuIeKG5rut.png",
+        "thumbnail-DNDLfPFFk-7W8jnmpP8UE.png",
         "ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-thumbnail-165e9af90702.png",
       ],
     },
@@ -5574,6 +5585,12 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: [
         "ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp",
+        "thumbnail-bMJj0jLcObPwO84NFeWxc.png",
+        "thumbnail-XcjhWEuzCNZYneW9QacOJ.png",
+        "thumbnail-FqmDVkWfKnl7mCk6pVmec.png",
+        "thumbnail-FmmU1WNJTprnaqpUkesqN.png",
+        "thumbnail-4TP8KHG4bC5zQuAxsg7UH.png",
+        "thumbnail-4Jc6hOym-Bq3ViRb0qCrU.png",
         "ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-thumbnail-84e05b831101.png",
       ],
     },
@@ -17743,6 +17760,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: [
         "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-main-b2d624ff6f62.webp",
+        "thumbnail-hVNToXdtreQK9btm0qoqn.png",
+        "thumbnail-6gg4LB4ngFIUeddXEl9nP.png",
         "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-thumbnail-a7302bda6e19.png",
       ],
     },
@@ -22933,6 +22952,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: [
         "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-5nfTe8PUxNO4ktfL1-OgP-main-4d1117c9265c.webp",
+        "thumbnail-exsb7b2vxzpBuMx3zqIdd.png",
         "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-5nfTe8PUxNO4ktfL1-OgP-thumbnail-3dcd47ca534c.png",
       ],
     },
