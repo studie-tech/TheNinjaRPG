@@ -382,9 +382,9 @@
   "hair-low-knot": {
     "source": "456ad7b3259b537ab03d59b2c0fe904e061068060ebf5311969a80dcca8c4056",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy2UDxg4ukVH2MI5Lo4ehEfAXvZdcmtWqPg7r",
-      "sha256": "f55efe47f852489751175e375c3f1c6ff4c75b84e12460feef6734462c806dd2",
-      "bytes": 1242,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJP3LBiFpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
+      "sha256": "5246dac933730362c3350da5e8b008df06a4ed2664969c3b9e1f22a555e5d74d",
+      "bytes": 1251,
       "category": "hair",
       "format": "model"
     }

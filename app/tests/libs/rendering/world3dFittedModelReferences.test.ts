@@ -563,6 +563,13 @@ it.each([
     profile: "plate",
   },
   {
+    name: "Goro Blackthorn",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/content-0V_CpyH3J27X49WFr_gHR-0.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-DR2ABx4bAgudtZcLkOqxn.png",
+    size: 9,
+    profile: "long-sleeved-field-coat",
+  },
+  {
     name: "Spiral Saboteur",
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",
