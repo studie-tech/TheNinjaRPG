@@ -481,6 +481,7 @@ it("retains the original outfit when a design changes or a required piece is abs
           : lookup(id),
       ),
     ).toBeUndefined();
+    if (layer.slot === "hair") continue;
     expect(
       fittedModelReferences(
         { ...starter, layers: starter.layers.filter((l) => l !== layer) },
@@ -1850,5 +1851,55 @@ it.each(["Male", "Female"])(
     );
     const layers = look.layers.filter((layer) => layer.slot !== "LEGS");
     expect(fittedModelReferences({ ...look, layers }, lookup)).toBeUndefined();
+  },
+);
+
+it.each(["Male", "Female"])(
+  "keeps the %s fitted head when bald or wearing facial hair",
+  (gender) => {
+    const head = gender === "Male" ? "head-hard" : "head-soft";
+    for (const attributes of [[], ["Full Beard"], ["Stubble"]]) {
+      const bare = resolveSpriteAppearance({
+        gender,
+        attributes: ["Bald", ...attributes],
+      });
+      const normal = resolveSpriteAppearance({ gender, attributes });
+      const refs = fittedModelReferences(bare, lookup);
+      expect(refs?.get(head)?.sha256).toBe(fitted[head].withoutHair.sha256);
+      expect(fittedModelReferences(normal, lookup)?.get(head)?.sha256).toBe(
+        fitted[head].manifest.sha256,
+      );
+      if (attributes.includes("Full Beard"))
+        expect(refs?.get("beard-full")?.sha256).toBe(
+          fitted["beard-full"].withOpenCollar.sha256,
+        );
+      if (attributes.includes("Stubble"))
+        expect(refs?.get("beard-stubble")?.sha256).toBe(
+          fitted["beard-stubble"].manifest.sha256,
+        );
+      expect(
+        fittedModelReferences(
+          withSpriteEquipment(bare, [
+            { slot: "HEAD", profile: "hood", color: "black" },
+          ]),
+          lookup,
+        ),
+      ).toBeUndefined();
+      if (attributes.length) {
+        expect(
+          fittedModelReferences(
+            withSpriteEquipment(normal, [
+              { slot: "HEAD", profile: "mask", color: "black" },
+            ]),
+            lookup,
+          ),
+        ).toBeUndefined();
+        expect(
+          fittedModelReferences(bare, (id) =>
+            id.startsWith("beard-") ? null : lookup(id),
+          ),
+        ).toBeUndefined();
+      }
+    }
   },
 );

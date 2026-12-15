@@ -226,6 +226,21 @@ describe("3D appearance selection", () => {
     expect(walking.map((p) => p.variant)).toEqual(throwing.map((p) => p.variant));
     expect(characterModelLayoutsMatch(walking, throwing)).toBe(false);
   });
+  it("uses the beard palette when a bald character has no hair layer", () => {
+    const beard = profile("beard-full", { category: "beard" });
+    beard.identity.hair = { copper: [0.8, 0.2, 0.04] };
+    const plan = characterModelAppearancePlan(
+      {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "beard", profile: "beard-full", color: "copper" }],
+      },
+      new Map([[beard.profile, beard]]),
+      "idle",
+    );
+    expect(plan[0]?.colors.hair).toEqual([0.8, 0.2, 0.04]);
+  });
+
   it("dyes a hood fringe from the replaced hairstyle without drawing the covered hair", () => {
     const hair = profile("hair-short", { category: "hair" });
     hair.identity.hair = { copper: [0.8, 0.2, 0.04] };
