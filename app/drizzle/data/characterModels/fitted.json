@@ -433,6 +433,13 @@
       "bytes": 1480,
       "category": "equipment",
       "format": "model"
+    },
+    "withAmethystPlates": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdEKBFNP62PI3ciLaYzgVX8FopBADxSrGmvQl",
+      "sha256": "add40b1123d7c8e1eaad4fd178cf2dee28b6ecb5895563c03c909fa33940473a",
+      "bytes": 1478,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "headwear-1937fffde3": {
@@ -847,6 +854,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnW8BBGmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
       "sha256": "227feb9a884d7793f1ca73ad1aeb39d86d7014d1fec09125e5ee541c4e5db7ce",
       "bytes": 1535,
+      "category": "equipment",
+      "format": "model"
+    },
+    "withAmethystPlates": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZsl8DCaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
+      "sha256": "1d62cee8c5da87694afd759e2fe226add1448e5cad18fcb9f2b68f0c703de9f0",
+      "bytes": 1538,
       "category": "equipment",
       "format": "model"
     }
@@ -1285,6 +1299,13 @@
       "bytes": 1694,
       "category": "equipment",
       "format": "model"
+    },
+    "withAmethystPlates": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJF00fPnqG2iOewJtjGzvNcmEX3TBnoSfMDZPH",
+      "sha256": "f78c5e2597a02dfde8d7ad24d05ff7807f58c9badb017fd0c0dabe9051912a7f",
+      "bytes": 1704,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "gloves-5a49182cce": {
@@ -1628,6 +1649,13 @@
       "bytes": 1553,
       "category": "equipment",
       "format": "model"
+    },
+    "withAmethystPlates": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH4KXoWQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "88c37f8fe08717dd95048b4a18fab9b0a1845ed58abc91a6c5eb5241931d18d1",
+      "bytes": 1506,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "rounded-knee-greaves": {
@@ -1916,9 +1944,9 @@
       "format": "model"
     },
     "withClockworkMask": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTXdGnga5IU29dZYJPoOKSh5vmlqatMub3Eig",
-      "sha256": "d97d4b5ff46801e092be8fc77172d923fd39ab61b0e420f973086398fb29291c",
-      "bytes": 1496,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmtx9sdHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+      "sha256": "dccea533637b6a431651c24671c99f140d735bba59d571ae72dc15cf94e8dddb",
+      "bytes": 1468,
       "category": "headgear",
       "format": "model"
     }

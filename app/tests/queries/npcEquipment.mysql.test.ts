@@ -70,7 +70,7 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
-  it("equips the first two trial forms without changing staff dyes or shared portraits", async () => {
+  it("equips three trial forms without changing staff dyes or shared portraits", async () => {
     const db = await getTestDatabase();
     const actor = {
       userId: "creator-trial-student",
@@ -88,8 +88,16 @@ describeWithDatabase("NPC visual equipment", () => {
         "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJypy1jpukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
       isAi: true,
     };
+    const third = {
+      userId: "creator-trial-chunin",
+      avatar:
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ53hXBY797jl4ubX8xrRqTZasyMp2WA5eLGUP",
+      avatarLight:
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy2ME4mqukVH2MI5Lo4ehEfAXvZdcmtWqPg7r",
+      isAi: true,
+    };
     const copy = { ...actor, userId: "unrelated-trial" };
-    await insertUsers([actor, second, copy]);
+    await insertUsers([actor, second, third, copy]);
     await db.insert(gameAsset).values(
       (["headband-tied", "plate", "footarmour"] as const).map((id) => ({
         id,
@@ -149,6 +157,28 @@ describeWithDatabase("NPC visual equipment", () => {
     expect(secondRefs?.get("panelled-field-trousers")).not.toEqual(
       refs?.get("panelled-field-trousers"),
     );
+    const finalSlots = await listCosmeticSlots(db, third.userId);
+    expect(Object.fromEntries(finalSlots.map((r) => [r.itemId, r.variantId]))).toEqual({
+      "indigo-tie": "amethyst-tie",
+      "pulse-plate": "amethyst-plate",
+      "pulse-boots": "amethyst-boots",
+      "skyglass-sash": "amethyst-sash",
+      "deck-warden-trousers": "night-watch-trousers",
+    });
+    const finalForm = resolveWorldActorAppearance(third);
+    if (!finalForm) throw Error("Missing third trial outfit");
+    expect(resolveNpcEquipment({ ...third, cosmeticSlots: finalSlots })).toEqual(
+      finalForm,
+    );
+    const finalRefs = fittedModelReferences(finalForm, lookupProfile);
+    expect(finalRefs?.get("plate")?.sha256).toBe(
+      fittedProfiles.plate.withAmethystPlates.sha256,
+    );
+    expect(finalRefs?.get("headband-tied")).toEqual(secondRefs?.get("headband-tied"));
+    await db
+      .update(itemVariant)
+      .set({ characterColor: "red" })
+      .where(eq(itemVariant.id, "amethyst-boots"));
     await db.delete(userCosmeticSlot);
     await db
       .update(itemVariant)
@@ -166,6 +196,9 @@ describeWithDatabase("NPC visual equipment", () => {
     expect(
       (await listCosmeticSlots(db, second.userId)).map((row) => row.slot).sort(),
     ).toEqual(["FEET", "ITEM_1"]);
+    expect(
+      (await listCosmeticSlots(db, third.userId)).map((row) => row.slot).sort(),
+    ).toEqual(["LEGS", "WAIST"]);
     await db.delete(userCosmeticSlot);
     await db
       .update(userData)
