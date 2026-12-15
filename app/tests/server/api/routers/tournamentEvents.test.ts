@@ -74,7 +74,11 @@ import {
 } from "../../../setup/factories";
 import { queueEnergy } from "../../../setup/queues";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
-import { beforeStatements, inTransactions } from "../../../setup/statements";
+import {
+  aroundStatements,
+  beforeStatements,
+  inTransactions,
+} from "../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -858,7 +862,11 @@ describeWithDatabase("event tournament persistence", () => {
       (await fetchEvent(database, "launch"))?.eventData?.series[0]?.games[0]?.winnerId,
     ).toBe(second);
   });
-  for (const timing of ["before launch", "during launch"] as const) {
+  for (const timing of [
+    "before launch",
+    "during launch",
+    "during launch with concurrent poll",
+  ] as const) {
     it.each([false, true])(
       `counts active Kessen matches ${timing} as no-shows (both busy: %s)`,
       async (bothBusy) => {
@@ -898,11 +906,24 @@ describeWithDatabase("event tournament persistence", () => {
             state: {},
           });
         const client =
-          timing === "during launch"
-            ? beforeStatements(database, kessenMatch, [startOtherMatch])
-            : database;
+          timing === "before launch"
+            ? database
+            : beforeStatements(database, kessenMatch, [startOtherMatch]);
+        const polled =
+          timing === "during launch with concurrent poll"
+            ? aroundStatements(
+                client,
+                kessenMatch,
+                async (run) => {
+                  const result = await run();
+                  await syncEventTournament(database, "launch");
+                  return result;
+                },
+                { when: (values) => values.status === "EXPIRED" },
+              )
+            : client;
         if (timing === "before launch") await startOtherMatch();
-        await syncEventTournament(client, "launch");
+        await syncEventTournament(polled, "launch");
         const event = (await fetchEvent(database, "launch"))!.eventData!;
         expect(event.series[0]!.games[0]).toMatchObject({
           status: "COMPLETE",
@@ -924,6 +945,51 @@ describeWithDatabase("event tournament persistence", () => {
       },
     );
   }
+  it("recovers an abandoned voided Kessen launch without treating it as a played draw", async () => {
+    const { database, game } = await readyEvent("KESSEN");
+    const row = (await fetchEvent(database, "launch"))!;
+    const series = row.eventData!.series[0]!;
+    series.games[0]!.status = "STARTING";
+    series.games[0]!.accepted = game.userIds;
+    await database
+      .update(tournament)
+      .set({ eventData: row.eventData })
+      .where(eq(tournament.id, "launch"));
+    await eventQueries.insertTournamentMatchForLaunchEventGame(
+      database,
+      game,
+      "launch",
+      series,
+    );
+    await database.insert(kessenMatch).values({
+      id: game.battleId,
+      kind: "FRIENDLY",
+      userId: game.userIds[0]!,
+      opponentId: game.userIds[1]!,
+      engineVersion: CARD_ENGINE_VERSION,
+      seed: "voided-launch",
+      status: "EXPIRED",
+      state: { result: null },
+    });
+    expect(
+      (await eventQueries.settleTournamentDuel(database, game.id, game.battleId, null))
+        .rowsAffected,
+    ).toBe(0);
+    await syncEventTournament(database, "launch");
+    expect(
+      (await fetchEvent(database, "launch"))!.eventData!.series[0]!.games[0]!.status,
+    ).toBe("STARTING");
+    expect((await database.query.tournamentMatch.findFirst())?.state).toBe("WAITING");
+    vi.spyOn(Date, "now").mockReturnValue(
+      game.deadline + (EVENT_TOURNAMENT_LAUNCH_RECOVERY_SECONDS + 1) * 1000,
+    );
+    await syncEventTournament(database, "launch");
+    const recovered = (await fetchEvent(database, "launch"))!.eventData!.series[0]!;
+    expect(recovered.games).toHaveLength(2);
+    expect(recovered.games[0]).toMatchObject({ status: "COMPLETE", outcome: "DRAW" });
+    expect(recovered.games[1]!.status).toBe("READY");
+    expect((await database.query.tournamentMatch.findFirst())?.state).toBe("NO_SHOW");
+  });
   it("reads one rules snapshot for both ranked loadouts and battle admission", async () => {
     const { database, game, accept } = await readyEvent("RANKED");
     await insertItems([

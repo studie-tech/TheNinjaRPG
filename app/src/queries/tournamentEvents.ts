@@ -1,7 +1,7 @@
 /**
  * Database access for tournament events; authorization and transaction scopes stay in callers.
  */
-import { and, eq, gte, inArray, isNull, notExists, sql } from "drizzle-orm";
+import { and, eq, exists, gte, inArray, isNull, notExists, or, sql } from "drizzle-orm";
 import { IMG_MANUAL_TOURNAMENTS, JUTSU_TRAIN_LEVEL_CAP } from "@/drizzle/constants";
 import {
   battle,
@@ -238,7 +238,16 @@ export const updateTournamentMatchForSyncEventTournament = (
           client
             .select({ id: kessenMatch.id })
             .from(kessenMatch)
-            .where(eq(kessenMatch.id, game.battleId)),
+            .where(
+              and(
+                eq(kessenMatch.id, game.battleId),
+                // A voided launch has no result and must remain recoverable.
+                or(
+                  eq(kessenMatch.status, "ACTIVE"),
+                  sql`JSON_TYPE(JSON_EXTRACT(${kessenMatch.state}, '$.result')) = 'OBJECT'`,
+                ),
+              ),
+            ),
         ),
         notExists(
           client
@@ -249,7 +258,7 @@ export const updateTournamentMatchForSyncEventTournament = (
       ),
     );
 
-/** Persist a finished duel on its reserved bracket game exactly once. */
+/** Claim a recorded duel result once, so stale polls cannot settle a voided launch. */
 export const settleTournamentDuel = (
   client: DrizzleClient,
   id: string,
@@ -264,6 +273,17 @@ export const settleTournamentDuel = (
         eq(tournamentMatch.id, id),
         eq(tournamentMatch.battleId, battleId),
         eq(tournamentMatch.state, "WAITING"),
+        exists(
+          client
+            .select({ id: kessenMatch.id })
+            .from(kessenMatch)
+            .where(
+              and(
+                eq(kessenMatch.id, battleId),
+                sql`JSON_TYPE(JSON_EXTRACT(${kessenMatch.state}, '$.result')) = 'OBJECT'`,
+              ),
+            ),
+        ),
       ),
     );
 
