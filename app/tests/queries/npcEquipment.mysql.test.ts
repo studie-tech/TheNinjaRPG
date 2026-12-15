@@ -9,6 +9,7 @@ import {
   jutsu,
   overworldAiPlacement,
   overworldAiPlacementQuest,
+  quest,
   userCosmeticSlot,
   userData,
   userItem,
@@ -22,9 +23,11 @@ import { selectActiveSectorPlacements } from "@/queries/overworldAi";
 import { invalidateCharacterSceneCatalog } from "@/server/utils/caches/characterSceneCatalog";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import { SummonTag } from "@/validators/combat";
+import { AllObjectives } from "@/validators/objectives";
 import {
   insertItems,
   insertJutsus,
+  insertQuests,
   insertUserItems,
   insertUsers,
 } from "../setup/factories";
@@ -51,6 +54,7 @@ describeWithDatabase("NPC visual equipment", () => {
       item,
       itemVariant,
       jutsu,
+      quest,
       userCosmeticSlot,
       userData,
       userItem,
@@ -61,6 +65,60 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateCharacterSceneCatalog(),
       invalidateOverworldSectorPlacements(),
     ]);
+  });
+  it("uses the doll wardrobe only for a published hunt and preserves a staff-edited kimono dye", async () => {
+    const db = await getTestDatabase();
+    const actor = {
+      userId: "x8WbnaeJe4fkH-vCi4itG",
+      isAi: true,
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-x8WbnaeJe4fkH-vCi4itG-main-e58bfa93e1e4.webp",
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-x8WbnaeJe4fkH-vCi4itG-thumbnail-49f68c4f7a03.png",
+    } as const;
+    await insertUsers([actor]);
+    await insertQuests([
+      {
+        id: "hunt",
+        hidden: true,
+        content: {
+          objectives: [
+            AllObjectives.parse({
+              id: "encounter",
+              task: "win_encounter_at_location",
+              sector: 50,
+              attackers: [{ ids: [actor.userId], number: 100 }],
+            }),
+          ],
+        },
+      },
+    ]);
+    await runRawSql(migration);
+    expect(await listCosmeticSlots(db, actor.userId)).toHaveLength(0);
+    await db.update(quest).set({ hidden: false }).where(eq(quest.id, "hunt"));
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+    expect(cosmeticSlots.map((s) => s.variantId ?? s.itemId).sort()).toEqual([
+      "thread-doll-mask",
+      "thread-kimono",
+      "thread-streamers",
+    ]);
+    const appearance = resolveWorldActorAppearance(actor);
+    expect(appearance?.layers.find((l) => l.slot === "WAIST")?.profile).toBe(
+      "thread-streamers",
+    );
+    expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
+    expect(resolveWorldActorAppearance({ ...actor, avatar: null })).toEqual(appearance);
+    await db.delete(userCosmeticSlot).where(eq(userCosmeticSlot.userId, actor.userId));
+    await db
+      .update(itemVariant)
+      .set({ characterColor: "blue" })
+      .where(eq(itemVariant.id, "thread-kimono"));
+    await runRawSql(migration);
+    expect(
+      (await listCosmeticSlots(db, actor.userId)).map((s) => s.slot).sort(),
+    ).toEqual(["HEAD", "WAIST"]);
   });
   it("fits the peach spirit only to a referenced summon and preloads its cosmetics for combat", async () => {
     const db = await getTestDatabase();

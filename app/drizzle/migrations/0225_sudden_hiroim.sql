@@ -4450,3 +4450,91 @@ WHERE actor.userId = 'kkRImVBXHpsbT5umRzTEo' AND BINARY actor.userId = 'kkRImVBX
   AND BINARY costume.characterProfile = 'sash' AND BINARY design.id = 'sash' AND design.type = 'CHARACTER' AND design.hidden = FALSE
   AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '268b9eb523fd6c3f613b5ef11d6671f15da090132bf8848adf84a4d5c21626c1'
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('thread-doll-mask', 'Thread doll mask', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmDPZfgHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOGuHObVHevxIThUauQkGJEBY3D2cPqy8f5sp","sha256":"95ad13ea8fafa5a354028b923ba766a63add9acbc900ddb420b8b0553e767cf2","bytes":1675,"category":"headgear","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('thread-streamers', 'Thread streamers', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzul0yXbemvaQu94EYJs8HpxVzofny6iPtbgC', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgmoGwZcU9cpECTimBdjaqbNn7vQsxGR1wLk4","sha256":"170853cb4a1edd6e2d025500e6af11ac69f7dc68a904fda5b62d1443865eb41f","bytes":1572,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'thread-doll-mask', 'Thread Doll Mask', 'A painted doll face framed by dark locks and a stitched smile.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'HEAD', 'SELF', design.image, design.id, 'umber',
+  JSON_OBJECT('cloth','umber','metal','ink','trim','wine','secondary','chestnut'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'thread-doll-mask' AND BINARY design.id = 'thread-doll-mask' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '95ad13ea8fafa5a354028b923ba766a63add9acbc900ddb420b8b0553e767cf2'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'thread-streamers', 'Thread Streamers', 'Four folded silk ribbons with curling ends.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'WAIST', 'SELF', design.image, design.id, 'rose',
+  JSON_OBJECT('cloth','rose','secondary','wine'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'thread-streamers' AND BINARY design.id = 'thread-streamers' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '170853cb4a1edd6e2d025500e6af11ac69f7dc68a904fda5b62d1443865eb41f'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO ItemVariant (id, itemId, name, image, costType, cost, characterColor, characterMaterialColors)
+SELECT 'thread-kimono', costume.id, 'Crimson Thread', costume.image, 'MONEY', 0, 'red', JSON_OBJECT('cloth','red','secondary','black','trim','red')
+FROM Item AS costume
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE costume.id = 'blossom-travel-kimono'
+  AND BINARY costume.id = 'blossom-travel-kimono' AND BINARY costume.name = 'Blossom Travel Kimono'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'CHEST' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'red'
+  AND costume.characterMaterialColors = JSON_OBJECT('cloth','white','secondary','red','trim','red')
+  AND BINARY costume.characterProfile = 'open-travel-kimono' AND BINARY design.id = 'open-travel-kimono' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6'
+ON DUPLICATE KEY UPDATE id = ItemVariant.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId, variantId)
+SELECT actor.userId, costume.slot, costume.id, dye.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id IN ('thread-doll-mask', 'thread-streamers', 'blossom-travel-kimono')
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+LEFT JOIN ItemVariant AS dye ON dye.id = 'thread-kimono' AND BINARY dye.id = 'thread-kimono'
+  AND BINARY dye.itemId = BINARY costume.id AND dye.characterProfile IS NULL
+  AND BINARY dye.name = 'Crimson Thread' AND dye.costType = 'MONEY' AND dye.cost = 0 AND dye.requiredItemId IS NULL
+  AND dye.characterColor = 'red' AND dye.characterMaterialColors = JSON_OBJECT('cloth','red','secondary','black','trim','red')
+WHERE actor.userId = 'x8WbnaeJe4fkH-vCi4itG' AND BINARY actor.userId = 'x8WbnaeJe4fkH-vCi4itG'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-x8WbnaeJe4fkH-vCi4itG-main-e58bfa93e1e4.webp'
+  AND EXISTS (
+    SELECT 1 FROM Quest AS hunt
+    WHERE hunt.hidden = FALSE
+      AND JSON_CONTAINS(JSON_EXTRACT(hunt.content, '$.objectives[*].attackers[*].ids[*]'), JSON_QUOTE(actor.userId))
+  )
+  AND (costume.slot <> 'CHEST' OR dye.id IS NOT NULL)
+  AND (
+    (costume.id = 'thread-doll-mask'
+      AND BINARY costume.id = 'thread-doll-mask' AND BINARY costume.name = 'Thread Doll Mask'
+      AND costume.itemType = 'COSMETIC' AND costume.slot = 'HEAD' AND costume.inShop = FALSE AND costume.hidden = FALSE
+      AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+      AND costume.characterColor = 'umber'
+      AND costume.characterMaterialColors = JSON_OBJECT('cloth','umber','metal','ink','trim','wine','secondary','chestnut')
+      AND BINARY costume.characterProfile = 'thread-doll-mask' AND BINARY design.id = 'thread-doll-mask' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '95ad13ea8fafa5a354028b923ba766a63add9acbc900ddb420b8b0553e767cf2')
+    OR (costume.id = 'thread-streamers'
+      AND BINARY costume.id = 'thread-streamers' AND BINARY costume.name = 'Thread Streamers'
+      AND costume.itemType = 'COSMETIC' AND costume.slot = 'WAIST' AND costume.inShop = FALSE AND costume.hidden = FALSE
+      AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+      AND costume.characterColor = 'rose'
+      AND costume.characterMaterialColors = JSON_OBJECT('cloth','rose','secondary','wine')
+      AND BINARY costume.characterProfile = 'thread-streamers' AND BINARY design.id = 'thread-streamers' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '170853cb4a1edd6e2d025500e6af11ac69f7dc68a904fda5b62d1443865eb41f')
+    OR (costume.id = 'blossom-travel-kimono'
+      AND BINARY costume.id = 'blossom-travel-kimono' AND BINARY costume.name = 'Blossom Travel Kimono'
+      AND costume.itemType = 'COSMETIC' AND costume.slot = 'CHEST' AND costume.inShop = FALSE AND costume.hidden = FALSE
+      AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+      AND costume.characterColor = 'red'
+      AND costume.characterMaterialColors = JSON_OBJECT('cloth','white','secondary','red','trim','red')
+      AND BINARY costume.characterProfile = 'open-travel-kimono' AND BINARY design.id = 'open-travel-kimono' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6')
+  )
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
