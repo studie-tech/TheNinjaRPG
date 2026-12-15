@@ -55,6 +55,8 @@ export const shadeFittedCharacter = (
 };
 
 const faceLight = `
+  float brow = smoothstep(161.,163.6,p.y)*smoothstep(3.,7.,p.z);
+  pigment *= mix(vec3(1.),vec3(.97,.78,.80),brow);
   float cheek = smoothstep(.2,.8,abs(p.x)*.13)*smoothstep(159.,162.5,p.y);
   float cheekLine = 5.32+.34*(p.y-160.)+.12*abs(p.y-159.);
   float plane = smoothstep(-.075,.075,cheekLine + sign(portraitLightDirection.x)*p.x + 4.*(portraitLightDirection.z-.41));
@@ -65,24 +67,28 @@ const faceLight = `
   float blush = exp(-dot(cheekOffset,cheekOffset)) * smoothstep(2.,6.,p.z);
   float skin = smoothstep(.16,.42,pigment.r)*(1.-smoothstep(.01,.08,pigment.b-pigment.r));
   pigment *= mix(vec3(1.),vec3(1.,.90,.84),skin);
-  pigment *= vec3(1.,1.-.24*blush,1.-.2*blush);
+  pigment *= vec3(1.,1.-.15*blush,1.-.13*blush);
   pigment = (pigment + vec3(.028,.004,.002)*cheek)*tint;
-  float jaw = smoothstep(.49,.82,-n.y);
-  pigment *= 1.-.78*jaw*(1.-smoothstep(153.,155.,p.y));
+  float jaw = smoothstep(.54,.65,-n.y);
+  pigment *= 1.-.88*jaw*(1.-smoothstep(153.,155.,p.y));
 `;
 
 const garmentLight = `
   if(characterHair>.5) {
     float axis = p.y+.23*p.x+.18*p.z;
-    float strand = cos(p.x*2.7+p.z);
+    // Vary the width of locks and taper the highlights down long hair.
+    float strand = cos(p.x*1.16+.42*p.z+.64*sin(p.x+.27*p.y));
+    float crown = smoothstep(143.,169.,p.y);
     float streak = smoothstep(.0,.8,n.y+.12)*smoothstep(.04,.44,n.z);
-    float band = 1.-smoothstep(.57,1.25,abs(axis-171.-.51*strand));
-    pigment = mix(pigment,vec3(.039,.022,.052),.56*(1.-smoothstep(.03,.095,pigment.r)));
-    pigment *= tint*(.86+.21*strand);
+    float band = 1.-smoothstep(.57,1.25,abs(axis-171.-.34*strand));
+    pigment = mix(pigment,vec3(.044,.022,.052),.72*(1.-smoothstep(.03,.095,pigment.r)));
+    pigment *= tint*(.88+(.045+.105*crown)*strand);
     pigment += vec3(.61,.60,.84)*(.05+.115*band)*streak*(.41+.59*visibility);
     pigment += vec3(.25,.36,.48)*smoothstep(.72,.93,n.x)*smoothstep(-.12,.72,n.y)*.45;
   } else {
     pigment *= tint;
+    float neck = smoothstep(145.,149.,p.y)*(1.-smoothstep(153.,155.,p.y));
+    pigment *= mix(vec3(1.),vec3(.84,.72,.81),neck);
     float collar = smoothstep(145.,151.,p.y)*(1.-smoothstep(151.,155.,p.y));
     pigment *= 1.-.26*collar;
     float sheen = smoothstep(.88,.96,dot(n,normalize(vec3(-.55,.44,.74))));
