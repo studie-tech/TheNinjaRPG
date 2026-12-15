@@ -70,7 +70,21 @@ const windOutfit = new Map([
   ["BACK", "wind-mantle"],
 ]);
 
-const completeOutfits = [plateOutfit, windOutfit];
+// The exam tunic carries the wraps that meet the gloves and footwear.
+const examOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hairstyle-8ce97878bc"],
+  ["legs", "pants"],
+  ["feet", "sandals"],
+  ["CHEST", "tunic-aad010a02b"],
+  ["NECKLACE", "scarf"],
+  ["HAND", "gloves"],
+  ["HEAD", "headband"],
+  ["BELT", "belt"],
+]);
+
+const completeOutfits = [plateOutfit, windOutfit, examOutfit];
 
 /** Keep the entire outfit on one skeleton. A staff edit or an unfitted layer invalidates the whole fit. */
 export const fittedModelReferences = (
