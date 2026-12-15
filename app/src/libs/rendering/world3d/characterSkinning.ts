@@ -9,29 +9,35 @@ import {
   type Vector3,
   Vector4,
 } from "three";
+import { shadeFittedCharacter } from "@/libs/rendering/world3d/characterShading";
 
 /** Preserve garment influences and opt-in ground contacts in colour, shadow, bounds and picking passes. */
-export const configureCharacterSkinning = (root: Object3D) => {
+export const configureCharacterSkinning = (root: Object3D, fitted = false) => {
   const materials = new Map<string, Material>();
   const shadows = new Map<string, [MeshDepthMaterial, MeshDistanceMaterial]>();
   root.traverseVisible((object) => {
     if (!(object instanceof SkinnedMesh)) return;
     const extra = object.geometry.hasAttribute("skinWeight1"),
       floor = object.geometry.hasAttribute("_cloth_floor");
-    if (!extra && !floor) return;
-    const features = `${extra}/${floor}`;
+    const illustrated = fitted && object.geometry.hasAttribute("_surface");
+    if (!extra && !floor && !illustrated) return;
+    const features = `${extra}/${floor}/${illustrated}`;
     const material = (source: Material) => {
       const variant = `${source.uuid}/${features}`;
       let derived = materials.get(variant);
       if (!derived) {
         derived = source.clone();
         const before = source.onBeforeCompile;
+        const face = illustrated && source.name === "face";
+        if (illustrated) derived.toneMapped = false;
         const key = source.customProgramCacheKey();
         derived.onBeforeCompile = (shader, renderer) => {
           before.call(derived, shader, renderer);
           extendCharacterSkinShader(shader, { extra, floor });
+          if (illustrated) shadeFittedCharacter(shader, face);
         };
-        derived.customProgramCacheKey = () => `${key}/character-skin-v3/${features}`;
+        derived.customProgramCacheKey = () =>
+          `${key}/character-skin-v3/${features}/${face}`;
         materials.set(variant, derived);
       }
       return derived;

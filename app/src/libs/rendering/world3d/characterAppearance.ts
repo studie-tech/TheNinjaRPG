@@ -207,6 +207,8 @@ export const loadCharacterModelAppearance = async (
     actor = createCharacterModel(
       base.scene,
       pieces.map(({ piece }) => piece),
+      undefined,
+      Boolean(fitted),
     );
     if (contacts.length) configureCharacterGroundContact(actor.root);
     signal.throwIfAborted();
