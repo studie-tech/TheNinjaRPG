@@ -23,7 +23,7 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   ["feet", ["sandals"]],
   ["glasses", ["glasses"]],
   ["piercing", ["piercing"]],
-  ["HEAD", ["glasses", "mask", "necklace", "crown"]],
+  ["HEAD", ["hood", "glasses", "mask", "necklace", "crown"]],
   ["CHEST", ["shirt", "necklace"]],
   ["LEGS", ["loose-training-trousers", "pants", "necklace", "legarmour"]],
   ["FEET", ["sandals", "tabi", "footarmour"]],
@@ -35,6 +35,7 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
 
 // Shared contact regions cannot carry two independent surfaces without clipping.
 const contactRegions: ReadonlyMap<string, string> = new Map([
+  ["hood", "neck"],
   ["scarf", "neck"],
   ["beads", "neck"],
   ["necklace", "neck"],
@@ -84,7 +85,25 @@ const examOutfit = new Map([
   ["BELT", "belt"],
 ]);
 
-const completeOutfits = [plateOutfit, windOutfit, examOutfit];
+// The coat, split sash and collar share clearances with the fitted guards.
+const sealwrightOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["HAND", "gloves"],
+  ["hair", "hair-low-knot"],
+  ["CHEST", "tidebound-travel-coat"],
+  ["HEAD", "hood"],
+  ["FACE", "mask"],
+  ["NECK", "neck-wrap"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["FOREARMS", "wrapped-forearm-plates"],
+  ["SASH", "hanging-side-sash"],
+  ["SHINS", "bound-shin-guards"],
+]);
+
+const completeOutfits = [plateOutfit, windOutfit, examOutfit, sealwrightOutfit];
 
 /** Keep the entire outfit on one skeleton. A staff edit or an unfitted layer invalidates the whole fit. */
 export const fittedModelReferences = (
@@ -124,6 +143,12 @@ export const fittedModelReferences = (
     }
   }
   if (matchedSet) return result;
+  // The collar occupies the neck, and the rim sits against both temples.
+  if (
+    result.has("hood") &&
+    (result.has("glasses") || result.has("crown") || result.has("piercing"))
+  )
+    return;
   if (
     ["body", "head", "hair", "shirt", "legs", "feet"].every((slot) => slots.has(slot))
   )
