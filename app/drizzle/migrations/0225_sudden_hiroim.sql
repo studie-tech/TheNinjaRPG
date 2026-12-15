@@ -4805,3 +4805,82 @@ WHERE actor.userId = 'g8l7lt-ua1ptrWvhqjrnl' AND BINARY actor.userId = 'g8l7lt-u
   AND BINARY costume.characterProfile = 'open-travel-kimono' AND BINARY design.id = 'open-travel-kimono' AND design.type = 'CHARACTER' AND design.hidden = FALSE
   AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6'
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+-- The opening trial form uses the field wardrobe and a silver dye for the panelled trousers.
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT fit.itemKey, fit.itemName, fit.description, JSON_ARRAY(), 'COSMETIC', 'COMMON', fit.positionName, 'SELF',
+  design.image, design.id, fit.baseColor, fit.basePalette, FALSE, TRUE, FALSE
+FROM JSON_TABLE('[
+  ["indigo-tie","Indigo Head Tie","HEAD","headband-tied","1b7748e9daeaabc804e12a59cc615e912b6ac060893646f11bb27330d65b3d60","blue",{"cloth":"blue","secondary":"black"},"A dark headband with a pale metal plate and trailing ties."],
+  ["indigo-field-wrap","Indigo Field Wrap","CHEST","field-wrap-top","2846e9028f401a24ac241d2fb081b654b0465a747e20508118df1b1788a7be97","blue",{"cloth":"blue","trim":"white","secondary":"black","leather":"black","gem":"black"},"An open indigo jacket with light rolled cuffs."],
+  ["indigo-sandals","Indigo Sandals","FEET","open-toe-training-sandals","bb791b894edacc1f074b8e0e31a8c9158ceb9913e84ecb67992978bf34c71a10","blue",{"cloth":"blue","leather":"black"},"Indigo sandals over dark leather soles."]
+]', '$[*]' COLUMNS (
+  itemKey VARCHAR(48) PATH '$[0]',
+  itemName VARCHAR(80) PATH '$[1]',
+  positionName VARCHAR(12) PATH '$[2]',
+  profileId VARCHAR(64) PATH '$[3]',
+  digest CHAR(64) PATH '$[4]',
+  baseColor VARCHAR(32) PATH '$[5]',
+  basePalette JSON PATH '$[6]',
+  description VARCHAR(180) PATH '$[7]'
+)) AS fit
+INNER JOIN GameAsset AS design ON design.id = BINARY fit.profileId
+  AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = BINARY fit.digest
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO ItemVariant (id, itemId, name, image, costType, cost, characterColor, characterMaterialColors, `order`)
+SELECT 'silver-joints', garment.id, 'Silver Joints', garment.image, 'MONEY', 0, 'gray',
+  JSON_OBJECT('cloth','gray','metal','silver','secondary','black','leather','black'), 3
+FROM Item AS garment
+INNER JOIN GameAsset AS design ON design.id = BINARY garment.characterProfile
+WHERE BINARY garment.id = 'deck-warden-trousers' AND BINARY garment.name = 'Deck Warden Trousers' AND garment.slot = 'LEGS'
+  AND garment.itemType = 'COSMETIC' AND garment.inShop = FALSE AND garment.hidden = FALSE
+  AND garment.preventBattleUsage = TRUE AND garment.canBeTraded = FALSE AND garment.effects = JSON_ARRAY()
+  AND BINARY garment.characterColor = 'black'
+  AND garment.characterMaterialColors = JSON_OBJECT('cloth','black','secondary','black','leather','black','metal','brown')
+  AND BINARY garment.characterProfile = 'panelled-field-trousers' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a'
+ON DUPLICATE KEY UPDATE id = ItemVariant.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId, variantId)
+SELECT actor.userId, garment.slot, garment.id, dye.id
+FROM UserData AS actor
+INNER JOIN JSON_TABLE('[
+  ["indigo-tie","Indigo Head Tie","HEAD","headband-tied","1b7748e9daeaabc804e12a59cc615e912b6ac060893646f11bb27330d65b3d60","blue",{"cloth":"blue","secondary":"black"},null,null,null,null],
+  ["indigo-field-wrap","Indigo Field Wrap","CHEST","field-wrap-top","2846e9028f401a24ac241d2fb081b654b0465a747e20508118df1b1788a7be97","blue",{"cloth":"blue","trim":"white","secondary":"black","leather":"black","gem":"black"},null,null,null,null],
+  ["indigo-sandals","Indigo Sandals","FEET","open-toe-training-sandals","bb791b894edacc1f074b8e0e31a8c9158ceb9913e84ecb67992978bf34c71a10","blue",{"cloth":"blue","leather":"black"},null,null,null,null],
+  ["deck-warden-trousers","Deck Warden Trousers","LEGS","panelled-field-trousers","1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a","black",{"cloth":"black","secondary":"black","leather":"black","metal":"brown"},"silver-joints","Silver Joints","gray",{"cloth":"gray","metal":"silver","secondary":"black","leather":"black"}]
+]', '$[*]' COLUMNS (
+  itemKey VARCHAR(48) PATH '$[0]',
+  itemName VARCHAR(80) PATH '$[1]',
+  positionName VARCHAR(12) PATH '$[2]',
+  profileId VARCHAR(64) PATH '$[3]',
+  digest CHAR(64) PATH '$[4]',
+  baseColor VARCHAR(32) PATH '$[5]',
+  basePalette JSON PATH '$[6]',
+  dyeId VARCHAR(48) PATH '$[7]',
+  dyeName VARCHAR(80) PATH '$[8]',
+  dyeColor VARCHAR(32) PATH '$[9]',
+  palette JSON PATH '$[10]'
+)) AS fit ON TRUE
+INNER JOIN Item AS garment ON garment.id = BINARY fit.itemKey
+  AND BINARY garment.name = BINARY fit.itemName AND garment.slot = BINARY fit.positionName
+  AND garment.itemType = 'COSMETIC' AND garment.inShop = FALSE AND garment.hidden = FALSE
+  AND garment.preventBattleUsage = TRUE AND garment.canBeTraded = FALSE AND garment.effects = JSON_ARRAY()
+  AND BINARY garment.characterProfile = BINARY fit.profileId AND BINARY garment.characterColor = BINARY fit.baseColor
+  AND garment.characterMaterialColors = fit.basePalette
+INNER JOIN GameAsset AS design ON design.id = BINARY fit.profileId
+  AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = BINARY fit.digest
+LEFT JOIN ItemVariant AS dye ON dye.id = BINARY fit.dyeId
+  AND BINARY dye.itemId = BINARY garment.id AND dye.characterProfile IS NULL
+  AND BINARY dye.name = BINARY fit.dyeName AND dye.costType = 'MONEY' AND dye.cost = 0 AND dye.requiredItemId IS NULL
+  AND BINARY dye.characterColor = BINARY fit.dyeColor AND dye.characterMaterialColors = fit.palette
+WHERE actor.userId = 'creator-trial-student' AND BINARY actor.userId = 'creator-trial-student'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND BINARY actor.avatar = 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuPc3g1CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b'
+  AND BINARY actor.avatarLight = 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrtvrVLqhuJPmdY8zI2ptZXAoEj1c6BMKvrQO'
+  AND (fit.dyeId IS NULL OR dye.id IS NOT NULL)
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
