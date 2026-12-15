@@ -51,6 +51,36 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("equips the river spirit robe once and preserves the actor palette with either portrait", async () => {
+    const db = await getTestDatabase();
+    const actor = {
+      userId: "71AN-IjKcA8FrjirWLyDY",
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-71AN-IjKcA8FrjirWLyDY-main-e04323156f1a.webp",
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-71AN-IjKcA8FrjirWLyDY-thumbnail-d489f42a7ebf.png",
+      isAi: true,
+      inArena: true,
+    };
+    await insertUsers([actor]);
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+    expect(cosmeticSlots.map((x) => [x.itemId, x.variantId])).toEqual([
+      ["river-spirit-wrap", null],
+    ]);
+    const fitted = resolveNpcEquipment({ ...actor, cosmeticSlots });
+    expect(fitted).toEqual(resolveWorldActorAppearance(actor));
+    expect(fitted).toEqual(resolveWorldActorAppearance({ ...actor, avatar: null }));
+    expect(fitted?.layers.find((l) => l.slot === "CHEST")).toMatchObject({
+      profile: "ceremonial-wrap",
+      materialColors: { cloth: "blue", trim: "white" },
+    });
+    expect(fitted?.layers.find((l) => l.slot === "head")).toMatchObject({
+      color: "ivory",
+      eyes: "blue",
+    });
+  });
   it("fits the three arena headpieces once and leaves retired opponents unchanged", async () => {
     const db = await getTestDatabase();
     const actors = [
