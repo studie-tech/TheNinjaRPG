@@ -7,6 +7,75 @@ export type WorldNpcOutfit = {
   appearance: SpriteAppearance;
   equipmentSlots?: ItemSlot[];
 };
+const spiralOutfit = (tone: "black" | "brown"): SpriteAppearance => ({
+  version: 1,
+  body: "male",
+  layers: [
+    { slot: "body", profile: "body", color: "light" },
+    { slot: "head", profile: "head-hard", color: "light", eyes: "black" },
+    {
+      slot: "legs",
+      profile: "loose-training-trousers",
+      color: "black",
+      materialColors: {
+        cloth: "black",
+        secondary: "black",
+        trim: "black",
+        leather: "black",
+      },
+    },
+    {
+      slot: "feet",
+      profile: "open-toe-training-sandals",
+      color: tone,
+      materialColors: { cloth: "black", leather: tone, trim: "brown" },
+    },
+    { slot: "HAND", profile: "fingerless-gloves", color: "black" },
+    {
+      slot: "HEAD",
+      profile: "rounded-hood",
+      color: tone,
+      materialColors: { cloth: tone, secondary: tone, trim: tone },
+    },
+    { slot: "FACE", profile: "mask", color: "black" },
+    {
+      slot: "CHEST",
+      profile: "spiral-scout-wrap",
+      color: "black",
+      materialColors: {
+        cloth: "black",
+        secondary: "brown",
+        trim: "black",
+        leather: "brown",
+        gem: "gold",
+      },
+    },
+    {
+      slot: "FOREARMS",
+      profile: "wrapped-forearm-plates",
+      color: "brown",
+      materialColors: {
+        cloth: "gray",
+        metal: "brown",
+        leather: "black",
+        trim: "black",
+      },
+    },
+    {
+      slot: "SHINS",
+      profile: "bound-shin-guards",
+      color: tone,
+      materialColors: { cloth: "black", metal: tone, leather: tone },
+    },
+    {
+      slot: "NECKLACE",
+      profile: "scarf",
+      color: tone,
+      materialColors: { cloth: tone, secondary: tone, trim: tone },
+    },
+  ],
+});
+
 const equippedNpcAppearances: WorldNpcOutfit[] = [
   {
     appearance: {
@@ -189,6 +258,20 @@ const equippedNpcAppearances: WorldNpcOutfit[] = [
 export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[] }[] =
   [
     ...equippedNpcAppearances,
+    {
+      appearance: spiralOutfit("black"),
+      files: [
+        "ai-sprite-20261018-z-GRVaZZ6NG_FCig4UwhD-main-9230149bf0d5.webp",
+        "ai-sprite-20261018-z-GRVaZZ6NG_FCig4UwhD-thumbnail-97d536b171b2.png",
+      ],
+    },
+    {
+      appearance: spiralOutfit("brown"),
+      files: [
+        "ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",
+        "ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-thumbnail-7461ed19aed9.png",
+      ],
+    },
     {
       appearance: {
         version: 1,
