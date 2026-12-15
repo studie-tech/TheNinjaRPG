@@ -1351,6 +1351,13 @@
       "bytes": 1686,
       "category": "equipment",
       "format": "model"
+    },
+    "withCeremonialPlate": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJU9B7ZeILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
+      "sha256": "3d4a3aad906b4c99a52f7c310e145d01ef5f61d931bc194c9cd5d41d1e46488f",
+      "bytes": 1665,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "headwear-1a68ad54cb": {
@@ -2426,6 +2433,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrQjSW7huJPmdY8zI2ptZXAoEj1c6BMKvrQOx",
       "sha256": "db8d8cb5915a6e0757e0826baa8ed1b33559ddb2d4cdcc19f345b90a6cd63f9f",
       "bytes": 1721,
+      "category": "equipment",
+      "format": "model"
+    },
+    "withCeremonialPlate": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQErpwujhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+      "sha256": "3d90bee9e53e6ae8bee3a4a4f18e1d4e525edb175448bd0edfb51d554cb9106e",
+      "bytes": 1728,
       "category": "equipment",
       "format": "model"
     }

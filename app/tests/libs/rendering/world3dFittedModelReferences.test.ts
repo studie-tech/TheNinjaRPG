@@ -1755,3 +1755,37 @@ it.each([
     ),
   ).toBeUndefined();
 });
+
+it.each([
+  {
+    name: "Yokuboshi",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/55Uzobts_jcI-H_opXvbX.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-VY33_-DAeQhIm9c6plf0e.png",
+  },
+  {
+    name: "Divine Yokuboshi",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/4c0hmOGMzteoNyfD8d6hw.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-tfTlwP-UZwRrJp4MCDl1o.png",
+  },
+])(
+  "keeps the ceremonial plate and robe paired for $name",
+  ({ avatar, avatarLight }) => {
+    const look = resolveWorldActorAppearance({ isAi: true, avatar });
+    if (!look) throw Error("Missing ceremonial outfit");
+    expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
+    const refs = fittedModelReferences(look, lookup);
+    for (const id of ["ceremonial-wrap", "close-segmented-armour"] as const) {
+      expect(refs?.get(id)).toEqual(
+        characterManifestReferenceValidator.parse(fitted[id].withCeremonialPlate),
+      );
+      expect(refs?.get(id)?.sha256).not.toBe(fitted[id].manifest.sha256);
+    }
+    const layers = look.layers.filter((layer) => layer.slot !== "PLATE");
+    expect(fittedModelReferences({ ...look, layers }, lookup)).toBeUndefined();
+    expect(
+      fittedModelReferences(look, (id) =>
+        id === "close-segmented-armour" ? lookup("shirt") : lookup(id),
+      ),
+    ).toBeUndefined();
+  },
+);
