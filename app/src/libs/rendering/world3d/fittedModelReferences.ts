@@ -1637,6 +1637,50 @@ const akasumiRunner = new Map([
   ["HAND", "staff"],
 ]);
 
+const towerKnight = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["CHEST", "chainmail"],
+  ["legs", "pants"],
+  ["ARMS", "armarmour"],
+  ["SHINS", "legarmour"],
+  ["feet", "boots"],
+  ["HEAD", "helmet"],
+  ["HAND", "sword"],
+  ["OFFHAND", "shield"],
+]);
+const towerWarlord = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["CHEST", "chainmail"],
+  ["legs", "pants"],
+  ["SHINS", "legarmour"],
+  ["feet", "boots"],
+  ["BACK", "cloak"],
+  ["HEAD", "helmet-horned"],
+  ["HAND", "axe"],
+]);
+const akikazeGuard = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["CHEST", "leather"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["HEAD", "helmet"],
+  ["HAND", "spear"],
+]);
+const akikazeCaptain = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["CHEST", "chainmail"],
+  ["legs", "pants"],
+  ["SHINS", "legarmour"],
+  ["feet", "boots"],
+  ["HEAD", "helmet-horned"],
+  ["beard", "beard-long"],
+  ["HAND", "axe"],
+]);
+
 const completeOutfits = {
   female: [
     towerScout,
@@ -1690,6 +1734,10 @@ const completeOutfits = {
     yokuboshiOutfit,
   ],
   male: [
+    towerKnight,
+    towerWarlord,
+    akikazeGuard,
+    akikazeCaptain,
     horizonRunner,
     horizonLookout,
     akasumiRunner,
@@ -1930,6 +1978,12 @@ const tuckedKerchief = new Map([
   ],
 ]);
 const outfitFits = new Map([
+  [
+    towerWarlord,
+    new Map([
+      ["cloak", characterManifestReferenceValidator.parse(fitted.cloak.withChainmail)],
+    ]),
+  ],
   [towerScout, tuckedKerchief],
   [horizonRunner, tuckedKerchief],
   [akasumiRunner, tuckedKerchief],
@@ -2098,7 +2152,8 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
     if (
       !slot ||
       slots.has(slot) ||
-      Boolean(layer.mirror) !== (!!matchedSet && slot === "HAND_2")
+      Boolean(layer.mirror) !==
+        (!!matchedSet && (slot === "HAND_2" || slot === "OFFHAND"))
     )
       return;
     const fit = fittings.get(profile);
