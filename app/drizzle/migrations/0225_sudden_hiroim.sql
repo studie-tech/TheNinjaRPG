@@ -3897,3 +3897,30 @@ WHERE actor.userId IN ('Q1ufQB8unfxIqkoGmRjuj', '5NelTeyn5V54f907iQH2w', 'HMFa6M
   AND BINARY costume.characterProfile = 'cinder-mail' AND BINARY design.id = 'cinder-mail' AND design.type = 'CHARACTER' AND design.hidden = FALSE
   AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'dfe9b64346a044d2742781184377b1e7d2df577f92f011db043ad1ba0ab23afd'
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'sunlit-cuirass', 'Sunlit Cuirass', 'Overlapping gold plates over a blue collar.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'CHEST', 'SELF', design.image, design.id, 'gold',
+  JSON_OBJECT('cloth','blue','metal','gold','secondary','blue','leather','brown','trim','brown','gem','blue'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'lapped-guard-cuirass' AND BINARY design.id = 'lapped-guard-cuirass' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '050cdb61014da794e938d0616fecce47aa8950c84f457e1fb36fbebe4f693a57'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'sunlit-cuirass'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId = 'yWmaHQTYMsvqZpChkoqKz' AND BINARY actor.userId = 'yWmaHQTYMsvqZpChkoqKz'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-yWmaHQTYMsvqZpChkoqKz-main-f20427d3ec7c.webp'
+  AND BINARY costume.id = 'sunlit-cuirass' AND BINARY costume.name = 'Sunlit Cuirass'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'CHEST' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'gold'
+  AND costume.characterMaterialColors = JSON_OBJECT('cloth','blue','metal','gold','secondary','blue','leather','brown','trim','brown','gem','blue')
+  AND BINARY costume.characterProfile = 'lapped-guard-cuirass' AND BINARY design.id = 'lapped-guard-cuirass' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '050cdb61014da794e938d0616fecce47aa8950c84f457e1fb36fbebe4f693a57'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;

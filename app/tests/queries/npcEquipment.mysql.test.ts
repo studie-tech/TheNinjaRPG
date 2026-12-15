@@ -51,6 +51,29 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("preserves the exam opponent’s palette and portrait when fitting the cuirass", async () => {
+    const db = await getTestDatabase();
+    const actor = {
+      userId: "yWmaHQTYMsvqZpChkoqKz",
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-yWmaHQTYMsvqZpChkoqKz-main-f20427d3ec7c.webp",
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-yWmaHQTYMsvqZpChkoqKz-thumbnail-a12930fa76db.png",
+      isAi: true,
+    };
+    await insertUsers([actor]);
+    await runRawSql(migration);
+    const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+    expect(cosmeticSlots.map((x) => x.itemId)).toEqual(["sunlit-cuirass"]);
+    const appearance = resolveWorldActorAppearance(actor);
+    expect(appearance?.layers.find((l) => l.slot === "CHEST")).toMatchObject({
+      profile: "lapped-guard-cuirass",
+      color: "gold",
+      materialColors: { cloth: "blue" },
+    });
+    expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
+    expect(resolveWorldActorAppearance({ ...actor, avatar: null })).toEqual(appearance);
+  });
   it("shares cinder mail only with matching colors and preserves each outfit", async () => {
     const db = await getTestDatabase();
     const actors = [
