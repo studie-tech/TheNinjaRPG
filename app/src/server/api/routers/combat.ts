@@ -38,6 +38,7 @@ import {
   DEFAULT_PARTY_PLAYERS,
   DUNGEON_SOLO_PETS,
   ELEMENTAL_MASTERY_BOOST,
+  ID_ACADEMY_BARRIER,
   IMG_AVATAR_DEFAULT,
   LobbyLoadoutBattleTypes,
   MAP_RESERVED_SECTORS,
@@ -882,6 +883,9 @@ export const combatRouter = createTRPCRouter({
         if (
           !isAITurn &&
           isUserTurn &&
+          // Bind can skip Lemu during alignment and hand control straight back.
+          // The same press must not spend the student's newly earned turn.
+          !(actionPerformed && newBattle.extraState.combatLesson) &&
           input.longitude !== undefined &&
           input.latitude !== undefined &&
           input.actionId
@@ -3697,9 +3701,8 @@ export const initiateBattle = async (
   // Starting ground effects
   if (info.combatLesson) {
     groundEffects.length = 0;
-    const barrier = assets.find((a) => a.type === "STATIC");
     if (info.combatLesson === "Crossing")
-      groundEffects.push(startingBarrier(barrier?.id ?? "", 3, 2));
+      groundEffects.push(startingBarrier(ID_ACADEMY_BARRIER, 3, 2));
   } else groundEffects.push(...rollStartingGroundEffects(assets, gridSize, usersState));
 
   // Figure out who starts in the battle

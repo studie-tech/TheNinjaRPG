@@ -6,7 +6,9 @@ import {
   type GuidedLessonStep,
   guidedLessonAtom,
 } from "@/layout/tutorial/guidedLesson";
+import { getActionPointCost, getRemainingCooldown } from "@/libs/combat/actions";
 import { curriculum } from "@/libs/combat/curriculum";
+import { lessonConditions } from "@/libs/combat/lessonGuidance";
 import type { CombatAction, ReturnedBattle } from "@/libs/combat/types";
 import { oddQHexDistance } from "@/libs/hexgrid";
 import { TUTORIAL_COMBAT_TILE_ID } from "@/libs/tutorial";
@@ -41,10 +43,10 @@ export function useCombatLesson(
     const desired = actions.find((a) => a.id === expected);
     const closing = desired?.target === "OTHER_USER" && distance > desired.range;
     const available = closing ? actions.find((a) => a.id === "move") : desired;
+    const cost = getActionPointCost(userId, battle, available);
+    const cooldown = available ? getRemainingCooldown(available, battle.round) : 0;
     const action =
-      available &&
-      available.actionCostPerc <= player.actionPoints &&
-      battle.round - (available.lastUsedRound ?? -10) >= available.cooldown
+      available && cost <= player.actionPoints && !cooldown
         ? available
         : actions.find((a) => a.id === "wait");
     const prompt = guided && !observing ? action : undefined;
@@ -67,6 +69,43 @@ export function useCombatLesson(
       "You can end a turn with AP left. Watch the rival act and your AP refresh.",
       "Your AP has refreshed. Finish the fight with another strike.",
     ];
+    const conditions = lessonConditions(battle, userId, foe.userId);
+    const statuses = [
+      { label: "Tile", effects: conditions.tile },
+      { label: "You", effects: conditions.player },
+      { label: foe.username, effects: conditions.foe },
+    ];
+    const describeStep = () => {
+      if (observing)
+        return "Watch Lemu act. Check your health and the timeline before replying.";
+      if (progress?.feedback) return progress.feedback;
+      if (!guided) return plan.goal;
+      if (lesson === "First Spar") return spar[index] ?? plan.tip;
+      if (lesson === "Ground")
+        return conditions.tile.length
+          ? "The glowing hex damages Lemu. If she moves, the fire stays behind."
+          : "Cast on Lemu’s hex. Watch the ground under her feet, then strike.";
+      if (lesson === "Control" && index === 2)
+        return "Bind took away Lemu’s action points. Check the timeline. You can attack again before she can respond.";
+      return plan.tip;
+    };
+    const instruction = () => {
+      if (observing) return "Watch the timeline.";
+      if (!prompt) return;
+      if (prompt.id === "wait") {
+        if (available && cooldown)
+          return `${available.name} is cooling down. End turn.`;
+        if (cost > player.actionPoints) return `Need ${cost} AP. End turn to refresh.`;
+        return "Choose End Turn.";
+      }
+      if (!tile) return `Choose ${prompt.name} · ${cost} AP`;
+      if (prompt.id === "field") return "Place Cinder Field under Lemu.";
+      if (reason === "end") return `Use ${prompt.name} on yourself.`;
+      if (reason === "attack") return `Use ${prompt.name} on Lemu.`;
+      return reason === "retreat"
+        ? "Move back to the marked tile."
+        : "Close the gap on the marked tile.";
+    };
     const step: GuidedLessonStep = {
       id: `${battle.id}-${battle.round}-${index}-${prompt?.id}-${!!tile}`,
       eyebrow: `${plan.chapter} · Round ${battle.round} of ${plan.rounds}`,
@@ -75,38 +114,41 @@ export function useCombatLesson(
         position: Math.min(index + 1, plan.steps.length),
         total: plan.steps.length,
       },
-      lead: observing
-        ? "Watch your opponent act. Check your health and the battle history before replying."
-        : (progress?.feedback ??
-          (lesson === "First Spar" ? spar[index] : guided ? plan.tip : plan.goal)),
-      action: observing
-        ? "Watch the timeline."
-        : tile
-          ? reason === "end"
-            ? "Tap your fighter."
-            : reason === "attack"
-              ? "Tap your rival’s tile."
-              : "Tap the highlighted tile."
-          : prompt
-            ? `Choose ${prompt.name}.`
-            : undefined,
+      lead: (
+        <>
+          {describeStep()}
+          {statuses.map(
+            ({ label, effects }) =>
+              effects.length > 0 && (
+                <span key={label} className="mt-1 block text-sm">
+                  <strong className="mr-1 rounded bg-amber-900 px-1.5 py-0.5 text-white">
+                    {label}
+                  </strong>
+                  {effects.join(" • ")}
+                </span>
+              ),
+          )}
+        </>
+      ),
+      action: instruction(),
       target: tile
         ? `#${TUTORIAL_COMBAT_TILE_ID}`
         : prompt
           ? `#tutorial-combat-action-${prompt.id}`
           : undefined,
       marks:
-        lesson === "First Spar"
-          ? [
-              {
-                selector:
-                  index === 2
-                    ? "[data-combat-timeline]"
-                    : "#tutorial-combat-action-timer",
-                label: index === 2 ? "Timeline" : "Turn and AP",
-              },
-            ]
-          : undefined,
+        !tile && conditions.tile.length
+          ? [{ selector: "#tutorial-combat-field", label: "" }]
+          : observing ||
+              (lesson === "First Spar" && index === 2) ||
+              (lesson === "Pierce" && index === 1) ||
+              (lesson === "Control" && index === 2)
+            ? [{ selector: "[data-combat-timeline]", label: "Timeline" }]
+            : prompt &&
+                !tile &&
+                ["First Spar", "Supplies", "Sequence", "Instant"].includes(lesson)
+              ? [{ selector: "#tutorial-combat-action-timer", label: "Turn and AP" }]
+              : undefined,
       footer:
         plan.chapter !== "Genin" ? (
           <Button size="sm" onClick={() => setHint(guided ? undefined : battle.id)}>

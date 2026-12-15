@@ -297,6 +297,7 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
 
   // Derived values
   const remainingCooldown = getRemainingCooldown(item, settings.currentRound);
+  const lesson = settings.battle?.extraState.combatLesson;
   const cooldownPerc = cooldown ? (100 * remainingCooldown) / cooldown : 0;
   const elements = [
     ...new Set(
@@ -341,7 +342,8 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
       <div
         className={cn(
           "relative w-full",
-          props.isGreyed && "opacity-20 hover:opacity-80",
+          props.isGreyed &&
+            (lesson ? "opacity-60 hover:opacity-80" : "opacity-20 hover:opacity-80"),
         )}
       >
         {item.assetType === "SFX" && item.url ? (
@@ -429,7 +431,10 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
         {cooldownPerc > 0 && (
           <>
             <div
-              className="pointer-events-none absolute top-0 right-0 bottom-0 left-0 opacity-90"
+              className={cn(
+                "pointer-events-none absolute inset-0",
+                lesson ? "opacity-40" : "opacity-90",
+              )}
               style={{
                 background: `conic-gradient(#ededed ${cooldownPerc}%, rgba(0, 0, 0, 0.1) 0deg)`,
               }}
