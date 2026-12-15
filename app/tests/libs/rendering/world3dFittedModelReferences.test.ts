@@ -330,3 +330,47 @@ it.each(["Male", "Female"])(
     }
   },
 );
+
+it.each(["Male", "Female"])(
+  "resolves the %s robe, folded cloak and tassets as one outfit",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const wear = (slot: string, profile: string) => ({ slot, profile, color: "black" });
+    const worn = withSpriteEquipment(starter, [
+      wear("HEAD", "hood"),
+      wear("CHEST", "robe"),
+      wear("ITEM_1", "hooded-cloak"),
+      wear("WAIST", "skirt"),
+      wear("LEGS", "legarmour"),
+      wear("FEET", "footarmour"),
+    ]);
+    const refs = fittedModelReferences(worn, lookup);
+    expect(refs?.size).toBe(worn.layers.length);
+    expect(refs?.get("robe")?.sha256).toBe(fitted.robe.manifest.sha256);
+    expect(
+      fittedModelReferences({ ...worn, layers: [...worn.layers].reverse() }, lookup),
+    ).toEqual(refs);
+    for (const [slot, profile] of [
+      ["HEAD", "hood-horned"],
+      ["HEAD", "wide-hat"],
+      ["LEGS", "skirt"],
+      ["CHEST", "hooded-cloak"],
+    ] as const) {
+      const look = withSpriteEquipment(starter, [wear(slot, profile)]);
+      expect(fittedModelReferences(look, lookup)?.get(profile)?.sha256).toBe(
+        fitted[profile].manifest.sha256,
+      );
+    }
+    for (const pair of [
+      [wear("CHEST", "hooded-cloak"), wear("ITEM_1", "necklace")],
+      [wear("WAIST", "sash"), wear("LEGS", "skirt")],
+      [wear("CHEST", "robe"), wear("ITEM_1", "armarmour")],
+      [wear("WAIST", "skirt"), wear("LEGS", "loose-training-trousers")],
+      [wear("HEAD", "wide-hat"), wear("KEYSTONE", "crown")],
+    ]) {
+      expect(
+        fittedModelReferences(withSpriteEquipment(starter, pair), lookup),
+      ).toBeUndefined();
+    }
+  },
+);

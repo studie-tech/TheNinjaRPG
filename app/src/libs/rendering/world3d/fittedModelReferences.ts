@@ -23,19 +23,34 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   ["feet", ["sandals"]],
   ["glasses", ["glasses"]],
   ["piercing", ["piercing"]],
-  ["HEAD", ["hood", "glasses", "mask", "necklace", "crown"]],
-  ["CHEST", ["shirt", "necklace"]],
-  ["LEGS", ["loose-training-trousers", "pants", "necklace", "legarmour"]],
+  ["HEAD", ["wide-hat", "hood-horned", "hood", "glasses", "mask", "necklace", "crown"]],
+  ["CHEST", ["robe", "hooded-cloak", "shirt", "necklace"]],
+  ["LEGS", ["skirt", "loose-training-trousers", "pants", "necklace", "legarmour"]],
   ["FEET", ["sandals", "tabi", "footarmour"]],
   ["HAND_1", ["gloves"]],
-  ["WAIST", ["sash", "scarf"]],
+  ["WAIST", ["skirt", "sash", "scarf"]],
   ["KEYSTONE", ["bracelet", "crown", "mask", "piercing", "ring"]],
-  ["ITEM", ["beads", "necklace", "ring", "gloves", "armarmour", "gem", "scarf"]],
+  [
+    "ITEM",
+    [
+      "hooded-cloak",
+      "beads",
+      "necklace",
+      "ring",
+      "gloves",
+      "armarmour",
+      "gem",
+      "scarf",
+    ],
+  ],
 ]);
 
 // Shared contact regions cannot carry two independent surfaces without clipping.
 const contactRegions: ReadonlyMap<string, string> = new Map([
   ["hood", "neck"],
+  ["hood-horned", "neck"],
+  ["skirt", "waist"],
+  ["sash", "waist"],
   ["scarf", "neck"],
   ["beads", "neck"],
   ["necklace", "neck"],
@@ -143,12 +158,25 @@ export const fittedModelReferences = (
     }
   }
   if (matchedSet) return result;
-  // The collar occupies the neck, and the rim sits against both temples.
+  const coversHair =
+    result.has("hood") || result.has("hood-horned") || result.has("wide-hat");
+  // The rim sits against both temples.
   if (
-    result.has("hood") &&
+    coversHair &&
     (result.has("glasses") || result.has("crown") || result.has("piercing"))
   )
     return;
+  // The folded cloak clears a hood, but its clasp crosses a scarf or necklace.
+  if (
+    result.has("hooded-cloak") &&
+    (result.has("scarf") ||
+      result.has("beads") ||
+      result.has("necklace") ||
+      (result.has("hair-ponytail") && !coversHair))
+  )
+    return;
+  if (result.has("robe") && (result.has("armarmour") || result.has("sash"))) return;
+  if (result.has("skirt") && result.has("loose-training-trousers")) return;
   if (
     ["body", "head", "hair", "shirt", "legs", "feet"].every((slot) => slots.has(slot))
   )
