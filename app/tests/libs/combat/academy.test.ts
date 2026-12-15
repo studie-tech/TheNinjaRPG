@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { LEMU_APPEARANCE } from "@/libs/characterSprites/lemu";
 import { prepareCombatLesson, settleCombatLesson } from "@/libs/combat/academy";
 import { availableUserActions, performBattleAction } from "@/libs/combat/actions";
 import { performAIaction } from "@/libs/combat/ai_v2";
@@ -73,6 +74,12 @@ describe("Academy practice", () => {
     it(`resolves the full ${key} exercise`, () => {
       let battle = practice(key);
       const plan = curriculum[key];
+      expect(battle.usersState.find((u) => u.isAi)).toMatchObject({
+        username: "Lemu",
+        spriteAppearance: LEMU_APPEARANCE,
+        spriteAnimations: {},
+        battleFootprintRadius: 0,
+      });
       for (const [i, id] of plan.steps.entries()) {
         const [me, foe] = battle.usersState;
         if (!me || !foe) throw new Error("Missing practice pair");
@@ -188,6 +195,7 @@ describe("Academy practice", () => {
     expect(hasNoAvailableActions(battle, "player")).toBe(true);
     battle.activeUserId = "foe";
     const reply = performAIaction(battle, getBattleGrid(20, battle), "foe").nextBattle;
+    expect(reply.usersState.find((u) => u.isAi)?.spriteAction?.animation).toBeTruthy();
     expect(reply.usersState[0]!.curHealth).toBeLessThan(reply.usersState[0]!.maxHealth);
   });
   it("rewards removing Tinman's defense before striking", () => {

@@ -67,7 +67,7 @@ export interface LessonPlan {
   steps: readonly LessonMove[];
   choices?: readonly LessonMove[];
   rounds: number;
-  opponent?: string;
+  replayApproach?: boolean;
   second?: boolean;
   injured?: boolean;
   distance?: number;
@@ -236,28 +236,28 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     { injured: true },
   ),
   Tinman: puzzle(
-    "Breaking Tinman's Defense",
-    "Remove Tinman's defense and defeat him.",
-    "Clear strips a benefit from Tinman. Cleanse removes a penalty from you.",
+    "Tinman Defense Drill",
+    "Break through Lemu's defense and defeat her.",
+    "Clear strips a benefit from Lemu. Cleanse removes a penalty from you.",
     ["clear", "basicAttack"],
     ["cleanse", "defensiveStance"],
-    { opponent: "Tinman", knockout: true },
+    { replayApproach: true, knockout: true },
   ),
   Nanu: puzzle(
-    "Nanu's Second Wind",
-    "Stop Nanu's healing before landing two strikes.",
+    "Nanu Recovery Drill",
+    "Stop Lemu's healing before landing two strikes.",
     "Set Heal Prevent and end the turn. Strike in rounds two and three while the seal blocks recovery.",
     ["seal", "wait", "basicAttack", "wait", "basicAttack"],
     ["clear", "bind"],
-    { opponent: "Nanu", knockout: true },
+    { replayApproach: true, knockout: true },
   ),
   Dauntless: puzzle(
-    "Dauntless and the Mirror",
+    "Dauntless Mirror Drill",
     "Remove Reflect and Absorb. Finish with a safe strike, avoiding recoil.",
     "Clear the counter effects first. Reckless Strike carries recoil even after the mirror is gone.",
     ["clear", "basicAttack"],
     ["strike", "pierce", "cleanse"],
-    { opponent: "Dauntless" },
+    { replayApproach: true },
   ),
   Interruption: puzzle(
     "Wait Out the Guard",
@@ -283,12 +283,12 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     { rounds: 1 },
   ),
   Raccoon: puzzle(
-    "Raccoon's Feint",
+    "Raccoon Feint Drill",
     "Survive the opener, deny recovery and counter the exposed rival.",
-    "Raccoon attacks first, heals on round two and raises a guard on round three. Heal before the first exchange ends and deny the recovery.",
+    "Lemu attacks first, heals on round two and raises a guard on round three. Heal before the first exchange ends and deny the recovery.",
     ["tonic", "seal", "wait", "wave"],
     ["clear", "bind", "defensiveStance"],
-    { chapter: "Jonin", opponent: "Raccoon", injured: true, second: true },
+    { chapter: "Jonin", injured: true, second: true },
   ),
   Adaptation: puzzle(
     "The Final Examination",
@@ -296,7 +296,7 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     "Use Replacement Technique to close. Defend while the rival changes tactics. Clear the new guard, then close with a basic strike.",
     ["replacementTechnique", "defensiveStance", "wait", "clear", "basicAttack"],
     ["pierce", "wave", "cleanse"],
-    { chapter: "Jonin", opponent: "Raccoon", distance: 6 },
+    { chapter: "Jonin", distance: 6 },
   ),
 };
 
@@ -341,8 +341,8 @@ export const lessonRecaps: Record<CombatLesson, string> = {
   Patience:
     "You removed Reflect before striking. That kept your own attack from costing you health.",
   Tinman:
-    "Clear stripped Tinman’s defense and opened the way for your finishing blow. Cleanse would only have helped your own fighter.",
-  Nanu: "You gave Heal Prevent time to take effect. Blocking recovery between your two strikes kept Nanu from undoing the first hit.",
+    "Clear stripped Lemu’s defense and opened the way for your finishing blow. Cleanse would only have helped your own fighter.",
+  Nanu: "You gave Heal Prevent time to take effect. Blocking recovery between your two strikes kept Lemu from undoing the first hit.",
   Dauntless:
     "You stripped Reflect and Absorb, then used a basic strike to avoid paying the recoil cost of Reckless Strike.",
   Interruption:
@@ -352,7 +352,7 @@ export const lessonRecaps: Record<CombatLesson, string> = {
   Sequence:
     "You broke the guard, activated Flash Focus and struck in one turn. A delayed stance would have missed the opening.",
   Raccoon:
-    "The tonic helped you survive the opening exchange. Heal Prevent blocked Raccoon’s recovery before your counterattack.",
+    "The tonic helped you survive the opening exchange. Heal Prevent blocked Lemu’s recovery before your counterattack.",
   Adaptation:
     "You closed the gap, defended against the reply and saved Clear for the new guard. Timing each counter left an opening for your last strike.",
 };

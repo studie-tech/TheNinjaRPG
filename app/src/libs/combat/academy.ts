@@ -1,3 +1,5 @@
+import { IMG_URL_ASSISTANT } from "@/drizzle/constants";
+import { LEMU_APPEARANCE } from "@/libs/characterSprites/lemu";
 import { getDefaultBasicActions } from "@/libs/combat/actions";
 import type { DmgConfig } from "@/libs/combat/constants";
 import { addQuestStartingEffects } from "@/libs/combat/questEffects";
@@ -61,9 +63,12 @@ export function prepareCombatLesson(
   player.longitude = 2;
   // Replays of the named counter puzzles add a positioning cost. A failed quest
   // attempt always restarts with the same spacing and full practice loadout.
-  const approach = replay && plan.chapter === "Chunin" && plan.opponent;
+  const approach = replay && plan.replayApproach;
   opponent.longitude = player.longitude + (approach ? 2 : (plan.distance ?? 1));
-  opponent.username = plan.opponent ?? "Sparring partner";
+  opponent.username = "Lemu";
+  opponent.avatar = opponent.avatarLight = IMG_URL_ASSISTANT;
+  opponent.spriteAppearance = LEMU_APPEARANCE;
+  opponent.spriteAnimations = {};
   opponent.aiProfileId = "academy";
   extraState.aiProfiles.academy = {
     id: "academy",

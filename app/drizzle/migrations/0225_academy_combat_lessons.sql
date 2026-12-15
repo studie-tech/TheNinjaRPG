@@ -44,11 +44,11 @@ FROM (
   UNION ALL
   SELECT 'academy-combat-19', '19 - Genin - Look Before You Strike', 'Read the rival''s counter effects. Clear Reflect before attacking.', 'An attack into Reflect can cost more health than it removes. Spending AP to clear the counter first is safer.', 4, 'academy-combat-18', 'Patience'
   UNION ALL
-  SELECT 'academy-combat-20', '20 - Chunin - Breaking Tinman''s Defense', 'Remove Tinman''s defense and defeat him.', 'Clear strips a benefit from Tinman. Cleanse removes a penalty from you.', 3, 'academy-combat-19', 'Tinman'
+  SELECT 'academy-combat-20', '20 - Chunin - Tinman Defense Drill', 'Break through Lemu''s defense and defeat her.', 'Clear strips a benefit from Lemu. Cleanse removes a penalty from you.', 3, 'academy-combat-19', 'Tinman'
   UNION ALL
-  SELECT 'academy-combat-21', '21 - Chunin - Nanu''s Second Wind', 'Stop Nanu''s healing before landing two strikes.', 'Set Heal Prevent and end the turn. Strike in rounds two and three while the seal blocks recovery.', 3, 'academy-combat-20', 'Nanu'
+  SELECT 'academy-combat-21', '21 - Chunin - Nanu Recovery Drill', 'Stop Lemu''s healing before landing two strikes.', 'Set Heal Prevent and end the turn. Strike in rounds two and three while the seal blocks recovery.', 3, 'academy-combat-20', 'Nanu'
   UNION ALL
-  SELECT 'academy-combat-22', '22 - Chunin - Dauntless and the Mirror', 'Remove Reflect and Absorb. Finish with a safe strike, avoiding recoil.', 'Clear the counter effects first. Reckless Strike carries recoil even after the mirror is gone.', 3, 'academy-combat-21', 'Dauntless'
+  SELECT 'academy-combat-22', '22 - Chunin - Dauntless Mirror Drill', 'Remove Reflect and Absorb. Finish with a safe strike, avoiding recoil.', 'Clear the counter effects first. Reckless Strike carries recoil even after the mirror is gone.', 3, 'academy-combat-21', 'Dauntless'
   UNION ALL
   SELECT 'academy-combat-23', '23 - Chunin - Wait Out the Guard', 'Stun the rival after Stun Prevent expires, then punish the opening.', 'Defend through the protected turn. Bind after prevention wears off.', 3, 'academy-combat-22', 'Interruption'
   UNION ALL
@@ -56,7 +56,7 @@ FROM (
   UNION ALL
   SELECT 'academy-combat-25', '25 - Chunin - Order of Operations', 'Break the guard and deliver an instantly boosted attack in one turn.', 'Clear, Flash Focus and a basic strike use the entire AP budget. Avoid the delayed stance.', 1, 'academy-combat-24', 'Sequence'
   UNION ALL
-  SELECT 'academy-combat-26', '26 - Jonin - Raccoon''s Feint', 'Survive the opener, deny recovery and counter the exposed rival.', 'Raccoon attacks first, heals on round two and raises a guard on round three. Heal before the first exchange ends and deny the recovery.', 3, 'academy-combat-25', 'Raccoon'
+  SELECT 'academy-combat-26', '26 - Jonin - Raccoon Feint Drill', 'Survive the opener, deny recovery and counter the exposed rival.', 'Lemu attacks first, heals on round two and raises a guard on round three. Heal before the first exchange ends and deny the recovery.', 3, 'academy-combat-25', 'Raccoon'
   UNION ALL
   SELECT 'academy-combat-27', '27 - Jonin - The Final Examination', 'Cross the gap, survive the return hit and strip the late guard before finishing.', 'Use Replacement Technique to close. Defend while the rival changes tactics. Clear the new guard, then close with a basic strike.', 3, 'academy-combat-26', 'Adaptation'
 ) AS lessons;

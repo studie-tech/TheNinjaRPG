@@ -5,11 +5,11 @@ import {
   BLACKSTEEL_PROCTOR_AI_ID,
   type OverworldInteractionType,
 } from "@/drizzle/constants";
+import { LEMU_APPEARANCE } from "@/libs/characterSprites/lemu";
 import { oddQHexDistance } from "@/libs/hexgrid";
 import { getNeighborCoordinates, getSectorTileKey } from "@/libs/sector-map/validation";
 import type { NpcWalk, SectorUser } from "@/libs/sector-map/world-types";
 import { type StoryActorArt, storyActorKey, storyActorUser } from "@/libs/storyActors";
-import type { SpriteAppearance } from "@/validators/characterSprites";
 
 /**
  * How the map stages a lesson: a moment of the Academy Trials' opening, or a meeting, where
@@ -398,24 +398,6 @@ export const CAST_NAMES: Record<StoryRole, string> = {
   double: "Smoke double",
   proctor: "Proctor",
   clone: "Proctor's clone",
-};
-
-/** Lemu as a map character, after the portrait. */
-const LEMU_APPEARANCE: SpriteAppearance = {
-  version: 1,
-  body: "female",
-  layers: [
-    { slot: "body", profile: "body", color: "light" },
-    { slot: "shirt", profile: "leather", color: "purple" },
-    { slot: "legs", profile: "leggings", color: "black" },
-    { slot: "feet", profile: "boots", color: "black" },
-    { slot: "head", profile: "head-soft", color: "light", eyes: "blue" },
-    { slot: "hair", profile: "hair-long", color: "purple" },
-    { slot: "gloves", profile: "gloves", color: "red" },
-    { slot: "armarmour", profile: "armarmour", color: "red" },
-    { slot: "belt", profile: "belt", color: "red" },
-    { slot: "mask", profile: "mask", color: "black" },
-  ],
 };
 
 /** Open tiles within `range` steps of `start`, each with the tile it was reached from. */
