@@ -157,7 +157,24 @@ const sealwrightOutfit = new Map([
   ["SHINS", "bound-shin-guards"],
 ]);
 
-const completeOutfits = [plateOutfit, windOutfit, examOutfit, sealwrightOutfit];
+const rockveilOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hairstyle-8ce97878bc"],
+  ["legs", "trousers-21e129b314"],
+  ["feet", "sandals"],
+  ["CHEST", "tunic-08a834ade5"],
+  ["bandana", "bandana"],
+  ["BELT", "sash"],
+]);
+
+const completeOutfits = [
+  plateOutfit,
+  windOutfit,
+  examOutfit,
+  sealwrightOutfit,
+  rockveilOutfit,
+];
 
 /** Keep the entire outfit on one skeleton. A staff edit or an unfitted layer invalidates the whole fit. */
 export const fittedModelReferences = (
