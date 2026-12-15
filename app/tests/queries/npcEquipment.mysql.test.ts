@@ -51,6 +51,46 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("equips both Cellar Warden cosmetics while keeping the underlying face separate", async () => {
+    const db = await getTestDatabase();
+    const actor = {
+      userId: "h51B5byN5pAWS3BOososr",
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-h51B5byN5pAWS3BOososr-main-335608aa1d58.webp",
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-h51B5byN5pAWS3BOososr-thumbnail-8d27b82e197a.png",
+      isAi: true,
+    };
+    await insertUsers([actor]);
+    await runRawSql(migration);
+    const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+    expect(cosmeticSlots.map((x) => x.itemId).sort()).toEqual([
+      "chapel-watch-helm",
+      "votive-coat",
+    ]);
+    const appearance = resolveWorldActorAppearance(actor);
+    expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
+    expect(resolveWorldActorAppearance({ ...actor, avatar: null })).toEqual(appearance);
+    expect(appearance?.layers.find((l) => l.slot === "head")?.profile).toBe(
+      "shadow-head",
+    );
+    expect(appearance?.layers.find((l) => l.slot === "HEAD")?.profile).toBe(
+      "chapel-helm",
+    );
+    expect(appearance?.layers.find((l) => l.slot === "CHEST")?.profile).toBe(
+      "votive-cuirass",
+    );
+    for (const { itemId } of cosmeticSlots) {
+      const [row] = await db.select().from(item).where(eq(item.id, itemId));
+      expect(row).toMatchObject({
+        inShop: false,
+        preventBattleUsage: true,
+        canBeTraded: false,
+        itemType: "COSMETIC",
+        effects: [],
+      });
+    }
+  });
   it("fits reusable full suits only to their matching heads and preserves staff changes", async () => {
     const db = await getTestDatabase();
     const fittings = [
