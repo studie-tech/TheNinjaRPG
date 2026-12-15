@@ -215,7 +215,7 @@ function KessenHall() {
   // `undefined` until the hub first loads; its active match then opens and stays open
   // after it ends, so the result screen shows.
   const [chosenMatchId, setChosenMatchId] = useState<string | null | undefined>();
-  const [chapterId, setChapterId] = useState("");
+  const [chapterId, setChapterId] = useState<string | undefined>();
   const [selectedNpc, setSelectedNpc] = useState<KessenNpcKey | null>(null);
   const [lastStart, setLastStart] = useState<KessenStartRequest | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
@@ -236,6 +236,13 @@ function KessenHall() {
   const [leftTable, setLeftTable] = useState(false);
 
   if (chosenMatchId === undefined && hub) setChosenMatchId(hub.activeMatch?.id ?? null);
+  // Choose the player's chapter once; completing it keeps its Continue control in view.
+  if (chapterId === undefined && hub)
+    setChapterId(
+      hub.chapters?.find((c) => !c.lockReason && !c.complete)?.id ??
+        hub.chapters?.find((c) => !c.lockReason)?.id ??
+        "",
+    );
   const matchId =
     chosenMatchId === undefined ? (hub?.activeMatch?.id ?? null) : chosenMatchId;
   const match = useKessenMatch(matchId);
