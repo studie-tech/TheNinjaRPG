@@ -11,11 +11,13 @@ import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGl
 
 beforeEach(() => {
   installBrowserGlobals();
-  vi.spyOn(characterPreview, "CharacterPreview").mockImplementation(({ user }) => (
-    <output data-testid="equipment-appearance">
-      {JSON.stringify(resolveSpriteAppearance(user))}
-    </output>
-  ));
+  vi.spyOn(characterPreview, "CharacterPreview").mockImplementation(
+    ({ user, allowHeadZoom }) => (
+      <output data-testid="equipment-appearance" data-zoom={allowHeadZoom}>
+        {JSON.stringify(resolveSpriteAppearance(user))}
+      </output>
+    ),
+  );
 });
 afterEach(() => {
   cleanup();
@@ -48,6 +50,7 @@ it("loads the preview only when opened and follows inventory changes instead of 
       view.getByTestId("equipment-appearance").textContent!,
     ) as SpriteAppearance;
   await waitFor(() => expect(appearance().body).toBe("female"));
+  expect(view.getByTestId("equipment-appearance").dataset.zoom).toBe("true");
   expect(appearance().layers.find((layer) => layer.slot === "shirt")).toMatchObject({
     profile: "shirt",
     color: "black",

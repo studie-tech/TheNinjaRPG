@@ -31,10 +31,11 @@ export const EquipmentPreview = ({
     <PopoverContent
       align="start"
       side="right"
-      className="w-72 max-w-[calc(100vw-1rem)] p-3"
+      className="w-88 max-w-[calc(100vw-1rem)] p-3"
       aria-label="Equipped appearance"
     >
       <CharacterPreview
+        allowHeadZoom
         className="w-full"
         label="Equipped appearance"
         user={{ ...user, items }}

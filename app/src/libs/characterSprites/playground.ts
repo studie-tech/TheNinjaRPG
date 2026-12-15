@@ -1,4 +1,7 @@
-import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import {
+  defaultCharacterHead,
+  resolveSpriteAppearance,
+} from "@/libs/characterSprites/appearance";
 import {
   type CharacterCatalog,
   characterFrameDuration,
@@ -163,6 +166,20 @@ export const defaultCharacterPlaygroundRecipe = (): CharacterPlaygroundRecipe =>
     })),
   };
 };
+
+/** Switch the starter face with the body while preserving custom faces, colours and layer order. */
+export const changePlaygroundBody = (
+  recipe: CharacterPlaygroundRecipe,
+  body: CharacterPlaygroundRecipe["body"],
+): CharacterPlaygroundRecipe => ({
+  ...recipe,
+  body,
+  layers: recipe.layers.map((layer) =>
+    layer.slot === "head" && layer.profile === defaultCharacterHead(recipe.body)
+      ? { ...layer, profile: defaultCharacterHead(body) }
+      : layer,
+  ),
+});
 
 /** Preserve enabled layers and their physical replacement slots in the exact gameplay recipe. */
 export const characterPlaygroundAppearance = (
