@@ -458,6 +458,16 @@ export const MatchEndScreen = ({
   // can be a further copy of a card that is not yet at its limit, and the result does
   // not say which, so drops and granted cards carry no ribbon.
   const rewards = [
+    ...(result?.repeat ?? []).map((item) => ({
+      itemId: item.itemId,
+      isNew: false,
+      note: `Victory ×${item.quantity}`,
+    })),
+    ...(result?.chapterWin?.items ?? []).map((item) => ({
+      itemId: item.itemId,
+      isNew: false,
+      note: `${result?.chapterWin?.name} complete ×${item.quantity}`,
+    })),
     ...(result?.drops ?? []).map((drop) => ({
       itemId: drop.itemId,
       isNew: false,
@@ -473,7 +483,9 @@ export const MatchEndScreen = ({
     ...(result?.firstWin?.itemIds ?? []).map((itemId) => ({
       itemId,
       isNew: false,
-      note: "First win",
+      note: npc?.chapter
+        ? `First win ×${npc.standard.firstWin.items.find((item) => item.itemId === itemId)?.quantity ?? 1}`
+        : "First win",
     })),
     ...(pick?.claimed
       ? [
@@ -531,6 +543,7 @@ export const MatchEndScreen = ({
             ) : null}
             <div className="km-brush-banner" data-size="large">
               <h2>{title}</h2>
+              {result?.chapterWin && <p>{result.chapterWin.name} complete!</p>}
               {comeback && !lesson ? (
                 <p className="km-badge-comeback">Comeback</p>
               ) : null}

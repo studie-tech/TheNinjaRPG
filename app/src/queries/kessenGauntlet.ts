@@ -1,9 +1,50 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { actionLog, item, kessenGauntlet, userData } from "@/drizzle/schema";
+import {
+  actionLog,
+  item,
+  kessenGauntlet,
+  kessenNpcProgress,
+  userData,
+} from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import type { KessenFaction } from "@/validators/itemCard";
 import type { KessenGauntletConfiguration } from "@/validators/kessenGauntlet";
+
+/** Record a chapter once, including players who finished the roster before a staff edit. */
+export const recordChapterWins = (
+  client: DrizzleClient,
+  id: string,
+  keys: string[],
+  at: Date,
+  userId?: string,
+) => {
+  const p = kessenNpcProgress;
+  return client
+    .insert(p)
+    .ignore()
+    .select(
+      client
+        .select({
+          userId: p.userId,
+          npcKey: sql<string>`${"chapter:" + id}`.as("chapterKey"),
+          wins: sql<number>`1`.as("chapterWins"),
+          firstWinAt: sql<Date>`${sql.param(at, p.firstWinAt)}`.as("completedAt"),
+          ascendedFirstWinAt: sql<Date | null>`NULL`.as("ascended"),
+          updatedAt: sql<Date>`${sql.param(at, p.updatedAt)}`.as("recordedAt"),
+        })
+        .from(p)
+        .where(
+          and(
+            userId ? eq(p.userId, userId) : undefined,
+            inArray(p.npcKey, keys),
+            isNotNull(p.firstWinAt),
+          ),
+        )
+        .groupBy(p.userId)
+        .having(sql`count(*) = ${keys.length}`),
+    );
+};
 
 /** One small configuration row, read directly so staff saves are immediately visible. */
 export const findKessenGauntlet = (client: DrizzleClient) =>

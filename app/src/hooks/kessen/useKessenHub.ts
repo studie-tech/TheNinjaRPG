@@ -4,6 +4,8 @@ import { api, type RouterInputs } from "@/app/_trpc/client";
 import { getKessenHubAfterStart } from "@/deltas/kessen";
 import { settle } from "@/hooks/kessen/settle";
 import { useKessenHubCache } from "@/hooks/kessen/useKessenHubCache";
+import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
+import { useUserInfo } from "@/utils/UserContext";
 import type { KessenMatchPayload } from "@/validators/kessen";
 
 /** What `kessen.startMatch` takes. */
@@ -46,13 +48,16 @@ export type KessenStartOutcome = {
 
 /**
  * Starts a Circuit match (`start`) or an Academy lesson at Lemu's table (`startLesson`).
- * The confirmed match seeds its `kessen.getMatch` query and becomes the hub's active
- * match; a rejection (locked NPC or lesson, invalid deck, another active match or duel)
- * resolves with the server's message for display next to the start button.
+ * The confirmed match seeds its `kessen.getMatch` query and, while still in progress,
+ * becomes the hub's active match. A rejection (locked NPC or lesson, invalid deck,
+ * another active match or duel) resolves with the server's message for display next to
+ * the start button.
  */
 export const useStartKessenMatch = () => {
   const utils = api.useUtils();
   const hubCache = useKessenHubCache();
+  const { updateUser } = useUserInfo();
+  const { invalidateInventory } = useInventoryCacheUpdate();
   const mutation = api.kessen.startMatch.useMutation();
   const lessonMutation = api.kessen.startLesson.useMutation();
 
@@ -85,10 +90,21 @@ export const useStartKessenMatch = () => {
     }
     const match = data.match;
     utils.kessen.getMatch.setData({ matchId: match.id }, { match });
-    await hubCache.updateHub(
+    const hubUpdate = hubCache.updateHub(
       (current) => getKessenHubAfterStart(current, match),
       snapshot,
     );
+    // Another request may settle the match during admission. This response does not
+    // name its grants or profile changes, so reconcile without delaying the result screen.
+    if (match.status !== "ACTIVE")
+      void Promise.allSettled([
+        hubUpdate.then((updated) =>
+          updated ? utils.kessen.getHub.invalidate() : undefined,
+        ),
+        updateUser(undefined),
+        invalidateInventory(),
+      ]);
+    else await hubUpdate;
     return { ok: true, match, message: data.message };
   };
 

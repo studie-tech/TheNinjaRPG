@@ -14,6 +14,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   or,
   sql,
 } from "drizzle-orm";
@@ -35,6 +36,36 @@ import type { DrizzleClient } from "@/server/db";
 import type { KessenDeckSource, KessenStoredPvpMatch } from "@/validators/kessen";
 
 const DUEL_KINDS = ["FRIENDLY", "RANKED"] as const;
+
+/** Bracket polls need active duels and recorded results, without engine or replay data. */
+export const listTournamentDuels = (client: DrizzleClient, ids: string[]) =>
+  client
+    .select({
+      id: kessenMatch.id,
+      userId: kessenMatch.userId,
+      opponentId: kessenMatch.opponentId,
+      status: kessenMatch.status,
+      turnDeadline: kessenMatch.turnDeadline,
+      engineVersion: kessenMatch.engineVersion,
+      launchPending:
+        sql<number>`COALESCE(JSON_EXTRACT(${kessenMatch.state}, '$.launchPending') = true, false)`.mapWith(
+          Number,
+        ),
+      winner: sql<
+        string | null
+      >`JSON_UNQUOTE(JSON_EXTRACT(${kessenMatch.state}, '$.result.winner'))`,
+    })
+    .from(kessenMatch)
+    .where(
+      and(
+        inArray(kessenMatch.id, ids),
+        eq(kessenMatch.kind, "FRIENDLY"),
+        or(
+          eq(kessenMatch.status, "ACTIVE"),
+          sql`JSON_TYPE(JSON_EXTRACT(${kessenMatch.state}, '$.result')) = 'OBJECT'`,
+        ),
+      ),
+    );
 
 /** A duel the player sits in (either seat), with its stored state. */
 export const findKessenPvpMatch = (
@@ -85,6 +116,10 @@ export const listActiveKessenMatchesForPlayers = (
       userId: kessenMatch.userId,
       opponentId: kessenMatch.opponentId,
       turnDeadline: kessenMatch.turnDeadline,
+      launchPending:
+        sql<number>`COALESCE(JSON_EXTRACT(${kessenMatch.state}, '$.launchPending') = true, false)`.mapWith(
+          Number,
+        ),
       standing: sql<string | null>`CAST(JSON_OBJECT(
         'phase', JSON_EXTRACT(${kessenMatch.state}, '$.engine.phase'),
         'turn', JSON_EXTRACT(${kessenMatch.state}, '$.engine.turn'),
@@ -129,12 +164,13 @@ export const updateKessenPvpMatchResult = (
 
 /**
  * Ends ACTIVE duels without a winner or rating (a clashing match of one of the players);
- * `version` moves on.
+ * `version` moves on. Recovery restricts this to pending candidates so admission wins the race.
  */
 export const updateKessenPvpMatchesForVoid = (
   client: Pick<DrizzleClient, "update">,
   matchIds: string[],
   now: Date,
+  onlyPending = false,
 ) =>
   client
     .update(kessenMatch)
@@ -149,8 +185,68 @@ export const updateKessenPvpMatchesForVoid = (
       and(
         inArray(kessenMatch.id, matchIds.length > 0 ? matchIds : [""]),
         eq(kessenMatch.status, "ACTIVE"),
+        onlyPending
+          ? sql`JSON_EXTRACT(${kessenMatch.state}, '$.launchPending') = true`
+          : undefined,
       ),
     );
+
+/** Expires the observed pending opening only while its version and deadline still match. */
+export const updatePendingKessenMatchForExpiry = (
+  client: Pick<DrizzleClient, "update">,
+  match: Pick<typeof kessenMatch.$inferSelect, "id" | "version" | "turnDeadline">,
+  now: Date,
+) =>
+  client
+    .update(kessenMatch)
+    .set({
+      status: "EXPIRED",
+      version: match.version + 1,
+      updatedAt: now,
+      finishedAt: now,
+      turnDeadline: null,
+    })
+    .where(
+      and(
+        eq(kessenMatch.id, match.id),
+        eq(kessenMatch.version, match.version),
+        eq(kessenMatch.status, "ACTIVE"),
+        sql`JSON_EXTRACT(${kessenMatch.state}, '$.launchPending') = true`,
+        match.turnDeadline
+          ? eq(kessenMatch.turnDeadline, match.turnDeadline)
+          : sql`false`,
+        lte(kessenMatch.turnDeadline, now),
+      ),
+    );
+
+/** The committed version after abandoning a pending match whose turns could still advance. */
+export const findKessenMatchVersion = (
+  client: Pick<DrizzleClient, "select">,
+  matchId: string,
+) =>
+  client
+    .select({ version: kessenMatch.version })
+    .from(kessenMatch)
+    .where(eq(kessenMatch.id, matchId))
+    .limit(1);
+
+/** Cancels only this accepted launch when no admitted match or recorded result won. */
+export const updateKessenChallengeForFailedLaunch = (
+  client: Pick<DrizzleClient, "execute">,
+  requestId: string,
+  matchId: string,
+) =>
+  client.execute(sql`
+  UPDATE ${userRequest} AS request
+  LEFT JOIN ${kessenMatch} AS candidate ON candidate.id = request.relatedId
+  SET request.status = 'CANCELLED'
+  WHERE request.id = ${requestId} AND request.type = 'KESSEN'
+    AND request.status = 'ACCEPTED' AND request.relatedId = ${matchId}
+    AND (candidate.id IS NULL OR (
+      (candidate.status <> 'ACTIVE' OR COALESCE(JSON_EXTRACT(candidate.state, '$.launchPending') = true, false))
+      AND COALESCE(JSON_TYPE(JSON_EXTRACT(candidate.state, '$.result')), 'NULL') <> 'OBJECT'
+    ))
+`);
 
 /** ACTIVE duels whose clock ran out before `before`, oldest deadline first. */
 export const listOverdueKessenPvpMatches = (

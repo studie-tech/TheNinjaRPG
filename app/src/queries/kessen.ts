@@ -32,6 +32,7 @@ import {
   kessenNpcProgress,
   kessenProgress,
   title,
+  tournamentMatch,
   userBadge,
   userData,
   userItem,
@@ -467,6 +468,54 @@ export const findUserItemForOpenPack = (
     .where(and(eq(userItem.id, userItemId), eq(userItem.userId, userId)))
     .limit(1);
 
+/** Admit the duel only while the event holds its launch reservation. */
+export const insertTournamentDuel = (
+  client: DrizzleClient,
+  gameId: string,
+  row: KessenMatch,
+) => {
+  // INSERT SELECT holds the same launch token that timeout recovery can revoke.
+  return client.insert(kessenMatch).select(
+    client
+      .select({
+        id: tournamentMatch.battleId,
+        kind: sql`'FRIENDLY'`.as("kind"),
+        userId: tournamentMatch.userId1,
+        opponentId: tournamentMatch.userId2,
+        npcKey: sql`NULL`.as("npcKey"),
+        tier: sql`NULL`.as("tier"),
+        deckId: sql`NULL`.as("deckId"),
+        status: sql`'ACTIVE'`.as("status"),
+        version: sql`1`.as("version"),
+        engineVersion: sql`${row.engineVersion}`.as("engineVersion"),
+        seed: sql`${row.seed}`.as("seed"),
+        state: sql`${JSON.stringify(row.state)}`.as("state"),
+        rewarded: sql`false`.as("rewarded"),
+        rated: sql`false`.as("rated"),
+        turnDeadline: sql`${sql.param(row.turnDeadline, kessenMatch.turnDeadline)}`.as(
+          "turnDeadline",
+        ),
+        startedAt: sql`${sql.param(row.startedAt, kessenMatch.startedAt)}`.as(
+          "startedAt",
+        ),
+        updatedAt: sql`${sql.param(row.updatedAt, kessenMatch.updatedAt)}`.as(
+          "updatedAt",
+        ),
+        finishedAt: sql`NULL`.as("finishedAt"),
+      })
+      .from(tournamentMatch)
+      .where(
+        and(
+          eq(tournamentMatch.id, gameId),
+          eq(tournamentMatch.battleId, row.id),
+          eq(tournamentMatch.state, "WAITING"),
+          eq(tournamentMatch.userId1, row.userId),
+          eq(tournamentMatch.userId2, row.opponentId!),
+        ),
+      ),
+  );
+};
+
 /** Stores a new NPC match or duel. */
 export const insertKessenMatch = (
   client: Pick<DrizzleClient, "insert">,
@@ -476,6 +525,31 @@ export const insertKessenMatch = (
     ...row,
     state: row.state as unknown as Record<string, unknown>,
   });
+
+/**
+ * Distinguish an admitted match from an ACTIVE candidate that can still lose its overlap
+ * check, only before its current opening deadline. Preserve gameplay state and version
+ * so an opening decision can race admission.
+ */
+export const admitKessenMatch = (
+  client: DrizzleClient,
+  match: { id: string; version: number },
+) =>
+  client
+    .update(kessenMatch)
+    .set({ state: sql`JSON_REMOVE(${kessenMatch.state}, '$.launchPending')` })
+    .where(
+      and(
+        eq(kessenMatch.id, match.id),
+        eq(kessenMatch.version, match.version),
+        eq(kessenMatch.status, "ACTIVE"),
+        sql`JSON_EXTRACT(${kessenMatch.state}, '$.launchPending') = true`,
+        or(
+          isNull(kessenMatch.turnDeadline),
+          gt(kessenMatch.turnDeadline, sql`CURRENT_TIMESTAMP(3)`),
+        ),
+      ),
+    );
 
 /** Ends ACTIVE matches as unrewarded (concession or a replaced match). */
 export const updateKessenMatchesForConcede = (
@@ -542,7 +616,8 @@ export const updateKessenMatchForTurn = (
   client
     .update(kessenMatch)
     .set({
-      state: change.state as unknown as Record<string, unknown>,
+      // Only admission changes this marker; use the stored value even for a stale snapshot.
+      state: sql`JSON_MERGE_PATCH(${sql.param(change.state, kessenMatch.state)}, JSON_OBJECT('launchPending', JSON_EXTRACT(${kessenMatch.state}, '$.launchPending')))`,
       version: match.version + 1,
       updatedAt: change.now,
       ...(change.deadline !== undefined ? { turnDeadline: change.deadline } : {}),

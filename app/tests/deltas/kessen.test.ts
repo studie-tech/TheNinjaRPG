@@ -124,6 +124,18 @@ describe("kessen deltas", () => {
     });
   });
 
+  it.each(["FINISHED", "CONCEDED", "EXPIRED"] as const)(
+    "does not record a match that became %s during admission as active",
+    (status) => {
+      const current = hub();
+      const next = getKessenHubAfterStart(current, payload({ id: "m2", status }));
+      expect(next.activeMatch).toBeNull();
+      expect(next.today).toBe(current.today);
+      expect(next.week).toBe(current.week);
+      expect(next.owned).toBe(current.owned);
+    },
+  );
+
   it("follows the active match's round, round wins and turn after a turn", () => {
     const base = hub();
     const next = getKessenHubAfterTurn(

@@ -1,10 +1,11 @@
 /**
  * Database access for tournament events; authorization and transaction scopes stay in callers.
  */
-import { and, eq, gte, inArray, isNull, notExists, sql } from "drizzle-orm";
+import { and, eq, exists, gte, inArray, isNull, notExists, or, sql } from "drizzle-orm";
 import { IMG_MANUAL_TOURNAMENTS, JUTSU_TRAIN_LEVEL_CAP } from "@/drizzle/constants";
 import {
   battle,
+  kessenMatch,
   rankedLoadout,
   tournament,
   tournamentMatch,
@@ -147,20 +148,45 @@ export const insertTournamentForSaveEvent = (
     eventData,
   });
 
-/** Build the `tournament` update for `saveEventState`, using predicates on `id` and `version`. */
+/**
+ * Save the event revision, claiming a failed launch in the same statement when requested.
+ * Publishing its outcome together with token revocation prevents recovery from winning in between.
+ * A duel's recorded result takes priority over launch cleanup, including an early concession.
+ */
 export const updateTournamentForSaveEventState = (
   client: Pick<DrizzleClient, "update" | "execute">,
-  event: import("@/validators/tournament").EventTournamentState,
+  event: EventTournamentState,
   row: { id: string; version: number },
   readiness?: ActionReadiness,
-) =>
-  readiness?.notice
+  failedLaunchGameId?: string,
+) => {
+  const status = ["COMPLETED", "CANCELLED"].includes(event.status)
+    ? "COMPLETED"
+    : event.series.length
+      ? "IN_PROGRESS"
+      : "OPEN";
+  if (failedLaunchGameId)
+    return client.execute(sql`
+      UPDATE ${tournament}
+      INNER JOIN ${tournamentMatch} ON ${tournamentMatch.tournamentId} = ${tournament.id}
+        AND ${tournamentMatch.id} = ${failedLaunchGameId}
+      LEFT JOIN ${kessenMatch} ON ${kessenMatch.id} = ${tournamentMatch.battleId}
+      SET ${tournament.eventData} = CAST(${JSON.stringify(event)} AS JSON),
+        ${tournament.version} = ${tournament.version} + 1,
+        ${tournament.status} = ${status},
+        ${tournamentMatch.state} = 'NO_SHOW'
+      WHERE ${tournament.id} = ${row.id} AND ${tournament.version} = ${row.version}
+        AND ${tournamentMatch.state} = 'WAITING'
+        AND (${kessenMatch.id} IS NULL
+          OR COALESCE(JSON_TYPE(JSON_EXTRACT(${kessenMatch.state}, '$.result')), 'NULL') <> 'OBJECT')
+    `);
+  return readiness?.notice
     ? client.execute(sql`
     UPDATE ${tournament} INNER JOIN ${userData} ON ${userData.userId} = ${readiness.initial.userId}
     SET ${actionReadinessSqlSet(readiness, [])}
       ${tournament.eventData} = CAST(${JSON.stringify(event)} AS JSON),
       ${tournament.version} = ${tournament.version} + 1,
-      ${tournament.status} = ${["COMPLETED", "CANCELLED"].includes(event.status) ? "COMPLETED" : event.series.length ? "IN_PROGRESS" : "OPEN"}
+      ${tournament.status} = ${status}
     WHERE ${tournament.id} = ${row.id} AND ${tournament.version} = ${row.version} AND ${readiness.where}
   `)
     : client
@@ -168,13 +194,10 @@ export const updateTournamentForSaveEventState = (
         .set({
           eventData: event,
           version: sql`${tournament.version} + 1`,
-          status: ["COMPLETED", "CANCELLED"].includes(event.status)
-            ? "COMPLETED"
-            : event.series.length
-              ? "IN_PROGRESS"
-              : "OPEN",
+          status,
         })
         .where(and(eq(tournament.id, row.id), eq(tournament.version, row.version)));
+};
 
 /** Build the `battle` lookup for `syncEventTournament`, selecting only `id`, using predicates on `id`. */
 export const findBattleForSyncEventTournament = (
@@ -235,9 +258,53 @@ export const updateTournamentMatchForSyncEventTournament = (
         isNull(tournamentMatch.winnerId),
         notExists(
           client
+            .select({ id: kessenMatch.id })
+            .from(kessenMatch)
+            .where(
+              and(
+                eq(kessenMatch.id, game.battleId),
+                // A voided launch has no result and must remain recoverable.
+                or(
+                  eq(kessenMatch.status, "ACTIVE"),
+                  sql`JSON_TYPE(JSON_EXTRACT(${kessenMatch.state}, '$.result')) = 'OBJECT'`,
+                ),
+              ),
+            ),
+        ),
+        notExists(
+          client
             .select({ id: battle.id })
             .from(battle)
             .where(eq(battle.id, game.battleId)),
+        ),
+      ),
+    );
+
+/** Claim a recorded duel result once, so stale polls cannot settle a voided launch. */
+export const settleTournamentDuel = (
+  client: DrizzleClient,
+  id: string,
+  battleId: string,
+  winnerId: string | null,
+) =>
+  client
+    .update(tournamentMatch)
+    .set({ state: "PLAYED", winnerId })
+    .where(
+      and(
+        eq(tournamentMatch.id, id),
+        eq(tournamentMatch.battleId, battleId),
+        eq(tournamentMatch.state, "WAITING"),
+        exists(
+          client
+            .select({ id: kessenMatch.id })
+            .from(kessenMatch)
+            .where(
+              and(
+                eq(kessenMatch.id, battleId),
+                sql`JSON_TYPE(JSON_EXTRACT(${kessenMatch.state}, '$.result')) = 'OBJECT'`,
+              ),
+            ),
         ),
       ),
     );
@@ -284,16 +351,6 @@ export const listRankedLoadoutForLaunchEventGame = (
   client.query.rankedLoadout.findMany({
     where: inArray(rankedLoadout.userId, game.userIds),
   });
-
-/** Build the `tournamentMatch` update for `recordLaunchFailure`, setting `state`, using predicates on `id` and `state`. */
-export const updateTournamentMatchForRecordLaunchFailure = (
-  client: Pick<DrizzleClient, "update">,
-  gameId: string,
-) =>
-  client
-    .update(tournamentMatch)
-    .set({ state: "NO_SHOW" })
-    .where(and(eq(tournamentMatch.id, gameId), eq(tournamentMatch.state, "WAITING")));
 
 /** Build the `tournamentRewardClaim` listing for `payEventRewards`, using predicates on `tournamentId`. */
 export const listTournamentRewardClaimForPayEventRewards = (

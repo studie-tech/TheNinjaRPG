@@ -104,6 +104,18 @@ describe("staff event tournament brackets", () => {
       }
     });
   }
+  it("accepts Kessen rules for a best-of-three bracket", () => {
+    const event = makeEvent(2, { rules: "KESSEN", bestOf: 3 });
+    expect(beginEventRound(event, 0)).toBeNull();
+    const series = event.series[0]!;
+    const first = series.games[0]!;
+    completeEventGame(event, series, first.userIds[0]!, "BATTLE", first.opensAt);
+    expect(series.complete).toBe(false);
+    const second = series.games[1]!;
+    expect(second.battleId).not.toBe(first.battleId);
+    completeEventGame(event, series, first.userIds[0]!, "BATTLE", second.opensAt);
+    expect(series.winnerUserId).toBe(first.userIds[0]!);
+  });
   it("creates a double-elimination final reset only when the lower finalist wins", () => {
     const event = makeEvent(8, { format: "DOUBLE_ELIMINATION" });
     playOut(event, true);

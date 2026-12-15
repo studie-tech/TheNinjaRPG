@@ -215,6 +215,7 @@ function KessenHall() {
   // `undefined` until the hub first loads; its active match then opens and stays open
   // after it ends, so the result screen shows.
   const [chosenMatchId, setChosenMatchId] = useState<string | null | undefined>();
+  const [chapterId, setChapterId] = useState<string | undefined>();
   const [selectedNpc, setSelectedNpc] = useState<KessenNpcKey | null>(null);
   const [lastStart, setLastStart] = useState<KessenStartRequest | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
@@ -235,6 +236,13 @@ function KessenHall() {
   const [leftTable, setLeftTable] = useState(false);
 
   if (chosenMatchId === undefined && hub) setChosenMatchId(hub.activeMatch?.id ?? null);
+  // Choose the player's chapter once; completing it keeps its Continue control in view.
+  if (chapterId === undefined && hub)
+    setChapterId(
+      hub.chapters?.find((c) => !c.lockReason && !c.complete)?.id ??
+        hub.chapters?.find((c) => !c.lockReason)?.id ??
+        "",
+    );
   const matchId =
     chosenMatchId === undefined ? (hub?.activeMatch?.id ?? null) : chosenMatchId;
   const match = useKessenMatch(matchId);
@@ -310,12 +318,19 @@ function KessenHall() {
   const lookup = catalogLookup(catalog.cards);
   const summaries = hub.decks.map((deck) => summarizeDeck(deck, lookup, hub.owned));
   const playDeck = defaultDeck(summaries);
-  const findContext: KessenFindContext = { packs: catalog.packs, circuit: hub.circuit };
+  const findContext: KessenFindContext = {
+    chapters: hub.chapters,
+    packs: catalog.packs,
+    circuit: hub.circuit,
+  };
   // The hub counts free copies only; listed ones still belong to the collection.
   const listed = hub.listed;
   const npcName = (key: KessenNpcKey) =>
     hub.circuit.find((entry) => entry.key === key)?.name ?? key;
   const ownedPacks = hub.packs;
+  const chapters = hub.chapters ?? [];
+  const chapter = chapters.find((c) => c.id === chapterId);
+  const nextChapter = chapter ? chapters[chapters.indexOf(chapter) + 1] : undefined;
   const selectedEntry = hub.circuit.find((entry) => entry.key === selectedNpc) ?? null;
   const packCount = ownedPacks.reduce((sum, pack) => sum + pack.quantity, 0);
   const incomingChallenges =
@@ -340,6 +355,7 @@ function KessenHall() {
    * the hall over its unfinished match leads to that section instead.
    */
   const closeTable = () => {
+    if (match.match?.opponent?.chapter) setChapterId(match.match.opponent.chapter.id);
     openMatch(null);
     selectTab(linkedTab ?? "Play");
     setLeftTable(true);
@@ -922,9 +938,69 @@ function KessenHall() {
           <>
             {header}
             {hub.academy.graduated ? null : academyPanel}
+            {chapters.length > 0 && (
+              <div className="grid gap-2">
+                <label className="font-semibold">
+                  Circuit map
+                  <select
+                    className="block w-full rounded-md border bg-background p-2"
+                    value={chapter?.id ?? ""}
+                    onChange={(event) => setChapterId(event.target.value)}
+                  >
+                    <option value="">Circuit</option>
+                    {chapters.map((c, i) => (
+                      <option key={c.id} value={c.id}>
+                        {i + 1}. {c.name} ·{" "}
+                        {c.complete
+                          ? "Complete"
+                          : c.lockReason
+                            ? "Locked"
+                            : c.count + "/" + c.keys.length}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {chapter && (
+                  <>
+                    <p>
+                      {chapter.description} {chapter.count}/{chapter.keys.length}{" "}
+                      defeated. {chapter.lockReason}
+                    </p>
+                    {!chapter.complete && chapter.completion.length > 0 && (
+                      <p>
+                        Chapter reward ·{" "}
+                        {chapter.completion
+                          .map(
+                            (item) =>
+                              item.quantity +
+                              " × " +
+                              kessenItemName(item.itemId, lookup, catalog.packs),
+                          )
+                          .join(", ")}
+                      </p>
+                    )}
+                    {chapter.complete && (
+                      <div role="status">
+                        Chapter complete!{" "}
+                        {nextChapter && !nextChapter.lockReason && (
+                          <Button onClick={() => setChapterId(nextChapter.id)}>
+                            Continue to {nextChapter.name}
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
             <CircuitMap
-              circuit={hub.circuit}
-              mapImage={hub.mapImage}
+              key={chapter?.id ?? "base"}
+              circuit={hub.circuit.filter((entry) =>
+                chapter
+                  ? chapter.keys.some((key) => key === entry.key)
+                  : !entry.key.startsWith("gauntlet:"),
+              )}
+              mapImage={chapter?.mapImage ?? hub.mapImage}
               cards={catalog.cards}
               packs={catalog.packs}
               selectedKey={selectedNpc}

@@ -32,7 +32,12 @@ import {
   loanerFaction,
 } from "@/libs/kessen/deck";
 import { actingSeats, applyAction, redactEvents, viewFor } from "@/libs/kessen/engine";
-import { EMPTY_KESSEN_GAUNTLET, gauntletNpcs } from "@/libs/kessen/gauntlet";
+import {
+  chapterProgress,
+  EMPTY_KESSEN_GAUNTLET,
+  gauntletChapters,
+  gauntletNpcs,
+} from "@/libs/kessen/gauntlet";
 import {
   homeFaction,
   KESSEN_CIRCUIT_MODES,
@@ -95,6 +100,7 @@ import {
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { grantUserItems } from "@/server/utils/itemGrants";
+import { admitKessenMatchAfterOverlap } from "@/server/utils/kessenAdmission";
 import { kessenPityCountdown } from "@/server/utils/kessenPacks";
 import {
   kessenObjectiveTrackers,
@@ -180,10 +186,13 @@ export const kessenRouter = createTRPCRouter({
       const counts = ownedCardCounts(ownedRows);
       const configuration = gauntletRows[0]?.configuration ?? EMPTY_KESSEN_GAUNTLET;
       return buildHub({
-        mapImage: configuration.mapImage,
+        chapters: chapterProgress(configuration, npcRows),
+        mapImage: configuration.published === undefined ? configuration.mapImage : "",
         roster: [
           ...KESSEN_NPCS,
-          ...gauntletNpcs(configuration, gauntletAis, gauntletLeaders),
+          ...gauntletChapters(configuration)
+            .filter((c) => c.published !== false)
+            .flatMap((c) => gauntletNpcs(c, gauntletAis, gauntletLeaders)),
         ],
         now: new Date(),
         progress: progressRows[0] ?? null,
@@ -223,7 +232,7 @@ export const kessenRouter = createTRPCRouter({
           z.enum(KessenNpcKeys),
           z
             .string()
-            .regex(/^gauntlet:[A-Za-z0-9_-]+$/)
+            .regex(/^gauntlet:[\w-]+(?::[\w-]+)?$/)
             .max(64),
         ]),
         mode: z.enum(KESSEN_CIRCUIT_MODES),
@@ -275,11 +284,20 @@ export const kessenRouter = createTRPCRouter({
       const mode = quest ? "standard" : input.mode;
       const configuration = gauntletRows[0]?.configuration ?? EMPTY_KESSEN_GAUNTLET;
       const npcKey = quest?.npcKey ?? input.npcKey;
+      const chapter = chapterProgress(configuration, npcRows).find((c) =>
+        c.keys.some((key) => key === npcKey),
+      );
+      if (chapter?.lockReason) return errorResponse(chapter.lockReason);
+      const map = gauntletChapters(configuration).find(
+        (c) => (c.id ?? "circuit") === chapter?.id,
+      );
       const npc =
         kessenNpc(npcKey) ??
-        gauntletNpcs(configuration, gauntletAis, kessenCatalogCards(catalogRows)).find(
-          (entry) => entry.key === npcKey,
-        );
+        gauntletNpcs(
+          map ?? EMPTY_KESSEN_GAUNTLET,
+          gauntletAis,
+          kessenCatalogCards(catalogRows),
+        ).find((entry) => entry.key === npcKey);
       if (!npc) return errorResponse("This opponent is no longer available.");
       const progress = progressRows[0] ?? null;
       const player = playerRows[0] ?? null;
@@ -326,7 +344,9 @@ export const kessenRouter = createTRPCRouter({
           mode,
           lesson: null,
           challenge: quest ? input.challenge : null,
-          boardImage: configuration.boardImage,
+          boardImage:
+            map?.boardImage ??
+            (configuration.published === undefined ? configuration.boardImage : ""),
           pool: npcMatchPool(
             npc,
             mode,
@@ -690,6 +710,7 @@ const openNpcMatch = async (
   const ai = runNpcReplies(opening, input.npc, input.tier);
   const stored: KessenStoredMatch = {
     ...opening,
+    launchPending: true,
     opponent: input.npc.key.startsWith("gauntlet:") ? input.npc : undefined,
     engine: ai.engine,
     plays: addPlays(opening.plays, ai.events),
@@ -735,11 +756,14 @@ const openNpcMatch = async (
     await updateKessenMatchesForConcede(client, userId, [row.id], now);
     return errorResponse(STARTING_MESSAGE);
   }
-  await startMinigameProtection(client, userId, "kessen", row.id);
+  const admittedRow = await admitKessenMatchAfterOverlap(client, row);
+  if (!admittedRow) return errorResponse(STARTING_MESSAGE);
+  if (admittedRow.status === "ACTIVE")
+    await startMinigameProtection(client, userId, "kessen", row.id);
   return {
     success: true,
     message: stored.mode === "lesson" ? "Lesson started." : "Match started.",
-    match: toPayload(row),
+    match: toPayload(await resumeKessenSettlement(client, admittedRow)),
   };
 };
 
@@ -959,6 +983,7 @@ const titleCase = (value: string) => value.charAt(0) + value.slice(1).toLowerCas
 /** The Card Hall lobby from one snapshot of the player's Kessen rows; never writes. */
 const buildHub = (input: {
   roster: readonly KessenNpc[];
+  chapters: ReturnType<typeof chapterProgress>;
   mapImage: string;
   now: Date;
   progress: KessenProgress | null;
@@ -989,8 +1014,16 @@ const buildHub = (input: {
       key: npc.key,
       name: npc.name,
       position: npc.position,
-      hasCardDrops: !!npc.standard.dropTable,
-      dropCardIds: npc.standard.deck.cards.map((card) => card.itemId),
+      ...(npc.chapter
+        ? {
+            repeat: npc.repeat,
+            firstWinItems: [...npc.standard.firstWin.items],
+            dropTable: npc.standard.dropTable,
+          }
+        : {}),
+      dropCardIds: npc.dropCardIds?.length
+        ? npc.dropCardIds
+        : npc.standard.deck.cards.map((card) => card.itemId),
       title: npc.title,
       location:
         npc.key === "momo"
@@ -1002,7 +1035,9 @@ const buildHub = (input: {
       champion: npc.champion,
       tier: npc.standard.tier,
       ascendedTier: npc.ascended?.tier ?? null,
-      lockReason: npcLockReason(npc, "standard", circuit),
+      lockReason:
+        input.chapters.find((c) => c.id === npc.chapter?.id)?.lockReason ??
+        npcLockReason(npc, "standard", circuit),
       ascendedLockReason: npc.ascended ? npcLockReason(npc, "ascended", circuit) : null,
       wins: record?.wins ?? 0,
       firstWinAt: record?.firstWinAt ?? null,
@@ -1030,6 +1065,7 @@ const buildHub = (input: {
     listed: input.listed,
     packs: input.packs,
     decks: input.decks,
+    chapters: input.chapters,
     circuit: entries,
     mapImage: input.mapImage,
     today: {

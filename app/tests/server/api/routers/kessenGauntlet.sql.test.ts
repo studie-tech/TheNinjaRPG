@@ -17,7 +17,13 @@ import type { KessenGauntletConfiguration } from "@/validators/kessenGauntlet";
 import { KESSEN_SEED_CATALOG } from "../../../libs/kessen/fixtures/catalog";
 import { insertItems, insertUsers } from "../../../setup/factories";
 import {
+  beforeTransaction,
+  failStatements,
+  inTransactions,
+} from "../../../setup/statements";
+import {
   callerFor,
+  callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
   resetTables,
@@ -111,6 +117,81 @@ describeWithDatabase("staff Kessen Gauntlet", () => {
     expect((await staff.get()).revision).toBe(2);
   });
 
+  it("rolls back a failed backfill and leaves wins untouched if another editor wins the revision", async () => {
+    const database = await getTestDatabase();
+    const staff = await callerFor(kessenGauntletRouter, "staff");
+    const original = configuration();
+    await staff.save({ revision: 0, configuration: original });
+    await database.insert(kessenNpcProgress).values({
+      userId: "player",
+      npcKey: "gauntlet:gauntlet-ai",
+      firstWinAt: new Date(),
+    });
+    const request = { revision: 1, configuration: { ...original, published: false } };
+    const broken = inTransactions(database, (tx) =>
+      failStatements(tx, kessenNpcProgress),
+    );
+    await expect(
+      callerForDatabase(kessenGauntletRouter, "staff", broken).save(request),
+    ).rejects.toThrow("Statement failed on purpose");
+    expect((await staff.get()).revision).toBe(1);
+    const racing = beforeTransaction(database, async () => {
+      expect((await staff.save({ revision: 1, configuration: original })).success).toBe(
+        true,
+      );
+    });
+    expect(
+      (await callerForDatabase(kessenGauntletRouter, "staff", racing).save(request))
+        .success,
+    ).toBe(false);
+    expect(await database.select().from(kessenNpcProgress)).toHaveLength(1);
+    expect((await staff.get()).revision).toBe(2);
+  });
+  it("preserves completed legacy rosters through unpublishing and adding a required AI", async () => {
+    const staff = await callerFor(kessenGauntletRouter, "staff");
+    const player = await callerFor(kessenRouter, "player");
+    const original = configuration();
+    const database = await getTestDatabase();
+    await insertUsers([
+      { userId: "new-guard", username: "Second", isAi: true, isGauntlet: true },
+    ]);
+    expect((await staff.save({ revision: 0, configuration: original })).success).toBe(
+      true,
+    );
+    await database.insert(kessenNpcProgress).values(
+      ["kazehiko", "gauntlet:gauntlet-ai"].map((npcKey) => ({
+        userId: "player",
+        npcKey,
+        firstWinAt: new Date(),
+      })),
+    );
+    expect(
+      (
+        await staff.save({
+          revision: 1,
+          configuration: { ...original, published: false },
+        })
+      ).success,
+    ).toBe(true);
+    expect((await player.getHub()).chapters).toHaveLength(0);
+    const opponent = { ...original.opponents[0]!, id: "east", aiId: "new-guard" };
+    expect(
+      (
+        await staff.save({
+          revision: 2,
+          configuration: {
+            ...original,
+            published: true,
+            opponents: [...original.opponents, opponent],
+            chapters: [{ ...original, id: "mountain", opponents: [opponent] }],
+          },
+        })
+      ).success,
+    ).toBe(true);
+    const hub = await player.getHub();
+    expect(hub.chapters?.[0]).toMatchObject({ count: 1, complete: true });
+    expect(hub.chapters?.[1]?.lockReason).toBeNull();
+  });
   it("keeps Academy progression and snapshots a custom match across edits and removal", async () => {
     const database = await getTestDatabase();
     const staff = await callerFor(kessenGauntletRouter, "staff");

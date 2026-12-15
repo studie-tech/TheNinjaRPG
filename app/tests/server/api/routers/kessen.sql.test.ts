@@ -33,6 +33,7 @@ import { aiRng, decide } from "@/libs/kessen/ai";
 import { kessenCardToCardData, snapshotCatalog } from "@/libs/kessen/catalog";
 import { KESSEN_DECK_RULES, starterDeck } from "@/libs/kessen/deck";
 import { createMatch } from "@/libs/kessen/engine";
+import { kessenNpc } from "@/libs/kessen/npcs";
 import { buildKessenPackEffects } from "@/libs/kessen/packContents";
 import { KESSEN_PACK_IDS } from "@/libs/kessen/packs";
 import { CARD_ENGINE_VERSION } from "@/libs/kessen/rules";
@@ -58,7 +59,11 @@ import {
   insertUserItems,
   insertUsers,
 } from "../../../setup/factories";
-import { aroundStatements } from "../../../setup/statements";
+import {
+  aroundStatements,
+  inTransactions,
+  oneStatementPerTransaction,
+} from "../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -348,6 +353,107 @@ describeWithDatabase("kessen router", () => {
     ]);
   });
 
+  it("pays a chapter once, opens its successor and separates the same AI across maps", async () => {
+    const database = await db();
+    await setProgress({ academy: FIRST_LESSON_DONE });
+    await insertUsers([
+      { userId: "guard", username: "Guard", isAi: true, isGauntlet: true },
+    ]);
+    await database
+      .insert(kessenNpcProgress)
+      .values({ userId: PLAYER, npcKey: "kazehiko", firstWinAt: new Date() });
+    const deck = kessenNpc("lemu")!.standard.deck;
+    const opponent = {
+      aiId: "guard",
+      id: "gate",
+      location: "Pass",
+      tier: "GENIN" as const,
+      x: 50,
+      y: 50,
+      leaderId: deck.leaderId,
+      cards: [...deck.cards],
+      dropTable: "NONE" as const,
+      repeat: [{ itemId: KESSEN_PACK_IDS.first, quantity: 1 }],
+    };
+    const reward = KESSEN_PACK_IDS.lacquer;
+    const chapter = {
+      name: "A",
+      id: "a",
+      published: true,
+      mapImage: "",
+      boardImage: "",
+      opponents: [opponent],
+      completion: [{ itemId: reward, quantity: 2 }],
+    };
+    await database.insert(kessenGauntlet).values({
+      id: "circuit",
+      configuration: { ...chapter, chapters: [{ ...chapter, id: "b", name: "B" }] },
+    });
+    const caller = await api();
+    const start = (key: string) =>
+      caller.startMatch({
+        npcKey: key,
+        mode: "standard",
+        deck: { source: "loaner", faction: "AKASUMI" },
+      });
+    expect((await start("gauntlet:b:gate")).success).toBe(false);
+    const serial = oneStatementPerTransaction(database);
+    const interrupted = inTransactions(serial.client, (tx) =>
+      aroundStatements(
+        tx,
+        userItem,
+        async (run) => {
+          await run();
+          throw new Error("Inventory write interrupted");
+        },
+        { operations: ["insert"] },
+      ),
+    );
+    const broken = callerForDatabase(kessenRouter, PLAYER, interrupted);
+    let recovered = false;
+    for (let pass = 0; pass < 2; pass++) {
+      for (const seed of SEEDS) {
+        const started = await start("gauntlet:a:gate");
+        if (!started.success || !("match" in started) || !started.match)
+          throw new Error(started.message);
+        await reseed(started.match.id, seed);
+        await backdate(started.match.id);
+        const matchId = started.match.id;
+        const { match } = await playOut(matchId, {
+          caller: pass === 0 ? broken : caller,
+        }).catch(async (error) => {
+          if (!String(error).includes("Inventory write interrupted")) throw error;
+          const pending = (await matchRow(matchId))
+            ?.state as unknown as KessenStoredMatch;
+          expect(pending.settlement?.result.repeat).toEqual(opponent.repeat);
+          expect(await owned(reward)).toBe(0);
+          expect(await owned(KESSEN_PACK_IDS.first)).toBe(0);
+          expect((await caller.getHub()).chapters?.[0]?.complete).toBe(false);
+          const resumed = await Promise.all([
+            caller.getMatch({ matchId }),
+            caller.getMatch({ matchId }),
+          ]);
+          recovered = true;
+          return resumed[0];
+        });
+        if (match?.result?.winner === 0) {
+          expect(!!match.result.chapterWin).toBe(pass === 0);
+          break;
+        }
+      }
+      expect(await owned(reward)).toBe(2);
+      expect(await owned(KESSEN_PACK_IDS.first)).toBe(pass + 1);
+    }
+    expect(recovered).toBe(true);
+    expect(serial.overlaps).toEqual([]);
+    const hub = await caller.getHub();
+    expect(hub.chapters?.[1]).toMatchObject({
+      count: 0,
+      complete: false,
+      lockReason: null,
+    });
+    expect((await start("gauntlet:b:gate")).success).toBe(true);
+  });
   it("serves the catalog with every card, numbered collectibles and pack odds", async () => {
     const titled = KESSEN_SEED_CATALOG.find((card) => card.kind === "LEADER")?.id ?? "";
     await (await db())
@@ -497,6 +603,85 @@ describeWithDatabase("kessen router", () => {
       raced && "match" in raced ? (raced.match?.id as string) : "",
     ]);
   });
+
+  it("returns the opening turn when NPC admission retries its version", async () => {
+    await setProgress({ academy: FIRST_LESSON_DONE });
+    const database = await db();
+    let raced = false;
+    const racing = aroundStatements(
+      database,
+      kessenMatch,
+      async (run) => {
+        if (raced) return run();
+        raced = true;
+        const row = (await database.query.kessenMatch.findFirst())!;
+        expect(row.state.launchPending).toBe(true);
+        const turn = await (await api()).playTurn({
+          matchId: row.id,
+          version: row.version,
+          action: { t: "mull", cards: [] },
+        });
+        expect(turn.success, turn.message).toBe(true);
+        expect((await matchRow(row.id))?.state.launchPending).toBe(true);
+        return run();
+      },
+      { when: (values) => Object.keys(values).length === 1 && "state" in values },
+    );
+    const started = await callerForDatabase(kessenRouter, PLAYER, racing).startMatch({
+      npcKey: "lemu",
+      mode: "standard",
+      deck: { source: "loaner", faction: "AKASUMI" },
+    });
+    expect(started).toMatchObject({
+      success: true,
+      match: { status: "ACTIVE", version: 2 },
+    });
+    const row = (await database.query.kessenMatch.findFirst())!;
+    expect(row).toMatchObject({ status: "ACTIVE", version: 2 });
+    expect(row.state.launchPending).toBeUndefined();
+  });
+
+  it.each(["FINISHED", "CONCEDED"] as const)(
+    "returns an authoritative %s lesson result without starting protection",
+    async (status) => {
+      const database = await db();
+      let raced = false;
+      const racing = aroundStatements(
+        database,
+        kessenMatch,
+        async (run) => {
+          if (raced) return run();
+          raced = true;
+          const row = (await database.query.kessenMatch.findFirst())!;
+          expect(row.state.launchPending).toBe(true);
+          if (status === "FINISHED") await playTaughtLine(row.id);
+          else {
+            const ended = await (await api()).concede({
+              matchId: row.id,
+              version: row.version,
+            });
+            expect(ended.success, ended.message).toBe(true);
+          }
+          return run();
+        },
+        { when: (values) => Object.keys(values).length === 1 && "state" in values },
+      );
+      const started = await callerForDatabase(kessenRouter, PLAYER, racing).startLesson(
+        {
+          lessonKey: "first-blood",
+        },
+      );
+      const row = (await database.query.kessenMatch.findFirst())!;
+      expect(started).toMatchObject({
+        success: true,
+        match: { id: row.id, status, version: row.version, result: row.state.result },
+      });
+      const user = await database.query.userData.findFirst();
+      expect(user?.minigameRunId).toBeNull();
+      expect(user?.minigameProtectionUntil).toBeNull();
+      expect((await (await api()).getHub()).activeMatch).toBeNull();
+    },
+  );
 
   it("rejects saved decks the player does not own or that no longer exist", async () => {
     await setProgress({ academy: FIRST_LESSON_DONE });

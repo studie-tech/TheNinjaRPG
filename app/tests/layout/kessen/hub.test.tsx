@@ -460,6 +460,54 @@ describe("NpcDetail", () => {
     onStartLesson: () => undefined,
   };
 
+  it("previews only reachable repeat drops and lists the same sources in the collection", () => {
+    const cards = (["COMMON", "RARE", "EPIC", "LEGENDARY"] as const).map(
+      (rarity) =>
+        CARDS.find(
+          (card) =>
+            card.isCollectible &&
+            card.kind !== "LEADER" &&
+            card.variant === "STANDARD" &&
+            card.rarity === rarity,
+        )!,
+    );
+    const entry = circuitEntry("junko", {
+      key: "gauntlet:gate",
+      name: "Keeper",
+      dropTable: "NOVICE",
+      dropCardIds: cards.map((card) => card.id),
+    });
+    const view = render(
+      <NpcDetail {...base} entry={entry} onStart={() => undefined} />,
+    );
+    const preview = () =>
+      screen.getByText(/Repeat drops/).closest("details")?.textContent;
+    expect(preview()).toContain(
+      cards
+        .slice(0, 3)
+        .map((card) => card.name)
+        .join(", "),
+    );
+    const legendary = cards[3]!;
+    expect(preview()).not.toContain(legendary.name);
+    expect(whereToFind(legendary, { packs: [], circuit: [entry] })).not.toContain(
+      "Wins against Keeper",
+    );
+    const adept = { ...entry, dropTable: "ADEPT" as const };
+    view.rerender(<NpcDetail {...base} entry={adept} onStart={() => undefined} />);
+    expect(preview()).toContain(legendary.name);
+    expect(whereToFind(legendary, { packs: [], circuit: [adept] })).toContain(
+      "Wins against Keeper",
+    );
+    view.rerender(
+      <NpcDetail
+        {...base}
+        entry={{ ...entry, dropCardIds: [legendary.id] }}
+        onStart={() => undefined}
+      />,
+    );
+    expect(screen.queryByText(/Repeat drops/)).toBeNull();
+  });
   it("recommends the unfinished lesson that teaches the opponent's keywords", () => {
     const onStartLesson = vi.fn();
     render(

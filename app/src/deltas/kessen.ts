@@ -23,11 +23,14 @@ export const getKessenMatchCache = (
   return { match: confirmed };
 };
 
-/** The hub after a match started: it is now the active match; a replaced one is gone. */
+/** The hub after a start: only a match still in progress is active; a replaced one is gone. */
 export const getKessenHubAfterStart = (
   hub: KessenHub,
   match: KessenMatchPayload,
-): KessenHub => ({ ...hub, activeMatch: kessenActiveMatchOf(match) });
+): KessenHub => ({
+  ...hub,
+  activeMatch: match.status === "ACTIVE" ? kessenActiveMatchOf(match) : null,
+});
 
 /**
  * The hub after a confirmed turn of a match that goes on: the active match's round,
@@ -149,6 +152,8 @@ export const kessenResultGrantsItems = (match: KessenMatchPayload) => {
   const result = match.result;
   if (!result || match.status === "ACTIVE") return false;
   return (
+    !!result.repeat?.length ||
+    !!result.chapterWin?.items.length ||
     result.drops.some((drop) => drop.soldFor === null) ||
     (result.firstWin?.itemIds.length ?? 0) > 0 ||
     result.weeklyFirstWinPack
@@ -161,4 +166,6 @@ export const kessenGrantsPacks = (granted: readonly { itemId: string }[]) =>
 
 /** Whether an ended match changed what the hub derives from progress (unlocks, starter). */
 export const kessenEndNeedsHubRefresh = (match: KessenMatchPayload) =>
-  !!match.result?.firstWin || !!match.result?.lessonCompleted;
+  !!match.result?.chapterWin ||
+  !!match.result?.firstWin ||
+  !!match.result?.lessonCompleted;

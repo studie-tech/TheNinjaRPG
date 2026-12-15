@@ -249,6 +249,17 @@ export const EventTournaments = ({
         <Badge variant="outline">{label(event.config.scheduling)}</Badge>
       </div>
       <p>{event.config.description}</p>
+      {event.config.rules === "KESSEN" && (
+        <p>
+          Complete Lemu’s first lesson and finish active Kessen matches before readying
+          up. Each unrated duel uses your newest playable saved deck or the daily
+          loaner. Play in the{" "}
+          <Link href="/kessen?tab=duels" className="underline">
+            Card Hall
+          </Link>
+          .
+        </p>
+      )}
       <p className="mt-2 text-sm">
         Registration closes {date(event.config.registrationClosesAt)}. Event ends{" "}
         {date(event.config.endsAt)}.
@@ -475,7 +486,15 @@ export const EventTournaments = ({
                       ) : game?.status === "FIGHTING" ? (
                         <Link
                           className="font-semibold text-orange-500 underline"
-                          href={inSeries ? "/combat" : `/battlelog/${game.battleId}`}
+                          href={
+                            event.config.rules === "KESSEN"
+                              ? inSeries
+                                ? "/kessen?tab=duels"
+                                : `/kessen/watch/${game.battleId}`
+                              : inSeries
+                                ? "/combat"
+                                : `/battlelog/${game.battleId}`
+                          }
                         >
                           {inSeries ? "Enter battle" : "Spectate live"}
                         </Link>
@@ -550,10 +569,16 @@ export const EventTournaments = ({
                                   {" "}
                                   ·{" "}
                                   <Link
-                                    href={`/battlelog/${g.battleId}`}
+                                    href={
+                                      event.config.rules === "KESSEN"
+                                        ? `/kessen/watch/${g.battleId}`
+                                        : `/battlelog/${g.battleId}`
+                                    }
                                     className="underline"
                                   >
-                                    Battle log
+                                    {event.config.rules === "KESSEN"
+                                      ? "Duel replay"
+                                      : "Battle log"}
                                   </Link>
                                 </>
                               )}

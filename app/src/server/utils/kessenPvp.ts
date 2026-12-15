@@ -45,6 +45,7 @@ import { getServerPusher } from "@/libs/pusher";
 import {
   insertKessenMatch,
   insertKessenProgressRowsIfMissing,
+  insertTournamentDuel,
   type listKessenCards,
   updateKessenMatchForTurn,
   updateUserDataForKessenPayout,
@@ -59,11 +60,14 @@ import {
   updateKessenProgressForRankedReward,
   updateKessenPvpMatchesForVoid,
   updateKessenPvpMatchResult,
+  updatePendingKessenMatchForExpiry,
 } from "@/queries/kessenPvp";
 import { fetchUser } from "@/queries/profile";
 import { fetchQuestTrackerState } from "@/queries/quests";
 import type { DrizzleClient } from "@/server/db";
 import { grantUserItems, type ItemGrant } from "@/server/utils/itemGrants";
+import { admitKessenMatchAfterOverlap } from "@/server/utils/kessenAdmission";
+import { pushKessenDuelVersion } from "@/server/utils/kessenMatchEvents";
 import {
   kessenObjectiveTrackers,
   kessenTrackerUser,
@@ -109,14 +113,6 @@ export const kessenDuelSeat = (
 ): Seat => (row.userId === userId ? 0 : 1);
 
 /**
- * Announces a duel's new version on its channel once the response is sent; the channel is
- * public, so nothing else. The write has committed by then, so a failed announcement
- * never fails the decision: the other seat reads the version on its next refetch.
- */
-const pushKessenDuelVersion = (matchId: string, version: number) =>
-  after(() => getServerPusher().trigger(matchId, "event", { version }));
-
-/**
  * Brings a duel up to `now` and applies one seat's decision: forces every decision whose
  * clock ran out, then the decision when it is still legal, and writes everything with one
  * version CAS on the row as read. An ending write is followed by the settlement, and the
@@ -140,6 +136,26 @@ export const advanceKessenDuel = async (
     };
   }
   const stored = storedDuelOf(row);
+  if (
+    stored.launchPending &&
+    (!decision || (row.turnDeadline && row.turnDeadline <= now))
+  ) {
+    // A clock cannot establish admission for an abandoned candidate. Expire it
+    // without a result only if admission has not won meanwhile.
+    if (row.turnDeadline && row.turnDeadline <= now) {
+      const expired = await updatePendingKessenMatchForExpiry(client, row, now);
+      if (expired.rowsAffected !== 1) return lostAdvance(client, row, decision);
+      row = nextRow(row, stored, now, null, "EXPIRED");
+      pushKessenDuelVersion(row.id, row.version);
+    }
+    return {
+      row,
+      events: [],
+      refused: decision ? "This match is over." : null,
+      lost: false,
+      paid: null,
+    };
+  }
   if (row.engineVersion !== CARD_ENGINE_VERSION) {
     const state: KessenStoredPvpMatch = { ...stored, result: voidResult() };
     const write = await updateKessenMatchForTurn(client, row, {
@@ -425,12 +441,13 @@ export const settleKessenDuel = async (
  * Creates a duel between two players whose decks are already built, after the request
  * or queue claim that decided it. Keeps the one-active-match rule: when either player
  * has another ACTIVE match once the duel is written (a concurrent start), the duel is
- * voided. Pushes both players once the response is sent and notifies the one who did
- * not start it.
+ * voided; only admitted conflicts count as busy players for tournament no-show rules. Pushes both
+ * players once the response is sent and notifies the one who did not start it.
  */
 export const createKessenDuel = async (
   client: DrizzleClient,
   input: {
+    tournamentGameId?: string;
     matchId: string;
     kind: Exclude<KessenMatchKind, "NPC">;
     now: Date;
@@ -438,7 +455,7 @@ export const createKessenDuel = async (
     seats: [KessenDuelSeat, KessenDuelSeat];
     startedBy: string;
   },
-): Promise<{ row: KessenMatch } | { error: string }> => {
+): Promise<{ row: KessenMatch } | { error: string; unavailableUserIds?: string[] }> => {
   const { now, seats } = input;
   const setup = {
     seed: nanoid(),
@@ -452,6 +469,7 @@ export const createKessenDuel = async (
     return { error: "One of the decks has cards that are not available right now." };
   const engine = createMatch(setup);
   const state: KessenStoredPvpMatch = {
+    launchPending: true,
     engine,
     players: [seats[0].player, seats[1].player],
     borrowed: [borrowedIds(seats[0]), borrowedIds(seats[1])],
@@ -463,7 +481,7 @@ export const createKessenDuel = async (
     settlement: null,
   };
   const userIds = [seats[0].player.userId, seats[1].player.userId];
-  const row: KessenMatch = {
+  let row: KessenMatch = {
     id: input.matchId,
     kind: input.kind,
     userId: seats[0].player.userId,
@@ -483,15 +501,33 @@ export const createKessenDuel = async (
     updatedAt: now,
     finishedAt: null,
   };
-  await Promise.all([
-    insertKessenMatch(client, { ...row, state }),
+  const [inserted] = await Promise.all([
+    input.tournamentGameId
+      ? insertTournamentDuel(client, input.tournamentGameId, row)
+      : insertKessenMatch(client, { ...row, state }),
     insertKessenProgressRowsIfMissing(client, userIds),
   ]);
+  if (inserted.rowsAffected !== 1)
+    return { error: "This game is no longer available." };
   const active = await listActiveKessenMatchesForPlayers(client, userIds);
-  if (active.some((entry) => entry.id !== row.id)) {
+  const conflicts = active.filter((entry) => entry.id !== row.id);
+  if (conflicts.length) {
     await updateKessenPvpMatchesForVoid(client, [row.id], now);
-    return { error: "Another match is starting; try again in a moment." };
+    const unavailableUserIds = userIds.filter((id) =>
+      conflicts.some(
+        (entry) =>
+          !entry.launchPending && (entry.userId === id || entry.opponentId === id),
+      ),
+    );
+    return {
+      error: "Another match is starting; try again in a moment.",
+      ...(unavailableUserIds.length ? { unavailableUserIds } : {}),
+    };
   }
+  const admitted = await admitKessenMatchAfterOverlap(client, row);
+  if (!admitted) return { error: "This game is no longer available." };
+  row = admitted;
+  if (row.status !== "ACTIVE") return { row };
   const kindLabel = input.kind === "RANKED" ? "ranked duel" : "duel";
   after(() =>
     Promise.all(

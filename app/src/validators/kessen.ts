@@ -14,7 +14,9 @@ import type {
 } from "@/libs/kessen/academy";
 import { type DeckFaction, KESSEN_DECK_FACTIONS } from "@/libs/kessen/deck";
 import type { KessenDuelRecording } from "@/libs/kessen/duelReplay";
+import type { chapterProgress } from "@/libs/kessen/gauntlet";
 import type { KessenNpc, KessenNpcKey, KessenNpcMode } from "@/libs/kessen/npcs";
+import type { KessenDropTableKey } from "@/libs/kessen/rewards";
 import type {
   KessenCard,
   KessenEvent,
@@ -94,6 +96,8 @@ export type KessenFirstWinChoice =
 
 /** What a finished match paid, as shown on the match-end screen. */
 export interface KessenMatchResult {
+  repeat?: { itemId: string; quantity: number }[];
+  chapterWin?: { name: string; items: { itemId: string; quantity: number }[] };
   /** Engine winner (seat 0 is the player); null for a draw or a match that did not finish. */
   winner: Seat | null;
   rewarded: boolean;
@@ -217,7 +221,9 @@ export interface KessenDeckRow {
 
 /** One NPC of the Circuit with the player's record against it. */
 export interface KessenCircuitEntry {
-  hasCardDrops?: boolean;
+  repeat?: { itemId: string; quantity: number }[];
+  firstWinItems?: { itemId: string; quantity: number }[];
+  dropTable?: KessenDropTableKey | null;
   dropCardIds?: string[];
   position?: { x: number; y: number };
   key: KessenNpcKey;
@@ -255,6 +261,7 @@ export interface KessenOwnedPack {
 
 /** Everything the Card Hall lobby needs for the signed-in player. */
 export interface KessenHub {
+  chapters?: ReturnType<typeof chapterProgress>;
   mapImage?: string;
   progress: {
     lessonCompleted: boolean;
@@ -315,6 +322,8 @@ export interface KessenHub {
  * list, one id per copy.
  */
 export interface KessenStoredMatch {
+  /** The post-insert overlap check has not admitted this match yet. */
+  launchPending?: true;
   opponent?: KessenNpc;
   boardImage?: string;
   engine: MatchState;
@@ -438,6 +447,8 @@ export interface KessenPvpSettlement {
  * never leaves the server; each seat reads it through `redactEvents`.
  */
 export interface KessenStoredPvpMatch {
+  /** The post-insert overlap check has not admitted this duel yet. */
+  launchPending?: true;
   engine: MatchState;
   players: [KessenPvpPlayer, KessenPvpPlayer];
   /** Card item ids lent to each seat (loaner or fill). */

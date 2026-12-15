@@ -85,6 +85,20 @@ export const KESSEN_DROP_TABLES: Readonly<Record<KessenDropTableKey, KessenDropT
     },
   };
 
+/** A standard drop can roll the card's rarity or fall back from a higher roll. */
+export const canDropNpcCard = (key: KessenDropTableKey, card: KessenCard) => {
+  const table = KESSEN_DROP_TABLES[key];
+  const rank = RARITIES.indexOf(card.rarity);
+  return (
+    card.isCollectible &&
+    card.kind !== "LEADER" &&
+    card.variant === "STANDARD" &&
+    table.cardBp > 0 &&
+    rank >= 0 &&
+    RARITIES.some((rarity, index) => index >= rank && table.rarityBp[rarity] > 0)
+  );
+};
+
 /** Owned copies per item id; callers include copies listed in the auction house. */
 export type OwnedCounts = Readonly<Record<string, number>>;
 

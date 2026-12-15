@@ -10,6 +10,7 @@ import * as Match from "@/hooks/kessen/useKessenMatch";
 import * as Lobby from "@/hooks/kessen/useKessenPvpLobby";
 import * as screenNavigation from "@/hooks/navigation";
 import * as ContentBox from "@/layout/ContentBox";
+import * as CircuitMap from "@/layout/kessen/hub/CircuitMap";
 import * as DuelsPanel from "@/layout/kessen/hub/DuelsPanel";
 import * as Motion from "@/layout/kessen/useKessenMotion";
 import * as Link from "@/layout/Link";
@@ -130,6 +131,80 @@ function Screen() {
   );
 }
 
+it("offers the next chapter without moving the player until they choose it", () => {
+  const map = vi
+    .spyOn(CircuitMap, "CircuitMap")
+    .mockImplementation(({ mapImage }) => <p>{mapImage || "World"}</p>);
+  const base = {
+    name: "Pass",
+    id: "pass",
+    mapImage: "Pass map",
+    complete: true,
+    keys: ["gauntlet:guard"],
+    count: 1,
+    lockReason: null,
+    completion: [],
+  };
+  const chapters = [
+    base,
+    {
+      ...base,
+      name: "Peak",
+      id: "peak",
+      mapImage: "Peak map",
+      complete: false,
+      count: 0,
+      keys: ["gauntlet:peak:guard"],
+    },
+  ];
+  vi.spyOn(Hub, "useKessenHub").mockReturnValue({
+    hub: { data: { ...hub, chapters } },
+    catalog: { data: { cards: [], packs: [] } },
+  } as never);
+  const view = render(<Screen />);
+  const selector = view.getByRole("combobox", { name: /Circuit map/ });
+  expect(map.mock.calls.at(-1)?.[0].mapImage).toBe("Peak map");
+  chapters[1]!.complete = true;
+  view.rerender(<Screen />);
+  expect(map.mock.calls.at(-1)?.[0].mapImage).toBe("Peak map");
+  fireEvent.change(selector, { target: { value: "" } });
+  view.rerender(<Screen />);
+  expect(map.mock.calls.at(-1)?.[0].mapImage).toBeUndefined();
+  fireEvent.change(selector, { target: { value: "pass" } });
+  expect(map.mock.calls.at(-1)?.[0].mapImage).toBe("Pass map");
+  fireEvent.click(view.getByRole("button", { name: "Continue to Peak" }));
+  expect(map.mock.calls.at(-1)?.[0].mapImage).toBe("Peak map");
+  fireEvent.change(selector, { target: { value: "pass" } });
+  expect(view.getByText(/Chapter complete!/)).toBeTruthy();
+});
+it.each([
+  ["completed chapters", null, "Pass map"],
+  ["locked chapters", "Beat Kazehiko.", undefined],
+] as const)("opens the available map for %s", (_label, lockReason, mapImage) => {
+  const map = vi.spyOn(CircuitMap, "CircuitMap").mockImplementation(() => <p>Map</p>);
+  vi.spyOn(Hub, "useKessenHub").mockReturnValue({
+    hub: {
+      data: {
+        ...hub,
+        chapters: [
+          {
+            id: "pass",
+            name: "Pass",
+            mapImage: "Pass map",
+            complete: !lockReason,
+            keys: ["gauntlet:guard"],
+            count: lockReason ? 0 : 1,
+            lockReason,
+            completion: [],
+          },
+        ],
+      },
+    },
+    catalog: { data: { cards: [], packs: [] } },
+  } as never);
+  render(<Screen />);
+  expect(map.mock.calls.at(-1)?.[0].mapImage).toBe(mapImage);
+});
 it.each([
   ["session loading", "Loading user data"],
   ["profile loading", "Loading user data"],
