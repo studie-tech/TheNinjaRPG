@@ -59,7 +59,6 @@ import {
   getQuestTargetSectorsToCheck,
 } from "@/libs/quest";
 import { isAvailableUserQuests, listUpcomingQuests } from "@/libs/quest/availability";
-import { combatLessonDrafts } from "@/libs/quest/combatLessons";
 import { toQuestListing } from "@/libs/quest/listing";
 import {
   filterMissionHallQuests,
@@ -143,7 +142,6 @@ import {
   insertActionLogForDelete,
   insertActionLogForDeleteUserQuest,
   insertActionLogForUpdate,
-  insertCombatLessonDrafts,
   insertQuestForClone,
   insertQuestForCreate,
   listCarriedItemsForQuestEntry,
@@ -1070,20 +1068,6 @@ export const questsRouter = createTRPCRouter({
       );
       await callDiscordContent(user.username, entry.name, diff, entry.image);
       return { success: true, message: `Data updated: ${diff.join(". ")}` };
-    }),
-  createCombatLessons: protectedProcedure
-    .output(baseServerResponse)
-    .mutation(async ({ ctx }) => {
-      const user = await fetchUser(ctx.drizzle, ctx.userId);
-      if (
-        user.isBanned ||
-        !canChangeContent(user.role) ||
-        !canEditStarterQuests(user.role)
-      )
-        return errorResponse("Not allowed to create Academy lessons");
-      const id = nanoid();
-      await insertCombatLessonDrafts(ctx.drizzle, combatLessonDrafts(id, nanoid()));
-      return { success: true, message: id };
     }),
   create: protectedProcedure
     .meta({

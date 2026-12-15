@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
-import { BLACKSTEEL_DOUBLE_AI_ID } from "@/drizzle/constants";
 import {
   aiProfile,
   battle,
@@ -9,20 +8,19 @@ import {
   questHistory,
   userData,
 } from "@/drizzle/schema";
+import { CombatLessons, curriculum } from "@/libs/combat/curriculum";
 import { Pusher } from "@/libs/pusher";
-import { combatLessonDrafts } from "@/libs/quest/combatLessons";
 import { combatRouter } from "@/routers/combat";
 import { questsRouter } from "@/routers/quests";
-import {
-  insertDefaultAiProfile,
-  insertQuests,
-  insertUsers,
-} from "../../../../setup/factories";
+import { QuestValidator } from "@/validators/objectives";
+import { insertDefaultAiProfile, insertUsers } from "../../../../setup/factories";
+import { readMigration } from "../../../../setup/migrations";
 import {
   callerFor,
   describeWithDatabase,
   getTestDatabase,
   resetTables,
+  runRawSql,
 } from "../../../../setup/testDatabase";
 
 describeWithDatabase("Academy lesson settlement", () => {
@@ -44,15 +42,40 @@ describeWithDatabase("Academy lesson settlement", () => {
         curChakra: 55,
         tutorialOn: false,
       },
-      { userId: BLACKSTEEL_DOUBLE_AI_ID, isAi: true },
     ]);
     await insertDefaultAiProfile();
-    await insertQuests(
-      combatLessonDrafts("spar", "puzzle").map((q) => ({ ...q, hidden: false })),
-    );
+    await runRawSql(await readMigration("0225_academy_combat_lessons.sql"));
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it("publishes every preset in a single playable prerequisite chain", async () => {
+    const db = await getTestDatabase();
+    const rows = await db.query.quest.findMany({ orderBy: quest.id });
+    expect(rows).toHaveLength(CombatLessons.length);
+    for (const [index, row] of rows.entries()) {
+      const key = CombatLessons[index];
+      if (!key) throw new Error("Missing lesson definition");
+      const plan = curriculum[key];
+      expect(row.name).toContain(plan.title);
+      expect(row.successDescription).toBe(plan.tip);
+      expect(row).toMatchObject({
+        hidden: false,
+        maxAttempts: -1,
+        maxCompletes: 1,
+        prerequisiteQuestId: rows[index - 1]?.id ?? "",
+      });
+      expect(QuestValidator.parse(row).content.objectives[0]).toMatchObject({
+        combatLesson: key,
+        description: plan.goal,
+      });
+      expect(QuestValidator.safeParse({ ...row, teamEnabled: true }).success).toBe(
+        false,
+      );
+      expect(QuestValidator.safeParse({ ...row, questType: "mission" }).success).toBe(
+        false,
+      );
+    }
+  });
   for (const won of [true, false]) {
     it(`preserves real stats on ${won ? "victory" : "defeat"} and gates the follow-up`, async () => {
       const db = await getTestDatabase();
@@ -64,20 +87,21 @@ describeWithDatabase("Academy lesson settlement", () => {
       expect(
         (
           await quests.startQuest({
-            questId: "spar",
+            questId: "academy-combat-01",
             userSector: 100,
             replayLesson: true,
           })
         ).success,
       ).toBe(false);
-      expect((await quests.createCombatLessons()).success).toBe(false);
+
       expect(
-        (await quests.startQuest({ questId: "puzzle", userSector: 100 })).success,
+        (await quests.startQuest({ questId: "academy-combat-02", userSector: 100 }))
+          .success,
       ).toBe(false);
       expect(
-        await quests.startQuest({ questId: "spar", userSector: 100 }),
+        await quests.startQuest({ questId: "academy-combat-01", userSector: 100 }),
       ).toMatchObject({ success: true });
-      await quests.checkRewards({ questId: "spar" });
+      await quests.checkRewards({ questId: "academy-combat-01" });
       const created = await db.query.battle.findFirst();
       if (!created) throw new Error("Missing practice battle");
       expect(created.extraState.combatLesson).toBe("First Spar");
@@ -93,6 +117,10 @@ describeWithDatabase("Academy lesson settlement", () => {
       await db
         .update(battle)
         .set({
+          extraState: {
+            ...created.extraState,
+            lessonProgress: { step: curriculum["First Spar"].steps.length },
+          },
           usersState: created.usersState.map((u) =>
             !!u.isAi === won ? { ...u, curHealth: 0 } : u,
           ),
@@ -112,19 +140,21 @@ describeWithDatabase("Academy lesson settlement", () => {
         experience: before?.experience,
         tutorialStep: before?.tutorialStep,
       });
-      expect(after?.questData?.find((q) => q.id === "spar")?.goals[0]).toMatchObject({
+      expect(
+        after?.questData?.find((q) => q.id === "academy-combat-01")?.goals[0],
+      ).toMatchObject({
         done: won,
         recentlyDied: !won,
       });
       if (won) {
-        await quests.checkRewards({ questId: "spar" });
+        await quests.checkRewards({ questId: "academy-combat-01" });
         const completed = await db.query.questHistory.findFirst({
-          where: eq(questHistory.questId, "spar"),
+          where: eq(questHistory.questId, "academy-combat-01"),
         });
         expect(completed?.completed).toBe(1);
         expect(
           await quests.startQuest({
-            questId: "spar",
+            questId: "academy-combat-01",
             userSector: 100,
             replayLesson: true,
           }),
@@ -137,6 +167,10 @@ describeWithDatabase("Academy lesson settlement", () => {
         await db
           .update(battle)
           .set({
+            extraState: {
+              ...replay.extraState,
+              lessonProgress: { step: curriculum["First Spar"].steps.length },
+            },
             usersState: replay.usersState.map((u) =>
               u.isAi ? { ...u, curHealth: 0 } : u,
             ),
@@ -147,11 +181,11 @@ describeWithDatabase("Academy lesson settlement", () => {
         );
         expect(
           await db.query.questHistory.findFirst({
-            where: eq(questHistory.questId, "spar"),
+            where: eq(questHistory.questId, "academy-combat-01"),
           }),
         ).toEqual(completed);
         expect(
-          await quests.startQuest({ questId: "puzzle", userSector: 100 }),
+          await quests.startQuest({ questId: "academy-combat-02", userSector: 100 }),
         ).toMatchObject({ success: true });
       }
     });

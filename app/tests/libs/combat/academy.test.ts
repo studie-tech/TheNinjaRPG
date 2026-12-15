@@ -3,18 +3,15 @@ import { prepareCombatLesson, settleCombatLesson } from "@/libs/combat/academy";
 import { availableUserActions, performBattleAction } from "@/libs/combat/actions";
 import { performAIaction } from "@/libs/combat/ai_v2";
 import { dmgConfig } from "@/libs/combat/constants";
+import { CombatLessons, curriculum } from "@/libs/combat/curriculum";
+import { calcBattleResult } from "@/libs/combat/settlement";
 import { hasNoAvailableActions } from "@/libs/combat/turn";
 import type { CompleteBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
-import { combatLessonDrafts } from "@/libs/quest/combatLessons";
-import {
-  type CombatLesson,
-  QuestTracker,
-  QuestValidator,
-} from "@/validators/objectives";
+import { type CombatLesson, QuestTracker } from "@/validators/objectives";
 import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
 
-function practice(lesson: CombatLesson) {
+function practice(lesson: CombatLesson, replay = false) {
   const player = makeBattleUser("player", {
     direction: "left",
     level: 90,
@@ -51,6 +48,7 @@ function practice(lesson: CombatLesson) {
     battle.extraState,
     battle.usersEffects,
     dmgConfig,
+    replay,
   );
   return battle;
 }
@@ -65,32 +63,112 @@ function play(battle: CompleteBattle, id: string, longitude: number) {
     action,
     actorId: "player",
     longitude,
-    latitude: 2,
+    latitude: battle.usersState[0]?.latitude ?? 2,
     grid: getBattleGrid(20, battle),
   }).newBattle;
 }
 
 describe("Academy practice", () => {
-  it("creates hidden, linked one-completion quests", () => {
-    const [first, second] = combatLessonDrafts("one", "two");
-    const draft = {
-      ...first,
-      startsAt: null,
-      endsAt: null,
-      tierLevel: null,
-      consecutiveObjectives: true,
+  for (const key of CombatLessons) {
+    it(`resolves the full ${key} exercise`, () => {
+      let battle = practice(key);
+      const plan = curriculum[key];
+      for (const [i, id] of plan.steps.entries()) {
+        const [me, foe] = battle.usersState;
+        if (!me || !foe) throw new Error("Missing practice pair");
+
+        if (me.actionPoints === 0) {
+          battle.round++;
+          me.actionPoints = 100;
+        }
+        const action = availableUserActions(battle, "player", true, true).find(
+          (a) => a.id === id,
+        );
+        if (!action) throw new Error(`Unavailable: ${id}`);
+        const x =
+          id === "move"
+            ? key === "Recovery"
+              ? 1
+              : key === "Crossing"
+                ? 8
+                : 3
+            : id === "replacementTechnique"
+              ? 7
+              : action.target === "SELF"
+                ? me.longitude
+                : foe.longitude;
+        battle = play(battle, id, x);
+        expect(battle.extraState.lessonProgress?.step).toBe(i + 1);
+      }
+      expect(calcBattleResult(battle, "player")?.outcome).toBe("Won");
+    });
+  }
+  it("does not award a knockout that skipped the lesson or exceeded its limit", () => {
+    const battle = practice("Nanu");
+    const rival = battle.usersState.find((u) => u.isAi);
+    if (!rival) throw new Error("Missing rival");
+    rival.curHealth = 0;
+    expect(calcBattleResult(battle, "player")?.outcome).toBe("Lost");
+    const late = practice("Instant");
+    late.round = curriculum.Instant.rounds + 1;
+    late.extraState.lessonProgress = { step: curriculum.Instant.steps.length };
+    expect(calcBattleResult(late, "player")?.outcome).toBe("Lost");
+  });
+  it("explains missed fields and wrong counters without advancing", () => {
+    const missed = play(practice("Ground"), "field", 4);
+    expect(missed.extraState.lessonProgress).toMatchObject({
+      step: 0,
+      feedback: expect.stringContaining("tile"),
+    });
+    const wrong = play(practice("Tinman"), "cleanse", 2);
+    expect(wrong.extraState.lessonProgress).toMatchObject({
+      step: 0,
+      feedback: expect.stringContaining("Cleanse"),
+    });
+    expect(calcBattleResult(wrong, "player")).toBeNull();
+  });
+  it("spends a borrowed tonic once and restores the practice loadout on retry", () => {
+    const start = practice("Supplies");
+    const before = start.usersState[0]?.curHealth ?? 0;
+    const healed = play(start, "tonic", 2);
+    expect(healed.usersState[0]?.curHealth).toBeGreaterThan(before);
+    expect(availableUserActions(healed, "player").some((a) => a.id === "tonic")).toBe(
+      false,
+    );
+    expect(
+      availableUserActions(practice("Supplies"), "player").some(
+        (a) => a.id === "tonic",
+      ),
+    ).toBe(true);
+    const wave = play(healed, "wave", 3);
+    expect(
+      availableUserActions(wave, "player", true, true).some((a) => a.id === "wave"),
+    ).toBe(false);
+    expect(wave.usersState[0]?.curChakra).toBeLessThan(100);
+  });
+  it("switches Raccoon's reply from attack to healing and then defense", () => {
+    const battle = practice("Raccoon");
+    const effects = (round: number) => {
+      battle.round = round;
+      return availableUserActions(battle, "foe")
+        .find((a) => a.id === "basicAttack")
+        ?.effects.map((t) => t.type);
     };
-    expect(QuestValidator.parse(draft).content.objectives).toHaveLength(1);
-    expect(QuestValidator.safeParse({ ...draft, teamEnabled: true }).success).toBe(
-      false,
-    );
-    expect(QuestValidator.safeParse({ ...draft, questType: "mission" }).success).toBe(
-      false,
-    );
-    expect(first?.hidden).toBe(true);
-    expect(second?.prerequisiteQuestId).toBe("one");
-    expect(second?.maxCompletes).toBe(1);
-    expect(second?.content.objectives[0]?.combatLesson).toBe("Tinman");
+    expect(effects(1)).toEqual(["damage"]);
+    expect(effects(2)).toEqual(["damage", "heal"]);
+    expect(effects(3)).toEqual(["damage", "decreasedamagetaken"]);
+  });
+  it("preserves retry positions and varies the approach on a completed counter puzzle", () => {
+    const retry = practice("Tinman");
+    expect(retry.usersState[1]?.longitude).toBe(3);
+    const replay = practice("Tinman", true);
+    expect(replay.usersState[1]?.longitude).toBe(4);
+    const closed = play(replay, "move", 3);
+    expect(closed.extraState.lessonProgress?.step).toBe(0);
+    expect(
+      calcBattleResult(play(play(closed, "clear", 4), "basicAttack", 4), "player")
+        ?.outcome,
+    ).toBe("Won");
   });
   it("keeps the spar manual, preserves the opponent for a reply and allows defense", () => {
     let battle = practice("First Spar");

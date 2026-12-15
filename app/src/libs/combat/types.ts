@@ -536,6 +536,7 @@ export type ExtraState = {
   /** A fight the tutorial teaches by hand: the player's turns have no time limit. */
   tutorialGuided?: boolean;
   combatLesson?: CombatLesson;
+  lessonProgress?: { step: number; feedback?: string };
   /** Preloaded enemy waves shared by authored co-op encounters. */
   encounter?: EncounterWaveState;
   /** The attacked creator's identity for the trial's achievement credit and log. */

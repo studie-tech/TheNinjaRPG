@@ -105,6 +105,7 @@ import {
   RANKED_BLOODLINE_DAMAGE_TAG,
 } from "@/libs/combat/constants";
 import { type CreatorTrialState, isCreator } from "@/libs/combat/creatorTrial";
+import { curriculum } from "@/libs/combat/curriculum";
 import {
   consolidatePreBattleDamageModifiers,
   emptyPreBattleGearModifiers,
@@ -122,6 +123,7 @@ import {
   projectQuestParty,
   rollStartingGroundEffects,
   settleQueuedBattleTraining,
+  startingBarrier,
 } from "@/libs/combat/initiation";
 import { BATTLE_LOG_PAGE_SIZE } from "@/libs/combat/log";
 import { maskBattle, maskStartedBattle } from "@/libs/combat/masking";
@@ -3240,6 +3242,11 @@ export const initiateBattle = async (
     !!info.coop || !!info.raidQuestId,
   );
   if (!gridSize) return errorResponse("Too many NPCs for this battlefield");
+  if (info.combatLesson)
+    gridSize.width = Math.max(
+      gridSize.width,
+      (curriculum[info.combatLesson].distance ?? 1) + 5,
+    );
 
   const balanceParticipants = Object.fromEntries(
     users
@@ -3656,6 +3663,7 @@ export const initiateBattle = async (
       extraState,
       userEffects,
       dmgConfig,
+      !info.questBattleSource,
     );
   }
 
@@ -3687,11 +3695,15 @@ export const initiateBattle = async (
   }
 
   // Starting ground effects
-  if (info.combatLesson) groundEffects.length = 0;
-  else groundEffects.push(...rollStartingGroundEffects(assets, gridSize, usersState));
+  if (info.combatLesson) {
+    groundEffects.length = 0;
+    const barrier = assets.find((a) => a.type === "STATIC");
+    if (info.combatLesson === "Crossing")
+      groundEffects.push(startingBarrier(barrier?.id ?? "", 3, 2));
+  } else groundEffects.push(...rollStartingGroundEffects(assets, gridSize, usersState));
 
   // Figure out who starts in the battle
-  const attackerFirst = !PvpBattleTypes.includes(battleType);
+  const attackerFirst = !info.combatLesson && !PvpBattleTypes.includes(battleType);
   const activeUser = usersState
     .sort((a, b) => b.initiative - a.initiative)
     .filter((u) => u.curHealth > 0);

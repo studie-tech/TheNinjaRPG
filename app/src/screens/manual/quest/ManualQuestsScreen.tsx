@@ -11,7 +11,7 @@ import Link from "@/layout/Link";
 import ListLoader from "@/layout/ListLoader";
 import QuestFiltering, { getFilter, useFiltering } from "@/layout/QuestFiltering";
 import { useInfinitePagination } from "@/libs/pagination";
-import { canChangeContent, canEditStarterQuests } from "@/utils/permissions";
+import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Render the manual quest screen independently of its route adapter. */
@@ -53,9 +53,6 @@ export function ManualQuestsScreen() {
   const { mutate: create, isPending: load1 } = api.quests.create.useMutation({
     onSuccess: onCreated,
   });
-
-  const { mutate: createLessons, isPending: creatingLessons } =
-    api.quests.createCombatLessons.useMutation({ onSuccess: onCreated });
 
   const { mutate: remove, isPending: load2 } = api.quests.delete.useMutation({
     onSuccess: onDeleted,
@@ -130,24 +127,12 @@ export function ManualQuestsScreen() {
                 <Button
                   id="create-quest"
                   onClick={() => create()}
-                  disabled={load1 || creatingLessons || isOpeningCreated}
+                  disabled={load1 || isOpeningCreated}
                   loading={load1 || isOpeningCreated}
                 >
                   <FilePlus className="mr-1 h-6 w-6" />
                   New
                 </Button>
-                {state.questType === "starter" &&
-                  canEditStarterQuests(userData.role) && (
-                    <Button
-                      onClick={() => createLessons()}
-                      disabled={creatingLessons || load1 || isOpeningCreated}
-                      loading={creatingLessons}
-                      hoverText="Create hidden drafts for Your First Spar and Breaking Tinman's Defense"
-                    >
-                      <FilePlus className="mr-1 h-6 w-6" />
-                      Combat lessons
-                    </Button>
-                  )}
               </div>
             )}
             <QuestFiltering state={state} />

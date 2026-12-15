@@ -963,6 +963,7 @@ const Combat: React.FC<CombatProps> = (props) => {
   const lessonTile = useCombatLesson(
     settledResult ? null : battleState.battle,
     props.userId,
+    precomputedActions,
     props.action?.id,
   );
   const tileTarget = battleState.battle?.extraState.combatLesson
@@ -1092,7 +1093,11 @@ const Combat: React.FC<CombatProps> = (props) => {
           }
           box={TILE_HEX_BOX}
           shape="hex"
-          pin={targetReason === "move" ? undefined : GUIDED_TILE_FIGURE}
+          pin={
+            targetReason === "move" || targetReason === "retreat"
+              ? undefined
+              : GUIDED_TILE_FIGURE
+          }
           id={TUTORIAL_COMBAT_TILE_ID}
           onPlaced={announceTutorialLayout}
         />

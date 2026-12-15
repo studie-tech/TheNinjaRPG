@@ -157,6 +157,7 @@ import {
   recordVillageMissionProgress,
 } from "@/server/utils/villageMission";
 import { secondsFromDate } from "@/utils/time";
+import { curriculum } from "./curriculum";
 
 /** Either side of a caravan or marker fight, which always fields both, has nobody left. */
 const isCaravanSideDefeated = (battle: CompleteBattle) =>
@@ -1473,6 +1474,9 @@ export const updateUser = async (
     user &&
     (curBattle.extraState.tournamentGameId || curBattle.extraState.combatLesson)
   ) {
+    const lesson = curBattle.extraState.combatLesson;
+    if (lesson && result.outcome !== "Won")
+      result.notifications.push(curriculum[lesson].tip);
     const lessonTrackers = curBattle.extraState.combatLesson
       ? settleCombatLesson(curBattle.extraState, userId, result.outcome === "Won")
       : undefined;

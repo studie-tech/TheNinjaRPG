@@ -100,6 +100,7 @@ import {
   TD_CHALLENGE_MIN_STRENGTH,
   VILLAGE_MISSION_ONLY_TASKS,
 } from "@/drizzle/constants";
+import { CombatLessons } from "@/libs/combat/curriculum";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { DateTimeRegExp } from "@/utils/regex";
 import { idsWithNumberField } from "@/validators/base";
@@ -685,8 +686,7 @@ export const InstantNewQuestObjective = z.object({
   ...questRewardFields,
 });
 
-export const CombatLessons = ["First Spar", "Tinman"] as const;
-export type CombatLesson = (typeof CombatLessons)[number];
+export type { CombatLesson } from "@/libs/combat/curriculum";
 
 export const InstantStartBattleObjective = z.object({
   ...baseObjectiveFields,

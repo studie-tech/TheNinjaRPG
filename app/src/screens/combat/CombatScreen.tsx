@@ -844,7 +844,9 @@ export function CombatScreen() {
     (focus = false) => {
       if ((!focus && !config.showTimeline) || !battle) return null;
       return (
-        <CombatTimeline battle={battle} showBasicActions={config.showBasicActions} />
+        <div data-combat-timeline>
+          <CombatTimeline battle={battle} showBasicActions={config.showBasicActions} />
+        </div>
       );
     },
     [config.showTimeline, config.showBasicActions, battle],

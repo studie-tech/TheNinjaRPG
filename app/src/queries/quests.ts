@@ -751,12 +751,6 @@ export const insertQuestForCreate = (
     },
   });
 
-/** Insert the linked Academy drafts together so the puzzle always has a prerequisite. */
-export const insertCombatLessonDrafts = (
-  client: Pick<DrizzleClient, "insert">,
-  drafts: (typeof quest.$inferInsert)[],
-) => client.insert(quest).values(drafts);
-
 /** Build the `quest` insert for `clone`. */
 export const insertQuestForClone = (
   client: Pick<DrizzleClient, "insert">,

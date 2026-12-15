@@ -111,6 +111,7 @@ import {
   MoveTag,
 } from "@/validators/combat";
 import { stillInBattle } from "./inBattle";
+import { lessonActions, recordLessonMove } from "./lessonActions";
 
 /** Distinguishes owned item copies in selection while retaining catalog action IDs. */
 export const getActionSelectionId = (action: Pick<CombatAction, "id" | "userItemId">) =>
@@ -371,6 +372,14 @@ export const availableUserActions = (
   ) {
     availableActions.push(basicActions.basicAttack);
   }
+  if (battle?.extraState.combatLesson && user)
+    availableActions = lessonActions(
+      battle.extraState.combatLesson,
+      battle.round,
+      user,
+      availableActions,
+      availableActionPoints ?? 0,
+    );
   // If we hide cooldowns, hide then
   if (hideCooldowned) {
     availableActions = availableActions.filter((a) => {
@@ -418,24 +427,6 @@ export const availableUserActions = (
       !PET_BATTLE_CONFIG.battleTypes.includes(battle.battleType))
   ) {
     return availableActions.filter((action) => action.id === "wait");
-  }
-  if (battle?.extraState.combatLesson) {
-    return availableActions.filter((action) => {
-      if (action.id === "wait" || action.id === "basicAttack" || action.id === "move")
-        return true;
-      if (user?.isAi) return false;
-      if (action.id === "flee") {
-        if (!availableActionPoints || availableActionPoints <= 0) return false;
-        action.name = "Leave lesson";
-        action.healthCost = 0;
-        action.actionCostPerc = availableActionPoints;
-        action.effects = [FleeTag.parse({ power: 100, rounds: 0 })];
-        return true;
-      }
-      return battle.extraState.combatLesson === "Tinman"
-        ? action.id === "clear" || action.id === "cleanse"
-        : action.id === "defensiveStance";
-    });
   }
   return availableActions;
 };
@@ -1557,6 +1548,8 @@ export const performBattleAction = (props: {
 
   // Apply relevant effects, and get back new state + active effects
   const { newBattle, actionEffects } = applyEffects(battle, actorId, action);
+  if (newBattle.extraState.combatLesson)
+    recordLessonMove(newBattle, actorId, action, longitude, latitude);
 
   // Recompose from captured layers so consumed/broken gear restores clothing without a database read.
   for (const wearer of newBattle.usersState) {

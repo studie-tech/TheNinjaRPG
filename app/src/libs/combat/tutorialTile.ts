@@ -18,7 +18,7 @@ import {
 export const getTutorialCombatTile = (info: {
   battle: ReturnedBattle;
   userId: string;
-  reason: "attack" | "move" | "end";
+  reason: "attack" | "move" | "end" | "retreat";
   action: CombatAction | undefined;
   actions: CombatAction[];
   grid: Grid<TerrainHex>;
@@ -56,7 +56,12 @@ export const getTutorialCombatTile = (info: {
   );
   const [best] = reachable.sort(
     (a, b) =>
-      distance(a, enemy) - distance(b, enemy) || distance(a, self) - distance(b, self),
+      (reason === "retreat" ? -1 : 1) * (distance(a, enemy) - distance(b, enemy)) ||
+      // Prefer a retreat in the same column so the target stays clear of the field edge.
+      (reason === "retreat"
+        ? Math.abs(a.col - self.col) - Math.abs(b.col - self.col)
+        : 0) ||
+      distance(a, self) - distance(b, self),
   );
   return best ? { col: best.col, row: best.row } : null;
 };
