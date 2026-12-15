@@ -4806,7 +4806,7 @@ WHERE actor.userId = 'g8l7lt-ua1ptrWvhqjrnl' AND BINARY actor.userId = 'g8l7lt-u
   AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6'
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
 
--- The opening trial form uses the field wardrobe and a silver dye for the panelled trousers.
+-- The two humanoid trial forms share the head tie and silver trouser dye.
 INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
   characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
 SELECT fit.itemKey, fit.itemName, fit.description, JSON_ARRAY(), 'COSMETIC', 'COMMON', fit.positionName, 'SELF',
@@ -4814,7 +4814,10 @@ SELECT fit.itemKey, fit.itemName, fit.description, JSON_ARRAY(), 'COSMETIC', 'CO
 FROM JSON_TABLE('[
   ["indigo-tie","Indigo Head Tie","HEAD","headband-tied","1b7748e9daeaabc804e12a59cc615e912b6ac060893646f11bb27330d65b3d60","blue",{"cloth":"blue","secondary":"black"},"A dark headband with a pale metal plate and trailing ties."],
   ["indigo-field-wrap","Indigo Field Wrap","CHEST","field-wrap-top","2846e9028f401a24ac241d2fb081b654b0465a747e20508118df1b1788a7be97","blue",{"cloth":"blue","trim":"white","secondary":"black","leather":"black","gem":"black"},"An open indigo jacket with light rolled cuffs."],
-  ["indigo-sandals","Indigo Sandals","FEET","open-toe-training-sandals","bb791b894edacc1f074b8e0e31a8c9158ceb9913e84ecb67992978bf34c71a10","blue",{"cloth":"blue","leather":"black"},"Indigo sandals over dark leather soles."]
+  ["indigo-sandals","Indigo Sandals","FEET","open-toe-training-sandals","bb791b894edacc1f074b8e0e31a8c9158ceb9913e84ecb67992978bf34c71a10","blue",{"cloth":"blue","leather":"black"},"Indigo sandals over dark leather soles."],
+  ["pulse-plate","Pulse Plate","CHEST","plate","65a49e937fe588f563891aa9b95b62b89308925098a3f204cb3c7fe619fdc118","silver",{"metal":"silver","cloth":"black","gem":"blue","leather":"black","trim":"blue"},"Silver chest panels with a cyan crystal and articulated sleeves."],
+  ["pulse-boots","Pulse Boots","FEET","footarmour","3673ba339e8865945c024f4c4e9a0f672988e9db5f562505cdb79ed81e1ceb8b","silver",{"metal":"silver","trim":"blue"},"Silver boots with bright blue inlays and dark soles."],
+  ["indigo-trial-scarf","Indigo Trial Scarf","ITEM","long-field-scarf","43a1cfeedd881353c523c4e8a0263aa3b11fbf660ab8779d1b42faac598cc520","blue",{"cloth":"blue","trim":"black"},"A long indigo scarf with a double tail."]
 ]', '$[*]' COLUMNS (
   itemKey VARCHAR(48) PATH '$[0]',
   itemName VARCHAR(80) PATH '$[1]',
@@ -4845,13 +4848,16 @@ WHERE BINARY garment.id = 'deck-warden-trousers' AND BINARY garment.name = 'Deck
 ON DUPLICATE KEY UPDATE id = ItemVariant.id;
 
 INSERT INTO UserCosmeticSlot (userId, slot, itemId, variantId)
-SELECT actor.userId, garment.slot, garment.id, dye.id
+SELECT actor.userId, IF(garment.slot = 'ITEM', 'ITEM_1', garment.slot), garment.id, dye.id
 FROM UserData AS actor
 INNER JOIN JSON_TABLE('[
   ["indigo-tie","Indigo Head Tie","HEAD","headband-tied","1b7748e9daeaabc804e12a59cc615e912b6ac060893646f11bb27330d65b3d60","blue",{"cloth":"blue","secondary":"black"},null,null,null,null],
   ["indigo-field-wrap","Indigo Field Wrap","CHEST","field-wrap-top","2846e9028f401a24ac241d2fb081b654b0465a747e20508118df1b1788a7be97","blue",{"cloth":"blue","trim":"white","secondary":"black","leather":"black","gem":"black"},null,null,null,null],
   ["indigo-sandals","Indigo Sandals","FEET","open-toe-training-sandals","bb791b894edacc1f074b8e0e31a8c9158ceb9913e84ecb67992978bf34c71a10","blue",{"cloth":"blue","leather":"black"},null,null,null,null],
-  ["deck-warden-trousers","Deck Warden Trousers","LEGS","panelled-field-trousers","1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a","black",{"cloth":"black","secondary":"black","leather":"black","metal":"brown"},"silver-joints","Silver Joints","gray",{"cloth":"gray","metal":"silver","secondary":"black","leather":"black"}]
+  ["deck-warden-trousers","Deck Warden Trousers","LEGS","panelled-field-trousers","1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a","black",{"cloth":"black","secondary":"black","leather":"black","metal":"brown"},"silver-joints","Silver Joints","gray",{"cloth":"gray","metal":"silver","secondary":"black","leather":"black"}],
+  ["pulse-plate","Pulse Plate","CHEST","plate","65a49e937fe588f563891aa9b95b62b89308925098a3f204cb3c7fe619fdc118","silver",{"metal":"silver","cloth":"black","gem":"blue","leather":"black","trim":"blue"},null,null,null,null],
+  ["pulse-boots","Pulse Boots","FEET","footarmour","3673ba339e8865945c024f4c4e9a0f672988e9db5f562505cdb79ed81e1ceb8b","silver",{"metal":"silver","trim":"blue"},null,null,null,null],
+  ["indigo-trial-scarf","Indigo Trial Scarf","ITEM","long-field-scarf","43a1cfeedd881353c523c4e8a0263aa3b11fbf660ab8779d1b42faac598cc520","blue",{"cloth":"blue","trim":"black"},null,null,null,null]
 ]', '$[*]' COLUMNS (
   itemKey VARCHAR(48) PATH '$[0]',
   itemName VARCHAR(80) PATH '$[1]',
@@ -4878,9 +4884,17 @@ LEFT JOIN ItemVariant AS dye ON dye.id = BINARY fit.dyeId
   AND BINARY dye.itemId = BINARY garment.id AND dye.characterProfile IS NULL
   AND BINARY dye.name = BINARY fit.dyeName AND dye.costType = 'MONEY' AND dye.cost = 0 AND dye.requiredItemId IS NULL
   AND BINARY dye.characterColor = BINARY fit.dyeColor AND dye.characterMaterialColors = fit.palette
-WHERE actor.userId = 'creator-trial-student' AND BINARY actor.userId = 'creator-trial-student'
+WHERE actor.userId IN ('creator-trial-student','creator-trial-genin')
   AND actor.isAi = TRUE AND actor.isSummon = FALSE
-  AND BINARY actor.avatar = 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuPc3g1CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b'
-  AND BINARY actor.avatarLight = 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrtvrVLqhuJPmdY8zI2ptZXAoEj1c6BMKvrQO'
+  AND (
+    (BINARY actor.userId = 'creator-trial-student'
+     AND fit.itemKey IN ('indigo-tie','deck-warden-trousers','indigo-field-wrap','indigo-sandals')
+     AND BINARY actor.avatar = 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuPc3g1CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b'
+     AND BINARY actor.avatarLight = 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrtvrVLqhuJPmdY8zI2ptZXAoEj1c6BMKvrQO')
+    OR (BINARY actor.userId = 'creator-trial-genin'
+     AND fit.itemKey IN ('indigo-tie','deck-warden-trousers','pulse-plate','pulse-boots','indigo-trial-scarf')
+     AND BINARY actor.avatar = 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJh2nXBjMfUBdnwAX5LTajlNc4mrgzi0RJtqpM'
+     AND BINARY actor.avatarLight = 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJypy1jpukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp')
+  )
   AND (fit.dyeId IS NULL OR dye.id IS NOT NULL)
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;

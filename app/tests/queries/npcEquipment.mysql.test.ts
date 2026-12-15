@@ -70,7 +70,7 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
-  it("equips the trial stand-in without changing staff dyes or shared portraits", async () => {
+  it("equips the first two trial forms without changing staff dyes or shared portraits", async () => {
     const db = await getTestDatabase();
     const actor = {
       userId: "creator-trial-student",
@@ -80,24 +80,34 @@ describeWithDatabase("NPC visual equipment", () => {
         "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrtvrVLqhuJPmdY8zI2ptZXAoEj1c6BMKvrQO",
       isAi: true,
     };
+    const second = {
+      userId: "creator-trial-genin",
+      avatar:
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJh2nXBjMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+      avatarLight:
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJypy1jpukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+      isAi: true,
+    };
     const copy = { ...actor, userId: "unrelated-trial" };
-    await insertUsers([actor, copy]);
-    await db.insert(gameAsset).values({
-      id: "headband-tied",
-      name: "Tied band",
-      type: "CHARACTER",
-      image: "https://uploadthing.b-cdn.net/f/tied-band",
-      frames: 1,
-      speed: 1,
-      licenseDetails: "",
-      url: "",
-      onInitialBattleField: false,
-      hidden: false,
-      characterManifest: characterManifestReferenceValidator.parse({
-        ...fittedProfiles["headband-tied"].manifest,
-        sha256: fittedProfiles["headband-tied"].source,
-      }),
-    });
+    await insertUsers([actor, second, copy]);
+    await db.insert(gameAsset).values(
+      (["headband-tied", "plate", "footarmour"] as const).map((id) => ({
+        id,
+        name: id,
+        type: "CHARACTER" as const,
+        image: "https://uploadthing.b-cdn.net/f/tied-band",
+        frames: 1,
+        speed: 1,
+        licenseDetails: "",
+        url: "",
+        onInitialBattleField: false,
+        hidden: false,
+        characterManifest: characterManifestReferenceValidator.parse({
+          ...fittedProfiles[id].manifest,
+          sha256: fittedProfiles[id].source,
+        }),
+      })),
+    );
     await runRawSql(migration);
     await runRawSql(migration);
     const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
@@ -118,16 +128,44 @@ describeWithDatabase("NPC visual equipment", () => {
     expect(refs?.get("smooth-face-mask")?.sha256).toBe(
       fittedProfiles["smooth-face-mask"].withClockworkMask.sha256,
     );
+    const turboSlots = await listCosmeticSlots(db, second.userId);
+    expect(turboSlots.map((r) => r.itemId).sort()).toEqual([
+      "deck-warden-trousers",
+      "indigo-tie",
+      "indigo-trial-scarf",
+      "pulse-boots",
+      "pulse-plate",
+    ]);
+    const turbo = resolveWorldActorAppearance(second);
+    if (!turbo) throw Error("Missing second trial outfit");
+    expect(resolveNpcEquipment({ ...second, cosmeticSlots: turboSlots })).toEqual(
+      turbo,
+    );
+    const secondRefs = fittedModelReferences(turbo, lookupProfile);
+    expect(secondRefs?.get("gloves")).toEqual(refs?.get("gloves"));
+    expect(secondRefs?.get("plate")?.sha256).toBe(
+      fittedProfiles.plate.withPulsePlates.sha256,
+    );
+    expect(secondRefs?.get("panelled-field-trousers")).not.toEqual(
+      refs?.get("panelled-field-trousers"),
+    );
     await db.delete(userCosmeticSlot);
     await db
       .update(itemVariant)
       .set({ characterColor: "red" })
       .where(eq(itemVariant.id, "silver-joints"));
+    await db
+      .update(item)
+      .set({ characterColor: "red" })
+      .where(eq(item.id, "pulse-plate"));
     await db.update(item).set({ inShop: true }).where(eq(item.id, "indigo-tie"));
     await runRawSql(migration);
     expect(
       (await listCosmeticSlots(db, actor.userId)).map((row) => row.slot).sort(),
     ).toEqual(["CHEST", "FEET"]);
+    expect(
+      (await listCosmeticSlots(db, second.userId)).map((row) => row.slot).sort(),
+    ).toEqual(["FEET", "ITEM_1"]);
     await db.delete(userCosmeticSlot);
     await db
       .update(userData)
