@@ -2043,7 +2043,10 @@
       "category": "equipment",
       "format": "model"
     },
-    "starterSlot": "HAND_1"
+    "starterSlots": [
+      "HAND_1",
+      "KEYSTONE"
+    ]
   },
   "jewel-staff": {
     "source": "a2c5849e2fd21c47d6eb3181c2d09c06b4994d1ec0c08d718b55042f669f8431",
@@ -2064,7 +2067,10 @@
       "bytes": 1181,
       "category": "equipment"
     },
-    "starterSlot": "HAND_1"
+    "starterSlots": [
+      "HAND_1",
+      "ITEM_1"
+    ]
   },
   "elemental-staff": {
     "source": "71b0ae7b5dd45cf2dd1c3db366051c8aead4869fe563ce7d97bde818d5df8287",
@@ -2085,7 +2091,10 @@
       "category": "equipment",
       "format": "model"
     },
-    "starterSlot": "HAND_1"
+    "starterSlots": [
+      "HAND_1",
+      "ITEM_1"
+    ]
   },
   "club": {
     "source": "10e913b14a380dd9b3ab5a6731710f25631df7a20a8e56487bab6bc9f46dfd30",
@@ -2096,7 +2105,9 @@
       "category": "equipment",
       "format": "model"
     },
-    "starterSlot": "HAND_1"
+    "starterSlots": [
+      "HAND_1"
+    ]
   },
   "fan": {
     "source": "3c64a22929b33db95e97e7e821eb514ca693bf3e127471ca045e9025036510a8",
@@ -2107,7 +2118,9 @@
       "category": "equipment",
       "format": "model"
     },
-    "starterSlot": "HAND_1"
+    "starterSlots": [
+      "HAND_1"
+    ]
   },
   "flail": {
     "source": "cac8d603e757414d4366fbcbdc6cc56a029c74d5060c31d6b32374567deb0ffd",
@@ -2118,7 +2131,9 @@
       "category": "equipment",
       "format": "model"
     },
-    "starterSlot": "HAND_1"
+    "starterSlots": [
+      "HAND_1"
+    ]
   },
   "hammer": {
     "source": "399dfc294cf329f869c0366965f7e5ac9208436ca201916246d6552d19af12ed",
@@ -2129,7 +2144,9 @@
       "category": "equipment",
       "format": "model"
     },
-    "starterSlot": "HAND_1"
+    "starterSlots": [
+      "HAND_1"
+    ]
   },
   "spear": {
     "source": "9b52d7daebc38bfc8bdbef42731d12bfa37668f1df517fe617bb0dce616a613d",
@@ -2140,7 +2157,9 @@
       "category": "equipment",
       "format": "model"
     },
-    "starterSlot": "HAND_1"
+    "starterSlots": [
+      "HAND_1"
+    ]
   },
   "staff": {
     "source": "b126f551247ebae6b4ce4acaacb5856a2bcdd81bd8db0c321e409beef97fa390",
@@ -2151,7 +2170,10 @@
       "category": "equipment",
       "format": "model"
     },
-    "starterSlot": "HAND_1"
+    "starterSlots": [
+      "HAND_1",
+      "ITEM_1"
+    ]
   },
   "trident": {
     "source": "6b94c3e6c4efa612f8d2d6f9e29578a4dc761e64a6c3c56979be9b8aca707f67",
@@ -2162,7 +2184,9 @@
       "category": "equipment",
       "format": "model"
     },
-    "starterSlot": "HAND_1"
+    "starterSlots": [
+      "HAND_1"
+    ]
   },
   "weapon-a40f5c2bc7": {
     "source": "d09b14b936dc271804bbd86f0d02f6b755cdcceefbea5d8f790354ff10a4336c",
@@ -2173,7 +2197,9 @@
       "category": "equipment",
       "format": "model"
     },
-    "starterSlot": "HAND_1"
+    "starterSlots": [
+      "HAND_1"
+    ]
   },
   "whip": {
     "source": "bd5552fb43f87c18a5818ef60097539ed8e5de6bcb0f0227d6605b9e915dc66b",
@@ -2184,7 +2210,10 @@
       "category": "equipment",
       "format": "model"
     },
-    "starterSlot": "HAND_1"
+    "starterSlots": [
+      "HAND_1",
+      "ITEM_1"
+    ]
   },
   "weapon-c8b41947d7": {
     "source": "a966f916029cd905e983c40cb7a0795e3ae39454d4c5d607bb4785212f2c0dec",
@@ -2195,6 +2224,35 @@
       "category": "equipment",
       "format": "model"
     },
-    "starterSlot": "THROWN"
+    "starterSlots": [
+      "THROWN",
+      "ITEM_1"
+    ]
+  },
+  "shield": {
+    "source": "1bbc106c062ad16e876c7a1532cc959b7fcfa428d33001e64690fa2e3d765167",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcVZ4FxSnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
+      "sha256": "1bbc106c062ad16e876c7a1532cc959b7fcfa428d33001e64690fa2e3d765167",
+      "bytes": 2104,
+      "category": "equipment",
+      "format": "model"
+    },
+    "starterSlots": [
+      "ITEM_1"
+    ]
+  },
+  "weapon-f08fab6aa1": {
+    "source": "b3ec23c751d823e5d2849d26acd4067ce3b0988ff46ec627be6bc0f307ea334e",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJup97LrCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+      "sha256": "b3ec23c751d823e5d2849d26acd4067ce3b0988ff46ec627be6bc0f307ea334e",
+      "bytes": 2177,
+      "category": "equipment",
+      "format": "model"
+    },
+    "starterSlots": [
+      "ITEM_1"
+    ]
   }
 }
