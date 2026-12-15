@@ -168,12 +168,11 @@ const flameBounds = (geometry: BufferGeometry) => {
     offset = new Vector3(),
     point = new Vector3(),
     emitters = geometry.getAttribute("characterFlameOrigin"),
-    shapes = geometry.getAttribute("characterFlameShape"),
-    heights = geometry.getAttribute("characterFlameExtent");
+    shapes = geometry.getAttribute("characterFlameShape");
   for (let i = 0; i < shapes.count; i++) {
     origins.expandByPoint(origin.fromBufferAttribute(emitters, i));
     offset.fromBufferAttribute(shapes, i);
-    const height = heights.getX(i),
+    const height = emitters.getW(i),
       fraction = Math.max(0, Math.min(1, offset.y / height)),
       sway = height * fraction;
     offsets.expandByPoint(
