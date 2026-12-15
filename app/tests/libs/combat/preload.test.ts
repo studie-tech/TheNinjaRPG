@@ -14,7 +14,7 @@ import {
   preloadCombatCharacter,
 } from "@/libs/rendering/world3d/characterPreload";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
-import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
+import type * as TutorialSteps from "@/libs/tutorialSteps";
 import * as images from "@/utils/image";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 import {
@@ -22,6 +22,10 @@ import {
   nativeCharacterEquipment,
   nativeCharacterModel,
 } from "../../setup/nativeCharacterModel";
+
+// Load the real lesson sequence even when a UI suite has mocked the tutorial module.
+const realStepsPath = "../../../src/libs/tutorialSteps.tsx?real";
+const { TUTORIAL_STEPS } = (await import(realStepsPath)) as typeof TutorialSteps;
 
 const CDN = "https://uploadthing.b-cdn.net/f";
 const LEGACY = "https://ui0arpl8sm.ufs.sh/f";
