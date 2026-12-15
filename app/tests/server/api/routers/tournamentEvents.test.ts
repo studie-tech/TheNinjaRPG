@@ -55,10 +55,10 @@ import { profileRouter } from "@/server/api/routers/profile";
 import { tournamentRouter } from "@/server/api/routers/tournament";
 import {
   maintainEventTournaments,
-  syncEventTournament,
+  syncEventTournament as rawSyncEventTournament,
 } from "@/server/api/routers/tournamentEvents";
 import type { DrizzleClient } from "@/server/db";
-import { advanceKessenDuel } from "@/server/utils/kessenPvp";
+import { advanceKessenDuel as rawAdvanceKessenDuel } from "@/server/utils/kessenPvp";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import { CARD_ITEM_DEFAULTS } from "@/validators/itemCard";
 import { ObjectiveReward } from "@/validators/rewards";
@@ -90,6 +90,9 @@ import {
   recordQueries,
   resetTables,
 } from "../../../setup/testDatabase";
+
+const syncEventTournament = withAfterTasks(rawSyncEventTournament);
+const advanceKessenDuel = withAfterTasks(rawAdvanceKessenDuel);
 
 describeWithDatabase("event tournament persistence", () => {
   beforeEach(async () => {
@@ -1281,14 +1284,7 @@ describeWithDatabase("event tournament persistence", () => {
         ? beforeStatements(
             database,
             kessenMatch,
-            [
-              () =>
-                admitKessenMatch(
-                  database,
-                  { id: game.battleId, version: 1 },
-                  new Date(),
-                ),
-            ],
+            [() => admitKessenMatch(database, { id: game.battleId, version: 1 })],
             { when: (values) => values.status === "EXPIRED" },
           )
         : database;
@@ -1341,13 +1337,8 @@ describeWithDatabase("event tournament persistence", () => {
       expect(expired.row.status).toBe("EXPIRED");
       expect(expired.row.state.result).toBeNull();
       expect(
-        (
-          await admitKessenMatch(
-            database,
-            { id: game.battleId, version: 1 },
-            new Date(),
-          )
-        ).rowsAffected,
+        (await admitKessenMatch(database, { id: game.battleId, version: 1 }))
+          .rowsAffected,
       ).toBe(0);
       expect((await database.query.tournamentMatch.findFirst())?.state).toBe("WAITING");
     },

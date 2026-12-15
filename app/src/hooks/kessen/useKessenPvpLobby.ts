@@ -156,10 +156,13 @@ export const useKessenPvpLobby = (enabled = true) => {
       void utils.kessenPvp.getLobby.invalidate();
       return { ok: false, message: data.message, matchId };
     }
-    // Left, or not queued any more: either way no queue row remains.
+    // A launch still holding its claim keeps polling; a confirmed leave clears it.
     await cache.updateCache(
       (current) =>
-        getKessenPvpLobbyQueueStatus(current, { inQueue: false, queuedAt: null }),
+        getKessenPvpLobbyQueueStatus(
+          current,
+          "inQueue" in data ? data : { inQueue: false, queuedAt: null },
+        ),
       snapshot,
     );
     return { ok: data.success, message: data.message };

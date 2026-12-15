@@ -1,9 +1,11 @@
-import { beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
 import { eq } from "drizzle-orm";
 import { kessenMatch } from "@/drizzle/schema";
+import { Pusher } from "@/libs/pusher";
 import { admitKessenMatch, updateKessenMatchForTurn } from "@/queries/kessen";
-import { admitKessenMatchAfterOverlap } from "@/server/utils/kessenAdmission";
+import { admitKessenMatchAfterOverlap as rawAdmitKessenMatchAfterOverlap } from "@/server/utils/kessenAdmission";
 import type { KessenStoredMatch } from "@/validators/kessen";
+import { withAfterTasks } from "../../setup/after";
 import { aroundStatements } from "../../setup/statements";
 import {
   describeWithDatabase,
@@ -12,6 +14,7 @@ import {
   resetTables,
 } from "../../setup/testDatabase";
 
+const admitKessenMatchAfterOverlap = withAfterTasks(rawAdmitKessenMatchAfterOverlap);
 const now = new Date();
 const db = () => getTestDatabase();
 const read = async () => (await (await db()).query.kessenMatch.findFirst())!;
@@ -42,7 +45,68 @@ const turn = async () => {
 };
 
 describeWithDatabase("Kessen match admission", () => {
-  beforeEach(async () => resetTables(kessenMatch));
+  let push: ReturnType<typeof spyOn>;
+  beforeEach(async () => {
+    push = spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+    await resetTables(kessenMatch);
+  });
+  afterEach(() => push.mockRestore());
+
+  it("rejects admission whose statement executes after its opening deadline", async () => {
+    const database = await db();
+    const row = await candidate("FRIENDLY");
+    const deadline = new Date(Date.now() + 100);
+    await database
+      .update(kessenMatch)
+      .set({ turnDeadline: deadline })
+      .where(eq(kessenMatch.id, row.id));
+    const delayed = aroundStatements(
+      database,
+      kessenMatch,
+      async (run) => {
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.max(0, deadline.getTime() - Date.now() + 20)),
+        );
+        return run();
+      },
+      admission,
+    );
+    expect(await admitKessenMatchAfterOverlap(delayed, await read())).toBeNull();
+    expect(await read()).toMatchObject({ status: "EXPIRED", version: 2 });
+    expect(push).toHaveBeenCalledWith(row.id, "event", { version: 2 });
+  });
+
+  it("retries admission when an on-time turn renews the clock before expiry commits", async () => {
+    const database = await db();
+    const row = await candidate("FRIENDLY");
+    await database
+      .update(kessenMatch)
+      .set({ turnDeadline: new Date(Date.now() - 100) })
+      .where(eq(kessenMatch.id, row.id));
+    let renewed = false;
+    const racing = aroundStatements(
+      database,
+      kessenMatch,
+      async (run) => {
+        if (!renewed) {
+          renewed = true;
+          await updateKessenMatchForTurn(database, await read(), {
+            state: row.state as unknown as KessenStoredMatch,
+            now: new Date(),
+            deadline: new Date(Date.now() + 60_000),
+          });
+        }
+        return run();
+      },
+      { when: (values) => values.status === "EXPIRED" },
+    );
+    expect(await admitKessenMatchAfterOverlap(racing, await read())).toMatchObject({
+      status: "ACTIVE",
+      version: 2,
+    });
+    expect((await read()).state.launchPending).toBeUndefined();
+    expect(push).not.toHaveBeenCalled();
+  });
 
   it.each(["NPC", "FRIENDLY"] as const)(
     "admits %s with one write and no reread",
@@ -107,7 +171,7 @@ describeWithDatabase("Kessen match admission", () => {
   it("does not resurrect a pending marker from a turn read before admission", async () => {
     const database = await db();
     const row = await candidate();
-    expect((await admitKessenMatch(database, row, now)).rowsAffected).toBe(1);
+    expect((await admitKessenMatch(database, row)).rowsAffected).toBe(1);
     expect(
       (
         await updateKessenMatchForTurn(database, row, {
@@ -140,8 +204,7 @@ describeWithDatabase("Kessen match admission", () => {
         contended,
         kessenMatch,
         async (run) => {
-          if (winner === "admitted")
-            await admitKessenMatch(database, await read(), now);
+          if (winner === "admitted") await admitKessenMatch(database, await read());
           if (winner === "result" || winner === "expired") {
             await database
               .update(kessenMatch)
@@ -162,6 +225,11 @@ describeWithDatabase("Kessen match admission", () => {
       expect(attempts).toBe(3);
       const saved = await read();
       if (winner === "pending" || winner === "expired") {
+        if (winner === "pending")
+          expect(push).toHaveBeenCalledWith(row.id, "event", {
+            version: saved.version,
+          });
+        else expect(push).not.toHaveBeenCalled();
         expect(admitted).toBeNull();
         expect(saved.status).toBe("EXPIRED");
       } else {
@@ -180,7 +248,7 @@ describeWithDatabase("Kessen match admission", () => {
         database,
         kessenMatch,
         async (run) => {
-          if (winner === "admitted") await admitKessenMatch(database, row, now);
+          if (winner === "admitted") await admitKessenMatch(database, row);
           else
             await database
               .update(kessenMatch)

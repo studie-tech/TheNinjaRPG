@@ -15,7 +15,7 @@ import {
   KESSEN_RANKED_WEEKLY_PACK_WINS,
   KESSEN_RANKED_WIN_RYO,
 } from "@/drizzle/constants";
-import type { KessenProgress, UserRequest } from "@/drizzle/schema";
+import type { KessenMatch, KessenProgress, UserRequest } from "@/drizzle/schema";
 import { finishedFirstLesson } from "@/libs/kessen/academy";
 import { other } from "@/libs/kessen/board";
 import {
@@ -51,6 +51,7 @@ import {
   listKessenProgressRows,
   listKessenRankedQueue,
   listKessenRatedPairs,
+  updateKessenChallengeForFailedLaunch,
   updateKessenRankedQueueForClaim,
   updateKessenRankedQueueForRelease,
   updateKessenRankedQueueSeen,
@@ -433,7 +434,7 @@ export const kessenPvpRouter = createTRPCRouter({
         "PENDING",
       );
       if (!claim.success) return errorResponse("This challenge is no longer pending.");
-      const created = await createKessenDuel(ctx.drizzle, {
+      let created = await createKessenDuel(ctx.drizzle, {
         matchId,
         kind: "FRIENDLY",
         now,
@@ -444,7 +445,27 @@ export const kessenPvpRouter = createTRPCRouter({
           { player: duelPlayer(me, null), deck: mine },
         ],
       });
-      if ("error" in created) return errorResponse(created.error);
+      if ("error" in created) {
+        const cancelled = await updateKessenChallengeForFailedLaunch(
+          ctx.drizzle,
+          request.id,
+          matchId,
+        );
+        if (cancelled.rowsAffected === 1) {
+          after(() =>
+            getServerPusher().trigger(senderId, "event", {
+              type: "kessenChallenge",
+              event: "cancelled",
+              requestId: request.id,
+            }),
+          );
+          return errorResponse(created.error);
+        }
+        // Admission or a recorded result can win the cancellation CAS.
+        const [winner] = await findKessenPvpMatch(ctx.drizzle, userId, matchId);
+        if (!winner || !isAdmittedDuel(winner)) return errorResponse(created.error);
+        created = { row: winner };
+      }
       announceChallengeMatch(ctx.drizzle, {
         conversationId: request.conversationId,
         challengerId: senderId,
@@ -550,13 +571,37 @@ export const kessenPvpRouter = createTRPCRouter({
         findKessenRankedQueueRow(ctx.drizzle, ctx.userId),
         listActiveKessenMatchesForPlayers(ctx.drizzle, [ctx.userId]),
       ]);
-      const matchId =
-        row?.matchId ?? active.find((entry) => entry.kind === "RANKED")?.id ?? null;
-      if (matchId)
+      const duel = active.find(
+        (entry) => entry.kind === "RANKED" && !entry.launchPending,
+      );
+      if (duel)
         return {
           ...errorResponse("An opponent was found; your duel is starting."),
-          matchId,
+          matchId: duel.id,
         };
+      if (row?.matchId) {
+        const [candidate] = await findKessenPvpMatch(
+          ctx.drizzle,
+          ctx.userId,
+          row.matchId,
+        );
+        if (candidate && isAdmittedDuel(candidate))
+          return {
+            ...errorResponse("An opponent was found; your duel is starting."),
+            matchId: candidate.id,
+          };
+        if (candidate && candidate.status !== "ACTIVE")
+          await updateKessenRankedQueueForRelease(
+            ctx.drizzle,
+            [candidate.userId, candidate.opponentId ?? ""],
+            candidate.id,
+          );
+        return {
+          ...errorResponse("Your opponent is being prepared; please wait."),
+          inQueue: true,
+          queuedAt: row.queuedAt,
+        };
+      }
       return errorResponse("You are not in the ranked queue.");
     }),
 
@@ -689,16 +734,35 @@ const matchRankedQueue = async (client: DrizzleClient, userId: string, now: Date
   });
   if (!mine) {
     // The other player's poll created the duel and removed both rows.
-    const duel = active.find((row) => row.kind === "RANKED");
+    const duel = active.find((row) => row.kind === "RANKED" && !row.launchPending);
     return duel
       ? status({ matchId: duel.id, message: "Opponent found." })
       : { ...status(), inQueue: false };
   }
   if (mine.matchId) {
-    const [created] = await findKessenPvpMatch(client, userId, mine.matchId);
+    let [created] = await findKessenPvpMatch(client, userId, mine.matchId);
     if (created) {
-      await deleteKessenRankedQueueRows(client, [userId], mine.matchId);
-      return status({ matchId: created.id, message: "Opponent found." });
+      if (
+        created.status === "ACTIVE" &&
+        created.state.launchPending &&
+        created.turnDeadline &&
+        created.turnDeadline <= now
+      )
+        created = (await advanceKessenDuel(client, created, { now })).row;
+      if (isAdmittedDuel(created)) {
+        await deleteKessenRankedQueueRows(client, [userId], mine.matchId);
+        return status({ matchId: created.id, message: "Opponent found." });
+      }
+      if (created.status !== "ACTIVE")
+        await updateKessenRankedQueueForRelease(
+          client,
+          rows
+            .filter((entry) => entry.matchId === mine.matchId)
+            .map((entry) => entry.userId),
+          mine.matchId,
+        );
+      // A pending candidate keeps both claims until admission or confirmed failure.
+      return status();
     }
     // A claim whose duel never appeared (its request died) is released for a rematch.
     const claimedAt = mine.matchedAt?.getTime() ?? 0;
@@ -1046,12 +1110,16 @@ const rankedSummary = (
   };
 };
 
+/** Only admitted gameplay or a recorded result can be handed to the duel screen. */
+const isAdmittedDuel = (row: KessenMatch) =>
+  row.status === "ACTIVE" ? !row.state.launchPending : !!row.state.result;
+
 /** The lobby's summary of the player's duel in progress, from the active-match read. */
 const activeDuelOf = (
   active: readonly ActiveRow[],
   userId: string,
 ): KessenPvpActiveMatch | null => {
-  const row = active.find((entry) => entry.kind !== "NPC");
+  const row = active.find((entry) => entry.kind !== "NPC" && !entry.launchPending);
   const seat = row ? seatOf(row, userId) : null;
   if (!row || seat === null) return null;
   const standing = parseJsonFields(row.standing);

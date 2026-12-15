@@ -763,7 +763,7 @@ const openNpcMatch = async (
   return {
     success: true,
     message: stored.mode === "lesson" ? "Lesson started." : "Match started.",
-    match: toPayload(admittedRow),
+    match: toPayload(await resumeKessenSettlement(client, admittedRow)),
   };
 };
 

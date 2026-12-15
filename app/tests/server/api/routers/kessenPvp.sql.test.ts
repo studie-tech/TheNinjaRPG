@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
 import { and, eq, inArray } from "drizzle-orm";
 import { GET as kessenCron } from "@/app/api/kessen-match-expiry/route";
 import {
+  KESSEN_ACADEMY_LESSON_RYO,
   KESSEN_CHALLENGE_EXPIRY_SECONDS,
   KESSEN_CHALLENGE_MAX_PENDING,
   KESSEN_PVP_MAX_TIMEOUTS,
@@ -27,14 +28,17 @@ import {
   userItem,
   userRequest,
 } from "@/drizzle/schema";
+import { academyAdvice } from "@/libs/kessen/academy";
 import { greedyDecide } from "@/libs/kessen/ai";
 import { kessenCardToCardData } from "@/libs/kessen/catalog";
 import { kessenDuelReplayFrames } from "@/libs/kessen/duelReplay";
 import { viewFor } from "@/libs/kessen/engine";
 import { KESSEN_PACK_IDS } from "@/libs/kessen/packs";
 import { Pusher } from "@/libs/pusher";
+import { updateKessenChallengeForFailedLaunch } from "@/queries/kessenPvp";
 import { kessenRouter } from "@/server/api/routers/kessen";
 import { kessenPvpRouter } from "@/server/api/routers/kessenPvp";
+import { advanceKessenDuel as rawAdvanceKessenDuel } from "@/server/utils/kessenPvp";
 import { getUtcDayKey, periodStart } from "@/utils/time";
 import { CARD_ITEM_DEFAULTS } from "@/validators/itemCard";
 import type { KessenStoredPvpMatch } from "@/validators/kessen";
@@ -52,6 +56,7 @@ import {
   resetTables,
 } from "../../../setup/testDatabase";
 
+const advanceKessenDuel = withAfterTasks(rawAdvanceKessenDuel);
 const A = "duel-a";
 const B = "duel-b";
 const C = "duel-c";
@@ -303,6 +308,271 @@ describeWithDatabase("kessen duels", () => {
   }, 20_000);
 
   afterEach(() => triggerSpy.mockRestore());
+
+  const pending = async (id: string, deadline: Date) => {
+    const database = await db();
+    const row = (await matchRow(id))!;
+    await database
+      .update(kessenMatch)
+      .set({ state: { ...row.state, launchPending: true }, turnDeadline: deadline })
+      .where(eq(kessenMatch.id, id));
+    return (await matchRow(id))!;
+  };
+  const admission = {
+    when: (values: Record<string, unknown>) =>
+      Object.keys(values).length === 1 && "state" in values,
+  };
+
+  it("keeps a renewed opening clock when a stale pending expiry loses its CAS", async () => {
+    const match = await friendlyDuel();
+    const database = await db();
+    const deadline = new Date(Date.now() + 10_000);
+    const first = await pending(match.id, deadline);
+    const one = await advanceKessenDuel(database, first, {
+      now: new Date(deadline.getTime() - 100),
+      decision: { seat: 0, version: first.version, action: { t: "mull", cards: [] } },
+    });
+    expect(one.refused).toBeNull();
+    pushes.length = 0;
+    const stale = (await matchRow(match.id))!;
+    const racing = aroundStatements(
+      database,
+      kessenMatch,
+      async (run) => {
+        const renewed = await advanceKessenDuel(database, stale, {
+          now: new Date(deadline.getTime() - 1),
+          decision: {
+            seat: 1,
+            version: stale.version,
+            action: { t: "mull", cards: [] },
+          },
+        });
+        expect(renewed.refused).toBeNull();
+        return run();
+      },
+      { when: (values) => values.status === "EXPIRED" },
+    );
+    const outcome = await advanceKessenDuel(racing, stale, {
+      now: new Date(deadline.getTime() + 1),
+    });
+    expect(outcome).toMatchObject({
+      lost: true,
+      row: { status: "ACTIVE", version: 3 },
+    });
+    expect(outcome.row).toEqual((await matchRow(match.id))!);
+    expect(pushes.filter((p) => p.channel === match.id)).toEqual([
+      { channel: match.id, data: { version: 3 } },
+    ]);
+  });
+
+  it("publishes a committed pending expiry for seats and spectators", async () => {
+    const match = await friendlyDuel();
+    const row = await pending(match.id, new Date(Date.now() - 100));
+    pushes.length = 0;
+    const result = await advanceKessenDuel(await db(), row, { now: new Date() });
+    expect(result.row).toEqual((await matchRow(match.id))!);
+    expect(result.row).toMatchObject({
+      status: "EXPIRED",
+      version: row.version + 1,
+      state: { result: null },
+    });
+    expect(pushes).toEqual([
+      { channel: match.id, data: { version: result.row.version } },
+    ]);
+  });
+
+  it("retains both ranked claims until admission and releases both after a failed launch", async () => {
+    const database = await db();
+    await (await pvp(A)).joinRankedQueue({ deck: LOANER_A });
+    let candidateId = "";
+    let once = false;
+    const racing = aroundStatements(
+      database,
+      kessenMatch,
+      async (run) => {
+        if (once) return run();
+        once = true;
+        const row = (await database.query.kessenMatch.findFirst())!;
+        candidateId = row.id;
+        expect((await (await pvp(A)).getLobby()).activeMatch).toBeNull();
+        expect(await (await pvp(A)).checkRankedQueue()).toMatchObject({
+          inQueue: true,
+          matchId: null,
+        });
+        expect(await (await pvp(A)).leaveRankedQueue()).toMatchObject({
+          success: false,
+          inQueue: true,
+        });
+        expect(await database.select().from(kessenRankedQueue)).toHaveLength(2);
+        await database
+          .update(kessenMatch)
+          .set({ turnDeadline: new Date(Date.now() - 100) })
+          .where(eq(kessenMatch.id, row.id));
+        return run();
+      },
+      admission,
+    );
+    const joined = await callerForDatabase(kessenPvpRouter, B, racing).joinRankedQueue({
+      deck: LOANER_B,
+    });
+    expect(joined).toMatchObject({ inQueue: true, matchId: null });
+    expect(await matchRow(candidateId)).toMatchObject({
+      status: "EXPIRED",
+      state: { result: null },
+    });
+    const rows = await database.select().from(kessenRankedQueue);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.matchId === null)).toBe(true);
+    expect(await (await pvp(A)).checkRankedQueue()).toMatchObject({
+      inQueue: false,
+      message: "Opponent found.",
+    });
+  });
+
+  it("a ranked poll releases both abandoned claims without handing off the void candidate", async () => {
+    const database = await db();
+    const matchId = await rankedDuel();
+    await pending(matchId, new Date(Date.now() - 100));
+    await database.insert(kessenRankedQueue).values(
+      [A, B].map((userId) => ({
+        userId,
+        deck: LOANER_A,
+        rating: 1000,
+        matchId,
+        matchedAt: new Date(),
+      })),
+    );
+    expect(await (await pvp(A)).checkRankedQueue()).toMatchObject({
+      inQueue: true,
+      matchId: null,
+    });
+    const rows = await database.select().from(kessenRankedQueue);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.matchId === null)).toBe(true);
+  });
+
+  it("cancels a failed accepted challenge and tells the sender to remove it", async () => {
+    const database = await db();
+    await (await pvp(A)).createChallenge({ targetId: B, deck: LOANER_A });
+    const request = (await (await pvp(B)).getLobby()).challenges[0]!;
+    let once = false;
+    const racing = aroundStatements(
+      database,
+      kessenMatch,
+      async (run) => {
+        if (once) return run();
+        once = true;
+        const row = (await database.query.kessenMatch.findFirst())!;
+        await database
+          .update(kessenMatch)
+          .set({ turnDeadline: new Date(Date.now() - 100) })
+          .where(eq(kessenMatch.id, row.id));
+        return run();
+      },
+      admission,
+    );
+    pushes.length = 0;
+    expect(
+      (
+        await callerForDatabase(kessenPvpRouter, B, racing).acceptChallenge({
+          requestId: request.id,
+          deck: LOANER_B,
+        })
+      ).success,
+    ).toBe(false);
+    expect(await database.query.userRequest.findFirst()).toMatchObject({
+      status: "CANCELLED",
+    });
+    expect(pushes).toContainEqual({
+      channel: A,
+      data: { type: "kessenChallenge", event: "cancelled", requestId: request.id },
+    });
+    expect(
+      (await (await pvp(A)).createChallenge({ targetId: B, deck: LOANER_A })).success,
+    ).toBe(true);
+  });
+
+  it.each(["ACTIVE", "FINISHED"] as const)(
+    "keeps a challenge accepted when %s admission or a result wins cancellation",
+    async (status) => {
+      const database = await db();
+      const match = await friendlyDuel();
+      const request = (await database.query.userRequest.findFirst())!;
+      if (status === "FINISHED") {
+        const row = (await matchRow(match.id))!;
+        await database
+          .update(kessenMatch)
+          .set({ status, state: { ...row.state, result: { winner: 0 } } })
+          .where(eq(kessenMatch.id, match.id));
+      }
+      expect(
+        (await updateKessenChallengeForFailedLaunch(database, request.id, match.id))
+          .rowsAffected,
+      ).toBe(0);
+      expect((await database.query.userRequest.findFirst())?.status).toBe("ACCEPTED");
+    },
+  );
+
+  it("settles a lesson finished during admission before returning its result", async () => {
+    const database = await db();
+    let once = false;
+    const racing = aroundStatements(
+      database,
+      kessenMatch,
+      async (run) => {
+        if (once) return run();
+        once = true;
+        const row = (await database.query.kessenMatch.findFirst())!;
+        const interrupted = aroundStatements(
+          database,
+          kessenMatch,
+          async (finish) => {
+            await finish();
+            throw new Error("Stopped after finish commit");
+          },
+          { when: (values) => values.status === "FINISHED" },
+        );
+        const player = callerForDatabase(kessenRouter, NOVICE, interrupted);
+        for (let i = 0; i < 60; i++) {
+          const { match } = await player.getMatch({ matchId: row.id });
+          if (match?.status !== "ACTIVE") throw new Error("Unexpected ended lesson");
+          const advice = academyAdvice("first-blood", match.view);
+          if (advice?.kind !== "move") throw new Error("No lesson advice");
+          try {
+            await player.playTurn({
+              matchId: row.id,
+              version: match.version,
+              action: advice.action,
+            });
+          } catch (error) {
+            if (!String(error).includes("Stopped after finish commit")) throw error;
+            break;
+          }
+        }
+        expect((await matchRow(row.id))?.state.settlement).toBeTruthy();
+        return run();
+      },
+      admission,
+    );
+    const started = await callerForDatabase(kessenRouter, NOVICE, racing).startLesson({
+      lessonKey: "first-blood",
+    });
+    if (!("match" in started)) throw new Error(started.message);
+    expect(started.match.result).toMatchObject({
+      lessonCompleted: true,
+      ryo: KESSEN_ACADEMY_LESSON_RYO,
+    });
+    const saved = (await matchRow(started.match.id))!;
+    expect(saved.state.settlement).toBeFalsy();
+    expect(saved.version).toBe(started.match.version);
+    expect(
+      (
+        await callerForDatabase(kessenRouter, NOVICE, database).getMatch({
+          matchId: saved.id,
+        })
+      ).match,
+    ).toEqual(started.match);
+  });
 
   it("guards challenges: self, AI, blacklist both ways, lesson, duplicates and the pending cap", async () => {
     const a = await pvp(A);

@@ -34,7 +34,6 @@ import {
   findKessenPvpMatchById,
   listActiveKessenMatchesForPlayers,
   listTournamentDuels,
-  updateKessenPvpMatchesForVoid,
 } from "@/queries/kessenPvp";
 import {
   fetchAllGameSettings,
@@ -79,6 +78,7 @@ import {
   prepareActionReadiness,
 } from "@/server/utils/actionReadiness";
 import { invalidateEventNoticeParticipants } from "@/server/utils/caches/eventNoticeParticipants";
+import { abandonPendingKessenMatch } from "@/server/utils/kessenAdmission";
 import { advanceKessenDuel, storedDuelOf } from "@/server/utils/kessenPvp";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { updateRewards } from "@/server/utils/questRewards";
@@ -625,7 +625,7 @@ export const syncEventTournament = async (
           // A candidate is not a running game. Recovery may expire it only while
           // it is still pending, so a concurrent admission or decision wins.
           if (now > game.deadline + EVENT_TOURNAMENT_LAUNCH_RECOVERY_SECONDS * 1000)
-            await updateKessenPvpMatchesForVoid(client, [duel.id], new Date(now), true);
+            await abandonPendingKessenMatch(client, duel.id, new Date(now));
           return;
         }
         liveDuels.add(game.id);

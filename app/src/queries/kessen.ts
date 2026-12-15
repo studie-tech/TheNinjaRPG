@@ -534,7 +534,6 @@ export const insertKessenMatch = (
 export const admitKessenMatch = (
   client: DrizzleClient,
   match: { id: string; version: number },
-  now: Date,
 ) =>
   client
     .update(kessenMatch)
@@ -545,7 +544,10 @@ export const admitKessenMatch = (
         eq(kessenMatch.version, match.version),
         eq(kessenMatch.status, "ACTIVE"),
         sql`JSON_EXTRACT(${kessenMatch.state}, '$.launchPending') = true`,
-        or(isNull(kessenMatch.turnDeadline), gt(kessenMatch.turnDeadline, now)),
+        or(
+          isNull(kessenMatch.turnDeadline),
+          gt(kessenMatch.turnDeadline, sql`CURRENT_TIMESTAMP(3)`),
+        ),
       ),
     );
 

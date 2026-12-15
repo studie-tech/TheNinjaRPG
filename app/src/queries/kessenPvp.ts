@@ -14,6 +14,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   or,
   sql,
 } from "drizzle-orm";
@@ -189,6 +190,63 @@ export const updateKessenPvpMatchesForVoid = (
           : undefined,
       ),
     );
+
+/** Expires the observed pending opening only while its version and deadline still match. */
+export const updatePendingKessenMatchForExpiry = (
+  client: Pick<DrizzleClient, "update">,
+  match: Pick<typeof kessenMatch.$inferSelect, "id" | "version" | "turnDeadline">,
+  now: Date,
+) =>
+  client
+    .update(kessenMatch)
+    .set({
+      status: "EXPIRED",
+      version: match.version + 1,
+      updatedAt: now,
+      finishedAt: now,
+      turnDeadline: null,
+    })
+    .where(
+      and(
+        eq(kessenMatch.id, match.id),
+        eq(kessenMatch.version, match.version),
+        eq(kessenMatch.status, "ACTIVE"),
+        sql`JSON_EXTRACT(${kessenMatch.state}, '$.launchPending') = true`,
+        match.turnDeadline
+          ? eq(kessenMatch.turnDeadline, match.turnDeadline)
+          : sql`false`,
+        lte(kessenMatch.turnDeadline, now),
+      ),
+    );
+
+/** The committed version after abandoning a pending match whose turns could still advance. */
+export const findKessenMatchVersion = (
+  client: Pick<DrizzleClient, "select">,
+  matchId: string,
+) =>
+  client
+    .select({ version: kessenMatch.version })
+    .from(kessenMatch)
+    .where(eq(kessenMatch.id, matchId))
+    .limit(1);
+
+/** Cancels only this accepted launch when no admitted match or recorded result won. */
+export const updateKessenChallengeForFailedLaunch = (
+  client: Pick<DrizzleClient, "execute">,
+  requestId: string,
+  matchId: string,
+) =>
+  client.execute(sql`
+  UPDATE ${userRequest} AS request
+  LEFT JOIN ${kessenMatch} AS candidate ON candidate.id = request.relatedId
+  SET request.status = 'CANCELLED'
+  WHERE request.id = ${requestId} AND request.type = 'KESSEN'
+    AND request.status = 'ACCEPTED' AND request.relatedId = ${matchId}
+    AND (candidate.id IS NULL OR (
+      (candidate.status <> 'ACTIVE' OR COALESCE(JSON_EXTRACT(candidate.state, '$.launchPending') = true, false))
+      AND COALESCE(JSON_TYPE(JSON_EXTRACT(candidate.state, '$.result')), 'NULL') <> 'OBJECT'
+    ))
+`);
 
 /** ACTIVE duels whose clock ran out before `before`, oldest deadline first. */
 export const listOverdueKessenPvpMatches = (

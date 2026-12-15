@@ -62,7 +62,7 @@ it("encodes atomic turn marker preservation and versioned admission through Plan
   expect(
     (await updateKessenMatchForTurn(database, match, { state, now })).rowsAffected,
   ).toBe(1);
-  expect((await admitKessenMatch(database, match, now)).rowsAffected).toBe(1);
+  expect((await admitKessenMatch(database, match)).rowsAffected).toBe(1);
   expect(statements[0]).toContain("JSON_MERGE_PATCH(");
   expect(statements[0]).toContain("JSON_OBJECT('launchPending', JSON_EXTRACT(");
   expect(statements[0]).toContain('\\"launchPending\\":true');

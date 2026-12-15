@@ -60,12 +60,14 @@ import {
   updateKessenProgressForRankedReward,
   updateKessenPvpMatchesForVoid,
   updateKessenPvpMatchResult,
+  updatePendingKessenMatchForExpiry,
 } from "@/queries/kessenPvp";
 import { fetchUser } from "@/queries/profile";
 import { fetchQuestTrackerState } from "@/queries/quests";
 import type { DrizzleClient } from "@/server/db";
 import { grantUserItems, type ItemGrant } from "@/server/utils/itemGrants";
 import { admitKessenMatchAfterOverlap } from "@/server/utils/kessenAdmission";
+import { pushKessenDuelVersion } from "@/server/utils/kessenMatchEvents";
 import {
   kessenObjectiveTrackers,
   kessenTrackerUser,
@@ -111,14 +113,6 @@ export const kessenDuelSeat = (
 ): Seat => (row.userId === userId ? 0 : 1);
 
 /**
- * Announces a duel's new version on its channel once the response is sent; the channel is
- * public, so nothing else. The write has committed by then, so a failed announcement
- * never fails the decision: the other seat reads the version on its next refetch.
- */
-const pushKessenDuelVersion = (matchId: string, version: number) =>
-  after(() => getServerPusher().trigger(matchId, "event", { version }));
-
-/**
  * Brings a duel up to `now` and applies one seat's decision: forces every decision whose
  * clock ran out, then the decision when it is still legal, and writes everything with one
  * version CAS on the row as read. An ending write is followed by the settlement, and the
@@ -149,9 +143,10 @@ export const advanceKessenDuel = async (
     // A clock cannot establish admission for an abandoned candidate. Expire it
     // without a result only if admission has not won meanwhile.
     if (row.turnDeadline && row.turnDeadline <= now) {
-      const expired = await updateKessenPvpMatchesForVoid(client, [row.id], now, true);
+      const expired = await updatePendingKessenMatchForExpiry(client, row, now);
       if (expired.rowsAffected !== 1) return lostAdvance(client, row, decision);
       row = nextRow(row, stored, now, null, "EXPIRED");
+      pushKessenDuelVersion(row.id, row.version);
     }
     return {
       row,
