@@ -1434,6 +1434,20 @@ const starterOutfits = (head: "head-hard" | "head-soft") => {
   );
 };
 
+const layeredLeatherOutfit = (head: "head-hard" | "head-soft") =>
+  new Map([
+    ...starterClothes(head),
+    ["CHEST", "leather"],
+    ["FEET", "boots"],
+    ["HAND_1", "armarmour"],
+    ["HAND_2", "katana"],
+    ["HEAD", "headband"],
+    ["ITEM_1", "mask"],
+    ["KEYSTONE", "necklace"],
+    ["LEGS", "pants"],
+    ["WAIST", "belt"],
+  ]);
+
 const layeredPlateOutfit = (head: "head-hard" | "head-soft") =>
   new Map([
     ...starterClothes(head),
@@ -1459,6 +1473,7 @@ const completeOutfits = {
     ravenaOutfit,
     kazeOutfit,
     layeredPlateOutfit("head-soft"),
+    layeredLeatherOutfit("head-soft"),
     ...starterOutfits("head-soft"),
     fieldCoatOutfit,
     hoodedFieldCoatOutfit,
@@ -1508,6 +1523,7 @@ const completeOutfits = {
     sorinOutfit,
     anbuOutfit,
     layeredPlateOutfit("head-hard"),
+    layeredLeatherOutfit("head-hard"),
     ...starterOutfits("head-hard"),
     plateOutfit,
     windOutfit,

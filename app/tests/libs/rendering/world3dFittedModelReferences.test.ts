@@ -1829,3 +1829,26 @@ it.each([
     ).toBeUndefined();
   },
 );
+
+it.each(["Male", "Female"])(
+  "matches the complete %s leather set with both trouser slots",
+  (gender) => {
+    const equipment = [
+      { slot: "CHEST", profile: "leather", color: "brown" },
+      { slot: "FEET", profile: "boots", color: "brown" },
+      { slot: "HAND_1", profile: "armarmour", color: "gold" },
+      { slot: "HAND_2", profile: "katana", color: "blue", mirror: true },
+      { slot: "HEAD", profile: "headband", color: "black" },
+      { slot: "ITEM_1", profile: "mask", color: "red" },
+      { slot: "KEYSTONE", profile: "necklace", color: "red" },
+      { slot: "LEGS", profile: "pants", color: "black" },
+      { slot: "WAIST", profile: "belt", color: "brown" },
+    ];
+    const look = withSpriteEquipment(resolveSpriteAppearance({ gender }), equipment);
+    expect(fittedModelReferences(look, lookup)?.get("leather")?.sha256).toBe(
+      fitted.leather.manifest.sha256,
+    );
+    const layers = look.layers.filter((layer) => layer.slot !== "LEGS");
+    expect(fittedModelReferences({ ...look, layers }, lookup)).toBeUndefined();
+  },
+);
