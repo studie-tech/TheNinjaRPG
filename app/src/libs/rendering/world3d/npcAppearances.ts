@@ -430,6 +430,62 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         version: 1,
         body: "male",
         layers: [
+          { slot: "body", profile: "body", color: "light" },
+          {
+            slot: "head",
+            profile: "linen-visage",
+            color: "linen",
+            materialColors: { cloth: "linen", trim: "flax" },
+          },
+          {
+            slot: "CHEST",
+            profile: "linen-wrappings",
+            color: "linen",
+            materialColors: { cloth: "linen" },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-ne75niX4whUEkou0bYcTC-main-b8443238b426.webp",
+        "ai-sprite-20261018-ne75niX4whUEkou0bYcTC-thumbnail-654bc172ecde.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "light" },
+          {
+            slot: "head",
+            profile: "cask-visage",
+            color: "oak",
+            materialColors: { metal: "hoops", wood: "oak", trim: "brass" },
+          },
+          {
+            slot: "CHEST",
+            profile: "cooper-regalia",
+            color: "oak",
+            materialColors: {
+              cloth: "indigo",
+              metal: "hoops",
+              wood: "oak",
+              trim: "brass",
+              secondary: "crimson",
+            },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261019-v3-bkncKN-sTAXeXbcdbaqG_-main-fc89ab2aee37.webp",
+        "ai-sprite-20261019-v3-bkncKN-sTAXeXbcdbaqG_-thumbnail-d5f926c5d488.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
           { slot: "body", profile: "shadow-body", color: "shadow" },
           { slot: "head", profile: "shadow-head", color: "shadow", eyes: "blue" },
           { slot: "hair", profile: "hair-flowing", color: "white" },
