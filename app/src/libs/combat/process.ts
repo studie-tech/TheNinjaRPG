@@ -1211,6 +1211,8 @@ const mitigateConsequence = (
               txt: `${target.username}'s shield absorbs ${absorbed.toFixed(2)} damage and is destroyed`,
               color: "red",
             });
+            // Expire it now, so its next application does not announce the destruction again.
+            shield.rounds = 0;
           }
         }
       });

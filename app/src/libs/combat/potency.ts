@@ -1,6 +1,7 @@
 import type { ElementName } from "@/drizzle/constants";
 import { ElementNames } from "@/drizzle/constants";
 import { getEffectPower } from "@/libs/combat/power";
+import { TAG_LABELS } from "@/libs/combat/tagLabels";
 import type { CombatAction, UserEffect } from "@/libs/combat/types";
 import {
   canStackEffect,
@@ -12,30 +13,16 @@ import {
 import type { PotencyTag, ZodAllTags } from "@/validators/combat";
 import { getPotencyTagSelection, PotencyTagTypes } from "@/validators/combat";
 
+/** Title-case potency selector labels, named like the tags in battle logs. */
 export const POTENCY_TAG_LABELS: Record<string, string> = {
   none: "None",
   all: "All supported tags",
-  damage: "Damage",
-  increasedamagegiven: "Increase Damage Given",
-  decreasedamagegiven: "Decrease Damage Given",
-  increasedamagetaken: "Increase Damage Taken",
-  decreasedamagetaken: "Decrease Damage Taken",
-  afterburn: "Afterburn",
-  lifesteal: "Lifesteal",
-  reflect: "Reflect",
-  recoil: "Recoil",
-  parry: "Parry",
-  curse: "Curse",
-  increaseheal: "Increase Heal",
-  heal: "Heal",
-  vamp: "Vamp",
-  absorb: "Absorb",
-  consume: "Consume",
-  siphon: "Siphon",
-  shield: "Shield",
-  pierce: "Pierce",
-  drain: "Drain",
-  poison: "Poison",
+  ...Object.fromEntries(
+    PotencyTagTypes.map((tag) => [
+      tag,
+      TAG_LABELS[tag].replace(/\b\w/g, (letter) => letter.toUpperCase()),
+    ]),
+  ),
 };
 
 /** Describe a potency tag's eligible effects, scaling units, elements and duration. */
