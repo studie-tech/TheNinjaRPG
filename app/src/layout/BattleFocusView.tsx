@@ -296,7 +296,11 @@ export function BattleFocusView({
         className="flex min-h-[12rem] flex-1 shrink-0 flex-col"
       >
         <TabsList className="grid w-full shrink-0 grid-cols-3">
-          <TabsTrigger value="actions" className="gap-[4px] text-[12px]">
+          <TabsTrigger
+            value="actions"
+            data-combat-actions-tab
+            className="gap-[4px] text-[12px]"
+          >
             <Swords className="h-[14px] w-[14px]" aria-hidden />
             Actions
           </TabsTrigger>

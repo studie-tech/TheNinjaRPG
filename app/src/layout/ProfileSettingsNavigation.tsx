@@ -26,7 +26,7 @@ export function ProfileSettingsNavigation({
   const settingId = searchParams.get("setting");
   const activeGroup = groups.find((group) => group.id === groupId);
   const activeSetting = activeGroup?.settings.find(
-    (setting) => setting.id === settingId,
+    (setting) => setting.id === settingId && !setting.dialog,
   );
   const query = search.trim().toLowerCase();
   const searchTerms = query.split(/\s+/);
@@ -126,6 +126,7 @@ export function ProfileSettingsNavigation({
                   {results.map(({ group, setting }) => (
                     <li key={`${group.id}-${setting.id}`}>
                       <SettingsRow
+                        dialog={setting.dialog}
                         title={setting.title}
                         description={setting.description}
                         context={
@@ -269,6 +270,7 @@ export function ProfileSettingsNavigation({
                   {activeGroup.settings.map((setting) => (
                     <li key={setting.id}>
                       <SettingsRow
+                        dialog={setting.dialog}
                         title={setting.title}
                         description={setting.description}
                         icon={setting.icon}
@@ -294,6 +296,7 @@ function SettingsRow({
   description,
   context,
   icon: Icon,
+  dialog,
   href,
   onNavigate,
   prominent = false,
@@ -303,6 +306,7 @@ function SettingsRow({
   description: string;
   context?: string;
   icon: LucideIcon;
+  dialog?: ProfileSetting["dialog"];
   href: string;
   onNavigate: (href: string) => void;
   prominent?: boolean;
@@ -310,9 +314,18 @@ function SettingsRow({
 }) {
   return (
     <Link
-      href={href}
+      href={dialog?.href ?? href}
+      aria-haspopup={dialog ? "dialog" : undefined}
       prefetch={false}
+      onClick={
+        dialog
+          ? (event) => {
+              if (dialog.open()) event.preventDefault();
+            }
+          : undefined
+      }
       onNavigate={(event) => {
+        if (dialog) return;
         event.preventDefault();
         onNavigate(href);
       }}
@@ -362,6 +375,8 @@ export type ProfileSetting = {
   keywords?: string;
   icon: LucideIcon;
   notice?: ReactNode;
+  /** Open in place, retaining a normal link when the dialog is unavailable. */
+  dialog?: { href: string; open: () => boolean };
   /** Mounted only when this setting is selected. */
   content: ReactNode;
 };

@@ -59,11 +59,20 @@ export const MOBILE_NAV_OPTIONS: MobileNavOption[] = [
 ];
 
 export interface MobileNavConfig {
+  extra?: string;
   left: string[]; // 1 item ID, followed by the fixed Activity control
   right: string[]; // 3 item IDs
 }
 
-// Four shortcuts flank the fixed Activity and center location/compass controls.
+/** Fill the outer slot without duplicating saved shortcuts. */
+export const getExtraShortcut = ({ left, right, extra }: MobileNavConfig) => {
+  const pinned = [...left, ...right];
+  if (extra && getNavOptionById(extra) && !pinned.includes(extra)) return extra;
+  return (
+    ["items", "profile", "inbox", "academy"].find((id) => !pinned.includes(id)) ??
+    "traininggrounds"
+  );
+};
 export const DEFAULT_MOBILE_NAV_CONFIG: MobileNavConfig = {
   left: ["profile"],
   right: ["inbox", "tavern", "settings"],
@@ -118,5 +127,8 @@ export const normalizeMobileNavConfig = (config: unknown): MobileNavConfig => {
     return defaults;
   }
 
-  return { left, right };
+  const extra = c.extra;
+  return typeof extra === "string" && validIds.has(extra) && !allIds.includes(extra)
+    ? { left, right, extra }
+    : { left, right };
 };

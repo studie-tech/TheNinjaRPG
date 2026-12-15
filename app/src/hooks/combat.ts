@@ -3,11 +3,13 @@ import { getMutationKey, getQueryKey } from "@trpc/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import superjson from "superjson";
 import { api, type RouterInputs } from "@/app/_trpc/client";
+import { SIDEBAR_COLUMNS_HIDDEN_QUERY } from "@/components/layout/shared/layoutUtils";
 import { type CombatStateUpdate, mergeBattleEntries } from "@/deltas/combat";
 import type { BattleLogEntry } from "@/drizzle/schema";
 import { type CombatTabState, useCombatTabs } from "@/hooks/combatTabs";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useBattleCacheUpdate } from "@/hooks/useBattleCacheUpdate";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { type BattleMaps, computeBattleMaps } from "@/libs/combat/battleMaps";
 import type { BattleUpdate } from "@/libs/combat/log";
 import type { BattleState, ReturnedBattle } from "@/libs/combat/types";
@@ -372,10 +374,6 @@ export const useCombatPreferences = () => {
       "combatResourceBarsVisibility",
       "mobile-only",
     );
-  const [showBattleLog, toggleBattleLog] = useStoredToggle(
-    "combatShowBattleLog",
-    false,
-  );
   const [showTimeline, toggleTimeline] = useStoredToggle("combatShowTimeline", true);
   const [showAggro, toggleAggro] = useStoredToggle("combatShowAggro", true);
   const [showBasicActions, toggleBasicActions] = useStoredToggle(
@@ -386,7 +384,14 @@ export const useCombatPreferences = () => {
     "combatLayoutOrder",
     DEFAULT_LAYOUT_ORDER,
   );
-  const [useTabs, toggleUseTabs] = useStoredToggle("combatUseTabs", false);
+  // Tabs group panels together, so leave a custom panel order in place.
+  const phone = useMediaQuery(SIDEBAR_COLUMNS_HIDDEN_QUERY);
+  const mobileDefaults = phone && layoutOrder.join() === DEFAULT_LAYOUT_ORDER.join();
+  const [useTabs, toggleUseTabs] = useResponsiveToggle("combatUseTabs", mobileDefaults);
+  const [showBattleLog, toggleBattleLog] = useResponsiveToggle(
+    "combatShowBattleLog",
+    mobileDefaults && useTabs,
+  );
   // The battle dialog is opt-in; keep the game layout until explicitly enabled.
   const [battleFocus, setBattleFocus] = useLocalStorage<boolean>(
     "combatBattleFocus",
@@ -429,6 +434,13 @@ export const useCombatPreferences = () => {
 /** A boolean preference persisted in localStorage, with its toggle. */
 const useStoredToggle = (key: string, initialValue: boolean) => {
   const [value, setValue] = useLocalStorage<boolean>(key, initialValue);
+  return [value, () => setValue(!value)] as const;
+};
+
+/** Keep an unset preference responsive to viewport changes until the player chooses. */
+const useResponsiveToggle = (key: string, fallback: boolean) => {
+  const [stored, setValue] = useLocalStorage<boolean | null>(key, null);
+  const value = stored ?? fallback;
   return [value, () => setValue(!value)] as const;
 };
 

@@ -13,6 +13,7 @@ import {
 import { useLocalStorage } from "@/hooks/localstorage";
 import {
   DEFAULT_MOBILE_NAV_CONFIG,
+  getExtraShortcut,
   getNavOptionById,
   MOBILE_NAV_OPTIONS,
   MOBILE_NAV_STORAGE_KEY,
@@ -32,12 +33,13 @@ export const MobileNavSettings: React.FC = () => {
   const normalizedConfig = normalizeMobileNavConfig(config);
 
   // Get all selected IDs to filter duplicates
-  const selectedIds = [...normalizedConfig.left, ...normalizedConfig.right];
+  const extra = getExtraShortcut(normalizedConfig);
+  const selectedIds = [extra, ...normalizedConfig.left, ...normalizedConfig.right];
 
   const handleSlotChange = (side: "left" | "right", index: number, newId: string) => {
     const newSide = [...normalizedConfig[side]];
     newSide[index] = newId;
-    setConfig({ ...normalizedConfig, [side]: newSide });
+    setConfig({ ...normalizedConfig, extra, [side]: newSide });
   };
 
   const handleReset = () => {
@@ -85,27 +87,31 @@ export const MobileNavSettings: React.FC = () => {
   return (
     <div className="space-y-4 p-3">
       <p className="text-muted-foreground text-sm">
-        Customize the 4 shortcuts around Activity and the center button. Activity always
-        opens your tutorial and quests. The center shows Village or Travel; Sector
-        Layout uses a destination compass outside villages. A Travel shortcut is hidden
-        when the center already links to Travel.
+        Activity opens your tutorial and quests. On sector maps, the first shortcut
+        moves to the far right. Travel is hidden when the center button already opens
+        it.
       </p>
 
       <div className="space-y-3">
         <div className="text-sm font-semibold">Left side · beside Activity</div>
+        {renderSlotSelector(
+          extra,
+          (id) => setConfig({ ...normalizedConfig, extra: id }),
+          "Slot 1",
+        )}
         {normalizedConfig.left.map((id, index) => (
           <div key={`left-${index}`}>
             {renderSlotSelector(
               id,
               (newId) => handleSlotChange("left", index, newId),
-              `Slot ${index + 1}`,
+              "Slot 2",
             )}
           </div>
         ))}
       </div>
 
       <div className="space-y-3">
-        <div className="font-semibold text-sm">Right Side (3 buttons)</div>
+        <div className="text-sm font-semibold">Right side</div>
         {normalizedConfig.right.map((id, index) => (
           <div key={`right-${index}`}>
             {renderSlotSelector(

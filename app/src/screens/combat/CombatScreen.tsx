@@ -675,13 +675,16 @@ export function CombatScreen() {
                     type="button"
                     variant="outline"
                     size="icon"
-                    className="h-10 w-10"
+                    className="h-10 w-10 gap-1 @min-[360px]/timer:max-md:w-auto @min-[360px]/timer:max-md:px-2"
                     aria-label="Battle focus"
                     inert={resultShown}
                     title="Battle focus: open the battle dialog"
                     onClick={() => config.setBattleFocus(true)}
                   >
                     <Maximize2 className="h-5 w-5" />
+                    <span className="hidden text-xs @min-[360px]/timer:max-md:inline">
+                      Focus
+                    </span>
                   </Button>
                 )}
                 <div className="flex" inert={resultShown}>
@@ -905,12 +908,16 @@ export function CombatScreen() {
       >
         <TabsList className="w-full rounded-lg border">
           {!isAutoCombatActive && (
-            <TabsTrigger value="actions" className="flex-1">
+            <TabsTrigger value="actions" data-combat-actions-tab className="flex-1">
               Actions
             </TabsTrigger>
           )}
           {config.showTimeline && (
-            <TabsTrigger value="timeline" className="flex-1">
+            <TabsTrigger
+              value="timeline"
+              data-combat-timeline={visibleTab !== "timeline" || undefined}
+              className="flex-1"
+            >
               Timeline
             </TabsTrigger>
           )}
