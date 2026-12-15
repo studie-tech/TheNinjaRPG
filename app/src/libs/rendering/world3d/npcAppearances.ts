@@ -2786,7 +2786,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               cloth: "black",
               secondary: "black",
               leather: "black",
-              metal: "black",
+              metal: "gray",
             },
           },
           {
@@ -2805,9 +2805,9 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             materialColors: {
               cloth: "black",
               secondary: "black",
-              trim: "gray",
+              trim: "silver",
               leather: "black",
-              metal: "gray",
+              metal: "silver",
             },
           },
           {
@@ -2909,7 +2909,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               cloth: "black",
               secondary: "black",
               leather: "black",
-              trim: "gray",
+              trim: "silver",
             },
           },
           {
