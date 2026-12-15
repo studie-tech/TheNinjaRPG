@@ -4806,7 +4806,7 @@ WHERE actor.userId = 'g8l7lt-ua1ptrWvhqjrnl' AND BINARY actor.userId = 'g8l7lt-u
   AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6'
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
 
--- The two humanoid trial forms share the head tie and silver trouser dye.
+-- Trial forms share cosmetics and select dyes by portrait.
 INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
   characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
 SELECT fit.itemKey, fit.itemName, fit.description, JSON_ARRAY(), 'COSMETIC', 'COMMON', fit.positionName, 'SELF',
@@ -4834,17 +4834,35 @@ INNER JOIN GameAsset AS design ON design.id = BINARY fit.profileId
 ON DUPLICATE KEY UPDATE id = Item.id;
 
 INSERT INTO ItemVariant (id, itemId, name, image, costType, cost, characterColor, characterMaterialColors, `order`)
-SELECT 'silver-joints', garment.id, 'Silver Joints', garment.image, 'MONEY', 0, 'gray',
-  JSON_OBJECT('cloth','gray','metal','silver','secondary','black','leather','black'), 3
-FROM Item AS garment
-INNER JOIN GameAsset AS design ON design.id = BINARY garment.characterProfile
-WHERE BINARY garment.id = 'deck-warden-trousers' AND BINARY garment.name = 'Deck Warden Trousers' AND garment.slot = 'LEGS'
+SELECT fit.dyeId, garment.id, fit.dyeName, garment.image, 'MONEY', 0, fit.dyeColor, fit.palette, 3
+FROM JSON_TABLE('[
+  ["deck-warden-trousers","Deck Warden Trousers","LEGS","panelled-field-trousers","1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a","black",{"cloth":"black","secondary":"black","leather":"black","metal":"brown"},"silver-joints","Silver Joints","gray",{"cloth":"gray","metal":"silver","secondary":"black","leather":"black"}],
+  ["indigo-tie","Indigo Head Tie","HEAD","headband-tied","1b7748e9daeaabc804e12a59cc615e912b6ac060893646f11bb27330d65b3d60","blue",{"cloth":"blue","secondary":"black"},"amethyst-tie","Amethyst","purple",{"cloth":"purple","secondary":"black"}],
+  ["pulse-plate","Pulse Plate","CHEST","plate","65a49e937fe588f563891aa9b95b62b89308925098a3f204cb3c7fe619fdc118","silver",{"metal":"silver","cloth":"black","gem":"blue","leather":"black","trim":"blue"},"amethyst-plate","Amethyst","black",{"metal":"black","cloth":"black","trim":"purple","leather":"black","gem":"purple"}],
+  ["pulse-boots","Pulse Boots","FEET","footarmour","3673ba339e8865945c024f4c4e9a0f672988e9db5f562505cdb79ed81e1ceb8b","silver",{"metal":"silver","trim":"blue"},"amethyst-boots","Amethyst","black",{"metal":"black","trim":"purple"}],
+  ["skyglass-sash","Skyglass Sash","WAIST","ragged-guard-sash","32a59ae4ab30694c003ce6998ba044bfea26c0cdf823247e4b0acf0d0886cbd6","guard-blue",{"cloth":"guard-blue","secondary":"guard-blue","trim":"guard-blue","metal":"guard-steel","wood":"guard-bronze","leather":"guard-binding"},"amethyst-sash","Amethyst","purple",{"cloth":"purple","secondary":"black","metal":"black","wood":"black","leather":"black","trim":"purple"}]
+]', '$[*]' COLUMNS (
+  itemKey VARCHAR(48) PATH '$[0]',
+  itemName VARCHAR(80) PATH '$[1]',
+  positionName VARCHAR(12) PATH '$[2]',
+  profileId VARCHAR(64) PATH '$[3]',
+  digest CHAR(64) PATH '$[4]',
+  baseColor VARCHAR(32) PATH '$[5]',
+  basePalette JSON PATH '$[6]',
+  dyeId VARCHAR(48) PATH '$[7]',
+  dyeName VARCHAR(80) PATH '$[8]',
+  dyeColor VARCHAR(32) PATH '$[9]',
+  palette JSON PATH '$[10]'
+)) AS fit
+INNER JOIN Item AS garment ON garment.id = BINARY fit.itemKey
+  AND BINARY garment.name = BINARY fit.itemName AND garment.slot = BINARY fit.positionName
   AND garment.itemType = 'COSMETIC' AND garment.inShop = FALSE AND garment.hidden = FALSE
   AND garment.preventBattleUsage = TRUE AND garment.canBeTraded = FALSE AND garment.effects = JSON_ARRAY()
-  AND BINARY garment.characterColor = 'black'
-  AND garment.characterMaterialColors = JSON_OBJECT('cloth','black','secondary','black','leather','black','metal','brown')
-  AND BINARY garment.characterProfile = 'panelled-field-trousers' AND design.type = 'CHARACTER' AND design.hidden = FALSE
-  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a'
+  AND BINARY garment.characterProfile = BINARY fit.profileId AND BINARY garment.characterColor = BINARY fit.baseColor
+  AND garment.characterMaterialColors = fit.basePalette
+INNER JOIN GameAsset AS design ON design.id = BINARY fit.profileId
+  AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = BINARY fit.digest
 ON DUPLICATE KEY UPDATE id = ItemVariant.id;
 
 INSERT INTO UserCosmeticSlot (userId, slot, itemId, variantId)
@@ -4857,7 +4875,12 @@ INNER JOIN JSON_TABLE('[
   ["deck-warden-trousers","Deck Warden Trousers","LEGS","panelled-field-trousers","1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a","black",{"cloth":"black","secondary":"black","leather":"black","metal":"brown"},"silver-joints","Silver Joints","gray",{"cloth":"gray","metal":"silver","secondary":"black","leather":"black"}],
   ["pulse-plate","Pulse Plate","CHEST","plate","65a49e937fe588f563891aa9b95b62b89308925098a3f204cb3c7fe619fdc118","silver",{"metal":"silver","cloth":"black","gem":"blue","leather":"black","trim":"blue"},null,null,null,null],
   ["pulse-boots","Pulse Boots","FEET","footarmour","3673ba339e8865945c024f4c4e9a0f672988e9db5f562505cdb79ed81e1ceb8b","silver",{"metal":"silver","trim":"blue"},null,null,null,null],
-  ["indigo-trial-scarf","Indigo Trial Scarf","ITEM","long-field-scarf","43a1cfeedd881353c523c4e8a0263aa3b11fbf660ab8779d1b42faac598cc520","blue",{"cloth":"blue","trim":"black"},null,null,null,null]
+  ["indigo-trial-scarf","Indigo Trial Scarf","ITEM","long-field-scarf","43a1cfeedd881353c523c4e8a0263aa3b11fbf660ab8779d1b42faac598cc520","blue",{"cloth":"blue","trim":"black"},null,null,null,null],
+  ["indigo-tie","Indigo Head Tie","HEAD","headband-tied","1b7748e9daeaabc804e12a59cc615e912b6ac060893646f11bb27330d65b3d60","blue",{"cloth":"blue","secondary":"black"},"amethyst-tie","Amethyst","purple",{"cloth":"purple","secondary":"black"}],
+  ["pulse-plate","Pulse Plate","CHEST","plate","65a49e937fe588f563891aa9b95b62b89308925098a3f204cb3c7fe619fdc118","silver",{"metal":"silver","cloth":"black","gem":"blue","leather":"black","trim":"blue"},"amethyst-plate","Amethyst","black",{"metal":"black","cloth":"black","trim":"purple","leather":"black","gem":"purple"}],
+  ["pulse-boots","Pulse Boots","FEET","footarmour","3673ba339e8865945c024f4c4e9a0f672988e9db5f562505cdb79ed81e1ceb8b","silver",{"metal":"silver","trim":"blue"},"amethyst-boots","Amethyst","black",{"metal":"black","trim":"purple"}],
+  ["skyglass-sash","Skyglass Sash","WAIST","ragged-guard-sash","32a59ae4ab30694c003ce6998ba044bfea26c0cdf823247e4b0acf0d0886cbd6","guard-blue",{"cloth":"guard-blue","secondary":"guard-blue","trim":"guard-blue","metal":"guard-steel","wood":"guard-bronze","leather":"guard-binding"},"amethyst-sash","Amethyst","purple",{"cloth":"purple","secondary":"black","metal":"black","wood":"black","leather":"black","trim":"purple"}],
+  ["deck-warden-trousers","Deck Warden Trousers","LEGS","panelled-field-trousers","1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a","black",{"cloth":"black","secondary":"black","leather":"black","metal":"brown"},"night-watch-trousers","Night Watch","black",{"cloth":"black","metal":"gray","leather":"black","secondary":"black"}]
 ]', '$[*]' COLUMNS (
   itemKey VARCHAR(48) PATH '$[0]',
   itemName VARCHAR(80) PATH '$[1]',
@@ -4884,17 +4907,23 @@ LEFT JOIN ItemVariant AS dye ON dye.id = BINARY fit.dyeId
   AND BINARY dye.itemId = BINARY garment.id AND dye.characterProfile IS NULL
   AND BINARY dye.name = BINARY fit.dyeName AND dye.costType = 'MONEY' AND dye.cost = 0 AND dye.requiredItemId IS NULL
   AND BINARY dye.characterColor = BINARY fit.dyeColor AND dye.characterMaterialColors = fit.palette
-WHERE actor.userId IN ('creator-trial-student','creator-trial-genin')
+WHERE actor.userId IN ('creator-trial-student','creator-trial-genin','creator-trial-chunin')
   AND actor.isAi = TRUE AND actor.isSummon = FALSE
   AND (
     (BINARY actor.userId = 'creator-trial-student'
+     AND (fit.dyeId IS NULL OR fit.dyeId = 'silver-joints')
      AND fit.itemKey IN ('indigo-tie','deck-warden-trousers','indigo-field-wrap','indigo-sandals')
      AND BINARY actor.avatar = 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuPc3g1CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b'
      AND BINARY actor.avatarLight = 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrtvrVLqhuJPmdY8zI2ptZXAoEj1c6BMKvrQO')
     OR (BINARY actor.userId = 'creator-trial-genin'
+     AND (fit.dyeId IS NULL OR fit.dyeId = 'silver-joints')
      AND fit.itemKey IN ('indigo-tie','deck-warden-trousers','pulse-plate','pulse-boots','indigo-trial-scarf')
      AND BINARY actor.avatar = 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJh2nXBjMfUBdnwAX5LTajlNc4mrgzi0RJtqpM'
      AND BINARY actor.avatarLight = 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJypy1jpukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp')
+    OR (BINARY actor.userId = 'creator-trial-chunin'
+     AND fit.dyeId IN ('amethyst-tie','amethyst-plate','amethyst-boots','amethyst-sash','night-watch-trousers')
+     AND BINARY actor.avatar = 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ53hXBY797jl4ubX8xrRqTZasyMp2WA5eLGUP'
+     AND BINARY actor.avatarLight = 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy2ME4mqukVH2MI5Lo4ehEfAXvZdcmtWqPg7r')
   )
   AND (fit.dyeId IS NULL OR dye.id IS NOT NULL)
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;

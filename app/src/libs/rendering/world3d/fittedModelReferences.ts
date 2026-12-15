@@ -823,6 +823,11 @@ const pulseOutfit = new Map(clockworkOutfit)
   .set("CHEST", "plate")
   .set("ITEM_1", "long-field-scarf");
 
+const amethystOutfit = new Map(clockworkOutfit)
+  .set("feet", "footarmour")
+  .set("CHEST", "plate")
+  .set("WAIST", "ragged-guard-sash");
+
 const academyOutfit = new Map([
   ["body", "body"],
   ["CHEST", "tactical-cuirass"],
@@ -1628,6 +1633,7 @@ const completeOutfits = {
     keeperOutfit,
     clockworkOutfit,
     pulseOutfit,
+    amethystOutfit,
     lostShinobiOutfit,
     tiedHeadbandOutfit,
     new Map(shipwrightOutfit).set("feet", "boots"),
@@ -1734,8 +1740,29 @@ const pulseFits = new Map([
     ),
   ],
 ]);
+const amethystFits = new Map([
+  ...trialFits,
+  ["plate", characterManifestReferenceValidator.parse(fitted.plate.withAmethystPlates)],
+  [
+    "footarmour",
+    characterManifestReferenceValidator.parse(fitted.footarmour.withAmethystPlates),
+  ],
+  [
+    "ragged-guard-sash",
+    characterManifestReferenceValidator.parse(
+      fitted["ragged-guard-sash"].withAmethystPlates,
+    ),
+  ],
+  [
+    "panelled-field-trousers",
+    characterManifestReferenceValidator.parse(
+      fitted["panelled-field-trousers"].withAmethystPlates,
+    ),
+  ],
+]);
 const outfitFits = new Map([
   [pulseOutfit, pulseFits],
+  [amethystOutfit, amethystFits],
   [clockworkOutfit, clockworkFits],
   [radiantOutfit, radiantFits],
   [
