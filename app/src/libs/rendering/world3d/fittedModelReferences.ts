@@ -8,10 +8,14 @@ const foxTailPants = "yT1hFiwBqw7ZTu3eQOW9P";
 
 const foxTails = [foxTailPants, "AOIDPvY_Ko3lPbdUxofKL", "VdFaEliF0d6rz-1orjL6S"];
 
-// The crossed robe needs more clearance at the waist than a shirt.
-const ceremonialSash = characterManifestReferenceValidator.parse(
-  fitted.sash.overCeremonialWrap,
-);
+// The fan outfit has glass panels on the robe and a shorter sash that clears them.
+const echoFits = new Map([
+  [
+    "ceremonial-wrap",
+    characterManifestReferenceValidator.parse(fitted["ceremonial-wrap"].withEchoFan),
+  ],
+  ["sash", characterManifestReferenceValidator.parse(fitted.sash.withEchoFan)],
+]);
 
 const fittings = new Map(
   Object.entries(fitted).map(([id, entry]) => [
@@ -703,6 +707,7 @@ export const fittedModelReferences = (
         ({ slot, profile }) => slot && outfit.get(slot) === profile,
       ),
   );
+  const variants = matchedSet?.get("HEAD") === "echo-fan" ? echoFits : undefined;
   const slots = new Set<string>();
   const accessories = new Set<string>();
   const result = new Map<string, CharacterManifestReference>();
@@ -712,12 +717,7 @@ export const fittedModelReferences = (
     const fit = fittings.get(profile);
     if (!fit || reference(profile)?.sha256 !== fit.source) return;
     slots.add(slot);
-    result.set(
-      profile,
-      profile === "sash" && matchedSet?.get("CHEST") === "ceremonial-wrap"
-        ? ceremonialSash
-        : fit.manifest,
-    );
+    result.set(profile, variants?.get(profile) ?? fit.manifest);
     if (matchedSet) continue;
     if (slot === "head") {
       if (profile !== (appearance.body === "male" ? "head-hard" : "head-soft")) return;
