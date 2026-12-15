@@ -426,6 +426,75 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
   [
     ...equippedNpcAppearances,
     {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "light" },
+          { slot: "head", profile: "head-soft", color: "light", eyes: "brown" },
+          { slot: "hair", profile: "hair-messy", color: "black" },
+          {
+            slot: "legs",
+            profile: "loose-training-trousers",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+              secondary: "blue",
+              trim: "blue",
+              leather: "blue",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "open-toe-training-sandals",
+            color: "brown",
+            materialColors: {
+              leather: "brown",
+              trim: "traveller-cream",
+              cloth: "traveller-cream",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "field-wrap-top",
+            color: "green",
+            materialColors: {
+              cloth: "green",
+              secondary: "black",
+              trim: "black",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "conical-travel-hat",
+            color: "brown",
+            materialColors: { cloth: "brown", trim: "gold", leather: "brown" },
+          },
+          {
+            slot: "WAIST",
+            profile: "field-sash-pouch",
+            color: "brown",
+            materialColors: {
+              cloth: "traveller-cream",
+              leather: "brown",
+              trim: "brown",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "industrial-tank-pack",
+            color: "brown",
+            materialColors: { leather: "brown", metal: "brown", trim: "black" },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-YjFWldMKZ3HrNYLJRYOBH-main-aa597564d23e.webp",
+        "ai-sprite-20261018-YjFWldMKZ3HrNYLJRYOBH-thumbnail-149f874afb0e.png",
+      ],
+    },
+    {
       appearance: crownholdOutfit("sealbearer"),
       files: ["NZKVM_yx5ZHfXSRvzYvX4.webp"],
     },

@@ -3763,3 +3763,31 @@ WHERE actor.userId IN ('09gLgh9sCtshISC0dvpka', 'Q6QjSoH6d1SabfQOLb12-', 'qQn9h2
       AND BINARY costume.characterProfile = 'sleeved-segmented-cuirass' AND BINARY design.id = 'sleeved-segmented-cuirass' AND design.type = 'CHARACTER' AND design.hidden = FALSE
       AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'e9b2e9b6930b1bb78909cac8b8697ac56b42112eef0b74e6296f898db3cfed5b')
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'reed-travel-hat', 'Reed Travel Hat', 'A broad brown travel hat with a gold rim.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'HEAD', 'SELF', design.image, design.id, 'brown',
+  JSON_OBJECT('cloth','brown','trim','gold','leather','brown'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'conical-travel-hat' AND BINARY design.id = 'conical-travel-hat' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '39c501a63a764a25d8712717b3deccccd0097f0585439b17ab8d45fbe24ac5c1'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'reed-travel-hat'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId IN ('YjFWldMKZ3HrNYLJRYOBH', 'sxd1f3plxebhw4km47pgn4k4')
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND ((BINARY actor.userId = 'YjFWldMKZ3HrNYLJRYOBH' AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-YjFWldMKZ3HrNYLJRYOBH-main-aa597564d23e.webp')
+    OR (BINARY actor.userId = 'sxd1f3plxebhw4km47pgn4k4' AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-sxd1f3plxebhw4km47pgn4k4-main-6c6cfeb5b958.webp'))
+  AND BINARY costume.id = 'reed-travel-hat' AND BINARY costume.name = 'Reed Travel Hat'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'HEAD' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'brown'
+  AND costume.characterMaterialColors = JSON_OBJECT('cloth','brown','trim','gold','leather','brown')
+  AND BINARY costume.characterProfile = 'conical-travel-hat' AND BINARY design.id = 'conical-travel-hat' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '39c501a63a764a25d8712717b3deccccd0097f0585439b17ab8d45fbe24ac5c1'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;

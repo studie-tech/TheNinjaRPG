@@ -51,6 +51,42 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("equips a travel hat without replacing the face or assigning a second hat", async () => {
+    const db = await getTestDatabase();
+    const actors = [
+      {
+        userId: "YjFWldMKZ3HrNYLJRYOBH",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-YjFWldMKZ3HrNYLJRYOBH-main-aa597564d23e.webp",
+        avatarLight:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-YjFWldMKZ3HrNYLJRYOBH-thumbnail-149f874afb0e.png",
+        isAi: true,
+      },
+      {
+        userId: "sxd1f3plxebhw4km47pgn4k4",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-sxd1f3plxebhw4km47pgn4k4-main-6c6cfeb5b958.webp",
+        avatarLight:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-sxd1f3plxebhw4km47pgn4k4-thumbnail-49bd8832aa7a.png",
+        isAi: true,
+      },
+    ];
+    await insertUsers(actors);
+    await runRawSql(migration);
+    for (const actor of actors) {
+      const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+      expect(cosmeticSlots.map((x) => x.itemId)).toEqual(["reed-travel-hat"]);
+      const appearance = resolveNpcEquipment({ ...actor, cosmeticSlots });
+      expect(
+        appearance?.layers.filter((x) => x.slot === "HEAD").map((x) => x.profile),
+      ).toEqual(["conical-travel-hat"]);
+      expect(appearance?.layers.filter((x) => x.slot === "head")).toHaveLength(1);
+      expect(appearance).toEqual(resolveWorldActorAppearance(actor));
+      expect(appearance).toEqual(
+        resolveWorldActorAppearance({ ...actor, avatar: null }),
+      );
+    }
+  });
   it("uses only the coat for Crownhold and never claims the shared thumbnail", async () => {
     const db = await getTestDatabase();
     const actors = [
