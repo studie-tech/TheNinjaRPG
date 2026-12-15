@@ -8,6 +8,11 @@ const foxTailPants = "yT1hFiwBqw7ZTu3eQOW9P";
 
 const foxTails = [foxTailPants, "AOIDPvY_Ko3lPbdUxofKL", "VdFaEliF0d6rz-1orjL6S"];
 
+// The crossed robe needs more clearance at the waist than a shirt.
+const ceremonialSash = characterManifestReferenceValidator.parse(
+  fitted.sash.overCeremonialWrap,
+);
+
 const fittings = new Map(
   Object.entries(fitted).map(([id, entry]) => [
     id,
@@ -614,6 +619,27 @@ const tiedHeadbandOutfit = new Map([
   ["ARMS", "cloth-wrist-wraps"],
 ]);
 
+const echoesOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-flowing"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "ceremonial-wrap"],
+  ["HEAD", "echo-fan"],
+]);
+
+const glasswrightOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-flowing"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "ceremonial-wrap"],
+  ["HEAD", "echo-fan"],
+  ["WAIST", "sash"],
+]);
+
 const completeOutfits = {
   female: [
     fieldCoatOutfit,
@@ -625,6 +651,8 @@ const completeOutfits = {
     peachSpiritOutfit,
     daybreakOutfit,
     threadDollOutfit,
+    echoesOutfit,
+    glasswrightOutfit,
   ],
   male: [
     plateOutfit,
@@ -668,7 +696,7 @@ export const fittedModelReferences = (
   appearance: SpriteAppearance,
   reference: (id: string) => CharacterManifestReference | null | undefined,
 ) => {
-  const matchedSet = completeOutfits[appearance.body].some(
+  const matchedSet = completeOutfits[appearance.body].find(
     (outfit) =>
       outfit.size === appearance.layers.length &&
       appearance.layers.every(
@@ -684,7 +712,12 @@ export const fittedModelReferences = (
     const fit = fittings.get(profile);
     if (!fit || reference(profile)?.sha256 !== fit.source) return;
     slots.add(slot);
-    result.set(profile, fit.manifest);
+    result.set(
+      profile,
+      profile === "sash" && matchedSet?.get("CHEST") === "ceremonial-wrap"
+        ? ceremonialSash
+        : fit.manifest,
+    );
     if (matchedSet) continue;
     if (slot === "head") {
       if (profile !== (appearance.body === "male" ? "head-hard" : "head-soft")) return;
