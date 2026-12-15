@@ -1530,3 +1530,96 @@ it.each(["Male", "Female"])(
     }
   },
 );
+
+it.each(["Male", "Female"])(
+  "preserves reviewed rigid layers on the %s starter rig",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const accessories = Object.entries(fitted).filter(
+      ([, fit]) => "starterSlot" in fit,
+    );
+    expect(accessories.length).toBeGreaterThan(0);
+    for (const [profile, fit] of accessories) {
+      if (!("starterSlot" in fit)) throw new Error("Missing accessory slot");
+      const layer = { profile, slot: fit.starterSlot, color: "original" as const };
+      const look = { ...starter, layers: [...starter.layers, layer] };
+      expect(fittedModelReferences(look, lookup)?.get("body")?.sha256).toBe(
+        fitted.body.manifest.sha256,
+      );
+      expect(
+        (await resolveFittedModelReferences(look, lookup))?.get(profile)?.sha256,
+      ).toBe(fit.source);
+      const changed = (id: string) => (id === profile ? lookup("shirt") : lookup(id));
+      expect(await resolveFittedModelReferences(look, changed)).toBeUndefined();
+      for (const invalid of [
+        { ...layer, mirror: true },
+        { ...layer, slot: "WAIST" },
+      ]) {
+        expect(
+          fittedModelReferences(
+            { ...look, layers: [...starter.layers, invalid] },
+            lookup,
+          ),
+        ).toBeUndefined();
+      }
+    }
+  },
+);
+
+it.each([
+  {
+    name: "Chunin Outlaw 1",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-kHYEy1VxYMXj6etdI0LUW-main-31b8c51c1a04.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-kHYEy1VxYMXj6etdI0LUW-thumbnail-8f0fdf671bd2.png",
+    layers: 11,
+  },
+  {
+    name: "Chunin Outlaw 2",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-oLHZBrmZhEg2qpchCblNw-main-31b8c51c1a04.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-oLHZBrmZhEg2qpchCblNw-thumbnail-8f0fdf671bd2.png",
+    layers: 11,
+  },
+  {
+    name: "Mizu no Seirei",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-71AN-IjKcA8FrjirWLyDY-main-e04323156f1a.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-71AN-IjKcA8FrjirWLyDY-thumbnail-d489f42a7ebf.png",
+    layers: 7,
+  },
+  {
+    name: "Ravena Bloodsilk",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Vg5Tqp6mBvOJsm5zPMpdv-main-6727156fd8c8.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Vg5Tqp6mBvOJsm5zPMpdv-thumbnail-9fe48d3fa557.png",
+    layers: 12,
+  },
+  {
+    name: "Kaze no Seirei",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-SAZrjNFK30GatL9QsPZlN-main-4266bd4afe06.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-SAZrjNFK30GatL9QsPZlN-thumbnail-acd4b8defa12.png",
+    layers: 9,
+  },
+])(
+  "keeps the complete $name outfit across both portrait sizes",
+  ({ avatar, avatarLight, layers }) => {
+    const look = resolveWorldActorAppearance({ isAi: true, avatar });
+    if (!look) throw Error("Missing portrait outfit");
+    expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
+    expect(look.layers).toHaveLength(layers);
+    expect(fittedModelReferences(look, lookup)?.size).toBe(layers);
+    expect(
+      fittedModelReferences(
+        { ...look, layers: look.layers.filter((layer) => layer.slot !== "CHEST") },
+        lookup,
+      ),
+    ).toBeUndefined();
+  },
+);
