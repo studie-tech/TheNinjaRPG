@@ -47,6 +47,16 @@ export const shadeFittedCharacter = (
       outgoingLight = pigment + vec3(.24,.18,.16)*rim*smoothstep(-.2,.46,n.y);
       float ink = (1.-smoothstep(.035,.145,abs(n.z))) * (1.-smoothstep(.15,.43,fwidth(n.z)));
       outgoingLight = mix(outgoingLight,vec3(.009,.008,.019),ink*.86);
+      // Keep the illustrated key light, but let world light levels tint the palette
+      // when the sun sets and the renderer disables its shadow map.
+      #if NUM_DIR_LIGHTS > 0 && NUM_HEMI_LIGHTS > 0
+        float sunlight = directionalLights[0].color.r;
+        float skyFill = smoothstep(.5, 1.65, hemisphereLights[0].skyColor.b);
+        // A disabled sun is a graphics preference. Use the sky alone in that case.
+        float daylight = sunlight > 0. ? smoothstep(.1, 3., sunlight) : skyFill;
+        float exposure = .74 * daylight + .26 * skyFill;
+        outgoingLight *= mix(vec3(.39,.48,.68),vec3(1.),exposure);
+      #endif
       #ifdef WORLD_CLOUD_LIGHT
         outgoingLight *= mix(1.,cloudLight,.72);
       #endif
