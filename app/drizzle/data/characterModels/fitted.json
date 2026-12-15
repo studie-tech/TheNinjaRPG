@@ -88,5 +88,95 @@
       "category": "body",
       "format": "model"
     }
+  },
+  "sash": {
+    "source": "268b9eb523fd6c3f613b5ef11d6671f15da090132bf8848adf84a4d5c21626c1",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnKxfFKmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+      "sha256": "ff17d529814ba2f3d9e7a258b2e9b0466b2d8096d8c0c203265de55d22b623af",
+      "bytes": 1419,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "piercing": {
+    "source": "ae75bc26fa777812bbf527debf58ce12e4978731700c6329c8187b9e24521da1",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxL4PoxUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
+      "sha256": "20488675713179b1f17e36460cad2b0de074e107ef1ddaaee6c6674e8596bb07",
+      "bytes": 1261,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "necklace": {
+    "source": "e0e890f6650574d6850862f02567359b0d578fba58e92defd6a81548e27d61e6",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHIw4nqQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "af4d9d4a4788777010a90db8a941175e9049b7cd76993e08dd523eff82193b86",
+      "bytes": 1413,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "ring": {
+    "source": "856733578c71daa8d39324bb33a8b12bda6de840fc6e4953ab0a08ae40ae2770",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCmrI8Uy26OYrIJuNP1pvSyz29edFtKbngjRc",
+      "sha256": "b85282c260e7d7c6fe67660374c0ccaeb7af5dae3228a01ac69b930386b0a549",
+      "bytes": 1407,
+      "category": "accessory",
+      "format": "model"
+    }
+  },
+  "mask": {
+    "source": "f4c4708f19d0cf5da4f257e5c58a225b4c8e9b28672ca2f1f8bffe0b4b5bbdd6",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6iKZ4BDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+      "sha256": "c21e33e71fac226de5eac1dbf3ea83944e9589b88f65c8bc3849e9b7b78a7576",
+      "bytes": 1482,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "bracelet": {
+    "source": "a87a03ef8dda36468a26eca66251bb44a817c4d2f5a8888021115082e610b553",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2LQjJknMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+      "sha256": "4d56b95c7f1bd63c3139eb21a1d446b85f66445115eb718e59d424e9b216c729",
+      "bytes": 1379,
+      "category": "accessory",
+      "format": "model"
+    }
+  },
+  "crown": {
+    "source": "ce52076d181dac9e69b8d9b8d5086212cb66469467f861eeb64e9448dd5d5823",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzulACsxemvaQu94EYJs8HpxVzofny6iPtbgC",
+      "sha256": "5b33be4e5fd4a8c6b58ef907ca507466c6f618106fa904e2b027ab533594a82c",
+      "bytes": 1440,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "beads": {
+    "source": "c45de31440e23b3e6e322e5a8ca3ac48a6d1bec7e819e6d4af4468cbd3ff439f",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbQKj6yAtYUndMi56GkX19q0A4PzyeIloBrEa",
+      "sha256": "fff342025bd40485f4a2868fd6160b006b966f53b62ad8145e77f64f1add5332",
+      "bytes": 1414,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "glasses": {
+    "source": "42375f67baddb230fedff09f75c8e3cab9c1df48b47cfe8ddd5c08c672f9cd74",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPrMbBupKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
+      "sha256": "d39fa7441de860ab8179a8b003304df7ea77498f7cc6fc341893f84948f3b7e6",
+      "bytes": 1477,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }
