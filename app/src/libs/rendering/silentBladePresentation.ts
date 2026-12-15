@@ -71,8 +71,9 @@ export const silentBladeOutlawLooks = (region: SbRegion) => {
     version: 1,
     body,
     layers: [
-      { profile: "body", color: skin },
+      { slot: "body", profile: "body", color: skin },
       {
+        slot: "head",
         profile: body === "female" ? "head-soft" : "head-hard",
         color: skin,
         eyes: "brown",
@@ -135,10 +136,10 @@ export const silentBladeOutlawLooks = (region: SbRegion) => {
           ["dagger", "silver", "HAND"],
         ]),
         look("female", "light", [
-          ["shirt", "green"],
-          ["pants", "brown"],
-          ["sandals", "brown"],
-          ["hood", "green"],
+          ["shirt", "green", "shirt"],
+          ["pants", "brown", "legs"],
+          ["sandals", "brown", "feet"],
+          ["hood", "green", "HEAD"],
           ["sickle", "silver", "HAND"],
         ]),
         look("male", "olive", [
@@ -196,10 +197,10 @@ export const silentBladeOutlawLooks = (region: SbRegion) => {
     hyorin: {
       crew: [
         look("male", "light", [
-          ["cloak", "white"],
-          ["pants", "gray"],
-          ["boots", "brown"],
-          ["hood", "white"],
+          ["cloak", "white", "CHEST"],
+          ["pants", "gray", "legs"],
+          ["boots", "brown", "feet"],
+          ["hood", "white", "HEAD"],
           ["spear", "brown", "HAND"],
         ]),
         look("female", "light", [
@@ -238,18 +239,18 @@ export const silentBladeOutlawLooks = (region: SbRegion) => {
           ["scimitar", "silver", "HAND"],
         ]),
         look("female", "olive", [
-          ["shirt", "black"],
-          ["pants", "purple"],
-          ["sandals", "brown"],
-          ["mask", "black"],
-          ["hair-ponytail", "black"],
+          ["shirt", "black", "shirt"],
+          ["pants", "purple", "legs"],
+          ["sandals", "brown", "feet"],
+          ["mask", "black", "HEAD"],
+          ["hair-ponytail", "black", "hair"],
           ["dagger", "gold", "HAND"],
         ]),
         look("male", "olive", [
-          ["leather", "black"],
-          ["pants", "black"],
-          ["boots", "black"],
-          ["wide-hat", "black"],
+          ["leather", "black", "CHEST"],
+          ["pants", "black", "legs"],
+          ["boots", "black", "feet"],
+          ["wide-hat", "black", "HEAD"],
           ["whip", "brown", "HAND"],
         ]),
       ],
