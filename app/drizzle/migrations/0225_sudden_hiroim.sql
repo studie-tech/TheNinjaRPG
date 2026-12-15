@@ -4256,9 +4256,21 @@ SELECT actor.userId, costume.slot, costume.id
 FROM UserData AS actor
 INNER JOIN Item AS costume ON costume.id = 'flowering-halo'
 INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
-WHERE actor.userId = 'yyl49IwWOet9jax-5Dv0a' AND BINARY actor.userId = 'yyl49IwWOet9jax-5Dv0a'
-  AND actor.isAi = TRUE AND actor.isSummon = FALSE AND actor.inArena = TRUE
-  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/m-Dl27oHF1rtNlyAm-dv6.webp'
+WHERE actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND (
+    (actor.userId = 'yyl49IwWOet9jax-5Dv0a' AND BINARY actor.userId = 'yyl49IwWOet9jax-5Dv0a'
+      AND actor.inArena = TRUE AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/m-Dl27oHF1rtNlyAm-dv6.webp')
+    OR (actor.userId = 'H0x1INArubwEtPMt0YR0e' AND BINARY actor.userId = 'H0x1INArubwEtPMt0YR0e'
+      AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/bn0WSLZhQDTiNPWveEtmy.webp'
+      AND EXISTS (
+        SELECT 1 FROM AiTransformation AS phase
+        INNER JOIN UserData AS origin ON origin.userId = phase.userId
+        WHERE phase.userId = 'yyl49IwWOet9jax-5Dv0a' AND BINARY phase.userId = 'yyl49IwWOet9jax-5Dv0a'
+          AND BINARY origin.userId = BINARY phase.userId AND BINARY phase.nextAiId = BINARY actor.userId
+          AND origin.isAi = TRUE AND origin.isSummon = FALSE AND origin.inArena = TRUE
+          AND BINARY origin.avatar = 'https://ui0arpl8sm.ufs.sh/f/m-Dl27oHF1rtNlyAm-dv6.webp'
+      ))
+  )
   AND BINARY costume.id = 'flowering-halo' AND BINARY costume.name = 'Flowering Halo'
   AND costume.itemType = 'COSMETIC' AND costume.slot = 'HEAD' AND costume.inShop = FALSE AND costume.hidden = FALSE
   AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()

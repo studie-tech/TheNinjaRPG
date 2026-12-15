@@ -2,6 +2,7 @@ import { beforeEach, expect, it } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import {
+  aiTransformation,
   gameAsset,
   item,
   itemVariant,
@@ -37,6 +38,7 @@ const costumeId = "foundry-work-apron";
 describeWithDatabase("NPC visual equipment", () => {
   beforeEach(async () => {
     await resetTables(
+      aiTransformation,
       gameAsset,
       item,
       itemVariant,
@@ -50,6 +52,52 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateCharacterSceneCatalog(),
       invalidateOverworldSectorPlacements(),
     ]);
+  });
+  it("shares the halo with the linked arena transformation only", async () => {
+    const db = await getTestDatabase();
+    const base = {
+      userId: "yyl49IwWOet9jax-5Dv0a",
+      avatar: "https://ui0arpl8sm.ufs.sh/f/m-Dl27oHF1rtNlyAm-dv6.webp",
+      avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-3HSEIuoWRX10JnUkvXvkT.png",
+      isAi: true,
+      inArena: true,
+    };
+    const divine = {
+      userId: "H0x1INArubwEtPMt0YR0e",
+      avatar: "https://ui0arpl8sm.ufs.sh/f/bn0WSLZhQDTiNPWveEtmy.webp",
+      avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-1HyvJfydYtxpJALCz7DWC.png",
+      isAi: true,
+      inArena: false,
+    };
+    await insertUsers([base, divine]);
+    await runRawSql(migration);
+    expect(await listCosmeticSlots(db, divine.userId)).toHaveLength(0);
+    await db.insert(aiTransformation).values({
+      userId: base.userId,
+      nextAiId: divine.userId,
+      announce: "Divine",
+      log: "Transformed",
+      tier: 1,
+      color: 0,
+      glow: 0,
+    });
+    await runRawSql(migration);
+    await runRawSql(migration);
+    for (const actor of [base, divine]) {
+      const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+      expect(cosmeticSlots.map((s) => s.itemId)).toEqual(["flowering-halo"]);
+      const fitted = resolveNpcEquipment({ ...actor, cosmeticSlots });
+      expect(fitted?.layers.find((l) => l.slot === "HEAD")?.profile).toBe(
+        "blossom-wheel",
+      );
+      expect(fitted).toEqual(resolveWorldActorAppearance(actor));
+      expect(fitted).toEqual(
+        resolveWorldActorAppearance({ ...actor, avatar: actor.avatarLight }),
+      );
+    }
+    expect(resolveWorldActorAppearance(divine)).not.toEqual(
+      resolveWorldActorAppearance(base),
+    );
   });
   it("shares the foundry accessories across keeper portraits without overwriting a saved slot", async () => {
     const db = await getTestDatabase();
