@@ -773,6 +773,21 @@ const keeperOutfit = new Map([
   ["HAND_2", "ampoule-toolcase"],
 ]);
 
+const yokuboshiOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-wavy"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "ceremonial-wrap"],
+  ["ARMS", "armarmour"],
+  ["BACK", "plain-travel-cloak"],
+  ["HEAD", "radiant-wheel"],
+  ["PLATE", "close-segmented-armour"],
+  ["HAND_1", "dagger"],
+  ["HAND_2", "dagger"],
+]);
+
 const radiantOutfit = new Map([
   ["body", "body"],
   ["head", "head-soft"],
@@ -1379,6 +1394,7 @@ const completeOutfits = {
     echoesOutfit,
     glasswrightOutfit,
     radiantOutfit,
+    yokuboshiOutfit,
   ],
   male: [
     chuninOutlawOutfit,
@@ -1554,6 +1570,24 @@ const outfitFits = new Map([
   [pulseOutfit, pulseFits],
   [clockworkOutfit, clockworkFits],
   [radiantOutfit, radiantFits],
+  [
+    yokuboshiOutfit,
+    new Map([
+      ...radiantFits,
+      [
+        "ceremonial-wrap",
+        characterManifestReferenceValidator.parse(
+          fitted["ceremonial-wrap"].withCeremonialPlate,
+        ),
+      ],
+      [
+        "close-segmented-armour",
+        characterManifestReferenceValidator.parse(
+          fitted["close-segmented-armour"].withCeremonialPlate,
+        ),
+      ],
+    ]),
+  ],
   [echoesOutfit, echoFits],
   [glasswrightOutfit, echoFits],
   [sealbearerOutfit, toolFits],
