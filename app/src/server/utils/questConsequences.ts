@@ -1075,10 +1075,11 @@ const executeClaimedQuestConsequences = async ({
               questAttempt: opponent.questId
                 ? findManagedQuestAttempt(user.userQuests, opponent.questId)
                 : undefined,
-              // Honour the player's stored preference for quest fights and random
-              // encounters (including hunting) alike; initiateBattle gates on
-              // AutoCombatBattleTypes, which admits every non-PvP battle type.
-              autoCombatUserIds: user.defaultAutoCombat ? [user.userId] : undefined,
+              // Academy lessons require the player to choose each action, including on retry.
+              autoCombatUserIds:
+                !opponent.combatLesson && user.defaultAutoCombat
+                  ? [user.userId]
+                  : undefined,
             },
             opponent.type === "random_encounter" ? "RANDOM_ENCOUNTER" : "QUEST",
             opponent.scaleGains ?? 1,
