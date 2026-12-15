@@ -566,6 +566,72 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
     {
       appearance: {
         version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "light" },
+          { slot: "head", profile: "head-hard", color: "light", eyes: "blue" },
+          {
+            slot: "legs",
+            profile: "panelled-field-trousers",
+            color: "gray",
+            materialColors: {
+              cloth: "gray",
+              metal: "silver",
+              secondary: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "open-toe-training-sandals",
+            color: "blue",
+            materialColors: { cloth: "blue", leather: "black" },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "silver",
+            materialColors: { metal: "silver", trim: "black" },
+          },
+          {
+            slot: "FACE",
+            profile: "smooth-face-mask",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              gem: "blue",
+              trim: "silver",
+              leather: "black",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "headband-tied",
+            color: "blue",
+            materialColors: { cloth: "blue", secondary: "black" },
+          },
+          {
+            slot: "CHEST",
+            profile: "field-wrap-top",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+              trim: "white",
+              secondary: "black",
+              leather: "black",
+              gem: "black",
+            },
+          },
+        ],
+      },
+      files: [
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuPc3g1CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrtvrVLqhuJPmdY8zI2ptZXAoEj1c6BMKvrQO",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
         body: "female",
         layers: [
           { slot: "body", profile: "body", color: "light" },

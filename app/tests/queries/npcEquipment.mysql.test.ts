@@ -70,6 +70,73 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("equips the trial stand-in without changing staff dyes or shared portraits", async () => {
+    const db = await getTestDatabase();
+    const actor = {
+      userId: "creator-trial-student",
+      avatar:
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuPc3g1CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+      avatarLight:
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrtvrVLqhuJPmdY8zI2ptZXAoEj1c6BMKvrQO",
+      isAi: true,
+    };
+    const copy = { ...actor, userId: "unrelated-trial" };
+    await insertUsers([actor, copy]);
+    await db.insert(gameAsset).values({
+      id: "headband-tied",
+      name: "Tied band",
+      type: "CHARACTER",
+      image: "https://uploadthing.b-cdn.net/f/tied-band",
+      frames: 1,
+      speed: 1,
+      licenseDetails: "",
+      url: "",
+      onInitialBattleField: false,
+      hidden: false,
+      characterManifest: characterManifestReferenceValidator.parse({
+        ...fittedProfiles["headband-tied"].manifest,
+        sha256: fittedProfiles["headband-tied"].source,
+      }),
+    });
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+    expect(cosmeticSlots.map((x) => x.itemId).sort()).toEqual([
+      "deck-warden-trousers",
+      "indigo-field-wrap",
+      "indigo-sandals",
+      "indigo-tie",
+    ]);
+    expect(cosmeticSlots.find((x) => x.slot === "LEGS")?.variantId).toBe(
+      "silver-joints",
+    );
+    expect(await listCosmeticSlots(db, copy.userId)).toHaveLength(0);
+    const appearance = resolveWorldActorAppearance(actor);
+    expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
+    if (!appearance) throw Error("Missing trial outfit");
+    const refs = fittedModelReferences(appearance, lookupProfile);
+    expect(refs?.get("smooth-face-mask")?.sha256).toBe(
+      fittedProfiles["smooth-face-mask"].withClockworkMask.sha256,
+    );
+    await db.delete(userCosmeticSlot);
+    await db
+      .update(itemVariant)
+      .set({ characterColor: "red" })
+      .where(eq(itemVariant.id, "silver-joints"));
+    await db.update(item).set({ inShop: true }).where(eq(item.id, "indigo-tie"));
+    await runRawSql(migration);
+    expect(
+      (await listCosmeticSlots(db, actor.userId)).map((row) => row.slot).sort(),
+    ).toEqual(["CHEST", "FEET"]);
+    await db.delete(userCosmeticSlot);
+    await db
+      .update(userData)
+      .set({ avatarLight: "https://uploadthing.b-cdn.net/f/custom" })
+      .where(eq(userData.userId, actor.userId));
+    await runRawSql(migration);
+    expect(await listCosmeticSlots(db, actor.userId)).toHaveLength(0);
+  });
+
   it("shares the ship crew dyes without changing the published outfits or staff choices", async () => {
     const db = await getTestDatabase();
     const crew = [
@@ -223,19 +290,9 @@ describeWithDatabase("NPC visual equipment", () => {
     expect(fitted?.layers.find((l) => l.slot === "feet")?.profile).toBe(
       "shoes-9c8907d1e0",
     );
-    const profiles = new Map(Object.entries(fittedProfiles));
     for (const appearance of [resolved, fitted]) {
       if (!appearance) throw new Error("Missing shipwright equipment");
-      const refs = fittedModelReferences(appearance, (id) => {
-        const profile = profiles.get(id);
-        return (
-          profile &&
-          characterManifestReferenceValidator.parse({
-            ...profile.manifest,
-            sha256: profile.source,
-          })
-        );
-      });
+      const refs = fittedModelReferences(appearance, lookupProfile);
       expect(refs?.size).toBe(appearance.layers.length);
       expect(refs?.get("beard-full")?.sha256).toBe(
         fittedProfiles["beard-full"].manifest.sha256,
@@ -1330,6 +1387,18 @@ describeWithDatabase("NPC visual equipment", () => {
     expect(await db.select().from(userCosmeticSlot)).toHaveLength(0);
   });
 });
+
+const profiles = new Map(Object.entries(fittedProfiles));
+const lookupProfile = (id: string) => {
+  const profile = profiles.get(id);
+  return (
+    profile &&
+    characterManifestReferenceValidator.parse({
+      ...profile.manifest,
+      sha256: profile.source,
+    })
+  );
+};
 
 const insertSashDesign = async () => {
   const db = await getTestDatabase();
