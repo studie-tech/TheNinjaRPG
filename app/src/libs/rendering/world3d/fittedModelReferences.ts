@@ -510,6 +510,39 @@ const vulcanOutfit = new Map([
   ["NECKLACE", "neck-wrap"],
 ]);
 
+const gatemasterOutfit = new Map([
+  ["body", "shadow-body"],
+  ["head", "shadow-head"],
+  ["hair", "hair-ponytail"],
+  ["legs", "panelled-field-trousers"],
+  ["feet", "shoes-253094259c"],
+  ["CHEST", "lapped-guard-cuirass"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["ARMS", "wrapped-forearm-plates"],
+  ["HANDS", "gloves-564c192a68"],
+  ["NECK", "low-neck-wrap"],
+  ["BACK", "ragged-serpent-cloak"],
+  ["HEAD", "ridged-guard-visor"],
+  ["WAIST", "ragged-guard-sash"],
+]);
+
+const skyglassOutfit = new Map([
+  ["body", "shadow-body"],
+  ["head", "shadow-head"],
+  ["legs", "pants"],
+  ["feet", "shoes-253094259c"],
+  ["BACK", "long-field-scarf"],
+  ["NECK", "low-neck-wrap"],
+  ["HEAD", "rounded-hood"],
+  ["CHEST", "lapped-guard-cuirass"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["ARMS", "wrapped-forearm-plates"],
+  ["HANDS", "gloves-564c192a68"],
+  ["FACE", "ridged-guard-visor"],
+  ["SHINS", "rounded-knee-greaves"],
+  ["WAIST", "ragged-guard-sash"],
+]);
+
 const completeOutfits = {
   female: [
     fieldCoatOutfit,
@@ -546,6 +579,8 @@ const completeOutfits = {
     crystalGuardianOutfit,
     zakkuOutfit,
     vulcanOutfit,
+    gatemasterOutfit,
+    skyglassOutfit,
   ],
 };
 
