@@ -394,7 +394,7 @@ it.each([false, true])(
       source,
       /const \{\s*mutate: mutateAction,\s*isPending\s*\}\s*=\s*api\.combat\.performAction\.useMutation\(/,
     );
-    const battle = { id: "settled-arena", version: 2 };
+    const battle = { id: "settled-arena", version: 2, extraState: {} };
     const result = { outcome: "Won", notifications: [] };
     let state: {
       battle: typeof battle;
