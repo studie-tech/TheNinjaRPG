@@ -29,6 +29,13 @@ const fittings = new Map(
 
 // Layered locks extend past the temples and nape into the headgear and collar area.
 const layeredHair = ["hair-parted", "hair-wavy", "hair-messy", "hairstyle-8ce97878bc"];
+// These cuts have a fitted palette for the fringe supplied by headwear.
+const coveredOnlyHair = [
+  "hair-bob",
+  "hair-windswept",
+  "hair-flowing",
+  "hairstyle-0f0698794a",
+];
 const clearOfHair = new Set([
   "body",
   "shirt",
@@ -50,7 +57,7 @@ const clearOfHair = new Set([
 // Two items can occupy distinct inventory slots but still compete for one necklace fit.
 const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   ["body", ["body"]],
-  ["hair", ["hair-short", "hair-ponytail", ...layeredHair]],
+  ["hair", ["hair-short", "hair-ponytail", ...layeredHair, ...coveredOnlyHair]],
   ["shirt", ["shirt"]],
   ["legs", ["pants"]],
   ["feet", ["sandals"]],
@@ -935,8 +942,17 @@ export const fittedModelReferences = (
     }
   }
   if (matchedSet) return result;
-  // Only mix layered hair with items that keep the head and collar clear.
+  const coversHair =
+    result.has("helmet-horned") ||
+    result.has("hood") ||
+    result.has("hood-horned") ||
+    result.has("wide-hat");
+  // The headpiece replaces the entire hair slot. The saved design still
+  // supplies its palette and must pass the same source revision check.
+  const replacesHair = coversHair || foxEars.some((id) => result.has(id));
+  if (!replacesHair && coveredOnlyHair.some((id) => result.has(id))) return;
   if (
+    !replacesHair &&
     layeredHair.some((id) => result.has(id)) &&
     appearance.layers.some(
       ({ slot, profile }) =>
@@ -968,11 +984,6 @@ export const fittedModelReferences = (
       result.has("sash"))
   )
     return;
-  const coversHair =
-    result.has("helmet-horned") ||
-    result.has("hood") ||
-    result.has("hood-horned") ||
-    result.has("wide-hat");
   // The rim sits against both temples.
   if (
     coversHair &&
