@@ -4,6 +4,7 @@ import {
   resolveSpriteAppearance,
   withSpriteEquipment,
 } from "@/libs/characterSprites/appearance";
+import { LEMU_APPEARANCE } from "@/libs/characterSprites/lemu";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import {
   fittedArtworkFingerprint,
@@ -1486,3 +1487,46 @@ it("keeps the extended idle and robe specific to the complete lantern outfit", (
     ),
   ).toBeUndefined();
 });
+
+it("fits the complete Academy outfit without accepting partial substitutions", () => {
+  const selected = fittedModelReferences(LEMU_APPEARANCE, lookup);
+  expect(selected?.size).toBe(LEMU_APPEARANCE.layers.length);
+  expect(selected?.get("tactical-cuirass")?.sha256).toBe(
+    fitted["tactical-cuirass"].manifest.sha256,
+  );
+  expect(selected?.get("hair-long")?.sha256).toBe(fitted["hair-long"].manifest.sha256);
+  expect(
+    fittedModelReferences(
+      {
+        ...LEMU_APPEARANCE,
+        layers: LEMU_APPEARANCE.layers.filter((layer) => layer.slot !== "belt"),
+      },
+      lookup,
+    ),
+  ).toBeUndefined();
+});
+
+it.each(["Male", "Female"])(
+  "keeps open-collar %s cuts clear of raised clothing",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender, attributes: ["Long Hair"] });
+    expect(starter.layers.find((layer) => layer.slot === "hair")?.profile).toBe(
+      "hair-long",
+    );
+    for (const profile of ["hair-long", "hair-low-spikes"] as const) {
+      const look = {
+        ...starter,
+        layers: starter.layers.map((layer) =>
+          layer.slot === "hair" ? { ...layer, profile } : layer,
+        ),
+      };
+      expect(fittedModelReferences(look, lookup)?.get(profile)?.sha256).toBe(
+        fitted[profile].manifest.sha256,
+      );
+      const cloak = withSpriteEquipment(look, [
+        { slot: "CHEST", profile: "hooded-cloak", color: "black" },
+      ]);
+      expect(fittedModelReferences(cloak, lookup)).toBeUndefined();
+    }
+  },
+);

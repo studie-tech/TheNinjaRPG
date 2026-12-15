@@ -2003,5 +2003,35 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  "hair-long": {
+    "source": "43eb35ae2cec9ad4f7b1ee5622e05447e1e665ebebb86f034b58b841691d8de3",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJotJvl9Z9MPZpHJ7VliuEWDfATdxhv62SXnm4",
+      "sha256": "de1ca0a2ca32c52a59d6171077008fd6d244063236c2d1519164b7287c87fb03",
+      "bytes": 1280,
+      "category": "hair",
+      "format": "model"
+    }
+  },
+  "tactical-cuirass": {
+    "source": "cf328497e6920830d63ff14194fb06111abe2031f5cfe067d02f7d68dd9f884a",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMAMnP2tsO4cexqW2RDgkE3zZbNXSFGitmnar",
+      "sha256": "607a7824bf91815437e37bd760d0d7b279c5d0d3fb2d01b6e677a0509fc61062",
+      "bytes": 1566,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "hair-low-spikes": {
+    "source": "c9b3717adc361508fb77c4121695d48807cece3493125129b2571cac57272602",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFNOhKfG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+      "sha256": "6baa135c66047c5ad8a701017af8399d3908c968ba7b99aa5306c30edfdde1f9",
+      "bytes": 1291,
+      "category": "hair",
+      "format": "model"
+    }
   }
 }

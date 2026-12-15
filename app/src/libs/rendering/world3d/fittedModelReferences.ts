@@ -70,6 +70,7 @@ const coveredOnlyHair = [
   "hair-flowing",
   "hairstyle-0f0698794a",
 ];
+const openCollarHair = ["hair-long", "hair-low-spikes"];
 const clearOfHair = new Set([
   "body",
   "shirt",
@@ -92,7 +93,16 @@ const clearOfHair = new Set([
 // Two items can occupy distinct inventory slots but still compete for one necklace fit.
 const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   ["body", ["body"]],
-  ["hair", ["hair-short", "hair-ponytail", ...layeredHair.keys(), ...coveredOnlyHair]],
+  [
+    "hair",
+    [
+      "hair-short",
+      "hair-ponytail",
+      ...openCollarHair,
+      ...layeredHair.keys(),
+      ...coveredOnlyHair,
+    ],
+  ],
   ["shirt", ["shirt"]],
   ["legs", ["pants"]],
   ["feet", ["sandals"]],
@@ -790,8 +800,21 @@ const pulseOutfit = new Map(clockworkOutfit)
   .set("CHEST", "plate")
   .set("ITEM_1", "long-field-scarf");
 
+const academyOutfit = new Map([
+  ["body", "body"],
+  ["CHEST", "tactical-cuirass"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["head", "head-soft"],
+  ["hair", "hair-long"],
+  ["gloves", "gloves"],
+  ["belt", "belt"],
+  ["mask", "mask"],
+]);
+
 const completeOutfits = {
   female: [
+    academyOutfit,
     fieldCoatOutfit,
     hoodedFieldCoatOutfit,
     salvagerOutfit,
@@ -1100,6 +1123,15 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
   // Check clearance against every visible layer, regardless of inventory slot.
   if (!replacesHair) {
     const hair = appearance.layers.find(({ slot }) => slot === "hair");
+    if (
+      hair &&
+      openCollarHair.includes(hair.profile) &&
+      appearance.layers.some(
+        ({ slot, profile }) =>
+          slot !== "head" && slot !== "hair" && !clearOfHair.has(profile),
+      )
+    )
+      return;
     const tiePonytail = hair?.profile === "hair-ponytail" && result.has("hooded-cloak");
     const tucked = tiePonytail ? tiedPonytail : hair && layeredHair.get(hair.profile);
     if (hair && tucked) {
