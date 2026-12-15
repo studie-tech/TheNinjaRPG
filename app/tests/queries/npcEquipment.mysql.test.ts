@@ -680,6 +680,13 @@ describeWithDatabase("NPC visual equipment", () => {
         itemId: "1ol3foKQE3WxQrCqJzYGF",
         name: "Gatemaster's Sash",
       },
+      {
+        userId: "Mcuibd-BSYHdiqoLmDQL9",
+        avatar:
+          "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzWyyfGIFZQxhTPKCRS8zq7UrL0mGONAeDwiMv",
+        itemId: "uOghlR4lpU3gz2lIy44CI",
+        name: "Demon Priest's Sash",
+      },
     ];
     await insertUsers(
       actors.map(({ userId, avatar }) => ({ userId, avatar, isAi: true })),
@@ -734,7 +741,7 @@ describeWithDatabase("NPC visual equipment", () => {
     const original = await db.select().from(userItem);
     await runRawSql(migration);
     const placements = await selectActiveSectorPlacements(db);
-    expect(placements).toHaveLength(2);
+    expect(placements).toHaveLength(actors.length);
     for (const placement of placements) {
       const actor = placement.aiTemplate;
       if (!actor) throw Error("Missing actor");

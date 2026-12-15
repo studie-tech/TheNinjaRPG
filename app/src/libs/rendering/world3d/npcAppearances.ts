@@ -250,6 +250,82 @@ const equippedNpcAppearances: WorldNpcOutfit[] = [
       body: "male",
       layers: [
         { slot: "body", profile: "body", color: "light" },
+        { slot: "head", profile: "head-hard", color: "light", eyes: "red" },
+        { slot: "hair", profile: "hair-flowing", color: "white" },
+        { slot: "legs", profile: "pants", color: "black" },
+        {
+          slot: "feet",
+          profile: "boots",
+          color: "black",
+          materialColors: { trim: "gold", leather: "black" },
+        },
+        {
+          slot: "CHEST",
+          profile: "ceremonial-wrap",
+          color: "black",
+          materialColors: {
+            cloth: "black",
+            secondary: "black",
+            trim: "gold",
+            leather: "black",
+          },
+        },
+        {
+          slot: "FACE",
+          profile: "smooth-face-mask",
+          color: "white",
+          materialColors: { cloth: "white", trim: "red", leather: "black", gem: "red" },
+        },
+        {
+          slot: "HORNS",
+          profile: "pact-horns",
+          color: "red",
+          materialColors: { metal: "red", secondary: "black" },
+        },
+        { slot: "NECKLACE", profile: "beads", color: "red" },
+        {
+          slot: "SHOULDERS",
+          profile: "field-shoulder-guards",
+          color: "black",
+          materialColors: {
+            metal: "black",
+            trim: "gold",
+            secondary: "red",
+            cloth: "black",
+            leather: "black",
+          },
+        },
+        {
+          slot: "HAND_1",
+          profile: "caged-crystal-staff",
+          color: "gold",
+          materialColors: { metal: "gold", wood: "black", gem: "red" },
+        },
+        {
+          slot: "WAIST",
+          profile: "ragged-guard-sash",
+          color: "red",
+          materialColors: {
+            cloth: "red",
+            secondary: "black",
+            leather: "red",
+            trim: "gold",
+          },
+        },
+      ],
+    },
+    files: [
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzWyyfGIFZQxhTPKCRS8zq7UrL0mGONAeDwiMv",
+      "thumbnail-aE4r5vDvxBbeLpA3xwjzH.png",
+    ],
+    equipmentSlots: ["WAIST"],
+  },
+  {
+    appearance: {
+      version: 1,
+      body: "male",
+      layers: [
+        { slot: "body", profile: "body", color: "light" },
         { slot: "head", profile: "head-hard", color: "light", eyes: "brown" },
         { slot: "hair", profile: "hair-short", color: "black" },
         { slot: "beard", profile: "beard-stubble", color: "black" },
