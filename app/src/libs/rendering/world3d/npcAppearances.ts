@@ -1,8 +1,194 @@
+import type { ItemSlot } from "@/drizzle/constants";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
 /** Native outfits bind only distinct authored NPC media; shared account avatars remain unclaimed. */
+export type WorldNpcOutfit = {
+  files: string[];
+  appearance: SpriteAppearance;
+  equipmentSlots?: ItemSlot[];
+};
+const equippedNpcAppearances: WorldNpcOutfit[] = [
+  {
+    appearance: {
+      version: 1,
+      body: "male",
+      layers: [
+        { slot: "body", profile: "body", color: "light" },
+        { slot: "head", profile: "head-hard", color: "light", eyes: "brown" },
+        { slot: "hair", profile: "hair-short", color: "black" },
+        { slot: "beard", profile: "beard-stubble", color: "black" },
+        { slot: "legs", profile: "pants", color: "black" },
+        {
+          slot: "feet",
+          profile: "boots",
+          color: "brown",
+          materialColors: { leather: "brown", metal: "gray", trim: "black" },
+        },
+        {
+          slot: "CHEST",
+          profile: "leather-work-apron",
+          color: "black",
+          materialColors: {
+            cloth: "black",
+            secondary: "black",
+            leather: "brown",
+            trim: "silver",
+            gem: "brown",
+          },
+        },
+        {
+          slot: "SHOULDERS",
+          profile: "left-lapped-pauldron",
+          color: "gray",
+          materialColors: {
+            metal: "gray",
+            cloth: "black",
+            leather: "black",
+            secondary: "black",
+            trim: "silver",
+          },
+        },
+        {
+          slot: "ARMS",
+          profile: "armarmour",
+          color: "brown",
+          materialColors: {
+            cloth: "black",
+            leather: "brown",
+            metal: "brown",
+            trim: "gray",
+          },
+        },
+        { slot: "NECK", profile: "low-neck-wrap", color: "black" },
+        {
+          slot: "WAIST",
+          profile: "sash",
+          color: "brown",
+          materialColors: {
+            cloth: "brown",
+            secondary: "black",
+            leather: "brown",
+            trim: "black",
+          },
+        },
+      ],
+    },
+    files: [
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz5ShLwG3k4sAT0ftkQShaR5EpVFJWLueXM6co",
+      "thumbnail-9Vc74gDCmLZboby4BRje9.png",
+    ],
+    equipmentSlots: ["WAIST"],
+  },
+  {
+    appearance: {
+      version: 1,
+      body: "male",
+      layers: [
+        { slot: "body", profile: "shadow-body", color: "shadow" },
+        { slot: "head", profile: "shadow-head", color: "shadow", eyes: "blue" },
+        { slot: "hair", profile: "hair-ponytail", color: "black" },
+        {
+          slot: "legs",
+          profile: "panelled-field-trousers",
+          color: "black",
+          materialColors: {
+            metal: "gray",
+            cloth: "black",
+            leather: "black",
+            secondary: "black",
+            trim: "silver",
+          },
+        },
+        {
+          slot: "feet",
+          profile: "shoes-253094259c",
+          color: "black",
+          materialColors: {
+            metal: "gray",
+            cloth: "black",
+            leather: "black",
+            secondary: "black",
+            trim: "silver",
+          },
+        },
+        {
+          slot: "CHEST",
+          profile: "lapped-guard-cuirass",
+          color: "gray",
+          materialColors: {
+            metal: "gray",
+            cloth: "black",
+            leather: "black",
+            secondary: "black",
+            trim: "silver",
+          },
+        },
+        {
+          slot: "SHOULDERS",
+          profile: "field-shoulder-guards",
+          color: "black",
+          materialColors: { metal: "black", trim: "gray", cloth: "black" },
+        },
+        {
+          slot: "ARMS",
+          profile: "wrapped-forearm-plates",
+          color: "gray",
+          materialColors: {
+            metal: "gray",
+            cloth: "black",
+            leather: "black",
+            secondary: "black",
+            trim: "silver",
+          },
+        },
+        {
+          slot: "HANDS",
+          profile: "gloves-564c192a68",
+          color: "black",
+          materialColors: {
+            metal: "gray",
+            cloth: "black",
+            leather: "black",
+            secondary: "black",
+            trim: "silver",
+          },
+        },
+        { slot: "NECK", profile: "low-neck-wrap", color: "black" },
+        {
+          slot: "BACK",
+          profile: "ragged-serpent-cloak",
+          color: "black",
+          materialColors: { cloth: "black", secondary: "red", trim: "red" },
+        },
+        {
+          slot: "HEAD",
+          profile: "ridged-guard-visor",
+          color: "gray",
+          materialColors: { metal: "gray", trim: "gold", cloth: "black", gem: "red" },
+        },
+        {
+          slot: "WAIST",
+          profile: "ragged-guard-sash",
+          color: "black",
+          materialColors: {
+            cloth: "black",
+            secondary: "red",
+            leather: "red",
+            trim: "gray",
+          },
+        },
+      ],
+    },
+    files: [
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzPdc6U4YLO23pR7lfVXK58YSMqjdWDakGBhJA",
+      "thumbnail-ZcnO756FBRnsTIQSimdLt.png",
+    ],
+    equipmentSlots: ["WAIST"],
+  },
+];
 export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[] }[] =
   [
+    ...equippedNpcAppearances,
     {
       appearance: {
         version: 1,
@@ -27392,7 +27578,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
           {
             slot: "legs",
-            profile: "loose-field-trousers",
+            profile: "pants",
             color: "black",
           },
           {

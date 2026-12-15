@@ -102,3 +102,52 @@ it("replaces base garments in place and keeps the face separate from headgear", 
   expect(visual?.layers.find((x) => x.slot === "feet")?.color).toBe("red");
   expect(visual?.layers.find((x) => x.slot === "legs")?.color).toBe("blue");
 });
+
+it("allows only fitted inventory slots and gives staff cosmetics priority", () => {
+  const actor = {
+    isAi: true,
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz5ShLwG3k4sAT0ftkQShaR5EpVFJWLueXM6co",
+    items: [
+      {
+        id: "mechanical",
+        equipped: "CHEST",
+        item: { slot: "CHEST", characterProfile: "robe" },
+      },
+      {
+        id: "sash",
+        equipped: "WAIST",
+        activeVariantId: "dye",
+        item: {
+          slot: "WAIST",
+          characterProfile: "sash",
+          variants: [{ id: "dye", characterColor: "blue" }],
+        },
+      },
+    ],
+  };
+  const worn = resolveNpcEquipment(actor);
+  expect(worn?.layers.find((l) => l.slot === "WAIST")?.color).toBe("blue");
+  expect(worn?.layers.find((l) => l.slot === "CHEST")?.profile).toBe(
+    "leather-work-apron",
+  );
+  const cosmetic = resolveNpcEquipment({
+    ...actor,
+    cosmeticSlots: [
+      {
+        slot: "WAIST",
+        item: { slot: "WAIST", characterProfile: "belt", characterColor: "red" },
+      },
+    ],
+  });
+  expect(cosmetic?.layers.filter((l) => l.slot === "WAIST")).toEqual([
+    { slot: "WAIST", profile: "belt", color: "red" },
+  ]);
+  expect(
+    resolveNpcEquipment({
+      ...actor,
+      items: actor.items.map((x) => ({ ...x, storedAtHome: true })),
+    }),
+  ).toBeUndefined();
+  expect(resolveNpcEquipment({ ...actor, avatar })).toBeUndefined();
+});
