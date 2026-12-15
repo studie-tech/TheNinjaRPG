@@ -1,17 +1,66 @@
+import type { Object3D } from "three";
+
+// The face atlas shares the same eye coordinates at every detail level.
+const eyelids = new WeakMap<Object3D, { value: number }>();
+
+export const registerCharacterEyes = (root: Object3D) => {
+  const amount = { value: 0 };
+  eyelids.set(root, amount);
+  return amount;
+};
+
+export const hasCharacterEyes = (root: Object3D) => eyelids.has(root);
+
+/** Sample scene time directly so pausing and replay seeks reproduce the same expression. */
+export const characterBlink = (clip: string, seconds: number) => {
+  if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+  if (clip === "die") return Math.min(1, seconds / 0.24);
+  if (clip !== "idle") return 0;
+  const phase = seconds % 8.6;
+  const t = phase - (phase < 4 ? 1.65 : 6.35);
+  if (t <= 0 || t >= 0.22) return 0;
+  const progress = Math.min(1, t / 0.07, (0.22 - t) / 0.12);
+  return progress * progress * (3 - 2 * progress);
+};
+
+export const sampleCharacterEyes = (root: Object3D, clip: string, seconds: number) => {
+  const amount = eyelids.get(root);
+  if (amount) amount.value = characterBlink(clip, seconds);
+};
+
 /** Keep the painted palette in linear space until the renderer converts it for display.
  * Shape the light from the animated view normal, retaining scene shadows and fog. */
 export const shadeFittedCharacter = (
   shader: { vertexShader: string; fragmentShader: string },
-  face: boolean,
+  blink?: { value: number },
 ) => {
+  const face = Boolean(blink);
   const varying =
+    (face ? "varying float eyeClosure;\n" : "") +
     "varying vec3 portraitLightDirection; varying vec3 characterRest; varying float characterHair;\n";
   shader.vertexShader =
     varying +
+    (face
+      ? `#ifdef USE_INSTANCING
+ attribute float crowdBlink;
+ #else
+ uniform float characterBlink;
+ #endif
+`
+      : "") +
     "attribute float _surface;\n" +
     shader.vertexShader.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
+    ${
+      face
+        ? `#ifdef USE_INSTANCING
+    eyeClosure = crowdBlink;
+    #else
+    eyeClosure = characterBlink;
+    #endif`
+        : ""
+    }
     mat3 portraitFrame = normalMatrix;
     #ifdef USE_INSTANCING
       portraitFrame *= mat3(instanceMatrix);
@@ -22,6 +71,11 @@ export const shadeFittedCharacter = (
     portraitLightDirection = normalize(transpose(portraitFrame)*vec3(-.69,.86,.54));
     characterRest = position * 100.;
     characterHair = 1. - step(.5, abs(_surface - 2.));`,
+    );
+  if (blink)
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <map_fragment>",
+      eyePaint,
     );
   shader.fragmentShader =
     varying +
@@ -63,6 +117,31 @@ export const shadeFittedCharacter = (
       #include <opaque_fragment>`,
       );
 };
+
+// Only remap the painted eyes. Brows and the nose stay fixed, including on a closed lid.
+const eyePaint = `
+ #ifdef USE_MAP
+   vec4 paint = texture2D(map,vMapUv);
+   if (eyeClosure > 0.) {
+     float x = abs(vMapUv.x - .5) * 64.;
+     float y = (vMapUv.y - .6) * 25.;
+     // The inner end of the angled brow sits lower than the outer lashes.
+     float upper = -min(.62+.254*x,2.04);
+     float region = smoothstep(1.2,1.56,x)*(1.-smoothstep(7.54,8.,x))
+       * smoothstep(upper-.08,upper+.02,y)*(1.-smoothstep(1.32,1.62,y));
+     float crease = .72-.075*(x-4.)*(x-4.);
+     float sampleY = (y-crease*eyeClosure)/max(.13,1.-eyeClosure);
+     vec3 skin = texture2D(map,vec2(.5,.6)).rgb;
+     vec3 eye = texture2D(map,vec2(vMapUv.x,.6+.04*clamp(sampleY,upper,1.35))).rgb;
+     float lash = (1.-smoothstep(.07,.18,abs(y-crease)))*smoothstep(1.44,2.,x)*(1.-smoothstep(6.6,7.2,x));
+     vec3 closed = mix(skin,vec3(.039,.015,.037),lash);
+     float visible = smoothstep(upper,upper+.08,sampleY)*(1.-smoothstep(1.24,1.36,sampleY));
+     vec3 lid = mix(mix(skin,eye,visible),closed,smoothstep(.72,.86,eyeClosure));
+     paint.rgb = mix(paint.rgb,lid,region);
+   }
+   diffuseColor *= paint;
+ #endif
+`;
 
 const faceLight = `
   float brow = smoothstep(161.,163.6,p.y)*smoothstep(3.,7.,p.z);

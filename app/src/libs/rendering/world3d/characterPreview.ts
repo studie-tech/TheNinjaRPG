@@ -15,6 +15,7 @@ import { characterModelYaw } from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
 import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { sampleCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
+import { sampleCharacterEyes } from "@/libs/rendering/world3d/characterShading";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
@@ -112,6 +113,7 @@ export const createCharacterModelPreviewScene = async (options: {
       shown.action.paused = false;
       shown.mixer.setTime(time);
       sampleCharacterEquipment(shown.actor.root, shown.mixer, shown.actor.clip, time);
+      sampleCharacterEyes(shown.actor.root, shown.animation, time);
       sampleCharacterFlames(
         shown.actor.root,
         time,

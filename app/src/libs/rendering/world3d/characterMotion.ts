@@ -7,6 +7,7 @@ import {
 } from "@/libs/rendering/world3d/characterCloth";
 import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { sampleCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
+import { sampleCharacterEyes } from "@/libs/rendering/world3d/characterShading";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import type {
@@ -270,6 +271,7 @@ export const createCharacterModelMotion = async (options: {
           sampleCharacterEquipment(shown.model.root, shown.mixer, clip, action.time);
           active.time = time;
         }
+        sampleCharacterEyes(shown.model.root, animation, elapsed);
         sampleCharacterFlames(
           shown.model.root,
           seconds,

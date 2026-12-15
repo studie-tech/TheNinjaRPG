@@ -24,6 +24,10 @@ import {
   createCharacterPoseAtlas,
   type createCharacterPoseTextures,
 } from "@/libs/rendering/world3d/characterPoseAtlas";
+import {
+  characterBlink,
+  hasCharacterEyes,
+} from "@/libs/rendering/world3d/characterShading";
 import { extendCharacterSkinShader } from "@/libs/rendering/world3d/characterSkinning";
 
 /**
@@ -58,6 +62,11 @@ export const createCharacterCrowd = (
     sampled = new Vector3();
   const frustum = new Frustum(),
     projection = new Matrix4();
+  const blink = hasCharacterEyes(model.root)
+    ? new InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(
+        DynamicDrawUsage,
+      )
+    : undefined;
   let flameTime: InstancedBufferAttribute | undefined;
   let cull = false;
   model.root.updateMatrixWorld(true);
@@ -204,6 +213,7 @@ export const createCharacterCrowd = (
         ).setUsage(DynamicDrawUsage);
         geometry.setAttribute("characterFlameTime", flameTime);
       }
+      if (blink) geometry.setAttribute("crowdBlink", blink);
       geometry.setAttribute("crowdPose", pose);
       if (options.effects) {
         geometry.setAttribute("crowdOpacity", opacity);
@@ -269,6 +279,7 @@ export const createCharacterCrowd = (
         atlas.sample(clip, seconds, loop, sampled);
         pose.setXYZ(count, sampled.x, sampled.y, sampled.z);
         const time = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+        blink?.setX(count, characterBlink(clip, time));
         flameTime?.setXY(
           count,
           time % 128,
@@ -291,6 +302,7 @@ export const createCharacterCrowd = (
       commit: () => {
         if (disposed) return;
         pose.needsUpdate = true;
+        if (blink) blink.needsUpdate = true;
         if (flameTime) flameTime.needsUpdate = true;
         if (options.effects) opacity.needsUpdate = true;
         for (const mesh of meshes) {

@@ -9,10 +9,18 @@ import {
   type Vector3,
   Vector4,
 } from "three";
-import { shadeFittedCharacter } from "@/libs/rendering/world3d/characterShading";
+import {
+  registerCharacterEyes,
+  shadeFittedCharacter,
+} from "@/libs/rendering/world3d/characterShading";
 
 /** Preserve garment influences and opt-in ground contacts in colour, shadow, bounds and picking passes. */
-export const configureCharacterSkinning = (root: Object3D, fitted = false) => {
+export const configureCharacterSkinning = (
+  root: Object3D,
+  fitted = false,
+  actor = root,
+) => {
+  let eyelids: { value: number } | undefined;
   const materials = new Map<string, Material>();
   const shadows = new Map<string, [MeshDepthMaterial, MeshDistanceMaterial]>();
   root.traverseVisible((object) => {
@@ -29,15 +37,18 @@ export const configureCharacterSkinning = (root: Object3D, fitted = false) => {
         derived = source.clone();
         const before = source.onBeforeCompile;
         const face = illustrated && source.name === "face";
+        if (face) eyelids ??= registerCharacterEyes(actor);
+        const blink = face ? eyelids : undefined;
         if (illustrated) derived.toneMapped = false;
         const key = source.customProgramCacheKey();
         derived.onBeforeCompile = (shader, renderer) => {
           before.call(derived, shader, renderer);
           extendCharacterSkinShader(shader, { extra, floor });
-          if (illustrated) shadeFittedCharacter(shader, face);
+          if (blink) shader.uniforms.characterBlink = blink;
+          if (illustrated) shadeFittedCharacter(shader, blink);
         };
         derived.customProgramCacheKey = () =>
-          `${key}/character-skin-v3/${features}/${face}`;
+          `${key}/character-skin-v4/${features}/${face}`;
         materials.set(variant, derived);
       }
       return derived;

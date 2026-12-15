@@ -257,7 +257,7 @@ export const createCharacterModel = (
       attachmentBones,
     );
     batch = batchCharacterMeshes(outfit);
-    releaseSkinning = configureCharacterSkinning(outfit, fitted);
+    releaseSkinning = configureCharacterSkinning(outfit, fitted, root);
     releaseFlames = configureCharacterFlames(root);
     releaseEquipment = configureCharacterEquipment(
       root,
