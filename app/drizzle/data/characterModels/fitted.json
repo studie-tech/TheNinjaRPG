@@ -848,5 +848,65 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  "gloves-5a49182cce": {
+    "source": "de109a8dcaf0f2874e9e29d7f149130b15b14c96b9606a27a3db0847f0516022",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunIsvbwCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8",
+      "sha256": "a3e23edce3d5287e0bd4c9a94839ac7ab4e42c78de9c57e788133793e599d461",
+      "bytes": 1643,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "cloak": {
+    "source": "8bd1f2639010afd1b2a6fbf01ecbd92ad8d7f0a4558eebd378b28a92478be13d",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUHPJiMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+      "sha256": "91e99270d95fbd533280965a56d9453c1ed083c3fe9b93025021cf1ffa36c62c",
+      "bytes": 1416,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "hairstyle-0f0698794a": {
+    "source": "b6b4cae53016398ae3c14fd472088ee1a1a5640f9db2851837998e27aaa44f28",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy2URsw7ukVH2MI5Lo4ehEfAXvZdcmtWqPg7r",
+      "sha256": "f474d76c856adad4354faf7033d3566eaca6988e60d62874656785fcfe47a01d",
+      "bytes": 1255,
+      "category": "hair",
+      "format": "model"
+    }
+  },
+  "plain-travel-cloak": {
+    "source": "0f2acd0c5eb3376654f3cf866a32c23219dd53a70fe7802720747d75ca27fdfe",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJb422uxAtYUndMi56GkX19q0A4PzyeIloBrEa",
+      "sha256": "a037c617584e4e2781da69fa109119b90c0fd945880372f25b21ab9ec76575fe",
+      "bytes": 1435,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "ceremonial-wrap": {
+    "source": "1a3e019008f5447512f34e253289962cf49ac6e00227408abbc1fa15b05f593c",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHmyJAIQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "a29018501a858642bb6cc3d37f80ac3823547a79592d5b046c234ea6901853ad",
+      "bytes": 1540,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "headwear-1a68ad54cb": {
+    "source": "e99033a36187c3b145ffa69eb0893acfc38f665a39f2c4b9400f83a119efac46",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbvwz4FAtYUndMi56GkX19q0A4PzyeIloBrEa",
+      "sha256": "4cd46acd3c71f9c0b5e305190fb16d7e945a43b465f17ebfdf205603f3e0014e",
+      "bytes": 1443,
+      "category": "headgear",
+      "format": "model"
+    }
   }
 }

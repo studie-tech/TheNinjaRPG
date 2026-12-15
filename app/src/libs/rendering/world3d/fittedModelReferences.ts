@@ -330,8 +330,49 @@ const goroOutfit = new Map([
   ["BELT", "belt-double"],
 ]);
 
+const pleiadesOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["hair", "hair-wavy"],
+  ["CHEST", "robe"],
+  ["BACK", "plain-travel-cloak"],
+  ["BELT", "sash"],
+]);
+
+const snowOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hairstyle-0f0698794a"],
+  ["legs", "loose-field-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "ceremonial-wrap"],
+  ["HAND", "gloves"],
+]);
+
+const countessOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["HAIR", "hair-low-knot"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "ceremonial-wrap"],
+  ["FACE", "smooth-face-mask"],
+  ["HEAD", "headwear-1a68ad54cb"],
+  ["BACK", "cloak"],
+  ["HAND", "gloves-5a49182cce"],
+]);
+
 const completeOutfits = {
-  female: [fieldCoatOutfit, hoodedFieldCoatOutfit, salvagerOutfit],
+  female: [
+    fieldCoatOutfit,
+    hoodedFieldCoatOutfit,
+    salvagerOutfit,
+    pleiadesOutfit,
+    snowOutfit,
+    countessOutfit,
+  ],
   male: [
     plateOutfit,
     windOutfit,
