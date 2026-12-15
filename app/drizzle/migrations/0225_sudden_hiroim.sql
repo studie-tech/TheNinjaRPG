@@ -4538,3 +4538,81 @@ WHERE actor.userId = 'x8WbnaeJe4fkH-vCi4itG' AND BINARY actor.userId = 'x8WbnaeJ
       AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6')
   )
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('daybreak-crown', 'Daybreak crown', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSkCjJUV3jWrEB7TyZlmpoAxMK5Qi16kNPVJu', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYmp8EtOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d","sha256":"a54e43d110904a3505b7ad1a02c70b17c3df54ee5abd2771cf1e7937d945bafa","bytes":1696,"category":"headgear","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('daybreak-train', 'Daybreak train', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJedz4C6yV3OvUJQExAi0bGoIZDF74LqSnHRdp', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJX8KXT0qIOpAoLKbZ4nW9Rsil2V67yuFwQhqv","sha256":"24c43a135c3ebf2b64cf8b1c6f7316852dee696c45d4f52436962cf4e249c3b3","bytes":1598,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'daybreak-crown', 'Daybreak Crown', 'A ring of sun rays above dark flowing hair.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'HEAD', 'SELF', design.image, design.id, 'umber',
+  JSON_OBJECT('cloth','umber','metal','gilt','trim','rose','secondary','chestnut'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'daybreak-crown' AND BINARY design.id = 'daybreak-crown' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'a54e43d110904a3505b7ad1a02c70b17c3df54ee5abd2771cf1e7937d945bafa'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'daybreak-train', 'Daybreak Train', 'A jeweled belt with a fan of ivory and gold plumes.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'WAIST', 'SELF', design.image, design.id, 'pearl',
+  JSON_OBJECT('cloth','pearl','secondary','cream','metal','gilt','trim','rose'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'daybreak-train' AND BINARY design.id = 'daybreak-train' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '24c43a135c3ebf2b64cf8b1c6f7316852dee696c45d4f52436962cf4e249c3b3'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'daybreak-skirt', 'Daybreak Skirt', 'Ivory folds edged with red and gold.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'LEGS', 'SELF', design.image, design.id, 'white',
+  JSON_OBJECT('cloth','white','secondary','red','leather','gold'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'skirt' AND BINARY design.id = 'skirt' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '5289aa29f200b54df2e4dce4ccae4c3d52274550d5d5e33c888e4814b3a2b793'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id IN ('daybreak-crown', 'daybreak-train', 'blossom-travel-kimono', 'daybreak-skirt')
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId = '2ynvJXB7NSFaa-Ygyuy_c' AND BINARY actor.userId = '2ynvJXB7NSFaa-Ygyuy_c'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE AND actor.inArena = TRUE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2ynvJXB7NSFaa-Ygyuy_c-main-3905dd4ba72b.webp'
+  AND (
+    (BINARY costume.id = 'daybreak-crown' AND BINARY costume.name = 'Daybreak Crown'
+      AND costume.itemType = 'COSMETIC' AND costume.slot = 'HEAD' AND costume.inShop = FALSE AND costume.hidden = FALSE
+      AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+      AND costume.characterColor = 'umber'
+      AND costume.characterMaterialColors = JSON_OBJECT('cloth','umber','metal','gilt','trim','rose','secondary','chestnut')
+      AND BINARY costume.characterProfile = 'daybreak-crown' AND BINARY design.id = 'daybreak-crown' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'a54e43d110904a3505b7ad1a02c70b17c3df54ee5abd2771cf1e7937d945bafa')
+    OR (BINARY costume.id = 'daybreak-train' AND BINARY costume.name = 'Daybreak Train'
+      AND costume.itemType = 'COSMETIC' AND costume.slot = 'WAIST' AND costume.inShop = FALSE AND costume.hidden = FALSE
+      AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+      AND costume.characterColor = 'pearl'
+      AND costume.characterMaterialColors = JSON_OBJECT('cloth','pearl','secondary','cream','metal','gilt','trim','rose')
+      AND BINARY costume.characterProfile = 'daybreak-train' AND BINARY design.id = 'daybreak-train' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '24c43a135c3ebf2b64cf8b1c6f7316852dee696c45d4f52436962cf4e249c3b3')
+    OR (BINARY costume.id = 'daybreak-skirt' AND BINARY costume.name = 'Daybreak Skirt'
+      AND costume.itemType = 'COSMETIC' AND costume.slot = 'LEGS' AND costume.inShop = FALSE AND costume.hidden = FALSE
+      AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+      AND costume.characterColor = 'white'
+      AND costume.characterMaterialColors = JSON_OBJECT('cloth','white','secondary','red','leather','gold')
+      AND BINARY costume.characterProfile = 'skirt' AND BINARY design.id = 'skirt' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '5289aa29f200b54df2e4dce4ccae4c3d52274550d5d5e33c888e4814b3a2b793')
+    OR (BINARY costume.id = 'blossom-travel-kimono' AND BINARY costume.name = 'Blossom Travel Kimono'
+      AND costume.itemType = 'COSMETIC' AND costume.slot = 'CHEST' AND costume.inShop = FALSE AND costume.hidden = FALSE
+      AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+      AND costume.characterColor = 'red'
+      AND costume.characterMaterialColors = JSON_OBJECT('cloth','white','secondary','red','trim','red')
+      AND BINARY costume.characterProfile = 'open-travel-kimono' AND BINARY design.id = 'open-travel-kimono' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6')
+  )
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;

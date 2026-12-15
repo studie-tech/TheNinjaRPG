@@ -66,6 +66,62 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("shares the blossom kimono with the arena avatar and fits only an unchanged skirt", async () => {
+    const db = await getTestDatabase();
+    const actor = {
+      userId: "2ynvJXB7NSFaa-Ygyuy_c",
+      isAi: true,
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2ynvJXB7NSFaa-Ygyuy_c-main-3905dd4ba72b.webp",
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2ynvJXB7NSFaa-Ygyuy_c-thumbnail-1d4d1c113295.png",
+      inArena: true,
+    } as const;
+    await insertUsers([{ ...actor, inArena: false }]);
+    await runRawSql(migration);
+    expect(await listCosmeticSlots(db, actor.userId)).toHaveLength(0);
+    await db
+      .update(userData)
+      .set({ inArena: true })
+      .where(eq(userData.userId, actor.userId));
+    await runRawSql(migration);
+    expect(
+      (await listCosmeticSlots(db, actor.userId)).map((s) => s.slot).sort(),
+    ).toEqual(["CHEST", "HEAD", "WAIST"]);
+    await db.insert(gameAsset).values({
+      id: "skirt",
+      name: "Skirt",
+      type: "CHARACTER",
+      image: "https://uploadthing.b-cdn.net/f/skirt-image",
+      frames: 1,
+      speed: 1,
+      licenseDetails: "",
+      url: "",
+      onInitialBattleField: false,
+      hidden: false,
+      characterManifest: {
+        url: "https://uploadthing.b-cdn.net/f/skirt",
+        sha256: "2cc2acbe21d922b1e7d50c3ff1e9973cb19016acaab68667e9011a6ca3a5b5e0",
+        bytes: 1024,
+        category: "equipment",
+      },
+    });
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+    expect(cosmeticSlots.map((s) => s.itemId).sort()).toEqual([
+      "blossom-travel-kimono",
+      "daybreak-crown",
+      "daybreak-skirt",
+      "daybreak-train",
+    ]);
+    const appearance = resolveWorldActorAppearance(actor);
+    expect(appearance?.layers.find((l) => l.slot === "WAIST")?.profile).toBe(
+      "daybreak-train",
+    );
+    expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
+    expect(resolveWorldActorAppearance({ ...actor, avatar: null })).toEqual(appearance);
+  });
   it("uses the doll wardrobe only for a published hunt and preserves a staff-edited kimono dye", async () => {
     const db = await getTestDatabase();
     const actor = {
