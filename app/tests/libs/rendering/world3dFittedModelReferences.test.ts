@@ -104,6 +104,8 @@ it.each(["Male", "Female"])(
       for (const [slot, design] of [
         ["HEAD", "mask"],
         ["KEYSTONE", "mask"],
+        ["KEYSTONE", "piercing"],
+        ["piercing", "piercing"],
         ["HEAD", "glasses"],
         ["CHEST", "robe"],
         ["CHEST", "kitsune-armor"],
@@ -115,7 +117,7 @@ it.each(["Male", "Female"])(
         ]);
         const refs = fittedModelReferences(look, lookup);
         if (
-          (trait === "Messy Hair" && design === "mask") ||
+          (trait === "Messy Hair" && (design === "mask" || design === "piercing")) ||
           (trait === "Flame Spikes" &&
             (design === "robe" || design === "kitsune-armor" || design === "plate"))
         ) {
