@@ -477,7 +477,7 @@ export const createKessenDuel = async (
     settlement: null,
   };
   const userIds = [seats[0].player.userId, seats[1].player.userId];
-  const row: KessenMatch = {
+  let row: KessenMatch = {
     id: input.matchId,
     kind: input.kind,
     userId: seats[0].player.userId,
@@ -524,13 +524,10 @@ export const createKessenDuel = async (
   if (admitted.rowsAffected !== 1) {
     // An opening decision can clear the marker before admission, making its write a no-op.
     const [fresh] = await findKessenPvpMatchById(client, row.id);
-    if (
-      fresh &&
-      (storedDuelOf(fresh).result ||
-        (fresh.status === "ACTIVE" && !storedDuelOf(fresh).launchPending))
-    )
-      return { row: fresh };
-    return { error: "This game is no longer available." };
+    if (fresh && storedDuelOf(fresh).result) return { row: fresh };
+    if (fresh?.status !== "ACTIVE" || storedDuelOf(fresh).launchPending)
+      return { error: "This game is no longer available." };
+    row = fresh;
   }
   delete state.launchPending;
   const kindLabel = input.kind === "RANKED" ? "ranked duel" : "duel";

@@ -414,6 +414,48 @@ describeWithDatabase("kessen duels", () => {
     ).toBe("This challenge is no longer pending.");
   });
 
+  it("notifies both seats when an opening turn makes admission a no-op", async () => {
+    await (await pvp(A)).createChallenge({ targetId: B, deck: LOANER_A });
+    const challenge = (await (await pvp(B)).getLobby()).challenges[0]!;
+    pushes.length = 0;
+    const database = await db();
+    const racing = aroundStatements(
+      database,
+      kessenMatch,
+      async (run) => {
+        const row = (await database.query.kessenMatch.findFirst())!;
+        expect(row.state.launchPending).toBe(true);
+        const turn = await (await pvp(A)).playTurn({
+          matchId: row.id,
+          version: row.version,
+          action: { t: "mull", cards: [] },
+        });
+        expect(turn.success, turn.message).toBe(true);
+        await run();
+        // PlanetScale reports changed rows; the MySQL fixture reports matched rows.
+        return { rowsAffected: 0 };
+      },
+      { when: (values) => Object.keys(values).length === 1 && "state" in values },
+    );
+    const started = await callerForDatabase(kessenPvpRouter, B, racing).acceptChallenge(
+      { requestId: challenge.id, deck: LOANER_B },
+    );
+    expect(started).toMatchObject({
+      success: true,
+      match: { status: "ACTIVE", version: 2 },
+    });
+    const row = (await database.query.kessenMatch.findFirst())!;
+    expect(row.state.launchPending).toBeUndefined();
+    expect(pushes.filter((push) => push.channel === A || push.channel === B)).toEqual(
+      [A, B].map((channel) => ({
+        channel,
+        data: expect.objectContaining({
+          kessen: { event: "matchStarted", matchId: row.id, kind: "FRIENDLY" },
+        }),
+      })),
+    );
+  });
+
   it("plays both seats with version CAS and never shows hidden cards", async () => {
     const started = await friendlyDuel();
     expect(started.seat).toBe(1);
