@@ -4,6 +4,7 @@ import {
   resolveSpriteAppearance,
   withSpriteEquipment,
 } from "@/libs/characterSprites/appearance";
+import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import { fittedModelReferences } from "@/libs/rendering/world3d/fittedModelReferences";
 import { characterManifestReferenceValidator } from "@/validators/characterManifest";
 
@@ -142,3 +143,24 @@ it.each(["Male", "Female"])(
     }
   },
 );
+
+it("fits the complete arena plate set from both portrait sizes", () => {
+  for (const avatar of [
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-8Zb-tCyDv56qXWMtYR52O-main-863a4993bae9.webp",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-8Zb-tCyDv56qXWMtYR52O-thumbnail-18c2350f16a0.png",
+  ]) {
+    const look = resolveWorldActorAppearance({ isAi: true, avatar });
+    if (!look) throw Error("Missing arena appearance");
+    expect(fittedModelReferences(look, lookup)?.size).toBe(9);
+    expect(
+      fittedModelReferences(look, (id) => (id === "boots" ? null : lookup(id))),
+    ).toBeUndefined();
+    expect(
+      fittedModelReferences(
+        { ...look, layers: look.layers.filter((layer) => layer.slot !== "feet") },
+        lookup,
+      ),
+    ).toBeUndefined();
+    expect(fittedModelReferences({ ...look, body: "female" }, lookup)).toBeUndefined();
+  }
+});
