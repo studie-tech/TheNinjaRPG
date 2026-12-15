@@ -3,8 +3,10 @@ import type { CharacterManifestReference } from "@/validators/characterManifest"
 import { characterManifestReferenceValidator } from "@/validators/characterManifest";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
-const foxEars = "ce0mFLGVHWramfRoOzc-g";
+const foxEars = ["ce0mFLGVHWramfRoOzc-g", "H910LySdhM5FzVjAiMOo-"];
 const foxTailPants = "yT1hFiwBqw7ZTu3eQOW9P";
+
+const foxTails = [foxTailPants, "AOIDPvY_Ko3lPbdUxofKL", "VdFaEliF0d6rz-1orjL6S"];
 
 const fittings = new Map(
   Object.entries(fitted).map(([id, entry]) => [
@@ -29,7 +31,7 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   [
     "HEAD",
     [
-      foxEars,
+      ...foxEars,
       "wide-hat",
       "hood-horned",
       "hood",
@@ -42,14 +44,7 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   ["CHEST", ["kitsune-armor", "robe", "hooded-cloak", "shirt", "necklace"]],
   [
     "LEGS",
-    [
-      foxTailPants,
-      "skirt",
-      "loose-training-trousers",
-      "pants",
-      "necklace",
-      "legarmour",
-    ],
+    [...foxTails, "skirt", "loose-training-trousers", "pants", "necklace", "legarmour"],
   ],
   ["FEET", ["sandals", "tabi", "footarmour"]],
   ["HAND_1", ["gloves"]],
@@ -187,12 +182,15 @@ export const fittedModelReferences = (
   // The tail needs an open back and the pouch sits against the fitted waistband.
   if (result.has("belt") && !result.has(foxTailPants)) return;
   if (
-    result.has(foxTailPants) &&
+    foxTails.some((id) => result.has(id)) &&
     (result.has("robe") || result.has("hooded-cloak") || result.has("skirt"))
   )
     return;
-  // The ear profile supplies long hair. The armor has an integral collar and pendant.
-  if (result.has(foxEars) && (result.has("crown") || result.has("hooded-cloak")))
+  // The ear profiles supply hair. The armor has an integral collar and pendant.
+  if (
+    foxEars.some((id) => result.has(id)) &&
+    (result.has("crown") || result.has("hooded-cloak"))
+  )
     return;
   if (result.has("kitsune-armor") && (accessories.has("neck") || result.has("sash")))
     return;
