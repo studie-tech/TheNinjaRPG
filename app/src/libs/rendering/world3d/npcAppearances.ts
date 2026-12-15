@@ -1730,6 +1730,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             profile: "rounded-hood",
             color: "tide-ink",
             materialColors: {
+              secondary: "tide-ink",
               cloth: "tide-ink",
               trim: "tide-leather",
             },
@@ -1844,6 +1845,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             profile: "rounded-hood",
             color: "tide-ink",
             materialColors: {
+              secondary: "tide-ink",
               cloth: "tide-ink",
               trim: "tide-leather",
             },
@@ -2390,6 +2392,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             profile: "lapped-guard-cuirass",
             color: "guard-steel",
             materialColors: {
+              gem: "guard-steel",
               cloth: "guard-blue",
               secondary: "guard-blue",
               metal: "guard-steel",

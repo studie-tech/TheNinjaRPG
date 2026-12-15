@@ -4649,3 +4649,127 @@ WHERE actor.userId = '6_c1fpF8YXIjoaLX0mIRT' AND BINARY actor.userId = '6_c1fpF8
       AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '0417c6711ca95286facc5da6bf83b10d36e0b45173c927212c00f64fbc239eaa')
   )
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+-- The two ship crews share the travel coat. Their hood and the sentinel cuirass reuse fitted dyes.
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT fit.itemKey, fit.itemName, fit.description, JSON_ARRAY(), 'COSMETIC', 'COMMON', fit.positionName, 'SELF',
+  design.image, design.id, fit.baseColor, fit.basePalette, FALSE, TRUE, FALSE
+FROM JSON_TABLE('[
+  ["wayfinder-coat","Wayfinder Coat","CHEST","tidebound-travel-coat","ed811a01e356a661aef2f1fa13aaff40a7448deee031cc1ebbb513276090a4fc","tide-ink",{"cloth":"tide-ink","secondary":"tide-leather","trim":"tide-leather","gem":"tide-azure","leather":"tide-ink"},"A dark travel coat with leather edging and an azure clasp."],
+  ["skyglass-sash","Skyglass Sash","WAIST","ragged-guard-sash","32a59ae4ab30694c003ce6998ba044bfea26c0cdf823247e4b0acf0d0886cbd6","guard-blue",{"cloth":"guard-blue","secondary":"guard-blue","trim":"guard-blue","metal":"guard-steel","wood":"guard-bronze","leather":"guard-binding"},"A frayed blue sash with bronze fittings."],
+  ["skyglass-boots","Skyglass Boots","FEET","shoes-253094259c","8504ad3be4f8605e2827bc17049f3e8e68af17ca308fbb84f6c04560866c7e6f","guard-blue",{"cloth":"guard-steel","secondary":"guard-steel","metal":"guard-steel","trim":"guard-bronze","leather":"guard-steel"},"Steel boots edged with bronze."]
+]', '$[*]' COLUMNS (
+  itemKey VARCHAR(48) PATH '$[0]',
+  itemName VARCHAR(80) PATH '$[1]',
+  positionName VARCHAR(12) PATH '$[2]',
+  profileId VARCHAR(64) PATH '$[3]',
+  digest CHAR(64) PATH '$[4]',
+  baseColor VARCHAR(32) PATH '$[5]',
+  basePalette JSON PATH '$[6]',
+  description VARCHAR(180) PATH '$[7]'
+)) AS fit
+INNER JOIN GameAsset AS design ON design.id = BINARY fit.profileId
+  AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = BINARY fit.digest
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO ItemVariant (id, itemId, name, image, costType, cost, characterColor, characterMaterialColors, `order`)
+SELECT fit.dyeId, garment.id, fit.dyeName, garment.image, 'MONEY', 0, fit.dyeColor, fit.palette,
+  IF(fit.dyeId = 'skyglass-hood', 2, 1)
+FROM JSON_TABLE('[
+  ["deck-warden-hood","Deck Warden Hood","HEAD","rounded-hood","41948f4eca30a1cf673075fa72ea16810b1411af648efde3fbf7e41535c0761b","black",{"cloth":"black","secondary":"blue","trim":"blue"},0,"wayfinder-hood","Wayfinder","tide-ink",{"cloth":"tide-ink","trim":"tide-leather","secondary":"tide-ink"}],
+  ["deck-warden-hood","Deck Warden Hood","HEAD","rounded-hood","41948f4eca30a1cf673075fa72ea16810b1411af648efde3fbf7e41535c0761b","black",{"cloth":"black","secondary":"blue","trim":"blue"},1,"skyglass-hood","Skyglass","guard-blue",{"cloth":"guard-blue","secondary":"guard-blue","leather":"guard-binding","metal":"guard-steel","trim":"guard-bronze","gem":"guard-steel"}],
+  ["sunlit-cuirass","Sunlit Cuirass","CHEST","lapped-guard-cuirass","050cdb61014da794e938d0616fecce47aa8950c84f457e1fb36fbebe4f693a57","gold",{"cloth":"blue","metal":"gold","secondary":"blue","leather":"brown","trim":"brown","gem":"blue"},1,"skyglass-cuirass","Skyglass","guard-steel",{"cloth":"guard-blue","secondary":"guard-blue","metal":"guard-steel","trim":"guard-bronze","leather":"guard-binding","gem":"guard-steel"}]
+]', '$[*]' COLUMNS (
+  itemKey VARCHAR(48) PATH '$[0]',
+  itemName VARCHAR(80) PATH '$[1]',
+  positionName VARCHAR(12) PATH '$[2]',
+  profileId VARCHAR(64) PATH '$[3]',
+  digest CHAR(64) PATH '$[4]',
+  baseColor VARCHAR(32) PATH '$[5]',
+  basePalette JSON PATH '$[6]',
+  outfitId INT PATH '$[7]',
+  dyeId VARCHAR(48) PATH '$[8]',
+  dyeName VARCHAR(80) PATH '$[9]',
+  dyeColor VARCHAR(32) PATH '$[10]',
+  palette JSON PATH '$[11]'
+)) AS fit
+INNER JOIN Item AS garment ON garment.id = BINARY fit.itemKey
+  AND BINARY garment.name = BINARY fit.itemName AND garment.slot = BINARY fit.positionName
+  AND garment.itemType = 'COSMETIC' AND garment.inShop = FALSE AND garment.hidden = FALSE
+  AND garment.preventBattleUsage = TRUE AND garment.canBeTraded = FALSE AND garment.effects = JSON_ARRAY()
+  AND BINARY garment.characterProfile = BINARY fit.profileId AND BINARY garment.characterColor = BINARY fit.baseColor
+  AND garment.characterMaterialColors = fit.basePalette
+INNER JOIN GameAsset AS design ON design.id = BINARY fit.profileId
+  AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = BINARY fit.digest
+ON DUPLICATE KEY UPDATE id = ItemVariant.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId, variantId)
+SELECT actor.userId, garment.slot, garment.id, dye.id
+FROM JSON_TABLE('[
+  ["kW67ukAMLxHk-_geH7OVN","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-v7T9_XdGMfP46em0dPuBc-main-84598d9f5e8a.webp",0],
+  ["LpEyF6qdbZA7yaznAXz6_","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-v7T9_XdGMfP46em0dPuBc-main-84598d9f5e8a.webp",0],
+  ["rXGmJtLdQM1ufK0j6MKhL","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-v7T9_XdGMfP46em0dPuBc-main-84598d9f5e8a.webp",0],
+  ["v7T9_XdGMfP46em0dPuBc","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-v7T9_XdGMfP46em0dPuBc-main-84598d9f5e8a.webp",0],
+  ["y3z0Y3NTb9VS0VLWSj9Ox","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-0PZU_FvlbM3ErYGlD5r56-main-e3de85db0334.webp",0],
+  ["0PZU_FvlbM3ErYGlD5r56","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-0PZU_FvlbM3ErYGlD5r56-main-e3de85db0334.webp",0],
+  ["fslOtR2l_ndK1F5oFQH1D","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-0PZU_FvlbM3ErYGlD5r56-main-e3de85db0334.webp",0],
+  ["TjKuLv6msiQ2iMyGYz0ks","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-0PZU_FvlbM3ErYGlD5r56-main-e3de85db0334.webp",0],
+  ["3lqAf9rhGsYLuzraoCstv","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",1],
+  ["3V_gdHYaclMB1gTyOPAbV","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",1],
+  ["eIAwMQw7RPLVLUKW41FGX","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",1],
+  ["F2O9Oh8E19aHCzbvg-5jy","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",1],
+  ["KsQdeJQVn_mmxrcv3pOPt","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",1],
+  ["TIHlWmLY6-_bykVShjoM2","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",1],
+  ["tlxAcWBA4ILkO4o6afZd9","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",1],
+  ["VRGsNo27XA5pJwpz71xQI","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",1]
+]', '$[*]' COLUMNS (
+  actorId VARCHAR(32) PATH '$[0]',
+  portrait VARCHAR(255) PATH '$[1]',
+  outfitId INT PATH '$[2]'
+)) AS crew
+INNER JOIN UserData AS actor ON actor.userId = BINARY crew.actorId
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE AND BINARY actor.avatar = BINARY crew.portrait
+INNER JOIN JSON_TABLE('[
+  ["wayfinder-coat","Wayfinder Coat","CHEST","tidebound-travel-coat","ed811a01e356a661aef2f1fa13aaff40a7448deee031cc1ebbb513276090a4fc","tide-ink",{"cloth":"tide-ink","secondary":"tide-leather","trim":"tide-leather","gem":"tide-azure","leather":"tide-ink"},0,null,null,null,null],
+  ["skyglass-sash","Skyglass Sash","WAIST","ragged-guard-sash","32a59ae4ab30694c003ce6998ba044bfea26c0cdf823247e4b0acf0d0886cbd6","guard-blue",{"cloth":"guard-blue","secondary":"guard-blue","trim":"guard-blue","metal":"guard-steel","wood":"guard-bronze","leather":"guard-binding"},1,null,null,null,null],
+  ["skyglass-boots","Skyglass Boots","FEET","shoes-253094259c","8504ad3be4f8605e2827bc17049f3e8e68af17ca308fbb84f6c04560866c7e6f","guard-blue",{"cloth":"guard-steel","secondary":"guard-steel","metal":"guard-steel","trim":"guard-bronze","leather":"guard-steel"},1,null,null,null,null],
+  ["deck-warden-hood","Deck Warden Hood","HEAD","rounded-hood","41948f4eca30a1cf673075fa72ea16810b1411af648efde3fbf7e41535c0761b","black",{"cloth":"black","secondary":"blue","trim":"blue"},0,"wayfinder-hood","Wayfinder","tide-ink",{"cloth":"tide-ink","trim":"tide-leather","secondary":"tide-ink"}],
+  ["deck-warden-hood","Deck Warden Hood","HEAD","rounded-hood","41948f4eca30a1cf673075fa72ea16810b1411af648efde3fbf7e41535c0761b","black",{"cloth":"black","secondary":"blue","trim":"blue"},1,"skyglass-hood","Skyglass","guard-blue",{"cloth":"guard-blue","secondary":"guard-blue","leather":"guard-binding","metal":"guard-steel","trim":"guard-bronze","gem":"guard-steel"}],
+  ["sunlit-cuirass","Sunlit Cuirass","CHEST","lapped-guard-cuirass","050cdb61014da794e938d0616fecce47aa8950c84f457e1fb36fbebe4f693a57","gold",{"cloth":"blue","metal":"gold","secondary":"blue","leather":"brown","trim":"brown","gem":"blue"},1,"skyglass-cuirass","Skyglass","guard-steel",{"cloth":"guard-blue","secondary":"guard-blue","metal":"guard-steel","trim":"guard-bronze","leather":"guard-binding","gem":"guard-steel"}]
+]', '$[*]' COLUMNS (
+  itemKey VARCHAR(48) PATH '$[0]',
+  itemName VARCHAR(80) PATH '$[1]',
+  positionName VARCHAR(12) PATH '$[2]',
+  profileId VARCHAR(64) PATH '$[3]',
+  digest CHAR(64) PATH '$[4]',
+  baseColor VARCHAR(32) PATH '$[5]',
+  basePalette JSON PATH '$[6]',
+  outfitId INT PATH '$[7]',
+  dyeId VARCHAR(48) PATH '$[8]',
+  dyeName VARCHAR(80) PATH '$[9]',
+  dyeColor VARCHAR(32) PATH '$[10]',
+  palette JSON PATH '$[11]'
+)) AS fit ON fit.outfitId = crew.outfitId
+INNER JOIN Item AS garment ON garment.id = BINARY fit.itemKey
+  AND BINARY garment.name = BINARY fit.itemName AND garment.slot = BINARY fit.positionName
+  AND garment.itemType = 'COSMETIC' AND garment.inShop = FALSE AND garment.hidden = FALSE
+  AND garment.preventBattleUsage = TRUE AND garment.canBeTraded = FALSE AND garment.effects = JSON_ARRAY()
+  AND BINARY garment.characterProfile = BINARY fit.profileId AND BINARY garment.characterColor = BINARY fit.baseColor
+  AND garment.characterMaterialColors = fit.basePalette
+INNER JOIN GameAsset AS design ON design.id = BINARY fit.profileId
+  AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = BINARY fit.digest
+LEFT JOIN ItemVariant AS dye ON dye.id = BINARY fit.dyeId
+  AND BINARY dye.itemId = BINARY garment.id AND dye.characterProfile IS NULL
+  AND BINARY dye.name = BINARY fit.dyeName AND dye.costType = 'MONEY' AND dye.cost = 0 AND dye.requiredItemId IS NULL
+  AND BINARY dye.characterColor = BINARY fit.dyeColor AND dye.characterMaterialColors = fit.palette
+WHERE (fit.dyeId IS NULL OR dye.id IS NOT NULL)
+  AND EXISTS (
+    SELECT 1 FROM Quest AS voyage
+    WHERE voyage.hidden = FALSE
+      AND JSON_CONTAINS(JSON_EXTRACT(voyage.content, '$.objectives[*].opponentAIs[*].ids[*]'), JSON_QUOTE(actor.userId))
+  )
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
