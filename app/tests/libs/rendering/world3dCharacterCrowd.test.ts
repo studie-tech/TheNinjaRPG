@@ -34,6 +34,10 @@ import {
   createCharacterPoseAtlas,
   createCharacterPoseTextures,
 } from "@/libs/rendering/world3d/characterPoseAtlas";
+import {
+  characterBlink,
+  sampleCharacterEyes,
+} from "@/libs/rendering/world3d/characterShading";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import { poseMatrix } from "./characterPoseFixture";
 
@@ -43,7 +47,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const fixture = () => {
+const fixture = (face = false) => {
   const root = new Group(),
     body = new Bone(),
     hand = new Bone(),
@@ -98,7 +102,11 @@ const fixture = () => {
       true;
   weapon.position.set(0.2, 0.3, 0);
   hand.add(weapon);
-  const releaseSkin = configureCharacterSkinning(root),
+  if (face) {
+    material.name = "face";
+    geometry.setAttribute("_surface", new Float32BufferAttribute([1, 1, 1], 1));
+  }
+  const releaseSkin = configureCharacterSkinning(root, face),
     clip = new AnimationClip("walk", 1, [
       new NumberKeyframeTrack("Body.position[x]", [0, 1], [0, 2]),
       new NumberKeyframeTrack("Hand.rotation[z]", [0, 1], [0, Math.PI / 2]),
@@ -110,7 +118,7 @@ const fixture = () => {
     material.dispose();
     skeleton.dispose();
   });
-  return { root, skeleton, body, hand, geometry, material, clip, weapon };
+  return { root, skeleton, body, hand, geometry, material, clip, weapon, skin };
 };
 
 it("keeps rigid release visibility discrete in crowd colour and shadow passes without changing body interpolation", () => {
@@ -302,6 +310,7 @@ it("instances eight-weight clothing and rigid equipment with independent poses a
   cleanups.push(crowd.dispose);
   const meshes = crowd.container.children as InstancedMesh[];
   expect(meshes).toHaveLength(2);
+  expect(meshes[0]?.geometry.hasAttribute("crowdBlink")).toBe(false);
   const buffers = meshes.map((mesh) => mesh.instanceMatrix.array),
     pose = meshes[0]?.geometry.getAttribute("crowdPose");
   expect(meshes[1]?.geometry.getAttribute("crowdPose")).toBe(pose);
@@ -555,4 +564,53 @@ it("distinguishes pose table dimensions and the last joint component", () => {
   cleanups.push(first.dispose, reshaped.dispose, moved.dispose);
   expect(first.texture).not.toBe(reshaped.texture);
   expect(first.texture).not.toBe(moved.texture);
+});
+
+it("uses the individual actor clock for eyelids, including a backwards seek from defeat", () => {
+  const f = fixture(true);
+  const material = f.skin.material;
+  const shader = {
+    uniforms: {} as Record<string, { value: number }>,
+    vertexShader: "#include <begin_vertex>",
+    fragmentShader: "#include <map_fragment>",
+  };
+  material.onBeforeCompile(
+    shader as Parameters<typeof material.onBeforeCompile>[0],
+    {} as Parameters<typeof material.onBeforeCompile>[1],
+  );
+  const blink = shader.uniforms.characterBlink;
+  expect(blink?.value).toBe(0);
+  expect(shader.fragmentShader).toContain("eyeClosure");
+  sampleCharacterEyes(f.root, "idle", 1.73);
+  expect(blink?.value).toBe(1);
+  sampleCharacterEyes(f.root, "idle", 1.81);
+  expect(blink?.value).toBeCloseTo(0.5);
+  sampleCharacterEyes(f.root, "die", 2);
+  expect(blink?.value).toBe(1);
+  sampleCharacterEyes(f.root, "idle", 0);
+  expect(blink?.value).toBe(0);
+  expect(characterBlink("idle", 6.43)).toBe(1);
+  expect(characterBlink("idle", 8.6 + 1.73)).toBe(1);
+  expect(characterBlink("idle", Number.NaN)).toBe(0);
+  expect(characterBlink("walk", 1.73)).toBe(0);
+});
+
+it("keeps eye closures independent in one crowd draw and resets reused rows", () => {
+  const f = fixture(true);
+  f.clip.name = "idle";
+  const crowd = createCharacterCrowd(f, [f.clip], 2);
+  cleanups.push(crowd.dispose);
+  const eyes = (crowd.container.children as InstancedMesh[])
+    .find((m) => m.geometry.hasAttribute("_surface"))
+    ?.geometry.getAttribute("crowdBlink");
+  crowd.begin();
+  crowd.add(new Matrix4(), "idle", 1.73);
+  crowd.add(new Matrix4(), "idle", 0);
+  crowd.commit();
+  expect(eyes?.getX(0)).toBe(1);
+  expect(eyes?.getX(1)).toBe(0);
+  crowd.begin();
+  crowd.add(new Matrix4(), "idle", 0);
+  crowd.commit();
+  expect(eyes?.getX(0)).toBe(0);
 });
