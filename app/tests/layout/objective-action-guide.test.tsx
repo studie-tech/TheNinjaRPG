@@ -60,6 +60,33 @@ describe("objective action guide", () => {
       />,
     );
 
+  it.each([
+    { lesson: "Ground", done: true, visible: true },
+    { lesson: "Ground", done: false, visible: false },
+    { lesson: undefined, done: true, visible: false },
+  ])(
+    "shows the takeaway only on a completed combat lesson ($lesson, $done)",
+    ({ lesson, done, visible }) => {
+      const view = render(
+        <Objective
+          objective={AllObjectives.parse({
+            id: "practice",
+            task: "start_battle",
+            combatLesson: lesson,
+            opponentAIs: [{ ids: ["academy-instructor"], number: 1 }],
+          })}
+          tracker={QuestTracker.parse({
+            id: "quest",
+            goals: [{ id: "practice", done }],
+          })}
+          checkRewards={vi.fn()}
+          questType="starter"
+        />,
+      );
+      expect(!!view.queryByText(/You placed Cinder Field/)).toBe(visible);
+    },
+  );
+
   it.each(FARM_TASKS)("points %s to the farm, open to every profession", (task) => {
     const guide = objectives.getObjectiveActionGuide({ task });
     expect(guide?.href).toBe("/farm");

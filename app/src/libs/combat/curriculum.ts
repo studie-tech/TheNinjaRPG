@@ -299,3 +299,60 @@ export const curriculum: Record<CombatLesson, LessonPlan> = {
     { chapter: "Jonin", opponent: "Raccoon", distance: 6 },
   ),
 };
+
+/** What the player demonstrated, shown at claim time without giving away a puzzle during play. */
+export const lessonRecaps: Record<CombatLesson, string> = {
+  "First Spar":
+    "You moved into range, struck and prepared for the reply. Ending your turn refreshed your AP for the finishing blow.",
+  Crossing:
+    "Replacement Technique got you past the barrier. A short move closed the last gap and left enough AP to attack.",
+  Ground:
+    "You placed Cinder Field under your rival. The field stays on that tile, so moving away lets a fighter escape its damage.",
+  Initiative:
+    "Your rival moved first. Seeing their opening attack gave you a chance to prepare your defense before striking back.",
+  Supplies:
+    "The tonic was a single use. Chakra Wave spent chakra and went on cooldown, while Basic Attack drew on stamina.",
+  Timing:
+    "You waited for Offensive Stance to activate. Your next strike benefited from the damage bonus.",
+  Layering:
+    "You let the rival clear your opening buff before rebuilding it. That kept your next attack inside the window between clears.",
+  Offense:
+    "Expose made your rival more vulnerable. Offensive Stance boosted the hit that took advantage of that opening.",
+  Defense:
+    "You stripped your rival’s damage boost before taking a defensive stance. Removing a large threat can save more health than stacking another defense.",
+  Recovery:
+    "Healing gave you room to retreat. Regeneration kept working while your rival spent AP catching up.",
+  Control:
+    "Bind took away your rival’s AP. That gave you an opening to attack without taking an immediate hit in return.",
+  Removal:
+    "Cleanse removed the penalty on you. Clear stripped the defense from your rival. The right choice depends on who carries the effect.",
+  Prevention:
+    "Immunity blocked Buff Prevent so your stance could work. Your rival’s Stun Prevent still protected them against Bind.",
+  Instant:
+    "Flash Focus took effect immediately. Using it before your strike let you benefit from the bonus in the same turn.",
+  Pierce:
+    "Your first hit met heavy damage reduction. Pierce bypassed that reduction while leaving the guard in place.",
+  Conversion:
+    "Feast let your damage restore health and build a shield. Ember Fang added healing on the hit and afterburn on the target.",
+  Counters:
+    "The incoming hit triggered Siphon, Absorb and Reflect. Reckless Strike showed the separate cost of recoil on your own attack.",
+  Attrition:
+    "The field stayed on the tile. Drain affected your rival’s pools, and the wound carried damage from the hit into later rounds.",
+  Patience:
+    "You removed Reflect before striking. That kept your own attack from costing you health.",
+  Tinman:
+    "Clear stripped Tinman’s defense and opened the way for your finishing blow. Cleanse would only have helped your own fighter.",
+  Nanu: "You gave Heal Prevent time to take effect. Blocking recovery between your two strikes kept Nanu from undoing the first hit.",
+  Dauntless:
+    "You stripped Reflect and Absorb, then used a basic strike to avoid paying the recoil cost of Reckless Strike.",
+  Interruption:
+    "You waited for Stun Prevent to expire. That let Bind take away your rival’s AP when it mattered.",
+  Purify:
+    "You cleansed the damage penalty and used the tonic. Its low AP cost left enough time to counter with Chakra Wave.",
+  Sequence:
+    "You broke the guard, activated Flash Focus and struck in one turn. A delayed stance would have missed the opening.",
+  Raccoon:
+    "The tonic helped you survive the opening exchange. Heal Prevent blocked Raccoon’s recovery before your counterattack.",
+  Adaptation:
+    "You closed the gap, defended against the reply and saved Clear for the new guard. Timing each counter left an opening for your last strike.",
+};
