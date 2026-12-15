@@ -1024,6 +1024,41 @@ describe("battlefield details", () => {
   };
   const opponent = { tileKey: "3,2", userId: "opponent", position: { x: 40, y: 40 } };
 
+  it("keeps the winner standing during the final hit without reopening the battle", async () => {
+    const scene = startScene();
+    const battle = makeBattle();
+    const { rerender } = mount({ battle, result: null, isPending: false });
+    await act(async () => {
+      await scene.factory()?.(
+        document.createElement("div"),
+        new AbortController().signal,
+        () => {},
+      );
+    });
+    const field = () => scene.options()?.getSnapshot().battle;
+    expect(field()).toBe(battle);
+    const settled = {
+      ...battle,
+      version: battle.version + 1,
+      usersState: battle.usersState.map((user) => ({
+        ...user,
+        leftBattle: user.userId === "player",
+        curHealth: user.userId === "player" ? 50 : 0,
+      })),
+    };
+    rerender({ battle: settled, result: result(), isPending: false });
+    expect(field()?.usersState.find((user) => user.userId === "player")).toMatchObject({
+      leftBattle: false,
+      curHealth: 50,
+    });
+    expect(
+      field()?.usersState.find((user) => user.userId === "opponent")?.curHealth,
+    ).toBe(0);
+    expect(
+      settled.usersState.find((user) => user.userId === "player")?.leftBattle,
+    ).toBe(true);
+  });
+
   it.each(["player", "minion"])(
     "keeps inspection when a controlled opponent heals the session ally %s",
     async (targetId) => {

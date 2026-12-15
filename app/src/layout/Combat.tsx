@@ -51,6 +51,7 @@ import { COMBAT_LOBBY_SECONDS, COMBAT_SECONDS } from "@/libs/combat/constants";
 import { isBattleHotkeyBlocked } from "@/libs/combat/hotkeys";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import { inspectsBattlefieldTap } from "@/libs/combat/inspection";
+import { replayFieldBattle } from "@/libs/combat/replayView";
 import {
   actionAimsAtFighter,
   getReachMiss,
@@ -352,6 +353,15 @@ const Combat: React.FC<CombatProps> = (props) => {
     void preloadAudioBuffers(urls);
   }, [battleState.battle?.id, battleState.battle?.version, gameAssets]);
 
+  // Settlement marks the winner as having left before the final strike lands.
+  // Only the field replays that strike with the participants still in place.
+  const fieldBattle = useMemo(
+    () =>
+      battleState.battle && settledResult?.outcome === "Won"
+        ? replayFieldBattle(battleState.battle)
+        : battleState.battle,
+    [battleState.battle, settledResult?.outcome],
+  );
   // Scene callbacks and its snapshot follow each committed render through these refs.
   const sceneSnapshot = useRef<CombatSceneSnapshot | null>(null);
   const combatCallbacks = useRef({
@@ -937,9 +947,9 @@ const Combat: React.FC<CombatProps> = (props) => {
   useLayoutEffect(() => {
     combatCallbacks.current = { onTap, onPresent };
     fieldFailedRef.current = webglError || hasGameAssetsError;
-    sceneSnapshot.current = battleState.battle
+    sceneSnapshot.current = fieldBattle
       ? {
-          battle: battleState.battle,
+          battle: fieldBattle,
           action: props.action,
           actions: precomputedActions,
           userId: props.userId,
