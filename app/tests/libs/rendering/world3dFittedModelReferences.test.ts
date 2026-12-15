@@ -164,3 +164,76 @@ it("fits the complete arena plate set from both portrait sizes", () => {
     expect(fittedModelReferences({ ...look, body: "female" }, lookup)).toBeUndefined();
   }
 });
+
+it.each(["Male", "Female"])(
+  "selects compatible %s guards and rejects competing layers",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const wear = (slot: string, profile: string) => ({ slot, profile, color: "white" });
+    const gear = [
+      wear("FEET", "footarmour"),
+      wear("HAND_1", "gloves"),
+      wear("LEGS", "legarmour"),
+      wear("ITEM_1", "armarmour"),
+      wear("WAIST", "scarf"),
+    ];
+    const worn = withSpriteEquipment(starter, gear);
+    expect(fittedModelReferences(worn, lookup)?.size).toBe(worn.layers.length);
+    for (const conflict of [
+      wear("HEAD", "necklace"),
+      wear("ITEM_2", "beads"),
+      wear("KEYSTONE", "ring"),
+      wear("KEYSTONE", "bracelet"),
+      wear("ITEM_3", "gloves"),
+    ]) {
+      expect(
+        fittedModelReferences(withSpriteEquipment(worn, [conflict]), lookup),
+      ).toBeUndefined();
+    }
+    for (const layer of [
+      wear("FEET", "tabi"),
+      wear("ITEM_1", "scarf"),
+      wear("ITEM_1", "gem"),
+      wear("ITEM_1", "gloves"),
+    ]) {
+      expect(
+        fittedModelReferences(withSpriteEquipment(starter, [layer]), lookup)?.has(
+          layer.profile,
+        ),
+      ).toBe(true);
+    }
+  },
+);
+
+it.each([
+  "76agufMNnRmDMqFvfCNhC",
+  "qbpVUXSCQ43qrxTBVCGhk",
+  "VidPR8ZOB0NFHfVkAqNKn",
+  "y5NvXwqU9D7_28loEi9Cf",
+])("matches the complete wind outfit for quest actor %s", (id) => {
+  const avatar = `https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-${id}-main-f66abae157c0.webp`;
+  const look = resolveWorldActorAppearance({ isAi: true, avatar });
+  if (!look) throw Error("Missing quest outfit");
+  const selected = fittedModelReferences(look, lookup);
+  expect(selected?.get("wind-robe")?.sha256).toBe(fitted["wind-robe"].manifest.sha256);
+  expect(selected?.size).toBe(look.layers.length);
+  for (const slot of ["HEAD", "BACK", "CHEST"]) {
+    expect(
+      fittedModelReferences(
+        { ...look, layers: look.layers.filter((layer) => layer.slot !== slot) },
+        lookup,
+      ),
+    ).toBeUndefined();
+  }
+  expect(
+    fittedModelReferences(
+      {
+        ...look,
+        layers: look.layers.map((layer) =>
+          layer.slot === "HEAD" ? { ...layer, profile: "crown" } : layer,
+        ),
+      },
+      lookup,
+    ),
+  ).toBeUndefined();
+});
