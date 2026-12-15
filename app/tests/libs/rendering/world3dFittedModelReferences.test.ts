@@ -578,7 +578,7 @@ it.each([
     avatarLight:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-g8l7lt-ua1ptrWvhqjrnl-thumbnail-965cf9a0101b.png",
     size: 8,
-    profile: "robe",
+    profile: "open-travel-kimono",
   },
   {
     name: "The Count Unmasked",

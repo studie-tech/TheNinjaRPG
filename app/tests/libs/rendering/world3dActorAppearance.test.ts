@@ -2530,7 +2530,7 @@ it.each([
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-g8l7lt-ua1ptrWvhqjrnl-main-7118349e6c67.webp",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-g8l7lt-ua1ptrWvhqjrnl-thumbnail-965cf9a0101b.png",
     "male",
-    "robe",
+    "open-travel-kimono",
     null,
     "hair-parted",
   ],

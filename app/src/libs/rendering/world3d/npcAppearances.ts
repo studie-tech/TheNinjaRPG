@@ -19580,13 +19580,12 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
           {
             slot: "CHEST",
-            profile: "robe",
+            profile: "open-travel-kimono",
             color: "black",
             materialColors: {
               cloth: "black",
               secondary: "gray",
-              trim: "gray",
-              leather: "gray",
+              trim: "black",
             },
           },
           {

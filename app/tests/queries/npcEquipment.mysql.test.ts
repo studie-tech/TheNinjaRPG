@@ -908,6 +908,77 @@ describeWithDatabase("NPC visual equipment", () => {
       expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
     }
   });
+  it("equips the Ash Travel Kimono only for the published Old Ghost encounter and preserves staff changes", async () => {
+    const db = await getTestDatabase();
+    const actor = {
+      userId: "g8l7lt-ua1ptrWvhqjrnl",
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-g8l7lt-ua1ptrWvhqjrnl-main-7118349e6c67.webp",
+      isAi: true,
+      isSummon: false,
+    };
+    await insertUsers([actor]);
+    await insertQuests([
+      {
+        id: "ghost-encounter",
+        hidden: true,
+        content: {
+          objectives: [
+            AllObjectives.parse({
+              id: "encounter",
+              task: "start_battle",
+              opponentAIs: [{ ids: [actor.userId], number: 1 }],
+            }),
+          ],
+        },
+      },
+    ]);
+    await runRawSql(migration);
+    expect(await listCosmeticSlots(db, actor.userId)).toHaveLength(0);
+    await db
+      .update(quest)
+      .set({ hidden: false })
+      .where(eq(quest.id, "ghost-encounter"));
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+    expect(cosmeticSlots).toHaveLength(1);
+    expect(cosmeticSlots[0]).toMatchObject({
+      slot: "CHEST",
+      itemId: "ash-travel-kimono",
+      item: {
+        characterProfile: "open-travel-kimono",
+        characterColor: "black",
+        characterMaterialColors: { cloth: "black", secondary: "gray", trim: "black" },
+      },
+    });
+    const [wrap] = await db.select().from(item).where(eq(item.id, "ash-travel-kimono"));
+    expect(wrap).toMatchObject({
+      itemType: "COSMETIC",
+      inShop: false,
+      preventBattleUsage: true,
+      canBeTraded: false,
+      effects: [],
+    });
+    expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(
+      resolveWorldActorAppearance(actor),
+    );
+    expect(await db.select().from(userItem)).toHaveLength(0);
+    await insertItems([{ id: "custom-robe" }]);
+    await db
+      .update(userCosmeticSlot)
+      .set({ itemId: "custom-robe" })
+      .where(eq(userCosmeticSlot.userId, actor.userId));
+    await runRawSql(migration);
+    expect((await listCosmeticSlots(db, actor.userId))[0]?.itemId).toBe("custom-robe");
+    await db.delete(userCosmeticSlot).where(eq(userCosmeticSlot.userId, actor.userId));
+    await db
+      .update(item)
+      .set({ characterColor: "blue" })
+      .where(eq(item.id, "ash-travel-kimono"));
+    await runRawSql(migration);
+    expect(await listCosmeticSlots(db, actor.userId)).toHaveLength(0);
+  });
   it("shares the Spiral wrap across matching portraits without granting loot", async () => {
     const db = await getTestDatabase();
     const actors = [
