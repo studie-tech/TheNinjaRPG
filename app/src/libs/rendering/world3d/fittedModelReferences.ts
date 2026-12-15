@@ -568,6 +568,15 @@ const linenOutfit = new Map([
   ["CHEST", "linen-wrappings"],
 ]);
 
+const threadDollOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["legs", "pants"],
+  ["CHEST", "open-travel-kimono"],
+  ["HEAD", "thread-doll-mask"],
+  ["WAIST", "thread-streamers"],
+]);
+
 const completeOutfits = {
   female: [
     fieldCoatOutfit,
@@ -578,6 +587,7 @@ const completeOutfits = {
     countessOutfit,
     peachSpiritOutfit,
     daybreakOutfit,
+    threadDollOutfit,
   ],
   male: [
     plateOutfit,
