@@ -3745,3 +3745,21 @@ WHERE actor.userId IN ('z-GRVaZZ6NG_FCig4UwhD', '_YNqmh1xbL43c_aXS2ehP', '0Jf6KN
   AND BINARY costume.characterProfile = 'spiral-scout-wrap' AND BINARY design.id = 'spiral-scout-wrap' AND design.type = 'CHARACTER' AND design.hidden = FALSE
   AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '3f024437fb4b6c54f333ec72dfeea6d8e171fd2b4e14efcf24038411bb7e68d5'
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'deck-warden-coat'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId IN ('09gLgh9sCtshISC0dvpka', 'Q6QjSoH6d1SabfQOLb12-', 'qQn9h2FY3GUUqgaFIRAuf')
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND ((BINARY actor.userId = '09gLgh9sCtshISC0dvpka' AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/NZKVM_yx5ZHfXSRvzYvX4.webp')
+    OR (BINARY actor.userId = 'Q6QjSoH6d1SabfQOLb12-' AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/VShwDbcrioVMHPyaxQXu-.webp')
+    OR (BINARY actor.userId = 'qQn9h2FY3GUUqgaFIRAuf' AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/_UkBt5Mh77IUp6GOh-cUT.webp'))
+  AND costume.itemType = 'COSMETIC' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND (BINARY costume.id = 'deck-warden-coat' AND BINARY costume.name = 'Deck Warden Coat' AND costume.slot = 'CHEST'
+      AND costume.characterColor = 'black' AND costume.characterMaterialColors = JSON_OBJECT('cloth','black','leather','brown','metal','brown','secondary','black','trim','gold')
+      AND BINARY costume.characterProfile = 'sleeved-segmented-cuirass' AND BINARY design.id = 'sleeved-segmented-cuirass' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+      AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'e9b2e9b6930b1bb78909cac8b8697ac56b42112eef0b74e6296f898db3cfed5b')
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
