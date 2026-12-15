@@ -362,6 +362,13 @@
       "bytes": 1279,
       "category": "hair",
       "format": "model"
+    },
+    "withRaisedCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlL0oC4jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
+      "sha256": "ef6e6b9174338e8e099a02bbba2de1f9e13603127f805736c0df7816962e4634",
+      "bytes": 1249,
+      "category": "hair",
+      "format": "model"
     }
   },
   "tunic-aad010a02b": {
@@ -763,6 +770,13 @@
       "bytes": 1250,
       "category": "hair",
       "format": "model"
+    },
+    "withRaisedCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVewuDaF2veAXohUuE59nTQHRJIYjtiG18aF4",
+      "sha256": "2857af01057c9e2af592542ed8a6ed0e5087ea921bf025ecb0dff5de2a364b9d",
+      "bytes": 1272,
+      "category": "hair",
+      "format": "model"
     }
   },
   "smooth-face-mask": {
@@ -795,6 +809,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJp3FzjSbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
       "sha256": "68e13aa8cccc6280a3c628b8ad9d5753477ac024a9cd194b2469e921862b19e6",
       "bytes": 1226,
+      "category": "hair",
+      "format": "model"
+    },
+    "withRaisedCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6e4uKm6DfT5pyNCaUruzhPtAJqb8Kj9mc1nl",
+      "sha256": "5f329aa74407bb600bf2e6979214630f1dac0e317547e794fd907a12325b2529",
+      "bytes": 1225,
       "category": "hair",
       "format": "model"
     }
@@ -1310,6 +1331,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPSAlr7pKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
       "sha256": "388ecfe2c9f15ad19e3ab2e273cc098c2d68208c29b667cf51ef3c57d0c67d63",
       "bytes": 1252,
+      "category": "hair",
+      "format": "model"
+    },
+    "withRaisedCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ095B9pgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
+      "sha256": "a42df4c56118c9f7072d8f18b488dc3ed486a0fe522cb4a0d60044bfbcebee5e",
+      "bytes": 1248,
       "category": "hair",
       "format": "model"
     }

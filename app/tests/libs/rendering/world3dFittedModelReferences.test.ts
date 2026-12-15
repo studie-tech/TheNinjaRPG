@@ -102,25 +102,40 @@ it.each(["Male", "Female"])(
         ).toBeUndefined();
       }
       for (const [slot, design] of [
+        ["CHEST", "robe"],
+        ["CHEST", "kitsune-armor"],
+        ["CHEST", "plate"],
+        ["ITEM_1", "plate"],
+        ["CHEST", "rugged-flak-jacket"],
+        ["ITEM_6", "beads"],
+      ] as const) {
+        const look = withSpriteEquipment(starter, [
+          { slot, profile: design, color: "black" },
+        ]);
+        const refs = fittedModelReferences(look, lookup);
+        expect(refs?.get(design)?.sha256).toBe(fitted[design].manifest.sha256);
+        expect(refs?.get(profile)?.sha256).toBe(
+          fitted[profile].withRaisedCollar.sha256,
+        );
+        expect(
+          fittedModelReferences(look, (id) =>
+            id === profile ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
+      }
+      for (const [slot, design] of [
         ["HEAD", "mask"],
         ["KEYSTONE", "mask"],
         ["KEYSTONE", "piercing"],
         ["piercing", "piercing"],
         ["HEAD", "glasses"],
-        ["CHEST", "robe"],
-        ["CHEST", "kitsune-armor"],
-        ["CHEST", "plate"],
         ["WAIST", "scarf"],
       ] as const) {
         const look = withSpriteEquipment(starter, [
           { slot, profile: design, color: "black" },
         ]);
         const refs = fittedModelReferences(look, lookup);
-        if (
-          (trait === "Messy Hair" && (design === "mask" || design === "piercing")) ||
-          (trait === "Flame Spikes" &&
-            (design === "robe" || design === "kitsune-armor" || design === "plate"))
-        ) {
+        if (trait === "Messy Hair" && (design === "mask" || design === "piercing")) {
           expect(refs?.get(design)?.sha256).toBe(fitted[design].manifest.sha256);
           expect(refs?.get(profile)?.sha256).toBe(fitted[profile].manifest.sha256);
         } else {
@@ -130,6 +145,40 @@ it.each(["Male", "Female"])(
       expect(starter).toEqual(saved);
       expect(starter.layers.find((l) => l.slot === "hair")?.color).toBe("red");
     }
+  },
+);
+
+it.each(["Male", "Female"])(
+  "checks every accessory before fitting %s hair above a collar",
+  (gender) => {
+    const starter = resolveSpriteAppearance({
+      gender,
+      attributes: ["Messy Hair", "Red Hair"],
+    });
+    const robe = { slot: "CHEST", profile: "robe", color: "blue" };
+    const mask = { slot: "HEAD", profile: "mask", color: "black" };
+    const ear = { slot: "KEYSTONE", profile: "piercing", color: "blue" };
+    const dressed = withSpriteEquipment(starter, [robe, mask, ear]);
+    const refs = fittedModelReferences(dressed, lookup);
+    expect(refs?.get("hair-messy")?.sha256).toBe(
+      fitted["hair-messy"].withRaisedCollar.sha256,
+    );
+    expect(refs?.get("mask")?.sha256).toBe(fitted.mask.manifest.sha256);
+    expect(refs?.get("piercing")?.sha256).toBe(fitted.piercing.manifest.sha256);
+    const glasses = { slot: "HEAD", profile: "glasses", color: "black" };
+    for (const gear of [
+      [robe, glasses],
+      [glasses, robe],
+    ]) {
+      expect(
+        fittedModelReferences(withSpriteEquipment(starter, gear), lookup),
+      ).toBeUndefined();
+    }
+    const hood = { slot: "HEAD", profile: "hood", color: "black" };
+    const covered = withSpriteEquipment(starter, [robe, hood]);
+    expect(fittedModelReferences(covered, lookup)?.get("hair-messy")?.sha256).toBe(
+      fitted["hair-messy"].manifest.sha256,
+    );
   },
 );
 
