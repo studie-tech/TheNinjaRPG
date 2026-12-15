@@ -92,9 +92,9 @@
   "sash": {
     "source": "268b9eb523fd6c3f613b5ef11d6671f15da090132bf8848adf84a4d5c21626c1",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnKxfFKmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
-      "sha256": "ff17d529814ba2f3d9e7a258b2e9b0466b2d8096d8c0c203265de55d22b623af",
-      "bytes": 1419,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJm44XvIHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+      "sha256": "ede7ffbabeb72a00cd23dc6519388d86912f45a0dbb003645a469b3b371bccde",
+      "bytes": 1394,
       "category": "equipment",
       "format": "model"
     }
@@ -302,9 +302,9 @@
   "wind-robe": {
     "source": "07f5b5fd8f6ba06b74c7712e7e49f7cc2c4c25f20e1c77d4712d3bec08e48b9a",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtMCS9xUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
-      "sha256": "3de899f88bcc4dc307f81e4e72985d2f2f7ff8604f211eee1188cebf5464bee5",
-      "bytes": 2120,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe3hWChyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+      "sha256": "37bc855e4b1268de3c3228d6c6f23e444adf83c97e878423f8995fd5202f9ca1",
+      "bytes": 2025,
       "category": "equipment",
       "format": "model"
     }
@@ -402,9 +402,9 @@
   "tidebound-travel-coat": {
     "source": "ed811a01e356a661aef2f1fa13aaff40a7448deee031cc1ebbb513276090a4fc",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0VMm0grYldRWJcD6vE10SjNsXHeA9pVMfQiz",
-      "sha256": "0bd6185eb10d56ca92390fdc930272b7db0aed5b2f8ef104d2ba1ec94d89b606",
-      "bytes": 1748,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuz5U1hCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+      "sha256": "30069efe2117c8dd00ff352a26ea43aded68506074345b13192321a887396443",
+      "bytes": 1754,
       "category": "equipment",
       "format": "model"
     }
