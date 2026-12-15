@@ -42,9 +42,9 @@
   "sandals": {
     "source": "7b42e0eb6c3881592c2c204f112f50cbf09beb1526cf6925f0d9ac17cae03101",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEJJYQiMLfKL5D7TAFe29bymSaPCIQ846MdzG",
-      "sha256": "0c2040380c6ca08fc9e615a95f5d46509f5afc331e59d1300422c4eb253aabf2",
-      "bytes": 1482,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1rScnc6bo95WClq4K0wxZUmJcvThgdVenO3P",
+      "sha256": "0539f214d7cdc46c67ea9b14cdc3aa3102dc329b264503db6defb62612697dea",
+      "bytes": 1478,
       "category": "equipment",
       "format": "model"
     }
