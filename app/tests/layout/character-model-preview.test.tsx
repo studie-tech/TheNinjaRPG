@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as modelHooks from "@/hooks/characterModels";
 import { CharacterPreview } from "@/layout/CharacterPreview";
 import * as telemetry from "@/libs/rendering/telemetry";
@@ -74,14 +74,25 @@ it("rebuilds a failed renderer on retry and restores preview controls", async ()
   const failedScene = scene;
   const failure = new Error("Graphics context lost");
   const factory = vi.spyOn(modelScene, "createCharacterModelPreviewScene");
-  factory.mock.calls[0]![0].onError(failure);
+  act(() => factory.mock.calls[0]?.[0].onError(failure));
   const retry = await view.findByRole("button", { name: "Retry preview" });
   expect(failedScene.dispose).toHaveBeenCalledTimes(1);
   expect(view.getByRole("img").getAttribute("aria-busy")).toBe("false");
   expect(view.queryByRole("button", { name: "Face" })).toBeNull();
   expect(view.queryByRole("button", { name: "Rotate character preview" })).toBeNull();
   scene = controller();
+  const replacement = deferred<{ duration: number }>();
+  scene.show.mockImplementationOnce(() => replacement.promise);
   fireEvent.click(retry);
+  await waitFor(() => expect(scene.show).toHaveBeenCalledTimes(1));
+  expect(view.getByRole("img").getAttribute("aria-busy")).toBe("true");
+  expect(view.getByRole("status").textContent).toBe("Loading character preview…");
+  expect(
+    view
+      .getByRole("button", { name: "Rotate character preview" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+  await act(async () => replacement.resolve({ duration: 1.6 }));
   await waitFor(() => expect(view.getByRole("status").textContent).toBe("Your ninja"));
   expect(factory).toHaveBeenCalledTimes(2);
   expect(scene.show).toHaveBeenCalledTimes(1);
