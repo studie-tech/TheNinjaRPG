@@ -1,4 +1,7 @@
-import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
+import {
+  type WorldNpcOutfit,
+  worldNpcAppearances,
+} from "@/libs/rendering/world3d/npcAppearances";
 import { bundledMediaKey, transformImageUrl } from "@/utils/image";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
@@ -53,7 +56,7 @@ const trainingDummy: SpriteAppearance = {
   layers: [{ slot: "body", profile: "training-dummy", color: "brown" }],
 };
 
-const byImage = new Map<string, SpriteAppearance>(
+const byImage = new Map<string, WorldNpcOutfit>(
   [
     {
       appearance: proctor,
@@ -71,14 +74,23 @@ const byImage = new Map<string, SpriteAppearance>(
       ],
     },
     ...worldNpcAppearances,
-  ].flatMap(({ appearance, files }) =>
-    files.map(
+  ].flatMap((outfit) =>
+    outfit.files.map(
       // Full origins identify artwork outside the legacy CDN without rewriting its delivery host.
       (file) =>
-        [new URL(file, "https://uploadthing.b-cdn.net/f/").href, appearance] as const,
+        [new URL(file, "https://uploadthing.b-cdn.net/f/").href, outfit] as const,
     ),
   ),
 );
+
+/** Resolve only artwork registered for this NPC, including its fitted inventory slots. */
+export const resolveNpcOutfit = (user: {
+  avatar?: string | null;
+  avatarLight?: string | null;
+}) => {
+  const image = user.avatar || user.avatarLight;
+  return image ? byImage.get(bundledMediaKey(transformImageUrl(image))) : undefined;
+};
 
 /**
  * Keep viewer-safe player looks and clone equipment intact. Authored NPC artwork selects
@@ -97,6 +109,5 @@ export const resolveWorldActorAppearance = (user: {
   if (user.spriteAppearance && (!originalSummon || user.spriteAppearance.npcOutfit))
     return user.spriteAppearance;
   if (!user.isNpc && !user.isAi) return undefined;
-  const image = user.avatar || user.avatarLight;
-  return image ? byImage.get(bundledMediaKey(transformImageUrl(image))) : undefined;
+  return resolveNpcOutfit(user)?.appearance;
 };

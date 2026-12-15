@@ -11,7 +11,7 @@ import {
   userData,
   userQuestAttempt,
 } from "@/drizzle/schema";
-import { cosmeticSlotRelation } from "@/queries/cosmetic";
+import { spriteUserRelations } from "@/queries/characterSprites";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 
@@ -55,7 +55,8 @@ export const selectActiveSectorPlacements = (client: Pick<DrizzleClient, "query"
           isAi: true,
         },
         with: {
-          cosmeticSlots: cosmeticSlotRelation,
+          cosmeticSlots: spriteUserRelations.cosmeticSlots,
+          items: spriteUserRelations.items,
           spriteAnimationBindings: {
             where: (binding) => inArray(binding.actionKey, ["idle", "move"]),
             with: { animation: true },
