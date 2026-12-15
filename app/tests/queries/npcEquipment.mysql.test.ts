@@ -67,6 +67,91 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("shares the ship crew dyes without changing the published outfits or staff choices", async () => {
+    const db = await getTestDatabase();
+    const crew = [
+      {
+        userId: "kW67ukAMLxHk-_geH7OVN",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-v7T9_XdGMfP46em0dPuBc-main-84598d9f5e8a.webp",
+        isAi: true,
+      },
+      {
+        userId: "y3z0Y3NTb9VS0VLWSj9Ox",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-0PZU_FvlbM3ErYGlD5r56-main-e3de85db0334.webp",
+        isAi: true,
+      },
+      {
+        userId: "3lqAf9rhGsYLuzraoCstv",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",
+        isAi: true,
+      },
+    ] as const;
+    await insertUsers([...crew]);
+    await db.insert(gameAsset).values({
+      id: "shoes-253094259c",
+      name: "Steel boots",
+      type: "CHARACTER",
+      image: "https://uploadthing.b-cdn.net/f/boots-image",
+      frames: 1,
+      speed: 1,
+      licenseDetails: "",
+      url: "",
+      onInitialBattleField: false,
+      hidden: false,
+      characterManifest: {
+        url: "https://uploadthing.b-cdn.net/f/boots",
+        sha256: "32b97a88b4134c0ede097bc2f5880ecdababedf3233584daf89cf5171de96e81",
+        bytes: 1024,
+        category: "equipment",
+      },
+    });
+    await runRawSql(migration);
+    for (const member of crew)
+      expect(await listCosmeticSlots(db, member.userId)).toHaveLength(0);
+    await insertQuests([
+      {
+        id: "voyage",
+        hidden: false,
+        content: {
+          objectives: crew.map(({ userId }) =>
+            AllObjectives.parse({
+              id: userId,
+              task: "start_battle",
+              opponentAIs: [{ ids: [userId], number: 1 }],
+            }),
+          ),
+        },
+      },
+    ]);
+    await runRawSql(migration);
+    await runRawSql(migration);
+    for (const [index, member] of crew.entries()) {
+      const cosmeticSlots = await listCosmeticSlots(db, member.userId);
+      expect(cosmeticSlots.map((s) => s.variantId ?? s.itemId).sort()).toEqual(
+        index === 2
+          ? ["skyglass-boots", "skyglass-cuirass", "skyglass-hood", "skyglass-sash"]
+          : ["wayfinder-coat", "wayfinder-hood"],
+      );
+      expect(resolveNpcEquipment({ ...member, cosmeticSlots })).toEqual(
+        resolveWorldActorAppearance(member),
+      );
+    }
+    await db
+      .delete(userCosmeticSlot)
+      .where(eq(userCosmeticSlot.userId, crew[0].userId));
+    await db
+      .update(itemVariant)
+      .set({ characterColor: "blue" })
+      .where(eq(itemVariant.id, "wayfinder-hood"));
+    await runRawSql(migration);
+    expect((await listCosmeticSlots(db, crew[0].userId)).map((s) => s.slot)).toEqual([
+      "CHEST",
+    ]);
+    expect(await db.select().from(userItem)).toHaveLength(0);
+  });
   it("limits the shipwright outfit to the equipped quest template despite its shared portrait", async () => {
     const db = await getTestDatabase();
     const actor = {
