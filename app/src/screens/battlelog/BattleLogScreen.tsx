@@ -1,6 +1,6 @@
 "use client";
 
-import { Flag, Maximize2, Minimize2 } from "lucide-react";
+import { Flag, Lock, Maximize2, Minimize2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -12,11 +12,13 @@ import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import { BattleOutcomeLabel } from "@/layout/BattleOutcomeLabel";
 import CombatHistory from "@/layout/CombatHistory";
 import ContentBox from "@/layout/ContentBox";
+import { EmptyState } from "@/layout/EmptyState";
 import Loader from "@/layout/Loader";
 import NavTabs from "@/layout/NavTabs";
 import ReportUser from "@/layout/Report";
 import { UserCombatSettings } from "@/layout/UserCombatSettings";
 import { cn } from "@/libs/shadui";
+import { isPrivateSparError } from "@/libs/sparPrivacy";
 import {
   BattleReplayPlayer,
   BattleReplayUpdates,
@@ -43,7 +45,8 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
   const { data: userData } = useRequiredUserData();
   const history = api.combat.getBattleHistoryEntry.useQuery(
     { battleId },
-    { enabled: !!battleId, staleTime: 0 },
+    // A private spar's refusal is explained below rather than toasted.
+    { enabled: !!battleId, staleTime: 0, meta: { explainsPrivateSpar: true } },
   );
   const entry = history.data;
   const outcomes = useMemo<ReplayFighterOutcomes>(
@@ -66,6 +69,18 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
     hour: "2-digit",
     minute: "2-digit",
   });
+
+  if (isPrivateSparError(replay.query.error) || isPrivateSparError(history.error)) {
+    return (
+      <ContentBox title="Spectate" subtitle="Private spar" defaultBackHref="/profile">
+        <EmptyState
+          icon={Lock}
+          title="This spar is private"
+          description="Its fighters did not open it to spectators, so only they can watch the replay or read the battle log."
+        />
+      </ContentBox>
+    );
+  }
 
   return (
     <PortalContainerContext value={isFullscreen ? element : null}>

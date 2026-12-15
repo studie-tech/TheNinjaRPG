@@ -27,6 +27,8 @@ export const useBattleReplay = (battleId: string) => {
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
+    // The battle log screen explains a private spar's refusal rather than toasting it.
+    meta: { explainsPrivateSpar: true },
   });
   const entries = useMemo(
     () => query.data?.pages.flatMap((page) => page.entries) ?? [],

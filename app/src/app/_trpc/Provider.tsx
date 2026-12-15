@@ -37,6 +37,7 @@ import {
   queryMetricsLink,
 } from "@/libs/queryMetrics";
 import { trpcPathFromKey } from "@/libs/queryTelemetry";
+import { isPrivateSparError } from "@/libs/sparPrivacy";
 import { showMutationToast } from "@/libs/toast";
 import { shouldLogTrpcOperation } from "@/libs/trpcLogging";
 import {
@@ -121,7 +122,13 @@ const TrpcClientProvider = (props: {
         },
       },
       queryCache: new QueryCache({
-        onError: (error, _query) => handleTrpcError(error, "query"),
+        onError: (error, query) => {
+          // The screen that issued the query shows the private-spar notice itself.
+          if (query.meta?.explainsPrivateSpar === true && isPrivateSparError(error)) {
+            return;
+          }
+          handleTrpcError(error, "query");
+        },
       }),
       mutationCache: new MutationCache({
         onMutate: (_variables, mutation) => {

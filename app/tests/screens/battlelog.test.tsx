@@ -17,6 +17,7 @@ import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as ContentBox from "@/layout/ContentBox";
 import * as globalAudio from "@/layout/GlobalAudioProvider";
 import { captureBattleReplay, createBattleReplayRecorder } from "@/libs/combat/replay";
+import { PRIVATE_SPAR_MESSAGE } from "@/libs/sparPrivacy";
 import { BattleLogScreen } from "@/screens/battlelog/BattleLogScreen";
 import { BattleReplayPlayer } from "@/screens/battlelog/BattleReplay";
 import * as ReplayField from "@/screens/battlelog/BattleReplayField";
@@ -676,6 +677,16 @@ it("pauses replay while the full log continues receiving live actions", async ()
   expect(selectedAction(view)).toBe("2");
   expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
   expect(view.queryByRole("region", { name: "Action log" })).toBeNull();
+});
+
+it("explains a private spar instead of loading its replay or log", async () => {
+  const refuse = () => {
+    throw new Error(PRIVATE_SPAR_MESSAGE);
+  };
+  const { view } = setup({ readReplay: refuse, readHistory: refuse });
+  await view.findByText("This spar is private");
+  expect(view.queryByRole("region", { name: "Action timeline" })).toBeNull();
+  expect(view.queryByRole("tab", { name: "Log" })).toBeNull();
 });
 
 it("lets the full text log recover when a legacy history read fails", async () => {

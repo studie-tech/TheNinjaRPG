@@ -25,6 +25,7 @@ import { MetaTrackingConsent } from "@/layout/MetaTrackingConsent";
 import { BOTID_BLOCKED_MESSAGE, BOTID_RELOAD_REQUIRED_MESSAGE } from "@/libs/botid";
 import { CONSENT_COOKIE, CONSENT_REVISION } from "@/libs/consentConfig";
 import { QUERY_METRICS_HEADER } from "@/libs/queryTelemetry";
+import { PRIVATE_SPAR_MESSAGE } from "@/libs/sparPrivacy";
 import * as toast from "@/libs/toast";
 import {
   SESSION_CHANGED_MESSAGE,
@@ -698,6 +699,47 @@ it("does not retry a rate-limited query back into the same limiter window", asyn
   });
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  [true, []],
+  [false, [PRIVATE_SPAR_MESSAGE]],
+])(
+  "leaves a private spar's refusal to a screen that explains it (explains: %s)",
+  async (explains, expected) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json([
+        {
+          error: superjson.serialize({
+            message: PRIVATE_SPAR_MESSAGE,
+            code: -32001,
+            data: { code: "UNAUTHORIZED" },
+          }),
+        },
+      ]),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const capture = vi.spyOn(Sentry, "captureException");
+    const { trpc } = mountProvider(session("a"));
+    const observer = new QueryObserver(queryClient, {
+      queryKey: getQueryKey(
+        testApi.combat.getBattleReplay,
+        { battleId: "private" },
+        "query",
+      ),
+      queryFn: () => trpc.combat.getBattleReplay.query({ battleId: "private" }),
+      meta: explains ? { explainsPrivateSpar: true } : undefined,
+    });
+    await new Promise<void>((resolve) => {
+      const unsubscribe = observer.subscribe((result) => {
+        if (result.status !== "error") return;
+        unsubscribe();
+        resolve();
+      });
+    });
+    expect(toastMessages()).toEqual(expected);
+    expect(capture).not.toHaveBeenCalled();
+  },
+);
 
 it("keeps imperative reads free of React Query retries", async () => {
   // The transport link never retries BAD_REQUEST, so each call here is one React Query attempt.

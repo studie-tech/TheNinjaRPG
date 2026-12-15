@@ -1,9 +1,16 @@
 import { beforeEach, expect, it } from "bun:test";
 import { inArray } from "drizzle-orm";
-import { battle, battleAction, userData, userRequest, warAlly } from "@/drizzle/schema";
+import {
+  battle,
+  battleAction,
+  battleHistory,
+  userData,
+  userRequest,
+  warAlly,
+} from "@/drizzle/schema";
+import { PRIVATE_SPAR_MESSAGE } from "@/libs/sparPrivacy";
 import { executeRowsForGET7 } from "@/queries/cleaner";
 import { combatRouter } from "@/server/api/routers/combat";
-import { PRIVATE_SPAR_MESSAGE } from "@/server/utils/sparSpectating";
 import { secondsFromNow } from "@/utils/time";
 import { makeCompleteBattle, makeUser } from "../../../../setup/combat";
 import { insertUsers } from "../../../../setup/factories";
@@ -16,7 +23,14 @@ import {
 
 describeWithDatabase("spar spectator consent", () => {
   beforeEach(async () => {
-    await resetTables(battle, battleAction, userData, userRequest, warAlly);
+    await resetTables(
+      battle,
+      battleAction,
+      battleHistory,
+      userData,
+      userRequest,
+      warAlly,
+    );
     const database = await getTestDatabase();
     await insertUsers([
       { userId: "outsider", username: "Outsider" },
@@ -99,6 +113,74 @@ describeWithDatabase("spar spectator consent", () => {
     );
   });
 
+  it("keeps a private spar's fighters and results from other players", async () => {
+    await seedHistory(["private", "public", "arena"]);
+    const outsider = await callerFor(combatRouter, "outsider");
+    await expect(
+      outsider.getBattleHistoryEntry({ battleId: "private" }),
+    ).rejects.toThrow(PRIVATE_SPAR_MESSAGE);
+    expect(
+      (await outsider.getBattleHistoryEntry({ battleId: "public" }))?.battleId,
+    ).toBe("public");
+    for (const viewer of ["challenger", "receiver", "moderator"]) {
+      const caller = await callerFor(combatRouter, viewer);
+      expect(
+        (await caller.getBattleHistoryEntry({ battleId: "private" }))?.battleId,
+      ).toBe("private");
+    }
+  });
+
+  it("leaves other players' private spars out of a battle history", async () => {
+    await seedHistory(["private", "public", "arena"]);
+    const listed = async (viewer: string, userId?: string) =>
+      (
+        await (await callerFor(combatRouter, viewer)).getBattleHistory({ userId })
+      ).data.map((row) => row.battleId);
+    expect(await listed("outsider", "challenger")).toEqual(["arena", "public"]);
+    expect(await listed("outsider", "receiver")).toEqual(["arena", "public"]);
+    // The fighters themselves, from either side, and moderators see every battle.
+    expect(await listed("challenger")).toEqual(["arena", "public", "private"]);
+    expect(await listed("receiver", "challenger")).toEqual([
+      "arena",
+      "public",
+      "private",
+    ]);
+    expect(await listed("moderator", "challenger")).toEqual([
+      "arena",
+      "public",
+      "private",
+    ]);
+  });
+
+  it("pages another player's history without counting hidden private spars", async () => {
+    const database = await getTestDatabase();
+    const hidden = ["hidden-1", "hidden-2", "hidden-3"];
+    await database.insert(userRequest).values(hidden.map((id) => spar(id, false)));
+    // Visible and hidden battles interleave, so a page boundary falls next to hidden rows.
+    await seedHistory([
+      "arena-1",
+      "hidden-1",
+      "arena-2",
+      "hidden-2",
+      "hidden-3",
+      "arena-3",
+    ]);
+    const caller = await callerFor(combatRouter, "outsider");
+    const found: string[] = [];
+    let cursor: Awaited<ReturnType<typeof caller.getBattleHistory>>["nextCursor"];
+    do {
+      const page = await caller.getBattleHistory({
+        userId: "challenger",
+        limit: 1,
+        cursor,
+      });
+      expect(page.data).toHaveLength(1);
+      found.push(...page.data.map((row) => row.battleId));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(found).toEqual(["arena-3", "arena-2", "arena-1"]);
+  });
+
   it("refuses a live non-spectatable spar to a player outside it", async () => {
     const database = await getTestDatabase();
     await database.insert(battle).values(
@@ -129,3 +211,18 @@ const spar = (battleId: string, spectatable: boolean) => ({
   senderId: "challenger",
   receiverId: "receiver",
 });
+
+/** History rows for the challenger's battles, the last listed first (newest). */
+const seedHistory = async (battleIds: string[]) => {
+  const database = await getTestDatabase();
+  const start = new Date("2026-01-01T12:00:00.000Z").getTime();
+  await database.insert(battleHistory).values(
+    battleIds.map((battleId, index) => ({
+      createdAt: new Date(start + index * 1000),
+      battleId,
+      battleType: battleId === "arena" ? ("COMBAT" as const) : ("SPARRING" as const),
+      attackedId: "challenger",
+      defenderId: "receiver",
+    })),
+  );
+};

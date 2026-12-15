@@ -102,6 +102,7 @@ import {
   userItemImbuement,
   userJutsu,
   userPet,
+  userRequest,
   village,
   villageAlliance,
   villageDutyShift,
@@ -388,10 +389,12 @@ export const findBattleHistoryForGetBattleHistoryEntry = (
 
 /**
  * Build the `battleHistory` listing for `getBattleHistory`, including predicates on
- * `attackedId`, `defenderId`, `createdAt`.
+ * `attackedId`, `defenderId`, `createdAt`. With `hidePrivateSparsFrom`, the listing leaves
+ * out battles of non-spectatable spar challenges that viewer did not fight in, inside the
+ * query, so pages and their cursors only ever count rows the viewer may open.
  */
 export const listBattleHistoryForGetBattleHistory = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "query" | "select">,
   userId: string,
   input: {
     secondsBack?: undefined | number;
@@ -399,10 +402,17 @@ export const listBattleHistoryForGetBattleHistory = (
     combatTypes?: undefined | BattleType[];
     limit: number;
   },
+  hidePrivateSparsFrom?: string,
 ) =>
   client.query.battleHistory.findMany({
     where: and(
       or(eq(battleHistory.attackedId, userId), eq(battleHistory.defenderId, userId)),
+      hidePrivateSparsFrom
+        ? notInArray(
+            battleHistory.battleId,
+            selectPrivateSparBattleIds(client, userId, hidePrivateSparsFrom),
+          )
+        : undefined,
       input.secondsBack !== undefined
         ? gt(battleHistory.createdAt, secondsFromNow(-input.secondsBack))
         : undefined,
@@ -426,6 +436,31 @@ export const listBattleHistoryForGetBattleHistory = (
     orderBy: [desc(battleHistory.createdAt), desc(battleHistory.id)],
     limit: input.limit + 1,
   });
+
+/**
+ * Battles started by the listed player's accepted spar challenges that were not opened to
+ * spectators and that the viewer fought in neither side of. Uncorrelated, so the relational
+ * listing can filter on it; `relatedId IS NOT NULL` keeps `NOT IN` from matching nothing.
+ */
+const selectPrivateSparBattleIds = (
+  client: Pick<DrizzleClient, "select">,
+  userId: string,
+  viewerId: string,
+) =>
+  client
+    .select({ battleId: userRequest.relatedId })
+    .from(userRequest)
+    .where(
+      and(
+        eq(userRequest.type, "SPAR"),
+        eq(userRequest.status, "ACCEPTED"),
+        isNotNull(userRequest.relatedId),
+        or(eq(userRequest.senderId, userId), eq(userRequest.receiverId, userId)),
+        or(eq(userRequest.spectatable, false), isNull(userRequest.spectatable)),
+        ne(userRequest.senderId, viewerId),
+        ne(userRequest.receiverId, viewerId),
+      ),
+    );
 
 /** Build the `userData` update for `battleArenaHeal`, using predicates on `userId`, `status`, `money`. */
 export const updateUserDataForBattleArenaHeal = (
