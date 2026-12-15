@@ -79,9 +79,9 @@
   "shirt": {
     "source": "e4b114184c6d03f7cfa24813a6c660627a74fc40181971a8968934ddc9b5f120",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvsFFxPEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
-      "sha256": "b930991c9484173d4afe4edfdfad95d76b2fd8daeb305f8a139c798dbabb9a39",
-      "bytes": 1992,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzhhimFemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+      "sha256": "85feb0f87b5ef6cab8f9f661aae0c54e75f01a9ada98a3ff7c96343fbd3c2d83",
+      "bytes": 2036,
       "category": "equipment",
       "format": "model"
     }
