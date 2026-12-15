@@ -3250,7 +3250,7 @@ it.each([
     "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-71AN-IjKcA8FrjirWLyDY-main-e04323156f1a.webp",
     "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-71AN-IjKcA8FrjirWLyDY-thumbnail-d489f42a7ebf.png",
     "female",
-    "water-wrap-tunic",
+    "ceremonial-wrap",
     "jewel-staff",
     "hair-windswept",
   ],
