@@ -2254,5 +2254,69 @@
     "starterSlots": [
       "ITEM_1"
     ]
+  },
+  "frost-crescent-cleaver": {
+    "source": "e99640859985547ebdf0ceb7ea4afad11a37476d0a113d684984a279aa65e87a",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0Lh2LjgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
+      "sha256": "e99640859985547ebdf0ceb7ea4afad11a37476d0a113d684984a279aa65e87a",
+      "bytes": 3108,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "katana": {
+    "source": "29ec01a96755f9044a6c8d358541098dcf79d64f4f10478b2b0e69d45f11318a",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVWicqHF2veAXohUuE59nTQHRJIYjtiG18aF4",
+      "sha256": "29ec01a96755f9044a6c8d358541098dcf79d64f4f10478b2b0e69d45f11318a",
+      "bytes": 3551,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "dagger": {
+    "source": "aea3586d735f66e0ad38000793d17485dc61a3bb5ae404cd84154b0b9c2f1d4f",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuovDKJCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+      "sha256": "aea3586d735f66e0ad38000793d17485dc61a3bb5ae404cd84154b0b9c2f1d4f",
+      "bytes": 3517,
+      "category": "equipment",
+      "format": "model"
+    },
+    "starterSlots": [
+      "HAND_1",
+      "THROWN"
+    ]
+  },
+  "draped-field-tabard": {
+    "source": "d06bc47355de86ac086ac1cb571de79eb27756de51d32e6ee9f0a96d28d2ff62",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWyIia6vszvj71yaSYC0MDOmbko5q9JAGuLHf",
+      "sha256": "7446b1be172f5a575f1ee266a804c9e0d54ca6b0224f3276c004c059fadf1ef8",
+      "bytes": 1783,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "padded-forearm-plates": {
+    "source": "18f0b2fc03ee0b1089dc4f01686e3d0176da46520c8d6df13e3cae83ae437aef",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8QaIyTkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+      "sha256": "a651f0660acbc60855d58fb71ead7e98039e2f4a11ca3bc5ff681f6f361d0c45",
+      "bytes": 1567,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "hairstyle-fc1d81d2e1": {
+    "source": "3ef824711ffdab599eb23bfc05f8344685d900d9ea388c06feb50e833cd78ae0",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy4ARChukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+      "sha256": "c3b29b8766b68e9d1b5ad5b1723241b8e4ac4ae90a93611a9006d74854ba1e07",
+      "bytes": 1278,
+      "category": "hair",
+      "format": "model"
+    }
   }
 }

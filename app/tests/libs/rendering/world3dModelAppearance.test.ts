@@ -108,6 +108,17 @@ describe("3D appearance selection", () => {
         const held = characterModelAppearancePlan(appearance, definitions, "walk"),
           shooting = characterModelAppearancePlan(appearance, definitions, "shoot");
         expect(characterModelMotionPlan(held, base, body).grips).toHaveLength(1);
+        const fittedPlan = characterModelAppearancePlan(
+          appearance,
+          definitions,
+          "walk",
+          true,
+        );
+        expect(characterModelMotionPlan(fittedPlan, base, body).grips).toHaveLength(0);
+        expect(fittedPlan.map((piece) => piece.variant)).toEqual(
+          held.map((piece) => piece.variant),
+        );
+        expect(characterModelMotionPlan(held, base, body).grips).toHaveLength(1);
         expect(held[0]?.hiddenRegions?.size).toBe(1);
         expect(shooting[0]?.hiddenRegions?.size).toBe(0);
         const stowed = shooting.find(
