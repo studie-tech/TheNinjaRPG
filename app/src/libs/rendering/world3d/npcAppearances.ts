@@ -430,6 +430,159 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         version: 1,
         body: "male",
         layers: [
+          { slot: "body", profile: "body", color: "ivory" },
+          { slot: "head", profile: "skeletal-visage", color: "ivory", eyes: "black" },
+          { slot: "hair", profile: "hair-windswept", color: "white" },
+          { slot: "legs", profile: "pants", color: "black" },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: { leather: "black", trim: "gold", cloth: "black" },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: { cloth: "black", leather: "black", trim: "gold" },
+          },
+          {
+            slot: "CHEST",
+            profile: "court-coat",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "red",
+              leather: "black",
+              metal: "gold",
+              trim: "gold",
+            },
+          },
+          {
+            slot: "NECKLACE",
+            profile: "neck-wrap",
+            color: "red",
+            materialColors: { cloth: "red", trim: "gold" },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-1zEgkU9zAeIyOpxu1GPto-main-27c9c15a089a.webp",
+        "ai-sprite-20261018-1zEgkU9zAeIyOpxu1GPto-thumbnail-954de682b4ae.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "ivory" },
+          { slot: "head", profile: "skeletal-visage", color: "gold", eyes: "black" },
+          { slot: "legs", profile: "pants", color: "black" },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: { leather: "black", trim: "gold", cloth: "black" },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: { cloth: "black", leather: "black", trim: "gold" },
+          },
+          {
+            slot: "CHEST",
+            profile: "court-coat",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              secondary: "black",
+              leather: "black",
+              metal: "gold",
+              trim: "gold",
+            },
+          },
+          {
+            slot: "NECKLACE",
+            profile: "neck-wrap",
+            color: "red",
+            materialColors: { cloth: "red", trim: "gold" },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "field-shoulder-guards",
+            color: "gold",
+            materialColors: { metal: "gold", trim: "gold", cloth: "red" },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-rd192n7iA32QKYWJD6o93-main-d45b635239f2.webp",
+        "ai-sprite-20261018-rd192n7iA32QKYWJD6o93-thumbnail-78b892475f2e.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "shadow-body", color: "shadow" },
+          { slot: "head", profile: "skeletal-visage", color: "gray", eyes: "black" },
+          { slot: "legs", profile: "pants", color: "black" },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: { leather: "black", trim: "gold", cloth: "black" },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: { cloth: "black", leather: "black", trim: "gold" },
+          },
+          {
+            slot: "CHEST",
+            profile: "leather-work-apron",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              secondary: "black",
+              leather: "brown",
+              trim: "gold",
+              gem: "brown",
+            },
+          },
+          {
+            slot: "NECKLACE",
+            profile: "low-neck-wrap",
+            color: "black",
+            materialColors: { cloth: "black", trim: "black" },
+          },
+          {
+            slot: "FOREARMS",
+            profile: "wrapped-forearm-plates",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "brown",
+              metal: "black",
+              trim: "gold",
+            },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-fHo_dn7STwHkDe4_4geXp-main-f5d76b7b932a.webp",
+        "ai-sprite-20261018-fHo_dn7STwHkDe4_4geXp-thumbnail-0c033c0a6ef4.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
           { slot: "body", profile: "body", color: "light" },
           { slot: "head", profile: "head-soft", color: "light", eyes: "brown" },
           { slot: "hair", profile: "hair-messy", color: "black" },

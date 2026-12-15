@@ -51,6 +51,66 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("keeps the court and cellar dyes on their own garments", async () => {
+    const db = await getTestDatabase();
+    const actors = [
+      {
+        userId: "1zEgkU9zAeIyOpxu1GPto",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-1zEgkU9zAeIyOpxu1GPto-main-27c9c15a089a.webp",
+        avatarLight:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-1zEgkU9zAeIyOpxu1GPto-thumbnail-954de682b4ae.png",
+        isAi: true,
+      },
+      {
+        userId: "rd192n7iA32QKYWJD6o93",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-rd192n7iA32QKYWJD6o93-main-d45b635239f2.webp",
+        avatarLight:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-rd192n7iA32QKYWJD6o93-thumbnail-78b892475f2e.png",
+        isAi: true,
+      },
+      {
+        userId: "fHo_dn7STwHkDe4_4geXp",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-fHo_dn7STwHkDe4_4geXp-main-f5d76b7b932a.webp",
+        avatarLight:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-fHo_dn7STwHkDe4_4geXp-thumbnail-0c033c0a6ef4.png",
+        isAi: true,
+      },
+    ] as const;
+    await insertUsers([...actors]);
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const garments = [
+      ["masquerade-coat", null],
+      ["masquerade-coat", "herald-coat"],
+      ["foundry-work-apron", "cellarer-apron"],
+    ];
+    for (const [index, actor] of actors.entries()) {
+      const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+      expect(cosmeticSlots.map((x) => [x.itemId, x.variantId])).toEqual([
+        garments[index]!,
+      ]);
+      const appearance = resolveWorldActorAppearance(actor);
+      expect(appearance?.layers.find((l) => l.slot === "head")?.profile).toBe(
+        "skeletal-visage",
+      );
+      expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
+      expect(resolveWorldActorAppearance({ ...actor, avatar: null })).toEqual(
+        appearance,
+      );
+    }
+    await db
+      .delete(userCosmeticSlot)
+      .where(eq(userCosmeticSlot.userId, actors[1].userId));
+    await db
+      .update(itemVariant)
+      .set({ characterColor: "blue" })
+      .where(eq(itemVariant.id, "herald-coat"));
+    await runRawSql(migration);
+    expect(await listCosmeticSlots(db, actors[1].userId)).toHaveLength(0);
+  });
   it("equips a travel hat without replacing the face or assigning a second hat", async () => {
     const db = await getTestDatabase();
     const actors = [
