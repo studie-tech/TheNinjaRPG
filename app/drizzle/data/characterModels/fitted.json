@@ -208,5 +208,105 @@
       "category": "headgear",
       "format": "model"
     }
+  },
+  "gem": {
+    "source": "1770c3d7918c87b0284477047a924b34f9fd4a01f12801f0145529e8836b80c7",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJecVCWUyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+      "sha256": "8d3dea451a7ac5937f3b06db0586857122a8f2406e4fad69835b09b2e30f5218",
+      "bytes": 1387,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "tabi": {
+    "source": "bde71c2ea2bba32394f110293927dfc5a9b6f5fe16dcab8e2aa6c1c7fa3cfd9f",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlsyO7YrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
+      "sha256": "abe5c0053ac940fd577b2b6477c72deea86260054405e8b50492a4130c45e32e",
+      "bytes": 2013,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "scarf": {
+    "source": "fc71432ef9f5ed9b19323da8f0f0a406d45036d29693dd0b981e00ab29db35af",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUdpAQJILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
+      "sha256": "03119531352f001b7a0ce9d129cf561c91e6828a60a431cca925e8e6547b0d40",
+      "bytes": 1457,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "legarmour": {
+    "source": "1cc5d9d33c4c9633abf6734d168e0b77196d9edc8331b4a885b486ab78240739",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJespm8uyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+      "sha256": "96f17b06880a297c307a43a6aade5734738bbe945e57fc2667205cd189ce0cc0",
+      "bytes": 1523,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "gloves": {
+    "source": "fb79ad350f4442636dd445e87bbfa2229d3cbea3e1551e3adfe67aa04e3d64ad",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQL1gSQmojJ0EqeDCvBrNmZaXVdY97gSpOWi",
+      "sha256": "e849590f5938d2e3e20296f3deaefb1728377faa5989556d0efb37c38a5850dc",
+      "bytes": 1492,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "armarmour": {
+    "source": "aead4998acf990b3239862af544b78907e6e31dde91063b947d8986542bb0c69",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzuuFiJ4emvaQu94EYJs8HpxVzofny6iPtbgC",
+      "sha256": "d66aaddc62e6cb30fe65b617f8b536a5786113d5d20c9d2be45f567ea6966f63",
+      "bytes": 1504,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "footarmour": {
+    "source": "3673ba339e8865945c024f4c4e9a0f672988e9db5f562505cdb79ed81e1ceb8b",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJa5dFPxYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
+      "sha256": "da84916e50b35e3b63d86ad339ab12cfd6500a12cf4bb3f03ac3f37d09379566",
+      "bytes": 1966,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "headwear-1937fffde3": {
+    "source": "a7990409910bc041478203a4e0c4e945b6f0709750095a15f0f78389b85e9da2",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxwNSNyUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
+      "sha256": "4d1fe2165c7f5928694154c7280d68138687c175b2ccd38fe2cebc29257ad8c8",
+      "bytes": 1484,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "wind-mantle": {
+    "source": "e6c73151119dc3c1fb194cf992018e8f1d69bd6ef4c98beedecad479d2a47455",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHRpjJrQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "5f52de1021a2f5fa72221b8a339afbe9a81d4051e59670d5a334d5a685e8677c",
+      "bytes": 1522,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "wind-robe": {
+    "source": "07f5b5fd8f6ba06b74c7712e7e49f7cc2c4c25f20e1c77d4712d3bec08e48b9a",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtMCS9xUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
+      "sha256": "3de899f88bcc4dc307f81e4e72985d2f2f7ff8604f211eee1188cebf5464bee5",
+      "bytes": 2120,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }
