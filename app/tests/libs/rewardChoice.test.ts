@@ -1,5 +1,9 @@
-import { describe, expect, it } from "bun:test";
-import { getExperienceTrackerTasks, getReward } from "@/libs/quest/rewards";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import {
+  getExperienceTrackerTasks,
+  getReward,
+  postProcessRewards,
+} from "@/libs/quest/rewards";
 import {
   buildRewardChoiceCards,
   getFixedChoiceRewards,
@@ -10,6 +14,7 @@ import {
   REWARD_CHOICE_SAGE_EQUIPPED_REASON,
   requiredRewardPicks,
   rewardFromChoiceCards,
+  rollRewardChoiceItemDrops,
   toggleRewardPick,
   validateRewardPicks,
   verifyRewardChoiceForSave,
@@ -416,5 +421,105 @@ describe("getReward with a reward choice", () => {
       (card) => card.id === "reward_money",
     );
     expect(offered?.amount).toBeLessThan(fullAmount);
+  });
+});
+
+describe("reward choice item drop chances", () => {
+  const chanceReward = {
+    reward_exp: 50,
+    reward_items: [
+      { ids: ["common"], number: 100, quantity: 1 },
+      { ids: ["rare"], number: 30, quantity: 1 },
+      { ids: ["uncommon-a", "uncommon-b"], number: 60, quantity: 2 },
+    ],
+    reward_rank: "NONE",
+  };
+
+  afterEach(() => {
+    (Math.random as unknown as { mockRestore?: () => void }).mockRestore?.();
+  });
+
+  it("keeps only the entries whose drop chance rolled, as guaranteed entries", () => {
+    // Rolls of 50: the 100% and 60% entries drop, the 30% entry does not.
+    const rolled = rollRewardChoiceItemDrops(reward(chanceReward), () => 0.5);
+    expect(rolled.reward_items).toEqual([
+      { ids: ["common"], number: 100, quantity: 1 },
+      { ids: ["uncommon-a", "uncommon-b"], number: 100, quantity: 2 },
+    ]);
+    expect(rolled.reward_exp).toBe(50);
+  });
+
+  it("drops nothing from a 0% entry and everything from a 100% entry", () => {
+    const rolled = rollRewardChoiceItemDrops(
+      reward({
+        reward_items: [
+          { ids: ["never"], number: 0, quantity: 1 },
+          { ids: ["always"], number: 100, quantity: 1 },
+        ],
+      }),
+      () => 0.9999,
+    );
+    expect(rolled.reward_items.map((entry) => entry.ids)).toEqual([["always"]]);
+  });
+
+  it("offers only the items that dropped on completion", () => {
+    spyOn(Math, "random").mockReturnValue(0.5);
+    const result = getReward(
+      makeUser({ reward: chanceReward, rewardMode: "choose", rewardPickCount: 1 }),
+      "q1",
+    );
+    expect(result.rewardChoice?.cards.map((card) => card.id)).toEqual([
+      "reward_exp",
+      "reward_items:0:common",
+      "reward_items:1:uncommon-a",
+      "reward_items:1:uncommon-b",
+    ]);
+  });
+
+  it("offers only the guaranteed cards when no chanced item drops", () => {
+    spyOn(Math, "random").mockReturnValue(0.9999);
+    const result = getReward(
+      makeUser({
+        reward: { ...chanceReward, reward_items: chanceReward.reward_items.slice(1) },
+        rewardMode: "choose",
+      }),
+      "q1",
+    );
+    expect(result.rewards.reward_items).toEqual([]);
+    expect(result.rewardChoice?.cards.map((card) => card.id)).toEqual(["reward_exp"]);
+  });
+
+  it("makes no offer when nothing on it dropped", () => {
+    spyOn(Math, "random").mockReturnValue(0.9999);
+    const result = getReward(
+      makeUser({
+        reward: { reward_items: [{ ids: ["rare"], number: 30, quantity: 1 }] },
+        rewardMode: "choose",
+      }),
+      "q1",
+    );
+    expect(result.resolved).toBe(true);
+    expect(result.rewardChoice).toBeNull();
+    expect(result.rewards.reward_items).toEqual([]);
+  });
+
+  it("keeps the frozen roll when the offer is claimed later", () => {
+    const random = spyOn(Math, "random").mockReturnValue(0.5);
+    const result = getReward(
+      makeUser({ reward: chanceReward, rewardMode: "choose", rewardPickCount: 1 }),
+      "q1",
+    );
+    const offer = result.rewardChoice;
+    if (!offer) throw new Error("expected an offer");
+    // Later rolls are unlucky: they neither remove the dropped card nor add the missed one.
+    random.mockReturnValue(0.9999);
+    expect(validateRewardPicks(offer, ["reward_items:1:rare"])).toEqual({
+      success: false,
+      message: "That reward is not part of this offer",
+    });
+    const picked = validateRewardPicks(offer, ["reward_items:1:uncommon-a"]);
+    if (!picked.success) throw new Error(picked.message);
+    const granted = postProcessRewards(rewardFromChoiceCards(picked.cards));
+    expect(granted.reward_items).toEqual(["uncommon-a", "uncommon-a"]);
   });
 });

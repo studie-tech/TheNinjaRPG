@@ -28,7 +28,9 @@ import {
  * that entry's quantity, and every jutsu, bloodline, sage mode and badge id is one card.
  * Rank promotion, village membership and the hunter/gathering material drops in direct
  * rewards are structural outcomes rather than loot,
- * so they are granted alongside the picked cards. Direct item cards are guaranteed. Package cards
+ * so they are granted alongside the picked cards. Direct item entries roll their drop chance once
+ * when the offer is frozen (see `rollRewardChoiceItemDrops`): only dropped items become cards,
+ * and a picked item card is then guaranteed. Package cards
  * retain their full payload, including structural outcomes and item chances, until that bundle
  * is picked. Cards for content the player already holds stay on
  * the offer but cannot be picked, and one selection holds at most one sage mode and one
@@ -63,6 +65,24 @@ export const getFixedChoiceRewards = (
     reward_gathering_items: reward.reward_gathering_items,
     reward_gathering_items_ids: reward.reward_gathering_items_ids,
   });
+
+/**
+ * Roll each direct `reward_items` entry's drop chance once, as a normal completion does, and keep
+ * only the entries that dropped (now guaranteed). Called when a "choose" offer is frozen, so the
+ * player picks among what actually dropped and reopening the offer never re-rolls it. Package
+ * payloads are untouched: their item chances still roll when that bundle is claimed.
+ */
+export const rollRewardChoiceItemDrops = <
+  T extends Pick<QuestRewardType, "reward_items">,
+>(
+  reward: T,
+  random: () => number = Math.random,
+): T => ({
+  ...reward,
+  reward_items: (reward.reward_items ?? [])
+    .filter((entry) => random() * 100 < (entry.number ?? 100))
+    .map((entry) => ({ ...entry, number: 100 })),
+});
 
 /** Distinct content ids per reward field, looking inside bundled package cards. */
 export const rewardChoiceContentIds = (cards: RewardChoiceCard[]) => {
