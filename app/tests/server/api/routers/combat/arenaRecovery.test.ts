@@ -134,13 +134,11 @@ describeWithDatabase("bounded arena recovery immunity", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("grants exactly ten seconds in the settlement write and consumes the battle receipt once", async () => {
+  it("grants exactly three seconds in the settlement write and consumes the battle receipt once", async () => {
     const { result: write, statements: queries } = await recordQueries(() => settle());
     expect(write.rowsAffected).toBe(1);
     const deadline = (await readPlayer())!.immunityUntil;
-    expect(deadline.getTime()).toBe(
-      at.getTime() + ARENA_RECOVERY_IMMUNITY_SECONDS * 1000,
-    );
+    expect(deadline.getTime()).toBe(at.getTime() + 3000);
     expect((await readPlayer())!.status).toBe("AWAKE");
     const experience = (await readPlayer())!.experience;
     expect((await settle(new Date(at.getTime() + 100000))).rowsAffected).toBe(0);
@@ -160,23 +158,28 @@ describeWithDatabase("bounded arena recovery immunity", () => {
       await patchPlayer({ immunityUntil: previous });
       await settle();
       expect((await readPlayer())!.immunityUntil.getTime()).toBe(
-        offset <= 0 ? at.getTime() + 10000 : previous.getTime(),
+        offset <= 0
+          ? at.getTime() + ARENA_RECOVERY_IMMUNITY_SECONDS * 1000
+          : previous.getTime(),
       );
     },
   );
 
-  it("does not refresh recovery through fast chained arenas, but permits a grant after seventy seconds", async () => {
+  it("does not refresh recovery through fast chained arenas, but permits a grant once the cooldown ends", async () => {
     await settle();
     const deadline = (await readPlayer())!.immunityUntil;
     await patchPlayer({ battleId: snapshot.id, status: "BATTLE" });
     await settle(new Date(at.getTime() + 5000));
     expect((await readPlayer())!.immunityUntil).toEqual(deadline);
     await patchPlayer({ battleId: snapshot.id, status: "BATTLE" });
-    await settle(new Date(at.getTime() + 69999));
+    const eligibleAt = deadline.getTime() + ARENA_RECOVERY_COOLDOWN_SECONDS * 1000;
+    await settle(new Date(eligibleAt - 1));
     expect((await readPlayer())!.immunityUntil).toEqual(deadline);
     await patchPlayer({ battleId: snapshot.id, status: "BATTLE" });
-    await settle(new Date(at.getTime() + 70000));
-    expect((await readPlayer())!.immunityUntil.getTime()).toBe(at.getTime() + 80000);
+    await settle(new Date(eligibleAt));
+    expect((await readPlayer())!.immunityUntil.getTime()).toBe(
+      eligibleAt + ARENA_RECOVERY_IMMUNITY_SECONDS * 1000,
+    );
   });
 
   it("preserves longer immunity and waits sixty seconds after it expires", async () => {
@@ -190,7 +193,7 @@ describeWithDatabase("bounded arena recovery immunity", () => {
     await patchPlayer({ battleId: snapshot.id, status: "BATTLE" });
     await settle(new Date(longer.getTime() + 60000));
     expect((await readPlayer())!.immunityUntil.getTime()).toBe(
-      longer.getTime() + 70000,
+      longer.getTime() + 60000 + ARENA_RECOVERY_IMMUNITY_SECONDS * 1000,
     );
   });
 
