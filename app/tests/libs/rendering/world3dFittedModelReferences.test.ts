@@ -812,6 +812,50 @@ it.each([
     profile: "echo-fan",
   },
   {
+    name: "Crown Sealbearer",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/NZKVM_yx5ZHfXSRvzYvX4.webp",
+    avatarLight:
+      "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    size: 16,
+    profile: "seal-card-fan",
+  },
+  {
+    name: "Arsenal Keeper",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2OXJEXoktxJcjqMkE851g-main-e5ee91c495de.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2OXJEXoktxJcjqMkE851g-thumbnail-cf69cebe4abd.png",
+    size: 15,
+    profile: "ampoule-toolcase",
+  },
+  {
+    name: "Arsenal Keeper (Magazine)",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2OXJEXoktxJcjqMkE851g-main-e5ee91c495de.webp",
+    avatarLight:
+      "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    size: 15,
+    profile: "ampoule-toolcase",
+  },
+  {
+    name: "Arsenal Keeper (Chart)",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2OXJEXoktxJcjqMkE851g-main-e5ee91c495de.webp",
+    avatarLight:
+      "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    size: 15,
+    profile: "ampoule-toolcase",
+  },
+  {
+    name: "Arsenal Keeper (Haul)",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2OXJEXoktxJcjqMkE851g-main-e5ee91c495de.webp",
+    avatarLight:
+      "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    size: 15,
+    profile: "ampoule-toolcase",
+  },
+  {
     name: "Spiral Saboteur",
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",
@@ -953,4 +997,30 @@ it("fits the sash over the crossed robe only with a matching source", () => {
   expect(
     fittedModelReferences(look, (id) => (id === "sash" ? lookup("shirt") : lookup(id))),
   ).toBeUndefined();
+});
+
+it("keeps hand orientation and the wide sash together on the Keeper", () => {
+  const look = resolveWorldActorAppearance({
+    isAi: true,
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2OXJEXoktxJcjqMkE851g-main-e5ee91c495de.webp",
+  });
+  if (!look) throw Error("Missing Keeper outfit");
+  expect(fittedModelReferences(look, lookup)?.get("ragged-guard-sash")).toEqual(
+    characterManifestReferenceValidator.parse(
+      fitted["ragged-guard-sash"].withQuestTools,
+    ),
+  );
+  for (const slot of ["HAND_1", "HAND_2"]) {
+    const layers = look.layers.map((layer) =>
+      layer.slot === slot ? { ...layer, mirror: !layer.mirror } : layer,
+    );
+    expect(fittedModelReferences({ ...look, layers }, lookup)).toBeUndefined();
+    expect(
+      fittedModelReferences(
+        { ...look, layers: look.layers.filter((layer) => layer.slot !== slot) },
+        lookup,
+      ),
+    ).toBeUndefined();
+  }
 });

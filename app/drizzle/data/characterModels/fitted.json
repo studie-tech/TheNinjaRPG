@@ -854,6 +854,13 @@
       "bytes": 1650,
       "category": "equipment",
       "format": "model"
+    },
+    "withQuestTools": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZVzImUaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
+      "sha256": "997666b661d3a7cfee5cae3e571af90fd03345a50dd62f93cd2caf3f3e5eb397",
+      "bytes": 1694,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "gloves-5a49182cce": {
@@ -1271,6 +1278,13 @@
       "bytes": 1569,
       "category": "equipment",
       "format": "model"
+    },
+    "withQuestTools": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZiCAtiaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
+      "sha256": "972ffcf6b1b5c76c8228c4eb85fb94172fd1cddb17d3980dce94a2e44ae374a8",
+      "bytes": 1541,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "tunic-43ca6c36b9": {
@@ -1289,6 +1303,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgx9zPpcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
       "sha256": "4034938595bf4b4d2cba973421c4a99f16ffe56341b0fb5233416f4469499a47",
       "bytes": 1471,
+      "category": "headgear",
+      "format": "model"
+    },
+    "withQuestTools": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYDIPj4OMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
+      "sha256": "326d8e966cb47f8acef56c0ccdfc66755692bd1f0026ad33a0763c4d434ab9de",
+      "bytes": 1498,
       "category": "headgear",
       "format": "model"
     }
@@ -1320,6 +1341,36 @@
       "sha256": "79f330b0b939c4e606551dacacf405e7440f1a68cacd6f37b2b1eb7d56e76d39",
       "bytes": 1271,
       "category": "hair",
+      "format": "model"
+    }
+  },
+  "seal-card-fan": {
+    "source": "d72dfebd023ab6df7e4dfa4938a2dcaa23d660af43036864555127891170475b",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmjEWTPdHE4IMO5Goa7cgLxPJ0VC6lU8vbt1A",
+      "sha256": "6115d4d403b4bc0a1f944e3287052c2414b9444f2600c750e156bd15980236d5",
+      "bytes": 1103,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "inspection-canister": {
+    "source": "7e673915df27514688589eecd5f9041428ac2f58215f312fe198351f24aaab81",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqpC3Z7dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
+      "sha256": "739cb184b28f1f33a427dd1f0319c26fe6c3f1c84ba4081f8ff71eefcfa2032b",
+      "bytes": 1331,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "ampoule-toolcase": {
+    "source": "f229e37a2a9691541c8976181289a054d3494e1990c1b2b23f81e8cef9afbe2e",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJapPVgwYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
+      "sha256": "4177794bbed5408db9b4c1a6bab0cb875bbb9c9464b7458c9f50df4daaf48358",
+      "bytes": 1341,
+      "category": "equipment",
       "format": "model"
     }
   }

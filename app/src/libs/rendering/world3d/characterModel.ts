@@ -17,7 +17,10 @@ import {
   colorCharacterGeometry,
   createCharacterColorMaterial,
 } from "@/libs/rendering/world3d/characterColors";
-import { configureCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
+import {
+  configureCharacterEquipment,
+  fittedHandBones,
+} from "@/libs/rendering/world3d/characterEquipment";
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
@@ -197,7 +200,11 @@ export const createCharacterModel = (
         mesh.receiveShadow = true;
       }
       for (const attachment of piece.attachments) {
-        const bone = byName.get(attachment.bone);
+        // Fitted rigs use signed lateral coordinates for joint names. Keep the
+        // physical hand in the manifest independent of the skeleton convention.
+        const alias = fitted && fittedHandBones.get(attachment.bone);
+        const bone =
+          byName.get(attachment.bone) ?? (alias ? byName.get(alias) : undefined);
         if (!bone) throw new Error("Equipment attachment joint is unavailable");
         attachmentBones.add(bone);
         const socket = attachment.node.clone(true);

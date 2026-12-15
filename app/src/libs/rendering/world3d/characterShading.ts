@@ -79,8 +79,8 @@ const faceLight = `
   pigment *= mix(vec3(1.),vec3(1.,.90,.84),skin);
   pigment *= vec3(1.,1.-.15*blush,1.-.13*blush);
   pigment = (pigment + vec3(.028,.004,.002)*cheek)*tint;
-  float jaw = smoothstep(.68,.76,-n.y) * (1.-smoothstep(.10,.36,abs(n.z)));
-  pigment *= mix(vec3(1.),vec3(.29,.19,.28),jaw*(1.-smoothstep(153.,155.,p.y)));
+  float jaw = smoothstep(.42,.68,-n.y) * (1.-smoothstep(.22,.49,abs(n.z)));
+  pigment *= mix(vec3(1.),vec3(.082,.045,.089),jaw*(1.-smoothstep(153.,155.,p.y)));
 `;
 
 const garmentLight = `
@@ -92,8 +92,8 @@ const garmentLight = `
     float streak = smoothstep(.0,.8,n.y+.12)*smoothstep(.04,.44,n.z);
     float band = 1.-smoothstep(.57,1.25,abs(axis-171.-.34*strand));
     pigment = mix(pigment,vec3(.044,.022,.052),.72*(1.-smoothstep(.03,.095,pigment.r)));
-    pigment *= tint*(.88+(.045+.105*crown)*strand);
-    pigment += vec3(.61,.60,.84)*(.05+.115*band)*streak*(.41+.59*visibility);
+    pigment *= tint*(.88+(.062+.155*crown)*strand);
+    pigment += vec3(.61,.60,.84)*(.047+.155*band)*streak*(.41+.59*visibility);
     pigment += vec3(.25,.36,.48)*smoothstep(.72,.93,n.x)*smoothstep(-.12,.72,n.y)*.45;
   } else {
     pigment *= tint;
