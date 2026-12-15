@@ -387,6 +387,9 @@ export const characterModelAppearancePlan = (
           : {}),
         ...(variant === chosen[0] && held.includes(layer)
           ? {
+              // Fitted clips animate their own finger hierarchy. Published finger
+              // overlays address the canonical skeleton's joint names.
+              useRigFingers: fitted,
               equipmentMotion:
                 chosen === variants.main
                   ? variants.motionSets?.main
@@ -430,9 +433,11 @@ export const characterModelMotionPlan = (
         ? offhandMotions[body]
         : custom?.animations;
   const grips = plan.flatMap((piece) =>
-    piece.variant.attachments.flatMap((attachment) =>
-      attachment.grip ? [attachment.grip] : [],
-    ),
+    piece.useRigFingers
+      ? []
+      : piece.variant.attachments.flatMap((attachment) =>
+          attachment.grip ? [attachment.grip] : [],
+        ),
   );
   return { rig, motions, grips };
 };
@@ -448,6 +453,7 @@ export const characterModelLayoutsMatch = (
     return (
       part.variant === other?.variant &&
       part.rigOnly === other.rigOnly &&
+      part.useRigFingers === other?.useRigFingers &&
       part.equipmentMotion === other?.equipmentMotion &&
       part.isTwoHanded === other?.isTwoHanded &&
       part.motionPriority === other?.motionPriority &&

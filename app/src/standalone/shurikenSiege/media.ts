@@ -78,7 +78,12 @@ export const collectShurikenSiegeMedia = async (read = readCharacterMediaJson) =
         ),
       );
       for (const animation of animations) {
-        const plan = characterModelAppearancePlan(appearance, profiles, animation);
+        const plan = characterModelAppearancePlan(
+          appearance,
+          profiles,
+          animation,
+          Boolean(fitted),
+        );
         const { rig, motions } = characterModelMotionPlan(
           plan,
           profiles.get("body"),

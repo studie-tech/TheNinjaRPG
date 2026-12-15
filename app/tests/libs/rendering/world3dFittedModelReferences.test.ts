@@ -1624,3 +1624,53 @@ it.each([
     ).toBeUndefined();
   },
 );
+
+it.each([
+  {
+    name: "Stern Captain",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-main-b2d624ff6f62.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-6gg4LB4ngFIUeddXEl9nP.png",
+    thumb: true,
+  },
+  {
+    name: "Crown Runner",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/MF86Oy_bOE3NZUQauinAm.webp",
+    avatarLight:
+      "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    thumb: false,
+  },
+  {
+    name: "Bilge Pump Hand",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-d6g0mOM7RBSsYI1hrUVT9-main-ae7a2d4e4029.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-5SHaomx0z1qE9gQler2UN.png",
+    thumb: true,
+  },
+  {
+    name: "Mira Kagetsu",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-V2qtmcqQ7encMGIbay1TS-main-bd36ddc3bbe7.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-V2qtmcqQ7encMGIbay1TS-thumbnail-963eacc528a8.png",
+    thumb: true,
+  },
+])(
+  "matches the $name outfit without claiming shared thumbnails",
+  ({ avatar, avatarLight, thumb }) => {
+    const look = resolveWorldActorAppearance({ isAi: true, avatar });
+    if (!look) throw Error("Missing encounter outfit");
+    const alternate = resolveWorldActorAppearance({ isAi: true, avatarLight });
+    if (thumb) expect(alternate).toEqual(look);
+    else expect(alternate).toBeFalsy();
+    const refs = fittedModelReferences(look, lookup);
+    expect(refs?.size).toBe(new Set(look.layers.map((l) => l.profile)).size);
+    for (const layer of look.layers) expect(refs?.has(layer.profile)).toBe(true);
+    expect(
+      fittedModelReferences(
+        { ...look, layers: look.layers.filter((layer) => layer.slot !== "CHEST") },
+        lookup,
+      ),
+    ).toBeUndefined();
+  },
+);

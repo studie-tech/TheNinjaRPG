@@ -863,6 +863,210 @@ const kazeOutfit = new Map([
   ["HAND_1", "elemental-staff"],
 ]);
 
+const bilgeCrewOutfit = new Map([
+  ["body", "shadow-body"],
+  ["head", "shadow-head"],
+  ["legs", "panelled-field-trousers"],
+  ["feet", "shoes-9c8907d1e0"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["ARMS", "padded-forearm-plates"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["NECK", "low-neck-wrap"],
+  ["HAND_1", "frost-crescent-cleaver"],
+  ["FACE", "mask"],
+  ["HANDS", "gloves"],
+  ["EYES", "glowing-eyes"],
+  ["hair", "hairstyle-fc1d81d2e1"],
+  ["HAND_2", "frost-crescent-cleaver"],
+  ["WAIST", "draped-field-tabard"],
+  ["BACK", "frayed-shoulder-mantle"],
+]);
+
+const forbiddenSorcererOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-low-knot"],
+  ["legs", "field-wrap-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "long-sleeved-field-wrap"],
+  ["HEAD", "hood"],
+  ["FACE", "mask"],
+  ["MANTLE", "frayed-shoulder-mantle"],
+  ["SASH", "ragged-guard-sash"],
+  ["HAND_1", "katana"],
+]);
+
+const wanderingSamuraiOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["HEAD", "conical-travel-hat"],
+  ["CHEST", "tunic-43ca6c36b9"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["NECK", "neck-wrap"],
+  ["HAND_1", "katana"],
+  ["BELT", "ragged-guard-sash"],
+]);
+
+const sternCaptainOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-ponytail"],
+  ["legs", "field-wrap-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["SHOULDERS", "left-lapped-pauldron"],
+  ["FOREARMS", "armarmour"],
+  ["NECK", "long-field-scarf"],
+  ["BACK", "ragged-serpent-cloak"],
+  ["HAND_1", "katana"],
+  ["FACE", "mask"],
+]);
+
+const frostyPraiserOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "wind-robe"],
+  ["HEAD", "hood"],
+  ["FACE", "mask"],
+  ["NECKLACE", "low-neck-wrap"],
+  ["BACK", "long-field-scarf"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["HAND_1", "frost-crescent-cleaver"],
+]);
+
+const paleFangOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-field-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "long-sleeved-field-wrap"],
+  ["HEAD", "rounded-hood"],
+  ["FACE", "mask"],
+  ["NECK", "neck-wrap"],
+  ["HANDS", "gloves"],
+  ["HAND_1", "katana"],
+]);
+
+const crownRunnerOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["HAND", "fingerless-gloves"],
+  ["HEAD", "conical-travel-hat"],
+  ["FACE", "mask"],
+  ["CHEST", "tunic-43ca6c36b9"],
+  ["SASH", "ragged-guard-sash"],
+  ["NECK", "neck-wrap"],
+  ["SCARF", "long-field-scarf"],
+  ["FOREARMS", "wrapped-forearm-plates"],
+  ["SHINS", "bound-shin-guards"],
+  ["HAND_1", "katana"],
+]);
+
+const crownedCaptainOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "footarmour"],
+  ["HAND", "gloves"],
+  ["CHEST", "plate"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["FOREARMS", "armarmour"],
+  ["SHINS", "legarmour"],
+  ["hair", "hair-windswept"],
+  ["FACE", "smooth-face-mask"],
+  ["NECK", "long-field-scarf"],
+  ["BACK", "ragged-serpent-cloak"],
+  ["SASH", "ragged-guard-sash"],
+  ["HAND_1", "katana"],
+  ["HEAD", "crown"],
+]);
+
+const daigoOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-windswept"],
+  ["legs", "field-wrap-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "long-sleeved-field-coat"],
+  ["SHOULDERS", "left-lapped-pauldron"],
+  ["FOREARMS", "armarmour"],
+  ["NECK", "long-field-scarf"],
+  ["SASH", "hanging-side-sash"],
+  ["HAND_1", "katana"],
+]);
+
+const peteOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-high-spikes"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["FACE", "smooth-face-mask"],
+  ["FOREARMS", "armarmour"],
+  ["SASH", "hanging-side-sash"],
+  ["HAND_1", "katana"],
+]);
+
+const nyraOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hairstyle-0f0698794a"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "open-travel-kimono"],
+  ["NECK", "low-neck-wrap"],
+  ["HAND", "gloves"],
+  ["BELT", "sash"],
+  ["HAND_1", "katana"],
+]);
+
+const sorinOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-messy"],
+  ["legs", "field-wrap-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "long-sleeved-field-wrap"],
+  ["SHOULDERS", "left-lapped-pauldron"],
+  ["MANTLE", "frayed-shoulder-mantle"],
+  ["NECK", "long-field-scarf"],
+  ["HAND_1", "katana"],
+]);
+
+const miraOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hairstyle-0f0698794a"],
+  ["legs", "panelled-field-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["NECK", "long-field-scarf"],
+  ["HAND", "gloves"],
+  ["FOREARMS", "armarmour"],
+  ["BELT", "sash"],
+  ["HAND_1", "katana"],
+]);
+
+const anbuOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-high-spikes"],
+  ["legs", "field-wrap-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["FACE", "smooth-face-mask"],
+  ["SHOULDERS", "left-lapped-pauldron"],
+  ["FOREARMS", "armarmour"],
+  ["HAND", "gloves"],
+  ["HAND_1", "katana"],
+]);
+
 const starterClothes = (head: "head-hard" | "head-soft") =>
   new Map([
     ["body", "body"],
@@ -899,6 +1103,8 @@ const layeredPlateOutfit = (head: "head-hard" | "head-soft") =>
 const completeOutfits = {
   female: [
     academyOutfit,
+    nyraOutfit,
+    miraOutfit,
     mizuOutfit,
     ravenaOutfit,
     kazeOutfit,
@@ -919,6 +1125,18 @@ const completeOutfits = {
   ],
   male: [
     chuninOutlawOutfit,
+    bilgeCrewOutfit,
+    forbiddenSorcererOutfit,
+    wanderingSamuraiOutfit,
+    sternCaptainOutfit,
+    frostyPraiserOutfit,
+    paleFangOutfit,
+    crownRunnerOutfit,
+    crownedCaptainOutfit,
+    daigoOutfit,
+    peteOutfit,
+    sorinOutfit,
+    anbuOutfit,
     layeredPlateOutfit("head-hard"),
     ...starterOutfits("head-hard"),
     plateOutfit,
