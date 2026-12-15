@@ -29214,9 +29214,9 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "brown",
             materialColors: {
               wood: "brown",
-              metal: "silver",
+              metal: "gray",
               gem: "blue",
-              trim: "brown",
+              trim: "black",
             },
             mirror: true,
           },

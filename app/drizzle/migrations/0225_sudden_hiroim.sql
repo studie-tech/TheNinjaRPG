@@ -4294,3 +4294,59 @@ WHERE actor.userId = '71AN-IjKcA8FrjirWLyDY' AND BINARY actor.userId = '71AN-IjK
   AND BINARY costume.characterProfile = 'ceremonial-wrap' AND BINARY design.id = 'ceremonial-wrap' AND design.type = 'CHARACTER' AND design.hidden = FALSE
   AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '1a3e019008f5447512f34e253289962cf49ac6e00227408abbc1fa15b05f593c'
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'foundry-inspection-canister', 'Foundry Inspection Canister', 'A blue glass canister in a silver frame.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'HAND', 'SELF', design.image, design.id, 'brown',
+  JSON_OBJECT('wood','brown','metal','silver','gem','blue','trim','brown'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'inspection-canister' AND BINARY design.id = 'inspection-canister' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '7e673915df27514688589eecd5f9041428ac2f58215f312fe198351f24aaab81'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, 'HAND_1', costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'foundry-inspection-canister'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId IN ('2OXJEXoktxJcjqMkE851g', 'D0QOfen_krYc1l7QgzVvr', 'gd41Je7jTbQXjpHks1x7J', 'V_WvKgkLIux79A8it4Sg8')
+  AND BINARY actor.userId IN ('2OXJEXoktxJcjqMkE851g', 'D0QOfen_krYc1l7QgzVvr', 'gd41Je7jTbQXjpHks1x7J', 'V_WvKgkLIux79A8it4Sg8')
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2OXJEXoktxJcjqMkE851g-main-e5ee91c495de.webp'
+  AND BINARY costume.id = 'foundry-inspection-canister' AND BINARY costume.name = 'Foundry Inspection Canister'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'HAND' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'brown'
+  AND costume.characterMaterialColors = JSON_OBJECT('wood','brown','metal','silver','gem','blue','trim','brown')
+  AND BINARY costume.characterProfile = 'inspection-canister' AND BINARY design.id = 'inspection-canister' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '7e673915df27514688589eecd5f9041428ac2f58215f312fe198351f24aaab81'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'foundry-ampoule-case', 'Foundry Ampoule Case', 'A dark metal case with space for two blue ampoules.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'HAND', 'SELF', design.image, design.id, 'brown',
+  JSON_OBJECT('wood','brown','metal','gray','gem','blue','trim','black'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'ampoule-toolcase' AND BINARY design.id = 'ampoule-toolcase' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'f229e37a2a9691541c8976181289a054d3494e1990c1b2b23f81e8cef9afbe2e'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, 'HAND_2', costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'foundry-ampoule-case'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId IN ('2OXJEXoktxJcjqMkE851g', 'D0QOfen_krYc1l7QgzVvr', 'gd41Je7jTbQXjpHks1x7J', 'V_WvKgkLIux79A8it4Sg8')
+  AND BINARY actor.userId IN ('2OXJEXoktxJcjqMkE851g', 'D0QOfen_krYc1l7QgzVvr', 'gd41Je7jTbQXjpHks1x7J', 'V_WvKgkLIux79A8it4Sg8')
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2OXJEXoktxJcjqMkE851g-main-e5ee91c495de.webp'
+  AND BINARY costume.id = 'foundry-ampoule-case' AND BINARY costume.name = 'Foundry Ampoule Case'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'HAND' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'brown'
+  AND costume.characterMaterialColors = JSON_OBJECT('wood','brown','metal','gray','gem','blue','trim','black')
+  AND BINARY costume.characterProfile = 'ampoule-toolcase' AND BINARY design.id = 'ampoule-toolcase' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'f229e37a2a9691541c8976181289a054d3494e1990c1b2b23f81e8cef9afbe2e'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
