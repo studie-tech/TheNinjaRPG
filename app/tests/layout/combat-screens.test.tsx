@@ -614,6 +614,16 @@ describe("combat lobby", () => {
 });
 
 describe("combat result screen", () => {
+  it("explains a completed drill while the opponent is still standing", () => {
+    const battle = makeBattle();
+    battle.extraState.combatLesson = "Initiative";
+    const { view } = mount({ battle, result: result(), isPending: false });
+    expect(view.getByText("Drill complete")).toBeTruthy();
+    expect(view.getByText(/Guard reduced the second hit/)).toBeTruthy();
+    expect(view.queryByText("You Won")).toBeNull();
+    expect(view.getByRole("link", { name: "Return to Academy" })).toBeTruthy();
+  });
+
   it("returns to the profile after a won fight", () => {
     const battle = makeBattle();
     const { view } = mount(

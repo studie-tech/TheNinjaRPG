@@ -218,6 +218,54 @@ describeWithDatabase("Academy lesson settlement", () => {
     );
   });
 
+  it.each([
+    { lesson: 4, moves: ["defensiveStance", "wait", "basicAttack"], outcome: "Won" },
+    { lesson: 4, moves: ["wait"], outcome: "Lost" },
+    { lesson: 5, moves: ["tonic", "wave", "wait", "basicAttack"], outcome: "Won" },
+    { lesson: 5, moves: ["wave", "wait"], outcome: "Lost" },
+  ])(
+    "resolves lesson $lesson as $outcome after $moves",
+    async ({ lesson, moves, outcome }) => {
+      const db = await getTestDatabase();
+      const quests = await callerFor(questsRouter, "hero");
+      const combat = await callerFor(combatRouter, "hero");
+      await insertQuestHistory(completedLessons("hero", lesson - 1));
+      const questId = `academy-combat-0${lesson}`;
+      await quests.startQuest({ questId, userSector: 100 });
+      await quests.checkRewards({ questId });
+      const created = await db.query.battle.findFirst();
+      if (!created) throw new Error("Missing practice battle");
+      let version = created.version;
+      // Lemu opens The Second Move before the player can choose a stance.
+      const turns = lesson === 4 ? [undefined, ...moves] : moves;
+      for (const [index, actionId] of turns.entries()) {
+        const response = await combat.performAction({
+          battleId: created.id,
+          version,
+          actionId,
+          longitude: actionId === "wave" ? 4 : actionId === "basicAttack" ? 3 : 2,
+          latitude: 2,
+        });
+        const next = response.battleUpdate;
+        if (!next) throw new Error("Missing practice update");
+        version = next.version;
+        const player = next.usersState.find((user) => user.userId === "hero");
+        if (actionId === "wave") expect(player?.curChakra).toBe(0);
+        if (index < turns.length - 1) {
+          expect(response.result).toBeFalsy();
+          if (actionId === "wait") {
+            expect(next.round).toBe(2);
+            expect(player?.curHealth).toBeGreaterThan(0);
+            expect(next.usersState.find((user) => user.isAi)?.longitude).toBe(3);
+          }
+        } else {
+          expect(response.result?.outcome).toBe(outcome);
+          if (outcome === "Lost") expect(player?.curHealth).toBe(0);
+        }
+      }
+    },
+  );
+
   it("hands control back after Bind without repeating the player's End Turn", async () => {
     const db = await getTestDatabase();
     const quests = await callerFor(questsRouter, "hero");

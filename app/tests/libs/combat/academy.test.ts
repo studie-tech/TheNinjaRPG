@@ -86,7 +86,9 @@ describe("Academy practice", () => {
       });
       const actions = availableUserActions(battle, "player", true, true);
       expect(new Set(actions.map((a) => a.image)).size).toBe(actions.length);
-      for (const [i, id] of plan.steps.entries()) {
+      if (plan.chapter !== "Genin") expect(plan.challenge).toBeTruthy();
+      for (const [i, [id, explanation]] of plan.steps.entries()) {
+        expect(explanation).toBeTruthy();
         const [me, foe] = battle.usersState;
         if (!me || !foe) throw new Error("Missing practice pair");
 
@@ -94,6 +96,7 @@ describe("Academy practice", () => {
           battle.round++;
           me.actionPoints = 100;
         }
+        if (key === "Supplies" && id === "basicAttack") foe.longitude = 3;
         const action = availableUserActions(battle, "player", true, true).find(
           (a) => a.id === id,
         );
@@ -212,11 +215,11 @@ describe("Academy practice", () => {
         (a) => a.id === "tonic",
       ),
     ).toBe(true);
-    const wave = play(healed, "wave", 3);
+    const wave = play(healed, "wave", 4);
     expect(
       availableUserActions(wave, "player", true, true).some((a) => a.id === "wave"),
     ).toBe(false);
-    expect(wave.usersState[0]?.curChakra).toBeLessThan(100);
+    expect(wave.usersState[0]?.curChakra).toBe(0);
   });
   it("switches Raccoon's reply from attack to healing and then defense", () => {
     const battle = practice("Raccoon");

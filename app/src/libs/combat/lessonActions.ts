@@ -14,6 +14,8 @@ import {
 } from "./curriculum";
 import type { CombatAction, CompleteBattle, ReturnedUserState } from "./types";
 
+export const LESSON_CHAKRA_COST = 10;
+
 export function lessonTag(
   type: ZodAllTags["type"],
   power: number,
@@ -116,7 +118,7 @@ export function lessonActions(
   ap: number,
 ) {
   const plan = curriculum[lesson];
-  const moves = new Set([...plan.steps, ...(plan.choices ?? [])]);
+  const moves = new Set([...plan.steps.map(([move]) => move), ...(plan.choices ?? [])]);
   const result = actions.filter(
     (a) =>
       ["wait", "move", "basicAttack"].includes(a.id) ||
@@ -156,7 +158,7 @@ export function lessonActions(
       method: "SINGLE",
       range: target === "SELF" ? 0 : 4,
       healthCost: 0,
-      chakraCost: item ? 0 : 10,
+      chakraCost: item ? 0 : LESSON_CHAKRA_COST,
       staminaCost: 0,
       actionCostPerc: 20,
       updatedAt: 0,
@@ -187,7 +189,7 @@ export function recordLessonMove(
   }
   const plan = curriculum[lesson];
   const step = battle.extraState.lessonProgress?.step ?? 0;
-  const expected = plan.steps[step];
+  const expected = plan.steps[step]?.[0];
   const distance = oddQHexDistance(x, y, foe.longitude, foe.latitude);
   const valid =
     action.id === expected &&
