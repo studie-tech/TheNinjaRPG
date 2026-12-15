@@ -157,6 +157,25 @@ describeWithDatabase("Academy lesson settlement", () => {
     });
   }
 
+  it("replaces the shared banner with distinct lesson artwork and preserves edited images", async () => {
+    const db = await getTestDatabase();
+    const migration = await readMigration("0227_academy_lesson_art.sql");
+    await runRawSql(migration);
+    const rows = await db.query.quest.findMany({ orderBy: quest.id });
+    expect(new Set(rows.map((row) => row.image)).size).toBe(CombatLessons.length);
+    for (const row of rows)
+      expect(row.image).toStartWith("https://uploadthing.b-cdn.net/f/");
+    await db
+      .update(quest)
+      .set({ image: "custom.webp" })
+      .where(eq(quest.id, "academy-combat-01"));
+    await runRawSql(migration);
+    const first = await db.query.quest.findFirst({
+      where: eq(quest.id, "academy-combat-01"),
+    });
+    expect(first?.image).toBe("custom.webp");
+  });
+
   it("publishes every preset in a single playable prerequisite chain", async () => {
     const db = await getTestDatabase();
     const rows = await db.query.quest.findMany({ orderBy: quest.id });
