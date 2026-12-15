@@ -301,6 +301,23 @@ const doormanOutfit = new Map([
   ["HAND", "gloves"],
 ]);
 
+const foundryOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "footarmour"],
+  ["HAND", "gloves"],
+  ["CHEST", "plate"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["FOREARMS", "armarmour"],
+  ["SHINS", "legarmour"],
+  ["hair", "hair-high-spikes"],
+  ["FACE", "smooth-face-mask"],
+  ["NECK", "long-field-scarf"],
+  ["BACK", "ragged-serpent-cloak"],
+  ["SASH", "ragged-guard-sash"],
+]);
+
 const completeOutfits = {
   female: [fieldCoatOutfit, hoodedFieldCoatOutfit, salvagerOutfit],
   male: [
@@ -317,6 +334,7 @@ const completeOutfits = {
     maskedCourtOutfit,
     houndmasterOutfit,
     doormanOutfit,
+    foundryOutfit,
   ],
 };
 

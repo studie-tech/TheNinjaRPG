@@ -818,5 +818,35 @@
       "category": "headgear",
       "format": "model"
     }
+  },
+  "ragged-serpent-cloak": {
+    "source": "da87dd8dfa2fd72339a43687c07dff1b2a415b581f9facc42e384c112c5d775c",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyjiioiukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+      "sha256": "ccf1846c14c1c40b54a169befed5128bfab5a23cf7560f6926613b36d8265d41",
+      "bytes": 1622,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "hair-high-spikes": {
+    "source": "9241b3cdbd293be0b7dca6e1336e2c9e8ffd975880564dfa766c36d89672e734",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJI6aDUMxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+      "sha256": "c9e0e4ef03033cd3773b15f9e32371e792a60e2ee7031091b39df120c5f7b869",
+      "bytes": 1298,
+      "category": "hair",
+      "format": "model"
+    }
+  },
+  "ragged-guard-sash": {
+    "source": "32a59ae4ab30694c003ce6998ba044bfea26c0cdf823247e4b0acf0d0886cbd6",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXSPedCqIOpAoLKbZ4nW9Rsil2V67yuFwQhqv",
+      "sha256": "fd49cb9ab566241417fbf65f410a463efc977fe6107bf81d2d73868a95097fc9",
+      "bytes": 1650,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }
