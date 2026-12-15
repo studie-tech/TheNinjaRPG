@@ -735,6 +735,24 @@ it.each([
     profile: "lapped-guard-cuirass",
   },
   {
+    name: "The Cellar Thing",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-bkncKN-sTAXeXbcdbaqG_-main-fc89ab2aee37.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-bkncKN-sTAXeXbcdbaqG_-thumbnail-d5f926c5d488.png",
+    size: 3,
+    profile: "cooper-regalia",
+  },
+  {
+    name: "Mummy",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ne75niX4whUEkou0bYcTC-main-b8443238b426.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ne75niX4whUEkou0bYcTC-thumbnail-654bc172ecde.png",
+    size: 3,
+    profile: "linen-wrappings",
+  },
+  {
     name: "Spiral Saboteur",
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",

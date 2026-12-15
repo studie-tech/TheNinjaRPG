@@ -556,6 +556,18 @@ const shipwrightOutfit = new Map([
   ["HAND", "gloves"],
 ]);
 
+const cooperOutfit = new Map([
+  ["body", "body"],
+  ["head", "cask-visage"],
+  ["CHEST", "cooper-regalia"],
+]);
+
+const linenOutfit = new Map([
+  ["body", "body"],
+  ["head", "linen-visage"],
+  ["CHEST", "linen-wrappings"],
+]);
+
 const completeOutfits = {
   female: [
     fieldCoatOutfit,
@@ -595,6 +607,8 @@ const completeOutfits = {
     gatemasterOutfit,
     skyglassOutfit,
     shipwrightOutfit,
+    cooperOutfit,
+    linenOutfit,
     new Map(shipwrightOutfit).set("feet", "boots"),
   ],
 };
