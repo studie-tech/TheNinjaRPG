@@ -418,5 +418,55 @@
       "category": "headgear",
       "format": "model"
     }
+  },
+  "wide-hat": {
+    "source": "03dd6356b09a51735d6d211e1c1dac6f1bd591fc2b81e5af99c64df99c5bdf9e",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHnr17HQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "f9fde7579a596f3d699e0ad7f69748f71f3e93e56d5c880a597bc8a6114b0577",
+      "bytes": 1506,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "hood-horned": {
+    "source": "3d1d4ec031df7268d839a19f44ffcfc00576941fd011fe67e4f99b7cd751e5b8",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmNF71rHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+      "sha256": "b132244c43fc9f0f2b803f05277a6457e205115445ccd07890fc71202d65cab5",
+      "bytes": 1496,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "hooded-cloak": {
+    "source": "e6b48b0a25ad954956f9b8c2b4f8e281b4321d4f6a0b5c63ec11bd314166c099",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMFjZ3ptsO4cexqW2RDgkE3zZbNXSFGitmnar",
+      "sha256": "84f01202235153ecb73a08e8177b3646c438aaf5dde338bf354cd7f04d260328",
+      "bytes": 1439,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "skirt": {
+    "source": "5289aa29f200b54df2e4dce4ccae4c3d52274550d5d5e33c888e4814b3a2b793",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HhQmDonMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
+      "sha256": "9c4eb0d2db894743ffd3627b535bead97030c473df30e35a40f7e689cc7bda14",
+      "bytes": 1515,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "robe": {
+    "source": "7e1596899876225ced566ca188adcd716b8251d4e7d528c41243c0d6569733d0",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4Zmc52lYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+      "sha256": "c24da65bde347294a68e2d30d5cc0a4a0707d10bd5a5608916f2f5c4a2bae033",
+      "bytes": 1548,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }
