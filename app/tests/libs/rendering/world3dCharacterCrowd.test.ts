@@ -319,6 +319,7 @@ it("instances eight-weight clothing and rigid equipment with independent poses a
   const meshes = crowd.container.children as InstancedMesh[];
   expect(meshes).toHaveLength(2);
   expect(meshes[0]?.geometry.hasAttribute("crowdBlink")).toBe(false);
+  expect(meshes[0]?.instanceMatrix).toBe(meshes[1]?.instanceMatrix);
   const buffers = meshes.map((mesh) => mesh.instanceMatrix.array),
     pose = meshes[0]?.geometry.getAttribute("crowdPose");
   expect(meshes[1]?.geometry.getAttribute("crowdPose")).toBe(pose);
@@ -497,6 +498,9 @@ it("retains independent camouflage coverage and status tints in the same colour 
     const mesh = child as InstancedMesh;
     expect(mesh.geometry.getAttribute("crowdOpacity").getX(0)).toBeCloseTo(0.25);
     expect(mesh.geometry.getAttribute("crowdOpacity").getX(1)).toBe(1);
+    expect(mesh.instanceColor).toBe(
+      (crowd.container.children[0] as InstancedMesh).instanceColor,
+    );
     expect(mesh.instanceColor?.getX(0)).toBe(1);
     expect(mesh.instanceColor?.getY(0)).toBe(0);
     expect(mesh.instanceColor?.getY(1)).toBe(1);
