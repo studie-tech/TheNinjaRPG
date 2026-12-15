@@ -21,12 +21,13 @@ import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 export const createCharacterPoseAtlas = (
   model: Pick<ReturnType<typeof createCharacterModel>, "root" | "skeleton">,
   clips: readonly AnimationClip[],
+  textures = createCharacterPoseTextures(),
 ) => {
   const sockets = characterEquipmentSockets(model.root),
     attachments = new Map(
       sockets.map((socket, index) => [socket, model.skeleton.bones.length + index]),
     ),
-    width = (model.skeleton.bones.length + sockets.length) * 4,
+    width = (model.skeleton.bones.length + sockets.length) * 3,
     definitions = new Map<
       string,
       { first: number; times: number[]; duration: number }
@@ -77,9 +78,10 @@ export const createCharacterPoseAtlas = (
   model.root.updateMatrixWorld(true);
   const inverseRoot = model.root.matrixWorld.clone().invert(),
     matrix = new Matrix4();
-  const socketInverses = sockets.map((socket) =>
-    socket.matrixWorld.clone().premultiply(inverseRoot).invert(),
-  );
+  const socketInverses = sockets.map((socket) => ({
+    socket,
+    inverse: socket.matrixWorld.clone().premultiply(inverseRoot).invert(),
+  }));
   try {
     for (const clip of clips) {
       const definition = definitions.get(clip.name);
@@ -95,21 +97,17 @@ export const createCharacterPoseAtlas = (
         model.skeleton.update();
         const matrices = model.skeleton.boneMatrices;
         if (!matrices) throw new Error("Crowd rig has no bone matrices");
-        for (let bone = 0; bone < model.skeleton.bones.length; bone++)
-          matrix
-            .fromArray(matrices, bone * 16)
-            .premultiply(inverseRoot)
-            .toArray(data, (definition.first + frame) * width * 4 + bone * 16);
-        for (const [index, socket] of sockets.entries())
-          matrix
-            .copy(socket.matrixWorld)
-            .premultiply(inverseRoot)
-            .multiply(socketInverses[index]!)
-            .toArray(
-              data,
-              (definition.first + frame) * width * 4 +
-                (model.skeleton.bones.length + index) * 16,
-            );
+        let offset = (definition.first + frame) * width * 4;
+        for (let bone = 0; bone < model.skeleton.bones.length; bone++) {
+          matrix.fromArray(matrices, bone * 16).premultiply(inverseRoot);
+          writePose(data, offset, matrix);
+          offset += 12;
+        }
+        for (const { socket, inverse } of socketInverses) {
+          matrix.copy(socket.matrixWorld).premultiply(inverseRoot).multiply(inverse);
+          writePose(data, offset, matrix);
+          offset += 12;
+        }
         bounds.union(measure(model.root).applyMatrix4(inverseRoot));
       }
       mixer.stopAllAction();
@@ -124,13 +122,12 @@ export const createCharacterPoseAtlas = (
   }
   if (bounds.isEmpty() || data.some((value) => !Number.isFinite(value)))
     throw new Error("Crowd motion has invalid geometry or joint transforms");
-  const texture = new DataTexture(data, width, height, RGBAFormat, FloatType);
-  texture.needsUpdate = true;
+  const { texture, dispose } = textures.acquire(data, width, height);
   return {
     texture,
     attachments,
     bounds,
-    dispose: () => texture.dispose(),
+    dispose,
     /** Return adjacent rows and their blend, preserving exact loop boundaries and clamped one-shots. */
     sample: (name: string, seconds: number, loop = true, target = new Vector3()) => {
       const clip = definitions.get(name);
@@ -158,3 +155,71 @@ export const createCharacterPoseAtlas = (
     },
   };
 };
+
+// Joint transforms are affine. Each RGBA texel holds one row including translation,
+// so crowdBoneFrame can restore the constant fourth row without another fetch.
+const writePose = (data: Float32Array, offset: number, matrix: Matrix4) => {
+  const e = matrix.elements;
+  if (e[3] !== 0 || e[7] !== 0 || e[11] !== 0 || Math.fround(e[15]) !== 1)
+    throw new Error("Crowd motion requires affine transforms");
+  data[offset] = e[0];
+  data[offset + 1] = e[4];
+  data[offset + 2] = e[8];
+  data[offset + 3] = e[12];
+  data[offset + 4] = e[1];
+  data[offset + 5] = e[5];
+  data[offset + 6] = e[9];
+  data[offset + 7] = e[13];
+  data[offset + 8] = e[2];
+  data[offset + 9] = e[6];
+  data[offset + 10] = e[10];
+  data[offset + 11] = e[14];
+};
+
+/** Share immutable pose pixels within a crowd scene. Different clothes can use the
+ * same transforms while retaining their own bounds, socket bindings and clip times. */
+export const createCharacterPoseTextures = () => {
+  const active = new Set<PoseTexture>();
+  const lease = (entry: PoseTexture) => {
+    entry.users++;
+    let released = false;
+    return {
+      texture: entry.texture,
+      dispose: () => {
+        if (released) return;
+        released = true;
+        if (--entry.users === 0) {
+          active.delete(entry);
+          entry.texture.dispose();
+        }
+      },
+    };
+  };
+  return {
+    acquire: (data: Float32Array, width: number, height: number) => {
+      const words = new Uint32Array(data.buffer, data.byteOffset, data.length);
+      for (const entry of active) {
+        const image = entry.texture.image;
+        if (
+          image.width === width &&
+          image.height === height &&
+          samePixels(entry.words, words)
+        )
+          return lease(entry);
+      }
+      const texture = new DataTexture(data, width, height, RGBAFormat, FloatType);
+      texture.needsUpdate = true;
+      const entry = { texture, words, users: 0 };
+      active.add(entry);
+      return lease(entry);
+    },
+  };
+};
+
+const samePixels = (a: Uint32Array, b: Uint32Array) => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+
+type PoseTexture = { texture: DataTexture; words: Uint32Array; users: number };
