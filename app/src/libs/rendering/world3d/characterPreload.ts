@@ -3,6 +3,7 @@ import {
   characterModelAppearancePlan,
   characterModelMotionPlan,
 } from "@/libs/rendering/world3d/characterAppearance";
+import { fittedModelReferences } from "@/libs/rendering/world3d/fittedModelReferences";
 import {
   acquireCharacterModelProfile,
   type CharacterModelSources,
@@ -47,6 +48,7 @@ export const preloadCombatCharacter = async (
   sources: CharacterModelSources,
 ) => {
   const references = await sources();
+  const fitted = fittedModelReferences(appearance, (id) => references[id]);
   const ids = [
     ...new Set(["body", ...appearance.layers.map((layer) => layer.profile)]),
   ];
@@ -55,7 +57,7 @@ export const preloadCombatCharacter = async (
     const definitions = new Map(
       await Promise.all(
         ids.map(async (id) => {
-          const reference = references[id];
+          const reference = fitted?.get(id) ?? references[id];
           if (reference?.format !== "model")
             throw new Error("Combat character model is unavailable");
           const lease = acquireCharacterModelProfile(id, reference);

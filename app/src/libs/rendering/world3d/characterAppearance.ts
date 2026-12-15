@@ -27,6 +27,7 @@ import {
   type CharacterModelPiece,
   createCharacterModel,
 } from "@/libs/rendering/world3d/characterModel";
+import { fittedModelReferences } from "@/libs/rendering/world3d/fittedModelReferences";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { characterModelNodes } from "@/libs/rendering/world3d/modelNodes";
 import {
@@ -95,6 +96,11 @@ export const loadCharacterModelAppearance = async (
       ? await readCharacterModelIndex()
       : undefined;
     signal.throwIfAborted();
+    const publishedReference = (id: string) =>
+      sources?.[id] ?? baseline?.profiles[id]?.manifest;
+    const fitted = options.profiles?.size
+      ? undefined
+      : fittedModelReferences(appearance, publishedReference);
     const definitions = new Map<string, CharacterModelProfile>();
     await Promise.all(
       ids.map(async (id) => {
@@ -103,7 +109,7 @@ export const loadCharacterModelAppearance = async (
           definitions.set(id, draft);
           return;
         }
-        const reference = sources?.[id] ?? baseline?.profiles[id]?.manifest;
+        const reference = fitted?.get(id) ?? publishedReference(id);
         if (!reference) throw new Error(`Character model is unavailable: ${id}`);
         const lease = acquireCharacterModelProfile(id, reference);
         releases.push(lease.release);

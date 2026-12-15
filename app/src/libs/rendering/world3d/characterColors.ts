@@ -64,7 +64,7 @@ export const colorCharacterPixels = (
   if (source.length !== metadata.width * metadata.height * 4)
     throw new Error("Character model texture labels are invalid");
   const mask = readCharacterModelDyeMask(metadata);
-  const { surface, region, reference } = metadata;
+  const { reference } = metadata;
   const pixels = new Uint8Array(source);
   const cache = new Map<number, number>();
   const color = new Color();
@@ -81,10 +81,7 @@ export const colorCharacterPixels = (
       color.r *= base[0];
       color.g *= base[1];
       color.b *= base[2];
-      const target =
-        metadata.fixedZero && channel === 0
-          ? undefined
-          : targetColor(selection, surface, region, channel);
+      const target = paintedTarget(metadata, selection, channel);
       if (target) {
         const intensity = characterDyeIntensity(
           [color.r, color.g, color.b],
@@ -121,9 +118,7 @@ export const createCharacterColorMaterial = (
   const original = source.map;
   if (!metadata || !original) return { material: source, dispose: () => undefined };
   const targets = Array.from({ length: characterMaterials.length + 1 }, (_, channel) =>
-    metadata.fixedZero && channel === 0
-      ? undefined
-      : targetColor(selection, metadata.surface, metadata.region, channel),
+    paintedTarget(metadata, selection, channel),
   );
   if (targets.every((target) => !target))
     return { material: source, dispose: () => undefined };
@@ -192,6 +187,19 @@ const leasePaintedMaterial = (
       entry.material.dispose();
     },
   };
+};
+
+const paintedTarget = (
+  metadata: CharacterModelDyeMask,
+  selection: CharacterModelColors,
+  channel: number,
+) => {
+  if ((metadata.fixedZero && !channel) || metadata.surface === 8) return undefined;
+  if (metadata.identityChannels && channel) {
+    const identity = metadata.identityChannels[channel - 1];
+    return identity ? selection[identity] : undefined;
+  }
+  return targetColor(selection, metadata.surface, metadata.region, channel);
 };
 
 const targetColor = (
