@@ -28,7 +28,12 @@ const fittings = new Map(
 );
 
 // Layered locks extend past the temples and nape into the headgear and collar area.
-const layeredHair = ["hair-parted", "hair-wavy", "hair-messy", "hairstyle-8ce97878bc"];
+const layeredHair: ReadonlyMap<string, readonly string[]> = new Map([
+  ["hair-parted", []],
+  ["hair-wavy", []],
+  ["hair-messy", ["mask"]],
+  ["hairstyle-8ce97878bc", ["robe", "kitsune-armor", "plate"]],
+]);
 // These cuts have a fitted palette for the fringe supplied by headwear.
 const coveredOnlyHair = [
   "hair-bob",
@@ -58,7 +63,7 @@ const clearOfHair = new Set([
 // Two items can occupy distinct inventory slots but still compete for one necklace fit.
 const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   ["body", ["body"]],
-  ["hair", ["hair-short", "hair-ponytail", ...layeredHair, ...coveredOnlyHair]],
+  ["hair", ["hair-short", "hair-ponytail", ...layeredHair.keys(), ...coveredOnlyHair]],
   ["shirt", ["shirt"]],
   ["legs", ["pants"]],
   ["feet", ["sandals"]],
@@ -952,23 +957,22 @@ export const fittedModelReferences = (
   // supplies its palette and must pass the same source revision check.
   const replacesHair = coversHair || foxEars.some((id) => result.has(id));
   if (!replacesHair && coveredOnlyHair.some((id) => result.has(id))) return;
-  // The upswept cut clears these collars even when the head tilts back.
-  const upswept = result.has("hairstyle-8ce97878bc");
-  if (
-    !replacesHair &&
-    layeredHair.some((id) => result.has(id)) &&
-    appearance.layers.some(
-      ({ slot, profile }) =>
-        slot !== "hair" &&
-        slot !== "head" &&
-        !clearOfHair.has(profile) &&
-        !(
-          upswept &&
-          (profile === "robe" || profile === "kitsune-armor" || profile === "plate")
-        ),
+  // Check clearance against every visible layer, regardless of inventory slot.
+  if (!replacesHair) {
+    const hair = appearance.layers.find(({ slot }) => slot === "hair");
+    const compatible = hair && layeredHair.get(hair.profile);
+    if (
+      compatible &&
+      appearance.layers.some(
+        ({ slot, profile }) =>
+          slot !== "hair" &&
+          slot !== "head" &&
+          !clearOfHair.has(profile) &&
+          !compatible.includes(profile),
+      )
     )
-  )
-    return;
+      return;
+  }
   // The tail needs an open back and the pouch sits against the fitted waistband.
   if (result.has("belt") && !result.has(foxTailPants)) return;
   if (
