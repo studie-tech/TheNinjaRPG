@@ -2,6 +2,7 @@ import { beforeEach, expect, it } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
+import fittedProfiles from "@/drizzle/data/characterModels/fitted.json";
 import {
   aiTransformation,
   gameAsset,
@@ -18,11 +19,13 @@ import {
 import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
 import { placementToSectorUser } from "@/libs/overworldAi";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
+import { fittedModelReferences } from "@/libs/rendering/world3d/fittedModelReferences";
 import { listUserDataForProcessUsersForBattle } from "@/queries/combat";
 import { listCosmeticSlots } from "@/queries/cosmetic";
 import { selectActiveSectorPlacements } from "@/queries/overworldAi";
 import { invalidateCharacterSceneCatalog } from "@/server/utils/caches/characterSceneCatalog";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
+import { characterManifestReferenceValidator } from "@/validators/characterManifest";
 import { SummonTag } from "@/validators/combat";
 import { AllObjectives } from "@/validators/objectives";
 import {
@@ -220,6 +223,24 @@ describeWithDatabase("NPC visual equipment", () => {
     expect(fitted?.layers.find((l) => l.slot === "feet")?.profile).toBe(
       "shoes-9c8907d1e0",
     );
+    const profiles = new Map(Object.entries(fittedProfiles));
+    for (const appearance of [resolved, fitted]) {
+      if (!appearance) throw new Error("Missing shipwright equipment");
+      const refs = fittedModelReferences(appearance, (id) => {
+        const profile = profiles.get(id);
+        return (
+          profile &&
+          characterManifestReferenceValidator.parse({
+            ...profile.manifest,
+            sha256: profile.source,
+          })
+        );
+      });
+      expect(refs?.size).toBe(appearance.layers.length);
+      expect(refs?.get("beard-full")?.sha256).toBe(
+        fittedProfiles["beard-full"].manifest.sha256,
+      );
+    }
     expect(await db.select().from(userItem)).toHaveLength(0);
   });
   it("shares the blossom kimono with the arena avatar and fits only an unchanged skirt", async () => {

@@ -762,9 +762,9 @@
   "leather-work-apron": {
     "source": "5d3d1d208cb01e0f11f1587d8d80807d34bb98dceb723f04c8f42e933d612b8e",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyDcO5PukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-      "sha256": "6275d78ff14534ed21e4929e8d25b8a2d06b61fae529ab847b9446ba4510b133",
-      "bytes": 1777,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJS5mlyl3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",
+      "sha256": "714997d2e59e10ab0bd68424aee494aed9a9646b41a25d6ee14d20ef2789307f",
+      "bytes": 1752,
       "category": "equipment",
       "format": "model"
     }
@@ -1082,8 +1082,8 @@
   "panelled-field-trousers": {
     "source": "1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQyDSyjhzBPya1rwfCIqOTU0cV5xgsMeo3u2E",
-      "sha256": "0aa3c99c9102565295e7301d22887d908b3f6b7087f170f1fc13705d70ee77c6",
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzBCxcjemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+      "sha256": "c41e0f5f5737c22a328a02a56e4684f29f110d59406c854d49b919ff082c75da",
       "bytes": 1554,
       "category": "equipment",
       "format": "model"
@@ -1116,6 +1116,26 @@
       "sha256": "0192c72763a8b37c44a2bbd22ed981c3ef413fc867d810153308fdd3261db1dc",
       "bytes": 1598,
       "category": "equipment",
+      "format": "model"
+    }
+  },
+  "shoes-9c8907d1e0": {
+    "source": "0417c6711ca95286facc5da6bf83b10d36e0b45173c927212c00f64fbc239eaa",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2AVl3nMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8C",
+      "sha256": "a50a72c6735515870071ccd253bd86abec95b237592a9e76aed1a8d6926a377a",
+      "bytes": 1498,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "beard-full": {
+    "source": "dc11981ea4d7d19d7c0193ce5a57f89793da6d1a8907157375c5d76c499e76ae",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQrHGnTmojJ0EqeDCvBrNmZaXVdY97gSpOWi",
+      "sha256": "31f26e35055387da967b1c1af1800196eb6ee1573e58b5965f6cb5ca5227cfa4",
+      "bytes": 1267,
+      "category": "beard",
       "format": "model"
     }
   }

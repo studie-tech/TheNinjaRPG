@@ -543,6 +543,19 @@ const skyglassOutfit = new Map([
   ["WAIST", "ragged-guard-sash"],
 ]);
 
+const shipwrightOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-short"],
+  ["beard", "beard-full"],
+  ["legs", "panelled-field-trousers"],
+  ["feet", "shoes-9c8907d1e0"],
+  ["CHEST", "leather-work-apron"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["ARMS", "armarmour"],
+  ["HAND", "gloves"],
+]);
+
 const completeOutfits = {
   female: [
     fieldCoatOutfit,
@@ -581,6 +594,8 @@ const completeOutfits = {
     vulcanOutfit,
     gatemasterOutfit,
     skyglassOutfit,
+    shipwrightOutfit,
+    new Map(shipwrightOutfit).set("feet", "boots"),
   ],
 };
 
