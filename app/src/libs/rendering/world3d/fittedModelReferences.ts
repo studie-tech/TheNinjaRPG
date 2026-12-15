@@ -644,6 +644,43 @@ const glasswrightOutfit = new Map([
   ["WAIST", "sash"],
 ]);
 
+const sealbearerOutfit = new Map([
+  ["body", "shadow-body"],
+  ["head", "shadow-head"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["HAND", "gloves"],
+  ["HEAD", "conical-travel-hat"],
+  ["FACE", "mask"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["SASH", "ragged-guard-sash"],
+  ["NECKLACE", "scarf"],
+  ["FOREARMS", "wrapped-forearm-plates"],
+  ["SHINS", "bound-shin-guards"],
+  ["EYES", "glowing-eyes"],
+  ["SCARF", "long-field-scarf"],
+  ["SHOULDERS", "left-lapped-pauldron"],
+  ["HAND_2", "seal-card-fan"],
+]);
+
+const keeperOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-short"],
+  ["legs", "loose-field-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "long-sleeved-field-coat"],
+  ["HEAD", "headband-tied"],
+  ["FACE", "mask"],
+  ["SCARF", "long-field-scarf"],
+  ["ARMS", "armarmour"],
+  ["HAND", "fingerless-gloves"],
+  ["SASH", "ragged-guard-sash"],
+  ["BACK", "industrial-tank-pack"],
+  ["HAND_1", "inspection-canister"],
+  ["HAND_2", "ampoule-toolcase"],
+]);
+
 const completeOutfits = {
   female: [
     fieldCoatOutfit,
@@ -689,11 +726,39 @@ const completeOutfits = {
     cooperOutfit,
     linenOutfit,
     jesterOutfit,
+    sealbearerOutfit,
+    keeperOutfit,
     lostShinobiOutfit,
     tiedHeadbandOutfit,
     new Map(shipwrightOutfit).set("feet", "boots"),
   ],
 };
+
+// The pack straps and layered coats need extra clearance under the sash.
+const toolFits = new Map([
+  [
+    "ragged-guard-sash",
+    characterManifestReferenceValidator.parse(
+      fitted["ragged-guard-sash"].withQuestTools,
+    ),
+  ],
+  [
+    "industrial-tank-pack",
+    characterManifestReferenceValidator.parse(
+      fitted["industrial-tank-pack"].withQuestTools,
+    ),
+  ],
+  [
+    "headband-tied",
+    characterManifestReferenceValidator.parse(fitted["headband-tied"].withQuestTools),
+  ],
+]);
+const outfitFits = new Map([
+  [echoesOutfit, echoFits],
+  [glasswrightOutfit, echoFits],
+  [sealbearerOutfit, toolFits],
+  [keeperOutfit, toolFits],
+]);
 
 /** Keep the entire outfit on one skeleton. A staff edit or an unfitted layer invalidates the whole fit. */
 export const fittedModelReferences = (
@@ -707,13 +772,18 @@ export const fittedModelReferences = (
         ({ slot, profile }) => slot && outfit.get(slot) === profile,
       ),
   );
-  const variants = matchedSet?.get("HEAD") === "echo-fan" ? echoFits : undefined;
+  const variants = matchedSet && outfitFits.get(matchedSet);
   const slots = new Set<string>();
   const accessories = new Set<string>();
   const result = new Map<string, CharacterManifestReference>();
   for (const layer of appearance.layers) {
     const { profile, slot } = layer;
-    if (!slot || slots.has(slot) || layer.mirror) return;
+    if (
+      !slot ||
+      slots.has(slot) ||
+      Boolean(layer.mirror) !== (!!matchedSet && slot === "HAND_2")
+    )
+      return;
     const fit = fittings.get(profile);
     if (!fit || reference(profile)?.sha256 !== fit.source) return;
     slots.add(slot);
