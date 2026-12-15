@@ -124,6 +124,7 @@ export const loadCharacterModelAppearance = async (
       appearance,
       definitions,
       requestedAnimation,
+      Boolean(fitted),
     );
     const { rig, motions, grips } = characterModelMotionPlan(
       plan,
@@ -236,7 +237,12 @@ export const loadCharacterModelAppearance = async (
         if (matches === undefined) {
           matches = characterModelLayoutsMatch(
             plan,
-            characterModelAppearancePlan(appearance, definitions, animation),
+            characterModelAppearancePlan(
+              appearance,
+              definitions,
+              animation,
+              Boolean(fitted),
+            ),
           );
           layouts.set(animation, matches);
         }
@@ -254,6 +260,7 @@ export const characterModelAppearancePlan = (
   appearance: SpriteAppearance,
   definitions: ReadonlyMap<string, CharacterModelProfile>,
   animation: CharacterAnimationName,
+  fitted = false,
 ) => {
   // Geometry, coverage and palettes share the same verified definition in previews and gameplay.
   const catalog = {
@@ -347,6 +354,7 @@ export const characterModelAppearancePlan = (
         layer,
         { skin, hair, eyes },
         identityPalettes,
+        fitted,
       );
       // Physical off-hand meshes preserve asymmetric grips; the rig itself is never reflected.
       const desiredBone = layer.mirror ? "hand_l" : "hand_r";
@@ -455,6 +463,7 @@ const characterModelLayerColors = (
   layer: SpriteLayer,
   identity: { skin: string; hair: string; eyes: string },
   fallback: CharacterModelProfile["identity"],
+  fitted: boolean,
 ): CharacterModelColors => {
   const palette = profile.metadata.materialPalette;
   const normalize = (color: string) => (color === "blonde" ? "yellow" : color);
@@ -472,6 +481,15 @@ const characterModelLayerColors = (
     const value = tint(layer.materialColors?.[material]);
     if (value) materials[material] = value;
   }
+  // The fitted trousers store the pouch leather on the secondary channel.
+  // Leave its painted panels intact unless a separate dye was chosen.
+  if (
+    fitted &&
+    layer.slot === "legs" &&
+    layer.profile === "pants" &&
+    !layer.materialColors?.secondary
+  )
+    materials.secondary = null;
   const regions: CharacterModelColors["regions"] = {};
   for (const zone of characterDyeZones) {
     const value = tint(layer.materialColors?.[zone]);
