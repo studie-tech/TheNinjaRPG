@@ -522,6 +522,30 @@ it("keeps the complete Taro Rockveil tunic and bandana together across portrait 
 
 it.each([
   {
+    name: "Houndmaster Tetsuo",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz5ShLwG3k4sAT0ftkQShaR5EpVFJWLueXM6co",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-9Vc74gDCmLZboby4BRje9.png",
+    size: 11,
+    profile: "leather-work-apron",
+  },
+  {
+    name: "The Salvager",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/wHdMkNhHnxwykGYKLtXXj.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/wHdMkNhHnxwykGYKLtXXj.webp",
+    size: 8,
+    profile: "long-sleeved-field-wrap",
+  },
+  {
+    name: "Masquerade Doorman",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-wIvRTu5-w3t-ztCKLg2_F-main-4b4a6638fc6d.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-wIvRTu5-w3t-ztCKLg2_F-thumbnail-ecc0f8554bd8.png",
+    size: 9,
+    profile: "court-coat",
+  },
+  {
     name: "Spiral Saboteur",
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",
