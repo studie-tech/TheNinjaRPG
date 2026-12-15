@@ -51,6 +51,69 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("fits reusable full suits only to their matching heads and preserves staff changes", async () => {
+    const db = await getTestDatabase();
+    const fittings = [
+      {
+        actor: {
+          userId: "bkncKN-sTAXeXbcdbaqG_",
+          avatar:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-bkncKN-sTAXeXbcdbaqG_-main-fc89ab2aee37.webp",
+          avatarLight:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-bkncKN-sTAXeXbcdbaqG_-thumbnail-d5f926c5d488.png",
+          isAi: true,
+        },
+        key: "cellar-stave-regalia",
+        head: "cask-visage",
+        suit: "cooper-regalia",
+      },
+      {
+        actor: {
+          userId: "ne75niX4whUEkou0bYcTC",
+          avatar:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ne75niX4whUEkou0bYcTC-main-b8443238b426.webp",
+          avatarLight:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ne75niX4whUEkou0bYcTC-thumbnail-654bc172ecde.png",
+          isAi: true,
+        },
+        key: "crypt-linen-wraps",
+        head: "linen-visage",
+        suit: "linen-wrappings",
+      },
+    ];
+    await insertUsers(fittings.map(({ actor }) => actor));
+    await runRawSql(migration);
+    await runRawSql(migration);
+    for (const { actor, key, head, suit } of fittings) {
+      const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+      expect(cosmeticSlots.map((x) => x.itemId)).toEqual([key]);
+      const appearance = resolveWorldActorAppearance(actor);
+      expect(appearance?.layers.map((l) => l.profile)).toEqual(["body", head, suit]);
+      expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
+      expect(resolveWorldActorAppearance({ ...actor, avatar: null })).toEqual(
+        appearance,
+      );
+      const [row] = await db.select().from(item).where(eq(item.id, key));
+      expect(row).toMatchObject({
+        inShop: false,
+        preventBattleUsage: true,
+        canBeTraded: false,
+        itemType: "COSMETIC",
+        effects: [],
+      });
+    }
+    await db.delete(userCosmeticSlot);
+    await db
+      .update(gameAsset)
+      .set({ hidden: true })
+      .where(eq(gameAsset.id, "cask-visage"));
+    await db
+      .update(item)
+      .set({ name: "Staff linen" })
+      .where(eq(item.id, "crypt-linen-wraps"));
+    await runRawSql(migration);
+    expect(await db.select().from(userCosmeticSlot)).toHaveLength(0);
+  });
   it("preserves the exam opponent’s palette and portrait when fitting the cuirass", async () => {
     const db = await getTestDatabase();
     const actor = {

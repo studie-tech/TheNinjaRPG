@@ -3924,3 +3924,79 @@ WHERE actor.userId = 'yWmaHQTYMsvqZpChkoqKz' AND BINARY actor.userId = 'yWmaHQTY
   AND BINARY costume.characterProfile = 'lapped-guard-cuirass' AND BINARY design.id = 'lapped-guard-cuirass' AND design.type = 'CHARACTER' AND design.hidden = FALSE
   AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '050cdb61014da794e938d0616fecce47aa8950c84f457e1fb36fbebe4f693a57'
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('linen-wrappings', 'Linen wrappings', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvfXgUxEmSnXwslYEpV1yOeNL8gMtqhjPdf36', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ3KxbVf8pYHJX5rdkUTfOKtvu2eGIELmSWqBx","sha256":"d6d3e489149d918242ab2430633b36804c9f1e232cd9e12b3000287b4d678796","bytes":1857,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('linen-visage', 'Linen visage', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8BeRiFIkkp45TvAnoIBa0rtCf1lbyXYjVKQ2', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjrsXevw4XzPI8f1v96qBot0Q3wsUp2nxu7SM","sha256":"39d35d6156cb8b1838d214051f10b1aa6eec391f3fd4d729f832cd5a2a74cb15","bytes":1562,"category":"head","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('cooper-regalia', 'Cooper regalia', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjYrsEw4XzPI8f1v96qBot0Q3wsUp2nxu7SMb', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6eyUotRDfT5pyNCaUruzhPtAJqb8Kj9mc1nl","sha256":"515c0941388cb97057fda677c427595c0af6ff65967d5328bd43b29f01a5dcdf","bytes":1636,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('cask-visage', 'Cask visage', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0CmqwDgrYldRWJcD6vE10SjNsXHeA9pVMfQi', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH4URNhQvYURJhgs76VZtf9wxpMa13Cq0iOnr","sha256":"5d39e52e3e27fc6e0dfa8ef26c328bf73ff111e676cb82c8587c4e16e4c5a6ac","bytes":1609,"category":"head","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'cellar-stave-regalia', 'Cellar Stave Regalia', 'A suit of oak staves bound with iron hoops over indigo cloth.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'CHEST', 'SELF', design.image, design.id, 'oak',
+  JSON_OBJECT('cloth','indigo','metal','hoops','wood','oak','trim','brass','secondary','crimson'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'cooper-regalia' AND BINARY design.id = 'cooper-regalia' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '515c0941388cb97057fda677c427595c0af6ff65967d5328bd43b29f01a5dcdf'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'cellar-stave-regalia'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+INNER JOIN GameAsset AS face ON face.id = 'cask-visage'
+WHERE actor.userId = 'bkncKN-sTAXeXbcdbaqG_' AND BINARY actor.userId = 'bkncKN-sTAXeXbcdbaqG_'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-bkncKN-sTAXeXbcdbaqG_-main-fc89ab2aee37.webp'
+  AND BINARY face.id = 'cask-visage' AND face.type = 'CHARACTER' AND face.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(face.characterManifest, '$.sha256')) = '5d39e52e3e27fc6e0dfa8ef26c328bf73ff111e676cb82c8587c4e16e4c5a6ac'
+  AND BINARY costume.id = 'cellar-stave-regalia' AND BINARY costume.name = 'Cellar Stave Regalia'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'CHEST' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'oak'
+  AND costume.characterMaterialColors = JSON_OBJECT('cloth','indigo','metal','hoops','wood','oak','trim','brass','secondary','crimson')
+  AND BINARY costume.characterProfile = 'cooper-regalia' AND BINARY design.id = 'cooper-regalia' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '515c0941388cb97057fda677c427595c0af6ff65967d5328bd43b29f01a5dcdf'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'crypt-linen-wraps', 'Crypt Linen Wraps', 'Layers of weathered linen wound around the body.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'CHEST', 'SELF', design.image, design.id, 'linen',
+  JSON_OBJECT('cloth','linen'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'linen-wrappings' AND BINARY design.id = 'linen-wrappings' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'd6d3e489149d918242ab2430633b36804c9f1e232cd9e12b3000287b4d678796'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'crypt-linen-wraps'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+INNER JOIN GameAsset AS face ON face.id = 'linen-visage'
+WHERE actor.userId = 'ne75niX4whUEkou0bYcTC' AND BINARY actor.userId = 'ne75niX4whUEkou0bYcTC'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ne75niX4whUEkou0bYcTC-main-b8443238b426.webp'
+  AND BINARY face.id = 'linen-visage' AND face.type = 'CHARACTER' AND face.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(face.characterManifest, '$.sha256')) = '39d35d6156cb8b1838d214051f10b1aa6eec391f3fd4d729f832cd5a2a74cb15'
+  AND BINARY costume.id = 'crypt-linen-wraps' AND BINARY costume.name = 'Crypt Linen Wraps'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'CHEST' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'linen'
+  AND costume.characterMaterialColors = JSON_OBJECT('cloth','linen')
+  AND BINARY costume.characterProfile = 'linen-wrappings' AND BINARY design.id = 'linen-wrappings' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'd6d3e489149d918242ab2430633b36804c9f1e232cd9e12b3000287b4d678796'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
