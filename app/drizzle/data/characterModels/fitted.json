@@ -1,6 +1,10 @@
 {
   "loose-training-trousers": {
     "source": "d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3",
+    "defaultColor": "brown",
+    "artwork": [
+      "7abc597bbad50f723c7f6adcc51ee0e6e14caac3b06033f1409376ce9b944697"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJt5DLt0UYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
       "sha256": "2b6975d5bfacf438f5b55cbdb68bb71703f9834baaa51f734be5d9915948f404",
@@ -28,6 +32,10 @@
   },
   "pants": {
     "source": "a422da05a86b3ee15069d477d9f4a1573db87347a0a72e9d0a4827bce6c38719",
+    "defaultColor": "gray",
+    "artwork": [
+      "d6d99be142022d7237bddb6c38d81918bc73fa659fc4bf1fc21a031189ce1bb7"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJR2Sx8x0udmODoNtpa0FMcwI4k2Eq7nJhyvjl",
       "sha256": "a3953159fac086790a62f699c4fbfc3f58559f1d896f7da7c60f8314a26c6f53",
@@ -48,6 +56,10 @@
   },
   "sandals": {
     "source": "7b42e0eb6c3881592c2c204f112f50cbf09beb1526cf6925f0d9ac17cae03101",
+    "defaultColor": "gray",
+    "artwork": [
+      "7a213d3a66aa025b8125a33cd9e874ae1be1ec4629787af567080c073fb42023"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgmEOrjcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
       "sha256": "aada3fe086d91fd990d9bef87526ac8822c556185bd43fbaf4f0035d58d97e12",
@@ -85,6 +97,11 @@
   },
   "shirt": {
     "source": "e4b114184c6d03f7cfa24813a6c660627a74fc40181971a8968934ddc9b5f120",
+    "defaultColor": "gray",
+    "artwork": [
+      "ae9c2cddd055bf5b84bae37603a82c5e28ffde21b046062b8ab5cc24ccac53ea",
+      "ea4901de9b369a4e56293ae78f95374ccb9339e4e34c3a0d3dd0c86500974839"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzhhimFemvaQu94EYJs8HpxVzofny6iPtbgCZ",
       "sha256": "85feb0f87b5ef6cab8f9f661aae0c54e75f01a9ada98a3ff7c96343fbd3c2d83",
@@ -112,6 +129,10 @@
   },
   "sash": {
     "source": "268b9eb523fd6c3f613b5ef11d6671f15da090132bf8848adf84a4d5c21626c1",
+    "defaultColor": "gray",
+    "artwork": [
+      "691b573ab91b270b33bf87eafc75bbb50dd3aacd9853714e0a21a981624b722e"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJm44XvIHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
       "sha256": "ede7ffbabeb72a00cd23dc6519388d86912f45a0dbb003645a469b3b371bccde",
@@ -129,6 +150,10 @@
   },
   "piercing": {
     "source": "ae75bc26fa777812bbf527debf58ce12e4978731700c6329c8187b9e24521da1",
+    "defaultColor": "gray",
+    "artwork": [
+      "136dce97af2cd703e29f429240f9b9407cd7f3abf7ce8f3aafaad2e89cf9e3cf"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8phDwWkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
       "sha256": "c3e72a9913e48b6363fe035beeca490b021c9dcad3537cc13e1ff54e42790041",
@@ -139,6 +164,10 @@
   },
   "necklace": {
     "source": "e0e890f6650574d6850862f02567359b0d578fba58e92defd6a81548e27d61e6",
+    "defaultColor": "gray",
+    "artwork": [
+      "1951e7280fe1638a1220b2205f8d94849c4ee9f359363746a9b32f49479cb453"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHIw4nqQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "af4d9d4a4788777010a90db8a941175e9049b7cd76993e08dd523eff82193b86",
@@ -159,6 +188,10 @@
   },
   "mask": {
     "source": "f4c4708f19d0cf5da4f257e5c58a225b4c8e9b28672ca2f1f8bffe0b4b5bbdd6",
+    "defaultColor": "gray",
+    "artwork": [
+      "eca008be0f798f66bd1ad0a9675eb6194b6744badaa24404545c8abcad80a7f7"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJutyz5WCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
       "sha256": "3557af83d9a2cbb7c465283488dd28cbb3314b18da6ba2e9e5d5d59fabf90867",
@@ -179,6 +212,10 @@
   },
   "crown": {
     "source": "ce52076d181dac9e69b8d9b8d5086212cb66469467f861eeb64e9448dd5d5823",
+    "defaultColor": "gray",
+    "artwork": [
+      "e9d2872547dba248d3f7145b34b94a2a890f64fffd8c26a1f2251f94c2cbafb2"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzulACsxemvaQu94EYJs8HpxVzofny6iPtbgC",
       "sha256": "5b33be4e5fd4a8c6b58ef907ca507466c6f618106fa904e2b027ab533594a82c",
@@ -189,6 +226,10 @@
   },
   "beads": {
     "source": "c45de31440e23b3e6e322e5a8ca3ac48a6d1bec7e819e6d4af4468cbd3ff439f",
+    "defaultColor": "gray",
+    "artwork": [
+      "90b92e139ccec1ca175d9f09d4a2e5c39139198a145ade99ceb1ce6b3c07d79d"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbQKj6yAtYUndMi56GkX19q0A4PzyeIloBrEa",
       "sha256": "fff342025bd40485f4a2868fd6160b006b966f53b62ad8145e77f64f1add5332",
@@ -199,6 +240,10 @@
   },
   "glasses": {
     "source": "42375f67baddb230fedff09f75c8e3cab9c1df48b47cfe8ddd5c08c672f9cd74",
+    "defaultColor": "gray",
+    "artwork": [
+      "dfa34862bbf6dc4428eece1265c0c2ad6f78a418685b27ec5feedb05571d26d5"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPrMbBupKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
       "sha256": "d39fa7441de860ab8179a8b003304df7ea77498f7cc6fc341893f84948f3b7e6",
@@ -209,6 +254,10 @@
   },
   "boots": {
     "source": "37f267880aef3a17df93c15665020824fe043aade6db65be3fe196acb6c92d08",
+    "defaultColor": "gray",
+    "artwork": [
+      "8684188fa67e9508bbf0ea80755745bd67272c571c3b5b73123b219f4fbd3d7a"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtbovNdUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
       "sha256": "1ed959eae7bc68506f0b9c50bda705bec1ce39db191c62755d8a335149c62536",
@@ -219,6 +268,10 @@
   },
   "tunic-26461ceca3": {
     "source": "1803ae69875ebeda1b0cb39d3e4eea5f2afcf3da3feb7ed563c72cc471bdd31f",
+    "defaultColor": "gray",
+    "artwork": [
+      "b315b07e839f12b54e44e2322c707e152b5ed63fe62fa9a0ace4c22908fd07b7"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhU5IAYAMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
       "sha256": "ed022de70c27ff86083371844c2d45c1f71bffd5dad441d608097796fb4ef7d1",
@@ -229,6 +282,11 @@
   },
   "headband": {
     "source": "c7cda97396f2dd76f26dd38c5fce5c79f5e04f0217cb055256e75c2cff1bb143",
+    "defaultColor": "gray",
+    "artwork": [
+      "281643fe0d57e826e9968fcc8c5054796a535a34c7f6202615333fad8f5b0dc3",
+      "dbfcfdc409e4d3f8896de0d21fd7ed8714701f999333ffa11d811e376212a283"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlMt4ZdmrWYxAsuC7ofQn9pM45OD0ERqkdBXJ",
       "sha256": "8c499553494267e5c2722fd8399d918a202d7c97eac18e13aa6d15bf516a84ca",
@@ -239,6 +297,10 @@
   },
   "gem": {
     "source": "1770c3d7918c87b0284477047a924b34f9fd4a01f12801f0145529e8836b80c7",
+    "defaultColor": "gray",
+    "artwork": [
+      "2984e84a6ef1fdec134e7543a4e04f31a131302b4de462bd63f0f65436f19e4f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJecVCWUyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
       "sha256": "8d3dea451a7ac5937f3b06db0586857122a8f2406e4fad69835b09b2e30f5218",
@@ -249,6 +311,10 @@
   },
   "tabi": {
     "source": "bde71c2ea2bba32394f110293927dfc5a9b6f5fe16dcab8e2aa6c1c7fa3cfd9f",
+    "defaultColor": "gray",
+    "artwork": [
+      "904ad201142ae7a73289c361a39d540e99764b3b222547cbf9d8f703cac3a60f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYFRzfiPOMAlNnPZ41ev6fCGcFK3hmjX9I8W7",
       "sha256": "7de57d2770f96b796c7b64a098158c13b09c2db8c3048a4a9eb6cb1142d1271c",
@@ -259,6 +325,10 @@
   },
   "scarf": {
     "source": "fc71432ef9f5ed9b19323da8f0f0a406d45036d29693dd0b981e00ab29db35af",
+    "defaultColor": "gray",
+    "artwork": [
+      "53c220180f4faae7f3e8939bb7e5e6f30c38caa516b0cfa6a5fe16cc68d44b96"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8niwLNkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
       "sha256": "6040f7a56dbb15ef33c57b855350ee0ea7be3ec49280f1cbe05dbec7eca1ed96",
@@ -283,6 +353,10 @@
   },
   "legarmour": {
     "source": "1cc5d9d33c4c9633abf6734d168e0b77196d9edc8331b4a885b486ab78240739",
+    "defaultColor": "gray",
+    "artwork": [
+      "079f70564ca91a66939a4b3564f771175b6e5e4432d6668e215badb58042fb6f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJespm8uyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
       "sha256": "96f17b06880a297c307a43a6aade5734738bbe945e57fc2667205cd189ce0cc0",
@@ -293,6 +367,10 @@
   },
   "gloves": {
     "source": "fb79ad350f4442636dd445e87bbfa2229d3cbea3e1551e3adfe67aa04e3d64ad",
+    "defaultColor": "gray",
+    "artwork": [
+      "8ab674aca1ea6cd2aa2f66fd0b988a0e8cf9d7b076921a2a2e3dd2d653ad2e38"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQL1gSQmojJ0EqeDCvBrNmZaXVdY97gSpOWi",
       "sha256": "e849590f5938d2e3e20296f3deaefb1728377faa5989556d0efb37c38a5850dc",
@@ -310,6 +388,10 @@
   },
   "armarmour": {
     "source": "aead4998acf990b3239862af544b78907e6e31dde91063b947d8986542bb0c69",
+    "defaultColor": "gray",
+    "artwork": [
+      "78837a28cd8c6efa8f88ec8e27b1c9efd2f3691b4f5a27a8a74d39010c15cfbf"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzuuFiJ4emvaQu94EYJs8HpxVzofny6iPtbgC",
       "sha256": "d66aaddc62e6cb30fe65b617f8b536a5786113d5d20c9d2be45f567ea6966f63",
@@ -320,6 +402,10 @@
   },
   "footarmour": {
     "source": "3673ba339e8865945c024f4c4e9a0f672988e9db5f562505cdb79ed81e1ceb8b",
+    "defaultColor": "gray",
+    "artwork": [
+      "ce78f9717150131a907f408d8b8bb76a6d04a5dc6b646ab4bee4e52d51793894"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJa5dFPxYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
       "sha256": "da84916e50b35e3b63d86ad339ab12cfd6500a12cf4bb3f03ac3f37d09379566",
@@ -337,6 +423,11 @@
   },
   "headwear-1937fffde3": {
     "source": "a7990409910bc041478203a4e0c4e945b6f0709750095a15f0f78389b85e9da2",
+    "defaultColor": "gray",
+    "artwork": [
+      "dfbda1925a9c52db238fef3303cb1b91b6eea1dfff9c718947d404cc73254bc5",
+      "d4cbbb91c2e30a3613031f18ebe58fa12926cbbf46a681740ea6612ca7b54ef0"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxwNSNyUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
       "sha256": "4d1fe2165c7f5928694154c7280d68138687c175b2ccd38fe2cebc29257ad8c8",
@@ -347,6 +438,10 @@
   },
   "wind-mantle": {
     "source": "e6c73151119dc3c1fb194cf992018e8f1d69bd6ef4c98beedecad479d2a47455",
+    "defaultColor": "wind",
+    "artwork": [
+      "f9b8d82a609b67d1a293d1d8343cd6031cdc6b9da9d276e6de27f20d86eba040"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHRpjJrQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "5f52de1021a2f5fa72221b8a339afbe9a81d4051e59670d5a334d5a685e8677c",
@@ -357,6 +452,11 @@
   },
   "wind-robe": {
     "source": "07f5b5fd8f6ba06b74c7712e7e49f7cc2c4c25f20e1c77d4712d3bec08e48b9a",
+    "defaultColor": "black",
+    "artwork": [
+      "48e2aa47a57912c691ce03b175fd14d9dd213c96fbb15723c7a459a8df93de87",
+      "60038d760863e61bfab5f40724447cb1fccae41737c82b20955937e7c6475be8"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe3hWChyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
       "sha256": "37bc855e4b1268de3c3228d6c6f23e444adf83c97e878423f8995fd5202f9ca1",
@@ -367,6 +467,10 @@
   },
   "belt": {
     "source": "8e07ea241bd03d9d16393ee526a8f958d6ca5c300c1a9dcd25109be1e9e0f10e",
+    "defaultColor": "gray",
+    "artwork": [
+      "f9a4b93aaed3605948d6942f0b166fca6b35ccec075b75865376caffc17e6580"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1EVAUK6bo95WClq4K0wxZUmJcvThgdVenO3P",
       "sha256": "3e7b2c9ef662d41ffaeb38b30a9586270b726d82ddf00457955fb88c016f1fc4",
@@ -394,6 +498,10 @@
   },
   "tunic-aad010a02b": {
     "source": "3999d00d832051ddd1a1c8d2c8748cb045a4b0fe92f54f745de4b2e7667fc293",
+    "defaultColor": "gray",
+    "artwork": [
+      "1793af616855224ce6dd01da2ef1f8294fe305329af864e0e74ee0fc850bbd0c"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6QTzyUDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
       "sha256": "e75fecd4aeb34e3cf1b1870fe196d60d212f20aa4fa4ceade096333a9d42c238",
@@ -404,6 +512,10 @@
   },
   "wrapped-forearm-plates": {
     "source": "025a3d76054011627aae3a8340ab1a423b8cc8cee475857f190c6dcc44113d69",
+    "defaultColor": "black",
+    "artwork": [
+      "9afc05593b48a6145390e97c8383e526fc289de4a0558a25d925d981499e1da6"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0WFYH8grYldRWJcD6vE10SjNsXHeA9pVMfQi",
       "sha256": "0079690195a4320c01d55da5933d30634cf33272ddc78051443d076677857572",
@@ -414,6 +526,10 @@
   },
   "hanging-side-sash": {
     "source": "75ec656b8ad69c9b8e02da9b86552be7ce90d58c373b078c716e5063cdfc5286",
+    "defaultColor": "red",
+    "artwork": [
+      "ced810c1fd5576cabd3723e86ee1caa6f50560db483b43ff661a1d139a4fb718"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJD85k9IzEwoh0WXMnscL279N8ayVQUCbRzS3p",
       "sha256": "5804cab5c38a7c7ab05fa8c317be109f3652b9f5e90b89d1ee07fdf20e25830b",
@@ -424,6 +540,10 @@
   },
   "bound-shin-guards": {
     "source": "be37d79e9ab0d1c682a46a7122744b50681cbb5bf9a0c6a9b2a747c485b54253",
+    "defaultColor": "gray",
+    "artwork": [
+      "3e8585c5d546b2ddad68b387c61cde024f1ad96b0b163d429a45ae03bc1144b6"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpfTq8rbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
       "sha256": "5b0aebd1e9b0d86e9595fe80ab3444a0d2bf3c63e19a4d9a111c9542ba157751",
@@ -434,6 +554,10 @@
   },
   "field-shoulder-guards": {
     "source": "d36480c5cbaead79872d1061e6f3ca9b77fe68aa6f83fb508669ec42879cbbe0",
+    "defaultColor": "black",
+    "artwork": [
+      "2efdd580885e51091c53595f285bbca161f44de39b6b0d8b1084eaffdac9c108"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzp1ASCemvaQu94EYJs8HpxVzofny6iPtbgCZ",
       "sha256": "3f446fd46ce39aa024dce39eaf323eed0b6b7ba3d96b6e74c6e2eeb9086916cf",
@@ -454,6 +578,10 @@
   },
   "neck-wrap": {
     "source": "572be27c05f207a23d1bc9b00f2e3b4b2058f7e3b80f0c210f54c59c5c6253c9",
+    "defaultColor": "wine",
+    "artwork": [
+      "e80d6f257590737e1283fa6d101a5061ac46d5253cd9f9ce66134b1fd54fb0a8"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTXPQzni5IU29dZYJPoOKSh5vmlqatMub3Eig",
       "sha256": "c3a4eb5f8827a2ca877b45ac7cece664ba7ccd8698d0f17fe7787df004119e13",
@@ -464,6 +592,10 @@
   },
   "tidebound-travel-coat": {
     "source": "ed811a01e356a661aef2f1fa13aaff40a7448deee031cc1ebbb513276090a4fc",
+    "defaultColor": "tide-ink",
+    "artwork": [
+      "45ccc73e0c6da6ddc2d44fd053730d692161170cfcfb10e5a7f45d74ddaa06b6"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuz5U1hCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
       "sha256": "30069efe2117c8dd00ff352a26ea43aded68506074345b13192321a887396443",
@@ -474,6 +606,10 @@
   },
   "hood": {
     "source": "5cc26024f18b8c1fd5aa21090f293a201e918e25ae7bf7a840f9a92b7d96e4b8",
+    "defaultColor": "gray",
+    "artwork": [
+      "b46ee651eae41133178117b94f710942ce87ac1677986b0e99991db77cd454c2"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuPvuT1CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
       "sha256": "675b93aabd74293d62df1071e8bde79bf1b2bd1430a586ed666e48734cad1448",
@@ -484,6 +620,11 @@
   },
   "wide-hat": {
     "source": "03dd6356b09a51735d6d211e1c1dac6f1bd591fc2b81e5af99c64df99c5bdf9e",
+    "defaultColor": "gray",
+    "artwork": [
+      "d4cc81dfd95499f9df056bc84595d737f6eba1fc258095f7eaa3c428141de9ec",
+      "dc00b581685ee82f34ca03030bd9f0f2317b2dbf8b3f0a24630446c9430e793e"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHnr17HQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "f9fde7579a596f3d699e0ad7f69748f71f3e93e56d5c880a597bc8a6114b0577",
@@ -494,6 +635,11 @@
   },
   "hood-horned": {
     "source": "3d1d4ec031df7268d839a19f44ffcfc00576941fd011fe67e4f99b7cd751e5b8",
+    "defaultColor": "gray",
+    "artwork": [
+      "889359f8ad72e18096c4b79bfcc946dd62901630c00e668971736da85ac9bc8d",
+      "ec76255191b607375acefeee6601579b499602fb073e55778a0ca1191cc37b0d"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmNF71rHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
       "sha256": "b132244c43fc9f0f2b803f05277a6457e205115445ccd07890fc71202d65cab5",
@@ -504,6 +650,10 @@
   },
   "hooded-cloak": {
     "source": "e6b48b0a25ad954956f9b8c2b4f8e281b4321d4f6a0b5c63ec11bd314166c099",
+    "defaultColor": "gray",
+    "artwork": [
+      "17eae736ed2423ce22e2e180ec2e4cd1f43b4099cc91f3bc2571f6a8b8092179"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMFjZ3ptsO4cexqW2RDgkE3zZbNXSFGitmnar",
       "sha256": "84f01202235153ecb73a08e8177b3646c438aaf5dde338bf354cd7f04d260328",
@@ -521,6 +671,11 @@
   },
   "skirt": {
     "source": "5289aa29f200b54df2e4dce4ccae4c3d52274550d5d5e33c888e4814b3a2b793",
+    "defaultColor": "gray",
+    "artwork": [
+      "67a5c646c7a738645f80e5d3034491932ad27ac34de12dbcbaeab9cdf72e6a06",
+      "d0cefb5968cb525495f29ebf0a091677c4e86b7f17e66b07de8db01a0887a451"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HhQmDonMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
       "sha256": "9c4eb0d2db894743ffd3627b535bead97030c473df30e35a40f7e689cc7bda14",
@@ -531,6 +686,11 @@
   },
   "robe": {
     "source": "7e1596899876225ced566ca188adcd716b8251d4e7d528c41243c0d6569733d0",
+    "defaultColor": "gray",
+    "artwork": [
+      "9190b53ed59a5dfe1f45b140edd3a8e49d12bdcd76348c9761bf53c9022c2b90",
+      "aee589da7374c34bdfa347031a40fe20d2e2339aa0385dadcd63cec820326212"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4Zmc52lYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
       "sha256": "c24da65bde347294a68e2d30d5cc0a4a0707d10bd5a5608916f2f5c4a2bae033",
@@ -541,6 +701,11 @@
   },
   "kitsune-armor": {
     "source": "c7ab47d7144eb7c12e25ccf6fdc5efe8396086a067f048c26d6c472d748d108b",
+    "defaultColor": "original",
+    "artwork": [
+      "6fa11cc5dfb0dd7d4af40121f724b2cfb2c85dde280055bfaf2bf21cd2a0b206",
+      "f265aa983bab2ed7b365b3198e45cb15621f25e67f5a5f53bddcd003933c18af"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlsvF8fjhzBPya1rwfCIqOTU0cV5xgsMeo3u",
       "sha256": "9046c61264c5842b559cf942e6bbd0d058f4901c20ed396bc2a42ae4764d26bf",
@@ -551,6 +716,10 @@
   },
   "yT1hFiwBqw7ZTu3eQOW9P": {
     "source": "8b85df3c0ad19c8a43279d0d50625b3d7d4e46b53e8fdefa76d1831e79f1ce30",
+    "defaultColor": "pink",
+    "artwork": [
+      "6668e30d5195d820597d59a6567026f2b2a027c0f3204426e2aae67f919b1c14"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8pMtKXkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
       "sha256": "deb05f47c3d974109cfa0607905af988c56535ee69b0c606884a2d227c49be0b",
@@ -561,6 +730,11 @@
   },
   "ce0mFLGVHWramfRoOzc-g": {
     "source": "80b918185573cbd7ee83cf637f306b5be68742b58dc089874201fa4648070946",
+    "defaultColor": "pink",
+    "artwork": [
+      "0e0fcdca0aec621ef46b22a04a46a3f307159d8a88874e984834a3a23eedf2d7",
+      "eada6a45c31c8af82b0eeff090cd2b5f788995448de84173f658fe03bc4f962e"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJukhcJ6CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
       "sha256": "a43ffd4116002e5a1a6677adbef64be9f50d50444e08122b6b0f1371f1e0b9d9",
@@ -571,6 +745,10 @@
   },
   "AOIDPvY_Ko3lPbdUxofKL": {
     "source": "5c81252841d15eb3c5b2880177bdc1441775d4818487b98424335fb50228ee3c",
+    "defaultColor": "pink",
+    "artwork": [
+      "8f3db9ac65ea98d5e0d8843b80a10a4dc1e6e1633142682878c5d395df479782"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbZalpVnAtYUndMi56GkX19q0A4PzyeIloBrE",
       "sha256": "b848a60b6d19ef3b5a4b4bdbafbaf85593e9ae8a32b78be33bf8518653242bb8",
@@ -581,6 +759,11 @@
   },
   "VdFaEliF0d6rz-1orjL6S": {
     "source": "163cfeea732c524d0703be1715706712f06c9bd45c72ba3bfe953c714223d0fa",
+    "defaultColor": "pink",
+    "artwork": [
+      "996df57fe27de6b4261a5cbcc3027979f6ac091c645c1bd0a7921ab6908d99bb",
+      "f2b91583a51057d43d66cca589f2f0c9986578d72493936a591e8d434363ed93"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMwC1SwtsO4cexqW2RDgkE3zZbNXSFGitmnar",
       "sha256": "a2dd93a9ec8eba978786a64ed87d378e702fe6676f7ccf005f3ccffbee824c30",
@@ -591,6 +774,10 @@
   },
   "H910LySdhM5FzVjAiMOo-": {
     "source": "0eaa8f5024ac73af6a668721aaf439f808ca62c5f6c9e430c19e7cae1e32783c",
+    "defaultColor": "pink",
+    "artwork": [
+      "a04029a62e7880fb2e928515f666e841ba32de816d53e8abe0d82961554d0c01"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEJ7y72FLfKL5D7TAFe29bymSaPCIQ846MdzG",
       "sha256": "6da20738e7948345ef12fa70223034cf0f81f7e6e163eb28d9ac86cbc080d3aa",
@@ -601,6 +788,11 @@
   },
   "helmet-horned": {
     "source": "c4b01edca49d7ecfcb5a2b8b698556faa264b5d346d09e6755fff5d559327dd5",
+    "defaultColor": "gray",
+    "artwork": [
+      "0406ea062abe2ce9beac30112c3eb761efcfe5749581351f6f18c5b84c03eadc",
+      "003599fa2d5680d708c1492e67e04e2aa7a7847c178ca58dbcda04921891b146"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIvvNS1TxfOewksxBoS1HQCihpL7c42Ky9uUF",
       "sha256": "3a422416e9f4a7f6dcf7e0ddcc1203d60277e70596d59d305badabedac038c42",
@@ -611,6 +803,11 @@
   },
   "rugged-flak-jacket": {
     "source": "e822db0895c6db222079313b226758d7b22a383b4225757b50075c232cf4495d",
+    "defaultColor": "original",
+    "artwork": [
+      "acd81d1f6d59c919af2b18e7d43ba99ad4d8ddaeee230a1fb90d3a144541a17f",
+      "e89fdaf2948d3c72618e270945471bd038667f10df3d597dc8aee1b1cd00ee17"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0dRR51grYldRWJcD6vE10SjNsXHeA9pVMfQi",
       "sha256": "cbbb83bfe87fc7f2dfb9e92aec14a4ebe8995706bb2f36b51beb8dedc13f92b2",
@@ -621,6 +818,10 @@
   },
   "plate": {
     "source": "65a49e937fe588f563891aa9b95b62b89308925098a3f204cb3c7fe619fdc118",
+    "defaultColor": "gray",
+    "artwork": [
+      "aed197f5a77b5b5afb72df7bf58096fb83a94cfbb1bf2d6dad4684964d51fed7"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8Hjj9Dkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
       "sha256": "e4c35068a636307268871d9af0b213a166d03396b3fcf1f1b88014e962aea9ec",
@@ -638,6 +839,10 @@
   },
   "tunic-08a834ade5": {
     "source": "0a9660588f285b99246709a641a25c44e136447e338d986b82209980ecad6a0b",
+    "defaultColor": "gray",
+    "artwork": [
+      "8f4631f48dbc5fb6b0ce89c72002fd82bdf52f866be4c53e75fc741f6da164b9"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHbTRX2QvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "155899a482d9e42f31cebf59bb02d5a02fa569f5734a14b4d49770c5c78f99af",
@@ -648,6 +853,11 @@
   },
   "trousers-21e129b314": {
     "source": "a4a3d7a482af61e9b1141ec0d34bd25e4e8c505d6ab1ef9ae82bfb3557bb4123",
+    "defaultColor": "gray",
+    "artwork": [
+      "61e551f80775d398bd6d8152e1da891bdb546b31f41259c313b18283863e290a",
+      "b540eb09e42e7d25a59abf0db42b9c63c3378563cb0113980b9082f64f48105b"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTT9HbZ5IU29dZYJPoOKSh5vmlqatMub3EigH",
       "sha256": "bbc45bf796536b7993bfef0ad9f43174fae337620221e22a741642f63171491d",
@@ -658,6 +868,10 @@
   },
   "bandana": {
     "source": "dae7175aa3e8136f16ed71c25b18aec7fb109f1204d5d57c7e9e238df5040c67",
+    "defaultColor": "gray",
+    "artwork": [
+      "9b922442ee5c4e1cdd40a3eb3d64893509060a4e63b64728c80707c30afad279"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJp6xEJ4bKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
       "sha256": "b905fd0d0cdb4c0290570cc7c9835eedb80417eeb52ca2aabd591360a5f010ff",
@@ -668,6 +882,10 @@
   },
   "frayed-shoulder-mantle": {
     "source": "2706af2e602f1cf784fc0131463faaffb3f3729d2f7f945ac7af072ac4725f90",
+    "defaultColor": "black",
+    "artwork": [
+      "20b9eaab1d6e70cb9f509d2212ffb233a97361563b46c964e870718ce785da2a"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHvj1HNQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "c12c8a960b82c788d508b4e934d52bd9b34835acd8331a722bf889d85e2d979a",
@@ -678,6 +896,10 @@
   },
   "long-field-scarf": {
     "source": "43a1cfeedd881353c523c4e8a0263aa3b11fbf660ab8779d1b42faac598cc520",
+    "defaultColor": "black",
+    "artwork": [
+      "5b3ae47fac6a272b1a863ee59c60aa150785adb36b2a1bb8f6cbcf2218373eb0"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZqWPigaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
       "sha256": "1320518e02560b19de87f994136ba8426e84428d65b08c9759b2262053f8b314",
@@ -695,6 +917,10 @@
   },
   "fingerless-gloves": {
     "source": "701fc60d1e421325249963fb3ccbfd453a4bdd3ed966bf06c0c0e5f6c9a79368",
+    "defaultColor": "black",
+    "artwork": [
+      "c7f44a8b4f62f95e42b1c3eba9060ac00508ac355ce3ac2b91674afb4628b6cb"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmaE68PHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
       "sha256": "1d4988dd42d54a347d196c21da5407a9f62f9eb52737be304b37fae5492b7d0f",
@@ -705,6 +931,10 @@
   },
   "open-toe-training-sandals": {
     "source": "bb791b894edacc1f074b8e0e31a8c9158ceb9913e84ecb67992978bf34c71a10",
+    "defaultColor": "blue",
+    "artwork": [
+      "63ab9a2ec741184c41e5f4ff6356b86c21680dbf5ad5c7d005682b895c137773"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJl6NjIkrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
       "sha256": "fd660b271c7963bfb21bc7af9dac9a25f3bedced3bf6007bc6eadc38c5f875bd",
@@ -722,6 +952,10 @@
   },
   "rounded-hood": {
     "source": "41948f4eca30a1cf673075fa72ea16810b1411af648efde3fbf7e41535c0761b",
+    "defaultColor": "black",
+    "artwork": [
+      "aa57a61634b19faa060997f80eb525d51a06a2b9edf9298bfc26a85d36c9fb6d"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHsNOraQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "4d8afb04a72872d3178bfdfc3e46031aa272f4b5ccc49d4d425307cc5055048d",
@@ -732,6 +966,10 @@
   },
   "spiral-scout-wrap": {
     "source": "3f024437fb4b6c54f333ec72dfeea6d8e171fd2b4e14efcf24038411bb7e68d5",
+    "defaultColor": "black",
+    "artwork": [
+      "7cdf03aa1c6e70d0b7ebc54e75be1dc3a6a81f7603efa41591168d2ae8fdd29f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCZjz8926OYrIJuNP1pvSyz29edFtKbngjRcA",
       "sha256": "2b0b0af4e34c6f691a0b862bcc28ac0c1eb57d77fa7446df0705c00eb78e1ff9",
@@ -752,6 +990,10 @@
   },
   "long-sleeved-field-coat": {
     "source": "858137a581ba7e06bc27989a5f23039a4bb512f1bc106979e93604f703602c2a",
+    "defaultColor": "field-ivory",
+    "artwork": [
+      "45c17b73309f7acf1988b69690a4a4bc6e031876714adf0711a8d2e0357036a1"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPDuuZfpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
       "sha256": "be46f51fe5492030c54e899a629666f21df59baf3741053e730440b12b8c4302",
@@ -762,6 +1004,10 @@
   },
   "belt-double": {
     "source": "20a4133ce5f1ecbbcef3fcda422b8759c60e5eb74801954bf9c7dd0517ae500e",
+    "defaultColor": "gray",
+    "artwork": [
+      "50b2af57b1cac3906cd6411c587abbe5b864edd738e7aff4af462014befb7ce2"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyREpQbukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
       "sha256": "35d2e4c8f9024220f9fdb164b5d40b386fe657d544ed2d580206185c46cfca6d",
@@ -772,6 +1018,10 @@
   },
   "loose-field-trousers": {
     "source": "1c68cde0793ffb272262b3f3eaa4d5627eeadc2fda9d7e24511780198dc44571",
+    "defaultColor": "black",
+    "artwork": [
+      "71fcfab22a68e920b3d9fbfecb822a1bc7b21dcdc2daee2ae4a586d4bdfcd4a9"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaCqQ3pYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
       "sha256": "55d417fca4f992e71612fa56f29d3cfba7fac482ec14329f53ad1034fedab097",
@@ -782,6 +1032,10 @@
   },
   "long-sleeved-field-wrap": {
     "source": "168c03529701216fa48c28e087f33ed079299db592307df3da080ea3621bc913",
+    "defaultColor": "weathered-gray",
+    "artwork": [
+      "1740bd2f310caca03992c40f4311dba8c78b52f7b2db90ac957da91ca889c17e"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvGxPZWEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
       "sha256": "3eff17d471deaf5b4b65ee2bc8677a728486bdadf07108df68b42dc90231562d",
@@ -809,6 +1063,10 @@
   },
   "smooth-face-mask": {
     "source": "090079246ac377f388e108cbd2fa3b651cbc1ceb2f4ba5d8897ab519c51b8c8d",
+    "defaultColor": "gray",
+    "artwork": [
+      "aae2f90f2c0bb7e91a283f654c2288be18c96320fe29bcf3f934f7199791a7d1"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPoGr40pKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
       "sha256": "271bc88f5f8c572471ba485d487b9ea56d4333fd45bd27ea7475ddc6a80e5049",
@@ -850,6 +1108,10 @@
   },
   "court-coat": {
     "source": "1cace9ca7ebefe818b43ac94a359e91ad475c19a6a8373f45c8ccdcca442c12f",
+    "defaultColor": "court-purple",
+    "artwork": [
+      "835c32b49942a4fbff342f64a4f5bae73809c08badbfc14bb56b29d1f5cbdb54"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHUYC5xQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "0d7e3d87983475e60456ea3cea86086dede6ab611caeca8ef9bcdba8c2a3f038",
@@ -860,6 +1122,10 @@
   },
   "open-travel-kimono": {
     "source": "cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6",
+    "defaultColor": "traveller-teal",
+    "artwork": [
+      "ee0677abdbf110129ec81763f03a9435423e2ab45a3161eb88fafb35509c28de"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuU3PQlCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
       "sha256": "44933af9c75fef9c4f55267969e69c29466e013de383d6f8fa38c477ddbb80ec",
@@ -870,6 +1136,10 @@
   },
   "kerchief": {
     "source": "9036bcc768a838025d0f55737c4d596f4b3072ce6653c473478701e54486e326",
+    "defaultColor": "gray",
+    "artwork": [
+      "ca0264042eb42d06fd723422edc9760da8d4b52dee4c4853163d734c0a013d6e"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjrUQfbH4XzPI8f1v96qBot0Q3wsUp2nxu7SM",
       "sha256": "98e5704b7567d4b7cd5d82852e2f7a598e2e8bb4864467eec788b3682f723506",
@@ -880,6 +1150,10 @@
   },
   "leather-work-apron": {
     "source": "5d3d1d208cb01e0f11f1587d8d80807d34bb98dceb723f04c8f42e933d612b8e",
+    "defaultColor": "black",
+    "artwork": [
+      "7d650393ad7606c47f61dbe74daad64a21b8c244bf72ab11245534753c66a050"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJS5mlyl3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",
       "sha256": "714997d2e59e10ab0bd68424aee494aed9a9646b41a25d6ee14d20ef2789307f",
@@ -890,6 +1164,10 @@
   },
   "low-neck-wrap": {
     "source": "0cc3e06f9e0b29af656c3f8dea0a21c4d173442a7564e3c5e7516da38f1e705d",
+    "defaultColor": "gray",
+    "artwork": [
+      "207981913da5c8ff685fefbca6de088d881fe52ed5bb68f1da85a2468c4962f9"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH4MiRDdQvYURJhgs76VZtf9wxpMa13Cq0iOn",
       "sha256": "d8a8d70742fb3bee42ece82b15421108ce6b24adc6b1f0ba53342823b377ac12",
@@ -900,6 +1178,10 @@
   },
   "field-sash-pouch": {
     "source": "8d946f0b3b4ff440c7905a355911bc278af8f53dd3cadb98019130f2b2ff03c6",
+    "defaultColor": "slate",
+    "artwork": [
+      "af6cebc015b32a0756cef607972921bf2c1172dd72cfeb1ea80b3fe7e7202a6f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy220oYtukVH2MI5Lo4ehEfAXvZdcmtWqPg7r",
       "sha256": "a4b01e649ff4db1f94340485ed081c4a4d8a903907ebb05bde8fddf892c6b8f9",
@@ -910,6 +1192,10 @@
   },
   "left-lapped-pauldron": {
     "source": "a43cadd8a1c9c56e2389000ee7286b4300b8d918d24e6d8ab7aef9e9a63ac4d5",
+    "defaultColor": "black",
+    "artwork": [
+      "39e2f110ab81c28ef3ce5ce8e47686728fee12d2c7b187a024d3256150c63779"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJx8uBthWZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
       "sha256": "39bc3645e6eaf78d112e00777f1bc7d0defffb5deb6519d35d7b8e6fa464bdbe",
@@ -930,6 +1216,10 @@
   },
   "headwear-6f101bada9": {
     "source": "e4d7023486fd2c6e067fda468fad4c28f8ac967ad118172fbc8b941a194e481f",
+    "defaultColor": "gray",
+    "artwork": [
+      "74c04103dec13df6d9056bb4552e382d47520aa6407a42fc62233da0d9e71a29"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJz7vhS5emvaQu94EYJs8HpxVzofny6iPtbgCZ",
       "sha256": "3e01ca4572028201bcf814bb5291c2f3c964e226470f14638b534010ed0fff98",
@@ -940,6 +1230,10 @@
   },
   "ragged-serpent-cloak": {
     "source": "da87dd8dfa2fd72339a43687c07dff1b2a415b581f9facc42e384c112c5d775c",
+    "defaultColor": "black",
+    "artwork": [
+      "f2f3f5c814f21831bc8f343b8418f42e91e06ac4648ddec77aca4dcafd491279"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyjiioiukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
       "sha256": "ccf1846c14c1c40b54a169befed5128bfab5a23cf7560f6926613b36d8265d41",
@@ -960,6 +1254,10 @@
   },
   "ragged-guard-sash": {
     "source": "32a59ae4ab30694c003ce6998ba044bfea26c0cdf823247e4b0acf0d0886cbd6",
+    "defaultColor": "guard-blue",
+    "artwork": [
+      "12006bb8281f84b15fe9cc06b0d319d0f864c68a9062f538bac4a75766ac551a"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXSPedCqIOpAoLKbZ4nW9Rsil2V67yuFwQhqv",
       "sha256": "fd49cb9ab566241417fbf65f410a463efc977fe6107bf81d2d73868a95097fc9",
@@ -977,6 +1275,10 @@
   },
   "gloves-5a49182cce": {
     "source": "de109a8dcaf0f2874e9e29d7f149130b15b14c96b9606a27a3db0847f0516022",
+    "defaultColor": "gray",
+    "artwork": [
+      "ab242abca660ede53737e8ebb9555d47864826b1b8f614365918c4811761336f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunIsvbwCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8",
       "sha256": "a3e23edce3d5287e0bd4c9a94839ac7ab4e42c78de9c57e788133793e599d461",
@@ -987,6 +1289,10 @@
   },
   "cloak": {
     "source": "8bd1f2639010afd1b2a6fbf01ecbd92ad8d7f0a4558eebd378b28a92478be13d",
+    "defaultColor": "gray",
+    "artwork": [
+      "bf1a923a45197762afff8f5b9c7b3c8f1e29d63c040b9deaa9c970bf040693c5"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUHPJiMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
       "sha256": "91e99270d95fbd533280965a56d9453c1ed083c3fe9b93025021cf1ffa36c62c",
@@ -1007,6 +1313,10 @@
   },
   "plain-travel-cloak": {
     "source": "0f2acd0c5eb3376654f3cf866a32c23219dd53a70fe7802720747d75ca27fdfe",
+    "defaultColor": "red",
+    "artwork": [
+      "474ea8ce1cccbffb228078eba921373538aa5222df4f39eb7b4a85c176337820"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmbnCYpHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
       "sha256": "9a1e147208eeaa38dce71e5fe1201843d6e31a41ebfde0025590531a0129d0e8",
@@ -1017,6 +1327,10 @@
   },
   "ceremonial-wrap": {
     "source": "1a3e019008f5447512f34e253289962cf49ac6e00227408abbc1fa15b05f593c",
+    "defaultColor": "white",
+    "artwork": [
+      "d9976a6ec42777d5f079d5bb248273dfcb854ec48ddac61daaa2d79978416525"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJO6p9PuVHevxIThUauQkGJEBY3D2cPqy8f5sp",
       "sha256": "f0c221a4ebf835b146171a358275a71ab3ea700c4be7bb75ab7409f3a78215eb",
@@ -1041,6 +1355,10 @@
   },
   "headwear-1a68ad54cb": {
     "source": "e99033a36187c3b145ffa69eb0893acfc38f665a39f2c4b9400f83a119efac46",
+    "defaultColor": "gray",
+    "artwork": [
+      "23b1cf6ca9ed70435a0ea0716227152bf8a4bb9b87ab0d475a6a92e097f6e425"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbvwz4FAtYUndMi56GkX19q0A4PzyeIloBrEa",
       "sha256": "4cd46acd3c71f9c0b5e305190fb16d7e945a43b465f17ebfdf205603f3e0014e",
@@ -1051,6 +1369,10 @@
   },
   "field-wrap-trousers": {
     "source": "5ddf1cad578da6f98f6c86ac145c371d1eaf487a00965fa519d19bc5d8bbcbb0",
+    "defaultColor": "blue",
+    "artwork": [
+      "84532f843e287888a5edf91c9ecd70dc96980183d8a415e7c183d3f448cf2bc7"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCeQPhf26OYrIJuNP1pvSyz29edFtKbngjRcA",
       "sha256": "44261d73cbf8ec5a3bce133d413a027f7227b482c280f0678edc7e42494e6a39",
@@ -1061,6 +1383,10 @@
   },
   "daybreak-train": {
     "source": "24c43a135c3ebf2b64cf8b1c6f7316852dee696c45d4f52436962cf4e249c3b3",
+    "defaultColor": "pearl",
+    "artwork": [
+      "64257bc3ec814d7844f72c40abbbdd080b54ba45d57920e7a13f5558045adbb3"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTmlJct5IU29dZYJPoOKSh5vmlqatMub3EigH",
       "sha256": "2fd1610f36a762a4c2d43e572f3ff275bc1edc880a531b70f216407d950d775a",
@@ -1071,6 +1397,10 @@
   },
   "peach-spirit": {
     "source": "7dd56672bafbf2d75621c56bee92ecb5f9f5b8f857036f0c3aed8056257a7e71",
+    "defaultColor": "plum",
+    "artwork": [
+      "1378bf29749e07a324aa89d03066164410ce3790d8f72a998696c28a1dd90f9a"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpPGHtnbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
       "sha256": "9fbc813551bc04c89b995dd5ae68e769e3ff8d95f7310b2f3fbb1d596897e039",
@@ -1081,6 +1411,10 @@
   },
   "thatch-hat": {
     "source": "36f192bbc06ae93cbee2bfaa91cb764d7e2680ae70e502eaf3e7b7c6fbe6d68a",
+    "defaultColor": "straw",
+    "artwork": [
+      "c2f80ddad5c9838c2d9eeb59993f71815a468a0578268d7e206b92098b53f2af"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpVqyEKbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
       "sha256": "60d67049b6f547c21b1f667183e895ab126cd36da14c59c4339b10306ee13750",
@@ -1091,6 +1425,10 @@
   },
   "daybreak-crown": {
     "source": "a54e43d110904a3505b7ad1a02c70b17c3df54ee5abd2771cf1e7937d945bafa",
+    "defaultColor": "umber",
+    "artwork": [
+      "053b1b06d79123fa9831e211711ca9599eb0906ef9baf2744c4dba039c2e221f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZGjWRyaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
       "sha256": "0c71bbe68958f1ff04c88caddb4212f73aa6bec7a8c7baee530d734e9ae4442e",
@@ -1101,6 +1439,10 @@
   },
   "sleeved-segmented-cuirass": {
     "source": "e9b2e9b6930b1bb78909cac8b8697ac56b42112eef0b74e6296f898db3cfed5b",
+    "defaultColor": "black",
+    "artwork": [
+      "d2f07d813a9c528b7bbb5763fd1dae622f039b8c528d9bc5532518bb155534c5"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJycxWS1ukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
       "sha256": "74f6e2000bf5f106009d76197de46ca3c48a0ef20ce68c60ecbbd5291d2179b4",
@@ -1161,6 +1503,10 @@
   },
   "crystal-guardian-armor": {
     "source": "ced514d02f20af8333402de22bf6ec77989c95291bfacf1ce998ae96cd83179b",
+    "defaultColor": "blue",
+    "artwork": [
+      "03d2edd853410f98bdf8b9ab885f0c024b92403f87fcc20ec3ff869a271f23d3"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTLHFhz5IU29dZYJPoOKSh5vmlqatMub3EigH",
       "sha256": "85c4bdb9cf81090b6948c9a604f1b03bf5b02b669199a914684f65381d73594d",
@@ -1181,6 +1527,10 @@
   },
   "flame-fists": {
     "source": "fbffc2564f12977865de1eaa660e4550915febce703671512b96d2d9be8c68f0",
+    "defaultColor": "original",
+    "artwork": [
+      "2fb721bbb72752ca23ce9db88dd1a5315593fba3310739d835aba694ec0dffcb"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpykaPqbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
       "sha256": "2a992120144d9354bd52a3fe1c97bc2632ebaba8690116766c2c91f2c7f3f6e1",
@@ -1191,6 +1541,10 @@
   },
   "cinder-mail": {
     "source": "dfe9b64346a044d2742781184377b1e7d2df577f92f011db043ad1ba0ab23afd",
+    "defaultColor": "cinder",
+    "artwork": [
+      "030dba43b3c3ba101a69466f301383fc6561b29d71ebae6eb340c9b0ff2cd1cd"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhQh3wNMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
       "sha256": "87059fce43d3fb24ea803f31b1bbb05efb3eb9494a3ebd70cf803e1216811b09",
@@ -1201,6 +1555,10 @@
   },
   "shoes-253094259c": {
     "source": "8504ad3be4f8605e2827bc17049f3e8e68af17ca308fbb84f6c04560866c7e6f",
+    "defaultColor": "gray",
+    "artwork": [
+      "a2c194f14b7742eb86bcaee649ecbd8b1ba59e553ff5de0406f4b8d6f5e05bcb"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1zCEysb6bo95WClq4K0wxZUmJcvThgdVenO3",
       "sha256": "7559db60b0b8499e9f141f98a0875902ea42f4e0bafd8a2e9986d61ac34f0879",
@@ -1211,6 +1569,10 @@
   },
   "ridged-guard-visor": {
     "source": "f5f2d2eea0142fe2e8dad08765bd71db855b664c4f86d1c9e5882122e0aefdba",
+    "defaultColor": "guard-steel",
+    "artwork": [
+      "898d5803967b51b4187084975c1a5693cf0fbbbef00206917c321d139a081799"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHLwHoCQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "4030242146663a5dd921246bff6ae8f4640121cdae8162b2ececd553df451694",
@@ -1221,6 +1583,10 @@
   },
   "panelled-field-trousers": {
     "source": "1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a",
+    "defaultColor": "gray",
+    "artwork": [
+      "17105a30afb24218cc76e6599846e292196d55fb8a6b8d900ede132d1610d67d"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzBCxcjemvaQu94EYJs8HpxVzofny6iPtbgCZ",
       "sha256": "c41e0f5f5737c22a328a02a56e4684f29f110d59406c854d49b919ff082c75da",
@@ -1245,6 +1611,10 @@
   },
   "rounded-knee-greaves": {
     "source": "5393867a220548930e11b28ddcf40b1997c254a2488d5e4bb5ba2a989a46da59",
+    "defaultColor": "guard-steel",
+    "artwork": [
+      "9a70ae84a8c5b3a290d924cda0f8cc4ff1367d1ee5fee87ba608fba8bb785cc2"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCmxUqjr26OYrIJuNP1pvSyz29edFtKbngjRc",
       "sha256": "a052680bb0c5426d1ceef25cd4bd2635f7d1cc27a75cf34568bb8f932e54d410",
@@ -1255,6 +1625,10 @@
   },
   "gloves-564c192a68": {
     "source": "3fb89838aae8eb4ca327161b3edf43c07f1a776942866e8bc8baf8009951dd75",
+    "defaultColor": "gray",
+    "artwork": [
+      "fd664a7d98c92036894e38da5386c6d6bd85b1f7cd76388d86f3225601b36895"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqFbjlQdkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
       "sha256": "7d4ceff3bd0d8fbb9040c647f8b01b88ce148e25bf82c78557795d812a1ebe78",
@@ -1265,6 +1639,10 @@
   },
   "lapped-guard-cuirass": {
     "source": "050cdb61014da794e938d0616fecce47aa8950c84f457e1fb36fbebe4f693a57",
+    "defaultColor": "guard-steel",
+    "artwork": [
+      "5bbd02554260f1b65912353ea8837d36554c5cf72a93c2bd94ceeee25fcd4fa6"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWZeNX9vszvj71yaSYC0MDOmbko5q9JAGuLHf",
       "sha256": "0192c72763a8b37c44a2bbd22ed981c3ef413fc867d810153308fdd3261db1dc",
@@ -1275,6 +1653,10 @@
   },
   "shoes-9c8907d1e0": {
     "source": "0417c6711ca95286facc5da6bf83b10d36e0b45173c927212c00f64fbc239eaa",
+    "defaultColor": "gray",
+    "artwork": [
+      "0e8404625ca7357d92719e8bc67651fe656986269dd11089a4e182527493c02c"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2AVl3nMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8C",
       "sha256": "a50a72c6735515870071ccd253bd86abec95b237592a9e76aed1a8d6926a377a",
@@ -1305,6 +1687,10 @@
   },
   "cooper-regalia": {
     "source": "515c0941388cb97057fda677c427595c0af6ff65967d5328bd43b29f01a5dcdf",
+    "defaultColor": "oak",
+    "artwork": [
+      "82c1450a8f72ddd6cf6a2338459c7b79e8695c3301132d6a307eead15691b596"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMqn3eYtsO4cexqW2RDgkE3zZbNXSFGitmnar",
       "sha256": "5f4ee04609b24ca7878b62dccb8fbc43315098c4c2635b1e231ed334d72a3440",
@@ -1325,6 +1711,10 @@
   },
   "linen-wrappings": {
     "source": "d6d3e489149d918242ab2430633b36804c9f1e232cd9e12b3000287b4d678796",
+    "defaultColor": "linen",
+    "artwork": [
+      "ea0e492d0cbf63a1442eea2439a2e4077f5fc7a526c5665e284e4635075f8e46"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWlioLivszvj71yaSYC0MDOmbko5q9JAGuLHf",
       "sha256": "50cd35af1176c3812c1797b27e8038e91fe6ed8a1d39e6084e36a443c3b0814b",
@@ -1335,6 +1725,10 @@
   },
   "thread-doll-mask": {
     "source": "95ad13ea8fafa5a354028b923ba766a63add9acbc900ddb420b8b0553e767cf2",
+    "defaultColor": "umber",
+    "artwork": [
+      "612472d00849a35b5ec7701d7fc021c155df48fe0cbbd3610c2560c7cde6ca76"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHzW1RpQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "934a8f0c4bc04b560010af4bf477dbd2a86d3d2f3966dcf4e0c594cb2edfbfb0",
@@ -1345,6 +1739,10 @@
   },
   "thread-streamers": {
     "source": "170853cb4a1edd6e2d025500e6af11ac69f7dc68a904fda5b62d1443865eb41f",
+    "defaultColor": "rose",
+    "artwork": [
+      "757534d9ec44f6196376234815158baca0172c5f0cc7b8631a51c98d1eb58ec4"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIKIjbuxfOewksxBoS1HQCihpL7c42Ky9uUFv",
       "sha256": "9286ca4aea12e30893d86143d7ac967ee6e3e12060ffd61c7f41d948e6f45aaf",
@@ -1372,6 +1770,10 @@
   },
   "jester-cap": {
     "source": "82c1b136e7c41fbb0c8be874086671b4b4e5982eac348b364120c823e35b4eb9",
+    "defaultColor": "red",
+    "artwork": [
+      "4fc111d84c9a766eab72d94d5af6c34b63edb20cf828f3af1b2824a2bc37b4b6"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqpcRg6LdkOZgJQ8mGRcdx3SsWvPelyYFTt5V",
       "sha256": "664dcd0ac0d3d7404eba43708fa2f6686a87e47e7e716c1706cb2fc13f790a3c",
@@ -1382,6 +1784,10 @@
   },
   "single-hand-flames": {
     "source": "80c298733d875ab037f0d7818d633530d2ac0a2e45e7eaa2fb770574fcb159fd",
+    "defaultColor": "original",
+    "artwork": [
+      "ad3669604052aca51dd54bfc948591e5da6c2b59b1666679de9dd63fc19bfd67"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJP0snQfpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
       "sha256": "3ec14954a964f48e30df69f64adb1b4e304397215914a4931188cf72c42fd3bb",
@@ -1392,6 +1798,10 @@
   },
   "field-wrap-top": {
     "source": "2846e9028f401a24ac241d2fb081b654b0465a747e20508118df1b1788a7be97",
+    "defaultColor": "slate",
+    "artwork": [
+      "0eca6375a196f9532b89014850775fec4f1a0adaec064147457ed61dedb5607a"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqpVfDOodkOZgJQ8mGRcdx3SsWvPelyYFTt5V",
       "sha256": "f9254da98c78a866d1d07b17c71ce16afed9dee4454c4e774464237401474fd4",
@@ -1409,6 +1819,10 @@
   },
   "conical-travel-hat": {
     "source": "39c501a63a764a25d8712717b3deccccd0097f0585439b17ab8d45fbe24ac5c1",
+    "defaultColor": "straw",
+    "artwork": [
+      "7ccd6840cf74a7b64fce53d516a51a3659fcd31070a528f386d0289aa7b14dc9"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWkVU5Xvszvj71yaSYC0MDOmbko5q9JAGuLHf",
       "sha256": "6d96a7d696533262d106bd0dd4637de6b9c035dbf9fbd785908ed1fe6212e467",
@@ -1419,6 +1833,10 @@
   },
   "industrial-tank-pack": {
     "source": "b557329b413a2e9bc9800040e4be19088f8dfd224d615ab293a2a3984f070209",
+    "defaultColor": "brown",
+    "artwork": [
+      "70a308921b3e0d4e8554f79fd63d6c40608e8e735c730fe6580550170b1f5988"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnS2UQAmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
       "sha256": "cda4b7ab18ae23d646c480f1bffdbf0de6d80335c4f66f42ebd4cbd4b6618e15",
@@ -1436,6 +1854,10 @@
   },
   "tunic-43ca6c36b9": {
     "source": "b3e5e652dd9c1bd07b01521a1d42f0dbb2e4ee135855cf413ea806abf60fa03e",
+    "defaultColor": "gray",
+    "artwork": [
+      "38fed4b4a130808a299432f0f2bf991e3f4181470051f8a058019c4d1653022a"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlMLnXY4rWYxAsuC7ofQn9pM45OD0ERqkdBXJ",
       "sha256": "d39973538b48fb2dc159a7cb393e0a139ccd5a1ff5bae6934ece0787b011e05d",
@@ -1446,6 +1868,11 @@
   },
   "headband-tied": {
     "source": "1b7748e9daeaabc804e12a59cc615e912b6ac060893646f11bb27330d65b3d60",
+    "defaultColor": "gray",
+    "artwork": [
+      "d97e8338cf416f07cebba40312841630143f4483d12b11b4a772cbf6828d1b56",
+      "417f5b40a4af76423f1d98f5945def89445b5f6cfda5936162e98c09cbaa2682"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgx9zPpcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
       "sha256": "4034938595bf4b4d2cba973421c4a99f16ffe56341b0fb5233416f4469499a47",
@@ -1470,6 +1897,10 @@
   },
   "cloth-wrist-wraps": {
     "source": "31da44f509dd65ae2f52dfaa8c868bc773e931b67527c0b03305f04131cfca55",
+    "defaultColor": "black",
+    "artwork": [
+      "e26da3aca451fbcddaac8885160dc118d741ea42d727fb6a013086110979ee09"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4GR1QjlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
       "sha256": "0eb6088da858045a0d72ca3306b490e09c2c0d23c9a4cbb10a2b3130efcf184e",
@@ -1480,6 +1911,10 @@
   },
   "echo-fan": {
     "source": "1c5a3c47129f901e3add117d143ef81366165130e497cf808cc50a1e2c0cb2f8",
+    "defaultColor": "ice",
+    "artwork": [
+      "c8b17d88666943a76a0cd69dbaf5239d34e23468fd66ce1ab43b3002e41f419f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ60XWnsDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
       "sha256": "fc4d2a5d8e2a6126991423f50d5726482666dc498bd530b34a489caa6de3051e",
@@ -1500,6 +1935,10 @@
   },
   "seal-card-fan": {
     "source": "d72dfebd023ab6df7e4dfa4938a2dcaa23d660af43036864555127891170475b",
+    "defaultColor": "white",
+    "artwork": [
+      "c43bc2d30ef0a77489cf3ad683d5b562477ed4f104198f53be1d6f9d5387257e"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmjEWTPdHE4IMO5Goa7cgLxPJ0VC6lU8vbt1A",
       "sha256": "6115d4d403b4bc0a1f944e3287052c2414b9444f2600c750e156bd15980236d5",
@@ -1510,6 +1949,10 @@
   },
   "inspection-canister": {
     "source": "7e673915df27514688589eecd5f9041428ac2f58215f312fe198351f24aaab81",
+    "defaultColor": "gray",
+    "artwork": [
+      "c4912f5c475a08e5b42537cf56471ad0980460ed3f5172665451020461a3e5a8"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqpC3Z7dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
       "sha256": "739cb184b28f1f33a427dd1f0319c26fe6c3f1c84ba4081f8ff71eefcfa2032b",
@@ -1520,6 +1963,10 @@
   },
   "ampoule-toolcase": {
     "source": "f229e37a2a9691541c8976181289a054d3494e1990c1b2b23f81e8cef9afbe2e",
+    "defaultColor": "gray",
+    "artwork": [
+      "ae4fde7969e745caac788439551071a17df9815dd5eb294d8ac894039bc5d4ed"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJapPVgwYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
       "sha256": "4177794bbed5408db9b4c1a6bab0cb875bbb9c9464b7458c9f50df4daaf48358",
@@ -1530,6 +1977,11 @@
   },
   "radiant-wheel": {
     "source": "1bb81a6f6d5dc3e8cab1104fa1c26320645e61d75845eaabd2442a2967bfa42e",
+    "defaultColor": "gold",
+    "artwork": [
+      "f26ea72c0b51d39af2ff6307c02396b828a356938158b43d9b8640724e166326",
+      "895a5d4abe759288e2cfb8d4ae0ea8ee3301a955e0495823b334e04f35ca0049"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhm2zncMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
       "sha256": "0687acb3012934ce4ebe176a75cbbebb1074157937280159a022ccea3fb439d4",
@@ -1540,6 +1992,10 @@
   },
   "ceremonial-lantern": {
     "source": "d9a710e4ad9811b1ba3eeb4abd4258eadc91b74954763dad7043bf0975353214",
+    "defaultColor": "tide-steel",
+    "artwork": [
+      "47613670315107ffe1fde271f0197ebd15a154e3f813d98f9f1eb2184c6dd587"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJezinPdyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
       "sha256": "7bc3030ea4beaf5306767f162f9347dad01185cbc8fd92a7aad98900e71ff6fd",

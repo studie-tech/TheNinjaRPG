@@ -27,7 +27,7 @@ import {
   type CharacterModelPiece,
   createCharacterModel,
 } from "@/libs/rendering/world3d/characterModel";
-import { fittedModelReferences } from "@/libs/rendering/world3d/fittedModelReferences";
+import { resolveFittedModelReferences } from "@/libs/rendering/world3d/fittedModelReferences";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { characterModelNodes } from "@/libs/rendering/world3d/modelNodes";
 import {
@@ -101,7 +101,8 @@ export const loadCharacterModelAppearance = async (
       sources?.[id] ?? baseline?.profiles[id]?.manifest;
     const fitted = options.profiles?.size
       ? undefined
-      : fittedModelReferences(appearance, publishedReference);
+      : await resolveFittedModelReferences(appearance, publishedReference);
+    signal.throwIfAborted();
     const definitions = new Map<string, CharacterModelProfile>();
     await Promise.all(
       ids.map(async (id) => {

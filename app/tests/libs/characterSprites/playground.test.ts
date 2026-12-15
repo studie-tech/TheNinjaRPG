@@ -1,6 +1,7 @@
 import { expect, it } from "bun:test";
 import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
 import {
+  changePlaygroundBody,
   characterPlaygroundAppearance,
   characterPlaygroundCoverage,
   characterWardrobeCategory,
@@ -11,6 +12,20 @@ import {
 import { characterAssets } from "../../setup/characterSprites";
 
 const catalog = buildCharacterCatalog(characterAssets);
+it("pairs starter faces with both bodies and preserves custom face selections", () => {
+  const recipe = defaultCharacterPlaygroundRecipe();
+  const head = recipe.layers.find((layer) => layer.slot === "head")!;
+  head.eyes = "blue";
+  const female = changePlaygroundBody(recipe, "female");
+  expect(female.layers.find((layer) => layer.slot === "head")).toEqual({
+    ...head,
+    profile: "head-soft",
+  });
+  expect(changePlaygroundBody(female, "male")).toEqual(recipe);
+  expect(head.profile).toBe("head-hard");
+  head.profile = "custom-face";
+  expect(changePlaygroundBody(recipe, "female").layers).toEqual(recipe.layers);
+});
 it("imports independent material palettes while requiring a real base colour variant", () => {
   const current = new Map(
     [...configs].map(([id, config]) => [id, structuredClone(config)]),
