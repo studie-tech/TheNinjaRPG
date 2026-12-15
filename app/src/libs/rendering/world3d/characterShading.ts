@@ -170,7 +170,9 @@ const garmentLight = `
     float crown = smoothstep(143.,169.,p.y);
     float streak = smoothstep(.0,.8,n.y+.12)*smoothstep(.04,.44,n.z);
     float band = 1.-smoothstep(.57,1.25,abs(axis-171.-.34*strand));
-    pigment = mix(pigment,vec3(.044,.022,.052),.72*(1.-smoothstep(.03,.095,pigment.r)));
+    // Reserve the violet undertone for dark locks, preserving saturated cool dyes.
+    float peak = max(pigment.r,max(pigment.g,pigment.b));
+    pigment = mix(pigment,vec3(.044,.022,.052),.72*(1.-smoothstep(.05,.115,peak)));
     pigment *= tint*(.88+(.062+.155*crown)*strand);
     pigment += vec3(.61,.60,.84)*(.047+.155*band)*streak*(.41+.59*visibility);
     pigment += vec3(.25,.36,.48)*smoothstep(.72,.93,n.x)*smoothstep(-.12,.72,n.y)*.45;
