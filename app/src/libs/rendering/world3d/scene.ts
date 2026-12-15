@@ -99,11 +99,17 @@ export const createWorldScene = (options: {
   controls.maxZoom = 8;
   controls.enableDamping = false;
   const sun = new DirectionalLight("#fff0ce", 3);
-  sun.position.set(-25, 45, 20);
+  const lightOffset = portrait
+    ? new Vector3(-0.69, 0.86, 0.54)
+    : new Vector3(-25, 45, 20);
+  sun.position.copy(lightOffset);
   sun.castShadow = true;
   sun.shadow.camera.layers.enable(WORLD_MODEL_SHADOW_LAYER);
   sun.shadow.mapSize.set(portrait ? 512 : 2048, portrait ? 512 : 2048);
-  sun.shadow.normalBias = 0.035;
+  // The portrait light follows the cel shading direction. Keep its offset small
+  // enough for a fringe or pocket flap to cast a shadow on the layer below.
+  sun.shadow.normalBias = portrait ? 0.004 : 0.035;
+  if (portrait) sun.shadow.radius = 0.65;
   sun.shadow.bias = -0.0002;
   const ambient = new HemisphereLight("#c5deeb", "#6e7353", 2);
   scene.add(sun, sun.target, ambient);
@@ -351,7 +357,7 @@ export const createWorldScene = (options: {
         .getSize(new Vector3());
       framing = { width: projected.x * 1.12, height: projected.y * 1.12 };
       sun.target.position.copy(center);
-      sun.position.copy(center).add(new Vector3(-25, 45, 20));
+      sun.position.copy(center).add(lightOffset);
       resize();
     },
     /** Raycast the camera used for display, including pan, rotation, zoom and elevation. */
