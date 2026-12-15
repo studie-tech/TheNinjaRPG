@@ -573,6 +573,85 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           {
             slot: "legs",
             profile: "panelled-field-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "gray",
+              leather: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "footarmour",
+            color: "black",
+            materialColors: { metal: "black", trim: "purple" },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: { metal: "black", trim: "purple" },
+          },
+          {
+            slot: "FACE",
+            profile: "smooth-face-mask",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              trim: "black",
+              gem: "blue",
+              leather: "black",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "headband-tied",
+            color: "purple",
+            materialColors: { cloth: "purple", secondary: "black" },
+          },
+          {
+            slot: "CHEST",
+            profile: "plate",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              cloth: "black",
+              trim: "purple",
+              leather: "black",
+              gem: "purple",
+            },
+          },
+          {
+            slot: "WAIST",
+            profile: "ragged-guard-sash",
+            color: "purple",
+            materialColors: {
+              cloth: "purple",
+              secondary: "black",
+              metal: "black",
+              wood: "black",
+              leather: "black",
+              trim: "purple",
+            },
+          },
+        ],
+      },
+      files: [
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ53hXBY797jl4ubX8xrRqTZasyMp2WA5eLGUP",
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy2ME4mqukVH2MI5Lo4ehEfAXvZdcmtWqPg7r",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "light" },
+          { slot: "head", profile: "head-hard", color: "light", eyes: "blue" },
+          {
+            slot: "legs",
+            profile: "panelled-field-trousers",
             color: "gray",
             materialColors: {
               cloth: "gray",
