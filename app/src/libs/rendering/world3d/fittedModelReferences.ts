@@ -1,6 +1,9 @@
 import fitted from "@/drizzle/data/characterModels/fitted.json";
+import { acquireCharacterModelProfile } from "@/libs/rendering/world3d/modelProfile";
+import { canonicalJson } from "@/utils/canonicalJson";
 import type { CharacterManifestReference } from "@/validators/characterManifest";
 import { characterManifestReferenceValidator } from "@/validators/characterManifest";
+import type { CharacterModelProfile } from "@/validators/characterModel";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
 const foxEars = ["ce0mFLGVHWramfRoOzc-g", "H910LySdhM5FzVjAiMOo-"];
@@ -22,6 +25,8 @@ const fittings = new Map(
     id,
     {
       source: entry.source,
+      artwork: "artwork" in entry ? entry.artwork : undefined,
+      defaultColor: "defaultColor" in entry ? entry.defaultColor : undefined,
       manifest: characterManifestReferenceValidator.parse(entry.manifest),
     },
   ]),
@@ -142,6 +147,27 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
     ],
   ],
 ]);
+
+// Playground drafts keep their own slot names for undo, stacking and sharing.
+// Check their physical fit against the same garment groups as player equipment.
+const wardrobeGroups = new Map([
+  ["wardrobe-headwear", "HEAD"],
+  ["wardrobe-tops", "CHEST"],
+  ["wardrobe-outfits", "CHEST"],
+  ["wardrobe-bottoms-hips", "LEGS"],
+  ["wardrobe-bottoms-legs", "LEGS"],
+  ["wardrobe-footwear", "FEET"],
+  ["wardrobe-arms-hands", "HAND_1"],
+  ["wardrobe-arms-lower", "ITEM"],
+]);
+const fitsSlot = (slot: string, profile: string) => {
+  if (/^accessory-([1-9]|[12]\d|3[0-2])$/.test(slot))
+    return ["ITEM", "WAIST", "KEYSTONE", "HEAD"].some((group) =>
+      fittedSlots.get(group)?.includes(profile),
+    );
+  const group = /^ITEM_[1-6]$/.test(slot) ? "ITEM" : (wardrobeGroups.get(slot) ?? slot);
+  return fittedSlots.get(group)?.includes(profile);
+};
 
 // Shared contact regions cannot carry two independent surfaces without clipping.
 const contactRegions: ReadonlyMap<string, string> = new Map([
@@ -930,11 +956,104 @@ const outfitFits = new Map([
   [keeperOutfit, toolFits],
 ]);
 
-/** Keep the entire outfit on one skeleton. A staff edit or an unfitted layer invalidates the whole fit. */
+type Lookup = (id: string) => CharacterManifestReference | null | undefined;
+
+/** Standalone bundles have exact source references and need no extra media reads. */
 export const fittedModelReferences = (
   appearance: SpriteAppearance,
-  reference: (id: string) => CharacterManifestReference | null | undefined,
+  reference: Lookup,
+) =>
+  appearance.layers.every(
+    ({ profile }) => reference(profile)?.sha256 === fittings.get(profile)?.source,
+  )
+    ? fittedOutfit(appearance)
+    : undefined;
+
+/** Keep the whole outfit on one skeleton, including when a staff publication changes only a poster or an unused default dye. */
+export const resolveFittedModelReferences = async (
+  appearance: SpriteAppearance,
+  reference: Lookup,
 ) => {
+  const outfit = fittedOutfit(appearance);
+  if (!outfit) return;
+  const checks: (() => Promise<boolean>)[] = [];
+  for (const { profile, color } of appearance.layers) {
+    const fit = fittings.get(profile);
+    const source = reference(profile);
+    if (!fit || !source) return;
+    if (source.sha256 === fit.source) continue;
+    if (!fit.artwork || source.format !== "model") return;
+    const artwork = fit.artwork;
+    checks.push(() =>
+      checkPublishedDye(profile, source, color, artwork, fit.defaultColor),
+    );
+  }
+  if (!checks.length) return outfit;
+  return (await Promise.all(checks.map((check) => check()))).every(Boolean)
+    ? outfit
+    : undefined;
+};
+
+const checkPublishedDye = async (
+  id: string,
+  source: CharacterManifestReference,
+  color: string,
+  artwork: readonly string[],
+  defaultColor: string | undefined,
+) => {
+  const lease = acquireCharacterModelProfile(id, source);
+  try {
+    return await matchesFittedArtwork(
+      await lease.resource,
+      color,
+      artwork,
+      defaultColor,
+    );
+  } finally {
+    lease.release();
+  }
+};
+
+/** An explicit dye can override the published default only when the garment has that swatch. */
+export const matchesFittedArtwork = async (
+  model: CharacterModelProfile,
+  color: string,
+  artwork: readonly string[],
+  defaultColor: string | undefined,
+) => {
+  if (
+    model.metadata.defaultColor !== defaultColor &&
+    !Object.hasOwn(model.metadata.materialPalette ?? {}, color)
+  )
+    return false;
+  return artwork.includes(await fittedArtworkFingerprint(model));
+};
+
+const fingerprints = new WeakMap<CharacterModelProfile, Promise<string>>();
+
+/** Bind a fit to both bodies, all detail levels, attachments, occlusion rules and palettes. */
+export const fittedArtworkFingerprint = (model: CharacterModelProfile) => {
+  const cached = fingerprints.get(model);
+  if (cached) return cached;
+  const {
+    presentation: _presentation,
+    metadata: { defaultColor: _defaultColor, ...metadata },
+    ...profile
+  } = model;
+  const bytes = new TextEncoder().encode(canonicalJson({ ...profile, metadata }));
+  const pending = crypto.subtle
+    .digest("SHA-256", bytes)
+    .then((hash) =>
+      Array.from(new Uint8Array(hash), (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join(""),
+    );
+  fingerprints.set(model, pending);
+  void pending.catch(() => fingerprints.delete(model));
+  return pending;
+};
+
+const fittedOutfit = (appearance: SpriteAppearance) => {
   const matchedSet = completeOutfits[appearance.body].find(
     (outfit) =>
       outfit.size === appearance.layers.length &&
@@ -955,16 +1074,13 @@ export const fittedModelReferences = (
     )
       return;
     const fit = fittings.get(profile);
-    if (!fit || reference(profile)?.sha256 !== fit.source) return;
+    if (!fit) return;
     slots.add(slot);
     result.set(profile, variants?.get(profile) ?? fit.manifest);
     if (matchedSet) continue;
     if (slot === "head") {
       if (profile !== (appearance.body === "male" ? "head-hard" : "head-soft")) return;
-    } else {
-      const group = /^ITEM_[1-6]$/.test(slot) ? "ITEM" : slot;
-      if (!fittedSlots.get(group)?.includes(profile)) return;
-    }
+    } else if (!fitsSlot(slot, profile)) return;
     if (profile !== "shirt" && profile !== "pants" && profile !== "sandals") {
       const location = contactRegions.get(profile) ?? profile;
       if (accessories.has(location)) return;

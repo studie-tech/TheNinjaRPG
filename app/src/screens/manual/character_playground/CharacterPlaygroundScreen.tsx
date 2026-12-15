@@ -41,6 +41,7 @@ import {
   characterDesignName as wardrobeName,
 } from "@/libs/characterSprites/designs";
 import {
+  changePlaygroundBody,
   characterPlaygroundAppearance,
   defaultCharacterPlaygroundRecipe,
   parseCharacterPlaygroundRecipe,
@@ -352,7 +353,9 @@ function CharacterPlayground({ userId }: { userId: string }) {
                     size="sm"
                     variant={recipe.body === body ? "default" : "outline"}
                     aria-pressed={recipe.body === body}
-                    onClick={() => update((current) => ({ ...current, body }))}
+                    onClick={() =>
+                      update((current) => changePlaygroundBody(current, body))
+                    }
                   >
                     {body === "male" ? "Male" : "Female"}
                   </Button>

@@ -3,7 +3,7 @@ import {
   characterModelAppearancePlan,
   characterModelMotionPlan,
 } from "@/libs/rendering/world3d/characterAppearance";
-import { fittedModelReferences } from "@/libs/rendering/world3d/fittedModelReferences";
+import { resolveFittedModelReferences } from "@/libs/rendering/world3d/fittedModelReferences";
 import {
   acquireCharacterModelProfile,
   type CharacterModelSources,
@@ -48,7 +48,7 @@ export const preloadCombatCharacter = async (
   sources: CharacterModelSources,
 ) => {
   const references = await sources();
-  const fitted = fittedModelReferences(appearance, (id) => references[id]);
+  const fitted = await resolveFittedModelReferences(appearance, (id) => references[id]);
   const ids = [
     ...new Set(["body", ...appearance.layers.map((layer) => layer.profile)]),
   ];

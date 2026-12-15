@@ -1,12 +1,20 @@
-import { expect, it } from "bun:test";
+import { expect, it, vi } from "bun:test";
 import fitted from "@/drizzle/data/characterModels/fitted.json";
 import {
   resolveSpriteAppearance,
   withSpriteEquipment,
 } from "@/libs/characterSprites/appearance";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
-import { fittedModelReferences } from "@/libs/rendering/world3d/fittedModelReferences";
+import {
+  fittedArtworkFingerprint,
+  fittedModelReferences,
+  matchesFittedArtwork,
+  resolveFittedModelReferences,
+} from "@/libs/rendering/world3d/fittedModelReferences";
+import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import { characterManifestReferenceValidator } from "@/validators/characterManifest";
+
+import { nativeCharacterModel } from "../../setup/nativeCharacterModel";
 
 const baseline = new Map(
   Object.entries(fitted).map(([id, entry]) => [
@@ -18,6 +26,114 @@ const baseline = new Map(
   ]),
 );
 const lookup = (id: string) => baseline.get(id);
+
+it("keeps the artwork identity across presentation and default dye edits only", async () => {
+  const source = nativeCharacterModel();
+  const expected = await fittedArtworkFingerprint(source);
+  const cosmetic = nativeCharacterModel();
+  cosmetic.metadata.defaultColor = "red";
+  delete cosmetic.presentation;
+  expect(await fittedArtworkFingerprint(cosmetic)).toBe(expected);
+  expect(await matchesFittedArtwork(cosmetic, "blue", [expected], "original")).toBe(
+    true,
+  );
+  expect(await matchesFittedArtwork(cosmetic, "original", [expected], "original")).toBe(
+    false,
+  );
+  expect(await matchesFittedArtwork(cosmetic, "original", [expected], "red")).toBe(
+    true,
+  );
+  const painted = nativeCharacterModel();
+  painted.metadata.materialPalette = { red: [1, 0, 0] };
+  const altered = nativeCharacterModel();
+  altered.variants.female.main[0]!.media.sha256 = "b".repeat(64);
+  const coverage = nativeCharacterModel();
+  coverage.metadata.replacesBodyParts = [];
+  for (const edit of [painted, altered, coverage])
+    expect(await fittedArtworkFingerprint(edit)).not.toBe(expected);
+});
+
+it("checks only republished garments and rejects the whole fit for changed artwork", async () => {
+  const appearance = resolveSpriteAppearance({ gender: "Female" });
+  const lease = vi.fn();
+  const model = nativeCharacterModel();
+  model.metadata.materialPalette = { black: [0, 0, 0] };
+  const acquire = vi
+    .spyOn(profiles, "acquireCharacterModelProfile")
+    .mockImplementation(() => ({
+      resource: Promise.resolve(model),
+      release: lease,
+    }));
+  try {
+    expect(await resolveFittedModelReferences(appearance, lookup)).toEqual(
+      fittedModelReferences(appearance, lookup),
+    );
+    expect(acquire).not.toHaveBeenCalled();
+    const republished = characterManifestReferenceValidator.parse({
+      ...fitted.shirt.manifest,
+      sha256: "d".repeat(64),
+    });
+    const edited = (id: string) => (id === "shirt" ? republished : lookup(id));
+    expect(await resolveFittedModelReferences(appearance, edited)).toBeUndefined();
+    expect(acquire).toHaveBeenCalledTimes(1);
+    expect(lease).toHaveBeenCalledTimes(1);
+    acquire.mockImplementationOnce(() => ({
+      resource: Promise.reject(new Error("unavailable")),
+      release: lease,
+    }));
+    await expect(resolveFittedModelReferences(appearance, edited)).rejects.toThrow(
+      "unavailable",
+    );
+    expect(lease).toHaveBeenCalledTimes(2);
+  } finally {
+    acquire.mockRestore();
+  }
+});
+
+it.each(["Male", "Female"])(
+  "uses the same fitted layers in the %s playground and inventory",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const select = (slot: string, profile: string) =>
+      resolveFittedModelReferences(
+        {
+          ...starter,
+          layers: [...starter.layers, { slot, profile, color: "original" }],
+        },
+        lookup,
+      );
+    for (const [draft, inventory, profile] of [
+      ["wardrobe-tops", "CHEST", "rugged-flak-jacket"],
+      ["wardrobe-outfits", "CHEST", "robe"],
+      ["wardrobe-headwear", "HEAD", "wide-hat"],
+      ["wardrobe-bottoms-hips", "LEGS", "loose-training-trousers"],
+      ["wardrobe-bottoms-legs", "LEGS", "legarmour"],
+      ["wardrobe-footwear", "FEET", "tabi"],
+      ["wardrobe-arms-hands", "HAND_1", "gloves"],
+      ["wardrobe-arms-lower", "ITEM_1", "armarmour"],
+      ["accessory-2", "WAIST", "sash"],
+    ] as const) {
+      const equipped = await select(inventory, profile);
+      expect(equipped?.has(profile)).toBe(true);
+      expect(await select(draft, profile)).toEqual(equipped);
+    }
+    expect(await select("wardrobe-tops", "tabi")).toBeUndefined();
+    expect(await select("accessory-33", "sash")).toBeUndefined();
+    expect(
+      await resolveFittedModelReferences(
+        {
+          ...starter,
+          layers: [
+            ...starter.layers,
+            { slot: "wardrobe-tops", profile: "plate", color: "gray" },
+            { slot: "CHEST", profile: "rugged-flak-jacket", color: "green" },
+          ],
+        },
+        lookup,
+      ),
+    ).toBeUndefined();
+  },
+);
 
 it.each(["Male", "Female"])(
   "selects the complete %s fitted starter rig and preserves saved choices",

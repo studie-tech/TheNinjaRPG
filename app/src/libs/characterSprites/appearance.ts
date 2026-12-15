@@ -157,7 +157,7 @@ export const resolveSpriteAppearance = (user: SpriteUser): SpriteAppearance => {
     "head",
     Object.entries(faceShapeProfiles).find(([trait]) =>
       attributes.has(trait.toLowerCase()),
-    )?.[1] ?? (body === "female" ? "head-soft" : "head-hard"),
+    )?.[1] ?? defaultCharacterHead(body),
     skin,
     choices.Eyes.toLowerCase().replace("amber", "yellow"),
   );
@@ -317,3 +317,7 @@ export type SpriteUser = {
     item?: SpriteItem;
   }[];
 };
+
+/** The base face paired with each body before a face trait is selected. */
+export const defaultCharacterHead = (body: SpriteAppearance["body"]) =>
+  body === "female" ? "head-soft" : "head-hard";
