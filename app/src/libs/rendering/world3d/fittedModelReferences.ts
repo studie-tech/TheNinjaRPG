@@ -25,11 +25,23 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   ["piercing", ["piercing"]],
   ["HEAD", ["glasses", "mask", "necklace", "crown"]],
   ["CHEST", ["shirt", "necklace"]],
-  ["LEGS", ["loose-training-trousers", "pants", "necklace"]],
-  ["FEET", ["sandals"]],
-  ["WAIST", ["sash"]],
+  ["LEGS", ["loose-training-trousers", "pants", "necklace", "legarmour"]],
+  ["FEET", ["sandals", "tabi", "footarmour"]],
+  ["HAND_1", ["gloves"]],
+  ["WAIST", ["sash", "scarf"]],
   ["KEYSTONE", ["bracelet", "crown", "mask", "piercing", "ring"]],
-  ["ITEM", ["beads", "necklace", "ring"]],
+  ["ITEM", ["beads", "necklace", "ring", "gloves", "armarmour", "gem", "scarf"]],
+]);
+
+// Shared contact regions cannot carry two independent surfaces without clipping.
+const contactRegions: ReadonlyMap<string, string> = new Map([
+  ["scarf", "neck"],
+  ["beads", "neck"],
+  ["necklace", "neck"],
+  ["gloves", "fingers"],
+  ["ring", "fingers"],
+  ["bracelet", "forearm"],
+  ["armarmour", "forearm"],
 ]);
 
 // The plate sleeves and greaves share the tunic rig and require matching boots.
@@ -45,16 +57,34 @@ const plateOutfit = new Map([
   ["HEAD", "headband"],
 ]);
 
+// The robe supplies the trousers. The hood supplies the shadowed face and hair cover.
+const windOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["feet", "boots"],
+  ["CHEST", "wind-robe"],
+  ["HEAD", "headwear-1937fffde3"],
+  ["MASK", "mask"],
+  ["BELT", "sash"],
+  ["HAND", "gloves"],
+  ["BACK", "wind-mantle"],
+]);
+
+const completeOutfits = [plateOutfit, windOutfit];
+
 /** Keep the entire outfit on one skeleton. A staff edit or an unfitted layer invalidates the whole fit. */
 export const fittedModelReferences = (
   appearance: SpriteAppearance,
   reference: (id: string) => CharacterManifestReference | null | undefined,
 ) => {
-  const plated =
+  const matchedSet =
     appearance.body === "male" &&
-    appearance.layers.length === plateOutfit.size &&
-    appearance.layers.every(
-      ({ slot, profile }) => slot && plateOutfit.get(slot) === profile,
+    completeOutfits.some(
+      (outfit) =>
+        outfit.size === appearance.layers.length &&
+        appearance.layers.every(
+          ({ slot, profile }) => slot && outfit.get(slot) === profile,
+        ),
     );
   const slots = new Set<string>();
   const accessories = new Set<string>();
@@ -64,26 +94,22 @@ export const fittedModelReferences = (
     if (!slot || slots.has(slot) || layer.mirror) return;
     const fit = fittings.get(profile);
     if (!fit || reference(profile)?.sha256 !== fit.source) return;
-    if (plated) {
-      slots.add(slot);
-      result.set(profile, fit.manifest);
-      continue;
-    }
+    slots.add(slot);
+    result.set(profile, fit.manifest);
+    if (matchedSet) continue;
     if (slot === "head") {
       if (profile !== (appearance.body === "male" ? "head-hard" : "head-soft")) return;
     } else {
       const group = /^ITEM_[1-6]$/.test(slot) ? "ITEM" : slot;
       if (!fittedSlots.get(group)?.includes(profile)) return;
     }
-    if (!["body", "head", "hair", "shirt", "pants", "sandals"].includes(profile)) {
-      const location = profile === "beads" ? "necklace" : profile;
+    if (profile !== "shirt" && profile !== "pants" && profile !== "sandals") {
+      const location = contactRegions.get(profile) ?? profile;
       if (accessories.has(location)) return;
       accessories.add(location);
     }
-    slots.add(slot);
-    result.set(profile, fit.manifest);
   }
-  if (plated) return result;
+  if (matchedSet) return result;
   if (
     ["body", "head", "hair", "shirt", "legs", "feet"].every((slot) => slots.has(slot))
   )
