@@ -87,6 +87,9 @@ it.each(["Male", "Female"])(
         [],
         [{ slot: "WAIST", profile: "sash", color: "red" }],
         [{ slot: "FEET", profile: "tabi", color: "blue" }],
+        ...["HEAD", "CHEST", "LEGS", "ITEM_1", "ITEM_6"].map((slot) => [
+          { slot, profile: "necklace", color: "blue" },
+        ]),
       ]) {
         const look = withSpriteEquipment(starter, gear);
         expect(fittedModelReferences(look, lookup)?.get(profile)?.sha256).toBe(
@@ -101,13 +104,23 @@ it.each(["Male", "Female"])(
       for (const [slot, design] of [
         ["HEAD", "glasses"],
         ["CHEST", "robe"],
-        ["ITEM_1", "necklace"],
+        ["CHEST", "kitsune-armor"],
+        ["CHEST", "plate"],
         ["WAIST", "scarf"],
       ] as const) {
         const look = withSpriteEquipment(starter, [
           { slot, profile: design, color: "black" },
         ]);
-        expect(fittedModelReferences(look, lookup)).toBeUndefined();
+        const refs = fittedModelReferences(look, lookup);
+        if (
+          trait === "Flame Spikes" &&
+          (design === "robe" || design === "kitsune-armor")
+        ) {
+          expect(refs?.get(design)?.sha256).toBe(fitted[design].manifest.sha256);
+          expect(refs?.get(profile)?.sha256).toBe(fitted[profile].manifest.sha256);
+        } else {
+          expect(refs).toBeUndefined();
+        }
       }
       expect(starter).toEqual(saved);
       expect(starter.layers.find((l) => l.slot === "hair")?.color).toBe("red");
