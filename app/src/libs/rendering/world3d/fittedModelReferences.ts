@@ -1335,6 +1335,84 @@ const waywardBladeOutfit = new Map([
   ["HAND_1", "sword"],
 ]);
 
+const maskedChuninOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hairstyle-8ce97878bc"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "tunic-499b33e637"],
+  ["LEGS", "trousers-dc67cb83f6"],
+  ["HAND", "gloves-25562ed69d"],
+  ["SHOULDERS", "shoulders-41990342d7"],
+  ["FACE", "facewear-17ed62eb8d"],
+  ["NECKLACE", "neck-wrap"],
+  ["BELT", "sash"],
+  ["HAND_1", "dagger"],
+]);
+
+const facelessBladeOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-low-spikes"],
+  ["legs", "training-wrap-trousers"],
+  ["CHEST", "segmented-field-vest"],
+  ["HEAD", "rounded-hood"],
+  ["FACE", "smooth-face-mask"],
+  ["feet", "footarmour"],
+  ["LEGS", "legarmour"],
+  ["HANDS", "fingerless-gloves"],
+  ["ARMS", "field-armguards"],
+  ["BELT", "field-sash-pouch"],
+  ["HAND_1", "katana"],
+  ["SHOULDER", "field-shoulder-guards"],
+]);
+
+const facelessShadowOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-low-spikes"],
+  ["legs", "training-wrap-trousers"],
+  ["CHEST", "segmented-field-vest"],
+  ["HEAD", "rounded-hood"],
+  ["FACE", "smooth-face-mask"],
+  ["feet", "footarmour"],
+  ["LEGS", "legarmour"],
+  ["HANDS", "fingerless-gloves"],
+  ["ARMS", "field-armguards"],
+  ["BELT", "field-sash-pouch"],
+  ["HAND_1", "dagger"],
+  ["HAND_2", "dagger"],
+  ["SHOULDER", "field-shoulder-guards"],
+]);
+
+const fireGruntOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["feet", "boots"],
+  ["LEGS", "pants"],
+  ["CHEST", "tunic-26461ceca3"],
+  ["HEAD", "headwear-43568c5d3f"],
+  ["BELT", "sash"],
+  ["HAND", "gloves"],
+  ["HAND_1", "katana"],
+  ["FACE", "hood-sack"],
+  ["AURA", "flame-aura"],
+  ["EYES", "glowing-eyes"],
+]);
+
+const furukiSpiritOutfit = new Map([
+  ["body", "shadow-body"],
+  ["head", "shadow-head"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "robe"],
+  ["WAIST", "ragged-guard-sash"],
+  ["SHOULDERS", "paired-serpent-pauldrons"],
+  ["HAND_1", "katana"],
+  ["HEAD", "hollow-sun-hood"],
+]);
+
 const starterClothes = (head: "head-hard" | "head-soft") =>
   new Map([
     ["body", "body"],
@@ -1398,6 +1476,11 @@ const completeOutfits = {
   ],
   male: [
     chuninOutlawOutfit,
+    maskedChuninOutfit,
+    facelessBladeOutfit,
+    facelessShadowOutfit,
+    fireGruntOutfit,
+    furukiSpiritOutfit,
     unmarkedBladeOutfit,
     unmarkedShadowOutfit,
     waterGruntOutfit,
