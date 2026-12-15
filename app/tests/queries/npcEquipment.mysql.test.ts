@@ -1333,9 +1333,7 @@ describeWithDatabase("NPC visual equipment", () => {
       "silver",
     );
     expect(layers?.find((l) => l.slot === "WAIST")?.color).toBe("black");
-    expect(layers?.map((l) => l.profile)).toEqual(
-      resolveWorldActorAppearance(night)?.layers.map((l) => l.profile),
-    );
+    expect(layers).toEqual(resolveWorldActorAppearance(night)?.layers);
     expect(await db.select().from(userItem)).toHaveLength(0);
   });
   it("does not equip an edited dye when a new actor is added", async () => {
