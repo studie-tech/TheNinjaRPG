@@ -13,6 +13,7 @@ import { BattleOutcomeLabel } from "@/layout/BattleOutcomeLabel";
 import CombatHistory from "@/layout/CombatHistory";
 import ContentBox from "@/layout/ContentBox";
 import { EmptyState } from "@/layout/EmptyState";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import NavTabs from "@/layout/NavTabs";
 import ReportUser from "@/layout/Report";
@@ -77,6 +78,11 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
           icon={Lock}
           title="This spar is private"
           description="Its fighters did not open it to spectators, so only they can watch the replay or read the battle log."
+          action={
+            <Link href="/colosseum" className={buttonVariants()}>
+              Watch open battles
+            </Link>
+          }
         />
       </ContentBox>
     );

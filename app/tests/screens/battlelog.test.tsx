@@ -685,6 +685,9 @@ it("explains a private spar instead of loading its replay or log", async () => {
   };
   const { view } = setup({ readReplay: refuse, readHistory: refuse });
   await view.findByText("This spar is private");
+  expect(
+    view.getByRole("link", { name: "Watch open battles" }).getAttribute("href"),
+  ).toBe("/colosseum");
   expect(view.queryByRole("region", { name: "Action timeline" })).toBeNull();
   expect(view.queryByRole("tab", { name: "Log" })).toBeNull();
 });
