@@ -51,6 +51,60 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("fits the three arena headpieces once and leaves retired opponents unchanged", async () => {
+    const db = await getTestDatabase();
+    const actors = [
+      {
+        userId: "z-5yOixqfgvxakGkP-2mE",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-z-5yOixqfgvxakGkP-2mE-main-b349f9771cb4.webp",
+        avatarLight:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-z-5yOixqfgvxakGkP-2mE-thumbnail-97dba04fe7eb.png",
+        isAi: true,
+        inArena: true,
+      },
+      {
+        userId: "HF7DU5E-Eo3bgxQ-R0pS8",
+        avatar: "https://ui0arpl8sm.ufs.sh/f/jP9H2n07VZ7SmKj8-YfcK.webp",
+        avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-78wldmETs4iaW1-pdme9B.png",
+        isAi: true,
+        inArena: true,
+      },
+      {
+        userId: "yyl49IwWOet9jax-5Dv0a",
+        avatar: "https://ui0arpl8sm.ufs.sh/f/m-Dl27oHF1rtNlyAm-dv6.webp",
+        avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-3HSEIuoWRX10JnUkvXvkT.png",
+        isAi: true,
+        inArena: true,
+      },
+    ] as const;
+    await insertUsers(actors.map((a, i) => ({ ...a, inArena: i !== 2 })));
+    await runRawSql(migration);
+    expect(await listCosmeticSlots(db, actors[2].userId)).toHaveLength(0);
+    await db
+      .update(userData)
+      .set({ inArena: true })
+      .where(eq(userData.userId, actors[2].userId));
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const fittings = [
+      ["harvest-travel-hat", null],
+      ["icebranch-diadem", null],
+      ["flowering-halo", null],
+    ];
+    for (const [i, actor] of actors.entries()) {
+      const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+      expect(cosmeticSlots.map((x) => [x.itemId, x.variantId])).toEqual([fittings[i]!]);
+      const appearance = resolveWorldActorAppearance(actor);
+      expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
+      expect(resolveWorldActorAppearance({ ...actor, avatar: null })).toEqual(
+        appearance,
+      );
+      expect(appearance?.layers.find((l) => l.slot === "HEAD")?.profile).toBe(
+        ["thatch-hat", "icebranch-crown", "blossom-wheel"][i],
+      );
+    }
+  });
   it("shares the Echo Fan across two forms and preserves a staff-edited dye", async () => {
     const db = await getTestDatabase();
     const actors = [
