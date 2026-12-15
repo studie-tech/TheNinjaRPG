@@ -153,8 +153,11 @@ export const CharacterPreview = ({
             variant="outline"
             size="sm"
             onClick={() => {
-              if (preview.error) setRendererAttempt((value) => value + 1);
-              else setRetry((value) => value + 1);
+              if (preview.error) {
+                // A failed renderer disposes its canvas, so there is no previous model to rotate.
+                setReady(false);
+                setRendererAttempt((value) => value + 1);
+              } else setRetry((value) => value + 1);
             }}
           >
             Retry preview
