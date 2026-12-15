@@ -4062,3 +4062,100 @@ WHERE actor.userId = 'h51B5byN5pAWS3BOososr' AND BINARY actor.userId = 'h51B5byN
   AND BINARY costume.characterProfile = 'chapel-helm' AND BINARY design.id = 'chapel-helm' AND design.type = 'CHARACTER' AND design.hidden = FALSE
   AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'c857b24b5958ad78348ca0a6f152d8b129f83eaf5d016fe8ca8b1556d4f80ab2'
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('echo-fan', 'Echo fan', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnxA3GimojJ0EqeDCvBrNmZaXVdY97gSpOWiA', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRy9gN50udmODoNtpa0FMcwI4k2Eq7nJhyvjl","sha256":"1c5a3c47129f901e3add117d143ef81366165130e497cf808cc50a1e2c0cb2f8","bytes":1513,"category":"headgear","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('hollow-sun-hood', 'Hollow sun hood', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpf48GwbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmaPXOdHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap","sha256":"1288e61487e564fe7f135b271a9998b857f82ad0d0c12e366accc1cb1e7be386","bytes":1706,"category":"headgear","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'hollow-sun-cowl', 'Hollow Sun Cowl', 'A deep blue cowl with a hollow face and a gilded crest.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'HEAD', 'SELF', design.image, design.id, 'midnight',
+  JSON_OBJECT('metal','gilt','cloth','midnight','trim','rose','secondary','slate'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'hollow-sun-hood' AND BINARY design.id = 'hollow-sun-hood' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '1288e61487e564fe7f135b271a9998b857f82ad0d0c12e366accc1cb1e7be386'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'hollow-sun-cowl'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId = 'Zp0PnhIagkMf-2jyi5NbB' AND BINARY actor.userId = 'Zp0PnhIagkMf-2jyi5NbB'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Zp0PnhIagkMf-2jyi5NbB-main-60e8e9dfeb26.webp'
+  AND BINARY costume.id = 'hollow-sun-cowl' AND BINARY costume.name = 'Hollow Sun Cowl'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'HEAD' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'midnight'
+  AND costume.characterMaterialColors = JSON_OBJECT('metal','gilt','cloth','midnight','trim','rose','secondary','slate')
+  AND BINARY costume.characterProfile = 'hollow-sun-hood' AND BINARY design.id = 'hollow-sun-hood' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '1288e61487e564fe7f135b271a9998b857f82ad0d0c12e366accc1cb1e7be386'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'echo-fan-circlet', 'Echo Fan Circlet', 'A dark folding fan crowned with shimmering ice.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'HEAD', 'SELF', design.image, design.id, 'ice',
+  JSON_OBJECT('metal','frame','cloth','ice','trim','frost','secondary','midnight'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'echo-fan' AND BINARY design.id = 'echo-fan' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '1c5a3c47129f901e3add117d143ef81366165130e497cf808cc50a1e2c0cb2f8'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'echo-fan-circlet'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId = 'fJLcH1mpB1XHHGtNWwvzD' AND BINARY actor.userId = 'fJLcH1mpB1XHHGtNWwvzD'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/4Kd-UlQJzx1V62ibh0pc_.webp'
+  AND BINARY costume.id = 'echo-fan-circlet' AND BINARY costume.name = 'Echo Fan Circlet'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'HEAD' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'ice'
+  AND costume.characterMaterialColors = JSON_OBJECT('metal','frame','cloth','ice','trim','frost','secondary','midnight')
+  AND BINARY costume.characterProfile = 'echo-fan' AND BINARY design.id = 'echo-fan' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '1c5a3c47129f901e3add117d143ef81366165130e497cf808cc50a1e2c0cb2f8'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO ItemVariant (id, itemId, name, image, costType, cost, characterColor, characterMaterialColors)
+SELECT 'glasswright-fan', costume.id, 'Glasswright', costume.image, 'MONEY', 0, 'ice', JSON_OBJECT('metal','azure','cloth','ice','trim','frost','secondary','ice')
+FROM Item AS costume
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE costume.id = 'echo-fan-circlet'
+  AND BINARY costume.id = 'echo-fan-circlet' AND BINARY costume.name = 'Echo Fan Circlet'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'HEAD' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'ice'
+  AND costume.characterMaterialColors = JSON_OBJECT('metal','frame','cloth','ice','trim','frost','secondary','midnight')
+  AND BINARY costume.characterProfile = 'echo-fan' AND BINARY design.id = 'echo-fan' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '1c5a3c47129f901e3add117d143ef81366165130e497cf808cc50a1e2c0cb2f8'
+ON DUPLICATE KEY UPDATE id = ItemVariant.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId, variantId)
+SELECT actor.userId, costume.slot, costume.id, dye.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'echo-fan-circlet'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+INNER JOIN ItemVariant AS dye ON dye.id = 'glasswright-fan' AND BINARY dye.id = 'glasswright-fan'
+  AND BINARY dye.itemId = BINARY costume.id AND dye.characterProfile IS NULL
+  AND BINARY dye.name = 'Glasswright' AND dye.costType = 'MONEY' AND dye.cost = 0 AND dye.requiredItemId IS NULL
+  AND dye.characterColor = 'ice' AND dye.characterMaterialColors = JSON_OBJECT('metal','azure','cloth','ice','trim','frost','secondary','ice')
+WHERE actor.userId = 'H3pNj2qUWpMpVRINiH6Vn' AND BINARY actor.userId = 'H3pNj2qUWpMpVRINiH6Vn'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/0Skp5PQiFhTfLt6UNO9a0.webp'
+  AND BINARY costume.id = 'echo-fan-circlet' AND BINARY costume.name = 'Echo Fan Circlet'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'HEAD' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'ice'
+  AND costume.characterMaterialColors = JSON_OBJECT('metal','frame','cloth','ice','trim','frost','secondary','midnight')
+  AND BINARY costume.characterProfile = 'echo-fan' AND BINARY design.id = 'echo-fan' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '1c5a3c47129f901e3add117d143ef81366165130e497cf808cc50a1e2c0cb2f8'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;

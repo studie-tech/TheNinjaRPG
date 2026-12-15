@@ -428,6 +428,161 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
     {
       appearance: {
         version: 1,
+        body: "female",
+        layers: [
+          { slot: "body", profile: "body", color: "ivory" },
+          { slot: "head", profile: "head-soft", color: "ivory", eyes: "blue" },
+          { slot: "hair", profile: "hair-flowing", color: "black" },
+          { slot: "legs", profile: "pants", color: "black" },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: { trim: "blue", leather: "black" },
+          },
+          {
+            slot: "CHEST",
+            profile: "ceremonial-wrap",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+              trim: "blue",
+              secondary: "blue",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "echo-fan",
+            color: "ice",
+            materialColors: {
+              metal: "azure",
+              cloth: "ice",
+              trim: "frost",
+              secondary: "ice",
+            },
+          },
+          {
+            slot: "WAIST",
+            profile: "sash",
+            color: "blue",
+            materialColors: { cloth: "blue", trim: "silver", secondary: "white" },
+          },
+        ],
+      },
+      files: ["0Skp5PQiFhTfLt6UNO9a0.webp", "thumbnail-qyYzfYj0gCystRA9TpIgh.png"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "female",
+        layers: [
+          { slot: "body", profile: "body", color: "ivory" },
+          { slot: "head", profile: "head-soft", color: "ivory", eyes: "blue" },
+          { slot: "hair", profile: "hair-flowing", color: "black" },
+          { slot: "legs", profile: "pants", color: "black" },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: { trim: "blue", leather: "black" },
+          },
+          {
+            slot: "CHEST",
+            profile: "ceremonial-wrap",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+              trim: "blue",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "echo-fan",
+            color: "ice",
+            materialColors: {
+              metal: "frame",
+              cloth: "ice",
+              trim: "frost",
+              secondary: "midnight",
+            },
+          },
+        ],
+      },
+      files: ["4Kd-UlQJzx1V62ibh0pc_.webp", "thumbnail-1-15q1XnneFeU_QdtXDkg.png"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "shadow-body", color: "shadow" },
+          { slot: "head", profile: "shadow-head", color: "shadow", eyes: "blue" },
+          { slot: "legs", profile: "pants", color: "black" },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: { trim: "gold", leather: "black" },
+          },
+          {
+            slot: "CHEST",
+            profile: "robe",
+            color: "blue",
+            materialColors: { cloth: "blue", secondary: "black", leather: "red" },
+          },
+          {
+            slot: "WAIST",
+            profile: "ragged-guard-sash",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              secondary: "red",
+              trim: "gold",
+              leather: "brown",
+              metal: "gold",
+            },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "paired-serpent-pauldrons",
+            color: "red",
+            materialColors: {
+              metal: "gold",
+              cloth: "red",
+              trim: "gold",
+              secondary: "red",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "katana",
+            color: "silver",
+            materialColors: { metal: "silver", trim: "gold", leather: "red" },
+          },
+          {
+            slot: "HEAD",
+            profile: "hollow-sun-hood",
+            color: "midnight",
+            materialColors: {
+              metal: "gilt",
+              cloth: "midnight",
+              trim: "rose",
+              secondary: "slate",
+            },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-Zp0PnhIagkMf-2jyi5NbB-main-60e8e9dfeb26.webp",
+        "ai-sprite-20261018-Zp0PnhIagkMf-2jyi5NbB-thumbnail-b27a67291358.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
         body: "male",
         layers: [
           { slot: "body", profile: "shadow-body", color: "shadow" },
