@@ -624,6 +624,49 @@ it.each([
     profile: "open-travel-kimono",
   },
   {
+    name: "Herald of the House",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-rd192n7iA32QKYWJD6o93-main-d45b635239f2.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-rd192n7iA32QKYWJD6o93-thumbnail-78b892475f2e.png",
+    size: 8,
+    profile: "court-coat",
+  },
+  {
+    name: "The Curator",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-1zEgkU9zAeIyOpxu1GPto-main-27c9c15a089a.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-1zEgkU9zAeIyOpxu1GPto-thumbnail-954de682b4ae.png",
+    size: 8,
+    profile: "court-coat",
+  },
+  {
+    name: "The Cellarer",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-fHo_dn7STwHkDe4_4geXp-main-f5d76b7b932a.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-fHo_dn7STwHkDe4_4geXp-thumbnail-0c033c0a6ef4.png",
+    size: 8,
+    profile: "leather-work-apron",
+  },
+  {
+    name: "Crown Herald",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/VShwDbcrioVMHPyaxQXu-.webp",
+    avatarLight:
+      "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    size: 14,
+    profile: "sleeved-segmented-cuirass",
+  },
+  {
+    name: "Last Watch",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/_UkBt5Mh77IUp6GOh-cUT.webp",
+    avatarLight:
+      "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    size: 15,
+    profile: "sleeved-segmented-cuirass",
+  },
+  {
     name: "Spiral Saboteur",
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",
@@ -701,11 +744,19 @@ it.each([
     profile: "court-coat",
   },
 ] as const)(
-  "fits the complete $name outfit across portrait sizes",
+  "fits the complete $name outfit from its portrait",
   ({ avatar, avatarLight, size, profile }) => {
     const look = resolveWorldActorAppearance({ isAi: true, avatar });
     if (!look) throw Error("Missing character outfit");
-    expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
+    const thumbnail = resolveWorldActorAppearance({ isAi: true, avatarLight });
+    if (
+      avatarLight ===
+      "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp"
+    ) {
+      expect(thumbnail).toBeUndefined();
+    } else {
+      expect(thumbnail).toEqual(look);
+    }
     const refs = fittedModelReferences(look, lookup);
     expect(refs?.size).toBe(size);
     expect(refs?.get(profile)?.sha256).toBe(fitted[profile].manifest.sha256);

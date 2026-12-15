@@ -372,9 +372,9 @@
   "field-shoulder-guards": {
     "source": "d36480c5cbaead79872d1061e6f3ca9b77fe68aa6f83fb508669ec42879cbbe0",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHxtPleQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-      "sha256": "404783a3984c9369eb67e6e9394b057c0ab1069a72d7c3d49d096effff5349d1",
-      "bytes": 1556,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzp1ASCemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+      "sha256": "3f446fd46ce39aa024dce39eaf323eed0b6b7ba3d96b6e74c6e2eeb9086916cf",
+      "bytes": 1559,
       "category": "equipment",
       "format": "model"
     }
@@ -956,6 +956,66 @@
       "sha256": "0c71bbe68958f1ff04c88caddb4212f73aa6bec7a8c7baee530d734e9ae4442e",
       "bytes": 1653,
       "category": "headgear",
+      "format": "model"
+    }
+  },
+  "sleeved-segmented-cuirass": {
+    "source": "e9b2e9b6930b1bb78909cac8b8697ac56b42112eef0b74e6296f898db3cfed5b",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJycxWS1ukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+      "sha256": "74f6e2000bf5f106009d76197de46ca3c48a0ef20ce68c60ecbbd5291d2179b4",
+      "bytes": 1554,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "shadow-body": {
+    "source": "172d1ec0833d35e55bfbd9565ac0b2cbd43bc52b30aea046a820e07ccf8ae5ad",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6qLi2LDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+      "sha256": "0857a660198a88810c6ddd32e1385eb0a86322a7a31431a03f842734c007b40b",
+      "bytes": 3157,
+      "category": "body",
+      "format": "model"
+    }
+  },
+  "skeletal-visage": {
+    "source": "584f52be0bf21a4656b292eb27eafe4c869802c0a75898d01c2e928502713ee8",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhD5pZvMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+      "sha256": "b64869b9a503522d40c5a417065b0ac6f0ecf9c6cecf6939ecac67dc315d30b8",
+      "bytes": 1717,
+      "category": "head",
+      "format": "model"
+    }
+  },
+  "glowing-eyes": {
+    "source": "4572a3e9e7b6cdbc85fd15968b2ae7b0d48675efed911da4428d31ca296f2bce",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSuNneC3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",
+      "sha256": "1c7743acb2382cf43987c872c2aba3566b774c993994769874f9e174db7a0a62",
+      "bytes": 818,
+      "category": "accessory",
+      "format": "model"
+    }
+  },
+  "shadow-head": {
+    "source": "ec0e25ecdf4f9ca27f459c5797c245735020ca6c0637ad6ae6e4df92096fcd07",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJttCreyUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
+      "sha256": "6f26c23a757b07b2a24b4e873071368647ed4d191a26064b63709417a36676e0",
+      "bytes": 978,
+      "category": "head",
+      "format": "model"
+    }
+  },
+  "hair-windswept": {
+    "source": "922777cdd79eb2d1991a802a6441608d18eff386d46e055ce9213bdbd8ad5e78",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7dYMSI4XKPBOUWGyFuM4DlL1v5HNTZhkte0z",
+      "sha256": "9e15e28cd50f5e3e477b12ff13c59b6614dc28a7ea9106042f67145320b1a7c6",
+      "bytes": 1247,
+      "category": "hair",
       "format": "model"
     }
   }
