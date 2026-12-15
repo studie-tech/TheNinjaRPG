@@ -7,6 +7,70 @@ export type WorldNpcOutfit = {
   appearance: SpriteAppearance;
   equipmentSlots?: ItemSlot[];
 };
+const radiantOutfit = (divine: boolean): SpriteAppearance => ({
+  version: 1,
+  body: "female",
+  layers: [
+    {
+      slot: "body",
+      profile: "body",
+      color: "ivory",
+    },
+    {
+      slot: "head",
+      profile: "head-soft",
+      color: "ivory",
+      eyes: "brown",
+    },
+    {
+      slot: "hair",
+      profile: "hair-wavy",
+      color: "gray",
+    },
+    {
+      slot: "legs",
+      profile: "loose-training-trousers",
+      color: "purple",
+    },
+    {
+      slot: "feet",
+      profile: "boots",
+      color: "purple",
+    },
+    {
+      slot: "CHEST",
+      profile: "ceremonial-wrap",
+      color: divine ? "white" : "purple",
+      materialColors: {
+        cloth: divine ? "white" : "purple",
+        secondary: "white",
+        trim: "gold",
+        leather: "gold",
+      },
+    },
+    {
+      slot: "HEAD",
+      profile: "radiant-wheel",
+      color: "gold",
+      materialColors: {
+        metal: "gold",
+        secondary: "purple",
+      },
+    },
+    {
+      slot: "HAND_2",
+      profile: "ceremonial-lantern",
+      color: "gold",
+      mirror: true,
+      materialColors: {
+        metal: "gold",
+        trim: "gold",
+        gem: "purple",
+      },
+    },
+  ],
+});
+
 const crownholdOutfit = (role: "sealbearer" | "herald" | "watch"): SpriteAppearance => {
   const herald = role === "herald";
   const sealbearer = role === "sealbearer";
@@ -27265,72 +27329,15 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
     },
     {
-      appearance: {
-        version: 1,
-        body: "female",
-        layers: [
-          {
-            slot: "body",
-            profile: "body",
-            color: "ivory",
-          },
-          {
-            slot: "head",
-            profile: "head-soft",
-            color: "ivory",
-            eyes: "brown",
-          },
-          {
-            slot: "hair",
-            profile: "hair-wavy",
-            color: "gray",
-          },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "purple",
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "purple",
-          },
-          {
-            slot: "CHEST",
-            profile: "ceremonial-wrap",
-            color: "purple",
-            materialColors: {
-              cloth: "purple",
-              secondary: "white",
-              trim: "gold",
-              leather: "gold",
-            },
-          },
-          {
-            slot: "HEAD",
-            profile: "radiant-wheel",
-            color: "gold",
-            materialColors: {
-              metal: "gold",
-              secondary: "purple",
-            },
-          },
-          {
-            slot: "HAND_2",
-            profile: "ceremonial-lantern",
-            color: "gold",
-            mirror: true,
-            materialColors: {
-              metal: "gold",
-              trim: "gold",
-              gem: "purple",
-            },
-          },
-        ],
-      },
+      appearance: radiantOutfit(true),
       files: [
         "https://uploadthing.b-cdn.net/f/_4klyO6uSAhyewLQ-6qYu.webp",
         "https://uploadthing.b-cdn.net/f/thumbnail-WATKlqdJAijW0gyXlgyqP.png",
+      ],
+    },
+    {
+      appearance: radiantOutfit(false),
+      files: [
         "https://uploadthing.b-cdn.net/f/WcRihRlPNO7qFWEsAbpUr.webp",
         "https://uploadthing.b-cdn.net/f/thumbnail-vnf2i5Gwoqzk_HCO6f_3w.png",
       ],

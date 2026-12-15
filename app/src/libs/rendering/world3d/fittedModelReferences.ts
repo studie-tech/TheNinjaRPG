@@ -681,6 +681,17 @@ const keeperOutfit = new Map([
   ["HAND_2", "ampoule-toolcase"],
 ]);
 
+const radiantOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-wavy"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "ceremonial-wrap"],
+  ["HEAD", "radiant-wheel"],
+  ["HAND_2", "ceremonial-lantern"],
+]);
+
 const completeOutfits = {
   female: [
     fieldCoatOutfit,
@@ -694,6 +705,7 @@ const completeOutfits = {
     threadDollOutfit,
     echoesOutfit,
     glasswrightOutfit,
+    radiantOutfit,
   ],
   male: [
     plateOutfit,
@@ -753,7 +765,28 @@ const toolFits = new Map([
     characterManifestReferenceValidator.parse(fitted["headband-tied"].withQuestTools),
   ],
 ]);
+// Keep the lantern clear of the layered robe in idle. The longer hair sits inside the halo.
+const radiantFits = new Map([
+  ["body", characterManifestReferenceValidator.parse(fitted.body.withRadiantWheel)],
+  [
+    "ceremonial-wrap",
+    characterManifestReferenceValidator.parse(
+      fitted["ceremonial-wrap"].withRadiantWheel,
+    ),
+  ],
+  [
+    "loose-training-trousers",
+    characterManifestReferenceValidator.parse(
+      fitted["loose-training-trousers"].withRadiantWheel,
+    ),
+  ],
+  [
+    "hair-wavy",
+    characterManifestReferenceValidator.parse(fitted["hair-wavy"].withRadiantWheel),
+  ],
+]);
 const outfitFits = new Map([
+  [radiantOutfit, radiantFits],
   [echoesOutfit, echoFits],
   [glasswrightOutfit, echoFits],
   [sealbearerOutfit, toolFits],

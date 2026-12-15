@@ -856,6 +856,20 @@ it.each([
     profile: "ampoule-toolcase",
   },
   {
+    name: "Unmeishi",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/WcRihRlPNO7qFWEsAbpUr.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-vnf2i5Gwoqzk_HCO6f_3w.png",
+    size: 8,
+    profile: "ceremonial-lantern",
+  },
+  {
+    name: "Divine Unmeishi",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/_4klyO6uSAhyewLQ-6qYu.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-WATKlqdJAijW0gyXlgyqP.png",
+    size: 8,
+    profile: "ceremonial-lantern",
+  },
+  {
     name: "Spiral Saboteur",
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",
@@ -948,9 +962,20 @@ it.each([
     }
     const refs = fittedModelReferences(look, lookup);
     expect(refs?.size).toBe(size);
+    if (profile === "ceremonial-lantern") {
+      const robe = look.layers.find((layer) => layer.slot === "CHEST");
+      const color = name === "Divine Unmeishi" ? "white" : "purple";
+      expect(robe?.color).toBe(color);
+      expect(robe?.materialColors?.cloth).toBe(color);
+    }
     if (refs?.has("ceremonial-wrap")) {
       const robe = fitted["ceremonial-wrap"];
-      const expected = profile === "echo-fan" ? robe.withEchoFan : robe.manifest;
+      const expected =
+        profile === "echo-fan"
+          ? robe.withEchoFan
+          : profile === "ceremonial-lantern"
+            ? robe.withRadiantWheel
+            : robe.manifest;
       expect(refs.get("ceremonial-wrap")?.sha256).toBe(expected.sha256);
     }
     expect(refs?.get(profile)?.sha256).toBe(fitted[profile].manifest.sha256);
@@ -1023,4 +1048,31 @@ it("keeps hand orientation and the wide sash together on the Keeper", () => {
       ),
     ).toBeUndefined();
   }
+});
+
+it("keeps the extended idle and robe specific to the complete lantern outfit", () => {
+  const look = resolveWorldActorAppearance({
+    isAi: true,
+    avatar: "https://ui0arpl8sm.ufs.sh/f/WcRihRlPNO7qFWEsAbpUr.webp",
+  });
+  if (!look) throw Error("Missing lantern outfit");
+  const refs = fittedModelReferences(look, lookup);
+  for (const id of [
+    "body",
+    "hair-wavy",
+    "ceremonial-wrap",
+    "loose-training-trousers",
+  ] as const) {
+    expect(refs?.get(id)).toEqual(
+      characterManifestReferenceValidator.parse(fitted[id].withRadiantWheel),
+    );
+    expect(refs?.get(id)?.sha256).not.toBe(fitted[id].manifest.sha256);
+  }
+  const layers = look.layers.filter((layer) => layer.slot !== "HAND_2");
+  expect(fittedModelReferences({ ...look, layers }, lookup)).toBeUndefined();
+  expect(
+    fittedModelReferences(look, (id) =>
+      id === "radiant-wheel" ? lookup("shirt") : lookup(id),
+    ),
+  ).toBeUndefined();
 });
