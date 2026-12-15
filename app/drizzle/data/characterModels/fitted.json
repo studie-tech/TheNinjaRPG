@@ -7,6 +7,13 @@
       "bytes": 1999,
       "category": "equipment",
       "format": "model"
+    },
+    "withRadiantWheel": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhX6HUvMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+      "sha256": "521c06ac5edeffc4e9b206ff1e70571b5f97d327602d8eab380ceeeb4c0e4e7e",
+      "bytes": 1472,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "head-hard": {
@@ -85,6 +92,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCZXwVF26OYrIJuNP1pvSyz29edFtKbngjRcA",
       "sha256": "5b50254686d0661ad753eb2daa4ea1a139fbbe1b4494ad2b045d16f6da9dbeea",
       "bytes": 3517,
+      "category": "body",
+      "format": "model"
+    },
+    "withRadiantWheel": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeCpL5xyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+      "sha256": "749a111d9aaf9c55f2bf56996344d276b60ed633e2757cdb337c6836bcb67ca4",
+      "bytes": 3499,
       "category": "body",
       "format": "model"
     }
@@ -734,6 +748,13 @@
       "bytes": 1246,
       "category": "hair",
       "format": "model"
+    },
+    "withRadiantWheel": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJp3FzjSbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
+      "sha256": "68e13aa8cccc6280a3c628b8ad9d5753477ac024a9cd194b2469e921862b19e6",
+      "bytes": 1226,
+      "category": "hair",
+      "format": "model"
     }
   },
   "court-coat": {
@@ -916,6 +937,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1zhljqI6bo95WClq4K0wxZUmJcvThgdVenO3",
       "sha256": "f712cf9487c6d7fcec0dd05bf26b419e7012f935b877c4a8629234cc94e89e9b",
       "bytes": 1685,
+      "category": "equipment",
+      "format": "model"
+    },
+    "withRadiantWheel": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdbZ80joP62PI3ciLaYzgVX8FopBADxSrGmvQ",
+      "sha256": "0fec6a71c83916501ae4ae45679bf1e618591b990233870c7273c315ba11de3d",
+      "bytes": 1686,
       "category": "equipment",
       "format": "model"
     }
@@ -1370,6 +1398,26 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJapPVgwYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
       "sha256": "4177794bbed5408db9b4c1a6bab0cb875bbb9c9464b7458c9f50df4daaf48358",
       "bytes": 1341,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "radiant-wheel": {
+    "source": "1bb81a6f6d5dc3e8cab1104fa1c26320645e61d75845eaabd2442a2967bfa42e",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhm2zncMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+      "sha256": "0687acb3012934ce4ebe176a75cbbebb1074157937280159a022ccea3fb439d4",
+      "bytes": 1476,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "ceremonial-lantern": {
+    "source": "d9a710e4ad9811b1ba3eeb4abd4258eadc91b74954763dad7043bf0975353214",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJezinPdyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+      "sha256": "7bc3030ea4beaf5306767f162f9347dad01185cbc8fd92a7aad98900e71ff6fd",
+      "bytes": 1321,
       "category": "equipment",
       "format": "model"
     }
