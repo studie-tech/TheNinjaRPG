@@ -138,6 +138,7 @@ export const configureWorldCloudMaterials = (root: Object3D) => {
       shader.fragmentShader = `${fragment}\n${shader.fragmentShader}`.replace(
         "#include <lights_fragment_end>",
         `#include <lights_fragment_end>
+         #define WORLD_CLOUD_LIGHT
          float cloudLight = worldCloudLight();
          reflectedLight.directDiffuse *= cloudLight;
          reflectedLight.directSpecular *= cloudLight;`,

@@ -36,6 +36,7 @@ export const createCharacterModel = (
   template: Object3D,
   pieces: readonly CharacterModelPiece[],
   resolveMaterial: (material: Material) => Material = characterMaterialResolver(),
+  fitted = false,
 ) => {
   const root = clone(template);
   root.updateMatrixWorld(true);
@@ -249,7 +250,7 @@ export const createCharacterModel = (
       attachmentBones,
     );
     batch = batchCharacterMeshes(outfit);
-    releaseSkinning = configureCharacterSkinning(outfit);
+    releaseSkinning = configureCharacterSkinning(outfit, fitted);
     releaseFlames = configureCharacterFlames(root);
     releaseEquipment = configureCharacterEquipment(
       root,
