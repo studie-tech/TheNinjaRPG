@@ -84,6 +84,35 @@ export const colorCharacterPixels = (
     throw new Error("Character model texture labels are invalid");
   const mask = readCharacterModelDyeMask(metadata);
   const { reference } = metadata;
+  // The face atlas starts with unpainted skin. Measure the painted features
+  // relative to it per channel so the nose, lips and cheeks retain their hue.
+  const skinChannel = Number(mask[0]);
+  let skinScale: Color | undefined;
+  if (
+    metadata.surface === 1 &&
+    metadata.original &&
+    selection.skin &&
+    metadata.identityChannels?.[skinChannel - 1] === "skin"
+  ) {
+    const { r, g, b } = new Color().setRGB(
+      (source[0] ?? 0) / 255,
+      (source[1] ?? 0) / 255,
+      (source[2] ?? 0) / 255,
+      SRGBColorSpace,
+    );
+    if (Math.min(r, g, b) > 0.01) {
+      const intensity = characterDyeIntensity(
+        [r, g, b],
+        metadata.references?.[skinChannel - 1] ?? reference,
+        true,
+      );
+      skinScale = new Color(
+        selection.skin[0] / r,
+        selection.skin[1] / g,
+        selection.skin[2] / b,
+      ).multiplyScalar(intensity);
+    }
+  }
   const pixels = new Uint8Array(source);
   const cache = new Map<number, number>();
   const color = new Color();
@@ -101,7 +130,9 @@ export const colorCharacterPixels = (
       color.g *= base[1];
       color.b *= base[2];
       const target = paintedTarget(metadata, selection, channel);
-      if (target) {
+      if (skinScale && channel === skinChannel) {
+        color.multiply(skinScale);
+      } else if (target) {
         const intensity = characterDyeIntensity(
           [color.r, color.g, color.b],
           metadata.references?.[channel - 1] ?? reference,
