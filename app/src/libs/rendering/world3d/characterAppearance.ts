@@ -302,10 +302,18 @@ export const characterModelAppearancePlan = (
       );
     }),
   );
+  // A hood can replace the full hairstyle while its fringe still needs the saved dye.
   const identity = (category: "body" | "hair" | "head") =>
     visible.find(
       (layer) => definitions.get(layer.profile)?.metadata.category === category,
-    );
+    ) ??
+    (category === "hair"
+      ? appearance.layers.find(
+          (layer) =>
+            layer.slot === "hair" &&
+            definitions.get(layer.profile)?.metadata.category === "hair",
+        )
+      : undefined);
   const skin = identity("body")?.color ?? "light",
     hair = identity("hair")?.color ?? "black",
     eyes = identity("head")?.eyes ?? "blue";

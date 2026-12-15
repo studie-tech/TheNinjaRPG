@@ -272,3 +272,61 @@ it("keeps the exam outfit fitted across the quest portrait and thumbnail", () =>
     fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
   ).toEqual(refs);
 });
+
+it("keeps the complete Sealwright coat and guards together across portrait sizes", () => {
+  const look = resolveWorldActorAppearance({
+    isAi: true,
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RBW5KsIXmTGR710D2y2Y7-main-5cda5e3df1ac.webp",
+  });
+  if (!look) throw Error("Missing Sealwright");
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RBW5KsIXmTGR710D2y2Y7-thumbnail-d8585a1cbbce.png",
+    }),
+  ).toEqual(look);
+  const refs = fittedModelReferences(look, lookup);
+  expect(refs?.size).toBe(14);
+  expect(refs?.get("tidebound-travel-coat")?.sha256).toBe(
+    fitted["tidebound-travel-coat"].manifest.sha256,
+  );
+  expect(
+    fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+  ).toEqual(refs);
+  for (const layer of look.layers) {
+    expect(
+      fittedModelReferences(
+        { ...look, layers: look.layers.filter((other) => other !== layer) },
+        lookup,
+      ),
+    ).toBeUndefined();
+  }
+  expect(
+    fittedModelReferences(look, (id) => (id === "hood" ? undefined : lookup(id))),
+  ).toBeUndefined();
+});
+it.each(["Male", "Female"])(
+  "keeps the %s hood clear of other collars and headwear",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const hood = { slot: "HEAD", profile: "hood", color: "black" } as const;
+    const worn = withSpriteEquipment(starter, [hood]);
+    expect(fittedModelReferences(worn, lookup)?.get("hood")?.sha256).toBe(
+      fitted.hood.manifest.sha256,
+    );
+    for (const [slot, profile] of [
+      ["ITEM_1", "scarf"],
+      ["KEYSTONE", "crown"],
+      ["KEYSTONE", "piercing"],
+      ["CHEST", "necklace"],
+    ] as const) {
+      const conflict = withSpriteEquipment(starter, [
+        hood,
+        { slot, profile, color: "black" },
+      ]);
+      expect(fittedModelReferences(conflict, lookup)).toBeUndefined();
+    }
+  },
+);

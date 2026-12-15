@@ -338,5 +338,85 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  "wrapped-forearm-plates": {
+    "source": "025a3d76054011627aae3a8340ab1a423b8cc8cee475857f190c6dcc44113d69",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJn8VKOSmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+      "sha256": "2dfb02b6f5c56ac9e82b30a75e1a8e25bd2d283de7f245ee3076009c2ccaf262",
+      "bytes": 1558,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "hanging-side-sash": {
+    "source": "75ec656b8ad69c9b8e02da9b86552be7ce90d58c373b078c716e5063cdfc5286",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJD85k9IzEwoh0WXMnscL279N8ayVQUCbRzS3p",
+      "sha256": "5804cab5c38a7c7ab05fa8c317be109f3652b9f5e90b89d1ee07fdf20e25830b",
+      "bytes": 1478,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "bound-shin-guards": {
+    "source": "be37d79e9ab0d1c682a46a7122744b50681cbb5bf9a0c6a9b2a747c485b54253",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpfTq8rbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
+      "sha256": "5b0aebd1e9b0d86e9595fe80ab3444a0d2bf3c63e19a4d9a111c9542ba157751",
+      "bytes": 1512,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "field-shoulder-guards": {
+    "source": "d36480c5cbaead79872d1061e6f3ca9b77fe68aa6f83fb508669ec42879cbbe0",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHxtPleQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "404783a3984c9369eb67e6e9394b057c0ab1069a72d7c3d49d096effff5349d1",
+      "bytes": 1556,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "hair-low-knot": {
+    "source": "456ad7b3259b537ab03d59b2c0fe904e061068060ebf5311969a80dcca8c4056",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy2UDxg4ukVH2MI5Lo4ehEfAXvZdcmtWqPg7r",
+      "sha256": "f55efe47f852489751175e375c3f1c6ff4c75b84e12460feef6734462c806dd2",
+      "bytes": 1242,
+      "category": "hair",
+      "format": "model"
+    }
+  },
+  "neck-wrap": {
+    "source": "572be27c05f207a23d1bc9b00f2e3b4b2058f7e3b80f0c210f54c59c5c6253c9",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTXPQzni5IU29dZYJPoOKSh5vmlqatMub3Eig",
+      "sha256": "c3a4eb5f8827a2ca877b45ac7cece664ba7ccd8698d0f17fe7787df004119e13",
+      "bytes": 1473,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "tidebound-travel-coat": {
+    "source": "ed811a01e356a661aef2f1fa13aaff40a7448deee031cc1ebbb513276090a4fc",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0VMm0grYldRWJcD6vE10SjNsXHeA9pVMfQiz",
+      "sha256": "0bd6185eb10d56ca92390fdc930272b7db0aed5b2f8ef104d2ba1ec94d89b606",
+      "bytes": 1748,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "hood": {
+    "source": "5cc26024f18b8c1fd5aa21090f293a201e918e25ae7bf7a840f9a92b7d96e4b8",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuPvuT1CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+      "sha256": "675b93aabd74293d62df1071e8bde79bf1b2bd1430a586ed666e48734cad1448",
+      "bytes": 1482,
+      "category": "headgear",
+      "format": "model"
+    }
   }
 }
