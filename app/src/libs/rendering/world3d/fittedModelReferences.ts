@@ -230,6 +230,40 @@ const hoodedFieldCoatOutfit = new Map([
   ["HANDS", "fingerless-gloves"],
 ]);
 
+const ghostOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-parted"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "robe"],
+  ["FACE", "smooth-face-mask"],
+  ["NECK", "neck-wrap"],
+]);
+
+const unmaskedCourtOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-wavy"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "court-coat"],
+  ["HAND", "gloves"],
+  ["NECK", "neck-wrap"],
+]);
+
+const maskedCourtOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-parted"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "court-coat"],
+  ["HAND", "gloves"],
+  ["NECK", "neck-wrap"],
+  ["FACE", "smooth-face-mask"],
+]);
+
 const completeOutfits = {
   female: [fieldCoatOutfit, hoodedFieldCoatOutfit],
   male: [
@@ -241,6 +275,9 @@ const completeOutfits = {
     spiralScoutOutfit,
     spiralAdeptOutfit,
     fieldWrapOutfit,
+    ghostOutfit,
+    unmaskedCourtOutfit,
+    maskedCourtOutfit,
   ],
 };
 

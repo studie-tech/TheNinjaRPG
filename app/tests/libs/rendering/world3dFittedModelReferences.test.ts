@@ -528,6 +528,7 @@ it.each([
     avatarLight:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-thumbnail-7461ed19aed9.png",
     size: 11,
+    profile: "spiral-scout-wrap",
   },
   {
     name: "Spiral Scout",
@@ -536,6 +537,7 @@ it.each([
     avatarLight:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-z-GRVaZZ6NG_FCig4UwhD-thumbnail-97d536b171b2.png",
     size: 11,
+    profile: "spiral-scout-wrap",
   },
   {
     name: "Spiral Dust Adept",
@@ -544,44 +546,14 @@ it.each([
     avatarLight:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0Jf6KNZgKQWtVGUzFkpnk-thumbnail-9e12aa240a95.png",
     size: 12,
+    profile: "spiral-scout-wrap",
   },
-])(
-  "fits the complete $name outfit across portrait sizes",
-  ({ avatar, avatarLight, size }) => {
-    const look = resolveWorldActorAppearance({ isAi: true, avatar });
-    if (!look) throw Error("Missing Spiral outfit");
-    expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
-    const refs = fittedModelReferences(look, lookup);
-    expect(refs?.size).toBe(size);
-    expect(refs?.get("spiral-scout-wrap")?.sha256).toBe(
-      fitted["spiral-scout-wrap"].manifest.sha256,
-    );
-    expect(
-      fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
-    ).toEqual(refs);
-    expect(fittedModelReferences({ ...look, body: "female" }, lookup)).toBeUndefined();
-    for (const layer of look.layers) {
-      expect(
-        fittedModelReferences(
-          { ...look, layers: look.layers.filter((other) => other !== layer) },
-          lookup,
-        ),
-      ).toBeUndefined();
-      expect(
-        fittedModelReferences(look, (id) =>
-          id === layer.profile ? undefined : lookup(id),
-        ),
-      ).toBeUndefined();
-    }
-  },
-);
-
-it.each([
   {
     name: "Mara Vane",
     avatar: "https://ui0arpl8sm.ufs.sh/f/content-AIIydZ6pbGGpU1JTXPNRP-0.webp",
     avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-adG0NzQWm_h2PD5PQdNls.png",
     size: 9,
+    profile: "long-sleeved-field-coat",
   },
   {
     name: "Haki",
@@ -590,21 +562,48 @@ it.each([
     avatarLight:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-T7TYehJfXths45JKAutZe-thumbnail-99202f0704e9.png",
     size: 9,
+    profile: "long-sleeved-field-wrap",
   },
   {
     name: "Sable Crow",
     avatar: "https://ui0arpl8sm.ufs.sh/f/content-L-g9faFE3GKLVRSs-LTid-0.webp",
     avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-Lx9kRwgV8kZZFQcG7AuyA.png",
     size: 9,
+    profile: "long-sleeved-field-coat",
   },
-])(
+  {
+    name: "Old Ghost",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-g8l7lt-ua1ptrWvhqjrnl-main-7118349e6c67.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-g8l7lt-ua1ptrWvhqjrnl-thumbnail-965cf9a0101b.png",
+    size: 8,
+    profile: "robe",
+  },
+  {
+    name: "The Count Unmasked",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-DzhOZMl_FOPwO8XzqsGhP-main-d0425a869eb2.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-DzhOZMl_FOPwO8XzqsGhP-thumbnail-4d987797f2da.png",
+    size: 8,
+    profile: "court-coat",
+  },
+  {
+    name: "The Count",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-FhRaJlJJoBZgYeeqseBmz-main-5ff98cfc1881.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-FhRaJlJJoBZgYeeqseBmz-thumbnail-52bb524ddb76.png",
+    size: 9,
+    profile: "court-coat",
+  },
+] as const)(
   "fits the complete $name outfit across portrait sizes",
-  ({ avatar, avatarLight, size }) => {
+  ({ avatar, avatarLight, size, profile }) => {
     const look = resolveWorldActorAppearance({ isAi: true, avatar });
-    if (!look) throw Error("Missing field outfit");
+    if (!look) throw Error("Missing character outfit");
     expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
-    const profile =
-      look.body === "female" ? "long-sleeved-field-coat" : "long-sleeved-field-wrap";
     const refs = fittedModelReferences(look, lookup);
     expect(refs?.size).toBe(size);
     expect(refs?.get(profile)?.sha256).toBe(fitted[profile].manifest.sha256);

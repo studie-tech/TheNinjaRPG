@@ -698,5 +698,45 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  "hair-parted": {
+    "source": "1eee454057634f368a0e8381e9fadff2063589b348404813c4d9537b227f9083",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQvBFNcmojJ0EqeDCvBrNmZaXVdY97gSpOWi",
+      "sha256": "60db08b1e192ac598664a1c7feee812faa7e8cd8b542766487aca24814a15cbc",
+      "bytes": 1250,
+      "category": "hair",
+      "format": "model"
+    }
+  },
+  "smooth-face-mask": {
+    "source": "090079246ac377f388e108cbd2fa3b651cbc1ceb2f4ba5d8897ab519c51b8c8d",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPoGr40pKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
+      "sha256": "271bc88f5f8c572471ba485d487b9ea56d4333fd45bd27ea7475ddc6a80e5049",
+      "bytes": 1513,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "hair-wavy": {
+    "source": "abb6685ef5b9e43df84cfa4d390dc8b5f8bde0d51cfee9ede5a3acd64207f345",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGnbNI1RfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+      "sha256": "f77fef9723a267dd1c4d4d8d337aa48abd08f73ea3370e11c45b33be13643ded",
+      "bytes": 1246,
+      "category": "hair",
+      "format": "model"
+    }
+  },
+  "court-coat": {
+    "source": "1cace9ca7ebefe818b43ac94a359e91ad475c19a6a8373f45c8ccdcca442c12f",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHUYC5xQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "0d7e3d87983475e60456ea3cea86086dede6ab611caeca8ef9bcdba8c2a3f038",
+      "bytes": 1709,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }
