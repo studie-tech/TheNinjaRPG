@@ -70,6 +70,60 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "ties the %s ponytail above a folded cloak only while both are visible",
+  (gender) => {
+    const starter = resolveSpriteAppearance({
+      gender,
+      attributes: ["Ponytail", "Blonde Hair"],
+    });
+    const saved = structuredClone(starter);
+    for (const slot of ["CHEST", "ITEM_6"]) {
+      const cloak = { slot, profile: "hooded-cloak", color: "blue" };
+      const worn = withSpriteEquipment(starter, [cloak]);
+      const refs = fittedModelReferences(worn, lookup);
+      expect(refs?.get("hair-ponytail")?.sha256).toBe(
+        fitted["hair-ponytail"].withFoldedCloak.sha256,
+      );
+      expect(refs?.get("hooded-cloak")?.sha256).toBe(
+        fitted["hooded-cloak"].withLayeredHair.sha256,
+      );
+      expect(
+        fittedModelReferences({ ...worn, layers: [...worn.layers].reverse() }, lookup),
+      ).toEqual(refs);
+      for (const changed of ["hair-ponytail", "hooded-cloak"]) {
+        expect(
+          fittedModelReferences(worn, (id) =>
+            id === changed ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
+      }
+      const covered = withSpriteEquipment(starter, [
+        cloak,
+        { slot: "HEAD", profile: "hood", color: "blue" },
+      ]);
+      const hooded = fittedModelReferences(covered, lookup);
+      expect(hooded?.get("hair-ponytail")?.sha256).toBe(
+        fitted["hair-ponytail"].manifest.sha256,
+      );
+      expect(hooded?.get("hooded-cloak")?.sha256).toBe(
+        fitted["hooded-cloak"].manifest.sha256,
+      );
+      for (const profile of ["mask", "glasses"]) {
+        const crowded = withSpriteEquipment(starter, [
+          cloak,
+          { slot: "HEAD", profile, color: "blue" },
+        ]);
+        expect(fittedModelReferences(crowded, lookup)).toBeUndefined();
+      }
+    }
+    expect(fittedModelReferences(starter, lookup)?.get("hair-ponytail")?.sha256).toBe(
+      fitted["hair-ponytail"].manifest.sha256,
+    );
+    expect(starter).toEqual(saved);
+  },
+);
+
+it.each(["Male", "Female"])(
   "uses fitted layered hair on the %s starter and keeps collar clearance",
   (gender) => {
     for (const [trait, profile] of [

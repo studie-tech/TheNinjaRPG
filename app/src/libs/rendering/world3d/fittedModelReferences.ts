@@ -37,6 +37,9 @@ for (const [id, entry] of Object.entries(fitted)) {
     );
   }
 }
+const tiedPonytail = characterManifestReferenceValidator.parse(
+  fitted["hair-ponytail"].withFoldedCloak,
+);
 const foldedCloak = characterManifestReferenceValidator.parse(
   fitted["hooded-cloak"].withLayeredHair,
 );
@@ -981,12 +984,13 @@ export const fittedModelReferences = (
   // Check clearance against every visible layer, regardless of inventory slot.
   if (!replacesHair) {
     const hair = appearance.layers.find(({ slot }) => slot === "hair");
-    const tucked = hair && layeredHair.get(hair.profile);
+    const tiePonytail = hair?.profile === "hair-ponytail" && result.has("hooded-cloak");
+    const tucked = tiePonytail ? tiedPonytail : hair && layeredHair.get(hair.profile);
     if (hair && tucked) {
       let needsTuck = false;
       for (const { slot, profile } of appearance.layers) {
         if (slot === "hair" || slot === "head" || clearOfHair.has(profile)) continue;
-        if (raisedCollars.has(profile)) {
+        if (tiePonytail ? profile === "hooded-cloak" : raisedCollars.has(profile)) {
           needsTuck = true;
           continue;
         }
@@ -1038,10 +1042,7 @@ export const fittedModelReferences = (
   // The folded cloak clears a hood, but its clasp crosses a scarf or necklace.
   if (
     result.has("hooded-cloak") &&
-    (result.has("scarf") ||
-      result.has("beads") ||
-      result.has("necklace") ||
-      (result.has("hair-ponytail") && !coversHair))
+    (result.has("scarf") || result.has("beads") || result.has("necklace"))
   )
     return;
   if (result.has("helmet-horned") && (result.has("robe") || result.has("hooded-cloak")))

@@ -64,6 +64,13 @@
       "bytes": 1270,
       "category": "hair",
       "format": "model"
+    },
+    "withFoldedCloak": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuayleKCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+      "sha256": "e492a755fd9f7bbd060ce72076db24cf7f199d9b0366113c0dadc3c641ee02d3",
+      "bytes": 1274,
+      "category": "hair",
+      "format": "model"
     }
   },
   "head-soft": {
