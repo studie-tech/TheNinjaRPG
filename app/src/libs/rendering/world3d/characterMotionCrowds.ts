@@ -6,6 +6,7 @@ import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/character
 import { prepareCharacterCloth } from "@/libs/rendering/world3d/characterCloth";
 import { createCharacterCrowd } from "@/libs/rendering/world3d/characterCrowd";
 import { composeCharacterGroundMotion } from "@/libs/rendering/world3d/characterGroundContact";
+import { createCharacterPoseTextures } from "@/libs/rendering/world3d/characterPoseAtlas";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type {
   CharacterModelAnimations,
@@ -32,7 +33,8 @@ export const createCharacterMotionCrowds = async (
   } = {},
 ) => {
   signal.throwIfAborted();
-  const container = new Group(),
+  const textures = createCharacterPoseTextures(),
+    container = new Group(),
     families: Family[] = [],
     owned = new Set<Geometry>(),
     leases: ReturnType<typeof acquireCharacterModelAnimation>[] = [];
@@ -128,7 +130,10 @@ export const createCharacterMotionCrowds = async (
         await prepareCharacterCloth(model.root, clips);
         request.throwIfAborted();
         if (disposed) throw new Error("Character crowd was disposed");
-        const crowd = createCharacterCrowd(model, clips, capacity, { effects: true });
+        const crowd = createCharacterCrowd(model, clips, capacity, {
+          effects: true,
+          textures,
+        });
         geometry.crowds.push(crowd);
         for (const other of matching) geometry.selected.set(other, crowd);
       }

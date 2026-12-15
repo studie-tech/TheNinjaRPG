@@ -30,8 +30,12 @@ import {
   sampleCharacterEquipment,
 } from "@/libs/rendering/world3d/characterEquipment";
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
-import { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characterPoseAtlas";
+import {
+  createCharacterPoseAtlas,
+  createCharacterPoseTextures,
+} from "@/libs/rendering/world3d/characterPoseAtlas";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
+import { poseMatrix } from "./characterPoseFixture";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -139,11 +143,7 @@ it("keeps rigid release visibility discrete in crowd colour and shadow passes wi
     [1, false],
   ] as const) {
     const pose = atlas.sample("shoot", time, false),
-      values = atlas.texture.image.data as Float32Array,
-      matrix = new Matrix4().fromArray(
-        values,
-        pose.x * atlas.texture.image.width * 4 + 2 * 16,
-      );
+      matrix = poseMatrix(atlas, pose.x, 2);
     // The row immediately before release stays fully sized; the release row is finite and collapsed.
     expect(new Vector3().setFromMatrixScale(matrix).lengthSq() > 0).toBe(visible);
     expect(matrix.elements.every(Number.isFinite)).toBe(true);
@@ -191,13 +191,8 @@ it("bakes dropped equipment into independent rigid matrices without changing the
   expect(f.skeleton.bones).toHaveLength(2);
   expect(atlas.attachments.get(socket)).toBe(2);
   expect(socket.parent).toBe(f.hand);
-  const data = atlas.texture.image.data;
-  if (!(data instanceof Float32Array)) throw new Error("Missing rigid pose rows");
   const end = atlas.sample("die", 1, false),
-    matrix = new Matrix4().fromArray(
-      data,
-      end.x * atlas.texture.image.width * 4 + 2 * 16,
-    ),
+    matrix = poseMatrix(atlas, end.x, 2),
     mixer = new AnimationMixer(f.root),
     action = mixer.clipAction(clip);
   action.setLoop(LoopOnce, 1);
@@ -285,10 +280,8 @@ it("stores clamped end poses, loops and finite sampled transforms without leavin
   const f = fixture(),
     atlas = createCharacterPoseAtlas(f, [f.clip]);
   cleanups.push(atlas.dispose);
-  const end = atlas.sample("walk", 2, false),
-    data = atlas.texture.image.data;
-  if (!(data instanceof Float32Array)) throw new Error("Missing floating pose table");
-  const matrix = new Matrix4().fromArray(data, end.x * 2 * 16);
+  const end = atlas.sample("walk", 2, false);
+  const matrix = poseMatrix(atlas, end.x, 0);
   expect(new Vector3().setFromMatrixPosition(matrix).x).toBeCloseTo(2, 6);
   expect(atlas.sample("walk", 1).toArray()).toEqual([0, 1, 0]);
   expect(atlas.sample("walk", 0.5).x).toBe(30);
@@ -402,10 +395,8 @@ it("restores dropped equipment before measuring crowd attachment reference matri
   mixer.setTime(0.9);
   sampleCharacterEquipment(f.root, mixer, clip, 0.9);
   expect(socket.parent).not.toBe(f.hand);
-  const atlas = createCharacterPoseAtlas(f, [f.clip]),
-    data = atlas.texture.image.data;
-  if (!(data instanceof Float32Array)) throw new Error("Missing crowd pose data");
-  const matrix = new Matrix4().fromArray(data, f.skeleton.bones.length * 16);
+  const atlas = createCharacterPoseAtlas(f, [f.clip]);
+  const matrix = poseMatrix(atlas, 0, f.skeleton.bones.length);
   expect(matrix.elements).toEqual(new Matrix4().elements);
   expect(socket.parent).toBe(f.hand);
   atlas.dispose();
@@ -423,11 +414,9 @@ it("shares uniform sample rows with authored keys without losing the final pose"
     atlas = createCharacterPoseAtlas(f, [clip]);
   cleanups.push(atlas.dispose);
   expect(atlas.texture.image.height).toBe(61);
-  const end = atlas.sample("walk", 1, false),
-    data = atlas.texture.image.data;
-  if (!(data instanceof Float32Array)) throw new Error("Missing floating pose table");
+  const end = atlas.sample("walk", 1, false);
   expect(end.toArray()).toEqual([60, 60, 0]);
-  const matrix = new Matrix4().fromArray(data, end.x * 2 * 16);
+  const matrix = poseMatrix(atlas, end.x, 0);
   expect(new Vector3().setFromMatrixPosition(matrix).x).toBeCloseTo(1, 6);
 });
 
@@ -452,10 +441,8 @@ it("keeps an authored attack reversal between uniform samples and removes the te
   ]);
   const atlas = createCharacterPoseAtlas(f, [clip]);
   cleanups.push(atlas.dispose);
-  const sample = atlas.sample("attack", 0.5, false),
-    data = atlas.texture.image.data;
-  if (!(data instanceof Float32Array)) throw new Error("Missing floating pose table");
-  const matrix = new Matrix4().fromArray(data, sample.x * 2 * 16);
+  const sample = atlas.sample("attack", 0.5, false);
+  const matrix = poseMatrix(atlas, sample.x, 0);
   expect(new Vector3().setFromMatrixPosition(matrix).x).toBeCloseTo(1, 6);
   expect(sample.z).toBe(0);
   expect(f.root.position.toArray()).toEqual([12, 0, 3]);
@@ -529,4 +516,43 @@ it("culls by complete animated bounds before consuming capacity and retains figu
   crowd.commit();
   for (const mesh of crowd.container.children)
     if (mesh instanceof InstancedMesh) expect(mesh.count).toBe(0);
+});
+
+it("shares only identical pose pixels within a scene until the final outfit releases them", () => {
+  const pool = createCharacterPoseTextures();
+  const a = fixture(),
+    b = fixture();
+  const first = createCharacterPoseAtlas(a, [a.clip], pool);
+  const second = createCharacterPoseAtlas(b, [b.clip], pool);
+  const otherScene = createCharacterPoseAtlas(a, [a.clip]);
+  cleanups.push(first.dispose, second.dispose, otherScene.dispose);
+  expect(second.texture).toBe(first.texture);
+  expect(second.bounds).not.toBe(first.bounds);
+  expect(otherScene.texture).not.toBe(first.texture);
+  let disposals = 0;
+  first.texture.addEventListener("dispose", () => disposals++);
+  first.dispose();
+  first.dispose();
+  expect(disposals).toBe(0);
+  expect(
+    poseMatrix(second, second.sample("walk", 1, false).x, 0).elements[12],
+  ).toBeCloseTo(2);
+  second.dispose();
+  expect(disposals).toBe(1);
+  const replacement = createCharacterPoseAtlas(a, [a.clip], pool);
+  cleanups.push(replacement.dispose);
+  expect(replacement.texture).not.toBe(first.texture);
+});
+
+it("distinguishes pose table dimensions and the last joint component", () => {
+  const pool = createCharacterPoseTextures();
+  const pixels = new Float32Array(24);
+  const first = pool.acquire(pixels, 3, 2);
+  const reshaped = pool.acquire(pixels.slice(), 6, 1);
+  const changed = pixels.slice();
+  changed[23] = 0.01;
+  const moved = pool.acquire(changed, 3, 2);
+  cleanups.push(first.dispose, reshaped.dispose, moved.dispose);
+  expect(first.texture).not.toBe(reshaped.texture);
+  expect(first.texture).not.toBe(moved.texture);
 });

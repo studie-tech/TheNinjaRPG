@@ -33,6 +33,7 @@ import {
 } from "@/libs/rendering/world3d/characterGroundContact";
 import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
 import { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characterPoseAtlas";
+import { poseMatrix } from "./characterPoseFixture";
 
 const template = () => {
   const root = new Group(),
@@ -95,17 +96,14 @@ describe("3D character assembly", () => {
     const atlas = createCharacterPoseAtlas(actor, [clip]);
     try {
       expect(actor.skeleton.bones).toHaveLength(19);
-      expect(atlas.texture.image.width).toBe(19 * 4);
+      expect(atlas.texture.image.width).toBe(19 * 3);
       expect(actor.skeleton.getBoneByName("joint_0")).toBeUndefined();
       const parent = actor.root.getObjectByName("joint_0")!;
       expect(parent).toBeInstanceOf(Bone);
       expect(actor.root.getObjectByName("cloth_hair_9")?.parent?.name).toBe("joint_1");
       expect(actor.root.getObjectByName("cloth_cape_9")?.parent?.name).toBe("joint_1");
       const sample = atlas.sample("walk", 1, false);
-      const matrix = new Matrix4().fromArray(
-        atlas.texture.image.data as Float32Array,
-        sample.x * atlas.texture.image.width * 4,
-      );
+      const matrix = poseMatrix(atlas, sample.x, 0);
       expect(new Vector3().applyMatrix4(matrix).x).toBeCloseTo(0.5, 6);
       parent.position.x = 0.5;
       actor.root.updateMatrixWorld(true);
@@ -252,10 +250,10 @@ describe("3D character assembly", () => {
     const atlas = createCharacterPoseAtlas(actor, [clip]);
     try {
       const sample = atlas.sample("die", 1, false),
-        matrix = new Matrix4().fromArray(
-          atlas.texture.image.data as Float32Array,
-          sample.x * atlas.texture.image.width * 4 +
-            actor.skeleton.bones.findIndex((bone) => bone.name === "hand") * 16,
+        matrix = poseMatrix(
+          atlas,
+          sample.x,
+          actor.skeleton.bones.findIndex((bone) => bone.name === "hand"),
         );
       expect(new Vector3(0, 1, 0).applyMatrix4(matrix).y).toBeCloseTo(0.02);
       expect(rig.root.getObjectByName("character_ground_contact")).toBeUndefined();
