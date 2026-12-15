@@ -692,9 +692,9 @@
   "long-sleeved-field-wrap": {
     "source": "168c03529701216fa48c28e087f33ed079299db592307df3da080ea3621bc913",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6c0Y2tDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
-      "sha256": "b0186dab091d83c444a2707c25a604a9a815daac4bb1c6c8ff964f7343929a1f",
-      "bytes": 1780,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuIrFpXCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+      "sha256": "4da750f6c52875581c44ef12ad005952d3b3a24cd8ccfeca2f50017bfca4ad83",
+      "bytes": 1786,
       "category": "equipment",
       "format": "model"
     }
@@ -746,6 +746,76 @@
       "sha256": "31f75fb6eedf3a826c608ea453ee4852f6313318ef52a9429711b0b8186d2aba",
       "bytes": 1605,
       "category": "equipment",
+      "format": "model"
+    }
+  },
+  "kerchief": {
+    "source": "9036bcc768a838025d0f55737c4d596f4b3072ce6653c473478701e54486e326",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjrUQfbH4XzPI8f1v96qBot0Q3wsUp2nxu7SM",
+      "sha256": "98e5704b7567d4b7cd5d82852e2f7a598e2e8bb4864467eec788b3682f723506",
+      "bytes": 1474,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "leather-work-apron": {
+    "source": "5d3d1d208cb01e0f11f1587d8d80807d34bb98dceb723f04c8f42e933d612b8e",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyDcO5PukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+      "sha256": "6275d78ff14534ed21e4929e8d25b8a2d06b61fae529ab847b9446ba4510b133",
+      "bytes": 1777,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "low-neck-wrap": {
+    "source": "0cc3e06f9e0b29af656c3f8dea0a21c4d173442a7564e3c5e7516da38f1e705d",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH4MiRDdQvYURJhgs76VZtf9wxpMa13Cq0iOn",
+      "sha256": "d8a8d70742fb3bee42ece82b15421108ce6b24adc6b1f0ba53342823b377ac12",
+      "bytes": 1558,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "field-sash-pouch": {
+    "source": "8d946f0b3b4ff440c7905a355911bc278af8f53dd3cadb98019130f2b2ff03c6",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy220oYtukVH2MI5Lo4ehEfAXvZdcmtWqPg7r",
+      "sha256": "a4b01e649ff4db1f94340485ed081c4a4d8a903907ebb05bde8fddf892c6b8f9",
+      "bytes": 1513,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "left-lapped-pauldron": {
+    "source": "a43cadd8a1c9c56e2389000ee7286b4300b8d918d24e6d8ab7aef9e9a63ac4d5",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJx8uBthWZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
+      "sha256": "39bc3645e6eaf78d112e00777f1bc7d0defffb5deb6519d35d7b8e6fa464bdbe",
+      "bytes": 1469,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "beard-stubble": {
+    "source": "4ed4c6e3c4ae620eb88cdeaf840663d12bfca4cb62757617f91c395426a1a43b",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2H46oxxnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
+      "sha256": "79e21cefa6219bded00d7afb2f9b18b66a97e772d7c02724b10d751cbaa0fd9c",
+      "bytes": 1272,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "headwear-6f101bada9": {
+    "source": "e4d7023486fd2c6e067fda468fad4c28f8ac967ad118172fbc8b941a194e481f",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJz7vhS5emvaQu94EYJs8HpxVzofny6iPtbgCZ",
+      "sha256": "3e01ca4572028201bcf814bb5291c2f3c964e226470f14638b534010ed0fff98",
+      "bytes": 1525,
+      "category": "headgear",
       "format": "model"
     }
   }

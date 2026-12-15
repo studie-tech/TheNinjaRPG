@@ -264,8 +264,45 @@ const maskedCourtOutfit = new Map([
   ["FACE", "smooth-face-mask"],
 ]);
 
+const houndmasterOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-short"],
+  ["beard", "beard-stubble"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "leather-work-apron"],
+  ["SHOULDERS", "left-lapped-pauldron"],
+  ["ARMS", "armarmour"],
+  ["NECK", "low-neck-wrap"],
+  ["WAIST", "sash"],
+]);
+
+const salvagerOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-low-knot"],
+  ["legs", "loose-field-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "long-sleeved-field-wrap"],
+  ["HEAD", "kerchief"],
+  ["BELT", "field-sash-pouch"],
+]);
+
+const doormanOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-short"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "court-coat"],
+  ["HEAD", "headwear-6f101bada9"],
+  ["FACE", "smooth-face-mask"],
+  ["HAND", "gloves"],
+]);
+
 const completeOutfits = {
-  female: [fieldCoatOutfit, hoodedFieldCoatOutfit],
+  female: [fieldCoatOutfit, hoodedFieldCoatOutfit, salvagerOutfit],
   male: [
     plateOutfit,
     windOutfit,
@@ -278,6 +315,8 @@ const completeOutfits = {
     ghostOutfit,
     unmaskedCourtOutfit,
     maskedCourtOutfit,
+    houndmasterOutfit,
+    doormanOutfit,
   ],
 };
 
