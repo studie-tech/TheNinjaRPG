@@ -215,3 +215,50 @@ describe("3D eight-influence garments", () => {
     ).toThrow("incomplete");
   });
 });
+
+describe("Fitted character lighting", () => {
+  it.each([false, true])(
+    "isolates illustrated colour passes on fitted rigs (%s)",
+    (fitted) => {
+      const c = garment();
+      c.material.name = "face";
+      c.mesh.geometry.setAttribute(
+        "_surface",
+        new BufferAttribute(new Uint8Array([1, 1, 1]), 1),
+      );
+      const actor = createCharacterModel(
+        c.root,
+        [{ root: c.root, meshes: [c.mesh], attachments: [] }],
+        undefined,
+        fitted,
+      );
+      try {
+        let count = 0;
+        actor.root.traverseVisible((mesh) => {
+          if (!(mesh instanceof SkinnedMesh) || Array.isArray(mesh.material)) return;
+          count++;
+          const material = mesh.material;
+          const shader = {
+            uniforms: {},
+            vertexShader: "#include <skinnormal_vertex>\n#include <begin_vertex>",
+            fragmentShader:
+              "#include <shadowmap_pars_fragment>\n#include <lights_fragment_end>\n#include <opaque_fragment>",
+          };
+          material.onBeforeCompile(
+            shader as Parameters<typeof material.onBeforeCompile>[0],
+            {} as Parameters<typeof material.onBeforeCompile>[1],
+          );
+          expect(material.toneMapped).toBe(!fitted);
+          expect(shader.vertexShader.includes("portraitLightDirection")).toBe(fitted);
+          expect(shader.fragmentShader.includes("cheekLine")).toBe(fitted);
+          expect(shader.fragmentShader).toContain("worldCloudLight()");
+          expect(shader.vertexShader).toContain("characterExtraSkin");
+          expect(c.material.toneMapped).toBe(true);
+        });
+        expect(count).toBe(1);
+      } finally {
+        actor.dispose();
+      }
+    },
+  );
+});
