@@ -502,6 +502,45 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
     {
       appearance: {
         version: 1,
+        body: "female",
+        layers: [
+          { slot: "body", profile: "body", color: "light" },
+          { slot: "head", profile: "head-soft", color: "light", eyes: "red" },
+          { slot: "legs", profile: "pants", color: "white" },
+          {
+            slot: "feet",
+            profile: "tabi",
+            color: "red",
+            materialColors: { cloth: "white", secondary: "red" },
+          },
+          {
+            slot: "CHEST",
+            profile: "open-travel-kimono",
+            color: "red",
+            materialColors: { cloth: "white", secondary: "red", trim: "red" },
+          },
+          { slot: "WAIST", profile: "sash", color: "red" },
+          {
+            slot: "HEAD",
+            profile: "peach-spirit",
+            color: "plum",
+            materialColors: {
+              cloth: "plum",
+              metal: "gilt",
+              secondary: "sakura",
+              trim: "rose",
+            },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261019-v3-kkRImVBXHpsbT5umRzTEo-main-e1ecfa3b3e99.webp",
+        "ai-sprite-20261019-v3-kkRImVBXHpsbT5umRzTEo-thumbnail-16d46154826b.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
         body: "male",
         layers: [
           { slot: "body", profile: "shadow-body", color: "shadow" },

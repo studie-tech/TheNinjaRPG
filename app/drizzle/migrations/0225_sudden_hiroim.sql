@@ -4362,3 +4362,91 @@ WHERE actor.userId IN ('2OXJEXoktxJcjqMkE851g', 'D0QOfen_krYc1l7QgzVvr', 'gd41Je
   AND BINARY costume.characterProfile = 'ampoule-toolcase' AND BINARY design.id = 'ampoule-toolcase' AND design.type = 'CHARACTER' AND design.hidden = FALSE
   AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'f229e37a2a9691541c8976181289a054d3494e1990c1b2b23f81e8cef9afbe2e'
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('peach-spirit', 'Peach spirit', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWuM7mtvszvj71yaSYC0MDOmbko5q9JAGuLHf', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtlEKNnUYJDfpFXWm3nrcPluEtIZqyLkaSV1j","sha256":"7dd56672bafbf2d75621c56bee92ecb5f9f5b8f857036f0c3aed8056257a7e71","bytes":1634,"category":"headgear","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'peach-spirit-mask', 'Peach Spirit Mask', 'A pink spirit mask with garnet horns, flower ornaments and long tassels.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'HEAD', 'SELF', design.image, design.id, 'plum',
+  JSON_OBJECT('cloth','plum','metal','gilt','secondary','sakura','trim','rose'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'peach-spirit' AND BINARY design.id = 'peach-spirit' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '7dd56672bafbf2d75621c56bee92ecb5f9f5b8f857036f0c3aed8056257a7e71'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'peach-spirit-mask'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId = 'kkRImVBXHpsbT5umRzTEo' AND BINARY actor.userId = 'kkRImVBXHpsbT5umRzTEo'
+  AND actor.isAi = TRUE AND actor.isSummon = TRUE
+  AND EXISTS (
+    SELECT 1 FROM Jutsu AS technique
+    WHERE technique.hidden = FALSE
+      AND JSON_CONTAINS(technique.effects, JSON_OBJECT('type', 'summon', 'aiId', actor.userId))
+  )
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-kkRImVBXHpsbT5umRzTEo-main-e1ecfa3b3e99.webp'
+  AND BINARY costume.id = 'peach-spirit-mask' AND BINARY costume.name = 'Peach Spirit Mask'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'HEAD' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'plum'
+  AND costume.characterMaterialColors = JSON_OBJECT('cloth','plum','metal','gilt','secondary','sakura','trim','rose')
+  AND BINARY costume.characterProfile = 'peach-spirit' AND BINARY design.id = 'peach-spirit' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '7dd56672bafbf2d75621c56bee92ecb5f9f5b8f857036f0c3aed8056257a7e71'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'blossom-travel-kimono', 'Blossom Travel Kimono', 'An ivory travel kimono with crimson cuffs and edging.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'CHEST', 'SELF', design.image, design.id, 'red',
+  JSON_OBJECT('cloth','white','secondary','red','trim','red'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'open-travel-kimono' AND BINARY design.id = 'open-travel-kimono' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'blossom-travel-kimono'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId = 'kkRImVBXHpsbT5umRzTEo' AND BINARY actor.userId = 'kkRImVBXHpsbT5umRzTEo'
+  AND actor.isAi = TRUE AND actor.isSummon = TRUE
+  AND EXISTS (
+    SELECT 1 FROM Jutsu AS technique
+    WHERE technique.hidden = FALSE
+      AND JSON_CONTAINS(technique.effects, JSON_OBJECT('type', 'summon', 'aiId', actor.userId))
+  )
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-kkRImVBXHpsbT5umRzTEo-main-e1ecfa3b3e99.webp'
+  AND BINARY costume.id = 'blossom-travel-kimono' AND BINARY costume.name = 'Blossom Travel Kimono'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'CHEST' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'red'
+  AND costume.characterMaterialColors = JSON_OBJECT('cloth','white','secondary','red','trim','red')
+  AND BINARY costume.characterProfile = 'open-travel-kimono' AND BINARY design.id = 'open-travel-kimono' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'T2suAUBwdOOCp3Yr6AaSV'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId = 'kkRImVBXHpsbT5umRzTEo' AND BINARY actor.userId = 'kkRImVBXHpsbT5umRzTEo'
+  AND actor.isAi = TRUE AND actor.isSummon = TRUE
+  AND EXISTS (
+    SELECT 1 FROM Jutsu AS technique
+    WHERE technique.hidden = FALSE
+      AND JSON_CONTAINS(technique.effects, JSON_OBJECT('type', 'summon', 'aiId', actor.userId))
+  )
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-kkRImVBXHpsbT5umRzTEo-main-e1ecfa3b3e99.webp'
+  AND BINARY costume.id = 'T2suAUBwdOOCp3Yr6AaSV' AND BINARY costume.name = 'Sash of the Crimson Court'
+  AND costume.itemType = 'ARMOR' AND costume.slot = 'WAIST' AND costume.hidden = FALSE
+  AND costume.characterColor = 'red' AND costume.characterMaterialColors IS NULL
+  AND BINARY costume.characterProfile = 'sash' AND BINARY design.id = 'sash' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '268b9eb523fd6c3f613b5ef11d6671f15da090132bf8848adf84a4d5c21626c1'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
