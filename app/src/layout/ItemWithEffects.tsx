@@ -139,6 +139,8 @@ export interface ItemWithEffectsProps {
   playerView?: boolean;
   hideData?: boolean;
   onDelete?: (id: string) => void;
+  /** Replaces the default delete confirmation, e.g. with one that checks who owns the item. */
+  deleteControl?: React.ReactNode;
   folderName?: string;
   /** Per-unit ryo price after the viewer's shop discounts; a lower price strikes through the list price. */
   shopRyoPrice?: number;
@@ -297,6 +299,7 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
     playerView,
     hideData,
     onDelete,
+    deleteControl,
     folderName,
     shopRyoPrice,
   } = props;
@@ -506,7 +509,8 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                       >
                         <SquarePen className="h-6 w-6 hover:text-popover-foreground/50" />
                       </Link>
-                      {onDelete && (
+                      {deleteControl}
+                      {!deleteControl && onDelete && (
                         <Confirm
                           title={`Delete ${item.name}?`}
                           triggerLabel={`Delete ${item.name}`}

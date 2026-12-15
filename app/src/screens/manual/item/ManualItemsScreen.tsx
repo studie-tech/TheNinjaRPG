@@ -12,12 +12,12 @@ import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { useContentListActions } from "@/hooks/useContentListActions";
 import ContentBox from "@/layout/ContentBox";
+import ItemDeleteControl from "@/layout/ItemDeleteControl";
 import ItemFiltering, { getFilter, useFiltering } from "@/layout/ItemFiltering";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import Link from "@/layout/Link";
 import ListLoader from "@/layout/ListLoader";
 import { useInfinitePagination } from "@/libs/pagination";
-import { showMutationToast } from "@/libs/toast";
 import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 
@@ -63,20 +63,16 @@ export function ManualItemsScreen() {
     onSuccess: onCreated,
   });
 
-  const { mutate: remove, isPending: load2 } = api.item.delete.useMutation({
-    onSuccess: async (data) => {
-      showMutationToast(data, { hideSuccess: true });
-      await Promise.all([
-        refetch(),
-        // Remove deleted unlock tokens and their variants from content selectors.
-        data.success ? utils.item.getAllNames.invalidate() : undefined,
-        data.success ? utils.item.getVariantNames.invalidate() : undefined,
-      ]);
-    },
-  });
+  // Remove deleted unlock tokens and their variants from content selectors.
+  const onDeleted = () =>
+    Promise.all([
+      refetch(),
+      utils.item.getAllNames.invalidate(),
+      utils.item.getVariantNames.invalidate(),
+    ]);
 
   // Derived
-  const totalLoading = !state.cf.isReady || isFetching || load1 || load2;
+  const totalLoading = !state.cf.isReady || isFetching || load1;
 
   return (
     <>
@@ -162,7 +158,16 @@ export function ManualItemsScreen() {
               item={item}
               key={item.id}
               detailHref={`/manual/item/${item.id}`}
-              onDelete={(id: string) => remove({ id })}
+              deleteControl={
+                userData &&
+                canChangeContent(userData.role) && (
+                  <ItemDeleteControl
+                    key={item.id}
+                    item={{ id: item.id, name: item.name }}
+                    onDeleted={onDeleted}
+                  />
+                )
+              }
               showEdit="item"
               showStatistic="item"
               showCopy="item"

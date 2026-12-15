@@ -680,6 +680,80 @@ export const insertActionLogForDelete = (
     relatedImage: entry.image,
   });
 
+/**
+ * Escape `%`, `_` and `\` so `JSON_SEARCH` matches an item ID literally: nanoid IDs contain
+ * `_`, which `JSON_SEARCH` would otherwise read as a one-character wildcard.
+ */
+const jsonSearchLiteral = (value: string) => value.replace(/[\\%_]/g, "\\$&");
+
+/** List each player who owns the item, with the quantity summed over their stacks. */
+export const listUserItemOwnersForDelete = (
+  client: Pick<DrizzleClient, "select">,
+  input: { id: string },
+) =>
+  client
+    .select({
+      userId: userItem.userId,
+      quantity: sql<number>`CAST(SUM(${userItem.quantity}) AS SIGNED)`.mapWith(Number),
+    })
+    .from(userItem)
+    .where(eq(userItem.itemId, input.id))
+    .groupBy(userItem.userId)
+    .orderBy(asc(userItem.userId));
+
+/** List quests whose content (objective rewards included) still names the item ID. */
+export const listQuestReferencesForDelete = (
+  client: Pick<DrizzleClient, "select">,
+  input: { id: string },
+) =>
+  client
+    .select({ id: quest.id, name: quest.name })
+    .from(quest)
+    .where(
+      sql`JSON_SEARCH(${quest.content}, 'one', ${jsonSearchLiteral(input.id)}) IS NOT NULL`,
+    )
+    .orderBy(asc(quest.name));
+
+/** List other items whose effects (chest rewards, unlocks and so on) still name the item ID. */
+export const listItemEffectReferencesForDelete = (
+  client: Pick<DrizzleClient, "select">,
+  input: { id: string },
+) =>
+  client
+    .select({ id: item.id, name: item.name })
+    .from(item)
+    .where(
+      and(
+        ne(item.id, input.id),
+        sql`JSON_SEARCH(${item.effects}, 'one', ${jsonSearchLiteral(input.id)}) IS NOT NULL`,
+      ),
+    )
+    .orderBy(asc(item.name));
+
+/**
+ * Record whose inventories a delete is about to empty, as `userId: quantity` lines, so
+ * support can restore copies that staff removed.
+ */
+export const insertActionLogForOwnedDelete = (
+  client: Pick<DrizzleClient, "insert">,
+  ctx: { userId: string },
+  entry: { id: string; name: string; image?: string | null },
+  owners: { userId: string; quantity: number }[],
+) => {
+  const total = owners.reduce((sum, owner) => sum + owner.quantity, 0);
+  const summary = `Removed ${total} ${entry.name} from ${owners.length} ${owners.length === 1 ? "player" : "players"}`;
+  return client.insert(actionLog).values({
+    id: nanoid(),
+    userId: ctx.userId,
+    tableName: "item",
+    changes: [summary, ...owners.map((owner) => `${owner.userId}: ${owner.quantity}`)],
+    relatedId: entry.id,
+    relatedMsg: `Delete: ${summary}`.slice(0, 191),
+    relatedImage: entry.image ?? null,
+    relatedValue: total,
+  });
+};
+
 /** Build the `item` lookup for `update`, selecting only `name` and `id`, using predicates on `name`. */
 export const findItemForUpdate = (
   client: Pick<DrizzleClient, "query">,
