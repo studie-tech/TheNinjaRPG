@@ -588,5 +588,65 @@
       "category": "headgear",
       "format": "model"
     }
+  },
+  "frayed-shoulder-mantle": {
+    "source": "2706af2e602f1cf784fc0131463faaffb3f3729d2f7f945ac7af072ac4725f90",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHvj1HNQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "c12c8a960b82c788d508b4e934d52bd9b34835acd8331a722bf889d85e2d979a",
+      "bytes": 1566,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "long-field-scarf": {
+    "source": "43a1cfeedd881353c523c4e8a0263aa3b11fbf660ab8779d1b42faac598cc520",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZqWPigaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
+      "sha256": "1320518e02560b19de87f994136ba8426e84428d65b08c9759b2262053f8b314",
+      "bytes": 1586,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "fingerless-gloves": {
+    "source": "701fc60d1e421325249963fb3ccbfd453a4bdd3ed966bf06c0c0e5f6c9a79368",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmaE68PHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+      "sha256": "1d4988dd42d54a347d196c21da5407a9f62f9eb52737be304b37fae5492b7d0f",
+      "bytes": 1595,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "open-toe-training-sandals": {
+    "source": "bb791b894edacc1f074b8e0e31a8c9158ceb9913e84ecb67992978bf34c71a10",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJl6NjIkrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
+      "sha256": "fd660b271c7963bfb21bc7af9dac9a25f3bedced3bf6007bc6eadc38c5f875bd",
+      "bytes": 1485,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "rounded-hood": {
+    "source": "41948f4eca30a1cf673075fa72ea16810b1411af648efde3fbf7e41535c0761b",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHsNOraQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "4d8afb04a72872d3178bfdfc3e46031aa272f4b5ccc49d4d425307cc5055048d",
+      "bytes": 1598,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "spiral-scout-wrap": {
+    "source": "3f024437fb4b6c54f333ec72dfeea6d8e171fd2b4e14efcf24038411bb7e68d5",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCZjz8926OYrIJuNP1pvSyz29edFtKbngjRcA",
+      "sha256": "2b0b0af4e34c6f691a0b862bcc28ac0c1eb57d77fa7446df0705c00eb78e1ff9",
+      "bytes": 1724,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }
