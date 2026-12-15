@@ -69,6 +69,53 @@ it.each(["Male", "Female"])(
   },
 );
 
+it.each(["Male", "Female"])(
+  "uses fitted layered hair on the %s starter and keeps collar clearance",
+  (gender) => {
+    for (const [trait, profile] of [
+      ["Messy Hair", "hair-messy"],
+      ["Wavy Hair", "hair-wavy"],
+      ["Parted Hair", "hair-parted"],
+      ["Flame Spikes", "hairstyle-8ce97878bc"],
+    ] as const) {
+      const starter = resolveSpriteAppearance({
+        gender,
+        attributes: [trait, "Red Hair"],
+      });
+      const saved = structuredClone(starter);
+      for (const gear of [
+        [],
+        [{ slot: "WAIST", profile: "sash", color: "red" }],
+        [{ slot: "FEET", profile: "tabi", color: "blue" }],
+      ]) {
+        const look = withSpriteEquipment(starter, gear);
+        expect(fittedModelReferences(look, lookup)?.get(profile)?.sha256).toBe(
+          fitted[profile].manifest.sha256,
+        );
+        expect(
+          fittedModelReferences(look, (id) =>
+            id === profile ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
+      }
+      for (const [slot, design] of [
+        ["HEAD", "hood"],
+        ["HEAD", "glasses"],
+        ["CHEST", "robe"],
+        ["ITEM_1", "necklace"],
+        ["WAIST", "scarf"],
+      ] as const) {
+        const look = withSpriteEquipment(starter, [
+          { slot, profile: design, color: "black" },
+        ]);
+        expect(fittedModelReferences(look, lookup)).toBeUndefined();
+      }
+      expect(starter).toEqual(saved);
+      expect(starter.layers.find((l) => l.slot === "hair")?.color).toBe("red");
+    }
+  },
+);
+
 it("retains the original outfit when a design changes or a required piece is absent", () => {
   const starter = resolveSpriteAppearance({ gender: "Female" });
   for (const layer of starter.layers) {
