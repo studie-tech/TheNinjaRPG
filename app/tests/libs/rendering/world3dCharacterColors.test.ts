@@ -146,6 +146,50 @@ describe("3D character colours", () => {
     );
   });
 
+  it("keeps face paint, skin and eye selections independent across shared textures", () => {
+    const image = new Uint8Array([
+      255, 255, 255, 255, 255, 255, 255, 173, 212, 190, 204, 255,
+    ]);
+    const metadata = {
+      ...mask,
+      width: 3,
+      reference: 1,
+      channels: ["120"],
+      fixedZero: true,
+      identityChannels: ["skin" as const, "eyes" as const],
+    };
+    const source = new MeshStandardMaterial({ map: new DataTexture(image, 3, 1) });
+    source.userData.characterDyes = metadata;
+    const red = createCharacterColorMaterial(source, {
+      skin: [1, 0, 0],
+      eyes: [0, 1, 0],
+    });
+    const blue = createCharacterColorMaterial(source, {
+      skin: [1, 0, 0],
+      eyes: [0, 0, 1],
+    });
+    expect((red.material.map as DataTexture).image.data).toEqual(
+      new Uint8Array([255, 0, 0, 255, 0, 255, 0, 173, 212, 190, 204, 255]),
+    );
+    expect((blue.material.map as DataTexture).image.data).toEqual(
+      new Uint8Array([255, 0, 0, 255, 0, 0, 255, 173, 212, 190, 204, 255]),
+    );
+    expect(() =>
+      colorCharacterPixels(image, { ...metadata, channels: ["130"] }, {}),
+    ).toThrow("Missing character identity channel");
+    expect(() =>
+      colorCharacterPixels(
+        image,
+        { ...metadata, identityChannels: ["invalid" as "skin"] },
+        {},
+      ),
+    ).toThrow("invalid");
+    red.dispose();
+    blue.dispose();
+    source.map?.dispose();
+    source.dispose();
+  });
+
   it("preserves painted emblems under a base dye and uses each material's own shading reference", () => {
     const source = new Uint8Array([128, 128, 128, 255, 128, 128, 128, 200]);
     const metadata = {
