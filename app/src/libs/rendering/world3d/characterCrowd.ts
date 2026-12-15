@@ -143,9 +143,20 @@ export const createCharacterCrowd = (
       if (Object.keys(source.geometry.morphAttributes).length)
         throw new Error("Crowd morphs must be resolved before instancing");
       const geometry = source.geometry.clone();
-      // Register immediately: a malformed attachment must also release this owned geometry.
-      const mesh = new InstancedMesh(geometry, source.material, capacity);
+      // All parts share instance order, transforms, tint and lifetime within this crowd.
+      const first = meshes[0];
+      const mesh = new InstancedMesh(geometry, source.material, first ? 0 : capacity);
       meshes.push(mesh);
+      if (first) {
+        mesh.instanceMatrix = first.instanceMatrix;
+        mesh.instanceColor = first.instanceColor;
+      } else {
+        mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+        if (options.effects) {
+          mesh.setColorAt(0, color);
+          mesh.instanceColor?.setUsage(DynamicDrawUsage);
+        }
+      }
       for (const name of ["position", "normal"] as const) {
         const attribute = geometry.getAttribute(name);
         if (!attribute) continue;
@@ -215,11 +226,7 @@ export const createCharacterCrowd = (
       }
       if (blink) geometry.setAttribute("crowdBlink", blink);
       geometry.setAttribute("crowdPose", pose);
-      if (options.effects) {
-        geometry.setAttribute("crowdOpacity", opacity);
-        mesh.setColorAt(0, color);
-        mesh.instanceColor?.setUsage(DynamicDrawUsage);
-      }
+      if (options.effects) geometry.setAttribute("crowdOpacity", opacity);
       geometry.boundingBox = atlas.bounds.clone();
       geometry.boundingSphere = atlas.bounds.getBoundingSphere(new Sphere());
       mesh.material = Array.isArray(source.material)
@@ -243,11 +250,11 @@ export const createCharacterCrowd = (
       );
       mesh.castShadow = source.castShadow;
       mesh.receiveShadow = source.receiveShadow;
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.count = 0;
       container.add(mesh);
     });
-    if (!meshes.length) throw new Error("Character crowd has no visible geometry");
+    const instances = meshes[0];
+    if (!instances) throw new Error("Character crowd has no visible geometry");
     return {
       container,
       dispose,
@@ -290,17 +297,17 @@ export const createCharacterCrowd = (
         );
         if (options.effects)
           opacity.setX(count, Math.max(0, Math.min(1, effect?.opacity ?? 1)));
-        for (const mesh of meshes) {
-          mesh.setMatrixAt(count, matrix);
-          if (options.effects)
-            mesh.setColorAt(count, color.setHex(effect?.tint ?? 0xffffff));
-        }
+        instances.setMatrixAt(count, matrix);
+        if (options.effects)
+          instances.setColorAt(count, color.setHex(effect?.tint ?? 0xffffff));
         bounds.union(placed);
         count++;
       },
       /** Upload matrices and pose rows once; conservative animated bounds serve culling and shadow-camera fitting. */
       commit: () => {
         if (disposed) return;
+        instances.instanceMatrix.needsUpdate = true;
+        if (instances.instanceColor) instances.instanceColor.needsUpdate = true;
         pose.needsUpdate = true;
         if (blink) blink.needsUpdate = true;
         if (flameTime) flameTime.needsUpdate = true;
@@ -308,9 +315,6 @@ export const createCharacterCrowd = (
         for (const mesh of meshes) {
           mesh.count = count;
           mesh.visible = count > 0;
-          mesh.instanceMatrix.needsUpdate = true;
-          if (options.effects && mesh.instanceColor)
-            mesh.instanceColor.needsUpdate = true;
           mesh.boundingBox ??= new Box3();
           mesh.boundingBox.copy(bounds);
           mesh.boundingSphere ??= new Sphere();
