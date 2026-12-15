@@ -1780,6 +1780,34 @@ it.each([
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-3K5S1f3bguURTXtIArEkD-thumbnail-f25ea719a7cf.png",
     thumb: true,
   },
+  {
+    name: "Faceless Stray",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-rKWmoT0Ez1q4r8jEqprWP-main-648922cea9c5.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-rKWmoT0Ez1q4r8jEqprWP-thumbnail-ade046c3a5ce.png",
+    thumb: true,
+  },
+  {
+    name: "Thorn Bounty Hunter",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3LRn9KO0o17R4ojbzvifJ-main-8778f57b8a4f.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3LRn9KO0o17R4ojbzvifJ-thumbnail-c70c7469c043.png",
+    thumb: true,
+  },
+  {
+    name: "Brigg Tusk",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/content-pIFYUPRaHCsD0ZWO4Kybu-0.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-tdAPtqoF4bdYxk3jfh6Gb.png",
+    thumb: true,
+  },
+  {
+    name: "Yara Reed",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/content-K3PiEiOZOkYKFCwVtHhT3-0.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-HC7ILE4Kl0gbYMuvaC5CW.png",
+    thumb: true,
+  },
 ])("fits the complete $name encounter outfit", ({ avatar, avatarLight, thumb }) => {
   const look = resolveWorldActorAppearance({ isAi: true, avatar });
   if (!look) throw Error("Missing encounter outfit");
@@ -1788,13 +1816,11 @@ it.each([
   else expect(alternate).toBeFalsy();
   const refs = fittedModelReferences(look, lookup);
   expect(refs?.size).toBe(new Set(look.layers.map((l) => l.profile)).size);
-  for (const layer of look.layers) expect(refs?.has(layer.profile)).toBe(true);
-  expect(
-    fittedModelReferences(
-      { ...look, layers: look.layers.filter((layer) => layer.slot !== "CHEST") },
-      lookup,
-    ),
-  ).toBeUndefined();
+  for (const layer of look.layers) {
+    expect(refs?.has(layer.profile)).toBe(true);
+    const layers = look.layers.filter((other) => other !== layer);
+    expect(fittedModelReferences({ ...look, layers }, lookup)).toBeUndefined();
+  }
 });
 
 it.each([

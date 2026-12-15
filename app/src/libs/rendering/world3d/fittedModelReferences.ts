@@ -1421,6 +1421,63 @@ const furukiSpiritOutfit = new Map([
   ["HEAD", "hollow-sun-hood"],
 ]);
 
+const facelessStrayOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-low-spikes"],
+  ["legs", "training-wrap-trousers"],
+  ["CHEST", "segmented-field-vest"],
+  ["HEAD", "rounded-hood"],
+  ["FACE", "smooth-face-mask"],
+  ["feet", "footarmour"],
+  ["LEGS", "legarmour"],
+  ["HAND_1", "leaf-spear"],
+  ["HANDS", "fingerless-gloves"],
+  ["ARMS", "field-armguards"],
+]);
+
+const thornBountyHunterOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["HAND", "fingerless-gloves"],
+  ["HEAD", "hood"],
+  ["facialHair", "beard-stubble"],
+  ["CHEST", "edged-field-coat"],
+  ["MANTLE", "frayed-shoulder-mantle"],
+  ["NECK", "neck-wrap"],
+  ["SASH", "ragged-guard-sash"],
+  ["FOREARMS", "wrapped-forearm-plates"],
+  ["SHINS", "bound-shin-guards"],
+  ["HAND_1", "notched-field-blade"],
+]);
+
+const briggTuskOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-short"],
+  ["CHEST", "tunic-08a834ade5"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["SASH", "hanging-side-sash"],
+  ["NECK", "neck-wrap"],
+  ["HAND", "fingerless-gloves"],
+  ["HAND_1", "studded-war-club"],
+  ["SHOULDERS", "left-lapped-pauldron"],
+  ["FACIAL_HAIR", "beard-stubble"],
+]);
+
+const yaraReedOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["legs", "loose-field-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "long-sleeved-field-coat"],
+  ["HEAD", "rounded-hood"],
+  ["HAND_1", "leaf-spear"],
+]);
+
 const starterClothes = (head: "head-hard" | "head-soft") =>
   new Map([
     ["body", "body"],
@@ -1472,6 +1529,7 @@ const completeOutfits = {
   female: [
     academyOutfit,
     veyraOutfit,
+    yaraReedOutfit,
     ninjutsuSpecialistOutfit,
     mermaidJadeOutfit,
     moonShrineGuardianOutfit,
@@ -1499,6 +1557,9 @@ const completeOutfits = {
   ],
   male: [
     chuninOutlawOutfit,
+    facelessStrayOutfit,
+    thornBountyHunterOutfit,
+    briggTuskOutfit,
     maskedChuninOutfit,
     facelessBladeOutfit,
     facelessShadowOutfit,

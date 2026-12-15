@@ -2740,5 +2740,35 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  "leaf-spear": {
+    "source": "01a23c5afbac8747e85f2367e0cd34a2d99a1971e7d3c2b80ae5f1146233ec54",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDtXLx3zEwoh0WXMnscL279N8ayVQUCbRzS3p",
+      "sha256": "01a23c5afbac8747e85f2367e0cd34a2d99a1971e7d3c2b80ae5f1146233ec54",
+      "bytes": 5378,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "notched-field-blade": {
+    "source": "ca82e7ff065fb167fc1bc01654b71112c7fd4f5669db2da8c9c4d47ed995bd29",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCmrplVq26OYrIJuNP1pvSyz29edFtKbngjRc",
+      "sha256": "ca82e7ff065fb167fc1bc01654b71112c7fd4f5669db2da8c9c4d47ed995bd29",
+      "bytes": 2728,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "studded-war-club": {
+    "source": "a7c40573627e78e265f2e20eb2066db87b9e57f1e1b8e64e2a5e298fe19e31e8",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuJW6SSCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+      "sha256": "a7c40573627e78e265f2e20eb2066db87b9e57f1e1b8e64e2a5e298fe19e31e8",
+      "bytes": 7703,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }
