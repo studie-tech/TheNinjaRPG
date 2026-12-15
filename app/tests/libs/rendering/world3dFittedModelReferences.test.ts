@@ -667,6 +667,22 @@ it.each([
     profile: "sleeved-segmented-cuirass",
   },
   {
+    name: "The First Impression",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/FQz_E6Th6IhXnQWWHmJyT.webp",
+    avatarLight:
+      "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    size: 9,
+    profile: "crystal-guardian-armor",
+  },
+  {
+    name: "The Second",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/gopYfpegWNAse4ykX4erP.webp",
+    avatarLight:
+      "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    size: 9,
+    profile: "crystal-guardian-armor",
+  },
+  {
     name: "Spiral Saboteur",
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",

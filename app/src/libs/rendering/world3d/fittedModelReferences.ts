@@ -465,6 +465,18 @@ const lastWatchOutfit = new Map([
   ["SHOULDERS", "left-lapped-pauldron"],
 ]);
 
+const crystalGuardianOutfit = new Map([
+  ["body", "body"],
+  ["head", "crystal-visage"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["HAND", "fingerless-gloves"],
+  ["CHEST", "ceremonial-wrap"],
+  ["SASH", "ragged-guard-sash"],
+  ["HEAD", "hood"],
+  ["ARMOR", "crystal-guardian-armor"],
+]);
+
 const completeOutfits = {
   female: [
     fieldCoatOutfit,
@@ -498,6 +510,7 @@ const completeOutfits = {
     cellarerOutfit,
     crownHeraldOutfit,
     lastWatchOutfit,
+    crystalGuardianOutfit,
   ],
 };
 

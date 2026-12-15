@@ -892,9 +892,9 @@
   "ceremonial-wrap": {
     "source": "1a3e019008f5447512f34e253289962cf49ac6e00227408abbc1fa15b05f593c",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHmyJAIQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-      "sha256": "a29018501a858642bb6cc3d37f80ac3823547a79592d5b046c234ea6901853ad",
-      "bytes": 1540,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJO6p9PuVHevxIThUauQkGJEBY3D2cPqy8f5sp",
+      "sha256": "f0c221a4ebf835b146171a358275a71ab3ea700c4be7bb75ab7409f3a78215eb",
+      "bytes": 1547,
       "category": "equipment",
       "format": "model"
     }
@@ -1016,6 +1016,26 @@
       "sha256": "9e15e28cd50f5e3e477b12ff13c59b6614dc28a7ea9106042f67145320b1a7c6",
       "bytes": 1247,
       "category": "hair",
+      "format": "model"
+    }
+  },
+  "crystal-guardian-armor": {
+    "source": "ced514d02f20af8333402de22bf6ec77989c95291bfacf1ce998ae96cd83179b",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTLHFhz5IU29dZYJPoOKSh5vmlqatMub3EigH",
+      "sha256": "85c4bdb9cf81090b6948c9a604f1b03bf5b02b669199a914684f65381d73594d",
+      "bytes": 1602,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "crystal-visage": {
+    "source": "6ae3dadd1bec417cb4bf3f9d5d6cd09110a0192335801fdd79ae0dca0fa01153",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1mZ4AB6bo95WClq4K0wxZUmJcvThgdVenO3P",
+      "sha256": "5bab89981ad176ccd43c0cb974235664bfa3b96a6a54fad9805a03591f647c7e",
+      "bytes": 1737,
+      "category": "head",
       "format": "model"
     }
   }
