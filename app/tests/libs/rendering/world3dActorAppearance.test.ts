@@ -3580,3 +3580,35 @@ it("resolves every registered portrait independently without replacing an unknow
     }
   }
 });
+
+it("maps verified portrait aliases only when the main image is absent", () => {
+  const avatarLight = "https://ui0arpl8sm.ufs.sh/f/thumbnail-DNDLfPFFk-7W8jnmpP8UE.png";
+  const crew = resolveWorldActorAppearance({ isAi: true, avatarLight });
+  expect(crew).toBeDefined();
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-xjpQJvQRDB7CkTLmaaqrq.png",
+    }),
+  ).toEqual(crew);
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatarLight,
+      avatar: "https://ui0arpl8sm.ufs.sh/f/unregistered.webp",
+    }),
+  ).toBeUndefined();
+  expect(resolveWorldActorAppearance({ avatarLight })).toBeUndefined();
+  for (const file of [
+    "ai-sprite-20261019-v3-7oiYCe2ls73QiFhQVRnEf-thumbnail-53ae8a99c088.png",
+    "ai-sprite-20261018-CGwy1W4e2ZGtJkwe6QB1_-thumbnail-c393626d14aa.png",
+    "630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+  ]) {
+    expect(
+      resolveWorldActorAppearance({
+        isAi: true,
+        avatarLight: `https://ui0arpl8sm.ufs.sh/f/${file}`,
+      }),
+    ).toBeUndefined();
+  }
+});
