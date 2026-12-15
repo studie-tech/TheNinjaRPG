@@ -6,6 +6,7 @@ import {
   gameAsset,
   item,
   itemVariant,
+  jutsu,
   overworldAiPlacement,
   overworldAiPlacementQuest,
   userCosmeticSlot,
@@ -15,11 +16,18 @@ import {
 import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
 import { placementToSectorUser } from "@/libs/overworldAi";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
+import { listUserDataForProcessUsersForBattle } from "@/queries/combat";
 import { listCosmeticSlots } from "@/queries/cosmetic";
 import { selectActiveSectorPlacements } from "@/queries/overworldAi";
 import { invalidateCharacterSceneCatalog } from "@/server/utils/caches/characterSceneCatalog";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
-import { insertItems, insertUserItems, insertUsers } from "../setup/factories";
+import { SummonTag } from "@/validators/combat";
+import {
+  insertItems,
+  insertJutsus,
+  insertUserItems,
+  insertUsers,
+} from "../setup/factories";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -42,6 +50,7 @@ describeWithDatabase("NPC visual equipment", () => {
       gameAsset,
       item,
       itemVariant,
+      jutsu,
       userCosmeticSlot,
       userData,
       userItem,
@@ -52,6 +61,59 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateCharacterSceneCatalog(),
       invalidateOverworldSectorPlacements(),
     ]);
+  });
+  it("fits the peach spirit only to a referenced summon and preloads its cosmetics for combat", async () => {
+    const db = await getTestDatabase();
+    const actor = {
+      userId: "kkRImVBXHpsbT5umRzTEo",
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-kkRImVBXHpsbT5umRzTEo-main-e1ecfa3b3e99.webp",
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-kkRImVBXHpsbT5umRzTEo-thumbnail-16d46154826b.png",
+      isAi: true,
+      isSummon: true,
+    } as const;
+    await insertItems([
+      {
+        id: "T2suAUBwdOOCp3Yr6AaSV",
+        name: "Sash of the Crimson Court",
+        itemType: "ARMOR",
+        slot: "WAIST",
+        hidden: false,
+        characterProfile: "sash",
+        characterColor: "red",
+        characterMaterialColors: null,
+      },
+    ]);
+    await insertSashDesign();
+    await insertUsers([actor]);
+    await runRawSql(migration);
+    expect(await listCosmeticSlots(db, actor.userId)).toHaveLength(0);
+    await insertJutsus([
+      {
+        id: "momo",
+        hidden: true,
+        effects: [SummonTag.parse({ aiId: actor.userId })],
+      },
+    ]);
+    await runRawSql(migration);
+    expect(await listCosmeticSlots(db, actor.userId)).toHaveLength(0);
+    await db.update(jutsu).set({ hidden: false }).where(eq(jutsu.id, "momo"));
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const [template] = await listUserDataForProcessUsersForBattle(db, [actor.userId]);
+    expect(template?.cosmeticSlots.map((s) => s.itemId).sort()).toEqual([
+      "T2suAUBwdOOCp3Yr6AaSV",
+      "blossom-travel-kimono",
+      "peach-spirit-mask",
+    ]);
+    expect(template?.items).toHaveLength(0);
+    const appearance = resolveWorldActorAppearance(actor);
+    expect(appearance?.layers.find((l) => l.slot === "HEAD")?.profile).toBe(
+      "peach-spirit",
+    );
+    expect(resolveNpcEquipment(template!)).toEqual(appearance);
+    expect(resolveWorldActorAppearance({ ...actor, avatar: null })).toEqual(appearance);
   });
   it("shares the halo with the linked arena transformation only", async () => {
     const db = await getTestDatabase();
@@ -874,24 +936,7 @@ describeWithDatabase("NPC visual equipment", () => {
         characterMaterialColors: null,
       })),
     );
-    await db.insert(gameAsset).values({
-      id: "sash",
-      name: "Sash",
-      type: "CHARACTER",
-      image: "https://uploadthing.b-cdn.net/f/sash-image",
-      frames: 1,
-      speed: 1,
-      licenseDetails: "",
-      url: "",
-      onInitialBattleField: false,
-      hidden: false,
-      characterManifest: {
-        url: "https://uploadthing.b-cdn.net/f/sash",
-        sha256: "474b319a586ed127b91cff38b925ec13d8425440a054efe1bd19404a4d8c8824",
-        bytes: 1024,
-        category: "equipment",
-      },
-    });
+    await insertSashDesign();
     await runRawSql(migration);
     for (const { itemId } of actors)
       expect(
@@ -940,3 +985,25 @@ describeWithDatabase("NPC visual equipment", () => {
     expect(await db.select().from(userCosmeticSlot)).toHaveLength(0);
   });
 });
+
+const insertSashDesign = async () => {
+  const db = await getTestDatabase();
+  await db.insert(gameAsset).values({
+    id: "sash",
+    name: "Sash",
+    type: "CHARACTER",
+    image: "https://uploadthing.b-cdn.net/f/sash-image",
+    frames: 1,
+    speed: 1,
+    licenseDetails: "",
+    url: "",
+    onInitialBattleField: false,
+    hidden: false,
+    characterManifest: {
+      url: "https://uploadthing.b-cdn.net/f/sash",
+      sha256: "474b319a586ed127b91cff38b925ec13d8425440a054efe1bd19404a4d8c8824",
+      bytes: 1024,
+      category: "equipment",
+    },
+  });
+};
