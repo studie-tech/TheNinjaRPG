@@ -162,7 +162,6 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
                     id={`delete-item-name-${item.id}`}
                     className="mt-auto"
                     autoComplete="off"
-                    placeholder={item.name}
                     value={typedName}
                     onChange={(event) => setTypedName(event.target.value)}
                   />
