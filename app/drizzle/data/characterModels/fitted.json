@@ -178,5 +178,35 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  "boots": {
+    "source": "37f267880aef3a17df93c15665020824fe043aade6db65be3fe196acb6c92d08",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtbovNdUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
+      "sha256": "1ed959eae7bc68506f0b9c50bda705bec1ce39db191c62755d8a335149c62536",
+      "bytes": 1704,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "tunic-26461ceca3": {
+    "source": "1803ae69875ebeda1b0cb39d3e4eea5f2afcf3da3feb7ed563c72cc471bdd31f",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhU5IAYAMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+      "sha256": "ed022de70c27ff86083371844c2d45c1f71bffd5dad441d608097796fb4ef7d1",
+      "bytes": 2391,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "headband": {
+    "source": "c7cda97396f2dd76f26dd38c5fce5c79f5e04f0217cb055256e75c2cff1bb143",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlMt4ZdmrWYxAsuC7ofQn9pM45OD0ERqkdBXJ",
+      "sha256": "8c499553494267e5c2722fd8399d918a202d7c97eac18e13aa6d15bf516a84ca",
+      "bytes": 1466,
+      "category": "headgear",
+      "format": "model"
+    }
   }
 }
