@@ -477,6 +477,39 @@ const crystalGuardianOutfit = new Map([
   ["ARMOR", "crystal-guardian-armor"],
 ]);
 
+const zakkuOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "footarmour"],
+  ["HAND", "gloves"],
+  ["hair", "hair-low-knot"],
+  ["HEAD", "hood"],
+  ["FACE", "mask"],
+  ["CHEST", "long-sleeved-field-wrap"],
+  ["NECK", "long-field-scarf"],
+  ["BACK", "ragged-serpent-cloak"],
+  ["SASH", "ragged-guard-sash"],
+  ["FOREARMS", "armarmour"],
+  ["HAND_EFFECT", "flame-fists"],
+]);
+
+const vulcanOutfit = new Map([
+  ["body", "shadow-body"],
+  ["head", "skeletal-visage"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["HAND", "gloves"],
+  ["CHEST", "cinder-mail"],
+  ["HEAD", "hood"],
+  ["BACK", "ragged-serpent-cloak"],
+  ["SASH", "ragged-guard-sash"],
+  ["FOREARMS", "wrapped-forearm-plates"],
+  ["SHINS", "bound-shin-guards"],
+  ["HAND_EFFECT", "flame-fists"],
+  ["NECKLACE", "neck-wrap"],
+]);
+
 const completeOutfits = {
   female: [
     fieldCoatOutfit,
@@ -511,6 +544,8 @@ const completeOutfits = {
     crownHeraldOutfit,
     lastWatchOutfit,
     crystalGuardianOutfit,
+    zakkuOutfit,
+    vulcanOutfit,
   ],
 };
 

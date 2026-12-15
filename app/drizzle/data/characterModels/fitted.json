@@ -692,8 +692,8 @@
   "long-sleeved-field-wrap": {
     "source": "168c03529701216fa48c28e087f33ed079299db592307df3da080ea3621bc913",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuIrFpXCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
-      "sha256": "4da750f6c52875581c44ef12ad005952d3b3a24cd8ccfeca2f50017bfca4ad83",
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvGxPZWEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
+      "sha256": "3eff17d471deaf5b4b65ee2bc8677a728486bdadf07108df68b42dc90231562d",
       "bytes": 1786,
       "category": "equipment",
       "format": "model"
@@ -1036,6 +1036,26 @@
       "sha256": "5bab89981ad176ccd43c0cb974235664bfa3b96a6a54fad9805a03591f647c7e",
       "bytes": 1737,
       "category": "head",
+      "format": "model"
+    }
+  },
+  "flame-fists": {
+    "source": "fbffc2564f12977865de1eaa660e4550915febce703671512b96d2d9be8c68f0",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpykaPqbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
+      "sha256": "2a992120144d9354bd52a3fe1c97bc2632ebaba8690116766c2c91f2c7f3f6e1",
+      "bytes": 1547,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "cinder-mail": {
+    "source": "dfe9b64346a044d2742781184377b1e7d2df577f92f011db043ad1ba0ab23afd",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhQh3wNMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+      "sha256": "87059fce43d3fb24ea803f31b1bbb05efb3eb9494a3ebd70cf803e1216811b09",
+      "bytes": 1615,
+      "category": "equipment",
       "format": "model"
     }
   }
