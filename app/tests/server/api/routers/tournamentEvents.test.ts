@@ -872,6 +872,8 @@ describeWithDatabase("event tournament persistence", () => {
     "before launch",
     "during launch",
     "during launch with concurrent poll",
+    "during launch with early poll",
+    "during launch with recovery poll",
   ] as const) {
     it.each([false, true])(
       `counts active Kessen matches ${timing} as no-shows (both busy: %s)`,
@@ -915,8 +917,9 @@ describeWithDatabase("event tournament persistence", () => {
           timing === "before launch"
             ? database
             : beforeStatements(database, kessenMatch, [startOtherMatch]);
+        const pollAfterInsert = timing === "during launch with early poll";
         const polled =
-          timing === "during launch with concurrent poll"
+          timing === "during launch with concurrent poll" || pollAfterInsert
             ? aroundStatements(
                 client,
                 kessenMatch,
@@ -925,11 +928,33 @@ describeWithDatabase("event tournament persistence", () => {
                   await syncEventTournament(database, "launch");
                   return result;
                 },
-                { when: (values) => values.status === "EXPIRED" },
+                pollAfterInsert
+                  ? { operations: ["insert"] }
+                  : { when: (values) => values.status === "EXPIRED" },
               )
             : client;
         if (timing === "before launch") await startOtherMatch();
-        await syncEventTournament(polled, "launch");
+        let recoveryPolled = false;
+        const published =
+          timing === "during launch with recovery poll"
+            ? aroundStatements(
+                polled,
+                tournamentMatch,
+                async (run) => {
+                  const result = await run();
+                  recoveryPolled = true;
+                  vi.spyOn(Date, "now").mockReturnValue(
+                    game.deadline +
+                      (EVENT_TOURNAMENT_LAUNCH_RECOVERY_SECONDS + 1) * 1000,
+                  );
+                  await syncEventTournament(database, "launch");
+                  return result;
+                },
+                { operations: ["update", "execute"] },
+              )
+            : polled;
+        await syncEventTournament(published, "launch");
+        expect(recoveryPolled).toBe(timing === "during launch with recovery poll");
         const event = (await fetchEvent(database, "launch"))!.eventData!;
         expect(event.series[0]!.games[0]).toMatchObject({
           status: "COMPLETE",
@@ -951,6 +976,42 @@ describeWithDatabase("event tournament persistence", () => {
       },
     );
   }
+  it.each(["PLAYED", "NO_SHOW"] as const)(
+    "leaves a failed launch to the request that claimed its token (%s)",
+    async (state) => {
+      const { database, game, accept } = await readyEvent("RANKED");
+      const winnerId = state === "PLAYED" ? game.userIds[1]! : null;
+      let claimed = false;
+      const client = beforeStatements(
+        database,
+        tournamentMatch,
+        [
+          async () => {
+            claimed = true;
+            await database
+              .update(tournamentMatch)
+              .set({ state, winnerId })
+              .where(eq(tournamentMatch.id, game.id));
+          },
+        ],
+        { operations: ["update", "execute"] },
+      );
+      expect((await accept(game.userIds[1]!, client)).success).toBe(true);
+      expect(claimed).toBe(true);
+      const event = (await fetchEvent(database, "launch"))!.eventData!;
+      expect(event.series[0]).toMatchObject({
+        begun: true,
+        games: [{ id: game.id, status: "STARTING", outcome: null }],
+      });
+      expect(
+        event.audit.some((entry) => entry.action.includes("Game setup failed")),
+      ).toBe(false);
+      expect(await database.query.tournamentMatch.findFirst()).toMatchObject({
+        state,
+        winnerId,
+      });
+    },
+  );
   it("recovers an abandoned voided Kessen launch without treating it as a played draw", async () => {
     const { database, game } = await readyEvent("KESSEN");
     const row = (await fetchEvent(database, "launch"))!;

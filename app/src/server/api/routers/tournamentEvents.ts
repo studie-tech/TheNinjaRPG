@@ -62,7 +62,6 @@ import {
   updateTournamentForMarkEventRewardsPaid,
   updateTournamentForPayEventRewards,
   updateTournamentForSaveEventState,
-  updateTournamentMatchForRecordLaunchFailure,
   updateTournamentMatchForSyncEventTournament,
 } from "@/queries/tournamentEvents";
 import { initiateBattle } from "@/routers/combat";
@@ -522,8 +521,15 @@ const saveEventState = async (
   row: EventRow,
   event: EventTournamentState,
   readiness?: ActionReadiness,
+  failedLaunchGameId?: string,
 ) => {
-  const saved = await updateTournamentForSaveEventState(client, event, row, readiness);
+  const saved = await updateTournamentForSaveEventState(
+    client,
+    event,
+    row,
+    readiness,
+    failedLaunchGameId,
+  );
   if (saved.rowsAffected === 0) return false;
   const seated = new Set(noticeParticipantIds(row.eventData));
   // The cache TTL bounds a failed invalidation; the save itself has succeeded.
@@ -538,14 +544,22 @@ const editEvent = async (
   id: string,
   edit: (event: EventTournamentState) => string | undefined,
   readiness?: ActionReadiness,
+  failedLaunchGameId?: string,
 ) => {
   for (let attempt = 0; attempt < 4; attempt++) {
     const row = await fetchEvent(client, id);
     if (!row?.eventData) return errorResponse("Tournament not found");
+    if (
+      failedLaunchGameId &&
+      !row.matches.some(
+        (match) => match.id === failedLaunchGameId && match.state === "WAITING",
+      )
+    )
+      return errorResponse("Game already changed");
     const event = structuredClone(row.eventData);
     const message = edit(event);
     if (message) return errorResponse(message);
-    if (await saveEventState(client, row, event, readiness))
+    if (await saveEventState(client, row, event, readiness, failedLaunchGameId))
       return { success: true, message: "Tournament updated" };
   }
   return errorResponse("Tournament changed; please try again");
@@ -910,7 +924,7 @@ const launchEventGame = async (client: DrizzleClient, id: string, seriesId: stri
   };
 };
 
-/** Revoke an unclaimed launch and record player absence or a repairable setup failure. */
+/** Publish a failed launch and revoke its token atomically, before recovery can claim it. */
 const recordLaunchFailure = async (
   client: DrizzleClient,
   id: string,
@@ -919,29 +933,34 @@ const recordLaunchFailure = async (
   available: string[],
   message?: string,
 ) => {
-  await updateTournamentMatchForRecordLaunchFailure(client, gameId);
-  await editEvent(client, id, (event) => {
-    const series = event.series.find((s) => s.id === seriesId);
-    const game = series?.games.at(-1);
-    if (!series || !game || game.id !== gameId || game.status !== "STARTING")
-      return "Game already changed";
-    if (message) {
-      // Setup failures do not count as a player dodge. Staff can repair loadouts and begin again.
-      game.status = "COMPLETE";
-      game.outcome = "DRAW";
-      series.begun = false;
-      audit(event, "system", `Game setup failed: ${message}`);
-    } else {
-      game.accepted = available;
-      completeEventGame(
-        event,
-        series,
-        available.length === 1 ? available[0]! : null,
-        available.length === 1 ? "NO_SHOW" : "DOUBLE_NO_SHOW",
-        Date.now(),
-      );
-    }
-  });
+  await editEvent(
+    client,
+    id,
+    (event) => {
+      const series = event.series.find((s) => s.id === seriesId);
+      const game = series?.games.at(-1);
+      if (!series || !game || game.id !== gameId || !isGameInFlight(game))
+        return "Game already changed";
+      if (message) {
+        // Setup failures do not count as a player dodge. Staff can repair loadouts and begin again.
+        game.status = "COMPLETE";
+        game.outcome = "DRAW";
+        series.begun = false;
+        audit(event, "system", `Game setup failed: ${message}`);
+      } else {
+        game.accepted = available;
+        completeEventGame(
+          event,
+          series,
+          available.length === 1 ? available[0]! : null,
+          available.length === 1 ? "NO_SHOW" : "DOUBLE_NO_SHOW",
+          Date.now(),
+        );
+      }
+    },
+    undefined,
+    gameId,
+  );
 };
 
 /**
