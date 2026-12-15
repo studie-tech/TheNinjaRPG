@@ -44,7 +44,7 @@ const proctor: SpriteAppearance = {
       slot: "HEAD",
       profile: "headband",
       color: "black",
-      materialColors: { cloth: "black", metal: "gray" },
+      materialColors: { cloth: "black", secondary: "silver" },
     },
     { slot: "BELT", profile: "belt", color: "brown" },
   ],

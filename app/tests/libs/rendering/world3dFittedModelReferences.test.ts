@@ -237,3 +237,38 @@ it.each([
     ),
   ).toBeUndefined();
 });
+
+it("keeps the exam outfit fitted across the quest portrait and thumbnail", () => {
+  const look = resolveWorldActorAppearance({
+    isAi: true,
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp",
+  });
+  if (!look) throw Error("Missing exam outfit");
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-thumbnail-b6b3f4d1f36b.png",
+    }),
+  ).toEqual(look);
+  const refs = fittedModelReferences(look, lookup);
+  expect(refs?.size).toBe(look.layers.length);
+  expect(refs?.get("tunic-aad010a02b")?.sha256).toBe(
+    fitted["tunic-aad010a02b"].manifest.sha256,
+  );
+  expect(
+    look.layers.find((layer) => layer.slot === "HEAD")?.materialColors?.secondary,
+  ).toBe("silver");
+  for (const layer of look.layers) {
+    expect(
+      fittedModelReferences(
+        { ...look, layers: look.layers.filter((other) => other !== layer) },
+        lookup,
+      ),
+    ).toBeUndefined();
+  }
+  expect(
+    fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+  ).toEqual(refs);
+});
