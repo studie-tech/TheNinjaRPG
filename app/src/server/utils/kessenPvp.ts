@@ -426,8 +426,8 @@ export const settleKessenDuel = async (
  * Creates a duel between two players whose decks are already built, after the request
  * or queue claim that decided it. Keeps the one-active-match rule: when either player
  * has another ACTIVE match once the duel is written (a concurrent start), the duel is
- * voided. Pushes both players once the response is sent and notifies the one who did
- * not start it.
+ * voided and its busy players are returned for tournament no-show rules. Pushes both
+ * players once the response is sent and notifies the one who did not start it.
  */
 export const createKessenDuel = async (
   client: DrizzleClient,
@@ -440,7 +440,7 @@ export const createKessenDuel = async (
     seats: [KessenDuelSeat, KessenDuelSeat];
     startedBy: string;
   },
-): Promise<{ row: KessenMatch } | { error: string }> => {
+): Promise<{ row: KessenMatch } | { error: string; unavailableUserIds?: string[] }> => {
   const { now, seats } = input;
   const setup = {
     seed: nanoid(),
@@ -496,7 +496,15 @@ export const createKessenDuel = async (
   const active = await listActiveKessenMatchesForPlayers(client, userIds);
   if (active.some((entry) => entry.id !== row.id)) {
     await updateKessenPvpMatchesForVoid(client, [row.id], now);
-    return { error: "Another match is starting; try again in a moment." };
+    return {
+      error: "Another match is starting; try again in a moment.",
+      unavailableUserIds: userIds.filter((id) =>
+        active.some(
+          (entry) =>
+            entry.id !== row.id && (entry.userId === id || entry.opponentId === id),
+        ),
+      ),
+    };
   }
   const kindLabel = input.kind === "RANKED" ? "ranked duel" : "duel";
   after(() =>

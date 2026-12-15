@@ -831,7 +831,17 @@ const launchEventGame = async (client: DrizzleClient, id: string, seriesId: stri
   if (event.config.rules === "KESSEN") {
     const duel = await launchKessenTournamentDuel(client, game);
     if ("error" in duel) {
-      await recordLaunchFailure(client, id, seriesId, game.id, [], duel.error);
+      // Another active match is a player absence, including a concurrent start.
+      const unavailable =
+        "unavailableUserIds" in duel ? duel.unavailableUserIds : undefined;
+      await recordLaunchFailure(
+        client,
+        id,
+        seriesId,
+        game.id,
+        unavailable ? game.userIds.filter((id) => !unavailable.includes(id)) : [],
+        unavailable ? undefined : duel.error,
+      );
       return;
     }
     await editEvent(client, id, (e) => {

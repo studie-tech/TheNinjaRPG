@@ -36,6 +36,7 @@ import {
 import { updateUser } from "@/libs/combat/database";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import { kessenCardToCardData } from "@/libs/kessen/catalog";
+import { CARD_ENGINE_VERSION } from "@/libs/kessen/rules";
 import * as pusherModule from "@/libs/pusher";
 import { getServerPusher, Pusher } from "@/libs/pusher";
 import {
@@ -857,6 +858,72 @@ describeWithDatabase("event tournament persistence", () => {
       (await fetchEvent(database, "launch"))?.eventData?.series[0]?.games[0]?.winnerId,
     ).toBe(second);
   });
+  for (const timing of ["before launch", "during launch"] as const) {
+    it.each([false, true])(
+      `counts active Kessen matches ${timing} as no-shows (both busy: %s)`,
+      async (bothBusy) => {
+        const { database, game } = await readyEvent("KESSEN");
+        await database.insert(kessenProgress).values(
+          game.userIds.map((userId) => ({
+            userId,
+            academy: { "first-blood": "done" },
+            seenKeywords: [],
+            npcWinsToday: {},
+          })),
+        );
+        await insertItems(
+          KESSEN_SEED_CATALOG.map((card) => ({
+            ...CARD_ITEM_DEFAULTS,
+            id: card.id,
+            name: card.variant === "FORBIDDEN" ? card.id : card.name,
+            rarity: card.rarity,
+            itemType: "CARD",
+            cardData: kessenCardToCardData(card),
+          })),
+        );
+        const row = (await fetchEvent(database, "launch"))!;
+        row.eventData!.series[0]!.games[0]!.accepted = game.userIds;
+        await database
+          .update(tournament)
+          .set({ eventData: row.eventData })
+          .where(eq(tournament.id, "launch"));
+        const startOtherMatch = () =>
+          database.insert(kessenMatch).values({
+            id: "other-match",
+            kind: bothBusy ? "FRIENDLY" : "NPC",
+            userId: game.userIds[0]!,
+            opponentId: bothBusy ? game.userIds[1]! : null,
+            engineVersion: CARD_ENGINE_VERSION,
+            seed: "busy",
+            state: {},
+          });
+        const client =
+          timing === "during launch"
+            ? beforeStatements(database, kessenMatch, [startOtherMatch])
+            : database;
+        if (timing === "before launch") await startOtherMatch();
+        await syncEventTournament(client, "launch");
+        const event = (await fetchEvent(database, "launch"))!.eventData!;
+        expect(event.series[0]!.games[0]).toMatchObject({
+          status: "COMPLETE",
+          outcome: bothBusy ? "DOUBLE_NO_SHOW" : "NO_SHOW",
+          winnerId: bothBusy ? null : game.userIds[1],
+        });
+        expect(
+          event.audit.some((entry) => entry.action.includes("Game setup failed")),
+        ).toBe(false);
+        const matches = await database.select().from(kessenMatch);
+        expect(matches.find((match) => match.id === "other-match")?.status).toBe(
+          "ACTIVE",
+        );
+        expect(
+          matches.some(
+            (match) => match.id === game.battleId && match.status === "ACTIVE",
+          ),
+        ).toBe(false);
+      },
+    );
+  }
   it("reads one rules snapshot for both ranked loadouts and battle admission", async () => {
     const { database, game, accept } = await readyEvent("RANKED");
     await insertItems([

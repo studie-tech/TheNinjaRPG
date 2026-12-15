@@ -914,7 +914,13 @@ export const launchKessenTournamentDuel = async (
       ),
     ),
   ]);
-  if (active.length) return { error: "Finish active Kessen matches first." };
+  if (active.length)
+    return {
+      error: "Finish active Kessen matches first.",
+      unavailableUserIds: ids.filter((id) =>
+        active.some((entry) => entry.userId === id || entry.opponentId === id),
+      ),
+    };
   const seats: KessenDuelSeat[] = [];
   for (const [index, userId] of ids.entries()) {
     const player = players.find((p) => p.userId === userId);
