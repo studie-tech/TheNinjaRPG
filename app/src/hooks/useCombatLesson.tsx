@@ -39,7 +39,7 @@ export function useCombatLesson(
       foe.longitude,
       foe.latitude,
     );
-    const expected = plan.steps[index] ?? "basicAttack";
+    const [expected, explanation] = plan.steps[index] ?? ["basicAttack", plan.tip];
     const desired = actions.find((a) => a.id === expected);
     const closing = desired?.target === "OTHER_USER" && distance > desired.range;
     const available = closing ? actions.find((a) => a.id === "move") : desired;
@@ -62,13 +62,6 @@ export function useCombatLesson(
       prompt && prompt.id !== "wait" && selected === prompt.id
         ? ({ reason, actionId: prompt.id } as const)
         : undefined;
-    const spar = [
-      "Your bars show health, chakra and stamina. Actions spend action points (AP). Move next to your partner to attack.",
-      "Check the AP and stamina costs. A basic attack reaches an adjacent tile.",
-      "The timeline shows your strike. History shows damage dealt. Defensive Stance targets you and takes effect next turn.",
-      "You can end a turn with AP left. Watch the rival act and your AP refresh.",
-      "Your AP has refreshed. Finish the fight with another strike.",
-    ];
     const conditions = lessonConditions(battle, userId, foe.userId);
     const statuses = [
       { label: "Tile", effects: conditions.tile },
@@ -77,17 +70,12 @@ export function useCombatLesson(
     ];
     const describeStep = () => {
       if (observing)
-        return "Watch Lemu act. Check your health and the timeline before replying.";
+        return "Watch my move. Check your health and the timeline before replying.";
       if (progress?.feedback) return progress.feedback;
-      if (!guided) return plan.goal;
-      if (lesson === "First Spar") return spar[index] ?? plan.tip;
-      if (lesson === "Ground")
-        return conditions.tile.length
-          ? "The glowing hex damages Lemu. If she moves, the fire stays behind."
-          : "Cast on Lemu’s hex. Watch the ground under her feet, then strike.";
-      if (lesson === "Control" && index === 2)
-        return "Bind took away Lemu’s action points. Check the timeline. You can attack again before she can respond.";
-      return plan.tip;
+      if (!guided) return plan.challenge ?? plan.goal;
+      if (closing)
+        return "Your attack can’t reach from here. Move next to me first, then use the opening.";
+      return explanation;
     };
     const instruction = () => {
       if (observing) return "Watch the timeline.";
@@ -98,7 +86,14 @@ export function useCombatLesson(
         if (cost > player.actionPoints) return `Need ${cost} AP. End turn to refresh.`;
         return "Choose End Turn.";
       }
-      if (!tile) return `Choose ${prompt.name} · ${cost} AP`;
+      if (!tile) {
+        const pool = prompt.chakraCost
+          ? ` + ${prompt.chakraCost} chakra`
+          : prompt.staminaCost
+            ? ` + ${prompt.staminaCost} stamina`
+            : "";
+        return `Choose ${prompt.name} · ${cost} AP${pool}`;
+      }
       if (prompt.id === "field") return "Place Cinder Field under Lemu.";
       if (reason === "end") return `Use ${prompt.name} on yourself.`;
       if (reason === "attack") return `Use ${prompt.name} on Lemu.`;

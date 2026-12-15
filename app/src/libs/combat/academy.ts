@@ -8,7 +8,7 @@ import type { BattleUserState, ExtraState, UserEffect } from "@/libs/combat/type
 import { ActionEndTurn, getBackupRules } from "@/validators/ai";
 import type { CombatLesson, QuestTrackerType } from "@/validators/objectives";
 import { curriculum } from "./curriculum";
-import { lessonTag as tag } from "./lessonActions";
+import { LESSON_CHAKRA_COST, lessonTag as tag } from "./lessonActions";
 
 /** Practice uses the normal action engine with a fixed pair of fighters and no inherited passives. */
 export function prepareCombatLesson(
@@ -88,9 +88,11 @@ export function prepareCombatLesson(
       config,
     }),
   );
-  player.curHealth = player.maxHealth = Math.ceil(strike * 8);
-  if (plan.injured)
-    player.curHealth = Math.ceil(strike * (lesson === "Recovery" ? 0.7 : 1.55));
+  player.maxHealth = Math.ceil(strike * 8);
+  player.curHealth = plan.startingHealthInHits
+    ? Math.ceil(strike * plan.startingHealthInHits)
+    : player.maxHealth;
+  if (lesson === "Supplies") player.curChakra = LESSON_CHAKRA_COST;
   opponent.curHealth = opponent.maxHealth = Math.ceil(
     strike *
       (lesson === "Tinman"

@@ -7,6 +7,7 @@ import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { CombatNotices, CombatRewards } from "@/layout/CombatRewards";
 import { HuntingBoard } from "@/layout/HuntingBoard";
 import Link from "@/layout/Link";
+import { curriculum, lessonRecaps } from "@/libs/combat/curriculum";
 import {
   isPvpEnergyRewardBattle,
   sendsToHospital,
@@ -56,7 +57,9 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     !!battleRef.current?.extraState?.tutorialGuided;
   const showShrineAgain =
     !isTutorialFight && result?.outcome === "Won" && battleType === "SHRINE_WAR";
-  const isLesson = !!battleRef.current?.extraState.combatLesson;
+  const lesson = battleRef.current?.extraState.combatLesson;
+  const isLesson = !!lesson;
+  const lessonPassed = lesson && result.outcome === "Won";
   const showTravelBtn =
     !isLesson &&
     !isTutorialFight &&
@@ -115,7 +118,11 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     // rewards stay readable around the way on.
     <div data-spotlight-panel="" className="relative z-20 bg-black/90">
       <div className="mx-auto max-w-3xl px-3 pb-3 text-center text-white sm:px-5 sm:pb-5">
-        <p className="p-5 pb-2 text-3xl">You {result.outcome}</p>
+        <p className="p-5 pb-2 text-3xl">
+          {lessonPassed && !curriculum[lesson].knockout
+            ? "Drill complete"
+            : `You ${result.outcome}`}
+        </p>
         <div className="space-y-4 bg-background p-3 text-foreground sm:p-4">
           {result.hunting && (
             <HuntingBoard
@@ -123,6 +130,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
               onStarted={() => setBattleAtom(undefined)}
             />
           )}
+          {lessonPassed && <p>{lessonRecaps[lesson]}</p>}
           <CombatNotices notices={result.notifications} />
           {!isLesson && (
             <CombatRewards
