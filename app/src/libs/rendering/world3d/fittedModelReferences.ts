@@ -34,7 +34,15 @@ const fittings = new Map(
 
 // Layered locks extend past the temples and nape into the headgear and collar area.
 const layeredHair = new Map<string, CharacterManifestReference>();
+const starterHair = new Map<string, CharacterManifestReference>();
 for (const [id, entry] of Object.entries(fitted)) {
+  // Loose ends follow the torso when the shirt leaves the nape exposed.
+  if ("withStarterShirt" in entry) {
+    starterHair.set(
+      id,
+      characterManifestReferenceValidator.parse(entry.withStarterShirt),
+    );
+  }
   if ("withRaisedCollar" in entry) {
     layeredHair.set(
       id,
@@ -70,14 +78,7 @@ const raisedCollars = new Set([
   "rugged-flak-jacket",
   "beads",
 ]);
-// These cuts have a fitted palette for the fringe supplied by headwear.
-const coveredOnlyHair = [
-  "hair-bob",
-  "hair-windswept",
-  "hair-flowing",
-  "hairstyle-0f0698794a",
-];
-const openCollarHair = ["hair-long", "hair-low-spikes"];
+const openCollarHair = ["hair-long", "hair-low-spikes", ...starterHair.keys()];
 const clearOfHair = new Set([
   "body",
   "shirt",
@@ -100,16 +101,7 @@ const clearOfHair = new Set([
 // Two items can occupy distinct inventory slots but still compete for one necklace fit.
 const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   ["body", ["body"]],
-  [
-    "hair",
-    [
-      "hair-short",
-      "hair-ponytail",
-      ...openCollarHair,
-      ...layeredHair.keys(),
-      ...coveredOnlyHair,
-    ],
-  ],
+  ["hair", ["hair-short", "hair-ponytail", ...openCollarHair, ...layeredHair.keys()]],
   ["shirt", ["shirt"]],
   ["legs", ["pants"]],
   ["feet", ["sandals"]],
@@ -1955,7 +1947,6 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
       return;
     if (result.has("beard-full")) result.set("beard-full", closeBeard);
   }
-  if (!replacesHair && coveredOnlyHair.some((id) => result.has(id))) return;
   // Check clearance against every visible layer, regardless of inventory slot.
   if (!replacesHair) {
     const hair = appearance.layers.find(({ slot }) => slot === "hair");
@@ -1968,6 +1959,13 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
       )
     )
       return;
+    if (hair) {
+      const loose = starterHair.get(hair.profile);
+      if (loose) {
+        if (foxTails.some((id) => result.has(id))) return;
+        result.set(hair.profile, loose);
+      }
+    }
     const tiePonytail = hair?.profile === "hair-ponytail" && result.has("hooded-cloak");
     const tucked = tiePonytail ? tiedPonytail : hair && layeredHair.get(hair.profile);
     if (hair && tucked) {
