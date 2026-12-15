@@ -859,6 +859,46 @@ it("keeps the complete Sealwright coat and guards together across portrait sizes
   ).toBeUndefined();
 });
 it.each(["Male", "Female"])(
+  "routes the %s pendant around one garment in either order",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const necklace = { slot: "ITEM_1", profile: "necklace", color: "blue" };
+    for (const [profile, variant] of [
+      ["plate", fitted.necklace.overPlate],
+      ["hooded-cloak", fitted.necklace.overCloak],
+      ["kitsune-armor", fitted.necklace.overKitsuneArmor],
+      ["rugged-flak-jacket", fitted.necklace.overFlakJacket],
+    ] as const) {
+      const top = { slot: "CHEST", profile, color: "gray" };
+      for (const layers of [
+        [top, necklace],
+        [necklace, top],
+      ]) {
+        const look = withSpriteEquipment(starter, layers);
+        const refs = fittedModelReferences(look, lookup);
+        expect(refs?.get("necklace")?.sha256).toBe(variant.sha256);
+        expect(await resolveFittedModelReferences(look, lookup)).toEqual(refs);
+        expect(
+          fittedModelReferences(look, (id) =>
+            id === profile ? undefined : lookup(id),
+          ),
+        ).toBeUndefined();
+        for (const extra of ["beads", "scarf", "necklace"]) {
+          expect(
+            fittedModelReferences(
+              withSpriteEquipment(starter, [
+                ...layers,
+                { slot: "ITEM_2", profile: extra, color: "red" },
+              ]),
+              lookup,
+            ),
+          ).toBeUndefined();
+        }
+      }
+    }
+  },
+);
+it.each(["Male", "Female"])(
   "drapes the %s necklace below one collar without stacking neckwear",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });
@@ -951,7 +991,6 @@ it.each(["Male", "Female"])(
       );
     }
     for (const pair of [
-      [wear("CHEST", "hooded-cloak"), wear("ITEM_1", "necklace")],
       [wear("WAIST", "sash"), wear("LEGS", "skirt")],
       [wear("CHEST", "robe"), wear("ITEM_1", "armarmour")],
       [wear("WAIST", "skirt"), wear("LEGS", "loose-training-trousers")],
@@ -1027,7 +1066,6 @@ it.each(["Male", "Female"])(
       [wear("LEGS", tail), wear("WAIST", "skirt")],
       [wear("LEGS", tail), wear("CHEST", "robe")],
       [wear("LEGS", tail), wear("ITEM_1", "hooded-cloak")],
-      [wear("CHEST", "kitsune-armor"), wear("ITEM_1", "necklace")],
       [wear("WAIST", "belt")],
     ])
       expect(
@@ -1063,7 +1101,6 @@ it.each(["Male", "Female"])(
       [wear("CHEST", "plate"), wear("ITEM_1", "armarmour")],
       [wear("HEAD", "helmet-horned"), wear("KEYSTONE", "crown")],
       [wear("HEAD", "helmet-horned"), wear("WAIST", "scarf")],
-      [wear("CHEST", "rugged-flak-jacket"), wear("ITEM_1", "necklace")],
     ]) {
       const worn = withSpriteEquipment(starter, pair);
       expect(fittedModelReferences(worn, lookup)).toBeUndefined();
