@@ -28,11 +28,21 @@ const fittings = new Map(
 );
 
 // Layered locks extend past the temples and nape into the headgear and collar area.
-const layeredHair: ReadonlyMap<string, readonly string[]> = new Map([
-  ["hair-parted", []],
-  ["hair-wavy", []],
-  ["hair-messy", ["mask", "piercing"]],
-  ["hairstyle-8ce97878bc", ["robe", "kitsune-armor", "plate"]],
+const layeredHair = new Map<string, CharacterManifestReference>();
+for (const [id, entry] of Object.entries(fitted)) {
+  if ("withRaisedCollar" in entry) {
+    layeredHair.set(
+      id,
+      characterManifestReferenceValidator.parse(entry.withRaisedCollar),
+    );
+  }
+}
+const raisedCollars = new Set([
+  "robe",
+  "kitsune-armor",
+  "plate",
+  "rugged-flak-jacket",
+  "beads",
 ]);
 // These cuts have a fitted palette for the fringe supplied by headwear.
 const coveredOnlyHair = [
@@ -960,18 +970,24 @@ export const fittedModelReferences = (
   // Check clearance against every visible layer, regardless of inventory slot.
   if (!replacesHair) {
     const hair = appearance.layers.find(({ slot }) => slot === "hair");
-    const compatible = hair && layeredHair.get(hair.profile);
-    if (
-      compatible &&
-      appearance.layers.some(
-        ({ slot, profile }) =>
-          slot !== "hair" &&
-          slot !== "head" &&
-          !clearOfHair.has(profile) &&
-          !compatible.includes(profile),
-      )
-    )
-      return;
+    const tucked = hair && layeredHair.get(hair.profile);
+    if (hair && tucked) {
+      let needsTuck = false;
+      for (const { slot, profile } of appearance.layers) {
+        if (slot === "hair" || slot === "head" || clearOfHair.has(profile)) continue;
+        if (raisedCollars.has(profile)) {
+          needsTuck = true;
+          continue;
+        }
+        if (
+          hair.profile === "hair-messy" &&
+          (profile === "mask" || profile === "piercing")
+        )
+          continue;
+        return;
+      }
+      if (needsTuck) result.set(hair.profile, tucked);
+    }
   }
   // The tail needs an open back and the pouch sits against the fitted waistband.
   if (result.has("belt") && !result.has(foxTailPants)) return;
