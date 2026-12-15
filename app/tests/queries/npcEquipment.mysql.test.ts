@@ -51,6 +51,67 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("shares the Spiral wrap across matching portraits without granting loot", async () => {
+    const db = await getTestDatabase();
+    const actors = [
+      {
+        userId: "z-GRVaZZ6NG_FCig4UwhD",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-z-GRVaZZ6NG_FCig4UwhD-main-9230149bf0d5.webp",
+        avatarLight:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-z-GRVaZZ6NG_FCig4UwhD-thumbnail-97d536b171b2.png",
+        isAi: true,
+      },
+      {
+        userId: "_YNqmh1xbL43c_aXS2ehP",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",
+        avatarLight:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-thumbnail-7461ed19aed9.png",
+        isAi: true,
+      },
+      {
+        userId: "0Jf6KNZgKQWtVGUzFkpnk",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0Jf6KNZgKQWtVGUzFkpnk-main-ad99cd83a31d.webp",
+        avatarLight:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0Jf6KNZgKQWtVGUzFkpnk-thumbnail-9e12aa240a95.png",
+        isAi: true,
+      },
+    ];
+    await insertUsers(actors);
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const slots = await db.select().from(userCosmeticSlot);
+    expect(slots).toHaveLength(3);
+    const [wrap] = await db.select().from(item).where(eq(item.id, "spiral-field-wrap"));
+    expect(wrap).toMatchObject({
+      characterProfile: "spiral-scout-wrap",
+      itemType: "COSMETIC",
+      inShop: false,
+      preventBattleUsage: true,
+      canBeTraded: false,
+      effects: [],
+    });
+    expect(await db.select().from(userItem)).toHaveLength(0);
+    for (const actor of actors) {
+      expect(slots.find((row) => row.userId === actor.userId)).toMatchObject({
+        slot: "CHEST",
+        itemId: wrap!.id,
+      });
+      const base = resolveWorldActorAppearance(actor);
+      expect(base?.layers.find((layer) => layer.slot === "CHEST")?.profile).toBe(
+        "spiral-scout-wrap",
+      );
+      expect(resolveWorldActorAppearance({ ...actor, avatar: null })).toEqual(base);
+      expect(
+        resolveNpcEquipment({
+          ...actor,
+          cosmeticSlots: [{ slot: "CHEST", item: wrap!, variant: null }],
+        }),
+      ).toEqual(base);
+    }
+  });
   it("dresses only unchanged AI artwork and keeps existing choices across reapplication", async () => {
     const db = await getTestDatabase();
     const other = "ySwv3MDO5a-fzUF99M3pi";

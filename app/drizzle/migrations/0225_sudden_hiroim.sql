@@ -3716,3 +3716,32 @@ WHERE sash.id = '1ol3foKQE3WxQrCqJzYGF' AND BINARY sash.id = '1ol3foKQE3WxQrCqJz
   AND BINARY actor.avatar = 'https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzPdc6U4YLO23pR7lfVXK58YSMqjdWDakGBhJA'
   AND BINARY design.id = 'ragged-guard-sash' AND design.type = 'CHARACTER' AND design.hidden = FALSE
   AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '32a59ae4ab30694c003ce6998ba044bfea26c0cdf823247e4b0acf0d0886cbd6';
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'spiral-field-wrap', 'Spiral Field Wrap', 'A dark cross-wrap with split brown panels and a gold spiral.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'CHEST', 'SELF', design.image, design.id, 'black',
+  JSON_OBJECT('cloth','black','secondary','brown','trim','black','leather','brown','gem','gold'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'spiral-scout-wrap' AND BINARY design.id = 'spiral-scout-wrap' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '3f024437fb4b6c54f333ec72dfeea6d8e171fd2b4e14efcf24038411bb7e68d5'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'spiral-field-wrap'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId IN ('z-GRVaZZ6NG_FCig4UwhD', '_YNqmh1xbL43c_aXS2ehP', '0Jf6KNZgKQWtVGUzFkpnk')
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND ((BINARY actor.userId = 'z-GRVaZZ6NG_FCig4UwhD' AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-z-GRVaZZ6NG_FCig4UwhD-main-9230149bf0d5.webp')
+    OR (BINARY actor.userId = '_YNqmh1xbL43c_aXS2ehP' AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp')
+    OR (BINARY actor.userId = '0Jf6KNZgKQWtVGUzFkpnk' AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0Jf6KNZgKQWtVGUzFkpnk-main-ad99cd83a31d.webp'))
+  AND BINARY costume.id = 'spiral-field-wrap' AND BINARY costume.name = 'Spiral Field Wrap'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'CHEST' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'black'
+  AND costume.characterMaterialColors = JSON_OBJECT('cloth','black','secondary','brown','trim','black','leather','brown','gem','gold')
+  AND BINARY costume.characterProfile = 'spiral-scout-wrap' AND BINARY design.id = 'spiral-scout-wrap' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '3f024437fb4b6c54f333ec72dfeea6d8e171fd2b4e14efcf24038411bb7e68d5'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
