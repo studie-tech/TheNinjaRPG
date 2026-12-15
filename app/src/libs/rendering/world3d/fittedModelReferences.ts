@@ -32,6 +32,7 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
     "HEAD",
     [
       ...foxEars,
+      "helmet-horned",
       "wide-hat",
       "hood-horned",
       "hood",
@@ -41,7 +42,18 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
       "crown",
     ],
   ],
-  ["CHEST", ["kitsune-armor", "robe", "hooded-cloak", "shirt", "necklace"]],
+  [
+    "CHEST",
+    [
+      "plate",
+      "rugged-flak-jacket",
+      "kitsune-armor",
+      "robe",
+      "hooded-cloak",
+      "shirt",
+      "necklace",
+    ],
+  ],
   [
     "LEGS",
     [...foxTails, "skirt", "loose-training-trousers", "pants", "necklace", "legarmour"],
@@ -53,6 +65,7 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   [
     "ITEM",
     [
+      "plate",
       "hooded-cloak",
       "beads",
       "necklace",
@@ -67,6 +80,11 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
 
 // Shared contact regions cannot carry two independent surfaces without clipping.
 const contactRegions: ReadonlyMap<string, string> = new Map([
+  ["plate", "chest"],
+  ["rugged-flak-jacket", "chest"],
+  ["kitsune-armor", "chest"],
+  ["robe", "chest"],
+  ["helmet-horned", "neck"],
   ["hood", "neck"],
   ["hood-horned", "neck"],
   ["skirt", "waist"],
@@ -194,8 +212,20 @@ export const fittedModelReferences = (
     return;
   if (result.has("kitsune-armor") && (accessories.has("neck") || result.has("sash")))
     return;
+  // Fitted sleeves occupy the forearm, and the raised collars need clearance.
+  if (
+    (result.has("plate") || result.has("rugged-flak-jacket")) &&
+    (accessories.has("forearm") ||
+      accessories.has("neck") ||
+      result.has("hooded-cloak") ||
+      result.has("sash"))
+  )
+    return;
   const coversHair =
-    result.has("hood") || result.has("hood-horned") || result.has("wide-hat");
+    result.has("helmet-horned") ||
+    result.has("hood") ||
+    result.has("hood-horned") ||
+    result.has("wide-hat");
   // The rim sits against both temples.
   if (
     coversHair &&
@@ -210,6 +240,8 @@ export const fittedModelReferences = (
       result.has("necklace") ||
       (result.has("hair-ponytail") && !coversHair))
   )
+    return;
+  if (result.has("helmet-horned") && (result.has("robe") || result.has("hooded-cloak")))
     return;
   if (result.has("robe") && (result.has("armarmour") || result.has("sash"))) return;
   if (result.has("skirt") && result.has("loose-training-trousers")) return;

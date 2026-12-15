@@ -528,5 +528,35 @@
       "category": "headgear",
       "format": "model"
     }
+  },
+  "helmet-horned": {
+    "source": "c4b01edca49d7ecfcb5a2b8b698556faa264b5d346d09e6755fff5d559327dd5",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIvvNS1TxfOewksxBoS1HQCihpL7c42Ky9uUF",
+      "sha256": "3a422416e9f4a7f6dcf7e0ddcc1203d60277e70596d59d305badabedac038c42",
+      "bytes": 1504,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "rugged-flak-jacket": {
+    "source": "e822db0895c6db222079313b226758d7b22a383b4225757b50075c232cf4495d",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0dRR51grYldRWJcD6vE10SjNsXHeA9pVMfQi",
+      "sha256": "cbbb83bfe87fc7f2dfb9e92aec14a4ebe8995706bb2f36b51beb8dedc13f92b2",
+      "bytes": 1516,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "plate": {
+    "source": "65a49e937fe588f563891aa9b95b62b89308925098a3f204cb3c7fe619fdc118",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8Hjj9Dkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+      "sha256": "e4c35068a636307268871d9af0b213a166d03396b3fcf1f1b88014e962aea9ec",
+      "bytes": 1529,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }
