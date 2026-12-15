@@ -200,6 +200,31 @@ const contactRegions: ReadonlyMap<string, string> = new Map([
   ["armarmour", "forearm"],
 ]);
 
+// The longer chain follows the shirt below a single raised neckline.
+// Additional upper-body accessories can cross its path or change that neckline.
+const lowerPendant = characterManifestReferenceValidator.parse(
+  fitted.necklace.belowCollar,
+);
+const pendantLayers = new Set([
+  "body",
+  "head-hard",
+  "head-soft",
+  "hair-short",
+  "hair-ponytail",
+  "shirt",
+  "pants",
+  "sandals",
+  "tabi",
+  "footarmour",
+  "legarmour",
+  "hood",
+  "hood-horned",
+  "helmet-horned",
+  "beads",
+  "scarf",
+  "necklace",
+]);
+
 // The plate sleeves and greaves share the tunic rig and require matching boots.
 const plateOutfit = new Map([
   ["body", "body"],
@@ -1907,12 +1932,18 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
       if (profile !== (appearance.body === "male" ? "head-hard" : "head-soft")) return;
     } else if (!fitsSlot(slot, profile)) return;
     if (profile !== "shirt" && profile !== "pants" && profile !== "sandals") {
-      const location = contactRegions.get(profile) ?? profile;
+      const location =
+        profile === "necklace" &&
+        appearance.layers.every((layer) => pendantLayers.has(layer.profile))
+          ? "pendant"
+          : (contactRegions.get(profile) ?? profile);
       if (accessories.has(location)) return;
       accessories.add(location);
     }
   }
   if (matchedSet) return result;
+  if (accessories.has("pendant") && accessories.has("neck"))
+    result.set("necklace", lowerPendant);
   const coversHair =
     result.has("helmet-horned") ||
     result.has("hood") ||
