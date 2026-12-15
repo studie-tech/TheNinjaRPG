@@ -742,9 +742,9 @@
   "open-travel-kimono": {
     "source": "cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpoFqeQFbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75",
-      "sha256": "31f75fb6eedf3a826c608ea453ee4852f6313318ef52a9429711b0b8186d2aba",
-      "bytes": 1605,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuU3PQlCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+      "sha256": "44933af9c75fef9c4f55267969e69c29466e013de383d6f8fa38c477ddbb80ec",
+      "bytes": 1616,
       "category": "equipment",
       "format": "model"
     }
@@ -882,9 +882,9 @@
   "plain-travel-cloak": {
     "source": "0f2acd0c5eb3376654f3cf866a32c23219dd53a70fe7802720747d75ca27fdfe",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJb422uxAtYUndMi56GkX19q0A4PzyeIloBrEa",
-      "sha256": "a037c617584e4e2781da69fa109119b90c0fd945880372f25b21ab9ec76575fe",
-      "bytes": 1435,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmbnCYpHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+      "sha256": "9a1e147208eeaa38dce71e5fe1201843d6e31a41ebfde0025590531a0129d0e8",
+      "bytes": 1464,
       "category": "equipment",
       "format": "model"
     }
@@ -905,6 +905,56 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbvwz4FAtYUndMi56GkX19q0A4PzyeIloBrEa",
       "sha256": "4cd46acd3c71f9c0b5e305190fb16d7e945a43b465f17ebfdf205603f3e0014e",
       "bytes": 1443,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "field-wrap-trousers": {
+    "source": "5ddf1cad578da6f98f6c86ac145c371d1eaf487a00965fa519d19bc5d8bbcbb0",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCeQPhf26OYrIJuNP1pvSyz29edFtKbngjRcA",
+      "sha256": "44261d73cbf8ec5a3bce133d413a027f7227b482c280f0678edc7e42494e6a39",
+      "bytes": 1477,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "daybreak-train": {
+    "source": "24c43a135c3ebf2b64cf8b1c6f7316852dee696c45d4f52436962cf4e249c3b3",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTmlJct5IU29dZYJPoOKSh5vmlqatMub3EigH",
+      "sha256": "2fd1610f36a762a4c2d43e572f3ff275bc1edc880a531b70f216407d950d775a",
+      "bytes": 1628,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "peach-spirit": {
+    "source": "7dd56672bafbf2d75621c56bee92ecb5f9f5b8f857036f0c3aed8056257a7e71",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpPGHtnbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
+      "sha256": "9fbc813551bc04c89b995dd5ae68e769e3ff8d95f7310b2f3fbb1d596897e039",
+      "bytes": 1593,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "thatch-hat": {
+    "source": "36f192bbc06ae93cbee2bfaa91cb764d7e2680ae70e502eaf3e7b7c6fbe6d68a",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpVqyEKbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
+      "sha256": "60d67049b6f547c21b1f667183e895ab126cd36da14c59c4339b10306ee13750",
+      "bytes": 1693,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "daybreak-crown": {
+    "source": "a54e43d110904a3505b7ad1a02c70b17c3df54ee5abd2771cf1e7937d945bafa",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZGjWRyaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
+      "sha256": "0c71bbe68958f1ff04c88caddb4212f73aa6bec7a8c7baee530d734e9ae4442e",
+      "bytes": 1653,
       "category": "headgear",
       "format": "model"
     }

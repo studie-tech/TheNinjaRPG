@@ -364,6 +364,39 @@ const countessOutfit = new Map([
   ["HAND", "gloves-5a49182cce"],
 ]);
 
+const peachSpiritOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["legs", "pants"],
+  ["feet", "tabi"],
+  ["CHEST", "open-travel-kimono"],
+  ["WAIST", "sash"],
+  ["HEAD", "peach-spirit"],
+]);
+
+const sunPraiserOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["legs", "field-wrap-trousers"],
+  ["feet", "open-toe-training-sandals"],
+  ["CHEST", "open-travel-kimono"],
+  ["BELT", "field-sash-pouch"],
+  ["HEAD", "thatch-hat"],
+  ["NECK", "low-neck-wrap"],
+  ["BACK", "plain-travel-cloak"],
+]);
+
+const daybreakOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["legs", "pants"],
+  ["feet", "tabi"],
+  ["LEGS", "skirt"],
+  ["CHEST", "open-travel-kimono"],
+  ["HEAD", "daybreak-crown"],
+  ["WAIST", "daybreak-train"],
+]);
+
 const completeOutfits = {
   female: [
     fieldCoatOutfit,
@@ -372,6 +405,8 @@ const completeOutfits = {
     pleiadesOutfit,
     snowOutfit,
     countessOutfit,
+    peachSpiritOutfit,
+    daybreakOutfit,
   ],
   male: [
     plateOutfit,
@@ -389,6 +424,7 @@ const completeOutfits = {
     doormanOutfit,
     foundryOutfit,
     goroOutfit,
+    sunPraiserOutfit,
   ],
 };
 
