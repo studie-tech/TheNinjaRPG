@@ -1156,9 +1156,9 @@
   "cask-visage": {
     "source": "5d39e52e3e27fc6e0dfa8ef26c328bf73ff111e676cb82c8587c4e16e4c5a6ac",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH4IgvufQvYURJhgs76VZtf9wxpMa13Cq0iOn",
-      "sha256": "65ed6c8e21eba0c104924592aa3af42b70568aa54c0b080056ad57aedf28c252",
-      "bytes": 1590,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaeRREFYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
+      "sha256": "d0d88830a4cb132bb4faab8f52e0fd863c07cb3ff7ffa4e0593037f46d84a495",
+      "bytes": 1566,
       "category": "head",
       "format": "model"
     }
@@ -1166,9 +1166,9 @@
   "cooper-regalia": {
     "source": "515c0941388cb97057fda677c427595c0af6ff65967d5328bd43b29f01a5dcdf",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJczE49kSnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
-      "sha256": "1f3b3a9f2027c13b646a3625e59bb6c8af0576d41d90936881e69969c4238f43",
-      "bytes": 1665,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMqn3eYtsO4cexqW2RDgkE3zZbNXSFGitmnar",
+      "sha256": "5f4ee04609b24ca7878b62dccb8fbc43315098c4c2635b1e231ed334d72a3440",
+      "bytes": 1647,
       "category": "equipment",
       "format": "model"
     }
@@ -1176,9 +1176,9 @@
   "linen-visage": {
     "source": "39d35d6156cb8b1838d214051f10b1aa6eec391f3fd4d729f832cd5a2a74cb15",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVaZqSdF2veAXohUuE59nTQHRJIYjtiG18aF4",
-      "sha256": "a6f3b011756970656f36ad02308421fc58fdfb26e492c6a606036fb13afa1d02",
-      "bytes": 1544,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6Mg9gLDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+      "sha256": "122bf529b3553c04a32ad4486a1fce843844b623e9630b89ea012b052705341a",
+      "bytes": 1672,
       "category": "head",
       "format": "model"
     }
@@ -1186,9 +1186,9 @@
   "linen-wrappings": {
     "source": "d6d3e489149d918242ab2430633b36804c9f1e232cd9e12b3000287b4d678796",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgpMKUJcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
-      "sha256": "a6845e1e68e8d914ab215452c76643423d3a474fb1d2d9fdcd23f6fbed033c51",
-      "bytes": 1566,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWlioLivszvj71yaSYC0MDOmbko5q9JAGuLHf",
+      "sha256": "50cd35af1176c3812c1797b27e8038e91fe6ed8a1d39e6084e36a443c3b0814b",
+      "bytes": 1723,
       "category": "equipment",
       "format": "model"
     }
