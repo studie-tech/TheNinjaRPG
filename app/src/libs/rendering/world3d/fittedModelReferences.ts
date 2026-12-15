@@ -42,6 +42,13 @@ for (const [id, entry] of Object.entries(fitted)) {
     );
   }
 }
+const bareHeads = {
+  male: characterManifestReferenceValidator.parse(fitted["head-hard"].withoutHair),
+  female: characterManifestReferenceValidator.parse(fitted["head-soft"].withoutHair),
+};
+const closeBeard = characterManifestReferenceValidator.parse(
+  fitted["beard-full"].withOpenCollar,
+);
 const tiedPonytail = characterManifestReferenceValidator.parse(
   fitted["hair-ponytail"].withFoldedCloak,
 );
@@ -106,6 +113,7 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   ["shirt", ["shirt"]],
   ["legs", ["pants"]],
   ["feet", ["sandals"]],
+  ["beard", ["beard-stubble", "beard-full"]],
   ["glasses", ["glasses"]],
   ["piercing", ["piercing"]],
   [
@@ -1833,6 +1841,32 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
   // The headpiece replaces the entire hair slot. The saved design still
   // supplies its palette and must pass the same source revision check.
   const replacesHair = coversHair || foxEars.some((id) => result.has(id));
+  // Bald characters omit the hairstyle entirely. A replacement fringe would
+  // invent hair and use a dye the player never selected for that layer.
+  if (!slots.has("hair")) {
+    if (replacesHair || result.has("crown")) return;
+    result.set(
+      appearance.body === "male" ? "head-hard" : "head-soft",
+      bareHeads[appearance.body],
+    );
+  }
+  if (slots.has("beard")) {
+    // The beard follows the chin through turns. Keep the cheeks and collar clear.
+    if (
+      appearance.layers.some(
+        ({ slot, profile }) =>
+          slot !== "head" &&
+          slot !== "beard" &&
+          profile !== "hair-short" &&
+          profile !== "glasses" &&
+          profile !== "piercing" &&
+          !clearOfHair.has(profile),
+      ) ||
+      result.has("necklace")
+    )
+      return;
+    if (result.has("beard-full")) result.set("beard-full", closeBeard);
+  }
   if (!replacesHair && coveredOnlyHair.some((id) => result.has(id))) return;
   // Check clearance against every visible layer, regardless of inventory slot.
   if (!replacesHair) {
@@ -1911,8 +1945,6 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
     return;
   if (result.has("robe") && (result.has("armarmour") || result.has("sash"))) return;
   if (result.has("skirt") && result.has("loose-training-trousers")) return;
-  if (
-    ["body", "head", "hair", "shirt", "legs", "feet"].every((slot) => slots.has(slot))
-  )
+  if (["body", "head", "shirt", "legs", "feet"].every((slot) => slots.has(slot)))
     return result;
 };

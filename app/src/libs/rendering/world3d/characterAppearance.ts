@@ -319,7 +319,7 @@ export const characterModelAppearancePlan = (
     );
   });
   // A hood can replace the full hairstyle while its fringe still needs the saved dye.
-  const identity = (category: "body" | "hair" | "head") =>
+  const identity = (category: "body" | "hair" | "head" | "beard") =>
     visible.find(
       (layer) => definitions.get(layer.profile)?.metadata.category === category,
     ) ??
@@ -330,11 +330,13 @@ export const characterModelAppearancePlan = (
             definitions.get(layer.profile)?.metadata.category === "hair",
         )
       : undefined);
+  // A bald character stores the chosen hair dye only on the beard.
+  const hairLayer = identity("hair") ?? identity("beard");
   const skin = identity("body")?.color ?? "light",
-    hair = identity("hair")?.color ?? "black",
+    hair = hairLayer?.color ?? "black",
     eyes = identity("head")?.eyes ?? "blue";
   const identityProfile = (category: "body" | "hair" | "head") => {
-    const layer = identity(category);
+    const layer = category === "hair" ? hairLayer : identity(category);
     return layer && definitions.get(layer.profile);
   };
   const identityPalettes = {
