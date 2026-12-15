@@ -2704,5 +2704,20 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  "leather": {
+    "source": "020b59b0780cbf628cca8dfc62b98f3a228d3c8e460935771d84e9a18656e998",
+    "defaultColor": "gray",
+    "artwork": [
+      "6b5f878d55c003941b88c3c83b08ae35d1d4f1f40a8216df87258f9cf7a368e7",
+      "8d0a3efb20f0c201f32d176f6dd9a1a222f051329b04764b3b9a956efcaa4b81"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJok7X44Z9MPZpHJ7VliuEWDfATdxhv62SXnm4",
+      "sha256": "51009d599b23d22621cb130adb2f673a5c4e336a34847544309f11330a1a5684",
+      "bytes": 1649,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }
