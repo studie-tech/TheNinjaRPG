@@ -397,6 +397,74 @@ const daybreakOutfit = new Map([
   ["WAIST", "daybreak-train"],
 ]);
 
+const houseHeraldOutfit = new Map([
+  ["body", "body"],
+  ["head", "skeletal-visage"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["HAND", "gloves"],
+  ["CHEST", "court-coat"],
+  ["NECKLACE", "neck-wrap"],
+  ["SHOULDERS", "field-shoulder-guards"],
+]);
+
+const curatorOutfit = new Map([
+  ["body", "body"],
+  ["head", "skeletal-visage"],
+  ["hair", "hair-windswept"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["HAND", "gloves"],
+  ["CHEST", "court-coat"],
+  ["NECKLACE", "neck-wrap"],
+]);
+
+const cellarerOutfit = new Map([
+  ["body", "shadow-body"],
+  ["head", "skeletal-visage"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["HAND", "gloves"],
+  ["CHEST", "leather-work-apron"],
+  ["NECKLACE", "low-neck-wrap"],
+  ["FOREARMS", "wrapped-forearm-plates"],
+]);
+
+const crownHeraldOutfit = new Map([
+  ["body", "shadow-body"],
+  ["head", "shadow-head"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["HAND", "gloves"],
+  ["HEAD", "hood"],
+  ["FACE", "mask"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["SASH", "ragged-guard-sash"],
+  ["NECKLACE", "scarf"],
+  ["FOREARMS", "wrapped-forearm-plates"],
+  ["SHINS", "bound-shin-guards"],
+  ["EYES", "glowing-eyes"],
+  ["BACK", "ragged-serpent-cloak"],
+]);
+
+const lastWatchOutfit = new Map([
+  ["body", "shadow-body"],
+  ["head", "shadow-head"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["HAND", "gloves"],
+  ["HEAD", "hood"],
+  ["FACE", "mask"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["SASH", "ragged-guard-sash"],
+  ["NECKLACE", "scarf"],
+  ["FOREARMS", "wrapped-forearm-plates"],
+  ["SHINS", "bound-shin-guards"],
+  ["EYES", "glowing-eyes"],
+  ["SCARF", "long-field-scarf"],
+  ["SHOULDERS", "left-lapped-pauldron"],
+]);
+
 const completeOutfits = {
   female: [
     fieldCoatOutfit,
@@ -425,6 +493,11 @@ const completeOutfits = {
     foundryOutfit,
     goroOutfit,
     sunPraiserOutfit,
+    houseHeraldOutfit,
+    curatorOutfit,
+    cellarerOutfit,
+    crownHeraldOutfit,
+    lastWatchOutfit,
   ],
 };
 
