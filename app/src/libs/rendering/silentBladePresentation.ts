@@ -200,7 +200,8 @@ export const silentBladeOutlawLooks = (region: SbRegion) => {
     hyorin: {
       crew: [
         look("male", "light", [
-          ["cloak", "white", "CHEST"],
+          ["shirt", "white", "shirt"],
+          ["cloak", "white", "BACK"],
           ["pants", "gray", "legs"],
           ["boots", "brown", "feet"],
           ["hood", "white", "HEAD"],
