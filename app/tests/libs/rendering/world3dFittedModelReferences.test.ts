@@ -546,6 +546,23 @@ it.each([
     profile: "court-coat",
   },
   {
+    name: "Foundry Overseer (C3)",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-5nfTe8PUxNO4ktfL1-OgP-main-4d1117c9265c.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-exsb7b2vxzpBuMx3zqIdd.png",
+    size: 14,
+    profile: "plate",
+  },
+  {
+    name: "Foundry Overseer",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-5nfTe8PUxNO4ktfL1-OgP-main-4d1117c9265c.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-5nfTe8PUxNO4ktfL1-OgP-thumbnail-3dcd47ca534c.png",
+    size: 14,
+    profile: "plate",
+  },
+  {
     name: "Spiral Saboteur",
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",
