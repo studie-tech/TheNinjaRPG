@@ -251,6 +251,12 @@ describe("Fitted character lighting", () => {
           expect(material.toneMapped).toBe(!fitted);
           expect(shader.vertexShader.includes("portraitLightDirection")).toBe(fitted);
           expect(shader.fragmentShader.includes("cheekLine")).toBe(fitted);
+          expect(shader.fragmentShader.includes("directionalLights[0].color.r")).toBe(
+            fitted,
+          );
+          expect(shader.fragmentShader.includes("hemisphereLights[0].skyColor.b")).toBe(
+            fitted,
+          );
           expect(shader.fragmentShader).toContain("worldCloudLight()");
           expect(shader.vertexShader).toContain("characterExtraSkin");
           expect(c.material.toneMapped).toBe(true);
