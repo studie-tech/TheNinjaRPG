@@ -312,9 +312,9 @@
   "belt": {
     "source": "8e07ea241bd03d9d16393ee526a8f958d6ca5c300c1a9dcd25109be1e9e0f10e",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYFGRNekOMAlNnPZ41ev6fCGcFK3hmjX9I8W7",
-      "sha256": "76d2350422707fcec8dcd256a5c541bb70b183d63a64f17ed4bc8ae55d3c91e5",
-      "bytes": 1367,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1EVAUK6bo95WClq4K0wxZUmJcvThgdVenO3P",
+      "sha256": "3e7b2c9ef662d41ffaeb38b30a9586270b726d82ddf00457955fb88c016f1fc4",
+      "bytes": 1387,
       "category": "equipment",
       "format": "model"
     }
