@@ -178,6 +178,7 @@ import {
   type UserWithRelations,
 } from "@/routers/profile";
 import { fetchActiveWars } from "@/routers/war";
+import { initiateBattle } from "@/server/api/routers/combat";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -448,9 +449,20 @@ export const questsRouter = createTRPCRouter({
         }),
         listCarriedItemsForQuestEntry(ctx.drizzle, ctx),
       ]);
-      const available = quests.filter(
-        (e) => isAvailableUserQuests(e, user, true).check,
-      );
+      const available = quests.filter((entry) => {
+        const first = entry.content.objectives[0];
+        // Completed lessons stay visible for reward-free practice. Keep every other gate.
+        const replay =
+          entry.questType === "starter" &&
+          entry.completed === 1 &&
+          first?.task === "start_battle" &&
+          first.combatLesson;
+        return isAvailableUserQuests(
+          replay ? { ...entry, previousCompletes: 0 } : entry,
+          user,
+          true,
+        ).check;
+      });
       const named = await listUncarriedQuestEntryItemNames(
         ctx.drizzle,
         available,
@@ -620,6 +632,7 @@ export const questsRouter = createTRPCRouter({
       z.object({
         questId: z.string(),
         userSector: z.number(),
+        replayLesson: z.boolean().optional(),
         supportsAnnouncements: z.boolean().optional(),
       }),
     )
@@ -661,6 +674,48 @@ export const questsRouter = createTRPCRouter({
         user.status,
       );
       if (asleepBlock) return errorResponse(asleepBlock);
+
+      if (input.replayLesson) {
+        const objective = questData.content.objectives[0];
+        if (
+          questData.questType !== "starter" ||
+          prevAttempt?.completed !== 1 ||
+          objective?.task !== "start_battle" ||
+          !objective.combatLesson ||
+          user.status !== "AWAKE" ||
+          getIsolatedPyramid(user)
+        )
+          return errorResponse(
+            "Complete this Academy lesson before replaying it while awake.",
+          );
+        const availability = isAvailableUserQuests(questData, user, true);
+        if (!availability.check) return errorResponse(availability.message);
+        // No assignment or quest source. A replay can never update a tracker or pay rewards.
+        const practice = await initiateBattle(
+          {
+            client: ctx.drizzle,
+            userIds: [user.userId],
+            targetIds: objective.opponentAIs.flatMap((entry) => entry.ids),
+            sector: user.sector,
+            longitude: user.longitude,
+            latitude: user.latitude,
+            biome: "default",
+            combatLesson: objective.combatLesson,
+            forceKeepPools: true,
+            cacheUserId: user.userId,
+          },
+          "QUEST",
+          0,
+        );
+        if (!practice.success) return errorResponse(practice.message);
+        return {
+          success: true,
+          message: "Practice started",
+          ...(!practice.requiresUserRefresh && practice.userPatch
+            ? { userPatch: practice.userPatch, userDelta: practice.userDelta }
+            : {}),
+        };
+      }
 
       const { userCacheEligible, inventoryChanges, ...result } =
         await assignQuestToUser({

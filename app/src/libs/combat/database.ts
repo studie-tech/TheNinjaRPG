@@ -16,6 +16,7 @@ import {
   WAR_SHRINE_RECAPTURE_WARHEALTH_HEAL,
 } from "@/drizzle/constants";
 import { type Battle, userData, war } from "@/drizzle/schema";
+import { settleCombatLesson } from "@/libs/combat/academy";
 import { getBalanceExclusion } from "@/libs/combat/balance";
 import {
   ITEM_BROKEN_NOTICE,
@@ -156,6 +157,7 @@ import {
   recordVillageMissionProgress,
 } from "@/server/utils/villageMission";
 import { secondsFromDate } from "@/utils/time";
+import { curriculum } from "./curriculum";
 
 /** Either side of a caravan or marker fight, which always fields both, has nobody left. */
 const isCaravanSideDefeated = (battle: CompleteBattle) =>
@@ -1327,7 +1329,10 @@ export const settlementWrites = (
   userId: string,
   battleOver: boolean,
 ): [ReturnType<typeof updateUser>, ...Promise<unknown>[]] => {
-  const hasSharedSettlement = !battle.extraState.dungeon && !battle.extraState.hunting;
+  const hasSharedSettlement =
+    !battle.extraState.combatLesson &&
+    !battle.extraState.dungeon &&
+    !battle.extraState.hunting;
   const kageSettlement = hasSharedSettlement
     ? updateKage(client, battle, result)
     : Promise.resolve(undefined);
@@ -1464,20 +1469,45 @@ export const updateUser = async (
   // Party settlement restores every member together, bypassing single-player combat rewards.
   if (curBattle.extraState.dungeon) return { updatedQuestIds };
   const user = curBattle.usersState.find((u) => u.userId === userId);
-  if (result && user && curBattle.extraState.tournamentGameId) {
-    // Event battles are exhibition matches: preserve inventory, pools, progression,
-    // immunity and every ordinary combat statistic. Only release this battle's claim.
+  if (
+    result &&
+    user &&
+    (curBattle.extraState.tournamentGameId || curBattle.extraState.combatLesson)
+  ) {
+    const lesson = curBattle.extraState.combatLesson;
+    if (lesson && result.outcome !== "Won")
+      result.notifications.push(curriculum[lesson].tip);
+    const lessonTrackers = curBattle.extraState.combatLesson
+      ? settleCombatLesson(curBattle.extraState, userId, result.outcome === "Won")
+      : undefined;
+    // Release the exhibition claim and its optional lesson goal in one guarded write.
     const settledAt = new Date();
-    await Promise.all([
+    const [release] = await Promise.all([
       updateUserDataForUpdateUser(
         client,
         settledAt,
         combatEnergyRecoverySql,
         curBattle,
         userId,
+        lessonTrackers,
       ),
       recordBattleOutcome(client, curBattle.id, userId, result.outcome, false),
     ]);
+    if (
+      lessonTrackers &&
+      release.rowsAffected &&
+      curBattle.extraState.questBattleSource
+    ) {
+      if (result.outcome === "Won")
+        updatedQuestIds.push(curBattle.extraState.questBattleSource.questId);
+      result.notifications.push(
+        result.outcome === "Won"
+          ? "Lesson complete. Claim your quest in the logbook."
+          : "Open your quest to retry the lesson.",
+      );
+    }
+    if (curBattle.extraState.combatLesson && !curBattle.extraState.questBattleSource)
+      result.notifications.push("Practice finished. Your quest progress is unchanged.");
     void updateUserOnMap(pusher, user.sector, {
       ...user,
       longitude: user.originalLongitude,

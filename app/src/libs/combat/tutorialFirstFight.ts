@@ -51,7 +51,7 @@ export const fitFirstFightHealth = (info: {
 };
 
 /** Damage one of the player's basic attacks deals the target in the opening round. */
-const getBasicStrikeDamage = (info: {
+export const getBasicStrikeDamage = (info: {
   player: BattleUserState;
   target: BattleUserState;
   usersEffects: UserEffect[];

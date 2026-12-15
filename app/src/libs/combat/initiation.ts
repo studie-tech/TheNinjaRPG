@@ -406,23 +406,7 @@ export const rollStartingGroundEffects = (
         if (rand < 0.1) {
           const asset = getRandomElement(groundAssets);
           if (asset) {
-            const tag: GroundEffect = {
-              ...BarrierTag.parse({
-                power: 2,
-                staticAssetPath: asset.id,
-              }),
-              id: `initial-${col}-${row}`,
-              creatorId: "ground",
-              actionId: "initial",
-              createdRound: 0,
-              level: 0,
-              longitude: col,
-              latitude: row,
-              isNew: false,
-              barrierAbsorb: 0,
-              castThisRound: false,
-            };
-            groundEffects.push(tag);
+            groundEffects.push(startingBarrier(asset.id, col, row));
           }
         }
       }
@@ -521,3 +505,24 @@ export const buildStoredExtraState = (
       [SAGE_MODE_ACTIVATION_JUTSU_ID]: SAGE_MODE_ACTIVATION_JUTSU,
     },
   });
+
+export const startingBarrier = (
+  assetId: string,
+  col: number,
+  row: number,
+): GroundEffect => ({
+  ...BarrierTag.parse({
+    power: 2,
+    staticAssetPath: assetId,
+  }),
+  id: `initial-${col}-${row}`,
+  creatorId: "ground",
+  actionId: "initial",
+  createdRound: 0,
+  level: 0,
+  longitude: col,
+  latitude: row,
+  isNew: false,
+  barrierAbsorb: 0,
+  castThisRound: false,
+});

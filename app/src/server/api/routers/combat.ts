@@ -90,6 +90,7 @@ import {
   resolveSpriteEquipment,
   withSpriteEquipment,
 } from "@/libs/characterSprites/appearance";
+import { prepareCombatLesson } from "@/libs/combat/academy";
 import {
   availableUserActions,
   getActionPointCost,
@@ -104,6 +105,7 @@ import {
   RANKED_BLOODLINE_DAMAGE_TAG,
 } from "@/libs/combat/constants";
 import { type CreatorTrialState, isCreator } from "@/libs/combat/creatorTrial";
+import { curriculum } from "@/libs/combat/curriculum";
 import {
   consolidatePreBattleDamageModifiers,
   emptyPreBattleGearModifiers,
@@ -121,6 +123,7 @@ import {
   projectQuestParty,
   rollStartingGroundEffects,
   settleQueuedBattleTraining,
+  startingBarrier,
 } from "@/libs/combat/initiation";
 import { BATTLE_LOG_PAGE_SIZE } from "@/libs/combat/log";
 import { maskBattle, maskStartedBattle } from "@/libs/combat/masking";
@@ -377,6 +380,7 @@ import {
 import type { HuntingBattleState } from "@/validators/hunting";
 import type { JutsuEquipLimit } from "@/validators/jutsuEquipLimit";
 import { dateInputSchema } from "@/validators/misc";
+import type { CombatLesson } from "@/validators/objectives";
 import {
   sectorIdSchema,
   sectorLatitudeSchema,
@@ -1395,6 +1399,8 @@ export const combatRouter = createTRPCRouter({
       // Guard
       if (!userBattle) return errorResponse("You are not in a battle");
       if (!user) return errorResponse("You are not in this battle");
+      if (userBattle.extraState.combatLesson)
+        return errorResponse("Lessons use a fixed loadout");
       if (userBattle.extraState.tournamentAiOnly || userBattle.extraState.kageMatch?.ai)
         return errorResponse("AI match loadouts are frozen for this battle");
       if (user.iAmHere) return errorResponse("You are already marked as ready");
@@ -1902,6 +1908,8 @@ export const combatRouter = createTRPCRouter({
         if (!user) return errorResponse("You are not in this battle");
         if (user.isAi)
           return errorResponse("Only human players can toggle auto combat");
+        if (userBattle.extraState.combatLesson)
+          return errorResponse("Play this lesson manually");
         if (userBattle.extraState.kageMatch)
           return errorResponse(
             "Scheduled title fights keep the combat mode agreed before the match",
@@ -2334,6 +2342,7 @@ export const initiateBattle = async (
       passive?: boolean;
     };
     biome?: CombatBiome;
+    combatLesson?: CombatLesson;
     forceKeepPools?: boolean;
     /** Replace the initiating players' HP/CP/SP with this percentage of effective maxima. */
     givePools?: number;
@@ -2972,7 +2981,7 @@ export const initiateBattle = async (
     fetchedUsers,
     settings,
     energyCapacity,
-    !!info.tournamentGame,
+    !!info.tournamentGame || !!info.combatLesson,
   );
 
   if (actionActor && actionReadiness?.notice) {
@@ -2983,7 +2992,7 @@ export const initiateBattle = async (
     if (queued?.energy) actionReadiness.set.curEnergy = queued.energy.curEnergy;
     if (queued && actionReadiness.initial.status === "HOSPITALIZED") {
       // Hospital recovery preserves the queue gains committed by the participant claim.
-      if (queued.energy || info.tournamentGame) {
+      if (queued.energy || info.tournamentGame || info.combatLesson) {
         for (const pool of PoolTypes) {
           const { cur, max } = getPoolKeys(pool);
           actionActor[cur] = Math.round(
@@ -3082,6 +3091,18 @@ export const initiateBattle = async (
     return errorResponse(
       dungeonEncounter ? "A dungeon enemy is unavailable" : "The trial is unavailable",
     );
+
+  if (
+    info.combatLesson &&
+    (battleType !== "QUEST" ||
+      userIds.length !== 1 ||
+      allyAiIds.length ||
+      targetIds.length !== 1 ||
+      users.length !== 2 ||
+      users[0]?.isAi ||
+      !users[1]?.isAi)
+  )
+    return errorResponse("Combat lessons require one student and one AI opponent");
 
   // The trial opens against the creator themself; only later forms carry a machine's name.
   const openingForm = info.creatorTrial && users[userIds.length];
@@ -3221,6 +3242,11 @@ export const initiateBattle = async (
     !!info.coop || !!info.raidQuestId,
   );
   if (!gridSize) return errorResponse("Too many NPCs for this battlefield");
+  if (info.combatLesson)
+    gridSize.width = Math.max(
+      gridSize.width,
+      (curriculum[info.combatLesson].distance ?? 1) + 5,
+    );
 
   const balanceParticipants = Object.fromEntries(
     users
@@ -3523,7 +3549,7 @@ export const initiateBattle = async (
       }),
     )
     .map((u) => u.userId);
-  if (tutorialGuidedUserIds.length > 0) {
+  if (!info.combatLesson && tutorialGuidedUserIds.length > 0) {
     extraState.tutorialGuided = true;
     // The first fights open within reach, so the lesson is one move and a strike.
     placeTutorialOpponentsNearby(
@@ -3622,6 +3648,25 @@ export const initiateBattle = async (
     });
   }
 
+  if (info.combatLesson) {
+    const player = usersState.find((u) => u.userId === userIds[0]);
+    const opponent = usersState.find(
+      (u) => u.controllerId === targetIds[0] && !u.isSummon,
+    );
+    if (!player || !opponent?.isAi)
+      return errorResponse("The lesson opponent is unavailable");
+    usersState.splice(0, usersState.length, player, opponent);
+    prepareCombatLesson(
+      info.combatLesson,
+      player,
+      opponent,
+      extraState,
+      userEffects,
+      dmgConfig,
+      !info.questBattleSource,
+    );
+  }
+
   // Set attacker to be the agressor
   if (usersState[0]) usersState[0].isAggressor = true;
 
@@ -3650,10 +3695,15 @@ export const initiateBattle = async (
   }
 
   // Starting ground effects
-  groundEffects.push(...rollStartingGroundEffects(assets, gridSize, usersState));
+  if (info.combatLesson) {
+    groundEffects.length = 0;
+    const barrier = assets.find((a) => a.type === "STATIC");
+    if (info.combatLesson === "Crossing")
+      groundEffects.push(startingBarrier(barrier?.id ?? "", 3, 2));
+  } else groundEffects.push(...rollStartingGroundEffects(assets, gridSize, usersState));
 
   // Figure out who starts in the battle
-  const attackerFirst = !PvpBattleTypes.includes(battleType);
+  const attackerFirst = !info.combatLesson && !PvpBattleTypes.includes(battleType);
   const activeUser = usersState
     .sort((a, b) => b.initiative - a.initiative)
     .filter((u) => u.curHealth > 0);
@@ -3708,7 +3758,7 @@ export const initiateBattle = async (
   // Attackers roll to see if they keep stealth
   for (const userId of userIds) {
     const user = users.find((u) => u.userId === userId);
-    if (!info.tournamentGame && user?.stealthActive) {
+    if (!info.combatLesson && !info.tournamentGame && user?.stealthActive) {
       const keepStealth = rollStealthKeep(user.stealth);
       if (!keepStealth) {
         stealthBreakUserIds.push(userId);
@@ -3753,7 +3803,7 @@ export const initiateBattle = async (
   const queueUpdate = buildQueuedTrainingClaim(
     queuedParticipants,
     energyCapacity,
-    !!info.tournamentGame,
+    !!info.tournamentGame || !!info.combatLesson,
   );
 
   if (actionReadiness?.notice && actionActor) {
@@ -4248,7 +4298,7 @@ export const initiateBattle = async (
     now,
     battleId,
     stealthBreakUserIds,
-    isTournament: !!info.tournamentGame,
+    isTournament: !!info.tournamentGame || !!info.combatLesson,
     hasRecoveryProjection: !!actionReadiness?.userRecovery?.userPatch,
     recoveredEnergy:
       typeof actionReadiness?.set.curEnergy === "number"

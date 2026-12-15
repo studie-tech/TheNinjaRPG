@@ -1569,6 +1569,13 @@
       "when": 1797082259199,
       "tag": "0224_rainy_mentor",
       "breakpoints": false
+    },
+    {
+      "idx": 225,
+      "version": "5",
+      "when": 1797327961872,
+      "tag": "0225_academy_combat_lessons",
+      "breakpoints": false
     }
   ]
 }

@@ -29,6 +29,7 @@ import Modal from "@/layout/Modal";
 import { PvpWinLocations } from "@/layout/PvpWinLocations";
 import StatusBar from "@/layout/StatusBar";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
+import { lessonRecaps } from "@/libs/combat/curriculum";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
@@ -267,6 +268,11 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
         </div>
         <hr className="my-0" />
         <div className="pl-2">
+          {done && parsed.task === "start_battle" && parsed.combatLesson && (
+            <p className="py-2 pr-3" data-reading-text>
+              {lessonRecaps[parsed.combatLesson]}
+            </p>
+          )}
           {goalTarget !== undefined && (
             <div className="flex flex-row items-center gap-2 pr-3">
               <div className="grow">

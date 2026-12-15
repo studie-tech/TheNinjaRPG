@@ -100,6 +100,7 @@ import {
   TD_CHALLENGE_MIN_STRENGTH,
   VILLAGE_MISSION_ONLY_TASKS,
 } from "@/drizzle/constants";
+import { CombatLessons } from "@/libs/combat/curriculum";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { DateTimeRegExp } from "@/utils/regex";
 import { idsWithNumberField } from "@/validators/base";
@@ -685,10 +686,13 @@ export const InstantNewQuestObjective = z.object({
   ...questRewardFields,
 });
 
+export type { CombatLesson } from "@/libs/combat/curriculum";
+
 export const InstantStartBattleObjective = z.object({
   ...baseObjectiveFields,
   ...battleObjectiveFields,
   task: z.literal("start_battle"),
+  combatLesson: z.enum(CombatLessons).optional(),
   allyAIs: allyAIsField,
   opponentAIs: idsWithNumberField.refine((data) => data.length > 0, {
     error: "At least one opponent AI is required",
@@ -1167,6 +1171,34 @@ const questSuperRefine = (
   ctx: z.RefinementCtx,
 ) => {
   val.content.objectives.forEach((objective, index) => {
+    if (objective.task === "start_battle" && objective.combatLesson) {
+      const [opponent] = objective.opponentAIs;
+      if (
+        val.questType !== "starter" ||
+        val.teamEnabled ||
+        val.maxCompletes !== 1 ||
+        (val.retryDelay && val.retryDelay !== "none") ||
+        val.content.isolated ||
+        val.content.entryItems?.length ||
+        val.content.objectives.length !== 1 ||
+        objective.allyAIs.length ||
+        objective.opponentAIs.length !== 1 ||
+        opponent?.ids.length !== 1 ||
+        opponent.quantity !== 1 ||
+        opponent.number !== 1 ||
+        objective.completionOutcome !== "Win" ||
+        objective.failObjectiveId ||
+        objective.applyBuffs?.length ||
+        objective.applyDebuffs?.length
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["content", "objectives", index, "combatLesson"],
+          message:
+            "Use a solo, single-completion Academy quest with one battle, one opponent, no entry cost, allies or starting effects, and victory as the only outcome.",
+        });
+      }
+    }
     if (!objective.structureAssetId) return;
     const issue = (message: string) =>
       ctx.addIssue({

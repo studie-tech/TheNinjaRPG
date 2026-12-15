@@ -2436,6 +2436,7 @@ export const FORM_LABEL_MAP: Record<string, string> = {
   nextObjectiveId: "Next Objective ID",
   failObjectiveId: "If fail, go to objective",
   resetObjectiveId: "Reset to specific objective",
+  combatLesson: "Academy combat lesson (fixed practice setup)",
   opponent_scaled_to_user: "Scale Opponent to user level",
   scaleGains: "Scale opponent combat gains",
   keepOriginalPools: "Reset pools after opponent battle",

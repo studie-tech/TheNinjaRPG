@@ -22,6 +22,7 @@ import { useGameScene } from "@/hooks/game-scene";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useCombatInspection } from "@/hooks/useCombatInspection";
+import { useCombatLesson } from "@/hooks/useCombatLesson";
 import { useCombatResultHold } from "@/hooks/useCombatResultHold";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { usePageActive } from "@/hooks/usePageActive";
@@ -549,6 +550,7 @@ const Combat: React.FC<CombatProps> = (props) => {
       }
       // Check if tutorial should progress: the player's own action (the AI driver sends
       // none) is acting in the fight, and its outcome ends the fight's lesson.
+      if (battleRef.current?.extraState.combatLesson) return;
       if (!data.result && variables.actionId) {
         await completeTutorialAction("combatAction");
       } else if (data.result) {
@@ -958,8 +960,17 @@ const Combat: React.FC<CombatProps> = (props) => {
       : null;
   });
   // The tile a guided turn marks, worked out on the field's own grid once it is drawn.
-  const targetReason = combatTarget?.reason;
-  const targetActionId = combatTarget?.actionId;
+  const lessonTile = useCombatLesson(
+    settledResult ? null : battleState.battle,
+    props.userId,
+    precomputedActions,
+    props.action?.id,
+  );
+  const tileTarget = battleState.battle?.extraState.combatLesson
+    ? lessonTile
+    : combatTarget;
+  const targetReason = tileTarget?.reason;
+  const targetActionId = tileTarget?.actionId;
   const guidedBattle = targetReason ? battleState.battle : undefined;
   const guidedAction = targetActionId
     ? (precomputedActions.find((entry) => entry.id === targetActionId) ?? props.action)
@@ -1082,7 +1093,11 @@ const Combat: React.FC<CombatProps> = (props) => {
           }
           box={TILE_HEX_BOX}
           shape="hex"
-          pin={targetReason === "move" ? undefined : GUIDED_TILE_FIGURE}
+          pin={
+            targetReason === "move" || targetReason === "retreat"
+              ? undefined
+              : GUIDED_TILE_FIGURE
+          }
           id={TUTORIAL_COMBAT_TILE_ID}
           onPlaced={announceTutorialLayout}
         />

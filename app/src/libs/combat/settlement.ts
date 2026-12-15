@@ -62,6 +62,7 @@ import { findRelationship } from "@/utils/alliance";
 import { randomInt, round } from "@/utils/math";
 import { countBoostingShrines, getShrineBoost, getStrucBoost } from "@/utils/village";
 import { checkAssassin, checkCoLeader } from "@/validators/clan";
+import { curriculum } from "./curriculum";
 import { stillInBattle } from "./inBattle";
 import type {
   BattleUserState,
@@ -119,7 +120,19 @@ export const calcBattleResult = (
         : 0;
     const friends = getBattleTeamMembers(battle, user);
     const survivingTargets = targets.filter((t) => stillInBattle(t));
+    const lesson =
+      !user.isAi && battle.extraState.combatLesson
+        ? curriculum[battle.extraState.combatLesson]
+        : undefined;
+    const expired = lesson && battle.round > lesson.rounds;
+    const completed =
+      lesson &&
+      !expired &&
+      battle.extraState.lessonProgress?.step === lesson.steps.length &&
+      (!lesson.knockout || !survivingTargets.length);
     if (
+      completed ||
+      expired ||
       !stillInBattle(user) ||
       (survivingTargets.length === 0 &&
         !battle.extraState.encounter?.pendingWaves.length)
@@ -131,7 +144,8 @@ export const calcBattleResult = (
       const uExp = friends.reduce((a, b) => a + b.experience, 0) / friends.length;
       const oExp = targets.reduce((a, b) => a + b.experience, 0) / targets.length;
       const effectiveHealth = getEffectiveCurPool(user, "Health");
-      const didWin = effectiveHealth > 0 && !user.fledBattle;
+      const didWin =
+        effectiveHealth > 0 && !user.fledBattle && (!lesson || !!completed);
       const maxGain = 32;
 
       // Check if we have a shrine boost - look up village from staticData
@@ -604,7 +618,11 @@ export const calcBattleResult = (
           : 0;
 
       // Keep the result summary consistent with exhibition settlement's progression bypass.
-      if (battle.extraState.tournamentGameId || battle.extraState.hunting) {
+      if (
+        battle.extraState.tournamentGameId ||
+        battle.extraState.hunting ||
+        battle.extraState.combatLesson
+      ) {
         result.droppedItems = [];
         result.experience = 0;
         result.earnedExperience = 0;

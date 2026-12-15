@@ -11,6 +11,10 @@ export const toQuestListing = <T extends Pick<Quest, "content">>({
   ...quest
 }: T) => ({
   ...quest,
+  ...(content.objectives[0]?.task === "start_battle" &&
+  content.objectives[0].combatLesson
+    ? { combatLesson: content.objectives[0].combatLesson }
+    : {}),
   content: { reward: content.reward, isolated: content.isolated },
   rewardSummary: getQuestRewardSummary(content) ?? null,
 });

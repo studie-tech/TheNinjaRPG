@@ -111,6 +111,7 @@ import {
   MoveTag,
 } from "@/validators/combat";
 import { stillInBattle } from "./inBattle";
+import { lessonActions, recordLessonMove } from "./lessonActions";
 
 /** Distinguishes owned item copies in selection while retaining catalog action IDs. */
 export const getActionSelectionId = (action: Pick<CombatAction, "id" | "userItemId">) =>
@@ -371,6 +372,14 @@ export const availableUserActions = (
   ) {
     availableActions.push(basicActions.basicAttack);
   }
+  if (battle?.extraState.combatLesson && user)
+    availableActions = lessonActions(
+      battle.extraState.combatLesson,
+      battle.round,
+      user,
+      availableActions,
+      availableActionPoints ?? 0,
+    );
   // If we hide cooldowns, hide then
   if (hideCooldowned) {
     availableActions = availableActions.filter((a) => {
@@ -1539,6 +1548,8 @@ export const performBattleAction = (props: {
 
   // Apply relevant effects, and get back new state + active effects
   const { newBattle, actionEffects } = applyEffects(battle, actorId, action);
+  if (newBattle.extraState.combatLesson)
+    recordLessonMove(newBattle, actorId, action, longitude, latitude);
 
   // Recompose from captured layers so consumed/broken gear restores clothing without a database read.
   for (const wearer of newBattle.usersState) {
@@ -1922,7 +1933,9 @@ export const calcActiveUser = (
   // Check 1: We have an active user, but the round is up. A player learning to fight in
   // the tutorial takes as long as they need; their opponent's turns still time out.
   const isUntimedFor = (actor?: { isAi: boolean }) =>
-    !!battle.extraState?.tutorialGuided && !!actor && !actor.isAi;
+    !!(battle.extraState?.tutorialGuided || battle.extraState?.combatLesson) &&
+    !!actor &&
+    !actor.isAi;
   const check1 =
     battle.activeUserId &&
     secondsLeft <= 0 &&

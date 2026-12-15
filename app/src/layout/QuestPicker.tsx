@@ -81,7 +81,12 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
     pinned.includes(id) ? pinned.indexOf(id) : Number.MAX_SAFE_INTEGER;
   const quests = fetchedQuests
     ?.filter((quest) => props.filterQuest?.(quest) ?? true)
-    .sort((a, b) => pinRank(a.id) - pinRank(b.id));
+    .sort(
+      (a, b) =>
+        pinRank(a.id) - pinRank(b.id) ||
+        Number(!!a.combatLesson && a.completed === 1) -
+          Number(!!b.combatLesson && b.completed === 1),
+    );
 
   const { data: itemNames } = api.item.getAllNames.useQuery(undefined, {
     enabled: quests?.some((quest) => quest.entryRequirements.length > 0) ?? false,
@@ -253,6 +258,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
             );
             const currentTracker = userData?.questData?.find((q) => q.id === quest.id);
             const active = currentQuest && currentTracker;
+            const replayLesson = !!quest.combatLesson && quest.completed === 1;
             const entryStock = nameQuestEntryStock(quest.entryRequirements, itemNames);
 
             return (
@@ -264,7 +270,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                 <Accordion
                   title={quest.name}
                   selectedTitle={activeElement}
-                  titlePrefix={`${userData.petTask?.questId === quest.id ? "Companion task" : active ? "Active" : "Available"}: `}
+                  titlePrefix={`${quest.combatLesson ? "Combat lesson · " : ""}${userData.petTask?.questId === quest.id ? "Companion task" : active ? "Active" : replayLesson ? "Completed" : "Available"}: `}
                   onClick={(value) => {
                     setStartError(null);
                     setActiveElement(value);
@@ -312,6 +318,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                           <div className="flex flex-wrap items-center gap-2">
                             <TakeQuestButton
                               quest={quest}
+                              replayLesson={replayLesson}
                               entryCost={entryStock}
                               disabled={entryStock.some(
                                 (required) => required.owned < required.quantity,
@@ -319,6 +326,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
                               onStart={() =>
                                 startQuest({
                                   questId: quest.id,
+                                  ...(replayLesson ? { replayLesson } : {}),
                                   userSector: userData.sector,
                                   supportsAnnouncements: true,
                                 })

@@ -1061,9 +1061,11 @@ const executeClaimedQuestConsequences = async ({
               targetIds: opponent.ids,
               allyAiIds: opponent.allyAiIds,
               client: client,
-              scaleTarget: !!opponent.scaleStats,
+              combatLesson: opponent.combatLesson,
+              scaleTarget: !opponent.combatLesson && !!opponent.scaleStats,
               biome: "default",
-              forceKeepPools: opponent.forceKeepPools ?? false,
+              forceKeepPools:
+                !!opponent.combatLesson || (opponent.forceKeepPools ?? false),
               questBattleSource:
                 opponent.questId && opponent.objectiveId
                   ? { questId: opponent.questId, objectiveId: opponent.objectiveId }
