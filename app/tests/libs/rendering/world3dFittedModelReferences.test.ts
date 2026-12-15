@@ -904,6 +904,11 @@ it.each([
     }
     const refs = fittedModelReferences(look, lookup);
     expect(refs?.size).toBe(size);
+    if (refs?.has("ceremonial-wrap")) {
+      const robe = fitted["ceremonial-wrap"];
+      const expected = profile === "echo-fan" ? robe.withEchoFan : robe.manifest;
+      expect(refs.get("ceremonial-wrap")?.sha256).toBe(expected.sha256);
+    }
     expect(refs?.get(profile)?.sha256).toBe(fitted[profile].manifest.sha256);
     expect(
       fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
@@ -943,7 +948,7 @@ it("fits the sash over the crossed robe only with a matching source", () => {
   });
   if (!look) throw Error("Missing ceremonial outfit");
   expect(fittedModelReferences(look, lookup)?.get("sash")).toEqual(
-    characterManifestReferenceValidator.parse(fitted.sash.overCeremonialWrap),
+    characterManifestReferenceValidator.parse(fitted.sash.withEchoFan),
   );
   expect(
     fittedModelReferences(look, (id) => (id === "sash" ? lookup("shirt") : lookup(id))),
