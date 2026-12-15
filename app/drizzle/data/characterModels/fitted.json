@@ -222,9 +222,9 @@
   "tabi": {
     "source": "bde71c2ea2bba32394f110293927dfc5a9b6f5fe16dcab8e2aa6c1c7fa3cfd9f",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlsyO7YrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
-      "sha256": "abe5c0053ac940fd577b2b6477c72deea86260054405e8b50492a4130c45e32e",
-      "bytes": 2013,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYFRzfiPOMAlNnPZ41ev6fCGcFK3hmjX9I8W7",
+      "sha256": "7de57d2770f96b796c7b64a098158c13b09c2db8c3048a4a9eb6cb1142d1271c",
+      "bytes": 2033,
       "category": "equipment",
       "format": "model"
     }
