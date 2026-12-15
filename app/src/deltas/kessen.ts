@@ -23,11 +23,14 @@ export const getKessenMatchCache = (
   return { match: confirmed };
 };
 
-/** The hub after a match started: it is now the active match; a replaced one is gone. */
+/** The hub after a start: only a match still in progress is active; a replaced one is gone. */
 export const getKessenHubAfterStart = (
   hub: KessenHub,
   match: KessenMatchPayload,
-): KessenHub => ({ ...hub, activeMatch: kessenActiveMatchOf(match) });
+): KessenHub => ({
+  ...hub,
+  activeMatch: match.status === "ACTIVE" ? kessenActiveMatchOf(match) : null,
+});
 
 /**
  * The hub after a confirmed turn of a match that goes on: the active match's round,

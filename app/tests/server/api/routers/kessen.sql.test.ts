@@ -641,6 +641,48 @@ describeWithDatabase("kessen router", () => {
     expect(row.state.launchPending).toBeUndefined();
   });
 
+  it.each(["FINISHED", "CONCEDED"] as const)(
+    "returns an authoritative %s lesson result without starting protection",
+    async (status) => {
+      const database = await db();
+      let raced = false;
+      const racing = aroundStatements(
+        database,
+        kessenMatch,
+        async (run) => {
+          if (raced) return run();
+          raced = true;
+          const row = (await database.query.kessenMatch.findFirst())!;
+          expect(row.state.launchPending).toBe(true);
+          if (status === "FINISHED") await playTaughtLine(row.id);
+          else {
+            const ended = await (await api()).concede({
+              matchId: row.id,
+              version: row.version,
+            });
+            expect(ended.success, ended.message).toBe(true);
+          }
+          return run();
+        },
+        { when: (values) => Object.keys(values).length === 1 && "state" in values },
+      );
+      const started = await callerForDatabase(kessenRouter, PLAYER, racing).startLesson(
+        {
+          lessonKey: "first-blood",
+        },
+      );
+      const row = (await database.query.kessenMatch.findFirst())!;
+      expect(started).toMatchObject({
+        success: true,
+        match: { id: row.id, status, version: row.version, result: row.state.result },
+      });
+      const user = await database.query.userData.findFirst();
+      expect(user?.minigameRunId).toBeNull();
+      expect(user?.minigameProtectionUntil).toBeNull();
+      expect((await (await api()).getHub()).activeMatch).toBeNull();
+    },
+  );
+
   it("rejects saved decks the player does not own or that no longer exist", async () => {
     await setProgress({ academy: FIRST_LESSON_DONE });
     const starter = starterDeck("AKASUMI");
