@@ -97,6 +97,13 @@
       "bytes": 1394,
       "category": "equipment",
       "format": "model"
+    },
+    "overCeremonialWrap": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZ2cCvlaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
+      "sha256": "6babce1173178333ce163cf684f4f757028f1c56ac00599e86be0fbd336e3fee",
+      "bytes": 1424,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "piercing": {
@@ -1286,6 +1293,26 @@
       "sha256": "0eb6088da858045a0d72ca3306b490e09c2c0d23c9a4cbb10a2b3130efcf184e",
       "bytes": 1580,
       "category": "equipment",
+      "format": "model"
+    }
+  },
+  "echo-fan": {
+    "source": "1c5a3c47129f901e3add117d143ef81366165130e497cf808cc50a1e2c0cb2f8",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ60XWnsDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+      "sha256": "fc4d2a5d8e2a6126991423f50d5726482666dc498bd530b34a489caa6de3051e",
+      "bytes": 1737,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "hair-flowing": {
+    "source": "858b3c2ae602e02c60e72b195650308ee06dab7ac18745f754b791908558d4d3",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnojXcWmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+      "sha256": "79f330b0b939c4e606551dacacf405e7440f1a68cacd6f37b2b1eb7d56e76d39",
+      "bytes": 1271,
+      "category": "hair",
       "format": "model"
     }
   }

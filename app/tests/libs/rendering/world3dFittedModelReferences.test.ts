@@ -798,6 +798,20 @@ it.each([
     profile: "headband-tied",
   },
   {
+    name: "Sayo, Mother of Echoes",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/4Kd-UlQJzx1V62ibh0pc_.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-1-15q1XnneFeU_QdtXDkg.png",
+    size: 7,
+    profile: "echo-fan",
+  },
+  {
+    name: "Sayo, Glasswright of the Stilling",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/0Skp5PQiFhTfLt6UNO9a0.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-qyYzfYj0gCystRA9TpIgh.png",
+    size: 8,
+    profile: "echo-fan",
+  },
+  {
     name: "Spiral Saboteur",
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",
@@ -876,7 +890,7 @@ it.each([
   },
 ] as const)(
   "fits the complete $name outfit from its portrait",
-  ({ avatar, avatarLight, size, profile }) => {
+  ({ name, avatar, avatarLight, size, profile }) => {
     const look = resolveWorldActorAppearance({ isAi: true, avatar });
     if (!look) throw Error("Missing character outfit");
     const thumbnail = resolveWorldActorAppearance({ isAi: true, avatarLight });
@@ -901,12 +915,18 @@ it.each([
       ),
     ).toBeUndefined();
     for (const layer of look.layers) {
-      expect(
-        fittedModelReferences(
-          { ...look, layers: look.layers.filter((other) => other !== layer) },
-          lookup,
-        ),
-      ).toBeUndefined();
+      const remaining = fittedModelReferences(
+        { ...look, layers: look.layers.filter((other) => other !== layer) },
+        lookup,
+      );
+      // Removing the Glasswright's sash leaves the complete Mother of Echoes outfit.
+      if (name === "Sayo, Glasswright of the Stilling" && layer.profile === "sash") {
+        const withoutSash = new Map(refs);
+        withoutSash.delete("sash");
+        expect(remaining).toEqual(withoutSash);
+      } else {
+        expect(remaining).toBeUndefined();
+      }
       expect(
         fittedModelReferences(look, (id) =>
           id === layer.profile ? undefined : lookup(id),
@@ -915,3 +935,17 @@ it.each([
     }
   },
 );
+
+it("fits the sash over the crossed robe only with a matching source", () => {
+  const look = resolveWorldActorAppearance({
+    isAi: true,
+    avatar: "https://ui0arpl8sm.ufs.sh/f/0Skp5PQiFhTfLt6UNO9a0.webp",
+  });
+  if (!look) throw Error("Missing ceremonial outfit");
+  expect(fittedModelReferences(look, lookup)?.get("sash")).toEqual(
+    characterManifestReferenceValidator.parse(fitted.sash.overCeremonialWrap),
+  );
+  expect(
+    fittedModelReferences(look, (id) => (id === "sash" ? lookup("shirt") : lookup(id))),
+  ).toBeUndefined();
+});
