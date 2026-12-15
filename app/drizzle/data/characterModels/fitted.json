@@ -188,6 +188,13 @@
       "bytes": 1413,
       "category": "equipment",
       "format": "model"
+    },
+    "belowCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ3yPExJ8pYHJX5rdkUTfOKtvu2eGIELmSWqBx",
+      "sha256": "89167237bc86494282959300b1f6e282594f4f58c22144b0b4076ecdb5745588",
+      "bytes": 1418,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "ring": {

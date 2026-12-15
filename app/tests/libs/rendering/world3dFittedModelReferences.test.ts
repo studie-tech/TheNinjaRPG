@@ -733,6 +733,44 @@ it("keeps the complete Sealwright coat and guards together across portrait sizes
   ).toBeUndefined();
 });
 it.each(["Male", "Female"])(
+  "drapes the %s necklace below one collar without stacking neckwear",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const necklace = { slot: "LEGS", profile: "necklace", color: "blue" };
+    for (const [slot, profile] of [
+      ["HEAD", "hood"],
+      ["HEAD", "hood-horned"],
+      ["HEAD", "helmet-horned"],
+      ["ITEM_1", "beads"],
+      ["WAIST", "scarf"],
+    ] as const) {
+      const collar = { slot, profile, color: "black" };
+      for (const pair of [
+        [necklace, collar],
+        [collar, necklace],
+      ]) {
+        const dressed = withSpriteEquipment(starter, pair);
+        expect(fittedModelReferences(dressed, lookup)?.get("necklace")?.sha256).toBe(
+          fitted.necklace.belowCollar.sha256,
+        );
+        expect(
+          fittedModelReferences(dressed, (id) =>
+            id === "necklace" ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
+        for (const extra of [
+          { slot: "ITEM_2", profile: "necklace", color: "black" },
+          { slot: "ITEM_3", profile: "scarf", color: "black" },
+          { slot: "CHEST", profile: "hooded-cloak", color: "black" },
+        ])
+          expect(
+            fittedModelReferences(withSpriteEquipment(dressed, [extra]), lookup),
+          ).toBeUndefined();
+      }
+    }
+  },
+);
+it.each(["Male", "Female"])(
   "keeps the %s hood clear of other collars and headwear",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });
@@ -745,7 +783,7 @@ it.each(["Male", "Female"])(
       ["ITEM_1", "scarf"],
       ["KEYSTONE", "crown"],
       ["KEYSTONE", "piercing"],
-      ["CHEST", "necklace"],
+      ["ITEM_2", "beads"],
     ] as const) {
       const conflict = withSpriteEquipment(starter, [
         hood,
