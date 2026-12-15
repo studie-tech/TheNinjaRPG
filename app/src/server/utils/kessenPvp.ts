@@ -43,7 +43,6 @@ import { CARD_ENGINE_VERSION } from "@/libs/kessen/rules";
 import type { KessenAction, KessenEvent, MatchState, Seat } from "@/libs/kessen/types";
 import { getServerPusher } from "@/libs/pusher";
 import {
-  admitKessenMatch,
   insertKessenMatch,
   insertKessenProgressRowsIfMissing,
   insertTournamentDuel,
@@ -66,6 +65,7 @@ import { fetchUser } from "@/queries/profile";
 import { fetchQuestTrackerState } from "@/queries/quests";
 import type { DrizzleClient } from "@/server/db";
 import { grantUserItems, type ItemGrant } from "@/server/utils/itemGrants";
+import { admitKessenMatchAfterOverlap } from "@/server/utils/kessenAdmission";
 import {
   kessenObjectiveTrackers,
   kessenTrackerUser,
@@ -142,15 +142,24 @@ export const advanceKessenDuel = async (
     };
   }
   const stored = storedDuelOf(row);
-  if (stored.launchPending && !decision) {
+  if (
+    stored.launchPending &&
+    (!decision || (row.turnDeadline && row.turnDeadline <= now))
+  ) {
     // A clock cannot establish admission for an abandoned candidate. Expire it
-    // without a result only if no admission or player decision has won meanwhile.
+    // without a result only if admission has not won meanwhile.
     if (row.turnDeadline && row.turnDeadline <= now) {
       const expired = await updateKessenPvpMatchesForVoid(client, [row.id], now, true);
       if (expired.rowsAffected !== 1) return lostAdvance(client, row, decision);
       row = nextRow(row, stored, now, null, "EXPIRED");
     }
-    return { row, events: [], refused: null, lost: false, paid: null };
+    return {
+      row,
+      events: [],
+      refused: decision ? "This match is over." : null,
+      lost: false,
+      paid: null,
+    };
   }
   if (row.engineVersion !== CARD_ENGINE_VERSION) {
     const state: KessenStoredPvpMatch = { ...stored, result: voidResult() };
@@ -520,16 +529,10 @@ export const createKessenDuel = async (
       ...(unavailableUserIds.length ? { unavailableUserIds } : {}),
     };
   }
-  const admitted = await admitKessenMatch(client, row.id);
-  if (admitted.rowsAffected !== 1) {
-    // An opening decision can clear the marker before admission, making its write a no-op.
-    const [fresh] = await findKessenPvpMatchById(client, row.id);
-    if (fresh && storedDuelOf(fresh).result) return { row: fresh };
-    if (fresh?.status !== "ACTIVE" || storedDuelOf(fresh).launchPending)
-      return { error: "This game is no longer available." };
-    row = fresh;
-  }
-  delete state.launchPending;
+  const admitted = await admitKessenMatchAfterOverlap(client, row);
+  if (!admitted) return { error: "This game is no longer available." };
+  row = admitted;
+  if (row.status !== "ACTIVE") return { row };
   const kindLabel = input.kind === "RANKED" ? "ranked duel" : "duel";
   after(() =>
     Promise.all(

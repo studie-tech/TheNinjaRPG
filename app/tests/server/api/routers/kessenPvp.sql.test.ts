@@ -414,15 +414,18 @@ describeWithDatabase("kessen duels", () => {
     ).toBe("This challenge is no longer pending.");
   });
 
-  it("notifies both seats when an opening turn makes admission a no-op", async () => {
+  it("notifies both seats after an opening turn advances the admission version", async () => {
     await (await pvp(A)).createChallenge({ targetId: B, deck: LOANER_A });
     const challenge = (await (await pvp(B)).getLobby()).challenges[0]!;
     pushes.length = 0;
     const database = await db();
+    let raced = false;
     const racing = aroundStatements(
       database,
       kessenMatch,
       async (run) => {
+        if (raced) return run();
+        raced = true;
         const row = (await database.query.kessenMatch.findFirst())!;
         expect(row.state.launchPending).toBe(true);
         const turn = await (await pvp(A)).playTurn({
@@ -431,9 +434,7 @@ describeWithDatabase("kessen duels", () => {
           action: { t: "mull", cards: [] },
         });
         expect(turn.success, turn.message).toBe(true);
-        await run();
-        // PlanetScale reports changed rows; the MySQL fixture reports matched rows.
-        return { rowsAffected: 0 };
+        return run();
       },
       { when: (values) => Object.keys(values).length === 1 && "state" in values },
     );

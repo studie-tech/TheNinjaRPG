@@ -604,13 +604,16 @@ describeWithDatabase("kessen router", () => {
     ]);
   });
 
-  it("returns the opening turn when NPC admission reports no changed rows", async () => {
+  it("returns the opening turn when NPC admission retries its version", async () => {
     await setProgress({ academy: FIRST_LESSON_DONE });
     const database = await db();
+    let raced = false;
     const racing = aroundStatements(
       database,
       kessenMatch,
       async (run) => {
+        if (raced) return run();
+        raced = true;
         const row = (await database.query.kessenMatch.findFirst())!;
         expect(row.state.launchPending).toBe(true);
         const turn = await (await api()).playTurn({
@@ -619,10 +622,8 @@ describeWithDatabase("kessen router", () => {
           action: { t: "mull", cards: [] },
         });
         expect(turn.success, turn.message).toBe(true);
-        expect((await matchRow(row.id))?.state.launchPending).toBeUndefined();
-        await run();
-        // PlanetScale reports changed rows; the MySQL fixture reports matched rows.
-        return { rowsAffected: 0 };
+        expect((await matchRow(row.id))?.state.launchPending).toBe(true);
+        return run();
       },
       { when: (values) => Object.keys(values).length === 1 && "state" in values },
     );

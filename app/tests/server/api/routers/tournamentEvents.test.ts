@@ -891,7 +891,7 @@ describeWithDatabase("event tournament persistence", () => {
       .games[0]!;
     expect(conceded).toBe(true);
     expect(duel?.state.result).toMatchObject({ winner: 0 });
-    expect(duel?.state.launchPending).toBeUndefined();
+    expect(duel?.state.launchPending).toBe(true);
     expect(result.winnerId).toBe(game.userIds[0] ?? null);
   });
   it.each(["OPEN", "RANKED"] as const)(
@@ -1041,6 +1041,154 @@ describeWithDatabase("event tournament persistence", () => {
     },
   );
 
+  it("keeps overlapping provisional launches retryable after an opening mulligan", async () => {
+    const { database, game } = await readyKessenEvent();
+    const shared = game.userIds[0]!;
+    await insertUsers([
+      {
+        userId: "third",
+        username: "third",
+        status: "AWAKE",
+        rank: "JONIN",
+        level: 50,
+        isOutlaw: true,
+        sector: MAP_WAKE_ISLAND_SECTOR,
+      },
+    ]);
+    await database.insert(kessenProgress).values({
+      userId: "third",
+      academy: { "first-blood": "done" },
+      seenKeywords: [],
+      npcWinsToday: {},
+    });
+    const second = createEventState({
+      ...eventConfig("Second launch"),
+      rules: "KESSEN",
+    });
+    second.participants = [
+      participant(shared, { id: "second-shared" }),
+      participant("third", { id: "second-third" }),
+    ];
+    generateEventBracket(
+      second,
+      second.participants.map((p) => p.id),
+    );
+    beginEventRound(second, Date.now());
+    const other = second.series[0]!.games[0]!;
+    other.accepted = other.userIds;
+    await database.insert(tournament).values({
+      id: "launch-two",
+      name: "Second launch",
+      description: "",
+      image: "",
+      type: "EVENT",
+      status: "IN_PROGRESS",
+      eventData: second,
+      rewards: ObjectiveReward.parse({}),
+    });
+    const prechecks = deferred<void>(),
+      inserted = deferred<void>(),
+      aRead = deferred<void>(),
+      bRead = deferred<void>();
+    let preCount = 0,
+      insertCount = 0,
+      played = false;
+    let aSnapshot: unknown, bSnapshot: unknown;
+    const clientFor = (which: "a" | "b") =>
+      aroundStatements(
+        aroundStatements(
+          database,
+          kessenMatch,
+          async (run) => {
+            if (insertCount === 2 && which === "b") await aRead.promise;
+            const rows = (await run()) as { id: string; launchPending: number }[];
+            if (preCount < 2 && rows.length === 0) {
+              preCount++;
+              if (preCount === 2) prechecks.resolve();
+              await prechecks.promise;
+            }
+            if (
+              rows.some((r) => r.id === game.battleId) &&
+              rows.some((r) => r.id === other.battleId)
+            ) {
+              if (which === "a") {
+                aSnapshot = rows.map(({ id, launchPending }) => ({
+                  id,
+                  launchPending,
+                }));
+                const pending = (await database.query.kessenMatch.findFirst({
+                  where: eq(kessenMatch.id, game.battleId),
+                }))!;
+                const turn = await advanceKessenDuel(database, pending, {
+                  now: new Date(),
+                  decision: {
+                    seat: 0,
+                    version: pending.version,
+                    action: { t: "mull", cards: [] },
+                  },
+                });
+                expect(turn.refused).toBeNull();
+                played = true;
+                expect(
+                  (await database.query.kessenMatch.findFirst({
+                    where: eq(kessenMatch.id, game.battleId),
+                  }))!.state.launchPending,
+                ).toBe(true);
+                aRead.resolve();
+                await bRead.promise;
+              } else {
+                bSnapshot = rows.map(({ id, launchPending }) => ({
+                  id,
+                  launchPending,
+                }));
+                bRead.resolve();
+              }
+            }
+            return rows;
+          },
+          { operations: ["select"] },
+        ),
+        kessenMatch,
+        async (run) => {
+          const result = await run();
+          insertCount++;
+          if (insertCount === 2) inserted.resolve();
+          await inserted.promise;
+          return result;
+        },
+        { operations: ["insert"] },
+      );
+    await withAfterTasks({
+      run: () =>
+        Promise.all([
+          syncEventTournament(clientFor("a"), "launch"),
+          syncEventTournament(clientFor("b"), "launch-two"),
+        ]),
+    }).run();
+    const events = await Promise.all([
+      fetchEvent(database, "launch"),
+      fetchEvent(database, "launch-two"),
+    ]);
+    const games = events.map((e) => e!.eventData!.series[0]!.games[0]!);
+    const matches = await database.select().from(kessenMatch);
+    expect(aSnapshot).toEqual(
+      expect.arrayContaining([expect.objectContaining({ launchPending: 1 })]),
+    );
+    expect(bSnapshot).toEqual(
+      expect.arrayContaining([expect.objectContaining({ launchPending: 1 })]),
+    );
+    expect(played).toBe(true);
+    expect(matches.every((m) => m.status === "EXPIRED")).toBe(true);
+    expect(games[0]!.outcome).toBe("DRAW");
+    expect(games[1]!.outcome).toBe("DRAW");
+    expect(games[1]!.winnerId).toBeNull();
+    expect(
+      (await database.select().from(tournamentMatch)).every(
+        (row) => row.state === "NO_SHOW",
+      ),
+    ).toBe(true);
+  });
+
   it.each(["NPC", "FRIENDLY"] as const)(
     "treats a provisional %s conflict as a retryable setup failure",
     async (kind) => {
@@ -1066,10 +1214,13 @@ describeWithDatabase("event tournament persistence", () => {
     "preserves an opening turn racing admission (turn first: %s)",
     async (turnFirst) => {
       const { database, game } = await readyKessenEvent();
+      let raced = false;
       const client = aroundStatements(
         database,
         kessenMatch,
         async (run) => {
+          if (raced) return run();
+          raced = true;
           const stale = (await database.query.kessenMatch.findFirst({
             where: eq(kessenMatch.id, game.battleId),
           }))!;
@@ -1089,10 +1240,8 @@ describeWithDatabase("event tournament persistence", () => {
           if (turnFirst) {
             expect(
               (await database.query.kessenMatch.findFirst())?.state.launchPending,
-            ).toBeUndefined();
-            await run();
-            // PlanetScale reports changed rows; the MySQL fixture reports matched rows.
-            return { rowsAffected: 0 };
+            ).toBe(true);
+            return run();
           }
           return admitted;
         },
@@ -1132,7 +1281,14 @@ describeWithDatabase("event tournament persistence", () => {
         ? beforeStatements(
             database,
             kessenMatch,
-            [() => admitKessenMatch(database, game.battleId)],
+            [
+              () =>
+                admitKessenMatch(
+                  database,
+                  { id: game.battleId, version: 1 },
+                  new Date(),
+                ),
+            ],
             { when: (values) => values.status === "EXPIRED" },
           )
         : database;
@@ -1152,28 +1308,50 @@ describeWithDatabase("event tournament persistence", () => {
     },
   );
 
-  it("expires an abandoned candidate without letting its clock admit it or record a result", async () => {
-    const { database, game } = await readyKessenEvent();
-    const broken = failStatements(database, kessenMatch, 1, {
-      when: (values) => Object.keys(values).length === 1 && "state" in values,
-    });
-    await expect(syncEventTournament(broken, "launch")).rejects.toThrow(
-      "Statement failed on purpose",
-    );
-    const candidate = (await database.query.kessenMatch.findFirst())!;
-    const before = await advanceKessenDuel(database, candidate, {
-      now: new Date(candidate.turnDeadline!.getTime() - 1),
-    });
-    expect(before.row.status).toBe("ACTIVE");
-    expect(before.row.state.launchPending).toBe(true);
-    const expired = await advanceKessenDuel(database, candidate, {
-      now: candidate.turnDeadline!,
-    });
-    expect(expired.row.status).toBe("EXPIRED");
-    expect(expired.row.state.result).toBeNull();
-    expect((await admitKessenMatch(database, game.battleId)).rowsAffected).toBe(0);
-    expect((await database.query.tournamentMatch.findFirst())?.state).toBe("WAITING");
-  });
+  it.each([false, true])(
+    "expires an abandoned candidate before processing its clock or decision (decision: %s)",
+    async (decision) => {
+      const { database, game } = await readyKessenEvent();
+      const broken = failStatements(database, kessenMatch, 1, {
+        when: (values) => Object.keys(values).length === 1 && "state" in values,
+      });
+      await expect(syncEventTournament(broken, "launch")).rejects.toThrow(
+        "Statement failed on purpose",
+      );
+      const candidate = (await database.query.kessenMatch.findFirst())!;
+      const before = await advanceKessenDuel(database, candidate, {
+        now: new Date(candidate.turnDeadline!.getTime() - 1),
+      });
+      expect(before.row.status).toBe("ACTIVE");
+      expect(before.row.state.launchPending).toBe(true);
+      const expired = await advanceKessenDuel(database, candidate, {
+        now: new Date(candidate.turnDeadline!.getTime() + 1),
+        ...(decision
+          ? {
+              decision: {
+                seat: 0 as const,
+                version: candidate.version,
+                action: { t: "mull" as const, cards: [] },
+              },
+            }
+          : {}),
+      });
+      expect(expired.events).toHaveLength(0);
+      expect(expired.refused).toBe(decision ? "This match is over." : null);
+      expect(expired.row.status).toBe("EXPIRED");
+      expect(expired.row.state.result).toBeNull();
+      expect(
+        (
+          await admitKessenMatch(
+            database,
+            { id: game.battleId, version: 1 },
+            new Date(),
+          )
+        ).rowsAffected,
+      ).toBe(0);
+      expect((await database.query.tournamentMatch.findFirst())?.state).toBe("WAITING");
+    },
+  );
 
   it("does not admit a delayed candidate after recovery expires it", async () => {
     const { database, game } = await readyKessenEvent();

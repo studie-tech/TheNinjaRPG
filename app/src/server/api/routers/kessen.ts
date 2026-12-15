@@ -63,7 +63,6 @@ import { CARD_ENGINE_VERSION } from "@/libs/kessen/rules";
 import type { KessenEvent } from "@/libs/kessen/types";
 import { findQuestChallenge } from "@/libs/quest/challenge";
 import {
-  admitKessenMatch,
   findKessenDeck,
   findKessenMatch,
   findKessenNpcProgressRows,
@@ -101,6 +100,7 @@ import {
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { grantUserItems } from "@/server/utils/itemGrants";
+import { admitKessenMatchAfterOverlap } from "@/server/utils/kessenAdmission";
 import { kessenPityCountdown } from "@/server/utils/kessenPacks";
 import {
   kessenObjectiveTrackers,
@@ -756,16 +756,10 @@ const openNpcMatch = async (
     await updateKessenMatchesForConcede(client, userId, [row.id], now);
     return errorResponse(STARTING_MESSAGE);
   }
-  let admittedRow = row;
-  if ((await admitKessenMatch(client, row.id)).rowsAffected !== 1) {
-    // An opening decision can clear the marker before admission, making its write a no-op.
-    const [fresh] = await findKessenMatch(client, userId, row.id);
-    if (fresh?.status !== "ACTIVE" || storedOf(fresh).launchPending)
-      return errorResponse(STARTING_MESSAGE);
-    admittedRow = fresh;
-  }
-  delete stored.launchPending;
-  await startMinigameProtection(client, userId, "kessen", row.id);
+  const admittedRow = await admitKessenMatchAfterOverlap(client, row);
+  if (!admittedRow) return errorResponse(STARTING_MESSAGE);
+  if (admittedRow.status === "ACTIVE")
+    await startMinigameProtection(client, userId, "kessen", row.id);
   return {
     success: true,
     message: stored.mode === "lesson" ? "Lesson started." : "Match started.",

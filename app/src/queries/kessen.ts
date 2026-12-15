@@ -528,13 +528,26 @@ export const insertKessenMatch = (
 
 /**
  * Distinguish an admitted match from an ACTIVE candidate that can still lose its overlap
- * check. Preserve gameplay state and version so an opening decision can race admission.
+ * check, only before its current opening deadline. Preserve gameplay state and version
+ * so an opening decision can race admission.
  */
-export const admitKessenMatch = (client: DrizzleClient, id: string) =>
+export const admitKessenMatch = (
+  client: DrizzleClient,
+  match: { id: string; version: number },
+  now: Date,
+) =>
   client
     .update(kessenMatch)
     .set({ state: sql`JSON_REMOVE(${kessenMatch.state}, '$.launchPending')` })
-    .where(and(eq(kessenMatch.id, id), eq(kessenMatch.status, "ACTIVE")));
+    .where(
+      and(
+        eq(kessenMatch.id, match.id),
+        eq(kessenMatch.version, match.version),
+        eq(kessenMatch.status, "ACTIVE"),
+        sql`JSON_EXTRACT(${kessenMatch.state}, '$.launchPending') = true`,
+        or(isNull(kessenMatch.turnDeadline), gt(kessenMatch.turnDeadline, now)),
+      ),
+    );
 
 /** Ends ACTIVE matches as unrewarded (concession or a replaced match). */
 export const updateKessenMatchesForConcede = (
@@ -601,11 +614,8 @@ export const updateKessenMatchForTurn = (
   client
     .update(kessenMatch)
     .set({
-      // A committed decision establishes the match even if its opening check is still pending.
-      state: { ...change.state, launchPending: undefined } as unknown as Record<
-        string,
-        unknown
-      >,
+      // Only admission changes this marker; use the stored value even for a stale snapshot.
+      state: sql`JSON_MERGE_PATCH(${sql.param(change.state, kessenMatch.state)}, JSON_OBJECT('launchPending', JSON_EXTRACT(${kessenMatch.state}, '$.launchPending')))`,
       version: match.version + 1,
       updatedAt: change.now,
       ...(change.deadline !== undefined ? { turnDeadline: change.deadline } : {}),
