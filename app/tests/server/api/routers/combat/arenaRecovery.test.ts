@@ -233,14 +233,25 @@ describeWithDatabase("bounded arena recovery immunity", () => {
     expect((await readPlayer())!.immunityUntil.getTime()).toBe(0);
     await db.delete(warCamp);
     await patchPlayer({ battleId: snapshot.id, status: "BATTLE" });
-    await db.insert(territoryWar).values({
-      id: "territory",
-      predecessorId: "previous",
-      sector: 100,
-      guardianId: aiId,
-      startsAt: new Date(at.getTime() - 1000),
-      endsAt: new Date(at.getTime() + 60000),
-    });
+    await db.insert(territoryWar).values([
+      {
+        id: "previous",
+        predecessorId: "initial",
+        sector: 100,
+        guardianId: aiId,
+        startsAt: new Date(at.getTime() - 25200000),
+        endsAt: new Date(at.getTime() - 21600000),
+        resolvedAt: new Date(at.getTime() - 21600000),
+      },
+      {
+        id: "territory",
+        predecessorId: "previous",
+        sector: 100,
+        guardianId: aiId,
+        startsAt: new Date(at.getTime() - 1000),
+        endsAt: new Date(at.getTime() + 60000),
+      },
+    ]);
     await settle();
     expect((await readPlayer())!.immunityUntil.getTime()).toBe(0);
   });

@@ -130,6 +130,7 @@ import { fetchAiProfileById } from "@/queries/ai";
 import { nextSnapshotSql, selectClaimedRankedQueueEntry } from "@/queries/concurrency";
 import { fetchJutsuEquipLimits } from "@/queries/jutsuEquipLimit";
 import { fetchSharedCooldowns } from "@/queries/sharedCooldown";
+import { latestTerritoryWarId } from "@/queries/territoryWar";
 import { userCardColumns } from "@/queries/userColumns";
 import {
   activeWarAllyWhere,
@@ -2730,6 +2731,8 @@ const arenaRecoveryImmunitySql = (
         .from(territoryWar)
         .where(
           and(
+            // The scheduler opens one event at a time, so only its latest window can be active.
+            eq(territoryWar.id, latestTerritoryWarId(client)),
             eq(territoryWar.sector, userData.sector),
             isNull(territoryWar.resolvedAt),
             lte(territoryWar.startsAt, settledAt),

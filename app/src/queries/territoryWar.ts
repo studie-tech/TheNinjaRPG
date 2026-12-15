@@ -285,7 +285,7 @@ export const findUserDataForFetchTerritoryWarUser = (
   });
 
 /** The latest event's ID as a scalar subquery, in `fetchLatestTerritoryWar`'s order. */
-const latestTerritoryWarId = (client: Pick<DrizzleClient, "select">) =>
+export const latestTerritoryWarId = (client: Pick<DrizzleClient, "select">) =>
   sql`(${client
     .select({ id: territoryWar.id })
     .from(territoryWar)
