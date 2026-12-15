@@ -780,6 +780,24 @@ it.each([
     profile: "conical-travel-hat",
   },
   {
+    name: "AI Loadout: Default Rotation",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-d-t1xbnAoIZWEE2F8U8iS-main-ffdb05f48f77.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-d-t1xbnAoIZWEE2F8U8iS-thumbnail-69affe0aa189.png",
+    size: 9,
+    profile: "headband-tied",
+  },
+  {
+    name: "AI Loadout: Default Rotation - copy",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-7rTiCa1loO3kyEewmxHJH-main-ffdb05f48f77.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-7rTiCa1loO3kyEewmxHJH-thumbnail-69affe0aa189.png",
+    size: 9,
+    profile: "headband-tied",
+  },
+  {
     name: "Spiral Saboteur",
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",
