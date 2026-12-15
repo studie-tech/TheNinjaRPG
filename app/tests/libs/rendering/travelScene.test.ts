@@ -1332,9 +1332,15 @@ describe("travel scene ground depth", () => {
     }
   });
 
-  it.each(["battle", "quest"] as const)(
-    "picks a visible %s marker above an overlapping NPC body",
-    async (kind) => {
+  it.each([
+    ["battle", "story"],
+    ["quest", "story"],
+    ["battle", "placed"],
+    ["quest", "placed"],
+  ] as const)(
+    "picks a visible %s marker above an overlapping %s NPC body",
+    async (kind, source) => {
+      const placement = source === "placed" ? "npc" : undefined;
       const { scene, game, world, depth, overlay } = await sceneFixture();
       const grid = scene.sectors.get(724)!.grid;
       const actors = createTravelActors(game, { depth, overlay });
@@ -1342,7 +1348,8 @@ describe("travel scene ground depth", () => {
       const npc = player({
         userId: "npc",
         isNpc: true,
-        npcPlacementId: "npc",
+        npcPlacementId: placement,
+        isStoryActor: source === "story",
         npcInteractionType: "FRIENDLY",
       });
       const questViewer = {
@@ -1397,9 +1404,11 @@ describe("travel scene ground depth", () => {
         x: tile.width * 0.5 - tile.height * 0.1,
         y: tile.height * 1.05,
       });
-      expect(actors.container.getChildIndex(root)).toBeLessThan(
-        actors.container.getChildIndex(npcRoot),
-      );
+      // Story figures and placed sheets have different ground contacts. Picking must
+      // respect the overlay in either container order.
+      const markerFirst =
+        actors.container.getChildIndex(root) < actors.container.getChildIndex(npcRoot);
+      expect(markerFirst).toBe(source === "story");
       expect(overlay.renderLayerChildren.indexOf(root)).toBeLessThan(
         overlay.renderLayerChildren.indexOf(talk),
       );
@@ -1426,7 +1435,7 @@ describe("travel scene ground depth", () => {
       root.visible = false;
       expect(actors.hit(point.x, point.y)).toMatchObject({
         type: "avatar",
-        npcPlacementId: "npc",
+        npcPlacementId: placement,
       });
     },
   );

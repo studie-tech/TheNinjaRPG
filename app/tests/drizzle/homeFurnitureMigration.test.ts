@@ -218,7 +218,7 @@ describeWithDatabase("home furniture inventory migration", () => {
   }, 30_000);
 
   it("repairs exact furniture floor framing once while preserving staff edits and saved inventory", async () => {
-    const migration = await readMigration("0225_sudden_hiroim.sql"),
+    const migration = await readMigration("0229_kind_slayback.sql"),
       footer = migration.split(
         "-- Native furniture floor framing preserves authored ground anchors.",
       )[1],
