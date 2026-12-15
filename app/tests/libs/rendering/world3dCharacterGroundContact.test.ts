@@ -1,5 +1,13 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import { AnimationClip, AnimationMixer, Group, LoopOnce, Vector3 } from "three";
+import {
+  AnimationClip,
+  AnimationMixer,
+  Group,
+  LoopOnce,
+  Quaternion,
+  QuaternionKeyframeTrack,
+  Vector3,
+} from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
 import {
@@ -149,4 +157,61 @@ it("validates media metadata before caching it and shares unchanged lease inspec
   expect(() => readCharacterGroundContact({ scene: loop } as unknown as GLTF)).toThrow(
     "starting height",
   );
+});
+
+it("eases the neck into a fitted fall and restores its authored track across detail changes", () => {
+  const turn = fixture().contact;
+  const curve = turn.motions.die?.[0];
+  if (!curve) throw Error("Missing fall");
+  curve.neckTurn = { rotation: [0, 0.4, 0], start: 0.5, end: 0.9 };
+  const neck = new QuaternionKeyframeTrack(
+    "neck_01.quaternion",
+    [0, 1],
+    [0, 0, 0, 1, 0, 0, 0, 1],
+  );
+  const body = new AnimationClip("die", 1, [neck]);
+  const fitted = composeCharacterGroundMotion(body, source, [turn]);
+  const sample = (clip: AnimationClip, t: number) => {
+    const track = clip.tracks.find((track) => track.name === neck.name);
+    if (!(track instanceof QuaternionKeyframeTrack)) throw Error("Missing neck");
+    return new Quaternion()
+      .fromArray(track.InterpolantFactoryMethodLinear().evaluate(t))
+      .angleTo(new Quaternion());
+  };
+  expect(sample(fitted, 0.4)).toBeCloseTo(0);
+  expect(sample(fitted, 0.7)).toBeCloseTo(0.2);
+  expect(sample(fitted, 1)).toBeCloseTo(0.4);
+  expect(composeCharacterGroundMotion(fitted, source, [turn])).toBe(fitted);
+  expect(composeCharacterGroundMotion(fitted, source)).toBe(body);
+  expect(
+    sample(composeCharacterGroundMotion(fitted, source, [fixture().contact]), 1),
+  ).toBeCloseTo(0);
+  expect(sample(body, 1)).toBeCloseTo(0);
+  expect(() =>
+    composeCharacterGroundMotion(new AnimationClip("die", 1, []), source, [turn]),
+  ).toThrow("neck");
+});
+
+it("accepts bounded neck adjustments only for the fall", () => {
+  const read = (name: string, amount: number, start: number, end: number) => {
+    const scene = new Group();
+    scene.userData.characterGroundContact = {
+      version: 1,
+      motions: {
+        [name]: [
+          {
+            source,
+            times: [0, 1],
+            heights: [0.01, 0.01],
+            neckTurn: { rotation: [amount, 0, 0], start, end },
+          },
+        ],
+      },
+    };
+    return readCharacterGroundContact({ scene } as unknown as GLTF);
+  };
+  expect(read("die", 0.35, 0.4, 0.7)?.motions.die?.[0]?.neckTurn).toBeDefined();
+  expect(() => read("die", 1, 0.4, 0.7)).toThrow();
+  expect(() => read("die", 0.35, 0.5, 0.5)).toThrow();
+  expect(() => read("walk", 0.35, 0.4, 0.7)).toThrow();
 });
