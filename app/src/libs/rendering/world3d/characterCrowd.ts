@@ -20,7 +20,10 @@ import {
   Vector3,
 } from "three";
 import type { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
-import { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characterPoseAtlas";
+import {
+  createCharacterPoseAtlas,
+  type createCharacterPoseTextures,
+} from "@/libs/rendering/world3d/characterPoseAtlas";
 import { extendCharacterSkinShader } from "@/libs/rendering/world3d/characterSkinning";
 
 /**
@@ -31,11 +34,14 @@ export const createCharacterCrowd = (
   model: Pick<ReturnType<typeof createCharacterModel>, "root" | "skeleton">,
   clips: readonly AnimationClip[],
   capacity: number,
-  options: { effects?: boolean } = {},
+  options: {
+    effects?: boolean;
+    textures?: ReturnType<typeof createCharacterPoseTextures>;
+  } = {},
 ) => {
   if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 1024)
     throw new Error("Character crowd needs a bounded capacity");
-  const atlas = createCharacterPoseAtlas(model, clips),
+  const atlas = createCharacterPoseAtlas(model, clips, options.textures),
     defeatDuration = clips.find((clip) => clip.name === "die")?.duration ?? 1,
     container = new Group(),
     pose = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(
@@ -115,7 +121,7 @@ export const createCharacterCrowd = (
     // Hashed coverage preserves scene depth and shadows without sorting translucent crowd members or adding a pass.
     if (options.effects) material.alphaHash = true;
     material.customProgramCacheKey = () =>
-      `${key}/crowd-pose-v2/${extra}/${floor}/${depth}/${!!options.effects}${discrete ? "/step" : ""}`;
+      `${key}/crowd-pose-v3/${extra}/${floor}/${depth}/${!!options.effects}${discrete ? "/step" : ""}`;
     materials.add(material);
     return material;
   };
@@ -322,11 +328,11 @@ const boneShader = `
   uniform highp sampler2D crowdBones;
   attribute vec3 crowdPose;
   mat4 crowdBoneFrame(int bone, int frame) {
-    int x = bone * 4;
-    return mat4(texelFetch(crowdBones, ivec2(x, frame), 0),
+    int x = bone * 3;
+    return transpose(mat4(texelFetch(crowdBones, ivec2(x, frame), 0),
       texelFetch(crowdBones, ivec2(x + 1, frame), 0),
       texelFetch(crowdBones, ivec2(x + 2, frame), 0),
-      texelFetch(crowdBones, ivec2(x + 3, frame), 0));
+      vec4(0.0, 0.0, 0.0, 1.0)));
   }
   mat4 getBoneMatrix(const in float index) {
     #ifdef CROWD_STEP_VISIBILITY

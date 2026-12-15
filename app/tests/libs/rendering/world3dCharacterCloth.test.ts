@@ -27,6 +27,7 @@ import { createCharacterClothContacts } from "@/libs/rendering/world3d/character
 import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
 import { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characterPoseAtlas";
+import { poseMatrix } from "./characterPoseFixture";
 
 it.each([93, 127, 255])(
   "bounds garment hierarchies separately from the skin palette from %s base joints",
@@ -399,12 +400,10 @@ it.each([0, 1])(
     f.sample(f.die, 1);
     const expected = [...f.model.skeleton.boneMatrices!];
     const atlas = createCharacterPoseAtlas(f.model, [f.die, f.walk]);
-    const row = atlas.sample("die", 1, false),
-      data = atlas.texture.image.data as Float32Array,
-      width = atlas.texture.image.width;
-    expect([
-      ...data.slice(row.x * width * 4, row.x * width * 4 + expected.length),
-    ]).toEqual(expected);
+    const row = atlas.sample("die", 1, false);
+    expect(
+      f.model.skeleton.bones.flatMap((_, i) => poseMatrix(atlas, row.x, i).elements),
+    ).toEqual(expected);
     const tail = f.model.skeleton.bones.find((bone) => bone.name === f.tail.name)!;
     expect(tail.quaternion.toArray()).toEqual([0, 0, 0, 1]);
     const early = atlas.sample("walk", 0.25),
@@ -451,15 +450,11 @@ it("stops a falling cape on hidden body anatomy rather than letting it tunnel be
     expect(f.end().toArray()).toEqual(contact);
     expect(f.targetBack.quaternion.toArray()).toEqual([0, 0, 0, 1]);
     const atlas = createCharacterPoseAtlas(f.model, [f.die]);
-    const row = atlas.sample("die", 1, false),
-      data = atlas.texture.image.data as Float32Array;
+    const row = atlas.sample("die", 1, false);
     f.sample(f.die, 1);
-    expect([
-      ...data.slice(
-        row.x * atlas.texture.image.width * 4,
-        row.x * atlas.texture.image.width * 4 + f.model.skeleton.boneMatrices!.length,
-      ),
-    ]).toEqual([...f.model.skeleton.boneMatrices!]);
+    expect(
+      f.model.skeleton.bones.flatMap((_, i) => poseMatrix(atlas, row.x, i).elements),
+    ).toEqual([...f.model.skeleton.boneMatrices!]);
     atlas.dispose();
     f.model.root.position.set(4, 3, -2);
     f.model.root.rotation.y = 2.4;
