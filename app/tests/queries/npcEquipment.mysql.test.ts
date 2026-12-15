@@ -51,6 +51,44 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("shares the foundry accessories across keeper portraits without overwriting a saved slot", async () => {
+    const db = await getTestDatabase();
+    const avatar =
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2OXJEXoktxJcjqMkE851g-main-e5ee91c495de.webp";
+    const keepers = [
+      "2OXJEXoktxJcjqMkE851g",
+      "D0QOfen_krYc1l7QgzVvr",
+      "gd41Je7jTbQXjpHks1x7J",
+      "V_WvKgkLIux79A8it4Sg8",
+    ].map((userId) => ({ userId, avatar, isAi: true }));
+    await insertUsers([...keepers, { userId: "other-keeper", avatar, isAi: true }]);
+    await runRawSql(migration);
+    await runRawSql(migration);
+    for (const actor of keepers) {
+      const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+      expect(cosmeticSlots.map((s) => s.itemId).sort()).toEqual([
+        "foundry-ampoule-case",
+        "foundry-inspection-canister",
+      ]);
+      const fitted = resolveNpcEquipment({ ...actor, cosmeticSlots });
+      expect(fitted).toEqual(resolveWorldActorAppearance(actor));
+      expect(fitted?.layers.find((l) => l.slot === "HAND_2")).toMatchObject({
+        mirror: true,
+        profile: "ampoule-toolcase",
+        materialColors: { metal: "gray", trim: "black" },
+      });
+    }
+    expect(await listCosmeticSlots(db, "other-keeper")).toHaveLength(0);
+    await db
+      .update(userCosmeticSlot)
+      .set({ itemId: "foundry-inspection-canister" })
+      .where(eq(userCosmeticSlot.slot, "HAND_2"));
+    await runRawSql(migration);
+    const slots = await listCosmeticSlots(db, keepers.at(0)?.userId ?? "missing");
+    expect(slots.find((s) => s.slot === "HAND_2")?.itemId).toBe(
+      "foundry-inspection-canister",
+    );
+  });
   it("equips the river spirit robe once and preserves the actor palette with either portrait", async () => {
     const db = await getTestDatabase();
     const actor = {
