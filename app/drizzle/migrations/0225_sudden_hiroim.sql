@@ -3717,6 +3717,21 @@ WHERE sash.id = '1ol3foKQE3WxQrCqJzYGF' AND BINARY sash.id = '1ol3foKQE3WxQrCqJz
   AND BINARY design.id = 'ragged-guard-sash' AND design.type = 'CHARACTER' AND design.hidden = FALSE
   AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '32a59ae4ab30694c003ce6998ba044bfea26c0cdf823247e4b0acf0d0886cbd6';
 
+UPDATE Item AS sash
+INNER JOIN UserItem AS worn ON worn.itemId = sash.id AND worn.equipped = 'WAIST' AND worn.quantity > 0
+INNER JOIN UserData AS actor ON actor.userId = worn.userId AND actor.isAi = TRUE
+INNER JOIN GameAsset AS design ON design.id = 'ragged-guard-sash'
+SET sash.characterProfile = design.id, sash.characterColor = 'red',
+    sash.characterMaterialColors = JSON_OBJECT('cloth','red','secondary','black','leather','red','trim','gold')
+WHERE sash.id = 'uOghlR4lpU3gz2lIy44CI' AND BINARY sash.id = 'uOghlR4lpU3gz2lIy44CI'
+  AND BINARY sash.name = 'Demon Priest''s Sash' AND sash.hidden = TRUE AND sash.inShop = FALSE
+  AND sash.slot = 'WAIST' AND sash.itemType = 'ARMOR'
+  AND sash.characterProfile IS NULL AND sash.characterColor IS NULL AND sash.characterMaterialColors IS NULL
+  AND BINARY actor.userId = 'Mcuibd-BSYHdiqoLmDQL9'
+  AND BINARY actor.avatar = 'https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzWyyfGIFZQxhTPKCRS8zq7UrL0mGONAeDwiMv'
+  AND BINARY design.id = 'ragged-guard-sash' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '32a59ae4ab30694c003ce6998ba044bfea26c0cdf823247e4b0acf0d0886cbd6';
+
 INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
   characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
 SELECT 'spiral-field-wrap', 'Spiral Field Wrap', 'A dark cross-wrap with split brown panels and a gold spiral.',
