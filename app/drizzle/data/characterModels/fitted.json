@@ -468,5 +468,35 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  "kitsune-armor": {
+    "source": "c7ab47d7144eb7c12e25ccf6fdc5efe8396086a067f048c26d6c472d748d108b",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlsvF8fjhzBPya1rwfCIqOTU0cV5xgsMeo3u",
+      "sha256": "9046c61264c5842b559cf942e6bbd0d058f4901c20ed396bc2a42ae4764d26bf",
+      "bytes": 1510,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "yT1hFiwBqw7ZTu3eQOW9P": {
+    "source": "8b85df3c0ad19c8a43279d0d50625b3d7d4e46b53e8fdefa76d1831e79f1ce30",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8pMtKXkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+      "sha256": "deb05f47c3d974109cfa0607905af988c56535ee69b0c606884a2d227c49be0b",
+      "bytes": 1938,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "ce0mFLGVHWramfRoOzc-g": {
+    "source": "80b918185573cbd7ee83cf637f306b5be68742b58dc089874201fa4648070946",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJukhcJ6CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+      "sha256": "a43ffd4116002e5a1a6677adbef64be9f50d50444e08122b6b0f1371f1e0b9d9",
+      "bytes": 2025,
+      "category": "headgear",
+      "format": "model"
+    }
   }
 }

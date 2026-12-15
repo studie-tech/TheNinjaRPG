@@ -374,3 +374,54 @@ it.each(["Male", "Female"])(
     }
   },
 );
+
+it.each(["Male", "Female"])(
+  "resolves the %s Kitsune layers and keeps the tail clear",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const ears = "ce0mFLGVHWramfRoOzc-g";
+    const tail = "yT1hFiwBqw7ZTu3eQOW9P";
+    const wear = (slot: string, profile: string, color = "black") => ({
+      slot,
+      profile,
+      color,
+    });
+    const layers = [
+      wear("HEAD", ears, "yellow"),
+      wear("LEGS", tail, "white"),
+      wear("CHEST", "kitsune-armor", "original"),
+      wear("WAIST", "belt", "brown"),
+      wear("FEET", "tabi"),
+    ];
+    const worn = withSpriteEquipment(starter, layers);
+    const refs = fittedModelReferences(worn, lookup);
+    expect(refs?.size).toBe(worn.layers.length);
+    expect(
+      fittedModelReferences({ ...worn, layers: [...worn.layers].reverse() }, lookup),
+    ).toEqual(refs);
+    for (const [slot, profile] of [
+      ["HEAD", ears],
+      ["LEGS", tail],
+      ["CHEST", "kitsune-armor"],
+    ] as const) {
+      const look = withSpriteEquipment(starter, [wear(slot, profile)]);
+      expect(fittedModelReferences(look, lookup)?.get(profile)?.sha256).toBe(
+        fitted[profile].manifest.sha256,
+      );
+      expect(
+        fittedModelReferences(worn, (id) => (id === profile ? null : lookup(id))),
+      ).toBeUndefined();
+    }
+    for (const pair of [
+      [wear("HEAD", ears), wear("KEYSTONE", "crown")],
+      [wear("LEGS", tail), wear("WAIST", "skirt")],
+      [wear("LEGS", tail), wear("CHEST", "robe")],
+      [wear("LEGS", tail), wear("ITEM_1", "hooded-cloak")],
+      [wear("CHEST", "kitsune-armor"), wear("ITEM_1", "necklace")],
+      [wear("WAIST", "belt")],
+    ])
+      expect(
+        fittedModelReferences(withSpriteEquipment(starter, pair), lookup),
+      ).toBeUndefined();
+  },
+);
