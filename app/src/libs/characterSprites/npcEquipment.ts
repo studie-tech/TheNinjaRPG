@@ -1,4 +1,4 @@
-import { ItemSlots } from "@/drizzle/constants";
+import { IMG_AVATAR_DEFAULT, ItemSlots } from "@/drizzle/constants";
 import type { SpriteUser } from "@/libs/characterSprites/appearance";
 import {
   resolveItemSprite,
@@ -7,7 +7,7 @@ import {
 } from "@/libs/characterSprites/appearance";
 import { isCompatibleEquipSlot } from "@/libs/item";
 import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
-import type { SpriteLayer } from "@/validators/characterSprites";
+import type { SpriteAppearance, SpriteLayer } from "@/validators/characterSprites";
 
 /**
  * NPC cosmetic slots dress an authored humanoid without granting inventory,
@@ -15,6 +15,7 @@ import type { SpriteLayer } from "@/validators/characterSprites";
  * mapping unchanged. Never guess a body for a creature or an unknown portrait.
  */
 export const resolveNpcEquipment = (template: {
+  userId?: string;
   isAi: boolean;
   avatar?: string | null;
   avatarLight?: string | null;
@@ -24,7 +25,22 @@ export const resolveNpcEquipment = (template: {
   if (!template.isAi || (!template.cosmeticSlots?.length && !template.items?.length))
     return;
   const outfit = resolveNpcOutfit(template);
-  const base = outfit?.appearance;
+  // Shared account artwork must never select a model on the client. Only the
+  // equipped quest template supplies the shipwright's base during preload.
+  const base =
+    outfit?.appearance ??
+    (template.userId === "6_c1fpF8YXIjoaLX0mIRT" &&
+    template.avatar === IMG_AVATAR_DEFAULT &&
+    template.avatarLight === IMG_AVATAR_DEFAULT &&
+    template.cosmeticSlots?.some(
+      ({ slot, item, variant }) =>
+        slot === "CHEST" &&
+        item?.id === "foundry-work-apron" &&
+        item.slot === "CHEST" &&
+        resolveItemSprite(item, variant).profile === "leather-work-apron",
+    )
+      ? shipwright
+      : undefined);
   if (!base?.layers.some((layer) => layer.slot === "head")) return;
   // Combat gear may be mechanical only. Only slots fitted to this portrait follow
   // inventory, and saved cosmetics take priority even when a slot is unoccupied.
@@ -61,4 +77,46 @@ export const resolveNpcEquipment = (template: {
     });
   }
   return layers.length ? withSpriteEquipment(base, layers) : undefined;
+};
+
+const shipwright: SpriteAppearance = {
+  version: 1,
+  body: "male",
+  layers: [
+    { slot: "body", profile: "body", color: "light" },
+    { slot: "head", profile: "head-hard", color: "light", eyes: "blue" },
+    { slot: "hair", profile: "hair-short", color: "gray" },
+    { slot: "beard", profile: "beard-full", color: "gray" },
+    { slot: "legs", profile: "pants", color: "black" },
+    { slot: "feet", profile: "boots", color: "black" },
+    { slot: "CHEST", profile: "shirt", color: "black" },
+    {
+      slot: "SHOULDERS",
+      profile: "field-shoulder-guards",
+      color: "silver",
+      materialColors: {
+        metal: "silver",
+        cloth: "black",
+        trim: "brown",
+        leather: "brown",
+      },
+    },
+    {
+      slot: "ARMS",
+      profile: "armarmour",
+      color: "silver",
+      materialColors: {
+        metal: "silver",
+        cloth: "black",
+        trim: "brown",
+        leather: "brown",
+      },
+    },
+    {
+      slot: "HAND",
+      profile: "gloves",
+      color: "black",
+      materialColors: { leather: "black", metal: "silver", cloth: "black" },
+    },
+  ],
 };

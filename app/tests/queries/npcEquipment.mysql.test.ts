@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
+import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import {
   aiTransformation,
   gameAsset,
@@ -65,6 +66,76 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateCharacterSceneCatalog(),
       invalidateOverworldSectorPlacements(),
     ]);
+  });
+  it("limits the shipwright outfit to the equipped quest template despite its shared portrait", async () => {
+    const db = await getTestDatabase();
+    const actor = {
+      userId: "6_c1fpF8YXIjoaLX0mIRT",
+      isAi: true,
+      avatar: IMG_AVATAR_DEFAULT,
+      avatarLight: IMG_AVATAR_DEFAULT,
+    };
+    const other = { ...actor, userId: "unrelated" };
+    await insertUsers([actor, other]);
+    await runRawSql(migration);
+    expect(await listCosmeticSlots(db, actor.userId)).toHaveLength(0);
+    await insertQuests([
+      {
+        id: "pCFFWT8ZNDMfXCrvR-0hk",
+        hidden: false,
+        content: {
+          objectives: [
+            AllObjectives.parse({
+              id: "encounter",
+              task: "start_battle",
+              opponentAIs: [{ ids: [actor.userId], number: 1 }],
+            }),
+          ],
+        },
+      },
+    ]);
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const [loaded] = await listUserDataForProcessUsersForBattle(db, [actor.userId]);
+    const cosmeticSlots = loaded!.cosmeticSlots;
+    expect(cosmeticSlots.map((s) => s.itemId).sort()).toEqual([
+      "deck-warden-trousers",
+      "foundry-work-apron",
+    ]);
+    expect(await listCosmeticSlots(db, other.userId)).toHaveLength(0);
+    expect(resolveWorldActorAppearance(actor)).toBeUndefined();
+    expect(resolveNpcEquipment(actor)).toBeUndefined();
+    expect(resolveNpcEquipment({ ...other, cosmeticSlots })).toBeUndefined();
+    expect(
+      resolveNpcEquipment({ ...actor, isAi: false, cosmeticSlots }),
+    ).toBeUndefined();
+    expect(
+      resolveNpcEquipment({ ...actor, avatarLight: "changed", cosmeticSlots }),
+    ).toBeUndefined();
+    expect(
+      resolveNpcEquipment({
+        ...actor,
+        cosmeticSlots: cosmeticSlots.filter((s) => s.slot !== "CHEST"),
+      }),
+    ).toBeUndefined();
+    const resolved = resolveNpcEquipment(loaded!);
+    expect(resolved?.layers.find((l) => l.slot === "CHEST")?.profile).toBe(
+      "leather-work-apron",
+    );
+    expect(resolved?.layers.find((l) => l.slot === "legs")?.profile).toBe(
+      "panelled-field-trousers",
+    );
+    expect(resolved?.layers.find((l) => l.slot === "feet")?.profile).toBe("boots");
+    await insertWardenShoes();
+    await runRawSql(migration);
+    const fitted = resolveNpcEquipment({
+      ...actor,
+      cosmeticSlots: await listCosmeticSlots(db, actor.userId),
+    });
+    expect(fitted?.layers.find((l) => l.slot === "feet")?.profile).toBe(
+      "shoes-9c8907d1e0",
+    );
+    expect(await db.select().from(userItem)).toHaveLength(0);
   });
   it("shares the blossom kimono with the arena avatar and fits only an unchanged skirt", async () => {
     const db = await getTestDatabase();
@@ -921,24 +992,7 @@ describeWithDatabase("NPC visual equipment", () => {
       "deck-warden-boots",
     );
     // The catalog upgrades these shoes in place only if the matching source exists.
-    await db.insert(gameAsset).values({
-      id: "shoes-9c8907d1e0",
-      name: "Warden shoes",
-      type: "CHARACTER",
-      image: "https://uploadthing.b-cdn.net/f/shoe-poster",
-      frames: 1,
-      speed: 1,
-      licenseDetails: "",
-      url: "",
-      onInitialBattleField: false,
-      hidden: false,
-      characterManifest: {
-        url: "https://uploadthing.b-cdn.net/f/shoe-model",
-        sha256: "efd363d5703667abe2e8549d510e401211a08c33213ec977891d8dc8963a0af4",
-        bytes: 1024,
-        category: "equipment",
-      },
-    });
+    await insertWardenShoes();
     await runRawSql(migration);
     await runRawSql(migration);
     const slots = await listCosmeticSlots(db, first);
@@ -1116,6 +1170,28 @@ const insertSashDesign = async () => {
     characterManifest: {
       url: "https://uploadthing.b-cdn.net/f/sash",
       sha256: "474b319a586ed127b91cff38b925ec13d8425440a054efe1bd19404a4d8c8824",
+      bytes: 1024,
+      category: "equipment",
+    },
+  });
+};
+
+const insertWardenShoes = async () => {
+  const db = await getTestDatabase();
+  await db.insert(gameAsset).values({
+    id: "shoes-9c8907d1e0",
+    name: "Warden shoes",
+    type: "CHARACTER",
+    image: "https://uploadthing.b-cdn.net/f/shoe-poster",
+    frames: 1,
+    speed: 1,
+    licenseDetails: "",
+    url: "",
+    onInitialBattleField: false,
+    hidden: false,
+    characterManifest: {
+      url: "https://uploadthing.b-cdn.net/f/shoe-model",
+      sha256: "efd363d5703667abe2e8549d510e401211a08c33213ec977891d8dc8963a0af4",
       bytes: 1024,
       category: "equipment",
     },
