@@ -602,6 +602,18 @@ const lostShinobiOutfit = new Map([
   ["BACK", "industrial-tank-pack"],
 ]);
 
+const tiedHeadbandOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["hair", "hair-windswept"],
+  ["CHEST", "tunic-43ca6c36b9"],
+  ["HEAD", "headband-tied"],
+  ["NECKLACE", "low-neck-wrap"],
+  ["ARMS", "cloth-wrist-wraps"],
+]);
+
 const completeOutfits = {
   female: [
     fieldCoatOutfit,
@@ -646,6 +658,7 @@ const completeOutfits = {
     linenOutfit,
     jesterOutfit,
     lostShinobiOutfit,
+    tiedHeadbandOutfit,
     new Map(shipwrightOutfit).set("feet", "boots"),
   ],
 };

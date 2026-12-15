@@ -1258,5 +1258,35 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  "tunic-43ca6c36b9": {
+    "source": "b3e5e652dd9c1bd07b01521a1d42f0dbb2e4ee135855cf413ea806abf60fa03e",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlMLnXY4rWYxAsuC7ofQn9pM45OD0ERqkdBXJ",
+      "sha256": "d39973538b48fb2dc159a7cb393e0a139ccd5a1ff5bae6934ece0787b011e05d",
+      "bytes": 1498,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "headband-tied": {
+    "source": "1b7748e9daeaabc804e12a59cc615e912b6ac060893646f11bb27330d65b3d60",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgx9zPpcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
+      "sha256": "4034938595bf4b4d2cba973421c4a99f16ffe56341b0fb5233416f4469499a47",
+      "bytes": 1471,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "cloth-wrist-wraps": {
+    "source": "31da44f509dd65ae2f52dfaa8c868bc773e931b67527c0b03305f04131cfca55",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4GR1QjlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+      "sha256": "0eb6088da858045a0d72ca3306b490e09c2c0d23c9a4cbb10a2b3130efcf184e",
+      "bytes": 1580,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }
