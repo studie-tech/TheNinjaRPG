@@ -51,6 +51,59 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("shares the Echo Fan across two forms and preserves a staff-edited dye", async () => {
+    const db = await getTestDatabase();
+    const actors = [
+      {
+        userId: "Zp0PnhIagkMf-2jyi5NbB",
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Zp0PnhIagkMf-2jyi5NbB-main-60e8e9dfeb26.webp",
+        avatarLight:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Zp0PnhIagkMf-2jyi5NbB-thumbnail-b27a67291358.png",
+        isAi: true,
+      },
+      {
+        userId: "fJLcH1mpB1XHHGtNWwvzD",
+        avatar: "https://ui0arpl8sm.ufs.sh/f/4Kd-UlQJzx1V62ibh0pc_.webp",
+        avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-1-15q1XnneFeU_QdtXDkg.png",
+        isAi: true,
+      },
+      {
+        userId: "H3pNj2qUWpMpVRINiH6Vn",
+        avatar: "https://ui0arpl8sm.ufs.sh/f/0Skp5PQiFhTfLt6UNO9a0.webp",
+        avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-qyYzfYj0gCystRA9TpIgh.png",
+        isAi: true,
+      },
+    ] as const;
+    await insertUsers([...actors]);
+    await runRawSql(migration);
+    const fittings = [
+      ["hollow-sun-cowl", null],
+      ["echo-fan-circlet", null],
+      ["echo-fan-circlet", "glasswright-fan"],
+    ];
+    for (const [i, actor] of actors.entries()) {
+      const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+      expect(cosmeticSlots.map((x) => [x.itemId, x.variantId])).toEqual([fittings[i]!]);
+      const appearance = resolveWorldActorAppearance(actor);
+      expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
+      expect(resolveWorldActorAppearance({ ...actor, avatar: null })).toEqual(
+        appearance,
+      );
+      expect(appearance?.layers.find((l) => l.slot === "HEAD")?.profile).toBe(
+        i === 0 ? "hollow-sun-hood" : "echo-fan",
+      );
+    }
+    await db
+      .delete(userCosmeticSlot)
+      .where(eq(userCosmeticSlot.userId, actors[2].userId));
+    await db
+      .update(itemVariant)
+      .set({ characterColor: "blue" })
+      .where(eq(itemVariant.id, "glasswright-fan"));
+    await runRawSql(migration);
+    expect(await listCosmeticSlots(db, actors[2].userId)).toHaveLength(0);
+  });
   it("equips both Cellar Warden cosmetics while keeping the underlying face separate", async () => {
     const db = await getTestDatabase();
     const actor = {
