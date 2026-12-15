@@ -583,6 +583,78 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
           {
             slot: "feet",
+            profile: "footarmour",
+            color: "silver",
+            materialColors: { metal: "silver", trim: "blue" },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "silver",
+            materialColors: { metal: "silver", trim: "black" },
+          },
+          {
+            slot: "FACE",
+            profile: "smooth-face-mask",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              gem: "blue",
+              trim: "silver",
+              leather: "black",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "headband-tied",
+            color: "blue",
+            materialColors: { cloth: "blue", secondary: "black" },
+          },
+          {
+            slot: "CHEST",
+            profile: "plate",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              cloth: "black",
+              gem: "blue",
+              leather: "black",
+              trim: "blue",
+            },
+          },
+          {
+            slot: "ITEM_1",
+            profile: "long-field-scarf",
+            color: "blue",
+            materialColors: { cloth: "blue", trim: "black" },
+          },
+        ],
+      },
+      files: [
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJh2nXBjMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJypy1jpukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "light" },
+          { slot: "head", profile: "head-hard", color: "light", eyes: "blue" },
+          {
+            slot: "legs",
+            profile: "panelled-field-trousers",
+            color: "gray",
+            materialColors: {
+              cloth: "gray",
+              metal: "silver",
+              secondary: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "feet",
             profile: "open-toe-training-sandals",
             color: "blue",
             materialColors: { cloth: "blue", leather: "black" },

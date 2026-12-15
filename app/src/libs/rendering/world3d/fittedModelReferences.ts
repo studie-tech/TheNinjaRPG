@@ -703,6 +703,11 @@ const clockworkOutfit = new Map([
   ["CHEST", "field-wrap-top"],
 ]);
 
+const pulseOutfit = new Map(clockworkOutfit)
+  .set("feet", "footarmour")
+  .set("CHEST", "plate")
+  .set("ITEM_1", "long-field-scarf");
+
 const completeOutfits = {
   female: [
     fieldCoatOutfit,
@@ -752,6 +757,7 @@ const completeOutfits = {
     sealbearerOutfit,
     keeperOutfit,
     clockworkOutfit,
+    pulseOutfit,
     lostShinobiOutfit,
     tiedHeadbandOutfit,
     new Map(shipwrightOutfit).set("feet", "boots"),
@@ -798,7 +804,7 @@ const radiantFits = new Map([
   ],
 ]);
 // The mask, cuffs and short hems meet the metal joints only as a complete set.
-const clockworkFits = new Map([
+const trialFits = new Map([
   [
     "gloves",
     characterManifestReferenceValidator.parse(fitted.gloves.withClockworkMask),
@@ -815,6 +821,9 @@ const clockworkFits = new Map([
       fitted["headband-tied"].withClockworkMask,
     ),
   ],
+]);
+const clockworkFits = new Map([
+  ...trialFits,
   [
     "field-wrap-top",
     characterManifestReferenceValidator.parse(
@@ -834,7 +843,29 @@ const clockworkFits = new Map([
     ),
   ],
 ]);
+// Both trial forms share the head and hands. Keep each suit's leg joints paired with its boots.
+const pulseFits = new Map([
+  ...trialFits,
+  ["plate", characterManifestReferenceValidator.parse(fitted.plate.withPulsePlates)],
+  [
+    "footarmour",
+    characterManifestReferenceValidator.parse(fitted.footarmour.withPulsePlates),
+  ],
+  [
+    "long-field-scarf",
+    characterManifestReferenceValidator.parse(
+      fitted["long-field-scarf"].withPulsePlates,
+    ),
+  ],
+  [
+    "panelled-field-trousers",
+    characterManifestReferenceValidator.parse(
+      fitted["panelled-field-trousers"].withPulsePlates,
+    ),
+  ],
+]);
 const outfitFits = new Map([
+  [pulseOutfit, pulseFits],
   [clockworkOutfit, clockworkFits],
   [radiantOutfit, radiantFits],
   [echoesOutfit, echoFits],
