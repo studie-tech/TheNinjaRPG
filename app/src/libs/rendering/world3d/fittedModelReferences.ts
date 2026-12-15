@@ -31,7 +31,7 @@ const fittings = new Map(
 const layeredHair: ReadonlyMap<string, readonly string[]> = new Map([
   ["hair-parted", []],
   ["hair-wavy", []],
-  ["hair-messy", ["mask"]],
+  ["hair-messy", ["mask", "piercing"]],
   ["hairstyle-8ce97878bc", ["robe", "kitsune-armor", "plate"]],
 ]);
 // These cuts have a fitted palette for the fringe supplied by headwear.
