@@ -69,8 +69,8 @@ const faceLight = `
   pigment *= mix(vec3(1.),vec3(1.,.90,.84),skin);
   pigment *= vec3(1.,1.-.15*blush,1.-.13*blush);
   pigment = (pigment + vec3(.028,.004,.002)*cheek)*tint;
-  float jaw = smoothstep(.54,.65,-n.y);
-  pigment *= 1.-.88*jaw*(1.-smoothstep(153.,155.,p.y));
+  float jaw = smoothstep(.68,.76,-n.y) * (1.-smoothstep(.10,.36,abs(n.z)));
+  pigment *= mix(vec3(1.),vec3(.29,.19,.28),jaw*(1.-smoothstep(153.,155.,p.y)));
 `;
 
 const garmentLight = `
