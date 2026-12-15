@@ -2740,9 +2740,16 @@
       "24e0945aee7d4e8f63cfd4616991e7012a9708edfc97ef7c8acb6966c681bd7c"
     ],
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHqZkFmQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-      "sha256": "385d3db8803c5a8dc9cf5f8180679a662f07a3694c16cd23467725ab90ce1354",
-      "bytes": 1451,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzHv9L4emvaQu94EYJs8HpxVzofny6iPtbgCZ",
+      "sha256": "be654e42f5d400c9c86c2a240a130fda933b54da68441fcb4b3d84911ea9e2d2",
+      "bytes": 1454,
+      "category": "headgear",
+      "format": "model"
+    },
+    "withEyeOpenings": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqpY1OlzdkOZgJQ8mGRcdx3SsWvPelyYFTt5V",
+      "sha256": "6555ed58492da2c0c49e970d9b45e2316b31565f59b3b3a6f585b825087e5b38",
+      "bytes": 1458,
       "category": "headgear",
       "format": "model"
     }
