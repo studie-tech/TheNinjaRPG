@@ -31,6 +31,9 @@ interface QuestPickerProps {
   questType: QuestType;
   title: string;
   subtitle?: string;
+  topRightContent?: React.ReactNode;
+  /** Leave undefined to include both finished and unfinished quests. */
+  completed?: boolean;
   defaultBackHref?: string;
   introduction?: string;
   unavailableText?: string;
@@ -76,11 +79,21 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
     { enabled: !!userData, refetchOnMount: "always" },
   );
 
+  const { currentStep } = useTutorialStep();
+  const tutorialQuestId = userData?.tutorialOn
+    ? getTutorialHighlightedQuestId(currentStep)
+    : undefined;
   const pinned = props.pinnedQuestIds ?? [];
   const pinRank = (id: string) =>
     pinned.includes(id) ? pinned.indexOf(id) : Number.MAX_SAFE_INTEGER;
   const quests = fetchedQuests
-    ?.filter((quest) => props.filterQuest?.(quest) ?? true)
+    ?.filter(
+      (quest) =>
+        (props.filterQuest?.(quest) ?? true) &&
+        (props.completed === undefined ||
+          quest.id === tutorialQuestId ||
+          (quest.completed === 1) === props.completed),
+    )
     .sort(
       (a, b) =>
         pinRank(a.id) - pinRank(b.id) ||
@@ -91,9 +104,6 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
   const { data: itemNames } = api.item.getAllNames.useQuery(undefined, {
     enabled: quests?.some((quest) => quest.entryRequirements.length > 0) ?? false,
   });
-
-  // Tutorial step
-  const { currentStep } = useTutorialStep();
 
   // Mutations
   const { mutate: startQuest, isPending } = api.quests.startQuest.useMutation({
@@ -131,9 +141,6 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
 
   // Default active tab
   useEffect(() => {
-    const tutorialQuestId = userData?.tutorialOn
-      ? getTutorialHighlightedQuestId(currentStep)
-      : undefined;
     const tutorialQuest =
       typeof tutorialQuestId === "string"
         ? quests?.find((q) => q.id === tutorialQuestId)
@@ -166,7 +173,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
     props.questType,
     props.autoOpenFirst,
     quests,
-    currentStep,
+    tutorialQuestId,
     setActiveElement,
   ]);
 
@@ -199,6 +206,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
     <ContentBox
       title={props.title}
       subtitle={props.subtitle}
+      topRightContent={props.topRightContent}
       initialBreak={props.initialBreak}
       padding={false}
       defaultBackHref={props.defaultBackHref}

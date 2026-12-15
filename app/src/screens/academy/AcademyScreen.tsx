@@ -9,11 +9,35 @@ import {
 } from "@/drizzle/constants";
 import { useStoryGuidance } from "@/hooks/useStoryGuidance";
 import ContentBox from "@/layout/ContentBox";
+import {
+  ContentFiltering,
+  defineFilteringSchema,
+  useContentFiltering,
+} from "@/layout/ContentFiltering";
 import Image from "@/layout/Image";
 import QuestPicker from "@/layout/QuestPicker";
 import { eliteJoninExamBlockMessage } from "@/libs/profile";
 import { hasLeadsToShow, isLeadQuest, STORY_SO_FAR } from "@/libs/storyGuidance";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
+
+const academyFilters = defineFilteringSchema({
+  fields: [
+    {
+      id: "completed",
+      label: "Quest status",
+      type: "tri-state",
+      defaultValue: false,
+      // "All" also needs an enabled Reset button to restore Unfinished.
+      countActive: (value) => Number(value !== false),
+      doubleWidth: true,
+      triStateLabels: {
+        labelActive: "Completed",
+        labelInactive: "Unfinished",
+        labelAll: "All",
+      },
+    },
+  ] as const,
+});
 
 /** Render the academy screen independently of its route adapter. */
 export function AcademyScreen() {
@@ -35,6 +59,8 @@ export function AcademyScreen() {
       ? "Elite Jonin milestones complete"
       : "Elite Jonin milestones"
     : "Learning the ropes";
+  const filters = useContentFiltering(academyFilters);
+  const { completed } = filters.values;
   // State
   const [activeElement, setActiveElement] = useState<string>("");
   const [activeLead, setActiveLead] = useState<string>("");
@@ -87,14 +113,26 @@ export function AcademyScreen() {
       )}
       <QuestPicker
         questType="starter"
+        completed={completed}
+        topRightContent={
+          <ContentFiltering
+            schema={academyFilters}
+            state={filters}
+            triggerButtonId="filter-academy"
+          />
+        }
         title={activeElement === "" ? (isElite ? "Milestones" : "Lessons") : "Academy"}
         subtitle={activeElement === "" ? undefined : subtitle}
         unavailableText={
-          hasCompletedMilestones
-            ? "All Elite Jonin milestones are complete. No lessons available."
-            : isElite
-              ? "No milestones available right now."
-              : "No lessons available right now."
+          completed === true
+            ? "No completed quests available."
+            : completed === false
+              ? "No unfinished quests available. Use the filter to see completed quests."
+              : hasCompletedMilestones
+                ? "All Elite Jonin milestones are complete. No lessons available."
+                : isElite
+                  ? "No milestones available right now."
+                  : "No lessons available right now."
         }
         initialBreak={activeElement === ""}
         activeQuestId={activeElement}
@@ -105,6 +143,7 @@ export function AcademyScreen() {
       {story && hasLeadsToShow(story) && (
         <QuestPicker
           questType="story"
+          completed={completed}
           title="Leads"
           subtitle="Side cases from Archivist Sora"
           initialBreak

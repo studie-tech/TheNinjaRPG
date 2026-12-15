@@ -22,7 +22,9 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     quests: {
       specificQuests: {
-        useQuery: () => ({ data: [quest("chapter"), quest("lead")] }),
+        useQuery: () => ({
+          data: [quest("chapter"), { ...quest("lead"), completed: 1 }],
+        }),
       },
       startQuest: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
     },
@@ -111,4 +113,34 @@ it("shows its loader rather than an empty list while the quests are loading", ()
   );
   expect(screen.queryByText("No lessons available right now.")).toBeNull();
   expect(screen.getByText("Loading...")).toBeDefined();
+});
+
+it("filters by completion only when requested and reopens a visible entry", () => {
+  mockUserContextValue({
+    data: { level: 5, sector: 1, questData: [], userQuests: [] },
+  });
+  const picker = (completed?: boolean) => (
+    <QuestPicker questType="starter" title="Academy" completed={completed} />
+  );
+  const view = render(picker(false));
+  expect(screen.getByText("Quest chapter (open)")).toBeDefined();
+  expect(screen.queryByText(/Quest lead/)).toBeNull();
+  view.rerender(picker(true));
+  expect(screen.getByText("Quest lead (open)")).toBeDefined();
+  expect(screen.queryByText(/Quest chapter/)).toBeNull();
+  view.rerender(picker());
+  expect(screen.getByText("Quest chapter")).toBeDefined();
+  expect(screen.getByText("Quest lead (open)")).toBeDefined();
+});
+
+it("keeps the guided quest open even in the completed view", () => {
+  mockUserContextValue({
+    data: { tutorialOn: true, level: 5, sector: 1, questData: [], userQuests: [] },
+  });
+  vi.spyOn(tutorial, "useTutorialStep").mockReturnValue({
+    currentStep: { advanceOn: "questDialog", relatedValue: "chapter" },
+  } as never);
+  render(<QuestPicker questType="starter" title="Academy" completed />);
+  expect(screen.getByText("Quest chapter (open)")).toBeDefined();
+  expect(screen.getByText("Quest lead")).toBeDefined();
 });

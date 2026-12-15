@@ -1583,6 +1583,13 @@
       "when": 1797332913620,
       "tag": "0226_academy_chapter_badges",
       "breakpoints": false
+    },
+    {
+      "idx": 227,
+      "version": "5",
+      "when": 1797334304381,
+      "tag": "0227_academy_lesson_art",
+      "breakpoints": false
     }
   ]
 }
