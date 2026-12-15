@@ -812,9 +812,83 @@ const academyOutfit = new Map([
   ["mask", "mask"],
 ]);
 
+const chuninOutlawOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-field-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "long-sleeved-field-wrap"],
+  ["HEAD", "rounded-hood"],
+  ["FACE", "mask"],
+  ["NECK", "neck-wrap"],
+  ["HANDS", "gloves"],
+  ["BACK", "long-field-scarf"],
+  ["HAND_1", "sword"],
+]);
+
+const mizuOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-windswept"],
+  ["legs", "pants"],
+  ["feet", "open-toe-training-sandals"],
+  ["CHEST", "ceremonial-wrap"],
+  ["HAND_1", "jewel-staff"],
+]);
+
+const ravenaOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hairstyle-0f0698794a"],
+  ["legs", "panelled-field-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["FACE", "mask"],
+  ["NECK", "long-field-scarf"],
+  ["HAND", "gloves"],
+  ["FOREARMS", "armarmour"],
+  ["HAND_1", "sickle"],
+  ["BACK", "cloak"],
+]);
+
+const kazeOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hairstyle-0f0698794a"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "ceremonial-wrap"],
+  ["HEAD", "rounded-hood"],
+  ["BACK", "plain-travel-cloak"],
+  ["HAND_1", "elemental-staff"],
+]);
+
+// Rigid accessories keep their published geometry. Only the reviewed source
+// revisions fit the starter clothes, with the original slot and head shape.
+const starterOutfits = (head: "head-hard" | "head-soft") =>
+  Object.entries(fitted).flatMap(([profile, entry]) =>
+    "starterSlot" in entry && entry.manifest.sha256 === entry.source
+      ? [
+          new Map([
+            ["body", "body"],
+            ["shirt", "shirt"],
+            ["legs", "pants"],
+            ["feet", "sandals"],
+            ["head", head],
+            ["hair", "hair-short"],
+            [entry.starterSlot, profile],
+          ]),
+        ]
+      : [],
+  );
+
 const completeOutfits = {
   female: [
     academyOutfit,
+    mizuOutfit,
+    ravenaOutfit,
+    kazeOutfit,
+    ...starterOutfits("head-soft"),
     fieldCoatOutfit,
     hoodedFieldCoatOutfit,
     salvagerOutfit,
@@ -829,6 +903,8 @@ const completeOutfits = {
     radiantOutfit,
   ],
   male: [
+    chuninOutlawOutfit,
+    ...starterOutfits("head-hard"),
     plateOutfit,
     windOutfit,
     examOutfit,
