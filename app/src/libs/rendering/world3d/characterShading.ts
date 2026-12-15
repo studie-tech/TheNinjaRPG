@@ -37,7 +37,7 @@ export const shadeFittedCharacter = (
   const face = Boolean(blink);
   const varying =
     (face ? "varying float eyeClosure;\n" : "") +
-    "varying vec3 portraitLightDirection; varying vec3 characterRest; varying float characterHair;\n";
+    "varying vec3 portraitLightDirection; varying vec3 characterRest; varying vec2 characterSurface;\n";
   shader.vertexShader =
     varying +
     (face
@@ -70,7 +70,7 @@ export const shadeFittedCharacter = (
     #endif
     portraitLightDirection = normalize(transpose(portraitFrame)*vec3(-.69,.86,.54));
     characterRest = position * 100.;
-    characterHair = 1. - step(.5, abs(_surface - 2.));`,
+    characterSurface = 1. - step(.5, abs(_surface - vec2(2.,4.)));`,
     );
   if (blink)
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -99,8 +99,18 @@ export const shadeFittedCharacter = (
       vec3 p = characterRest;
       ${face ? faceLight : garmentLight}
       outgoingLight = pigment + vec3(.24,.18,.16)*rim*smoothstep(-.2,.46,n.y);
-      float ink = (1.-smoothstep(.035,.145,abs(n.z))) * (1.-smoothstep(.15,.43,fwidth(n.z)));
-      outgoingLight = mix(outgoingLight,vec3(.009,.008,.019),ink*.86);
+      // Shade the visible side of the silhouette. Fade steep gradients at distance
+      // so locks and small accessories do not turn into solid bands of ink.
+      float slope = fwidth(n.z);
+      float width = clamp(2.4*slope,.095,.34);
+      float ink = (1.-smoothstep(width*.68,width*1.24,abs(n.z))) * (1.-smoothstep(.18,.48,slope));
+      ${
+        face
+          ? `float jawEdge = (1.-smoothstep(.19,.32,abs(n.z))) * (1.-smoothstep(154.,159.,p.y));
+      ink = max(ink,jawEdge);`
+          : ""
+      }
+      outgoingLight = mix(outgoingLight,vec3(.009,.008,.019),ink*.96);
       // Keep the illustrated key light, but let world light levels tint the palette
       // when the sun sets and the renderer disables its shadow map.
       #if NUM_DIR_LIGHTS > 0 && NUM_HEMI_LIGHTS > 0
@@ -152,18 +162,17 @@ const faceLight = `
   plane = mix(plane,1.,smoothstep(.72,.95,portraitLightDirection.z));
   tint = mix(vec3(.81,.645,.67),vec3(1.045,1.,.98),plane);
   tint *= mix(vec3(.84,.72,.76),vec3(1.),max(visibility,1.-smoothstep(159.,162.5,p.y)));
-  vec2 cheekOffset = (vec2(abs(p.x),p.y) - vec2(5.,159.2))/vec2(2.35,1.3);
-  float blush = exp(-dot(cheekOffset,cheekOffset)) * smoothstep(2.,6.,p.z);
   float skin = smoothstep(.16,.42,pigment.r)*(1.-smoothstep(.01,.08,pigment.b-pigment.r));
   pigment *= mix(vec3(1.),vec3(1.,.90,.84),skin);
-  pigment *= vec3(1.,1.-.15*blush,1.-.13*blush);
   pigment = (pigment + vec3(.028,.004,.002)*cheek)*tint;
   float jaw = smoothstep(.42,.68,-n.y) * (1.-smoothstep(.22,.49,abs(n.z)));
   pigment *= mix(vec3(1.),vec3(.082,.045,.089),jaw*(1.-smoothstep(153.,155.,p.y)));
 `;
 
 const garmentLight = `
-  if(characterHair>.5) {
+  float thread = 1.24*p.x-.78*p.y+.46*p.z;
+  float threadWidth = fwidth(thread);
+  if(characterSurface.x>.5) {
     float axis = p.y+.23*p.x+.18*p.z;
     // Vary the width of locks and taper the highlights down long hair.
     float strand = cos(p.x*1.16+.42*p.z+.64*sin(p.x+.27*p.y));
@@ -177,7 +186,11 @@ const garmentLight = `
     pigment += vec3(.61,.60,.84)*(.047+.155*band)*streak*(.41+.59*visibility);
     pigment += vec3(.25,.36,.48)*smoothstep(.72,.93,n.x)*smoothstep(-.12,.72,n.y)*.45;
   } else {
-    pigment *= tint;
+    // Keep fine crosshatching on the cloth as the character moves, fading it
+    // before the weave becomes smaller than a few pixels.
+    float weave = 1.-smoothstep(.09,.22,abs(fract(thread)-.5));
+    float hatch = characterSurface.y*weave*(1.-smoothstep(.16,.42,threadWidth));
+    pigment *= tint*(1.-.24*hatch*(1.-smoothstep(.0,.27,abs(lightAmount))));
     float neck = smoothstep(145.,149.,p.y)*(1.-smoothstep(153.,155.,p.y));
     pigment *= mix(vec3(1.),vec3(.84,.72,.81),neck);
     float collar = smoothstep(145.,151.,p.y)*(1.-smoothstep(151.,155.,p.y));
