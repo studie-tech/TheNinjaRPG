@@ -776,10 +776,7 @@ export const syncEventTournament = async (
 
 /** Claim the current ready roster once, then publish the revocable token combat must claim. */
 const launchEventGame = async (client: DrizzleClient, id: string, seriesId: string) => {
-  const [row, jutsuEquipLimits] = await Promise.all([
-    fetchEvent(client, id),
-    fetchJutsuEquipLimits(client),
-  ]);
+  const row = await fetchEvent(client, id);
   const event = row?.eventData;
   const series = event?.series.find((s) => s.id === seriesId && !s.complete);
   const game = series?.games.at(-1);
@@ -805,11 +802,12 @@ const launchEventGame = async (client: DrizzleClient, id: string, seriesId: stri
     if (isMysqlDuplicateKeyError(error)) return;
     throw error;
   }
-  const [users, loadouts] = await Promise.all([
+  const [users, loadouts, jutsuEquipLimits] = await Promise.all([
     listUserDataForLaunchEventGame(client, game),
     event.config.rules === "RANKED"
       ? listRankedLoadoutForLaunchEventGame(client, game)
       : [],
+    event.config.rules === "KESSEN" ? [] : fetchJutsuEquipLimits(client),
   ]);
   const available = users.filter(
     (u) =>

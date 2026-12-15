@@ -848,7 +848,13 @@ describeWithDatabase("event tournament persistence", () => {
         cardData: kessenCardToCardData(card),
       })),
     );
-    expect((await accept(second)).success).toBe(true);
+    const measured = await recordQueries(() => accept(second));
+    expect(measured.result.success).toBe(true);
+    expect(
+      measured.statements.filter((statement) =>
+        /from `JutsuEquipLimit`/i.test(statement),
+      ),
+    ).toHaveLength(0);
     expect(await database.query.battle.findFirst()).toBeUndefined();
     expect((await database.select().from(kessenMatch))[0]).toMatchObject({
       id: game.battleId,
