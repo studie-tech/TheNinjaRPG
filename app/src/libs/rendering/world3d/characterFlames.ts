@@ -35,10 +35,10 @@ export const configureCharacterFlames = (root: Object3D) => {
         origin = new Vector3(...effect.origin),
         offset = new Vector3(),
         emitterBounds = new Box3(),
-        origins = new Float32BufferAttribute(new Float32Array(positions.count * 3), 3),
-        shapes = new Float32BufferAttribute(new Float32Array(positions.count * 3), 3),
-        heights = new Float32BufferAttribute(new Float32Array(positions.count), 1),
-        phases = new Float32BufferAttribute(new Float32Array(positions.count), 1);
+        // A crowd also binds the instance matrix, pose, skinning, time and opacity.
+        // Store extent and phase in W to fit the 16 vertex attributes available in WebGL 2.
+        origins = new Float32BufferAttribute(new Float32Array(positions.count * 4), 4),
+        shapes = new Float32BufferAttribute(new Float32Array(positions.count * 4), 4);
       if (
         !!authoredOrigins !== !!authoredHeights ||
         (authoredOrigins &&
@@ -63,14 +63,15 @@ export const configureCharacterFlames = (root: Object3D) => {
             checkedHeight = height;
           }
         }
-        origins.setXYZ(i, origin.x, origin.y, origin.z);
+        origins.setXYZW(i, origin.x, origin.y, origin.z, height);
         offset.fromBufferAttribute(positions, i).sub(origin);
         if (!Number.isFinite(offset.lengthSq()))
           throw new Error("Flame positions must be finite.");
-        shapes.setXYZ(i, offset.x, offset.y, offset.z);
-        heights.setX(i, height);
-        phases.setX(
+        shapes.setXYZW(
           i,
+          offset.x,
+          offset.y,
+          offset.z,
           authoredOrigins ? origin.x * 13 + origin.y * 7 + origin.z * 11 : 0,
         );
         emitterBounds.expandByPoint(origin);
@@ -79,8 +80,6 @@ export const configureCharacterFlames = (root: Object3D) => {
       const geometry = previous.clone();
       geometry.setAttribute("characterFlameOrigin", origins);
       geometry.setAttribute("characterFlameShape", shapes);
-      geometry.setAttribute("characterFlameExtent", heights);
-      geometry.setAttribute("characterFlamePhase", phases);
       geometry.boundingBox = emitterBounds.expandByScalar(radius * 1.25);
       geometry.boundingSphere = authoredOrigins
         ? geometry.boundingBox.getBoundingSphere(new Sphere())
@@ -109,7 +108,7 @@ export const configureCharacterFlames = (root: Object3D) => {
             );
         };
         material.customProgramCacheKey = () =>
-          `${key}/character-flame-v3/${effect.fadeOnDefeat}`;
+          `${key}/character-flame-v4/${effect.fadeOnDefeat}`;
         materials.set(source, material);
       }
       const cast = mesh.castShadow,
@@ -155,8 +154,7 @@ export const sampleCharacterFlames = (
 };
 
 const vertexDeclarations = `
-  attribute vec3 characterFlameOrigin, characterFlameShape;
-  attribute float characterFlameExtent, characterFlamePhase;
+  attribute vec4 characterFlameOrigin, characterFlameShape;
   uniform float characterFlameSeconds;
   uniform float characterFlameDefeat;
   varying float characterFlameClock, characterFlameHeight;
@@ -171,7 +169,7 @@ const projection = `
   vec3 characterFlamePosition = transformed;
   vec4 characterFlameEmitter;
   {
-    transformed = characterFlameOrigin;
+    transformed = characterFlameOrigin.xyz;
     ${ShaderChunk.skinning_vertex}
     ${ShaderChunk.project_vertex}
     characterFlameEmitter = mvPosition;
@@ -182,11 +180,12 @@ const projection = `
   #ifdef USE_INSTANCING
     characterFlameClock = characterFlameTime.x;
   #endif
-  characterFlameClock += characterFlamePhase;
+  characterFlameClock += characterFlameShape.w;
+  float characterFlameExtent = characterFlameOrigin.w;
   characterFlameHeight = clamp(characterFlameShape.y / characterFlameExtent, 0.0, 1.0);
   float characterFlameScale = length(mvPosition.xyz - characterFlameEmitter.xyz)
-    / max(length(characterFlameShape), 0.00001);
-  vec3 characterFlameOffset = characterFlameShape;
+    / max(length(characterFlameShape.xyz), 0.00001);
+  vec3 characterFlameOffset = characterFlameShape.xyz;
   characterFlameOffset.x += sin(characterFlameClock * 5.0 + characterFlameHeight * 4.0)
     * 0.07 * characterFlameExtent * characterFlameHeight;
   characterFlameOffset.z += cos(characterFlameClock * 7.0 + characterFlameHeight * 3.0)

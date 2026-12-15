@@ -257,6 +257,14 @@ it("retains emitter origins in bind space and independent flame clocks when inst
     new Vector3().fromBufferAttribute(origin, 0).distanceTo(expected),
   ).toBeLessThan(1e-6);
   expect(source.getY(0)).toBeCloseTo(0.2);
+  expect(origin.itemSize).toBe(4);
+  expect(origin.getW(0)).toBe(source.getW(0));
+  expect(flame.geometry.getAttribute("characterFlameShape").itemSize).toBe(4);
+  expect(
+    Object.keys(flame.geometry.attributes)
+      .filter((key) => key.startsWith("characterFlame"))
+      .sort(),
+  ).toEqual(["characterFlameOrigin", "characterFlameShape", "characterFlameTime"]);
   crowd.begin();
   crowd.add(new Matrix4(), "walk", 0.25);
   crowd.add(new Matrix4().makeTranslation(3, 0, 0), "walk", 0.75);

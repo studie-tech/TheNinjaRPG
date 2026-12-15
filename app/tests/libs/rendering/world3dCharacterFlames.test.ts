@@ -136,12 +136,12 @@ it("keeps independent emitter origins, heights and phases in one mesh and materi
   expect(Array.isArray(mesh.material)).toBe(false);
   expect(mesh.geometry.getAttribute("characterFlameOrigin").getX(0)).toBe(-0.5);
   expect(mesh.geometry.getAttribute("characterFlameOrigin").getX(count - 1)).toBe(0.5);
-  expect(mesh.geometry.getAttribute("characterFlameExtent").getX(0)).toBeCloseTo(0.2);
+  expect(mesh.geometry.getAttribute("characterFlameOrigin").getW(0)).toBeCloseTo(0.2);
   expect(
-    mesh.geometry.getAttribute("characterFlameExtent").getX(count - 1),
+    mesh.geometry.getAttribute("characterFlameOrigin").getW(count - 1),
   ).toBeCloseTo(0.4);
-  expect(mesh.geometry.getAttribute("characterFlamePhase").getX(0)).not.toBe(
-    mesh.geometry.getAttribute("characterFlamePhase").getX(count - 1),
+  expect(mesh.geometry.getAttribute("characterFlameShape").getW(0)).not.toBe(
+    mesh.geometry.getAttribute("characterFlameShape").getW(count - 1),
   );
   expect(mesh.geometry.boundingBox!.min.x).toBeLessThan(-0.5);
   expect(mesh.geometry.boundingBox!.max.x).toBeGreaterThan(0.5);
