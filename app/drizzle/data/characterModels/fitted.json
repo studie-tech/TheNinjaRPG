@@ -1363,7 +1363,7 @@
       "category": "equipment",
       "format": "model"
     },
-    "withChainmail": {
+    "withNarrowShoulders": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJW6jmiDvszvj71yaSYC0MDOmbko5q9JAGuLHf",
       "sha256": "460a1207a6bdf946693389780f4a5d8aed999ae8817156b6ba3722087accb319",
       "bytes": 1413,
@@ -2573,9 +2573,9 @@
       "4682bc47723a10be5e4e51e95c9fa306b02e22bf72895ea3da5970777b025755"
     ],
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxEEARzhWZsq9k0Von5rUfP6OgQ2TyptCKHS4",
-      "sha256": "70db790817dac1e7f38ad4d2b43ec9121b8f68e2dc6d476afccfb82c98e9d52a",
-      "bytes": 1771,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZO9xqkKaYQrBIUTu69nkMxWmS4ah0O7LVCp8",
+      "sha256": "b64b1b46539a71d90fc5f8365254482ac1fbd202e9b66a93c17adb57a2d86960",
+      "bytes": 1767,
       "category": "equipment",
       "format": "model"
     }

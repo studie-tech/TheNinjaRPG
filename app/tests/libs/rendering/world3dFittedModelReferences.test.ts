@@ -72,7 +72,19 @@ it("fits complete side-game uniforms and falls back when a garment is unavailabl
   }
   expect(
     fittedModelReferences(tower[5]!.appearance, lookup)?.get("cloak")?.sha256,
-  ).toBe(fitted.cloak.withChainmail.sha256);
+  ).toBe(fitted.cloak.withNarrowShoulders.sha256);
+  const hoodedGuard = silentBladeOutlawLooks("hyorin").crew[0]!;
+  expect(hoodedGuard.layers).toContainEqual(
+    expect.objectContaining({ slot: "shirt", profile: "shirt" }),
+  );
+  expect(fittedModelReferences(hoodedGuard, lookup)?.get("cloak")?.sha256).toBe(
+    fitted.cloak.withNarrowShoulders.sha256,
+  );
+  expect(
+    fittedModelReferences(hoodedGuard, (id) =>
+      id === "shirt" ? undefined : lookup(id),
+    ),
+  ).toBeUndefined();
   const winter = silentBladeOutlawLooks("hyorin").captain;
   const winterFits = fittedModelReferences(winter, lookup);
   expect(winterFits?.get("hooded-cloak")?.sha256).toBe(
@@ -98,7 +110,7 @@ it("fits complete side-game uniforms and falls back when a garment is unavailabl
     silentBladeOutlawLooks("akikaze").crew[1]!,
     silentBladeOutlawLooks("hyorin").crew[2]!,
     silentBladeOutlawLooks("akasumi").crew[1]!,
-    silentBladeOutlawLooks("hyorin").crew[0]!,
+    hoodedGuard,
     mei.crew[1]!,
     mei.crew[2]!,
   ];

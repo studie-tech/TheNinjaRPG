@@ -1703,6 +1703,17 @@ const hyorinCaptain = new Map([
   ["HAND", "katana"],
 ]);
 
+const hyorinGuard = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["shirt", "shirt"],
+  ["BACK", "cloak"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["HEAD", "hood"],
+  ["HAND", "spear"],
+]);
+
 const completeOutfits = {
   female: [
     horizonScout,
@@ -1777,15 +1788,7 @@ const completeOutfits = {
       ["hair", "hair-short"],
       ["HAND", "dagger"],
     ]),
-    new Map([
-      ["body", "body"],
-      ["head", "head-hard"],
-      ["CHEST", "cloak"],
-      ["legs", "pants"],
-      ["feet", "boots"],
-      ["HEAD", "hood"],
-      ["HAND", "spear"],
-    ]),
+    hyorinGuard,
     new Map([
       ["body", "body"],
       ["head", "head-hard"],
@@ -2001,6 +2004,12 @@ const tuckedKerchief = new Map([
     characterManifestReferenceValidator.parse(fitted.kerchief.withTuckedHair),
   ],
 ]);
+const narrowCloak = new Map([
+  [
+    "cloak",
+    characterManifestReferenceValidator.parse(fitted.cloak.withNarrowShoulders),
+  ],
+]);
 const outfitFits = new Map([
   [
     horizonScout,
@@ -2021,12 +2030,8 @@ const outfitFits = new Map([
       ["hooded-cloak", foldedCloak],
     ]),
   ],
-  [
-    towerWarlord,
-    new Map([
-      ["cloak", characterManifestReferenceValidator.parse(fitted.cloak.withChainmail)],
-    ]),
-  ],
+  [towerWarlord, narrowCloak],
+  [hyorinGuard, narrowCloak],
   [towerScout, tuckedKerchief],
   [horizonRunner, tuckedKerchief],
   [akasumiRunner, tuckedKerchief],
