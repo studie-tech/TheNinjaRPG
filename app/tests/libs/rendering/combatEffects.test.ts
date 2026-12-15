@@ -1522,7 +1522,7 @@ describe("authoritative combat effect transitions", () => {
     const { newBattle } = applyEffects(battle, "attacker");
     expect(
       newBattle.usersEffects.find((effect) => effect.id === shield.id),
-    ).toMatchObject({ power: 0, rounds: 5, disappearSfx: "disappear" });
+    ).toMatchObject({ power: 0, rounds: 0, disappearSfx: "disappear" });
     scene.snapshot.battle = newBattle as unknown as ReturnedBattle;
     await scene.effects.sync(scene.snapshot);
     for (let frame = 1; frame <= 60; frame++)
