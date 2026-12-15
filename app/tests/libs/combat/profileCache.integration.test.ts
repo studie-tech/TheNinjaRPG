@@ -110,6 +110,7 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
         rewardScaling: 1,
         usersState: [
           makeBattleUser("cache-player", {
+            immunityUntil: original.immunityUntil,
             direction: "left",
             rank: "NONE",
             isAi: false,
@@ -209,6 +210,7 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
         rewardScaling: 1,
         usersState: [
           makeBattleUser("cache-player", {
+            immunityUntil: original.immunityUntil,
             direction: "left",
             rank: "GENIN",
             isAi: false,
@@ -314,6 +316,7 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
       rewardScaling: 1,
       usersState: [
         makeBattleUser("cache-player", {
+          immunityUntil: original.immunityUntil,
           direction: "left",
           rank: "NONE",
           isAi: false,
@@ -422,6 +425,7 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
       rewardScaling: 1,
       usersState: [
         makeBattleUser("cache-player", {
+          immunityUntil: original.immunityUntil,
           direction: "left",
           rank: "NONE",
           level: original.level,
@@ -549,6 +553,7 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
         rewardScaling: 1,
         usersState: [
           makeBattleUser("cache-player", {
+            immunityUntil: original.immunityUntil,
             direction: "left",
             status: "AWAKE",
             questPartyId: original.questPartyId,
@@ -739,6 +744,7 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
           rewardScaling: 1,
           usersState: [
             makeBattleUser(userId, {
+              immunityUntil: original.immunityUntil,
               direction: "left",
               status: "AWAKE",
               questPartyId: party.id,
@@ -865,6 +871,7 @@ describeWithDatabase("combat profile cache inventory confirmation", () => {
       rewardScaling: 1,
       usersState: [
         makeBattleUser("cache-player", {
+          immunityUntil: original.immunityUntil,
           direction: "left",
           rank: "NONE",
           level: original.level,
