@@ -4000,3 +4000,65 @@ WHERE actor.userId = 'ne75niX4whUEkou0bYcTC' AND BINARY actor.userId = 'ne75niX4
   AND BINARY costume.characterProfile = 'linen-wrappings' AND BINARY design.id = 'linen-wrappings' AND design.type = 'CHARACTER' AND design.hidden = FALSE
   AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'd6d3e489149d918242ab2430633b36804c9f1e232cd9e12b3000287b4d678796'
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('votive-cuirass', 'Votive cuirass', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxMBFgNWZsq9k0Von5rUfP6OgQ2TyptCKHS4u', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZOcqtqraYQrBIUTu69nkMxWmS4ah0O7LVCp8","sha256":"2aabe0f8fb66037d4560ff20ab8391f76f1b303ac8f04f09acae86808f66407f","bytes":1610,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('chapel-helm', 'Chapel helm', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1zzx7pW6bo95WClq4K0wxZUmJcvThgdVenO3', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJm381GcHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap","sha256":"c857b24b5958ad78348ca0a6f152d8b129f83eaf5d016fe8ca8b1556d4f80ab2","bytes":1585,"category":"headgear","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'votive-coat', 'Votive Coat', 'Dark plates with gilded locks and tiny candles at the shoulders.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'CHEST', 'SELF', design.image, design.id, 'obsidian',
+  JSON_OBJECT('metal','obsidian','trim','gilt','cloth','rose'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'votive-cuirass' AND BINARY design.id = 'votive-cuirass' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '2aabe0f8fb66037d4560ff20ab8391f76f1b303ac8f04f09acae86808f66407f'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'votive-coat'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId = 'h51B5byN5pAWS3BOososr' AND BINARY actor.userId = 'h51B5byN5pAWS3BOososr'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-h51B5byN5pAWS3BOososr-main-335608aa1d58.webp'
+  AND BINARY costume.id = 'votive-coat' AND BINARY costume.name = 'Votive Coat'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'CHEST' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'obsidian'
+  AND costume.characterMaterialColors = JSON_OBJECT('metal','obsidian','trim','gilt','cloth','rose')
+  AND BINARY costume.characterProfile = 'votive-cuirass' AND BINARY design.id = 'votive-cuirass' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '2aabe0f8fb66037d4560ff20ab8391f76f1b303ac8f04f09acae86808f66407f'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT 'chapel-watch-helm', 'Chapel Watch Helm', 'A closed iron helm with five glowing slits and a gilded crown.',
+  JSON_ARRAY(), 'COSMETIC', 'COMMON', 'HEAD', 'SELF', design.image, design.id, 'obsidian',
+  JSON_OBJECT('metal','obsidian','trim','gilt'), FALSE, TRUE, FALSE
+FROM GameAsset AS design
+WHERE design.id = 'chapel-helm' AND BINARY design.id = 'chapel-helm' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'c857b24b5958ad78348ca0a6f152d8b129f83eaf5d016fe8ca8b1556d4f80ab2'
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId)
+SELECT actor.userId, costume.slot, costume.id
+FROM UserData AS actor
+INNER JOIN Item AS costume ON costume.id = 'chapel-watch-helm'
+INNER JOIN GameAsset AS design ON design.id = costume.characterProfile
+WHERE actor.userId = 'h51B5byN5pAWS3BOososr' AND BINARY actor.userId = 'h51B5byN5pAWS3BOososr'
+  AND actor.isAi = TRUE AND actor.isSummon = FALSE
+  AND BINARY actor.avatar = 'https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-h51B5byN5pAWS3BOososr-main-335608aa1d58.webp'
+  AND BINARY costume.id = 'chapel-watch-helm' AND BINARY costume.name = 'Chapel Watch Helm'
+  AND costume.itemType = 'COSMETIC' AND costume.slot = 'HEAD' AND costume.inShop = FALSE AND costume.hidden = FALSE
+  AND costume.preventBattleUsage = TRUE AND costume.canBeTraded = FALSE AND costume.effects = JSON_ARRAY()
+  AND costume.characterColor = 'obsidian'
+  AND costume.characterMaterialColors = JSON_OBJECT('metal','obsidian','trim','gilt')
+  AND BINARY costume.characterProfile = 'chapel-helm' AND BINARY design.id = 'chapel-helm' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = 'c857b24b5958ad78348ca0a6f152d8b129f83eaf5d016fe8ca8b1556d4f80ab2'
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
