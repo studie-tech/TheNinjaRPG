@@ -430,6 +430,111 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         version: 1,
         body: "male",
         layers: [
+          { slot: "body", profile: "shadow-body", color: "shadow" },
+          { slot: "head", profile: "shadow-head", color: "shadow", eyes: "blue" },
+          {
+            slot: "legs",
+            profile: "panelled-field-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              trim: "gold",
+              leather: "black",
+              metal: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: { leather: "black", metal: "gold", trim: "gold" },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "gold",
+              cloth: "red",
+              leather: "brown",
+              secondary: "black",
+              gem: "red",
+            },
+          },
+          {
+            slot: "SHINS",
+            profile: "legarmour",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "gold",
+              cloth: "black",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "FOREARMS",
+            profile: "wrapped-forearm-plates",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "gold",
+              cloth: "red",
+              leather: "brown",
+              secondary: "black",
+              gem: "red",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "votive-cuirass",
+            color: "obsidian",
+            materialColors: { metal: "obsidian", trim: "gilt", cloth: "rose" },
+          },
+          {
+            slot: "HEAD",
+            profile: "chapel-helm",
+            color: "obsidian",
+            materialColors: { metal: "obsidian", trim: "gilt" },
+          },
+          {
+            slot: "WAIST",
+            profile: "ragged-guard-sash",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              secondary: "black",
+              leather: "brown",
+              trim: "gold",
+              metal: "gold",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "plain-travel-cloak",
+            color: "black",
+            materialColors: { cloth: "black", trim: "gold", secondary: "red" },
+          },
+          {
+            slot: "HAND_1",
+            profile: "caged-crystal-staff",
+            color: "gold",
+            materialColors: { metal: "gold", wood: "brown", gem: "red", trim: "gold" },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261019-v3-h51B5byN5pAWS3BOososr-main-335608aa1d58.webp",
+        "ai-sprite-20261019-v3-h51B5byN5pAWS3BOososr-thumbnail-8d27b82e197a.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
           { slot: "body", profile: "body", color: "light" },
           {
             slot: "head",
