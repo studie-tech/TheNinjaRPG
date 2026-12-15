@@ -27,11 +27,30 @@ const fittings = new Map(
   ]),
 );
 
+// Layered locks extend past the temples and nape into the headgear and collar area.
+const layeredHair = ["hair-parted", "hair-wavy", "hair-messy", "hairstyle-8ce97878bc"];
+const clearOfHair = new Set([
+  "body",
+  "shirt",
+  "pants",
+  "sandals",
+  "footarmour",
+  "tabi",
+  "gloves",
+  "armarmour",
+  "ring",
+  "bracelet",
+  "legarmour",
+  "skirt",
+  "sash",
+  ...foxTails,
+]);
+
 // A saved equipment slot and the physical location on a character are independent.
 // Two items can occupy distinct inventory slots but still compete for one necklace fit.
 const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   ["body", ["body"]],
-  ["hair", ["hair-short", "hair-ponytail"]],
+  ["hair", ["hair-short", "hair-ponytail", ...layeredHair]],
   ["shirt", ["shirt"]],
   ["legs", ["pants"]],
   ["feet", ["sandals"]],
@@ -916,6 +935,15 @@ export const fittedModelReferences = (
     }
   }
   if (matchedSet) return result;
+  // Only mix layered hair with items that keep the head and collar clear.
+  if (
+    layeredHair.some((id) => result.has(id)) &&
+    appearance.layers.some(
+      ({ slot, profile }) =>
+        slot !== "hair" && slot !== "head" && !clearOfHair.has(profile),
+    )
+  )
+    return;
   // The tail needs an open back and the pouch sits against the fitted waistband.
   if (result.has("belt") && !result.has(foxTailPants)) return;
   if (
