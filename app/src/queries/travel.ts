@@ -167,12 +167,14 @@ export const updateUserDataForRobPlayer2 = (
   stolenAmount: number,
   prestigeGain: number,
   ctx: { userId: string },
+  now: Date,
   readiness?: ActionReadinessWrite,
 ) =>
   client
     .update(userData)
     .set({
       ...readiness?.set,
+      immunityUntil: now,
       money: sql`${userData.money} + ${stolenAmount}`,
       villagePrestige: sql`${userData.villagePrestige} + ${prestigeGain}`,
     })

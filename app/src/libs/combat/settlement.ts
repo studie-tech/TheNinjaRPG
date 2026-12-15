@@ -1343,6 +1343,19 @@ export const isPvpEnergyRewardBattle = (
   return hasHumanOpponent(battle.usersState, user);
 };
 
+/** Ordinary arena completion may grant recovery; live account eligibility stays in the settlement write. */
+export const canReceiveArenaRecovery = (
+  battle: Pick<CompleteBattle, "battleType" | "forceKeepPools" | "extraState">,
+  result: Pick<CombatResult, "curHealth" | "outcome">,
+  isIsolated: boolean,
+) =>
+  battle.battleType === "ARENA" &&
+  !battle.forceKeepPools &&
+  !battle.extraState.tournamentGameId &&
+  !isIsolated &&
+  result.curHealth > 0 &&
+  result.outcome !== "Fled";
+
 /**
  * Whether a finished battle hospitalizes a user at this health. Isolated pyramid runs stay in
  * their run, which callers check against the user.

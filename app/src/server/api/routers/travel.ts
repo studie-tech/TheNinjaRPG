@@ -333,6 +333,7 @@ export const travelRouter = createTRPCRouter({
           stolenAmount,
           prestigeGain,
           ctx,
+          now,
           readiness,
         );
 
@@ -367,6 +368,7 @@ export const travelRouter = createTRPCRouter({
               user: readiness.initial,
               stolenAmount,
               prestigeGain,
+              now,
             }),
           },
           readiness,

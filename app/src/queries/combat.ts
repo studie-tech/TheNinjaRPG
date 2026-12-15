@@ -31,6 +31,8 @@ import {
 import { type AnyMySqlColumn, alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
 import {
+  ARENA_RECOVERY_COOLDOWN_SECONDS,
+  ARENA_RECOVERY_IMMUNITY_SECONDS,
   BATTLE_ARENA_HEAL_COST,
   type BattleDataEntryType,
   type BattleOutcome,
@@ -103,13 +105,14 @@ import {
   villageAlliance,
   villageDutyShift,
   war,
+  warCamp,
   warKill,
 } from "@/drizzle/schema";
 import { matchBloodrightSnapshot } from "@/libs/bloodright";
 import type { CaravanBattleState } from "@/libs/caravan";
 import type { QueuedBattleTraining } from "@/libs/combat/initiation";
 import { petsAllowedInBattle } from "@/libs/combat/pets";
-import { sendsToHospital } from "@/libs/combat/settlement";
+import { canReceiveArenaRecovery, sendsToHospital } from "@/libs/combat/settlement";
 import type { ActionEffect, CombatResult, CompleteBattle } from "@/libs/combat/types";
 import { getPoolKeys, getVillage } from "@/libs/combat/util";
 import type { DungeonBattleState } from "@/libs/dungeon";
@@ -1188,7 +1191,7 @@ export const updateUserDataForCreateBattle = (
       ...(!info.tournamentGame &&
       ["SPARRING", "QUICK_PVP", "COMBAT", "SHRINE_WAR"].includes(battleType)
         ? {
-            immunityUntil: sql`CASE WHEN ${inArray(userData.userId, userIds)} THEN NOW() ELSE ${userData.immunityUntil} END`,
+            immunityUntil: sql`CASE WHEN ${inArray(userData.userId, userIds)} THEN NOW(3) ELSE ${userData.immunityUntil} END`,
           }
         : {}),
       // Break stealth when entering combat
@@ -1230,9 +1233,15 @@ export const updateUserDataForCreateBattle = (
         // row is never even examined (or locked) by this update. Drizzle
         // compiles an empty list to FALSE, matching expectedRows === 0.
         inArray(userData.userId, allParticipantIds),
-        // A run armed after the preload must also prevent the final incoming PvP claim.
+        // Protection granted after preload must also prevent the final incoming PvP claim.
         battleType === "COMBAT"
-          ? or(inArray(userData.userId, userIds), sql`NOT ${hasMinigameProtection()}`)
+          ? or(
+              inArray(userData.userId, userIds),
+              and(
+                lte(userData.immunityUntil, sql`NOW(3)`),
+                sql`NOT ${hasMinigameProtection()}`,
+              ),
+            )
           : undefined,
         // Stealth activation during preload must win over a passive patrol's stale visibility snapshot.
         ...(info.villageDuty?.passive
@@ -2688,9 +2697,53 @@ export const updateUserItemForUpdateUser2 = (
       ),
     );
 
+/** Reuse the expired immunity deadline as a cooldown without shortening any existing protection. */
+const arenaRecoveryImmunitySql = (
+  client: Pick<DrizzleClient, "select">,
+  settledAt: Date,
+) => {
+  const eligible = and(
+    lte(
+      userData.immunityUntil,
+      secondsFromDate(-ARENA_RECOVERY_COOLDOWN_SECONDS, settledAt),
+    ),
+    lte(userData.warParticipantUntil, settledAt),
+    sql`${resumeBracketImmunitySql()} <= ${settledAt}`,
+    isNull(userData.warMission),
+    ne(userData.sector, MAP_WAR_TORN_BATTLEGROUND_SECTOR),
+    notExists(
+      client
+        .select({ id: warCamp.id })
+        .from(warCamp)
+        .where(
+          and(
+            eq(warCamp.sector, userData.sector),
+            isNull(warCamp.resolvedAt),
+            lte(warCamp.startsAt, settledAt),
+            gt(warCamp.endsAt, settledAt),
+          ),
+        ),
+    ),
+    notExists(
+      client
+        .select({ id: territoryWar.id })
+        .from(territoryWar)
+        .where(
+          and(
+            eq(territoryWar.sector, userData.sector),
+            isNull(territoryWar.resolvedAt),
+            lte(territoryWar.startsAt, settledAt),
+            gt(territoryWar.endsAt, settledAt),
+          ),
+        ),
+    ),
+  );
+  return sql`CASE WHEN ${eligible} THEN ${secondsFromDate(ARENA_RECOVERY_IMMUNITY_SECONDS, settledAt)} ELSE ${userData.immunityUntil} END`;
+};
+
 /** Build the `userData` update for `updateUser`, using predicates on `userId` and `battleId`. */
 export const updateUserDataForUpdateUser2 = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "update" | "select">,
   combatEnergyRecoverySql: (
     snapshot?: CompleteBattle,
     userId?: string,
@@ -2779,6 +2832,9 @@ export const updateUserDataForUpdateUser2 = (
       offence: sql`offence + ${result.offence}`,
       defence: sql`defence + ${result.defence}`,
       villagePrestige: sql`villagePrestige + ${result.villagePrestige}`,
+      ...(canReceiveArenaRecovery(curBattle, result, isIsolated)
+        ? { immunityUntil: arenaRecoveryImmunitySql(client, settledAt) }
+        : {}),
       dailyArenaFights: sql`dailyArenaFights + ${curBattle.battleType === "ARENA" ? 1 : 0}`,
       dailySageActivations: sql`dailySageActivations + ${user.sageModeUsedThisBattle ? 1 : 0}`,
       questData: updatedQuestData,

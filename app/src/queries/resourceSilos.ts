@@ -291,7 +291,8 @@ export const resolveWarTornRespawn = (
             curEnergy: sql`LEAST(${user.maxEnergy}, ${userData.curEnergy} + ${userRegenerationGainSql(user, userData.regenAt, revivedAt)})`,
             maxEnergy: user.maxEnergy,
             regenAt: revivedAt,
-            immunityUntil: new Date(0),
+            // Retain the cancellation time so an arena recovery cooldown cannot be reset.
+            immunityUntil: sql`NOW(3)`,
           }
         : {}),
     })

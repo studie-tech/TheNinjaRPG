@@ -340,7 +340,7 @@ describeWithDatabase("resource silo claims and recovery", () => {
     expect(revived.curChakra).toBe(revived.maxChakra);
     expect(revived.curStamina).toBe(revived.maxStamina);
     expect(revived.warTornRespawn).toBe(false);
-    expect(revived.immunityUntil.getTime()).toBe(0);
+    expect(Math.abs(revived.immunityUntil.getTime() - Date.now())).toBeLessThan(5000);
     await db
       .update(userData)
       .set({ status: "HOSPITALIZED", warTornRespawn: true })

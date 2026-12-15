@@ -10,11 +10,14 @@ export const getRobPlayerUserUpdate = ({
   user,
   stolenAmount,
   prestigeGain,
+  now,
 }: {
   user: Pick<UserData, "stealthActive" | "clanId">;
   stolenAmount: number;
   prestigeGain: number;
+  now: Date;
 }) => ({
+  userPatch: user.stealthActive ? undefined : { immunityUntil: now },
   userDelta: user.stealthActive
     ? undefined
     : {

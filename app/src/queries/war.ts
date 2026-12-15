@@ -1535,7 +1535,8 @@ export const updateUserDataForStartWarMission = (
     .set({
       ...readiness?.set,
       warMission: attempt,
-      immunityUntil: new Date(0),
+      // Retain the cancellation time so an arena recovery cooldown cannot be reset.
+      immunityUntil: sql`NOW(3)`,
       bracketImmunityLiftedUntil: liftBracketImmunitySql(),
       warParticipantUntil: extendWarParticipantSql(),
     })

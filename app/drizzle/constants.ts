@@ -2620,6 +2620,9 @@ export const SPARRING_NEAR_LEVEL_RANGE = 5;
 /** Minutes since a player's last activity during which they count as online. */
 export const ONLINE_WINDOW_MINUTES = 30;
 export const BATTLE_ARENA_HEAL_COST = 500;
+export const ARENA_RECOVERY_IMMUNITY_SECONDS = 10;
+/** Time without any immunity before another arena recovery window can be granted. */
+export const ARENA_RECOVERY_COOLDOWN_SECONDS = 60;
 export const BATTLE_TAG_STACKING = true;
 export const RANKS_RESTRICTED_FROM_PVP: readonly UserRank[] = ["STUDENT", "GENIN"];
 
