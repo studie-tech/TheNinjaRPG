@@ -2,9 +2,9 @@
   "loose-training-trousers": {
     "source": "d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvtaZN9EmSnXwslYEpV1yOeNL8gMtqhjPdf36",
-      "sha256": "77150eebd6d9855bf6a502ef901279534f01d48138d560bbae63c8e190777565",
-      "bytes": 1976,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJt5DLt0UYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
+      "sha256": "2b6975d5bfacf438f5b55cbdb68bb71703f9834baaa51f734be5d9915948f404",
+      "bytes": 1999,
       "category": "equipment",
       "format": "model"
     }
@@ -22,9 +22,9 @@
   "pants": {
     "source": "a422da05a86b3ee15069d477d9f4a1573db87347a0a72e9d0a4827bce6c38719",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQtog4RjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
-      "sha256": "13dd3007de7e5268a77be00f0142f080ad2d5b76abbaa0e0ba5f7bf9f04f6690",
-      "bytes": 2092,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJR2Sx8x0udmODoNtpa0FMcwI4k2Eq7nJhyvjl",
+      "sha256": "a3953159fac086790a62f699c4fbfc3f58559f1d896f7da7c60f8314a26c6f53",
+      "bytes": 2088,
       "category": "equipment",
       "format": "model"
     }
