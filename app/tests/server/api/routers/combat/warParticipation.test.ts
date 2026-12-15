@@ -485,7 +485,9 @@ describeWithDatabase("war participation requires deliberate war activity", () =>
       expect(participant.bracketImmunityLiftedUntil.getTime()).toBeGreaterThan(
         Date.now(),
       );
-      expect(participant.immunityUntil.getTime()).toBe(0);
+      expect(Math.abs(participant.immunityUntil.getTime() - Date.now())).toBeLessThan(
+        5000,
+      );
     },
   );
 });

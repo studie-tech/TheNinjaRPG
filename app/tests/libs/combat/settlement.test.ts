@@ -644,6 +644,7 @@ describeWithDatabase("CAS combat settlement", () => {
     const original = (await database.query.userData.findFirst({
       where: eq(userData.userId, "winner"),
     }))!;
+    snapshot.usersState[0]!.immunityUntil = original.immunityUntil;
     snapshot.extraState.profileCacheSnapshots = {
       winner: captureCombatCacheSnapshot({ ...original, items: [] }),
     };

@@ -94,6 +94,26 @@ describeWithDatabase("robbery generated prestige PvP boost", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it("consumes the robber's protection and publishes its cancellation deadline", async () => {
+    const db = await getTestDatabase();
+    const before = Date.now();
+    await db
+      .update(userData)
+      .set({ immunityUntil: new Date(before + 3600000) })
+      .where(eq(userData.userId, ROBBER));
+    const result = await (await callerFor(travelRouter, ROBBER)).robPlayer({
+      userId: VICTIM,
+      ...location,
+    });
+    expect(result.success).toBe(true);
+    const robber = (await readRobber())!;
+    expect(robber.immunityUntil.getTime()).toBeGreaterThanOrEqual(before);
+    expect(robber.immunityUntil.getTime()).toBeLessThanOrEqual(Date.now());
+    expect("userPatch" in result && result.userPatch?.immunityUntil).toEqual(
+      robber.immunityUntil,
+    );
+  });
+
   it.each([
     { xp: 1400, prestige: 5.75 },
     { xp: 0, prestige: 5 },
@@ -382,6 +402,7 @@ it.each(["AWAKE", "ASLEEP", "HOSPITALIZED"] as const)(
         user: { stealthActive: false, clanId: "faction" },
         stolenAmount: 300,
         prestigeGain: 5.75,
+        now: new Date(),
       }),
       ...(status !== "AWAKE"
         ? {
@@ -456,6 +477,7 @@ it("retains canonical recovery for a robbery whose stealth roll can change the a
         user: { stealthActive: true, clanId: null },
         stolenAmount: 300,
         prestigeGain: 5.75,
+        now: new Date(),
       }),
     });
     expect(

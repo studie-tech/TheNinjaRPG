@@ -571,6 +571,7 @@ describeWithDatabase("combat player settlement rewards", () => {
       rewardScaling: 1,
       usersState: [
         makeBattleUser("player", {
+          immunityUntil: original.immunityUntil,
           direction: "left",
           rank: "NONE",
           isAi: false,

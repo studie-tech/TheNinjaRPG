@@ -1509,7 +1509,8 @@ export const updateUserDataForClaimDailyQuestSlot = (
         ? {
             warParticipantUntil: extendWarParticipantSql(),
             bracketImmunityLiftedUntil: liftBracketImmunitySql(),
-            immunityUntil: new Date(0),
+            // Retain the cancellation time so an arena recovery cooldown cannot be reset.
+            immunityUntil: sql`NOW(3)`,
           }
         : {}),
     })

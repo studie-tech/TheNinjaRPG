@@ -2,6 +2,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { buildCombatProfileUpdate, canCacheCombatCompletion } from "@/deltas/combat";
 import {
+  ARENA_RECOVERY_COOLDOWN_SECONDS,
   BALANCE_EXCLUSION_IDS,
   ENERGY_PVP_LOSS_REWARD,
   ENERGY_PVP_WIN_REWARD,
@@ -36,6 +37,7 @@ import type { BattleReplayRecord } from "@/libs/combat/replay";
 import {
   buildCombatTrackerTasks,
   calcBattleResult,
+  canReceiveArenaRecovery,
   didKageChallengerWin,
   getBattleTeamWars,
   getKageChallengeParticipants,
@@ -153,6 +155,7 @@ import {
   applyVillageMissionShrineDamage,
   recordVillageMissionProgress,
 } from "@/server/utils/villageMission";
+import { secondsFromDate } from "@/utils/time";
 
 /** Either side of a caravan or marker fight, which always fields both, has nobody left. */
 const isCaravanSideDefeated = (battle: CompleteBattle) =>
@@ -1678,7 +1681,18 @@ export const updateUser = async (
                   (entry.quest.teamEnabled && isQuestComplete(entry.quest, tracker))),
             ))),
     );
+    // One server timestamp owns the persisted recovery and its compact completion response.
+    const settledAt = new Date();
+    // Live immunity and war guards can withhold an arena grant. Reconcile only potential
+    // grants through the canonical completion read instead of inventing a cache deadline.
+    const immunityDeadline = new Date(user.immunityUntil).getTime();
+    const mayGrantArenaRecovery =
+      canReceiveArenaRecovery(curBattle, result, isIsolated) &&
+      (!Number.isFinite(immunityDeadline) ||
+        immunityDeadline <=
+          secondsFromDate(-ARENA_RECOVERY_COOLDOWN_SECONDS, settledAt).getTime());
     const canProjectProfileUpdate =
+      !mayGrantArenaRecovery &&
       !!baseline &&
       capacity !== undefined &&
       regeneration !== undefined &&
@@ -1688,8 +1702,6 @@ export const updateUser = async (
       iExp === 0 &&
       user.items.every((item) => !item.progressionRowId) &&
       result.droppedItems.length === 0;
-    // Use one timestamp for persisted recovery and its compact completion response.
-    const settledAt = new Date();
     result.seichiSilver = cappedPvpSilver(user, result.seichiSilver, settledAt);
     let userSettlementCommitted = false;
     let itemSettlementCommitted = true;
