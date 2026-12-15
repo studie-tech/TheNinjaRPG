@@ -577,6 +577,31 @@ const threadDollOutfit = new Map([
   ["WAIST", "thread-streamers"],
 ]);
 
+const jesterOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-messy"],
+  ["legs", "loose-field-trousers"],
+  ["feet", "boots"],
+  ["HAND", "fingerless-gloves"],
+  ["CHEST", "court-coat"],
+  ["NECK", "neck-wrap"],
+  ["HEAD", "jester-cap"],
+  ["HAND_EFFECT", "single-hand-flames"],
+]);
+
+const lostShinobiOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-messy"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "open-toe-training-sandals"],
+  ["CHEST", "field-wrap-top"],
+  ["HEAD", "conical-travel-hat"],
+  ["WAIST", "field-sash-pouch"],
+  ["BACK", "industrial-tank-pack"],
+]);
+
 const completeOutfits = {
   female: [
     fieldCoatOutfit,
@@ -619,6 +644,8 @@ const completeOutfits = {
     shipwrightOutfit,
     cooperOutfit,
     linenOutfit,
+    jesterOutfit,
+    lostShinobiOutfit,
     new Map(shipwrightOutfit).set("feet", "boots"),
   ],
 };
