@@ -870,6 +870,15 @@ it.each([
     profile: "ceremonial-lantern",
   },
   {
+    name: "Terriator, Safe-mode",
+    avatar:
+      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuPc3g1CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+    avatarLight:
+      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrtvrVLqhuJPmdY8zI2ptZXAoEj1c6BMKvrQO",
+    size: 8,
+    profile: "head-hard",
+  },
+  {
     name: "Spiral Saboteur",
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",

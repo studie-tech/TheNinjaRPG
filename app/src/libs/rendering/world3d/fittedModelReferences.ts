@@ -692,6 +692,17 @@ const radiantOutfit = new Map([
   ["HAND_2", "ceremonial-lantern"],
 ]);
 
+const clockworkOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "panelled-field-trousers"],
+  ["feet", "open-toe-training-sandals"],
+  ["HAND", "gloves"],
+  ["FACE", "smooth-face-mask"],
+  ["HEAD", "headband-tied"],
+  ["CHEST", "field-wrap-top"],
+]);
+
 const completeOutfits = {
   female: [
     fieldCoatOutfit,
@@ -740,6 +751,7 @@ const completeOutfits = {
     jesterOutfit,
     sealbearerOutfit,
     keeperOutfit,
+    clockworkOutfit,
     lostShinobiOutfit,
     tiedHeadbandOutfit,
     new Map(shipwrightOutfit).set("feet", "boots"),
@@ -785,7 +797,45 @@ const radiantFits = new Map([
     characterManifestReferenceValidator.parse(fitted["hair-wavy"].withRadiantWheel),
   ],
 ]);
+// The mask, cuffs and short hems meet the metal joints only as a complete set.
+const clockworkFits = new Map([
+  [
+    "gloves",
+    characterManifestReferenceValidator.parse(fitted.gloves.withClockworkMask),
+  ],
+  [
+    "smooth-face-mask",
+    characterManifestReferenceValidator.parse(
+      fitted["smooth-face-mask"].withClockworkMask,
+    ),
+  ],
+  [
+    "headband-tied",
+    characterManifestReferenceValidator.parse(
+      fitted["headband-tied"].withClockworkMask,
+    ),
+  ],
+  [
+    "field-wrap-top",
+    characterManifestReferenceValidator.parse(
+      fitted["field-wrap-top"].withClockworkMask,
+    ),
+  ],
+  [
+    "panelled-field-trousers",
+    characterManifestReferenceValidator.parse(
+      fitted["panelled-field-trousers"].withClockworkMask,
+    ),
+  ],
+  [
+    "open-toe-training-sandals",
+    characterManifestReferenceValidator.parse(
+      fitted["open-toe-training-sandals"].withClockworkMask,
+    ),
+  ],
+]);
 const outfitFits = new Map([
+  [clockworkOutfit, clockworkFits],
   [radiantOutfit, radiantFits],
   [echoesOutfit, echoFits],
   [glasswrightOutfit, echoFits],
