@@ -15,9 +15,7 @@ const crownholdOutfit = (role: "sealbearer" | "herald" | "watch"): SpriteAppeara
     body: "male",
     layers: [
       { slot: "body", profile: "shadow-body", color: "shadow" },
-      herald
-        ? { slot: "head", profile: "shadow-head", color: "shadow", eyes: "yellow" }
-        : { slot: "head", profile: "shadow-head", color: "shadow", eyes: "blue" },
+      { slot: "head", profile: "shadow-head", color: "shadow", eyes: "blue" },
       {
         slot: "legs",
         profile: "loose-training-trousers",
@@ -507,7 +505,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         body: "male",
         layers: [
           { slot: "body", profile: "shadow-body", color: "shadow" },
-          { slot: "head", profile: "skeletal-visage", color: "ivory", eyes: "orange" },
+          { slot: "head", profile: "skeletal-visage", color: "ivory", eyes: "black" },
           { slot: "hair", profile: "hair-flowing", color: "white" },
           { slot: "legs", profile: "pants", color: "black" },
           { slot: "feet", profile: "boots", color: "black" },
@@ -561,7 +559,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         body: "male",
         layers: [
           { slot: "body", profile: "shadow-body", color: "shadow" },
-          { slot: "head", profile: "skeletal-visage", color: "ivory", eyes: "orange" },
+          { slot: "head", profile: "skeletal-visage", color: "ivory", eyes: "black" },
           { slot: "hair", profile: "hair-flowing", color: "gray" },
           { slot: "legs", profile: "pants", color: "black" },
           { slot: "feet", profile: "boots", color: "black" },
@@ -666,8 +664,12 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           {
             slot: "CHEST",
             profile: "open-travel-kimono",
-            color: "teal",
-            materialColors: { cloth: "teal", trim: "brown", secondary: "brown" },
+            color: "traveller-teal",
+            materialColors: {
+              cloth: "traveller-teal",
+              trim: "brown",
+              secondary: "brown",
+            },
           },
           { slot: "BELT", profile: "field-sash-pouch", color: "brown" },
           {
@@ -1158,7 +1160,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         body: "male",
         layers: [
           { slot: "body", profile: "shadow-body", color: "shadow" },
-          { slot: "head", profile: "skeletal-visage", color: "gold", eyes: "orange" },
+          { slot: "head", profile: "skeletal-visage", color: "gold", eyes: "black" },
           { slot: "legs", profile: "pants", color: "black" },
           { slot: "feet", profile: "boots", color: "black" },
           { slot: "HAND", profile: "gloves", color: "black" },
@@ -1418,8 +1420,6 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "brown",
             materialColors: {
               leather: "brown",
-              trim: "traveller-cream",
-              cloth: "traveller-cream",
             },
           },
           {
@@ -1444,7 +1444,6 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             profile: "field-sash-pouch",
             color: "brown",
             materialColors: {
-              cloth: "traveller-cream",
               leather: "brown",
               trim: "brown",
             },

@@ -44,7 +44,11 @@ export const characterDesignColors = (
     return [
       ...new Set([
         config.defaultColor,
-        ...(identity ?? Object.keys(config.materialPalette ?? {})),
+        ...(identity ?? []),
+        // Sculpted faces can have a dyed surface in addition to the actor's skin tone.
+        ...(!identity || config.category === "head"
+          ? Object.keys(config.materialPalette ?? {})
+          : []),
       ]),
     ].sort();
   }

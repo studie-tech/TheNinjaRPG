@@ -16,7 +16,12 @@ import {
   characterDesignColors,
   characterDesignEyes,
 } from "@/libs/characterSprites/designs";
+import {
+  characterPlaygroundAppearance,
+  parseCharacterPlaygroundRecipe,
+} from "@/libs/characterSprites/playground";
 import { readCharacterModelLibrary } from "@/libs/rendering/world3d/modelLibrary";
+import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
 import { characterConfigValidator } from "@/validators/characterAsset";
 import { characterColors } from "@/validators/characterSprites";
 import { attributes, colors, skin_colors } from "@/validators/register";
@@ -166,6 +171,21 @@ describe("character appearances", () => {
               { profile, color },
             ).length,
           ).toBeGreaterThan(0);
+    }
+  });
+  it("round-trips authored NPC outfits through the staff wardrobe", async () => {
+    const native = await readCharacterModelLibrary(AbortSignal.timeout(30_000));
+    const configs = new Map(Object.entries(native.designs));
+    for (const { appearance, files } of worldNpcAppearances) {
+      const recipe = {
+        version: 1,
+        body: appearance.body,
+        layers: appearance.layers.map((layer) => ({ ...layer, enabled: true })),
+        animation: "walk",
+        direction: 2,
+      };
+      const restored = parseCharacterPlaygroundRecipe(JSON.stringify(recipe), configs);
+      expect(characterPlaygroundAppearance(restored), files[0]).toEqual(appearance);
     }
   });
   it("covers persisted creation traits and colours in native discovery and retained sheets", async () => {
