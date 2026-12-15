@@ -213,6 +213,27 @@ describe("3D appearance selection", () => {
     expect(walking.map((p) => p.variant)).toEqual(throwing.map((p) => p.variant));
     expect(characterModelLayoutsMatch(walking, throwing)).toBe(false);
   });
+  it("dyes a hood fringe from the replaced hairstyle without drawing the covered hair", () => {
+    const hair = profile("hair-short", { category: "hair" });
+    hair.identity.hair = { copper: [0.8, 0.2, 0.04] };
+    const hood = profile("hood", { replacementSlots: ["hair"] });
+    const definitions = new Map([hair, hood].map((p) => [p.profile, p]));
+    const plan = characterModelAppearancePlan(
+      {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "hair", profile: "hair-short", color: "copper" },
+          { slot: "HEAD", profile: "hood", color: "black" },
+        ],
+      },
+      definitions,
+      "idle",
+    );
+    expect(plan).toHaveLength(1);
+    expect(plan[0]?.colors.hair).toEqual([0.8, 0.2, 0.04]);
+  });
+
   it("inherits custom identity colours absent from a garment's populated palettes", () => {
     const body = profile("body", { category: "body" }),
       head = profile("head", { category: "head" }),
