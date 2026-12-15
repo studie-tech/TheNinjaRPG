@@ -28,6 +28,13 @@
       "bytes": 1780,
       "category": "head",
       "format": "model"
+    },
+    "withoutHair": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4Prc1OlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+      "sha256": "842d34a316bc53d17cf376080cc4dfb74b951c52113d378e7f32f568cba9cd24",
+      "bytes": 1774,
+      "category": "head",
+      "format": "model"
     }
   },
   "pants": {
@@ -91,6 +98,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdbFOVyvP62PI3ciLaYzgVX8FopBADxSrGmvQ",
       "sha256": "7f9bb12be95b50867b357b4d38563b29019807adcc3ecd6f8a19cee396ff65b3",
       "bytes": 1782,
+      "category": "head",
+      "format": "model"
+    },
+    "withoutHair": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmxZ8YZHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+      "sha256": "12886d2bcd7449e70239789d2097288a5160978a7bc9af64b94b7b980e1f318d",
+      "bytes": 1795,
       "category": "head",
       "format": "model"
     }
@@ -1678,6 +1692,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQrHGnTmojJ0EqeDCvBrNmZaXVdY97gSpOWi",
       "sha256": "31f26e35055387da967b1c1af1800196eb6ee1573e58b5965f6cb5ca5227cfa4",
       "bytes": 1267,
+      "category": "beard",
+      "format": "model"
+    },
+    "withOpenCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmZeD58HE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+      "sha256": "f788a8d1b84cc078f3fd21f7c66a3b1e303bae2ee2950ce59a69c7dbb461d63b",
+      "bytes": 1276,
       "category": "beard",
       "format": "model"
     }
