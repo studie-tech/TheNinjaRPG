@@ -56,8 +56,12 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     !!battleRef.current?.extraState?.tutorialGuided;
   const showShrineAgain =
     !isTutorialFight && result?.outcome === "Won" && battleType === "SHRINE_WAR";
+  const isLesson = !!battleRef.current?.extraState.combatLesson;
   const showTravelBtn =
-    !isTutorialFight && battleType === "QUEST" && !getIsolatedPyramid(userData);
+    !isLesson &&
+    !isTutorialFight &&
+    battleType === "QUEST" &&
+    !getIsolatedPyramid(userData);
   const toHospital =
     !!battleRef.current &&
     !!result &&
@@ -67,7 +71,13 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     event: React.MouseEvent<HTMLAnchorElement>,
     destination: string,
   ) => {
-    if (!currentStep || !userData?.tutorialOn || getIsolatedPyramid(userData)) return;
+    if (
+      battleRef.current?.extraState.combatLesson ||
+      !currentStep ||
+      !userData?.tutorialOn ||
+      getIsolatedPyramid(userData)
+    )
+      return;
     event.preventDefault();
     if (tutorialReturnLockRef.current) return;
     tutorialReturnLockRef.current = true;
@@ -114,18 +124,20 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             />
           )}
           <CombatNotices notices={result.notifications} />
-          <CombatRewards
-            result={result}
-            isOutlaw={!!userData?.isOutlaw}
-            isQuest={battleType === "QUEST"}
-            countsForPvpKillQuests={
-              !!battleType && WIN_TRACKER_TASKS[battleType] === "pvp_kills"
-            }
-            showPvpEnergy={
-              !!battleRef.current &&
-              isPvpEnergyRewardBattle(battleRef.current, props.userId)
-            }
-          />
+          {!isLesson && (
+            <CombatRewards
+              result={result}
+              isOutlaw={!!userData?.isOutlaw}
+              isQuest={battleType === "QUEST"}
+              countsForPvpKillQuests={
+                !!battleType && WIN_TRACKER_TASKS[battleType] === "pvp_kills"
+              }
+              showPvpEnergy={
+                !!battleRef.current &&
+                isPvpEnergyRewardBattle(battleRef.current, props.userId)
+              }
+            />
+          )}
         </div>
         <div className="grid gap-2 pt-3 sm:grid-cols-2 [&>:only-child]:sm:col-span-2">
           <Button
@@ -137,11 +149,13 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
           >
             <Link
               href={
-                getIsolatedPyramid(userData)
-                  ? "/combat"
-                  : toHospital
-                    ? "/hospital"
-                    : "/profile"
+                isLesson
+                  ? "/academy"
+                  : getIsolatedPyramid(userData)
+                    ? "/combat"
+                    : toHospital
+                      ? "/hospital"
+                      : "/profile"
               }
               aria-disabled={isReturningFromTutorial || undefined}
               aria-busy={isReturningFromTutorial || undefined}
@@ -155,11 +169,13 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             >
               {isReturningFromTutorial
                 ? "Returning..."
-                : getIsolatedPyramid(userData)
-                  ? "Continue Pyramid"
-                  : isTutorialFight
-                    ? "Continue"
-                    : `Return to ${toHospital ? "Hospital" : "Profile"}`}
+                : isLesson
+                  ? "Return to Academy"
+                  : getIsolatedPyramid(userData)
+                    ? "Continue Pyramid"
+                    : isTutorialFight
+                      ? "Continue"
+                      : `Return to ${toHospital ? "Hospital" : "Profile"}`}
             </Link>
           </Button>
           {showShrineAgain && (

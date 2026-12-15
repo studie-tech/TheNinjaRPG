@@ -419,6 +419,24 @@ export const availableUserActions = (
   ) {
     return availableActions.filter((action) => action.id === "wait");
   }
+  if (battle?.extraState.combatLesson) {
+    return availableActions.filter((action) => {
+      if (action.id === "wait" || action.id === "basicAttack" || action.id === "move")
+        return true;
+      if (user?.isAi) return false;
+      if (action.id === "flee") {
+        if (!availableActionPoints || availableActionPoints <= 0) return false;
+        action.name = "Leave lesson";
+        action.healthCost = 0;
+        action.actionCostPerc = availableActionPoints;
+        action.effects = [FleeTag.parse({ power: 100, rounds: 0 })];
+        return true;
+      }
+      return battle.extraState.combatLesson === "Tinman"
+        ? action.id === "clear" || action.id === "cleanse"
+        : action.id === "defensiveStance";
+    });
+  }
   return availableActions;
 };
 
@@ -1922,7 +1940,9 @@ export const calcActiveUser = (
   // Check 1: We have an active user, but the round is up. A player learning to fight in
   // the tutorial takes as long as they need; their opponent's turns still time out.
   const isUntimedFor = (actor?: { isAi: boolean }) =>
-    !!battle.extraState?.tutorialGuided && !!actor && !actor.isAi;
+    !!(battle.extraState?.tutorialGuided || battle.extraState?.combatLesson) &&
+    !!actor &&
+    !actor.isAi;
   const check1 =
     battle.activeUserId &&
     secondsLeft <= 0 &&

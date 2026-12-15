@@ -604,7 +604,11 @@ export const calcBattleResult = (
           : 0;
 
       // Keep the result summary consistent with exhibition settlement's progression bypass.
-      if (battle.extraState.tournamentGameId || battle.extraState.hunting) {
+      if (
+        battle.extraState.tournamentGameId ||
+        battle.extraState.hunting ||
+        battle.extraState.combatLesson
+      ) {
         result.droppedItems = [];
         result.experience = 0;
         result.earnedExperience = 0;

@@ -247,6 +247,7 @@ export function CombatScreen() {
   const canToggleAutoCombat =
     !!battle &&
     !AutoBattleTypes.includes(battle.battleType) &&
+    !battle.extraState.combatLesson &&
     !battle.extraState.tournamentAiOnly &&
     !battle.extraState.kageMatch &&
     !!sessionBattleUser &&
@@ -324,7 +325,7 @@ export function CombatScreen() {
       const res = results && battle?.id === data.battle.id ? results : data?.result;
       setBattleAtom(data.battle);
       setBattleState({ battle: data?.battle, result: res, isPending: false });
-      if (res) {
+      if (res && !data.battle.extraState.combatLesson) {
         if (currentStep?.onCombatWin && res.outcome === "Won") {
           handleNextStep(currentStep.onCombatWin);
         } else if (currentStep?.onCombatLoss && res.outcome !== "Won") {
@@ -572,7 +573,7 @@ export function CombatScreen() {
         return;
       }
       setActionId(selectionId);
-      void completeTutorialAction("combatAction");
+      if (!battle?.extraState.combatLesson) void completeTutorialAction("combatAction");
     };
     document.addEventListener("keydown", onDocumentKeyDown);
     return () => {
@@ -603,10 +604,11 @@ export function CombatScreen() {
       } else {
         setActionId(id);
         // Picking an action is acting in the fight, for a lesson still introducing it.
-        void completeTutorialAction("combatAction");
+        if (!battle?.extraState.combatLesson)
+          void completeTutorialAction("combatAction");
       }
     },
-    [actionId, setActionId, completeTutorialAction],
+    [actionId, setActionId, completeTutorialAction, battle],
   );
 
   /** Shares the same handover guards and feedback in settings and the focus view. */
@@ -762,7 +764,7 @@ export function CombatScreen() {
           className={cn("flex flex-col gap-1", resultShown && "opacity-50")}
           inert={resultShown}
         >
-          {!isTutorialRunning && (
+          {!isTutorialRunning && !battle.extraState.combatLesson && (
             <CombatNoJutsuNotice battle={battle} userId={userId} />
           )}
           {isControllingPuppet && user && (

@@ -77,7 +77,7 @@ import type { BossArrival } from "@/validators/coop";
 import type { CoordinateTargeting } from "@/validators/coordinateTargeting";
 import type { HuntingBattleState, HuntingReceipt } from "@/validators/hunting";
 import type { MethodSize } from "@/validators/methodSize";
-import type { QuestTrackerType } from "@/validators/objectives";
+import type { CombatLesson, QuestTrackerType } from "@/validators/objectives";
 import type { DmgConfig } from "./constants";
 
 export type BattleWar = War & {
@@ -535,6 +535,7 @@ export type ExtraState = {
   tournamentAiOnly?: boolean;
   /** A fight the tutorial teaches by hand: the player's turns have no time limit. */
   tutorialGuided?: boolean;
+  combatLesson?: CombatLesson;
   /** Preloaded enemy waves shared by authored co-op encounters. */
   encounter?: EncounterWaveState;
   /** The attacked creator's identity for the trial's achievement credit and log. */

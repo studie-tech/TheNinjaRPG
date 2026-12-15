@@ -48,6 +48,7 @@ import {
   secondsPassed,
 } from "@/utils/time";
 import type { ZodAllTags } from "@/validators/combat";
+import type { CombatLesson } from "@/validators/objectives";
 import {
   type AllObjectivesType,
   type AllObjectiveTask,
@@ -747,6 +748,8 @@ export const getNewTrackers = (
             ids: opponentIds,
             // Each selected template contributes the authored number of allied copies.
             allyAiIds: "allyAIs" in objective ? expandAiCopies(objective.allyAIs) : [],
+            combatLesson:
+              objective.task === "start_battle" ? objective.combatLesson : undefined,
             scaleStats: objective.opponent_scaled_to_user,
             scaleGains: objective.scaleGains,
             forceKeepPools: objective.keepOriginalPools ?? false,
@@ -1080,6 +1083,7 @@ export const getNewTrackers = (
               return;
             if (
               killCounts &&
+              !(objective.task === "start_battle" && objective.combatLesson) &&
               (!(
                 quest.content.entryItems?.length ||
                 quest.content.isolated ||
@@ -1794,6 +1798,7 @@ export type QuestConsequence = {
   info?: string;
   scaleStats?: boolean;
   scaleGains?: number;
+  combatLesson?: CombatLesson;
   forceKeepPools?: boolean;
   /** Owning battle objective, carried through consequences into battle progress attribution. */
   questId?: string;

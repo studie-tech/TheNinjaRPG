@@ -1,6 +1,7 @@
 import { cosmeticSlotRelation } from "@/queries/cosmetic";
 import { hasMinigameProtection } from "@/queries/minigame";
 import { resourceSiloProgressUpdate } from "@/queries/resourceSilos";
+import type { CombatLesson, QuestTrackerType } from "@/validators/objectives";
 /**
  * Database access for combat; authorization and transaction scopes stay in callers.
  */
@@ -1097,6 +1098,7 @@ export const updateUserDataForCreateBattle = (
       passive?: boolean;
     };
     actionReadiness?: ActionReadiness;
+    combatLesson?: CombatLesson;
     tournamentGame?: undefined | { id: string; battleId: string; aiOnly: false | true };
     hunting?: undefined | import("@/validators/hunting").HuntingBattleState;
     questAttempt?: undefined | import("@/drizzle/schema").UserQuest;
@@ -1186,6 +1188,7 @@ export const updateUserDataForCreateBattle = (
         ? { pvpFights: sql`${userData.pvpFights} + 1` }
         : {}),
       ...(!info.tournamentGame &&
+      !info.combatLesson &&
       !["SPARRING", "QUICK_PVP", "COMBAT"].includes(battleType)
         ? { pveFights: sql`${userData.pveFights} + 1` }
         : {}),
@@ -2574,10 +2577,12 @@ export const updateUserDataForUpdateUser = (
   ) => SQL<unknown>,
   curBattle: import("@/libs/combat/types").CompleteBattle,
   userId: string,
+  lessonTrackers?: QuestTrackerType[],
 ) =>
   client
     .update(userData)
     .set({
+      questData: lessonTrackers,
       status: "AWAKE",
       bracketImmunityLiftedUntil: resumeBracketImmunitySql(),
       bracketImmunityPausedAt: null,

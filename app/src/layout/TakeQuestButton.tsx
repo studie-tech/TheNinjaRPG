@@ -20,6 +20,7 @@ export const QuestEntryStock: React.FC<{
 export const TakeQuestButton: React.FC<TakeQuestButtonProps> = ({
   quest,
   entryCost,
+  replayLesson,
   disabled,
   onStart,
 }) => {
@@ -32,7 +33,7 @@ export const TakeQuestButton: React.FC<TakeQuestButtonProps> = ({
       onClick={needsConfirmation ? undefined : onStart}
     >
       <Gamepad2 className="mr-1 h-6 w-6" />
-      Take Quest
+      {replayLesson ? "Replay without rewards" : "Take Quest"}
     </Button>
   );
   if (!needsConfirmation) return button;
@@ -64,6 +65,7 @@ interface TakeQuestButtonProps {
   };
   /** Named items consumed on entry; empty when the quest is free to enter. */
   entryCost: readonly { quantity: number; name: string }[];
+  replayLesson?: boolean;
   disabled?: boolean;
   onStart: () => void;
 }
