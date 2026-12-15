@@ -484,3 +484,38 @@ it.each(["Male", "Female"])(
     }
   },
 );
+
+it("keeps the complete Taro Rockveil tunic and bandana together across portrait sizes", () => {
+  const look = resolveWorldActorAppearance({
+    isAi: true,
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-68rxfOxV_k6fD8QetaMBe-main-6c7a0c968a66.webp",
+  });
+  if (!look) throw Error("Missing Taro Rockveil");
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-68rxfOxV_k6fD8QetaMBe-thumbnail-9ff216bf799c.png",
+    }),
+  ).toEqual(look);
+  const refs = fittedModelReferences(look, lookup);
+  expect(refs?.size).toBe(8);
+  expect(refs?.get("tunic-08a834ade5")?.sha256).toBe(
+    fitted["tunic-08a834ade5"].manifest.sha256,
+  );
+  expect(
+    fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+  ).toEqual(refs);
+  for (const layer of look.layers) {
+    expect(
+      fittedModelReferences(
+        { ...look, layers: look.layers.filter((other) => other !== layer) },
+        lookup,
+      ),
+    ).toBeUndefined();
+  }
+  expect(
+    fittedModelReferences(look, (id) => (id === "bandana" ? undefined : lookup(id))),
+  ).toBeUndefined();
+});
