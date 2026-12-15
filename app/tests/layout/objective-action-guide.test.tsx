@@ -60,9 +60,38 @@ describe("objective action guide", () => {
       />,
     );
 
+  it("keeps the first spar informative while the quest update waits for the win", () => {
+    const objective = AllObjectives.parse({
+      id: "practice",
+      task: "start_battle",
+      combatLesson: "First Spar",
+      opponentAIs: [{ ids: ["academy-instructor"], number: 1 }],
+    });
+    const card = (done: boolean) => (
+      <Objective
+        objective={objective}
+        tracker={QuestTracker.parse({
+          id: "academy-combat-01",
+          goals: [{ id: "practice", done }],
+        })}
+        checkRewards={vi.fn()}
+        questType="starter"
+        titlePrefix="Objective: "
+      />
+    );
+    const view = render(card(false));
+    expect(view.getByText(/Watch the AP bar reset/)).toBeTruthy();
+    expect(view.queryByText(/Lesson complete/)).toBeNull();
+    view.rerender(card(true));
+    expect(view.getByText("Objective: Lesson complete")).toBeTruthy();
+    expect(view.getByText(/You moved into range/)).toBeTruthy();
+    expect(view.queryByText(/Watch the AP bar reset/)).toBeNull();
+  });
+
   it.each([
     { lesson: "Ground", done: true, visible: true },
     { lesson: "Ground", done: false, visible: false },
+    { lesson: "Tinman", done: false, visible: false },
     { lesson: undefined, done: true, visible: false },
   ])(
     "shows the takeaway only on a completed combat lesson ($lesson, $done)",
@@ -84,6 +113,10 @@ describe("objective action guide", () => {
         />,
       );
       expect(!!view.queryByText(/You placed Cinder Field/)).toBe(visible);
+      if (lesson === "Tinman") {
+        expect(view.getByText(/Break through Lemu/)).toBeTruthy();
+        expect(view.queryByText(/Clear strips|Clear stripped/)).toBeNull();
+      }
     },
   );
 

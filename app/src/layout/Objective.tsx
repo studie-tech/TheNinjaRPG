@@ -29,7 +29,7 @@ import Modal from "@/layout/Modal";
 import { PvpWinLocations } from "@/layout/PvpWinLocations";
 import StatusBar from "@/layout/StatusBar";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
-import { lessonRecaps } from "@/libs/combat/curriculum";
+import { curriculum, lessonRecaps } from "@/libs/combat/curriculum";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
@@ -100,7 +100,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   // The tutorial teaches the way there by hand; its lesson offers a shortcut only to an
   // idle player. Its closing lessons teach no trips, so objectives offer travel again.
   const offersTravel = !userData?.teachesTravel;
-  const { image, title } = getObjectiveImage(objective);
+  const { image, title: defaultTitle } = getObjectiveImage(objective);
   const actionGuide = getObjectiveActionGuide(objective);
 
   // Parse objective - fall back to raw objective if validation fails (allows admin to see invalid data)
@@ -110,6 +110,16 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
 
   // Derived status of the objective
   const { done, value, canCollect } = isObjectiveComplete(tracker, parsed);
+
+  const lesson = parsed.task === "start_battle" ? parsed.combatLesson : undefined;
+  const title = lesson ? (done ? "Lesson complete" : "Combat practice") : defaultTitle;
+  // The quest update can open before the goal tracker settles. Keep puzzle solutions
+  // hidden until the server confirms the win.
+  const plan = lesson && curriculum[lesson];
+  const lessonText =
+    lesson &&
+    plan &&
+    (done ? lessonRecaps[lesson] : plan.choices ? plan.goal : plan.tip);
 
   // Offer a retry only for a lost start_battle objective the loss did not already resolve
   const status = tracker?.goals.find((g) => g.id === objective.id);
@@ -268,9 +278,9 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
         </div>
         <hr className="my-0" />
         <div className="pl-2">
-          {done && parsed.task === "start_battle" && parsed.combatLesson && (
+          {lessonText && (
             <p className="py-2 pr-3" data-reading-text>
-              {lessonRecaps[parsed.combatLesson]}
+              {lessonText}
             </p>
           )}
           {goalTarget !== undefined && (

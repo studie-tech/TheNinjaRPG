@@ -1576,6 +1576,13 @@
       "when": 1797327961872,
       "tag": "0225_academy_combat_lessons",
       "breakpoints": false
+    },
+    {
+      "idx": 226,
+      "version": "5",
+      "when": 1797332913620,
+      "tag": "0226_academy_chapter_badges",
+      "breakpoints": false
     }
   ]
 }
