@@ -82,9 +82,9 @@
   "body": {
     "source": "7dd1b08a26917f164b5d3b4434e007b833b43fe2c4f19969ecc0f039e0415718",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJF09UstoG2iOewJtjGzvNcmEX3TBnoSfMDZPH",
-      "sha256": "de9f72cd1b06ec3639f554942b140b736fe30e09691ffacc8daeeb27ac9848fb",
-      "bytes": 3494,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCZXwVF26OYrIJuNP1pvSyz29edFtKbngjRcA",
+      "sha256": "5b50254686d0661ad753eb2daa4ea1a139fbbe1b4494ad2b045d16f6da9dbeea",
+      "bytes": 3517,
       "category": "body",
       "format": "model"
     }
@@ -1175,6 +1175,26 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgpMKUJcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
       "sha256": "a6845e1e68e8d914ab215452c76643423d3a474fb1d2d9fdcd23f6fbed033c51",
       "bytes": 1566,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "thread-doll-mask": {
+    "source": "95ad13ea8fafa5a354028b923ba766a63add9acbc900ddb420b8b0553e767cf2",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHzW1RpQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "934a8f0c4bc04b560010af4bf477dbd2a86d3d2f3966dcf4e0c594cb2edfbfb0",
+      "bytes": 1620,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "thread-streamers": {
+    "source": "170853cb4a1edd6e2d025500e6af11ac69f7dc68a904fda5b62d1443865eb41f",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIKIjbuxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+      "sha256": "9286ca4aea12e30893d86143d7ac967ee6e3e12060ffd61c7f41d948e6f45aaf",
+      "bytes": 1528,
       "category": "equipment",
       "format": "model"
     }
