@@ -33,7 +33,23 @@ const lookup = (id: string) => baseline.get(id);
 it("fits complete side-game uniforms and falls back when a garment is unavailable", async () => {
   const tower = towerDefenseEnemyLooks();
   const mei = silentBladeOutlawLooks("mei");
+  const horizon = silentBladeOutlawLooks("horizon");
+  const wrapped = [
+    tower[1]!.appearance,
+    horizon.crew[0]!,
+    silentBladeOutlawLooks("akasumi").crew[2]!,
+  ];
+  for (const outfit of wrapped) {
+    expect(fittedModelReferences(outfit, lookup)?.get("kerchief")?.sha256).toBe(
+      fitted.kerchief.withTuckedHair.sha256,
+    );
+  }
+  const missingShirt = (id: string) =>
+    id === "shirt-sleeveless" ? undefined : lookup(id);
+  expect(fittedModelReferences(horizon.crew[2]!, missingShirt)).toBeUndefined();
   const uniforms = [
+    ...wrapped,
+    horizon.crew[2]!,
     tower[0]!.appearance,
     tower[4]!.appearance,
     silentBladeOutlawLooks("akasumi").crew[0]!,
@@ -83,7 +99,7 @@ it("fits complete side-game uniforms and falls back when a garment is unavailabl
     )?.sha256,
   ).toBe(fitted["headband-tied"].withClockworkMask.sha256);
   expect(
-    fittedModelReferences(silentBladeOutlawLooks("horizon").crew[0]!, lookup),
+    fittedModelReferences(silentBladeOutlawLooks("horizon").crew[1]!, lookup),
   ).toBeUndefined();
 });
 

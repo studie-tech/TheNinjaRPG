@@ -94,11 +94,11 @@ export const silentBladeOutlawLooks = (region: SbRegion) => {
     horizon: {
       crew: [
         look("male", "light", [
-          ["shirt", "brown"],
-          ["pants", "brown"],
-          ["boots", "brown"],
-          ["kerchief", "red"],
-          ["hair-messy", "brown"],
+          ["shirt", "brown", "shirt"],
+          ["pants", "brown", "legs"],
+          ["boots", "brown", "feet"],
+          ["kerchief", "red", "HEAD"],
+          ["hair-messy", "brown", "hair"],
           ["club", "brown", "HAND"],
         ]),
         look("female", "olive", [
@@ -110,10 +110,10 @@ export const silentBladeOutlawLooks = (region: SbRegion) => {
           ["dagger", "silver", "HAND"],
         ]),
         look("male", "olive", [
-          ["shirt-sleeveless", "gray"],
-          ["pants", "brown"],
-          ["sandals", "brown"],
-          ["wide-hat", "yellow"],
+          ["shirt-sleeveless", "gray", "shirt"],
+          ["pants", "brown", "legs"],
+          ["sandals", "brown", "feet"],
+          ["wide-hat", "yellow", "HEAD"],
           ["axe", "brown", "HAND"],
         ]),
       ],
@@ -144,11 +144,11 @@ export const silentBladeOutlawLooks = (region: SbRegion) => {
           ["sickle", "silver", "HAND"],
         ]),
         look("male", "olive", [
-          ["shirt", "brown"],
-          ["pants", "green"],
-          ["boots", "brown"],
-          ["kerchief", "green"],
-          ["hair-topknot", "black"],
+          ["shirt", "brown", "shirt"],
+          ["pants", "green", "legs"],
+          ["boots", "brown", "feet"],
+          ["kerchief", "green", "HEAD"],
+          ["hair-topknot", "black", "hair"],
           ["staff", "brown", "HAND"],
         ]),
       ],

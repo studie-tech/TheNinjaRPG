@@ -1597,8 +1597,49 @@ const akikazeScout = new Map([
   ["HAND", "hammer"],
 ]);
 
+const towerScout = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["shirt", "shirt-sleeveless"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["hair", "hair-ponytail"],
+  ["HEAD", "kerchief"],
+  ["HAND", "dagger"],
+]);
+const horizonRunner = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["shirt", "shirt"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["HEAD", "kerchief"],
+  ["hair", "hair-messy"],
+  ["HAND", "club"],
+]);
+const horizonLookout = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["shirt", "shirt-sleeveless"],
+  ["legs", "pants"],
+  ["feet", "sandals"],
+  ["HEAD", "wide-hat"],
+  ["HAND", "axe"],
+]);
+const akasumiRunner = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["shirt", "shirt"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["HEAD", "kerchief"],
+  ["hair", "hair-topknot"],
+  ["HAND", "staff"],
+]);
+
 const completeOutfits = {
   female: [
+    towerScout,
     towerMystic,
     akasumiCaptain,
     new Map([
@@ -1649,6 +1690,9 @@ const completeOutfits = {
     yokuboshiOutfit,
   ],
   male: [
+    horizonRunner,
+    horizonLookout,
+    akasumiRunner,
     akasumiGrunt,
     hyorinScout,
     akikazeScout,
@@ -1879,7 +1923,16 @@ const amethystFits = new Map([
   ],
 ]);
 const mysticFits = new Map([["hooded-cloak", foldedCloak]]);
+const tuckedKerchief = new Map([
+  [
+    "kerchief",
+    characterManifestReferenceValidator.parse(fitted.kerchief.withTuckedHair),
+  ],
+]);
 const outfitFits = new Map([
+  [towerScout, tuckedKerchief],
+  [horizonRunner, tuckedKerchief],
+  [akasumiRunner, tuckedKerchief],
   [
     akasumiGrunt,
     new Map([
