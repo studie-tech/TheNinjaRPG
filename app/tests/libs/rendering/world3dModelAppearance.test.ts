@@ -7,6 +7,7 @@ import {
   characterModelLayoutsMatch,
   characterModelMotionPlan,
 } from "@/libs/rendering/world3d/characterAppearance";
+import { colorCharacterGeometry } from "@/libs/rendering/world3d/characterColors";
 import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
 import { characterBodyParts } from "@/validators/characterAsset";
 import type { CharacterModelProfile } from "@/validators/characterModel";
@@ -264,6 +265,53 @@ describe("3D appearance selection", () => {
     shirt.identity.skin!.ember = [0.4, 0.05, 0.01];
     expect(colours()?.skin).toEqual([0.4, 0.05, 0.01]);
     expect(shirt.identity.hair?.yellow).toEqual([0.5, 0.6, 0.7]);
+  });
+
+  it("keeps the fitted trouser pouch painted until a secondary dye is selected", () => {
+    const pants = profile("pants", {
+      materialPalette: { black: [0, 0, 0], red: [1, 0, 0] },
+    });
+    const definitions = new Map([["pants", pants]]);
+    const render = (fitted: boolean, secondary?: string) => {
+      const appearance: SpriteAppearance = {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            profile: "pants",
+            slot: "legs",
+            color: "black",
+            materialColors: secondary ? { secondary } : undefined,
+          },
+        ],
+      };
+      const [part] = characterModelAppearancePlan(
+        appearance,
+        definitions,
+        "idle",
+        fitted,
+      );
+      const geometry = new BufferGeometry();
+      geometry.setAttribute(
+        "color",
+        new BufferAttribute(new Float32Array([1, 1, 1, 0.5, 0.25, 0.125]), 3),
+      );
+      for (const [name, values] of [
+        ["_surface", [4, 4]],
+        ["_dye_region", [5, 0]],
+        ["_dye_channel", [1, 5]],
+        ["_dye_shade", [1, 0.5]],
+      ] as const)
+        geometry.setAttribute(name, new BufferAttribute(new Float32Array(values), 1));
+      colorCharacterGeometry(geometry, part!.colors);
+      const rgb = Array.from(geometry.getAttribute("color").array);
+      geometry.dispose();
+      return rgb;
+    };
+    expect(render(true)).toEqual([0, 0, 0, 0.5, 0.25, 0.125]);
+    expect(render(true, "red")).toEqual([0, 0, 0, 0.5, 0, 0]);
+    expect(render(true, "black")).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(render(false)).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
   it("lets fitted clothing own covered legs while preserving its exposed natural skin", () => {

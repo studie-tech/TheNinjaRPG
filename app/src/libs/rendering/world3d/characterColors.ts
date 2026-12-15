@@ -263,7 +263,8 @@ const targetColor = (
   if (material) {
     if (material === "cloth" && selection.regions?.[region])
       return selection.regions[region];
-    return selection.materials?.[material] ?? selection.base;
+    const override = selection.materials?.[material];
+    return override === null ? undefined : (override ?? selection.base);
   }
   if (surface === 1) return selection.skin;
   if (surface === 2) return selection.hair;
@@ -297,6 +298,7 @@ export type CharacterModelColors = {
   eyes?: ModelRgb;
   base?: ModelRgb;
   prismaticFur?: boolean;
-  materials?: Partial<Record<CharacterMaterial, ModelRgb>>;
+  /** Missing channels inherit the base dye. Null keeps the authored color. */
+  materials?: Partial<Record<CharacterMaterial, ModelRgb | null>>;
   regions?: Partial<Record<number, ModelRgb>>;
 };
