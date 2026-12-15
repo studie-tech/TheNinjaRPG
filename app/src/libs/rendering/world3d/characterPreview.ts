@@ -231,7 +231,7 @@ export const createCharacterModelPreviewScene = async (options: {
         actor.root.updateMatrixWorld(true);
         const bounds =
           focus === "head"
-            ? new Box3().setFromObject(actor.root)
+            ? new Box3()
             : characterPreviewBounds(actor, mixer, action, measure);
         let head: { joint: Bone; offset: number } | undefined;
         if (focus === "head") {
@@ -242,11 +242,12 @@ export const createCharacterModelPreviewScene = async (options: {
             0.1,
             headCenter.y - actor.root.getWorldPosition(headDelta).y,
           );
-          head = { joint, offset: height * 0.065 };
+          // Keep the eyes near the center with room for a topknot above the hairline.
+          head = { joint, offset: height * 0.023 };
           headCenter.y += head.offset;
           bounds.setFromCenterAndSize(
             headCenter,
-            new Vector3(height * 0.42, height * 0.42, height * 0.42),
+            new Vector3().setScalar(height * 0.315),
           );
         }
         game.fit(bounds, new Vector3(0, 0.3, 5));

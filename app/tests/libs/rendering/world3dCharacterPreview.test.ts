@@ -343,12 +343,12 @@ it("keeps face framing on the head through turning and pose edits, independent o
   });
   await f.scene.show({ version: 1, body: "female", layers: [] }, "walk", "head");
   const bounds = f.game.fit.mock.lastCall?.[0];
-  expect(bounds?.getSize(new Vector3()).y).toBeCloseTo(1.7 * 0.42);
+  expect(bounds?.getSize(new Vector3()).y).toBeCloseTo(1.7 * 0.315);
   f.scene.setInspection({ direction: 3, playing: false, time: 0.7 });
   f.tick(1000);
   const center = f.actor.skeleton.bones[0]!.getWorldPosition(new Vector3());
   expect(f.game.controls.target.x).toBeCloseTo(center.x);
-  expect(f.game.controls.target.y).toBeCloseTo(center.y + 1.7 * 0.065);
+  expect(f.game.controls.target.y).toBeCloseTo(center.y + 1.7 * 0.023);
   f.scene.setInspection({ direction: 4, playing: false, time: 0.2 });
   f.tick(1100);
   f.actor.skeleton.bones[0]!.getWorldPosition(center);
