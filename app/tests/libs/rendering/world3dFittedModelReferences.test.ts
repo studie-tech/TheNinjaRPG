@@ -1535,13 +1535,14 @@ it.each(["Male", "Female"])(
   "preserves reviewed rigid layers on the %s starter rig",
   async (gender) => {
     const starter = resolveSpriteAppearance({ gender });
-    const accessories = Object.entries(fitted).filter(
-      ([, fit]) => "starterSlot" in fit,
+    const accessories = Object.entries(fitted).flatMap(([profile, fit]) =>
+      "starterSlots" in fit
+        ? fit.starterSlots.map((slot) => ({ profile, fit, slot }))
+        : [],
     );
     expect(accessories.length).toBeGreaterThan(0);
-    for (const [profile, fit] of accessories) {
-      if (!("starterSlot" in fit)) throw new Error("Missing accessory slot");
-      const layer = { profile, slot: fit.starterSlot, color: "original" as const };
+    for (const { profile, fit, slot } of accessories) {
+      const layer = { profile, slot, color: "original" as const };
       const look = { ...starter, layers: [...starter.layers, layer] };
       expect(fittedModelReferences(look, lookup)?.get("body")?.sha256).toBe(
         fitted.body.manifest.sha256,

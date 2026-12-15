@@ -863,24 +863,38 @@ const kazeOutfit = new Map([
   ["HAND_1", "elemental-staff"],
 ]);
 
-// Rigid accessories keep their published geometry. Only the reviewed source
-// revisions fit the starter clothes, with the original slot and head shape.
-const starterOutfits = (head: "head-hard" | "head-soft") =>
-  Object.entries(fitted).flatMap(([profile, entry]) =>
-    "starterSlot" in entry && entry.manifest.sha256 === entry.source
-      ? [
-          new Map([
-            ["body", "body"],
-            ["shirt", "shirt"],
-            ["legs", "pants"],
-            ["feet", "sandals"],
-            ["head", head],
-            ["hair", "hair-short"],
-            [entry.starterSlot, profile],
-          ]),
-        ]
+const starterClothes = (head: "head-hard" | "head-soft") =>
+  new Map([
+    ["body", "body"],
+    ["shirt", "shirt"],
+    ["legs", "pants"],
+    ["feet", "sandals"],
+    ["head", head],
+    ["hair", "hair-short"],
+  ]);
+
+// Rigid accessories retain the published geometry and the saved inventory slot.
+// Match the entire outfit so unrelated layers cannot bypass clearance checks.
+const starterOutfits = (head: "head-hard" | "head-soft") => {
+  const clothes = starterClothes(head);
+  return Object.entries(fitted).flatMap(([profile, entry]) =>
+    "starterSlots" in entry && entry.manifest.sha256 === entry.source
+      ? entry.starterSlots.map((slot) => new Map(clothes).set(slot, profile))
       : [],
   );
+};
+
+const layeredPlateOutfit = (head: "head-hard" | "head-soft") =>
+  new Map([
+    ...starterClothes(head),
+    ["CHEST", "plate"],
+    ["FEET", "boots"],
+    ["HAND_1", "gloves"],
+    ["HEAD", "helmet-horned"],
+    ["ITEM_1", "shield"],
+    ["LEGS", "legarmour"],
+    ["WAIST", "sash"],
+  ]);
 
 const completeOutfits = {
   female: [
@@ -888,6 +902,7 @@ const completeOutfits = {
     mizuOutfit,
     ravenaOutfit,
     kazeOutfit,
+    layeredPlateOutfit("head-soft"),
     ...starterOutfits("head-soft"),
     fieldCoatOutfit,
     hoodedFieldCoatOutfit,
@@ -904,6 +919,7 @@ const completeOutfits = {
   ],
   male: [
     chuninOutlawOutfit,
+    layeredPlateOutfit("head-hard"),
     ...starterOutfits("head-hard"),
     plateOutfit,
     windOutfit,
