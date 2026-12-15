@@ -258,6 +258,20 @@
       "bytes": 1459,
       "category": "equipment",
       "format": "model"
+    },
+    "withFaceAccessory": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7HH3Z6XKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+      "sha256": "5c7879566e55e6ff313665a1c13431574cc886206d9b48e512af815f8f5abc91",
+      "bytes": 1435,
+      "category": "equipment",
+      "format": "model"
+    },
+    "withLayeredHair": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJblNbuHAtYUndMi56GkX19q0A4PzyeIloBrEa",
+      "sha256": "a70bb75b9205b4ce74e44fc03cbd6aec257f3b8b79c1966f083eaac5513dfacc",
+      "bytes": 1422,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "legarmour": {
@@ -487,6 +501,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMFjZ3ptsO4cexqW2RDgkE3zZbNXSFGitmnar",
       "sha256": "84f01202235153ecb73a08e8177b3646c438aaf5dde338bf354cd7f04d260328",
       "bytes": 1439,
+      "category": "equipment",
+      "format": "model"
+    },
+    "withLayeredHair": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHUL1l0QvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "aa038ea74218c10c05c20469117767abf533ed4c9f2176adc4f6448363d8664b",
+      "bytes": 1489,
       "category": "equipment",
       "format": "model"
     }

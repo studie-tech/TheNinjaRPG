@@ -108,12 +108,18 @@ it.each(["Male", "Female"])(
         ["ITEM_1", "plate"],
         ["CHEST", "rugged-flak-jacket"],
         ["ITEM_6", "beads"],
+        ["WAIST", "scarf"],
+        ["ITEM_1", "scarf"],
       ] as const) {
         const look = withSpriteEquipment(starter, [
           { slot, profile: design, color: "black" },
         ]);
         const refs = fittedModelReferences(look, lookup);
-        expect(refs?.get(design)?.sha256).toBe(fitted[design].manifest.sha256);
+        expect(refs?.get(design)?.sha256).toBe(
+          design === "scarf"
+            ? fitted.scarf.withLayeredHair.sha256
+            : fitted[design].manifest.sha256,
+        );
         expect(refs?.get(profile)?.sha256).toBe(
           fitted[profile].withRaisedCollar.sha256,
         );
@@ -123,13 +129,29 @@ it.each(["Male", "Female"])(
           ),
         ).toBeUndefined();
       }
+      for (const slot of ["CHEST", "ITEM_6"]) {
+        const cloak = withSpriteEquipment(starter, [
+          { slot, profile: "hooded-cloak", color: "blue" },
+        ]);
+        const refs = fittedModelReferences(cloak, lookup);
+        expect(refs?.get("hooded-cloak")?.sha256).toBe(
+          fitted["hooded-cloak"].withLayeredHair.sha256,
+        );
+        expect(refs?.get(profile)?.sha256).toBe(
+          fitted[profile].withRaisedCollar.sha256,
+        );
+        expect(
+          fittedModelReferences(cloak, (id) =>
+            id === "hooded-cloak" ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
+      }
       for (const [slot, design] of [
         ["HEAD", "mask"],
         ["KEYSTONE", "mask"],
         ["KEYSTONE", "piercing"],
         ["piercing", "piercing"],
         ["HEAD", "glasses"],
-        ["WAIST", "scarf"],
       ] as const) {
         const look = withSpriteEquipment(starter, [
           { slot, profile: design, color: "black" },
@@ -158,6 +180,29 @@ it.each(["Male", "Female"])(
     const robe = { slot: "CHEST", profile: "robe", color: "blue" };
     const mask = { slot: "HEAD", profile: "mask", color: "black" };
     const ear = { slot: "KEYSTONE", profile: "piercing", color: "blue" };
+    const scarf = { slot: "WAIST", profile: "scarf", color: "blue" };
+    for (const extra of [mask, ear]) {
+      for (const layers of [
+        [extra, scarf],
+        [scarf, extra],
+      ]) {
+        const look = withSpriteEquipment(starter, layers);
+        const selected = fittedModelReferences(look, lookup);
+        expect(selected?.get("scarf")?.sha256).toBe(
+          fitted.scarf.withFaceAccessory.sha256,
+        );
+        expect(selected?.get(extra.profile)?.sha256).toBe(
+          extra.profile === "mask"
+            ? fitted.mask.manifest.sha256
+            : fitted.piercing.manifest.sha256,
+        );
+        expect(
+          fittedModelReferences(look, (id) =>
+            id === "scarf" ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
+      }
+    }
     const dressed = withSpriteEquipment(starter, [robe, mask, ear]);
     const refs = fittedModelReferences(dressed, lookup);
     expect(refs?.get("hair-messy")?.sha256).toBe(
