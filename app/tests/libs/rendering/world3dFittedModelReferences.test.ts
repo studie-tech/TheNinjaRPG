@@ -99,7 +99,6 @@ it.each(["Male", "Female"])(
         ).toBeUndefined();
       }
       for (const [slot, design] of [
-        ["HEAD", "hood"],
         ["HEAD", "glasses"],
         ["CHEST", "robe"],
         ["ITEM_1", "necklace"],
@@ -112,6 +111,70 @@ it.each(["Male", "Female"])(
       }
       expect(starter).toEqual(saved);
       expect(starter.layers.find((l) => l.slot === "hair")?.color).toBe("red");
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
+  "keeps the saved %s hair palette under fitted headwear without relaxing outfit checks",
+  (gender) => {
+    for (const [trait, profile] of [
+      ["Messy Hair", "hair-messy"],
+      ["Wavy Hair", "hair-wavy"],
+      ["Parted Hair", "hair-parted"],
+      ["Flame Spikes", "hairstyle-8ce97878bc"],
+      ["Bob Hair", "hair-bob"],
+      ["Flowing Hair", "hair-flowing"],
+      ["Windswept Hair", "hair-windswept"],
+      ["Waist Length Hair", "hairstyle-0f0698794a"],
+    ] as const) {
+      const starter = resolveSpriteAppearance({
+        gender,
+        attributes: [trait, "Blue Hair"],
+      });
+      const saved = structuredClone(starter);
+      for (const design of [
+        "hood",
+        "hood-horned",
+        "wide-hat",
+        "helmet-horned",
+        "ce0mFLGVHWramfRoOzc-g",
+        "H910LySdhM5FzVjAiMOo-",
+      ] as const) {
+        const look = withSpriteEquipment(starter, [
+          { slot: "HEAD", profile: design, color: "black" },
+        ]);
+        const refs = fittedModelReferences(look, lookup);
+        expect(refs?.get(profile)?.sha256).toBe(fitted[profile].manifest.sha256);
+        expect(refs?.get(design)?.sha256).toBe(fitted[design].manifest.sha256);
+        expect(
+          fittedModelReferences(look, (id) =>
+            id === profile ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
+        expect(
+          fittedModelReferences(
+            withSpriteEquipment(look, [
+              { slot: "KEYSTONE", profile: "crown", color: "gold" },
+            ]),
+            lookup,
+          ),
+        ).toBeUndefined();
+      }
+      expect(starter).toEqual(saved);
+    }
+    for (const trait of [
+      "Bob Hair",
+      "Flowing Hair",
+      "Windswept Hair",
+      "Waist Length Hair",
+    ]) {
+      expect(
+        fittedModelReferences(
+          resolveSpriteAppearance({ gender, attributes: [trait] }),
+          lookup,
+        ),
+      ).toBeUndefined();
     }
   },
 );
