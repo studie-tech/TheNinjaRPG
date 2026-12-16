@@ -2305,6 +2305,59 @@ export const fittedModelReferences = (
     ? fittedOutfit(appearance)
     : undefined;
 
+/** The design editor labels its selected layer "preview" and omits the
+ * garments it covers. Use the worn slots for fit selection, coverage and dyes.
+ * A changed definition must still be rendered from the staff draft. */
+export const resolveFittedDesignPreview = async (
+  appearance: SpriteAppearance,
+  reference: Lookup,
+  drafts: ReadonlyMap<string, CharacterModelProfile>,
+) => {
+  const selected = appearance.layers.find((layer) => layer.slot === "preview");
+  if (!selected || drafts.size !== 1 || appearance.layers.length === 1) return;
+  const draft = drafts.get(selected.profile);
+  const source = reference(selected.profile);
+  if (!draft || draft.profile !== selected.profile || source?.format !== "model")
+    return;
+  const slot =
+    draft.metadata.category === "head"
+      ? "head"
+      : Array.from(fittedSlots).find(([, ids]) => ids.includes(selected.profile))?.[0];
+  if (!slot) return;
+  // Standalone scenes never need the registration and wardrobe defaults.
+  const { resolveSpriteAppearance, withSpriteEquipment } = await import(
+    "@/libs/characterSprites/appearance"
+  );
+  const starter = resolveSpriteAppearance({
+    gender: appearance.body === "female" ? "Female" : "Male",
+  });
+  const worn = withSpriteEquipment(
+    starter,
+    appearance.layers.map((layer) =>
+      layer === selected ? { ...selected, slot } : layer,
+    ),
+  );
+  const fitted = await resolveFittedModelReferences(worn, reference);
+  if (!fitted) return;
+  // Reuse the immutable source when the editor still has it cached.
+  // Compare artwork rather than presentation so a poster edit keeps the fit.
+  const lease = acquireCharacterModelProfile(selected.profile, source);
+  try {
+    // A draft can still be inspected when the optional comparison source is offline.
+    const original = await lease.resource.catch(() => undefined);
+    if (!original) return;
+    const matches = await matchesFittedArtwork(
+      draft,
+      selected.color,
+      [await fittedArtworkFingerprint(original)],
+      original.metadata.defaultColor,
+    );
+    return matches ? { appearance: worn, references: fitted } : undefined;
+  } finally {
+    lease.release();
+  }
+};
+
 /** Keep the whole outfit on one skeleton, including when a staff publication changes only a poster or an unused default dye. */
 export const resolveFittedModelReferences = async (
   appearance: SpriteAppearance,
