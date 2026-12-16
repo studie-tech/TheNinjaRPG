@@ -215,7 +215,13 @@ export const createCharacterModel = (
           weightDrape(geometry, cloak, "cloak");
           skinJoints.add(cloak.ends);
         }
-        if (piece.coverForearms || piece.tuckWaist || piece.tuckCuffs || piece.beltFit)
+        if (
+          piece.pinToLeather ||
+          piece.coverForearms ||
+          piece.tuckWaist ||
+          piece.tuckCuffs ||
+          piece.beltFit
+        )
           fitCharacterSeparates(geometry, piece);
         if (piece.wrapFit) fitCharacterBandana(geometry, piece.wrapFit);
         // Match the narrower bare scalp and its slightly farther-back centre.
@@ -437,6 +443,7 @@ export type CharacterModelPiece = {
   hiddenBeads?: number;
   beadsOverPendant?: boolean;
   coverForearms?: boolean;
+  pinToLeather?: boolean;
   tuckWaist?: boolean;
   tuckCuffs?: boolean;
   beltFit?: "male" | "female";
