@@ -18,6 +18,7 @@ import {
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
 import { characterManifestReferenceValidator } from "@/validators/characterManifest";
+import { hairStyleProfiles } from "@/validators/register";
 
 import { nativeCharacterModel } from "../../setup/nativeCharacterModel";
 
@@ -3393,15 +3394,21 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
-  "uses the published %s braid palette only while a fitted fringe replaces the locks",
+  "uses the published %s custom hair palette only while a fitted fringe replaces the locks",
   async (gender) => {
     const starter = resolveSpriteAppearance({
       gender,
-      attributes: ["Braided Hair", "Blue Hair"],
+      attributes: ["Blue Hair"],
     });
-    const braid = lookup("hair-short")!;
-    const published = (id: string) => (id === "hair-braid" ? braid : lookup(id));
-    expect(fittedModelReferences(starter, published)).toBeUndefined();
+    const custom = {
+      ...starter,
+      layers: starter.layers.map((layer) =>
+        layer.slot === "hair" ? { ...layer, profile: "custom-hair" } : layer,
+      ),
+    };
+    const customHair = lookup("hair-short")!;
+    const published = (id: string) => (id === "custom-hair" ? customHair : lookup(id));
+    expect(fittedModelReferences(custom, published)).toBeUndefined();
     for (const profile of [
       "hood",
       "hood-horned",
@@ -3410,16 +3417,16 @@ it.each(["Male", "Female"])(
       "ce0mFLGVHWramfRoOzc-g",
       "H910LySdhM5FzVjAiMOo-",
     ]) {
-      const covered = withSpriteEquipment(starter, [
+      const covered = withSpriteEquipment(custom, [
         { slot: "HEAD", profile, color: "black" },
       ]);
       const refs = fittedModelReferences(covered, published);
-      expect(refs?.get("hair-braid")).toEqual(braid);
+      expect(refs?.get("custom-hair")).toEqual(customHair);
       expect(await resolveFittedModelReferences(covered, published)).toEqual(refs);
       expect(fittedModelReferences(covered, lookup)).toBeUndefined();
       expect(
         await resolveFittedModelReferences(covered, (id) =>
-          id === "hair-braid" ? lookup("shirt") : lookup(id),
+          id === "custom-hair" ? lookup("shirt") : lookup(id),
         ),
       ).toBeUndefined();
       expect(
@@ -3481,6 +3488,56 @@ it.each(["Male", "Female"])(
         expect(fittedModelReferences(blocked, lookup)).toBeUndefined();
       }
       expect(starter).toEqual(saved);
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
+  "keeps every selectable %s hairstyle on the fitted starter body",
+  async (gender) => {
+    for (const [trait, profile] of Object.entries(hairStyleProfiles)) {
+      const look = resolveSpriteAppearance({
+        gender,
+        attributes: [trait, "Blue Hair"],
+      });
+      const hair = look.layers.find((layer) => layer.slot === "hair");
+      expect(hair?.profile).toBe(profile);
+      expect(hair?.color).toBe("blue");
+      const refs = fittedModelReferences(look, lookup);
+      expect(refs?.get(profile)?.category).toBe("hair");
+      expect(refs?.get("body")?.sha256).toBe(fitted.body.manifest.sha256);
+      expect(await resolveFittedModelReferences(look, lookup)).toEqual(refs);
+      expect(
+        fittedModelReferences(look, (id) =>
+          id === profile ? lookup("shirt") : lookup(id),
+        ),
+      ).toBeUndefined();
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
+  "checks %s layered collars and face accessories on cropped, braided and curly hair",
+  (gender) => {
+    for (const trait of [
+      "Pixie Hair",
+      "Long Braids",
+      "High Curls",
+      "High Long Ponytail",
+    ]) {
+      const starter = resolveSpriteAppearance({ gender, attributes: [trait] });
+      const top = { slot: "CHEST", profile: "plate", color: "black" };
+      const pendant = { slot: "ITEM_1", profile: "necklace", color: "gold" };
+      const robe = withSpriteEquipment(starter, [top, pendant]);
+      const refs = fittedModelReferences(robe, lookup);
+      expect(refs?.get("necklace")?.sha256).toBe(fitted.necklace.overPlate.sha256);
+      expect(
+        fittedModelReferences(withSpriteEquipment(starter, [pendant, top]), lookup),
+      ).toEqual(refs);
+      const blocked = withSpriteEquipment(robe, [
+        { slot: "HEAD", profile: "mask", color: "gray" },
+      ]);
+      expect(fittedModelReferences(blocked, lookup)).toBeUndefined();
     }
   },
 );

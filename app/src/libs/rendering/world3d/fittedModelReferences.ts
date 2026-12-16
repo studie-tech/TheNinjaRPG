@@ -13,15 +13,21 @@ const foxTailPants = "yT1hFiwBqw7ZTu3eQOW9P";
 
 const foxTails = [foxTailPants, "AOIDPvY_Ko3lPbdUxofKL", foxTailSkirt];
 
-// Tied styles leave the neckline clear while the side locks frame the face.
-const tiedStyles = new Map<string, CharacterManifestReference>(
-  (["hair-tied", "hair-topknot", "hairstyle-17b4801af2"] as const).map((id) => [
-    id,
-    characterManifestReferenceValidator.parse(fitted[id].aboveCollar),
-  ]),
-);
+// Keep the fitted hairline above collars. Complete outfits and replacement
+// fringes still use their own manifests and palettes.
+const collarStyles = new Map<string, CharacterManifestReference>();
+for (const [id, entry] of Object.entries(fitted)) {
+  if (entry.manifest.category !== "hair") continue;
+  const shape =
+    "aboveCollar" in entry
+      ? entry.aboveCollar
+      : "clearsCollars" in entry && entry.clearsCollars
+        ? entry.manifest
+        : undefined;
+  if (shape) collarStyles.set(id, characterManifestReferenceValidator.parse(shape));
+}
 const starterLayers = new Set([
-  ...tiedStyles.keys(),
+  ...collarStyles.keys(),
   "body",
   "head-hard",
   "head-soft",
@@ -412,7 +418,7 @@ const clearOfHair = new Set([
   ...foxTails,
 ]);
 
-const clearOfTiedHair = new Set([...clearOfHair, ...collars, "robe", "beads", "gem"]);
+const clearOfCollarHair = new Set([...clearOfHair, ...collars, "robe", "beads", "gem"]);
 
 // A saved equipment slot and the physical location on a character are independent.
 // Two items can occupy distinct inventory slots but still compete for one necklace fit.
@@ -421,7 +427,7 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   [
     "hair",
     [
-      ...tiedStyles.keys(),
+      ...collarStyles.keys(),
       "hair-short",
       "hair-ponytail",
       ...openCollarHair,
@@ -586,7 +592,7 @@ const neckDrapes = new Map([
   ["beads", garmentBeads],
 ]);
 const drapeBase = new Set([
-  ...tiedStyles.keys(),
+  ...collarStyles.keys(),
   "body",
   "head-hard",
   "head-soft",
@@ -3133,16 +3139,16 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
     )
       return;
     if (hair) {
-      const tied = tiedStyles.get(hair.profile);
-      if (tied) {
+      const collarHair = collarStyles.get(hair.profile);
+      if (collarHair) {
         if (
           appearance.layers.some(
             ({ slot, profile }) =>
-              slot !== "hair" && slot !== "head" && !clearOfTiedHair.has(profile),
+              slot !== "hair" && slot !== "head" && !clearOfCollarHair.has(profile),
           )
         )
           return;
-        result.set(hair.profile, tied);
+        result.set(hair.profile, collarHair);
       }
       const loose = starterHair.get(hair.profile);
       if (loose) {
