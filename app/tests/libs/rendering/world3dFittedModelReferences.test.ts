@@ -4202,7 +4202,7 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
-  "checks %s facial hair against every collar and pendant in the outfit",
+  "checks %s facial hair against headwear, collars and pendants together",
   (gender) => {
     const robe = { slot: "CHEST", profile: "robe", color: "blue" };
     const armor = { ...robe, profile: "kitsune-armor" };
@@ -4210,6 +4210,33 @@ it.each(["Male", "Female"])(
     const necklace = { ...plate, profile: "necklace" };
     const beads = { ...plate, profile: "beads" };
     for (const [items, allowed, blocked] of [
+      [[{ ...robe, slot: "HEAD", profile: "hood" }], "Handlebar Moustache", "Stubble"],
+      [
+        [{ ...robe, slot: "HEAD", profile: "hood-horned" }],
+        "Thin Moustache",
+        "Full Beard",
+      ],
+      [
+        [{ ...robe, slot: "HEAD", profile: "wide-hat" }],
+        "Short Goatee",
+        "Jawline Beard",
+      ],
+      [[{ ...robe, slot: "HEAD", profile: "helmet-horned" }], "Full Beard", undefined],
+      [
+        [{ ...robe, slot: "HEAD", profile: "helmet-horned" }, beads],
+        "Thin Moustache",
+        "Full Beard",
+      ],
+      [
+        [{ ...robe, slot: "HEAD", profile: "H910LySdhM5FzVjAiMOo-" }],
+        "Wide Beard",
+        "Full Beard",
+      ],
+      [
+        [{ ...robe, slot: "HEAD", profile: "ce0mFLGVHWramfRoOzc-g" }],
+        "Long Beard",
+        "Wide Beard",
+      ],
       [[robe], "Trimmed Beard", "Long Beard"],
       [[armor], "Short Chin Beard", "Trimmed Beard"],
       [[armor, plate], "Mutton Chops", "Stubble"],
