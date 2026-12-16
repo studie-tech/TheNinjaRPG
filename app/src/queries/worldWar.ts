@@ -738,7 +738,7 @@ export const advanceWorldWarCypherProgress = (
     SET ${warCypherHuntParticipant.progress} = LEAST(${cypherTarget}, ${warCypherHuntParticipant.progress} + ${points})
         ${
           autoDecrypt
-            ? sql`, ${warCypherHuntParticipant.decryptedAt} = CASE WHEN ${warCypherHuntParticipant.progress} + ${points} >= ${cypherTarget} THEN COALESCE(${warCypherHuntParticipant.decryptedAt}, SYSDATE(3)) ELSE ${warCypherHuntParticipant.decryptedAt} END`
+            ? sql`, ${warCypherHuntParticipant.decryptedAt} = CASE WHEN ${warCypherHuntParticipant.progress} >= ${cypherTarget} THEN COALESCE(${warCypherHuntParticipant.decryptedAt}, SYSDATE(3)) ELSE ${warCypherHuntParticipant.decryptedAt} END`
             : sql``
         }
     WHERE ${warCypherHuntParticipant.huntId} = ${huntId}
