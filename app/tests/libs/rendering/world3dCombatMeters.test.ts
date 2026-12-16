@@ -29,7 +29,11 @@ it("keeps resource rows camera-facing and readable without per-fighter draw obje
   size.setFromMatrixScale(matrix);
   expect(size.x * 5).toBeGreaterThanOrEqual(27.99);
   expect(size.y * 5).toBeGreaterThanOrEqual(2.99);
-  expect(new Vector3().setFromMatrixPosition(matrix).toArray()).toEqual([3, 4, 5]);
+  expect(new Vector3().setFromMatrixPosition(matrix).y).toBeCloseTo(4 + 3 * size.y);
+  expect(meters.heightPixels("a")).toBeCloseTo(10.5);
+  expect(meters.heightPixels("b")).toBeCloseTo(6.75);
+  mesh.getMatrixAt(6, matrix);
+  expect(new Vector3().setFromMatrixPosition(matrix).y - size.y / 2).toBeCloseTo(4);
   meters.render([fighter("a")], camera, 0.25, 16, false);
   mesh.getMatrixAt(0, matrix);
   size.setFromMatrixScale(matrix);
@@ -101,4 +105,31 @@ it("grows the one batch without disposing shared geometry and releases owned res
   meters.dispose();
   meters.dispose();
   expect(sharedRelease).toHaveBeenCalledTimes(2);
+});
+
+it("keeps all four rows above the head along the camera up axis and drops hidden rows", () => {
+  const meters = createWorldCombatMeters(),
+    camera = new OrthographicCamera();
+  camera.rotation.set(-0.7, 0.2, 0.1);
+  const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+  meters.set("a", { health: 1, stamina: 1, chakra: 1, threat: 1 });
+  const mesh = meshOf(meters),
+    matrix = new Matrix4();
+  for (const pixels of [5, 100]) {
+    meters.render([fighter("a")], camera, pixels, 16, false);
+    const h = Math.max(3, 0.075 * pixels);
+    expect(meters.heightPixels("a")).toBeCloseTo(4.75 * h);
+    for (const [index, offset] of [3, 1.75, 0.5, 4.25].entries()) {
+      mesh.getMatrixAt(index * 3, matrix);
+      const shift = new Vector3()
+        .setFromMatrixPosition(matrix)
+        .sub(new Vector3(3, 4, 5));
+      expect(shift.dot(up) * pixels).toBeCloseTo(offset * h);
+    }
+  }
+  meters.render([fighter("a", { show: false })], camera, 5, 16, false);
+  expect(meters.heightPixels("a")).toBeCloseTo(3);
+  meters.render([fighter("a", { visible: false })], camera, 5, 16, false);
+  expect(meters.heightPixels("a")).toBe(0);
+  meters.dispose();
 });
