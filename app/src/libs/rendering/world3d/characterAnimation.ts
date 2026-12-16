@@ -1,8 +1,10 @@
 import {
   AnimationClip,
   InterpolateLinear,
+  MathUtils,
   Quaternion,
   QuaternionKeyframeTrack,
+  Vector3,
 } from "three";
 import references from "@/drizzle/data/characterModels/animations.json";
 import { composeCharacterClothMotion } from "@/libs/rendering/world3d/characterClothMotions";
@@ -38,14 +40,7 @@ export const acquireCharacterModelAnimation = (
       const clip = model.animations.find((entry) => entry.name === key);
       if (!clip) throw new Error("Character animation is unavailable");
       return sources && "motions" in sources
-        ? composeCharacterGroundMotion(
-            composeCharacterGripMotion(
-              composeCharacterClothMotion(clip, sources.cloth, sources.drapes),
-              sources.grips ?? [],
-            ),
-            (motions ?? references[body])[key].sha256,
-            sources.contacts,
-          )
+        ? composeCharacterOutfitMotion(clip, sources)
         : clip;
     }),
     release: lease.release,
@@ -70,13 +65,73 @@ export const fitCharacterGroundMotion = (
 /** Runtime additions remain lease-owned and never change the published body motion references. */
 export type CharacterModelMotionSources =
   | CharacterModelAnimations
-  | {
-      motions: CharacterModelAnimations;
-      cloth: readonly AnimationClip[];
-      drapes?: readonly Drape[];
-      grips?: readonly CharacterModelGrip[];
-      contacts?: readonly CharacterGroundContact[];
-    };
+  | OutfitMotionSources;
+
+type OutfitMotionSources = {
+  motions: CharacterModelAnimations;
+  cloth: readonly AnimationClip[];
+  gloveClearance?: CharacterBody;
+  drapes?: readonly Drape[];
+  grips?: readonly CharacterModelGrip[];
+  contacts?: readonly CharacterGroundContact[];
+};
+
+/** Apply the same outfit corrections to preloaded clips and later animation leases. */
+export const composeCharacterOutfitMotion = (
+  clip: AnimationClip,
+  sources: OutfitMotionSources,
+) =>
+  composeCharacterGroundMotion(
+    composeCharacterGripMotion(
+      composeCharacterClothMotion(
+        clearGlovedHand(clip, sources.gloveClearance),
+        sources.cloth,
+        sources.drapes,
+      ),
+      sources.grips ?? [],
+    ),
+    sources.motions[clip.name as keyof CharacterModelAnimations].sha256,
+    sources.contacts,
+  );
+
+const clearedGloves = new WeakMap<AnimationClip, AnimationClip>();
+const elbowAxis = new Vector3(0, 1, 0);
+
+// Leave the start and landing poses intact. The gloved hand passes the
+// buckle mid-fall and rests against it throughout the female idle loop.
+const clearGlovedHand = (clip: AnimationClip, body?: CharacterBody) => {
+  const idle = clip.name === "idle" && body === "female";
+  if (!body || (!idle && clip.name !== "die")) return clip;
+  const cached = clearedGloves.get(clip);
+  if (cached) return cached;
+  const elbow = clip.tracks.find((track) => track.name === "elbow1.quaternion");
+  if (!(elbow instanceof QuaternionKeyframeTrack)) return clip;
+  const adjusted = elbow.clone();
+  const turn = new Quaternion(),
+    rotation = new Quaternion();
+  for (const [i, time] of adjusted.times.entries()) {
+    const phase = time / clip.duration;
+    const weight = idle
+      ? 1
+      : MathUtils.smoothstep(phase, 0.23, 0.36) *
+        (1 - MathUtils.smoothstep(phase, 0.53, 0.68));
+    if (!weight) continue;
+    turn.setFromAxisAngle(elbowAxis, MathUtils.degToRad(7) * weight);
+    rotation
+      .fromArray(elbow.values, i * 4)
+      .premultiply(turn)
+      .normalize()
+      .toArray(adjusted.values, i * 4);
+  }
+  const fitted = new AnimationClip(
+    clip.name,
+    clip.duration,
+    clip.tracks.map((track) => (track === elbow ? adjusted : track)),
+    clip.blendMode,
+  );
+  clearedGloves.set(clip, fitted);
+  return fitted;
+};
 
 /** Prepare resting grips and action adjustments once per clip; defeat retains its authored release pose. */
 export const composeCharacterGripMotion = (

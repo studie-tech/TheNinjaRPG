@@ -2681,6 +2681,7 @@ const beltOutfits = new Map([
       "mask",
       "piercing",
       "ring",
+      "gloves",
       "bracelet",
       "armarmour",
     ],
@@ -2727,10 +2728,8 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
     if (!(leather || belt || band)) return false;
     if (profile === "crown") return !band;
     if (profile === "legarmour") return !has("tabi") && !has("footarmour");
-    // The low-profile pouch clears the wrist, but gloves still reach the
-    // front buckle during a fall.
     if (armGarment(profile) || profile === "bracelet")
-      return !leather && !(belt && profile === "gloves") && !has("sash");
+      return !leather && (!has("sash") || profile === "gloves");
     if (["mask", "beads", "sash"].includes(profile)) return !leather;
     return ["ring", "tabi", "footarmour", "piercing", "glasses", "necklace"].includes(
       profile,
