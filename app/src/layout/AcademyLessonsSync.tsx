@@ -16,7 +16,8 @@ import { useUserDataSelector } from "@/utils/UserContext";
  *
  * Writes `null` while mounted and pending (including before a chapter becomes ready)
  * so consumers never flash `chapterReady` or burn one-shot unlock effects on a loading
- * frame, `undefined` on query error or unmount so consumers fail open.
+ * frame, and `undefined` on query error so consumers fail open. The layout shell owns
+ * the pending hold across rank transitions and the fail-open reset on shell unmount.
  */
 export const AcademyLessonsSync: React.FC = () => {
   const { data: user } = useUserDataSelector(selectStoryUser);
@@ -25,7 +26,6 @@ export const AcademyLessonsSync: React.FC = () => {
   useEffect(() => {
     if (!isChapterReady) setAcademyQuestIds(null);
   }, [isChapterReady, setAcademyQuestIds]);
-  useEffect(() => () => setAcademyQuestIds(undefined), [setAcademyQuestIds]);
   return isChapterReady ? <AcademyLessonsQuery level={user.level} /> : null;
 };
 

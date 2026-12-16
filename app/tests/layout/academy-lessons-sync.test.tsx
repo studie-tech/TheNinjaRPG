@@ -59,7 +59,7 @@ afterEach(() => {
 });
 
 describe("AcademyLessonsSync", () => {
-  it("holds pending as null, syncs lesson ids while ready, and fails open on errors or unmount", () => {
+  it("holds pending as null, syncs lesson ids while ready, fails open on errors, and leaves shell cleanup untouched on unmount", () => {
     const store = createStore();
     let user: ReturnType<typeof geninAtPyramid> | undefined;
     let queryCalls = 0;
@@ -190,17 +190,13 @@ describe("AcademyLessonsSync", () => {
     );
     expect(store.get(academyQuestIdsAtom)).toBeNull();
 
-    // Populate again, then unmount: cleanup resets to `undefined`.
-    user = geninAtPyramid();
-    view.rerender(
-      <JotaiProvider store={store}>
-        <AcademyLessonsSync />
-      </JotaiProvider>,
-    );
-    expect(store.get(academyQuestIdsAtom)).toEqual([BLACKSTEEL_PYRAMID_QUEST_ID]);
-
+    // Unmounting leaves the shell's pending `null` intact without notifying subscribers.
+    const onUnmountChange = vi.fn();
+    const unsubscribeUnmount = store.sub(academyQuestIdsAtom, onUnmountChange);
     view.unmount();
-    expect(store.get(academyQuestIdsAtom)).toBeUndefined();
+    expect(store.get(academyQuestIdsAtom)).toBeNull();
+    expect(onUnmountChange).not.toHaveBeenCalled();
+    unsubscribeUnmount();
   });
 });
 

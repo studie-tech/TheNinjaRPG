@@ -300,15 +300,6 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
   );
   const mobileNavConfig = normalizeMobileNavConfig(rawMobileNavConfig);
 
-  const setAcademyQuestIds = useSetAtom(academyQuestIdsAtom);
-
-  // Hold Academy ready guidance pending before `layoutUser` resolves and while the
-  // dynamic sync chunk loads for Genin; reset on unmount so isolated views fail open.
-  useLayoutEffect(() => {
-    setAcademyQuestIds((current) => (current === undefined ? null : current));
-    return () => setAcademyQuestIds(undefined);
-  }, [setAcademyQuestIds]);
-
   // Only presentation values flow into the shell; position stays in the location menu.
   const { data: layoutUser } = useUserDataSelector((user) => ({
     userId: user.userId,
@@ -325,6 +316,22 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
     bloodlineId: user.bloodlineId,
   }));
   useFirstSessionReplay(layoutUser);
+
+  const isGenin = layoutUser?.rank === "GENIN";
+  const setAcademyQuestIds = useSetAtom(academyQuestIdsAtom);
+
+  // Hold Academy ready guidance pending before `layoutUser` resolves and while the
+  // dynamic sync chunk loads for Genin; reset on unmount so isolated views fail open.
+  useLayoutEffect(() => {
+    setAcademyQuestIds((current) => (current === undefined ? null : current));
+    return () => setAcademyQuestIds(undefined);
+  }, [setAcademyQuestIds]);
+
+  // Clear synced IDs back to pending when the player leaves Genin so a rank change
+  // neither leaks stale lessons nor churns through fail-open `undefined`.
+  useLayoutEffect(() => {
+    if (!isGenin) setAcademyQuestIds(null);
+  }, [isGenin, setAcademyQuestIds]);
 
   const closeLeftSidebarOnNavigate = () => {
     if (!keepSidebarsOpen) setLeftSideBarOpen(false);
@@ -427,7 +434,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
 
   return (
     <GlobalAudioProvider userData={layoutUser}>
-      {layoutUser?.rank === "GENIN" && <AcademyLessonsSync />}
+      {isGenin && <AcademyLessonsSync />}
       {layoutUser && <ChapterCompleteWatcher />}
       {layoutUser && (
         <TutorialAssistant
