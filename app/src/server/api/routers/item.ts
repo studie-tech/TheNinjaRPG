@@ -208,6 +208,7 @@ import { attemptFortify, findFortifyEvolutions } from "@/queries/fortify";
 import { listHuntingHabitats } from "@/queries/hunting";
 import type { UserItemMergeBucketRow } from "@/queries/item";
 import {
+  buildOwnedDeleteActionLogRows,
   consumeVariantTokenForAction,
   deleteCraftingRequirementForUpdate,
   deleteEmptyUserItem,
@@ -246,9 +247,9 @@ import {
   insertActionLogForAdjustUserItem,
   insertActionLogForDelete,
   insertActionLogForEvolveItem,
-  insertActionLogForOwnedDelete,
   insertActionLogForSellUserItem,
   insertActionLogForUpdate,
+  insertActionLogRowsForDelete,
   insertCraftingRequirementForClone,
   insertCraftingRequirementForUpdate,
   insertItemForClone,
@@ -293,6 +294,8 @@ import {
   listUserItemWithDefinitionsForFetchUserItemsWithVariants,
   listUserPetForConsume,
   listVariantNames,
+  MAX_INLINE_OWNED_DELETE_LOG_OWNERS,
+  MAX_OWNED_DELETE_LOG_ROWS_PER_INSERT,
   repairUserItemAtomically,
   restoreUserItemDurability,
   selectEvoSiblingCountForUpdate,
@@ -413,6 +416,7 @@ import { assignQuestToUser } from "@/server/utils/questAssignment";
 import { nameGrantedRewards, updateRewards } from "@/server/utils/questRewards";
 import { validateUrlForSsrf } from "@/server/utils/ssrf";
 import { validateTitleRewardIds } from "@/server/utils/titleRewards";
+import { chunkArray } from "@/utils/array";
 import { calculateContentDiff } from "@/utils/diff";
 import { groupBy } from "@/utils/grouping";
 import { fetchWithTimeout } from "@/utils/http";
@@ -904,7 +908,7 @@ export const itemRouter = createTRPCRouter({
       // Log owners before removing stacks, imbuements and cosmetics so a failed cleanup
       // never loses the record.
       if (owners.length > 0) {
-        await insertActionLogForOwnedDelete(
+        await recordOwnedDeleteActionLogs(
           ctx.drizzle,
           ctx,
           { id: input.id, name: entry?.name ?? input.id, image: entry?.image },
@@ -4281,6 +4285,26 @@ const fetchItemOwnersForDelete = async (
   return [...totals.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([userId, quantity]) => ({ userId, quantity }));
+};
+
+/**
+ * Persist owner-removal ActionLog rows in bounded sequential multi-row INSERTs so
+ * write concurrency stays 1 and every `itemDeleteOwners` batch row lands before the
+ * final `item` summary row.
+ */
+export const recordOwnedDeleteActionLogs = async (
+  client: Pick<DrizzleClient, "insert">,
+  ctx: { userId: string },
+  entry: { id: string; name: string; image?: string | null },
+  owners: readonly { userId: string; quantity: number }[],
+  chunkSize = MAX_INLINE_OWNED_DELETE_LOG_OWNERS,
+  rowsPerInsert = MAX_OWNED_DELETE_LOG_ROWS_PER_INSERT,
+) => {
+  const rows = buildOwnedDeleteActionLogRows(ctx, entry, owners, chunkSize);
+  const maxRows = Math.max(1, Math.trunc(rowsPerInsert));
+  for (const batch of chunkArray(rows, maxRows)) {
+    await insertActionLogRowsForDelete(client, batch);
+  }
 };
 
 /** Read everything that still depends on an item: owner totals and content references. */

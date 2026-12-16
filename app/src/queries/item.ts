@@ -89,6 +89,7 @@ import {
   userItemMergeQuantityCase,
 } from "@/server/utils/concurrency";
 import { clampActionLogText } from "@/utils/actionLog";
+import { chunkArray } from "@/utils/array";
 import { getItemPurchasePeriodStart, getNextUserSnapshotAt } from "@/utils/time";
 import { MEAL_ITEM_DEFAULTS } from "@/validators/cooking";
 import { CARD_ITEM_DEFAULTS, DEFAULT_CARD_DATA } from "@/validators/itemCard";
@@ -843,77 +844,77 @@ export const listItemEffectReferencesForDelete = (
 /** Maximum owners stored inline on a single `item` ActionLog row before chunking into `itemDeleteOwners` rows. */
 export const MAX_INLINE_OWNED_DELETE_LOG_OWNERS = 500;
 
+/** Maximum ActionLog rows written per multi-row INSERT (~200 KB worst-case payload). */
+export const MAX_OWNED_DELETE_LOG_ROWS_PER_INSERT = 10;
+
 /**
- * Record whose inventories a delete is about to empty, as `userId: quantity` lines, so
- * support can restore copies that staff removed. Keeps the `item` log row bounded by
- * splitting large owner lists into `itemDeleteOwners` batch rows keyed by `relatedId`.
+ * Build the ActionLog rows recording whose inventories a delete is about to empty, as
+ * `userId: quantity` lines, so support can restore copies that staff removed. Splits
+ * large owner lists into `itemDeleteOwners` batch rows ahead of the final `item`
+ * summary row keyed by `relatedId`.
  */
-export const insertActionLogForOwnedDelete = (
-  client: Pick<DrizzleClient, "insert">,
+export const buildOwnedDeleteActionLogRows = (
   ctx: { userId: string },
   entry: { id: string; name: string; image?: string | null },
-  owners: { userId: string; quantity: number }[],
+  owners: readonly { userId: string; quantity: number }[],
   chunkSize = MAX_INLINE_OWNED_DELETE_LOG_OWNERS,
-) => {
+): (typeof actionLog.$inferInsert)[] => {
+  if (owners.length === 0) return [];
   const limit = Math.max(1, Math.trunc(chunkSize));
   const total = owners.reduce((sum, owner) => sum + owner.quantity, 0);
   const summary = `Removed ${total} ${entry.name} from ${owners.length} ${owners.length === 1 ? "player" : "players"}`;
   const relatedImage = entry.image ?? null;
   if (owners.length <= limit) {
-    return client.insert(actionLog).values({
-      id: nanoid(),
-      userId: ctx.userId,
-      tableName: "item",
-      changes: [
-        summary,
-        ...owners.map((owner) => `${owner.userId}: ${owner.quantity}`),
-      ],
-      relatedId: entry.id,
-      relatedMsg: clampActionLogText(`Delete: ${summary}`),
-      relatedImage,
-      relatedValue: total,
-    });
-  }
-  const batchCount = Math.ceil(owners.length / limit);
-  const inserts = [
-    client.insert(actionLog).values({
-      id: nanoid(),
-      userId: ctx.userId,
-      tableName: "item",
-      changes: [
-        summary,
-        `Owner list split across ${batchCount} itemDeleteOwners log rows for ${entry.id}`,
-      ],
-      relatedId: entry.id,
-      relatedMsg: clampActionLogText(`Delete: ${summary}`),
-      relatedImage,
-      relatedValue: total,
-    }),
-  ];
-  for (
-    let start = 0, batchIndex = 1;
-    start < owners.length;
-    start += limit, batchIndex += 1
-  ) {
-    const batch = owners.slice(start, start + limit);
-    const batchTotal = batch.reduce((sum, owner) => sum + owner.quantity, 0);
-    inserts.push(
-      client.insert(actionLog).values({
+    return [
+      {
         id: nanoid(),
         userId: ctx.userId,
-        tableName: "itemDeleteOwners",
-        changes: batch.map((owner) => `${owner.userId}: ${owner.quantity}`),
+        tableName: "item",
+        changes: [
+          summary,
+          ...owners.map((owner) => `${owner.userId}: ${owner.quantity}`),
+        ],
         relatedId: entry.id,
-        relatedMsg: clampActionLogText(
-          `Delete owners (${batchIndex}/${batchCount}): ${entry.name}`,
-        ),
+        relatedMsg: clampActionLogText(`Delete: ${summary}`),
         relatedImage,
-        relatedValue: batchTotal,
-      }),
-    );
+        relatedValue: total,
+      },
+    ];
   }
-  return Promise.all(inserts);
+  const batches = chunkArray(owners, limit);
+  const batchRows: (typeof actionLog.$inferInsert)[] = batches.map((batch, index) => ({
+    id: nanoid(),
+    userId: ctx.userId,
+    tableName: "itemDeleteOwners",
+    changes: batch.map((owner) => `${owner.userId}: ${owner.quantity}`),
+    relatedId: entry.id,
+    relatedMsg: clampActionLogText(
+      `Delete owners (${index + 1}/${batches.length}): ${entry.name}`,
+    ),
+    relatedImage,
+    relatedValue: batch.reduce((sum, owner) => sum + owner.quantity, 0),
+  }));
+  const summaryRow: typeof actionLog.$inferInsert = {
+    id: nanoid(),
+    userId: ctx.userId,
+    tableName: "item",
+    changes: [
+      summary,
+      `Owner list split across ${batches.length} itemDeleteOwners log rows for ${entry.id}`,
+    ],
+    relatedId: entry.id,
+    relatedMsg: clampActionLogText(`Delete: ${summary}`),
+    relatedImage,
+    relatedValue: total,
+  };
+  return [...batchRows, summaryRow];
 };
+
+/** Insert one multi-row batch of `ActionLog` entries for an item delete. */
+export const insertActionLogRowsForDelete = (
+  client: Pick<DrizzleClient, "insert">,
+  rows: (typeof actionLog.$inferInsert)[],
+) => client.insert(actionLog).values(rows);
 
 /** Build the `item` lookup for `update`, selecting only `name` and `id`, using predicates on `name`. */
 export const findItemForUpdate = (

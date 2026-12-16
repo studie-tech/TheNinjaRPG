@@ -13,10 +13,10 @@ import {
   userItemVariant,
 } from "@/drizzle/schema";
 import {
-  insertActionLogForOwnedDelete,
   MAX_INLINE_OWNED_DELETE_LOG_OWNERS,
+  MAX_OWNED_DELETE_LOG_ROWS_PER_INSERT,
 } from "@/queries/item";
-import { itemRouter } from "@/server/api/routers/item";
+import { itemRouter, recordOwnedDeleteActionLogs } from "@/server/api/routers/item";
 import { logsRouter } from "@/server/api/routers/logs";
 import {
   insertItems,
@@ -25,7 +25,11 @@ import {
   insertUsers,
 } from "../../../../setup/factories";
 import { stubRateLimitTransport } from "../../../../setup/rateLimit";
-import { beforeStatements, failStatements } from "../../../../setup/statements";
+import {
+  aroundStatements,
+  beforeStatements,
+  failStatements,
+} from "../../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -366,12 +370,24 @@ describeWithDatabase("item.delete owner guard", () => {
       (_, index) => (index % 3) + 1,
     ).reduce((sum, quantity) => sum + quantity, 0);
 
-    const api = await callerFor(itemRouter, "staff");
+    let actionLogInserts = 0;
+    const countedDb = aroundStatements(
+      db,
+      actionLog,
+      async (run) => {
+        actionLogInserts += 1;
+        return run();
+      },
+      { operations: ["insert"] },
+    );
+    const api = callerForDatabase(itemRouter, "staff", countedDb);
     const result = await api.delete({ id: "cookie_1", force: true });
     expect(result).toMatchObject({ success: true });
     expect(result.message).toContain(
       `removed ${expectedTotal} from ${ownerCount} players`,
     );
+    // 1 delete-item log INSERT + 1 multi-row INSERT for the 2 batch rows and 1 summary row.
+    expect(actionLogInserts).toBe(2);
 
     const allLogs = await db
       .select()
@@ -421,9 +437,19 @@ describeWithDatabase("item.delete owner guard", () => {
       itemLogFeed.data.every((entry) => (entry.changes as string[]).length <= 2),
     ).toBe(true);
 
-    // Custom chunkSize splits evenly and preserves per-batch totals.
-    await insertActionLogForOwnedDelete(
+    // Custom chunkSize splits evenly, preserves per-batch totals and fits in 1 multi-row INSERT.
+    let customInserts = 0;
+    const countedCustomDb = aroundStatements(
       db,
+      actionLog,
+      async (run) => {
+        customInserts += 1;
+        return run();
+      },
+      { operations: ["insert"] },
+    );
+    await recordOwnedDeleteActionLogs(
+      countedCustomDb,
       { userId: "staff" },
       { id: "cookieX1", name: "Other Cookie" },
       [
@@ -435,6 +461,7 @@ describeWithDatabase("item.delete owner guard", () => {
       ],
       2,
     );
+    expect(customInserts).toBe(1);
     const customBatches = (
       await db.select().from(actionLog).where(eq(actionLog.relatedId, "cookieX1"))
     )
@@ -446,6 +473,72 @@ describeWithDatabase("item.delete owner guard", () => {
       ["u3: 4", "u4: 5"],
       ["u5: 6"],
     ]);
+  });
+
+  it("writes multi-chunk owner delete logs sequentially with the item summary row last", async () => {
+    const db = await getTestDatabase();
+    // 11 batch rows + 1 summary row = 12 rows -> 2 sequential INSERTs at 10 rows per statement.
+    const batchCount = MAX_OWNED_DELETE_LOG_ROWS_PER_INSERT + 1;
+    const owners = Array.from({ length: batchCount * 2 - 1 }, (_, index) => ({
+      userId: `chunk-user-${String(index).padStart(2, "0")}`,
+      quantity: index + 1,
+    }));
+
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const snapshots: { batchRows: number; summaryRows: number }[] = [];
+    const trackedDb = aroundStatements(
+      db,
+      actionLog,
+      async (run) => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        try {
+          const result = await run();
+          const committed = await db
+            .select({ tableName: actionLog.tableName })
+            .from(actionLog)
+            .where(eq(actionLog.relatedId, "cookie_1"));
+          snapshots.push({
+            batchRows: committed.filter((row) => row.tableName === "itemDeleteOwners")
+              .length,
+            summaryRows: committed.filter((row) => row.tableName === "item").length,
+          });
+          return result;
+        } finally {
+          inFlight -= 1;
+        }
+      },
+      { operations: ["insert"] },
+    );
+
+    await recordOwnedDeleteActionLogs(
+      trackedDb,
+      { userId: "staff" },
+      { id: "cookie_1", name: "Christmas Cookie" },
+      owners,
+      2,
+    );
+
+    expect(maxInFlight).toBe(1);
+    expect(snapshots).toEqual([
+      { batchRows: MAX_OWNED_DELETE_LOG_ROWS_PER_INSERT, summaryRows: 0 },
+      { batchRows: batchCount, summaryRows: 1 },
+    ]);
+
+    // A failure in an earlier chunk stops before the final summary row is persisted.
+    await expect(
+      recordOwnedDeleteActionLogs(
+        failStatements(db, actionLog, 1, { operations: ["insert"] }),
+        { userId: "staff" },
+        { id: "cookieX1", name: "Other Cookie" },
+        owners,
+        2,
+      ),
+    ).rejects.toThrow("Statement failed on purpose");
+    expect(
+      await db.select().from(actionLog).where(eq(actionLog.relatedId, "cookieX1")),
+    ).toHaveLength(0);
   });
 
   it("refuses a non-forced delete when a player acquires the item before parent deletion", async () => {
