@@ -83,6 +83,7 @@ export const createWorldCombatMeters = () => {
           hasStamina: false,
           hasChakra: false,
           highest: false,
+          heightPixels: 0,
         };
         records.set(id, record);
       }
@@ -94,6 +95,7 @@ export const createWorldCombatMeters = () => {
       record.hasChakra = values.chakra !== undefined;
       record.highest = values.highest ?? false;
     },
+    heightPixels: (id: string) => records.get(id)?.heightPixels ?? 0,
     remove: (id: string) => records.delete(id),
     /** Face the display camera; changing zoom never makes mobile resource rows thinner than three pixels. */
     render: (
@@ -150,7 +152,7 @@ export const createWorldCombatMeters = () => {
         trail = false,
         highest = false,
       ) => {
-        const y = -index * height * 1.25,
+        const y = height * (0.5 + index * 1.25),
           inner = width - border * 2;
         rectangle(head, 0, y, width, height, highest ? 0xf59e0b : 0x101919);
         rectangle(head, 0, y, inner, height - border * 2, 0x68706b);
@@ -177,18 +179,27 @@ export const createWorldCombatMeters = () => {
         if (!record) continue;
         const lost = record.health.drain(deltaMs, reducedMotion || !fighter.visible);
         draining ||= lost;
+        record.heightPixels = 0;
         if (!fighter.visible) continue;
-        if (fighter.show || lost) {
-          row(fighter.head, record.health, 0, 0xb22222, true);
-          if (record.hasStamina) row(fighter.head, record.stamina, 1, 0x008000);
-          if (record.hasChakra)
-            row(fighter.head, record.chakra, record.hasStamina ? 2 : 1, 0x0000ff);
+        // Anchor the bottom edge above the head. On narrow screens the minimum
+        // pixel size of a stack can exceed the height of the fighter's face.
+        const resources = fighter.show || lost;
+        let rows = resources
+          ? 1 + Number(record.hasStamina) + Number(record.hasChakra)
+          : 0;
+        const totalRows = rows + Number(record.threat.value > 0);
+        if (!totalRows) continue;
+        record.heightPixels = (1 + (totalRows - 1) * 1.25) * height * pixelsPerMetre;
+        if (resources) {
+          row(fighter.head, record.health, --rows, 0xb22222, true);
+          if (record.hasStamina) row(fighter.head, record.stamina, --rows, 0x008000);
+          if (record.hasChakra) row(fighter.head, record.chakra, --rows, 0x0000ff);
         }
         if (record.threat.value > 0)
           row(
             fighter.head,
             record.threat,
-            -1,
+            totalRows - 1,
             record.highest ? 0xf59e0b : 0xfbbf24,
             false,
             record.highest,
@@ -210,6 +221,7 @@ type MeterRecord = {
   hasStamina: boolean;
   hasChakra: boolean;
   highest: boolean;
+  heightPixels: number;
 };
 
 /** Camera-facing resource anchor supplied by each physical fighter. */

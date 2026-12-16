@@ -393,6 +393,7 @@ export const createWorldCombatActors = (options: {
       record.reaction = undefined;
       if (record.visual?.motion) void record.visual.motion.prepare("spellcast");
     },
+    meterHeightPixels: meters.heightPixels,
     headPosition: (id: string) =>
       records.get(id)?.root.visible ? records.get(id)?.head.clone() : undefined,
     hitDirection: (id: string, attackerId?: string) => {

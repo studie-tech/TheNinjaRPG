@@ -563,7 +563,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
             foot = actors.position(user.userId);
           if (!head || !foot) continue;
           const band = announcementOccupants[occupied] ?? { top: 0, bottom: 0 };
-          band.top = project(head).y - 6;
+          band.top = project(head).y - actors.meterHeightPixels(user.userId) - 6;
           band.bottom = project(foot).y + 6;
           announcementOccupants[occupied++] = band;
         }
