@@ -422,6 +422,58 @@ describe("3D appearance selection", () => {
     expect(geometry.boundingBox?.min.x).toBe(vertices.getX(0));
   });
 
+  it("lifts the nape and drapes long strands only over a raised hood", () => {
+    const hair = "hair-braid";
+    const choose = (fold?: "shoulders" | "tail") =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "male",
+          layers: [
+            { slot: "hair", profile: hair, color: "black" },
+            { slot: "CHEST", profile: "hooded-cloak", color: "gray" },
+            { slot: "HEAD", profile: "crown", color: "gold" },
+          ],
+        },
+        new Map([
+          [hair, profile(hair, { category: "hair" })],
+          ["hooded-cloak", profile("hooded-cloak")],
+          ["crown", profile("crown")],
+        ]),
+        "walk",
+        true,
+        fold,
+      );
+    const raised = choose("shoulders");
+    expect(raised.map((p) => p.raisedNape)).toEqual(["braided", undefined, undefined]);
+    expect(raised[0]?.crownFit).toBe("open");
+    expect(raised[2]?.openCrown).toBe(true);
+    for (const plan of [choose("tail"), choose()]) {
+      expect(plan.some((p) => p.raisedNape || p.openCrown)).toBe(false);
+      expect(plan[0]?.crownFit).toBe("band");
+    }
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(
+      new Float32Array([0.09, 1.54, -0.1, 0, 1.3, -0.25, 0, 1.7, -0.11, 0, 1.53, 0.12]),
+      3,
+    );
+    const original = vertices.array.slice();
+    geometry.setAttribute("position", vertices);
+    tuckCharacterHair(
+      geometry,
+      undefined,
+      undefined,
+      false,
+      false,
+      undefined,
+      undefined,
+      "braided",
+    );
+    expect(vertices.getY(0)).toBeGreaterThan(1.6);
+    expect(vertices.getZ(1)).toBeLessThan(-0.3);
+    expect(vertices.array.slice(6)).toEqual(original.slice(6));
+  });
+
   it.each([
     ["hairstyle-17b4801af2", "low"],
     ["hair-flowing", "short"],

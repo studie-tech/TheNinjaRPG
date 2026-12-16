@@ -552,7 +552,15 @@ it.each(["Male", "Female"])(
         withSpriteEquipment(base, [cloak, plate]),
         lookup,
       );
-      expect(raised).toBeUndefined();
+      expect(raised?.get("hooded-cloak")?.sha256).toBe(
+        fitted["hooded-cloak"].aboveShoulders.sha256,
+      );
+      expect(
+        await resolveFittedModelReferences(
+          withSpriteEquipment(base, [plate, cloak]),
+          lookup,
+        ),
+      ).toEqual(raised);
       const tail = { slot: "LEGS", profile: "VdFaEliF0d6rz-1orjL6S", color: "black" };
       const draped = fittedModelReferences(
         withSpriteEquipment(base, [cloak, tail]),
@@ -3899,11 +3907,16 @@ it.each(["Male", "Female"])(
         withSpriteEquipment(starter, [cloak, plate]),
         lookup,
       );
-      if (trait !== "Soft Curls") expect(raised).toBeUndefined();
-      else
-        expect(raised?.get("hooded-cloak")?.sha256).toBe(
-          fitted["hooded-cloak"].aboveShoulders.sha256,
-        );
+      expect(raised?.get("hooded-cloak")?.sha256).toBe(
+        fitted["hooded-cloak"].aboveShoulders.sha256,
+      );
+      const crown = { ...glasses, profile: "crown" };
+      const crowned = fittedModelReferences(
+        withSpriteEquipment(starter, [cloak, plate, crown]),
+        lookup,
+      );
+      if (trait === "Low Ponytail") expect(crowned).toBeUndefined();
+      else expect(crowned?.has("crown")).toBe(true);
       for (const profile of ["mask", "piercing"]) {
         const layers = [
           cloak,
