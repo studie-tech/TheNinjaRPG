@@ -279,6 +279,64 @@ describeWithDatabase("NPC visual equipment", () => {
     expect(await db.select().from(userItem)).toHaveLength(0);
   });
 
+  it("shares monastery clothing while preserving each monk's kimono dye", async () => {
+    const db = await getTestDatabase();
+    const monks = [
+      {
+        actor: {
+          userId: "AIABq5Kv3gNGmp2shUDt6",
+          avatar:
+            "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzedn8ox9S8VReqhaitN7XMmEsl9YOz6rxW2kD",
+          avatarLight:
+            "https://ui0arpl8sm.ufs.sh/f/thumbnail-3ZHJFT9WSzbgKEm2CXmQV.png",
+          isAi: true,
+          isSummon: false,
+        },
+        variantId: "ash-travel-kimono-gold-panels",
+      },
+      {
+        actor: {
+          userId: "gfYxL5ZbAOQkuPIApmZhJ",
+          avatar:
+            "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzEuOg3K7jK2JvnHgLOldXB4NmbqQcF6a89ZUi",
+          avatarLight:
+            "https://ui0arpl8sm.ufs.sh/f/thumbnail-vJjYe5m8ZkxtP0OQ9ymBR.png",
+          isAi: true,
+          isSummon: false,
+        },
+        variantId: "ash-travel-kimono-gray-and-gold",
+      },
+    ];
+    await insertUsers(monks.map(({ actor }) => actor));
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const garments = await db.select().from(item);
+    for (const { actor, variantId } of monks) {
+      const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+      expect(
+        cosmeticSlots
+          .map(({ slot, itemId, variantId }) => ({ slot, itemId, variantId }))
+          .sort((a, b) => a.slot.localeCompare(b.slot)),
+      ).toEqual([
+        { slot: "CHEST", itemId: "ash-travel-kimono", variantId },
+        { slot: "FEET", itemId: "outfit-academy-sandals", variantId: null },
+        { slot: "LEGS", itemId: "outfit-monastery-slacks", variantId: null },
+      ]);
+      for (const { itemId } of cosmeticSlots)
+        expect(garments.find((row) => row.id === itemId)).toMatchObject({
+          itemType: "COSMETIC",
+          inShop: false,
+          preventBattleUsage: true,
+          canBeTraded: false,
+          effects: [],
+        });
+      const original = resolveWorldActorAppearance(actor);
+      expect(original).toBeDefined();
+      expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(original);
+    }
+    expect(await db.select().from(userItem)).toHaveLength(0);
+  });
+
   it("keeps the registered clothing and head layers when using shared dyes and non-shop outfits", async () => {
     const db = await getTestDatabase();
     const actors = [
