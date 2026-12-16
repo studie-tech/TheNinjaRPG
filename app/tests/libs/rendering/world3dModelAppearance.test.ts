@@ -11,6 +11,7 @@ import { colorCharacterGeometry } from "@/libs/rendering/world3d/characterColors
 import {
   fitCharacterJawContour,
   foldCharacterHood,
+  liftHoodEdge,
   lowerCharacterCollar,
   tuckCharacterHair,
 } from "@/libs/rendering/world3d/characterJawContour";
@@ -420,6 +421,41 @@ describe("3D appearance selection", () => {
     expect(vertices.getY(0)).toBeGreaterThan(0.9);
     expect(vertices.array.slice(6)).toEqual(original.slice(6));
     expect(geometry.boundingBox?.min.x).toBe(vertices.getX(0));
+  });
+
+  it("rolls only the front hood edge when jewelry rests on a raised collar", () => {
+    const choose = (top: string, jewel: string, fitted = true) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "male",
+          layers: [
+            { slot: "HEAD", profile: "hood", color: "black" },
+            { slot: "CHEST", profile: top, color: "gray" },
+            { slot: "ITEM_1", profile: jewel, color: "red" },
+          ],
+        },
+        new Map(["hood", top, jewel].map((id) => [id, profile(id)])),
+        "walk",
+        fitted,
+      ).map((p) => p.hoodOverJewelry);
+    expect(choose("plate", "necklace")).toEqual([true, false, false]);
+    expect(choose("hooded-cloak", "beads")).toEqual([true, false, false]);
+    expect(choose("robe", "necklace")).not.toContain(true);
+    expect(choose("plate", "ring")).not.toContain(true);
+    expect(choose("plate", "necklace", false)).not.toContain(true);
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(
+      new Float32Array([0.06, 1.42, 0.07, 0.09, 1.51, 0.08, 0.03, 1.42, -0.15]),
+      3,
+    );
+    const original = vertices.array.slice();
+    geometry.setAttribute("position", vertices);
+    liftHoodEdge(geometry);
+    expect(vertices.getY(0)).toBeGreaterThan(1.45);
+    expect(vertices.getY(0)).toBeLessThan(1.49);
+    expect(vertices.getZ(0)).toBeGreaterThan(0.08);
+    expect(vertices.array.slice(3)).toEqual(original.slice(3));
   });
 
   it("lifts the nape and drapes long strands only over a raised hood", () => {

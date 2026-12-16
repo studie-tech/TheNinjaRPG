@@ -30,6 +30,7 @@ import {
 import {
   hasFittedFringe,
   hasFittedHairline,
+  hasJewelryCollar,
   hoodFoldFor,
   isFittedFoxTail,
   isHighScarf,
@@ -508,6 +509,13 @@ export const characterModelAppearancePlan = (
         collarTuck: layer === hairLayer && collarTuck,
         templeFit: layer === hairLayer ? templeFit : undefined,
         hoodFold: layer.profile === "hooded-cloak" ? visibleHoodFold : undefined,
+        hoodOverJewelry:
+          fitted &&
+          (layer.profile === "hood" || layer.profile === "hood-horned") &&
+          covering.some(
+            ({ profile }) => profile === "necklace" || profile === "beads",
+          ) &&
+          covering.some(({ profile }) => hasJewelryCollar(profile)),
         lowerCollar:
           fitted &&
           appearance.body === "male" &&
@@ -704,6 +712,7 @@ const characterModelPiece = (
     hoodHair: plan.hoodHair,
     sweepHair: plan.sweepHair,
     collarTuck: plan.collarTuck,
+    hoodOverJewelry: plan.hoodOverJewelry,
     lowerCollar: plan.lowerCollar,
     hoodFold: plan.hoodFold,
   };
