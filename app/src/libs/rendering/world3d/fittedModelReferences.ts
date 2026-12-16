@@ -382,6 +382,33 @@ const fitOver = (outer: string, reference: unknown, ...inner: string[]) => {
   for (const id of inner) shapes.set(id, shape);
   pairedFits.set(outer, shapes);
 };
+// These shells leave different amounts of room above the shoulders.
+export const hoodFoldFor = (
+  reference?: CharacterManifestReference,
+): "shoulders" | "tail" | undefined => {
+  if (reference?.sha256 === fitted["hooded-cloak"].aboveShoulders.sha256)
+    return "shoulders";
+  if (reference?.sha256 === fitted["hooded-cloak"].withFoxTail.sha256) return "tail";
+};
+
+const raisedShoulderConflicts = new Set([
+  "hair-messy",
+  "hair-parted",
+  "hair-tied",
+  "hair-wavy",
+  "hairstyle-8ce97878bc",
+  "hairstyle-f2ef8f82b3",
+  "hair-braid",
+  "hair-ponytail",
+  "hair-topknot",
+  "hairstyle-17b4801af2",
+  "hairstyle-1cfcf00a94",
+  "hairstyle-88aa5bb834",
+  "hairstyle-9ccd189326",
+  "hairstyle-d76aa40f87",
+  "hairstyle-fc1d81d2e1",
+]);
+
 const raisedHoods = new Map<string, CharacterManifestReference>();
 for (const hood of ["hood", "hood-horned"] as const) {
   const shape = characterManifestReferenceValidator.parse(fitted[hood].aboveCollar);
@@ -3349,14 +3376,19 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
       }
       // A plate or tail changes the shell. Never overwrite its shape with a hood fold.
       if (hasFittedHairline(hair.profile) && result.has("hooded-cloak")) {
+        const cloak = result.get("hooded-cloak");
+        const fold = hoodFoldFor(cloak);
         if (
           foldedHoodConflicts.has(hair.profile) ||
           (needsLowRim &&
             (hair.profile === lowPonytail || hair.profile === "hair-low-spikes")) ||
-          result.get("hooded-cloak") !== fittings.get("hooded-cloak")?.manifest
+          (fold === "shoulders" && raisedShoulderConflicts.has(hair.profile))
         )
           return;
-        if (!needsLowRim) result.set("hooded-cloak", foldedCloak);
+        if (!fold) {
+          if (cloak !== fittings.get("hooded-cloak")?.manifest) return;
+          if (!needsLowRim) result.set("hooded-cloak", foldedCloak);
+        }
       }
       const cut = collarStyles.get(hair.profile) ?? starterHair.get(hair.profile);
       if (cut) result.set(hair.profile, cut);

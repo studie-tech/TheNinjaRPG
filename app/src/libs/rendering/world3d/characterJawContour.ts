@@ -55,6 +55,31 @@ export const lowerCharacterCollar = (geometry: BufferGeometry) => {
   geometry.computeBoundingSphere();
 };
 
+/** Ease the back of the hood below the hair without disturbing the clasp or lower drape. */
+export const foldCharacterHood = (
+  geometry: BufferGeometry,
+  fit: "shoulders" | "tail",
+) => {
+  const raised = fit === "shoulders";
+  const position = geometry.getAttribute("position");
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i),
+      z = position.getZ(i);
+    const fold = raised
+      ? MathUtils.clamp((y - 1.46) / 0.09, 0, 1) *
+        MathUtils.clamp((0.06 - z) / 0.135, 0, 1)
+      : MathUtils.clamp((y - 1.305) / 0.205, 0, 1) *
+        MathUtils.clamp((-0.025 - z) / 0.1, 0, 1);
+    position.setY(i, y - (raised ? 0.06 : 0.105) * fold);
+    // Move the raised rim out as it rolls down, keeping the jacket beneath it.
+    if (raised) position.setX(i, position.getX(i) * (1 + 0.2 * fold));
+    position.setZ(i, z - (raised ? 0.03 : 0.012) * fold);
+  }
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+};
+
 /** Fit the hair once in bind space so every pose shares the same silhouette. */
 export const tuckCharacterHair = (
   geometry: BufferGeometry,
