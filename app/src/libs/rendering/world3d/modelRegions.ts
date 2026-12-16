@@ -6,6 +6,7 @@ export const maskCharacterRegions = (
   geometry: BufferGeometry,
   hidden: ReadonlySet<number> | undefined,
   hideFringe = false,
+  openCrown = false,
 ) => {
   const regions = geometry.getAttribute("_body_region");
   const positions = geometry.getAttribute("position");
@@ -31,6 +32,9 @@ export const maskCharacterRegions = (
       if (hidden && triangle.every((vertex) => hidden.has(regions.getX(vertex))))
         continue;
       if (surface && triangle.every((vertex) => surface.getX(vertex) === 2)) continue;
+      // End the circlet behind the ears so the hair tie can pass through the back.
+      if (openCrown && triangle.some((vertex) => positions.getZ(vertex) < -0.055))
+        continue;
       indices.push(...triangle);
     }
     geometry.addGroup(start, indices.length - start, group.materialIndex);
