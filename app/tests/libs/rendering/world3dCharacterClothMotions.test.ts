@@ -29,6 +29,7 @@ import {
   readCharacterClothMotions,
   validateCharacterClothMotionSources,
 } from "@/libs/rendering/world3d/characterClothMotions";
+import { addHairJoint, weightHairEnds } from "@/libs/rendering/world3d/characterHair";
 import * as media from "@/libs/rendering/world3d/modelMedia";
 import { characterAnimationNames } from "@/validators/characterSprites";
 import { nativeCharacterAnimations } from "../../setup/nativeCharacterModel";
@@ -395,4 +396,50 @@ it.each([
   const f = fixture();
   corrupt(f);
   expect(() => readCharacterClothMotions(f.model)).toThrow();
+});
+
+it("settles only the free hair length on impact and restores it on rewind", () => {
+  const chest = new Bone();
+  chest.name = "chest";
+  const bones = [chest];
+  const rig = addHairJoint(bones);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new Float32BufferAttribute([0, 1.65, 0, 0, 0.7, -0.3], 3),
+  );
+  geometry.setAttribute(
+    "skinIndex",
+    new Uint16BufferAttribute([0, 0, 0, 0, 0, 2, 0, 0], 4),
+  );
+  geometry.setAttribute(
+    "skinWeight",
+    new Float32BufferAttribute([1, 0, 0, 0, 0.87, 0.13, 0, 0], 4),
+  );
+  weightHairEnds(geometry, rig, 0.35);
+  const weights = geometry.getAttribute("skinWeight");
+  expect(weights.getX(0)).toBe(1);
+  expect(weights.getX(1)).toBeCloseTo(0.52);
+  expect(weights.getY(1)).toBeCloseTo(0.13);
+  expect(weights.getW(1)).toBeCloseTo(0.35);
+  expect(geometry.getAttribute("skinIndex").getW(1)).toBe(rig.ends);
+  const fall = new AnimationClip("die", 2, []);
+  const walk = new AnimationClip("walk", 1, []);
+  expect(composeCharacterClothMotion(walk, [], true)).toBe(walk);
+  const motion = composeCharacterClothMotion(fall, [], true);
+  expect(composeCharacterClothMotion(fall, [], true)).toBe(motion);
+  expect(composeCharacterClothMotion(fall, [])).toBe(fall);
+  expect(fall.tracks).toHaveLength(0);
+  const mixer = new AnimationMixer(chest);
+  const action = mixer.clipAction(motion).setLoop(LoopOnce, 1).play();
+  action.clampWhenFinished = true;
+  const ends = bones[rig.ends];
+  mixer.setTime(1.5);
+  expect(ends?.position.z).toBe(0);
+  mixer.setTime(1.94);
+  expect(ends?.position.z).toBeGreaterThan(0.95);
+  mixer.setTime(0);
+  expect(ends?.position.z).toBe(0);
+  mixer.stopAllAction();
+  geometry.dispose();
 });

@@ -216,10 +216,14 @@ export const loadCharacterModelAppearance = async (
           throw new Error("Equipment grip needs its attachment hand's joints.");
       }
     const additions = pieces.flatMap(({ clothClips }) => clothClips);
+    const settleHair = pieces.some(({ piece }) => piece.hairDrop);
     const contacts = pieces.flatMap(({ contact }) => (contact ? [contact] : []));
     const composed = clips.map((clip) =>
       composeCharacterGroundMotion(
-        composeCharacterGripMotion(composeCharacterClothMotion(clip, additions), grips),
+        composeCharacterGripMotion(
+          composeCharacterClothMotion(clip, additions, settleHair),
+          grips,
+        ),
         (motions ?? motionReferences[appearance.body])[
           clip.name as keyof CharacterModelAnimations
         ].sha256,
@@ -227,10 +231,11 @@ export const loadCharacterModelAppearance = async (
       ),
     );
     const animationSources: CharacterModelMotionSources | undefined =
-      additions.length || grips.length || contacts.length
+      additions.length || grips.length || contacts.length || settleHair
         ? {
             motions: motions ?? motionReferences[appearance.body],
             cloth: additions,
+            ...(settleHair ? { settleHair } : {}),
             ...(grips.length ? { grips } : {}),
             ...(contacts.length ? { contacts } : {}),
           }
@@ -567,6 +572,12 @@ export const characterModelAppearancePlan = (
         shoulderFit: layer === hairLayer ? shoulderFit : undefined,
         sweepHair: layer === hairLayer && sweepHair,
         collarTuck: layer === hairLayer && collarTuck,
+        hairDrop:
+          fitted && layer === hairLayer && layer.profile === "hair-flowing"
+            ? covering.some(({ profile }) => profile === "hooded-cloak")
+              ? 0.21
+              : 0.27
+            : undefined,
         templeFit: layer === hairLayer ? templeFit : undefined,
         hoodFold:
           layer.profile === "hooded-cloak" && visibleHoodFold !== "low"
@@ -782,6 +793,7 @@ const characterModelPiece = (
     raisedNape: plan.raisedNape,
     shoulderFit: plan.shoulderFit,
     sweepHair: plan.sweepHair,
+    hairDrop: plan.hairDrop,
     collarTuck: plan.collarTuck,
     rolledRim: plan.rolledRim,
     hoodOverJewelry: plan.hoodOverJewelry,
