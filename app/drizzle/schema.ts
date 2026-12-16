@@ -9263,3 +9263,39 @@ export const kessenGauntlet = mysqlTable("KessenGauntlet", {
   revision: int("revision", { unsigned: true }).default(1).notNull(),
   configuration: json("configuration").$type<KessenGauntletConfiguration>().notNull(),
 });
+
+/** Private opening loadout, replaced on confirmed lobby changes and consumed by the archive. */
+export const pvpArchiveOpening = mysqlTable(
+  "PvpArchiveOpening",
+  {
+    battleId: varchar("battleId", { length: 191 }).primaryKey(),
+    version: int("version").notNull(),
+    snapshot: mediumBlob("snapshot").notNull(),
+    createdAt: datetime("createdAt", { mode: "date", fsp: 3 }).notNull(),
+    dueAt: datetime("dueAt", { mode: "date", fsp: 3 }).notNull(),
+  },
+  (table) => ({
+    due: index("PvpArchiveOpening_due").on(table.dueAt),
+    age: index("PvpArchiveOpening_age").on(table.createdAt),
+  }),
+);
+
+/** A staged compressed file becomes a small permanent receipt after private read-back. */
+export const pvpArchive = mysqlTable(
+  "PvpArchive",
+  {
+    digest: varchar("digest", { length: 64 }).primaryKey(),
+    firstAt: datetime("firstAt", { mode: "date", fsp: 3 }).notNull(),
+    lastAt: datetime("lastAt", { mode: "date", fsp: 3 }).notNull(),
+    createdAt: datetime("createdAt", { mode: "date", fsp: 3 }).notNull(),
+    verifiedAt: datetime("verifiedAt", { mode: "date", fsp: 3 }),
+    battles: int("battles").notNull(),
+    bytes: int("bytes").notNull(),
+    fileKey: varchar("fileKey", { length: 255 }),
+    payload: mediumBlob("payload"),
+  },
+  (table) => ({
+    pending: index("PvpArchive_pending").on(table.verifiedAt, table.createdAt),
+    dates: index("PvpArchive_dates").on(table.firstAt),
+  }),
+);

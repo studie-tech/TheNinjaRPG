@@ -14,6 +14,8 @@ import {
   battle,
   battleAction,
   battleHistory,
+  pvpArchive,
+  pvpArchiveOpening,
   userData,
 } from "@/drizzle/schema";
 import type { BattleUpdate } from "@/libs/combat/log";
@@ -21,8 +23,12 @@ import { maskBattle } from "@/libs/combat/masking";
 import { rebuildBattleReplay } from "@/libs/combat/replay";
 import { Pusher } from "@/libs/pusher";
 import { combatRouter, initiateBattle } from "@/server/api/routers/combat";
+import { decodeFile } from "@/server/utils/pvpArchive/storage";
+import { archivePvp } from "@/server/utils/pvpArchive/worker";
+import { HOUR_S, secondsFromDate } from "@/utils/time";
 import { makeEffect } from "../../../../setup/combat";
 import { deferred } from "../../../../setup/deferred";
+import { restoreEnvAfterEach } from "../../../../setup/env";
 import { insertDefaultAiProfile, insertUsers } from "../../../../setup/factories";
 import { stubRateLimitTransport } from "../../../../setup/rateLimit";
 import { aroundStatements, failStatements } from "../../../../setup/statements";
@@ -35,6 +41,54 @@ import {
 } from "../../../../setup/testDatabase";
 
 describeWithDatabase("lethal combat history", () => {
+  restoreEnvAfterEach("PVP_ARCHIVE_SECRET", "PVP_ARCHIVE_TOKEN");
+  it("archives the committed PvP opening and terminal replay without exposing identities", async () => {
+    const db = await getTestDatabase();
+    await resetTables(pvpArchive, pvpArchiveOpening);
+    const secret = "test-key".repeat(5);
+    process.env.PVP_ARCHIVE_SECRET = secret;
+    process.env.PVP_ARCHIVE_TOKEN = "test";
+    const snapshot = await startLethalBattle("COMBAT");
+    const caller = await callerFor(combatRouter, "killer");
+    const won = await caller.performAction({
+      battleId: snapshot.id,
+      version: snapshot.version,
+      actionId: "basicAttack",
+      longitude: 1,
+      latitude: 0,
+    });
+    expect(won.result?.outcome).toBe("Won");
+    let payload: Uint8Array | null = null;
+    const storage = {
+      async upload(bytes: Uint8Array) {
+        payload = bytes;
+        return "key";
+      },
+      async read() {
+        return payload;
+      },
+      async remove() {
+        throw new Error("unexpected removal");
+      },
+    };
+    const now = secondsFromDate(2 * HOUR_S, new Date());
+    expect((await archivePvp(db, secret, storage, now)).deferred).toBe(1);
+    const victim = await callerFor(combatRouter, "victim");
+    const lost = await victim.getBattle({ battleId: snapshot.id });
+    expect(lost.result?.outcome).toBe("Lost");
+    const retry = secondsFromDate(2 * HOUR_S, now);
+    expect(await archivePvp(db, secret, storage, retry)).toMatchObject({
+      verified: 1,
+      failures: 0,
+    });
+    expect((await archivePvp(db, secret, storage, retry)).verified).toBe(0);
+    const [receipt] = await db.select().from(pvpArchive);
+    const [row] = decodeFile(payload, receipt!);
+    expect(row?.players.some((p) => p.outcome === "Won")).toBe(true);
+    expect(row?.events.some((e) => e.action === "basicAttack")).toBe(true);
+    expect(JSON.stringify(row)).not.toContain("killer");
+    expect(JSON.stringify(row)).not.toContain("victim");
+  });
   let trigger: ReturnType<typeof vi.spyOn<Pusher, "trigger">>;
   beforeEach(async () => {
     await resetTables(battleAction, battleHistory, battle, aiProfile, userData);
