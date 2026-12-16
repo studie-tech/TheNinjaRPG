@@ -31,6 +31,7 @@ import {
   hasFittedFringe,
   hasFittedHairline,
   hoodFoldFor,
+  isFittedFoxTail,
   needsCollarTuck,
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
@@ -389,6 +390,10 @@ export const characterModelAppearancePlan = (
     !!shapeHair &&
     needsCollarTuck(hairLayer.profile) &&
     covering.some(({ profile }) => profile === "hooded-cloak" || profile === "scarf");
+  const sweepHair =
+    fitted &&
+    hairLayer?.profile === "hair-flowing" &&
+    covering.some(({ profile }) => isFittedFoxTail(profile));
   const raisedBob =
     hairLayer?.profile === "hair-bob" &&
     covering.some(({ profile }) => profile === "plate" || profile === "kitsune-armor");
@@ -465,6 +470,7 @@ export const characterModelAppearancePlan = (
         colors,
         hiddenRegions: masks.get(layer),
         crownFit: layer === hairLayer ? crownFit : undefined,
+        sweepHair: layer === hairLayer && sweepHair,
         collarTuck: layer === hairLayer && collarTuck,
         templeFit: layer === hairLayer ? templeFit : undefined,
         hoodFold: layer.profile === "hooded-cloak" ? visibleHoodFold : undefined,
@@ -658,6 +664,7 @@ const characterModelPiece = (
     jawContour: plan.jawContour,
     crownFit: plan.crownFit,
     templeFit: plan.templeFit,
+    sweepHair: plan.sweepHair,
     collarTuck: plan.collarTuck,
     lowerCollar: plan.lowerCollar,
     hoodFold: plan.hoodFold,
