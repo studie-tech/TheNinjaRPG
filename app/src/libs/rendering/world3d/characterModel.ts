@@ -28,6 +28,7 @@ import {
   type CharacterHairFit,
   fitCharacterBandana,
   fitCharacterJawContour,
+  fitMaskUnderHood,
   foldCharacterHood,
   liftBeadsOverPendant,
   liftHoodEdge,
@@ -236,6 +237,7 @@ export const createCharacterModel = (
         if (piece.beadsOverPendant) liftBeadsOverPendant(geometry);
         if (piece.splitHem) blendCharacterHem(geometry, skeleton, skinJoints);
         if (piece.collarDrop) lowerCharacterCollar(geometry, piece.collarDrop);
+        if (piece.tuckMask) fitMaskUnderHood(geometry);
         if (piece.jawContour) fitCharacterJawContour(geometry, piece.jawContour);
         if (
           piece.hiddenRegions?.size ||
@@ -433,6 +435,7 @@ export type CharacterModelPiece = {
   colors?: CharacterModelColors;
   /** Covered natural body sections are removed from actor-owned triangle indices. */
   hiddenRegions?: ReadonlySet<number>;
+  tuckMask?: boolean;
   jawContour?: string;
   rolledRim?: boolean;
   hoodOverJewelry?: boolean;

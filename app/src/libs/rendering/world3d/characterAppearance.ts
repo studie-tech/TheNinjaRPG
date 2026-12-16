@@ -42,6 +42,7 @@ import {
   rollsCloakRim,
   scarfHairFor,
   usesWorkshopProportions,
+  wearsRaisedHood,
   wrapHairFit,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
@@ -474,6 +475,10 @@ export const characterModelAppearancePlan = (
       ({ profile }) =>
         isFittedFoxTail(profile) || profile === "robe" || profile === "skirt",
     );
+  const maskedHood =
+    fitted &&
+    covering.some(({ profile }) => profile === "mask") &&
+    wearsRaisedHood(covering);
   const robeSash = pants && covering.some(({ profile }) => profile === "robe");
   const belted = pants && covering.some(({ profile }) => profile === "belt");
   const beltFit =
@@ -635,6 +640,7 @@ export const characterModelAppearancePlan = (
             ? appearance.body
             : undefined,
         pinToLeather: leather && layer.profile === "necklace",
+        tuckMask: maskedHood && layer.profile === "mask",
         hideBuckle: robeSash && layer.profile === "pants",
         tuckWaist: leather && layer.profile === "pants",
         tuckCuffs: boots && layer.profile === "pants",
@@ -688,14 +694,16 @@ export const characterModelAppearancePlan = (
             layer.profile === "open-travel-kimono"),
         collarDrop: !fitted
           ? 0
-          : layer.profile === "leather" &&
-              covering.some(({ profile }) => profile === "mask")
-            ? 0.018
-            : appearance.body === "male" &&
-                head?.profile === "head-elderly" &&
-                (layer.profile === "plate" || layer.profile === "kitsune-armor")
-              ? 0.008
-              : 0,
+          : maskedHood && layer.profile === "rugged-flak-jacket"
+            ? 0.012
+            : layer.profile === "leather" &&
+                covering.some(({ profile }) => profile === "mask")
+              ? 0.018
+              : appearance.body === "male" &&
+                  head?.profile === "head-elderly" &&
+                  (layer.profile === "plate" || layer.profile === "kitsune-armor")
+                ? 0.008
+                : 0,
         jawContour:
           fitted &&
           (profile.metadata.category === "beard" ||
@@ -779,6 +787,7 @@ export const characterModelLayoutsMatch = (
       part.sleeveFit === other.sleeveFit &&
       part.pinToLeather === other.pinToLeather &&
       part.collarDrop === other.collarDrop &&
+      part.tuckMask === other.tuckMask &&
       part.hideBuckle === other.hideBuckle &&
       part.tuckWaist === other.tuckWaist &&
       part.tuckCuffs === other.tuckCuffs &&
@@ -888,6 +897,7 @@ const characterModelPiece = (
     coverForearms: plan.coverForearms,
     sleeveFit: plan.sleeveFit,
     pinToLeather: plan.pinToLeather,
+    tuckMask: plan.tuckMask,
     hideBuckle: plan.hideBuckle,
     tuckWaist: plan.tuckWaist,
     tuckCuffs: plan.tuckCuffs,
