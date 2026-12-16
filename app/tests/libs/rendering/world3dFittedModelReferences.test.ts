@@ -1343,6 +1343,47 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "drapes %s jewelry over the outer collar under either hood",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    for (const profile of ["necklace", "beads"] as const) {
+      const jewel = { slot: "ITEM_1", profile, color: "red" };
+      for (const [top, variant] of [
+        ["plate", "overPlate"],
+        ["kitsune-armor", "overKitsuneArmor"],
+        ["rugged-flak-jacket", "overFlakJacket"],
+        ["hooded-cloak", "overCloak"],
+      ] as const) {
+        const garment = { slot: "CHEST", profile: top, color: "black" };
+        for (const hat of ["hood", "hood-horned"]) {
+          const hood = { slot: "HEAD", profile: hat, color: "blue" };
+          const look = withSpriteEquipment(starter, [jewel, hood, garment]);
+          const refs = fittedModelReferences(look, lookup);
+          expect(refs?.get(profile)?.sha256).toBe(fitted[profile][variant].sha256);
+          expect(
+            await resolveFittedModelReferences(
+              withSpriteEquipment(starter, [garment, hood, jewel]),
+              lookup,
+            ),
+          ).toEqual(refs);
+          expect(
+            fittedModelReferences(look, (id) => (id === hat ? undefined : lookup(id))),
+          ).toBeUndefined();
+        }
+      }
+    }
+    const layered = withSpriteEquipment(starter, [
+      { slot: "CHEST", profile: "rugged-flak-jacket", color: "black" },
+      { slot: "ITEM_1", profile: "plate", color: "gray" },
+      { slot: "ITEM_2", profile: "beads", color: "red" },
+    ]);
+    const refs = fittedModelReferences(layered, lookup);
+    expect(refs?.get("plate")?.sha256).toBe(fitted.plate.overJacket.sha256);
+    expect(refs?.get("beads")?.sha256).toBe(fitted.beads.overFlakJacket.sha256);
+  },
+);
+
+it.each(["Male", "Female"])(
   "drapes the %s beads over one garment in either order",
   async (gender) => {
     const starter = resolveSpriteAppearance({ gender });
@@ -1643,7 +1684,7 @@ it.each(["Male", "Female"])(
             expect(stack?.get("necklace")?.sha256).toBe(
               fitted.necklace.withHighScarf.sha256,
             );
-          } else if (profile === "helmet-horned" && extra.profile === "hooded-cloak") {
+          } else if (slot === "HEAD" && extra.profile === "hooded-cloak") {
             expect(stack?.get("necklace")?.sha256).toBe(
               fitted.necklace.overCloak.sha256,
             );
@@ -1706,7 +1747,7 @@ it.each(["Male", "Female"])(
             ]),
             lookup,
           );
-          if (id === "helmet-horned" && profile !== "robe") {
+          if (profile !== "robe") {
             expect(beaded?.get(id)?.sha256).toBe(fitted[id].aboveCollar.sha256);
             const cuts = new Map([
               ["plate", fitted.beads.overPlate.sha256],

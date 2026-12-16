@@ -230,3 +230,20 @@ export const tuckCharacterHair = (
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
 };
+
+/** Roll the front edge above jewelry that rests on a raised neckline. */
+export const liftHoodEdge = (geometry: BufferGeometry) => {
+  const position = geometry.getAttribute("position");
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    const weight =
+      MathUtils.smoothstep(position.getZ(i), -0.116, 0.005) *
+      (1 - MathUtils.smoothstep(y, 1.412, 1.49));
+    position.setY(i, y + 0.066 * weight);
+    position.setZ(i, position.getZ(i) + 0.035 * weight);
+    position.setX(i, position.getX(i) * (1 + 0.18 * weight));
+  }
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+};

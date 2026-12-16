@@ -25,6 +25,7 @@ import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlam
 import {
   fitCharacterJawContour,
   foldCharacterHood,
+  liftHoodEdge,
   lowerCharacterCollar,
   tuckCharacterHair,
 } from "@/libs/rendering/world3d/characterJawContour";
@@ -195,6 +196,7 @@ export const createCharacterModel = (
         // Match the narrower bare scalp and its slightly farther-back centre.
         if (piece.crownOnScalp) geometry.scale(0.76, 1, 0.8).translate(0, 0, -0.007);
         if (piece.hoodFold) foldCharacterHood(geometry, piece.hoodFold);
+        if (piece.hoodOverJewelry) liftHoodEdge(geometry);
         if (piece.lowerCollar) lowerCharacterCollar(geometry);
         if (piece.jawContour) fitCharacterJawContour(geometry, piece.jawContour);
         if (piece.hiddenRegions?.size || piece.hideFringe || piece.openCrown)
@@ -383,6 +385,7 @@ export type CharacterModelPiece = {
   /** Covered natural body sections are removed from actor-owned triangle indices. */
   hiddenRegions?: ReadonlySet<number>;
   jawContour?: string;
+  hoodOverJewelry?: boolean;
   lowerCollar?: boolean;
   hideFringe?: boolean;
   openCrown?: boolean;
