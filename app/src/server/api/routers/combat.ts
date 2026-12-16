@@ -89,7 +89,7 @@ import {
   anonymousSpriteAppearance,
   resolveSpriteAppearance,
   resolveSpriteEquipment,
-  withSpriteEquipment,
+  withCapturedSpriteEquipment,
 } from "@/libs/characterSprites/appearance";
 import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
 import { prepareCombatLesson } from "@/libs/combat/academy";
@@ -5237,9 +5237,10 @@ export const processUsersForBattle = async (
         user.items,
         inputUser.cosmeticSlots,
       );
-      user.spriteAppearance = withSpriteEquipment(
+      user.spriteAppearance = withCapturedSpriteEquipment(
         user.spriteBaseAppearance,
-        Object.values(user.spriteEquipment),
+        user.items,
+        user.spriteEquipment,
       );
     } else if (
       !usesPlayerLoadout &&

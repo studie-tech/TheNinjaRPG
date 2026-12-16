@@ -145,6 +145,36 @@ it("loads the authored NPC outfit and shared walk clip instead of its image", as
   expect([...f.actors.records.values()][0]?.model).toBeDefined();
 });
 
+it("retains a moving actor through reordered appearance fields and scale changes", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const user = f.snapshot.users[0];
+  const record = f.actors.records.get("user:other");
+  const look = user?.spriteAppearance;
+  if (!user || !look || !record?.model) throw new Error("Missing traveller");
+  const initial = record.model;
+  user.spriteAppearance = {
+    layers: look.layers,
+    body: look.body,
+    version: look.version,
+  };
+  f.actors.sync(f.snapshot);
+  expect(f.actors.records.get("user:other")?.model).toBe(initial);
+  user.npcScale = 1.5;
+  f.actors.sync(f.snapshot);
+  expect(f.actors.records.get("user:other")?.model).toBe(initial);
+  expect(record.root.scale.y).toBe(1.5);
+  user.spriteAppearance = resolveSpriteAppearance({ attributes: ["Bald"] });
+  f.actors.sync(f.snapshot);
+  f.update(1100);
+  await settle();
+  expect(f.actors.records.get("user:other")?.model).toBeDefined();
+  expect(f.actors.records.get("user:other")?.model).not.toBe(initial);
+  expect(f.loaded[0]?.dispose).toHaveBeenCalledTimes(1);
+});
+
 it("defers off-screen downloads, pauses retained poses and releases distant rigs after a grace period", async () => {
   const f = fixture();
   f.update(1000);

@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "bun:test";
 import { type Clan, clan, type Village, village } from "@/drizzle/schema";
+import {
+  resolveSpriteAppearance,
+  resolveSpriteEquipment,
+  withCapturedSpriteEquipment,
+  withSpriteEquipment,
+} from "@/libs/characterSprites/appearance";
+import { availableUserActions, performBattleAction } from "@/libs/combat/actions";
 import { getPotencyDisplayScopes } from "@/libs/combat/potency";
 import type { BattleReplayRecord } from "@/libs/combat/replay";
 import {
@@ -10,12 +17,14 @@ import {
 import { cleanse, clear } from "@/libs/combat/tags";
 import {
   createEmptyExtraState,
+  getBattleGrid,
   getEffectiveMaxPool,
   isEffectActive,
 } from "@/libs/combat/util";
 import { createCombatMaxPoolCache } from "@/libs/rendering/combatMaxPools";
 import {
   makeBattleUser,
+  makeBattleUserItem,
   makeCompleteBattle,
   makeEffect,
   tableDefaults,
@@ -46,6 +55,83 @@ const entry = (battleVersion: number, replay: BattleReplayRecord | null) => ({
 
 /** Exercise the JSON persistence boundary, including omitted undefined properties. */
 const stored = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+
+it.each(["unchanged", "unequipped", "consumed"])(
+  "records only visible wardrobe changes after a turn with %s gear",
+  (change) => {
+    const battle = setup();
+    const hero = battle.usersState[0];
+    const foe = battle.usersState[1];
+    if (!hero || !foe) throw new Error("Missing combatant");
+    const items = [
+      {
+        ...makeBattleUserItem({ id: "hat", itemId: "hood", equipped: "HEAD" }),
+        item: {
+          id: "hood",
+          slot: "HEAD",
+          characterProfile: "hood",
+          characterColor: "blue" as const,
+        },
+      },
+      {
+        ...makeBattleUserItem({ id: "coat", itemId: "robe", equipped: "CHEST" }),
+        item: {
+          id: "robe",
+          slot: "CHEST",
+          characterProfile: "robe",
+          characterColor: "red" as const,
+        },
+      },
+    ];
+    const base = resolveSpriteAppearance({
+      gender: "Female",
+      attributes: ["Short Hair"],
+    });
+    foe.items = items;
+    foe.spriteBaseAppearance = base;
+    foe.spriteEquipment = resolveSpriteEquipment(items);
+    const dressed = withSpriteEquipment(base, Object.values(foe.spriteEquipment));
+    expect(withCapturedSpriteEquipment(base, items, foe.spriteEquipment)).toEqual(
+      dressed,
+    );
+    const coat = foe.spriteEquipment.coat;
+    if (!coat) throw new Error("Missing robe");
+    foe.spriteAppearance = dressed;
+    const start = captureBattleReplay(battle);
+    const recorder = createBattleReplayRecorder(battle);
+    const hat = foe.items[0];
+    if (!hat) throw new Error("Missing hood");
+    if (change === "unequipped") hat.equipped = "NONE";
+    if (change === "consumed") hat.quantity = 0;
+    const expected =
+      change === "unchanged" ? dressed : withSpriteEquipment(base, [coat]);
+    const wait = availableUserActions(battle, hero.userId, true, true).find(
+      (action) => action.id === "wait",
+    );
+    if (!wait) throw new Error("Missing end turn");
+    const next = performBattleAction({
+      battle,
+      actorId: hero.userId,
+      action: wait,
+      longitude: hero.longitude,
+      latitude: hero.latitude,
+      grid: getBattleGrid(20, battle),
+    }).newBattle;
+    const step = stored(recorder.record(next, 1));
+    if (step?.kind !== "step") throw new Error("Missing step");
+    expect(step.users?.foe?.set?.spriteAppearance).toEqual(
+      change === "unchanged" ? undefined : expected,
+    );
+    expect(next.usersState[1]?.spriteAppearance).toEqual(expected);
+    const frames = rebuildBattleReplay(
+      stored([entry(-1, { format: 2, kind: "start", state: start }), entry(1, step)]),
+    );
+    expect(frames?.[0]?.usersState[1]?.spriteAppearance).toEqual(dressed);
+    expect(frames?.[1]?.usersState[1]?.spriteAppearance).toEqual(expected);
+    expect(frames?.[1]?.usersState[1]).not.toHaveProperty("spriteEquipment");
+    expect(frames?.[1]?.usersState[1]).not.toHaveProperty("spriteBaseAppearance");
+  },
+);
 
 it("freezes timed buffs per saved frame and records expiry between action requests", () => {
   const at = Date.now();

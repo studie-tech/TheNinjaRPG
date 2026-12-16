@@ -141,6 +141,34 @@ const fixture = () => {
   };
 };
 
+it("keeps a fighter through replay key reordering but reloads a changed dye", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const look = resolveSpriteAppearance({});
+  const show = async (color: string) => {
+    const layers = look.layers.map((layer) =>
+      layer.slot === "shirt" ? { ...layer, color } : layer,
+    );
+    f.snapshot.battle = {
+      ...f.snapshot.battle,
+      usersState: [
+        f.user("a", {
+          spriteAppearance: { layers, body: look.body, version: look.version },
+        }),
+        f.user("b"),
+      ],
+    };
+    f.actors.sync(f.snapshot, true);
+    await f.actors.ready();
+  };
+  const shirt = look.layers.find((layer) => layer.slot === "shirt");
+  if (!shirt) throw new Error("Missing starter shirt");
+  await show(shirt.color);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  await show(shirt.color === "red" ? "blue" : "red");
+  expect(f.load).toHaveBeenCalledTimes(3);
+});
+
 it("updates AI footprint size, targeting and head clearance without reloading its model", async () => {
   const f = fixture();
   await f.actors.ready();
