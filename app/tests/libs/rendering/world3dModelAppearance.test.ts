@@ -545,6 +545,29 @@ describe("3D appearance selection", () => {
     expect(vertices.array.slice(3)).toEqual(original.slice(3));
   });
 
+  it("rolls only the fitted cloak rim when the collar competes with a face accessory", () => {
+    const plan = (outer: string, accessory: string, fitted = true) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "female",
+          layers: [
+            { slot: "BACK", profile: "hooded-cloak", color: "black" },
+            { slot: "CHEST", profile: outer, color: "gray" },
+            { slot: "ITEM_1", profile: accessory, color: "red" },
+          ],
+        },
+        new Map(["hooded-cloak", outer, accessory].map((id) => [id, profile(id)])),
+        "walk",
+        fitted,
+        "shoulders",
+      ).map((piece) => piece.rolledRim);
+    expect(plan("plate", "mask")).toEqual([true, false, false]);
+    expect(plan("rugged-flak-jacket", "piercing")).toEqual([true, false, false]);
+    expect(plan("plate", "crown")).not.toContain(true);
+    expect(plan("plate", "mask", false)).not.toContain(true);
+  });
+
   it("lifts the nape and drapes long strands only over a raised hood", () => {
     const choose = (fold?: "shoulders" | "tail" | "low", hair = "hair-braid") =>
       characterModelAppearancePlan(

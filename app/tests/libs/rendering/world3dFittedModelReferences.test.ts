@@ -1960,8 +1960,12 @@ it.each(["Male", "Female"])(
         ),
       ).toBeUndefined();
       for (const profile of ["mask", "piercing"]) {
-        const conflict = withSpriteEquipment(look, [{ ...crown, profile }]);
-        expect(fittedModelReferences(conflict, lookup)).toBeUndefined();
+        const swapped = withSpriteEquipment(look, [{ ...crown, profile }]);
+        const fittedLook = fittedModelReferences(swapped, lookup);
+        expect(fittedLook?.has(profile)).toBe(true);
+        expect(fittedLook?.get("hooded-cloak")?.sha256).toBe(
+          fitted["hooded-cloak"].aboveShoulders.sha256,
+        );
       }
     }
   },
@@ -2256,7 +2260,10 @@ it.each(["Male", "Female"])(
       ["hooded-cloak", "plate", "scarf", true],
       ["robe", "necklace", "beads", true],
       ["robe", "necklace", "scarf", true],
-      ["hooded-cloak", "mask", "plate", false],
+      ["hooded-cloak", "mask", "plate", true],
+      ["hooded-cloak", "hood", "piercing", true],
+      ["hooded-cloak", "wide-hat", "piercing", true],
+      ["hooded-cloak", "helmet-horned", "piercing", false],
       ["robe", "beads", "scarf", false],
     ] as const) {
       const layers = [
@@ -2266,7 +2273,11 @@ it.each(["Male", "Female"])(
           profile: accessory,
           color: "gold",
         },
-        { slot: "ITEM_1", profile: detail, color: "red" },
+        {
+          slot: detail === "piercing" ? "KEYSTONE" : "ITEM_1",
+          profile: detail,
+          color: "red",
+        },
       ];
       const refs = fittedModelReferences(withSpriteEquipment(starter, layers), lookup);
       expect(
