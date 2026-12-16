@@ -4314,11 +4314,11 @@ const describeItemDeleteImpact = (
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const parts = [
     summary.ownerCount > 0 &&
-      `${plural(summary.ownerCount, "player")} own it (${summary.quantity} in total)`,
+      `${plural(summary.ownerCount, "player")} ${summary.ownerCount === 1 ? "owns" : "own"} it (${summary.quantity} in total)`,
     summary.quests.length > 0 &&
       `${plural(summary.quests.length, "quest")} ${summary.quests.length === 1 ? "references" : "reference"} it (${summary.quests.map((q) => q.name).join(", ")})`,
     summary.items.length > 0 &&
-      `${plural(summary.items.length, "item")} reference it in effects (${summary.items.map((i) => i.name).join(", ")})`,
+      `${plural(summary.items.length, "item")} ${summary.items.length === 1 ? "references" : "reference"} it in effects (${summary.items.map((i) => i.name).join(", ")})`,
   ].filter(Boolean);
   return `${name} is still in use: ${parts.join("; ")}. Hide it instead to keep players' copies, or confirm a forced delete.`;
 };

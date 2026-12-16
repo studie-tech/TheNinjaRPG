@@ -120,7 +120,7 @@ describeWithDatabase("item.delete owner guard", () => {
     const result = await api.delete({ id: "cookie_1" });
     expect(result.success).toBe(false);
     expect(result.message).toContain("1 quest references it (Pick the presents!)");
-    expect(result.message).toContain("1 item reference it in effects");
+    expect(result.message).toContain("1 item references it in effects");
     expect(
       await (await getTestDatabase())
         .select()
@@ -295,7 +295,10 @@ describeWithDatabase("item.delete owner guard", () => {
       quantity: 1,
       inUse: true,
     });
-    expect(await api.delete({ id: "mask" })).toMatchObject({ success: false });
+    expect(await api.delete({ id: "mask" })).toMatchObject({
+      success: false,
+      message: expect.stringContaining("1 player owns it (1 in total)"),
+    });
     const maskForced = await api.delete({ id: "mask", force: true });
     expect(maskForced).toMatchObject({ success: true });
     expect(maskForced.message).toContain("removed 1 from 1 player");
