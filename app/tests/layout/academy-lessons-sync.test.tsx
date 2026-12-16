@@ -4,7 +4,7 @@ import { cleanup, render } from "@testing-library/react";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
-import { BLACKSTEEL_CHAPTERS, BLACKSTEEL_PYRAMID_QUEST_ID } from "@/drizzle/constants";
+import { BLACKSTEEL_CHAPTERS, BLACKSTEEL_DEBRIEF_QUEST_ID } from "@/drizzle/constants";
 import { AcademyLessonsSync } from "@/layout/AcademyLessonsSync";
 import * as ContentBox from "@/layout/ContentBox";
 import * as ContentFilteringModule from "@/layout/ContentFiltering";
@@ -120,13 +120,13 @@ describe("AcademyLessonsSync", () => {
 
     // Changing the returned quest IDs replaces the reference and notifies subscribers.
     queryResult = {
-      data: [{ id: chapterQuestId(17) }, { id: BLACKSTEEL_PYRAMID_QUEST_ID }],
+      data: [{ id: chapterQuestId(17) }, { id: BLACKSTEEL_DEBRIEF_QUEST_ID }],
       isError: false,
     };
     view.rerender(renderSync());
     expect(store.get(academyQuestIdsAtom)).toEqual([
       chapterQuestId(17),
-      BLACKSTEEL_PYRAMID_QUEST_ID,
+      BLACKSTEEL_DEBRIEF_QUEST_ID,
     ]);
     expect(onAtomChange).toHaveBeenCalledTimes(1);
     unsubscribe();
@@ -137,21 +137,21 @@ describe("AcademyLessonsSync", () => {
     expect(store.get(academyQuestIdsAtom)).toBeNull();
 
     // Populate again, then verify a query error clears stale cached data and fails open (`undefined`).
-    queryResult = { data: [{ id: BLACKSTEEL_PYRAMID_QUEST_ID }], isError: false };
+    queryResult = { data: [{ id: BLACKSTEEL_DEBRIEF_QUEST_ID }], isError: false };
     view.rerender(renderSync());
-    expect(store.get(academyQuestIdsAtom)).toEqual([BLACKSTEEL_PYRAMID_QUEST_ID]);
+    expect(store.get(academyQuestIdsAtom)).toEqual([BLACKSTEEL_DEBRIEF_QUEST_ID]);
 
-    queryResult = { data: [{ id: BLACKSTEEL_PYRAMID_QUEST_ID }], isError: true };
+    queryResult = { data: [{ id: BLACKSTEEL_DEBRIEF_QUEST_ID }], isError: true };
     view.rerender(renderSync());
     expect(store.get(academyQuestIdsAtom)).toBeUndefined();
 
     // Populate again, then leave chapterReady: clears stale list back to pending (`null`).
-    queryResult = { data: [{ id: BLACKSTEEL_PYRAMID_QUEST_ID }], isError: false };
+    queryResult = { data: [{ id: BLACKSTEEL_DEBRIEF_QUEST_ID }], isError: false };
     view.rerender(renderSync());
-    expect(store.get(academyQuestIdsAtom)).toEqual([BLACKSTEEL_PYRAMID_QUEST_ID]);
+    expect(store.get(academyQuestIdsAtom)).toEqual([BLACKSTEEL_DEBRIEF_QUEST_ID]);
 
     user = geninAtPyramid({
-      userQuests: [{ questId: BLACKSTEEL_PYRAMID_QUEST_ID, completed: 0 }],
+      userQuests: [{ questId: BLACKSTEEL_DEBRIEF_QUEST_ID, completed: 0 }],
     });
     view.rerender(renderSync());
     expect(store.get(academyQuestIdsAtom)).toBeNull();
@@ -207,7 +207,7 @@ describe("AssignExperienceScreen", () => {
     // Chapter follow-up is not listed at the Academy, so the dock falls through to assignXp.
     expect(renderInitialTab([chapterQuestId(17)])).toBe("Simple");
     // When the Academy does list the quest, chapterReady takes priority over assignXp.
-    expect(renderInitialTab([BLACKSTEEL_PYRAMID_QUEST_ID])).toBeUndefined();
+    expect(renderInitialTab([BLACKSTEEL_DEBRIEF_QUEST_ID])).toBeUndefined();
   });
 });
 
