@@ -20,8 +20,9 @@ export const openingModelMediaUrls = (
   appearance: SpriteAppearance,
   definitions: ReadonlyMap<string, CharacterModelProfile>,
   detail: CharacterModelDetail = "medium",
+  fitted = false,
 ) => {
-  const plan = characterModelAppearancePlan(appearance, definitions, "combat");
+  const plan = characterModelAppearancePlan(appearance, definitions, "combat", fitted);
   const { rig, motions } = characterModelMotionPlan(
     plan,
     definitions.get("body"),
@@ -49,9 +50,9 @@ export const preloadCombatCharacter = async (
 ) => {
   const references = await sources();
   const fitted = await resolveFittedModelReferences(appearance, (id) => references[id]);
-  const ids = [
-    ...new Set(["body", ...appearance.layers.map((layer) => layer.profile)]),
-  ];
+  const ids = fitted
+    ? [...fitted.keys()]
+    : [...new Set(["body", ...appearance.layers.map((layer) => layer.profile)])];
   const releases: (() => void)[] = [];
   try {
     const definitions = new Map(
@@ -67,7 +68,14 @@ export const preloadCombatCharacter = async (
       ),
     );
     // The middle gameplay tier avoids downloading preview geometry for background warmup.
-    await prefetchMedia({ textures: openingModelMediaUrls(appearance, definitions) });
+    await prefetchMedia({
+      textures: openingModelMediaUrls(
+        appearance,
+        definitions,
+        "medium",
+        Boolean(fitted),
+      ),
+    });
   } finally {
     for (const release of releases) release();
   }

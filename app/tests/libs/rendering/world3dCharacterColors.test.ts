@@ -328,3 +328,44 @@ describe("3D character colours", () => {
     b.dispose();
   });
 });
+
+it("keeps scar paint off the eye strip and out of shared unmarked skin textures", () => {
+  const width = 128,
+    height = 64,
+    size = width * height;
+  const data = new Uint8Array(size * 4).fill(192);
+  const source = new MeshStandardMaterial({
+    map: new DataTexture(data, width, height),
+  });
+  source.userData.characterDyes = {
+    ...mask,
+    surface: 1,
+    width,
+    height,
+    channels: ["1".repeat(size)],
+    identityChannels: ["skin"],
+  };
+  const skin = [0.65, 0.4, 0.3] as const;
+  const plain = createCharacterColorMaterial(source, { skin });
+  const marked = createCharacterColorMaterial(source, { skin, scar: true });
+  const again = createCharacterColorMaterial(source, { skin });
+  expect(plain.material).toBe(again.material);
+  expect(plain.material).not.toBe(marked.material);
+  const pixels = (marked.material.map as DataTexture).image.data;
+  const clear = (plain.material.map as DataTexture).image.data;
+  if (!pixels || !clear) throw new Error("Missing face pixels");
+  const changed = Array.from(pixels.keys()).filter((i) => pixels[i] !== clear[i]);
+  expect(changed.length).toBeGreaterThan(0);
+  expect(
+    changed.every(
+      (i) =>
+        i % 4 !== 3 &&
+        Math.floor(i / 4) % width > width * 0.57 &&
+        Math.floor(i / 4 / width) > height * 0.49,
+    ),
+  ).toBe(true);
+  expect(data.every((v) => v === 192)).toBe(true);
+  plain.dispose();
+  marked.dispose();
+  again.dispose();
+});

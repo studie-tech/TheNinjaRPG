@@ -33,6 +33,7 @@ export const sampleCharacterEyes = (root: Object3D, clip: string, seconds: numbe
 export const shadeFittedCharacter = (
   shader: { vertexShader: string; fragmentShader: string },
   blink?: { value: number },
+  tattoo = false,
 ) => {
   const face = Boolean(blink);
   const varying =
@@ -70,7 +71,8 @@ export const shadeFittedCharacter = (
     #endif
     portraitLightDirection = normalize(transpose(portraitFrame)*vec3(-.69,.86,.54));
     characterRest = position * 100.;
-    characterSurface = 1. - step(.5, abs(_surface - vec2(2.,4.)));`,
+    characterSurface = 1. - step(.5, abs(_surface - vec2(2.,4.)));
+    ${tattoo ? "if (abs(_surface - 1.) < .5 && position.x < -.15) characterSurface.x = -1.;" : ""}`,
     );
   if (blink)
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -98,6 +100,7 @@ export const shadeFittedCharacter = (
       vec3 pigment = diffuseColor.rgb;
       vec3 p = characterRest;
       ${face ? faceLight : garmentLight}
+      ${tattoo ? armInk : ""}
       outgoingLight = pigment + vec3(.29,.21,.17)*rim*smoothstep(-.2,.46,n.y);
       // Shade the visible side of the silhouette. Fade steep gradients at distance
       // so locks and small accessories do not turn into solid bands of ink.
@@ -219,4 +222,19 @@ const garmentLight = `
     float edge = smoothstep(.78,.93,n.x);
     pigment += vec3(.071,.087,.148)*mix(facing,edge,garment*depth)*smoothstep(-.24,.58,n.y);
   }
+`;
+
+// The negative surface flag marks only skin on the right arm. Bind-space
+// coordinates keep the ink below the sleeve as the elbow bends. Filter both
+// edges together once the design becomes smaller than a screen pixel.
+const armInk = `
+  float armHeight = p.y - 114.7 - .12 * (p.x + 22.);
+  float diamond = abs(armHeight) + .78 * abs(p.z + .4);
+  float seal = abs(diamond - 1.68) - .36;
+  float bands = max(abs(abs(armHeight) - .82) - .36, 2.45 - diamond);
+  float inkDistance = min(seal,bands);
+  float inkWidth = max(.035, .5 * fwidth(inkDistance));
+  float ink = (1. - smoothstep(-inkWidth,inkWidth,inkDistance))
+    * (1. - smoothstep(.7,2.4,inkWidth)) * step(.9,-characterSurface.x);
+  pigment = mix(pigment, pigment * .22 + vec3(.014,.012,.034), ink);
 `;

@@ -151,7 +151,38 @@ export const colorCharacterPixels = (
     pixels[at + 1] = (shaded >> 8) & 255;
     pixels[at + 2] = shaded & 255;
   }
+  if (selection.scar && metadata.surface === 1)
+    paintCheekScar(pixels, metadata.width, metadata.height);
   return pixels;
+};
+
+// The eye atlas is shared across face shapes and detail levels. A tapered
+// seam follows the outer cheek beyond the blinking lid. Preserve skin tone,
+// the surrounding pigment, and coverage when generating the mip chain.
+const paintCheekScar = (pixels: Uint8Array, width: number, height: number) => {
+  for (let y = Math.floor(height * 0.51); y < height * 0.77; y++) {
+    const t = ((y + 0.5) / height - 0.51) / 0.26;
+    if (t <= 0 || t >= 1) continue;
+    const center = width * (0.66 - 0.077 * t + 0.009 * Math.sin(t * Math.PI));
+    const radius = width * 0.006 * Math.sin(t * Math.PI);
+    for (
+      let x = Math.max(0, Math.floor(center - radius - 1));
+      x < Math.min(width, center + radius + 1);
+      x++
+    ) {
+      const offset = x + 0.5 - center;
+      const weight = Math.min(1, Math.max(0, radius + 0.5 - Math.abs(offset)));
+      const index = (y * width + x) * 4;
+      const rim = offset > radius * 0.42;
+      for (let channel = 0; channel < 3; channel++) {
+        const color = pixels[index + channel] ?? 0;
+        const shade = rim
+          ? Math.min(255, color * 1.08 + 15)
+          : color * (channel === 0 ? 0.76 : 0.49);
+        pixels[index + channel] = Math.round(color + (shade - color) * weight);
+      }
+    }
+  }
 };
 
 const paintedMaterials = new WeakMap<
@@ -172,7 +203,7 @@ export const createCharacterColorMaterial = (
   );
   if (targets.every((target) => !target))
     return { material: source, dispose: () => undefined };
-  const key = JSON.stringify(targets);
+  const key = JSON.stringify([targets, !!selection.scar]);
   const variants = paintedMaterials.get(source) ?? new Map();
   const held = variants.get(key);
   if (held) return leasePaintedMaterial(variants, key, held);
@@ -297,6 +328,8 @@ export type CharacterModelColors = {
   hair?: ModelRgb;
   eyes?: ModelRgb;
   base?: ModelRgb;
+  scar?: boolean;
+  tattoo?: boolean;
   prismaticFur?: boolean;
   /** Missing channels inherit the base dye. Null keeps the authored color. */
   materials?: Partial<Record<CharacterMaterial, ModelRgb | null>>;

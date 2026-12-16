@@ -1254,3 +1254,35 @@ it("retains the animated rig without drawing anatomy through a full costume", ()
   expect(separate[0]?.rigOnly).toBe(false);
   expect(characterModelLayoutsMatch(covered, separate)).toBe(false);
 });
+
+it("keeps authored skin pieces on source rigs and paints only their fitted counterparts", () => {
+  const definitions = new Map([
+    ["body", profile("body", { category: "body" })],
+    ["head-soft", profile("head-soft", { category: "head" })],
+    ["scar", profile("scar")],
+    ["tattoo", profile("tattoo")],
+  ]);
+  const appearance: SpriteAppearance = {
+    version: 1,
+    body: "female",
+    layers: [
+      { slot: "body", profile: "body", color: "light" },
+      { slot: "head", profile: "head-soft", color: "light" },
+      { slot: "scar", profile: "scar", color: "black" },
+      { slot: "tattoo", profile: "tattoo", color: "black" },
+    ],
+  };
+  const original = characterModelAppearancePlan(appearance, definitions, "idle");
+  expect(original).toHaveLength(4);
+  expect(original.some((piece) => piece.colors?.scar || piece.colors?.tattoo)).toBe(
+    false,
+  );
+  definitions.delete("scar");
+  definitions.delete("tattoo");
+  const plan = characterModelAppearancePlan(appearance, definitions, "idle", true);
+  expect(plan).toHaveLength(2);
+  expect(plan[0]?.colors?.tattoo).toBe(true);
+  expect(plan[0]?.colors?.scar).toBeUndefined();
+  expect(plan[1]?.colors?.scar).toBe(true);
+  expect(plan[1]?.colors?.tattoo).toBeUndefined();
+});

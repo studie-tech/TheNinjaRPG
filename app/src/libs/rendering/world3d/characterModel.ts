@@ -313,7 +313,12 @@ export const createCharacterModel = (
       outfit.traverseVisible((mesh) => {
         if (mesh instanceof SkinnedMesh) compactMaskedVertices(mesh);
       });
-    releaseSkinning = configureCharacterSkinning(outfit, fitted, root);
+    releaseSkinning = configureCharacterSkinning(
+      outfit,
+      fitted,
+      root,
+      pieces.some((piece) => piece.colors?.tattoo),
+    );
     releaseFlames = configureCharacterFlames(root);
     releaseEquipment = configureCharacterEquipment(
       root,

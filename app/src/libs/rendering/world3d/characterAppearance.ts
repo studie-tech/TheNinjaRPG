@@ -123,7 +123,7 @@ export const loadCharacterModelAppearance = async (
       ? preview?.references
       : await resolveFittedModelReferences(appearance, publishedReference);
     const rendered = preview?.appearance ?? appearance;
-    const modelIds = preview ? [...preview.references.keys()] : ids;
+    const modelIds = fitted ? [...fitted.keys()] : ids;
     signal.throwIfAborted();
     const definitions = new Map<string, CharacterModelProfile>();
     await Promise.all(
@@ -311,6 +311,14 @@ export const characterModelAppearancePlan = (
   };
   const visible = visibleSpriteLayers(catalog, appearance);
   const selected = new Set(visible);
+  const scar =
+    fitted &&
+    visible.find((layer) => layer.slot === "scar" && layer.profile === "scar");
+  const tattoo =
+    fitted &&
+    visible.find((layer) => layer.slot === "tattoo" && layer.profile === "tattoo");
+  if (scar) selected.delete(scar);
+  if (tattoo) selected.delete(tattoo);
   const pose = (profile: CharacterModelProfile) => {
     const variants = profile.variants[appearance.body];
     return variants.stowed?.animations.includes(animation) ? variants.stowed : variants;
@@ -478,6 +486,8 @@ export const characterModelAppearancePlan = (
         identityPalettes,
         fitted,
       );
+      if (scar && layer === head) colors.scar = true;
+      if (tattoo && layer.slot === "body") colors.tattoo = true;
       // Physical off-hand meshes preserve asymmetric grips; the rig itself is never reflected.
       const desiredBone = layer.mirror ? "hand_l" : "hand_r";
       const carriesIn = (rows: typeof variants.main) =>
