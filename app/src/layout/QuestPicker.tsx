@@ -211,9 +211,6 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
       padding={false}
       defaultBackHref={props.defaultBackHref}
     >
-      {props.introduction && (
-        <p className="mb-4 px-3 pt-3 text-muted-foreground">{props.introduction}</p>
-      )}
       {startError && (
         <div className="p-3">
           <Alert className="border-destructive/30 bg-destructive/5 [&>svg]:text-destructive pr-12">
@@ -255,8 +252,23 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
       {userData && !fetchedQuests && <Loader explanation="Loading..." />}
       {!isPending && userData && fetchedQuests && (
         <div className="bg-popover">
+          {props.introduction && (
+            <p
+              className={
+                availableQuests.length > 0
+                  ? "text-muted-foreground border-b-2 px-3 py-3"
+                  : "text-muted-foreground px-3 pt-3"
+              }
+            >
+              {props.introduction}
+            </p>
+          )}
           {availableQuests.length === 0 && (
-            <p className="p-3 font-bold">
+            <p
+              className={
+                props.introduction ? "px-3 pt-1 pb-3 font-bold" : "p-3 font-bold"
+              }
+            >
               {props.unavailableText ?? "No quests available right now."}
             </p>
           )}

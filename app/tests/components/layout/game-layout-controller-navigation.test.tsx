@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ReactElement, ReactNode } from "react";
+import * as client from "@/app/_trpc/client";
 import GameLayoutController from "@/components/layout/shared/GameLayoutController";
 import type { GameLayoutRenderProps } from "@/components/layout/shared/layoutTypes";
 import * as gameMenu from "@/hooks/useGameMenu";
@@ -8,8 +10,10 @@ import * as media from "@/hooks/useMediaQuery";
 import * as pageActive from "@/hooks/usePageActive";
 import * as rankedQueue from "@/hooks/useRankedQueueCount";
 import * as territoryWar from "@/hooks/useTerritoryWarNotice";
+import * as chapterComplete from "@/layout/ChapterComplete";
 import * as audio from "@/layout/GlobalAudioProvider";
 import * as tutorial from "@/layout/TutorialAssistant";
+import { academyQuestIdsAtom } from "@/libs/academyLessons";
 import type { NavBarDropdownLink } from "@/libs/menus";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
@@ -25,10 +29,20 @@ let pathname = "/items";
 let isDesktop = false;
 let currentNotifications = notifications;
 let menuSystems: NavBarDropdownLink[] = [];
+let currentUser: Record<string, unknown> | undefined;
 const Renderer = (props: GameLayoutRenderProps) => {
   renderProps = props;
   return null;
 };
+
+// Level 5 unlocks chapter 8 so AcademyLessonsSync runs its lesson query while Genin.
+const makeStoryUser = (rank: "GENIN" | "CHUNIN") => ({
+  userId: "user",
+  rank,
+  level: 5,
+  experience: 0,
+  tutorialOn: false,
+});
 
 beforeEach(() => {
   renderProps = undefined;
@@ -36,11 +50,16 @@ beforeEach(() => {
   isDesktop = false;
   currentNotifications = notifications;
   menuSystems = [];
+  currentUser = undefined;
   vi.spyOn(media, "useMediaQuery").mockImplementation(() => isDesktop);
   vi.spyOn(UserContext, "useUserDataSelector").mockImplementation(
-    () =>
+    (selector?: (user: never) => unknown) =>
       ({
-        data: undefined,
+        data: currentUser
+          ? selector
+            ? selector(currentUser as never)
+            : currentUser
+          : undefined,
         notifications: currentNotifications,
         isClerkLoaded: true,
         isSignedIn: true,
@@ -65,6 +84,7 @@ beforeEach(() => {
   vi.spyOn(audio, "GlobalAudioProvider").mockImplementation(
     ({ children }: { children: ReactNode }) => children as ReactElement,
   );
+  vi.spyOn(chapterComplete, "ChapterCompleteWatcher").mockImplementation(() => null);
   vi.spyOn(tutorial, "default").mockImplementation(() => null);
 });
 
@@ -217,3 +237,101 @@ it.each([
     expect(renderProps!.rightSideBarOpen).toBe(false);
   },
 );
+
+it("holds academyQuestIdsAtom pending while mounted and resets it on unmount", () => {
+  const store = createStore();
+  expect(store.get(academyQuestIdsAtom)).toBeUndefined();
+
+  const view = render(
+    <JotaiProvider store={store}>
+      <GameLayoutController variant="default" renderer={Renderer}>
+        <div />
+      </GameLayoutController>
+    </JotaiProvider>,
+  );
+  expect(store.get(academyQuestIdsAtom)).toBeNull();
+
+  // Synced values set after mount survive navigation re-renders untouched.
+  const synced = ["quest-1"];
+  act(() => store.set(academyQuestIdsAtom, synced));
+  pathname = "/academy";
+  view.rerender(
+    <JotaiProvider store={store}>
+      <GameLayoutController variant="default" renderer={Renderer}>
+        <div />
+      </GameLayoutController>
+    </JotaiProvider>,
+  );
+  expect(store.get(academyQuestIdsAtom)).toBe(synced);
+
+  view.unmount();
+  expect(store.get(academyQuestIdsAtom)).toBeUndefined();
+});
+
+it("keeps academyQuestIdsAtom pending across GENIN -> CHUNIN -> GENIN transitions and resets to undefined on unmount while GENIN", async () => {
+  const store = createStore();
+  let queryCalls = 0;
+  let queryResult: { data?: { id: string }[]; isError?: boolean } = {
+    data: [{ id: "quest-1" }],
+    isError: false,
+  };
+  Object.assign(vi.spyOn(client, "api" as never), {
+    quests: {
+      specificQuests: {
+        useQuery: () => {
+          queryCalls += 1;
+          return queryResult;
+        },
+      },
+    },
+  });
+
+  // Start as a Genin with a ready chapter so dynamic AcademyLessonsSync loads and syncs.
+  currentUser = makeStoryUser("GENIN");
+  const renderShell = () => (
+    <JotaiProvider store={store}>
+      <GameLayoutController variant="default" renderer={Renderer}>
+        <div />
+      </GameLayoutController>
+    </JotaiProvider>
+  );
+  const view = render(renderShell());
+  await waitFor(() => expect(store.get(academyQuestIdsAtom)).toEqual(["quest-1"]));
+
+  // Promoting GENIN -> CHUNIN while mounted clears stale IDs directly to `null`, never `undefined`.
+  const observed: Array<readonly string[] | null | undefined> = [];
+  const unsubscribe = store.sub(academyQuestIdsAtom, () => {
+    observed.push(store.get(academyQuestIdsAtom));
+  });
+  currentUser = makeStoryUser("CHUNIN");
+  view.rerender(renderShell());
+  expect(store.get(academyQuestIdsAtom)).toBeNull();
+  expect(observed).toEqual([null]);
+
+  // Re-entering GENIN while the query is still pending keeps `null` without flashing `undefined`.
+  observed.length = 0;
+  const callsBeforeRemount = queryCalls;
+  queryResult = { data: undefined, isError: false };
+  currentUser = makeStoryUser("GENIN");
+  view.rerender(renderShell());
+  await waitFor(() => expect(queryCalls).toBeGreaterThan(callsBeforeRemount));
+  expect(store.get(academyQuestIdsAtom)).toBeNull();
+  expect(observed).toEqual([]);
+
+  // Leaving GENIN while already pending (`null`) produces zero subscriber churn.
+  currentUser = makeStoryUser("CHUNIN");
+  view.rerender(renderShell());
+  expect(store.get(academyQuestIdsAtom)).toBeNull();
+  expect(observed).toEqual([]);
+
+  // Re-entering GENIN with resolved data syncs again, and unmounting the shell while GENIN
+  // resets the atom to `undefined` without any child cleanup clobbering it back to `null`.
+  queryResult = { data: [{ id: "quest-1" }], isError: false };
+  currentUser = makeStoryUser("GENIN");
+  view.rerender(renderShell());
+  await waitFor(() => expect(store.get(academyQuestIdsAtom)).toEqual(["quest-1"]));
+
+  unsubscribe();
+  act(() => view.unmount());
+  expect(store.get(academyQuestIdsAtom)).toBeUndefined();
+});

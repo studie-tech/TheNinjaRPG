@@ -1,5 +1,6 @@
 "use client";
 
+import { useAtomValue } from "jotai";
 import { GraduationCap } from "lucide-react";
 import { useRef } from "react";
 import { api } from "@/app/_trpc/client";
@@ -8,6 +9,7 @@ import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import DistributeStatsForm from "@/layout/StatsDistributionForm";
+import { academyQuestIdsAtom } from "@/libs/academyLessons";
 import { experienceAssignmentBlockMessage, levelUpBlockMessage } from "@/libs/profile";
 import { getStoryDockItem } from "@/libs/storyGuidance";
 import { showMutationToast } from "@/libs/toast";
@@ -18,6 +20,7 @@ import { useRequiredUserData } from "@/utils/UserContext";
 export function AssignExperienceScreen() {
   // State
   const { data: userData, updateUser, prepareUserUpdate } = useRequiredUserData();
+  const academyQuestIds = useAtomValue(academyQuestIdsAtom);
   const utils = api.useUtils();
   const submissionInFlight = useRef(false);
 
@@ -79,7 +82,7 @@ export function AssignExperienceScreen() {
         }
         includeMasteries={!isTutorialActive(userData)}
         // While the story walks the player to their next level, the presets lead.
-        initialTab={isStoryLevelUp(userData) ? "Simple" : undefined}
+        initialTab={isStoryLevelUp(userData, academyQuestIds) ? "Simple" : undefined}
         id="tutorial-unassigned-stats-contentbox"
         userData={userData}
         onAccept={submitStats}
@@ -115,7 +118,10 @@ const LevelReady: React.FC<{ nextLevel: number }> = ({ nextLevel }) => (
 const allocateExperience = api.profile.useUnusedExperiencePoints;
 
 /** Whether the story dock is leading the player to assign experience and take a level. */
-const isStoryLevelUp = (userData: Parameters<typeof getStoryDockItem>[0]) => {
-  const kind = getStoryDockItem(userData)?.kind;
+const isStoryLevelUp = (
+  userData: Parameters<typeof getStoryDockItem>[0],
+  academyQuestIds?: readonly string[] | null,
+) => {
+  const kind = getStoryDockItem(userData, academyQuestIds)?.kind;
   return kind === "assignXp" || kind === "levelUp";
 };

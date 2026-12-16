@@ -1,5 +1,6 @@
 "use client";
 
+import { useSetAtom } from "jotai";
 import dynamic from "next/dynamic";
 import React, {
   startTransition,
@@ -19,6 +20,7 @@ import { useRankedQueueCount } from "@/hooks/useRankedQueueCount";
 import { useTerritoryWarNotice } from "@/hooks/useTerritoryWarNotice";
 import { GlobalAudioProvider } from "@/layout/GlobalAudioProvider";
 import { SleepStatus } from "@/layout/SleepStatus";
+import { academyQuestIdsAtom } from "@/libs/academyLessons";
 import { getGameLayout } from "@/libs/gameLayouts";
 import {
   LIGHT_LAYOUT_ATTRIBUTE,
@@ -55,6 +57,9 @@ import { getImageSet, layoutVariantClasses } from "./layoutVariants";
 const TutorialAssistant = dynamic(() => import("@/layout/TutorialAssistant"));
 const ChapterCompleteWatcher = dynamic(() =>
   import("@/layout/ChapterComplete").then((module) => module.ChapterCompleteWatcher),
+);
+const AcademyLessonsSync = dynamic(() =>
+  import("@/layout/AcademyLessonsSync").then((module) => module.AcademyLessonsSync),
 );
 
 /** Share navigation, live notifications and sidebar state across layout variants. */
@@ -300,6 +305,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
     userId: user.userId,
     username: user.username,
     status: user.status,
+    rank: user.rank,
     village: user.village,
     tutorialOn: user.tutorialOn,
     tutorialStep: user.tutorialStep,
@@ -310,6 +316,22 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
     bloodlineId: user.bloodlineId,
   }));
   useFirstSessionReplay(layoutUser);
+
+  const isGenin = layoutUser?.rank === "GENIN";
+  const setAcademyQuestIds = useSetAtom(academyQuestIdsAtom);
+
+  // Hold Academy ready guidance pending before `layoutUser` resolves and while the
+  // dynamic sync chunk loads for Genin; reset on unmount so isolated views fail open.
+  useLayoutEffect(() => {
+    setAcademyQuestIds((current) => (current === undefined ? null : current));
+    return () => setAcademyQuestIds(undefined);
+  }, [setAcademyQuestIds]);
+
+  // Clear synced IDs back to pending when the player leaves Genin so a rank change
+  // neither leaks stale lessons nor churns through fail-open `undefined`.
+  useLayoutEffect(() => {
+    if (!isGenin) setAcademyQuestIds(null);
+  }, [isGenin, setAcademyQuestIds]);
 
   const closeLeftSidebarOnNavigate = () => {
     if (!keepSidebarsOpen) setLeftSideBarOpen(false);
@@ -412,6 +434,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
 
   return (
     <GlobalAudioProvider userData={layoutUser}>
+      {isGenin && <AcademyLessonsSync />}
       {layoutUser && <ChapterCompleteWatcher />}
       {layoutUser && (
         <TutorialAssistant

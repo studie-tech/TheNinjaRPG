@@ -144,3 +144,42 @@ it("keeps the guided quest open even in the completed view", () => {
   expect(screen.getByText("Quest chapter (open)")).toBeDefined();
   expect(screen.getByText("Quest lead")).toBeDefined();
 });
+
+it("keeps introduction on the same surface as unavailableText and separates it from quest rows", () => {
+  mockUserContextValue({
+    data: { level: 5, sector: 1, questData: [], userQuests: [] },
+  });
+  const introText = "Chapter 16 unlocks at level 24.";
+  const unavailableText = "No unfinished quests available.";
+
+  // Empty list: introduction and unavailableText share one bg-popover container without a divider.
+  const emptyView = render(
+    <QuestPicker
+      questType="starter"
+      title="Lessons"
+      introduction={introText}
+      unavailableText={unavailableText}
+      filterQuest={() => false}
+    />,
+  );
+  const emptyIntro = screen.getByText(introText);
+  const emptyNotice = screen.getByText(unavailableText);
+  expect(emptyIntro.parentElement).toBe(emptyNotice.parentElement);
+  expect(emptyIntro.parentElement?.className).toContain("bg-popover");
+  expect(emptyIntro.className).not.toContain("border-b-2");
+  expect(emptyNotice.className).toContain("pt-1");
+  emptyView.unmount();
+
+  // Populated list: introduction sits inside bg-popover with a bottom divider above accordions.
+  render(
+    <QuestPicker
+      questType="starter"
+      title="Lessons"
+      introduction={introText}
+      unavailableText={unavailableText}
+    />,
+  );
+  const listIntro = screen.getByText(introText);
+  expect(listIntro.parentElement?.className).toContain("bg-popover");
+  expect(listIntro.className).toContain("border-b-2");
+});

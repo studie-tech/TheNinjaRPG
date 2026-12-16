@@ -1,6 +1,7 @@
 "use client";
 
 import { noCase } from "change-case";
+import { useAtomValue } from "jotai";
 import {
   ArrowDown,
   ArrowRight,
@@ -59,6 +60,7 @@ import Loader from "@/layout/Loader";
 import { LogbookActive } from "@/layout/Logbook";
 import { QueryError } from "@/layout/QueryError";
 import { PendingRewardChoices } from "@/layout/RewardChoice";
+import { academyQuestIdsAtom } from "@/libs/academyLessons";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import { bankAccessBlockMessage } from "@/libs/bank";
 import { CS_DAILY_SECONDS } from "@/libs/chakraStorm/content";
@@ -98,6 +100,7 @@ type DashboardSectionId = (typeof dashboardSections)[number];
 /** Summarize actionable progress, rewards and the current occupation in reorderable sections. */
 export default function ProfileDashboard({ settings }: { settings?: React.ReactNode }) {
   const { data: userData, timeDiff } = useRequiredUserData();
+  const academyQuestIds = useAtomValue(academyQuestIdsAtom);
   const utils = api.useUtils();
   const { sectorVillage, isLoading: isLoadingSector } = useSectorVillage(userData);
   const [showAllContent, setShowAllContent] = useState(false);
@@ -232,7 +235,8 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
 
   if (!userData) return <Loader explanation="Loading your logbook..." />;
 
-  const storyItem = getStoryDockItem(userData);
+  // The chapter card only offers a chapter the Academy can hand out.
+  const storyItem = getStoryDockItem(userData, academyQuestIds);
   const storyContinuation =
     !isTutorialActive(userData) &&
     storyItem?.kind === "chapterReady" &&

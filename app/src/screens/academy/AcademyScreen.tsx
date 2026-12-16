@@ -17,7 +17,12 @@ import {
 import Image from "@/layout/Image";
 import QuestPicker from "@/layout/QuestPicker";
 import { eliteJoninExamBlockMessage } from "@/libs/profile";
-import { hasLeadsToShow, isLeadQuest, STORY_SO_FAR } from "@/libs/storyGuidance";
+import {
+  getLevelLockedChapter,
+  hasLeadsToShow,
+  isLeadQuest,
+  STORY_SO_FAR,
+} from "@/libs/storyGuidance";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 const academyFilters = defineFilteringSchema({
@@ -65,7 +70,9 @@ export function AcademyScreen() {
   const [activeElement, setActiveElement] = useState<string>("");
   const [activeLead, setActiveLead] = useState<string>("");
   // The story chapter is pinned first, so "new story starts at the Academy" holds.
-  const { story, item } = useStoryGuidance();
+  const { story, item, user: storyUser } = useStoryGuidance();
+  // The next chapter waits on a level, so the lessons say which instead of only being empty.
+  const lockedChapter = storyUser ? getLevelLockedChapter(storyUser) : undefined;
   const pinnedQuestIds = [
     ...(item?.kind === "exam" || item?.kind === "examActive"
       ? [CHUNIN_EXAM_QUEST_ID]
@@ -133,6 +140,11 @@ export function AcademyScreen() {
                 : isElite
                   ? "No milestones available right now."
                   : "No lessons available right now."
+        }
+        introduction={
+          lockedChapter && completed !== true
+            ? `Chapter ${lockedChapter.chapter}, ${lockedChapter.title}, unlocks at level ${lockedChapter.level}. You are level ${storyUser?.level}.`
+            : undefined
         }
         initialBreak={activeElement === ""}
         activeQuestId={activeElement}

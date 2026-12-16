@@ -1,9 +1,10 @@
 "use client";
 
-import { atom } from "jotai";
+import { atom, useAtomValue } from "jotai";
 import { useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { getSeenIntroPatch } from "@/deltas/profile";
+import { academyQuestIdsAtom } from "@/libs/academyLessons";
 import {
   getNewSystemBadges,
   getStoryDockItem,
@@ -52,8 +53,13 @@ export const selectStoryUser = (user: NonNullable<UserWithRelations>) =>
 /** The player's story state and what the dock should show for it. */
 export const useStoryGuidance = () => {
   const { data: user } = useUserDataSelector(selectStoryUser);
+  const academyQuestIds = useAtomValue(academyQuestIdsAtom);
   if (!user) return { user: undefined, item: null, story: undefined };
-  return { user, item: getStoryDockItem(user), story: getStoryProgress(user) };
+  return {
+    user,
+    item: getStoryDockItem(user, academyQuestIds),
+    story: getStoryProgress(user),
+  };
 };
 
 /**

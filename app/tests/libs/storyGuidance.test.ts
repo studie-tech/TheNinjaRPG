@@ -10,6 +10,7 @@ import {
   getChapterReward,
   getChapterUnlocks,
   getDockAttentionKey,
+  getLevelLockedChapter,
   getNavigationLevel,
   getNewSystemBadges,
   getStoryDockItem,
@@ -177,6 +178,49 @@ describe("getStoryDockItem", () => {
     expect(getStoryProgress(atDebrief).currentQuestId).toBe(
       BLACKSTEEL_DEBRIEF_QUEST_ID,
     );
+  });
+
+  it("only marks a chapter ready when the Academy lists its next quest", () => {
+    const before = [8, 9, 10, 11, 12, 13, 14, 15].map((n) => chapter(n).questId);
+    // Deployment done, the Battle Pyramid follow-up not taken: nothing to start at the Academy.
+    const atPyramid = genin({
+      level: 26,
+      completedQuests: done(...before, chapter(16).questId),
+    });
+    expect(getStoryDockItem(atPyramid)?.kind).toBe("chapterReady");
+    // While the Academy list is still loading (`null`), hold off instead of flashing ready.
+    const loading = getStoryDockItem(atPyramid, null);
+    expect(loading?.kind).not.toBe("chapterReady");
+    expect(loading?.kind).not.toBe("nextChapter");
+    const notListed = getStoryDockItem(atPyramid, [chapter(17).questId]);
+    expect(notListed?.kind).not.toBe("chapterReady");
+    expect(notListed?.kind).not.toBe("nextChapter");
+    expect(getStoryDockItem(atPyramid, [BLACKSTEEL_PYRAMID_QUEST_ID])).toMatchObject({
+      kind: "chapterReady",
+      questId: BLACKSTEEL_PYRAMID_QUEST_ID,
+    });
+    // A chapter under way stays on the dock whatever the Academy lists.
+    const active = genin({
+      level: 26,
+      completedQuests: done(...before, chapter(16).questId),
+      userQuests: [{ questId: BLACKSTEEL_PYRAMID_QUEST_ID, completed: 0 }],
+    });
+    expect(getStoryDockItem(active, [])?.kind).toBe("chapterActive");
+    expect(getStoryDockItem(active, null)?.kind).toBe("chapterActive");
+  });
+
+  it("names the next chapter only while its level holds it back", () => {
+    const before = [8, 9, 10, 11, 12, 14, 15].map((n) => chapter(n).questId);
+    const locked = genin({ level: 22, completedQuests: done(...before) });
+    expect(getLevelLockedChapter(locked)?.chapter).toBe(16);
+    expect(getStoryDockItem(locked, [])).toMatchObject({
+      kind: "nextChapter",
+      chapter: { chapter: 16 },
+    });
+    expect(
+      getLevelLockedChapter(genin({ level: 24, completedQuests: done(...before) })),
+    ).toBeUndefined();
+    expect(getLevelLockedChapter(genin({ rank: "CHUNIN", level: 22 }))).toBeUndefined();
   });
 
   it("announces the Chunin Exams at level 27 whatever the story state", () => {

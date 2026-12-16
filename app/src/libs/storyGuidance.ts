@@ -159,18 +159,31 @@ export const isLapsedPlayer = (
  * What the dock shows once the Academy Trials are over, most urgent first, so it is
  * never empty: the story chapter to pick up or keep working on, a level-up waiting,
  * the next chapter as progress towards its level, then the best thing to do today.
+ *
+ * `academyQuestIds` are the lessons the Academy lists for the player right now:
+ * - array: only mark a chapter ready when its next quest is in this list;
+ * - `null`: the list is still loading, so hold off on marking the Academy ready;
+ * - `undefined`: unverified (direct callers or a failed query), so fail open.
  */
-export const getStoryDockItem = (user: StoryUser): StoryDockItem | null => {
+export const getStoryDockItem = (
+  user: StoryUser,
+  academyQuestIds?: readonly string[] | null,
+): StoryDockItem | null => {
   if (!user.rank || user.rank === "STUDENT") return null;
   if (isPromoted(user.rank)) return null;
   const story = getStoryProgress(user);
   const isExamReady = !story.examDone && user.level >= EXAM_LEVEL;
   const { current, currentQuestId } = story;
+  const isAtAcademy =
+    academyQuestIds === undefined ||
+    (academyQuestIds !== null &&
+      !!currentQuestId &&
+      academyQuestIds.includes(currentQuestId));
   if (
     !isExamReady &&
     current &&
     currentQuestId &&
-    (story.isCurrentActive || story.isCurrentUnlocked)
+    (story.isCurrentActive || (story.isCurrentUnlocked && isAtAcademy))
   ) {
     return {
       kind: story.isCurrentActive ? "chapterActive" : "chapterReady",
@@ -189,7 +202,8 @@ export const getStoryDockItem = (user: StoryUser): StoryDockItem | null => {
     return { kind: "assignXp", experience: unassigned };
   if (isExamReady)
     return story.isExamActive ? { kind: "examActive" } : { kind: "exam" };
-  if (current && currentQuestId) {
+  // Progress towards a chapter only while its level is what holds it back.
+  if (current && currentQuestId && user.level < current.level) {
     const needed = calcLevelRequirements(current.level - 1);
     const from = current.level > 2 ? calcLevelRequirements(current.level - 2) : 0;
     const progress =
@@ -206,6 +220,15 @@ export const getStoryDockItem = (user: StoryUser): StoryDockItem | null => {
     };
   }
   return { kind: "daily", sources: getXpSources(user, story.openLeadIds.length) };
+};
+
+/** The next story chapter when only its level holds it back, for the Academy to name. */
+export const getLevelLockedChapter = (user: StoryUser) => {
+  if (!user.rank || user.rank === "STUDENT" || isPromoted(user.rank)) return undefined;
+  const { current, isCurrentActive } = getStoryProgress(user);
+  return current && !isCurrentActive && user.level < current.level
+    ? current
+    : undefined;
 };
 
 /** Ways to earn the experience the next chapter needs, named so the gap reads as play. */
