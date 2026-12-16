@@ -92,7 +92,10 @@ import {
   questAttemptBlockMessage,
 } from "@/libs/questRun";
 import { availableRanks } from "@/libs/rank";
-import { reservedContentDeletionError } from "@/libs/reservedContent";
+import {
+  reservedContentDeletionError,
+  reservedQuestPlacementError,
+} from "@/libs/reservedContent";
 import {
   buildRewardChoiceCards,
   getUnavailableRewardCards,
@@ -919,10 +922,14 @@ export const questsRouter = createTRPCRouter({
       if (!canChangeContent(user.role)) {
         return errorResponse("Not allowed to edit quest");
       }
-      const editingStarterQuest =
-        entry.questType === "starter" || input.data.questType === "starter";
-      if (editingStarterQuest && !canEditStarterQuests(user.role)) {
-        return { success: false, message: `Not allowed to edit starter quests` };
+      if (!canEditStarterQuests(user.role)) {
+        const editingStarterQuest =
+          entry.questType === "starter" || input.data.questType === "starter";
+        if (editingStarterQuest) {
+          return { success: false, message: `Not allowed to edit starter quests` };
+        }
+        const placementError = reservedQuestPlacementError(entry.id, entry, input.data);
+        if (placementError) return errorResponse(placementError);
       }
       // Validate objective content before updating, keyed off the INCOMING quest (not the
       // stored row): newly authored dialog branches must always route onward,

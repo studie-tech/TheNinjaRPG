@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import * as gameConstants from "@/drizzle/constants";
 import {
+  BLACKSTEEL_CHAPTERS,
+  BLACKSTEEL_DEBRIEF_QUEST_ID,
   CS_SFX,
   HOME_FURNITURE_STARTERS,
   SAGE_MODE_ACTIVATION_JUTSU_ID,
@@ -11,6 +13,7 @@ import {
 import {
   RESERVED_CONTENT_IDS,
   reservedContentDeletionError,
+  reservedQuestPlacementError,
 } from "@/libs/reservedContent";
 import { deleteUser } from "@/server/utils/accountDeletion/deleteUserData";
 
@@ -80,5 +83,76 @@ describe("reserved content", () => {
         success: false,
       });
     }
+  });
+
+  describe("reserved quest placement", () => {
+    const debrief = {
+      questType: "story",
+      hidden: false,
+      prerequisiteQuestId: BLACKSTEEL_CHAPTERS.find((entry) => entry.chapter === 16)
+        ?.questId,
+    };
+
+    it("refuses to retype, hide or re-chain a story quest", () => {
+      for (const change of [
+        { questType: "battlepyramid" },
+        { hidden: true },
+        { prerequisiteQuestId: "some-other-quest" },
+        { prerequisiteQuestId: null },
+        { prerequisiteQuestId: "" },
+      ]) {
+        expect(
+          reservedQuestPlacementError(BLACKSTEEL_DEBRIEF_QUEST_ID, debrief, {
+            ...debrief,
+            ...change,
+          }),
+          JSON.stringify(change),
+        ).toContain("reserved quest");
+      }
+    });
+
+    it("names every changed field", () => {
+      expect(
+        reservedQuestPlacementError(BLACKSTEEL_DEBRIEF_QUEST_ID, debrief, {
+          questType: "mission",
+          hidden: true,
+          prerequisiteQuestId: "x",
+        }),
+      ).toContain("type, visibility, prerequisite");
+    });
+
+    it("allows text edits, omitted or empty-prerequisite aliases and ordinary quests", () => {
+      const open = { questType: "story", hidden: false, prerequisiteQuestId: null };
+      const { prerequisiteQuestId: _, ...withoutPrerequisite } = debrief;
+      expect(
+        reservedQuestPlacementError(BLACKSTEEL_DEBRIEF_QUEST_ID, debrief, debrief),
+      ).toBeNull();
+      expect(
+        reservedQuestPlacementError(
+          BLACKSTEEL_DEBRIEF_QUEST_ID,
+          debrief,
+          withoutPrerequisite,
+        ),
+      ).toBeNull();
+      expect(
+        reservedQuestPlacementError(
+          BLACKSTEEL_DEBRIEF_QUEST_ID,
+          { ...open, prerequisiteQuestId: "" },
+          open,
+        ),
+      ).toBeNull();
+      expect(
+        reservedQuestPlacementError(BLACKSTEEL_DEBRIEF_QUEST_ID, open, {
+          ...open,
+          prerequisiteQuestId: "",
+        }),
+      ).toBeNull();
+      expect(
+        reservedQuestPlacementError("staff-made-quest", debrief, {
+          ...debrief,
+          hidden: true,
+        }),
+      ).toBeNull();
+    });
   });
 });

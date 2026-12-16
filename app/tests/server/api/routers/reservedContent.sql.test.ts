@@ -1,5 +1,8 @@
-import { beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { eq } from "drizzle-orm";
 import {
+  BLACKSTEEL_CHAPTERS,
+  BLACKSTEEL_DEBRIEF_QUEST_ID,
   IMG_AVATAR_DEFAULT,
   TUTORIAL_ITEM_ID,
   TUTORIAL_JUTSU_ID,
@@ -11,11 +14,14 @@ import {
   item,
   jutsu,
   quest,
+  questHistory,
   userData,
   userItem,
   userJutsu,
 } from "@/drizzle/schema";
+import { Pusher } from "@/libs/pusher";
 import { RESERVED_CONTENT_IDS } from "@/libs/reservedContent";
+import * as socials from "@/libs/socials";
 import { deleteGameAssetForRollback } from "@/queries/contentReview";
 import { gameAssetRouter } from "@/server/api/routers/asset";
 import { bloodlineRouter } from "@/server/api/routers/bloodline";
@@ -24,6 +30,7 @@ import { jutsuRouter } from "@/server/api/routers/jutsu";
 import { profileRouter } from "@/server/api/routers/profile";
 import { questsRouter } from "@/server/api/routers/quests";
 import type { DrizzleClient } from "@/server/db";
+import { QuestValidator, SimpleObjective } from "@/validators/objectives";
 import {
   insertItems,
   insertJutsus,
@@ -186,5 +193,130 @@ describeWithDatabase("reserved content deletion guards", () => {
     expect(remaining.map(({ id }) => id).sort()).toEqual(
       [...new Set(RESERVED_CONTENT_IDS.asset)].sort(),
     );
+  });
+});
+
+describeWithDatabase("reserved quest placement guards", () => {
+  const editorId = "reserved-quest-editor";
+  const prerequisiteId = BLACKSTEEL_CHAPTERS.find(
+    (entry) => entry.chapter === 16,
+  )!.questId;
+  const baseQuestData = () =>
+    QuestValidator.parse({
+      name: "Chapter 16 Debrief",
+      description: "Report back after Deployment",
+      successDescription: "Debrief complete",
+      questType: "story",
+      hidden: false,
+      prerequisiteQuestId: prerequisiteId,
+      consecutiveObjectives: false,
+      tierLevel: null,
+      startsAt: null,
+      endsAt: null,
+      content: {
+        objectives: [
+          SimpleObjective.parse({ id: "report", task: "stats_trained", value: 1 }),
+        ],
+        reward: {},
+        sceneCharacters: ["character"],
+      },
+    });
+
+  beforeEach(async () => {
+    vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+    vi.spyOn(socials, "callDiscordContent").mockResolvedValue(undefined);
+    await resetTables(actionLog, questHistory, quest, userData);
+    await insertUsers([
+      { userId: editorId, role: "CONTENT", username: "ReservedEditor" },
+      { userId: staffId, role: "CONTENT-ADMIN", username: "ReservedStaff" },
+    ]);
+    await insertQuests([{ id: BLACKSTEEL_DEBRIEF_QUEST_ID, ...baseQuestData() }]);
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("rejects placement changes by content editors before writing to the database", async () => {
+    const database = forbidWrites(await getTestDatabase());
+    const editorCaller = callerForDatabase(questsRouter, editorId, database);
+    const data = baseQuestData();
+
+    for (const change of [
+      { questType: "mission" as const },
+      { hidden: true },
+      { prerequisiteQuestId: "other-quest" },
+      { prerequisiteQuestId: null },
+      { prerequisiteQuestId: "" },
+    ]) {
+      expect(
+        await editorCaller.update({
+          id: BLACKSTEEL_DEBRIEF_QUEST_ID,
+          data: { ...data, ...change },
+        }),
+        JSON.stringify(change),
+      ).toEqual({
+        success: false,
+        message: expect.stringContaining("reserved quest"),
+      });
+    }
+  });
+
+  it("allows content editors to edit non-placement fields with unchanged or omitted prerequisite", async () => {
+    const database = await getTestDatabase();
+    const editorCaller = callerForDatabase(questsRouter, editorId, database);
+    const data = baseQuestData();
+
+    expect(
+      await editorCaller.update({
+        id: BLACKSTEEL_DEBRIEF_QUEST_ID,
+        data: { ...data, description: "Updated debrief copy" },
+      }),
+    ).toMatchObject({ success: true });
+
+    const { prerequisiteQuestId: _, ...withoutPrerequisite } = data;
+    expect(
+      await editorCaller.update({
+        id: BLACKSTEEL_DEBRIEF_QUEST_ID,
+        data: {
+          ...withoutPrerequisite,
+          description: "Debrief copy without prerequisite",
+        },
+      }),
+    ).toMatchObject({ success: true });
+
+    const saved = await database.query.quest.findFirst({
+      where: eq(quest.id, BLACKSTEEL_DEBRIEF_QUEST_ID),
+    });
+    expect(saved).toMatchObject({
+      description: "Debrief copy without prerequisite",
+      questType: "story",
+      hidden: false,
+      prerequisiteQuestId: prerequisiteId,
+    });
+  });
+
+  it("allows content admins to override reserved quest placement", async () => {
+    const database = await getTestDatabase();
+    const adminCaller = callerForDatabase(questsRouter, staffId, database);
+
+    expect(
+      await adminCaller.update({
+        id: BLACKSTEEL_DEBRIEF_QUEST_ID,
+        data: {
+          ...baseQuestData(),
+          questType: "mission",
+          hidden: true,
+          prerequisiteQuestId: null,
+        },
+      }),
+    ).toMatchObject({ success: true });
+
+    const saved = await database.query.quest.findFirst({
+      where: eq(quest.id, BLACKSTEEL_DEBRIEF_QUEST_ID),
+    });
+    expect(saved).toMatchObject({
+      questType: "mission",
+      hidden: true,
+      prerequisiteQuestId: null,
+    });
   });
 });
