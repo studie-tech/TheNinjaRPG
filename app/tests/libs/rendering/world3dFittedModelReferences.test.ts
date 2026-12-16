@@ -3537,10 +3537,52 @@ it.each(["Male", "Female"])(
       );
       if (trait === "Low Ponytail") expect(wrapped).toBeUndefined();
       else expect(wrapped?.has("scarf")).toBe(true);
-      for (const layer of [scarf, plate])
+      expect(
+        fittedModelReferences(withSpriteEquipment(starter, [cloak, plate]), lookup),
+      ).toBeUndefined();
+      for (const profile of ["mask", "piercing"]) {
+        const layers = [
+          cloak,
+          { ...glasses, slot: profile === "piercing" ? "KEYSTONE" : "HEAD", profile },
+          { ...scarf, profile: "necklace" },
+        ];
+        const look = withSpriteEquipment(starter, layers);
+        const low = fittedModelReferences(look, lookup);
+        if (!refs || trait === "Low Ponytail") expect(low).toBeUndefined();
+        else
+          expect(low?.get("hooded-cloak")?.sha256).toBe(
+            fitted["hooded-cloak"].withLowRim.sha256,
+          );
         expect(
-          fittedModelReferences(withSpriteEquipment(starter, [cloak, layer]), lookup),
-        ).toBeUndefined();
+          await resolveFittedModelReferences(
+            withSpriteEquipment(starter, layers.reverse()),
+            lookup,
+          ),
+        ).toEqual(low);
+      }
+      for (const profile of ["scarf", "necklace", "beads"]) {
+        const accessory = { ...scarf, profile };
+        const dressed = withSpriteEquipment(starter, [cloak, accessory]);
+        const fittedLook = fittedModelReferences(dressed, lookup);
+        if (!refs || (profile === "scarf" && trait === "Low Ponytail")) {
+          expect(fittedLook).toBeUndefined();
+          continue;
+        }
+        expect(fittedLook?.get("hooded-cloak")).toEqual(refs.get("hooded-cloak"));
+        const basic = withSpriteEquipment(resolveSpriteAppearance({ gender }), [
+          cloak,
+          accessory,
+        ]);
+        const drape = fittedModelReferences(basic, lookup)?.get(profile);
+        expect(drape).toBeDefined();
+        expect(fittedLook?.get(profile)).toEqual(drape);
+        expect(
+          await resolveFittedModelReferences(
+            withSpriteEquipment(starter, [accessory, cloak]),
+            lookup,
+          ),
+        ).toEqual(fittedLook);
+      }
     }
   },
 );

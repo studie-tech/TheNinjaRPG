@@ -3247,6 +3247,11 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
     if (!shape) return;
     result.set(beard.profile, shape);
   }
+  // Lower the front rim for a pendant worn with a face accessory.
+  const needsLowRim =
+    result.has("hooded-cloak") &&
+    result.has("necklace") &&
+    (result.has("mask") || result.has("piercing"));
   // Check clearance against every visible layer, regardless of inventory slot.
   if (!replacesHair) {
     const hair = appearance.layers.find(({ slot }) => slot === "hair");
@@ -3282,13 +3287,11 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
           // A fitted shell for a plate or tail needs its own hood fold.
           if (
             foldedHoodConflicts.has(hair.profile) ||
-            result.get("hooded-cloak") !== fittings.get("hooded-cloak")?.manifest ||
-            result.has("scarf") ||
-            result.has("beads") ||
-            result.has("necklace")
+            (needsLowRim && hair.profile === lowPonytail) ||
+            result.get("hooded-cloak") !== fittings.get("hooded-cloak")?.manifest
           )
             return;
-          result.set("hooded-cloak", foldedCloak);
+          if (!needsLowRim) result.set("hooded-cloak", foldedCloak);
         }
         result.set(hair.profile, collarHair);
       }
@@ -3327,12 +3330,7 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
       if (result.has("scarf")) result.set("scarf", highScarf);
     }
   }
-  // Keep the pendant on the chest while the collar clears the face accessory.
-  if (
-    result.has("hooded-cloak") &&
-    result.has("necklace") &&
-    (result.has("mask") || result.has("piercing"))
-  ) {
+  if (needsLowRim) {
     if (result.get("hooded-cloak") !== fittings.get("hooded-cloak")?.manifest) return;
     result.set("hooded-cloak", lowRimCloak);
   }
