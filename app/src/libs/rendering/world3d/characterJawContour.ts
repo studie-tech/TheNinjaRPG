@@ -39,6 +39,25 @@ export const fitCharacterJawContour = (geometry: BufferGeometry, head: string) =
   geometry.computeBoundingSphere();
 };
 
+/** Shorten the lower mask and tuck its cheek seams inside the raised hood.
+ * The bridge and rear straps stay fixed so the mask follows the head. */
+export const fitMaskUnderHood = (geometry: BufferGeometry) => {
+  const position = geometry.getAttribute("position");
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      y = position.getY(i),
+      z = position.getZ(i);
+    const cheek =
+      MathUtils.clamp((Math.abs(x) - 0.038) / 0.03, 0, 1) *
+      MathUtils.clamp((z - 0.035) / 0.027, 0, 1);
+    const chin = MathUtils.clamp((1.565 - y) / 0.062, 0, 1);
+    position.setXY(i, x - Math.sign(x) * 0.008 * cheek, y + 0.016 * chin);
+  }
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+};
+
 /** Leave space for the chin or mask during forward bends while keeping the shoulders fixed. */
 export const lowerCharacterCollar = (geometry: BufferGeometry, drop: number) => {
   const position = geometry.getAttribute("position");

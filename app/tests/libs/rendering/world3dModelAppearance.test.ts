@@ -11,6 +11,7 @@ import { colorCharacterGeometry } from "@/libs/rendering/world3d/characterColors
 import {
   fitCharacterBandana,
   fitCharacterJawContour,
+  fitMaskUnderHood,
   foldCharacterHood,
   liftBeadsOverPendant,
   liftHoodEdge,
@@ -321,6 +322,40 @@ describe("3D appearance selection", () => {
       expect(drops(true, false)).toEqual([0]);
     },
   );
+  it("tucks the mask into a raised hood without shifting its bridge or rear straps", () => {
+    const fit = (top: string, hood: string, fitted = true) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "male",
+          layers: [
+            { slot: "CHEST", profile: top, color: "black" },
+            { slot: "HEAD", profile: hood, color: "black" },
+            { slot: "ITEM_1", profile: "mask", color: "red" },
+          ],
+        },
+        new Map([top, hood, "mask"].map((id) => [id, profile(id)])),
+        "walk",
+        fitted,
+      );
+    const jacket = fit("rugged-flak-jacket", "hood-horned");
+    expect(jacket.map((p) => p.tuckMask)).toEqual([false, false, true]);
+    expect(jacket.map((p) => p.collarDrop)).toEqual([0.012, 0, 0]);
+    expect(fit("plate", "hood")[2]?.tuckMask).toBe(true);
+    expect(fit("robe", "hood")[2]?.tuckMask).toBe(false);
+    expect(fit("plate", "hood", false)[2]?.tuckMask).toBe(false);
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(
+      new Float32Array([0, 1.58, 0.11, -0.08, 1.5, 0.075, 0.08, 1.57, -0.01]),
+      3,
+    );
+    geometry.setAttribute("position", vertices);
+    fitMaskUnderHood(geometry);
+    expect(vertices.getY(0)).toBeCloseTo(1.58, 5);
+    expect(vertices.getX(1)).toBeCloseTo(-0.072, 5);
+    expect(vertices.getY(1)).toBeCloseTo(1.516, 5);
+    expect(vertices.getX(2)).toBeCloseTo(0.08, 5);
+  });
   it("lowers both sides of the cloak rim beneath a scarf without pulling the cape", () => {
     const geometry = new BufferGeometry();
     const vertices = new BufferAttribute(
