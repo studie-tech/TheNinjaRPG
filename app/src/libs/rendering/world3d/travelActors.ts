@@ -35,6 +35,7 @@ import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/te
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { npcWalkPose } from "@/libs/storyScene";
 import { villageDutyPursuitPosition } from "@/libs/villageDuty";
+import { canonicalJson } from "@/utils/canonicalJson";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 
 /** Retain independently posed 3D actors through presence and movement updates; only appearance edits rebuild geometry. */
@@ -177,17 +178,18 @@ export const createWorldTravelActors = (options: {
           records.delete(key);
         }
       for (const placement of placements) {
-        const signature = JSON.stringify([
+        const scale = Math.max(0.25, Math.min(4, placement.user?.npcScale ?? 1));
+        const signature = canonicalJson([
           placement.user && resolveWorldActorAppearance(placement.user),
           placement.user?.avatar,
           placement.user?.avatarLight,
-          placement.user?.npcScale,
           placement.objective?.image,
           placement.battleId,
         ]);
         let record = records.get(placement.key);
         if (record?.signature === signature) {
           record.placement = placement;
+          record.root.scale.setScalar(scale);
           continue;
         }
         if (record) release(record);
@@ -211,9 +213,7 @@ export const createWorldTravelActors = (options: {
           yaw: 0,
           turnAt: performance.now() + 3000 + Math.random() * 4000,
         };
-        root.scale.setScalar(
-          Math.max(0.25, Math.min(4, placement.user?.npcScale ?? 1)),
-        );
+        root.scale.setScalar(scale);
         records.set(placement.key, record);
         container.add(root);
       }

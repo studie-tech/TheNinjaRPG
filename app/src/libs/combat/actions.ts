@@ -32,7 +32,7 @@ import {
 import type { Jutsu } from "@/drizzle/schema";
 import { applyBloodrightChanges } from "@/libs/bloodrightEffects";
 import { spriteActionAnimation } from "@/libs/characterSprites/actions";
-import { withSpriteEquipment } from "@/libs/characterSprites/appearance";
+import { withCapturedSpriteEquipment } from "@/libs/characterSprites/appearance";
 import type { BattleJutsu } from "@/libs/combat/catalog";
 import { BARRIER_DAMAGE_TAG_TYPES, COMBAT_SECONDS } from "@/libs/combat/constants";
 import { resolveElementalDamage } from "@/libs/combat/elementalDamage";
@@ -1562,15 +1562,10 @@ export const performBattleAction = (props: {
       !wearer.isMasked &&
       wearer.username !== "ANBU Member"
     ) {
-      wearer.spriteAppearance = withSpriteEquipment(
+      wearer.spriteAppearance = withCapturedSpriteEquipment(
         wearer.spriteBaseAppearance,
-        wearer.items
-          .filter((owned) => owned.equipped !== "NONE" && owned.quantity > 0)
-          .flatMap((owned) =>
-            wearer.spriteEquipment?.[owned.id]
-              ? [wearer.spriteEquipment[owned.id]!]
-              : [],
-          ),
+        wearer.items,
+        wearer.spriteEquipment,
       );
     }
   }
