@@ -41,6 +41,7 @@ import {
   resolveFittedModelReferences,
   scarfHairFor,
   usesWorkshopProportions,
+  wrapHairFit,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { characterModelNodes } from "@/libs/rendering/world3d/modelNodes";
@@ -539,7 +540,7 @@ export const characterModelAppearancePlan = (
         hiddenRegions: masks.get(layer),
         crownFit:
           layer === hairstyle && wrap
-            ? ("wrap" as const)
+            ? wrapHairFit(hairstyle.profile)
             : layer === hairLayer
               ? crownFit
               : undefined,
