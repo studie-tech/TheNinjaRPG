@@ -363,6 +363,20 @@ export const listWarCampForSettleObjectiveWarSchedule = (
 export const listWarCampForSyncWarCamps = (client: Pick<DrizzleClient, "query">) =>
   client.query.warCamp.findMany({ where: isNull(warCamp.resolvedAt) });
 
+/** List when each given war's latest camp closes, so `syncWarCamps` can schedule the next one. */
+export const listLatestWarCampEnds = (
+  client: Pick<DrizzleClient, "select">,
+  warIds: string[],
+) =>
+  client
+    .select({
+      warId: warCamp.warId,
+      endsAt: sql<Date>`MAX(${warCamp.endsAt})`.mapWith(warCamp.endsAt),
+    })
+    .from(warCamp)
+    .where(inArray(warCamp.warId, warIds))
+    .groupBy(warCamp.warId);
+
 /** Build the `sector` listing for `syncWarCamps`. */
 export const listSectorForSyncWarCamps = (client: Pick<DrizzleClient, "query">) =>
   client.query.sector.findMany();
@@ -378,7 +392,7 @@ export const listWarCampAiUserIds = (client: Pick<DrizzleClient, "query">) =>
 export const executeRowsForSyncWarCamps = (
   client: Pick<DrizzleClient, "execute">,
   w: { id: string },
-  slot: number,
+  dueAt: Date,
   selectedSector: number,
   guardianId: string,
   startsAt: Date,
@@ -386,7 +400,7 @@ export const executeRowsForSyncWarCamps = (
 ) =>
   client.execute(sql`
           INSERT IGNORE INTO ${warCamp} (id, warId, sector, guardianId, startsAt, endsAt)
-          SELECT ${`${w.id}:${slot}`}, ${war.id}, ${selectedSector}, ${guardianId}, ${startsAt}, ${endsAt}
+          SELECT ${`${w.id}:${dueAt.getTime()}`}, ${war.id}, ${selectedSector}, ${guardianId}, ${startsAt}, ${endsAt}
           FROM ${war} WHERE ${war.id} = ${w.id} AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
             AND ${objectiveWarCombatGuard()}
         `);

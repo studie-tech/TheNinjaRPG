@@ -23,6 +23,7 @@ import {
   insertWarContributionForApplyObjectiveWarAction,
   insertWarKillForApplyObjectiveWarAction,
   listGameSettingForFetchWarRules,
+  listLatestWarCampEnds,
   listSectorForSyncWarCamps,
   listWarCampAiUserIds,
   listWarCampForSettleObjectiveWarSchedule,
@@ -228,16 +229,26 @@ export const settleObjectiveWarSchedule = async (
   }
 };
 
-/** Settle overdue events, then create at most one camp per war/slot using its unique ID. */
+/**
+ * Settle overdue events, then open each active war's next camp: the first when combat
+ * starts, each later one `WAR_CAMP_INTERVAL_HOURS` after the previous camp closed. The
+ * camp ID names that due time, so concurrent runs create it once.
+ */
 export const syncWarCamps = async (
   client: DrizzleClient,
   wars: War[],
   now = new Date(),
 ) => {
-  const [camps, sectors, guardians] = await Promise.all([
+  const [camps, sectors, guardians, latestEnds] = await Promise.all([
     listWarCampForSyncWarCamps(client),
     listSectorForSyncWarCamps(client),
     listWarCampAiUserIds(client),
+    wars.length
+      ? listLatestWarCampEnds(
+          client,
+          wars.map((w) => w.id),
+        )
+      : [],
   ]);
   await Promise.all(
     wars.map((w) =>
@@ -255,19 +266,19 @@ export const syncWarCamps = async (
     now,
   );
   if (!guardians.length) return;
+  const durationMs = WAR_CAMP_DURATION_HOURS * 3600000;
   await Promise.all(
     wars
       .filter((w) => isObjectiveWarActive(w, now))
       .map(async (w) => {
-        const slot = Math.floor(
-          (now.getTime() - w.combatStartedAt!.getTime()) /
-            (WAR_CAMP_INTERVAL_HOURS * 3600000),
-        );
-        const startsAt = new Date(
-          w.combatStartedAt!.getTime() + slot * WAR_CAMP_INTERVAL_HOURS * 3600000,
-        );
-        const endsAt = new Date(startsAt.getTime() + WAR_CAMP_DURATION_HOURS * 3600000);
-        if (now >= endsAt) return;
+        const lastEnd = latestEnds.find((l) => l.warId === w.id)?.endsAt;
+        const dueAt = lastEnd
+          ? new Date(lastEnd.getTime() + WAR_CAMP_INTERVAL_HOURS * 3600000)
+          : w.combatStartedAt!;
+        if (now < dueAt) return;
+        // A camp that could not open during its whole window (no owned sector) opens late.
+        const startsAt = now.getTime() < dueAt.getTime() + durationMs ? dueAt : now;
+        const endsAt = new Date(startsAt.getTime() + durationMs);
         const owned = sectors.filter((s) =>
           [w.attackerVillageId, w.defenderVillageId].includes(s.villageId),
         );
@@ -278,7 +289,7 @@ export const syncWarCamps = async (
         await executeRowsForSyncWarCamps(
           client,
           w,
-          slot,
+          dueAt,
           selectedSector,
           guardianId,
           startsAt,
