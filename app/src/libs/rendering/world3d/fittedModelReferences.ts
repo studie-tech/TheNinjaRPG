@@ -42,7 +42,7 @@ for (const [id, entry] of Object.entries(fitted)) {
 // A fitted surface can coexist with one more piece outside its contact area.
 // Keep untested stacks and competing inner garments on the whole-outfit fallback.
 const collars = ["plate", "kitsune-armor", "rugged-flak-jacket"];
-const footwear = ["tabi", "footarmour", "legarmour"];
+const footwear = ["boots", "tabi", "footarmour", "legarmour"];
 const hands = ["gloves", "ring"];
 const arms = [...hands, "bracelet", "armarmour"];
 const face = ["mask", "glasses", "piercing", "crown", ...foxEars];
@@ -678,6 +678,7 @@ const lowScarf = characterManifestReferenceValidator.parse(
   fitted.scarf.withFaceAccessory,
 );
 const tuckedHairLayers = new Set([
+  "leather",
   "glasses",
   "mask",
   "piercing",
@@ -808,6 +809,8 @@ const clearOfBeard = new Set([
   "pants",
   "sandals",
   "footarmour",
+  "boots",
+  "belt",
   "tabi",
   "gloves",
   "armarmour",
@@ -826,6 +829,8 @@ const clearOfBeard = new Set([
 const lowPonytail = "hairstyle-17b4801af2";
 const clearOfCollarHair = new Set([
   ...clearOfBeard,
+  "headband",
+  "leather",
   ...collars,
   "robe",
   "beads",
@@ -937,10 +942,10 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
     "LEGS",
     [...foxTails, "skirt", "loose-training-trousers", "pants", "necklace", "legarmour"],
   ],
-  ["FEET", ["sandals", "tabi", "footarmour"]],
+  ["FEET", ["sandals", "boots", "tabi", "footarmour"]],
   ["HAND_1", ["gloves"]],
   ["WAIST", ["belt", "skirt", "sash", "scarf"]],
-  ["KEYSTONE", ["bracelet", "crown", "mask", "piercing", "ring"]],
+  ["KEYSTONE", ["necklace", "bracelet", "crown", "mask", "piercing", "ring"]],
   [
     "ITEM",
     [
@@ -3770,7 +3775,7 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
     appearance.layers.every(
       ({ slot, profile }) =>
         slot === "head" ||
-        (slot === "hair" ? profile === "hair-short" : starterLayers.has(profile)) ||
+        starterLayers.has(profile) ||
         (slot && leatherSeparates.get(slot) === profile),
     );
   const slots = new Set<string>();
@@ -3932,7 +3937,7 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
       const tucked = ponytail ? tiedPonytail : layeredHair.get(hair.profile);
       if (
         tucked &&
-        ((ponytail && result.has("crown")) ||
+        ((ponytail && (result.has("crown") || result.has("headband"))) ||
           appearance.layers.some(({ profile }) => tuckedHairLayers.has(profile)))
       ) {
         result.set(hair.profile, tucked);
@@ -3962,6 +3967,18 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
         if (result.has(jewel)) result.set(jewel, shape);
     }
   }
+  // The boot cuff is shaped for the starter trousers only.
+  if (
+    result.has("boots") &&
+    appearance.layers.some(
+      ({ slot, profile }) =>
+        slot &&
+        (wardrobeGroups.get(slot) ?? slot) === "LEGS" &&
+        profile !== "pants" &&
+        profile !== "necklace",
+    )
+  )
+    return;
   // The pouch sits against the fitted waistband.
   if (result.has("belt") && !result.has(foxTailPants) && !separates) return;
   if (accessories.has("neck") && collars.some((id) => result.has(id))) return;

@@ -210,6 +210,9 @@ export const createCharacterModel = (
           fitCharacterSeparates(geometry, piece);
         if (piece.wrapFit) fitCharacterBandana(geometry, piece.wrapFit);
         // Match the narrower bare scalp and its slightly farther-back centre.
+        if (piece.headbandFit === "bare")
+          geometry.scale(0.75, 1, 0.76).translate(0, -0.024, -0.008);
+        else if (piece.headbandFit === "hair") geometry.scale(0.95, 1, 0.98);
         if (piece.crownOnScalp) geometry.scale(0.76, 1, 0.8).translate(0, 0, -0.007);
         if (piece.hoodFold) foldCharacterHood(geometry, piece.hoodFold);
         if (piece.rolledRim) rollCloakRim(geometry);
@@ -433,6 +436,7 @@ export type CharacterModelPiece = {
   hideFringe?: boolean;
   openCrown?: boolean;
   crownOnScalp?: boolean;
+  headbandFit?: "bare" | "hair";
   wrapFit?: "bare" | "hair";
   hoodFold?: "shoulders" | "tail";
   crownFit?: CharacterHairFit;

@@ -370,7 +370,10 @@ export const characterModelAppearancePlan = (
   const leather = fitted && covering.some(({ profile }) => profile === "leather");
   const boots =
     fitted &&
-    covering.some(({ profile, slot }) => profile === "boots" && slot === "FEET");
+    covering.some(
+      ({ profile, slot }) =>
+        profile === "boots" && (slot === "FEET" || slot === "wardrobe-footwear"),
+    );
   const pants = fitted && covering.some(({ profile }) => profile === "pants");
   // A one-piece costume supplies its own hands and limbs. Separates still use
   // the exposed anatomy between their individual region boundaries.
@@ -415,6 +418,11 @@ export const characterModelAppearancePlan = (
     fitted &&
     covering.some(({ slot }) => slot === "bandana") &&
     fitsWardrobeBandana(covering);
+  // Complete costumes carry their own hair contours. Only the player recipe retains a starter shirt layer.
+  const headband =
+    fitted &&
+    appearance.layers.some(({ slot }) => slot === "shirt") &&
+    covering.some(({ profile, slot }) => profile === "headband" && slot === "HEAD");
   const crowned = shapeHair && covering.some(({ profile }) => profile === "crown");
   const raisedNape =
     visibleHoodFold && hairLayer
@@ -443,9 +451,10 @@ export const characterModelAppearancePlan = (
   const outerLayer = covering.some(({ profile }) =>
     ["plate", "kitsune-armor", "rugged-flak-jacket", "robe", "scarf"].includes(profile),
   );
+  const belted = pants && covering.some(({ profile }) => profile === "belt");
   const hairDrop =
     hairLayer?.profile === "hair-flowing"
-      ? { distance: cloak ? 0.21 : 0.27, braided: false }
+      ? { distance: cloak || belted ? 0.21 : 0.27, braided: false }
       : hairLayer?.profile === "hairstyle-88aa5bb834"
         ? { distance: cloak ? 0.015 : outerLayer ? 0.1 : 0.145, braided: true }
         : undefined;
@@ -563,6 +572,12 @@ export const characterModelAppearancePlan = (
               ? ("bare" as const)
               : ("hair" as const)
             : undefined,
+        headbandFit:
+          headband && layer.profile === "headband"
+            ? bareScalp
+              ? ("bare" as const)
+              : ("hair" as const)
+            : undefined,
         crownOnScalp: crownOnScalp && layer.profile === "crown",
         variant,
         colors,
@@ -573,7 +588,7 @@ export const characterModelAppearancePlan = (
         beltFit:
           pants && layer.profile === "belt" && !leather ? appearance.body : undefined,
         crownFit:
-          layer === hairstyle && wrap
+          layer === hairstyle && (wrap || headband)
             ? wrapHairFit(hairstyle.profile)
             : layer === hairLayer
               ? crownFit
@@ -709,6 +724,7 @@ export const characterModelLayoutsMatch = (
       part.tuckWaist === other.tuckWaist &&
       part.tuckCuffs === other.tuckCuffs &&
       part.beltFit === other.beltFit &&
+      part.headbandFit === other.headbandFit &&
       part.useRigFingers === other?.useRigFingers &&
       part.equipmentMotion === other?.equipmentMotion &&
       part.isTwoHanded === other?.isTwoHanded &&
@@ -818,6 +834,7 @@ const characterModelPiece = (
     openCrown: plan.openCrown,
     wrapFit: plan.wrapFit,
     crownOnScalp: plan.crownOnScalp,
+    headbandFit: plan.headbandFit,
     jawContour: plan.jawContour,
     crownFit: plan.crownFit,
     templeFit: plan.templeFit,
