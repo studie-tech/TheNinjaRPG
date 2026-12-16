@@ -84,7 +84,7 @@ export const foldCharacterHood = (
 export const tuckCharacterHair = (
   geometry: BufferGeometry,
   fit?: "glasses" | "ear" | "mask",
-  crownFit?: "band" | "ponytail",
+  crownFit?: "band" | "ponytail" | "open",
   collarTuck = false,
   sweepHair = false,
   hoodHair?: "shaggy" | "braids",
@@ -155,7 +155,9 @@ export const tuckCharacterHair = (
         // Taper toward the inside of the band without flattening adjacent strands together.
         const excess = radius - 0.88;
         const pressed = 0.88 + excess / (1 + excess / 0.081);
-        const scale = 1 - weight * (1 - pressed / radius);
+        // An open circlet leaves the tied locks at the back free to move.
+        const band = crownFit === "open" ? MathUtils.smoothstep(z, -0.115, -0.055) : 1;
+        const scale = 1 - band * weight * (1 - pressed / radius);
         position.setX(i, position.getX(i) * scale);
         position.setZ(i, (z + 0.01) * scale - 0.01);
       }

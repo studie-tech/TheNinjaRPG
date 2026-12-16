@@ -515,10 +515,6 @@ export const hasFittedHairline = (id: string) =>
   layeredHair.has(id) ||
   id === "hair-ponytail";
 
-// Tails can cross the rear band during bends. The windswept fringe needs a separate forehead fit.
-const crownConflicts = new Set(["hairstyle-fc1d81d2e1", "hair-tied", "hair-windswept"]);
-export const usesCrownHairFit = (profile: string) =>
-  !crownConflicts.has(profile) && hasFittedHairline(profile);
 const clearOfHair = new Set([
   "body",
   "shirt",
@@ -3432,7 +3428,6 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
   if (!replacesHair) {
     const hair = appearance.layers.find(({ slot }) => slot === "hair");
     if (hair) {
-      if (result.has("crown") && crownConflicts.has(hair.profile)) return;
       const ponytail = hair.profile === "hair-ponytail";
       if (
         !ponytail &&
