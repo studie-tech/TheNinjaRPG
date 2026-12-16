@@ -22,7 +22,7 @@ export const getSupplyRequestUserUpdate = (
   };
 };
 
-/** Describe the submitted stack; queue settlement and quest item/combat/fail-reward effects require an authoritative inventory read. */
+/** Describe the submitted stack; queue settlement and quest item/combat/fail-reward item effects require an authoritative inventory read. */
 export const getSupplyRequestInventoryUpdate = (
   stack: Pick<UserItem, "id" | "itemId" | "quantity">,
   quantity: number,
@@ -30,18 +30,16 @@ export const getSupplyRequestInventoryUpdate = (
   settlement: {
     craftingItemsChanged: boolean;
     startedQueuedJobs: number;
-    failRewardsGranted?: boolean;
+    failRewardItemsGranted?: boolean;
   },
   consequences: QuestConsequence[] = [],
 ) => {
   if (
     settlement.craftingItemsChanged ||
     settlement.startedQueuedJobs > 0 ||
-    settlement.failRewardsGranted ||
+    settlement.failRewardItemsGranted ||
     consequences.some((entry) =>
-      ["add_item", "remove_item", "combat", "random_encounter", "fail_quest"].includes(
-        entry.type,
-      ),
+      ["add_item", "remove_item", "combat", "random_encounter"].includes(entry.type),
     )
   )
     return;

@@ -36,10 +36,9 @@ import {
 import {
   formatGrantedRewardsSummary,
   type GetRewardResult,
-  getFailedObjectiveRewards,
+  getFailedObjectiveRewardsByQuest,
   type getReward,
-  getRewardedFailedQuestIds,
-  hasFailedObjectiveTitleRewards,
+  postProcessRewards,
 } from "@/libs/quest/rewards";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
@@ -47,6 +46,7 @@ import {
   getIsolatedPyramid,
   isManagedQuestRun,
 } from "@/libs/questRun";
+import { collapseRewards } from "@/libs/rewards";
 import { villageMissionCompletionEvents } from "@/libs/villageMission";
 import { nextSnapshotSql } from "@/queries/concurrency";
 import { reduceActiveFarmPlotTimers } from "@/queries/farming";
@@ -104,6 +104,8 @@ import type { InventoryQuantityChange } from "@/validators/inventory";
 import { QuestCompletionTasks, type QuestTrackerType } from "@/validators/objectives";
 import type { PetTask } from "@/validators/petTasks";
 import {
+  hasReward,
+  type ObjectiveRewardType,
   type PendingRewardChoice,
   PostProcessedRewardSchema,
 } from "@/validators/rewards";
@@ -738,6 +740,7 @@ export const handleQuestConsequences = async (
   claimed: boolean;
   battleAttempted: boolean;
   failRewardsGranted: boolean;
+  failRewardItemsGranted: boolean;
   inventoryChanges?: InventoryQuantityChange[];
   battleUserUpdate?: Pick<UserDeltaResponse, "userPatch" | "userDelta">;
   committedActivity?: UserRecoveryActivity;
@@ -871,18 +874,23 @@ export const handleQuestConsequences = async (
         });
         notifications.push("Quest team progress will update on your next request.");
       }
-      const { battleUserUpdate, itemsRemoved, committedActivity, failRewardsGranted } =
-        await executeClaimedQuestConsequences({
-          client,
-          user,
-          claimedAt: claimResult.claimedAt,
-          notifications,
-          startedQuestIds,
-          failConsequences,
-          collected,
-          deliveries,
-          opponent,
-        });
+      const {
+        battleUserUpdate,
+        itemsRemoved,
+        committedActivity,
+        failRewardsGranted,
+        failRewardItemsGranted,
+      } = await executeClaimedQuestConsequences({
+        client,
+        user,
+        claimedAt: claimResult.claimedAt,
+        notifications,
+        startedQuestIds,
+        failConsequences,
+        collected,
+        deliveries,
+        opponent,
+      });
 
       return {
         notifications,
@@ -895,6 +903,7 @@ export const handleQuestConsequences = async (
         ),
         battleAttempted: !!opponent,
         failRewardsGranted,
+        failRewardItemsGranted,
         ...(battleUserUpdate ? { battleUserUpdate } : {}),
         ...(committedActivity ? { committedActivity } : {}),
       };
@@ -905,6 +914,7 @@ export const handleQuestConsequences = async (
     claimed: !shouldClaimUserState,
     battleAttempted: false,
     failRewardsGranted: false,
+    failRewardItemsGranted: false,
   };
 };
 
@@ -940,9 +950,12 @@ const executeClaimedQuestConsequences = async ({
   let battleActivity: UserRecoveryActivity | undefined;
   const collectedItems = collected.flatMap(({ ids }) => ids);
   const endedQuestIds = [...new Set(failConsequences.flatMap((c) => c.ids))];
-  const rewardedFailedQuestIds = getRewardedFailedQuestIds(user, failConsequences);
+  const failedRewardsByQuest =
+    failConsequences.length > 0
+      ? getFailedObjectiveRewardsByQuest(user, failConsequences)
+      : new Map<string, ObjectiveRewardType>();
   const unrewardedEndedQuestIds = endedQuestIds.filter(
-    (id) => !rewardedFailedQuestIds.has(id),
+    (id) => !failedRewardsByQuest.has(id),
   );
   // Close each rewarded quest individually so only quests this request actually transitioned
   // from open to ended (rowsAffected > 0) can pay their authored fail-objective rewards.
@@ -957,7 +970,7 @@ const executeClaimedQuestConsequences = async ({
                   user,
                 )
               : undefined,
-            ...[...rewardedFailedQuestIds].map(async (questId) => {
+            ...[...failedRewardsByQuest.keys()].map(async (questId) => {
               const result = await updateQuestHistoryForExecuteClaimedQuestConsequences(
                 client,
                 [questId],
@@ -975,15 +988,23 @@ const executeClaimedQuestConsequences = async ({
   // Fail objectives pay their authored rewards (e.g. a failure badge) only for attempts
   // that this request atomically closed from open state.
   const failRewardPayout =
-    rewardedFailedQuestIds.size > 0 && closeQuests
+    failedRewardsByQuest.size > 0 && closeQuests
       ? (async () => {
           const closedQuestIds = await closeQuests;
-          if (closedQuestIds.size === 0) return false;
-          const failedObjectiveRewards = getFailedObjectiveRewards(
-            user,
-            failConsequences.filter((c) => !!c.ids[0] && closedQuestIds.has(c.ids[0])),
-          );
-          if (!failedObjectiveRewards) return false;
+          const closedRewards = [...closedQuestIds].flatMap((questId) => {
+            const reward = failedRewardsByQuest.get(questId);
+            return reward ? [reward] : [];
+          });
+          const [firstReward] = closedRewards;
+          if (!firstReward) {
+            return { failRewardsGranted: false, failRewardItemsGranted: false };
+          }
+          const combined =
+            closedRewards.length === 1 ? firstReward : collapseRewards(closedRewards);
+          if (!hasReward(combined)) {
+            return { failRewardsGranted: false, failRewardItemsGranted: false };
+          }
+          const failedObjectiveRewards = postProcessRewards(combined, user);
           const granted = await updateRewards({
             client,
             user,
@@ -999,15 +1020,19 @@ const executeClaimedQuestConsequences = async ({
           }
           const summary = formatGrantedRewardsSummary(failedObjectiveRewards, granted);
           if (summary.length > 0) notifications.push(`Received: ${summary.join(", ")}`);
-          return true;
+          return {
+            failRewardsGranted: true,
+            failRewardItemsGranted: granted.items.length > 0,
+          };
         })()
       : undefined;
-  const failRewardGrantsTitles =
-    rewardedFailedQuestIds.size > 0 &&
-    hasFailedObjectiveTitleRewards(user, failConsequences);
   // Title grants advance userData.updatedAt in SQL; finish them before concurrent
   // snapshot-claiming consequences (isolated starts, battle initiation) run.
-  if (failRewardGrantsTitles && (startedQuestIds.length > 0 || opponent)) {
+  if (
+    failedRewardsByQuest.size > 0 &&
+    (startedQuestIds.length > 0 || Boolean(opponent)) &&
+    [...failedRewardsByQuest.values()].some((reward) => reward.reward_titles.length > 0)
+  ) {
     await failRewardPayout;
   }
   // Start the delivery once so the mutation phase and the success check share one execution.
@@ -1163,11 +1188,15 @@ const executeClaimedQuestConsequences = async ({
         })()
       : Promise.resolve(),
   ]);
+  const failRewardResult = (await failRewardPayout) ?? {
+    failRewardsGranted: false,
+    failRewardItemsGranted: false,
+  };
   return {
     battleUserUpdate,
     committedActivity: battleActivity ?? questActivity,
     itemsRemoved: await itemRemoval,
-    failRewardsGranted: (await failRewardPayout) ?? false,
+    ...failRewardResult,
   };
 };
 

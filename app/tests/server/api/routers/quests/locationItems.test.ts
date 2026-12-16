@@ -11,6 +11,7 @@ const makeCaller = (
   entryPaid?: boolean,
   craftingItemsChanged = false,
   failRewardsGranted = false,
+  failRewardItemsGranted = false,
 ) => {
   const location = { sector: 1, longitude: 1, latitude: 1 };
   const quest = {
@@ -61,6 +62,7 @@ const makeCaller = (
     trackerResults: { consequences, notifications: [], questIdsUpdated: [] },
     craftingItemsChanged,
     failRewardsGranted,
+    failRewardItemsGranted,
   })) as never);
   const insertItems = vi.fn().mockResolvedValue({ rowsAffected: 1 });
   const drizzle = withEmptyIsolationHistory({
@@ -112,8 +114,17 @@ describe("location quest inventory signal", () => {
     expect((await caller.checkLocationQuest()).itemsChanged).toBe(true);
   });
 
-  it("requests inventory and profile refresh when the profile pass paid fail rewards", async () => {
-    const { caller } = makeCaller([], false, false, undefined, false, true);
+  it("requests only profile refresh when the profile pass paid non-item fail rewards", async () => {
+    const { caller } = makeCaller([], false, false, undefined, false, true, false);
+    expect(await caller.checkLocationQuest()).toMatchObject({
+      success: true,
+      itemsChanged: false,
+      requiresUserRefresh: true,
+    });
+  });
+
+  it("requests inventory and profile refresh when the profile pass paid item fail rewards", async () => {
+    const { caller } = makeCaller([], false, false, undefined, false, true, true);
     expect(await caller.checkLocationQuest()).toMatchObject({
       success: true,
       itemsChanged: true,

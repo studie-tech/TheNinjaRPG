@@ -145,8 +145,8 @@ export const getCraftingUserUpdate = ({
  * Describe what a confirmed craft changed in the crafter's views: the material stacks it
  * took, the output stacks it started with their inventory relations, and the queue entry
  * of a waiting craft. Withhold it when the request settled queued crafts, restored stale
- * stack claims, or granted fail-objective rewards, which changed rows the client has not
- * loaded.
+ * stack claims, or granted fail-objective item rewards, which changed rows the client has
+ * not loaded.
  */
 export const getCraftItemCacheUpdate = ({
   updatedUser,
@@ -160,7 +160,7 @@ export const getCraftItemCacheUpdate = ({
   updatedUser: {
     craftingItemsChanged: boolean;
     startedQueuedJobs: number;
-    failRewardsGranted?: boolean;
+    failRewardItemsGranted?: boolean;
   };
   restoredStaleClaims: boolean;
   useritems: Pick<UserItem, "id" | "itemId" | "quantity">[];
@@ -172,7 +172,7 @@ export const getCraftItemCacheUpdate = ({
   if (
     updatedUser.craftingItemsChanged ||
     updatedUser.startedQueuedJobs > 0 ||
-    updatedUser.failRewardsGranted ||
+    updatedUser.failRewardItemsGranted ||
     restoredStaleClaims
   )
     return undefined;

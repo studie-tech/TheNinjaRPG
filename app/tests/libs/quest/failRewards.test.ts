@@ -4,6 +4,7 @@ import { getNewTrackers } from "@/libs/quest";
 import {
   formatGrantedRewardsSummary,
   getFailedObjectiveRewards,
+  getFailedObjectiveRewardsByQuest,
 } from "@/libs/quest/rewards";
 import {
   mergePartyProgress,
@@ -205,6 +206,46 @@ describe("fail_quest objective rewards", () => {
         { type: "fail_quest", ids: ["q1"], objectiveId: "w1" },
       ]),
     ).toBeUndefined();
+  });
+
+  it("groups eligible fail_quest rewards by quest ID, deduplicates objectives, and omits unrewarded quests", () => {
+    const rewardedQuest = trackerQuest(
+      "q1",
+      [
+        choice,
+        win,
+        {
+          id: "f1",
+          task: "fail_quest" as const,
+          description: "",
+          reward_money: 100,
+          reward_packages: [
+            {
+              id: "pack-title",
+              name: "Title Pack",
+              description: "",
+              rewards: { reward_titles: ["fallen-title"] },
+            },
+          ],
+        },
+      ],
+      "story",
+    );
+    const unrewardedQuest = trackerQuest(
+      "q2",
+      [choice, win, { id: "f2", task: "fail_quest" as const, description: "" }],
+      "story",
+    );
+    const user = makeUser([rewardedQuest, unrewardedQuest]);
+    const rewardsByQuest = getFailedObjectiveRewardsByQuest(user, [
+      { type: "fail_quest", ids: ["q1"], objectiveId: "f1" },
+      { type: "fail_quest", ids: ["q1"], objectiveId: "f1" },
+      { type: "fail_quest", ids: ["q2"], objectiveId: "f2" },
+    ]);
+
+    expect([...rewardsByQuest.keys()]).toEqual(["q1"]);
+    expect(rewardsByQuest.get("q1")?.reward_money).toBe(100);
+    expect(rewardsByQuest.get("q1")?.reward_titles).toEqual(["fallen-title"]);
   });
 
   it("deduplicates repeated fail_quest consequences for the same quest and objective", () => {

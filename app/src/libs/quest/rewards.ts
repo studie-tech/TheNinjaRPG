@@ -470,35 +470,44 @@ const getEligibleFailedObjectivePayloads = (
     : [];
 };
 
-/** Distinct quest IDs whose `fail_quest` consequences carry eligible authored rewards. */
-export const getRewardedFailedQuestIds = (
+/**
+ * Collapsed, eligible `fail_quest` objective rewards grouped by quest ID.
+ * Deduplicates repeated `(questId, objectiveId)` pairs and omits quests whose fail objectives
+ * carry no authored rewards, so callers can inspect eligibility, title grants, and per-quest
+ * payouts from a single pass.
+ */
+export const getFailedObjectiveRewardsByQuest = (
   user: FailedObjectiveRewardUser,
   consequences: QuestConsequence[],
-): Set<string> => {
-  const questIds = new Set<string>();
+): Map<string, ObjectiveRewardType> => {
+  const seen = new Set<string>();
+  const payloadsByQuest = new Map<string, ObjectiveRewardType[]>();
   for (const consequence of consequences) {
+    const questId = consequence.ids[0];
+    if (consequence.type !== "fail_quest" || !questId || !consequence.objectiveId) {
+      continue;
+    }
+    const key = `${questId}:${consequence.objectiveId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     const payloads = getEligibleFailedObjectivePayloads(user, consequence);
-    if (
-      payloads.length > 0 &&
-      hasReward(collapseRewards(payloads)) &&
-      consequence.ids[0]
-    ) {
-      questIds.add(consequence.ids[0]);
+    if (payloads.length === 0) continue;
+    const existing = payloadsByQuest.get(questId);
+    if (existing) {
+      existing.push(...payloads);
+    } else {
+      payloadsByQuest.set(questId, payloads);
     }
   }
-  return questIds;
+  const rewardsByQuest = new Map<string, ObjectiveRewardType>();
+  for (const [questId, payloads] of payloadsByQuest) {
+    const collapsed = collapseRewards(payloads);
+    if (hasReward(collapsed)) {
+      rewardsByQuest.set(questId, collapsed);
+    }
+  }
+  return rewardsByQuest;
 };
-
-/** Whether any eligible `fail_quest` consequence carries a title reward (direct or packaged). */
-export const hasFailedObjectiveTitleRewards = (
-  user: FailedObjectiveRewardUser,
-  consequences: QuestConsequence[],
-): boolean =>
-  consequences.some((consequence) =>
-    getEligibleFailedObjectivePayloads(user, consequence).some(
-      (payload) => payload.reward_titles.length > 0,
-    ),
-  );
 
 /**
  * Rewards authored on the `fail_quest` objectives that end quests in these consequences.
@@ -509,19 +518,10 @@ export const getFailedObjectiveRewards = (
   user: FailedObjectiveRewardUser & Parameters<typeof postProcessRewards>[1],
   consequences: QuestConsequence[],
 ): PostProcessedRewards | undefined => {
-  const seen = new Set<string>();
-  const payloads = consequences.flatMap((consequence) => {
-    const questId = consequence.ids[0];
-    if (consequence.type !== "fail_quest" || !questId || !consequence.objectiveId) {
-      return [];
-    }
-    const key = `${questId}:${consequence.objectiveId}`;
-    if (seen.has(key)) return [];
-    seen.add(key);
-    return getEligibleFailedObjectivePayloads(user, consequence);
-  });
-  if (payloads.length === 0) return undefined;
-  const collapsed = collapseRewards(payloads);
+  const rewards = [...getFailedObjectiveRewardsByQuest(user, consequences).values()];
+  const [first] = rewards;
+  if (!first) return undefined;
+  const collapsed = rewards.length === 1 ? first : collapseRewards(rewards);
   return hasReward(collapsed) ? postProcessRewards(collapsed, user) : undefined;
 };
 

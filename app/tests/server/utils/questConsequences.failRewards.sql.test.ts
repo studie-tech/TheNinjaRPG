@@ -184,6 +184,7 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
 
     expect(result.claimed).toBe(true);
     expect(result.failRewardsGranted).toBe(true);
+    expect(result.failRewardItemsGranted).toBe(false);
     expect(result.notifications).toEqual([
       "The mission ended in failure.",
       "Received: Failure Badge, 150 ryo",
@@ -740,5 +741,42 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
     expect(result.requiresUserRefresh).toBe(true);
     expect(result.inventoryChanges).toBeUndefined();
     expect(result.notifications).toContain("Received: 3x Kunai, 150 ryo");
+  });
+
+  it("signals only profile refresh from checkLocationQuest when a fail_quest pays non-item rewards", async () => {
+    const db = await getTestDatabase();
+    await insertQuestHistory([
+      {
+        id: "attempt-loc-badge-only",
+        userId: playerId,
+        questId: "story-fail",
+        questType: "story",
+        completed: 0,
+        endAt: null,
+      },
+    ]);
+    await db
+      .update(userData)
+      .set({
+        questData: [
+          QuestTracker.parse({
+            id: "story-fail",
+            goals: [
+              ObjectiveTracker.parse({
+                id: "choice-obj",
+                done: true,
+                selectedNextObjectiveId: "fail-obj",
+              }),
+            ],
+          }),
+        ],
+      })
+      .where(eq(userData.userId, playerId));
+
+    const result = await (await callerFor(questsRouter, playerId)).checkLocationQuest();
+    expect(result.success).toBe(true);
+    expect(result.itemsChanged).toBe(false);
+    expect(result.requiresUserRefresh).toBe(true);
+    expect(result.notifications).toContain("Received: Failure Badge, 150 ryo");
   });
 });

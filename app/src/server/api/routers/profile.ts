@@ -3011,7 +3011,12 @@ export const fetchUpdatedUser = async (
       }
       if (result.user)
         result.user.requiresProgressionRefresh ||= result.requiresProgressionRefresh;
-      return { isPyramidIsolated: false, failRewardsGranted: false, ...result };
+      return {
+        isPyramidIsolated: false,
+        failRewardsGranted: false,
+        failRewardItemsGranted: false,
+        ...result,
+      };
     }
   }
   throw serverError("CONFLICT", "User state changed concurrently; please try again");
@@ -3880,6 +3885,7 @@ const fetchUpdatedUserOnce = async (
       startedQueuedJobs: settlement.startedQueuedJobs,
       craftingItemsChanged: settlement.craftingItemsChanged,
       failRewardsGranted: consequenceResult.failRewardsGranted,
+      failRewardItemsGranted: consequenceResult.failRewardItemsGranted,
       /** Due regeneration left for the caller's claim under `deferPassiveSettlement`. */
       passiveSettlement,
     };

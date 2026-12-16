@@ -63,6 +63,7 @@ describeWithDatabase("quest battle rejection feedback", () => {
         claimed: true,
         battleAttempted: true,
         failRewardsGranted: false,
+        failRewardItemsGranted: false,
       });
       expect(await client.query.battle.findMany()).toHaveLength(0);
       const saved = await client.query.userData.findFirst({

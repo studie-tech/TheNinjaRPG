@@ -1881,6 +1881,7 @@ export const questsRouter = createTRPCRouter({
           trackerResults,
           craftingItemsChanged,
           failRewardsGranted: profileFailRewardsGranted,
+          failRewardItemsGranted: profileFailRewardItemsGranted,
           isPyramidIsolated,
         },
         useritems,
@@ -1950,6 +1951,7 @@ export const questsRouter = createTRPCRouter({
         battleAttempted,
         inventoryChanges,
         failRewardsGranted: locationFailRewardsGranted,
+        failRewardItemsGranted: locationFailRewardItemsGranted,
       } = await handleQuestConsequences(
         ctx.drizzle,
         user,
@@ -1961,6 +1963,9 @@ export const questsRouter = createTRPCRouter({
       );
       const failRewardsGranted = Boolean(
         profileFailRewardsGranted || locationFailRewardsGranted,
+      );
+      const failRewardItemsGranted = Boolean(
+        profileFailRewardItemsGranted || locationFailRewardItemsGranted,
       );
 
       user.questData = trackers;
@@ -1977,7 +1982,7 @@ export const questsRouter = createTRPCRouter({
           craftingItemsChanged ||
           // Rolled objective ambushes are local to handleQuestConsequences.
           battleAttempted ||
-          failRewardsGranted ||
+          failRewardItemsGranted ||
           [...trackerResults.consequences, ...consequences].some(
             (consequence) =>
               ((consequence.type === "add_item" ||
@@ -1990,7 +1995,7 @@ export const questsRouter = createTRPCRouter({
           !inventoryRecovered &&
           !craftingItemsChanged &&
           !battleAttempted &&
-          !failRewardsGranted &&
+          !failRewardItemsGranted &&
           trackerResults.consequences.every((entry) => entry.type === "update_user")
             ? inventoryChanges
             : undefined,

@@ -600,6 +600,23 @@ describe("item-granting flows", () => {
         reads.forEach((read) =>
           expect(read).toHaveBeenCalledTimes(itemsChanged ? 3 : 2),
         );
+        updateUser.mockClear();
+        await options.onSuccess(
+          {
+            success: true,
+            itemsChanged: false,
+            requiresUserRefresh: true,
+            notifications: [],
+            questData: [],
+            updateAt,
+          },
+          undefined,
+          options.onMutate(),
+        );
+        expect(updateUser).toHaveBeenCalledWith(undefined, { revision: 17 });
+        reads.forEach((read) =>
+          expect(read).toHaveBeenCalledTimes(itemsChanged ? 3 : 2),
+        );
       } finally {
         unsubscribe.forEach((stop) => stop());
         client.clear();
