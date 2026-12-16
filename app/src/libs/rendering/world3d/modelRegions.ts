@@ -6,10 +6,16 @@ import { characterBodyParts } from "@/validators/characterAsset";
 /** Remove covered triangles while retaining each primitive's material and all skin/colour attributes. */
 export const maskCharacterRegions = (
   geometry: BufferGeometry,
-  hidden: ReadonlySet<number> | undefined,
-  hideFringe = false,
-  openCrown = false,
-  hiddenBeads = 0,
+  {
+    hiddenRegions: hidden,
+    hideFringe,
+    openCrown,
+    hiddenBeads = 0,
+    hideBuckle,
+  }: Pick<
+    CharacterModelPiece,
+    "hiddenRegions" | "hideFringe" | "openCrown" | "hiddenBeads" | "hideBuckle"
+  >,
 ) => {
   const regions = geometry.getAttribute("_body_region");
   const positions = geometry.getAttribute("position");
@@ -41,6 +47,20 @@ export const maskCharacterRegions = (
       if (surface && triangle.every((vertex) => surface.getX(vertex) === 2)) continue;
       // End the circlet behind the ears so the hair tie can pass through the back.
       if (openCrown && triangle.some((vertex) => positions.getZ(vertex) < -0.055))
+        continue;
+      // The trouser clasp sits forward of the waistband. Keep the side pouch
+      // and its hardware when the robe supplies the visible fastening.
+      if (
+        hideBuckle &&
+        triangle.every(
+          (vertex) =>
+            positions.getX(vertex) > -0.008 &&
+            positions.getX(vertex) < 0.05 &&
+            positions.getY(vertex) > 0.929 &&
+            positions.getY(vertex) < 0.971 &&
+            positions.getZ(vertex) > 0.115,
+        )
+      )
         continue;
       indices.push(...triangle);
     }

@@ -519,6 +519,39 @@ describe("3D appearance selection", () => {
     expect(geometry.boundingBox?.min.x).toBe(vertices.getX(0));
   });
 
+  it("keeps the trouser pouch when the robe supplies the clasp", () => {
+    const choose = (top: string, fitted = true) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "female",
+          layers: [
+            { slot: "CHEST", profile: top, color: "gray" },
+            { slot: "legs", profile: "pants", color: "black" },
+          ],
+        },
+        new Map([top, "pants"].map((id) => [id, profile(id)])),
+        "walk",
+        fitted,
+      );
+    const robe = choose("robe");
+    expect(robe.map((p) => p.hideBuckle)).toEqual([false, true]);
+    expect(choose("robe", false).some((p) => p.hideBuckle)).toBe(false);
+    expect(choose("shirt").some((p) => p.hideBuckle)).toBe(false);
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(new Float32Array(27), 3);
+    for (const [i, x] of [0.02, -0.09, 0.02].entries()) {
+      const z = i === 2 ? 0.105 : 0.13;
+      vertices.setXYZ(i * 3, x, 0.93, z);
+      vertices.setXYZ(i * 3 + 1, x + 0.01, 0.93, z);
+      vertices.setXYZ(i * 3 + 2, x, 0.96, z);
+    }
+    geometry.setAttribute("position", vertices);
+    geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(9), 1));
+    maskCharacterRegions(geometry, robe[1]!);
+    expect([...geometry.index!.array]).toEqual([3, 4, 5, 6, 7, 8]);
+  });
+
   it("lifts only the front beads when a scarf supports both strands", () => {
     const choose = (top: string, fitted = true) =>
       characterModelAppearancePlan(
@@ -878,7 +911,7 @@ describe("3D appearance selection", () => {
     );
     geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(4), 1));
     geometry.setIndex([0, 1, 2, 1, 2, 3]);
-    maskCharacterRegions(geometry, undefined, false, true);
+    maskCharacterRegions(geometry, { openCrown: true });
     expect(Array.from(geometry.index?.array ?? [])).toEqual([0, 1, 2]);
   });
 
@@ -1136,7 +1169,7 @@ describe("3D appearance selection", () => {
       "_surface",
       new BufferAttribute(new Uint8Array([2, 2, 2, 4, 4, 4, 8, 8, 8]), 1),
     );
-    maskCharacterRegions(geometry, undefined, true);
+    maskCharacterRegions(geometry, { hideFringe: true });
     expect(Array.from(geometry.index?.array ?? [])).toEqual([3, 4, 5, 6, 7, 8]);
     geometry.dispose();
   });
@@ -1411,7 +1444,7 @@ describe("3D appearance selection", () => {
     geometry.addGroup(0, 6, 0);
     geometry.addGroup(6, 3, 1);
     const source = geometry.clone();
-    maskCharacterRegions(geometry, new Set([1]));
+    maskCharacterRegions(geometry, { hiddenRegions: new Set([1]) });
     expect([...geometry.index!.array]).toEqual([3, 4, 5, 6, 7, 8]);
     expect(geometry.groups).toEqual([
       { start: 0, count: 3, materialIndex: 0 },
@@ -1513,7 +1546,7 @@ it.each([
     );
     geometry.setIndex(strand);
     geometry.addGroup(0, strand.length, 1);
-    maskCharacterRegions(geometry, undefined, false, false, 1);
+    maskCharacterRegions(geometry, { hiddenBeads: 1 });
     expect(Array.from(geometry.index?.array ?? [])).toEqual(
       strand.slice(indices, -indices),
     );
