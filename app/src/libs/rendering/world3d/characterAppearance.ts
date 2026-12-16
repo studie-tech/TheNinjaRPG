@@ -29,6 +29,7 @@ import {
 } from "@/libs/rendering/world3d/characterModel";
 import {
   hasFittedHairline,
+  hoodFoldFor,
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
   usesCrownHairFit,
@@ -140,6 +141,7 @@ export const loadCharacterModelAppearance = async (
       definitions,
       requestedAnimation,
       Boolean(fitted),
+      hoodFoldFor(fitted?.get("hooded-cloak")),
     );
     const { rig, motions, grips } = characterModelMotionPlan(
       plan,
@@ -257,6 +259,7 @@ export const loadCharacterModelAppearance = async (
               definitions,
               animation,
               Boolean(fitted),
+              hoodFoldFor(fitted?.get("hooded-cloak")),
             ),
           );
           layouts.set(animation, matches);
@@ -276,6 +279,7 @@ export const characterModelAppearancePlan = (
   definitions: ReadonlyMap<string, CharacterModelProfile>,
   animation: CharacterAnimationName,
   fitted = false,
+  hoodFold?: ReturnType<typeof hoodFoldFor>,
 ) => {
   // Geometry, coverage and palettes share the same verified definition in previews and gameplay.
   const catalog = {
@@ -351,6 +355,8 @@ export const characterModelAppearancePlan = (
     hair = hairLayer?.color ?? "black",
     eyes = head?.eyes ?? "blue";
   const shapeHair = fitted && hairLayer && hasFittedHairline(hairLayer.profile);
+  const visibleHoodFold =
+    shapeHair && visible.includes(hairLayer) ? hoodFold : undefined;
   const crownFit =
     fitted &&
     hairLayer &&
@@ -419,6 +425,7 @@ export const characterModelAppearancePlan = (
         hiddenRegions: masks.get(layer),
         crownFit: layer === hairLayer ? crownFit : undefined,
         templeFit: layer === hairLayer ? templeFit : undefined,
+        hoodFold: layer.profile === "hooded-cloak" ? visibleHoodFold : undefined,
         lowerCollar:
           fitted &&
           appearance.body === "male" &&
@@ -608,5 +615,6 @@ const characterModelPiece = (
     crownFit: plan.crownFit,
     templeFit: plan.templeFit,
     lowerCollar: plan.lowerCollar,
+    hoodFold: plan.hoodFold,
   };
 };

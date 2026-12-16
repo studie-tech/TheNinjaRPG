@@ -10,6 +10,7 @@ import {
 import { colorCharacterGeometry } from "@/libs/rendering/world3d/characterColors";
 import {
   fitCharacterJawContour,
+  foldCharacterHood,
   lowerCharacterCollar,
   tuckCharacterHair,
 } from "@/libs/rendering/world3d/characterJawContour";
@@ -285,6 +286,28 @@ describe("3D appearance selection", () => {
       expect(lowered("male", "head-elderly", false)).toEqual([false, false]);
     },
   );
+  it.each(["shoulders", "tail"] as const)(
+    "folds only the upper hood behind the clasp for %s",
+    (fit) => {
+      const geometry = new BufferGeometry();
+      const vertices = new BufferAttribute(
+        new Float32Array([0, 1.56, -0.16, 0, 1.56, 0.12, 0, 1.25, -0.16]),
+        3,
+      );
+      geometry.setAttribute("position", vertices);
+      foldCharacterHood(geometry, fit);
+      expect(vertices.getY(0)).toBeCloseTo(fit === "tail" ? 1.455 : 1.5, 5);
+      expect(vertices.getZ(0)).toBeCloseTo(fit === "tail" ? -0.172 : -0.19, 5);
+      expect(vertices.getY(1)).toBeCloseTo(1.56, 5);
+      expect(vertices.getY(2)).toBe(1.25);
+      expect(geometry.boundingBox?.min.z).toBeCloseTo(
+        fit === "tail" ? -0.172 : -0.19,
+        5,
+      );
+      expect(geometry.getAttribute("normal").array.every(Number.isFinite)).toBe(true);
+    },
+  );
+
   it("keeps the shoulders and torso fixed when lowering the neckline", () => {
     const geometry = new BufferGeometry();
     const vertices = new BufferAttribute(
