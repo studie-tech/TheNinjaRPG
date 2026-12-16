@@ -61,8 +61,8 @@ export const createTravelPose = () => {
 };
 
 const capturePose = (root: Object3D, start: number, duration: number) => {
-  const layout = root.children[0];
-  const joints: {
+  let layout = root.children[0];
+  let joints: {
     bone: Object3D;
     from: Vector3;
     rotation: Quaternion;
@@ -80,7 +80,8 @@ const capturePose = (root: Object3D, start: number, duration: number) => {
       });
     }
   });
-  const feet = joints.filter(({ bone }) => /^foot-?1$/.test(bone.name));
+  const findFeet = () => joints.filter(({ bone }) => /^foot-?1$/.test(bone.name));
+  let feet = findFeet();
   const point = new Vector3();
   return {
     restore: () => {
@@ -90,8 +91,25 @@ const capturePose = (root: Object3D, start: number, duration: number) => {
       }
     },
     apply: (now: number) => {
-      if (!joints.length || layout !== root.children[0] || now >= start + duration)
-        return false;
+      if (!joints.length || now >= start + duration) return false;
+      // A zoom can replace the rig between samples. Carry the starting pose
+      // across shared joints and leave detail-specific decorations untouched.
+      if (layout !== root.children[0]) {
+        layout = root.children[0];
+        const byName = new Map<string, Object3D>();
+        layout?.traverse((bone) => {
+          if (bone.name && (bone instanceof Bone || bone.name === characterGroundNode))
+            byName.set(bone.name, bone);
+        });
+        joints = joints.filter((joint) => {
+          const replacement = byName.get(joint.bone.name);
+          if (!replacement) return false;
+          joint.bone = replacement;
+          return true;
+        });
+        if (!joints.length) return false;
+        feet = findFeet();
+      }
       const weight = 1 - MathUtils.smoothstep(now - start, 0, duration);
       for (const j of joints) {
         j.target.copy(j.bone.position);
