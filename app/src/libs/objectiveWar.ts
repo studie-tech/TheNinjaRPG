@@ -24,7 +24,6 @@ import {
   type WarRules,
 } from "@/validators/war";
 
-<<<<<<< HEAD
 /** Shared enabled-state label for staff settings and player-facing rules. */
 export const WAR_RULE_ENABLED_LABEL = "Enable objective village wars";
 
@@ -87,7 +86,7 @@ export const WAR_RULE_GROUPS = [
     ],
   },
 ] as const;
-=======
+
 type WarParticipantLike = Pick<
   WarParticipant,
   "villageId" | "warHealth" | "warHealthMax" | "espionage" | "eliminatedAt"
@@ -128,7 +127,6 @@ export const getWarObjectives = (
   },
 ): WarObjectiveLike[] =>
   activeWar.warObjectives ?? activeWar.objectiveState?.objectives ?? [];
->>>>>>> 1c2e387e (Add World War)
 
 /** Whether the user holds a mercenary appointment in any of the wars. */
 export const isWarMercenary = (
