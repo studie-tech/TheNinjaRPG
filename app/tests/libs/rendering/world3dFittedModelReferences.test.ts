@@ -859,6 +859,47 @@ it("keeps the complete Sealwright coat and guards together across portrait sizes
   ).toBeUndefined();
 });
 it.each(["Male", "Female"])(
+  "fits the %s scarf to a single collar or hood in either order",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    for (const [slot, profile, variant] of [
+      ["CHEST", "plate", fitted.scarf.overHighCollar],
+      ["CHEST", "kitsune-armor", fitted.scarf.overHighCollar],
+      ["CHEST", "rugged-flak-jacket", fitted.scarf.overHighCollar],
+      ["CHEST", "hooded-cloak", fitted.scarf.overHighCollar],
+      ["HEAD", "hood", fitted.scarf.aroundHood],
+      ["HEAD", "hood-horned", fitted.scarf.aroundHood],
+    ] as const) {
+      const garment = { slot, profile, color: "gray" };
+      const scarf = { slot: "WAIST", profile: "scarf", color: "blue" };
+      for (const layers of [
+        [garment, scarf],
+        [scarf, garment],
+      ]) {
+        const look = withSpriteEquipment(starter, layers);
+        const refs = fittedModelReferences(look, lookup);
+        expect(refs?.get("scarf")?.sha256).toBe(variant.sha256);
+        expect(await resolveFittedModelReferences(look, lookup)).toEqual(refs);
+        expect(
+          fittedModelReferences(look, (id) =>
+            id === "scarf" ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
+        expect(
+          fittedModelReferences(
+            withSpriteEquipment(starter, [
+              ...layers,
+              { slot: "ITEM_2", profile: "beads", color: "red" },
+            ]),
+            lookup,
+          ),
+        ).toBeUndefined();
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "routes the %s pendant around one garment in either order",
   async (gender) => {
     const starter = resolveSpriteAppearance({ gender });
@@ -945,8 +986,14 @@ it.each(["Male", "Female"])(
     expect(fittedModelReferences(worn, lookup)?.get("hood")?.sha256).toBe(
       fitted.hood.manifest.sha256,
     );
+    const wrapped = withSpriteEquipment(starter, [
+      hood,
+      { slot: "ITEM_1", profile: "scarf", color: "black" },
+    ]);
+    expect(fittedModelReferences(wrapped, lookup)?.get("scarf")?.sha256).toBe(
+      fitted.scarf.aroundHood.sha256,
+    );
     for (const [slot, profile] of [
-      ["ITEM_1", "scarf"],
       ["KEYSTONE", "crown"],
       ["KEYSTONE", "piercing"],
       ["ITEM_2", "beads"],
