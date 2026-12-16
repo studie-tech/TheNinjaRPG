@@ -573,11 +573,28 @@ it.each(["Male", "Female"])(
             id === profile ? lookup("shirt") : lookup(id),
           ),
         ).toBeUndefined();
+        const crowned = withSpriteEquipment(look, [
+          { slot: "KEYSTONE", profile: "crown", color: "gold" },
+        ]);
+        const crownedRefs = fittedModelReferences(crowned, lookup);
+        expect(crownedRefs?.get(profile)?.sha256).toBe(fitted[profile].manifest.sha256);
+        const shape =
+          design === "wide-hat"
+            ? fitted.crown.withWideHat
+            : design === "helmet-horned"
+              ? fitted.crown.withHelmet
+              : design === "hood" || design === "hood-horned"
+                ? fitted.crown.withHood
+                : fitted.crown.withFoxEars;
+        expect(crownedRefs?.get("crown")?.sha256).toBe(shape.sha256);
+        expect(
+          fittedModelReferences(crowned, (id) =>
+            id === profile ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
         expect(
           fittedModelReferences(
-            withSpriteEquipment(look, [
-              { slot: "KEYSTONE", profile: "crown", color: "gold" },
-            ]),
+            { ...crowned, layers: crowned.layers.filter((l) => l.slot !== "hair") },
             lookup,
           ),
         ).toBeUndefined();
