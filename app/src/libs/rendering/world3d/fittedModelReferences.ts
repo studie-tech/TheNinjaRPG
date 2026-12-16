@@ -42,6 +42,7 @@ for (const [id, entry] of Object.entries(fitted)) {
 // A fitted surface can coexist with one more piece outside its contact area.
 // Keep untested stacks and competing inner garments on the whole-outfit fallback.
 const collars = ["plate", "kitsune-armor", "rugged-flak-jacket"];
+const uniformShoes = ["shoes-eee79e3fc1", "shoes-731f9d5ace", "shoes-f30e45cd9d"];
 const footwear = ["boots", "tabi", "footarmour", "legarmour"];
 const hands = ["gloves", "ring"];
 const arms = [...hands, "bracelet", "armarmour"];
@@ -960,7 +961,7 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
     "LEGS",
     [...foxTails, "skirt", "loose-training-trousers", "pants", "necklace", "legarmour"],
   ],
-  ["FEET", ["sandals", "boots", "tabi", "footarmour"]],
+  ["FEET", ["sandals", "boots", "tabi", "footarmour", ...uniformShoes]],
   ["HAND_1", ["gloves"]],
   ["WAIST", ["belt", "skirt", "sash", "scarf"]],
   ["KEYSTONE", ["necklace", "bracelet", "crown", "mask", "piercing", "ring"]],
@@ -1867,6 +1868,21 @@ const kazeOutfit = new Map([
   ["HEAD", "rounded-hood"],
   ["BACK", "plain-travel-cloak"],
   ["HAND_1", "elemental-staff"],
+]);
+
+const maskedCourierOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "pants"],
+  ["feet", "sandals"],
+  ["CHEST", "tunic-26461ceca3"],
+  ["LEGS", "trousers-dc67cb83f6"],
+  ["FEET", "shoes-eee79e3fc1"],
+  ["HEAD", "headwear-85d99e4047"],
+  ["NECKLACE", "scarf"],
+  ["HAND", "gloves"],
+  ["BELT", "belt"],
+  ["MASK", "mask"],
 ]);
 
 const bilgeCrewOutfit = new Map([
@@ -3197,6 +3213,7 @@ const completeOutfits = {
     kaizenArakuroOutfit,
     motZoellaOutfit,
     waywardBladeOutfit,
+    maskedCourierOutfit,
     bilgeCrewOutfit,
     forbiddenSorcererOutfit,
     wanderingSamuraiOutfit,
@@ -4105,9 +4122,19 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
         if (result.has(jewel)) result.set(jewel, shape);
     }
   }
-  // The boot cuff is shaped for the starter trousers only.
+  const uniformShoe = uniformShoes.find((id) => result.has(id));
   if (
-    result.has("boots") &&
+    uniformShoe &&
+    appearance.layers.some(
+      ({ profile }) =>
+        footwear.includes(profile) ||
+        (profile !== uniformShoe && uniformShoes.includes(profile)),
+    )
+  )
+    return;
+  // High cuffs need starter trousers unless a complete outfit fits the shin.
+  if (
+    (uniformShoe || result.has("boots")) &&
     appearance.layers.some(
       ({ slot, profile }) =>
         slot &&
