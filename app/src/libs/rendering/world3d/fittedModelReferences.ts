@@ -116,11 +116,13 @@ allowThirdLayer("helmet-horned", "scarf", [
   ...collars,
 ]);
 allowThirdLayer("helmet-horned", "crown", ["gem", "hooded-cloak", "robe", ...collars]);
-allowThirdLayer("helmet-horned", "mask", ["beads", "robe"]);
+allowThirdLayer("helmet-horned", "mask", ["beads", "robe", "hooded-cloak", ...collars]);
+allowThirdLayer("helmet-horned", "gem", ["hooded-cloak", "plate", "robe"]);
 allowThirdLayer("helmet-horned", "plate", ["robe", "rugged-flak-jacket"]);
 for (const hood of ["hood", "hood-horned"]) {
   allowThirdLayer(hood, "crown", ["gem", ...collars]);
-  allowThirdLayer(hood, "mask", ["scarf"]);
+  allowThirdLayer(hood, "mask", neckwear);
+  allowThirdLayer(hood, "gem", ["plate"]);
 }
 for (const top of ["rugged-flak-jacket", "kitsune-armor"]) {
   allowThirdLayer(top, "gem", ["helmet-horned", "hood", "hood-horned", "sash"]);
@@ -143,25 +145,28 @@ allowThirdLayer("armarmour", "ring", [
   "rugged-flak-jacket",
 ]);
 allowThirdLayer("armarmour", "bracelet", ["gem"]);
+allowThirdLayer("plate", "gem", ["armarmour", "scarf", "sash"]);
+allowThirdLayer("robe", "gem", ["sash"]);
 allowThirdLayer("bracelet", "ring", ["plate"]);
 allowThirdLayer("gem", "piercing", ["helmet-horned", "hood", "hood-horned"]);
-allowThirdLayer("plate", "sash", ["hooded-cloak", "robe", "scarf"]);
+allowThirdLayer("plate", "sash", ["hooded-cloak", "robe", "scarf", foxTailSkirt]);
 allowThirdLayer("hooded-cloak", "necklace", [
   ...foxEars,
   ...foxTails,
   "mask",
   "piercing",
 ]);
-allowThirdLayer("hooded-cloak", "gem", foxTails);
+allowThirdLayer("hooded-cloak", "gem", [...foxTails, "scarf"]);
 allowThirdLayer("hooded-cloak", "sash", [
   "rugged-flak-jacket",
-  foxTailPants,
+  ...foxTails,
   shortFoxEars,
 ]);
 allowThirdLayer("crown", "gem", foxEars);
 allowThirdLayer("crown", shortFoxEars, ["robe", "beads"]);
 allowThirdLayer("beads", "necklace", [shortFoxEars]);
-allowThirdLayer("kitsune-armor", foxTailSkirt, ["plate", "sash", "skirt"]);
+allowThirdLayer("kitsune-armor", foxTailSkirt, ["plate", "sash"]);
+allowThirdLayer("kitsune-armor", "skirt", foxTails);
 
 // When two garments require different cuts, the outer silhouette determines
 // the drape. The jacket pockets also need a lower sash under a plate.
