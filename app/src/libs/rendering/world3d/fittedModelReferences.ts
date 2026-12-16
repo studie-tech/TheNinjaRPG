@@ -142,7 +142,9 @@ for (const hood of ["hood", "hood-horned"]) {
   allowThirdLayer(hood, "crown", ["gem", "hooded-cloak", "robe", ...collars]);
   allowThirdLayer(hood, "mask", neckwear);
   allowThirdLayer(hood, "gem", ["plate"]);
-  allowThirdLayer(hood, "hooded-cloak", ["rugged-flak-jacket"]);
+  allowThirdLayer(hood, "hooded-cloak", ["rugged-flak-jacket", "kitsune-armor"]);
+  allowThirdLayer(hood, "plate", ["robe", "rugged-flak-jacket"]);
+  allowThirdLayer(hood, "robe", ["scarf"]);
 }
 for (const top of ["rugged-flak-jacket", "kitsune-armor"]) {
   allowThirdLayer(top, "gem", ["helmet-horned", "hood", "hood-horned", "sash"]);
@@ -314,8 +316,14 @@ for (const top of scarfTops) {
     drapeOver.set(layerKey("scarf", top, hood), top);
 }
 allowThirdLayer("scarf", "hooded-cloak", scarfAccessories);
-allowThirdLayer("scarf", "robe", ["armarmour", "sash", "necklace"]);
-allowThirdLayer("hooded-cloak", "plate", ["hood", "hood-horned", "scarf"]);
+allowThirdLayer("scarf", "robe", ["armarmour", "sash", "necklace", "hooded-cloak"]);
+allowThirdLayer("scarf", "plate", ["robe", "rugged-flak-jacket"]);
+allowThirdLayer("hooded-cloak", "plate", [
+  "hood",
+  "hood-horned",
+  "scarf",
+  "rugged-flak-jacket",
+]);
 
 allowThirdLayer("scarf", "crown", [...foxEars, "wide-hat"]);
 
