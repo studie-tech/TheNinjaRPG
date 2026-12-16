@@ -3345,3 +3345,49 @@ it.each([
     ).toBeUndefined();
   },
 );
+
+it.each(["Male", "Female"])(
+  "tucks the %s scarf inside a compatible collar when the face or head is covered",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const scarf = { slot: "ITEM_1", profile: "scarf", color: "red" };
+    for (const [top, profile] of [
+      ["plate", "mask"],
+      ["hooded-cloak", "piercing"],
+      ["kitsune-armor", "hood"],
+      ["plate", "hood-horned"],
+    ] as const) {
+      const collar = { slot: "CHEST", profile: top, color: "gray" };
+      const accessory = {
+        slot: profile === "piercing" ? "KEYSTONE" : "HEAD",
+        profile,
+        color: "black",
+      };
+      for (const order of [
+        [collar, scarf, accessory],
+        [accessory, scarf, collar],
+      ]) {
+        const outfit = withSpriteEquipment(starter, order);
+        const refs = fittedModelReferences(outfit, lookup);
+        expect(refs?.get("scarf")?.sha256).toBe(fitted.scarf.withHeadwear.sha256);
+        expect(await resolveFittedModelReferences(outfit, lookup)).toEqual(refs);
+        expect(
+          fittedModelReferences(outfit, (id) =>
+            id === top ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
+      }
+    }
+    for (const [top, profile] of [
+      ["rugged-flak-jacket", "mask"],
+      ["hooded-cloak", "hood"],
+    ] as const) {
+      const outfit = withSpriteEquipment(starter, [
+        scarf,
+        { slot: "CHEST", profile: top, color: "gray" },
+        { slot: "HEAD", profile, color: "black" },
+      ]);
+      expect(fittedModelReferences(outfit, lookup)).toBeUndefined();
+    }
+  },
+);
