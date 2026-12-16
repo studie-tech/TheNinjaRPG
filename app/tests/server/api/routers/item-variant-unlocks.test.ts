@@ -227,7 +227,10 @@ describeWithDatabase("item variant unlock requirements", () => {
       .update(itemVariant)
       .set({ requiredItemId: null })
       .where(eq(itemVariant.id, "variant"));
-    expect(await api.delete({ id: "token" })).toMatchObject({ success: true });
+    // The staff member still owns a token, so the delete has to be forced.
+    expect(await api.delete({ id: "token", force: true })).toMatchObject({
+      success: true,
+    });
     expect(await db.select().from(item).where(eq(item.id, "token"))).toHaveLength(0);
   });
 
@@ -268,7 +271,7 @@ describeWithDatabase("item variant unlock requirements", () => {
         },
       ]),
     );
-    expect(await api.delete({ id: "token" })).toMatchObject({
+    expect(await api.delete({ id: "token", force: true })).toMatchObject({
       success: false,
       message: expect.stringContaining("Delete incomplete"),
     });
@@ -397,11 +400,13 @@ describeWithDatabase("item variant unlock requirements", () => {
         craftingFinishedAt: new Date(),
       });
       const failed = callerForDatabase(itemRouter, "staff", failStatements(db, table));
-      await expect(failed.delete({ id: "token" })).rejects.toThrow(
+      await expect(failed.delete({ id: "token", force: true })).rejects.toThrow(
         "Statement failed on purpose",
       );
       expect(await db.select().from(item).where(eq(item.id, "token"))).toHaveLength(0);
-      const logs = await db.select().from(actionLog);
+      const deletionLogs = async () =>
+        (await db.select().from(actionLog)).filter((log) => log.relatedValue === 0);
+      const logs = await deletionLogs();
       expect(logs).toHaveLength(1);
       expect(logs[0]).toMatchObject({
         userId: "staff",
@@ -409,10 +414,17 @@ describeWithDatabase("item variant unlock requirements", () => {
         relatedId: "token",
         changes: ["Deleted: Token"],
       });
+      // The parent is gone, so the cleanup retry needs no force.
       expect(
         await (await callerFor(itemRouter, "staff")).delete({ id: "token" }),
       ).toMatchObject({ success: true });
-      expect(await db.select().from(actionLog)).toEqual(logs);
+      expect(await deletionLogs()).toEqual(logs);
+      // Owners are logged once before their copies go, so cleanup retries keep the original record without duplicating it.
+      const ownerLogs = (await db.select().from(actionLog)).filter(
+        (log) => log.relatedValue === 2,
+      );
+      expect(ownerLogs).toHaveLength(1);
+      expect((ownerLogs[0]?.changes as string[] | undefined)?.[1]).toBe("staff: 2");
       expect(await db.select().from(itemVariant)).toHaveLength(0);
       expect(await db.select().from(userItemVariant)).toHaveLength(0);
       expect(await db.select().from(userItem)).toHaveLength(0);

@@ -761,56 +761,287 @@ describe("staff item selector refreshes", () => {
     },
   );
 
+  /** Render the item list with one item whose delete dialog reports `impact`. */
+  const renderManualItems = (
+    impact: client.RouterOutputs["item"]["getDeleteImpact"] | undefined,
+    options?: {
+      deleteItem?: (
+        input: client.RouterInputs["item"]["delete"],
+      ) => Promise<client.RouterOutputs["item"]["delete"]>;
+      isError?: boolean;
+      isFetching?: boolean;
+      itemOverride?: Partial<typeof data>;
+      openDialog?: boolean;
+    },
+  ) => {
+    const listedItem = { ...data, ...options?.itemOverride };
+    const deleteItem =
+      options?.deleteItem ?? vi.fn(async () => ({ success: true, message: "Deleted" }));
+    const refetch = vi.fn(async () => undefined);
+    const refetchImpact = vi.fn(async () => undefined);
+    const useImpactQuery = vi.fn(() => ({
+      data: impact,
+      isError: options?.isError ?? false,
+      isFetching: options?.isFetching ?? false,
+      refetch: refetchImpact,
+    }));
+    const useDeleteMutation = vi.fn(
+      (
+        mutationOptions?: UseMutationOptions<
+          client.RouterOutputs["item"]["delete"],
+          Error,
+          client.RouterInputs["item"]["delete"]
+        >,
+      ) => useMutation({ ...mutationOptions, mutationFn: deleteItem }),
+    );
+    Object.assign(client.api.item, {
+      getAll: {
+        useInfiniteQuery: () => ({
+          data: { pages: [{ data: [listedItem] }] },
+          isFetching: false,
+          isPending: false,
+          refetch,
+          fetchNextPage: async () => undefined,
+          hasNextPage: false,
+        }),
+      },
+      getDeleteImpact: { useQuery: useImpactQuery },
+      create: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
+      delete: { useMutation: useDeleteMutation },
+    });
+    vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
+    vi.spyOn(itemFiltering, "default").mockImplementation(() => null);
+    vi.spyOn(itemFiltering, "useFiltering").mockReturnValue({
+      itemType: "ANY",
+      cf: { isReady: true },
+    } as never);
+    vi.spyOn(itemFiltering, "getFilter").mockReturnValue({} as never);
+    vi.spyOn(ItemWithEffects, "default").mockImplementation(({ deleteControl }) => (
+      <div>{deleteControl}</div>
+    ));
+    const view = render(<ManualItems />, { wrapper });
+    if (options?.openDialog !== false) {
+      fireEvent.click(view.getByRole("button", { name: `Delete ${listedItem.name}` }));
+    }
+    return {
+      view,
+      refetch,
+      refetchImpact,
+      listedItem,
+      deleteItem,
+      useImpactQuery,
+      useDeleteMutation,
+    };
+  };
+
   it.each([true, false])(
     "refreshes token variant choices only after a successful parent deletion (success=%s)",
     async (success) => {
-      const refetch = vi.fn(async () => undefined);
       const deleteItem = vi.fn(async () => ({
         success,
         message: success ? "Deleted" : "Cannot delete",
       }));
-      Object.assign(client.api.item, {
-        getAll: {
-          useInfiniteQuery: () => ({
-            data: { pages: [{ data: [data] }] },
-            isFetching: false,
-            isPending: false,
-            refetch,
-            fetchNextPage: async () => undefined,
-            hasNextPage: false,
-          }),
-        },
-        create: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
-        delete: {
-          useMutation: (
-            options: UseMutationOptions<
-              client.RouterOutputs["item"]["delete"],
-              Error,
-              client.RouterInputs["item"]["delete"]
-            >,
-          ) => useMutation({ ...options, mutationFn: deleteItem }),
-        },
-      });
-      vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
-      vi.spyOn(itemFiltering, "default").mockImplementation(() => null);
-      vi.spyOn(itemFiltering, "useFiltering").mockReturnValue({
-        itemType: "ANY",
-        cf: { isReady: true },
-      } as never);
-      vi.spyOn(itemFiltering, "getFilter").mockReturnValue({} as never);
-      vi.spyOn(ItemWithEffects, "default").mockImplementation(({ item, onDelete }) => (
-        <button type="button" onClick={() => onDelete?.(item.id)}>
-          Delete parent item
-        </button>
-      ));
-      const view = render(<ManualItems />, { wrapper });
-      fireEvent.click(view.getByRole("button", { name: "Delete parent item" }));
-      await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
-      expect(deleteItem).toHaveBeenCalledWith({ id: data.id }, expect.anything());
+      const { view, refetch, refetchImpact } = renderManualItems(
+        { ownerCount: 0, quantity: 0, quests: [], items: [], inUse: false },
+        { deleteItem },
+      );
+      expect(view.getByText(/no quest or item references it/)).toBeTruthy();
+      fireEvent.click(view.getByRole("button", { name: "Delete item" }));
+      await waitFor(() => expect(deleteItem).toHaveBeenCalledTimes(1));
+      expect(deleteItem).toHaveBeenCalledWith(
+        { id: data.id, force: false },
+        expect.anything(),
+      );
+      // A refused delete re-checks who owns the item instead of refreshing the list.
+      await waitFor(() =>
+        expect(success ? refetch : refetchImpact).toHaveBeenCalledTimes(1),
+      );
+      expect(refetch).toHaveBeenCalledTimes(success ? 1 : 0);
       expect(catalogueInvalidations.getVariantNames).toHaveBeenCalledTimes(
         success ? 1 : 0,
       );
       expect(catalogueInvalidations.getAllNames).toHaveBeenCalledTimes(success ? 1 : 0);
     },
   );
+
+  it("forces the delete of an owned item only after its name is typed and locks controls while deleting", async () => {
+    let resolveDelete!: (value: client.RouterOutputs["item"]["delete"]) => void;
+    const deleteItem = vi.fn(
+      () =>
+        new Promise<client.RouterOutputs["item"]["delete"]>((resolve) => {
+          resolveDelete = resolve;
+        }),
+    );
+    const { view, refetch } = renderManualItems(
+      {
+        ownerCount: 3,
+        quantity: 5,
+        quests: [
+          { id: "q1", name: "Pick the presents!" },
+          { id: "q2", name: "Quest 2" },
+          { id: "q3", name: "Quest 3" },
+          { id: "q4", name: "Quest 4" },
+          { id: "q5", name: "Quest 5" },
+          { id: "q6", name: "Quest 6" },
+        ],
+        items: [],
+        inUse: true,
+      },
+      { deleteItem },
+    );
+    expect(view.getByText(/3 players own it/)).toBeTruthy();
+    expect(view.getByText(/Referenced by 6 quests:/)).toBeTruthy();
+    expect(view.getByText(/Those objectives or rewards would break\./)).toBeTruthy();
+    const editorLink = view.getByRole("link", { name: /Open editor to hide/ });
+    expect(editorLink.querySelector("button")).toBeNull();
+    const input = view.getByLabelText("Delete anyway");
+    expect(input.getAttribute("aria-describedby")).toBe(`delete-item-hint-${data.id}`);
+    expect(input.getAttribute("spellcheck")).toBe("false");
+    expect(input.getAttribute("autocorrect")).toBe("off");
+    expect(input.getAttribute("autocapitalize")).toBe("off");
+    const proceed = view.getByRole("button", { name: "Delete from 3 players" });
+    expect(proceed.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(input, { target: { value: "Shop" } });
+    expect(view.queryByText("Name does not match.")).toBeNull();
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+    expect(input.getAttribute("aria-describedby")).toBe(`delete-item-hint-${data.id}`);
+    expect(proceed.hasAttribute("disabled")).toBe(true);
+    fireEvent.blur(input);
+    expect(view.getByText("Name does not match.")).toBeTruthy();
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(input, { target: { value: "Shop i" } });
+    expect(view.queryByText("Name does not match.")).toBeNull();
+    fireEvent.change(input, { target: { value: "Wrong name" } });
+    expect(view.getByText("Name does not match.")).toBeTruthy();
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toContain(
+      `delete-item-mismatch-${data.id}`,
+    );
+    expect(proceed.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(input, { target: { value: ` ${data.name} ` } });
+    expect(view.queryByText("Name does not match.")).toBeNull();
+    expect(proceed.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(proceed);
+    await waitFor(() => expect(deleteItem).toHaveBeenCalledTimes(1));
+    expect(view.queryByRole("link", { name: /Open editor to hide/ })).toBeNull();
+    expect(
+      view
+        .getByRole("button", { name: /Open editor to hide/ })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    expect(input.hasAttribute("disabled")).toBe(true);
+    expect(
+      view.getByRole("button", { name: "Show 1 more" }).hasAttribute("disabled"),
+    ).toBe(true);
+    await act(async () => {
+      resolveDelete({ success: true, message: "Deleted" });
+    });
+    await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    expect(deleteItem).toHaveBeenCalledWith(
+      { id: data.id, force: true },
+      expect.anything(),
+    );
+  });
+
+  it("caps long reference lists and resets expanded state when the dialog closes", () => {
+    const { view } = renderManualItems({
+      ownerCount: 0,
+      quantity: 0,
+      quests: Array.from({ length: 7 }, (_, i) => ({
+        id: `q${i + 1}`,
+        name: `Quest ${i + 1}`,
+      })),
+      items: Array.from({ length: 6 }, (_, i) => ({
+        id: `i${i + 1}`,
+        name: `Chest ${i + 1}`,
+      })),
+      inUse: true,
+    });
+    expect(view.getByText(/Quest 5/)).toBeTruthy();
+    expect(view.queryByText(/Quest 6/)).toBeNull();
+    expect(view.getByText(/Chest 5/)).toBeTruthy();
+    expect(view.queryByText(/Chest 6/)).toBeNull();
+
+    fireEvent.click(view.getByRole("button", { name: "Show 2 more" }));
+    expect(view.getByText(/Quest 7/)).toBeTruthy();
+    expect(view.getByRole("button", { name: "Show fewer" })).toBeTruthy();
+
+    const closeButton = view
+      .getAllByRole("button", { name: "Close" })
+      .find((button) => button.id === `delete-item-${data.id}-close`);
+    expect(closeButton).toBeDefined();
+    fireEvent.click(closeButton as HTMLButtonElement);
+    fireEvent.click(view.getByRole("button", { name: `Delete ${data.name}` }));
+    expect(view.queryByText(/Quest 6/)).toBeNull();
+    expect(view.getByRole("button", { name: "Show 2 more" })).toBeTruthy();
+  });
+
+  it("tailors the hide recommendation when the item is already hidden", () => {
+    const { view } = renderManualItems(
+      {
+        ownerCount: 1,
+        quantity: 2,
+        quests: [],
+        items: [],
+        inUse: true,
+      },
+      { itemOverride: { hidden: true } },
+    );
+    expect(view.getByText("Already hidden (recommended)")).toBeTruthy();
+    expect(
+      view.getByText(/already hidden from players without deleting anyone's copy/),
+    ).toBeTruthy();
+    expect(view.getByRole("link", { name: "Open editor" })).toBeTruthy();
+    expect(view.queryByText(/Open editor to hide/)).toBeNull();
+  });
+
+  it("shows a retryable error instead of a spinner when the delete impact query fails", () => {
+    const { view, refetchImpact } = renderManualItems(undefined, {
+      isError: true,
+      isFetching: false,
+    });
+    const alert = view.getByRole("alert");
+    expect(alert.textContent).toContain(
+      `Could not check whether players or content still use ${data.name}`,
+    );
+    expect(alert.className).toContain("border-destructive/40");
+    expect(view.queryByText("Checking who still has this item")).toBeNull();
+    expect(view.getByRole("button", { name: "Delete" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+    fireEvent.click(view.getByRole("button", { name: "Retry" }));
+    expect(refetchImpact).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides stale impact data and disables delete while the impact query is refetching", () => {
+    const { view, deleteItem } = renderManualItems(
+      {
+        ownerCount: 0,
+        quantity: 0,
+        quests: [],
+        items: [],
+        inUse: false,
+      },
+      { isFetching: true },
+    );
+    expect(view.getByText("Checking who still has this item")).toBeTruthy();
+    expect(view.queryByText(/No player owns/)).toBeNull();
+    const proceed = view.getByRole("button", { name: "Delete" });
+    expect(proceed.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(proceed);
+    expect(deleteItem).not.toHaveBeenCalled();
+  });
+
+  it("defers mounting delete impact query and mutation hooks until the dialog opens", () => {
+    const { view, useImpactQuery, useDeleteMutation } = renderManualItems(
+      { ownerCount: 0, quantity: 0, quests: [], items: [], inUse: false },
+      { openDialog: false },
+    );
+    expect(useImpactQuery).not.toHaveBeenCalled();
+    expect(useDeleteMutation).not.toHaveBeenCalled();
+
+    fireEvent.click(view.getByRole("button", { name: `Delete ${data.name}` }));
+    expect(useImpactQuery).toHaveBeenCalledTimes(1);
+    expect(useDeleteMutation).toHaveBeenCalledTimes(1);
+  });
 });

@@ -208,6 +208,7 @@ import { attemptFortify, findFortifyEvolutions } from "@/queries/fortify";
 import { listHuntingHabitats } from "@/queries/hunting";
 import type { UserItemMergeBucketRow } from "@/queries/item";
 import {
+  buildOwnedDeleteActionLogRows,
   consumeVariantTokenForAction,
   deleteCraftingRequirementForUpdate,
   deleteEmptyUserItem,
@@ -248,6 +249,7 @@ import {
   insertActionLogForEvolveItem,
   insertActionLogForSellUserItem,
   insertActionLogForUpdate,
+  insertActionLogRowsForDelete,
   insertCraftingRequirementForClone,
   insertCraftingRequirementForUpdate,
   insertItemForClone,
@@ -261,6 +263,7 @@ import {
   insertUserItems,
   insertUserItemVariantForPurchaseVariant,
   kessenGoodsCondition,
+  listItemEffectReferencesForDelete,
   listItemForDelete,
   listItemForGetAll,
   listItemForGetAllNames,
@@ -268,6 +271,7 @@ import {
   listItemForGetEvolutions,
   listItemForUpdate,
   listItemForUpdate2,
+  listItemOwnersForDelete,
   listItemPurchaseLimits,
   listItemVariantForDelete,
   listItemVariantForGetItemVariants,
@@ -277,6 +281,7 @@ import {
   listPetSpeciesForFetchRewardPetSpecies,
   listPurchaseCounters,
   listQuestForGetItemRelations,
+  listQuestReferencesForDelete,
   listUserItemForExecuteMergeStacksForItem,
   listUserItemForFetchUserItems,
   listUserItemForFetchUserItemsWithVariants,
@@ -287,6 +292,8 @@ import {
   listUserItemWithDefinitionsForFetchUserItemsWithVariants,
   listUserPetForConsume,
   listVariantNames,
+  MAX_INLINE_OWNED_DELETE_LOG_OWNERS,
+  MAX_OWNED_DELETE_LOG_ROWS_PER_INSERT,
   repairUserItemAtomically,
   restoreUserItemDurability,
   selectEvoSiblingCountForUpdate,
@@ -302,6 +309,7 @@ import {
   selectUserItemVariantForGetUserUnlockedVariants,
   selectVillageStructureForSellUserItem,
   sellUserItemAtomically,
+  summarizeItemOwnersForDelete,
   updateItemForUpdate,
   updateItemLoadoutForEvolveItem,
   updateItemLoadoutForRenameLoadout,
@@ -406,6 +414,7 @@ import { assignQuestToUser } from "@/server/utils/questAssignment";
 import { nameGrantedRewards, updateRewards } from "@/server/utils/questRewards";
 import { validateUrlForSsrf } from "@/server/utils/ssrf";
 import { validateTitleRewardIds } from "@/server/utils/titleRewards";
+import { chunkArray } from "@/utils/array";
 import { calculateContentDiff } from "@/utils/diff";
 import { groupBy } from "@/utils/grouping";
 import { fetchWithTimeout } from "@/utils/http";
@@ -791,8 +800,24 @@ export const itemRouter = createTRPCRouter({
       return { success: true, message: newItemId };
     }),
   // Delete a item
+  // Players' copies, quests and other items' effects all reference the item, so
+  // staff see what a delete would break before they confirm it.
+  getDeleteImpact: protectedProcedure.input(idSchema).query(async ({ ctx, input }) => {
+    const user = await fetchUser(ctx.drizzle, ctx.userId);
+    if (!canChangeContent(user.role) || user.isBanned)
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Only content staff can inspect item deletion",
+      });
+    return fetchItemDeleteImpact(ctx.drizzle, input);
+  }),
   delete: protectedProcedure
-    .input(idSchema)
+    .input(
+      idSchema.extend({
+        /** Delete even though players own the item or content references it. */
+        force: z.boolean().optional(),
+      }),
+    )
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       const user = await fetchUser(ctx.drizzle, ctx.userId);
@@ -800,12 +825,15 @@ export const itemRouter = createTRPCRouter({
         return errorResponse("You are banned and cannot perform this action");
       if (!canChangeContent(user.role))
         return errorResponse("Not allowed to delete item");
-      const [entry, childEvolutions, huntingReferences, requiredByVariants] =
+      const [entry, childEvolutions, huntingReferences, requiredByVariants, impact] =
         await Promise.all([
           fetchItem(ctx.drizzle, input.id),
           listItemForDelete(ctx.drizzle, input),
           listHuntingHabitats(ctx.drizzle),
           listItemVariantRequiringItemForDelete(ctx.drizzle, input),
+          input.force
+            ? Promise.resolve(null)
+            : fetchItemDeleteImpact(ctx.drizzle, input),
         ]);
       const reservedError = reservedContentDeletionError("item", entry?.id ?? input.id);
       if (reservedError) return errorResponse(reservedError);
@@ -835,6 +863,12 @@ export const itemRouter = createTRPCRouter({
           `Cannot delete item with evolutions: ${childEvolutions.map((e) => e.name).join(", ")}`,
         );
       }
+      // Deleting an owned or referenced item silently empties inventories and leaves
+      // rewards pointing at nothing; hiding keeps every copy. Only an explicit force
+      // proceeds. A missing parent is a cleanup retry and needs no confirmation.
+      if (entry && impact?.inUse) {
+        return errorResponse(describeItemDeleteImpact(entry.name, impact));
+      }
 
       // Guard the parent deletion before removing owned rows, so new references
       // reject without inventory loss. Missing parents still allow cleanup retries.
@@ -848,31 +882,53 @@ export const itemRouter = createTRPCRouter({
         );
         if (deleteResult.rowsAffected === 0) {
           return errorResponse(
-            "Delete incomplete — an evolution or variant now requires this item. Remove the reference and retry.",
+            input.force
+              ? "Delete incomplete — an evolution or variant now requires this item. Remove the reference and retry."
+              : "Delete incomplete — a player, quest, item effect, evolution or variant now uses this item. Review its impact and retry.",
           );
         }
         // Record the deletion before retryable cleanup loses the item's metadata.
         await insertActionLogForDelete(ctx.drizzle, ctx, entry);
       }
-      // Variant saves require a live parent; load cleanup IDs after deleting it.
-      const variants = await listItemVariantForDelete(ctx.drizzle, input);
+      // Variant saves require a live parent; load variant and owner cleanup lists together
+      // once the parent is gone.
+      const [variants, owners] = await Promise.all([
+        listItemVariantForDelete(ctx.drizzle, input),
+        listItemOwnersForDelete(ctx.drizzle, input),
+      ]);
       if (variants.length > 0) {
         await deleteUserItemVariantForDelete(ctx.drizzle, variants);
         await deleteItemVariantForDelete(ctx.drizzle, input);
+      }
+      // Log owners before removing stacks, imbuements and cosmetics so a failed cleanup
+      // never loses the record.
+      if (owners.length > 0) {
+        await recordOwnedDeleteActionLogs(
+          ctx.drizzle,
+          ctx,
+          { id: input.id, name: entry?.name ?? input.id, image: entry?.image },
+          owners,
+        );
       }
       await Promise.all([
         deleteItemCosmetics(ctx.drizzle, input.id),
         deleteUserItemForDelete(ctx.drizzle, input),
         deleteUserItemImbuementForDelete(ctx.drizzle, input),
+        outdateProposalsFor(
+          ctx.drizzle,
+          "ITEM",
+          [input.id],
+          deletedReason("ITEM", entry?.name ?? input.id, user.username),
+        ),
       ]);
-
-      await outdateProposalsFor(
-        ctx.drizzle,
-        "ITEM",
-        [input.id],
-        deletedReason("ITEM", entry?.name ?? input.id, user.username),
-      );
-      return { success: true, message: `Item deleted` };
+      const removed = owners.reduce((sum, owner) => sum + owner.quantity, 0);
+      return {
+        success: true,
+        message:
+          owners.length > 0
+            ? `Item deleted; removed ${removed} from ${owners.length} ${owners.length === 1 ? "player" : "players"} (logged)`
+            : `Item deleted`,
+      };
     }),
   // Update an item
   update: protectedProcedure
@@ -4191,6 +4247,60 @@ export const itemRouter = createTRPCRouter({
       );
     }),
 });
+
+/**
+ * Persist owner-removal ActionLog rows in bounded sequential multi-row INSERTs so
+ * write concurrency stays 1 and every `itemDeleteOwners` batch row lands before the
+ * final `item` summary row.
+ */
+export const recordOwnedDeleteActionLogs = async (
+  client: Pick<DrizzleClient, "insert">,
+  ctx: { userId: string },
+  entry: { id: string; name: string; image?: string | null },
+  owners: readonly { userId: string; quantity: number }[],
+  chunkSize = MAX_INLINE_OWNED_DELETE_LOG_OWNERS,
+  rowsPerInsert = MAX_OWNED_DELETE_LOG_ROWS_PER_INSERT,
+) => {
+  const rows = buildOwnedDeleteActionLogRows(ctx, entry, owners, chunkSize);
+  const maxRows = Math.max(1, Math.trunc(rowsPerInsert));
+  for (const batch of chunkArray(rows, maxRows)) {
+    await insertActionLogRowsForDelete(client, batch);
+  }
+};
+
+/** Read everything that still depends on an item: owner totals and content references. */
+const fetchItemDeleteImpact = async (client: DrizzleClient, input: { id: string }) => {
+  const [[ownerSummary], quests, items] = await Promise.all([
+    summarizeItemOwnersForDelete(client, input),
+    listQuestReferencesForDelete(client, input),
+    listItemEffectReferencesForDelete(client, input),
+  ]);
+  const ownerCount = ownerSummary?.ownerCount ?? 0;
+  return {
+    ownerCount,
+    quantity: ownerSummary?.quantity ?? 0,
+    quests,
+    items,
+    inUse: ownerCount > 0 || quests.length > 0 || items.length > 0,
+  };
+};
+
+/** Explain why a delete was refused and what staff can do instead. */
+const describeItemDeleteImpact = (
+  name: string,
+  impact: Awaited<ReturnType<typeof fetchItemDeleteImpact>>,
+) => {
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const parts = [
+    impact.ownerCount > 0 &&
+      `${plural(impact.ownerCount, "player")} ${impact.ownerCount === 1 ? "owns" : "own"} it (${impact.quantity} in total)`,
+    impact.quests.length > 0 &&
+      `${plural(impact.quests.length, "quest")} ${impact.quests.length === 1 ? "references" : "reference"} it (${impact.quests.map((q) => q.name).join(", ")})`,
+    impact.items.length > 0 &&
+      `${plural(impact.items.length, "item")} ${impact.items.length === 1 ? "references" : "reference"} it in effects (${impact.items.map((i) => i.name).join(", ")})`,
+  ].filter(Boolean);
+  return `${name} is still in use: ${parts.join("; ")}. Hide it instead to keep players' copies, or confirm a forced delete.`;
+};
 
 type EffectWithReputation = Record<string, unknown> & {
   type: string;

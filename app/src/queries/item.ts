@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
 import { revisionSql } from "@/queries/definitionRevisions";
 import type {
@@ -65,6 +66,7 @@ import {
   sageModeRolls,
   type UserItem,
   userCookingJob,
+  userCosmetic,
   userData,
   userItem,
   userItemImbuement,
@@ -87,6 +89,8 @@ import {
   hasNoHuntingBattle,
   userItemMergeQuantityCase,
 } from "@/server/utils/concurrency";
+import { clampActionLogText } from "@/utils/actionLog";
+import { chunkArray } from "@/utils/array";
 import { getItemPurchasePeriodStart, getNextUserSnapshotAt } from "@/utils/time";
 import { MEAL_ITEM_DEFAULTS } from "@/validators/cooking";
 import { CARD_ITEM_DEFAULTS, DEFAULT_CARD_DATA } from "@/validators/itemCard";
@@ -629,6 +633,12 @@ export const deleteUserItemImbuementForDelete = (
     .delete(userItemImbuement)
     .where(eq(userItemImbuement.imbuementItemId, input.id));
 
+/**
+ * Escape `%`, `_` and `\` so `JSON_SEARCH` matches an item ID literally: nanoid IDs contain
+ * `_`, which `JSON_SEARCH` would otherwise read as a one-character wildcard.
+ */
+const jsonSearchLiteral = (value: string) => value.replace(/[\\%_]/g, "\\$&");
+
 /** Build the `item` selection for `delete`, using predicates on `parentItemId`. */
 export const selectItemForDelete = (
   client: Pick<DrizzleClient, "select">,
@@ -640,10 +650,14 @@ export const selectItemForDelete = (
     .where(eq(item.parentItemId, input.id))
     .as("evolutionChildren");
 
-/** Build the `item` deletion for `delete`, using predicates on `id`. */
+/**
+ * Build the `item` deletion for `delete`, guarding against concurrent evolution, variant
+ * and (unless forced) player ownership or content reference writes before any dependent
+ * rows are removed.
+ */
 export const deleteItemForDelete = (
   client: Pick<DrizzleClient, "delete" | "select">,
-  input: { id: string },
+  input: { id: string; force?: boolean },
   evolutionChildGuard: ReturnType<typeof selectItemForDelete>,
 ) =>
   client.delete(item).where(
@@ -661,6 +675,57 @@ export const deleteItemForDelete = (
             ),
           ),
       ),
+      ...(input.force
+        ? []
+        : [
+            notExists(
+              client
+                .select({ one: sql`1` })
+                .from(userItem)
+                .where(and(eq(userItem.itemId, input.id), ne(userItem.quantity, 0))),
+            ),
+            notExists(
+              client
+                .select({ one: sql`1` })
+                .from(userItemImbuement)
+                .innerJoin(userItem, eq(userItemImbuement.userItemId, userItem.id))
+                .where(
+                  and(
+                    eq(userItemImbuement.imbuementItemId, input.id),
+                    ne(userItem.quantity, 0),
+                  ),
+                ),
+            ),
+            notExists(
+              client
+                .select({ one: sql`1` })
+                .from(userCosmetic)
+                .where(eq(userCosmetic.itemId, input.id)),
+            ),
+            notExists(
+              client
+                .select({ one: sql`1` })
+                .from(quest)
+                .where(
+                  sql`JSON_SEARCH(${quest.content}, 'one', ${jsonSearchLiteral(input.id)}) IS NOT NULL`,
+                ),
+            ),
+            // Materialize the self-referencing Item subquery to avoid MySQL's target-table restriction.
+            notExists(
+              client.select({ one: sql`1` }).from(
+                client
+                  .select({ id: item.id })
+                  .from(item)
+                  .where(
+                    and(
+                      ne(item.id, input.id),
+                      sql`JSON_SEARCH(${item.effects}, 'one', ${jsonSearchLiteral(input.id)}) IS NOT NULL`,
+                    ),
+                  )
+                  .as("effectReferences"),
+              ),
+            ),
+          ]),
     ),
   );
 
@@ -679,6 +744,179 @@ export const insertActionLogForDelete = (
     relatedMsg: `Delete: ${entry.name}`,
     relatedImage: entry.image,
   });
+
+/**
+ * Union of every owned copy of an item across inventory stacks, live imbuements and cosmetics.
+ * Filters `quantity != 0` to skip zero-quantity tombstones and uses `ABS(quantity)` so active
+ * negative stack-merge claims still count by magnitude.
+ */
+const itemDeleteHoldings = (
+  client: Pick<DrizzleClient, "select">,
+  input: { id: string },
+) =>
+  client
+    .select({
+      userId: userItem.userId,
+      quantity: sql<number>`ABS(${userItem.quantity})`.as("quantity"),
+    })
+    .from(userItem)
+    .where(and(eq(userItem.itemId, input.id), ne(userItem.quantity, 0)))
+    .unionAll(
+      client
+        .select({
+          userId: userItem.userId,
+          quantity: sql<number>`1`.as("quantity"),
+        })
+        .from(userItemImbuement)
+        .innerJoin(userItem, eq(userItemImbuement.userItemId, userItem.id))
+        .where(
+          and(
+            eq(userItemImbuement.imbuementItemId, input.id),
+            ne(userItem.quantity, 0),
+          ),
+        ),
+    )
+    .unionAll(
+      client
+        .select({
+          userId: userCosmetic.userId,
+          quantity: sql<number>`1`.as("quantity"),
+        })
+        .from(userCosmetic)
+        .where(eq(userCosmetic.itemId, input.id)),
+    )
+    .as("item_delete_holdings");
+
+/** Count distinct owners and total copies across stacks, live imbuements and cosmetics. */
+export const summarizeItemOwnersForDelete = (
+  client: Pick<DrizzleClient, "select">,
+  input: { id: string },
+) => {
+  const holdings = itemDeleteHoldings(client, input);
+  return client
+    .select({
+      ownerCount:
+        sql<number>`CAST(COUNT(DISTINCT ${holdings.userId}) AS SIGNED)`.mapWith(Number),
+      quantity:
+        sql<number>`CAST(COALESCE(SUM(${holdings.quantity}), 0) AS SIGNED)`.mapWith(
+          Number,
+        ),
+    })
+    .from(holdings);
+};
+
+/** List each player holding copies of the item across stacks, live imbuements and cosmetics. */
+export const listItemOwnersForDelete = (
+  client: Pick<DrizzleClient, "select">,
+  input: { id: string },
+) => {
+  const holdings = itemDeleteHoldings(client, input);
+  return client
+    .select({
+      userId: holdings.userId,
+      quantity: sql<number>`CAST(SUM(${holdings.quantity}) AS SIGNED)`.mapWith(Number),
+    })
+    .from(holdings)
+    .groupBy(holdings.userId)
+    .orderBy(asc(holdings.userId));
+};
+
+/** List quests whose content (objectives, entry items and rewards) still names the item ID. */
+export const listQuestReferencesForDelete = (
+  client: Pick<DrizzleClient, "select">,
+  input: { id: string },
+) =>
+  client
+    .select({ id: quest.id, name: quest.name })
+    .from(quest)
+    .where(
+      sql`JSON_SEARCH(${quest.content}, 'one', ${jsonSearchLiteral(input.id)}) IS NOT NULL`,
+    )
+    .orderBy(asc(quest.name));
+
+/** List other items whose effects (chest rewards, unlocks and so on) still name the item ID. */
+export const listItemEffectReferencesForDelete = (
+  client: Pick<DrizzleClient, "select">,
+  input: { id: string },
+) =>
+  client
+    .select({ id: item.id, name: item.name })
+    .from(item)
+    .where(
+      and(
+        ne(item.id, input.id),
+        sql`JSON_SEARCH(${item.effects}, 'one', ${jsonSearchLiteral(input.id)}) IS NOT NULL`,
+      ),
+    )
+    .orderBy(asc(item.name));
+
+/** Maximum owners stored inline on a single `item` ActionLog row before chunking into `itemDeleteOwners` rows. */
+export const MAX_INLINE_OWNED_DELETE_LOG_OWNERS = 500;
+
+/** Maximum ActionLog rows written per multi-row INSERT (~200 KB worst-case payload). */
+export const MAX_OWNED_DELETE_LOG_ROWS_PER_INSERT = 10;
+
+/**
+ * Build the ActionLog rows recording whose inventories a delete is about to empty, as
+ * `userId: quantity` lines, so support can restore copies that staff removed. Splits
+ * large owner lists into `itemDeleteOwners` batch rows ahead of the final `item`
+ * summary row keyed by `relatedId`. Row IDs are derived deterministically from `entry.id`
+ * so `INSERT IGNORE` makes cleanup retries idempotent without duplicating restoration rows.
+ */
+export const buildOwnedDeleteActionLogRows = (
+  ctx: { userId: string },
+  entry: { id: string; name: string; image?: string | null },
+  owners: readonly { userId: string; quantity: number }[],
+  chunkSize = MAX_INLINE_OWNED_DELETE_LOG_OWNERS,
+): (typeof actionLog.$inferInsert)[] => {
+  if (owners.length === 0) return [];
+  const limit = Math.max(1, Math.trunc(chunkSize));
+  const total = owners.reduce((sum, owner) => sum + owner.quantity, 0);
+  const summary = `Removed ${total} ${entry.name} from ${owners.length} ${owners.length === 1 ? "player" : "players"}`;
+  const itemKey = createHash("sha256")
+    .update(entry.id)
+    .digest("base64url")
+    .slice(0, 32);
+  const base = {
+    userId: ctx.userId,
+    relatedId: entry.id,
+    relatedImage: entry.image ?? null,
+  };
+  const formatOwner = (owner: { userId: string; quantity: number }) =>
+    `${owner.userId}: ${owner.quantity}`;
+  const isInline = owners.length <= limit;
+  const batches = isInline ? [] : chunkArray(owners, limit);
+  const batchRows: (typeof actionLog.$inferInsert)[] = batches.map((batch, index) => ({
+    ...base,
+    id: `item-del-owners:${itemKey}:b:${index}`,
+    tableName: "itemDeleteOwners",
+    changes: batch.map(formatOwner),
+    relatedMsg: clampActionLogText(
+      `Delete owners (${index + 1}/${batches.length}): ${entry.name}`,
+    ),
+    relatedValue: batch.reduce((sum, owner) => sum + owner.quantity, 0),
+  }));
+  const summaryRow: typeof actionLog.$inferInsert = {
+    ...base,
+    id: `item-del-owners:${itemKey}:summary`,
+    tableName: "item",
+    changes: isInline
+      ? [summary, ...owners.map(formatOwner)]
+      : [
+          summary,
+          `Owner list split across ${batches.length} itemDeleteOwners log rows for ${entry.id}`,
+        ],
+    relatedMsg: clampActionLogText(`Delete: ${summary}`),
+    relatedValue: total,
+  };
+  return [...batchRows, summaryRow];
+};
+
+/** Insert one multi-row batch of `ActionLog` entries for an item delete, ignoring retries. */
+export const insertActionLogRowsForDelete = (
+  client: Pick<DrizzleClient, "insert">,
+  rows: (typeof actionLog.$inferInsert)[],
+) => client.insert(actionLog).ignore().values(rows);
 
 /** Build the `item` lookup for `update`, selecting only `name` and `id`, using predicates on `name`. */
 export const findItemForUpdate = (
