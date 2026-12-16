@@ -2076,6 +2076,39 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "preserves %s outer layers across changes in equip order",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    for (const [top, accessory, detail, fits] of [
+      ["hooded-cloak", "hood", "plate", true],
+      ["hooded-cloak", "hood-horned", "plate", true],
+      ["hooded-cloak", "plate", "scarf", true],
+      ["robe", "necklace", "beads", true],
+      ["robe", "necklace", "scarf", true],
+      ["hooded-cloak", "mask", "plate", false],
+      ["robe", "beads", "scarf", false],
+    ] as const) {
+      const layers = [
+        { slot: "CHEST", profile: top, color: "blue" },
+        {
+          slot: accessory === "plate" ? "ITEM_2" : "HEAD",
+          profile: accessory,
+          color: "gold",
+        },
+        { slot: "ITEM_1", profile: detail, color: "red" },
+      ];
+      const refs = fittedModelReferences(withSpriteEquipment(starter, layers), lookup);
+      expect(
+        fittedModelReferences(withSpriteEquipment(starter, layers.reverse()), lookup),
+      ).toEqual(refs);
+      if (fits) {
+        for (const layer of layers) expect(refs?.has(layer.profile)).toBe(true);
+      } else expect(refs).toBeUndefined();
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "keeps %s neckwear clear of cuffs and waist layers",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });
@@ -3771,6 +3804,9 @@ it.each(["Male", "Female"])(
     const scarf = { slot: "ITEM_1", profile: "scarf", color: "red" };
     for (const [top, profile] of [
       ["plate", "mask"],
+      ["rugged-flak-jacket", "mask"],
+      ["rugged-flak-jacket", "wide-hat"],
+      ["rugged-flak-jacket", "piercing"],
       ["hooded-cloak", "piercing"],
       ["kitsune-armor", "hood"],
       ["plate", "hood-horned"],
@@ -3797,7 +3833,7 @@ it.each(["Male", "Female"])(
       }
     }
     for (const [top, profile] of [
-      ["rugged-flak-jacket", "mask"],
+      ["rugged-flak-jacket", "hood"],
       ["hooded-cloak", "hood"],
     ] as const) {
       const outfit = withSpriteEquipment(starter, [
