@@ -285,7 +285,8 @@ export const updateUserDataForChangeUserGender = (
         ne(userData.gender, input.gender),
         ne(userData.status, "BATTLE"),
         eq(userData.isBanned, false),
-        eq(userData.reputationPoints, user.reputationPoints),
+        // reputationPoints is a FLOAT: fractional balances never equal the value read back,
+        // so only the balance check guards the debit, which is applied in SQL.
         gte(userData.reputationPoints, COST_CHANGE_GENDER),
       ),
     );
