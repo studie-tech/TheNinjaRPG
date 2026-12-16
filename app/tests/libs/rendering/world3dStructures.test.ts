@@ -7,6 +7,7 @@ import {
 } from "@/libs/rendering/world3d/structureLayout";
 import published from "@/libs/rendering/world3d/structures.json";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import { WORLD_STRUCTURE_ART } from "@/libs/rendering/worldStructures";
 import { transformImageUrl } from "@/utils/image";
 
 const grid = () =>
@@ -25,6 +26,27 @@ const structure = (id = "academy") => ({
 });
 
 describe("3D structure placement", () => {
+  it("resolves every settlement service to its own model through the CDN alias", () => {
+    const ground = grid();
+    for (const [id, definition] of Object.entries(published.structures)) {
+      const art = WORLD_STRUCTURE_ART[id] ?? definition;
+      const [site] = worldStructureLayout(
+        [
+          {
+            ...structure(id),
+            route: art.route,
+            image: transformImageUrl(art.sourceImage),
+          },
+        ],
+        ground,
+      );
+      expect(site?.definition).toBe(definition);
+    }
+    for (const id of Object.keys(WORLD_STRUCTURE_ART)) {
+      expect(Object.hasOwn(published.structures, id)).toBe(true);
+    }
+  });
+
   it("puts each approach anchor on the service tile with the entrance facing south", () => {
     const tile = grid().toArray()[0]!;
     const point = { ...worldGroundPoint(tile, tile.width), y: worldGroundHeight(tile) };
