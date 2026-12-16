@@ -474,6 +474,7 @@ export const characterModelAppearancePlan = (
       ({ profile }) =>
         isFittedFoxTail(profile) || profile === "robe" || profile === "skirt",
     );
+  const robeSash = pants && covering.some(({ profile }) => profile === "robe");
   const belted = pants && covering.some(({ profile }) => profile === "belt");
   const beltFit =
     belted && !leather
@@ -634,6 +635,7 @@ export const characterModelAppearancePlan = (
             ? appearance.body
             : undefined,
         pinToLeather: leather && layer.profile === "necklace",
+        hideBuckle: robeSash && layer.profile === "pants",
         tuckWaist: leather && layer.profile === "pants",
         tuckCuffs: boots && layer.profile === "pants",
         beltFit: layer.profile === "belt" ? beltFit : undefined,
@@ -777,6 +779,7 @@ export const characterModelLayoutsMatch = (
       part.sleeveFit === other.sleeveFit &&
       part.pinToLeather === other.pinToLeather &&
       part.collarDrop === other.collarDrop &&
+      part.hideBuckle === other.hideBuckle &&
       part.tuckWaist === other.tuckWaist &&
       part.tuckCuffs === other.tuckCuffs &&
       part.beltFit === other.beltFit &&
@@ -885,6 +888,7 @@ const characterModelPiece = (
     coverForearms: plan.coverForearms,
     sleeveFit: plan.sleeveFit,
     pinToLeather: plan.pinToLeather,
+    hideBuckle: plan.hideBuckle,
     tuckWaist: plan.tuckWaist,
     tuckCuffs: plan.tuckCuffs,
     beltFit: plan.beltFit,
