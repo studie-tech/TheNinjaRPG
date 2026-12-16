@@ -6,8 +6,8 @@ import type {
   ReturnedBattle,
   ReturnedUserState,
 } from "@/libs/combat/types";
-import { findUser } from "@/libs/combat/util";
 import { getPossibleActionTiles, type TerrainHex } from "@/libs/hexgrid";
+import { hoveredCombatant } from "@/libs/rendering/combatHover";
 import type { TerrainTint } from "@/libs/rendering/primitives/terrain";
 
 /** One snapshot produces complete targeting colors, including restored and newly added tiles. */
@@ -31,7 +31,8 @@ export const combatHighlightPlan = (info: {
       tints.set(`${tile.col},${tile.row}`, { color: "#ff3232", strength: 0.8 });
     return { tints, edges, valid: false };
   }
-  const hoveredUser = hovered && findUser(battle.usersState, hovered.col, hovered.row);
+  const hoveredUser =
+    hovered && hoveredCombatant(battle.usersState, hovered.col, hovered.row);
   if (hoveredUser && combatFootprintRadius(hoveredUser) > 0)
     for (const coordinate of combatFootprintTiles(hoveredUser)) {
       const tile = grid.getHex(coordinate);
