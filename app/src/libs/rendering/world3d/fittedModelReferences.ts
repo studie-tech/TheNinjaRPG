@@ -305,6 +305,9 @@ for (const jewel of highScarfJewelry.keys())
 // fold clears the mask, hanging earrings and the sides of the headwear.
 const scarfAccessories = [...foxEars, "mask", "piercing", "wide-hat"];
 const scarfTops = ["plate", "kitsune-armor", "rugged-flak-jacket"];
+// Keep the full wrap outside the hood. The cloak folds below both layers.
+for (const hood of ["hood", "hood-horned"])
+  drapeOver.set(layerKey("scarf", "hooded-cloak", hood), hood);
 for (const top of scarfTops) {
   allowThirdLayer("scarf", top, scarfAccessories);
   for (const hood of ["hood", "hood-horned"])
@@ -3895,11 +3898,11 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
   ) {
     result.set(longFoxEars, tiedFoxEars);
   }
-  // Lower the front rim for a pendant worn with a face accessory.
+  // Leave the front rim open for a pendant or a scarf wrapped over a hood.
   const needsLowRim =
     result.has("hooded-cloak") &&
-    result.has("necklace") &&
-    (result.has("mask") || result.has("piercing"));
+    ((result.has("necklace") && (result.has("mask") || result.has("piercing"))) ||
+      result.get("scarf") === hoodScarf);
   // Check clearance against every visible layer, regardless of inventory slot.
   if (!replacesHair) {
     const hair = appearance.layers.find(({ slot }) => slot === "hair");

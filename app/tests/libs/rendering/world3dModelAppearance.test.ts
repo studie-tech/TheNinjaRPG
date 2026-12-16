@@ -292,6 +292,19 @@ describe("3D appearance selection", () => {
       expect(lowered("male", "head-elderly", false)).toEqual([false, false]);
     },
   );
+  it("lowers both sides of the cloak rim beneath a scarf without pulling the cape", () => {
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(
+      new Float32Array([0, 1.46, -0.16, 0, 1.37, 0.1, 0.15, 1.25, -0.16]),
+      3,
+    );
+    geometry.setAttribute("position", vertices);
+    foldCharacterHood(geometry, "scarf");
+    expect(vertices.getY(0)).toBeCloseTo(1.41, 5);
+    expect(vertices.getY(1)).toBeCloseTo(1.345, 5);
+    expect(vertices.getY(2)).toBe(1.25);
+    expect(geometry.boundingBox?.max.y).toBeCloseTo(1.41, 5);
+  });
   it.each(["shoulders", "tail"] as const)(
     "folds only the upper hood behind the clasp for %s",
     (fit) => {
