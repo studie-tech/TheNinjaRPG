@@ -4927,3 +4927,172 @@ WHERE actor.userId IN ('creator-trial-student','creator-trial-genin','creator-tr
   )
   AND (fit.dyeId IS NULL OR dye.id IS NOT NULL)
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
+
+INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target, image,
+  characterProfile, characterColor, characterMaterialColors, inShop, preventBattleUsage, canBeTraded)
+SELECT fit.itemKey, fit.itemName, fit.description, JSON_ARRAY(), 'COSMETIC', 'COMMON', fit.positionName, 'SELF',
+  design.image, design.id, fit.baseColor, fit.basePalette, FALSE, TRUE, FALSE
+FROM JSON_TABLE('[
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"Loose trousers cut for long training sessions."],
+  ["field-bindings","Field Wrap Trousers","LEGS","field-wrap-trousers","5ddf1cad578da6f98f6c86ac145c371d1eaf487a00965fa519d19bc5d8bbcbb0","black",{"cloth":"black","secondary":"black","trim":"brown"},"Close wraps keep these trousers in place on the trail."]
+]', '$[*]' COLUMNS (
+  itemKey VARCHAR(48) PATH '$[0]',
+  itemName VARCHAR(80) PATH '$[1]',
+  positionName VARCHAR(12) PATH '$[2]',
+  profileId VARCHAR(64) PATH '$[3]',
+  digest CHAR(64) PATH '$[4]',
+  baseColor VARCHAR(32) PATH '$[5]',
+  basePalette JSON PATH '$[6]',
+  description VARCHAR(180) PATH '$[7]'
+)) AS fit
+INNER JOIN GameAsset AS design ON design.id = BINARY fit.profileId
+  AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = BINARY fit.digest
+ON DUPLICATE KEY UPDATE id = Item.id;
+
+INSERT INTO ItemVariant (id, itemId, name, image, costType, cost, characterColor, characterMaterialColors, `order`)
+SELECT fit.dyeId, garment.id, fit.dyeName, garment.image, 'MONEY', 0, fit.dyeColor, fit.palette, fit.dyeOrder
+FROM JSON_TABLE('[
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"training-slacks-ash","Ash","black",{"cloth":"gray","trim":"gray","secondary":"gray"},1],
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"training-slacks-black-cloth","Black Cloth","black",{"cloth":"black","trim":"black","secondary":"black"},2],
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"training-slacks-black-leather","Black Leather","black",{"cloth":"black","secondary":"black","trim":"black","leather":"black"},3],
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"training-slacks-bronze-fittings","Bronze Fittings","black",{"cloth":"black","secondary":"black","trim":"black","metal":"black","leather":"black","wood":"brown","gem":"black"},4],
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"training-slacks-slate-edging","Slate Edging","black",{"cloth":"black","trim":"gray","leather":"black"},5],
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"training-slacks-violet","Violet","purple",{},6],
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"training-slacks-white-edging","White Edging","black",{"cloth":"black","leather":"black","trim":"white"},7],
+  ["field-bindings","Field Wrap Trousers","LEGS","field-wrap-trousers","5ddf1cad578da6f98f6c86ac145c371d1eaf487a00965fa519d19bc5d8bbcbb0","black",{"cloth":"black","secondary":"black","trim":"brown"},"field-bindings-black-leather","Black Leather","black",{"cloth":"black","secondary":"black","trim":"black","leather":"black"},1],
+  ["field-bindings","Field Wrap Trousers","LEGS","field-wrap-trousers","5ddf1cad578da6f98f6c86ac145c371d1eaf487a00965fa519d19bc5d8bbcbb0","black",{"cloth":"black","secondary":"black","trim":"brown"},"field-bindings-indigo","Indigo","blue",{"cloth":"blue","secondary":"blue","trim":"blue","leather":"blue"},2]
+]', '$[*]' COLUMNS (
+  itemKey VARCHAR(48) PATH '$[0]',
+  itemName VARCHAR(80) PATH '$[1]',
+  positionName VARCHAR(12) PATH '$[2]',
+  profileId VARCHAR(64) PATH '$[3]',
+  digest CHAR(64) PATH '$[4]',
+  baseColor VARCHAR(32) PATH '$[5]',
+  basePalette JSON PATH '$[6]',
+  dyeId VARCHAR(48) PATH '$[7]',
+  dyeName VARCHAR(80) PATH '$[8]',
+  dyeColor VARCHAR(32) PATH '$[9]',
+  palette JSON PATH '$[10]',
+  dyeOrder INT PATH '$[11]'
+)) AS fit
+INNER JOIN Item AS garment ON garment.id = BINARY fit.itemKey
+  AND BINARY garment.name = BINARY fit.itemName AND garment.slot = BINARY fit.positionName
+  AND garment.itemType = 'COSMETIC' AND garment.inShop = FALSE AND garment.hidden = FALSE
+  AND garment.preventBattleUsage = TRUE AND garment.canBeTraded = FALSE AND garment.effects = JSON_ARRAY()
+  AND BINARY garment.characterProfile = BINARY fit.profileId AND BINARY garment.characterColor = BINARY fit.baseColor
+  AND garment.characterMaterialColors = fit.basePalette
+INNER JOIN GameAsset AS design ON design.id = BINARY fit.profileId
+  AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = BINARY fit.digest
+ON DUPLICATE KEY UPDATE id = ItemVariant.id;
+
+INSERT INTO UserCosmeticSlot (userId, slot, itemId, variantId)
+SELECT actor.userId, IF(garment.slot = 'ITEM', 'ITEM_1', garment.slot), garment.id, dye.id
+FROM JSON_TABLE('[
+  ["JBTjl1mvOWRfTPX0Igj03","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-JBTjl1mvOWRfTPX0Igj03-main-d255a2fffa3a.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-JBTjl1mvOWRfTPX0Igj03-thumbnail-4db30c39b6e3.png",0,"field-bindings",null],
+  ["I6bph15IwA0--iAwacxIn","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-I6bph15IwA0--iAwacxIn-main-1789ed5e0875.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-I6bph15IwA0--iAwacxIn-thumbnail-d6de605cd022.png",0,"field-bindings",null],
+  ["KH1C53S6OQKEDkZT3Ym86","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-KH1C53S6OQKEDkZT3Ym86-main-b6f4b4a661c5.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-KH1C53S6OQKEDkZT3Ym86-thumbnail-8238c4f4b53d.png",0,"field-bindings","field-bindings-indigo"],
+  ["ZokDoe5lurxifxdivMmPE","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ZokDoe5lurxifxdivMmPE-main-40774f74fd50.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ZokDoe5lurxifxdivMmPE-thumbnail-5e43ffbbef67.png",0,"training-slacks","training-slacks-bronze-fittings"],
+  ["nQMWgYekEooSmiQbm-GqY","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-nQMWgYekEooSmiQbm-GqY-main-36ba9fe26b1b.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-nQMWgYekEooSmiQbm-GqY-thumbnail-ad0a3dcf129c.png",0,"training-slacks","training-slacks-ash"],
+  ["5nfTe8PUxNO4ktfL1-OgP","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-5nfTe8PUxNO4ktfL1-OgP-main-4d1117c9265c.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-5nfTe8PUxNO4ktfL1-OgP-thumbnail-3dcd47ca534c.png",0,"training-slacks","training-slacks-black-leather"],
+  ["xTfDUSDalduRg43MlcCbO","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-main-b2d624ff6f62.webp","https://ui0arpl8sm.ufs.sh/f/thumbnail-6gg4LB4ngFIUeddXEl9nP.png",0,"field-bindings","field-bindings-black-leather"],
+  ["Pgf283U2EcKNnhacBQJmV","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Pgf283U2EcKNnhacBQJmV-main-52d39fdd5312.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Pgf283U2EcKNnhacBQJmV-thumbnail-beb2b2e5a12b.png",0,"training-slacks","training-slacks-slate-edging"],
+  ["RPyVKLWMVYK6nkznxkJas","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RPyVKLWMVYK6nkznxkJas-main-772821913a45.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RPyVKLWMVYK6nkznxkJas-thumbnail-224a77740a5b.png",1,"training-slacks","training-slacks-slate-edging"],
+  ["RWDWENhorIa5zRfeHtOU7","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RWDWENhorIa5zRfeHtOU7-main-772821913a45.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RWDWENhorIa5zRfeHtOU7-thumbnail-224a77740a5b.png",1,"training-slacks","training-slacks-slate-edging"],
+  ["WMHV_3jN8BFtJmjdk5zuv","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-WMHV_3jN8BFtJmjdk5zuv-main-0c94404cdae1.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-WMHV_3jN8BFtJmjdk5zuv-thumbnail-9bbd4df5f746.png",0,"field-bindings","field-bindings-black-leather"],
+  ["-U_-iIwhGodkqdvc4GPa6","https://ui0arpl8sm.ufs.sh/f/MF86Oy_bOE3NZUQauinAm.webp","https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",0,"training-slacks","training-slacks-black-leather"],
+  ["1syezT0axWVQVgeOGN-LH","https://ui0arpl8sm.ufs.sh/f/OkZNMz2Mhc63nkBVZ3Lk9.webp","https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",0,"training-slacks",null],
+  ["3GgiBgw-ysNtvTqvMJYqL","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3GgiBgw-ysNtvTqvMJYqL-main-99d690d91c42.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3GgiBgw-ysNtvTqvMJYqL-thumbnail-6d561baee61a.png",0,"training-slacks","training-slacks-bronze-fittings"],
+  ["3LRn9KO0o17R4ojbzvifJ","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3LRn9KO0o17R4ojbzvifJ-main-8778f57b8a4f.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3LRn9KO0o17R4ojbzvifJ-thumbnail-c70c7469c043.png",0,"training-slacks","training-slacks-black-leather"],
+  ["3OIqpU6js09tAENONbaKS","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RBW5KsIXmTGR710D2y2Y7-main-5cda5e3df1ac.webp","https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",0,"training-slacks","training-slacks-black-leather"],
+  ["76rj7djBShTY9qWtSeqCV","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-main-b2d624ff6f62.webp","https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",0,"field-bindings","field-bindings-black-leather"],
+  ["7QofodAiUwIoM-voiA2p6","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-fDU9jCPZtH7YHbdQPO9RF-main-25d24b15223f.webp","https://ui0arpl8sm.ufs.sh/f/thumbnail-qZjA4HfYN1Uk3tQph7NfF.png",0,"training-slacks","training-slacks-black-leather"],
+  ["A65jEDcPuAXRGryWd6_05","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-A65jEDcPuAXRGryWd6_05-main-7d6a53e18c41.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-A65jEDcPuAXRGryWd6_05-thumbnail-97139251fd42.png",0,"training-slacks","training-slacks-slate-edging"],
+  ["czs_soa4-j2Qq42Y_E0d9","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-czs_soa4-j2Qq42Y_E0d9-main-3a3127522a1c.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-czs_soa4-j2Qq42Y_E0d9-thumbnail-c5621478df23.png",0,"training-slacks","training-slacks-black-leather"],
+  ["d-t1xbnAoIZWEE2F8U8iS","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-d-t1xbnAoIZWEE2F8U8iS-main-ffdb05f48f77.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-d-t1xbnAoIZWEE2F8U8iS-thumbnail-69affe0aa189.png",0,"training-slacks",null],
+  ["fDU9jCPZtH7YHbdQPO9RF","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-fDU9jCPZtH7YHbdQPO9RF-main-25d24b15223f.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-fDU9jCPZtH7YHbdQPO9RF-thumbnail-e07350214cd7.png",0,"training-slacks","training-slacks-black-leather"],
+  ["fsOWJLJC_ZYA_UTN3vpwh","https://ui0arpl8sm.ufs.sh/f/Y9Fl-qUUSb6HJWuOlHDUx.png","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-6Epsi6Q6XFmZi2XnV2EUg-thumbnail-f5af92f09187.png",1,"training-slacks","training-slacks-black-leather"],
+  ["Gnt4xRf7oQOcQrA7qGEjX","https://ui0arpl8sm.ufs.sh/f/zp6KUV6D1n_kEJ4C9UHup.png","https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",0,"training-slacks","training-slacks-black-leather"],
+  ["i388ELXfo2yZhv3m73N3U","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-main-b2d624ff6f62.webp","https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",0,"field-bindings","field-bindings-black-leather"],
+  ["LmDfPrPIIJY-f9hzv7IJE","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-LmDfPrPIIJY-f9hzv7IJE-main-4e5cb7f3ea34.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-LmDfPrPIIJY-f9hzv7IJE-thumbnail-50526a6e56e2.png",0,"training-slacks","training-slacks-black-leather"],
+  ["MGpps-kXOFm4aNBYahJ0_","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-MGpps-kXOFm4aNBYahJ0_-main-ae828c004b3c.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-MGpps-kXOFm4aNBYahJ0_-thumbnail-2b72ba4a436f.png",1,"training-slacks","training-slacks-black-leather"],
+  ["N44Yprcq9n6exilLmNQm4","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RBW5KsIXmTGR710D2y2Y7-main-5cda5e3df1ac.webp","https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",0,"training-slacks","training-slacks-black-leather"],
+  ["QY69h271Nx9uHrBeR6jwW","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-main-b2d624ff6f62.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-thumbnail-a7302bda6e19.png",0,"field-bindings","field-bindings-black-leather"],
+  ["RBW5KsIXmTGR710D2y2Y7","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RBW5KsIXmTGR710D2y2Y7-main-5cda5e3df1ac.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RBW5KsIXmTGR710D2y2Y7-thumbnail-d8585a1cbbce.png",0,"training-slacks","training-slacks-black-leather"],
+  ["rg-poMY3IBOl3xFrumEaq","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-main-b2d624ff6f62.webp","https://ui0arpl8sm.ufs.sh/f/thumbnail-hVNToXdtreQK9btm0qoqn.png",0,"field-bindings","field-bindings-black-leather"],
+  ["rPc1p66rO4QaIKpb90KcR","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-main-b2d624ff6f62.webp","https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",0,"field-bindings","field-bindings-black-leather"],
+  ["t4tCdrXKXhQ15l3u4XH-c","https://ui0arpl8sm.ufs.sh/f/content-pIFYUPRaHCsD0ZWO4Kybu-0.webp","https://ui0arpl8sm.ufs.sh/f/thumbnail-tdAPtqoF4bdYxk3jfh6Gb.png",0,"training-slacks","training-slacks-black-cloth"],
+  ["tGsYiTfjshyihoFnSuv_e","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RBW5KsIXmTGR710D2y2Y7-main-5cda5e3df1ac.webp","https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",0,"training-slacks","training-slacks-black-leather"],
+  ["V1MlOpuen59Qlmscpni3Z","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RBW5KsIXmTGR710D2y2Y7-main-5cda5e3df1ac.webp","https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",0,"training-slacks","training-slacks-black-leather"],
+  ["vjEFUJ9mb1zNTuQf4lfXv","https://ui0arpl8sm.ufs.sh/f/FQz_E6Th6IhXnQWWHmJyT.webp","https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",0,"training-slacks",null],
+  ["zGGtRNO4-Yw8RdQBOvRAG","https://ui0arpl8sm.ufs.sh/f/content-Mze5A3srtyycdxFC-sMwp.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-6Epsi6Q6XFmZi2XnV2EUg-thumbnail-f5af92f09187.png",1,"training-slacks","training-slacks-black-leather"],
+  ["ZsfRoyJ55Zsay5bHNLMPv","https://ui0arpl8sm.ufs.sh/f/gopYfpegWNAse4ykX4erP.webp","https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",0,"training-slacks",null],
+  ["6soBZac1Wtx0Rj5A6RChu","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-6soBZac1Wtx0Rj5A6RChu-main-89462e9d0206.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-6soBZac1Wtx0Rj5A6RChu-thumbnail-14f661cc83cf.png",0,"field-bindings","field-bindings-black-leather"],
+  ["mGZm1NTqwcRNkDr5bLsaQ","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-mGZm1NTqwcRNkDr5bLsaQ-main-5f2587d5e159.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-mGZm1NTqwcRNkDr5bLsaQ-thumbnail-8af5cfb86078.png",0,"training-slacks",null],
+  ["pUESbqbSQkf8jZ_RIatnC","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-pUESbqbSQkf8jZ_RIatnC-main-0c94404cdae1.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-pUESbqbSQkf8jZ_RIatnC-thumbnail-9bbd4df5f746.png",0,"field-bindings","field-bindings-black-leather"],
+  ["IpegVMupW7aKq7qJ0vH3x","https://ui0arpl8sm.ufs.sh/f/55Uzobts_jcI-H_opXvbX.webp","https://ui0arpl8sm.ufs.sh/f/thumbnail-VY33_-DAeQhIm9c6plf0e.png",0,"training-slacks",null],
+  ["NEYeMcRUhn_tqNLB3CQ2W","https://ui0arpl8sm.ufs.sh/f/4c0hmOGMzteoNyfD8d6hw.webp","https://ui0arpl8sm.ufs.sh/f/thumbnail-tfTlwP-UZwRrJp4MCDl1o.png",0,"training-slacks",null],
+  ["NtHIbTqB1l1LMmQAByVCL","https://ui0arpl8sm.ufs.sh/f/WcRihRlPNO7qFWEsAbpUr.webp","https://ui0arpl8sm.ufs.sh/f/thumbnail-vnf2i5Gwoqzk_HCO6f_3w.png",0,"training-slacks","training-slacks-violet"],
+  ["vzGEPajEI7i14flRCd-83","https://ui0arpl8sm.ufs.sh/f/_4klyO6uSAhyewLQ-6qYu.webp","https://ui0arpl8sm.ufs.sh/f/thumbnail-WATKlqdJAijW0gyXlgyqP.png",0,"training-slacks","training-slacks-violet"],
+  ["7LMSPoGX6OMdjtpBu0mRs","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-7LMSPoGX6OMdjtpBu0mRs-main-8d4c7721b095.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-7LMSPoGX6OMdjtpBu0mRs-thumbnail-23da6ea6a113.png",0,"field-bindings","field-bindings-black-leather"],
+  ["GMxlkBSJ35CWS48YhKoG6","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-GMxlkBSJ35CWS48YhKoG6-main-43e70c10e0b5.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-GMxlkBSJ35CWS48YhKoG6-thumbnail-e9608c78ae83.png",0,"training-slacks","training-slacks-black-leather"],
+  ["jXgvKSBhhLCqhE9t4VzCX","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-jXgvKSBhhLCqhE9t4VzCX-main-f0f6a44e7702.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-jXgvKSBhhLCqhE9t4VzCX-thumbnail-294e732b8700.png",1,"field-bindings","field-bindings-black-leather"],
+  ["PyOD1yzV9rtQiiMXwW38H","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-PyOD1yzV9rtQiiMXwW38H-main-2e944dc607fc.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-PyOD1yzV9rtQiiMXwW38H-thumbnail-e1f13bfbf40c.png",0,"training-slacks","training-slacks-white-edging"],
+  ["SAZrjNFK30GatL9QsPZlN","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-SAZrjNFK30GatL9QsPZlN-main-4266bd4afe06.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-SAZrjNFK30GatL9QsPZlN-thumbnail-acd4b8defa12.png",0,"training-slacks","training-slacks-slate-edging"],
+  ["TOatobUxk7Flq7HWe4EfO","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-TOatobUxk7Flq7HWe4EfO-main-5bd9ce3a2053.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-TOatobUxk7Flq7HWe4EfO-thumbnail-d76cc0527950.png",0,"field-bindings","field-bindings-black-leather"],
+  ["XEF1l9ZgsrFqKiPWnanS9","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-XEF1l9ZgsrFqKiPWnanS9-main-9d9406ccd224.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-XEF1l9ZgsrFqKiPWnanS9-thumbnail-9e60e53c71bd.png",0,"field-bindings","field-bindings-black-leather"],
+  ["ZBIkFSPX25psvyIS2Is_y","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ZBIkFSPX25psvyIS2Is_y-main-b29d27c797e0.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ZBIkFSPX25psvyIS2Is_y-thumbnail-8053c06f190d.png",0,"training-slacks","training-slacks-black-leather"],
+  ["uO4sBfcUGUZ7SYUTEaq4Q","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-uO4sBfcUGUZ7SYUTEaq4Q-main-6a3b200cfb61.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-uO4sBfcUGUZ7SYUTEaq4Q-thumbnail-6b6ec0cb942e.png",0,"training-slacks","training-slacks-black-leather"]
+]', '$[*]' COLUMNS (
+  actorId VARCHAR(191) PATH '$[0]',
+  portrait VARCHAR(512) PATH '$[1]',
+  thumbnail VARCHAR(512) PATH '$[2]',
+  summon INT PATH '$[3]',
+  itemKey VARCHAR(48) PATH '$[4]',
+  dyeId VARCHAR(48) PATH '$[5]'
+)) AS uniform
+INNER JOIN UserData AS actor ON actor.userId = BINARY uniform.actorId
+  AND actor.isAi = TRUE AND actor.isSummon = uniform.summon
+  AND BINARY actor.avatar = BINARY uniform.portrait
+  AND BINARY actor.avatarLight = BINARY uniform.thumbnail
+INNER JOIN JSON_TABLE('[
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},null,null,null,null],
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"training-slacks-ash","Ash","black",{"cloth":"gray","trim":"gray","secondary":"gray"}],
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"training-slacks-black-cloth","Black Cloth","black",{"cloth":"black","trim":"black","secondary":"black"}],
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"training-slacks-black-leather","Black Leather","black",{"cloth":"black","secondary":"black","trim":"black","leather":"black"}],
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"training-slacks-bronze-fittings","Bronze Fittings","black",{"cloth":"black","secondary":"black","trim":"black","metal":"black","leather":"black","wood":"brown","gem":"black"}],
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"training-slacks-slate-edging","Slate Edging","black",{"cloth":"black","trim":"gray","leather":"black"}],
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"training-slacks-violet","Violet","purple",{}],
+  ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"training-slacks-white-edging","White Edging","black",{"cloth":"black","leather":"black","trim":"white"}],
+  ["field-bindings","Field Wrap Trousers","LEGS","field-wrap-trousers","5ddf1cad578da6f98f6c86ac145c371d1eaf487a00965fa519d19bc5d8bbcbb0","black",{"cloth":"black","secondary":"black","trim":"brown"},null,null,null,null],
+  ["field-bindings","Field Wrap Trousers","LEGS","field-wrap-trousers","5ddf1cad578da6f98f6c86ac145c371d1eaf487a00965fa519d19bc5d8bbcbb0","black",{"cloth":"black","secondary":"black","trim":"brown"},"field-bindings-black-leather","Black Leather","black",{"cloth":"black","secondary":"black","trim":"black","leather":"black"}],
+  ["field-bindings","Field Wrap Trousers","LEGS","field-wrap-trousers","5ddf1cad578da6f98f6c86ac145c371d1eaf487a00965fa519d19bc5d8bbcbb0","black",{"cloth":"black","secondary":"black","trim":"brown"},"field-bindings-indigo","Indigo","blue",{"cloth":"blue","secondary":"blue","trim":"blue","leather":"blue"}]
+]', '$[*]' COLUMNS (
+  itemKey VARCHAR(48) PATH '$[0]',
+  itemName VARCHAR(80) PATH '$[1]',
+  positionName VARCHAR(12) PATH '$[2]',
+  profileId VARCHAR(64) PATH '$[3]',
+  digest CHAR(64) PATH '$[4]',
+  baseColor VARCHAR(32) PATH '$[5]',
+  basePalette JSON PATH '$[6]',
+  dyeId VARCHAR(48) PATH '$[7]',
+  dyeName VARCHAR(80) PATH '$[8]',
+  dyeColor VARCHAR(32) PATH '$[9]',
+  palette JSON PATH '$[10]'
+)) AS fit ON BINARY fit.itemKey = BINARY uniform.itemKey AND BINARY fit.dyeId <=> BINARY uniform.dyeId
+INNER JOIN Item AS garment ON garment.id = BINARY fit.itemKey
+  AND BINARY garment.name = BINARY fit.itemName AND garment.slot = BINARY fit.positionName
+  AND garment.itemType = 'COSMETIC' AND garment.inShop = FALSE AND garment.hidden = FALSE
+  AND garment.preventBattleUsage = TRUE AND garment.canBeTraded = FALSE AND garment.effects = JSON_ARRAY()
+  AND BINARY garment.characterProfile = BINARY fit.profileId AND BINARY garment.characterColor = BINARY fit.baseColor
+  AND garment.characterMaterialColors = fit.basePalette
+INNER JOIN GameAsset AS design ON design.id = BINARY fit.profileId
+  AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = BINARY fit.digest
+LEFT JOIN ItemVariant AS dye ON dye.id = BINARY fit.dyeId
+  AND BINARY dye.itemId = BINARY garment.id AND dye.characterProfile IS NULL
+  AND BINARY dye.name = BINARY fit.dyeName AND dye.costType = 'MONEY' AND dye.cost = 0 AND dye.requiredItemId IS NULL
+  AND BINARY dye.characterColor = BINARY fit.dyeColor AND dye.characterMaterialColors = fit.palette
+WHERE fit.dyeId IS NULL OR dye.id IS NOT NULL
+ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;

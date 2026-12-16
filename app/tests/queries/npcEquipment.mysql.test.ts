@@ -70,6 +70,144 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("equips matching trouser colors without replacing staff choices or unrelated portraits", async () => {
+    const db = await getTestDatabase();
+    const overseer = {
+      userId: "5nfTe8PUxNO4ktfL1-OgP",
+      isAi: true,
+      isSummon: false,
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-5nfTe8PUxNO4ktfL1-OgP-main-4d1117c9265c.webp",
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-5nfTe8PUxNO4ktfL1-OgP-thumbnail-3dcd47ca534c.png",
+    };
+    const captain = {
+      userId: "xTfDUSDalduRg43MlcCbO",
+      isAi: true,
+      isSummon: false,
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-main-b2d624ff6f62.webp",
+      avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-6gg4LB4ngFIUeddXEl9nP.png",
+    };
+    const summon = {
+      userId: "RPyVKLWMVYK6nkznxkJas",
+      isAi: true,
+      isSummon: true,
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RPyVKLWMVYK6nkznxkJas-main-772821913a45.webp",
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RPyVKLWMVYK6nkznxkJas-thumbnail-224a77740a5b.png",
+    };
+    const scout = {
+      userId: "JBTjl1mvOWRfTPX0Igj03",
+      isAi: true,
+      isSummon: false,
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-JBTjl1mvOWRfTPX0Igj03-main-d255a2fffa3a.webp",
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-JBTjl1mvOWRfTPX0Igj03-thumbnail-4db30c39b6e3.png",
+    };
+    const tagwright = {
+      userId: "1syezT0axWVQVgeOGN-LH",
+      isAi: true,
+      isSummon: false,
+      avatar: "https://ui0arpl8sm.ufs.sh/f/OkZNMz2Mhc63nkBVZ3Lk9.webp",
+      avatarLight:
+        "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    };
+    const edited = {
+      userId: "Pgf283U2EcKNnhacBQJmV",
+      isAi: true,
+      isSummon: false,
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Pgf283U2EcKNnhacBQJmV-main-52d39fdd5312.webp",
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Pgf283U2EcKNnhacBQJmV-thumbnail-beb2b2e5a12b.png",
+    };
+    const other = {
+      userId: "I6bph15IwA0--iAwacxIn",
+      isAi: true,
+      isSummon: false,
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-I6bph15IwA0--iAwacxIn-main-1789ed5e0875.webp",
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-I6bph15IwA0--iAwacxIn-thumbnail-d6de605cd022.png",
+    };
+    await insertUsers([
+      overseer,
+      captain,
+      summon,
+      scout,
+      tagwright,
+      { ...edited, avatarLight: "replaced" },
+      { ...other, isAi: false },
+    ]);
+    await insertItems([{ id: "custom", slot: "LEGS" }]);
+    await db
+      .insert(userCosmeticSlot)
+      .values({ userId: tagwright.userId, slot: "LEGS", itemId: "custom" });
+    await runRawSql(migration);
+    await runRawSql(migration);
+    for (const id of ["field-bindings", "training-slacks"]) {
+      expect(await db.select().from(item).where(eq(item.id, id))).toMatchObject([
+        {
+          itemType: "COSMETIC",
+          inShop: false,
+          preventBattleUsage: true,
+          canBeTraded: false,
+          effects: [],
+        },
+      ]);
+    }
+    for (const [actor, itemId, variantId] of [
+      [overseer, "training-slacks", "training-slacks-black-leather"],
+      [captain, "field-bindings", "field-bindings-black-leather"],
+      [summon, "training-slacks", "training-slacks-slate-edging"],
+      [scout, "field-bindings", null],
+    ] as const) {
+      const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+      expect(cosmeticSlots).toMatchObject([{ slot: "LEGS", itemId, variantId }]);
+      const outfit = resolveWorldActorAppearance(actor);
+      if (!outfit) throw Error("Missing registered outfit");
+      const dressed = resolveNpcEquipment({ ...actor, cosmeticSlots });
+      expect(dressed).toEqual(outfit);
+      expect(fittedModelReferences(outfit, lookupProfile)).toBeDefined();
+    }
+    expect(await listCosmeticSlots(db, tagwright.userId)).toMatchObject([
+      { slot: "LEGS", itemId: "custom" },
+    ]);
+    for (const actor of [edited, other])
+      expect(await listCosmeticSlots(db, actor.userId)).toEqual([]);
+    expect(await db.select().from(userItem)).toHaveLength(0);
+  });
+
+  it("skips a new trouser assignment when its dye has been edited", async () => {
+    const db = await getTestDatabase();
+    await runRawSql(migration);
+    await db
+      .update(itemVariant)
+      .set({ characterColor: "red" })
+      .where(eq(itemVariant.id, "training-slacks-slate-edging"));
+    const actor = {
+      userId: "RPyVKLWMVYK6nkznxkJas",
+      isAi: true,
+      isSummon: true,
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RPyVKLWMVYK6nkznxkJas-main-772821913a45.webp",
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RPyVKLWMVYK6nkznxkJas-thumbnail-224a77740a5b.png",
+    };
+    await insertUsers([actor]);
+    await runRawSql(migration);
+    expect(await listCosmeticSlots(db, actor.userId)).toEqual([]);
+    expect(
+      await db
+        .select({ color: itemVariant.characterColor })
+        .from(itemVariant)
+        .where(eq(itemVariant.id, "training-slacks-slate-edging")),
+    ).toEqual([{ color: "red" }]);
+  });
+
   it("equips three trial forms without changing staff dyes or shared portraits", async () => {
     const db = await getTestDatabase();
     const actor = {
