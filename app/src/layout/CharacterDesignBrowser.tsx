@@ -111,9 +111,13 @@ export const CharacterDesignBrowser = ({
             </Button>
           ))}
         </fieldset>
-        {designs.error ? (
+        {(designs.error || designs.unavailable > 0) && (
           <div role="alert" className="space-y-2 text-sm">
-            <p>Could not load equipment designs.</p>
+            <p>
+              {designs.error
+                ? "Could not load equipment designs."
+                : "Some equipment designs are unavailable."}
+            </p>
             <Button
               type="button"
               variant="outline"
@@ -122,9 +126,9 @@ export const CharacterDesignBrowser = ({
               Retry designs
             </Button>
           </div>
-        ) : !designs.data ? (
-          <Loader explanation="Loading equipment designs" />
-        ) : (
+        )}
+        {designs.isPending && <Loader explanation="Loading equipment designs" />}
+        {designs.data && (
           <>
             <p className="text-muted-foreground text-xs" role="status">
               {filtered.length} {filtered.length === 1 ? "design" : "designs"} · Select

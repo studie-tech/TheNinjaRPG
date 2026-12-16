@@ -240,19 +240,20 @@ export const CharacterEquipmentFields = <
                     {fieldState.error.message}
                   </p>
                 )}
-                {designs.error && visual.profile !== "NONE" && (
-                  <div role="alert" className="space-y-1 text-sm">
-                    <p>Could not load this equipment design.</p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void designs.refetch()}
-                    >
-                      Retry design
-                    </Button>
-                  </div>
-                )}
+                {(designs.error || designs.unavailable > 0) &&
+                  visual.profile !== "NONE" && (
+                    <div role="alert" className="space-y-1 text-sm">
+                      <p>Could not load this equipment design.</p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void designs.refetch()}
+                      >
+                        Retry design
+                      </Button>
+                    </div>
+                  )}
               </div>
             )}
           />
