@@ -16,7 +16,6 @@ import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import { type CombatHit, combatHits, type HitSeverity } from "@/libs/combat/playback";
 import { getTurnControl } from "@/libs/combat/turn";
 import type { CombatAction, ReturnedBattle } from "@/libs/combat/types";
-import { findUser } from "@/libs/combat/util";
 import { getWorldCycleBrightness } from "@/libs/dayNight";
 import { hexGridHeightRatio, type TerrainHex } from "@/libs/hexgrid";
 import type { MapAnchors } from "@/libs/mapAnchors";
@@ -33,6 +32,7 @@ import {
 import {
   type CombatHoverCursor,
   getHighlightTilesCacheKey,
+  hoveredCombatant,
   nextCombatHoverCursor,
 } from "@/libs/rendering/combatHover";
 import {
@@ -882,7 +882,7 @@ export const createCombatScene = async (options: {
       const hoverUser =
         actor?.userId ??
         (tile
-          ? findUser(view.battle.usersState, tile.col, tile.row)?.userId
+          ? hoveredCombatant(view.battle.usersState, tile.col, tile.row)?.userId
           : undefined);
       if (seeking || options.staticActors) actors.snap(seeking);
       const moving = actors.animate(frame, snapshot.userId, hoverUser, scale());

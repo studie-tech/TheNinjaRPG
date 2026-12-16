@@ -596,7 +596,7 @@ export const createCombatActors = (
             stepped = true;
           }
         }
-        if (stepped) onStep();
+        if (stepped && root.visible) onStep();
         if (arrived) {
           root.position.set(-target.center.x, -target.center.y);
           record.walk = null;

@@ -447,6 +447,19 @@ describe("combat actor reconciliation", () => {
       ),
     ).toBe(false);
   });
+  it("keeps a hidden move silent", async () => {
+    const { actors, user, battle, step } = await setup();
+    user.hidden = true;
+    user.longitude = 6;
+    actors.sync({ battle });
+    actors.animate(
+      { now: 1000, delta: 1, reducedMotion: false },
+      user.userId,
+      undefined,
+    );
+    expect(step).not.toHaveBeenCalled();
+  });
+
   it("walks a whole path in one eased motion and steps once per hex", async () => {
     const { actors, root, user, battle, step } = await setup();
     user.longitude = 6;

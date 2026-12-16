@@ -5,12 +5,11 @@ import { actionPointsAfterAction, calcActiveUser } from "@/libs/combat/actions";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import { combatHits, type HitSeverity } from "@/libs/combat/playback";
 import { getTurnControl } from "@/libs/combat/turn";
-import { findUser } from "@/libs/combat/util";
 import { hexGridHeightRatio, stackedHexWidths, type TerrainHex } from "@/libs/hexgrid";
 import { getBackgroundColor } from "@/libs/rendering/biomes";
 import { combatEffectAssetIds } from "@/libs/rendering/combatEffectAssets";
 import { combatHighlightPlan } from "@/libs/rendering/combatHighlights";
-import { nextCombatHoverCursor } from "@/libs/rendering/combatHover";
+import { hoveredCombatant, nextCombatHoverCursor } from "@/libs/rendering/combatHover";
 import {
   combatKnockouts,
   combatStrikeAnnouncement,
@@ -308,7 +307,9 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
           : null;
       // The occupied outer hexes remain targets even where the model leaves clear ground.
       const occupant =
-        tile && !body && findUser(presented.battle.usersState, tile.col, tile.row);
+        tile &&
+        !body &&
+        hoveredCombatant(presented.battle.usersState, tile.col, tile.row);
       return {
         tile,
         actor: actor ?? (tile && occupant ? { userId: occupant.userId, tile } : null),
