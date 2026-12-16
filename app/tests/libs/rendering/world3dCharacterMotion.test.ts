@@ -16,6 +16,10 @@ import * as animations from "@/libs/rendering/world3d/characterAnimation";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
 import { configureCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import * as flames from "@/libs/rendering/world3d/characterFlames";
+import {
+  composeCharacterGroundMotion,
+  configureCharacterGroundContact,
+} from "@/libs/rendering/world3d/characterGroundContact";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import type { CharacterAnimationName } from "@/validators/characterSprites";
@@ -316,6 +320,58 @@ it("keeps animation time and a visible fallback while a new geometry tier loads"
   actor.dispose();
   expect(lower.dispose).toHaveBeenCalledTimes(1);
   expect(original.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a shared fall aligned with the visible outfit when zooming and seeking", async () => {
+  const f = fixture();
+  const motions = nativeCharacterAnimations();
+  f.load.mockImplementation(async (_, animation, _signal, options) => {
+    const detail = options?.detail ?? "full";
+    const actor = model(animation, detail);
+    actor.root.add(new Group());
+    configureCharacterGroundContact(actor.root);
+    const height = detail === "full" ? 0.02 : 0.04;
+    const contacts =
+      detail === "medium"
+        ? []
+        : [
+            {
+              version: 1 as const,
+              motions: {
+                die: [
+                  { source: motions.die.sha256, times: [0, 1], heights: [0, height] },
+                ],
+              },
+            },
+          ];
+    return { ...actor, animationSources: { motions, cloth: [], contacts } };
+  });
+  f.motion.mockImplementation((_body, name, source) => ({
+    resource: Promise.resolve(
+      composeCharacterGroundMotion(
+        clip(name),
+        motions.die.sha256,
+        source && "motions" in source ? source.contacts : [],
+      ),
+    ),
+    release: vi.fn(),
+  }));
+  const actor = await createCharacterModelMotion({ ...f.options, animation: "die" });
+  const check = (phase: number, height: number) => {
+    expect(actor.render("die", phase, false)).toBe(true);
+    expect(actor.root.children[0]?.children[0]?.position.y).toBeCloseTo(height, 5);
+  };
+  check(1, 0.02);
+  actor.setDetail("distant");
+  await actor.prepare("die");
+  check(1, 0.04);
+  check(0.5, 0.02);
+  actor.setDetail("full");
+  check(0.5, 0.01);
+  actor.setDetail("medium");
+  await actor.prepare("die");
+  check(1, 0);
+  expect(f.motion).toHaveBeenCalledTimes(1);
 });
 
 it("backs off unavailable detail without stopping the ready animation", async () => {

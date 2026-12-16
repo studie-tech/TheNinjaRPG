@@ -1,17 +1,15 @@
 import type { AnimationClip, Camera, Matrix4 } from "three";
 import { Group } from "three";
-import motionReferences from "@/drizzle/data/characterModels/animations.json";
-import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
+import {
+  acquireCharacterModelAnimation,
+  fitCharacterGroundMotion,
+} from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
 import { prepareCharacterCloth } from "@/libs/rendering/world3d/characterCloth";
 import { createCharacterCrowd } from "@/libs/rendering/world3d/characterCrowd";
-import { composeCharacterGroundMotion } from "@/libs/rendering/world3d/characterGroundContact";
 import { createCharacterPoseTextures } from "@/libs/rendering/world3d/characterPoseAtlas";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
-import type {
-  CharacterModelAnimations,
-  CharacterModelDetail,
-} from "@/validators/characterModel";
+import type { CharacterModelDetail } from "@/validators/characterModel";
 import type {
   CharacterAnimationName,
   SpriteAppearance,
@@ -105,23 +103,15 @@ export const createCharacterMotionCrowds = async (
           family.layouts.set(key, shared);
           for (const [animation, clip] of shared) family.clips.set(animation, clip);
         }
-        const motionSources = model.animationSources;
-        const motions =
-          (motionSources && "motions" in motionSources
-            ? motionSources.motions
-            : motionSources) ?? motionReferences[family.appearance.body];
         const clips = [
           ...new Map(
             matching.map((other) => {
               const clip = shared.get(other);
               if (!clip) throw new Error("Character crowd motion is unavailable");
-              // Each geometry tier owns its clearance; body and cloth downloads stay shared.
-              const fitted = composeCharacterGroundMotion(
+              const fitted = fitCharacterGroundMotion(
                 clip,
-                motions[clip.name as keyof CharacterModelAnimations].sha256,
-                motionSources && "motions" in motionSources
-                  ? motionSources.contacts
-                  : [],
+                family.appearance.body,
+                model.animationSources,
               );
               return [clip.name, fitted] as const;
             }),
