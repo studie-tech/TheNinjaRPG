@@ -21,6 +21,7 @@ import {
   travelAvatar,
 } from "@/libs/rendering/travelPlacements";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
+import { scheduleActorRetry } from "@/libs/rendering/world3d/actorRetry";
 import { loadWorldBillboard } from "@/libs/rendering/world3d/billboard";
 import { characterModelYaw } from "@/libs/rendering/world3d/characterAnimation";
 import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
@@ -64,6 +65,8 @@ export const createWorldTravelActors = (options: {
   let snapshot: TravelActorsSnapshot | undefined;
   let disposed = false;
   const unload = (record: Actor) => {
+    record.retry?.cancel();
+    record.retry = undefined;
     record.controller.abort();
     record.occlusion?.dispose();
     record.occlusion = undefined;
@@ -94,8 +97,21 @@ export const createWorldTravelActors = (options: {
   options.signal.addEventListener("abort", dispose, { once: true });
   const load = async (record: Actor) => {
     const signal = record.controller.signal;
+    const user = record.placement.user;
+    const portrait = user ? travelAvatar(user) : IMG_AVATAR_DEFAULT;
+    const showImage = async (url: string) => {
+      const fallback = await loadWorldBillboard(url, 1.8, signal);
+      if (signal.aborted) {
+        fallback.dispose();
+        return;
+      }
+      record.fallback?.dispose();
+      record.fallback = fallback;
+      record.root.add(fallback.sprite);
+      options.invalidate();
+    };
+    let triedPortrait = false;
     try {
-      const user = record.placement.user;
       const appearance = user && resolveWorldActorAppearance(user);
       if (appearance) {
         const model = await createCharacterModelMotion({
@@ -112,53 +128,34 @@ export const createWorldTravelActors = (options: {
           model.dispose();
           return;
         }
+        record.fallback?.dispose();
+        record.fallback = undefined;
         record.model = model;
         record.root.add(model.root);
         void model.prepare("walk");
-      } else {
-        const image =
-          record.placement.objective?.image ??
-          (record.placement.battleId
-            ? IMG_SECTOR_VS_ICON
-            : (user && travelAvatar(user)) || IMG_AVATAR_DEFAULT);
-        const fallback = await loadWorldBillboard(image, 1.8, signal);
-        if (signal.aborted) {
-          fallback.dispose();
-          return;
-        }
-        record.fallback = fallback;
-        record.root.add(fallback.sprite);
+        options.invalidate();
+        return;
       }
-      options.invalidate();
+      const image =
+        record.placement.objective?.image ??
+        (record.placement.battleId ? IMG_SECTOR_VS_ICON : portrait);
+      triedPortrait = image === portrait;
+      await showImage(image);
     } catch (error) {
       if (signal.aborted) return;
       reportRendererFailure(error, { surface: "travel", phase: "init" });
-      try {
-        const fallback = await loadWorldBillboard(
-          record.placement.user
-            ? travelAvatar(record.placement.user)
-            : IMG_AVATAR_DEFAULT,
-          1.8,
-          signal,
-        );
-        if (signal.aborted) {
-          fallback.dispose();
-          return;
+      // Keep the substitute while a model or objective marker is retried.
+      if (!triedPortrait && !record.fallback) {
+        try {
+          await showImage(portrait);
+        } catch (error) {
+          if (!signal.aborted)
+            reportRendererFailure(error, { surface: "travel", phase: "init" });
         }
-        record.fallback = fallback;
-        record.root.add(fallback.sprite);
-        options.invalidate();
-      } catch (error) {
-        if (!signal.aborted)
-          reportRendererFailure(error, { surface: "travel", phase: "init" });
       }
+      if (!signal.aborted) record.retry = scheduleActorRetry(options.invalidate);
     } finally {
-      if (record.controller.signal === signal) {
-        record.loading = false;
-        // A failed model and avatar must not become a request loop on the next animation frame.
-        if (!signal.aborted && !record.model && !record.fallback)
-          record.retryAt = performance.now() + 30000;
-      }
+      if (record.controller.signal === signal) record.loading = false;
     }
   };
   return {
@@ -212,7 +209,6 @@ export const createWorldTravelActors = (options: {
           turn: createTravelTurn(),
           loading: false,
           lastNear: 0,
-          retryAt: 0,
           yaw: 0,
           turnAt: performance.now() + 3000 + Math.random() * 4000,
         };
@@ -401,12 +397,15 @@ export const createWorldTravelActors = (options: {
         );
         if (
           (own || near) &&
-          now >= record.retryAt &&
+          now >= (record.retry?.at ?? 0) &&
           !record.loading &&
           !record.model &&
-          !record.fallback
+          (!record.fallback || record.retry)
         ) {
-          record.controller = new AbortController();
+          record.retry?.cancel();
+          record.retry = undefined;
+          if (record.controller.signal.aborted)
+            record.controller = new AbortController();
           record.loading = true;
           void load(record);
         }
@@ -492,7 +491,7 @@ type Actor = {
   turn: ReturnType<typeof createTravelTurn>;
   loading: boolean;
   lastNear: number;
-  retryAt: number;
+  retry?: ReturnType<typeof scheduleActorRetry>;
   yaw: number;
   turnAt: number;
   roam?: {

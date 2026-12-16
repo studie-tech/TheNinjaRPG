@@ -24,6 +24,7 @@ import { createCombatMaxPoolCache } from "@/libs/rendering/combatMaxPools";
 import type { GameFrame } from "@/libs/rendering/runtime";
 import type { CombatActorSnapshot } from "@/libs/rendering/scenes/combatActors";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
+import { scheduleActorRetry } from "@/libs/rendering/world3d/actorRetry";
 import markers from "@/libs/rendering/world3d/battlefieldMarkers.json";
 import { loadWorldBillboard } from "@/libs/rendering/world3d/billboard";
 import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
@@ -109,6 +110,7 @@ export const createWorldCombatActors = (options: {
   };
   const release = (record: Fighter) => {
     if (record.arrival) heldForms.delete(record.arrival.fromId);
+    record.retry?.cancel();
     record.root.visible = false;
     record.pending?.abort();
     record.visual?.controller.abort();
@@ -155,6 +157,8 @@ export const createWorldCombatActors = (options: {
     );
   };
   const load = (record: Fighter) => {
+    record.retry?.cancel();
+    record.retry = undefined;
     record.pending?.abort();
     const controller = new AbortController();
     record.pending = controller;
@@ -163,9 +167,9 @@ export const createWorldCombatActors = (options: {
     track(
       (async () => {
         let visual: Fighter["visual"];
-        let failed = false;
-        try {
-          if (appearance) {
+        const portrait = user.avatar || IMG_AVATAR_DEFAULT;
+        if (appearance) {
+          try {
             const motion = await createCharacterModelMotion({
               sources: options.sources,
               appearance,
@@ -186,26 +190,19 @@ export const createWorldCombatActors = (options: {
             for (const animation of ["walk", "hurt", "die"] as const)
               void motion.prepare(animation);
             if (record.cue) void motion.prepare(record.cue.animation);
-          } else {
-            // Authored portraits remain until the corresponding non-humanoid models are available.
-            const fallback = await loadWorldBillboard(
-              user.avatar || IMG_AVATAR_DEFAULT,
-              2.4,
-              controller.signal,
-            );
-            visual = { controller, fallback };
+          } catch (error) {
+            if (controller.signal.aborted) return;
+            visual?.motion?.dispose();
+            visual = undefined;
+            options.onError(error);
           }
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          failed = true;
-          options.onError(error);
+        }
+        // A portrait is permanent for an unmapped actor, temporary for a failed model.
+        // Leave an existing substitute on screen until its replacement has loaded.
+        if (!visual && !(appearance && record.visual?.portrait === portrait)) {
           try {
-            const fallback = await loadWorldBillboard(
-              user.avatar || IMG_AVATAR_DEFAULT,
-              2.4,
-              controller.signal,
-            );
-            visual = { controller, fallback };
+            const fallback = await loadWorldBillboard(portrait, 2.4, controller.signal);
+            visual = { controller, fallback, portrait };
           } catch (error) {
             if (!controller.signal.aborted) options.onError(error);
           }
@@ -221,8 +218,9 @@ export const createWorldCombatActors = (options: {
           return;
         }
         record.pending = undefined;
-        record.missing = failed || !visual;
-        record.retryAt = performance.now() + 30000;
+        record.missing = appearance ? !visual?.motion : !visual;
+        if (!visual) controller.abort();
+        if (record.missing) record.retry = scheduleActorRetry(options.invalidate);
         if (visual) {
           record.visual?.controller.abort();
           record.visual = visual;
@@ -321,7 +319,6 @@ export const createWorldCombatActors = (options: {
           yaw: initialYaw(user),
           signature: "",
           missing: false,
-          retryAt: 0,
           lastCue: user.spriteAction?.id,
           deathAt: seek && !stillInBattle(user) ? -Infinity : undefined,
         };
@@ -527,7 +524,7 @@ export const createWorldCombatActors = (options: {
           continue;
         }
         root.visible = !user.hidden;
-        if (record.missing && !record.pending && performance.now() >= record.retryAt)
+        if (record.retry && !record.pending && performance.now() >= record.retry.at)
           load(record);
         const walk = record.walk;
         if (walk) {
@@ -830,10 +827,11 @@ type Fighter = {
   visual?: {
     controller: AbortController;
     motion?: Awaited<ReturnType<typeof createCharacterModelMotion>>;
+    portrait?: string;
     fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
   };
   missing: boolean;
-  retryAt: number;
+  retry?: ReturnType<typeof scheduleActorRetry>;
   walk?: ReturnType<typeof makeWalk>;
   lastCue?: string;
   cue?: SpriteAction;
