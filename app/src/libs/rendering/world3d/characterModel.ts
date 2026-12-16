@@ -179,7 +179,7 @@ export const createCharacterModel = (
           piece.templeFit ||
           piece.crownFit ||
           piece.sweepHair ||
-          piece.hoodHair ||
+          piece.shoulderFit ||
           piece.scarfHair ||
           piece.raisedNape
         )
@@ -189,7 +189,7 @@ export const createCharacterModel = (
             piece.crownFit,
             piece.collarTuck,
             piece.sweepHair,
-            piece.hoodHair,
+            piece.shoulderFit,
             piece.scarfHair,
             piece.raisedNape,
           );
@@ -394,8 +394,8 @@ export type CharacterModelPiece = {
   crownFit?: "band" | "ponytail" | "open";
   scarfHair?: "low" | "short" | "long";
   raisedNape?: "standard" | "braided" | "high";
-  hoodHair?: "shaggy" | "braids";
+  shoulderFit?: "shaggy" | "braids" | "jacket";
   sweepHair?: boolean;
   collarTuck?: boolean;
-  templeFit?: "glasses" | "ear" | "mask";
+  templeFit?: "glasses" | "ear" | "wrap";
 };
