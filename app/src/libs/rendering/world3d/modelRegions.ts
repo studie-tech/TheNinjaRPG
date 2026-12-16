@@ -7,6 +7,7 @@ export const maskCharacterRegions = (
   hidden: ReadonlySet<number> | undefined,
   hideFringe = false,
   openCrown = false,
+  hiddenBeads = 0,
 ) => {
   const regions = geometry.getAttribute("_body_region");
   const positions = geometry.getAttribute("position");
@@ -18,6 +19,9 @@ export const maskCharacterRegions = (
   const source = geometry.index;
   const count = source?.count ?? positions.count;
   if (count % 3) throw new Error("Character body coverage requires triangles");
+  // Each collar strand is indexed from end to end. A bead has 20 faces
+  // at full detail and 8 in the coarser meshes. Keep whole beads at every zoom.
+  const end = hiddenBeads * (count === positions.count * 5 ? 60 : 24);
   const groups = geometry.groups.length
     ? [...geometry.groups]
     : [{ start: 0, count, materialIndex: 0 }];
@@ -26,6 +30,7 @@ export const maskCharacterRegions = (
   for (const group of groups) {
     const start = indices.length;
     for (let at = group.start; at < group.start + group.count; at += 3) {
+      if (at < end || at >= count - end) continue;
       const triangle = [0, 1, 2].map(
         (offset) => source?.getX(at + offset) ?? at + offset,
       );

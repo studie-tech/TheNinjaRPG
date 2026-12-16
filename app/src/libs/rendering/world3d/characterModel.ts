@@ -213,12 +213,18 @@ export const createCharacterModel = (
         if (piece.beadsOverPendant) liftBeadsOverPendant(geometry);
         if (piece.lowerCollar) lowerCharacterCollar(geometry);
         if (piece.jawContour) fitCharacterJawContour(geometry, piece.jawContour);
-        if (piece.hiddenRegions?.size || piece.hideFringe || piece.openCrown)
+        if (
+          piece.hiddenRegions?.size ||
+          piece.hideFringe ||
+          piece.openCrown ||
+          piece.hiddenBeads
+        )
           maskCharacterRegions(
             geometry,
             piece.hiddenRegions,
             piece.hideFringe,
             piece.openCrown,
+            piece.hiddenBeads,
           );
         if (piece.colors) colorCharacterGeometry(geometry, piece.colors);
         if (fitted) discardCharacterLabels(geometry);
@@ -411,6 +417,7 @@ export type CharacterModelPiece = {
   jawContour?: string;
   rolledRim?: boolean;
   hoodOverJewelry?: boolean;
+  hiddenBeads?: number;
   beadsOverPendant?: boolean;
   lowerCollar?: boolean;
   hideFringe?: boolean;

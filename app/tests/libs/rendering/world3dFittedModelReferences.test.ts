@@ -10,6 +10,7 @@ import { LEMU_APPEARANCE } from "@/libs/characterSprites/lemu";
 import { silentBladeOutlawLooks } from "@/libs/rendering/silentBladePresentation";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import {
+  coveredBeadEnds,
   fittedArtworkFingerprint,
   fittedModelReferences,
   matchesFittedArtwork,
@@ -1585,6 +1586,36 @@ it.each(["Male", "Female"])(
   },
 );
 
+it.each(["Male", "Female"] as const)(
+  "tucks the %s bead ends under the collar for moving headwear",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const beads = { slot: "ITEM_1", profile: "beads", color: "red" };
+    for (const [profile, shape, counts] of [
+      ["plate", fitted.beads.overPlate, [2, 3, 4]],
+      ["kitsune-armor", fitted.beads.overKitsuneArmor, [2, 3, 4]],
+      ["hooded-cloak", fitted.beads.overCloak, [2, 2, 3]],
+      ["rugged-flak-jacket", fitted.beads.overFlakJacket, [1, 1, 3]],
+    ] as const) {
+      const top = { slot: "CHEST", profile, color: "gray" };
+      expect(coveredBeadEnds([top, beads])).toBeUndefined();
+      for (const [i, id] of ["mask", "wide-hat", "ce0mFLGVHWramfRoOzc-g"].entries()) {
+        const hat = { slot: "HEAD", profile: id, color: "gray" };
+        for (const layers of [
+          [hat, beads, top],
+          [top, beads, hat],
+        ]) {
+          const look = withSpriteEquipment(starter, layers);
+          expect(fittedModelReferences(look, lookup)?.get("beads")?.sha256).toBe(
+            shape.sha256,
+          );
+          expect(coveredBeadEnds(look.layers)).toBe(counts[i]);
+        }
+      }
+    }
+  },
+);
+
 it.each(["Male", "Female"])(
   "drapes the %s beads over one garment in either order",
   async (gender) => {
@@ -2117,6 +2148,9 @@ it.each(["Male", "Female"])(
         ) {
           expect(withBeads?.get(profile)?.sha256).toBe(variant.sha256);
           expect(withBeads?.get("beads")?.sha256).toBe(fitted.beads.manifest.sha256);
+        } else if (profile === "hooded-cloak" && id === "ce0mFLGVHWramfRoOzc-g") {
+          expect(withBeads?.get(profile)?.sha256).toBe(variant.sha256);
+          expect(withBeads?.get("beads")?.sha256).toBe(fitted.beads.overCloak.sha256);
         } else if (id !== "hood" && id !== "hood-horned" && id !== "helmet-horned") {
           expect(withBeads).toBeUndefined();
         } else {
