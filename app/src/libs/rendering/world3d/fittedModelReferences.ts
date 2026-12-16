@@ -168,6 +168,12 @@ for (const jewelry of ["beads", "necklace"]) {
 }
 drapeOver.set(layerKey("plate", "rugged-flak-jacket", "sash"), "rugged-flak-jacket");
 
+// A mask or earring lowers the scarf. Fasten the shorter jewelry to the exposed fold.
+const scarfJewelry = new Map([
+  ["necklace", characterManifestReferenceValidator.parse(fitted.necklace.withLowScarf)],
+  ["beads", characterManifestReferenceValidator.parse(fitted.beads.withLowScarf)],
+]);
+
 type Layer = SpriteAppearance["layers"][number];
 const layerShape = (
   layers: SpriteAppearance["layers"],
@@ -183,6 +189,13 @@ const layerShape = (
     if (layer === outer || layer === inner || base.has(layer.profile)) continue;
     if (extra || layer.profile === outer.profile) return;
     extra = true;
+    if (
+      inner.profile === "scarf" &&
+      (layer.profile === "mask" || layer.profile === "piercing")
+    ) {
+      shape = scarfJewelry.get(outer.profile);
+      continue;
+    }
     const alternative = shapes.get(layer.profile);
     if (!alternative && clear?.has(layer.profile)) continue;
     const key = layerKey(outer.profile, inner.profile, layer.profile);
