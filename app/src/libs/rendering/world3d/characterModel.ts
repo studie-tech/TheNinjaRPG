@@ -368,5 +368,5 @@ export type CharacterModelPiece = {
   hoodFold?: "shoulders" | "tail";
   crownFit?: "band" | "ponytail";
   collarTuck?: boolean;
-  templeFit?: "glasses" | "ear";
+  templeFit?: "glasses" | "ear" | "mask";
 };

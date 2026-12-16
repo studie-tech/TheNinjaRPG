@@ -3460,11 +3460,8 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
           (hair.profile === "hair-long" &&
             result.has("rugged-flak-jacket") &&
             result.has("plate")) ||
-          (hair.profile === "hair-bob" &&
-            (result.has("plate") || result.has("kitsune-armor"))) ||
           (hair.profile === "hair-flowing" &&
-            (result.has("mask") ||
-              result.has("rugged-flak-jacket") ||
+            (result.has("rugged-flak-jacket") ||
               foxTails.some((id) => result.has(id)))) ||
           (hair.profile === "hairstyle-0f0698794a" && result.has("glasses"))
         )

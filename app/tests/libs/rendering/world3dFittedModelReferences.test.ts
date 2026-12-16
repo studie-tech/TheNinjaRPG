@@ -801,6 +801,34 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "keeps the %s bob above raised necklines and flowing hair clear of mask straps",
+  (gender) => {
+    const bob = resolveSpriteAppearance({ gender, attributes: ["Bob Hair"] });
+    for (const profile of ["plate", "kitsune-armor"]) {
+      const outfit = withSpriteEquipment(bob, [
+        { slot: "CHEST", profile, color: "black" },
+        { slot: "HEAD", profile: "glasses", color: "black" },
+      ]);
+      expect(fittedModelReferences(outfit, lookup)?.get("hair-bob")?.sha256).toBe(
+        fitted["hair-bob"].withStarterShirt.sha256,
+      );
+    }
+    const flowing = resolveSpriteAppearance({ gender, attributes: ["Flowing Hair"] });
+    const mask = { slot: "KEYSTONE", profile: "mask", color: "black" };
+    const covered = withSpriteEquipment(flowing, [
+      mask,
+      { slot: "HEAD", profile: "crown", color: "gold" },
+    ]);
+    expect(fittedModelReferences(covered, lookup)?.has("hair-flowing")).toBe(true);
+    const jacket = withSpriteEquipment(flowing, [
+      mask,
+      { slot: "CHEST", profile: "rugged-flak-jacket", color: "blue" },
+    ]);
+    expect(fittedModelReferences(jacket, lookup)).toBeUndefined();
+  },
+);
+
+it.each(["Male", "Female"])(
   "restores the %s open-collar hairstyle after removing a hood",
   (gender) => {
     for (const [trait, profile] of [
@@ -853,14 +881,14 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])("checks %s loose ends in both equip orders", (gender) => {
-  for (const [cut, slot, profile] of [
-    ["Bob Hair", "CHEST", "plate"],
-    ["Bob Hair", "CHEST", "kitsune-armor"],
-    ["Flowing Hair", "HEAD", "mask"],
-    ["Flowing Hair", "CHEST", "rugged-flak-jacket"],
-    ["Waist Length Hair", "HEAD", "glasses"],
-    ["Flowing Hair", "LEGS", "AOIDPvY_Ko3lPbdUxofKL"],
-    ["Flowing Hair", "LEGS", "VdFaEliF0d6rz-1orjL6S"],
+  for (const [cut, slot, profile, fits] of [
+    ["Bob Hair", "CHEST", "plate", true],
+    ["Bob Hair", "CHEST", "kitsune-armor", true],
+    ["Flowing Hair", "HEAD", "mask", true],
+    ["Flowing Hair", "CHEST", "rugged-flak-jacket", false],
+    ["Waist Length Hair", "HEAD", "glasses", false],
+    ["Flowing Hair", "LEGS", "AOIDPvY_Ko3lPbdUxofKL", false],
+    ["Flowing Hair", "LEGS", "VdFaEliF0d6rz-1orjL6S", false],
   ] as const) {
     const look = resolveSpriteAppearance({ gender, attributes: [cut] });
     const item = { slot, profile, color: "black" };
@@ -870,7 +898,9 @@ it.each(["Male", "Female"])("checks %s loose ends in both equip orders", (gender
       [item, ring],
     ]) {
       const covered = withSpriteEquipment(look, layers);
-      expect(fittedModelReferences(covered, lookup)).toBeUndefined();
+      const selected = fittedModelReferences(covered, lookup);
+      if (fits) expect(selected?.has(profile)).toBe(true);
+      else expect(selected).toBeUndefined();
       const short = withSpriteEquipment(
         resolveSpriteAppearance({ gender, attributes: ["Short Hair"] }),
         layers,
