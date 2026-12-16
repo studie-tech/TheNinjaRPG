@@ -545,6 +545,7 @@ describeWithDatabase("item.delete owner guard", () => {
     const db = await getTestDatabase();
     await insertItems([
       { id: "sword", name: "Iron Sword", itemType: "WEAPON", slot: "HAND" },
+      { id: "hat", name: "Festival Hat", itemType: "ARMOR", slot: "HEAD" },
     ]);
     await insertUserItems([
       { id: "alice-sword", userId: "alice", itemId: "sword", quantity: 1 },
@@ -570,6 +571,14 @@ describeWithDatabase("item.delete owner guard", () => {
             craftingFinishedAt: new Date(),
           }),
       ],
+      [
+        "wardrobe cosmetic",
+        "hat",
+        () =>
+          db
+            .insert(userCosmetic)
+            .values({ id: "raced-cos", userId: "alice", itemId: "hat" }),
+      ],
     ] as const) {
       const raced = callerForDatabase(
         itemRouter,
@@ -583,31 +592,6 @@ describeWithDatabase("item.delete owner guard", () => {
       });
       expect(await db.select().from(item).where(eq(item.id, itemId))).toHaveLength(1);
     }
-
-    // Cosmetic acquired concurrently before parent deletion also aborts non-forced delete.
-    await insertItems([
-      { id: "hat", name: "Festival Hat", itemType: "ARMOR", slot: "HEAD" },
-    ]);
-    const racedCosmetic = callerForDatabase(
-      itemRouter,
-      "staff",
-      beforeStatements(
-        db,
-        item,
-        [
-          () =>
-            db
-              .insert(userCosmetic)
-              .values({ id: "raced-cos", userId: "alice", itemId: "hat" }),
-        ],
-        { operations: ["delete"] },
-      ),
-    );
-    expect(await racedCosmetic.delete({ id: "hat" })).toMatchObject({
-      success: false,
-      message: expect.stringContaining("Delete incomplete"),
-    });
-    expect(await db.select().from(item).where(eq(item.id, "hat"))).toHaveLength(1);
     expect(await db.select().from(userCosmetic)).toHaveLength(1);
   });
 

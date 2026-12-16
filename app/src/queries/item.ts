@@ -720,12 +720,12 @@ export const insertActionLogForDelete = (
  */
 const jsonSearchLiteral = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 
-/** Count distinct owners and total copies across stacks, live imbuements and cosmetics. */
-export const summarizeItemOwnersForDelete = (
+/** Union of every owned copy of an item across inventory stacks, live imbuements and cosmetics. */
+const itemDeleteHoldings = (
   client: Pick<DrizzleClient, "select">,
   input: { id: string },
-) => {
-  const holdings = client
+) =>
+  client
     .select({
       userId: userItem.userId,
       quantity: sql<number>`ABS(${userItem.quantity})`.as("quantity"),
@@ -757,6 +757,13 @@ export const summarizeItemOwnersForDelete = (
         .where(eq(userCosmetic.itemId, input.id)),
     )
     .as("item_delete_holdings");
+
+/** Count distinct owners and total copies across stacks, live imbuements and cosmetics. */
+export const summarizeItemOwnersForDelete = (
+  client: Pick<DrizzleClient, "select">,
+  input: { id: string },
+) => {
+  const holdings = itemDeleteHoldings(client, input);
   return client
     .select({
       ownerCount:
@@ -769,48 +776,21 @@ export const summarizeItemOwnersForDelete = (
     .from(holdings);
 };
 
-/** List each player holding non-zero stacks of the item, summing active merge claims by magnitude. */
-export const listUserItemOwnersForDelete = (
+/** List each player holding copies of the item across stacks, live imbuements and cosmetics. */
+export const listItemOwnersForDelete = (
   client: Pick<DrizzleClient, "select">,
   input: { id: string },
-) =>
-  client
+) => {
+  const holdings = itemDeleteHoldings(client, input);
+  return client
     .select({
-      userId: userItem.userId,
-      quantity: sql<number>`CAST(SUM(ABS(${userItem.quantity})) AS SIGNED)`.mapWith(
-        Number,
-      ),
+      userId: holdings.userId,
+      quantity: sql<number>`CAST(SUM(${holdings.quantity}) AS SIGNED)`.mapWith(Number),
     })
-    .from(userItem)
-    .where(and(eq(userItem.itemId, input.id), ne(userItem.quantity, 0)))
-    .groupBy(userItem.userId);
-
-/** List each player with the item imbued onto live gear, counting socketed copies. */
-export const listUserItemImbuementOwnersForDelete = (
-  client: Pick<DrizzleClient, "select">,
-  input: { id: string },
-) =>
-  client
-    .select({
-      userId: userItem.userId,
-      quantity: sql<number>`CAST(COUNT(*) AS SIGNED)`.mapWith(Number),
-    })
-    .from(userItemImbuement)
-    .innerJoin(userItem, eq(userItemImbuement.userItemId, userItem.id))
-    .where(
-      and(eq(userItemImbuement.imbuementItemId, input.id), ne(userItem.quantity, 0)),
-    )
-    .groupBy(userItem.userId);
-
-/** List each player who unlocked the item as a wardrobe cosmetic. */
-export const listUserCosmeticOwnersForDelete = (
-  client: Pick<DrizzleClient, "select">,
-  input: { id: string },
-) =>
-  client
-    .select({ userId: userCosmetic.userId })
-    .from(userCosmetic)
-    .where(eq(userCosmetic.itemId, input.id));
+    .from(holdings)
+    .groupBy(holdings.userId)
+    .orderBy(asc(holdings.userId));
+};
 
 /** List quests whose content (objective rewards included) still names the item ID. */
 export const listQuestReferencesForDelete = (
@@ -863,48 +843,36 @@ export const buildOwnedDeleteActionLogRows = (
   const limit = Math.max(1, Math.trunc(chunkSize));
   const total = owners.reduce((sum, owner) => sum + owner.quantity, 0);
   const summary = `Removed ${total} ${entry.name} from ${owners.length} ${owners.length === 1 ? "player" : "players"}`;
-  const relatedImage = entry.image ?? null;
-  if (owners.length <= limit) {
-    return [
-      {
-        id: nanoid(),
-        userId: ctx.userId,
-        tableName: "item",
-        changes: [
-          summary,
-          ...owners.map((owner) => `${owner.userId}: ${owner.quantity}`),
-        ],
-        relatedId: entry.id,
-        relatedMsg: clampActionLogText(`Delete: ${summary}`),
-        relatedImage,
-        relatedValue: total,
-      },
-    ];
-  }
-  const batches = chunkArray(owners, limit);
-  const batchRows: (typeof actionLog.$inferInsert)[] = batches.map((batch, index) => ({
-    id: nanoid(),
+  const base = {
     userId: ctx.userId,
-    tableName: "itemDeleteOwners",
-    changes: batch.map((owner) => `${owner.userId}: ${owner.quantity}`),
     relatedId: entry.id,
+    relatedImage: entry.image ?? null,
+  };
+  const formatOwner = (owner: { userId: string; quantity: number }) =>
+    `${owner.userId}: ${owner.quantity}`;
+  const isInline = owners.length <= limit;
+  const batches = isInline ? [] : chunkArray(owners, limit);
+  const batchRows: (typeof actionLog.$inferInsert)[] = batches.map((batch, index) => ({
+    ...base,
+    id: nanoid(),
+    tableName: "itemDeleteOwners",
+    changes: batch.map(formatOwner),
     relatedMsg: clampActionLogText(
       `Delete owners (${index + 1}/${batches.length}): ${entry.name}`,
     ),
-    relatedImage,
     relatedValue: batch.reduce((sum, owner) => sum + owner.quantity, 0),
   }));
   const summaryRow: typeof actionLog.$inferInsert = {
+    ...base,
     id: nanoid(),
-    userId: ctx.userId,
     tableName: "item",
-    changes: [
-      summary,
-      `Owner list split across ${batches.length} itemDeleteOwners log rows for ${entry.id}`,
-    ],
-    relatedId: entry.id,
+    changes: isInline
+      ? [summary, ...owners.map(formatOwner)]
+      : [
+          summary,
+          `Owner list split across ${batches.length} itemDeleteOwners log rows for ${entry.id}`,
+        ],
     relatedMsg: clampActionLogText(`Delete: ${summary}`),
-    relatedImage,
     relatedValue: total,
   };
   return [...batchRows, summaryRow];

@@ -764,18 +764,36 @@ describe("staff item selector refreshes", () => {
   /** Render the item list with one item whose delete dialog reports `impact`. */
   const renderManualItems = (
     impact: client.RouterOutputs["item"]["getDeleteImpact"] | undefined,
-    deleteItem: (
-      input: client.RouterInputs["item"]["delete"],
-    ) => Promise<client.RouterOutputs["item"]["delete"]>,
     options?: {
+      deleteItem?: (
+        input: client.RouterInputs["item"]["delete"],
+      ) => Promise<client.RouterOutputs["item"]["delete"]>;
       isError?: boolean;
       isFetching?: boolean;
       itemOverride?: Partial<typeof data>;
+      openDialog?: boolean;
     },
   ) => {
     const listedItem = { ...data, ...options?.itemOverride };
+    const deleteItem =
+      options?.deleteItem ?? vi.fn(async () => ({ success: true, message: "Deleted" }));
     const refetch = vi.fn(async () => undefined);
     const refetchImpact = vi.fn(async () => undefined);
+    const useImpactQuery = vi.fn(() => ({
+      data: impact,
+      isError: options?.isError ?? false,
+      isFetching: options?.isFetching ?? false,
+      refetch: refetchImpact,
+    }));
+    const useDeleteMutation = vi.fn(
+      (
+        mutationOptions?: UseMutationOptions<
+          client.RouterOutputs["item"]["delete"],
+          Error,
+          client.RouterInputs["item"]["delete"]
+        >,
+      ) => useMutation({ ...mutationOptions, mutationFn: deleteItem }),
+    );
     Object.assign(client.api.item, {
       getAll: {
         useInfiniteQuery: () => ({
@@ -787,24 +805,9 @@ describe("staff item selector refreshes", () => {
           hasNextPage: false,
         }),
       },
-      getDeleteImpact: {
-        useQuery: () => ({
-          data: impact,
-          isError: options?.isError ?? false,
-          isFetching: options?.isFetching ?? false,
-          refetch: refetchImpact,
-        }),
-      },
+      getDeleteImpact: { useQuery: useImpactQuery },
       create: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
-      delete: {
-        useMutation: (
-          mutationOptions?: UseMutationOptions<
-            client.RouterOutputs["item"]["delete"],
-            Error,
-            client.RouterInputs["item"]["delete"]
-          >,
-        ) => useMutation({ ...mutationOptions, mutationFn: deleteItem }),
-      },
+      delete: { useMutation: useDeleteMutation },
     });
     vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
     vi.spyOn(itemFiltering, "default").mockImplementation(() => null);
@@ -817,8 +820,18 @@ describe("staff item selector refreshes", () => {
       <div>{deleteControl}</div>
     ));
     const view = render(<ManualItems />, { wrapper });
-    fireEvent.click(view.getByRole("button", { name: `Delete ${listedItem.name}` }));
-    return { view, refetch, refetchImpact, listedItem };
+    if (options?.openDialog !== false) {
+      fireEvent.click(view.getByRole("button", { name: `Delete ${listedItem.name}` }));
+    }
+    return {
+      view,
+      refetch,
+      refetchImpact,
+      listedItem,
+      deleteItem,
+      useImpactQuery,
+      useDeleteMutation,
+    };
   };
 
   it.each([true, false])(
@@ -830,7 +843,7 @@ describe("staff item selector refreshes", () => {
       }));
       const { view, refetch, refetchImpact } = renderManualItems(
         { ownerCount: 0, quantity: 0, quests: [], items: [], inUse: false },
-        deleteItem,
+        { deleteItem },
       );
       expect(view.getByText(/no quest or item references it/)).toBeTruthy();
       fireEvent.click(view.getByRole("button", { name: "Delete item" }));
@@ -874,7 +887,7 @@ describe("staff item selector refreshes", () => {
         items: [],
         inUse: true,
       },
-      deleteItem,
+      { deleteItem },
     );
     expect(view.getByText(/3 players own it/)).toBeTruthy();
     expect(view.getByText(/Referenced by 6 quests:/)).toBeTruthy();
@@ -931,23 +944,19 @@ describe("staff item selector refreshes", () => {
   });
 
   it("caps long reference lists and resets expanded state when the dialog closes", () => {
-    const deleteItem = vi.fn(async () => ({ success: true, message: "Deleted" }));
-    const { view } = renderManualItems(
-      {
-        ownerCount: 0,
-        quantity: 0,
-        quests: Array.from({ length: 7 }, (_, i) => ({
-          id: `q${i + 1}`,
-          name: `Quest ${i + 1}`,
-        })),
-        items: Array.from({ length: 6 }, (_, i) => ({
-          id: `i${i + 1}`,
-          name: `Chest ${i + 1}`,
-        })),
-        inUse: true,
-      },
-      deleteItem,
-    );
+    const { view } = renderManualItems({
+      ownerCount: 0,
+      quantity: 0,
+      quests: Array.from({ length: 7 }, (_, i) => ({
+        id: `q${i + 1}`,
+        name: `Quest ${i + 1}`,
+      })),
+      items: Array.from({ length: 6 }, (_, i) => ({
+        id: `i${i + 1}`,
+        name: `Chest ${i + 1}`,
+      })),
+      inUse: true,
+    });
     expect(view.getByText(/Quest 5/)).toBeTruthy();
     expect(view.queryByText(/Quest 6/)).toBeNull();
     expect(view.getByText(/Chest 5/)).toBeTruthy();
@@ -968,7 +977,6 @@ describe("staff item selector refreshes", () => {
   });
 
   it("tailors the hide recommendation when the item is already hidden", () => {
-    const deleteItem = vi.fn(async () => ({ success: true, message: "Deleted" }));
     const { view } = renderManualItems(
       {
         ownerCount: 1,
@@ -977,7 +985,6 @@ describe("staff item selector refreshes", () => {
         items: [],
         inUse: true,
       },
-      deleteItem,
       { itemOverride: { hidden: true } },
     );
     expect(view.getByText("Already hidden (recommended)")).toBeTruthy();
@@ -989,8 +996,7 @@ describe("staff item selector refreshes", () => {
   });
 
   it("shows a retryable error instead of a spinner when the delete impact query fails", () => {
-    const deleteItem = vi.fn(async () => ({ success: true, message: "Deleted" }));
-    const { view, refetchImpact } = renderManualItems(undefined, deleteItem, {
+    const { view, refetchImpact } = renderManualItems(undefined, {
       isError: true,
       isFetching: false,
     });
@@ -1008,8 +1014,7 @@ describe("staff item selector refreshes", () => {
   });
 
   it("hides stale impact data and disables delete while the impact query is refetching", () => {
-    const deleteItem = vi.fn(async () => ({ success: true, message: "Deleted" }));
-    const { view } = renderManualItems(
+    const { view, deleteItem } = renderManualItems(
       {
         ownerCount: 0,
         quantity: 0,
@@ -1017,7 +1022,6 @@ describe("staff item selector refreshes", () => {
         items: [],
         inUse: false,
       },
-      deleteItem,
       { isFetching: true },
     );
     expect(view.getByText("Checking who still has this item")).toBeTruthy();
@@ -1029,40 +1033,10 @@ describe("staff item selector refreshes", () => {
   });
 
   it("defers mounting delete impact query and mutation hooks until the dialog opens", () => {
-    const useImpactQuery = vi.fn(() => ({
-      data: { ownerCount: 0, quantity: 0, quests: [], items: [], inUse: false },
-      isError: false,
-      isFetching: false,
-      refetch: vi.fn(async () => undefined),
-    }));
-    const useDeleteMutation = vi.fn(() => ({ mutate: vi.fn(), isPending: false }));
-    Object.assign(client.api.item, {
-      getAll: {
-        useInfiniteQuery: () => ({
-          data: { pages: [{ data: [data] }] },
-          isFetching: false,
-          isPending: false,
-          refetch: vi.fn(async () => undefined),
-          fetchNextPage: async () => undefined,
-          hasNextPage: false,
-        }),
-      },
-      getDeleteImpact: { useQuery: useImpactQuery },
-      create: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
-      delete: { useMutation: useDeleteMutation },
-    });
-    vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
-    vi.spyOn(itemFiltering, "default").mockImplementation(() => null);
-    vi.spyOn(itemFiltering, "useFiltering").mockReturnValue({
-      itemType: "ANY",
-      cf: { isReady: true },
-    } as never);
-    vi.spyOn(itemFiltering, "getFilter").mockReturnValue({} as never);
-    vi.spyOn(ItemWithEffects, "default").mockImplementation(({ deleteControl }) => (
-      <div>{deleteControl}</div>
-    ));
-
-    const view = render(<ManualItems />, { wrapper });
+    const { view, useImpactQuery, useDeleteMutation } = renderManualItems(
+      { ownerCount: 0, quantity: 0, quests: [], items: [], inUse: false },
+      { openDialog: false },
+    );
     expect(useImpactQuery).not.toHaveBeenCalled();
     expect(useDeleteMutation).not.toHaveBeenCalled();
 

@@ -22,10 +22,9 @@ interface ItemDeleteControlProps {
 
 const ReferenceNames: React.FC<{
   entries: { id: string; name: string }[];
-  expanded: boolean;
   disabled: boolean;
-  onToggle: () => void;
-}> = ({ entries, expanded, disabled, onToggle }) => {
+}> = ({ entries, disabled }) => {
+  const [expanded, setExpanded] = useState(false);
   const hiddenCount = entries.length - INITIAL_REFERENCE_LIMIT;
   const visible =
     expanded || hiddenCount <= 0 ? entries : entries.slice(0, INITIAL_REFERENCE_LIMIT);
@@ -39,7 +38,7 @@ const ReferenceNames: React.FC<{
             type="button"
             disabled={disabled}
             className="text-link font-medium underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-            onClick={onToggle}
+            onClick={() => setExpanded((open) => !open)}
           >
             {expanded ? "Show fewer" : `Show ${hiddenCount} more`}
           </button>
@@ -62,8 +61,6 @@ const ItemDeleteDialog: React.FC<{
 }> = ({ item, triggerRef, setIsOpen, onDeleted }) => {
   const [typedName, setTypedName] = useState("");
   const [inputBlurred, setInputBlurred] = useState(false);
-  const [showAllQuests, setShowAllQuests] = useState(false);
-  const [showAllItems, setShowAllItems] = useState(false);
   const impact = api.item.getDeleteImpact.useQuery(
     { id: item.id },
     { staleTime: 0, gcTime: 0, refetchOnWindowFocus: false },
@@ -131,7 +128,6 @@ const ItemDeleteDialog: React.FC<{
           layout="panel"
           message={`Could not check whether players or content still use ${item.name}. Please try again.`}
           retryLabel="Retry"
-          isRetrying={impact.isFetching}
           onRetry={() => void impact.refetch()}
         />
       ) : !summary ? (
@@ -159,13 +155,8 @@ const ItemDeleteDialog: React.FC<{
                   Referenced by {summary.quests.length}{" "}
                   {summary.quests.length === 1 ? "quest" : "quests"}:
                 </b>{" "}
-                <ReferenceNames
-                  entries={summary.quests}
-                  expanded={showAllQuests}
-                  disabled={remove.isPending}
-                  onToggle={() => setShowAllQuests((open) => !open)}
-                />
-                . Those objectives or rewards would break.
+                <ReferenceNames entries={summary.quests} disabled={remove.isPending} />.
+                Those objectives or rewards would break.
               </li>
             )}
             {summary.items.length > 0 && (
@@ -174,13 +165,8 @@ const ItemDeleteDialog: React.FC<{
                   Used in effects of {summary.items.length}{" "}
                   {summary.items.length === 1 ? "item" : "items"}:
                 </b>{" "}
-                <ReferenceNames
-                  entries={summary.items}
-                  expanded={showAllItems}
-                  disabled={remove.isPending}
-                  onToggle={() => setShowAllItems((open) => !open)}
-                />
-                . Those effects would give nothing.
+                <ReferenceNames entries={summary.items} disabled={remove.isPending} />.
+                Those effects would give nothing.
               </li>
             )}
           </ul>

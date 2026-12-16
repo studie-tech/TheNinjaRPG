@@ -271,6 +271,7 @@ import {
   listItemForGetEvolutions,
   listItemForUpdate,
   listItemForUpdate2,
+  listItemOwnersForDelete,
   listItemPurchaseLimits,
   listItemVariantForDelete,
   listItemVariantForGetItemVariants,
@@ -281,14 +282,11 @@ import {
   listPurchaseCounters,
   listQuestForGetItemRelations,
   listQuestReferencesForDelete,
-  listUserCosmeticOwnersForDelete,
   listUserItemForExecuteMergeStacksForItem,
   listUserItemForFetchUserItems,
   listUserItemForFetchUserItemsWithVariants,
   listUserItemForMergeAllStacks,
   listUserItemForToggleEquip,
-  listUserItemImbuementOwnersForDelete,
-  listUserItemOwnersForDelete,
   listUserItemsForSellUserItems,
   listUserItemWithDefinitionsForFetchUserItems,
   listUserItemWithDefinitionsForFetchUserItemsWithVariants,
@@ -811,7 +809,7 @@ export const itemRouter = createTRPCRouter({
         code: "FORBIDDEN",
         message: "Only content staff can inspect item deletion",
       });
-    return summarizeItemDeleteImpact(await fetchItemDeleteImpact(ctx.drizzle, input));
+    return fetchItemDeleteImpact(ctx.drizzle, input);
   }),
   delete: protectedProcedure
     .input(
@@ -868,11 +866,8 @@ export const itemRouter = createTRPCRouter({
       // Deleting an owned or referenced item silently empties inventories and leaves
       // rewards pointing at nothing; hiding keeps every copy. Only an explicit force
       // proceeds. A missing parent is a cleanup retry and needs no confirmation.
-      if (entry && impact) {
-        const summary = summarizeItemDeleteImpact(impact);
-        if (summary.inUse) {
-          return errorResponse(describeItemDeleteImpact(entry.name, summary));
-        }
+      if (entry && impact?.inUse) {
+        return errorResponse(describeItemDeleteImpact(entry.name, impact));
       }
 
       // Guard the parent deletion before removing owned rows, so new references
@@ -899,7 +894,7 @@ export const itemRouter = createTRPCRouter({
       // can be read together once it is gone.
       const [variants, owners] = await Promise.all([
         listItemVariantForDelete(ctx.drizzle, input),
-        fetchItemOwnersForDelete(ctx.drizzle, input),
+        listItemOwnersForDelete(ctx.drizzle, input),
       ]);
       if (variants.length > 0) {
         await deleteUserItemVariantForDelete(ctx.drizzle, variants);
@@ -4253,40 +4248,6 @@ export const itemRouter = createTRPCRouter({
     }),
 });
 
-type EffectWithReputation = Record<string, unknown> & {
-  type: string;
-  reward_reputation?: number;
-};
-
-/**
- * Keep stored `reward_reputation` on incoming effects that match by content, so reordering
- * survives while editors without award permission cannot add or move reputation.
- */
-/** Combine inventory stacks, imbued copies and wardrobe unlocks per owner. */
-const fetchItemOwnersForDelete = async (
-  client: DrizzleClient,
-  input: { id: string },
-) => {
-  const [stacks, imbuements, cosmetics] = await Promise.all([
-    listUserItemOwnersForDelete(client, input),
-    listUserItemImbuementOwnersForDelete(client, input),
-    listUserCosmeticOwnersForDelete(client, input),
-  ]);
-  const totals = new Map<string, number>();
-  for (const row of stacks) {
-    totals.set(row.userId, (totals.get(row.userId) ?? 0) + row.quantity);
-  }
-  for (const row of imbuements) {
-    totals.set(row.userId, (totals.get(row.userId) ?? 0) + row.quantity);
-  }
-  for (const row of cosmetics) {
-    totals.set(row.userId, (totals.get(row.userId) ?? 0) + 1);
-  }
-  return [...totals.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([userId, quantity]) => ({ userId, quantity }));
-};
-
 /**
  * Persist owner-removal ActionLog rows in bounded sequential multi-row INSERTs so
  * write concurrency stays 1 and every `itemDeleteOwners` batch row lands before the
@@ -4314,42 +4275,42 @@ const fetchItemDeleteImpact = async (client: DrizzleClient, input: { id: string 
     listQuestReferencesForDelete(client, input),
     listItemEffectReferencesForDelete(client, input),
   ]);
+  const ownerCount = ownerSummary?.ownerCount ?? 0;
   return {
-    ownerCount: ownerSummary?.ownerCount ?? 0,
+    ownerCount,
     quantity: ownerSummary?.quantity ?? 0,
     quests,
     items,
+    inUse: ownerCount > 0 || quests.length > 0 || items.length > 0,
   };
 };
-
-/** Totals staff need to judge a delete, without the per-player owner list. */
-const summarizeItemDeleteImpact = (
-  impact: Awaited<ReturnType<typeof fetchItemDeleteImpact>>,
-) => ({
-  ownerCount: impact.ownerCount,
-  quantity: impact.quantity,
-  quests: impact.quests,
-  items: impact.items,
-  inUse: impact.ownerCount > 0 || impact.quests.length > 0 || impact.items.length > 0,
-});
 
 /** Explain why a delete was refused and what staff can do instead. */
 const describeItemDeleteImpact = (
   name: string,
-  summary: ReturnType<typeof summarizeItemDeleteImpact>,
+  impact: Awaited<ReturnType<typeof fetchItemDeleteImpact>>,
 ) => {
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const parts = [
-    summary.ownerCount > 0 &&
-      `${plural(summary.ownerCount, "player")} ${summary.ownerCount === 1 ? "owns" : "own"} it (${summary.quantity} in total)`,
-    summary.quests.length > 0 &&
-      `${plural(summary.quests.length, "quest")} ${summary.quests.length === 1 ? "references" : "reference"} it (${summary.quests.map((q) => q.name).join(", ")})`,
-    summary.items.length > 0 &&
-      `${plural(summary.items.length, "item")} ${summary.items.length === 1 ? "references" : "reference"} it in effects (${summary.items.map((i) => i.name).join(", ")})`,
+    impact.ownerCount > 0 &&
+      `${plural(impact.ownerCount, "player")} ${impact.ownerCount === 1 ? "owns" : "own"} it (${impact.quantity} in total)`,
+    impact.quests.length > 0 &&
+      `${plural(impact.quests.length, "quest")} ${impact.quests.length === 1 ? "references" : "reference"} it (${impact.quests.map((q) => q.name).join(", ")})`,
+    impact.items.length > 0 &&
+      `${plural(impact.items.length, "item")} ${impact.items.length === 1 ? "references" : "reference"} it in effects (${impact.items.map((i) => i.name).join(", ")})`,
   ].filter(Boolean);
   return `${name} is still in use: ${parts.join("; ")}. Hide it instead to keep players' copies, or confirm a forced delete.`;
 };
 
+type EffectWithReputation = Record<string, unknown> & {
+  type: string;
+  reward_reputation?: number;
+};
+
+/**
+ * Keep stored `reward_reputation` on incoming effects that match by content, so reordering
+ * survives while editors without award permission cannot add or move reputation.
+ */
 const preserveEffectReputation = (
   existing: Item["effects"],
   incoming: Item["effects"],
