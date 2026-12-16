@@ -568,6 +568,30 @@ describe("3D appearance selection", () => {
     expect(plan("plate", "mask", false)).not.toContain(true);
   });
 
+  it("folds a raised cloak under hair supplied by fox ears", () => {
+    for (const [id, nape] of [
+      ["ce0mFLGVHWramfRoOzc-g", "high"],
+      ["H910LySdhM5FzVjAiMOo-", "standard"],
+    ] as const) {
+      const look = characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "male",
+          layers: [
+            { slot: "HEAD", profile: id, color: "black" },
+            { slot: "CHEST", profile: "hooded-cloak", color: "red" },
+          ],
+        },
+        new Map([id, "hooded-cloak"].map((k) => [k, profile(k)])),
+        "walk",
+        true,
+        "shoulders",
+      );
+      expect(look[0]?.raisedNape).toBe(nape);
+      expect(look[1]?.hoodFold).toBe("shoulders");
+    }
+  });
+
   it("lifts the nape and drapes long strands only over a raised hood", () => {
     const choose = (fold?: "shoulders" | "tail" | "low", hair = "hair-braid") =>
       characterModelAppearancePlan(

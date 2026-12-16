@@ -1038,6 +1038,13 @@
       "bytes": 1460,
       "category": "equipment",
       "format": "model"
+    },
+    "splitMantle": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnCMYaLmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+      "sha256": "9c95ec660ecab52f43934cc05f153b7f7a5eb53f432ca279fd71525373778239",
+      "bytes": 1486,
+      "format": "model",
+      "category": "equipment"
     }
   },
   "skirt": {
@@ -1126,6 +1133,13 @@
       "bytes": 2025,
       "category": "headgear",
       "format": "model"
+    },
+    "withRaisedCloak": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqytXB3dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
+      "sha256": "c4685b1b64e00c4f3d7123b7ae8cf73835fcd9052b806f060d32ba7c56120428",
+      "bytes": 2005,
+      "format": "model",
+      "category": "headgear"
     }
   },
   "AOIDPvY_Ko3lPbdUxofKL": {
