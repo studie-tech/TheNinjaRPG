@@ -385,10 +385,7 @@ export const createWorldTravelActors = (options: {
           const previous = record.root.position;
           const distance = Math.hypot(x - previous.x, z - previous.z);
           // Limit cadence on fast pursuits and clock corrections without delaying arrival.
-          record.gait += Math.min(
-            characterWalkCycles(distance, record.root.scale.y),
-            2.4 * Math.max(0, delta),
-          );
+          record.gait += characterWalkCycles(distance, record.root.scale.y, delta);
         }
         record.root.position.set(x, y, z);
         const centre = { x, y: y + 1, z };

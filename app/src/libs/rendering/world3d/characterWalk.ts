@@ -2,8 +2,11 @@ import { Bone, MathUtils, type Object3D, Quaternion, Vector3 } from "three";
 import { characterGroundNode } from "@/libs/rendering/world3d/characterGroundContact";
 
 // The planted sole travels 1.54 world units per loop on the shared walk clip at unit scale.
-export const characterWalkCycles = (distance: number, scale: number) =>
-  scale > 0 ? distance / (1.54 * scale) : 0;
+export const characterWalkCycles = (
+  distance: number,
+  scale: number,
+  seconds = Infinity,
+) => (scale > 0 ? Math.min(distance / (1.54 * scale), 2.4 * Math.max(0, seconds)) : 0);
 
 /** Follow the shortest arc, including turns across the ±π seam and interrupted turns. */
 export const createTravelTurn = () => {

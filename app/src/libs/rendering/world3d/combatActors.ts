@@ -29,6 +29,11 @@ import { loadWorldBillboard } from "@/libs/rendering/world3d/billboard";
 import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
 import {
+  characterWalkCycles,
+  createTravelPose,
+  createTravelTurn,
+} from "@/libs/rendering/world3d/characterWalk";
+import {
   type CombatMeterFighter,
   createWorldCombatMeters,
 } from "@/libs/rendering/world3d/combatMeters";
@@ -51,6 +56,9 @@ const REACTIONS = {
 };
 /** Enlarge combat silhouettes and held equipment within their logical hexes for readable targeting. */
 const CHARACTER_SCALE = 1.5;
+
+const initialYaw = (user: ReturnedUserState) =>
+  user.direction === "left" ? -Math.PI / 2 : Math.PI / 2;
 
 /** Own independently posed fighters, movement/cue clocks and one shared resource/defeated-marker batch. */
 export const createWorldCombatActors = (options: {
@@ -302,7 +310,9 @@ export const createWorldCombatActors = (options: {
           hud: { id: user.userId, head, visible: true, show: false },
           modelHeight: 2,
           phase: alea(user.userId)() * 2,
-          yaw: user.direction === "left" ? -Math.PI / 2 : Math.PI / 2,
+          pose: createTravelPose(),
+          turn: createTravelTurn(),
+          yaw: initialYaw(user),
           signature: "",
           missing: false,
           retryAt: 0,
@@ -338,6 +348,7 @@ export const createWorldCombatActors = (options: {
           record.root.position,
           tiles.length ? tiles : [tile],
           point,
+          record.walk?.cycles,
         );
       }
       const opponent = getFacingOpponent(user, next.battle.usersState),
@@ -431,6 +442,7 @@ export const createWorldCombatActors = (options: {
       for (const record of records.values()) {
         record.tile = record.target;
         record.walk = undefined;
+        record.snapPose = true;
         record.root.position.copy(point(record.target));
         if (settle) {
           record.arrival = undefined;
@@ -439,6 +451,8 @@ export const createWorldCombatActors = (options: {
           record.approach = undefined;
           record.lastCue = record.user.spriteAction?.id;
           record.reaction = undefined;
+          // A seek with no visible opponent must not inherit a later path's heading.
+          record.yaw = initialYaw(record.user);
           record.art.position.set(0, 0, 0);
           record.deathAt = stillInBattle(record.user) ? undefined : -Infinity;
         }
@@ -509,6 +523,13 @@ export const createWorldCombatActors = (options: {
           const travelled = frame.reducedMotion
             ? walk.total
             : walkProgress(walk.elapsed / walk.duration, walk.duration) * walk.total;
+          // Follow eased path distance, including waypoints crossed between frames.
+          walk.cycles += characterWalkCycles(
+            travelled - walk.travelled,
+            scale,
+            frame.delta,
+          );
+          walk.travelled = travelled;
           let stepped = false;
           while (
             walk.reached < walk.tiles.length &&
@@ -655,15 +676,31 @@ export const createWorldCombatActors = (options: {
                   : acting
                     ? frame.now - (record.cueAt ?? frame.now)
                     : frame.now + record.phase * 1000;
-          motion.root.rotation.y = record.yaw;
-          const seconds = Number.isFinite(elapsed)
-            ? (elapsed / 1000) * (record.walk ? 2.4 : 1)
-            : motion.duration(animation);
-          motion.render(
-            animation,
-            frame.reducedMotion ? 0 : seconds,
-            ["combat", "walk"].includes(animation),
+          const walking = animation === "walk" && !!record.walk;
+          const loop = animation === "combat" || animation === "walk";
+          const seconds =
+            animation === "walk" && record.walk
+              ? record.walk.cycles * motion.duration("walk")
+              : Number.isFinite(elapsed)
+                ? elapsed / 1000
+                : motion.duration(animation);
+          const snap = frame.reducedMotion || !!record.snapPose;
+          // Only ease locomotion. Timed cues and replay seeks require the exact sampled pose.
+          const turning = record.turn(
+            motion.root,
+            record.yaw,
+            frame.now,
+            snap || !walking,
           );
+          const blending = record.pose(
+            motion.root,
+            walking,
+            frame.now,
+            snap || !loop,
+            () => motion.render(animation, frame.reducedMotion ? 0 : seconds, loop),
+          );
+          record.snapPose = false;
+          animating ||= turning || blending;
         }
         const clone = isClone(user),
           selected = selectedId === user.userId,
@@ -736,6 +773,7 @@ const makeWalk = (
   from: Vector3,
   tiles: TerrainHex[],
   point: (tile: TerrainHex) => Vector3,
+  cycles = 0,
 ) => {
   const points = [from.clone(), ...tiles.map(point)];
   let total = 0;
@@ -750,6 +788,8 @@ const makeWalk = (
     points,
     lengths,
     total,
+    cycles,
+    travelled: 0,
     reached: 0,
     elapsed: 0,
     duration: walkDuration(tiles.length),
@@ -769,6 +809,9 @@ type Fighter = {
   modelHeight: number;
   detail?: CharacterModelDetail;
   phase: number;
+  pose: ReturnType<typeof createTravelPose>;
+  turn: ReturnType<typeof createTravelTurn>;
+  snapPose?: boolean;
   yaw: number;
   signature: string;
   pending?: AbortController;
