@@ -285,6 +285,41 @@
       "bytes": 1414,
       "category": "equipment",
       "format": "model"
+    },
+    "overPlate": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJP0QSEPpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
+      "sha256": "79742b681f257a163424b5ce61fa24bbadfacda01aca98a3997f1d3b358c1984",
+      "bytes": 1410,
+      "category": "equipment",
+      "format": "model"
+    },
+    "overCloak": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1tTLjK6bo95WClq4K0wxZUmJcvThgdVenO3P",
+      "sha256": "4af3d9f6876001a469039796dd424b56ba86badaea6b2cafbf5c3a05cbec1e78",
+      "bytes": 1412,
+      "category": "equipment",
+      "format": "model"
+    },
+    "overKitsuneArmor": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5yJdCg797jl4ubX8xrRqTZasyMp2WA5eLGUP",
+      "sha256": "30f70679682edd222c1201bf3642cab8c2122b371f10898fcf79d237eb3fb0d6",
+      "bytes": 1408,
+      "category": "equipment",
+      "format": "model"
+    },
+    "overFlakJacket": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeCUuATIyV3OvUJQExAi0bGoIZDF74LqSnHRd",
+      "sha256": "b2c9a86f1eadef3d8d1a767b9a5daac3ef0d72538c72741dfe41c2c67787943c",
+      "bytes": 1407,
+      "category": "equipment",
+      "format": "model"
+    },
+    "belowCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdxiAFIP62PI3ciLaYzgVX8FopBADxSrGmvQl",
+      "sha256": "194786db25b5c5760650f4ba22b584a1399b87a799455db8ee404b694a0a8bbb",
+      "bytes": 1407,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "glasses": {
