@@ -88,6 +88,7 @@ import {
   hasNoHuntingBattle,
   userItemMergeQuantityCase,
 } from "@/server/utils/concurrency";
+import { clampActionLogText } from "@/utils/actionLog";
 import { getItemPurchasePeriodStart, getNextUserSnapshotAt } from "@/utils/time";
 import { MEAL_ITEM_DEFAULTS } from "@/validators/cooking";
 import { CARD_ITEM_DEFAULTS, DEFAULT_CARD_DATA } from "@/validators/itemCard";
@@ -811,7 +812,7 @@ export const insertActionLogForOwnedDelete = (
     tableName: "item",
     changes: [summary, ...owners.map((owner) => `${owner.userId}: ${owner.quantity}`)],
     relatedId: entry.id,
-    relatedMsg: `Delete: ${summary}`.slice(0, 191),
+    relatedMsg: clampActionLogText(`Delete: ${summary}`),
     relatedImage: entry.image ?? null,
     relatedValue: total,
   });

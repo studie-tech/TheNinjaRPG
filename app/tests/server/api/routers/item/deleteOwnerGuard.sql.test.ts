@@ -171,6 +171,26 @@ describeWithDatabase("item.delete owner guard", () => {
     ]);
   });
 
+  it("clamps long supplementary-Unicode item names by code point in the owner delete log", async () => {
+    const emojiName = "🍪".repeat(180);
+    await insertItems([
+      { id: "emoji_cookie", name: emojiName, itemType: "CONSUMABLE" },
+    ]);
+    await insertUserItems([
+      { id: "e1", userId: "alice", itemId: "emoji_cookie", quantity: 1 },
+    ]);
+    const api = await callerFor(itemRouter, "staff");
+    const result = await api.delete({ id: "emoji_cookie", force: true });
+    expect(result).toMatchObject({ success: true });
+
+    const db = await getTestDatabase();
+    const ownerLog = (
+      await db.select().from(actionLog).where(eq(actionLog.relatedId, "emoji_cookie"))
+    ).find((log) => log.relatedValue > 0);
+    expect(ownerLog?.relatedMsg).toBeDefined();
+    expect(Array.from(ownerLog?.relatedMsg ?? "")).toHaveLength(191);
+  });
+
   it("ignores zero-quantity tombstones and sums active negative merge claims by magnitude", async () => {
     await insertUserItems([
       { id: "tombstone", userId: "alice", itemId: "cookieX1", quantity: 0 },

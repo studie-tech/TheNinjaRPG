@@ -31,23 +31,22 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
   const [typedName, setTypedName] = useState("");
   const impact = api.item.getDeleteImpact.useQuery(
     { id: item.id },
-    { enabled: isOpen, staleTime: 0, gcTime: 0 },
+    { enabled: isOpen, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false },
   );
   const remove = api.item.delete.useMutation();
 
-  const summary = impact.data;
+  const summary = impact.isError || impact.isFetching ? undefined : impact.data;
   const inUse = summary?.inUse ?? false;
   const nameMatches = typedName.trim() === item.name;
-  const canDelete = !!summary && !impact.isError && (!inUse || nameMatches);
+  const canDelete = !!summary && (!inUse || nameMatches);
   const owners = summary?.ownerCount ?? 0;
-  const proceedLabel =
-    !summary || impact.isError
-      ? "Delete"
-      : owners > 0
-        ? `Delete from ${owners} ${owners === 1 ? "player" : "players"}`
-        : inUse
-          ? "Delete anyway"
-          : "Delete item";
+  const proceedLabel = !summary
+    ? "Delete"
+    : owners > 0
+      ? `Delete from ${owners} ${owners === 1 ? "player" : "players"}`
+      : inUse
+        ? "Delete anyway"
+        : "Delete item";
 
   const setOpen: React.Dispatch<React.SetStateAction<boolean>> = (next) => {
     setIsOpen(next);
@@ -118,7 +117,7 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
                 </Button>
               </div>
             </div>
-          ) : !summary || impact.isError ? (
+          ) : !summary ? (
             <Loader explanation="Checking who still has this item" />
           ) : !inUse ? (
             <p>

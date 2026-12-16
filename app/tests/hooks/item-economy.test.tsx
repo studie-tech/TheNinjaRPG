@@ -890,4 +890,25 @@ describe("staff item selector refreshes", () => {
     fireEvent.click(view.getByRole("button", { name: "Retry" }));
     expect(refetchImpact).toHaveBeenCalledTimes(1);
   });
+
+  it("hides stale impact data and disables delete while the impact query is refetching", () => {
+    const deleteItem = vi.fn(async () => ({ success: true, message: "Deleted" }));
+    const { view } = renderManualItems(
+      {
+        ownerCount: 0,
+        quantity: 0,
+        quests: [],
+        items: [],
+        inUse: false,
+      },
+      deleteItem,
+      { isFetching: true },
+    );
+    expect(view.getByText("Checking who still has this item")).toBeTruthy();
+    expect(view.queryByText(/No player owns/)).toBeNull();
+    const proceed = view.getByRole("button", { name: "Delete" });
+    expect(proceed.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(proceed);
+    expect(deleteItem).not.toHaveBeenCalled();
+  });
 });
