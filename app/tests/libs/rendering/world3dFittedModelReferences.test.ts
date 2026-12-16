@@ -1587,6 +1587,29 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"] as const)(
+  "tucks the %s scarf below a masked helmet in either accessory slot",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const helmet = { slot: "HEAD", profile: "helmet-horned", color: "gold" };
+    const mask = { slot: "KEYSTONE", profile: "mask", color: "brown" };
+    for (const slot of ["ITEM_1", "WAIST"]) {
+      const scarf = { slot, profile: "scarf", color: "black" };
+      for (const layers of [
+        [helmet, mask, scarf],
+        [scarf, helmet, mask],
+        [mask, scarf, helmet],
+      ]) {
+        const fit = fittedModelReferences(withSpriteEquipment(starter, layers), lookup);
+        expect(fit?.get("scarf")?.sha256).toBe(fitted.scarf.withHeadwear.sha256);
+        expect(fit?.get("helmet-horned")?.sha256).toBe(
+          fitted["helmet-horned"].aboveCollar.sha256,
+        );
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"] as const)(
   "tucks the %s bead ends under the collar for moving headwear",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });
