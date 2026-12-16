@@ -216,6 +216,7 @@ export const createCharacterModel = (
           skinJoints.add(cloak.ends);
         }
         if (
+          piece.sleeveFit ||
           piece.pinToLeather ||
           piece.coverForearms ||
           piece.tuckWaist ||
@@ -443,6 +444,7 @@ export type CharacterModelPiece = {
   hiddenBeads?: number;
   beadsOverPendant?: boolean;
   coverForearms?: boolean;
+  sleeveFit?: "male" | "female";
   pinToLeather?: boolean;
   tuckWaist?: boolean;
   tuckCuffs?: boolean;

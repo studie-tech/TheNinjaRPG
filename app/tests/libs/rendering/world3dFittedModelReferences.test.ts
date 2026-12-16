@@ -5150,6 +5150,8 @@ it.each(["Male", "Female"])(
       [band, gloves, wear("WAIST", "sash")],
       [belt, gloves, wear("ITEM_1", "scarf")],
       [band, gloves, mask],
+      [jacket, gloves, mask],
+      [jacket, wear("ITEM_1", "gloves"), band],
       [jacket, mask],
       [jacket, wear("KEYSTONE", "mask"), band],
       [jacket, wear("HEAD", "mask"), wear("ITEM_1", "necklace")],
