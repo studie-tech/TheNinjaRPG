@@ -2837,21 +2837,59 @@ it.each([
     avatarLight:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-6BeNEyxNcPhqcQL3q1KUM-thumbnail-4c6052a890e8.png",
   },
-])("fits $name only as a complete registered outfit", ({ avatar, avatarLight }) => {
-  const look = resolveWorldActorAppearance({ isAi: true, avatar, avatarLight });
-  if (!look) throw Error("Missing registered outfit");
-  const refs = fittedModelReferences(look, lookup);
-  expect(refs?.size).toBe(new Set(look.layers.map((l) => l.profile)).size);
-  for (const { profile } of look.layers) {
-    expect(refs?.has(profile)).toBe(true);
+  {
+    name: "Unmarked Stray",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-bCTTWqMLn_clRjR21aB2N-main-026fa96d4dcf.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-bCTTWqMLn_clRjR21aB2N-thumbnail-9f0e325d50e3.png",
+  },
+  {
+    name: "Subaku Demon Priest",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzWyyfGIFZQxhTPKCRS8zq7UrL0mGONAeDwiMv",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-aE4r5vDvxBbeLpA3xwjzH.png",
+  },
+  {
+    name: "The Cellar Warden",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-h51B5byN5pAWS3BOososr-main-335608aa1d58.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-h51B5byN5pAWS3BOososr-thumbnail-8d27b82e197a.png",
+  },
+  {
+    name: "Divine Shishi",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/bn0WSLZhQDTiNPWveEtmy.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-1HyvJfydYtxpJALCz7DWC.png",
+  },
+  {
+    name: "Shishi, God of Death",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/m-Dl27oHF1rtNlyAm-dv6.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-3HSEIuoWRX10JnUkvXvkT.png",
+  },
+])(
+  "fits $name only as a complete registered outfit",
+  ({ name, avatar, avatarLight }) => {
+    const look = resolveWorldActorAppearance({ isAi: true, avatar, avatarLight });
+    if (!look) throw Error("Missing registered outfit");
+    const refs = fittedModelReferences(look, lookup);
+    if (name === "Divine Shishi") {
+      expect(refs?.get("ragged-serpent-cloak")?.sha256).toBe(
+        fitted["ragged-serpent-cloak"].withBlossomWheel.sha256,
+      );
+    }
+    expect(refs?.size).toBe(new Set(look.layers.map((l) => l.profile)).size);
+    for (const { profile } of look.layers) {
+      expect(refs?.has(profile)).toBe(true);
+      expect(
+        fittedModelReferences(look, (id) => (id === profile ? undefined : lookup(id))),
+      ).toBeUndefined();
+    }
     expect(
-      fittedModelReferences(look, (id) => (id === profile ? undefined : lookup(id))),
+      fittedModelReferences(
+        { ...look, layers: look.layers.filter((layer) => layer.slot !== "CHEST") },
+        lookup,
+      ),
     ).toBeUndefined();
-  }
-  expect(
-    fittedModelReferences(
-      { ...look, layers: look.layers.filter((layer) => layer.slot !== "CHEST") },
-      lookup,
-    ),
-  ).toBeUndefined();
-});
+  },
+);

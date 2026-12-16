@@ -1881,6 +1881,74 @@ const thornAmbushCaptainOutfit = new Map([
   ["HAND_1", "weapon-c3921731e5"],
 ]);
 
+const unmarkedStrayOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "trousers-bb15e97355"],
+  ["feet", "open-toe-training-sandals"],
+  ["hair", "hair-messy"],
+  ["CHEST", "ragged-wrap-tunic"],
+  ["NECK", "neck-wrap"],
+  ["BELT", "field-sash-pouch"],
+  ["ARMS", "cloth-wrist-wraps"],
+  ["HAND_1", "notched-field-blade"],
+  ["FACE", "mask"],
+]);
+
+const subakuDemonPriestOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-flowing"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "ceremonial-wrap"],
+  ["FACE", "smooth-face-mask"],
+  ["HORNS", "pact-horns"],
+  ["NECKLACE", "beads"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["HAND_1", "caged-crystal-staff"],
+  ["WAIST", "ragged-guard-sash"],
+]);
+
+const cellarWardenOutfit = new Map([
+  ["body", "shadow-body"],
+  ["head", "shadow-head"],
+  ["legs", "panelled-field-trousers"],
+  ["feet", "boots"],
+  ["HAND", "gloves"],
+  ["SHINS", "legarmour"],
+  ["FOREARMS", "wrapped-forearm-plates"],
+  ["CHEST", "votive-cuirass"],
+  ["HEAD", "chapel-helm"],
+  ["WAIST", "ragged-guard-sash"],
+  ["BACK", "plain-travel-cloak"],
+  ["HAND_1", "caged-crystal-staff"],
+]);
+
+const divineShishiOutfit = new Map([
+  ["body", "shadow-body"],
+  ["head", "skeletal-visage"],
+  ["hair", "hair-flowing"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "ceremonial-wrap"],
+  ["HEAD", "blossom-wheel"],
+  ["HAND_1", "caged-crystal-staff"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["BACK", "ragged-serpent-cloak"],
+]);
+
+const shishiOutfit = new Map([
+  ["body", "shadow-body"],
+  ["head", "skeletal-visage"],
+  ["hair", "hair-flowing"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "ceremonial-wrap"],
+  ["HEAD", "blossom-wheel"],
+  ["HAND_1", "caged-crystal-staff"],
+]);
+
 const starterClothes = (head: "head-hard" | "head-soft") =>
   new Map([
     ["body", "body"],
@@ -2185,6 +2253,11 @@ const completeOutfits = {
     foundryWardenOutfit,
     crownLancerOutfit,
     thornAmbushCaptainOutfit,
+    unmarkedStrayOutfit,
+    subakuDemonPriestOutfit,
+    cellarWardenOutfit,
+    divineShishiOutfit,
+    shishiOutfit,
     chuninOutlawOutfit,
     facelessStrayOutfit,
     thornBountyHunterOutfit,
@@ -2398,6 +2471,18 @@ const narrowCloak = new Map([
   ],
 ]);
 const outfitFits = new Map([
+  // The lowered collar leaves the jaw visible beneath the floral halo.
+  [
+    divineShishiOutfit,
+    new Map([
+      [
+        "ragged-serpent-cloak",
+        characterManifestReferenceValidator.parse(
+          fitted["ragged-serpent-cloak"].withBlossomWheel,
+        ),
+      ],
+    ]),
+  ],
   [
     horizonScout,
     new Map([
