@@ -80,7 +80,7 @@ export const createCharacterModel = (
   for (const skin of templateSkins) skin.dispose();
   const outfit = new Group();
   root.add(outfit);
-  const owned: ReturnType<typeof characterPartGeometry>[] = [];
+  const owned = new Set<ReturnType<typeof characterPartGeometry>>();
   const colored = new Map<CharacterModelColors, Map<Material, Material>>();
   const releaseColors: (() => void)[] = [];
   const fabricMaterials = new Map<MeshStandardMaterial, MeshStandardMaterial>();
@@ -174,7 +174,7 @@ export const createCharacterModel = (
           skeleton,
           skinJoints,
         );
-        owned.push(geometry);
+        owned.add(geometry);
         if (
           piece.templeFit ||
           piece.crownFit ||
@@ -255,7 +255,7 @@ export const createCharacterModel = (
           if (!(object instanceof Mesh)) return;
           if (piece.colors && object.geometry.getAttribute("color")) {
             object.geometry = object.geometry.clone();
-            owned.push(object.geometry);
+            owned.add(object.geometry);
             colorCharacterGeometry(object.geometry, piece.colors);
           }
           object.material = materials(object.material, piece.colors);
@@ -298,6 +298,10 @@ export const createCharacterModel = (
       attachmentBones,
     );
     batch = batchCharacterMeshes(outfit);
+    // Cloth contacts read the individual parts once, before the sampling rig retains the merged outfit.
+    for (const { geometry } of batch.detachSources(fabricMeshes)) {
+      if (owned.delete(geometry)) contactGeometry.push(geometry);
+    }
     if (
       fitted &&
       pieces.some(
@@ -320,6 +324,7 @@ export const createCharacterModel = (
     // Contact volumes retain bounds, not a second copy of the hidden body's vertices.
     for (const geometry of contactGeometry) geometry.dispose();
     contactGeometry.length = 0;
+    body.length = 0;
     releaseLighting = configureWorldCloudMaterials(root);
     return { root, skeleton, dispose };
   } catch (error) {
