@@ -20,6 +20,7 @@ interface ItemDeleteControlProps {
   onDeleted?: () => unknown;
 }
 
+/** Render referencing quest or item names, collapsing overflow behind an inline toggle. */
 const ReferenceNames: React.FC<{
   entries: { id: string; name: string }[];
   disabled: boolean;

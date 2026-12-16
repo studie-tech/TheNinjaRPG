@@ -720,7 +720,11 @@ export const insertActionLogForDelete = (
  */
 const jsonSearchLiteral = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 
-/** Union of every owned copy of an item across inventory stacks, live imbuements and cosmetics. */
+/**
+ * Union of every owned copy of an item across inventory stacks, live imbuements and cosmetics.
+ * Filters `quantity != 0` to skip zero-quantity tombstones and uses `ABS(quantity)` so active
+ * negative stack-merge claims still count by magnitude.
+ */
 const itemDeleteHoldings = (
   client: Pick<DrizzleClient, "select">,
   input: { id: string },
@@ -792,7 +796,7 @@ export const listItemOwnersForDelete = (
     .orderBy(asc(holdings.userId));
 };
 
-/** List quests whose content (objective rewards included) still names the item ID. */
+/** List quests whose content (objectives, entry items and rewards) still names the item ID. */
 export const listQuestReferencesForDelete = (
   client: Pick<DrizzleClient, "select">,
   input: { id: string },
