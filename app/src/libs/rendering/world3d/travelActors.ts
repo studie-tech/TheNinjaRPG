@@ -26,6 +26,7 @@ import { characterModelYaw } from "@/libs/rendering/world3d/characterAnimation";
 import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
 import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOcclusion";
+import { characterWalkCycles } from "@/libs/rendering/world3d/characterWalk";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
@@ -196,6 +197,7 @@ export const createWorldTravelActors = (options: {
           signature,
           controller: new AbortController(),
           moving: false,
+          gait: 0,
           loading: false,
           lastNear: 0,
           retryAt: 0,
@@ -369,6 +371,16 @@ export const createWorldTravelActors = (options: {
         }
         if (walking) record.turnAt = now + 3000;
         y = options.surface?.(x, z, y) ?? y;
+        const walkingNpc = walking && (script || wander);
+        if (walkingNpc && record.moving) {
+          const previous = record.root.position;
+          const distance = Math.hypot(x - previous.x, z - previous.z);
+          // Limit cadence on fast pursuits and clock corrections without delaying arrival.
+          record.gait += Math.min(
+            characterWalkCycles(distance, record.root.scale.y),
+            2.4 * Math.max(0, delta),
+          );
+        }
         record.root.position.set(x, y, z);
         const centre = { x, y: y + 1, z };
         const own = user?.userId === snapshot.viewer?.userId;
@@ -398,9 +410,12 @@ export const createWorldTravelActors = (options: {
           record.model.setDetail(record.detail);
           record.model.render(
             walking ? "walk" : "idle",
-            reducedMotion ? 0 : now / 1000,
+            reducedMotion
+              ? 0
+              : walkingNpc
+                ? record.gait * record.model.duration("walk")
+                : now / 1000,
           );
-          record.moving = walking;
           // Only the viewer gets a depth-tested silhouette, reusing its posed meshes and rig.
           if (own) {
             if (!record.occlusion) {
@@ -410,6 +425,7 @@ export const createWorldTravelActors = (options: {
             record.occlusion.render();
           }
         }
+        record.moving = walking;
         moving ||= walking && near;
       }
       return moving;
@@ -446,6 +462,7 @@ type Actor = {
   detail?: CharacterModelDetail;
   fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
   moving: boolean;
+  gait: number;
   loading: boolean;
   lastNear: number;
   retryAt: number;

@@ -290,6 +290,37 @@ it("uses scripted story waypoints, terrain height and fixed dialogue facing inde
   expect(record.moving).toBe(false);
 });
 
+it("paces story footsteps by distance and actor size, including a paused clock", async () => {
+  const f = fixture();
+  const user = f.snapshot.users[0]!;
+  user.npcScale = 2;
+  user.npcWalk = {
+    tiles: [
+      { x: 2, y: 2 },
+      { x: 3, y: 2 },
+    ],
+    startAt: 1000,
+    stepMs: 3000,
+  };
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.actors.update(1000, 0.1, false, undefined, 1100);
+  await settle();
+  const record = f.actors.records.get("user:other")!;
+  const render = vi.spyOn(record.model!, "render");
+  const sample = (now: number, clock: number) => {
+    f.actors.update(now, 0.1, false, undefined, clock);
+    expect(render.mock.calls.at(-1)?.[0]).toBe("walk");
+    return render.mock.calls.at(-1)![1];
+  };
+  const time = sample(1100, 1200);
+  expect(time).toBeCloseTo(0.1 / (2 * 1.54), 5);
+  expect(sample(1200, 1200)).toBe(time);
+  expect(sample(1300, 3200) - time).toBeCloseTo(0.24);
+  f.actors.update(1400, 0.1, true, undefined, 3300);
+  expect(render).toHaveBeenLastCalledWith("idle", 0);
+});
+
 it("requests the visible map tier first and upgrades without removing a ready actor", async () => {
   const f = fixture();
   f.visible("near");

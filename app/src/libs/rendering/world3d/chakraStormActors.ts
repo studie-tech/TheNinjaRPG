@@ -10,6 +10,7 @@ import { type CsEnemy, type CsState, csInPond } from "@/libs/chakraStorm/sim";
 import { CHAKRA_STORM_UNIT } from "@/libs/rendering/world3d/chakraStormTerrain";
 import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterMotionCrowds } from "@/libs/rendering/world3d/characterMotionCrowds";
+import { characterWalkCycles } from "@/libs/rendering/world3d/characterWalk";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
 import type { CharacterModelDetail } from "@/validators/characterModel";
@@ -44,6 +45,8 @@ export const chakraStormEnemyLooks = (stage: CsStage) => {
     },
   }));
 };
+
+const enemyScale = (enemy: CsEnemy) => (1.5 * enemy.radius) / 0.4;
 
 /** Share complete appearances and pose tables while each raider retains its own presentation record. */
 export const createChakraStormActors = async (
@@ -117,7 +120,10 @@ export const createChakraStormActors = async (
         record.y += dy * travel;
         record.sink +=
           ((csInPond(state, record.x, record.y) ? -0.32 : 0) - record.sink) * smoothing;
-        record.gait += (jump * travel * CHAKRA_STORM_UNIT) / 1.15;
+        record.gait += characterWalkCycles(
+          jump * travel * CHAKRA_STORM_UNIT,
+          enemyScale(enemy),
+        );
         record.moving = jump > 0.006;
         if (state.tick < enemy.windupUntil || state.tick < enemy.dashUntil)
           record.yaw = Math.atan2(enemy.dashX, -enemy.dashY);
@@ -159,7 +165,7 @@ export const createChakraStormActors = async (
         const family = FAMILY[record.enemy.kind];
         heights[family] = Math.max(
           heights[family] ?? 0,
-          1.8 * ((1.5 * record.enemy.radius) / 0.4) * pixelsPerMetre,
+          1.8 * enemyScale(record.enemy) * pixelsPerMetre,
         );
       }
       for (let family = 0; family < looks.length; family++) {
@@ -206,7 +212,7 @@ export const createChakraStormActors = async (
                   : animation === "walk"
                     ? record.gait * duration
                     : now / 1000 + enemy.id * 0.13;
-        const size = (1.5 * enemy.radius) / 0.4;
+        const size = enemyScale(enemy);
         scale.setScalar(size);
         q.setFromAxisAngle(up, record.yaw);
         const tint =
