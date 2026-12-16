@@ -120,6 +120,7 @@ beforeEach(() => {
   for (const invalidate of Object.values(catalogueInvalidations))
     invalidate.mockClear();
   vi.spyOn(characterHooks, "useCharacterDesigns").mockReturnValue({
+    unavailable: 0,
     data: [],
     isPending: false,
     error: null,

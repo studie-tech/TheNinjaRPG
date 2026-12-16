@@ -259,9 +259,13 @@ function CharacterPlayground({ userId }: { userId: string }) {
       defaultBackHref="/manual"
     >
       {designs.isPending && <Loader explanation="Loading character wardrobe" />}
-      {designs.error && (
+      {(designs.error || designs.unavailable > 0) && (
         <div role="alert" className="space-y-2 text-destructive">
-          <p>Could not load the character library.</p>
+          <p>
+            {designs.error
+              ? "Could not load the character library."
+              : "Some wardrobe designs are unavailable."}
+          </p>
           <Button variant="outline" onClick={() => void designs.refetch()}>
             Retry library
           </Button>
