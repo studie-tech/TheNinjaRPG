@@ -398,6 +398,20 @@
       "bytes": 1422,
       "category": "equipment",
       "format": "model"
+    },
+    "overHighCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJu5yGcECyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+      "sha256": "1f44e183bfa28d64801d3b2fd874d19d82a06c2b23476aec40a69815cf531462",
+      "bytes": 1461,
+      "category": "equipment",
+      "format": "model"
+    },
+    "aroundHood": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJu1FBzBCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+      "sha256": "646f9cf13a625e2ae583f95f9dde886bd508366c025b9d0bc3448d4295c02bcf",
+      "bytes": 1460,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "legarmour": {
