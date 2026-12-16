@@ -286,6 +286,41 @@
       "bytes": 1411,
       "category": "equipment",
       "format": "model"
+    },
+    "onLowerBeads": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe61utSyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+      "sha256": "3c495809fc5d787ec4d563fd60a3dbfe7d08c8f5b8b51a39cfe9cfb7f837cc6c",
+      "bytes": 1052,
+      "format": "model",
+      "category": "equipment"
+    },
+    "onPlateBeads": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJp3ZiF9bKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
+      "sha256": "a6272d4014532d8f9dc54d5b37806d97a8090ce20d1082ac12efc567a98bc249",
+      "bytes": 1054,
+      "format": "model",
+      "category": "equipment"
+    },
+    "onCloakBeads": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJwanLmKT2j854CWbaITZyegfXimvd7s16cO0h",
+      "sha256": "1818446419f7d078dce4a3404e9964ec6c91d3329bdbee9398531b1942e9d092",
+      "bytes": 1054,
+      "format": "model",
+      "category": "equipment"
+    },
+    "onJacketBeads": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8w0rJVkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+      "sha256": "47fb7aadc67facf6e65aaca1d4bfe5865b1a1393696e4a7790084535ef9dcc3c",
+      "bytes": 1053,
+      "format": "model",
+      "category": "equipment"
+    },
+    "onKitsuneBeads": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJG2xrOWRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+      "sha256": "83bcdf43bc507e24773d5f58319e2e05fbacde2e9dc1e3f659cc9e01f8a796f6",
+      "bytes": 1054,
+      "format": "model",
+      "category": "equipment"
     }
   },
   "ring": {

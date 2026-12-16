@@ -1499,15 +1499,25 @@ it.each(["Male", "Female"])(
   async (gender) => {
     const starter = resolveSpriteAppearance({ gender });
     const beads = { slot: "ITEM_1", profile: "beads", color: "red" };
-    for (const [slot, profile, variant] of [
-      ["CHEST", "plate", fitted.beads.overPlate],
-      ["CHEST", "kitsune-armor", fitted.beads.overKitsuneArmor],
-      ["CHEST", "rugged-flak-jacket", fitted.beads.overFlakJacket],
-      ["CHEST", "hooded-cloak", fitted.beads.overCloak],
-      ["HEAD", "hood", fitted.beads.belowCollar],
-      ["HEAD", "hood-horned", fitted.beads.belowCollar],
-      ["HEAD", "helmet-horned", fitted.beads.belowCollar],
-      ["WAIST", "scarf", fitted.beads.belowCollar],
+    for (const [slot, profile, variant, pendant] of [
+      ["CHEST", "plate", fitted.beads.overPlate, fitted.necklace.onPlateBeads],
+      [
+        "CHEST",
+        "kitsune-armor",
+        fitted.beads.overKitsuneArmor,
+        fitted.necklace.onKitsuneBeads,
+      ],
+      [
+        "CHEST",
+        "rugged-flak-jacket",
+        fitted.beads.overFlakJacket,
+        fitted.necklace.onJacketBeads,
+      ],
+      ["CHEST", "hooded-cloak", fitted.beads.overCloak, fitted.necklace.onCloakBeads],
+      ["HEAD", "hood", fitted.beads.belowCollar, fitted.necklace.onLowerBeads],
+      ["HEAD", "hood-horned", fitted.beads.belowCollar, fitted.necklace.onLowerBeads],
+      ["HEAD", "helmet-horned", fitted.beads.belowCollar, fitted.necklace.onLowerBeads],
+      ["WAIST", "scarf", fitted.beads.belowCollar, fitted.necklace.belowCollar],
     ] as const) {
       const garment = { slot, profile, color: "gray" };
       for (const layers of [
@@ -1523,19 +1533,22 @@ it.each(["Male", "Female"])(
             id === "beads" ? lookup("shirt") : lookup(id),
           ),
         ).toBeUndefined();
-        const layered = fittedModelReferences(
-          withSpriteEquipment(starter, [
-            ...layers,
-            { slot: "ITEM_2", profile: "necklace", color: "red" },
-          ]),
-          lookup,
-        );
-        if (profile === "scarf") {
-          expect(layered?.get("beads")?.sha256).toBe(variant.sha256);
-          expect(layered?.get("necklace")?.sha256).toBe(
-            fitted.necklace.belowCollar.sha256,
-          );
-        } else expect(layered).toBeUndefined();
+        const necklace = { slot: "ITEM_2", profile: "necklace", color: "yellow" };
+        const stack = withSpriteEquipment(starter, [...layers, necklace]);
+        const layered = fittedModelReferences(stack, lookup);
+        expect(layered?.get("beads")?.sha256).toBe(variant.sha256);
+        expect(layered?.get("necklace")?.sha256).toBe(pendant.sha256);
+        expect(
+          await resolveFittedModelReferences(
+            withSpriteEquipment(starter, [necklace, ...layers]),
+            lookup,
+          ),
+        ).toEqual(layered);
+        expect(
+          fittedModelReferences(stack, (id) =>
+            id === "beads" ? undefined : lookup(id),
+          ),
+        ).toBeUndefined();
       }
     }
   },
@@ -1779,17 +1792,15 @@ it.each(["Male", "Female"])(
             id === profile ? undefined : lookup(id),
           ),
         ).toBeUndefined();
-        for (const extra of ["beads", "necklace"]) {
-          expect(
-            fittedModelReferences(
-              withSpriteEquipment(starter, [
-                ...layers,
-                { slot: "ITEM_2", profile: extra, color: "red" },
-              ]),
-              lookup,
-            ),
-          ).toBeUndefined();
-        }
+        expect(
+          fittedModelReferences(
+            withSpriteEquipment(starter, [
+              ...layers,
+              { ...necklace, slot: "ITEM_2", color: "red" },
+            ]),
+            lookup,
+          ),
+        ).toBeUndefined();
       }
     }
   },
@@ -1835,7 +1846,11 @@ it.each(["Male", "Female"])(
             withSpriteEquipment(dressed, [extra]),
             lookup,
           );
-          if (profile === "scarf" && extra.profile === "hooded-cloak") {
+          if (profile === "beads" && extra.profile === "hooded-cloak") {
+            expect(stack?.get("necklace")?.sha256).toBe(
+              fitted.necklace.onCloakBeads.sha256,
+            );
+          } else if (profile === "scarf" && extra.profile === "hooded-cloak") {
             expect(stack?.get("necklace")?.sha256).toBe(
               fitted.necklace.withHighScarf.sha256,
             );
