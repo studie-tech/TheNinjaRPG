@@ -291,6 +291,30 @@ allowThirdLayer("hooded-cloak", "plate", ["hood", "hood-horned", "scarf"]);
 allowThirdLayer("scarf", "crown", [...foxEars, "wide-hat"]);
 
 type Layer = SpriteAppearance["layers"][number];
+// A pendant on a beaded strand uses the bottom bead as its attachment point.
+// Each neckline changes that point, even when the torso rig is unchanged.
+const beadedPendants = new Map([
+  ["plate", characterManifestReferenceValidator.parse(fitted.necklace.onPlateBeads)],
+  [
+    "hooded-cloak",
+    characterManifestReferenceValidator.parse(fitted.necklace.onCloakBeads),
+  ],
+  [
+    "kitsune-armor",
+    characterManifestReferenceValidator.parse(fitted.necklace.onKitsuneBeads),
+  ],
+  [
+    "rugged-flak-jacket",
+    characterManifestReferenceValidator.parse(fitted.necklace.onJacketBeads),
+  ],
+]);
+const hoodPendant = characterManifestReferenceValidator.parse(
+  fitted.necklace.onLowerBeads,
+);
+for (const hood of ["hood", "hood-horned", "helmet-horned"])
+  beadedPendants.set(hood, hoodPendant);
+allowThirdLayer("beads", "necklace", [...beadedPendants.keys()]);
+
 const layerShape = (
   layers: SpriteAppearance["layers"],
   outer: Layer,
@@ -318,6 +342,18 @@ const layerShape = (
     ) {
       shape = scarfJewelry.get(outer.profile);
       continue;
+    }
+    if (
+      outer.profile === "necklace" &&
+      (inner.profile === "beads" || layer.profile === "beads")
+    ) {
+      const pendant = beadedPendants.get(
+        inner.profile === "beads" ? layer.profile : inner.profile,
+      );
+      if (pendant) {
+        shape = pendant;
+        continue;
+      }
     }
     const clasp = highScarfJewelry.get(outer.profile);
     if (
