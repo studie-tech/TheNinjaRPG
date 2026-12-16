@@ -11,27 +11,6 @@ const foxTailPants = "yT1hFiwBqw7ZTu3eQOW9P";
 
 const foxTails = [foxTailPants, "AOIDPvY_Ko3lPbdUxofKL", "VdFaEliF0d6rz-1orjL6S"];
 
-const tailGarments = new Map<string, CharacterManifestReference>([
-  [
-    "hooded-cloak",
-    characterManifestReferenceValidator.parse(fitted["hooded-cloak"].withFoxTail),
-  ],
-  ["robe", characterManifestReferenceValidator.parse(fitted.robe.withFoxTail)],
-  ["skirt", characterManifestReferenceValidator.parse(fitted.skirt.withFoxTail)],
-]);
-const raisedHeadwear = new Map<string, CharacterManifestReference>([
-  ["hood", characterManifestReferenceValidator.parse(fitted.hood.aboveCollar)],
-  [
-    "hood-horned",
-    characterManifestReferenceValidator.parse(fitted["hood-horned"].aboveCollar),
-  ],
-  [
-    "helmet-horned",
-    characterManifestReferenceValidator.parse(fitted["helmet-horned"].aboveCollar),
-  ],
-]);
-const highCollars = new Set(["plate", "kitsune-armor", "rugged-flak-jacket"]);
-const helmetCollars = new Set([...highCollars, "hooded-cloak", "robe", "scarf"]);
 const starterLayers = new Set([
   "body",
   "head-hard",
@@ -94,39 +73,45 @@ const tiedPonytail = characterManifestReferenceValidator.parse(
 const foldedCloak = characterManifestReferenceValidator.parse(
   fitted["hooded-cloak"].withLayeredHair,
 );
-const hoodAccessories = new Map([
-  ["crown", characterManifestReferenceValidator.parse(fitted.crown.withHood)],
-  ["piercing", characterManifestReferenceValidator.parse(fitted.piercing.withHood)],
-]);
-const earAccessories = new Map([
-  ["crown", characterManifestReferenceValidator.parse(fitted.crown.withFoxEars)],
-  ["hooded-cloak", foldedCloak],
-]);
-const headwearAccessories = new Map([
-  ["hood", hoodAccessories],
-  ["hood-horned", hoodAccessories],
-  [
-    "wide-hat",
-    new Map([
-      ["crown", characterManifestReferenceValidator.parse(fitted.crown.withWideHat)],
-      [
-        "piercing",
-        characterManifestReferenceValidator.parse(fitted.piercing.withWideHat),
-      ],
-    ]),
-  ],
-  [
-    "helmet-horned",
-    new Map([
-      ["crown", characterManifestReferenceValidator.parse(fitted.crown.withHelmet)],
-      [
-        "piercing",
-        characterManifestReferenceValidator.parse(fitted.piercing.withHelmet),
-      ],
-    ]),
-  ],
-  ...foxEars.map((id) => [id, earAccessories] as const),
-]);
+
+// Each outer piece has a shape for the layer it touches. These fits are valid
+// on the starter body with exactly one matching layer underneath.
+const pairedFits = new Map<string, Map<string, CharacterManifestReference>>();
+const fitOver = (outer: string, reference: unknown, ...inner: string[]) => {
+  const shapes = pairedFits.get(outer) ?? new Map<string, CharacterManifestReference>();
+  const shape = characterManifestReferenceValidator.parse(reference);
+  for (const id of inner) shapes.set(id, shape);
+  pairedFits.set(outer, shapes);
+};
+const collars = ["plate", "kitsune-armor", "rugged-flak-jacket"];
+fitOver("hood", fitted.hood.aboveCollar, ...collars);
+fitOver("hood-horned", fitted["hood-horned"].aboveCollar, ...collars);
+fitOver(
+  "helmet-horned",
+  fitted["helmet-horned"].aboveCollar,
+  ...collars,
+  "hooded-cloak",
+  "robe",
+  "scarf",
+);
+fitOver("hooded-cloak", fitted["hooded-cloak"].withFoxTail, ...foxTails);
+fitOver("robe", fitted.robe.withFoxTail, ...foxTails);
+fitOver("skirt", fitted.skirt.withFoxTail, ...foxTails);
+fitOver("hooded-cloak", foldedCloak, ...foxEars);
+fitOver("crown", fitted.crown.withFoxEars, ...foxEars);
+for (const id of ["crown", "piercing"] as const) {
+  fitOver(id, fitted[id].withHood, "hood", "hood-horned");
+  fitOver(id, fitted[id].withWideHat, "wide-hat");
+  fitOver(id, fitted[id].withHelmet, "helmet-horned");
+}
+fitOver("sash", fitted.sash.overArmor, "plate", "kitsune-armor", "robe");
+fitOver("sash", fitted.sash.overSkirt, "skirt");
+fitOver("sash", fitted.sash.underPockets, "rugged-flak-jacket");
+fitOver("armarmour", fitted.armarmour.overSleeves, "plate", "rugged-flak-jacket");
+fitOver("armarmour", fitted.armarmour.overRobe, "robe");
+fitOver("bracelet", fitted.bracelet.overPlate, "plate");
+fitOver("bracelet", fitted.bracelet.overCuff, "armarmour", "rugged-flak-jacket");
+fitOver("ring", fitted.ring.overGlove, "gloves");
 
 const highScarf = characterManifestReferenceValidator.parse(
   fitted.scarf.withLayeredHair,
@@ -2331,23 +2316,21 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
     } else if (!fitsSlot(slot, profile)) return;
     if (profile !== "shirt" && profile !== "pants" && profile !== "sandals") {
       let location = contactRegions.get(profile) ?? profile;
-      const raised = raisedHeadwear.get(profile);
-      if (raised) {
-        const collars = profile === "helmet-horned" ? helmetCollars : highCollars;
-        const collar = appearance.layers.find((layer) => collars.has(layer.profile));
-        if (collar) {
-          // A shorter rim clears a single collar. Additional layers change the fit.
+      const fits = pairedFits.get(profile);
+      if (fits) {
+        const inner = appearance.layers.find((other) => fits.has(other.profile));
+        if (inner) {
           if (
             appearance.layers.some(
               (other) =>
-                other !== layer &&
-                other !== collar &&
-                !starterLayers.has(other.profile),
+                other !== layer && other !== inner && !starterLayers.has(other.profile),
             )
           )
             return;
-          result.set(profile, raised);
-          location = "raised headwear";
+          const shape = fits.get(inner.profile);
+          if (!shape) return;
+          result.set(profile, shape);
+          location = profile;
         }
       }
       const shapes = neckDrapes.get(profile);
@@ -2459,59 +2442,16 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
   }
   // The pouch sits against the fitted waistband.
   if (result.has("belt") && !result.has(foxTailPants)) return;
-  const tail = foxTails.find((id) => result.has(id));
-  if (tail) {
-    // The opening follows one tail. Stacked garments can cover the opening.
-    const garment = appearance.layers.find((layer) => tailGarments.has(layer.profile));
-    if (garment) {
-      if (
-        appearance.layers.some(
-          (layer) =>
-            layer !== garment &&
-            layer.profile !== tail &&
-            !starterLayers.has(layer.profile),
-        )
-      )
-        return;
-      const shape = tailGarments.get(garment.profile);
-      if (!shape) return;
-      result.set(garment.profile, shape);
-    }
-  }
-  // Each ornament follows a specific rim. A third piece can cover its mount.
-  if (replacesHair) {
-    for (const [headwear, shapes] of headwearAccessories) {
-      if (!result.has(headwear)) continue;
-      for (const [piece, shape] of shapes) {
-        if (!result.has(piece)) continue;
-        if (
-          appearance.layers.some(
-            ({ profile }) =>
-              profile !== headwear && profile !== piece && !starterLayers.has(profile),
-          )
-        )
-          return;
-        result.set(piece, shape);
-      }
-    }
-  }
-  // The armor has an integral collar and pendant.
-  if (result.has("kitsune-armor") && (accessories.has("neck") || result.has("sash")))
-    return;
-  // Fitted sleeves occupy the forearm, and the raised collars need clearance.
+  if (result.has("kitsune-armor") && accessories.has("neck")) return;
   if (
     (result.has("plate") || result.has("rugged-flak-jacket")) &&
-    (accessories.has("forearm") ||
-      accessories.has("neck") ||
-      result.has("hooded-cloak") ||
-      result.has("sash"))
+    (accessories.has("neck") || result.has("hooded-cloak"))
   )
     return;
   if (coversHair && result.has("glasses")) return;
   // Lower the rim to leave the mask and hanging jewelry exposed.
   if (result.has("scarf") && (result.has("mask") || result.has("piercing")))
     result.set("scarf", lowScarf);
-  if (result.has("robe") && (result.has("armarmour") || result.has("sash"))) return;
   if (result.has("skirt") && result.has("loose-training-trousers")) return;
   if (["body", "head", "shirt", "legs", "feet"].every((slot) => slots.has(slot)))
     return result;
