@@ -1,7 +1,7 @@
 import type { BufferGeometry } from "three";
 import { MathUtils } from "three";
 
-// Offsets from the neutral jaw used to author each body's facial hair.
+// Offsets from the neutral jaw used to author each body's close-fitting face layers.
 // Width is proportional, while chin length and nose projection are in metres.
 const contours = new Map<string, readonly [number, number, number, number]>([
   ["head-sharp", [-0.068, 0.036, 0.002, 0.003]],
@@ -13,7 +13,7 @@ const contours = new Map<string, readonly [number, number, number, number]>([
 ]);
 
 /** Apply the head's bind-pose contour once to the actor's private geometry. */
-export const fitCharacterFacialHair = (geometry: BufferGeometry, head: string) => {
+export const fitCharacterJawContour = (geometry: BufferGeometry, head: string) => {
   const shape = contours.get(head);
   if (!shape) return;
   const [jaw, cheek, length, nose] = shape;
@@ -33,6 +33,22 @@ export const fitCharacterFacialHair = (geometry: BufferGeometry, head: string) =
       y - length * lower * front,
       z + nose * front * bridge,
     );
+  }
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+};
+
+/** Leave space for the longer chin during forward bends while keeping the shoulders fixed. */
+export const lowerCharacterCollar = (geometry: BufferGeometry) => {
+  const position = geometry.getAttribute("position");
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      y = position.getY(i);
+    const neckline =
+      MathUtils.smoothstep(y, 1.39, 1.48) *
+      (1 - MathUtils.smoothstep(Math.abs(x), 0.09, 0.15));
+    position.setY(i, y - 0.008 * neckline);
   }
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();

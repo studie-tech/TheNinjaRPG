@@ -29,8 +29,6 @@ for (const [id, entry] of Object.entries(fitted)) {
 const starterLayers = new Set([
   ...collarStyles.keys(),
   "body",
-  "head-hard",
-  "head-soft",
   "hair-short",
   "shirt",
   "pants",
@@ -241,7 +239,13 @@ const layerShape = (
   let shape = shapes.get(inner.profile);
   let extra = false;
   for (const layer of layers) {
-    if (layer === outer || layer === inner || base.has(layer.profile)) continue;
+    if (
+      layer.slot === "head" ||
+      layer === outer ||
+      layer === inner ||
+      base.has(layer.profile)
+    )
+      continue;
     if (extra || layer.profile === outer.profile) return;
     extra = true;
     if (
@@ -598,8 +602,6 @@ const neckDrapes = new Map([
 const drapeBase = new Set([
   ...collarStyles.keys(),
   "body",
-  "head-hard",
-  "head-soft",
   "hair-short",
   "hair-ponytail",
   "shirt",
@@ -3104,18 +3106,6 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
     if (slot === "head") {
       if (!bareHeads.has(profile)) return;
       head = profile;
-      // Alternate jaw contours require their own fits for face coverings and raised collars.
-      if (
-        profile !== (appearance.body === "male" ? "head-hard" : "head-soft") &&
-        appearance.layers.some(
-          ({ slot, profile }) =>
-            slot !== "head" &&
-            slot !== "hair" &&
-            slot !== "beard" &&
-            !clearOfHair.has(profile),
-        )
-      )
-        return;
     } else if (!fitsSlot(slot, profile)) return;
     if (profile !== "shirt" && profile !== "pants" && profile !== "sandals") {
       let location = contactRegions.get(profile) ?? profile;
