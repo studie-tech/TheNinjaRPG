@@ -25,21 +25,23 @@ export const resolveNpcEquipment = (template: {
   if (!template.isAi || (!template.cosmeticSlots?.length && !template.items?.length))
     return;
   const outfit = resolveNpcOutfit(template);
-  // Shared account artwork must never select a model on the client. Only the
-  // equipped quest template supplies the shipwright's base during preload.
+  // Several templates can share one portrait. Only apply a shared base when
+  // the saved template and the distinguishing garment still match.
+  const shared =
+    !outfit && template.userId ? sharedPortraits.get(template.userId) : undefined;
   const base =
     outfit?.appearance ??
-    (template.userId === "6_c1fpF8YXIjoaLX0mIRT" &&
-    template.avatar === IMG_AVATAR_DEFAULT &&
-    template.avatarLight === IMG_AVATAR_DEFAULT &&
+    (shared &&
+    template.avatar === shared.avatar &&
+    template.avatarLight === shared.avatarLight &&
     template.cosmeticSlots?.some(
       ({ slot, item, variant }) =>
         slot === "CHEST" &&
-        item?.id === "foundry-work-apron" &&
+        item?.id === shared.itemId &&
         item.slot === "CHEST" &&
-        resolveItemSprite(item, variant).profile === "leather-work-apron",
+        resolveItemSprite(item, variant).profile === shared.profile,
     )
-      ? shipwright
+      ? shared.appearance
       : undefined);
   if (!base?.layers.some((layer) => layer.slot === "head")) return;
   // Combat gear may be mechanical only. Only slots fitted to this portrait follow
@@ -120,3 +122,77 @@ const shipwright: SpriteAppearance = {
     },
   ],
 };
+
+const zombieVillager: SpriteAppearance = {
+  version: 1,
+  body: "male",
+  layers: [
+    { slot: "body", profile: "shadow-body", color: "shadow" },
+    { slot: "head", profile: "skeletal-visage", color: "gray", eyes: "black" },
+    {
+      slot: "legs",
+      profile: "trousers-bb15e97355",
+      color: "black",
+      materialColors: {
+        trim: "brown",
+        cloth: "black",
+        metal: "black",
+        leather: "brown",
+        secondary: "black",
+      },
+    },
+    { slot: "feet", profile: "open-toe-training-sandals", color: "black" },
+    {
+      slot: "CHEST",
+      profile: "ragged-wrap-tunic",
+      color: "purple",
+      materialColors: {
+        trim: "gray",
+        cloth: "purple",
+        leather: "brown",
+        secondary: "black",
+      },
+    },
+    { slot: "NECK", profile: "neck-wrap", color: "purple" },
+    {
+      slot: "ARMS",
+      profile: "cloth-wrist-wraps",
+      color: "gray",
+      materialColors: { cloth: "gray", trim: "black" },
+    },
+    {
+      slot: "WAIST",
+      profile: "ragged-guard-sash",
+      color: "purple",
+      materialColors: {
+        cloth: "purple",
+        trim: "black",
+        leather: "brown",
+        secondary: "gray",
+      },
+    },
+  ],
+};
+
+const sharedPortraits = new Map([
+  [
+    "6_c1fpF8YXIjoaLX0mIRT",
+    {
+      avatar: IMG_AVATAR_DEFAULT,
+      avatarLight: IMG_AVATAR_DEFAULT,
+      itemId: "foundry-work-apron",
+      profile: "leather-work-apron",
+      appearance: shipwright,
+    },
+  ],
+  [
+    "nqL-uL-Z_7I0iuowlpBDx",
+    {
+      avatar: "https://ui0arpl8sm.ufs.sh/f/content-AbxRv9TmvsTq-cAw2S86G.webp",
+      avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-7UNXyc4Fbhrk6jVM6G_ge.png",
+      itemId: "outfit-frayed-tunic",
+      profile: "ragged-wrap-tunic",
+      appearance: zombieVillager,
+    },
+  ],
+]);

@@ -1080,6 +1080,17 @@ const skyglassOutfit = new Map([
   ["WAIST", "ragged-guard-sash"],
 ]);
 
+const zombieVillagerOutfit = new Map([
+  ["body", "shadow-body"],
+  ["head", "skeletal-visage"],
+  ["legs", "trousers-bb15e97355"],
+  ["feet", "open-toe-training-sandals"],
+  ["CHEST", "ragged-wrap-tunic"],
+  ["NECK", "neck-wrap"],
+  ["ARMS", "cloth-wrist-wraps"],
+  ["WAIST", "ragged-guard-sash"],
+]);
+
 const shipwrightOutfit = new Map([
   ["body", "body"],
   ["head", "head-hard"],
@@ -2458,6 +2469,7 @@ const completeOutfits = {
     skyAbbotOutfit,
     gatemasterOutfit,
     skyglassOutfit,
+    zombieVillagerOutfit,
     shipwrightOutfit,
     cooperOutfit,
     linenOutfit,

@@ -742,6 +742,67 @@ describeWithDatabase("NPC visual equipment", () => {
     ]);
     expect(await db.select().from(userItem)).toHaveLength(0);
   });
+  it("selects the villager only for the equipped template sharing the outbreak portrait", async () => {
+    const db = await getTestDatabase();
+    const actor = {
+      userId: "nqL-uL-Z_7I0iuowlpBDx",
+      avatar: "https://ui0arpl8sm.ufs.sh/f/content-AbxRv9TmvsTq-cAw2S86G.webp",
+      avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-7UNXyc4Fbhrk6jVM6G_ge.png",
+      isAi: true,
+      isSummon: false,
+    };
+    const others = [
+      "TK7UuEQqnlJm0s1M66-EX",
+      "uzlBfwiKdcH44ZZ0ZGw16",
+      "vxW8lqo2cZEhZpygev-Vs",
+    ].map((userId) => ({ ...actor, userId }));
+    await insertGarmentDesign(
+      "trousers-bb15e97355",
+      "Woodland trousers",
+      "7eea94f765a768f738c00c7d9c8b473fea6db32e0bdfc3926c1bcf50628739d2",
+    );
+    await insertUsers([actor, ...others]);
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const rows = await listUserDataForProcessUsersForBattle(db, [
+      actor.userId,
+      ...others.map((row) => row.userId),
+    ]);
+    expect(rows).toHaveLength(4);
+    const villager = rows.find((row) => row.userId === actor.userId)!;
+    const { cosmeticSlots } = villager;
+    expect(cosmeticSlots.map((s) => s.slot).sort()).toEqual([
+      "CHEST",
+      "FEET",
+      "LEGS",
+      "WAIST",
+    ]);
+    for (const row of rows) {
+      expect(resolveWorldActorAppearance(row)).toBeUndefined();
+      if (row.userId === actor.userId) continue;
+      expect(row.cosmeticSlots).toHaveLength(0);
+      expect(resolveNpcEquipment({ ...row, cosmeticSlots })).toBeUndefined();
+    }
+    const look = resolveNpcEquipment(villager);
+    if (!look) throw Error("Missing villager equipment");
+    expect(fittedModelReferences(look, lookupProfile)?.size).toBe(look.layers.length);
+    expect(look.layers.find((layer) => layer.slot === "head")?.profile).toBe(
+      "skeletal-visage",
+    );
+    expect(look.layers.find((layer) => layer.slot === "CHEST")).toMatchObject({
+      profile: "ragged-wrap-tunic",
+      color: "purple",
+    });
+    expect(look.layers.find((layer) => layer.slot === "WAIST")?.color).toBe("purple");
+    for (const change of [
+      { isAi: false },
+      { avatar: "changed" },
+      { avatarLight: "changed" },
+      { cosmeticSlots: cosmeticSlots.filter((s) => s.slot !== "CHEST") },
+    ])
+      expect(resolveNpcEquipment({ ...villager, ...change })).toBeUndefined();
+    expect(await db.select().from(userItem)).toHaveLength(0);
+  });
   it("limits the shipwright outfit to the equipped quest template despite its shared portrait", async () => {
     const db = await getTestDatabase();
     const actor = {
@@ -1960,13 +2021,19 @@ const insertSashDesign = async () => {
   });
 };
 
-const insertWardenShoes = async () => {
+const insertWardenShoes = () =>
+  insertGarmentDesign(
+    "shoes-9c8907d1e0",
+    "Warden shoes",
+    "efd363d5703667abe2e8549d510e401211a08c33213ec977891d8dc8963a0af4",
+  );
+const insertGarmentDesign = async (id: string, name: string, sha256: string) => {
   const db = await getTestDatabase();
   await db.insert(gameAsset).values({
-    id: "shoes-9c8907d1e0",
-    name: "Warden shoes",
+    id,
+    name,
     type: "CHARACTER",
-    image: "https://uploadthing.b-cdn.net/f/shoe-poster",
+    image: "https://uploadthing.b-cdn.net/f/garment-poster",
     frames: 1,
     speed: 1,
     licenseDetails: "",
@@ -1974,8 +2041,8 @@ const insertWardenShoes = async () => {
     onInitialBattleField: false,
     hidden: false,
     characterManifest: {
-      url: "https://uploadthing.b-cdn.net/f/shoe-model",
-      sha256: "efd363d5703667abe2e8549d510e401211a08c33213ec977891d8dc8963a0af4",
+      url: "https://uploadthing.b-cdn.net/f/garment-model",
+      sha256,
       bytes: 1024,
       category: "equipment",
     },
