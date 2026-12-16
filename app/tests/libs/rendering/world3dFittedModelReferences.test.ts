@@ -3640,3 +3640,39 @@ it("fits Frost Warden with the assigned headwear on both portrait paths", () => 
     ),
   ).toBeUndefined();
 });
+
+it.each(["Male", "Female"])(
+  "keeps layered %s clothing fitted when changing face shape",
+  async (gender) => {
+    const cloak = { slot: "CHEST", profile: "hooded-cloak", color: "black" } as const;
+    const boots = { slot: "FEET", profile: "footarmour", color: "gray" } as const;
+    for (const [trait, head] of Object.entries(faceShapeProfiles)) {
+      const starter = resolveSpriteAppearance({
+        gender,
+        attributes: [trait, "Short Hair"],
+      });
+      for (const profile of ["mask", "hood", "wide-hat", "hood-horned", "scarf"]) {
+        const accessory = {
+          slot: profile === "scarf" ? "ITEM_1" : "HEAD",
+          profile,
+          color: "blue",
+        } as const;
+        const look = withSpriteEquipment(starter, [cloak, boots, accessory]);
+        const refs = fittedModelReferences(look, lookup);
+        expect(refs?.get(head)?.sha256).toBe(fitted[head].manifest.sha256);
+        expect(refs?.has(profile)).toBe(true);
+        expect(
+          await resolveFittedModelReferences(
+            withSpriteEquipment(starter, [accessory, boots, cloak]),
+            lookup,
+          ),
+        ).toEqual(refs);
+        expect(
+          fittedModelReferences(look, (id) =>
+            id === head ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
+      }
+    }
+  },
+);
