@@ -98,7 +98,7 @@ export function ProfileEdit() {
   if (!userData) return <Loader explanation="Loading profile page..." />;
 
   const bloodlineElements = Array.from(new Set(getBloodlineElements(userData)));
-  const reputationBalance = `You have ${userData.reputationPoints} reputation points.`;
+  const reputationBalance = `You have ${userData.reputationPoints?.toLocaleString()} reputation points.`;
   const groups: ProfileSettingsGroup[] = [
     {
       id: "appearance",

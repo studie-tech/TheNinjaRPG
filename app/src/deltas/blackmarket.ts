@@ -1,4 +1,4 @@
-import type { UserQueueState } from "@/deltas/profile";
+import { subtractReputationPoints, type UserQueueState } from "@/deltas/profile";
 
 import { COST_CHANGE_GENDER, COST_REROLL_ELEMENT } from "@/drizzle/constants";
 import { hasEnergyQueue } from "@/libs/queue";
@@ -131,5 +131,5 @@ export const getChangedGenderUserPatch = (
   reputationPoints: number,
 ) => ({
   gender,
-  reputationPoints: reputationPoints - COST_CHANGE_GENDER,
+  reputationPoints: subtractReputationPoints(reputationPoints, COST_CHANGE_GENDER),
 });

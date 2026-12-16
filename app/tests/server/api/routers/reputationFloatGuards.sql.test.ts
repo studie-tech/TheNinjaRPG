@@ -40,6 +40,10 @@ describeWithDatabase("reputation purchases on fractional balances", () => {
     const caller = await callerFor(blackMarketRouter, "buyer");
     const result = await caller.changeUserGender({ gender: "Female" });
     expect(result.success).toBe(true);
+    expect(result.userPatch).toEqual({
+      gender: "Female",
+      reputationPoints: Number((FRACTIONAL_REPUTATION - COST_CHANGE_GENDER).toFixed(6)),
+    });
     const user = await storedUser();
     expect(user?.gender).toBe("Female");
     expect(user?.reputationPoints).toBeCloseTo(

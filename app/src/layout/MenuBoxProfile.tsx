@@ -758,7 +758,7 @@ export const ProfileReputation: React.FC<{ compact?: boolean }> = ({
     <SidebarLinkRow
       href="/points"
       tooltip="Reputation points for use in black market"
-      label={`Reputation points: ${reputationPoints ?? "Loading"}`}
+      label={`Reputation points: ${reputationPoints?.toLocaleString() ?? "Loading"}`}
     >
       <Star className="mr-2 h-6 w-6" />{" "}
       {compact ? (
@@ -774,7 +774,7 @@ export const ProfileReputation: React.FC<{ compact?: boolean }> = ({
           </span>
         </>
       ) : (
-        (reputationPoints ?? "??")
+        (reputationPoints?.toLocaleString() ?? "??")
       )}
     </SidebarLinkRow>
   );
