@@ -35,7 +35,6 @@ import {
   needsCollarTuck,
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
-  usesCrownHairFit,
   usesWorkshopProportions,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
@@ -380,11 +379,13 @@ export const characterModelAppearancePlan = (
   const crownFit =
     fitted &&
     hairLayer &&
-    usesCrownHairFit(hairLayer.profile) &&
+    hasFittedHairline(hairLayer.profile) &&
     covering.some(({ profile }) => profile === "crown")
-      ? hairLayer.profile === "hair-ponytail"
-        ? ("ponytail" as const)
-        : ("band" as const)
+      ? hairLayer.profile === "hairstyle-fc1d81d2e1"
+        ? ("open" as const)
+        : hairLayer.profile === "hair-ponytail"
+          ? ("ponytail" as const)
+          : ("band" as const)
       : undefined;
   const collarTuck =
     !!shapeHair &&
@@ -473,6 +474,11 @@ export const characterModelAppearancePlan = (
         : chosen;
       return pieces.map((variant) => ({
         hideFringe,
+        openCrown:
+          !!crownFit &&
+          layer.profile === "crown" &&
+          (hairLayer?.profile === "hair-tied" ||
+            hairLayer?.profile === "hairstyle-fc1d81d2e1"),
         crownOnScalp: crownOnScalp && layer.profile === "crown",
         variant,
         colors,
@@ -669,6 +675,7 @@ const characterModelPiece = (
     colors: plan.colors,
     hiddenRegions: plan.hiddenRegions,
     hideFringe: plan.hideFringe,
+    openCrown: plan.openCrown,
     crownOnScalp: plan.crownOnScalp,
     jawContour: plan.jawContour,
     crownFit: plan.crownFit,

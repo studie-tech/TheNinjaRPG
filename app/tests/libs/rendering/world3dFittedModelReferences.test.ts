@@ -3963,10 +3963,6 @@ it.each(["Male", "Female"])(
       });
       const worn = withSpriteEquipment(starter, [crown]);
       const refs = fittedModelReferences(worn, lookup);
-      if (["Tied Hair", "High Long Ponytail", "Windswept Hair"].includes(trait)) {
-        expect(refs).toBeUndefined();
-        continue;
-      }
       expect(refs?.get("crown")?.sha256).toBe(fitted.crown.manifest.sha256);
       if (hair === "hair-ponytail") {
         expect(refs?.get(hair)?.sha256).toBe(fitted[hair].withFoldedCloak.sha256);

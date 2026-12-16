@@ -516,12 +516,67 @@ describe("3D appearance selection", () => {
         "idle",
         fitted,
       ).map((piece) => piece.crownFit);
+    expect(plan("hair-windswept", true)).toEqual(["band", undefined]);
+    expect(plan("hairstyle-fc1d81d2e1", true)).toEqual(["open", undefined]);
     expect(plan("hair-topknot", true)).toEqual(["band", undefined]);
     expect(plan("hair-bob", true)).toEqual(["band", undefined]);
     expect(plan("hair-short", true)).toEqual([undefined, undefined]);
     expect(plan("hair-topknot", false)).toEqual([undefined, undefined]);
     expect(plan("hair-ponytail", true)).toEqual(["ponytail", undefined]);
   });
+  it("opens only the rear crown band on fitted tied styles", () => {
+    const plan = (id: string, fitted: boolean) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "female",
+          layers: [
+            { slot: "hair", profile: id, color: "black" },
+            { slot: "HEAD", profile: "crown", color: "gold" },
+          ],
+        },
+        new Map([
+          [id, profile(id, { category: "hair" })],
+          ["crown", profile("crown")],
+        ]),
+        "walk",
+        fitted,
+      ).map((piece) => piece.openCrown);
+    for (const id of ["hair-tied", "hairstyle-fc1d81d2e1"]) {
+      expect(plan(id, true)).toEqual([false, true]);
+      expect(plan(id, false)).toEqual([false, false]);
+    }
+    expect(plan("hair-windswept", true)).toEqual([false, false]);
+    const geometry = new BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new BufferAttribute(
+        new Float32Array([
+          0, 1.71, 0.14, 0.13, 1.71, -0.01, 0.12, 1.72, -0.04, 0.08, 1.72, -0.13,
+        ]),
+        3,
+      ),
+    );
+    geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(4), 1));
+    geometry.setIndex([0, 1, 2, 1, 2, 3]);
+    maskCharacterRegions(geometry, undefined, false, true);
+    expect(Array.from(geometry.index?.array ?? [])).toEqual([0, 1, 2]);
+  });
+
+  it("keeps the high ponytail free behind the band while fitting the fringe", () => {
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(
+      new Float32Array([0.06, 1.7, -0.26, 0.16, 1.7, 0, -0.16, 1.7, 0]),
+      3,
+    );
+    geometry.setAttribute("position", vertices);
+    const original = vertices.array.slice();
+    tuckCharacterHair(geometry, undefined, "open");
+    expect(vertices.array.slice(0, 3)).toEqual(original.slice(0, 3));
+    expect(vertices.getX(1)).toBeLessThan(0.131);
+    expect(vertices.getX(1)).toBe(-vertices.getX(2));
+  });
+
   it("lifts the ponytail tie above the crown without narrowing the ends", () => {
     const geometry = new BufferGeometry();
     const vertices = new BufferAttribute(

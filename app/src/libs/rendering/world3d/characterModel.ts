@@ -188,8 +188,13 @@ export const createCharacterModel = (
         if (piece.hoodFold) foldCharacterHood(geometry, piece.hoodFold);
         if (piece.lowerCollar) lowerCharacterCollar(geometry);
         if (piece.jawContour) fitCharacterJawContour(geometry, piece.jawContour);
-        if (piece.hiddenRegions?.size || piece.hideFringe)
-          maskCharacterRegions(geometry, piece.hiddenRegions, piece.hideFringe);
+        if (piece.hiddenRegions?.size || piece.hideFringe || piece.openCrown)
+          maskCharacterRegions(
+            geometry,
+            piece.hiddenRegions,
+            piece.hideFringe,
+            piece.openCrown,
+          );
         if (piece.colors) colorCharacterGeometry(geometry, piece.colors);
         if (fitted) discardCharacterLabels(geometry);
         if (
@@ -282,7 +287,12 @@ export const createCharacterModel = (
       attachmentBones,
     );
     batch = batchCharacterMeshes(outfit);
-    if (fitted && pieces.some((piece) => piece.hiddenRegions?.size || piece.hideFringe))
+    if (
+      fitted &&
+      pieces.some(
+        (piece) => piece.hiddenRegions?.size || piece.hideFringe || piece.openCrown,
+      )
+    )
       outfit.traverseVisible((mesh) => {
         if (mesh instanceof SkinnedMesh) compactMaskedVertices(mesh);
       });
@@ -366,9 +376,10 @@ export type CharacterModelPiece = {
   jawContour?: string;
   lowerCollar?: boolean;
   hideFringe?: boolean;
+  openCrown?: boolean;
   crownOnScalp?: boolean;
   hoodFold?: "shoulders" | "tail";
-  crownFit?: "band" | "ponytail";
+  crownFit?: "band" | "ponytail" | "open";
   hoodHair?: "shaggy" | "braids";
   sweepHair?: boolean;
   collarTuck?: boolean;
