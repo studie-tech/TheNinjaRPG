@@ -20,12 +20,15 @@ export const AcademyLessonsSync: React.FC = () => {
   const { data: user } = useUserDataSelector(selectStoryUser);
   const setAcademyQuestIds = useSetAtom(academyQuestIdsAtom);
   const isChapterReady = !!user && getStoryDockItem(user)?.kind === "chapterReady";
-  const { data } = api.quests.specificQuests.useQuery(
+  const { data, isError } = api.quests.specificQuests.useQuery(
     { level: user?.level ?? 0, questType: "starter" },
     { enabled: isChapterReady, staleTime: ACADEMY_LESSONS_STALE_MS },
   );
   useEffect(() => {
-    if (data) setAcademyQuestIds(data.map((quest) => quest.id));
-  }, [data, setAcademyQuestIds]);
+    setAcademyQuestIds(
+      isChapterReady && !isError && data ? data.map((quest) => quest.id) : undefined,
+    );
+  }, [data, isChapterReady, isError, setAcademyQuestIds]);
+  useEffect(() => () => setAcademyQuestIds(undefined), [setAcademyQuestIds]);
   return null;
 };
