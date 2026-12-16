@@ -281,7 +281,6 @@ import {
   updateUserDataForAwardExperience,
   updateUserDataForAwardExperienceToAll,
   updateUserDataForFetchUpdatedUserOnce,
-  updateUserDataForFetchUpdatedUserOnce2,
   updateUserDataForGetPublicUser,
   updateUserDataForMarkIntroSeen,
   updateUserDataForToggleDeletionTimer,
@@ -3518,6 +3517,7 @@ const fetchUpdatedUserOnce = async (
           joinedVillageAt: new Date(),
           villagePenaltyExempt: user.villagePenaltyWaivers > 0,
           villagePenaltyWaivers: Math.max(0, (user.villagePenaltyWaivers ?? 0) - 1),
+          ...(kageReplacement ? { villagePrestige: KAGE_PRESTIGE_REQUIREMENT } : {}),
         };
         const expectedVillage = previousVillageId
           ? eq(userData.villageId, previousVillageId)
@@ -3553,7 +3553,7 @@ const fetchUpdatedUserOnce = async (
         });
         // Complete the guarded transition before starting related membership cleanup.
         const [committedPrestige] = await Promise.all([
-          // Read the SQL-flipped prestige concurrently unless Kage replacement overwrites it.
+          // Read the SQL-flipped prestige concurrently unless Kage expulsion set it explicitly.
           kageReplacement
             ? null
             : selectUserDataPrestigeForFetchUpdatedUserOnce(client, user.userId),
@@ -3570,7 +3570,6 @@ const fetchUpdatedUserOnce = async (
                 kageReplacement.previousVillageId,
               )
             : null,
-          kageReplacement ? updateUserDataForFetchUpdatedUserOnce2(client, user) : null,
           kageReplacement
             ? pusher.trigger(user.userId, "event", {
                 type: "userMessage",
@@ -3580,9 +3579,10 @@ const fetchUpdatedUserOnce = async (
               })
             : null,
         ]);
-        user.villagePrestige = kageReplacement
-          ? KAGE_PRESTIGE_REQUIREMENT
-          : (committedPrestige?.[0]?.villagePrestige ?? Math.abs(user.villagePrestige));
+        if (!kageReplacement) {
+          user.villagePrestige =
+            committedPrestige?.[0]?.villagePrestige ?? Math.abs(user.villagePrestige);
+        }
       }
     }
   }

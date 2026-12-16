@@ -35,7 +35,6 @@ import {
   COST_CHANGE_USERNAME,
   type CombatStatName,
   IMG_AVATAR_DEFAULT,
-  KAGE_PRESTIGE_REQUIREMENT,
   ONLINE_WINDOW_MINUTES,
   STRONGEST_USERS_COUNT,
   type TavernColorPreset,
@@ -2513,10 +2512,11 @@ export const updateUserActivity = (
 
 /**
  * Build the village expulsion `userData` update for `fetchUpdatedUserOnce`, guarded on the
- * expulsion condition (`villagePrestige < 0`, `isOutlaw`, village) and flipping prestige with
- * `ABS(villagePrestige)` in SQL. `villagePrestige` is a single-precision MySQL FLOAT whose
- * stored binary value can differ from its JS decimal representation, so exact equality checks
- * against a read value do not reliably match the stored row.
+ * expulsion condition (`villagePrestige < 0`, `isOutlaw`, village). Sets an explicit
+ * `kickUpdate.villagePrestige` when provided (such as Kage expulsion) and otherwise flips
+ * prestige with `ABS(villagePrestige)` in SQL. `villagePrestige` is a single-precision MySQL
+ * FLOAT whose stored binary value can differ from its JS decimal representation, so exact
+ * equality checks against a read value do not reliably match the stored row.
  */
 export const updateUserDataForFetchUpdatedUserOnce = (
   client: Pick<DrizzleClient, "update">,
@@ -2526,13 +2526,18 @@ export const updateUserDataForFetchUpdatedUserOnce = (
     joinedVillageAt: Date;
     villagePenaltyExempt: boolean;
     villagePenaltyWaivers: number;
+    villagePrestige?: number;
   },
   user: { userId: string },
   expectedVillage: SQL<unknown>,
 ) =>
   client
     .update(userData)
-    .set({ ...kickUpdate, villagePrestige: sql`ABS(${userData.villagePrestige})` })
+    .set({
+      ...kickUpdate,
+      villagePrestige:
+        kickUpdate.villagePrestige ?? sql`ABS(${userData.villagePrestige})`,
+    })
     .where(
       and(
         eq(userData.userId, user.userId),
@@ -2573,16 +2578,6 @@ export const updateVillageForFetchUpdatedUserOnce = (
       ${userData.isElder} = IF(${userData.isAi}, ${userData.isElder}, false)
   WHERE ${village.id} = ${previousVillageId}
 `);
-
-/** Build the `userData` update for `fetchUpdatedUserOnce`, setting `villagePrestige`, using predicates on `userId`. */
-export const updateUserDataForFetchUpdatedUserOnce2 = (
-  client: Pick<DrizzleClient, "update">,
-  user: { userId: string },
-) =>
-  client
-    .update(userData)
-    .set({ villagePrestige: KAGE_PRESTIGE_REQUIREMENT })
-    .where(eq(userData.userId, user.userId));
 
 /** Build the `historicalIp` upsert recording that a user was seen on an IP. */
 export const upsertHistoricalIp = (
