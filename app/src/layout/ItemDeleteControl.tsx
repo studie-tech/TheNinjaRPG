@@ -38,15 +38,16 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
   const summary = impact.data;
   const inUse = summary?.inUse ?? false;
   const nameMatches = typedName.trim() === item.name;
-  const canDelete = !!summary && (!inUse || nameMatches);
+  const canDelete = !!summary && !impact.isError && (!inUse || nameMatches);
   const owners = summary?.ownerCount ?? 0;
-  const proceedLabel = !summary
-    ? "Delete"
-    : owners > 0
-      ? `Delete from ${owners} ${owners === 1 ? "player" : "players"}`
-      : inUse
-        ? "Delete anyway"
-        : "Delete item";
+  const proceedLabel =
+    !summary || impact.isError
+      ? "Delete"
+      : owners > 0
+        ? `Delete from ${owners} ${owners === 1 ? "player" : "players"}`
+        : inUse
+          ? "Delete anyway"
+          : "Delete item";
 
   const setOpen: React.Dispatch<React.SetStateAction<boolean>> = (next) => {
     setIsOpen(next);
@@ -101,7 +102,23 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
             );
           }}
         >
-          {!summary ? (
+          {impact.isError && !impact.isFetching ? (
+            <div className="flex flex-col gap-3">
+              <p role="alert">
+                Could not check whether players or content still use {item.name}. Please
+                try again.
+              </p>
+              <div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void impact.refetch()}
+                >
+                  Retry
+                </Button>
+              </div>
+            </div>
+          ) : !summary || impact.isError ? (
             <Loader explanation="Checking who still has this item" />
           ) : !inUse ? (
             <p>

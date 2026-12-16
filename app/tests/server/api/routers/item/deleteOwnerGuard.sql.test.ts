@@ -5,6 +5,8 @@ import {
   item,
   itemVariant,
   quest,
+  userCosmetic,
+  userCosmeticSlot,
   userData,
   userItem,
   userItemImbuement,
@@ -18,8 +20,10 @@ import {
   insertUsers,
 } from "../../../../setup/factories";
 import { stubRateLimitTransport } from "../../../../setup/rateLimit";
+import { beforeStatements, failStatements } from "../../../../setup/statements";
 import {
   callerFor,
+  callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
   resetTables,
@@ -31,6 +35,8 @@ describeWithDatabase("item.delete owner guard", () => {
     stubRateLimitTransport();
     await resetTables(
       actionLog,
+      userCosmeticSlot,
+      userCosmetic,
       userItemVariant,
       itemVariant,
       userItemImbuement,
@@ -163,6 +169,203 @@ describeWithDatabase("item.delete owner guard", () => {
     expect(logs.map((log) => log.changes)).toContainEqual([
       "Deleted: Christmas Cookie",
     ]);
+  });
+
+  it("ignores zero-quantity tombstones and sums active negative merge claims by magnitude", async () => {
+    await insertUserItems([
+      { id: "tombstone", userId: "alice", itemId: "cookieX1", quantity: 0 },
+      { id: "claim-1", userId: "alice", itemId: "cookie_1", quantity: -2 },
+      { id: "live-1", userId: "alice", itemId: "cookie_1", quantity: 3 },
+      { id: "tombstone-2", userId: "bob", itemId: "cookie_1", quantity: 0 },
+    ]);
+    const api = await callerFor(itemRouter, "staff");
+
+    // Zero-quantity tombstones alone do not block deletion.
+    expect(await api.getDeleteImpact({ id: "cookieX1" })).toMatchObject({
+      ownerCount: 0,
+      quantity: 0,
+      inUse: false,
+    });
+    expect(await api.delete({ id: "cookieX1" })).toMatchObject({
+      success: true,
+      message: "Item deleted",
+    });
+
+    // Negative merge claims count by magnitude and ignore zero tombstones.
+    expect(await api.getDeleteImpact({ id: "cookie_1" })).toMatchObject({
+      ownerCount: 1,
+      quantity: 5,
+      inUse: true,
+    });
+    const forced = await api.delete({ id: "cookie_1", force: true });
+    expect(forced).toMatchObject({ success: true });
+    expect(forced.message).toContain("removed 5 from 1 player");
+
+    const db = await getTestDatabase();
+    const ownerLog = (
+      await db.select().from(actionLog).where(eq(actionLog.relatedId, "cookie_1"))
+    ).find((log) => log.relatedValue > 0);
+    expect(ownerLog).toMatchObject({
+      relatedValue: 5,
+      changes: ["Removed 5 Christmas Cookie from 1 player", "alice: 5"],
+    });
+  });
+
+  it("counts and logs imbued crystals and wardrobe cosmetics as owned copies", async () => {
+    const db = await getTestDatabase();
+    await insertItems([
+      { id: "sword", name: "Iron Sword", itemType: "WEAPON", slot: "HAND" },
+      { id: "crystal", name: "Flame Crystal", itemType: "CRYSTAL" },
+      { id: "mask", name: "Festival Mask", itemType: "ARMOR", slot: "HEAD" },
+    ]);
+    await insertUserItems([
+      { id: "alice-sword", userId: "alice", itemId: "sword", quantity: 1 },
+      { id: "bob-sword", userId: "bob", itemId: "sword", quantity: 1 },
+      { id: "dead-sword", userId: "bob", itemId: "sword", quantity: 0 },
+      { id: "alice-crystal", userId: "alice", itemId: "crystal", quantity: 1 },
+    ]);
+    await db.insert(userItemImbuement).values([
+      {
+        id: "imb-alice",
+        userItemId: "alice-sword",
+        imbuementItemId: "crystal",
+        craftingFinishedAt: new Date(),
+      },
+      {
+        id: "imb-bob",
+        userItemId: "bob-sword",
+        imbuementItemId: "crystal",
+        craftingFinishedAt: new Date(),
+      },
+      {
+        id: "imb-tombstone",
+        userItemId: "dead-sword",
+        imbuementItemId: "crystal",
+        craftingFinishedAt: new Date(),
+      },
+    ]);
+    await db
+      .insert(userCosmetic)
+      .values([{ id: "cos-alice", userId: "alice", itemId: "mask" }]);
+
+    const api = await callerFor(itemRouter, "staff");
+
+    // Crystal: alice has 1 stack + 1 imbuement (2), bob has 1 live imbuement (tombstone ignored).
+    expect(await api.getDeleteImpact({ id: "crystal" })).toMatchObject({
+      ownerCount: 2,
+      quantity: 3,
+      inUse: true,
+    });
+    expect(await api.delete({ id: "crystal" })).toMatchObject({ success: false });
+    const crystalForced = await api.delete({ id: "crystal", force: true });
+    expect(crystalForced).toMatchObject({ success: true });
+    expect(crystalForced.message).toContain("removed 3 from 2 players");
+    const crystalLog = (
+      await db.select().from(actionLog).where(eq(actionLog.relatedId, "crystal"))
+    ).find((log) => log.relatedValue > 0);
+    expect(crystalLog).toMatchObject({
+      relatedValue: 3,
+      changes: ["Removed 3 Flame Crystal from 2 players", "alice: 2", "bob: 1"],
+    });
+    expect(await db.select().from(userItemImbuement)).toHaveLength(0);
+
+    // Cosmetic: alice owns only a wardrobe unlock.
+    expect(await api.getDeleteImpact({ id: "mask" })).toMatchObject({
+      ownerCount: 1,
+      quantity: 1,
+      inUse: true,
+    });
+    expect(await api.delete({ id: "mask" })).toMatchObject({ success: false });
+    const maskForced = await api.delete({ id: "mask", force: true });
+    expect(maskForced).toMatchObject({ success: true });
+    expect(maskForced.message).toContain("removed 1 from 1 player");
+    const maskLog = (
+      await db.select().from(actionLog).where(eq(actionLog.relatedId, "mask"))
+    ).find((log) => log.relatedValue > 0);
+    expect(maskLog).toMatchObject({
+      relatedValue: 1,
+      changes: ["Removed 1 Festival Mask from 1 player", "alice: 1"],
+    });
+    expect(await db.select().from(userCosmetic)).toHaveLength(0);
+  });
+
+  it("refuses a non-forced delete when a player acquires the item before parent deletion", async () => {
+    const db = await getTestDatabase();
+    await insertItems([
+      { id: "sword", name: "Iron Sword", itemType: "WEAPON", slot: "HAND" },
+    ]);
+    await insertUserItems([
+      { id: "alice-sword", userId: "alice", itemId: "sword", quantity: 1 },
+    ]);
+
+    for (const [label, itemId, acquire] of [
+      [
+        "inventory stack",
+        "cookie_1",
+        () =>
+          insertUserItems([
+            { id: "raced-stack", userId: "alice", itemId: "cookie_1", quantity: 1 },
+          ]),
+      ],
+      [
+        "imbued crystal",
+        "cookieX1",
+        () =>
+          db.insert(userItemImbuement).values({
+            id: "raced-imb",
+            userItemId: "alice-sword",
+            imbuementItemId: "cookieX1",
+            craftingFinishedAt: new Date(),
+          }),
+      ],
+    ] as const) {
+      const raced = callerForDatabase(
+        itemRouter,
+        "staff",
+        beforeStatements(db, item, [acquire], { operations: ["delete"] }),
+      );
+      const result = await raced.delete({ id: itemId });
+      expect(result, label).toMatchObject({
+        success: false,
+        message: expect.stringContaining("Delete incomplete"),
+      });
+      expect(await db.select().from(item).where(eq(item.id, itemId))).toHaveLength(1);
+    }
+
+    // Cosmetic acquired concurrently before parent deletion also aborts non-forced delete.
+    await insertItems([
+      { id: "hat", name: "Festival Hat", itemType: "ARMOR", slot: "HEAD" },
+    ]);
+    const racedCosmetic = callerForDatabase(
+      itemRouter,
+      "staff",
+      beforeStatements(
+        db,
+        item,
+        [
+          () =>
+            db
+              .insert(userCosmetic)
+              .values({ id: "raced-cos", userId: "alice", itemId: "hat" }),
+        ],
+        { operations: ["delete"] },
+      ),
+    );
+    expect(await racedCosmetic.delete({ id: "hat" })).toMatchObject({
+      success: false,
+      message: expect.stringContaining("Delete incomplete"),
+    });
+    expect(await db.select().from(item).where(eq(item.id, "hat"))).toHaveLength(1);
+    expect(await db.select().from(userCosmetic)).toHaveLength(1);
+  });
+
+  it("skips the upfront reference impact scan on forced deletes", async () => {
+    const db = await getTestDatabase();
+    const api = callerForDatabase(itemRouter, "staff", failStatements(db, quest));
+    expect(await api.delete({ id: "cookie_1", force: true })).toMatchObject({
+      success: true,
+    });
+    expect(await db.select().from(item).where(eq(item.id, "cookie_1"))).toHaveLength(0);
   });
 
   describe("permissions", () => {

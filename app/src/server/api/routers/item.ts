@@ -280,11 +280,13 @@ import {
   listPurchaseCounters,
   listQuestForGetItemRelations,
   listQuestReferencesForDelete,
+  listUserCosmeticOwnersForDelete,
   listUserItemForExecuteMergeStacksForItem,
   listUserItemForFetchUserItems,
   listUserItemForFetchUserItemsWithVariants,
   listUserItemForMergeAllStacks,
   listUserItemForToggleEquip,
+  listUserItemImbuementOwnersForDelete,
   listUserItemOwnersForDelete,
   listUserItemsForSellUserItems,
   listUserItemWithDefinitionsForFetchUserItems,
@@ -826,7 +828,9 @@ export const itemRouter = createTRPCRouter({
           listItemForDelete(ctx.drizzle, input),
           listHuntingHabitats(ctx.drizzle),
           listItemVariantRequiringItemForDelete(ctx.drizzle, input),
-          fetchItemDeleteImpact(ctx.drizzle, input),
+          input.force
+            ? Promise.resolve(null)
+            : fetchItemDeleteImpact(ctx.drizzle, input),
         ]);
       const reservedError = reservedContentDeletionError("item", entry?.id ?? input.id);
       if (reservedError) return errorResponse(reservedError);
@@ -859,9 +863,11 @@ export const itemRouter = createTRPCRouter({
       // Deleting an owned or referenced item silently empties inventories and leaves
       // rewards pointing at nothing; hiding keeps every copy. Only an explicit force
       // proceeds. A missing parent is a cleanup retry and needs no confirmation.
-      const summary = summarizeItemDeleteImpact(impact);
-      if (entry && summary.inUse && !input.force) {
-        return errorResponse(describeItemDeleteImpact(entry.name, summary));
+      if (entry && impact) {
+        const summary = summarizeItemDeleteImpact(impact);
+        if (summary.inUse) {
+          return errorResponse(describeItemDeleteImpact(entry.name, summary));
+        }
       }
 
       // Guard the parent deletion before removing owned rows, so new references
@@ -876,7 +882,9 @@ export const itemRouter = createTRPCRouter({
         );
         if (deleteResult.rowsAffected === 0) {
           return errorResponse(
-            "Delete incomplete — an evolution or variant now requires this item. Remove the reference and retry.",
+            input.force
+              ? "Delete incomplete — an evolution or variant now requires this item. Remove the reference and retry."
+              : "Delete incomplete — a player now owns this item, or an evolution or variant now requires it. Review its impact and retry.",
           );
         }
         // Record the deletion before retryable cleanup loses the item's metadata.
@@ -889,8 +897,9 @@ export const itemRouter = createTRPCRouter({
         await deleteItemVariantForDelete(ctx.drizzle, input);
       }
       // Re-read owners now that the item is gone (no new copies can be granted), and log
-      // them before removing the stacks so a failed cleanup never loses the record.
-      const owners = await listUserItemOwnersForDelete(ctx.drizzle, input);
+      // them before removing stacks, imbuements and cosmetics so a failed cleanup never
+      // loses the record.
+      const owners = await fetchItemOwnersForDelete(ctx.drizzle, input);
       if (owners.length > 0) {
         await insertActionLogForOwnedDelete(
           ctx.drizzle,
@@ -4247,10 +4256,35 @@ type EffectWithReputation = Record<string, unknown> & {
  * Keep stored `reward_reputation` on incoming effects that match by content, so reordering
  * survives while editors without award permission cannot add or move reputation.
  */
+/** Combine inventory stacks, imbued copies and wardrobe unlocks per owner. */
+const fetchItemOwnersForDelete = async (
+  client: DrizzleClient,
+  input: { id: string },
+) => {
+  const [stacks, imbuements, cosmetics] = await Promise.all([
+    listUserItemOwnersForDelete(client, input),
+    listUserItemImbuementOwnersForDelete(client, input),
+    listUserCosmeticOwnersForDelete(client, input),
+  ]);
+  const totals = new Map<string, number>();
+  for (const row of stacks) {
+    totals.set(row.userId, (totals.get(row.userId) ?? 0) + row.quantity);
+  }
+  for (const row of imbuements) {
+    totals.set(row.userId, (totals.get(row.userId) ?? 0) + row.quantity);
+  }
+  for (const row of cosmetics) {
+    totals.set(row.userId, (totals.get(row.userId) ?? 0) + 1);
+  }
+  return [...totals.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([userId, quantity]) => ({ userId, quantity }));
+};
+
 /** Read everything that still depends on an item: owned copies and content references. */
 const fetchItemDeleteImpact = async (client: DrizzleClient, input: { id: string }) => {
   const [owners, quests, items] = await Promise.all([
-    listUserItemOwnersForDelete(client, input),
+    fetchItemOwnersForDelete(client, input),
     listQuestReferencesForDelete(client, input),
     listItemEffectReferencesForDelete(client, input),
   ]);

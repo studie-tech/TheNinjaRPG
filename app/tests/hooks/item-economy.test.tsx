@@ -763,10 +763,11 @@ describe("staff item selector refreshes", () => {
 
   /** Render the item list with one item whose delete dialog reports `impact`. */
   const renderManualItems = (
-    impact: client.RouterOutputs["item"]["getDeleteImpact"],
+    impact: client.RouterOutputs["item"]["getDeleteImpact"] | undefined,
     deleteItem: (
       input: client.RouterInputs["item"]["delete"],
     ) => Promise<client.RouterOutputs["item"]["delete"]>,
+    impactState?: { isError?: boolean; isFetching?: boolean },
   ) => {
     const refetch = vi.fn(async () => undefined);
     const refetchImpact = vi.fn(async () => undefined);
@@ -782,7 +783,12 @@ describe("staff item selector refreshes", () => {
         }),
       },
       getDeleteImpact: {
-        useQuery: () => ({ data: impact, refetch: refetchImpact }),
+        useQuery: () => ({
+          data: impact,
+          isError: impactState?.isError ?? false,
+          isFetching: impactState?.isFetching ?? false,
+          refetch: refetchImpact,
+        }),
       },
       create: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
       delete: {
@@ -866,5 +872,22 @@ describe("staff item selector refreshes", () => {
       { id: data.id, force: true },
       expect.anything(),
     );
+  });
+
+  it("shows a retryable error instead of a spinner when the delete impact query fails", () => {
+    const deleteItem = vi.fn(async () => ({ success: true, message: "Deleted" }));
+    const { view, refetchImpact } = renderManualItems(undefined, deleteItem, {
+      isError: true,
+      isFetching: false,
+    });
+    expect(view.getByRole("alert").textContent).toContain(
+      `Could not check whether players or content still use ${data.name}`,
+    );
+    expect(view.queryByText("Checking who still has this item")).toBeNull();
+    expect(view.getByRole("button", { name: "Delete" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+    fireEvent.click(view.getByRole("button", { name: "Retry" }));
+    expect(refetchImpact).toHaveBeenCalledTimes(1);
   });
 });

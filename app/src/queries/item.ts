@@ -65,6 +65,7 @@ import {
   sageModeRolls,
   type UserItem,
   userCookingJob,
+  userCosmetic,
   userData,
   userItem,
   userItemImbuement,
@@ -640,10 +641,13 @@ export const selectItemForDelete = (
     .where(eq(item.parentItemId, input.id))
     .as("evolutionChildren");
 
-/** Build the `item` deletion for `delete`, using predicates on `id`. */
+/**
+ * Build the `item` deletion for `delete`, guarding against concurrent evolution, variant
+ * and (unless forced) player ownership writes before any dependent rows are removed.
+ */
 export const deleteItemForDelete = (
   client: Pick<DrizzleClient, "delete" | "select">,
-  input: { id: string },
+  input: { id: string; force?: boolean },
   evolutionChildGuard: ReturnType<typeof selectItemForDelete>,
 ) =>
   client.delete(item).where(
@@ -661,6 +665,34 @@ export const deleteItemForDelete = (
             ),
           ),
       ),
+      ...(input.force
+        ? []
+        : [
+            notExists(
+              client
+                .select({ one: sql`1` })
+                .from(userItem)
+                .where(and(eq(userItem.itemId, input.id), ne(userItem.quantity, 0))),
+            ),
+            notExists(
+              client
+                .select({ one: sql`1` })
+                .from(userItemImbuement)
+                .innerJoin(userItem, eq(userItemImbuement.userItemId, userItem.id))
+                .where(
+                  and(
+                    eq(userItemImbuement.imbuementItemId, input.id),
+                    ne(userItem.quantity, 0),
+                  ),
+                ),
+            ),
+            notExists(
+              client
+                .select({ one: sql`1` })
+                .from(userCosmetic)
+                .where(eq(userCosmetic.itemId, input.id)),
+            ),
+          ]),
     ),
   );
 
@@ -686,7 +718,7 @@ export const insertActionLogForDelete = (
  */
 const jsonSearchLiteral = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 
-/** List each player who owns the item, with the quantity summed over their stacks. */
+/** List each player holding non-zero stacks of the item, summing active merge claims by magnitude. */
 export const listUserItemOwnersForDelete = (
   client: Pick<DrizzleClient, "select">,
   input: { id: string },
@@ -694,12 +726,43 @@ export const listUserItemOwnersForDelete = (
   client
     .select({
       userId: userItem.userId,
-      quantity: sql<number>`CAST(SUM(${userItem.quantity}) AS SIGNED)`.mapWith(Number),
+      quantity: sql<number>`CAST(SUM(ABS(${userItem.quantity})) AS SIGNED)`.mapWith(
+        Number,
+      ),
     })
     .from(userItem)
-    .where(eq(userItem.itemId, input.id))
+    .where(and(eq(userItem.itemId, input.id), ne(userItem.quantity, 0)))
     .groupBy(userItem.userId)
     .orderBy(asc(userItem.userId));
+
+/** List each player with the item imbued onto live gear, counting socketed copies. */
+export const listUserItemImbuementOwnersForDelete = (
+  client: Pick<DrizzleClient, "select">,
+  input: { id: string },
+) =>
+  client
+    .select({
+      userId: userItem.userId,
+      quantity: sql<number>`CAST(COUNT(*) AS SIGNED)`.mapWith(Number),
+    })
+    .from(userItemImbuement)
+    .innerJoin(userItem, eq(userItemImbuement.userItemId, userItem.id))
+    .where(
+      and(eq(userItemImbuement.imbuementItemId, input.id), ne(userItem.quantity, 0)),
+    )
+    .groupBy(userItem.userId)
+    .orderBy(asc(userItem.userId));
+
+/** List each player who unlocked the item as a wardrobe cosmetic. */
+export const listUserCosmeticOwnersForDelete = (
+  client: Pick<DrizzleClient, "select">,
+  input: { id: string },
+) =>
+  client
+    .select({ userId: userCosmetic.userId })
+    .from(userCosmetic)
+    .where(eq(userCosmetic.itemId, input.id))
+    .orderBy(asc(userCosmetic.userId));
 
 /** List quests whose content (objective rewards included) still names the item ID. */
 export const listQuestReferencesForDelete = (

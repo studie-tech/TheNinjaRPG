@@ -423,7 +423,7 @@ describeWithDatabase("item variant unlock requirements", () => {
       expect(
         (await db.select().from(actionLog)).some(
           (log) =>
-            log.relatedValue === 1 && (log.changes as string[])[1] === "staff: 1",
+            log.relatedValue === 2 && (log.changes as string[])[1] === "staff: 2",
         ),
       ).toBe(true);
       expect(await db.select().from(itemVariant)).toHaveLength(0);
