@@ -173,11 +173,17 @@ for (const jewelry of ["beads", "necklace"]) {
 }
 drapeOver.set(layerKey("plate", "rugged-flak-jacket", "sash"), "rugged-flak-jacket");
 
-// A mask or earring lowers the scarf. Fasten the shorter jewelry to the exposed fold.
+// A tucked scarf and a lowered scarf expose the same jewelry anchors.
+const scarfHeadwear = [...foxEars, "hood", "hood-horned", "wide-hat"];
+const tuckedScarf = characterManifestReferenceValidator.parse(
+  fitted.scarf.withHeadwear,
+);
 const scarfJewelry = new Map([
   ["necklace", characterManifestReferenceValidator.parse(fitted.necklace.withLowScarf)],
   ["beads", characterManifestReferenceValidator.parse(fitted.beads.withLowScarf)],
 ]);
+
+for (const jewel of scarfJewelry.keys()) allowThirdLayer("scarf", jewel, scarfHeadwear);
 
 type Layer = SpriteAppearance["layers"][number];
 const layerShape = (
@@ -280,8 +286,12 @@ const fitOver = (outer: string, reference: unknown, ...inner: string[]) => {
   for (const id of inner) shapes.set(id, shape);
   pairedFits.set(outer, shapes);
 };
-fitOver("hood", fitted.hood.aboveCollar, ...collars);
-fitOver("hood-horned", fitted["hood-horned"].aboveCollar, ...collars);
+const raisedHoods = new Map<string, CharacterManifestReference>();
+for (const hood of ["hood", "hood-horned"] as const) {
+  const shape = characterManifestReferenceValidator.parse(fitted[hood].aboveCollar);
+  raisedHoods.set(hood, shape);
+  fitOver(hood, shape, ...collars);
+}
 fitOver(
   "helmet-horned",
   fitted["helmet-horned"].aboveCollar,
@@ -2888,6 +2898,16 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
   ) {
     if (result.get("hooded-cloak") !== fittings.get("hooded-cloak")?.manifest) return;
     result.set("hooded-cloak", lowRimCloak);
+  }
+  if (result.has("scarf") && (result.has("necklace") || result.has("beads"))) {
+    const hat = scarfHeadwear.find((id) => result.has(id));
+    if (hat) {
+      result.set("scarf", tuckedScarf);
+      const hood = raisedHoods.get(hat);
+      if (hood) result.set(hat, hood);
+      for (const [jewel, shape] of scarfJewelry)
+        if (result.has(jewel)) result.set(jewel, shape);
+    }
   }
   // The pouch sits against the fitted waistband.
   if (result.has("belt") && !result.has(foxTailPants)) return;

@@ -552,6 +552,13 @@
       "bytes": 1460,
       "category": "equipment",
       "format": "model"
+    },
+    "withHeadwear": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvYHrfxEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
+      "sha256": "61f233251eb42955bfe32b998b67f2985d41c14d9346ae085ff16b306299c71d",
+      "bytes": 1439,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "legarmour": {
