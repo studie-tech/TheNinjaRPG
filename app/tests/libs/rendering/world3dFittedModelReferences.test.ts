@@ -3854,6 +3854,34 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "folds the %s cloak under the hood wrap in either accessory order",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    for (const profile of ["hood", "hood-horned"]) {
+      for (const slot of ["CHEST", "ITEM_1"]) {
+        for (const scarfSlot of ["WAIST", slot === "CHEST" ? "ITEM_1" : "ITEM_2"]) {
+          const layers = [
+            { slot: "HEAD", profile, color: "gray" },
+            { slot, profile: "hooded-cloak", color: "black" },
+            { slot: scarfSlot, profile: "scarf", color: "red" },
+          ];
+          for (const order of [layers, [...layers].reverse()]) {
+            const refs = fittedModelReferences(
+              withSpriteEquipment(starter, order),
+              lookup,
+            );
+            expect(refs?.get("scarf")?.sha256).toBe(fitted.scarf.aroundHood.sha256);
+            expect(refs?.get("hooded-cloak")?.sha256).toBe(
+              fitted["hooded-cloak"].withLowRim.sha256,
+            );
+          }
+        }
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "retains the %s hood wrap when a mask is equipped",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });
@@ -4239,7 +4267,7 @@ it.each(["Male", "Female"])(
     for (const profile of ["hood", "hood-horned"]) {
       const outfit = withSpriteEquipment(starter, [
         scarf,
-        { slot: "CHEST", profile: "hooded-cloak", color: "gray" },
+        { slot: "CHEST", profile: "robe", color: "gray" },
         { slot: "HEAD", profile, color: "black" },
       ]);
       expect(fittedModelReferences(outfit, lookup)).toBeUndefined();

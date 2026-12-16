@@ -438,7 +438,7 @@ export type CharacterModelPiece = {
   crownOnScalp?: boolean;
   headbandFit?: "bare" | "hair";
   wrapFit?: "bare" | "hair";
-  hoodFold?: "shoulders" | "tail";
+  hoodFold?: "shoulders" | "tail" | "scarf";
   crownFit?: CharacterHairFit;
   scarfHair?: "low" | "short" | "long";
   raisedNape?: "standard" | "braided" | "high" | "gathered";
