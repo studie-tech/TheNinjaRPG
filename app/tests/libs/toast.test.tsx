@@ -7,6 +7,7 @@ import { CONFETTI_SFX_URL } from "@/drizzle/constants";
 import * as lazyParsedHtml from "@/layout/LazyParsedHtml";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import * as audioPreferences from "@/libs/audioPreferences";
+import * as particleOverlay from "@/libs/particleOverlay";
 import {
   REWARD_CHOICE_NO_DROPS_MESSAGE,
   REWARD_CHOICE_READY_MESSAGE,
@@ -35,6 +36,7 @@ beforeEach(() => {
   vi.spyOn(uiToast, "toast").mockImplementation(
     (() => "id") as unknown as typeof uiToast.toast,
   );
+  vi.spyOn(particleOverlay, "ensureParticleOverlayCanvas").mockReturnValue(null);
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -166,29 +168,28 @@ describe("showMutationToast", () => {
 describe("showRewardToast", () => {
   const emptyRewards = PostProcessedRewardSchema.parse({});
 
+  const renderNotifications = (notifications: string[]) => {
+    vi.spyOn(lazyParsedHtml, "LazyParsedHtml").mockImplementation(({ html }) => (
+      <>{html}</>
+    ));
+    actualShowRewardToast(notifications, emptyRewards, "Finished: Loot Quest");
+    return renderToStaticMarkup(toastCalls()[0]?.description as ReactElement);
+  };
+
   it.each([REWARD_CHOICE_NO_DROPS_MESSAGE, REWARD_CHOICE_READY_MESSAGE])(
     "renders reward-choice notice %p without an Objective complete heading",
     (notice) => {
-      vi.spyOn(lazyParsedHtml, "LazyParsedHtml").mockImplementation(({ html }) => (
-        <>{html}</>
-      ));
-      actualShowRewardToast([notice], emptyRewards, "Finished: Loot Quest");
-      const markup = renderToStaticMarkup(toastCalls()[0]?.description as ReactElement);
+      const markup = renderNotifications([notice]);
       expect(markup).toContain(notice);
       expect(markup).not.toContain("Objective complete");
     },
   );
 
   it("keeps the Objective complete heading for objective descriptions alongside reward-choice notices", () => {
-    vi.spyOn(lazyParsedHtml, "LazyParsedHtml").mockImplementation(({ html }) => (
-      <>{html}</>
-    ));
-    actualShowRewardToast(
-      ["You defeated the bandit leader.", REWARD_CHOICE_NO_DROPS_MESSAGE],
-      emptyRewards,
-      "Finished: Loot Quest",
-    );
-    const markup = renderToStaticMarkup(toastCalls()[0]?.description as ReactElement);
+    const markup = renderNotifications([
+      "You defeated the bandit leader.",
+      REWARD_CHOICE_NO_DROPS_MESSAGE,
+    ]);
     expect(markup.match(/Objective complete/g)).toHaveLength(1);
     expect(markup).toContain("You defeated the bandit leader.");
     expect(markup).toContain(REWARD_CHOICE_NO_DROPS_MESSAGE);

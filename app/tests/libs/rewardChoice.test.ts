@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import {
   getExperienceTrackerTasks,
   getReward,
@@ -440,7 +440,7 @@ describe("reward choice item drop chances", () => {
   };
 
   afterEach(() => {
-    (Math.random as unknown as { mockRestore?: () => void }).mockRestore?.();
+    vi.restoreAllMocks();
   });
 
   it("keeps only the entries whose drop chance rolled, as guaranteed entries", () => {
@@ -467,7 +467,7 @@ describe("reward choice item drop chances", () => {
   });
 
   it("offers only the items that dropped on completion", () => {
-    spyOn(Math, "random").mockReturnValue(0.5);
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
     const result = getReward(
       makeUser({ reward: chanceReward, rewardMode: "choose", rewardPickCount: 1 }),
       "q1",
@@ -481,7 +481,7 @@ describe("reward choice item drop chances", () => {
   });
 
   it("offers only the guaranteed cards when no chanced item drops", () => {
-    spyOn(Math, "random").mockReturnValue(0.9999);
+    vi.spyOn(Math, "random").mockReturnValue(0.9999);
     const result = getReward(
       makeUser({
         reward: { ...chanceReward, reward_items: chanceReward.reward_items.slice(1) },
@@ -494,38 +494,27 @@ describe("reward choice item drop chances", () => {
     expect(result.notifications).not.toContain(REWARD_CHOICE_NO_DROPS_MESSAGE);
   });
 
-  it("makes no offer and explains why when nothing on it dropped", () => {
-    spyOn(Math, "random").mockReturnValue(0.9999);
-    const result = getReward(
-      makeUser({
-        reward: { reward_items: [{ ids: ["rare"], number: 30, quantity: 1 }] },
-        rewardMode: "choose",
-      }),
-      "q1",
-    );
-    expect(result.resolved).toBe(true);
-    expect(result.rewardChoice).toBeNull();
-    expect(result.rewards.reward_items).toEqual([]);
-    expect(result.notifications).toContain(REWARD_CHOICE_NO_DROPS_MESSAGE);
-  });
-
-  it("reports no choice drops on completion-only companion returns too", () => {
-    spyOn(Math, "random").mockReturnValue(0.9999);
-    const result = getReward(
-      makeUser({
-        reward: { reward_items: [{ ids: ["rare"], number: 30, quantity: 1 }] },
-        rewardMode: "choose",
-      }),
-      "q1",
-      undefined,
-      undefined,
-      undefined,
-      true,
-    );
-    expect(result.resolved).toBe(true);
-    expect(result.rewardChoice).toBeNull();
-    expect(result.notifications).toContain(REWARD_CHOICE_NO_DROPS_MESSAGE);
-  });
+  it.each([false, true])(
+    "makes no offer and explains why when nothing on it dropped (completionOnly=%p)",
+    (completionOnly) => {
+      vi.spyOn(Math, "random").mockReturnValue(0.9999);
+      const result = getReward(
+        makeUser({
+          reward: { reward_items: [{ ids: ["rare"], number: 30, quantity: 1 }] },
+          rewardMode: "choose",
+        }),
+        "q1",
+        undefined,
+        undefined,
+        undefined,
+        completionOnly,
+      );
+      expect(result.resolved).toBe(true);
+      expect(result.rewardChoice).toBeNull();
+      expect(result.rewards.reward_items).toEqual([]);
+      expect(result.notifications).toContain(REWARD_CHOICE_NO_DROPS_MESSAGE);
+    },
+  );
 
   it("does not report missed drops when a choose quest has no chanced items", () => {
     const result = getReward(
@@ -541,7 +530,7 @@ describe("reward choice item drop chances", () => {
   });
 
   it("keeps the frozen roll when the offer is claimed later", () => {
-    const random = spyOn(Math, "random").mockReturnValue(0.5);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
     const result = getReward(
       makeUser({ reward: chanceReward, rewardMode: "choose", rewardPickCount: 1 }),
       "q1",

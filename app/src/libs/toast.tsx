@@ -483,6 +483,6 @@ export const showRewardToast = (
     title: title,
   });
 
-  // Trigger confetti animation (intentionally not awaited)
-  void triggerConfetti();
+  // Trigger confetti animation (intentionally not awaited; ignore unavailable canvas)
+  void triggerConfetti().catch(() => undefined);
 };
