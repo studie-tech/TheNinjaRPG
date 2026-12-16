@@ -597,6 +597,7 @@ export const getNewTrackers = (
         startAt: placeholder && placeholderStartAt(placeholder),
       });
     if (questTracker.party && questTracker.failed) {
+      // Carry the reached fail objective so party members with open attempts receive its authored failure rewards.
       const failObjective = quest.content.objectives.find(
         (objective, index) =>
           objective.task === "fail_quest" &&

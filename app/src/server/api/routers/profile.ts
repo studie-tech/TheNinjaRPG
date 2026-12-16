@@ -3884,7 +3884,9 @@ const fetchUpdatedUserOnce = async (
       /** Queued jutsu levels or crafts started by this refresh */
       startedQueuedJobs: settlement.startedQueuedJobs,
       craftingItemsChanged: settlement.craftingItemsChanged,
+      /** Whether a `fail_quest` objective paid authored rewards during this refresh. */
       failRewardsGranted: consequenceResult.failRewardsGranted,
+      /** Whether a `fail_quest` payout inserted any inventory items during this refresh. */
       failRewardItemsGranted: consequenceResult.failRewardItemsGranted,
       /** Due regeneration left for the caller's claim under `deferPassiveSettlement`. */
       passiveSettlement,

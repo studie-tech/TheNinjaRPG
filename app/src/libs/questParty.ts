@@ -57,6 +57,7 @@ export const recordPartyContributions = (
       if (goal.battleValues)
         contribution.battleValues = structuredClone(goal.battleValues);
       if (goal.done && !old?.done) contribution.done = true;
+      // Allow completion to replace a pre-populated unfinished branch (e.g. battle nextObjectiveId -> failObjectiveId).
       if (
         goal.selectedNextObjectiveId &&
         (!old?.selectedNextObjectiveId ||
@@ -135,6 +136,7 @@ export const mergePartyProgress = (
             )
           : goal.value + Math.max(0, contribution.value - (previous?.value ?? 0));
       }
+      // Allow the completing contribution to replace a pre-populated unfinished branch while keeping completed branches canonical.
       if (
         contribution.selectedNextObjectiveId &&
         (!goal.selectedNextObjectiveId ||
