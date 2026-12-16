@@ -173,7 +173,8 @@ export const reservedQuestPlacementError = (
   const changed = [
     previous.questType !== next.questType && "type",
     previous.hidden !== next.hidden && "visibility",
-    (previous.prerequisiteQuestId || null) !== (next.prerequisiteQuestId || null) &&
+    next.prerequisiteQuestId !== undefined &&
+      (previous.prerequisiteQuestId || null) !== (next.prerequisiteQuestId || null) &&
       "prerequisite",
   ].filter(Boolean);
   return changed.length > 0

@@ -87,7 +87,7 @@ describe("reserved content", () => {
 
   describe("reserved quest placement", () => {
     const debrief = {
-      questType: "starter",
+      questType: "story",
       hidden: false,
       prerequisiteQuestId: BLACKSTEEL_CHAPTERS.find((entry) => entry.chapter === 16)
         ?.questId,
@@ -99,6 +99,7 @@ describe("reserved content", () => {
         { hidden: true },
         { prerequisiteQuestId: "some-other-quest" },
         { prerequisiteQuestId: null },
+        { prerequisiteQuestId: "" },
       ]) {
         expect(
           reservedQuestPlacementError(
@@ -117,14 +118,15 @@ describe("reserved content", () => {
         reservedQuestPlacementError(
           BLACKSTEEL_DEBRIEF_QUEST_ID,
           debrief,
-          { questType: "story", hidden: true, prerequisiteQuestId: "x" },
+          { questType: "mission", hidden: true, prerequisiteQuestId: "x" },
           false,
         ),
       ).toContain("type, visibility, prerequisite");
     });
 
-    it("allows text edits, empty-prerequisite aliases, admins and ordinary quests", () => {
-      const open = { questType: "starter", hidden: false, prerequisiteQuestId: null };
+    it("allows text edits, omitted or empty-prerequisite aliases, admins and ordinary quests", () => {
+      const open = { questType: "story", hidden: false, prerequisiteQuestId: null };
+      const { prerequisiteQuestId: _, ...withoutPrerequisite } = debrief;
       expect(
         reservedQuestPlacementError(
           BLACKSTEEL_DEBRIEF_QUEST_ID,
@@ -136,8 +138,24 @@ describe("reserved content", () => {
       expect(
         reservedQuestPlacementError(
           BLACKSTEEL_DEBRIEF_QUEST_ID,
+          debrief,
+          withoutPrerequisite,
+          false,
+        ),
+      ).toBeNull();
+      expect(
+        reservedQuestPlacementError(
+          BLACKSTEEL_DEBRIEF_QUEST_ID,
           { ...open, prerequisiteQuestId: "" },
           open,
+          false,
+        ),
+      ).toBeNull();
+      expect(
+        reservedQuestPlacementError(
+          BLACKSTEEL_DEBRIEF_QUEST_ID,
+          open,
+          { ...open, prerequisiteQuestId: "" },
           false,
         ),
       ).toBeNull();
