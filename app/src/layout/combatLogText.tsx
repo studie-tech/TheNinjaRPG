@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { humanizeTagNames } from "@/libs/combat/tagLabels";
 import { parseHtml } from "@/utils/parse";
 import { insertComponentsIntoText } from "@/utils/string";
 
@@ -14,7 +15,10 @@ export const CombatLogDescription = ({ description }: { description: string }) =
   );
 };
 
-/** Preserves stat colors and marks effect terms; text stays plain React text, never HTML. */
+/**
+ * Preserves stat colors and marks effect terms; text stays plain React text, never HTML.
+ * Joined tag identifiers read as words ("increase damage taken").
+ */
 export const CombatLogEffect = ({
   text,
   colorStats = true,
@@ -23,7 +27,7 @@ export const CombatLogEffect = ({
   colorStats?: boolean;
 }) => (
   <span data-log-effect>
-    {text
+    {humanizeTagNames(text)
       .split(
         /(\b(?:damage|heal(?:s|ed|ing)?|poison(?:ed)?|bleed(?:ing)?|stun(?:ned)?|seal(?:ed)?|shield|absorb|reflect|barrier|chakra|stamina|health|immunity|cooldown|curse)\b)/gi,
       )

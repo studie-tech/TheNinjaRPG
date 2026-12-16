@@ -385,8 +385,8 @@ const isMirrorableEffect = (e: UserEffect): boolean =>
  * Shared candidate gate for a transfer source effect: not from a passive/gear
  * origin, not ground-derived (the carry-forward pass drops `fromGround` effects at
  * end of round, so a clone would vanish while still consuming a capped slot), not
- * a source already transferred, still active, and not depleted (a fully absorbed
- * shield keeps rounds > 0 at power 0 — transferring it would burn a slot for nothing).
+ * a source already transferred, still active, and not depleted (a shield at power 0
+ * has nothing left to transfer — copying it would burn a slot for nothing).
  */
 const isTransferCandidate = (e: UserEffect, heldSourceIds: Set<string>): boolean =>
   !TRANSFER_EXCLUDED_SOURCE_TYPES.has(e.fromType || "") &&
@@ -2204,7 +2204,8 @@ export const shield = (effect: UserEffect, target: BattleUserState) => {
       };
     }
   }
-  if (effect.power <= 0) {
+  // Shields expired where they were depleted or pierced have announced it already.
+  if (effect.power <= 0 && effect.rounds) {
     info = { txt: `${target.username}'s shield was destroyed`, color: "red" };
     effect.rounds = 0;
   }

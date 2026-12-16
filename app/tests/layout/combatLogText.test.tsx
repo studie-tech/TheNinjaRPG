@@ -48,3 +48,15 @@ it("decodes entities in action names as in the description body", () => {
   );
   expect(view.container.textContent).toBe("Fire & Ice: A jutsu.");
 });
+
+it("displays joined tag names as words in saved effect lines", () => {
+  const view = render(
+    <CombatLogEffect text="Ninja marked the ground with increasedamagetaken for the next 2 rounds" />,
+  );
+  expect(view.container.textContent).toBe(
+    "Ninja marked the ground with increase damage taken for the next 2 rounds",
+  );
+  expect(view.container.querySelector("[data-combat-keyword]")?.textContent).toBe(
+    "damage",
+  );
+});
