@@ -3172,5 +3172,55 @@
       "category": "beard",
       "format": "model"
     }
+  },
+  "caged-crystal-staff": {
+    "source": "2c2ea3c90f32071ef9793cdf490910c27a32ad9d5534e0fb3b43c6b9ae270db6",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSkCl9Sc3jWrEB7TyZlmpoAxMK5Qi16kNPVJu",
+      "sha256": "2c2ea3c90f32071ef9793cdf490910c27a32ad9d5534e0fb3b43c6b9ae270db6",
+      "bytes": 7264,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "wayfinder-compass-spike-kit": {
+    "source": "d8866279d8faf4f166926148962a821e156e224cdd012d0df9a77b8585b221b3",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzuMV2KsemvaQu94EYJs8HpxVzofny6iPtbgC",
+      "sha256": "d8866279d8faf4f166926148962a821e156e224cdd012d0df9a77b8585b221b3",
+      "bytes": 5809,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "oathkeeper-lantern-kit": {
+    "source": "c6e5349bedeb0a930e8e9c384e8a7c6bd04bfac416c103fe991b4e0bcc51ff46",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZODJbZaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
+      "sha256": "c6e5349bedeb0a930e8e9c384e8a7c6bd04bfac416c103fe991b4e0bcc51ff46",
+      "bytes": 5666,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "foundry-crucible": {
+    "source": "8e0b47771aa36024b9b68d4ac14c30794560a1efeb524fd0d9c9eff3d14c5508",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWgZzZDvszvj71yaSYC0MDOmbko5q9JAGuLHf",
+      "sha256": "8e0b47771aa36024b9b68d4ac14c30794560a1efeb524fd0d9c9eff3d14c5508",
+      "bytes": 7249,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "weapon-c3921731e5": {
+    "source": "6a6d99ebca40e171f6fed7aa102a2e0d665f328a65c9824539878a0186f4f9c1",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe8H0sXyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+      "sha256": "6a6d99ebca40e171f6fed7aa102a2e0d665f328a65c9824539878a0186f4f9c1",
+      "bytes": 1933,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }
