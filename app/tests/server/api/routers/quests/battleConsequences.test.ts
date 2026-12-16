@@ -62,6 +62,8 @@ describeWithDatabase("quest battle rejection feedback", () => {
         notifications: ["Attacking 1 target for Allies.", message],
         claimed: true,
         battleAttempted: true,
+        failRewardsGranted: false,
+        failRewardItemsGranted: false,
       });
       expect(await client.query.battle.findMany()).toHaveLength(0);
       const saved = await client.query.userData.findFirst({

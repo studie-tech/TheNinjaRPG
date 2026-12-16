@@ -106,6 +106,28 @@ it("withholds inventory projection when queue settlement changed other stacks", 
       startedQueuedJobs: 1,
     }),
   ).toBeUndefined();
+  expect(
+    getSupplyRequestInventoryUpdate(stack, 200, updatedAt, {
+      craftingItemsChanged: false,
+      startedQueuedJobs: 0,
+      failRewardItemsGranted: true,
+    }),
+  ).toBeUndefined();
+  expect(
+    getSupplyRequestInventoryUpdate(
+      stack,
+      200,
+      updatedAt,
+      {
+        craftingItemsChanged: false,
+        startedQueuedJobs: 0,
+        failRewardItemsGranted: false,
+      },
+      [{ type: "fail_quest", ids: ["quest-target"] }],
+    ),
+  ).toEqual([
+    { id: "stock", itemId: "herb", beforeQuantity: 250, quantity: 50, updatedAt },
+  ]);
 });
 
 it("withholds the entire profile projection when progression needs reconciliation", () => {

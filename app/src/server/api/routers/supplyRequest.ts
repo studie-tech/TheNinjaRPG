@@ -197,7 +197,12 @@ export const supplyRequestProcedures = {
             stack,
             input.quantity,
             updatedAt,
-            updatedUser,
+            {
+              craftingItemsChanged: updatedUser.craftingItemsChanged,
+              startedQueuedJobs: updatedUser.startedQueuedJobs,
+              failRewardItemsGranted:
+                updatedUser.failRewardItemsGranted || result.failRewardItemsGranted,
+            },
             consequences,
           ),
         },

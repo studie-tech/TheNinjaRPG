@@ -184,13 +184,31 @@ describe("craft reconciliation", () => {
     { id: "spare", itemId: "copper", quantity: 4, item: { name: "Copper" } },
   ] as unknown as RouterOutputs["item"]["getUserItems"];
 
-  it("withholds the projection when the request settled queued crafts or restored claims", () => {
+  it("withholds the projection when the request settled queued crafts, granted fail item rewards, or restored claims", () => {
     expect(build()).toBeDefined();
+    expect(
+      build({
+        updatedUser: {
+          craftingItemsChanged: false,
+          startedQueuedJobs: 0,
+          failRewardItemsGranted: false,
+        },
+      }),
+    ).toBeDefined();
     expect(
       build({ updatedUser: { craftingItemsChanged: true, startedQueuedJobs: 0 } }),
     ).toBeUndefined();
     expect(
       build({ updatedUser: { craftingItemsChanged: false, startedQueuedJobs: 1 } }),
+    ).toBeUndefined();
+    expect(
+      build({
+        updatedUser: {
+          craftingItemsChanged: false,
+          startedQueuedJobs: 0,
+          failRewardItemsGranted: true,
+        },
+      }),
     ).toBeUndefined();
     expect(build({ restoredStaleClaims: true })).toBeUndefined();
   });

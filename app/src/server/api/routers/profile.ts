@@ -1161,17 +1161,20 @@ export const profileRouter = createTRPCRouter({
       ]);
       let updatedUser = initialUser;
       let activeDungeon = activeDungeonRuns[0]?.run;
-      if (activeDungeon && (await expireDungeonRun(ctx.drizzle, activeDungeon))) {
-        // Expiry and competing floor starts can change both the profile and reservation.
+      const dungeonExpired = Boolean(
+        activeDungeon && (await expireDungeonRun(ctx.drizzle, activeDungeon)),
+      );
+      if (dungeonExpired || initialUser.failRewardsGranted) {
+        // Expiry, competing floor starts, and fail-objective payouts mutate profile state after the initial read.
         const [refreshedUser, refreshedRuns] = await Promise.all([
           fetchUser(),
-          findActiveDungeonRun(ctx.drizzle, ctx.userId),
+          dungeonExpired ? findActiveDungeonRun(ctx.drizzle, ctx.userId) : undefined,
         ]);
         updatedUser = {
           ...refreshedUser,
           toastMessages: [...initialUser.toastMessages, ...refreshedUser.toastMessages],
         };
-        activeDungeon = refreshedRuns[0]?.run;
+        if (refreshedRuns) activeDungeon = refreshedRuns[0]?.run;
       }
       const { user, settings, toastMessages, hasUnvotedPolls, alertCounts } =
         updatedUser;
@@ -3008,7 +3011,12 @@ export const fetchUpdatedUser = async (
       }
       if (result.user)
         result.user.requiresProgressionRefresh ||= result.requiresProgressionRefresh;
-      return { isPyramidIsolated: false, ...result };
+      return {
+        isPyramidIsolated: false,
+        failRewardsGranted: false,
+        failRewardItemsGranted: false,
+        ...result,
+      };
     }
   }
   throw serverError("CONFLICT", "User state changed concurrently; please try again");
@@ -3876,6 +3884,10 @@ const fetchUpdatedUserOnce = async (
       /** Queued jutsu levels or crafts started by this refresh */
       startedQueuedJobs: settlement.startedQueuedJobs,
       craftingItemsChanged: settlement.craftingItemsChanged,
+      /** Whether a `fail_quest` objective paid authored rewards during this refresh. */
+      failRewardsGranted: consequenceResult.failRewardsGranted,
+      /** Whether a `fail_quest` payout inserted any inventory items during this refresh. */
+      failRewardItemsGranted: consequenceResult.failRewardItemsGranted,
       /** Due regeneration left for the caller's claim under `deferPassiveSettlement`. */
       passiveSettlement,
     };

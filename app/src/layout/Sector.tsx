@@ -791,12 +791,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         });
         // Profile recovery can settle additional item rewards, so it also requires inventory recovery.
         const profileApplied =
-          result.questData && result.updateAt
+          !result.requiresUserRefresh && result.questData && result.updateAt
             ? await updateUser(
                 { questData: result.questData, updatedAt: result.updateAt },
                 { revision: context.userRevision },
               )
-            : false;
+            : result.requiresUserRefresh
+              ? await updateUser(undefined, { revision: context.userRevision })
+              : false;
         if (result.itemsChanged) {
           await updateInventory(
             profileApplied

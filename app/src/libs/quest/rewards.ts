@@ -8,9 +8,13 @@ import {
 import type { GameSetting } from "@/drizzle/schema";
 import { getClanBoost } from "@/libs/clanBoost";
 import { getGameSettingBoost } from "@/libs/gameSettingBoost";
-import { isQuestComplete } from "@/libs/objectives";
+import { getRewardArray, isQuestComplete } from "@/libs/objectives";
 import { boostPvpGain, boostPvpRewards, getPvpBoost } from "@/libs/pvpExperience";
-import { getNewTrackers, type QuestConsequence } from "@/libs/quest";
+import {
+  getNewTrackers,
+  isMockQuestHistoryRow,
+  type QuestConsequence,
+} from "@/libs/quest";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
   buildRewardChoiceCards,
@@ -30,7 +34,9 @@ import {
   rewardPayloads,
 } from "@/validators/rewardPackages";
 import {
+  hasReward,
   MASTERY_EXPERIENCE_FIELDS,
+  ObjectiveReward,
   type ObjectiveRewardType,
   type PendingRewardChoice,
   type PostProcessedRewards,
@@ -434,3 +440,105 @@ export const postProcessRewards = (
 };
 
 export type GetRewardResult = ReturnType<typeof getReward>["rewards"];
+
+type FailedObjectiveRewardUser = Pick<NonNullable<UserWithRelations>, "userQuests"> &
+  Partial<Pick<NonNullable<UserWithRelations>, "questPartyId">>;
+
+/**
+ * Collapsed, eligible `fail_quest` objective rewards grouped by quest ID.
+ * Deduplicates repeated `(questId, objectiveId)` pairs and omits quests whose fail objectives
+ * carry no authored rewards, so callers can inspect eligibility, title grants, and per-quest
+ * payouts from a single pass.
+ */
+export const getFailedObjectiveRewardsByQuest = (
+  user: FailedObjectiveRewardUser,
+  consequences: QuestConsequence[],
+): Map<string, ObjectiveRewardType> => {
+  const seen = new Set<string>();
+  const payloadsByQuest = new Map<string, ObjectiveRewardType[]>();
+  for (const consequence of consequences) {
+    const questId = consequence.ids[0];
+    if (consequence.type !== "fail_quest" || !questId || !consequence.objectiveId) {
+      continue;
+    }
+    const key = `${questId}:${consequence.objectiveId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const entry = user.userQuests.find((q) => q.questId === questId);
+    if (
+      !entry ||
+      entry.completed ||
+      entry.endAt ||
+      isQuestPartyHelperAttempt(entry, user.questPartyId ?? null) ||
+      isMockQuestHistoryRow(entry)
+    ) {
+      continue;
+    }
+    const objective = entry.quest?.content.objectives.find(
+      (o) => o.id === consequence.objectiveId && o.task === "fail_quest",
+    );
+    if (!objective) continue;
+    const payloads = rewardPayloads(objective).map((payload) =>
+      ObjectiveReward.parse(payload),
+    );
+    const existing = payloadsByQuest.get(questId);
+    if (existing) {
+      existing.push(...payloads);
+    } else {
+      payloadsByQuest.set(questId, payloads);
+    }
+  }
+  const rewardsByQuest = new Map<string, ObjectiveRewardType>();
+  for (const [questId, payloads] of payloadsByQuest) {
+    const collapsed = collapseRewards(payloads);
+    if (hasReward(collapsed)) {
+      rewardsByQuest.set(questId, collapsed);
+    }
+  }
+  return rewardsByQuest;
+};
+
+/**
+ * Summarize granted rewards (named entities with aggregated item counts plus scalar/enum
+ * payouts) for concise notification text such as fail-objective toasts.
+ */
+export const formatGrantedRewardsSummary = (
+  rewards: PostProcessedRewards,
+  granted: {
+    items: readonly { name: string; quantity: number }[];
+    jutsus: readonly { name: string }[];
+    bloodlines: readonly { name: string }[];
+    sageModes: readonly { name: string }[];
+    badges: readonly { name: string }[];
+    titles: readonly { name: string }[];
+  },
+): string[] => {
+  const itemCounts = new Map<string, number>();
+  for (const item of granted.items) {
+    if (item.quantity > 0) {
+      itemCounts.set(item.name, (itemCounts.get(item.name) ?? 0) + item.quantity);
+    }
+  }
+  const scalarAndEnumLabels = getRewardArray({
+    ...rewards,
+    reward_items: [],
+    reward_jutsus: [],
+    reward_titles: [],
+    reward_badges: [],
+    reward_bloodlines: [],
+    reward_sage_modes: [],
+    reward_hunter_items: false,
+    reward_gathering_items: false,
+  });
+  return [
+    ...granted.badges.map((entry) => entry.name),
+    ...granted.titles.map((entry) => entry.name),
+    ...[...itemCounts].map(([name, quantity]) =>
+      quantity > 1 ? `${quantity}x ${name}` : name,
+    ),
+    ...granted.jutsus.map((entry) => entry.name),
+    ...granted.bloodlines.map((entry) => entry.name),
+    ...granted.sageModes.map((entry) => entry.name),
+    ...scalarAndEnumLabels,
+  ];
+};

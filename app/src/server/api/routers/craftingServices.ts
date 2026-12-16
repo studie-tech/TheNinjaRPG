@@ -632,13 +632,18 @@ export const craftingServiceProcedures = {
               ...result.notifications,
             ].join("\n"),
             itemsChanged:
+              updated.failRewardItemsGranted ||
+              result.failRewardItemsGranted ||
               result.battleAttempted ||
               consequences.some(
                 (entry) => entry.type === "add_item" || entry.type === "remove_item",
               ),
-            inventoryChanges: result.battleAttempted
-              ? undefined
-              : result.inventoryChanges,
+            inventoryChanges:
+              updated.failRewardItemsGranted ||
+              result.failRewardItemsGranted ||
+              result.battleAttempted
+                ? undefined
+                : result.inventoryChanges,
             ...result.battleUserUpdate,
           },
           readiness,

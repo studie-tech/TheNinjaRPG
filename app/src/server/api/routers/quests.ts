@@ -1859,6 +1859,7 @@ export const questsRouter = createTRPCRouter({
         questData: z.array(QuestTracker).optional(),
         questIdsUpdated: z.array(z.string()).optional(),
         updateAt: z.date().optional(),
+        requiresUserRefresh: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx }) => {
@@ -1875,7 +1876,14 @@ export const questsRouter = createTRPCRouter({
       });
       let inventoryRecovered = false;
       const [
-        { user, trackerResults, craftingItemsChanged, isPyramidIsolated },
+        {
+          user,
+          trackerResults,
+          craftingItemsChanged,
+          failRewardsGranted: profileFailRewardsGranted,
+          failRewardItemsGranted: profileFailRewardItemsGranted,
+          isPyramidIsolated,
+        },
         useritems,
         boundPlacementStatus,
       ] = await Promise.all([
@@ -1942,6 +1950,8 @@ export const questsRouter = createTRPCRouter({
         notifications: finalNotification,
         battleAttempted,
         inventoryChanges,
+        failRewardsGranted: locationFailRewardsGranted,
+        failRewardItemsGranted: locationFailRewardItemsGranted,
       } = await handleQuestConsequences(
         ctx.drizzle,
         user,
@@ -1950,6 +1960,12 @@ export const questsRouter = createTRPCRouter({
         {
           rollObjectiveAttackers: true,
         },
+      );
+      const failRewardsGranted = Boolean(
+        profileFailRewardsGranted || locationFailRewardsGranted,
+      );
+      const failRewardItemsGranted = Boolean(
+        profileFailRewardItemsGranted || locationFailRewardItemsGranted,
       );
 
       user.questData = trackers;
@@ -1966,6 +1982,7 @@ export const questsRouter = createTRPCRouter({
           craftingItemsChanged ||
           // Rolled objective ambushes are local to handleQuestConsequences.
           battleAttempted ||
+          failRewardItemsGranted ||
           [...trackerResults.consequences, ...consequences].some(
             (consequence) =>
               ((consequence.type === "add_item" ||
@@ -1978,9 +1995,11 @@ export const questsRouter = createTRPCRouter({
           !inventoryRecovered &&
           !craftingItemsChanged &&
           !battleAttempted &&
+          !failRewardItemsGranted &&
           trackerResults.consequences.every((entry) => entry.type === "update_user")
             ? inventoryChanges
             : undefined,
+        ...(failRewardsGranted ? { requiresUserRefresh: true } : {}),
         notifications: finalNotification,
         questData: responseUser.questData ?? [],
         questIdsUpdated,
