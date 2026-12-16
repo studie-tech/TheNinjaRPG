@@ -98,11 +98,11 @@ export const shadeFittedCharacter = (
       vec3 pigment = diffuseColor.rgb;
       vec3 p = characterRest;
       ${face ? faceLight : garmentLight}
-      outgoingLight = pigment + vec3(.24,.18,.16)*rim*smoothstep(-.2,.46,n.y);
+      outgoingLight = pigment + vec3(.29,.21,.17)*rim*smoothstep(-.2,.46,n.y);
       // Shade the visible side of the silhouette. Fade steep gradients at distance
       // so locks and small accessories do not turn into solid bands of ink.
       float slope = fwidth(n.z);
-      float width = clamp(2.4*slope,.095,.34);
+      float width = clamp(2.4*slope,.125,.34);
       float ink = (1.-smoothstep(width*.68,width*1.24,abs(n.z))) * (1.-smoothstep(.18,.48,slope));
       ${
         face
@@ -172,17 +172,21 @@ const faceLight = `
 const garmentLight = `
   float thread = 1.24*p.x-.78*p.y+.46*p.z;
   float threadWidth = fwidth(thread);
+  // Hair is painted in bind space. Fade individual strands once their spacing
+  // approaches a few pixels so the highlight stays continuous on distant heads.
+  float lockPhase = p.x*1.16+.42*p.z;
+  float lockDetail = 1.-smoothstep(.85,2.4,fwidth(lockPhase));
   if(characterSurface.x>.5) {
     float axis = p.y+.23*p.x+.18*p.z;
     // Vary the width of locks and taper the highlights down long hair.
-    float strand = cos(p.x*1.16+.42*p.z+.64*sin(p.x+.27*p.y));
+    float strand = cos(lockPhase+.64*sin(p.x+.27*p.y))*lockDetail;
     float crown = smoothstep(143.,169.,p.y);
     float streak = smoothstep(.0,.8,n.y+.12)*smoothstep(.04,.44,n.z);
-    float band = 1.-smoothstep(.57,1.25,abs(axis-171.-.34*strand));
+    float band = 1.-smoothstep(.57,1.25,abs(axis-171.-.51*strand));
     // Reserve the violet undertone for dark locks, preserving saturated cool dyes.
     float peak = max(pigment.r,max(pigment.g,pigment.b));
     pigment = mix(pigment,vec3(.044,.022,.052),.72*(1.-smoothstep(.05,.115,peak)));
-    pigment *= tint*(.88+(.062+.155*crown)*strand);
+    pigment *= tint*(.86+(.062+.188*crown)*strand);
     pigment += vec3(.61,.60,.84)*(.047+.155*band)*streak*(.41+.59*visibility);
     pigment += vec3(.25,.36,.48)*smoothstep(.72,.93,n.x)*smoothstep(-.12,.72,n.y)*.45;
   } else {
