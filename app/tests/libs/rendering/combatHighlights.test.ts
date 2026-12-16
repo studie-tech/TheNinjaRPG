@@ -239,3 +239,22 @@ describe("combat hex outlines", () => {
     ]);
   });
 });
+
+it("only outlines visible fighters on shared footprint tiles", () => {
+  const info = fixture();
+  const boss = makeBattleUser("boss", {
+    isAi: true,
+    battleFootprintRadius: 1,
+    longitude: 1,
+    latitude: 1,
+  });
+  const hovered = info.grid.getHex({ col: 1, row: 0 })!;
+  const plan = () => combatHighlightPlan({ ...info, hovered, canUse: false });
+  info.battle.usersState = [
+    { ...boss, hidden: true },
+    { ...boss, userId: "gone", leftBattle: true },
+  ];
+  expect(plan().edges).toHaveLength(0);
+  info.battle.usersState.push({ ...boss, userId: "visible" });
+  expect(plan().edges.length).toBeGreaterThan(1);
+});

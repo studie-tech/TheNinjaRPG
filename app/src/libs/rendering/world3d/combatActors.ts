@@ -250,13 +250,14 @@ export const createWorldCombatActors = (options: {
     if (disposed) return;
     if (seek) heldForms.clear();
     snapshot = next;
-    const wanted = new Set(next.battle.usersState.map((user) => user.userId));
+    const sources = next.battle.usersState.filter((user) => !user.hidden);
+    const wanted = new Set(sources.map((user) => user.userId));
     for (const [id, record] of records)
       if (!wanted.has(id)) {
         release(record);
         records.delete(id);
       }
-    for (const source of next.battle.usersState) {
+    for (const source of sources) {
       const user =
           source.userId === next.viewer?.userId
             ? { ...source, ...next.viewer }
@@ -421,7 +422,10 @@ export const createWorldCombatActors = (options: {
     },
     /** Settle movement and transient clocks after recorded seeks without changing authoritative battle state. */
     snap: (settle = false) => {
-      if (settle) heldForms.clear();
+      if (settle) {
+        heldForms.clear();
+        meters.settle();
+      }
       for (const record of records.values()) {
         record.tile = record.target;
         record.walk = undefined;
@@ -527,7 +531,7 @@ export const createWorldCombatActors = (options: {
             record.tile = record.target;
             record.walk = undefined;
           }
-          if (stepped) options.onStep();
+          if (stepped && root.visible) options.onStep();
         }
         moving ||= !!record.walk;
         const motion = visual?.motion,
@@ -575,7 +579,12 @@ export const createWorldCombatActors = (options: {
             record.deathAt !== undefined &&
             !frame.reducedMotion &&
             frame.now - record.deathAt < deathDuration;
-        const grave = !standing && !falling && user.isOriginal && !!graveSource;
+        const grave =
+          !standing &&
+          record.deathAt !== undefined &&
+          !falling &&
+          user.isOriginal &&
+          !!graveSource;
         art.visible =
           (!!standing ||
             falling ||
@@ -658,7 +667,10 @@ export const createWorldCombatActors = (options: {
           selected = selectedId === user.userId,
           hovered = hoveredId === user.userId;
         record.ring.visible =
-          root.visible && alive && (selected || hovered || clone || record.missing);
+          root.visible &&
+          art.visible &&
+          alive &&
+          (selected || hovered || clone || record.missing);
         record.ring.material.color.setHex(
           record.missing ? 0xd97706 : clone ? 0xd1d5db : selected ? 0xf0c56b : 0x9ae0e9,
         );

@@ -504,7 +504,14 @@ it("keeps an outgoing form standing until the new rig can play its arrival, then
   };
   f.actors.sync(f.snapshot);
   f.actors.transform("new", "a");
-  f.update(16);
+  f.actors.update(
+    { now: 16, delta: 0.016, reducedMotion: false },
+    "new",
+    undefined,
+    new OrthographicCamera(),
+    30,
+  );
+  expect(f.actors.records.get("new")!.ring.visible).toBe(false);
   expect(old.root.visible).toBe(true);
   expect(old.art.visible).toBe(true);
   expect(f.actors.records.get("new")!.art.visible).toBe(false);
@@ -525,4 +532,78 @@ it("keeps an outgoing form standing until the new rig can play its arrival, then
     expect.any(Number),
     true,
   );
+});
+
+it("removes hidden actors from playback and restores them without a stale walk on seek", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  const old = f.actors.records.get("b")!;
+  const hidden = f.user("b", { hidden: true, longitude: 2 });
+  const a = f.snapshot.battle.usersState[0]!;
+  f.snapshot.battle = { ...f.snapshot.battle, usersState: [a, hidden] };
+  f.actors.sync(f.snapshot);
+  f.update(1000, 1);
+  expect(f.options.onStep).not.toHaveBeenCalled();
+  expect(f.actors.position("b")).toBeUndefined();
+  expect(f.actors.hit(old.proxy)).toBeNull();
+  expect(f.actors.proxies()).toHaveLength(1);
+  f.actors.sync(f.snapshot, true);
+  expect(f.actors.records.has("b")).toBe(false);
+  f.snapshot.battle = {
+    ...f.snapshot.battle,
+    usersState: [a, { ...hidden, hidden: false }],
+  };
+  f.actors.sync(f.snapshot, true);
+  f.actors.snap(true);
+  await f.actors.ready();
+  f.update(1016);
+  expect(f.actors.proxies()).toHaveLength(2);
+  expect(f.actors.records.get("b")?.walk).toBeUndefined();
+  expect(f.actors.records.get("b")?.tile.col).toBe(2);
+});
+
+it("keeps a single full-size fighter while waiting for the fall, then settles the marker on seek", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  const record = f.actors.records.get("a")!;
+  const height = record.proxy.scale.y;
+  f.loaded[0]!.readyFor.mockReturnValue(false);
+  f.snapshot.battle = {
+    ...f.snapshot.battle,
+    usersState: [f.user("a", { curHealth: 0, isOriginal: true })],
+  };
+  f.actors.sync(f.snapshot);
+  await f.actors.ready();
+  f.update(20);
+  expect(record.art.visible).toBe(true);
+  expect(record.proxy.scale.y).toBe(height);
+  const countMarkers = () => {
+    let count = 0;
+    f.actors.container.traverse((object) => {
+      if (object instanceof InstancedMesh && object.name !== "combat-resource-meters")
+        count += object.count;
+    });
+    return count;
+  };
+  expect(countMarkers()).toBe(0);
+  f.actors.snap(true);
+  f.update(40);
+  expect(record.art.visible).toBe(false);
+  expect(countMarkers()).toBe(1);
+});
+
+it("settles prior health losses when seeking to a different replay frame", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  f.snapshot.battle = {
+    ...f.snapshot.battle,
+    usersState: f.snapshot.battle.usersState.map((user) => ({ ...user, curHealth: 1 })),
+  };
+  f.actors.sync(f.snapshot, true);
+  f.actors.snap(true);
+  f.update(16);
+  expect(f.actors.isAnimating()).toBe(false);
 });

@@ -58,6 +58,10 @@ export const createWorldCombatMeters = () => {
   return {
     container,
     dispose,
+    /** A replay seek replaces the frame without presenting damage from the skipped turns. */
+    settle: () => {
+      for (const record of records.values()) record.health.drain(0, true);
+    },
     set: (
       id: string,
       values: {

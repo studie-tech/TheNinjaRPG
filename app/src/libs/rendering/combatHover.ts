@@ -1,3 +1,21 @@
+import { occupiesCombatTile } from "@/libs/combat/footprint";
+import { stillInBattle } from "@/libs/combat/inBattle";
+import type { ReturnedUserState } from "@/libs/combat/types";
+
+/** A hidden or departed combatant may share a tile with a visible fighter. */
+export const hoveredCombatant = (
+  users: ReturnedUserState[],
+  longitude: number,
+  latitude: number,
+) =>
+  users.find(
+    (user) =>
+      !user.hidden &&
+      !user.leftBattle &&
+      stillInBattle(user) &&
+      occupiesCombatTile(user, longitude, latitude),
+  );
+
 /**
  * Cache key for skipping highlightTiles rebuilds. Hover tile and canUseTile
  * must be included: action/version/position alone would freeze hover selection

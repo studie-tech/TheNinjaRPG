@@ -69,3 +69,10 @@ describe("getFacingDirection", () => {
     expect(getFacingDirection(ai, [ai, west, east], "right")).toBe("left");
   });
 });
+
+it("faces a visible opponent even when a hidden opponent stands closer", () => {
+  const actor = user({ userId: "actor", direction: "right" });
+  const hidden = user({ userId: "hidden", hidden: true, longitude: 6 });
+  const visible = user({ userId: "visible", longitude: 2 });
+  expect(getFacingDirection(actor, [actor, hidden, visible], "right")).toBe("left");
+});
