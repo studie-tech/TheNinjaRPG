@@ -11,9 +11,49 @@ import {
   QuaternionKeyframeTrack,
   Vector3,
 } from "three";
-import { composeCharacterGripMotion } from "@/libs/rendering/world3d/characterAnimation";
+import references from "@/drizzle/data/characterModels/animations.json";
+import {
+  composeCharacterGripMotion,
+  composeCharacterOutfitMotion,
+} from "@/libs/rendering/world3d/characterAnimation";
 import type { CharacterModelGrip } from "@/validators/characterModel";
 import { characterModelProfileValidator } from "@/validators/characterModel";
+
+it("clears gloves during the fall without changing the source clip or its endpoints", () => {
+  const values = Array.from({ length: 5 }, () => [0, 0, 0, 1]).flat();
+  const elbow = new QuaternionKeyframeTrack(
+    "elbow1.quaternion",
+    [0, 0.25, 0.45, 0.6, 1],
+    values,
+  );
+  const clip = new AnimationClip("die", 1, [elbow]);
+  const source = {
+    motions: references.female,
+    cloth: [],
+    gloveClearance: "female" as const,
+  };
+  const fitted = composeCharacterOutfitMotion(clip, source);
+  expect(fitted).toBe(composeCharacterOutfitMotion(clip, source));
+  expect(clip.tracks[0]).toBe(elbow);
+  expect([...elbow.values]).toEqual(values);
+  const track = fitted.tracks[0];
+  expect(track?.times).toEqual(elbow.times);
+  expect(track?.values.slice(0, 4)).toEqual(elbow.values.slice(0, 4));
+  expect(track?.values.slice(-4)).toEqual(elbow.values.slice(-4));
+  expect(track?.values[9]).toBeGreaterThan(0);
+  expect(
+    composeCharacterOutfitMotion(clip, { ...source, gloveClearance: undefined }),
+  ).toBe(clip);
+  const idle = new AnimationClip("idle", 1, [elbow]);
+  const loop = composeCharacterOutfitMotion(idle, source);
+  expect(loop).not.toBe(idle);
+  expect(loop.tracks[0]?.values.slice(0, 4)).toEqual(loop.tracks[0]?.values.slice(-4));
+  expect(
+    composeCharacterOutfitMotion(idle, { ...source, gloveClearance: "male" }),
+  ).toBe(idle);
+  const walk = new AnimationClip("walk", 1, [elbow]);
+  expect(composeCharacterOutfitMotion(walk, source)).toBe(walk);
+});
 
 it("keeps independent held fingers closed across gestures and restores authored defeat poses", () => {
   const root = new Group(),

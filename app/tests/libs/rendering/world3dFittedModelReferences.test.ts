@@ -5146,6 +5146,9 @@ it.each(["Male", "Female"])(
       [belt, wear("HAND_1", "armarmour"), band],
       [belt, wear("ITEM_1", "armarmour"), feet],
       [belt, wear("KEYSTONE", "bracelet"), wear("ITEM_1", "scarf")],
+      [belt, gloves],
+      [band, gloves, wear("WAIST", "sash")],
+      [belt, gloves, wear("ITEM_1", "scarf")],
       [band, gloves, mask],
       [jacket, belt, feet],
       [band, jacket, wear("KEYSTONE", "piercing")],
@@ -5176,8 +5179,6 @@ it.each(["Male", "Female"])(
       [jacket, wear("ITEM_1", "beads")],
       [belt, wear("HAND_1", "armarmour"), jacket],
       [belt, wear("KEYSTONE", "bracelet"), wear("CHEST", "hooded-cloak")],
-      [belt, gloves],
-      [band, gloves, wear("WAIST", "sash")],
       [band, legs, feet],
       [jacket, wear("HAND_1", "armarmour")],
     ]) {
