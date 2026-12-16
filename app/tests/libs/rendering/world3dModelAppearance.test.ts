@@ -350,6 +350,10 @@ describe("3D appearance selection", () => {
       ]);
       expect(choose("hair-short", true)).toEqual([undefined, undefined]);
       expect(choose("hair-tied", false)).toEqual([undefined, undefined]);
+      expect(choose("hairstyle-0f0698794a", true)).toEqual([
+        id === "glasses" ? "wrap" : "ear",
+        undefined,
+      ]);
     },
   );
 
@@ -404,6 +408,42 @@ describe("3D appearance selection", () => {
       expect(choose("hair-flowing", false)).toEqual([false, false]);
     },
   );
+
+  it("drapes flowing hair behind the jacket while leaving the fringe and roots fixed", () => {
+    const jacket = "rugged-flak-jacket";
+    const hair = "hair-flowing";
+    const choose = (fitted: boolean) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "female",
+          layers: [
+            { slot: "hair", profile: hair, color: "black" },
+            { slot: "CHEST", profile: jacket, color: "brown" },
+          ],
+        },
+        new Map([
+          [hair, profile(hair, { category: "hair" })],
+          [jacket, profile(jacket)],
+        ]),
+        "walk",
+        fitted,
+      );
+    const pieces = choose(true);
+    expect(pieces.map((piece) => piece.shoulderFit)).toEqual(["jacket", undefined]);
+    expect(pieces[0]?.collarTuck).toBe(true);
+    expect(choose(false)[0]?.shoulderFit).toBeUndefined();
+    const geometry = new BufferGeometry();
+    const positions = new BufferAttribute(
+      new Float32Array([-0.2, 1.48, -0.1, 0.1, 1.7, -0.1, 0.09, 1.51, 0.08]),
+      3,
+    );
+    geometry.setAttribute("position", positions);
+    const original = positions.array.slice();
+    tuckCharacterHair(geometry, undefined, undefined, true, false, "jacket");
+    expect(positions.getZ(0)).toBeLessThan(-0.15);
+    expect(positions.array.slice(3)).toEqual(original.slice(3));
+  });
 
   it("gathers flowing ends away from the tail while keeping the roots and fringe fixed", () => {
     const geometry = new BufferGeometry();
@@ -570,7 +610,7 @@ describe("3D appearance selection", () => {
         ]),
         "walk",
         fitted,
-      ).map((piece) => piece.hoodHair);
+      ).map((piece) => piece.shoulderFit);
     expect(choose("hooded-cloak", true)).toEqual([fit, undefined]);
     expect(choose("hooded-cloak", false)).toEqual([undefined, undefined]);
     expect(choose("robe", true)).toEqual([undefined, undefined]);
