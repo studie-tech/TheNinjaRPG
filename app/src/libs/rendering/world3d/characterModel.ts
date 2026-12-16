@@ -34,7 +34,11 @@ import {
   characterPartGeometry,
   compactCharacterSkin,
 } from "@/libs/rendering/world3d/modelGeometry";
-import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
+import {
+  compactMaskedVertices,
+  discardCharacterLabels,
+  maskCharacterRegions,
+} from "@/libs/rendering/world3d/modelRegions";
 
 /**
  * Assemble selected outfit pieces on an independent rig. Templates, materials and
@@ -180,6 +184,7 @@ export const createCharacterModel = (
         if (piece.hiddenRegions?.size || piece.hideFringe)
           maskCharacterRegions(geometry, piece.hiddenRegions, piece.hideFringe);
         if (piece.colors) colorCharacterGeometry(geometry, piece.colors);
+        if (fitted) discardCharacterLabels(geometry);
         if (
           needsContacts &&
           !source.skeleton.bones.some(
@@ -270,6 +275,10 @@ export const createCharacterModel = (
       attachmentBones,
     );
     batch = batchCharacterMeshes(outfit);
+    if (fitted && pieces.some((piece) => piece.hiddenRegions?.size || piece.hideFringe))
+      outfit.traverseVisible((mesh) => {
+        if (mesh instanceof SkinnedMesh) compactMaskedVertices(mesh);
+      });
     releaseSkinning = configureCharacterSkinning(outfit, fitted, root);
     releaseFlames = configureCharacterFlames(root);
     releaseEquipment = configureCharacterEquipment(

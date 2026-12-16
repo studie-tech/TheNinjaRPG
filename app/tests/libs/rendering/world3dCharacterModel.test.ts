@@ -33,6 +33,7 @@ import {
 } from "@/libs/rendering/world3d/characterGroundContact";
 import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
 import { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characterPoseAtlas";
+import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import { poseMatrix } from "./characterPoseFixture";
 
 const template = () => {
@@ -65,6 +66,96 @@ const template = () => {
 };
 
 describe("3D character assembly", () => {
+  it.each([false, true])(
+    "packs only drawn vertices after fitting and dyeing while preserving active floor offsets %s",
+    (active) => {
+      const source = paletteFixture(3, [0, 1, 2]);
+      const g = source.mesh.geometry;
+      // Only a hidden vertex extends the bounds of the middle joint.
+      g.getAttribute("position").setX(4, 2);
+      g.setIndex([0, 1, 2, 3, 4, 5, 8, 6, 7]);
+      g.addGroup(0, 6, 0);
+      g.addGroup(6, 3, 0);
+      g.setAttribute(
+        "_body_region",
+        new BufferAttribute(new Uint8Array([0, 0, 0, 1, 1, 1, 2, 2, 2]), 1),
+      );
+      g.setAttribute("_surface", new BufferAttribute(new Uint8Array(9).fill(2), 1));
+      g.setAttribute("_dye_channel", new BufferAttribute(new Uint8Array(9), 1));
+      g.setAttribute(
+        "_dye_shade",
+        new BufferAttribute(new Float32Array(9).fill(0.5), 1),
+      );
+      g.setAttribute("color", new BufferAttribute(new Float32Array(27), 3));
+      g.setAttribute(
+        "uv",
+        new BufferAttribute(
+          Uint16Array.from({ length: 18 }, (_, i) => i),
+          2,
+          true,
+        ),
+      );
+      const floor = new Float32Array(9);
+      floor[4] = 0.005;
+      if (active) floor[8] = 0.003;
+      g.setAttribute("_cloth_floor", new BufferAttribute(floor, 1));
+      const model = createCharacterModel(
+        source.root,
+        [
+          {
+            root: source.root,
+            meshes: [source.mesh],
+            attachments: [],
+            hiddenRegions: new Set([1]),
+            colors: { hair: [1, 0.5, 0] },
+          },
+        ],
+        undefined,
+        true,
+      );
+      const visible: SkinnedMesh[] = [];
+      model.root.traverseVisible((node) => {
+        if (node instanceof SkinnedMesh) visible.push(node);
+      });
+      expect(visible).toHaveLength(1);
+      const packed = visible[0]?.geometry;
+      if (!packed) throw new Error("Missing fitted mesh");
+      expect(packed.getAttribute("position").count).toBe(6);
+      expect(Array.from(packed.index?.array ?? [])).toEqual([0, 1, 2, 5, 3, 4]);
+      expect(packed.groups.map((group) => [group.start, group.count])).toEqual([
+        [0, 3],
+        [3, 3],
+      ]);
+      expect(packed.getAttribute("uv").normalized).toBe(true);
+      expect(packed.getAttribute("uv").array).toEqual(
+        new Uint16Array([0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17]),
+      );
+      expect(packed.getAttribute("skinIndex").getX(4)).toBe(2);
+      expect(packed.getAttribute("skinWeight").getX(4)).toBe(1);
+      expect(packed.getAttribute("color").getY(5)).toBe(0.25);
+      expect(packed.getAttribute("_surface").getX(5)).toBe(2);
+      expect(packed.hasAttribute("_cloth_floor")).toBe(active);
+      if (active)
+        expect(packed.getAttribute("_cloth_floor").getX(5)).toBeCloseTo(0.003, 6);
+      for (const label of ["_dye_region", "_body_region", "_dye_channel", "_dye_shade"])
+        expect(packed.hasAttribute(label)).toBe(false);
+      expect(g.getAttribute("_body_region").count).toBe(9);
+      expect(g.getAttribute("color").getY(8)).toBe(0);
+      expect(g.getAttribute("_cloth_floor").getX(4)).toBeCloseTo(0.005, 6);
+      expect(g.index?.count).toBe(9);
+      const bounds = createWorldShadowBounds();
+      expect(bounds(model.root).max.x).toBeCloseTo(2);
+      const covered = model.root.getObjectByName("joint_1");
+      if (!covered) throw new Error("Missing covered joint");
+      covered.position.x = 1;
+      model.root.updateMatrixWorld(true);
+      expect(bounds(model.root).max.x).toBeCloseTo(3);
+      expect(createWorldShadowBounds(true)(model.root).max.x).toBeCloseTo(3);
+      model.dispose();
+      source.dispose();
+    },
+  );
+
   it("retains animated hierarchy parents while compacting independently baked garments and crowd poses", () => {
     const body = paletteFixture(127, [1]);
     body.bones[0]!.add(...body.bones.slice(1));
