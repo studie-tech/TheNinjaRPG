@@ -2733,6 +2733,7 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
       return !leather && !has("sash");
     if (profile === "beads" || profile === "sash") return !leather;
     return [
+      "gem",
       "ring",
       "tabi",
       "footarmour",
