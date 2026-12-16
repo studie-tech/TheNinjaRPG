@@ -26,6 +26,7 @@ import {
   hairStyleProfiles,
 } from "@/validators/register";
 
+import { defaultSpriteWardrobe } from "@/validators/spriteWardrobe";
 import { nativeCharacterModel } from "../../setup/nativeCharacterModel";
 
 const baseline = new Map(
@@ -4354,12 +4355,53 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "fits the saved %s wrap without changing clothing or removing trailing hair",
+  async (gender) => {
+    const spriteWardrobe = {
+      ...defaultSpriteWardrobe,
+      accessories: { ...defaultSpriteWardrobe.accessories, eyeWrap: true },
+    };
+    const top = { slot: "CHEST", profile: "rugged-flak-jacket", color: "blue" };
+    const plate = { slot: "ITEM_1", profile: "plate", color: "black" };
+    for (const hair of ["Short Hair", "Bob Hair", "Bald"]) {
+      const user = { gender, attributes: [hair] };
+      const base = withSpriteEquipment(resolveSpriteAppearance(user), [top, plate]);
+      const wrapped = withSpriteEquipment(
+        resolveSpriteAppearance({ ...user, spriteWardrobe }),
+        [plate, top],
+      );
+      const refs = fittedModelReferences(wrapped, lookup);
+      expect(refs?.get("bandana")?.sha256).toBe(fitted.bandana.manifest.sha256);
+      expect(refs?.get("plate")).toEqual(
+        fittedModelReferences(base, lookup)?.get("plate"),
+      );
+      expect(await resolveFittedModelReferences(wrapped, lookup)).toEqual(refs);
+      expect(
+        fittedModelReferences(wrapped, (id) => (id === "bandana" ? null : lookup(id))),
+      ).toBeUndefined();
+    }
+    const tied = resolveSpriteAppearance({
+      gender,
+      attributes: ["Ponytail"],
+      spriteWardrobe,
+    });
+    expect(fittedModelReferences(tied, lookup)).toBeUndefined();
+    const covered = withSpriteEquipment(tied, [
+      { slot: "HEAD", profile: "hood", color: "blue" },
+    ]);
+    expect(fittedModelReferences(covered, lookup)?.has("bandana")).toBe(true);
+  },
+);
+
+it.each(["Male", "Female"])(
   "checks %s accessory clearance only while the saved layer is visible",
   async (gender) => {
     const starter = resolveSpriteAppearance({ gender, attributes: ["Short Hair"] });
     const wrap = { slot: "bandana", profile: "bandana", color: "black" };
     const wrapped = withSpriteEquipment(starter, [wrap]);
-    expect(fittedModelReferences(wrapped, lookup)).toBeUndefined();
+    expect(fittedModelReferences(wrapped, lookup)?.get("bandana")?.sha256).toBe(
+      fitted.bandana.manifest.sha256,
+    );
     for (const profile of [
       "hood",
       "hood-horned",

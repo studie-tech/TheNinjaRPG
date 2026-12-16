@@ -8,7 +8,10 @@ import { characterManifestReferenceValidator } from "@/validators/characterManif
 import type { CharacterModelProfile } from "@/validators/characterModel";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
-import { facialHairStyleProfiles as facialHair } from "@/validators/register";
+import {
+  facialHairStyleProfiles as facialHair,
+  hairStyleProfiles,
+} from "@/validators/register";
 
 const shortFoxEars = "H910LySdhM5FzVjAiMOo-";
 const foxTailSkirt = "VdFaEliF0d6rz-1orjL6S";
@@ -550,6 +553,69 @@ export const hasFittedHairline = (id: string) =>
   openCollarHair.includes(id) ||
   layeredHair.has(id) ||
   id === "hair-ponytail";
+
+// The back knot needs room on the right. Tied and trailing locks can cross
+// the ribbon even when they fit under a rigid circlet.
+const wrapHair = new Set<string>([
+  hairStyleProfiles["Windswept Hair"],
+  hairStyleProfiles["Short Hair"],
+  hairStyleProfiles["Bob Hair"],
+  hairStyleProfiles["Pixie Hair"],
+  hairStyleProfiles["Parted Hair"],
+  hairStyleProfiles["Wavy Hair"],
+  hairStyleProfiles["Cowlick Hair"],
+  hairStyleProfiles["High Curls"],
+  hairStyleProfiles["Swept Undercut"],
+  hairStyleProfiles["Loc Bun"],
+  hairStyleProfiles["Shaggy Hair"],
+  hairStyleProfiles["Long Fringe"],
+  hairStyleProfiles["Soft Curls"],
+  hairStyleProfiles["Flame Spikes"],
+  hairStyleProfiles["High Twist"],
+  hairStyleProfiles["Tall Spikes"],
+  hairStyleProfiles["Fan Spikes"],
+  hairStyleProfiles["Receding Hair"],
+  hairStyleProfiles["Swept Back Waves"],
+  hairStyleProfiles["High Volume Curls"],
+  hairStyleProfiles["Bowl Cut"],
+  hairStyleProfiles["Shaved Topknot"],
+  hairStyleProfiles["Receding Side Part"],
+  hairStyleProfiles["Center Part"],
+  hairStyleProfiles["Twin Buns"],
+  hairStyleProfiles["Spiked Topknot"],
+  hairStyleProfiles["Shaved Crown Knot"],
+  hairStyleProfiles.Mohawk,
+  hairStyleProfiles["Tousled Fringe"],
+  hairStyleProfiles["Folded Bun"],
+]);
+const wrapGarments = new Set([
+  ...footwear,
+  ...arms,
+  ...waist,
+  ...collars,
+  ...neckwear,
+  "shirt",
+  "pants",
+  "sandals",
+  "hooded-cloak",
+  "robe",
+  "glasses",
+  "mask",
+  "piercing",
+  "gem",
+]);
+
+/** Only the wardrobe band uses the scalp contour. Authored costumes keep their own knots. */
+export const fitsWardrobeBandana = (layers: readonly Layer[]) =>
+  layers.every(({ slot, profile }) =>
+    slot === "hair"
+      ? wrapHair.has(profile)
+      : slot === "head" ||
+        slot === "body" ||
+        slot === "beard" ||
+        slot === "bandana" ||
+        wrapGarments.has(profile),
+  );
 
 const clearOfBeard = new Set([
   "body",
@@ -3492,10 +3558,19 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
   const coversWrap =
     coversHair || appearance.layers.some(({ profile }) => profile === "crown");
   const coversBeard = appearance.layers.some(({ profile }) => profile === "mask");
+  // A visible wrap has its own clearance check. Keep its saved layer in
+  // the manifest set without counting it as another overlapping garment.
+  if (
+    !matchedSet &&
+    !coversWrap &&
+    appearance.layers.some(({ slot }) => slot === "bandana") &&
+    !fitsWardrobeBandana(appearance.layers)
+  )
+    return;
   const visibleLayers = appearance.layers.filter(
     ({ slot }) =>
       !(replacesHair && slot === "hair") &&
-      !(coversWrap && slot === "bandana") &&
+      slot !== "bandana" &&
       !(coversBeard && slot === "beard"),
   );
   const variants = matchedSet && outfitFits.get(matchedSet);
@@ -3525,8 +3600,7 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
     if (!fit) return;
     slots.add(slot);
     result.set(profile, variants?.get(profile) ?? fit.manifest);
-    if (matchedSet || (coversWrap && slot === "bandana" && profile === "bandana"))
-      continue;
+    if (matchedSet || (slot === "bandana" && profile === "bandana")) continue;
     if (slot === "head") {
       if (!bareHeads.has(profile)) return;
       head = profile;

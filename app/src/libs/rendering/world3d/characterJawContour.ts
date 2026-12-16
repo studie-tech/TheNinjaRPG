@@ -84,7 +84,7 @@ export const foldCharacterHood = (
 export const tuckCharacterHair = (
   geometry: BufferGeometry,
   fit?: "glasses" | "ear" | "wrap",
-  crownFit?: "band" | "ponytail" | "open",
+  crownFit?: "band" | "ponytail" | "open" | "wrap",
   collarTuck = false,
   sweepHair = false,
   shoulderFit?: "shaggy" | "braids" | "jacket",
@@ -212,8 +212,11 @@ export const tuckCharacterHair = (
     }
     const bandY = scarfHair || raisedNape ? position.getY(i) : y;
     if (crownFit && bandY > 1.53 && y < 1.858) {
-      // The circlet is elliptical and centred one centimetre behind the head origin.
-      const radius = Math.hypot(x / 0.131, (z + 0.01) / 0.15);
+      // The cloth wrap sits closer to the temples than the metal circlet.
+      const radius =
+        crownFit === "wrap"
+          ? Math.hypot(x / 0.122, (z + 0.014) / 0.14)
+          : Math.hypot(x / 0.131, (z + 0.01) / 0.15);
       if (radius > 0.88) {
         const weight =
           MathUtils.smoothstep(bandY, 1.53, 1.605) *
@@ -243,6 +246,26 @@ export const tuckCharacterHair = (
       scarfHair || raisedNape
         ? Math.max(position.getY(i), y + temple * lift)
         : y + temple * lift,
+    );
+  }
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+};
+
+/** Fit the forehead band and sweep the free ends clear of a raised collar. */
+export const fitCharacterBandana = (geometry: BufferGeometry, fit: "bare" | "hair") => {
+  const bare = fit === "bare";
+  const position = geometry.getAttribute("position");
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    // Only the ribbons extend below the knot at 1.61 m in the bind pose.
+    const drop = Math.max(0, 1.61 - y);
+    position.setXYZ(
+      i,
+      position.getX(i) * (bare ? 0.885 : 1.074) + drop * 0.36,
+      y + drop * 0.5,
+      position.getZ(i) * (bare ? 0.915 : 1.075) + (bare ? -0.002 : 0.0008),
     );
   }
   geometry.computeVertexNormals();

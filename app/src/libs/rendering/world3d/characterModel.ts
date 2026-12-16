@@ -23,6 +23,7 @@ import {
 } from "@/libs/rendering/world3d/characterEquipment";
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import {
+  fitCharacterBandana,
   fitCharacterJawContour,
   foldCharacterHood,
   liftBeadsOverPendant,
@@ -194,6 +195,7 @@ export const createCharacterModel = (
             piece.scarfHair,
             piece.raisedNape,
           );
+        if (piece.wrapFit) fitCharacterBandana(geometry, piece.wrapFit);
         // Match the narrower bare scalp and its slightly farther-back centre.
         if (piece.crownOnScalp) geometry.scale(0.76, 1, 0.8).translate(0, 0, -0.007);
         if (piece.hoodFold) foldCharacterHood(geometry, piece.hoodFold);
@@ -403,8 +405,9 @@ export type CharacterModelPiece = {
   hideFringe?: boolean;
   openCrown?: boolean;
   crownOnScalp?: boolean;
+  wrapFit?: "bare" | "hair";
   hoodFold?: "shoulders" | "tail";
-  crownFit?: "band" | "ponytail" | "open";
+  crownFit?: "band" | "ponytail" | "open" | "wrap";
   scarfHair?: "low" | "short" | "long";
   raisedNape?: "standard" | "braided" | "high" | "gathered";
   shoulderFit?: "shaggy" | "braids" | "jacket";
