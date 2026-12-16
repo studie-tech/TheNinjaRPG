@@ -1,6 +1,7 @@
 import { AnimationClip, Bone, InterpolateDiscrete, SkinnedMesh } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { z } from "zod";
+import { flowingHairFall } from "@/libs/rendering/world3d/characterHair";
 import type { CharacterModelAnimations } from "@/validators/characterModel";
 import { characterAnimationNames } from "@/validators/characterSprites";
 
@@ -207,10 +208,12 @@ export const validateCharacterClothMotionSources = (
 export const composeCharacterClothMotion = (
   body: AnimationClip,
   additions: readonly AnimationClip[],
+  settleHair = false,
 ) => {
   const clips = [
     ...new Set(additions.filter((clip) => clip.name === `cloth:${body.name}`)),
   ].sort((a, b) => a.uuid.localeCompare(b.uuid));
+  if (settleHair && body.name === "die") clips.push(flowingHairFall(body));
   if (!clips.length) return body;
   let cache = composed.get(body);
   if (!cache) {

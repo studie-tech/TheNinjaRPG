@@ -22,6 +22,7 @@ import {
   fittedHandBones,
 } from "@/libs/rendering/world3d/characterEquipment";
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
+import { addHairJoint, weightHairEnds } from "@/libs/rendering/world3d/characterHair";
 import {
   type CharacterHairFit,
   fitCharacterBandana,
@@ -72,6 +73,7 @@ export const createCharacterModel = (
   if (!base) throw new Error("Character model needs a canonical skeleton");
   const bones = [...base.skeleton.bones];
   const cloth = extendCharacterClothRig(root, bones, pieces);
+  const hair = pieces.some((piece) => piece.hairDrop) ? addHairJoint(bones) : undefined;
   const byName = new Map(bones.map((bone) => [bone.name, bone]));
   if (byName.size !== bones.length)
     throw new Error("Character joint names must be unique");
@@ -197,6 +199,10 @@ export const createCharacterModel = (
             piece.scarfHair,
             piece.raisedNape,
           );
+        if (hair && piece.hairDrop) {
+          weightHairEnds(geometry, hair, piece.hairDrop);
+          skinJoints.add(hair.ends);
+        }
         if (piece.wrapFit) fitCharacterBandana(geometry, piece.wrapFit);
         // Match the narrower bare scalp and its slightly farther-back centre.
         if (piece.crownOnScalp) geometry.scale(0.76, 1, 0.8).translate(0, 0, -0.007);
@@ -417,5 +423,6 @@ export type CharacterModelPiece = {
   shoulderFit?: "shaggy" | "braids" | "jacket";
   sweepHair?: boolean;
   collarTuck?: boolean;
+  hairDrop?: number;
   templeFit?: "glasses" | "ear" | "wrap";
 };

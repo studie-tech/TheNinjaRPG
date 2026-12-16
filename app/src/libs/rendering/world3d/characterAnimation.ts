@@ -39,7 +39,7 @@ export const acquireCharacterModelAnimation = (
       return sources && "motions" in sources
         ? composeCharacterGroundMotion(
             composeCharacterGripMotion(
-              composeCharacterClothMotion(clip, sources.cloth),
+              composeCharacterClothMotion(clip, sources.cloth, sources.settleHair),
               sources.grips ?? [],
             ),
             (motions ?? references[body])[key].sha256,
@@ -72,6 +72,7 @@ export type CharacterModelMotionSources =
   | {
       motions: CharacterModelAnimations;
       cloth: readonly AnimationClip[];
+      settleHair?: boolean;
       grips?: readonly CharacterModelGrip[];
       contacts?: readonly CharacterGroundContact[];
     };
