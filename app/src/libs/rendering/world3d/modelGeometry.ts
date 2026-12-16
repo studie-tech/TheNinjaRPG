@@ -197,3 +197,44 @@ const nearMatrix = (a: Matrix4, b: Matrix4) =>
   a.elements.every(
     (value, index) => Math.abs(value - (b.elements[index] ?? 0)) <= 1e-4,
   );
+
+/** Share the center of a long hem between both thighs so a wide stride cannot pull one edge across the entire opening. */
+export const blendCharacterHem = (
+  geometry: BufferGeometry,
+  skeleton: Skeleton,
+  used: Set<number>,
+) => {
+  const base = skeleton.bones.findIndex((bone) => bone.name === "base"),
+    left = skeleton.bones.findIndex((bone) => bone.name === "leg-1"),
+    right = skeleton.bones.findIndex((bone) => bone.name === "leg1");
+  if (base < 0 || left < 0 || right < 0) return;
+  const position = geometry.getAttribute("position"),
+    joints = geometry.getAttribute("skinIndex"),
+    weights = geometry.getAttribute("skinWeight"),
+    extra = geometry.getAttribute("skinWeight1");
+  // Work in decoded rig space. Fade out at the side seams and waistband.
+  const halfWidth = 0.23;
+  vertices: for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i) / halfWidth,
+      y = position.getY(i);
+    if (Math.abs(x) >= 1 || y >= 0.96) continue;
+    let a = 0,
+      b = 0;
+    for (let j = 0; j < 4; j++) {
+      // Preserve separately controlled panels and any extended skin.
+      if (extra?.getComponent(i, j)) continue vertices;
+      const weight = weights.getComponent(i, j);
+      if (!weight) continue;
+      const joint = joints.getComponent(i, j);
+      if (joint === left) a += weight;
+      else if (joint === right) b += weight;
+      else if (joint !== base) continue vertices;
+    }
+    const blend = (1 - Math.abs(x)) ** 2 * Math.min(1, (0.96 - y) / 0.32);
+    a += ((1 - x) * 0.5 - a) * blend;
+    b += ((1 + x) * 0.5 - b) * blend;
+    joints.setXYZW(i, base, left, right, 0);
+    weights.setXYZW(i, Math.max(0, 1 - a - b), a, b, 0);
+    used.add(base).add(left).add(right);
+  }
+};

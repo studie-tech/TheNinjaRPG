@@ -38,6 +38,7 @@ import {
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 import {
+  blendCharacterHem,
   characterPartGeometry,
   compactCharacterSkin,
 } from "@/libs/rendering/world3d/modelGeometry";
@@ -211,6 +212,7 @@ export const createCharacterModel = (
         if (piece.rolledRim) rollCloakRim(geometry);
         if (piece.hoodOverJewelry) liftHoodEdge(geometry);
         if (piece.beadsOverPendant) liftBeadsOverPendant(geometry);
+        if (piece.splitHem) blendCharacterHem(geometry, skeleton, skinJoints);
         if (piece.lowerCollar) lowerCharacterCollar(geometry);
         if (piece.jawContour) fitCharacterJawContour(geometry, piece.jawContour);
         if (
@@ -419,6 +421,7 @@ export type CharacterModelPiece = {
   hoodOverJewelry?: boolean;
   hiddenBeads?: number;
   beadsOverPendant?: boolean;
+  splitHem?: boolean;
   lowerCollar?: boolean;
   hideFringe?: boolean;
   openCrown?: boolean;
