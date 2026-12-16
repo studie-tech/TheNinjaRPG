@@ -10,7 +10,10 @@ import {
   SkinnedMesh,
   Vector3,
 } from "three";
-import { characterPartGeometry } from "@/libs/rendering/world3d/modelGeometry";
+import {
+  blendCharacterHem,
+  characterPartGeometry,
+} from "@/libs/rendering/world3d/modelGeometry";
 
 const part = () => {
   const root = new Group(),
@@ -133,4 +136,54 @@ describe("3D modular bind space", () => {
       c.source.geometry.deleteAttribute(name);
     }
   });
+});
+
+it("shares the hem across a stride while leaving the waist, sides and cloth controls alone", () => {
+  const skeleton = new Skeleton(
+    ["leg1", "panel", "base", "leg-1"].map((name) => {
+      const bone = new Bone();
+      bone.name = name;
+      return bone;
+    }),
+  );
+  const geometry = new BufferGeometry();
+  const positions = [
+    [0, 0.3, 0],
+    [-0.06, 0.3, 0],
+    [0.06, 0.3, 0],
+    [0, 1, 0],
+    [0.24, 0.4, 0],
+    [0, 0.3, 0],
+    [0, 0.4, 0],
+  ];
+  const joints = new BufferAttribute(
+    new Uint16Array([2, 3, 0, 2, 0, 1, 2].flatMap((joint) => [joint, 0, 0, 0])),
+    4,
+  );
+  const weights = new BufferAttribute(
+    new Float32Array(positions.flatMap(() => [1, 0, 0, 0])),
+    4,
+  );
+  const extra = new BufferAttribute(new Float32Array(positions.length * 4), 4);
+  extra.setW(6, 0.25);
+  weights.setX(6, 0.75);
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(new Float32Array(positions.flat()), 3),
+  );
+  geometry.setAttribute("skinIndex", joints);
+  geometry.setAttribute("skinWeight", weights);
+  geometry.setAttribute("skinWeight1", extra);
+  const used = new Set<number>();
+  blendCharacterHem(geometry, skeleton, used);
+  expect(used).toEqual(new Set([0, 2, 3]));
+  expect([...joints.array.slice(0, 4)]).toEqual([2, 3, 0, 0]);
+  expect([...weights.array.slice(0, 4)]).toEqual([0, 0.5, 0.5, 0]);
+  expect(weights.getY(1)).toBeGreaterThan(0.5);
+  expect(weights.getY(1)).toBeCloseTo(weights.getZ(2));
+  expect(weights.getZ(1)).toBeCloseTo(weights.getY(2));
+  for (let i = 0; i < 3; i++)
+    expect(weights.getX(i) + weights.getY(i) + weights.getZ(i)).toBeCloseTo(1);
+  expect([3, 4, 5, 6].map((i) => joints.getX(i))).toEqual([2, 0, 1, 2]);
+  expect([3, 4, 5, 6].map((i) => weights.getX(i))).toEqual([1, 1, 1, 0.75]);
 });
