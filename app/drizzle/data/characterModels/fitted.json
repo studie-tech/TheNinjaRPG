@@ -919,6 +919,13 @@
       "bytes": 1480,
       "category": "equipment",
       "format": "model"
+    },
+    "withLowRim": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJclUAb8SnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
+      "sha256": "aafe38388d77a01c045dbf23d85d387f1bd7800c625b1966862b013cf21596bc",
+      "bytes": 1460,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "skirt": {
