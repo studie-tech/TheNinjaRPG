@@ -204,15 +204,18 @@ describe("triggerConfetti", () => {
   };
 
   // The sound starts before the particles load; the test page has no canvas for them.
-  it("plays the fanfare at 10% of the player's sound effect volume when asked", () => {
+  it("plays the fanfare at 10% of the player's sound effect volume when asked", async () => {
     const play = spyOnSound();
-    void actualTriggerConfetti({ fanfare: true }).catch(() => undefined);
+    const pending = actualTriggerConfetti({ fanfare: true });
     expect(play).toHaveBeenCalledWith(CONFETTI_SFX_URL, expect.closeTo(0.05));
+    await pending;
+    expect(document.getElementById(particleOverlay.CONFETTI_OVERLAY_ID)).toBeNull();
   });
 
-  it("celebrates silently otherwise", () => {
+  it("celebrates silently otherwise", async () => {
     const play = spyOnSound();
-    void actualTriggerConfetti().catch(() => undefined);
+    await actualTriggerConfetti();
     expect(play).not.toHaveBeenCalled();
+    expect(document.getElementById(particleOverlay.CONFETTI_OVERLAY_ID)).toBeNull();
   });
 });

@@ -38,9 +38,19 @@ type FireConfetti = (options: {
   origin: { x: number; y: number };
 }) => Promise<unknown>;
 
-let confettiLoader: Promise<FireConfetti | null> | null = null;
+let confettiLoader: Promise<FireConfetti> | null = null;
 
 const loadConfetti = (): Promise<FireConfetti | null> => {
+  // Bind to a pre-styled canvas so confetti does not insert a full-screen
+  // #confetti host (fullScreen: true), which shifts layout (CLS).
+  const canvas = ensureParticleOverlayCanvas(
+    CONFETTI_OVERLAY_ID,
+    CONFETTI_OVERLAY_Z_INDEX,
+  );
+  if (!canvas) {
+    return Promise.resolve(null);
+  }
+
   confettiLoader ??= (async () => {
     // Dynamically import confetti only in browser. Registration is shared with the
     // particle background so that whichever loads the engine first cannot lock the other
@@ -49,16 +59,6 @@ const loadConfetti = (): Promise<FireConfetti | null> => {
       import("@tsparticles/confetti"),
       registerParticlePlugins(),
     ]);
-
-    // Bind to a pre-styled canvas so confetti does not insert a full-screen
-    // #confetti host (fullScreen: true), which shifts layout (CLS).
-    const canvas = ensureParticleOverlayCanvas(
-      CONFETTI_OVERLAY_ID,
-      CONFETTI_OVERLAY_Z_INDEX,
-    );
-    if (!canvas) {
-      return null;
-    }
 
     return (await confetti.create(canvas, {
       disableForReducedMotion: true,
