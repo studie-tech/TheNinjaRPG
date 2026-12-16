@@ -3283,6 +3283,13 @@
       "bytes": 1276,
       "category": "beard",
       "format": "model"
+    },
+    "withOpenCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCS7BRQ26OYrIJuNP1pvSyz29edFtKbngjRcA",
+      "sha256": "4abb80cdbbaae486a8fa785de3e869130ede19c6d380cbd84cb61ed003b2b0d5",
+      "bytes": 1233,
+      "category": "beard",
+      "format": "model"
     }
   },
   "caged-crystal-staff": {
@@ -3803,6 +3810,256 @@
       "sha256": "e5da567de3f2770ceba8362dd82f6bca48a185d46b5f1cc01117c5ad4a4b3618",
       "bytes": 1838,
       "category": "head",
+      "format": "model"
+    }
+  },
+  "facial-hair-f471dfa0a1": {
+    "source": "f39253abab1ab080788f935f292de157d5a01d1e0647ec1beece9765f7435aab",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIVyqJJxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+      "sha256": "92de3e4b4231e484e51ac3d35943bd3ebe0e6cc2fe46792dcb634fa1ac9fee7a",
+      "bytes": 1291,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-1e7afc3ddf": {
+    "source": "6b64c9f99ea0d4aed54c1b49b4ec9a3ff9522675caedeb949d74706aa3f1fcab",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhQbvI4MfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+      "sha256": "20d587f79dce55f87c31e6a4eda9f56d3e13ff3cf5f849f7062c27b2887559bc",
+      "bytes": 1247,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-cfcc85a95c": {
+    "source": "722c1172a6adf333be06a0f00c8e5d6b212102bba8a100be011957c2a2479a20",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYd7TZsOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
+      "sha256": "864ec833c2cd30efa0860413e4003a66f8a5eaf1b72c043a37b400380d5e0107",
+      "bytes": 1285,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-3a2b9cf917": {
+    "source": "8675e69b971bc65f4a471e839b7754dec2368899be0e7b757bf71862d6915ab4",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjCHoRr4XzPI8f1v96qBot0Q3wsUp2nxu7SMb",
+      "sha256": "34721ab37142d8abf38341e817eab75793562d59cc670d690242c10100cf6936",
+      "bytes": 1260,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-324a8ee267": {
+    "source": "f7ee2a81bf5a8c41fdf4c07fc77232a4519616b05df2a131c4cabe472cc94056",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmpvRnqHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+      "sha256": "d9822a1b1c829293e5fecd78618efb62ebee983b3d59ebb8471ca971812ac106",
+      "bytes": 1268,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-de1a02c754": {
+    "source": "3d68a14db88d4520c43ba613653806e3cb0a7d9319a66f661dfefa7a7ebf35bd",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJAaY3Z9ioZUC4muiGcQNzjfEndY5y1w20B8hT",
+      "sha256": "ece8a452673a77a08cfe3abb79e7a6b00b685cd2f1514ab73fd9083f43ec7d7b",
+      "bytes": 1265,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-effe118bc7": {
+    "source": "aa59302a802fff8f1dc0129a5972ef8a563096ba73825ed47172e2cfc2f27496",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIPAPHSxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+      "sha256": "afbb073cf2117229df4a158d19d18ebcc1d9a9dec2dbb4fd2d432bc19e86fb29",
+      "bytes": 1271,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-12125bb5a1": {
+    "source": "e46c4f25a4b12a5ee3659ea9d447bcf218c8dd8ba74d6ac6e8d18899871b8682",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyK4WzJukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+      "sha256": "675be52a4cc603a703f895ebfb9d77787e1a59d79aecc39c36450e36da55c61b",
+      "bytes": 1270,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-6337a0cefb": {
+    "source": "918b1dcf8d3a42573ae43f4d8d27fc7c2da7888ecb2627c53666a8322846bc60",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQPYR1bjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+      "sha256": "753419c86cca04bcd51b6c6a9582bd65cfe819c112e843abc9fb1e90bfd5e16b",
+      "bytes": 1269,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-3e688d45cf": {
+    "source": "6ec1c3611b6957beb7fb6b2a11689a37943e4ef6fb28595a26fa365d1eafb41c",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7dPiP1JXKPBOUWGyFuM4DlL1v5HNTZhkte0z",
+      "sha256": "e89de0f9f16fcd3932c45afac95f8ba1c5f56621306647757e8323fcabefe837",
+      "bytes": 1295,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-e09f21b2fd": {
+    "source": "12a68ee447c0eff397003fbb74fc9d36ef343fa15290f51f808f68d18997ac67",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOG6RL4LVHevxIThUauQkGJEBY3D2cPqy8f5s",
+      "sha256": "fc9c4ee5d8320205b2d02a4cb42e2ab423a5d639b7f2c7cfa4515028c90726b4",
+      "bytes": 1243,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-4883a03413": {
+    "source": "b1c8ce58146dec4ade7049f855cadae7ae54c004c07ae25fafa1f421822ba9d4",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMFqYcBtsO4cexqW2RDgkE3zZbNXSFGitmnar",
+      "sha256": "4824d36d2155d3d0000ff8d1cc45aa7859a8ea7a836d03c64c742afcf7a867ef",
+      "bytes": 1286,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-9529f249a0": {
+    "source": "fa34a8fd76c8ecf92ba0b6280ad871420675a453d6bb1b18f75e02df39de32fe",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHT4WqCQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "a24024042f7eb0ff39cf7886c3000b5c5367979353a877e09ebe25b5cfdd0d90",
+      "bytes": 1272,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-e5f850fd49": {
+    "source": "24b8e5cbde91aa8c4c8a79d836780068eb804c923b829cd86af4228dc5460e80",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuHZmelCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+      "sha256": "58203dc5648625beb8bc8e9245b0f1668610d29927fdc13ebdb33298117158c5",
+      "bytes": 1292,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-69d0a7c875": {
+    "source": "811171170a840ea1a11f72bc315ee869640b9fb08938412bf808833da7666427",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxTdJwPUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
+      "sha256": "de30cdc0f88017e0d1f5d3e793b68f8e8331570a12bb99ba37d084996a0a1c2e",
+      "bytes": 1268,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-3d34587e94": {
+    "source": "f7fd93a84bdfa3c00b8d30865bb056607e04ea8619a2d5a3068a9e298c1d1bc7",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1kHIdi6bo95WClq4K0wxZUmJcvThgdVenO3P",
+      "sha256": "561962f23947a8422d0736a2751c6a3130b2ea824283ef18626d85f7dbf8a757",
+      "bytes": 1290,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-b7a243f3c1": {
+    "source": "6f5cac0d603e3731ed7f7cd95b9f546f123cae623b082c387de31bb4ad38ce5a",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxXJ7JlUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
+      "sha256": "4001e2e00917b42971ac5e00a5126a06e5ba047d352f766786378d4cb0559413",
+      "bytes": 1240,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-f7aaf985f3": {
+    "source": "6a86fd0907e5db6099db428f92f6a450a2344b8792d881d59c99f4f5eea675b3",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8pRQHLkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+      "sha256": "76ac5b35762debd802c7981ce4f44d99031f4f6b1235e2f0ced5204f801ab845",
+      "bytes": 1296,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-e1d82fae84": {
+    "source": "db315826d68a0bcb927f6a1760334fbeeaf0170e981b1c577f9b2a9543fd24f6",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH09VJKQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "bca08beb1d3ab62b682b8f6ee460c0a0aed176a1e9cab6e6eada9aebe877e07e",
+      "bytes": 1286,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-119a0467b4": {
+    "source": "74b04c12dc241a06a9e0ddebb5255403eb15cb298350d61fd40013a3bf414df7",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4Wu6w4lYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+      "sha256": "064a7e1fbc3368a8c385e7f4ddc9220d976d2f4ba8abc01ea682bb123487e481",
+      "bytes": 1264,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-51ec86b55d": {
+    "source": "bf49726286f14edb47583850d8d0098064bb64f84180dcfffec2633fd85e68e7",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUisK7sILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
+      "sha256": "6802cf538f4397e073c871e1a94b9e4c019b2b98a9afa9ef9492ebffe7c859ab",
+      "bytes": 1282,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-ca2f2e3a4b": {
+    "source": "57f3cb821073189e8b6814c1e3023b533e94cfcc1de8662acb9ac4ad05f5276d",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXPPo6VbqIOpAoLKbZ4nW9Rsil2V67yuFwQhq",
+      "sha256": "305d197f62efd77ffc46c3b0558e069667f803c6177536e6e56a7609e2e103b7",
+      "bytes": 1289,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-25b3179928": {
+    "source": "f1fd8766c1d93d59c0907bd36a89154305bcdebbaec85a1cb5ff87d9a1e3fef2",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhre4amojJ0EqeDCvBrNmZaXVdY97gSpOWi",
+      "sha256": "7221430c2e5318c4ca2dd13f800f2daebc970e759773c2d178d155c771b38f38",
+      "bytes": 1287,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-8f664883e2": {
+    "source": "9cb0adcf9c3a0300b1d76f1b289e56d0967ce861852079cb17986fe4c9e6458d",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtEqstNUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
+      "sha256": "59ef82baa5a70af21d68111253d7723745f6cec6d8ff2c267c5eb0516c86c05c",
+      "bytes": 1291,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "facial-hair-219a8f1e4b": {
+    "source": "532918ff935886845175bbfa05119460bea655305b05f109af28673164dd24cf",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvvUX86EmSnXwslYEpV1yOeNL8gMtqhjPdf36",
+      "sha256": "8664cd1af2e46467dcd2194d566cda42c9e9f74031b161ebb7efe7f1b6864d46",
+      "bytes": 1268,
+      "category": "beard",
       "format": "model"
     }
   }
