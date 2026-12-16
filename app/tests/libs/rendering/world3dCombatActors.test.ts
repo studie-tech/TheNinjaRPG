@@ -647,6 +647,8 @@ it("keeps an outgoing form standing until the new rig can play its arrival, then
   await f.actors.ready();
   f.update(2516);
   expect(old.root.visible).toBe(false);
+  expect(f.actors.records.has("a")).toBe(false);
+  expect(f.loaded[0]!.dispose).toHaveBeenCalledTimes(1);
   expect(f.actors.records.get("new")!.art.visible).toBe(true);
   expect(f.loaded.at(-1)!.render).toHaveBeenLastCalledWith("spellcast", 0, false);
   f.actors.snap(true);
@@ -657,6 +659,68 @@ it("keeps an outgoing form standing until the new rig can play its arrival, then
     expect.any(Number),
     true,
   );
+});
+
+it("skips departed forms on replay seeks and restores them on rewind", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  const original = f.snapshot.battle;
+  const departed = f.actors.records.get("a")!;
+  const later = {
+    ...original,
+    usersState: [
+      f.user("a", { leftBattle: true, curHealth: 0 }),
+      f.user("absent", { leftBattle: true, curHealth: 0 }),
+      original.usersState[1]!,
+    ],
+  };
+  f.actors.sync({ battle: later }, true);
+  f.actors.snap(true);
+  await f.actors.ready();
+  f.update(900);
+  expect(f.actors.records.size).toBe(1);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(f.grave).not.toHaveBeenCalled();
+  expect(f.actors.hit(departed.proxy)).toBeNull();
+  expect(f.loaded[0]!.dispose).toHaveBeenCalledTimes(1);
+  f.actors.sync({ battle: original }, true);
+  f.actors.snap(true);
+  await f.actors.ready();
+  f.update(0, 0);
+  expect(f.load).toHaveBeenCalledTimes(3);
+  expect(f.actors.proxies()).toHaveLength(2);
+  expect(f.actors.records.get("a")?.art.visible).toBe(true);
+});
+
+it("releases a departing clone without loading a grave or changing its owner", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const clone = f.user("copy", {
+    isOriginal: false,
+    isSummon: true,
+    controllerId: "a",
+    longitude: 2,
+  });
+  const battle = {
+    ...f.snapshot.battle,
+    usersState: [...f.snapshot.battle.usersState, clone],
+  };
+  f.actors.sync({ battle });
+  await f.actors.ready();
+  f.update(16);
+  const copy = f.actors.records.get("copy")!;
+  expect(copy.ring.visible).toBe(true);
+  expect(f.actors.proxies()).toHaveLength(3);
+  clone.leftBattle = true;
+  f.actors.sync({ battle });
+  f.update(32);
+  expect(f.actors.records.has("copy")).toBe(false);
+  expect(f.actors.hit(copy.proxy)).toBeNull();
+  expect(f.actors.proxies()).toHaveLength(2);
+  expect(f.loaded[2]!.dispose).toHaveBeenCalledTimes(1);
+  expect(f.loaded[0]!.dispose).not.toHaveBeenCalled();
+  expect(f.grave).not.toHaveBeenCalled();
 });
 
 it("removes hidden actors from playback and restores them without a stale walk on seek", async () => {
