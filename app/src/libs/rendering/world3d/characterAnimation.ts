@@ -71,6 +71,8 @@ type OutfitMotionSources = {
   motions: CharacterModelAnimations;
   cloth: readonly AnimationClip[];
   gloveClearance?: CharacterBody;
+  jacketGloves?: boolean;
+  clearBeltPouch?: boolean;
   drapes?: readonly Drape[];
   grips?: readonly CharacterModelGrip[];
   contacts?: readonly CharacterGroundContact[];
@@ -84,7 +86,9 @@ export const composeCharacterOutfitMotion = (
   composeCharacterGroundMotion(
     composeCharacterGripMotion(
       composeCharacterClothMotion(
-        clearGlovedHand(clip, sources.gloveClearance),
+        sources.clearBeltPouch && clip.name === "walk"
+          ? clearBeltPouch(clip)
+          : clearGlovedHand(clip, sources.gloveClearance, sources.jacketGloves),
         sources.cloth,
         sources.drapes,
       ),
@@ -94,29 +98,79 @@ export const composeCharacterOutfitMotion = (
     sources.contacts,
   );
 
+const beltedWalks = new WeakMap<AnimationClip, AnimationClip>();
+const strideAxis = new Vector3(0, 0, 1);
+
+// Keep the sleeve swing outside the waistband without changing stride timing.
+const clearBeltPouch = (clip: AnimationClip) => {
+  const cached = beltedWalks.get(clip);
+  if (cached) return cached;
+  const tracks = clip.tracks.map((track) => {
+    if (!(track instanceof QuaternionKeyframeTrack)) return track;
+    const side =
+      track.name === "arm1.quaternion" ? 1 : track.name === "arm-1.quaternion" ? -1 : 0;
+    if (!side) return track;
+    const adjusted = track.clone();
+    const turn = new Quaternion().setFromAxisAngle(
+      strideAxis,
+      side * MathUtils.degToRad(5),
+    );
+    const rotation = new Quaternion();
+    for (let i = 0; i < track.values.length; i += 4)
+      rotation
+        .fromArray(track.values, i)
+        .premultiply(turn)
+        .normalize()
+        .toArray(adjusted.values, i);
+    return adjusted;
+  });
+  const walk = new AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
+  beltedWalks.set(clip, walk);
+  return walk;
+};
+
 const clearedGloves = new WeakMap<AnimationClip, AnimationClip>();
+const jacketClips = new WeakMap<AnimationClip, AnimationClip>();
+const pocketAxis = new Vector3(3, -1, 0).normalize();
 const elbowAxis = new Vector3(0, 1, 0);
 
-// Leave the start and landing poses intact. The gloved hand passes the
-// buckle mid-fall and rests against it throughout the female idle loop.
-const clearGlovedHand = (clip: AnimationClip, body?: CharacterBody) => {
+// The hand crosses the waist mid-fall. Leather cuffs also need room at
+// the opposite elbow during a block and over the side pocket at rest.
+const clearGlovedHand = (clip: AnimationClip, body?: CharacterBody, jacket = false) => {
   const idle = clip.name === "idle" && body === "female";
-  if (!body || (!idle && clip.name !== "die")) return clip;
-  const cached = clearedGloves.get(clip);
+  const block = jacket && clip.name === "block" && body === "female";
+  if (!body || (!idle && !block && clip.name !== "die")) return clip;
+  const cache = jacket ? jacketClips : clearedGloves;
+  const cached = cache.get(clip);
   if (cached) return cached;
-  const elbow = clip.tracks.find((track) => track.name === "elbow1.quaternion");
+  const bone = block ? "elbow-1.quaternion" : "elbow1.quaternion";
+  const elbow = clip.tracks.find((track) => track.name === bone);
   if (!(elbow instanceof QuaternionKeyframeTrack)) return clip;
   const adjusted = elbow.clone();
   const turn = new Quaternion(),
     rotation = new Quaternion();
   for (const [i, time] of adjusted.times.entries()) {
     const phase = time / clip.duration;
+    const release = jacket ? 0.67 : 0.53;
     const weight = idle
       ? 1
-      : MathUtils.smoothstep(phase, 0.23, 0.36) *
-        (1 - MathUtils.smoothstep(phase, 0.53, 0.68));
-    if (!weight) continue;
+      : block
+        ? -0.55 *
+          MathUtils.smoothstep(phase, 0, 0.3) *
+          (1 - MathUtils.smoothstep(phase, 0.8, 1))
+        : MathUtils.smoothstep(phase, 0.23, 0.36) *
+          (1 - MathUtils.smoothstep(phase, release, release + 0.13));
+    const landing =
+      jacket && clip.name === "die" ? MathUtils.smoothstep(phase, 0.68, 0.84) : 0;
+    if (!weight && !landing) continue;
     turn.setFromAxisAngle(elbowAxis, MathUtils.degToRad(7) * weight);
+    if (landing)
+      turn.premultiply(
+        rotation.setFromAxisAngle(
+          pocketAxis,
+          MathUtils.degToRad(Math.hypot(12, 4)) * landing,
+        ),
+      );
     rotation
       .fromArray(elbow.values, i * 4)
       .premultiply(turn)
@@ -129,7 +183,7 @@ const clearGlovedHand = (clip: AnimationClip, body?: CharacterBody) => {
     clip.tracks.map((track) => (track === elbow ? adjusted : track)),
     clip.blendMode,
   );
-  clearedGloves.set(clip, fitted);
+  cache.set(clip, fitted);
   return fitted;
 };
 

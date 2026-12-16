@@ -219,20 +219,25 @@ export const loadCharacterModelAppearance = async (
       ...(pieces.some(({ piece }) => piece.settleCloak) ? ["cloak" as const] : []),
     ];
     const contacts = pieces.flatMap(({ contact }) => (contact ? [contact] : []));
-    const gloveClearance =
-      fitted?.has("shirt") &&
+    const freeArms = fitted !== undefined && !grips.length && fitted.has("shirt");
+    const beltedJacket = freeArms && fitted.has("leather") && fitted.has("belt");
+    const clearBeltPouch = appearance.body === "female" && beltedJacket;
+    const jacketGloves = pieces.some(({ piece }) => piece.sleeveFit);
+    const glovedWaist =
+      freeArms &&
       fitted.has("gloves") &&
-      (fitted.has("belt") || (fitted.has("headband") && fitted.has("sash"))) &&
-      !grips.length
-        ? appearance.body
-        : undefined;
+      (jacketGloves ||
+        fitted.has("belt") ||
+        (fitted.has("headband") && fitted.has("sash")));
+    const gloveClearance = beltedJacket || glovedWaist ? appearance.body : undefined;
     const outfit = {
       motions: motions ?? motionReferences[appearance.body],
       cloth: additions,
       ...(drapes.length ? { drapes } : {}),
       ...(grips.length ? { grips } : {}),
       ...(contacts.length ? { contacts } : {}),
-      ...(gloveClearance ? { gloveClearance } : {}),
+      ...(clearBeltPouch ? { clearBeltPouch } : {}),
+      ...(gloveClearance ? { gloveClearance, jacketGloves } : {}),
     };
     const composed = clips.map((clip) => composeCharacterOutfitMotion(clip, outfit));
     const animationSources: CharacterModelMotionSources | undefined =
@@ -240,6 +245,7 @@ export const loadCharacterModelAppearance = async (
       grips.length ||
       contacts.length ||
       drapes.length ||
+      clearBeltPouch ||
       gloveClearance
         ? outfit
         : motions;
@@ -621,6 +627,12 @@ export const characterModelAppearancePlan = (
         colors,
         hiddenRegions: masks.get(layer),
         coverForearms: leather && layer.profile === "body",
+        sleeveFit:
+          leather &&
+          layer.profile === "leather" &&
+          covering.some(({ profile }) => profile === "gloves")
+            ? appearance.body
+            : undefined,
         pinToLeather: leather && layer.profile === "necklace",
         tuckWaist: leather && layer.profile === "pants",
         tuckCuffs: boots && layer.profile === "pants",
@@ -762,6 +774,7 @@ export const characterModelLayoutsMatch = (
       part.variant === other?.variant &&
       part.rigOnly === other.rigOnly &&
       part.coverForearms === other.coverForearms &&
+      part.sleeveFit === other.sleeveFit &&
       part.pinToLeather === other.pinToLeather &&
       part.collarDrop === other.collarDrop &&
       part.tuckWaist === other.tuckWaist &&
@@ -870,6 +883,7 @@ const characterModelPiece = (
     colors: plan.colors,
     hiddenRegions: plan.hiddenRegions,
     coverForearms: plan.coverForearms,
+    sleeveFit: plan.sleeveFit,
     pinToLeather: plan.pinToLeather,
     tuckWaist: plan.tuckWaist,
     tuckCuffs: plan.tuckCuffs,

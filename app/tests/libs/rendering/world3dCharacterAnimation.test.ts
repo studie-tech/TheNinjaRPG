@@ -55,6 +55,56 @@ it("clears gloves during the fall without changing the source clip or its endpoi
   expect(composeCharacterOutfitMotion(walk, source)).toBe(walk);
 });
 
+it("keeps both sleeves clear of the belt without changing the walking loop", () => {
+  const arms = ["arm1.quaternion", "arm-1.quaternion"].map(
+    (name) => new QuaternionKeyframeTrack(name, [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+  );
+  const walk = new AnimationClip("walk", 1, arms);
+  const source = { motions: references.female, cloth: [], clearBeltPouch: true };
+  const fitted = composeCharacterOutfitMotion(walk, source);
+  expect(fitted).toBe(composeCharacterOutfitMotion(walk, source));
+  expect(fitted.tracks[0]?.values[2]).toBeGreaterThan(0);
+  expect(fitted.tracks[1]?.values[2]).toBeLessThan(0);
+  for (const track of fitted.tracks)
+    expect(track.values.slice(0, 4)).toEqual(track.values.slice(-4));
+  expect(arms[0]?.values[2]).toBe(0);
+  expect(composeCharacterOutfitMotion(walk, { ...source, clearBeltPouch: false })).toBe(
+    walk,
+  );
+});
+
+it("keeps jacket elbow adjustments separate from shared belt and body clips", () => {
+  const values = Array.from({ length: 5 }, () => [0, 0, 0, 1]).flat();
+  const times = [0, 0.25, 0.5, 0.75, 1];
+  const tracks = ["elbow1", "elbow-1"].map(
+    (name) => new QuaternionKeyframeTrack(`${name}.quaternion`, times, values),
+  );
+  const source = {
+    motions: references.female,
+    cloth: [],
+    gloveClearance: "female" as const,
+  };
+  const jacket = { ...source, jacketGloves: true };
+  const fall = new AnimationClip("die", 1, tracks);
+  const waist = composeCharacterOutfitMotion(fall, source);
+  const fitted = composeCharacterOutfitMotion(fall, jacket);
+  expect(fitted).toBe(composeCharacterOutfitMotion(fall, jacket));
+  expect(waist).toBe(composeCharacterOutfitMotion(fall, source));
+  expect(fitted.tracks[0]?.values.slice(-4)).not.toEqual(
+    waist.tracks[0]?.values.slice(-4),
+  );
+  expect(fitted.tracks[1]).toBe(tracks[1]);
+  const block = new AnimationClip("block", 1, tracks);
+  const lifted = composeCharacterOutfitMotion(block, jacket);
+  expect(lifted.tracks[0]).toBe(tracks[0]);
+  expect(lifted.tracks[1]?.values[9]).toBeLessThan(0);
+  expect(composeCharacterOutfitMotion(block, source)).toBe(block);
+  expect(
+    composeCharacterOutfitMotion(block, { ...jacket, gloveClearance: "male" }),
+  ).toBe(block);
+  for (const track of tracks) expect([...track.values]).toEqual(values);
+});
+
 it("keeps independent held fingers closed across gestures and restores authored defeat poses", () => {
   const root = new Group(),
     right = new Bone(),

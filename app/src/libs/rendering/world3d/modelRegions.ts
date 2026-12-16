@@ -107,13 +107,19 @@ export const fitCharacterSeparates = (
   geometry: BufferGeometry,
   {
     coverForearms,
+    sleeveFit,
     pinToLeather,
     tuckWaist,
     tuckCuffs,
     beltFit,
   }: Pick<
     CharacterModelPiece,
-    "pinToLeather" | "coverForearms" | "tuckWaist" | "tuckCuffs" | "beltFit"
+    | "sleeveFit"
+    | "pinToLeather"
+    | "coverForearms"
+    | "tuckWaist"
+    | "tuckCuffs"
+    | "beltFit"
   >,
 ) => {
   if (beltFit) {
@@ -147,6 +153,25 @@ export const fitCharacterSeparates = (
     const x = position.getX(i),
       y = position.getY(i),
       z = position.getZ(i);
+    // The forearm slopes toward the wrist. Taper around its centre line
+    // without pulling the jacket panels or upper sleeve into the arm.
+    if (
+      sleeveFit &&
+      y >= 0.866 &&
+      y < 1.03 &&
+      Math.abs(x) >= (sleeveFit === "female" ? 0.18 : 0.2)
+    ) {
+      const centreX =
+        Math.sign(x) * ((sleeveFit === "female" ? 0.236 : 0.255) - 0.14 * (y - 0.94));
+      const centreZ = 0.014 - 0.135 * (y - 0.94);
+      const scale = 1 - 0.21 * Math.min(1, (1.03 - y) / 0.05);
+      position.setXYZ(
+        i,
+        centreX + (x - centreX) * scale,
+        y,
+        centreZ + (z - centreZ) * scale,
+      );
+    }
     // Above the gem the two pins follow the slope of the leather chest panel.
     if (pinToLeather && y > 1.325) {
       const slope = 0.92;

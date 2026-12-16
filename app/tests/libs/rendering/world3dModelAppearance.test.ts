@@ -1523,6 +1523,26 @@ it.each([
   },
 );
 
+it.each(["female", "male"] as const)(
+  "tapers both %s cuffs without narrowing the torso or elbow",
+  (sleeveFit) => {
+    const geometry = new BufferGeometry();
+    const position = new BufferAttribute(
+      new Float32Array([
+        0.29, 0.91, 0.06, -0.29, 0.91, 0.06, 0.17, 0.92, 0, 0.24, 1.08, 0,
+      ]),
+      3,
+    );
+    geometry.setAttribute("position", position);
+    fitCharacterSeparates(geometry, { sleeveFit });
+    expect(position.getX(0)).toBeLessThan(0.29);
+    expect(position.getX(0)).toBeCloseTo(-position.getX(1));
+    expect(position.getZ(0)).toBeLessThan(0.06);
+    expect(position.getX(2)).toBeCloseTo(0.17);
+    expect(position.getX(3)).toBeCloseTo(0.24);
+  },
+);
+
 it("keeps the buckle centered while clearing both wrist guards and the pouch", () => {
   const geometry = new BufferGeometry();
   const position = new BufferAttribute(
