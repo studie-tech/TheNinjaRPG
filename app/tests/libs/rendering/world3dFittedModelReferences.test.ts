@@ -1,6 +1,7 @@
 import { expect, it, vi } from "bun:test";
 import fitted from "@/drizzle/data/characterModels/fitted.json";
 import {
+  previewSpriteDesign,
   resolveSpriteAppearance,
   withSpriteEquipment,
 } from "@/libs/characterSprites/appearance";
@@ -11,6 +12,7 @@ import {
   fittedArtworkFingerprint,
   fittedModelReferences,
   matchesFittedArtwork,
+  resolveFittedDesignPreview,
   resolveFittedModelReferences,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
@@ -179,6 +181,80 @@ it("keeps the artwork identity across presentation and default dye edits only", 
   for (const edit of [painted, altered, coverage])
     expect(await fittedArtworkFingerprint(edit)).not.toBe(expected);
 });
+
+it.each(["Male", "Female"])(
+  "uses the equipped %s fit for design previews while preserving edited geometry",
+  async (gender) => {
+    const base = resolveSpriteAppearance({ gender });
+    const source = nativeCharacterModel("plate");
+    source.metadata.replacementSlots = ["shirt"];
+    const draft = structuredClone(source);
+    delete draft.presentation;
+    const appearance = previewSpriteDesign(
+      base,
+      "plate",
+      draft.metadata,
+      "black",
+      "blue",
+      false,
+    );
+    const release = vi.fn();
+    const acquire = vi
+      .spyOn(profiles, "acquireCharacterModelProfile")
+      .mockImplementation(() => ({
+        resource: Promise.resolve(source),
+        release,
+      }));
+    const preview = (model: typeof source) =>
+      resolveFittedDesignPreview(appearance, lookup, new Map([["plate", model]]));
+    try {
+      const expected = fittedModelReferences(
+        withSpriteEquipment(base, [
+          { slot: "CHEST", profile: "plate", color: "black" },
+        ]),
+        lookup,
+      );
+      expect(expected).toBeDefined();
+      const result = await preview(draft);
+      expect(result?.references).toEqual(expected);
+      expect(result?.appearance.layers).toContainEqual(
+        expect.objectContaining({ slot: "CHEST", profile: "plate" }),
+      );
+      expect(result?.appearance.layers).toContainEqual(
+        expect.objectContaining({ slot: "shirt", profile: "shirt" }),
+      );
+      const changed = structuredClone(draft);
+      changed.variants.female.main[0]!.media.sha256 = "b".repeat(64);
+      expect(await preview(changed)).toBeUndefined();
+      expect(release).toHaveBeenCalledTimes(2);
+      const drafts = new Map([["plate", draft]]);
+      expect(
+        await resolveFittedDesignPreview(
+          appearance,
+          (id) => (id === "plate" ? null : lookup(id)),
+          drafts,
+        ),
+      ).toBeUndefined();
+      expect(await resolveFittedDesignPreview(base, lookup, drafts)).toBeUndefined();
+      expect(
+        await resolveFittedDesignPreview(
+          appearance,
+          lookup,
+          new Map([...drafts, ["body", nativeCharacterModel("body")]]),
+        ),
+      ).toBeUndefined();
+      expect(acquire).toHaveBeenCalledTimes(2);
+      acquire.mockImplementationOnce(() => ({
+        resource: Promise.reject(new Error("Source offline")),
+        release,
+      }));
+      expect(await preview(draft)).toBeUndefined();
+      expect(release).toHaveBeenCalledTimes(3);
+    } finally {
+      acquire.mockRestore();
+    }
+  },
+);
 
 it("checks only republished garments and rejects the whole fit for changed artwork", async () => {
   const appearance = resolveSpriteAppearance({ gender: "Female" });

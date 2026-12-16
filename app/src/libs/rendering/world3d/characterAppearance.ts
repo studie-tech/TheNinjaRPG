@@ -27,7 +27,10 @@ import {
   type CharacterModelPiece,
   createCharacterModel,
 } from "@/libs/rendering/world3d/characterModel";
-import { resolveFittedModelReferences } from "@/libs/rendering/world3d/fittedModelReferences";
+import {
+  resolveFittedDesignPreview,
+  resolveFittedModelReferences,
+} from "@/libs/rendering/world3d/fittedModelReferences";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { characterModelNodes } from "@/libs/rendering/world3d/modelNodes";
 import {
@@ -99,14 +102,23 @@ export const loadCharacterModelAppearance = async (
     signal.throwIfAborted();
     const publishedReference = (id: string) =>
       sources?.[id] ?? baseline?.profiles[id]?.manifest;
+    const preview = options.profiles?.size
+      ? await resolveFittedDesignPreview(
+          appearance,
+          publishedReference,
+          options.profiles,
+        )
+      : undefined;
     const fitted = options.profiles?.size
-      ? undefined
+      ? preview?.references
       : await resolveFittedModelReferences(appearance, publishedReference);
+    const rendered = preview?.appearance ?? appearance;
+    const modelIds = preview ? [...preview.references.keys()] : ids;
     signal.throwIfAborted();
     const definitions = new Map<string, CharacterModelProfile>();
     await Promise.all(
-      ids.map(async (id) => {
-        const draft = options.profiles?.get(id);
+      modelIds.map(async (id) => {
+        const draft = fitted ? undefined : options.profiles?.get(id);
         if (draft) {
           definitions.set(id, draft);
           return;
@@ -122,7 +134,7 @@ export const loadCharacterModelAppearance = async (
     );
     signal.throwIfAborted();
     const plan = characterModelAppearancePlan(
-      appearance,
+      rendered,
       definitions,
       requestedAnimation,
       Boolean(fitted),
@@ -239,7 +251,7 @@ export const loadCharacterModelAppearance = async (
           matches = characterModelLayoutsMatch(
             plan,
             characterModelAppearancePlan(
-              appearance,
+              rendered,
               definitions,
               animation,
               Boolean(fitted),
