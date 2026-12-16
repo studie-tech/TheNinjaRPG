@@ -446,7 +446,7 @@ export type CharacterModelPiece = {
   pinToLeather?: boolean;
   tuckWaist?: boolean;
   tuckCuffs?: boolean;
-  beltFit?: "male" | "female";
+  beltFit?: "male" | "female" | "female-cuffs";
   splitHem?: boolean;
   lowerCollar?: boolean;
   hideFringe?: boolean;

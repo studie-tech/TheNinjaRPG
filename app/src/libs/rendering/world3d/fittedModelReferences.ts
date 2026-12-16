@@ -2671,7 +2671,20 @@ const bandOutfits = new Map([
 
 // A belt clears short scarves, but the swinging cloak needs bare sides.
 const beltOutfits = new Map([
-  ["scarf", [...footwear, "crown", "glasses", "headband", "mask", "piercing", "ring"]],
+  [
+    "scarf",
+    [
+      ...footwear,
+      "crown",
+      "glasses",
+      "headband",
+      "mask",
+      "piercing",
+      "ring",
+      "bracelet",
+      "armarmour",
+    ],
+  ],
   ["hooded-cloak", ["crown", "glasses", "headband", "legarmour"]],
 ]);
 
@@ -2714,9 +2727,10 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
     if (!(leather || belt || band)) return false;
     if (profile === "crown") return !band;
     if (profile === "legarmour") return !has("tabi") && !has("footarmour");
-    // The sleeves, pouch and sash occupy the forearm sweep during falls.
+    // The low-profile pouch clears the wrist, but gloves still reach the
+    // front buckle during a fall.
     if (armGarment(profile) || profile === "bracelet")
-      return !leather && !belt && !has("sash");
+      return !leather && !(belt && profile === "gloves") && !has("sash");
     if (["mask", "beads", "sash"].includes(profile)) return !leather;
     return ["ring", "tabi", "footarmour", "piercing", "glasses", "necklace"].includes(
       profile,
