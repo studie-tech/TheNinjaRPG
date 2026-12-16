@@ -717,6 +717,58 @@ it("fits the complete arena plate set from both portrait sizes", () => {
 });
 
 it.each(["Male", "Female"])(
+  "fits %s waist and arm pieces over one matching layer",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    for (const [slot, inner, outer, profile, variant] of [
+      ["CHEST", "plate", "WAIST", "sash", fitted.sash.overArmor],
+      ["CHEST", "robe", "WAIST", "sash", fitted.sash.overArmor],
+      ["CHEST", "kitsune-armor", "WAIST", "sash", fitted.sash.overArmor],
+      ["CHEST", "rugged-flak-jacket", "WAIST", "sash", fitted.sash.underPockets],
+      ["LEGS", "skirt", "WAIST", "sash", fitted.sash.overSkirt],
+      ["CHEST", "plate", "ITEM_1", "armarmour", fitted.armarmour.overSleeves],
+      ["CHEST", "robe", "ITEM_1", "armarmour", fitted.armarmour.overRobe],
+      [
+        "CHEST",
+        "rugged-flak-jacket",
+        "ITEM_1",
+        "armarmour",
+        fitted.armarmour.overSleeves,
+      ],
+      ["CHEST", "plate", "KEYSTONE", "bracelet", fitted.bracelet.overPlate],
+      ["CHEST", "rugged-flak-jacket", "KEYSTONE", "bracelet", fitted.bracelet.overCuff],
+      ["ITEM_1", "armarmour", "KEYSTONE", "bracelet", fitted.bracelet.overCuff],
+      ["ITEM_1", "gloves", "KEYSTONE", "ring", fitted.ring.overGlove],
+    ] as const) {
+      const below = { slot, profile: inner, color: "gray" };
+      const above = { slot: outer, profile, color: "red" };
+      for (const layers of [
+        [below, above],
+        [above, below],
+      ]) {
+        const look = withSpriteEquipment(starter, layers);
+        const refs = fittedModelReferences(look, lookup);
+        expect(refs?.get(profile)?.sha256).toBe(variant.sha256);
+        expect(await resolveFittedModelReferences(look, lookup)).toEqual(refs);
+        expect(
+          fittedModelReferences(look, (key) =>
+            key === inner ? lookup("shirt") : lookup(key),
+          ),
+        ).toBeUndefined();
+        expect(
+          fittedModelReferences(
+            withSpriteEquipment(starter, [
+              ...layers,
+              { slot: "ITEM_2", profile: "beads", color: "red" },
+            ]),
+            lookup,
+          ),
+        ).toBeUndefined();
+      }
+    }
+  },
+);
+it.each(["Male", "Female"])(
   "selects compatible %s guards and rejects competing layers",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });
@@ -1181,15 +1233,11 @@ it.each(["Male", "Female"])(
         fitted[profile].manifest.sha256,
       );
     }
-    for (const pair of [
-      [wear("WAIST", "sash"), wear("LEGS", "skirt")],
-      [wear("CHEST", "robe"), wear("ITEM_1", "armarmour")],
-      [wear("WAIST", "skirt"), wear("LEGS", "loose-training-trousers")],
-    ]) {
-      expect(
-        fittedModelReferences(withSpriteEquipment(starter, pair), lookup),
-      ).toBeUndefined();
-    }
+    const conflict = withSpriteEquipment(starter, [
+      wear("WAIST", "skirt"),
+      wear("LEGS", "loose-training-trousers"),
+    ]);
+    expect(fittedModelReferences(conflict, lookup)).toBeUndefined();
   },
 );
 
@@ -1326,7 +1374,6 @@ it.each(["Male", "Female"])(
       [wear("CHEST", "rugged-flak-jacket"), wear("ITEM_1", "plate")],
       [wear("CHEST", "kitsune-armor"), wear("ITEM_2", "plate")],
       [wear("CHEST", "robe"), wear("ITEM_1", "plate")],
-      [wear("CHEST", "plate"), wear("ITEM_1", "armarmour")],
     ]) {
       const worn = withSpriteEquipment(starter, pair);
       expect(fittedModelReferences(worn, lookup)).toBeUndefined();

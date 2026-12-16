@@ -160,6 +160,27 @@
       "bytes": 1417,
       "category": "equipment",
       "format": "model"
+    },
+    "overArmor": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHzfinlQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "80a5158ec00a7cb2787bd0972d5542fff29408cab2a087bf33d14c2bff27b997",
+      "bytes": 1396,
+      "category": "equipment",
+      "format": "model"
+    },
+    "overSkirt": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ71gkZ0XKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+      "sha256": "7657f8da2010e4be0b08267288329c2e42b54b43a3d65d1c0ed2201614ab308f",
+      "bytes": 1420,
+      "category": "equipment",
+      "format": "model"
+    },
+    "underPockets": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoRb9PsZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
+      "sha256": "1b219bdb529adb894f3edbe713c3f16e22c0494104f60242a51b92e98bcec74b",
+      "bytes": 1413,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "piercing": {
@@ -254,6 +275,13 @@
       "bytes": 1407,
       "category": "accessory",
       "format": "model"
+    },
+    "overGlove": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzut76JRemvaQu94EYJs8HpxVzofny6iPtbgC",
+      "sha256": "e3692513d936c2678e857d0acbd29571241860c8bdb263e5f3613fe012e3dabb",
+      "bytes": 1389,
+      "category": "accessory",
+      "format": "model"
     }
   },
   "mask": {
@@ -276,6 +304,20 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2LQjJknMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
       "sha256": "4d56b95c7f1bd63c3139eb21a1d446b85f66445115eb718e59d424e9b216c729",
       "bytes": 1379,
+      "category": "accessory",
+      "format": "model"
+    },
+    "overPlate": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2vKblenMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+      "sha256": "a6ef124c3e197764ebfe9163128734f21712f2f886135d7da51baa6b0ef2cd48",
+      "bytes": 1410,
+      "category": "accessory",
+      "format": "model"
+    },
+    "overCuff": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdaJv5KP62PI3ciLaYzgVX8FopBADxSrGmvQl",
+      "sha256": "c2bf070473bf6cbd6575c0d770d6e0456f1ac9c784dd7e4e8b3b39430942df61",
+      "bytes": 1387,
       "category": "accessory",
       "format": "model"
     }
@@ -543,6 +585,20 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzuuFiJ4emvaQu94EYJs8HpxVzofny6iPtbgC",
       "sha256": "d66aaddc62e6cb30fe65b617f8b536a5786113d5d20c9d2be45f567ea6966f63",
       "bytes": 1504,
+      "category": "equipment",
+      "format": "model"
+    },
+    "overSleeves": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdUgGfrP62PI3ciLaYzgVX8FopBADxSrGmvQl",
+      "sha256": "4c6680b27d1d0acda8cadbb0ab9322607cc46d717f1d89024f9634f9ee67a433",
+      "bytes": 1486,
+      "category": "equipment",
+      "format": "model"
+    },
+    "overRobe": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaloMsyYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
+      "sha256": "c9d37278a9cf4d68047cb71e796d02cd1be6813323f114c261ed3e77178461ce",
+      "bytes": 1530,
       "category": "equipment",
       "format": "model"
     }
