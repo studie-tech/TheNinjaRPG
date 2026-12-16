@@ -28,6 +28,7 @@ import {
   createCharacterModel,
 } from "@/libs/rendering/world3d/characterModel";
 import {
+  coveredBeadEnds,
   fitsWardrobeBandana,
   foxEarNape,
   hasFittedFringe,
@@ -598,6 +599,8 @@ export const characterModelAppearancePlan = (
             ({ profile }) => profile === "necklace" || profile === "beads",
           ) &&
           covering.some(({ profile }) => hasJewelryCollar(profile)),
+        hiddenBeads:
+          fitted && layer.profile === "beads" ? coveredBeadEnds(covering) : undefined,
         beadsOverPendant:
           fitted &&
           layer.profile === "beads" &&
@@ -803,6 +806,7 @@ const characterModelPiece = (
     collarTuck: plan.collarTuck,
     rolledRim: plan.rolledRim,
     hoodOverJewelry: plan.hoodOverJewelry,
+    hiddenBeads: plan.hiddenBeads,
     beadsOverPendant: plan.beadsOverPendant,
     lowerCollar: plan.lowerCollar,
     hoodFold: plan.hoodFold,
