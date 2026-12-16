@@ -321,6 +321,48 @@
       "bytes": 1054,
       "format": "model",
       "category": "equipment"
+    },
+    "pinnedToPlate": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMITVIIMtsO4cexqW2RDgkE3zZbNXSFGitmna",
+      "sha256": "dd7cd295d04693a455cb0bbb3077fb28f4f9e150003f6072018391ce5f5d8ab3",
+      "bytes": 1392,
+      "format": "model",
+      "category": "equipment"
+    },
+    "pinnedToCloak": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJji3DcU4XzPI8f1v96qBot0Q3wsUp2nxu7SMb",
+      "sha256": "e9464da3c25581d68c304cc4611b63b19736c3b586170739550718a96912d6f3",
+      "bytes": 1397,
+      "format": "model",
+      "category": "equipment"
+    },
+    "pinnedToKitsune": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWgIzXTvszvj71yaSYC0MDOmbko5q9JAGuLHf",
+      "sha256": "d4536110ce483d2876ed8c61879c1b90aa5d364cff723c524440f6e59caffeb8",
+      "bytes": 1415,
+      "format": "model",
+      "category": "equipment"
+    },
+    "pinnedToJacket": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmbjCESHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+      "sha256": "6355b7c1594b71672ccaae24bceaf6a57bc90bce4eb61bb62732ebf9cd5ffc18",
+      "bytes": 1406,
+      "format": "model",
+      "category": "equipment"
+    },
+    "pinnedToPlatedJacket": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmPLpm0HE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+      "sha256": "ed652d1ce4a598a0d6f9f1a6c09f42c275f14260b3b54ea4f8486e0d2d27922c",
+      "bytes": 1412,
+      "format": "model",
+      "category": "equipment"
+    },
+    "pinnedToPlatedRobe": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdbpKwkcP62PI3ciLaYzgVX8FopBADxSrGmvQ",
+      "sha256": "5e6a73deddd24fc3896946283c0c125dfe8e3f7cf58bee36656461daf3263a07",
+      "bytes": 1384,
+      "format": "model",
+      "category": "equipment"
     }
   },
   "ring": {

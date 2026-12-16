@@ -328,6 +328,29 @@ for (const hood of ["hood", "hood-horned", "helmet-horned"])
   beadedPendants.set(hood, hoodPendant);
 allowThirdLayer("beads", "necklace", [...beadedPendants.keys()]);
 
+// Short chains attach to two studs on the outer garment. The stud spacing
+// and depth depend on the surface beneath them, including the plate cut.
+const pinnedPendants = new Map<string, CharacterManifestReference>();
+const pinPendant = (garment: string, companions: string[], reference: unknown) => {
+  const shape = characterManifestReferenceValidator.parse(reference);
+  for (const companion of companions) {
+    const key = layerKey("necklace", garment, companion);
+    pinnedPendants.set(key, shape);
+    layeredFits.add(key);
+  }
+};
+pinPendant(
+  "plate",
+  ["hooded-cloak", "wide-hat", "sash"],
+  fitted.necklace.pinnedToPlate,
+);
+const pendantAccessories = [longFoxEars, "hooded-cloak", "wide-hat"];
+pinPendant("kitsune-armor", pendantAccessories, fitted.necklace.pinnedToKitsune);
+pinPendant("rugged-flak-jacket", pendantAccessories, fitted.necklace.pinnedToJacket);
+pinPendant("robe", ["hooded-cloak"], fitted.necklace.pinnedToCloak);
+pinPendant("plate", ["robe"], fitted.necklace.pinnedToPlatedRobe);
+pinPendant("plate", ["rugged-flak-jacket"], fitted.necklace.pinnedToPlatedJacket);
+
 const layerShape = (
   layers: SpriteAppearance["layers"],
   outer: Layer,
@@ -379,9 +402,16 @@ const layerShape = (
       shape = clasp;
       continue;
     }
+    const key = layerKey(outer.profile, inner.profile, layer.profile);
+    if (outer.profile === "necklace") {
+      const pinned = pinnedPendants.get(key);
+      if (pinned) {
+        shape = pinned;
+        continue;
+      }
+    }
     const alternative = shapes.get(layer.profile);
     if (!alternative && clear?.has(layer.profile)) continue;
-    const key = layerKey(outer.profile, inner.profile, layer.profile);
     const preferred = drapeOver.get(key);
     if (!preferred && !layeredFits.has(key)) return;
     if (alternative && alternative.sha256 !== shape?.sha256) {
@@ -3750,7 +3780,11 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
     if (!shape) return;
     result.set(beard.profile, shape);
   }
-  if (result.has("hooded-cloak") && rollsCloakRim(visibleLayers)) {
+  if (
+    result.has("hooded-cloak") &&
+    (rollsCloakRim(visibleLayers) ||
+      (result.has("necklace") && (result.has("kitsune-armor") || result.has("robe"))))
+  ) {
     result.set("hooded-cloak", raisedCloak);
   }
   // Lower the front rim for a pendant worn with a face accessory.
