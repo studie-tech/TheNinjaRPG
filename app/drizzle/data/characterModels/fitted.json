@@ -2868,6 +2868,13 @@
       "bytes": 1249,
       "category": "hair",
       "format": "model"
+    },
+    "aboveCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOxDo9aVHevxIThUauQkGJEBY3D2cPqy8f5sp",
+      "sha256": "b934b4052e531550abda4d2e1c4bc8b99c200081a4430fe77b266e02fa52aa09",
+      "bytes": 1249,
+      "category": "hair",
+      "format": "model"
     }
   },
   "close-segmented-armour": {
@@ -2900,6 +2907,13 @@
       "bytes": 1266,
       "category": "hair",
       "format": "model"
+    },
+    "aboveCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJESdsyDLfKL5D7TAFe29bymSaPCIQ846MdzGg",
+      "sha256": "70be7e2753c764a7b099b6735578f0d0dec5ad2dfb3ce2a1a86811051f5e4ad0",
+      "bytes": 1243,
+      "category": "hair",
+      "format": "model"
     }
   },
   "single-shoulder-wrap": {
@@ -2922,6 +2936,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJryANoghuJPmdY8zI2ptZXAoEj1c6BMKvrQOx",
       "sha256": "625d03d8b006e5d361edb8a63fd49af30e75af28ddbe38d6d9b1f8ff1636b106",
       "bytes": 1258,
+      "category": "hair",
+      "format": "model"
+    },
+    "aboveCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvxZJpMEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
+      "sha256": "e35539f139b05910093d78e364632a41a6b5d120316ccf7ac3eba12ca4375ecf",
+      "bytes": 1256,
       "category": "hair",
       "format": "model"
     }

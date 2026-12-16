@@ -13,7 +13,15 @@ const foxTailPants = "yT1hFiwBqw7ZTu3eQOW9P";
 
 const foxTails = [foxTailPants, "AOIDPvY_Ko3lPbdUxofKL", foxTailSkirt];
 
+// Tied styles leave the neckline clear while the side locks frame the face.
+const tiedStyles = new Map<string, CharacterManifestReference>(
+  (["hair-tied", "hair-topknot", "hairstyle-17b4801af2"] as const).map((id) => [
+    id,
+    characterManifestReferenceValidator.parse(fitted[id].aboveCollar),
+  ]),
+);
 const starterLayers = new Set([
+  ...tiedStyles.keys(),
   "body",
   "head-hard",
   "head-soft",
@@ -404,11 +412,22 @@ const clearOfHair = new Set([
   ...foxTails,
 ]);
 
+const clearOfTiedHair = new Set([...clearOfHair, ...collars, "robe", "beads", "gem"]);
+
 // A saved equipment slot and the physical location on a character are independent.
 // Two items can occupy distinct inventory slots but still compete for one necklace fit.
 const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   ["body", ["body"]],
-  ["hair", ["hair-short", "hair-ponytail", ...openCollarHair, ...layeredHair.keys()]],
+  [
+    "hair",
+    [
+      ...tiedStyles.keys(),
+      "hair-short",
+      "hair-ponytail",
+      ...openCollarHair,
+      ...layeredHair.keys(),
+    ],
+  ],
   ["shirt", ["shirt"]],
   ["legs", ["pants"]],
   ["feet", ["sandals"]],
@@ -567,6 +586,7 @@ const neckDrapes = new Map([
   ["beads", garmentBeads],
 ]);
 const drapeBase = new Set([
+  ...tiedStyles.keys(),
   "body",
   "head-hard",
   "head-soft",
@@ -3113,6 +3133,17 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
     )
       return;
     if (hair) {
+      const tied = tiedStyles.get(hair.profile);
+      if (tied) {
+        if (
+          appearance.layers.some(
+            ({ slot, profile }) =>
+              slot !== "hair" && slot !== "head" && !clearOfTiedHair.has(profile),
+          )
+        )
+          return;
+        result.set(hair.profile, tied);
+      }
       const loose = starterHair.get(hair.profile);
       if (loose) {
         if (foxTails.some((id) => result.has(id))) return;
