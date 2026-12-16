@@ -1182,10 +1182,21 @@ it.each(["Male", "Female"])(
           { slot: "ITEM_2", profile: "necklace", color: "black" },
           { slot: "ITEM_3", profile: "scarf", color: "black" },
           { slot: "CHEST", profile: "hooded-cloak", color: "black" },
-        ])
-          expect(
-            fittedModelReferences(withSpriteEquipment(dressed, [extra]), lookup),
-          ).toBeUndefined();
+        ]) {
+          const stack = fittedModelReferences(
+            withSpriteEquipment(dressed, [extra]),
+            lookup,
+          );
+          if (profile === "helmet-horned" && extra.profile === "hooded-cloak") {
+            expect(stack?.get("necklace")?.sha256).toBe(
+              fitted.necklace.overCloak.sha256,
+            );
+          } else if (profile === "helmet-horned" && extra.profile === "scarf") {
+            expect(stack?.get("necklace")?.sha256).toBe(
+              fitted.necklace.belowCollar.sha256,
+            );
+          } else expect(stack).toBeUndefined();
+        }
       }
     }
   },
@@ -1225,15 +1236,24 @@ it.each(["Male", "Female"])(
               key === id ? lookup("shirt") : lookup(key),
             ),
           ).toBeUndefined();
-          expect(
-            fittedModelReferences(
-              withSpriteEquipment(starter, [
-                ...layers,
-                { slot: "ITEM_2", profile: "beads", color: "red" },
-              ]),
-              lookup,
-            ),
-          ).toBeUndefined();
+          const beaded = fittedModelReferences(
+            withSpriteEquipment(starter, [
+              ...layers,
+              { slot: "ITEM_2", profile: "beads", color: "red" },
+            ]),
+            lookup,
+          );
+          if (id === "helmet-horned" && profile !== "robe") {
+            expect(beaded?.get(id)?.sha256).toBe(fitted[id].aboveCollar.sha256);
+            const cuts = new Map([
+              ["plate", fitted.beads.overPlate.sha256],
+              ["kitsune-armor", fitted.beads.overKitsuneArmor.sha256],
+              ["rugged-flak-jacket", fitted.beads.overFlakJacket.sha256],
+              ["hooded-cloak", fitted.beads.overCloak.sha256],
+              ["scarf", fitted.beads.belowCollar.sha256],
+            ]);
+            expect(beaded?.get("beads")?.sha256).toBe(cuts.get(profile));
+          } else expect(beaded).toBeUndefined();
         }
       }
     }
@@ -1318,7 +1338,10 @@ it.each(["Male", "Female"])(
           { slot: "ITEM_2", profile: "beads", color: "red" },
         ]);
         const withBeads = fittedModelReferences(beaded, lookup);
-        if (id !== "hood" && id !== "hood-horned" && id !== "helmet-horned") {
+        if (id === "H910LySdhM5FzVjAiMOo-" && profile === "crown") {
+          expect(withBeads?.get(profile)?.sha256).toBe(variant.sha256);
+          expect(withBeads?.get("beads")?.sha256).toBe(fitted.beads.manifest.sha256);
+        } else if (id !== "hood" && id !== "hood-horned" && id !== "helmet-horned") {
           expect(withBeads).toBeUndefined();
         } else {
           expect(withBeads?.get(profile)?.sha256).toBe(variant.sha256);
@@ -1643,12 +1666,19 @@ it.each(["Male", "Female"])(
       expect(
         fittedModelReferences(worn, (id) => (id === inner ? undefined : lookup(id))),
       ).toBeUndefined();
-      expect(
-        fittedModelReferences(
-          withSpriteEquipment(starter, [...pair, wear("WAIST", "sash")]),
-          lookup,
-        ),
-      ).toBeUndefined();
+      const belted = fittedModelReferences(
+        withSpriteEquipment(starter, [...pair, wear("WAIST", "sash")]),
+        lookup,
+      );
+      if (inner === "kitsune-armor") expect(belted).toBeUndefined();
+      else {
+        expect(belted?.get(profile)?.sha256).toBe(variant.sha256);
+        expect(belted?.get("sash")?.sha256).toBe(
+          inner === "rugged-flak-jacket"
+            ? fitted.sash.underPockets.sha256
+            : fitted.sash.overArmor.sha256,
+        );
+      }
     }
   },
 );
@@ -2708,6 +2738,60 @@ it.each(["Male", "Female"])(
             id.startsWith("beard-") ? null : lookup(id),
           ),
         ).toBeUndefined();
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
+  "keeps the %s sash below the jacket pockets in every equip order",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const jacket = { slot: "CHEST", profile: "rugged-flak-jacket", color: "black" };
+    const plate = { slot: "ITEM_1", profile: "plate", color: "gray" };
+    const sash = { slot: "WAIST", profile: "sash", color: "red" };
+    for (const order of [
+      [jacket, plate, sash],
+      [plate, sash, jacket],
+      [sash, jacket, plate],
+    ]) {
+      for (const layers of [order, [...order].reverse()]) {
+        const look = withSpriteEquipment(starter, layers);
+        const refs = fittedModelReferences(look, lookup);
+        expect(refs?.get("sash")?.sha256).toBe(fitted.sash.underPockets.sha256);
+        expect(refs?.get("plate")?.sha256).toBe(fitted.plate.overJacket.sha256);
+        expect(
+          fittedModelReferences(look, (id) =>
+            id === "sash" ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
+        expect(
+          fittedModelReferences(
+            withSpriteEquipment(starter, [
+              ...layers,
+              { slot: "ITEM_2", profile: "beads", color: "red" },
+            ]),
+            lookup,
+          ),
+        ).toBeUndefined();
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
+  "retains the %s hood wrap when a mask is equipped",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    for (const profile of ["hood", "hood-horned"]) {
+      const layers = [
+        { slot: "HEAD", profile, color: "gray" },
+        { slot: "ITEM_1", profile: "scarf", color: "blue" },
+        { slot: "KEYSTONE", profile: "mask", color: "black" },
+      ];
+      for (const order of [layers, [...layers].reverse()]) {
+        const refs = fittedModelReferences(withSpriteEquipment(starter, order), lookup);
+        expect(refs?.get("scarf")?.sha256).toBe(fitted.scarf.aroundHood.sha256);
       }
     }
   },
