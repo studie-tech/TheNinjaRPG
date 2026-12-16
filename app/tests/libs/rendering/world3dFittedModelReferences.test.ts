@@ -446,7 +446,7 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
-  "ties the %s ponytail above a folded cloak only while both are visible",
+  "ties the %s ponytail under face accessories and restores it when the cloak is removed",
   (gender) => {
     const starter = resolveSpriteAppearance({
       gender,
@@ -484,18 +484,74 @@ it.each(["Male", "Female"])(
       expect(hooded?.get("hooded-cloak")?.sha256).toBe(
         fitted["hooded-cloak"].manifest.sha256,
       );
-      for (const profile of ["mask", "glasses"]) {
+      for (const profile of ["mask", "glasses"] as const) {
         const crowded = withSpriteEquipment(starter, [
           cloak,
           { slot: "HEAD", profile, color: "blue" },
         ]);
-        expect(fittedModelReferences(crowded, lookup)).toBeUndefined();
+        const selected = fittedModelReferences(crowded, lookup);
+        expect(selected?.get("hair-ponytail")?.sha256).toBe(
+          fitted["hair-ponytail"].withFoldedCloak.sha256,
+        );
+        expect(selected?.get(profile)?.sha256).toBe(fitted[profile].manifest.sha256);
       }
     }
     expect(fittedModelReferences(starter, lookup)?.get("hair-ponytail")?.sha256).toBe(
       fitted["hair-ponytail"].manifest.sha256,
     );
     expect(starter).toEqual(saved);
+  },
+);
+
+it.each(["Male", "Female"])(
+  "respects garment fits when tucking %s hair",
+  async (gender) => {
+    const scarf = { slot: "WAIST", profile: "scarf", color: "red" };
+    const jacket = { slot: "CHEST", profile: "rugged-flak-jacket", color: "blue" };
+    const plate = { slot: "ITEM_1", profile: "plate", color: "black" };
+    const cloak = { slot: "CHEST", profile: "hooded-cloak", color: "black" };
+    const necklace = { slot: "ITEM_2", profile: "necklace", color: "silver" };
+    const mask = { slot: "HEAD", profile: "mask", color: "black" };
+    for (const [trait, profile] of [
+      ["Ponytail", "hair-ponytail"],
+      ["Messy Hair", "hair-messy"],
+      ["Parted Hair", "hair-parted"],
+      ["Wavy Hair", "hair-wavy"],
+      ["Flame Spikes", "hairstyle-8ce97878bc"],
+    ] as const) {
+      const base = resolveSpriteAppearance({ gender, attributes: [trait, "Red Hair"] });
+      const saved = structuredClone(base);
+      const cut =
+        profile === "hair-ponytail"
+          ? fitted[profile].withFoldedCloak
+          : fitted[profile].withRaisedCollar;
+      for (const [equipment, design, shape] of [
+        [[jacket, plate], "plate", fitted.plate.overJacket],
+        [[jacket, scarf], "scarf", fitted.scarf.overHighCollar],
+        [[necklace, scarf], "scarf", fitted.scarf.manifest],
+        [[cloak, necklace, mask], "hooded-cloak", fitted["hooded-cloak"].withLowRim],
+      ] as const) {
+        const look = withSpriteEquipment(base, [...equipment]);
+        const refs = fittedModelReferences(look, lookup);
+        expect(refs?.get(profile)?.sha256).toBe(cut.sha256);
+        expect(refs?.get(design)?.sha256).toBe(shape.sha256);
+        expect(
+          await resolveFittedModelReferences(
+            withSpriteEquipment(base, [...equipment].reverse()),
+            lookup,
+          ),
+        ).toEqual(refs);
+        expect(
+          fittedModelReferences(look, (key) =>
+            key === design ? undefined : lookup(key),
+          ),
+        ).toBeUndefined();
+      }
+      expect(
+        fittedModelReferences(withSpriteEquipment(base, [cloak, plate]), lookup),
+      ).toBeUndefined();
+      expect(base).toEqual(saved);
+    }
   },
 );
 
@@ -3774,9 +3830,13 @@ it.each(["Male", "Female"])(
         continue;
       }
       expect(refs?.get("crown")?.sha256).toBe(fitted.crown.manifest.sha256);
-      expect(refs?.get(hair)).toEqual(
-        fittedModelReferences(starter, lookup)?.get(hair),
-      );
+      if (hair === "hair-ponytail") {
+        expect(refs?.get(hair)?.sha256).toBe(fitted[hair].withFoldedCloak.sha256);
+      } else {
+        expect(refs?.get(hair)).toEqual(
+          fittedModelReferences(starter, lookup)?.get(hair),
+        );
+      }
       expect(refs?.get("beard-full")?.sha256).toBe(
         fitted["beard-full"].withOpenCollar.sha256,
       );
