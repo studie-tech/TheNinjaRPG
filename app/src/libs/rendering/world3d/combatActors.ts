@@ -109,6 +109,7 @@ export const createWorldCombatActors = (options: {
   };
   const release = (record: Fighter) => {
     if (record.arrival) heldForms.delete(record.arrival.fromId);
+    record.root.visible = false;
     record.pending?.abort();
     record.visual?.controller.abort();
     record.ring.material.dispose();
@@ -259,7 +260,12 @@ export const createWorldCombatActors = (options: {
     if (disposed) return;
     if (seek) heldForms.clear();
     snapshot = next;
-    const sources = next.battle.usersState.filter((user) => !user.hidden);
+    // A replay seek never needs the departing form. During playback the scene
+    // registers the handoff after sync, so keep its existing rig until update.
+    const sources = next.battle.usersState.filter(
+      (user) =>
+        !user.hidden && (!user.leftBattle || (!seek && records.has(user.userId))),
+    );
     const wanted = new Set(sources.map((user) => user.userId));
     for (const [id, record] of records)
       if (!wanted.has(id)) {
@@ -322,6 +328,7 @@ export const createWorldCombatActors = (options: {
         records.set(user.userId, record);
       }
       record.user = user;
+      if (user.leftBattle) continue;
       const scale = CHARACTER_SCALE * combatFootprintScale(user);
       record.art.scale.setScalar(scale);
       record.ring.scale.setScalar(scale);
@@ -514,7 +521,12 @@ export const createWorldCombatActors = (options: {
           alive = stillInBattle(user),
           held = heldForms.has(user.userId),
           standing = held || alive || (user.isOriginal && user.risesAgain);
-        root.visible = !user.hidden && (!user.leftBattle || held);
+        if (user.leftBattle && !held) {
+          release(record);
+          records.delete(user.userId);
+          continue;
+        }
+        root.visible = !user.hidden;
         if (record.missing && !record.pending && performance.now() >= record.retryAt)
           load(record);
         const walk = record.walk;
