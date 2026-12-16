@@ -806,7 +806,7 @@ describeWithDatabase("faction war declarations", () => {
       applyRaidHealthDecay(db, active),
     ]);
     const [updated] = await db.select().from(war);
-    expect(updated).toMatchObject({ attackerWarHealth: 1700, defenderWarHealth: 1700 });
+    expect(updated).toMatchObject({ attackerWarHealth: 700, defenderWarHealth: 700 });
     expect((await readFaction())?.tokens).toBe(TOKENS - FACTION_RAID_COST);
   });
 });

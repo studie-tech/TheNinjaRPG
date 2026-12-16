@@ -2,6 +2,7 @@ import { beforeEach, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import {
   VILLAGE_SYNDICATE_ID,
+  WAR_ESPIONAGE_TARGET,
   WAR_VICTORY_STRUCTURE_BOOST_LEVELS,
   WAR_VICTORY_TOKEN_BONUS,
   WAR_WINNING_BOOST_REGEN_PERC,
@@ -432,6 +433,14 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     const warId = started.warId!;
     const ww = (await db.query.war.findFirst({ where: eq(war.id, warId) }))!;
 
+    // Complete Konoki's espionage so enemy shrines are revealed and attackable
+    await db
+      .update(warParticipant)
+      .set({ espionage: WAR_ESPIONAGE_TARGET })
+      .where(
+        and(eq(warParticipant.warId, warId), eq(warParticipant.villageId, "v-konoki")),
+      );
+
     // Destroy Shroud's permanent shrine (sector 21) -> deletes Sector row + deals objectiveDamage
     const permanentApplied = await applyWorldWarAction(db, ww, {
       id: "shrine-perm-1",
@@ -518,7 +527,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       [],
       [10, 20, 30, 484],
       [{ userId: "cypher-boss", maxHealth: 1000 }],
-      new Date(now.getTime() - 60_000),
+      new Date(now.getTime() - 30_000),
       new Date(now.getTime() + 3600_000),
     );
     const hunt = (await db.query.warCypherHunt.findFirst({
@@ -553,6 +562,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
           userId: "outlaw-1",
           isAi: false,
           isSummon: false,
+          damageDealt: 1000,
           curHealth: 500,
           maxHealth: 500,
         },
