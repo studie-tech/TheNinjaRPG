@@ -658,6 +658,70 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
   [
     ...equippedNpcAppearances,
     {
+      files: ["nhCBiKL9j_K2_a53BLpnL.png", "thumbnail-sFsXKkXBcfLmYY8Qfnl1z.png"],
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "ivory" },
+          { slot: "head", profile: "head-round", color: "ivory", eyes: "green" },
+          { slot: "hair", profile: "hair-pixie", color: "yellow" },
+          {
+            slot: "legs",
+            profile: "loose-field-trousers",
+            color: "brown",
+            materialColors: {
+              trim: "gold",
+              cloth: "brown",
+              leather: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "brown",
+            materialColors: { trim: "gold", cloth: "brown", leather: "brown" },
+          },
+          {
+            slot: "HAND",
+            profile: "fingerless-gloves",
+            color: "brown",
+            materialColors: { leather: "brown", cloth: "brown" },
+          },
+          {
+            slot: "CHEST",
+            profile: "court-coat",
+            color: "brown",
+            materialColors: {
+              cloth: "brown",
+              trim: "gold",
+              leather: "brown",
+              secondary: "red",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "red",
+            materialColors: { cloth: "red" },
+          },
+          {
+            slot: "glasses",
+            profile: "glasses",
+            color: "gold",
+            materialColors: { metal: "gold" },
+          },
+          {
+            slot: "HEAD",
+            profile: "headwear-54ce832f68",
+            color: "red",
+            materialColors: { cloth: "red", secondary: "red" },
+          },
+        ],
+      },
+    },
+    {
       appearance: maskedGuardOutfit("captain"),
       files: [
         "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzI4NzwoWapNFT9HeqgUu06JYilDnsxAOzKyMP",

@@ -15,6 +15,7 @@ import {
   matchesFittedArtwork,
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
+  usesWorkshopProportions,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
@@ -4186,6 +4187,36 @@ it("fits the Sovereign Echo of the Godstorm with a closed visor above the cloak"
     fittedModelReferences(
       { ...look, layers: look.layers.filter((l) => l.profile !== "mask") },
       lookup,
+    ),
+  ).toBeUndefined();
+});
+
+it("uses the compact workshop rig only for Tinker Topp’s complete outfit", async () => {
+  const avatar = "https://ui0arpl8sm.ufs.sh/f/nhCBiKL9j_K2_a53BLpnL.png";
+  const avatarLight = "https://ui0arpl8sm.ufs.sh/f/thumbnail-sFsXKkXBcfLmYY8Qfnl1z.png";
+  const look = resolveWorldActorAppearance({ isAi: true, avatar });
+  if (!look) throw new Error("Missing workshop outfit");
+  expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
+  expect(resolveWorldActorAppearance({ isAi: false, avatar })).toBeUndefined();
+  const refs = await resolveFittedModelReferences(look, lookup);
+  expect(refs?.size).toBe(look.layers.length);
+  expect(usesWorkshopProportions(refs?.get("court-coat"))).toBe(true);
+  expect(refs?.get("glasses")?.sha256).toBe(fitted.glasses.withWorkshopCoat.sha256);
+  expect(refs?.get("headwear-54ce832f68")?.sha256).toBe(
+    fitted["headwear-54ce832f68"].manifest.sha256,
+  );
+  expect(
+    fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+  ).toEqual(refs);
+  expect(
+    fittedModelReferences(
+      { ...look, layers: look.layers.filter((l) => l.slot !== "HEAD") },
+      lookup,
+    ),
+  ).toBeUndefined();
+  expect(
+    fittedModelReferences(look, (id) =>
+      id === "headwear-54ce832f68" ? null : lookup(id),
     ),
   ).toBeUndefined();
 });
