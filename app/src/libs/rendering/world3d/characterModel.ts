@@ -172,11 +172,13 @@ export const createCharacterModel = (
         owned.push(geometry);
         if (piece.templeFit || piece.crownFit)
           tuckCharacterHair(geometry, piece.templeFit, piece.crownFit);
+        // Match the narrower bare scalp and its slightly farther-back centre.
+        if (piece.crownOnScalp) geometry.scale(0.76, 1, 0.8).translate(0, 0, -0.007);
         if (piece.hoodFold) foldCharacterHood(geometry, piece.hoodFold);
         if (piece.lowerCollar) lowerCharacterCollar(geometry);
         if (piece.jawContour) fitCharacterJawContour(geometry, piece.jawContour);
-        if (piece.hiddenRegions?.size)
-          maskCharacterRegions(geometry, piece.hiddenRegions);
+        if (piece.hiddenRegions?.size || piece.hideFringe)
+          maskCharacterRegions(geometry, piece.hiddenRegions, piece.hideFringe);
         if (piece.colors) colorCharacterGeometry(geometry, piece.colors);
         if (
           needsContacts &&
@@ -347,6 +349,8 @@ export type CharacterModelPiece = {
   hiddenRegions?: ReadonlySet<number>;
   jawContour?: string;
   lowerCollar?: boolean;
+  hideFringe?: boolean;
+  crownOnScalp?: boolean;
   hoodFold?: "shoulders" | "tail";
   crownFit?: "band" | "ponytail";
   templeFit?: "glasses" | "ear";

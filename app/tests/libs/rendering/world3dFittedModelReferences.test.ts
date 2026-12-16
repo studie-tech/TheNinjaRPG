@@ -785,12 +785,14 @@ it.each(["Male", "Female"])(
             id === profile ? lookup("shirt") : lookup(id),
           ),
         ).toBeUndefined();
-        expect(
-          fittedModelReferences(
-            { ...crowned, layers: crowned.layers.filter((l) => l.slot !== "hair") },
-            lookup,
-          ),
-        ).toBeUndefined();
+        const bare = fittedModelReferences(
+          { ...crowned, layers: crowned.layers.filter((l) => l.slot !== "hair") },
+          lookup,
+        );
+        const head = gender === "Male" ? "head-hard" : "head-soft";
+        expect(bare?.get(head)?.sha256).toBe(fitted[head].withoutHair.sha256);
+        expect(bare?.get("crown")?.sha256).toBe(shape.sha256);
+        expect(bare?.has(profile)).toBe(false);
       }
       expect(starter).toEqual(saved);
     }
@@ -3185,14 +3187,12 @@ it.each(["Male", "Female"])(
         expect(refs?.get("beard-stubble")?.sha256).toBe(
           fitted["beard-stubble"].manifest.sha256,
         );
-      expect(
-        fittedModelReferences(
-          withSpriteEquipment(bare, [
-            { slot: "HEAD", profile: "hood", color: "black" },
-          ]),
-          lookup,
-        ),
-      ).toBeUndefined();
+      const hooded = fittedModelReferences(
+        withSpriteEquipment(bare, [{ slot: "HEAD", profile: "hood", color: "black" }]),
+        lookup,
+      );
+      if (attributes.length) expect(hooded).toBeUndefined();
+      else expect(hooded?.get(head)).toEqual(refs?.get(head));
       if (attributes.length) {
         expect(
           fittedModelReferences(
@@ -3865,9 +3865,22 @@ it.each(["Male", "Female"])(
       expect(await resolveFittedModelReferences(worn, lookup)).toEqual(refs);
     }
     const bald = resolveSpriteAppearance({ gender, attributes: ["Bald"] });
-    expect(
-      fittedModelReferences(withSpriteEquipment(bald, [crown]), lookup),
-    ).toBeUndefined();
+    const head = gender === "Male" ? "head-hard" : "head-soft";
+    for (const profile of [
+      "crown",
+      "wide-hat",
+      "hood",
+      "hood-horned",
+      "helmet-horned",
+      "H910LySdhM5FzVjAiMOo-",
+      "ce0mFLGVHWramfRoOzc-g",
+    ]) {
+      const look = withSpriteEquipment(bald, [{ ...crown, profile }]);
+      const refs = fittedModelReferences(look, lookup);
+      expect(refs?.get(head)?.sha256).toBe(fitted[head].withoutHair.sha256);
+      expect(refs?.has(profile)).toBe(true);
+      expect(await resolveFittedModelReferences(look, lookup)).toEqual(refs);
+    }
   },
 );
 
