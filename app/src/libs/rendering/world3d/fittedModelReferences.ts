@@ -21,6 +21,67 @@ const starterLayers = new Set([
   "sandals",
 ]);
 
+// A fitted surface can coexist with one more piece outside its contact area.
+// Keep untested stacks and competing inner garments on the whole-outfit fallback.
+const footwear = ["tabi", "footarmour", "legarmour"];
+const hands = ["gloves", "ring"];
+const arms = [...hands, "bracelet", "armarmour"];
+const face = ["mask", "glasses", "piercing", "crown", ...foxEars];
+const headwear = ["hood", "hood-horned", "helmet-horned", "wide-hat"];
+const waist = ["sash", "skirt", ...foxTails];
+const clearOfCollar = new Set([...footwear, ...arms, ...waist]);
+const clearOfWaist = new Set([...footwear, ...arms, ...face, ...headwear]);
+const clearOfSleeves = new Set([...footwear, ...face, ...headwear, ...waist]);
+const clearOfChest = new Set([...footwear, ...hands, ...face]);
+const clearOfHands = new Set([
+  ...clearOfSleeves,
+  ...arms,
+  "plate",
+  "robe",
+  "kitsune-armor",
+  "rugged-flak-jacket",
+  "hooded-cloak",
+]);
+const fitClearance = new Map([
+  ["crown", clearOfCollar],
+  ["piercing", clearOfCollar],
+  ["helmet-horned", clearOfCollar],
+  ["hood", clearOfCollar],
+  ["hood-horned", clearOfCollar],
+  ["hooded-cloak", new Set([...footwear, ...arms])],
+  ["plate", clearOfChest],
+  ["robe", clearOfWaist],
+  ["skirt", clearOfWaist],
+  ["sash", clearOfWaist],
+  ["armarmour", clearOfSleeves],
+  ["bracelet", clearOfSleeves],
+  ["ring", clearOfHands],
+]);
+
+type Layer = SpriteAppearance["layers"][number];
+const hasClearance = (
+  layers: SpriteAppearance["layers"],
+  outer: Layer,
+  inner: Layer,
+  shapes: ReadonlyMap<string, CharacterManifestReference>,
+  base: ReadonlySet<string>,
+  clear: ReadonlySet<string> | undefined,
+) => {
+  let extra = false;
+  for (const layer of layers) {
+    if (layer === outer || layer === inner || base.has(layer.profile)) continue;
+    if (
+      extra ||
+      layer.profile === outer.profile ||
+      shapes.has(layer.profile) ||
+      !clear?.has(layer.profile)
+    )
+      return false;
+    extra = true;
+  }
+  return true;
+};
+
 // The fan outfit has glass panels on the robe and a shorter sash that clears them.
 const echoFits = new Map([
   [
@@ -266,6 +327,11 @@ const lowerPendant = characterManifestReferenceValidator.parse(
   fitted.necklace.belowCollar,
 );
 const garmentPendants = new Map<string, CharacterManifestReference>([
+  ["hood", lowerPendant],
+  ["hood-horned", lowerPendant],
+  ["helmet-horned", lowerPendant],
+  ["beads", lowerPendant],
+  ["scarf", lowerPendant],
   ["plate", characterManifestReferenceValidator.parse(fitted.necklace.overPlate)],
   [
     "hooded-cloak",
@@ -323,18 +389,7 @@ const drapeBase = new Set([
   "shirt",
   "pants",
   "sandals",
-  "tabi",
-  "footarmour",
-  "legarmour",
-]);
-const pendantLayers = new Set([
-  ...drapeBase,
-  "necklace",
-  "hood",
-  "hood-horned",
-  "helmet-horned",
-  "beads",
-  "scarf",
+  ...footwear,
 ]);
 
 // The plate sleeves and greaves share the tunic rig and require matching boots.
@@ -2335,9 +2390,13 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
           if (profile === "plate" && (wardrobeGroups.get(slot) ?? slot) === "CHEST")
             return;
           if (
-            appearance.layers.some(
-              (other) =>
-                other !== layer && other !== inner && !starterLayers.has(other.profile),
+            !hasClearance(
+              appearance.layers,
+              layer,
+              inner,
+              fits,
+              starterLayers,
+              fitClearance.get(profile),
             )
           )
             return;
@@ -2351,13 +2410,14 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
       if (shapes) {
         const garment = appearance.layers.find((layer) => shapes.has(layer.profile));
         if (garment) {
-          // Each drape follows one garment. Another layer can cross its folds or chain.
           if (
-            appearance.layers.some(
-              (layer) =>
-                layer !== garment &&
-                layer.profile !== profile &&
-                !drapeBase.has(layer.profile),
+            !hasClearance(
+              appearance.layers,
+              layer,
+              garment,
+              shapes,
+              drapeBase,
+              clearOfCollar,
             )
           )
             return;
@@ -2365,11 +2425,6 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
           if (!shape) return;
           result.set(profile, shape);
           location = profile === "necklace" ? "pendant" : profile;
-        } else if (
-          profile === "necklace" &&
-          appearance.layers.every((layer) => pendantLayers.has(layer.profile))
-        ) {
-          location = "pendant";
         }
       }
       if (accessories.has(location)) return;
@@ -2377,8 +2432,6 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
     }
   }
   if (matchedSet) return result;
-  if (accessories.has("pendant") && accessories.has("neck"))
-    result.set("necklace", lowerPendant);
   const coversHair =
     result.has("helmet-horned") ||
     result.has("hood") ||
