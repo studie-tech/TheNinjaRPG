@@ -3430,3 +3430,57 @@ it.each(["Male", "Female"])(
     }
   },
 );
+
+it.each(["Male", "Female"])(
+  "keeps %s tied hair clear of collars and selects the covered style under a hood",
+  async (gender) => {
+    for (const [trait, hair] of [
+      ["Tied Hair", "hair-tied"],
+      ["Topknot", "hair-topknot"],
+      ["Low Ponytail", "hairstyle-17b4801af2"],
+    ] as const) {
+      const starter = resolveSpriteAppearance({
+        gender,
+        attributes: [trait, "Blue Hair"],
+      });
+      const saved = structuredClone(starter);
+      const shirt = fittedModelReferences(starter, lookup);
+      expect(shirt?.get(hair)?.sha256).toBe(fitted[hair].aboveCollar.sha256);
+      const robe = { slot: "CHEST", profile: "robe", color: "gray" };
+      const pendant = { slot: "ITEM_1", profile: "necklace", color: "gold" };
+      const ring = { slot: "KEYSTONE", profile: "ring", color: "gold" };
+      for (const layers of [
+        [robe, pendant, ring],
+        [ring, pendant, robe],
+      ]) {
+        const look = withSpriteEquipment(starter, layers);
+        const refs = fittedModelReferences(look, lookup);
+        expect(refs?.get(hair)?.sha256).toBe(fitted[hair].aboveCollar.sha256);
+        expect(await resolveFittedModelReferences(look, lookup)).toEqual(refs);
+        expect(
+          fittedModelReferences(look, (id) =>
+            id === hair ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
+      }
+      const covered = withSpriteEquipment(starter, [
+        { slot: "HEAD", profile: "hood", color: "gray" },
+      ]);
+      expect(fittedModelReferences(covered, lookup)?.get(hair)?.sha256).toBe(
+        fitted[hair].manifest.sha256,
+      );
+      for (const [slot, profile] of [
+        ["HEAD", "glasses"],
+        ["ITEM_1", "scarf"],
+        ["CHEST", "hooded-cloak"],
+        ["KEYSTONE", "piercing"],
+      ] as const) {
+        const blocked = withSpriteEquipment(starter, [
+          { slot, profile, color: "gray" },
+        ]);
+        expect(fittedModelReferences(blocked, lookup)).toBeUndefined();
+      }
+      expect(starter).toEqual(saved);
+    }
+  },
+);
