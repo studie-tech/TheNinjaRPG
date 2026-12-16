@@ -11,6 +11,24 @@ const foxTailPants = "yT1hFiwBqw7ZTu3eQOW9P";
 
 const foxTails = [foxTailPants, "AOIDPvY_Ko3lPbdUxofKL", "VdFaEliF0d6rz-1orjL6S"];
 
+const tailGarments = new Map<string, CharacterManifestReference>([
+  [
+    "hooded-cloak",
+    characterManifestReferenceValidator.parse(fitted["hooded-cloak"].withFoxTail),
+  ],
+  ["robe", characterManifestReferenceValidator.parse(fitted.robe.withFoxTail)],
+  ["skirt", characterManifestReferenceValidator.parse(fitted.skirt.withFoxTail)],
+]);
+const tailBase = new Set([
+  "body",
+  "head-hard",
+  "head-soft",
+  "hair-short",
+  "shirt",
+  "pants",
+  "sandals",
+]);
+
 // The fan outfit has glass panels on the robe and a shorter sash that clears them.
 const echoFits = new Map([
   [
@@ -2351,13 +2369,25 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
       if (result.has("scarf")) result.set("scarf", highScarf);
     }
   }
-  // The tail needs an open back and the pouch sits against the fitted waistband.
+  // The pouch sits against the fitted waistband.
   if (result.has("belt") && !result.has(foxTailPants)) return;
-  if (
-    foxTails.some((id) => result.has(id)) &&
-    (result.has("robe") || result.has("hooded-cloak") || result.has("skirt"))
-  )
-    return;
+  const tail = foxTails.find((id) => result.has(id));
+  if (tail) {
+    // The opening follows one tail. Stacked garments can cover the opening.
+    const garment = appearance.layers.find((layer) => tailGarments.has(layer.profile));
+    if (garment) {
+      if (
+        appearance.layers.some(
+          (layer) =>
+            layer !== garment && layer.profile !== tail && !tailBase.has(layer.profile),
+        )
+      )
+        return;
+      const shape = tailGarments.get(garment.profile);
+      if (!shape) return;
+      result.set(garment.profile, shape);
+    }
+  }
   // The ear profiles supply hair. The armor has an integral collar and pendant.
   if (
     foxEars.some((id) => result.has(id)) &&
