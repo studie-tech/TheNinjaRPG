@@ -405,7 +405,8 @@ const fitOver = (outer: string, reference: unknown, ...inner: string[]) => {
 // These shells leave different amounts of room above the shoulders.
 export const hoodFoldFor = (
   reference?: CharacterManifestReference,
-): "shoulders" | "tail" | undefined => {
+): "shoulders" | "tail" | "low" | undefined => {
+  if (reference?.sha256 === lowRimCloak.sha256) return "low";
   if (reference?.sha256 === fitted["hooded-cloak"].aboveShoulders.sha256)
     return "shoulders";
   if (reference?.sha256 === fitted["hooded-cloak"].withFoxTail.sha256) return "tail";
@@ -433,8 +434,21 @@ const raisedHoodCuts = new Set([
   "hairstyle-fc1d81d2e1",
 ]);
 
-export const raisedHoodFit = (profile: string) => {
-  if (!raisedHoodCuts.has(profile)) return;
+export const raisedHoodFit = (
+  profile: string,
+  fold: ReturnType<typeof hoodFoldFor>,
+  crowned: boolean,
+) => {
+  if (fold === "low") {
+    // This cloak already has a lowered front rim. Only the longer locks need a lift at the back.
+    return profile === lowPonytail ||
+      profile === "hair-flowing" ||
+      profile === "hairstyle-0f0698794a"
+      ? ("standard" as const)
+      : undefined;
+  }
+  if (fold !== "shoulders" || !raisedHoodCuts.has(profile)) return;
+  if (crowned && profile === lowPonytail) return "gathered" as const;
   if (profile === "hair-ponytail" || profile === "hair-topknot") return "high" as const;
   if (profile === "hair-braid" || profile === "hairstyle-88aa5bb834")
     return "braided" as const;
@@ -3464,29 +3478,10 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
         )
       )
         return;
-      if (
-        needsLowRim &&
-        (hair.profile === "hair-flowing" || hair.profile === "hairstyle-0f0698794a")
-      )
-        return;
       // A plate or tail changes the shell. Never overwrite its shape with a hood fold.
       if (hasFittedHairline(hair.profile) && result.has("hooded-cloak")) {
         const cloak = result.get("hooded-cloak");
         const fold = hoodFoldFor(cloak);
-        // Long, wide locks cannot pass between the raised hood and the crown.
-        if (
-          fold === "shoulders" &&
-          result.has("crown") &&
-          (hair.profile === lowPonytail ||
-            hair.profile === "hair-flowing" ||
-            hair.profile === "hairstyle-0f0698794a")
-        )
-          return;
-        if (
-          needsLowRim &&
-          (hair.profile === lowPonytail || hair.profile === "hair-low-spikes")
-        )
-          return;
         if (!fold) {
           if (cloak !== fittings.get("hooded-cloak")?.manifest) return;
           if (!needsLowRim) result.set("hooded-cloak", foldedCloak);
