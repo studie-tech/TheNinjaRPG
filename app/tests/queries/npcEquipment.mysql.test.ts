@@ -181,6 +181,81 @@ describeWithDatabase("NPC visual equipment", () => {
     expect(await db.select().from(userItem)).toHaveLength(0);
   });
 
+  it("preserves authored layers when equipping chest pieces and shared trouser dyes", async () => {
+    const db = await getTestDatabase();
+    const outfits = [
+      {
+        actor: {
+          userId: "f8F9ZRiwifvb5qkFVXW0W",
+          isAi: true,
+          isSummon: false,
+          avatar:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-f8F9ZRiwifvb5qkFVXW0W-main-d5db3c80aea1.webp",
+          avatarLight:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-f8F9ZRiwifvb5qkFVXW0W-thumbnail-a491bce6d674.png",
+        },
+        slot: "CHEST",
+        itemId: "outfit-tide-wrap",
+        variantId: null,
+      },
+      {
+        actor: {
+          userId: "WxsmoaAoV0y8vqcWYw96y",
+          isAi: true,
+          isSummon: false,
+          avatar:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-WxsmoaAoV0y8vqcWYw96y-main-a44d592648f5.webp",
+          avatarLight:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-WxsmoaAoV0y8vqcWYw96y-thumbnail-804a2a725bf9.png",
+        },
+        slot: "CHEST",
+        itemId: "outfit-winter-guard-vest",
+        variantId: null,
+      },
+      {
+        actor: {
+          userId: "BUxrRsXKaEEPV01CUKbl6",
+          isAi: true,
+          isSummon: false,
+          avatar:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-BUxrRsXKaEEPV01CUKbl6-main-2cfc68fccf4b.webp",
+          avatarLight:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-BUxrRsXKaEEPV01CUKbl6-thumbnail-7361fd6a3c91.png",
+        },
+        slot: "CHEST",
+        itemId: "outfit-court-coat",
+        variantId: "outfit-court-coat-royal-purple",
+      },
+      {
+        actor: {
+          userId: "Vg5Tqp6mBvOJsm5zPMpdv",
+          isAi: true,
+          isSummon: false,
+          avatar:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Vg5Tqp6mBvOJsm5zPMpdv-main-6727156fd8c8.webp",
+          avatarLight:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Vg5Tqp6mBvOJsm5zPMpdv-thumbnail-9fe48d3fa557.png",
+        },
+        slot: "LEGS",
+        itemId: "deck-warden-trousers",
+        variantId: "deck-warden-trousers-black-fittings",
+      },
+    ] as const;
+    await insertUsers(outfits.map(({ actor }) => actor));
+    await runRawSql(migration);
+    await runRawSql(migration);
+    for (const { actor, slot, itemId, variantId } of outfits) {
+      const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+      expect(cosmeticSlots).toMatchObject([{ slot, itemId, variantId }]);
+      const outfit = resolveWorldActorAppearance(actor);
+      const dressed = resolveNpcEquipment({ ...actor, cosmeticSlots });
+      if (!outfit || !dressed) throw Error("Missing registered outfit");
+      expect(dressed).toEqual(outfit);
+      expect(fittedModelReferences(dressed, lookupProfile)).toBeDefined();
+    }
+    expect(await db.select().from(userItem)).toHaveLength(0);
+  });
+
   it("skips a new trouser assignment when its dye has been edited", async () => {
     const db = await getTestDatabase();
     await runRawSql(migration);
