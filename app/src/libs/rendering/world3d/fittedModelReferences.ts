@@ -784,6 +784,51 @@ const foundryOutfit = new Map([
   ["SASH", "ragged-guard-sash"],
 ]);
 
+const bellWatcherOutfit = new Map([
+  ["body", "shadow-body"],
+  ["head", "shadow-head"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["HAND", "gloves"],
+  ["HEAD", "conical-travel-hat"],
+  ["FACE", "mask"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["WAIST", "ragged-guard-sash"],
+  ["NECKLACE", "scarf"],
+  ["FOREARMS", "wrapped-forearm-plates"],
+  ["SHINS", "bound-shin-guards"],
+  ["EYES", "glowing-eyes"],
+  ["SCARF", "long-field-scarf"],
+  ["SHOULDERS", "left-lapped-pauldron"],
+]);
+
+const stormEnforcerOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-field-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "long-sleeved-field-coat"],
+  ["NECK", "neck-wrap"],
+  ["hair", "hair-short"],
+  ["beard", "beard-stubble"],
+  ["BELT", "belt-double"],
+  ["SHOULDERS", "field-shoulder-guards"],
+]);
+
+const subakuGruntOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-flowing"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "ceremonial-wrap"],
+  ["FACE", "smooth-face-mask"],
+  ["HEAD", "pact-horns"],
+  ["NECKLACE", "beads"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["WAIST", "ragged-guard-sash"],
+]);
+
 const goroOutfit = new Map([
   ["body", "body"],
   ["head", "head-hard"],
@@ -2369,6 +2414,9 @@ const completeOutfits = {
     houndmasterOutfit,
     doormanOutfit,
     foundryOutfit,
+    bellWatcherOutfit,
+    stormEnforcerOutfit,
+    subakuGruntOutfit,
     goroOutfit,
     sunPraiserOutfit,
     houseHeraldOutfit,
