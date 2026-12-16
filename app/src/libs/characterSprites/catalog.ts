@@ -273,19 +273,33 @@ export const spriteBodyPartMasks = (
   );
 };
 
+// Starter garments can also be explicitly equipped in inventory or wardrobe slots.
+// A garment replacing the starter slot must cover both copies, never itself.
+const starterGarments = new Map([
+  ["shirt", "shirt"],
+  ["legs", "pants"],
+  ["feet", "sandals"],
+]);
+
 /** Apply outfit replacement slots consistently before rendering, framing or loading preview media. */
 export const visibleSpriteLayers = (
   catalog: Pick<CharacterCatalog, "designs">,
   appearance: SpriteAppearance,
 ) => {
-  const replaced = new Set<string>(
-    appearance.layers.flatMap((layer) =>
-      (catalog.designs[layer.profile]?.replacementSlots ?? []).filter(
-        (slot) => slot !== layer.slot,
-      ),
-    ),
+  const replaced = new Set<string>();
+  const coveredGarments = new Set<string>();
+  for (const layer of appearance.layers) {
+    for (const slot of catalog.designs[layer.profile]?.replacementSlots ?? []) {
+      if (slot === layer.slot) continue;
+      replaced.add(slot);
+      const garment = starterGarments.get(slot);
+      if (garment && garment !== layer.profile) coveredGarments.add(garment);
+    }
+  }
+  return appearance.layers.filter(
+    (layer) =>
+      (!layer.slot || !replaced.has(layer.slot)) && !coveredGarments.has(layer.profile),
   );
-  return appearance.layers.filter((layer) => !layer.slot || !replaced.has(layer.slot));
 };
 
 /** Restore editable variants from shared tables for editor delivery and bundled asset seeds. */
