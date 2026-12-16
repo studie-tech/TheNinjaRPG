@@ -6760,7 +6760,6 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             slot: "legs",
             profile: "pants",
             color: "black",
-            materialColors: {},
           },
           {
             slot: "feet",
@@ -6849,7 +6848,6 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             slot: "legs",
             profile: "pants",
             color: "black",
-            materialColors: {},
           },
           {
             slot: "feet",
@@ -6967,7 +6965,6 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             slot: "legs",
             profile: "pants",
             color: "black",
-            materialColors: {},
           },
           {
             slot: "feet",
@@ -7375,7 +7372,6 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             slot: "LEGS",
             profile: "pants",
             color: "black",
-            materialColors: {},
           },
           {
             slot: "CHEST",
