@@ -1029,20 +1029,20 @@ const executeClaimedQuestConsequences = async ({
       : undefined;
   // Title grants advance userData.updatedAt in SQL; finish them before concurrent
   // snapshot-claiming consequences (isolated starts, battle initiation) run.
-  const fenceFailRewards =
-    Boolean(failRewardPayout) &&
-    (startedQuestIds.length > 0 || Boolean(opponent)) &&
-    [...failedRewardsByQuest.values()].some(
-      (reward) => reward.reward_titles.length > 0,
-    );
-  const fencedFailRewardResult = fenceFailRewards ? await failRewardPayout : undefined;
+  if (
+    failRewardPayout &&
+    (startedQuestIds.length > 0 || opponent) &&
+    [...failedRewardsByQuest.values()].some((reward) => reward.reward_titles.length > 0)
+  ) {
+    await failRewardPayout;
+  }
   // Start the delivery once so the mutation phase and the success check share one execution.
   const itemRemoval = deliverQuestItems(client, user.userId, deliveries);
   // A battle owns the delivered stacks once it starts, so deliveries finish first.
   if (opponent && deliveries.length > 0) await itemRemoval;
-  const [, parallelFailRewardResult, , , itemsRemoved] = await Promise.all([
+  const [, failRewardResult, , , itemsRemoved] = await Promise.all([
     startedQuestIds.length === 0 ? closeQuests : undefined,
-    fenceFailRewards ? undefined : failRewardPayout,
+    failRewardPayout,
     startedQuestIds.length > 0
       ? (async () => {
           const quests = await listQuestsByIds(client, startedQuestIds);
@@ -1180,16 +1180,12 @@ const executeClaimedQuestConsequences = async ({
         })()
       : Promise.resolve(),
   ]);
-  const failRewardResult = fencedFailRewardResult ??
-    parallelFailRewardResult ?? {
-      failRewardsGranted: false,
-      failRewardItemsGranted: false,
-    };
   return {
     battleUserUpdate,
     committedActivity: battleActivity ?? questActivity,
     itemsRemoved,
-    ...failRewardResult,
+    failRewardsGranted: failRewardResult?.failRewardsGranted ?? false,
+    failRewardItemsGranted: failRewardResult?.failRewardItemsGranted ?? false,
   };
 };
 

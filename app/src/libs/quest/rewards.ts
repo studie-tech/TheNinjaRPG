@@ -481,7 +481,6 @@ export const getFailedObjectiveRewardsByQuest = (
     const payloads = rewardPayloads(objective).map((payload) =>
       ObjectiveReward.parse(payload),
     );
-    if (payloads.length === 0) continue;
     const existing = payloadsByQuest.get(questId);
     if (existing) {
       existing.push(...payloads);
