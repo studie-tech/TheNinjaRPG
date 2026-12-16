@@ -60,6 +60,25 @@ const description = (
 afterEach(() => vi.restoreAllMocks());
 
 describe("physical scenery layout", () => {
+  it("keeps every published frame bound to its intended scenery model", () => {
+    const grid = ground();
+    const tile = grid.toArray()[0]!;
+    const catalog: WorldSceneryCatalog = published;
+    for (const source of catalog.sources) {
+      const sprite = description({
+        image: source.image,
+        frame: source.frame,
+        x: tile.x,
+        groundY: tile.y,
+      });
+      const result = worldSceneryLayout([sprite], grid, catalog);
+      expect(result.missingAssets).toBe(0);
+      const group = result.groups.get(source.profile);
+      expect(group?.definition).toBe(catalog.models[source.profile]);
+      expect(group?.matrices).toHaveLength(1);
+    }
+  });
+
   it("resolves every static camp prop through its exact artwork identity", () => {
     const grid = ground(),
       tile = grid.toArray()[0]!;
