@@ -2,19 +2,13 @@ import { gunzipSync } from "node:zlib";
 import type { pvpArchiveOpening } from "@/drizzle/schema";
 import { type archiveHistory, archiveSteps } from "@/queries/pvpArchive";
 import type { DrizzleClient } from "@/server/db";
-import { type Opening, pseudonym } from "./snapshot";
+import { fingerprint, type Opening } from "./snapshot";
 
 type History = Awaited<ReturnType<typeof archiveHistory>>;
 type Step = Awaited<ReturnType<typeof archiveSteps>>[number];
 
-const timeline = (
-  steps: Step[],
-  players: Opening["players"],
-  secret: string,
-  version: number,
-) => {
-  const index = (id: string) =>
-    players.findIndex((p) => p.id === pseudonym(secret, id));
+const timeline = (steps: Step[], players: Opening["players"], version: number) => {
+  const index = (id: string) => players.findIndex((p) => p.id === id);
   const pools = players.map(({ hp, cp, sp }) => ({ hp, cp, sp }));
   let previous = -1;
   let loadout = -1;
@@ -76,16 +70,15 @@ export const summarize = async (
   db: DrizzleClient,
   row: typeof pvpArchiveOpening.$inferSelect,
   history: History,
-  secret: string,
 ) => {
   const opening = JSON.parse(gunzipSync(row.snapshot).toString()) as Opening;
-  if (opening.battle !== pseudonym(secret, row.battleId))
-    throw new Error("Archive key mismatch");
+  if (opening.battle !== fingerprint(row.battleId))
+    throw new Error("Archive battle mismatch");
   const outcomes = new Map<string, string>();
   for (const h of history) {
     if (h.battleId !== row.battleId) continue;
-    if (h.a) outcomes.set(pseudonym(secret, h.attacker), h.a);
-    if (h.d) outcomes.set(pseudonym(secret, h.defender), h.d);
+    if (h.a) outcomes.set(h.attacker, h.a);
+    if (h.d) outcomes.set(h.defender, h.d);
   }
   const players = opening.players.map((p) => ({
     ...p,
@@ -98,7 +91,7 @@ export const summarize = async (
     steps.push(...part);
     if (part.length < 50) break;
   }
-  const events = timeline(steps, players, secret, row.version);
+  const events = timeline(steps, players, row.version);
   if (!events) return;
   return { ...opening, players, events, endedAt: events.at(-1)?.at };
 };

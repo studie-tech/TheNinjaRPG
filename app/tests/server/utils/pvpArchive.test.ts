@@ -11,8 +11,8 @@ import {
 } from "@/drizzle/schema";
 import { createEmptyExtraState } from "@/libs/combat/util";
 import {
-  archiveSecret,
   captureOpening,
+  isPvpArchiveEnabled,
   recordOpening,
 } from "@/server/utils/pvpArchive/snapshot";
 import { type ArchiveStorage, decodeFile } from "@/server/utils/pvpArchive/storage";
@@ -31,7 +31,6 @@ import {
   resetTables,
 } from "../../setup/testDatabase";
 
-const secret = "test-key".repeat(5);
 const now = new Date("2026-04-04T12:00:00Z");
 const fixture = () =>
   makeCompleteBattle({
@@ -59,19 +58,21 @@ const memory = () => {
   };
   return storage;
 };
-restoreEnvAfterEach("CRON_SECRET", "PVP_ARCHIVE_SECRET", "UPLOADTHING_TOKEN");
-it("requires both the standard UploadThing token and a separate pseudonym key", () => {
-  process.env.PVP_ARCHIVE_SECRET = secret;
-  delete process.env.UPLOADTHING_TOKEN;
-  expect(archiveSecret()).toBeUndefined();
+restoreEnvAfterEach("CRON_SECRET", "PVP_ARCHIVE_ENABLED", "UPLOADTHING_TOKEN");
+it("requires explicit opt-in and the standard UploadThing token", () => {
   process.env.UPLOADTHING_TOKEN = "test";
-  expect(archiveSecret()).toBe(secret);
-  process.env.PVP_ARCHIVE_SECRET = "short";
-  expect(archiveSecret()).toBeUndefined();
+  delete process.env.PVP_ARCHIVE_ENABLED;
+  expect(isPvpArchiveEnabled()).toBe(false);
+  process.env.PVP_ARCHIVE_ENABLED = "false";
+  expect(isPvpArchiveEnabled()).toBe(false);
+  process.env.PVP_ARCHIVE_ENABLED = "true";
+  expect(isPvpArchiveEnabled()).toBe(true);
+  delete process.env.UPLOADTHING_TOKEN;
+  expect(isPvpArchiveEnabled()).toBe(false);
 });
 it("requires cron authentication even while disabled", async () => {
   process.env.CRON_SECRET = "test";
-  delete process.env.PVP_ARCHIVE_SECRET;
+  delete process.env.PVP_ARCHIVE_ENABLED;
   expect((await GET(new Request("http://localhost"))).status).toBe(401);
   expect(
     await (
@@ -81,18 +82,18 @@ it("requires cron authentication even while disabled", async () => {
     ).json(),
   ).toEqual({ skipped: true });
 });
-it("excludes PvE and isolates pseudonyms", () => {
+it("excludes PvE and preserves player IDs", () => {
   const battle = fixture();
-  const a = captureOpening(battle, secret);
-  expect(a?.players[0]?.id).not.toBe(captureOpening(battle, "another")?.players[0]?.id);
+  const a = captureOpening(battle);
+  expect(a?.players[0]?.id).toBe("raw-player");
   expect(a?.players[0]?.items[0]?.id).toBe("weapon-1");
   battle.usersState[1]!.isAi = true;
-  expect(captureOpening(battle, secret)).toBeNull();
+  expect(captureOpening(battle)).toBeNull();
 });
 
 describeWithDatabase("PvP archive handoff", () => {
   beforeEach(async () => {
-    process.env.PVP_ARCHIVE_SECRET = secret;
+    process.env.PVP_ARCHIVE_ENABLED = "true";
     process.env.UPLOADTHING_TOKEN = "test";
     const db = await getTestDatabase();
     await resetTables(pvpArchive, pvpArchiveOpening, battleAction, battleHistory);
@@ -128,7 +129,6 @@ describeWithDatabase("PvP archive handoff", () => {
     const storage = memory();
     const failed = await archivePvp(
       db,
-      secret,
       {
         ...storage,
         async upload() {
@@ -144,7 +144,6 @@ describeWithDatabase("PvP archive handoff", () => {
       (
         await archivePvp(
           db,
-          secret,
           {
             ...storage,
             async read() {
@@ -158,12 +157,12 @@ describeWithDatabase("PvP archive handoff", () => {
     const [pending] = await db.select().from(pvpArchive);
     expect(pending?.payload).toBeTruthy();
     expect(pending?.fileKey).toBeNull();
-    expect((await archivePvp(db, secret, storage, now)).verified).toBe(1);
-    expect((await archivePvp(db, secret, storage, now)).verified).toBe(0);
+    expect((await archivePvp(db, storage, now)).verified).toBe(1);
+    expect((await archivePvp(db, storage, now)).verified).toBe(0);
     const [receipt] = await db.select().from(pvpArchive);
     expect(receipt?.payload).toBeNull();
     const [record] = decodeFile(await storage.read(receipt!.fileKey!), receipt!);
-    expect(JSON.stringify(record)).not.toContain("raw-");
+    expect(JSON.stringify(record)).not.toContain("raw-name");
     expect(record?.players[0]).toMatchObject({ level: 37, outcome: "Won" });
     expect(record?.events[0]).toMatchObject({
       actor: 0,
@@ -175,7 +174,8 @@ describeWithDatabase("PvP archive handoff", () => {
   it("exports the requested UTC window and removes corrupt partial downloads", async () => {
     const db = await getTestDatabase();
     const storage = memory();
-    await archivePvp(db, secret, storage, now);
+    await archivePvp(db, storage, now);
+    process.env.PVP_ARCHIVE_ENABLED = "false";
     const dir = await mkdtemp(join(tmpdir(), "pvp-archive-"));
     const output = join(dir, "export.jsonl");
     try {
@@ -195,7 +195,13 @@ describeWithDatabase("PvP archive handoff", () => {
         ),
       ).rejects.toThrow("export failed");
       expect((await exportPvp(db, storage, start, now, output)).exported).toBe(1);
-      expect(JSON.parse(await readFile(output, "utf8")).schema).toBe(1);
+      expect(JSON.parse(await readFile(output, "utf8"))).toMatchObject({
+        schema: 1,
+        players: [
+          { id: "raw-player", outcome: "Won" },
+          { id: "raw-enemy", outcome: "Lost" },
+        ],
+      });
       await expect(exportPvp(db, storage, start, now, output)).rejects.toThrow();
       expect(
         (
@@ -217,13 +223,12 @@ describeWithDatabase("PvP archive handoff", () => {
     await db
       .update(battleAction)
       .set({ replay: { format: 2, kind: "step", previousVersion: 1, complete: true } });
-    expect((await archivePvp(db, secret, memory(), now)).deferred).toBe(1);
+    expect((await archivePvp(db, memory(), now)).deferred).toBe(1);
     await db
       .update(battleAction)
       .set({ replay: { format: 2, kind: "step", previousVersion: -1 } });
     expect(
-      (await archivePvp(db, secret, memory(), secondsFromDate(2 * HOUR_S, now)))
-        .deferred,
+      (await archivePvp(db, memory(), secondsFromDate(2 * HOUR_S, now))).deferred,
     ).toBe(1);
     expect(await db.select().from(pvpArchive)).toHaveLength(0);
   });
@@ -231,10 +236,10 @@ describeWithDatabase("PvP archive handoff", () => {
     const db = await getTestDatabase();
     await recordOpening(db, fixture(), 2);
     await recordOpening(db, fixture(), 1);
-    expect((await archivePvp(db, secret, memory(), now)).deferred).toBe(1);
+    expect((await archivePvp(db, memory(), now)).deferred).toBe(1);
     expect((await db.select().from(pvpArchiveOpening))[0]?.version).toBe(2);
     expect(
-      (await archivePvp(db, secret, memory(), secondsFromDate(73 * HOUR_S, now))).stale,
+      (await archivePvp(db, memory(), secondsFromDate(73 * HOUR_S, now))).stale,
     ).toBe(1);
   });
   it("retains a visible receipt on prolonged outage", async () => {
@@ -242,7 +247,6 @@ describeWithDatabase("PvP archive handoff", () => {
     const storage = memory();
     await archivePvp(
       db,
-      secret,
       {
         ...storage,
         async read() {
@@ -253,8 +257,7 @@ describeWithDatabase("PvP archive handoff", () => {
     );
     expect((await db.select().from(pvpArchive))[0]?.fileKey).toBeTruthy();
     expect(
-      (await archivePvp(db, secret, storage, secondsFromDate(73 * HOUR_S, now)))
-        .expired,
+      (await archivePvp(db, storage, secondsFromDate(73 * HOUR_S, now))).expired,
     ).toBe(1);
     expect((await db.select().from(pvpArchive))[0]).toMatchObject({
       verifiedAt: null,

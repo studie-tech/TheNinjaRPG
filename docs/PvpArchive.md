@@ -6,8 +6,10 @@ The archive is opt-in. It collects new human PvP matches from admission onwards.
 
 1. Apply the migration creating `PvpArchiveOpening` and `PvpArchive`.
 2. Reuse the server’s existing `UPLOADTHING_TOKEN`. Enable ACL overrides for private uploads. Confirm unsigned access is denied with a synthetic file. Keep archives off the media CDN. Anyone with administrative access to this UploadThing app can also access the archives.
-3. Set `PVP_ARCHIVE_SECRET` to an independent, stable random secret of at least 32 characters. Keep both settings restricted to the intended deployment. Rotating this key breaks continuity between pseudonyms and prevents pending openings from being matched. Drain the queue before changing it.
-4. Verify the authenticated `/api/pvp-archive` job runs at minute 17 UTC each hour. Both variables are required. Removing them pauses processing as well as collection, including expiry of queued rows.
+3. Set `PVP_ARCHIVE_ENABLED=true` only on the deployment collecting matches. Collection requires both the explicit flag and a nonempty `UPLOADTHING_TOKEN`.
+4. Verify the authenticated `/api/pvp-archive` job runs at minute 17 UTC each hour. Setting the flag to `false` or removing it stops new snapshots and pauses the worker, including retries and queue expiry. On resumption the worker expires overdue rows before processing. The normal battle cleaner runs independently.
+
+Each `players[].id` is the game user ID at battle time. Restrict access to files, queued snapshots and local exports. Account renames and deletion do not automatically rewrite archived IDs. Include these records in retention and deletion procedures.
 
 Only a compressed mechanical snapshot is saved on admission and confirmed lobby changes. There are no additional queries on the action path. Each hour the worker checks up to 96 openings, starting one hour after the fight starts. It requires a continuous terminal replay (up to 500 steps), a matching loadout version and a recorded outcome. It stages gzip JSON Lines in batches up to 512 KiB, then attempts up to 24 uploads or retries. Uploads use private ACLs. A signed read must verify SHA-256, byte length, schema, distinct battle IDs and count before the database releases the staged bytes.
 
@@ -28,13 +30,13 @@ Openings expire after 72 hours. Staged bytes have a separate 72-hour retry budge
 
 ## Export for analysis
 
-From `app/`, use the normal server environment with a read-only database connection and the existing `UPLOADTHING_TOKEN`. The export does not require the pseudonym secret. Supply a UTC start date and exclusive end date by battle start, and a new path outside the repository.
+From `app/`, use the normal server environment with a read-only database connection and the existing `UPLOADTHING_TOKEN`. Run this command manually. It also works when collection is disabled. Supply a UTC start date and exclusive end date by battle start, and a new path outside the repository.
 
 ```sh
 bun scripts/export-pvp.ts 2027-01-01 2027-02-01 ~/pvp-january.jsonl
 ```
 
-The exporter rechecks files, removes duplicate battles, reports unverified counts in overlapping batches and writes owner-only output. Treat the records as sensitive pseudonymous data. Query the file locally with DuckDB, for example.
+The exporter rechecks files, removes duplicate battles, reports unverified counts in overlapping batches and writes owner-only output. Treat the records as identifiable player data. Query the file locally with DuckDB, for example.
 
 ```sql
 WITH participants AS (

@@ -1,4 +1,4 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import * as Sentry from "@sentry/nextjs";
 import { PvpBattleTypes } from "@/drizzle/constants";
@@ -9,19 +9,15 @@ import { saveArchiveOpening } from "@/queries/pvpArchive";
 import type { DrizzleClient } from "@/server/db";
 import { HOUR_S, secondsFromDate } from "@/utils/time";
 
-export const archiveSecret = () => {
-  const key = process.env.PVP_ARCHIVE_SECRET;
-  return process.env.UPLOADTHING_TOKEN && key && key.length >= 32 ? key : undefined;
-};
+export const isPvpArchiveEnabled = () =>
+  process.env.PVP_ARCHIVE_ENABLED === "true" &&
+  Boolean(process.env.UPLOADTHING_TOKEN?.trim());
 
 export const fingerprint = (content: unknown) =>
   createHash("sha256")
     .update(JSON.stringify(content ?? null))
     .digest("hex")
     .slice(0, 24);
-export const pseudonym = (secret: string, id: string) =>
-  createHmac("sha256", secret).update(id).digest("hex").slice(0, 32);
-
 const tag = (e: BattleEffect) => ({
   type: e.type,
   source: e.fromType,
@@ -30,7 +26,7 @@ const tag = (e: BattleEffect) => ({
 });
 
 /** Allowlist mechanical attributes only. Never serialize a user row or catalog text. */
-export const captureOpening = (battle: Battle, secret: string) => {
+export const captureOpening = (battle: Battle) => {
   const players = battle.usersState.filter(
     (u) => !u.isAi && !u.isSummon && !u.isSummonTemplate,
   );
@@ -41,13 +37,12 @@ export const captureOpening = (battle: Battle, secret: string) => {
   )
     return null;
   const { extraState: state } = battle;
-  const key = (id: string) => pseudonym(secret, id);
   const versions: Record<string, string> = {};
   // The action resolver maintains injected cooldown rows. Resolve on an isolated copy.
   const copy = structuredClone(battle);
   return {
     schema: 1,
-    battle: key(battle.id),
+    battle: fingerprint(battle.id),
     mode: battle.battleType,
     startedAt: battle.createdAt,
     config: fingerprint(state.dmgConfig),
@@ -56,7 +51,7 @@ export const captureOpening = (battle: Battle, secret: string) => {
       const bloodline = u.bloodlineId;
       if (bloodline) versions[bloodline] = fingerprint(state.bloodlines[bloodline]);
       return {
-        id: key(u.userId),
+        id: u.userId,
         first: battle.activeUserId === u.userId,
         aggressor: u.isAggressor,
         level: u.level,
@@ -128,10 +123,9 @@ export const recordOpening = async (
   battle: Battle,
   version: number,
 ) => {
-  const secret = archiveSecret();
-  if (!secret) return;
+  if (!isPvpArchiveEnabled()) return;
   try {
-    const opening = captureOpening(battle, secret);
+    const opening = captureOpening(battle);
     if (!opening) return;
     const snapshot = gzipSync(JSON.stringify(opening));
     if (snapshot.length > 128 * 1024) throw new Error("Oversized battle");

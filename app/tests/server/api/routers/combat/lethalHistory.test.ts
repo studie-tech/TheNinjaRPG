@@ -41,12 +41,11 @@ import {
 } from "../../../../setup/testDatabase";
 
 describeWithDatabase("lethal combat history", () => {
-  restoreEnvAfterEach("PVP_ARCHIVE_SECRET", "UPLOADTHING_TOKEN");
-  it("archives the committed PvP opening and terminal replay without exposing identities", async () => {
+  restoreEnvAfterEach("PVP_ARCHIVE_ENABLED", "UPLOADTHING_TOKEN");
+  it("archives the committed PvP opening and terminal replay with outcomes linked to user IDs", async () => {
     const db = await getTestDatabase();
     await resetTables(pvpArchive, pvpArchiveOpening);
-    const secret = "test-key".repeat(5);
-    process.env.PVP_ARCHIVE_SECRET = secret;
+    process.env.PVP_ARCHIVE_ENABLED = "true";
     process.env.UPLOADTHING_TOKEN = "test";
     const snapshot = await startLethalBattle("COMBAT");
     const caller = await callerFor(combatRouter, "killer");
@@ -72,22 +71,22 @@ describeWithDatabase("lethal combat history", () => {
       },
     };
     const now = secondsFromDate(2 * HOUR_S, new Date());
-    expect((await archivePvp(db, secret, storage, now)).deferred).toBe(1);
+    expect((await archivePvp(db, storage, now)).deferred).toBe(1);
     const victim = await callerFor(combatRouter, "victim");
     const lost = await victim.getBattle({ battleId: snapshot.id });
     expect(lost.result?.outcome).toBe("Lost");
     const retry = secondsFromDate(2 * HOUR_S, now);
-    expect(await archivePvp(db, secret, storage, retry)).toMatchObject({
+    expect(await archivePvp(db, storage, retry)).toMatchObject({
       verified: 1,
       failures: 0,
     });
-    expect((await archivePvp(db, secret, storage, retry)).verified).toBe(0);
+    expect((await archivePvp(db, storage, retry)).verified).toBe(0);
     const [receipt] = await db.select().from(pvpArchive);
     const [row] = decodeFile(payload, receipt!);
     expect(row?.players.some((p) => p.outcome === "Won")).toBe(true);
     expect(row?.events.some((e) => e.action === "basicAttack")).toBe(true);
-    expect(JSON.stringify(row)).not.toContain("killer");
-    expect(JSON.stringify(row)).not.toContain("victim");
+    expect(row?.players.find((p) => p.id === "killer")?.outcome).toBe("Won");
+    expect(row?.players.find((p) => p.id === "victim")?.outcome).toBe("Lost");
   });
   let trigger: ReturnType<typeof vi.spyOn<Pusher, "trigger">>;
   beforeEach(async () => {

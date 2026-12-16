@@ -94,7 +94,6 @@ const publish = async (
 /** Stage independently of object storage. Leave headroom for the final signed read. */
 export const archivePvp = async (
   db: DrizzleClient,
-  secret: string,
   storage: ArchiveStorage,
   now = new Date(),
 ) => {
@@ -118,7 +117,7 @@ export const archivePvp = async (
     const ready: Entry[] = [];
     const retry: string[] = [];
     const results = await Promise.allSettled(
-      rows.map((row) => summarize(db, row, history, secret)),
+      rows.map((row) => summarize(db, row, history)),
     );
     for (const [i, result] of results.entries()) {
       const row = rows[i];
