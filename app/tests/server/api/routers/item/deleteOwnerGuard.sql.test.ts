@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import {
   actionLog,
@@ -65,6 +65,8 @@ describeWithDatabase("item.delete owner guard", () => {
       { id: "cookieX1", name: "Other Cookie", itemType: "CONSUMABLE" },
     ]);
   });
+
+  afterEach(() => vi.restoreAllMocks());
 
   const userItemsOf = async (itemId: string) =>
     (await getTestDatabase())
