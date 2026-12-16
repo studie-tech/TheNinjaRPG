@@ -7,7 +7,6 @@ import {
   BLACKSTEEL_DOUBLE_AI_ID,
   BLACKSTEEL_LEAD_QUEST_IDS,
   BLACKSTEEL_PROCTOR_AI_ID,
-  BLACKSTEEL_PYRAMID_QUEST_ID,
   BLUE_BLADE_EYES_BLOODLINE_ID,
   CHUNIN_EXAM_QUEST_ID,
   CREATOR_TRIAL_FIRST_FORM,
@@ -121,7 +120,6 @@ export const RESERVED_CONTENT_IDS: Readonly<
     TUTORIAL_GENIN_EXAM_QUEST_ID,
     ...BLACKSTEEL_CHAPTERS.map(({ questId }) => questId),
     ...BLACKSTEEL_LEAD_QUEST_IDS,
-    BLACKSTEEL_PYRAMID_QUEST_ID,
     BLACKSTEEL_DEBRIEF_QUEST_ID,
     CHUNIN_EXAM_QUEST_ID,
     ...ONBOARDING_DAILY_QUEST_IDS,
@@ -140,14 +138,46 @@ export const RESERVED_CONTENT_IDS: Readonly<
 export const reservedContentDeletionError = (
   type: ReservedContentType,
   id: string,
-): string | null => {
+): string | null =>
+  isReservedContent(type, id)
+    ? "Cannot delete reserved content: game code depends on this ID. Remove its code references and reservation before deleting it."
+    : null;
+
+/** Whether game code depends on a definition of this type and ID. */
+export const isReservedContent = (type: ReservedContentType, id: string) =>
   // Compare conservatively across case, accents and trailing spaces so aliases cannot
   // bypass reservations on case-insensitive database lookups or shared character deletion.
-  const reserved = RESERVED_CONTENT_IDS[type].some(
+  RESERVED_CONTENT_IDS[type].some(
     (reservedId) => collator.compare(reservedId, id.trimEnd()) === 0,
   );
-  return reserved
-    ? "Cannot delete reserved content: game code depends on this ID. Remove its code references and reservation before deleting it."
+
+/** The quest fields that decide whether and when players can reach a quest. */
+type QuestPlacement = {
+  questType: string;
+  hidden: boolean;
+  prerequisiteQuestId?: string | null;
+};
+
+/**
+ * Refuse to move a reserved quest out of the place game code expects it: a story chapter
+ * whose type, visibility or prerequisite changes can strand every player on it. Only
+ * staff allowed to edit starter quests may override, for deliberate story changes.
+ */
+export const reservedQuestPlacementError = (
+  id: string,
+  previous: QuestPlacement,
+  next: QuestPlacement,
+  canOverride: boolean,
+): string | null => {
+  if (canOverride || !isReservedContent("quest", id)) return null;
+  const changed = [
+    previous.questType !== next.questType && "type",
+    previous.hidden !== next.hidden && "visibility",
+    (previous.prerequisiteQuestId || null) !== (next.prerequisiteQuestId || null) &&
+      "prerequisite",
+  ].filter(Boolean);
+  return changed.length > 0
+    ? `Cannot change the ${changed.join(", ")} of a reserved quest: game code depends on it (for example the story chapters). Create a new quest instead, or ask a content admin.`
     : null;
 };
 

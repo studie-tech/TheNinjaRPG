@@ -92,7 +92,10 @@ import {
   questAttemptBlockMessage,
 } from "@/libs/questRun";
 import { availableRanks } from "@/libs/rank";
-import { reservedContentDeletionError } from "@/libs/reservedContent";
+import {
+  reservedContentDeletionError,
+  reservedQuestPlacementError,
+} from "@/libs/reservedContent";
 import {
   buildRewardChoiceCards,
   getUnavailableRewardCards,
@@ -924,6 +927,13 @@ export const questsRouter = createTRPCRouter({
       if (editingStarterQuest && !canEditStarterQuests(user.role)) {
         return { success: false, message: `Not allowed to edit starter quests` };
       }
+      const placementError = reservedQuestPlacementError(
+        entry.id,
+        entry,
+        input.data,
+        canEditStarterQuests(user.role),
+      );
+      if (placementError) return errorResponse(placementError);
       // Validate objective content before updating, keyed off the INCOMING quest (not the
       // stored row): newly authored dialog branches must always route onward,
       // and full chain/reachability flow is checked when the quest is consecutive.

@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import {
   BLACKSTEEL_CHAPTERS,
   BLACKSTEEL_DEBRIEF_QUEST_ID,
-  BLACKSTEEL_PYRAMID_QUEST_ID,
   CHUNIN_EXAM_QUEST_ID,
 } from "@/drizzle/constants";
 import { calcLevelRequirements } from "@/libs/profile";
@@ -157,26 +156,27 @@ describe("getStoryDockItem", () => {
     expect(story.optionalOpen.map((entry) => entry.chapter)).toEqual([13]);
   });
 
-  it("walks chapter 16 through deployment, pyramid and debrief", () => {
+  it("walks chapter 16 from deployment straight to the debrief", () => {
     const before = [8, 9, 10, 11, 12, 14, 15].map((n) => chapter(n).questId);
-    const atPyramid = genin({
-      level: 24,
-      completedQuests: done(...before, chapter(16).questId),
-    });
-    expect(getStoryProgress(atPyramid).currentQuestId).toBe(
-      BLACKSTEEL_PYRAMID_QUEST_ID,
-    );
     const atDebrief = genin({
       level: 24,
-      completedQuests: done(
-        ...before,
-        chapter(16).questId,
-        BLACKSTEEL_PYRAMID_QUEST_ID,
-      ),
+      completedQuests: done(...before, chapter(16).questId),
     });
     expect(getStoryProgress(atDebrief).currentQuestId).toBe(
       BLACKSTEEL_DEBRIEF_QUEST_ID,
     );
+    const finished = genin({
+      level: 26,
+      completedQuests: done(
+        ...before,
+        chapter(16).questId,
+        BLACKSTEEL_DEBRIEF_QUEST_ID,
+      ),
+    });
+    expect(getStoryProgress(finished).currentQuestId).not.toBe(
+      BLACKSTEEL_DEBRIEF_QUEST_ID,
+    );
+    expect(getStoryProgress(finished).current?.chapter).not.toBe(16);
   });
 
   it("announces the Chunin Exams at level 27 whatever the story state", () => {

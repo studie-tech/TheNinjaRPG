@@ -1758,8 +1758,7 @@ export const TUTORIAL_ARENA_DUMMY_ID = "ICXb49Z0Jle3GyJ-rosTi";
 export const StoryNavigationLevels = ["G3", "G2", "G1", "G0"] as const;
 export type StoryNavigationLevel = (typeof StoryNavigationLevels)[number];
 
-/** The stronghold operation and the debrief that close chapter 16. */
-export const BLACKSTEEL_PYRAMID_QUEST_ID = "iUnQO8Fek3yJ-tL4Djv99";
+/** The debrief that closes chapter 16, straight after Deployment. */
 export const BLACKSTEEL_DEBRIEF_QUEST_ID = "jYyTQ5Ead2o3i5kzFSH2m";
 
 /**
@@ -1842,7 +1841,7 @@ export const BLACKSTEEL_CHAPTERS = [
     level: 24,
     navigation: "G0",
     leadQuestIds: [],
-    followUpQuestIds: [BLACKSTEEL_PYRAMID_QUEST_ID, BLACKSTEEL_DEBRIEF_QUEST_ID],
+    followUpQuestIds: [BLACKSTEEL_DEBRIEF_QUEST_ID],
   },
   {
     chapter: 17,
