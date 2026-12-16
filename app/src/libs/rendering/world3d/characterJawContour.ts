@@ -88,6 +88,7 @@ export const tuckCharacterHair = (
   collarTuck = false,
   sweepHair = false,
   hoodHair?: "shaggy" | "braids",
+  scarfHair?: "low" | "short" | "long",
 ) => {
   const position = geometry.getAttribute("position");
   const height = fit === "ear" ? 1.602 : 1.638;
@@ -104,6 +105,22 @@ export const tuckCharacterHair = (
         (1 - MathUtils.smoothstep(y, 1.37, 1.58)) *
         MathUtils.smoothstep(y, 0.85, 1.16);
       position.setZ(i, z - 0.07 * drape);
+    }
+    // Lift only the nape so the ends stay clear of the circlet and tail.
+    if (scarfHair && z < -0.02 && y < 1.66) {
+      const lift =
+        MathUtils.smoothstep(-z, 0.01, 0.06) *
+        (1 - MathUtils.smoothstep(-z, 0.145, 0.23)) *
+        MathUtils.smoothstep(y, 1.39, 1.51) *
+        (1 - MathUtils.smoothstep(y, 1.56, 1.66));
+      position.setY(i, y + lift * (scarfHair === "low" ? 0.045 : 0.048));
+      if (scarfHair === "long") {
+        const drape =
+          MathUtils.smoothstep(-z, 0.06, 0.18) *
+          MathUtils.smoothstep(y, 1.31, 1.42) *
+          (1 - MathUtils.smoothstep(y, 1.43, 1.56));
+        position.setZ(i, position.getZ(i) - 0.052 * drape);
+      }
     }
     // Short nape tufts brush the hood rim. Long braids need space at the waist.
     if (hoodHair === "shaggy" && z < -0.05 && y > 1.36 && y < 1.65) {
@@ -123,7 +140,10 @@ export const tuckCharacterHair = (
     if (sweepHair && y < 1.55 && z < -0.07) {
       const fall = 1.55 - y;
       const weight = MathUtils.smoothstep(-z, 0.07, 0.16);
-      position.setY(i, y + weight * fall * 0.32 * MathUtils.smoothstep(fall, 0, 0.62));
+      position.setY(
+        i,
+        position.getY(i) + weight * fall * 0.32 * MathUtils.smoothstep(fall, 0, 0.62),
+      );
       position.setX(
         i,
         position.getX(i) -
@@ -145,12 +165,13 @@ export const tuckCharacterHair = (
       position.setY(i, y + rise * (lift + 0.018));
       continue;
     }
-    if (crownFit && y > 1.53 && y < 1.858) {
+    const bandY = scarfHair ? position.getY(i) : y;
+    if (crownFit && bandY > 1.53 && y < 1.858) {
       // The circlet is elliptical and centred one centimetre behind the head origin.
       const radius = Math.hypot(x / 0.131, (z + 0.01) / 0.15);
       if (radius > 0.88) {
         const weight =
-          MathUtils.smoothstep(y, 1.53, 1.605) *
+          MathUtils.smoothstep(bandY, 1.53, 1.605) *
           (1 - MathUtils.smoothstep(y, 1.79, 1.858));
         // Taper toward the inside of the band without flattening adjacent strands together.
         const excess = radius - 0.88;
@@ -171,7 +192,10 @@ export const tuckCharacterHair = (
       MathUtils.smoothstep(y, 1.42, 1.52);
     // A soft floor preserves the shape of the ends as they approach the rim.
     const lift = (0.87 * Math.log1p(Math.exp((height - y) * 85))) / 85;
-    position.setY(i, y + temple * lift);
+    position.setY(
+      i,
+      scarfHair ? Math.max(position.getY(i), y + temple * lift) : y + temple * lift,
+    );
   }
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
