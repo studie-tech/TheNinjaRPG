@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { Vector3 } from "three";
+import { WAR_SHRINE_IMAGE_BY_BIOME } from "@/drizzle/constants";
 import { createHexGrid } from "@/libs/hexgrid";
 import {
   worldStructureLayout,
@@ -89,6 +90,27 @@ describe("3D structure placement", () => {
       grid(),
     );
     expect(sites).toHaveLength(0);
+  });
+
+  it.each([...new Set(Object.values(WAR_SHRINE_IMAGE_BY_BIOME))])(
+    "keeps the dungeon destination when its entrance uses %s",
+    (image) => {
+      const dungeon = {
+        ...structure("dungeon-trial"),
+        route: "/dungeon",
+        image: transformImageUrl(image),
+      };
+      const [site] = worldStructureLayout([dungeon], grid());
+      expect(site?.definition?.sourceImage).toBe(image);
+      expect(site?.structureIds).toEqual(["dungeon-trial"]);
+      expect(dungeon.route).toBe("/dungeon");
+    },
+  );
+
+  it("leaves custom dungeon art to the location renderer", () => {
+    const dungeon = { ...structure("dungeon-trial"), route: "/dungeon" };
+    expect(worldStructureLayout([{ ...dungeon, hasPage: 0 }], grid())).toEqual([]);
+    expect(worldStructureLayout([dungeon], grid())[0]?.definition).toBeUndefined();
   });
 
   it("does not assign another building's model after its image or service changes", () => {
