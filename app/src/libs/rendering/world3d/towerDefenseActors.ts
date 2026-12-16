@@ -1,6 +1,7 @@
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterMotionCrowds } from "@/libs/rendering/world3d/characterMotionCrowds";
+import { characterWalkCycles } from "@/libs/rendering/world3d/characterWalk";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { TOWER_DEFENSE_UNIT } from "@/libs/rendering/world3d/towerDefenseTerrain";
 import { TD_MAX_ALIVE } from "@/libs/towerDefense/balance";
@@ -104,6 +105,8 @@ export const towerDefenseEnemyLooks = (): EnemyLook[] => {
   ];
 };
 
+const enemyScale = (enemy: TdEnemy) => 1.5 * enemy.size * (enemy.boss ? 1.25 : 1);
+
 /** One pool per appearance and physical grip shares pose tables across every live member of that role. */
 export const createTowerDefenseActors = async (
   signal: AbortSignal,
@@ -169,7 +172,10 @@ export const createTowerDefenseActors = async (
             travel = jump > 3 ? 1 : smoothing;
           record.x += dx * travel;
           record.y += dy * travel;
-          record.gait += (jump * travel * TOWER_DEFENSE_UNIT) / 1.15;
+          record.gait += characterWalkCycles(
+            jump * travel * TOWER_DEFENSE_UNIT,
+            enemyScale(enemy),
+          );
           record.moving = jump > 0.006;
           if (record.moving) record.yaw = Math.atan2(dx, -dy);
           else
@@ -214,9 +220,7 @@ export const createTowerDefenseActors = async (
           const family = enemyFamily(record.enemy.kind);
           heights[family] = Math.max(
             heights[family] ?? 0,
-            1.8 *
-              (1.5 * record.enemy.size * (record.enemy.boss ? 1.25 : 1)) *
-              pixelsPerMetre,
+            1.8 * enemyScale(record.enemy) * pixelsPerMetre,
           );
         }
         for (let family = 0; family < looks.length; family++) {
@@ -259,7 +263,7 @@ export const createTowerDefenseActors = async (
                   : animation === "walk"
                     ? record.gait * duration
                     : now / 1000 + enemy.id * 0.13;
-          const size = 1.5 * enemy.size * (enemy.boss ? 1.25 : 1);
+          const size = enemyScale(enemy);
           scale.setScalar(size);
           q.setFromAxisAngle(up, record.yaw);
           const opacity = tdIsPhased(state, enemy)
