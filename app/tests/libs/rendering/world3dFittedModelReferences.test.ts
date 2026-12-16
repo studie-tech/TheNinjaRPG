@@ -784,15 +784,22 @@ it.each(["Male", "Female"])(
             key === inner ? lookup("shirt") : lookup(key),
           ),
         ).toBeUndefined();
-        expect(
-          fittedModelReferences(
-            withSpriteEquipment(starter, [
-              ...layers,
-              { slot: "ITEM_2", profile: "beads", color: "red" },
-            ]),
-            lookup,
-          ),
-        ).toBeUndefined();
+        const beaded = fittedModelReferences(
+          withSpriteEquipment(starter, [
+            ...layers,
+            { slot: "ITEM_2", profile: "beads", color: "red" },
+          ]),
+          lookup,
+        );
+        if (
+          inner === "robe" ||
+          (profile === "sash" && inner === "plate") ||
+          (profile === "armarmour" && inner === "rugged-flak-jacket")
+        ) {
+          expect(beaded).toBeUndefined();
+        } else {
+          expect(beaded?.get(profile)?.sha256).toBe(variant.sha256);
+        }
       }
     }
   },
@@ -1350,6 +1357,43 @@ it.each(["Male", "Female"])(
           ).toBeUndefined();
         }
       }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
+  "keeps %s neckwear clear of cuffs and waist layers",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const necklace = { slot: "ITEM_2", profile: "necklace", color: "gold" };
+    const sash = { slot: "WAIST", profile: "sash", color: "red" };
+    const cuffs = { slot: "ITEM_1", profile: "armarmour", color: "black" };
+    const chest = (profile: string) => ({ slot: "CHEST", profile, color: "blue" });
+    const plate = chest("plate");
+    for (const [top, part] of [
+      [plate, cuffs],
+      [chest("kitsune-armor"), sash],
+    ] as const) {
+      const pair = fittedModelReferences(
+        withSpriteEquipment(starter, [top, part]),
+        lookup,
+      );
+      const layers = [top, part, necklace];
+      const refs = fittedModelReferences(withSpriteEquipment(starter, layers), lookup);
+      expect(refs).toBeDefined();
+      expect(refs?.get(part.profile)).toEqual(pair?.get(part.profile));
+      expect(
+        fittedModelReferences(withSpriteEquipment(starter, layers.reverse()), lookup),
+      ).toEqual(refs);
+    }
+    for (const pieces of [
+      [plate, sash, necklace],
+      [chest("robe"), cuffs, necklace],
+      [chest("rugged-flak-jacket"), cuffs, { ...necklace, profile: "beads" }],
+    ]) {
+      expect(
+        fittedModelReferences(withSpriteEquipment(starter, pieces), lookup),
+      ).toBeUndefined();
     }
   },
 );

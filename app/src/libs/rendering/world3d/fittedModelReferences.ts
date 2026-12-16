@@ -54,8 +54,13 @@ const clearOfCloak = new Set([...footwear, ...arms, "crown", "glasses"]);
 const clearOfWaist = new Set([...footwear, ...arms, ...face, ...headwear]);
 const clearOfSleeves = new Set([...footwear, ...face, ...headwear, ...waist]);
 const clearOfChest = new Set([...footwear, ...hands, ...face]);
+// Short neckwear clears the waist and forearms. Full robes cover the
+// neckline, and a plate pushes pendants out over the sash.
+const neckwear = ["beads", "necklace", "scarf"];
+const clearOfBelt = new Set([...clearOfWaist, ...neckwear]);
+const clearOfCuffs = new Set([...clearOfSleeves, ...neckwear]);
 const clearOfHands = new Set([
-  ...clearOfSleeves,
+  ...clearOfCuffs,
   ...arms,
   "plate",
   "robe",
@@ -72,10 +77,10 @@ const fitClearance = new Map([
   ["hooded-cloak", clearOfCloak],
   ["plate", clearOfChest],
   ["robe", clearOfWaist],
-  ["skirt", clearOfWaist],
-  ["sash", clearOfWaist],
-  ["armarmour", clearOfSleeves],
-  ["bracelet", clearOfSleeves],
+  ["skirt", clearOfBelt],
+  ["sash", clearOfBelt],
+  ["armarmour", clearOfCuffs],
+  ["bracelet", clearOfCuffs],
   ["ring", clearOfHands],
 ]);
 
@@ -83,6 +88,12 @@ const layerClearance = (profile: string, inner: string) => {
   if (profile === "crown" && foxEars.includes(inner)) return clearOfEars;
   if ((profile === "crown" || profile === "piercing") && inner === "wide-hat")
     return clearOfBrim;
+  if (inner === "robe") {
+    if (profile === "sash") return clearOfWaist;
+    if (profile === "armarmour" || profile === "bracelet") return clearOfSleeves;
+  }
+  if (profile === "sash" && inner === "plate") return clearOfWaist;
+  if (profile === "armarmour" && inner === "rugged-flak-jacket") return clearOfSleeves;
   return fitClearance.get(profile);
 };
 
