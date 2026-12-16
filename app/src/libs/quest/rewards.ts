@@ -20,7 +20,10 @@ import {
   buildRewardChoiceCards,
   getFixedChoiceRewards,
   getRewardPickCount,
+  hasChancedRewardChoiceItems,
   isRewardChoiceQuest,
+  REWARD_CHOICE_NO_DROPS_MESSAGE,
+  rollRewardChoiceItemDrops,
 } from "@/libs/rewardChoice";
 import { collapseRewards, mergeMaterialDrops } from "@/libs/rewards";
 import { getTerritoryWarBoost } from "@/libs/territoryWar";
@@ -131,7 +134,8 @@ export const getReward = (
       if (isRewardChoiceQuest(userQuest.quest.content)) {
         // Only the structural part pays now; the rest becomes a frozen pick offer below.
         rawRewards = getFixedChoiceRewards(questReward);
-        choiceRewards = questReward;
+        // Item drop chances roll here, once per completion, like the normal reward path.
+        choiceRewards = rollRewardChoiceItemDrops(questReward);
       } else {
         rawRewards = collapseRewards(rewardPayloads(questReward));
       }
@@ -292,6 +296,8 @@ export const getReward = (
           pickCount: getRewardPickCount(userQuest.quest.content),
           cards,
         };
+      } else if (hasChancedRewardChoiceItems(userQuest.quest.content.reward)) {
+        notifications.push(REWARD_CHOICE_NO_DROPS_MESSAGE);
       }
     }
   }

@@ -28,7 +28,9 @@ import {
  * that entry's quantity, and every jutsu, bloodline, sage mode and badge id is one card.
  * Rank promotion, village membership and the hunter/gathering material drops in direct
  * rewards are structural outcomes rather than loot,
- * so they are granted alongside the picked cards. Direct item cards are guaranteed. Package cards
+ * so they are granted alongside the picked cards. Direct item entries roll their drop chance once
+ * when the offer is frozen (see `rollRewardChoiceItemDrops`): only dropped items become cards,
+ * and a picked item card is then guaranteed. Package cards
  * retain their full payload, including structural outcomes and item chances, until that bundle
  * is picked. Cards for content the player already holds stay on
  * the offer but cannot be picked, and one selection holds at most one sage mode and one
@@ -63,6 +65,54 @@ export const getFixedChoiceRewards = (
     reward_gathering_items: reward.reward_gathering_items,
     reward_gathering_items_ids: reward.reward_gathering_items_ids,
   });
+
+/** Whether direct `reward_items` include any item entry with a less-than-100% drop chance. */
+export const hasChancedRewardChoiceItems = (
+  reward: Pick<QuestRewardType, "reward_items"> | null | undefined,
+) =>
+  (reward?.reward_items ?? []).some(
+    (entry) => (entry.ids?.length ?? 0) > 0 && (entry.number ?? 100) < 100,
+  );
+
+/**
+ * Roll each direct `reward_items` entry's drop chance once, as a normal completion does, and keep
+ * only the entries that dropped (now guaranteed). Called when a "choose" offer is frozen, so the
+ * player picks among what actually dropped and reopening the offer never re-rolls it. Package
+ * payloads are untouched: their item chances still roll when that bundle is claimed.
+ */
+export const rollRewardChoiceItemDrops = <
+  T extends Pick<QuestRewardType, "reward_items">,
+>(
+  reward: T,
+  random: () => number = Math.random,
+): T => ({
+  ...reward,
+  reward_items: (reward.reward_items ?? [])
+    .filter((entry) => random() * 100 < (entry.number ?? 100))
+    .map((entry) => ({ ...entry, number: 100 })),
+});
+
+/** Preview copy for a "choose" quest's pick line, noting drop chances when direct items can miss. */
+export const formatRewardChoicePreview = (
+  pickCount: number,
+  reward?: QuestRewardType | null,
+) => {
+  const unit = `reward${pickCount === 1 ? "" : "s"}`;
+  if (!reward || !hasChancedRewardChoiceItems(reward)) {
+    return `pick ${pickCount} ${unit} on completion`;
+  }
+  const guaranteed = maxRewardPicks(
+    buildRewardChoiceCards({
+      ...reward,
+      reward_items: (reward.reward_items ?? []).filter(
+        (entry) => (entry.number ?? 100) >= 100,
+      ),
+    }),
+  );
+  const pickPhrase =
+    guaranteed < pickCount ? `pick up to ${pickCount}` : `pick ${pickCount}`;
+  return `${pickPhrase} ${unit} on completion (item drop chances apply)`;
+};
 
 /** Distinct content ids per reward field, looking inside bundled package cards. */
 export const rewardChoiceContentIds = (cards: RewardChoiceCard[]) => {
@@ -377,6 +427,9 @@ export const REWARD_CHOICE_PENDING_MESSAGE =
 
 /** Appended to a completion's notifications when its reward waits to be picked. */
 export const REWARD_CHOICE_READY_MESSAGE = "Choose your reward to claim it.";
+
+/** Appended to a completion's notifications when a "choose" quest's chanced items all missed and left no offer. */
+export const REWARD_CHOICE_NO_DROPS_MESSAGE = "No choice rewards dropped this time.";
 
 /** Player-facing names of the scalar reward cards. */
 export const REWARD_CHOICE_AMOUNT_LABELS: Record<RewardChoiceAmountField, string> = {
