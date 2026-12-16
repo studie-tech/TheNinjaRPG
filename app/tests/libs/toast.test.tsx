@@ -33,6 +33,7 @@ const toastCalls = () => {
 };
 
 beforeEach(() => {
+  document.getElementById(particleOverlay.CONFETTI_OVERLAY_ID)?.remove();
   vi.spyOn(uiToast, "toast").mockImplementation(
     (() => "id") as unknown as typeof uiToast.toast,
   );
