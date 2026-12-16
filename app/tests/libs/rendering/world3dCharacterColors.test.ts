@@ -59,7 +59,7 @@ describe("3D character colours", () => {
         name,
         new BufferAttribute(new Float32Array(3).fill(value), 1),
       );
-    maskCharacterRegions(geometry, new Set([1, 2]));
+    maskCharacterRegions(geometry, { hiddenRegions: new Set([1, 2]) });
     expect(geometry.index?.count).toBe(3);
     colorCharacterGeometry(geometry, {
       regions: { 2: [1, 0, 0] },
