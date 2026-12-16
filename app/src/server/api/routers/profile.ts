@@ -3529,9 +3529,7 @@ const fetchUpdatedUserOnce = async (
           expectedVillage,
         );
         if (kickResult.rowsAffected !== 1) return null;
-        Object.assign(user, kickUpdate, {
-          villagePrestige: Math.abs(user.villagePrestige),
-        });
+        Object.assign(user, kickUpdate);
         if (storedRegeneration !== undefined) {
           // Keep accrued ticks at the member rate; future ticks use the new membership.
           user.regenerationWithoutTimedBuffs = calcActiveUserRegen(
@@ -3559,36 +3557,32 @@ const fetchUpdatedUserOnce = async (
           kageReplacement
             ? null
             : selectUserDataPrestigeForFetchUpdatedUserOnce(client, user.userId),
-          Promise.all([
-            ...(user.anbuId && squadData
-              ? [removeFromSquad(client, squadData, user.userId)]
-              : []),
-            ...(user.clanId && clanData
-              ? [removeFromClan(client, clanData, user, ["Turned outlaw"])]
-              : []),
-            ...(kageReplacement
-              ? [
-                  updateVillageForFetchUpdatedUserOnce(
-                    client,
-                    kageReplacement.elder,
-                    kageReplacement.previousVillageId,
-                  ),
-                  updateUserDataForFetchUpdatedUserOnce2(client, user),
-                  pusher.trigger(user.userId, "event", {
-                    type: "userMessage",
-                    message: `Your prestige dropped below ${KAGE_MIN_PRESTIGE} and you are no longer kage`,
-                    route: "/profile",
-                    routeText: "To Profile",
-                  }),
-                ]
-              : []),
-          ]),
+          user.anbuId && squadData
+            ? removeFromSquad(client, squadData, user.userId)
+            : null,
+          user.clanId && clanData
+            ? removeFromClan(client, clanData, user, ["Turned outlaw"])
+            : null,
+          kageReplacement
+            ? updateVillageForFetchUpdatedUserOnce(
+                client,
+                kageReplacement.elder,
+                kageReplacement.previousVillageId,
+              )
+            : null,
+          kageReplacement ? updateUserDataForFetchUpdatedUserOnce2(client, user) : null,
+          kageReplacement
+            ? pusher.trigger(user.userId, "event", {
+                type: "userMessage",
+                message: `Your prestige dropped below ${KAGE_MIN_PRESTIGE} and you are no longer kage`,
+                route: "/profile",
+                routeText: "To Profile",
+              })
+            : null,
         ]);
-        if (kageReplacement) {
-          user.villagePrestige = KAGE_PRESTIGE_REQUIREMENT;
-        } else if (committedPrestige?.[0]) {
-          user.villagePrestige = committedPrestige[0].villagePrestige;
-        }
+        user.villagePrestige = kageReplacement
+          ? KAGE_PRESTIGE_REQUIREMENT
+          : (committedPrestige?.[0]?.villagePrestige ?? Math.abs(user.villagePrestige));
       }
     }
   }
