@@ -590,8 +590,26 @@ export const hasFittedHairline = (id: string) =>
   layeredHair.has(id) ||
   id === "hair-ponytail";
 
-// The back knot needs room on the right. Tied and trailing locks can cross
-// the ribbon even when they fit under a rigid circlet.
+// Tuck the ends under long locks and high ties so the ribbons cannot cross the hair.
+const tuckedWrap = characterManifestReferenceValidator.parse(fitted.bandana.tucked);
+const tuckedWrapHair = new Set<string>([
+  hairStyleProfiles["Long Hair"],
+  hairStyleProfiles["Flowing Hair"],
+  hairStyleProfiles["Messy Hair"],
+  hairStyleProfiles.Ponytail,
+  hairStyleProfiles.Topknot,
+  hairStyleProfiles["Braided Hair"],
+  hairStyleProfiles["Tied Hair"],
+  hairStyleProfiles["Straight Long Hair"],
+  hairStyleProfiles["Twin Braids"],
+  hairStyleProfiles["Low Ponytail"],
+  hairStyleProfiles["Afro Hair"],
+  hairStyleProfiles["Loose Locs"],
+  hairStyleProfiles["Long Braids"],
+  hairStyleProfiles["High Long Ponytail"],
+  hairStyleProfiles["Waist Length Hair"],
+  hairStyleProfiles["Slicked Long Hair"],
+]);
 const wrapHair = new Set<string>([
   hairStyleProfiles["Windswept Hair"],
   hairStyleProfiles["Short Hair"],
@@ -623,7 +641,13 @@ const wrapHair = new Set<string>([
   hairStyleProfiles.Mohawk,
   hairStyleProfiles["Tousled Fringe"],
   hairStyleProfiles["Folded Bun"],
+  ...tuckedWrapHair,
 ]);
+export const wrapHairFit = (profile: string) => {
+  if (profile === hairStyleProfiles.Ponytail) return "ponytailWrap" as const;
+  return tuckedWrapHair.has(profile) ? ("tuckedWrap" as const) : ("wrap" as const);
+};
+
 const wrapGarments = new Set([
   ...footwear,
   ...arms,
@@ -3719,6 +3743,8 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
   if (!replacesHair) {
     const hair = appearance.layers.find(({ slot }) => slot === "hair");
     if (hair) {
+      if (!coversWrap && slots.has("bandana") && tuckedWrapHair.has(hair.profile))
+        result.set("bandana", tuckedWrap);
       const ponytail = hair.profile === "hair-ponytail";
       if (
         !ponytail &&

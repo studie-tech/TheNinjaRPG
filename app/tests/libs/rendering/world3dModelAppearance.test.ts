@@ -890,6 +890,15 @@ describe("3D appearance selection", () => {
     const wrapped = plan([locks]);
     expect(wrapped[0]?.wrapFit).toBe("hair");
     expect(wrapped[1]?.crownFit).toBe("wrap");
+    for (const [style, fit] of [
+      ["hair-ponytail", "ponytailWrap"],
+      ["hair-flowing", "tuckedWrap"],
+    ] as const) {
+      definitions.set(style, profile(style, { category: "hair" }));
+      const look = plan([{ ...locks, profile: style }]);
+      expect(look[0]?.wrapFit).toBe("hair");
+      expect(look[1]?.crownFit).toBe(fit);
+    }
     expect(plan([])[0]?.wrapFit).toBe("bare");
     expect(plan([locks], false)[0]?.wrapFit).toBeUndefined();
     expect(
