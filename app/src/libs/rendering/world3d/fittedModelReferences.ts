@@ -104,6 +104,16 @@ for (const id of ["crown", "piercing"] as const) {
   fitOver(id, fitted[id].withWideHat, "wide-hat");
   fitOver(id, fitted[id].withHelmet, "helmet-horned");
 }
+// The sleeveless plate leaves the underlying garment in charge of body coverage.
+fitOver("plate", fitted.plate.overKitsune, "kitsune-armor");
+fitOver("plate", fitted.plate.overRobe, "robe");
+fitOver("plate", fitted.plate.overJacket, "rugged-flak-jacket");
+fitOver(
+  "hooded-cloak",
+  fitted["hooded-cloak"].aboveShoulders,
+  "plate",
+  "rugged-flak-jacket",
+);
 fitOver("sash", fitted.sash.overArmor, "plate", "kitsune-armor", "robe");
 fitOver("sash", fitted.sash.overSkirt, "skirt");
 fitOver("sash", fitted.sash.underPockets, "rugged-flak-jacket");
@@ -2320,6 +2330,10 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
       if (fits) {
         const inner = appearance.layers.find((other) => fits.has(other.profile));
         if (inner) {
+          // Only an accessory plate can sit over a top. A wardrobe top still
+          // competes with the inventory chest slot.
+          if (profile === "plate" && (wardrobeGroups.get(slot) ?? slot) === "CHEST")
+            return;
           if (
             appearance.layers.some(
               (other) =>
@@ -2442,12 +2456,7 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
   }
   // The pouch sits against the fitted waistband.
   if (result.has("belt") && !result.has(foxTailPants)) return;
-  if (result.has("kitsune-armor") && accessories.has("neck")) return;
-  if (
-    (result.has("plate") || result.has("rugged-flak-jacket")) &&
-    (accessories.has("neck") || result.has("hooded-cloak"))
-  )
-    return;
+  if (accessories.has("neck") && collars.some((id) => result.has(id))) return;
   if (coversHair && result.has("glasses")) return;
   // Lower the rim to leave the mask and hanging jewelry exposed.
   if (result.has("scarf") && (result.has("mask") || result.has("piercing")))
