@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import {
+  Bone,
   BoxGeometry,
   Group,
   InstancedMesh,
@@ -140,6 +141,81 @@ const fixture = () => {
     material,
   };
 };
+
+it("ties combat strides to eased travel, even across a reaction and a changed destination", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const motion = f.loaded[0]!;
+  motion.duration.mockImplementation(() => 0.8);
+  const move = (longitude: number) => {
+    f.snapshot.battle.usersState[0] = f.user("a", { longitude });
+    f.actors.sync(f.snapshot);
+  };
+  f.update(5000);
+  move(4);
+  f.update(5016);
+  const first = f.actors.records.get("a")!.walk!;
+  expect(first.cycles).toBeGreaterThan(0);
+  expect(first.cycles).toBeLessThan(2.4 * 0.016);
+  f.actors.react("a", { x: 1, z: 0 }, "light");
+  f.update(5100, 0.084);
+  const phase = first.cycles * 0.8;
+  expect(motion.render).toHaveBeenLastCalledWith("walk", phase, true);
+  move(6);
+  f.update(5100, 0);
+  expect(motion.render).toHaveBeenLastCalledWith("walk", phase, true);
+  f.update(5116);
+  const redirected = f.actors.records.get("a")!.walk!;
+  expect(redirected.cycles).toBeGreaterThan(first.cycles);
+  expect(redirected.cycles).toBeLessThan(first.cycles + 2.4 * 0.016);
+  f.update(5280, 0.164);
+  const cruising = redirected.cycles;
+  f.update(5296);
+  expect(redirected.cycles - cruising).toBeCloseTo(2.4 * 0.016, 6);
+  f.actors.snap(true);
+  f.update(9000);
+  expect(f.actors.records.get("a")?.walk).toBeUndefined();
+  expect(motion.render).toHaveBeenLastCalledWith(
+    "combat",
+    (9000 + f.actors.records.get("a")!.phase * 1000) / 1000,
+    true,
+  );
+});
+
+it("blends a combat stride into stance and discards the blend on replay seeks", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const motion = f.loaded[0]!;
+  const joint = new Bone();
+  motion.root.children[0]!.add(joint);
+  motion.render.mockImplementation((...args: unknown[]) => {
+    joint.position.y = args[0] === "walk" ? 1 : 0;
+    return true;
+  });
+  f.update(1000);
+  f.snapshot.battle.usersState[0] = f.user("a", { longitude: 2 });
+  f.actors.sync(f.snapshot);
+  f.update(1016);
+  expect(joint.position.y).toBe(0);
+  f.update(1076, 0.06);
+  expect(joint.position.y).toBeGreaterThan(0);
+  expect(joint.position.y).toBeLessThan(1);
+  f.update(1216, 0.14);
+  expect(joint.position.y).toBe(1);
+  f.update(1340, 0.124);
+  expect(f.actors.records.get("a")?.walk).toBeUndefined();
+  expect(joint.position.y).toBe(1);
+  f.update(1385, 0.045);
+  expect(joint.position.y).toBeCloseTo(0.5);
+  f.actors.snap(true);
+  f.update(1020, 0);
+  expect(joint.position.y).toBe(0);
+  f.snapshot.battle.usersState[0] = f.user("a", { longitude: 3 });
+  f.actors.sync(f.snapshot);
+  f.update(1060, 0.04, true);
+  expect(joint.position.y).toBe(0);
+  expect(motion.render).toHaveBeenLastCalledWith("combat", 0, true);
+});
 
 it("keeps a fighter through replay key reordering but reloads a changed dye", async () => {
   const f = fixture();
@@ -400,6 +476,27 @@ it("keeps the previous complete outfit during an appearance load and releases a 
   expect(f.actors.container.children.some((object) => object === late.root)).toBe(
     false,
   );
+});
+
+it("restores the original facing on replay seeks without a visible opponent", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.snapshot.battle.usersState = [f.user("a")];
+  f.actors.sync(f.snapshot, true);
+  f.actors.snap(true);
+  f.update(0);
+  const model = f.loaded[0]!.root;
+  const initial = model.rotation.y;
+  f.snapshot.battle.usersState = [f.user("a", { latitude: 4 })];
+  f.actors.sync(f.snapshot);
+  f.update(16);
+  f.update(160, 0.144);
+  expect(model.rotation.y).not.toBeCloseTo(initial);
+  f.snapshot.battle.usersState = [f.user("a")];
+  f.actors.sync(f.snapshot, true);
+  f.actors.snap(true);
+  f.update(0, 0);
+  expect(model.rotation.y).toBeCloseTo(initial);
 });
 
 it("faces opponents in physical space even when they share the same logical column", async () => {
