@@ -142,7 +142,7 @@ export function AcademyScreen() {
                   : "No lessons available right now."
         }
         introduction={
-          lockedChapter
+          lockedChapter && completed !== true
             ? `Chapter ${lockedChapter.chapter}, ${lockedChapter.title}, unlocks at level ${lockedChapter.level}. You are level ${storyUser?.level}.`
             : undefined
         }

@@ -160,13 +160,14 @@ export const isLapsedPlayer = (
  * never empty: the story chapter to pick up or keep working on, a level-up waiting,
  * the next chapter as progress towards its level, then the best thing to do today.
  *
- * `academyQuestIds` are the lessons the Academy lists for the player right now. When
- * given, a chapter only counts as waiting at the Academy if its next quest is among
- * them, so nothing is marked "New" there that the Academy cannot hand out.
+ * `academyQuestIds` are the lessons the Academy lists for the player right now:
+ * - array: only mark a chapter ready when its next quest is in this list;
+ * - `null`: the list is still loading, so hold off on marking the Academy ready;
+ * - `undefined`: unverified (direct callers or a failed query), so fail open.
  */
 export const getStoryDockItem = (
   user: StoryUser,
-  academyQuestIds?: readonly string[],
+  academyQuestIds?: readonly string[] | null,
 ): StoryDockItem | null => {
   if (!user.rank || user.rank === "STUDENT") return null;
   if (isPromoted(user.rank)) return null;
@@ -174,7 +175,10 @@ export const getStoryDockItem = (
   const isExamReady = !story.examDone && user.level >= EXAM_LEVEL;
   const { current, currentQuestId } = story;
   const isAtAcademy =
-    !academyQuestIds || (!!currentQuestId && academyQuestIds.includes(currentQuestId));
+    academyQuestIds === undefined ||
+    (academyQuestIds !== null &&
+      !!currentQuestId &&
+      academyQuestIds.includes(currentQuestId));
   if (
     !isExamReady &&
     current &&

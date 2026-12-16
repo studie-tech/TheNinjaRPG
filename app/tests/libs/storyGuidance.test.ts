@@ -188,6 +188,10 @@ describe("getStoryDockItem", () => {
       completedQuests: done(...before, chapter(16).questId),
     });
     expect(getStoryDockItem(atPyramid)?.kind).toBe("chapterReady");
+    // While the Academy list is still loading (`null`), hold off instead of flashing ready.
+    const loading = getStoryDockItem(atPyramid, null);
+    expect(loading?.kind).not.toBe("chapterReady");
+    expect(loading?.kind).not.toBe("nextChapter");
     const notListed = getStoryDockItem(atPyramid, [chapter(17).questId]);
     expect(notListed?.kind).not.toBe("chapterReady");
     expect(notListed?.kind).not.toBe("nextChapter");
@@ -202,6 +206,7 @@ describe("getStoryDockItem", () => {
       userQuests: [{ questId: BLACKSTEEL_PYRAMID_QUEST_ID, completed: 0 }],
     });
     expect(getStoryDockItem(active, [])?.kind).toBe("chapterActive");
+    expect(getStoryDockItem(active, null)?.kind).toBe("chapterActive");
   });
 
   it("names the next chapter only while its level holds it back", () => {

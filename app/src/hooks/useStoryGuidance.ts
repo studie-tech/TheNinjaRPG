@@ -50,10 +50,13 @@ export const selectStoryUser = (user: NonNullable<UserWithRelations>) =>
   }) satisfies StoryUser & Record<string, unknown>;
 
 /**
- * The lessons the Academy lists for the player, kept by `AcademyLessonsSync` while a
- * chapter looks ready. Undefined until known, when a ready chapter is trusted as before.
+ * The lessons the Academy lists for the player, kept by `AcademyLessonsSync`:
+ * an array once verified, `null` while synced and pending (holding off on marking
+ * the Academy ready), or `undefined` when unsynced or after a query error (fail open).
  */
-export const academyQuestIdsAtom = atom<readonly string[] | undefined>(undefined);
+export const academyQuestIdsAtom = atom<readonly string[] | null | undefined>(
+  undefined,
+);
 
 /** The player's story state and what the dock should show for it. */
 export const useStoryGuidance = () => {

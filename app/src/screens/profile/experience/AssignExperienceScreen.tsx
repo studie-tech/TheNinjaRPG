@@ -120,7 +120,7 @@ const allocateExperience = api.profile.useUnusedExperiencePoints;
 /** Whether the story dock is leading the player to assign experience and take a level. */
 const isStoryLevelUp = (
   userData: Parameters<typeof getStoryDockItem>[0],
-  academyQuestIds?: readonly string[],
+  academyQuestIds?: readonly string[] | null,
 ) => {
   const kind = getStoryDockItem(userData, academyQuestIds)?.kind;
   return kind === "assignXp" || kind === "levelUp";

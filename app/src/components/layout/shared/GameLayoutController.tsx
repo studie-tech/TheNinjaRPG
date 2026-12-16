@@ -17,6 +17,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { usePageActive } from "@/hooks/usePageActive";
 import { useRankedQueueCount } from "@/hooks/useRankedQueueCount";
 import { useTerritoryWarNotice } from "@/hooks/useTerritoryWarNotice";
+import { AcademyLessonsSync } from "@/layout/AcademyLessonsSync";
 import { GlobalAudioProvider } from "@/layout/GlobalAudioProvider";
 import { SleepStatus } from "@/layout/SleepStatus";
 import { getGameLayout } from "@/libs/gameLayouts";
@@ -55,9 +56,6 @@ import { getImageSet, layoutVariantClasses } from "./layoutVariants";
 const TutorialAssistant = dynamic(() => import("@/layout/TutorialAssistant"));
 const ChapterCompleteWatcher = dynamic(() =>
   import("@/layout/ChapterComplete").then((module) => module.ChapterCompleteWatcher),
-);
-const AcademyLessonsSync = dynamic(() =>
-  import("@/layout/AcademyLessonsSync").then((module) => module.AcademyLessonsSync),
 );
 
 /** Share navigation, live notifications and sidebar state across layout variants. */
@@ -415,8 +413,8 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
 
   return (
     <GlobalAudioProvider userData={layoutUser}>
+      <AcademyLessonsSync />
       {layoutUser && <ChapterCompleteWatcher />}
-      {layoutUser && <AcademyLessonsSync />}
       {layoutUser && (
         <TutorialAssistant
           sidebarBreakpoint={getGameLayout(variant).sidebarBreakpoint}
