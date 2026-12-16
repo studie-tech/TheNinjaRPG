@@ -5156,6 +5156,9 @@ it.each(["Male", "Female"])(
       [jacket, wear("KEYSTONE", "mask"), band],
       [jacket, wear("HEAD", "mask"), wear("ITEM_1", "necklace")],
       [jacket, belt, feet],
+      [jacket, belt, wear("ITEM_1", "gem")],
+      [band, gloves, wear("ITEM_6", "gem")],
+      [belt, wear("HAND_1", "armarmour"), wear("ITEM_3", "gem")],
       [band, jacket, wear("KEYSTONE", "piercing")],
       [belt, mask, wear("HEAD", "glasses")],
       [band, legs, wear("ITEM_1", "ring")],
@@ -5169,6 +5172,8 @@ it.each(["Male", "Female"])(
     }
     for (const pieces of [
       [band, wear("CHEST", "plate"), mask],
+      [band, wear("CHEST", "plate"), wear("ITEM_1", "gem")],
+      [jacket, wear("HEAD", "gem")],
       [band, wear("CHEST", "robe"), gloves],
       [band, wear("LEGS", "skirt"), gloves],
       [band, wear("CHEST", "hooded-cloak"), wear("FEET", "boots")],
