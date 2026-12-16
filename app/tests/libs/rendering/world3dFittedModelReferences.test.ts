@@ -3497,10 +3497,6 @@ it.each(["Male", "Female"])(
           ),
         ).toEqual(refs);
       }
-      const crown = withSpriteEquipment(starter, [
-        { slot: "HEAD", profile: "crown", color: "gold" },
-      ]);
-      expect(fittedModelReferences(crown, lookup)).toBeUndefined();
       expect(starter).toEqual(saved);
     }
   },
@@ -3546,6 +3542,37 @@ it.each(["Male", "Female"])(
           fittedModelReferences(withSpriteEquipment(starter, [cloak, layer]), lookup),
         ).toBeUndefined();
     }
+  },
+);
+
+it.each(["Male", "Female"])(
+  "keeps the selected %s hairstyle and beard under compatible crowns",
+  async (gender) => {
+    const crown = { slot: "HEAD", profile: "crown", color: "gold" };
+    for (const [trait, hair] of Object.entries(hairStyleProfiles)) {
+      const starter = resolveSpriteAppearance({
+        gender,
+        attributes: [trait, "Full Beard", "Blue Hair"],
+      });
+      const worn = withSpriteEquipment(starter, [crown]);
+      const refs = fittedModelReferences(worn, lookup);
+      if (["Tied Hair", "High Long Ponytail", "Windswept Hair"].includes(trait)) {
+        expect(refs).toBeUndefined();
+        continue;
+      }
+      expect(refs?.get("crown")?.sha256).toBe(fitted.crown.manifest.sha256);
+      expect(refs?.get(hair)).toEqual(
+        fittedModelReferences(starter, lookup)?.get(hair),
+      );
+      expect(refs?.get("beard-full")?.sha256).toBe(
+        fitted["beard-full"].withOpenCollar.sha256,
+      );
+      expect(await resolveFittedModelReferences(worn, lookup)).toEqual(refs);
+    }
+    const bald = resolveSpriteAppearance({ gender, attributes: ["Bald"] });
+    expect(
+      fittedModelReferences(withSpriteEquipment(bald, [crown]), lookup),
+    ).toBeUndefined();
   },
 );
 

@@ -411,6 +411,13 @@ const raisedCollars = new Set([
   "beads",
 ]);
 const openCollarHair = ["hair-long", "hair-low-spikes", ...starterHair.keys()];
+// Tails can cross the rear band during bends. The windswept fringe needs a separate forehead fit.
+const crownConflicts = new Set(["hairstyle-fc1d81d2e1", "hair-tied", "hair-windswept"]);
+export const usesCrownHairFit = (profile: string) =>
+  !crownConflicts.has(profile) &&
+  (collarStyles.has(profile) ||
+    openCollarHair.includes(profile) ||
+    layeredHair.has(profile));
 const clearOfHair = new Set([
   "body",
   "shirt",
@@ -438,6 +445,7 @@ const clearOfCollarHair = new Set([
   "robe",
   "beads",
   "gem",
+  "crown",
   "mask",
   "glasses",
   "piercing",
@@ -3187,6 +3195,7 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
           slot !== "head" &&
           slot !== "beard" &&
           slot !== "hair" &&
+          profile !== "crown" &&
           profile !== "glasses" &&
           profile !== "piercing" &&
           !clearOfHair.has(profile),
@@ -3209,11 +3218,13 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
           slot !== "head" &&
           slot !== "hair" &&
           slot !== "beard" &&
+          profile !== "crown" &&
           !clearOfHair.has(profile),
       )
     )
       return;
     if (hair) {
+      if (result.has("crown") && crownConflicts.has(hair.profile)) return;
       const collarHair = collarStyles.get(hair.profile);
       if (collarHair) {
         if (
@@ -3256,6 +3267,7 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
           slot === "hair" ||
           slot === "head" ||
           slot === "beard" ||
+          (!tiePonytail && profile === "crown") ||
           clearOfHair.has(profile)
         )
           continue;

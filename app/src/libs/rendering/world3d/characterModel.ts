@@ -169,7 +169,8 @@ export const createCharacterModel = (
           skinJoints,
         );
         owned.push(geometry);
-        if (piece.templeFit) tuckCharacterHair(geometry, piece.templeFit);
+        if (piece.templeFit || piece.underCrown)
+          tuckCharacterHair(geometry, piece.templeFit, piece.underCrown);
         if (piece.lowerCollar) lowerCharacterCollar(geometry);
         if (piece.jawContour) fitCharacterJawContour(geometry, piece.jawContour);
         if (piece.hiddenRegions?.size)
@@ -344,5 +345,6 @@ export type CharacterModelPiece = {
   hiddenRegions?: ReadonlySet<number>;
   jawContour?: string;
   lowerCollar?: boolean;
+  underCrown?: boolean;
   templeFit?: "glasses" | "ear";
 };
