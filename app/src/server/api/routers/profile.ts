@@ -268,6 +268,7 @@ import {
   selectQuestHistoryForWhere,
   selectUserDataForCountOnlineUsers,
   selectUserDataForLevelUp,
+  selectUserDataPrestigeForFetchUpdatedUserOnce,
   selectUserItemForExpressTrials,
   selectUserItemForGetSidebarTimers,
   selectUserItemImbuementForGetSidebarTimers,
@@ -3525,6 +3526,12 @@ const fetchUpdatedUserOnce = async (
         );
         if (kickResult.rowsAffected !== 1) return null;
         Object.assign(user, kickUpdate);
+        // The update flips the stored prestige, which a concurrent change may have moved.
+        const [committed] = await selectUserDataPrestigeForFetchUpdatedUserOnce(
+          client,
+          user.userId,
+        );
+        if (committed) user.villagePrestige = committed.villagePrestige;
         if (storedRegeneration !== undefined) {
           // Keep accrued ticks at the member rate; future ticks use the new membership.
           user.regenerationWithoutTimedBuffs = calcActiveUserRegen(

@@ -2543,6 +2543,17 @@ export const updateUserDataForFetchUpdatedUserOnce = (
       ),
     );
 
+/** Read the prestige committed by the expulsion update, which flips the stored value in SQL. */
+export const selectUserDataPrestigeForFetchUpdatedUserOnce = (
+  client: Pick<DrizzleClient, "select">,
+  userId: string,
+) =>
+  client
+    .select({ villagePrestige: userData.villagePrestige })
+    .from(userData)
+    .where(eq(userData.userId, userId))
+    .limit(1);
+
 /**
  * Assign the replacement Kage and clear a human successor's Elder office together.
  * AI fallback offices are retained. A departed successor skips the assignment,

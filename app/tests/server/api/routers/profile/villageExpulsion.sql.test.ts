@@ -122,6 +122,7 @@ describeWithDatabase("village expulsion clan cleanup", () => {
     });
     expect(stored).toMatchObject({ isOutlaw: true, villageId: VILLAGE_SYNDICATE_ID });
     expect(stored?.villagePrestige).toBeCloseTo(6443.92, 2);
+    expect(result.user?.villagePrestige).toBe(stored?.villagePrestige);
   });
 
   it.each([false, true])(
