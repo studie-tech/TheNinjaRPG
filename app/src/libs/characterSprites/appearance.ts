@@ -18,6 +18,8 @@ import {
   type SpriteWardrobe,
 } from "@/validators/spriteWardrobe";
 
+export { anonymousSpriteAppearance } from "@/libs/characterSprites/anonymous";
+
 /** Preview a design in its visual role, matching base skin while preserving unrelated outfit layers. */
 export const previewSpriteDesign = (
   base: SpriteAppearance,
@@ -264,20 +266,6 @@ export const withSpriteEquipment = (
   for (const layer of equipment) layers.set(layer.slot ?? layer.profile, layer);
   return { ...base, layers: [...layers.values()] };
 };
-
-/** Uniform recipes omit personal traits and equipment so masked identities remain anonymous. */
-export const anonymousSpriteAppearance = (anbu = false): SpriteAppearance => ({
-  version: 1,
-  body: "male",
-  layers: [
-    { profile: "body", color: "light" },
-    { profile: "head-hard", color: "light", eyes: "black" },
-    { profile: "pants", color: "black" },
-    { profile: "shirt", color: "black" },
-    { profile: "sandals", color: "black" },
-    { profile: anbu ? "mask" : "hood", color: "black" },
-  ],
-});
 
 /** Visual fields shared by selected-variant joins and full catalogue entries. */
 export type SpriteVariant = {
