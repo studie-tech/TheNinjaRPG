@@ -123,6 +123,7 @@ const fixture = () => {
     hit: () => null,
     position: vi.fn((_: string): Vector3 | undefined => undefined),
     transform: vi.fn(),
+    meterHeightPixels: () => 0,
     headPosition: () => new Vector3(3, 2, 4),
     hitDirection: () => ({ x: 1, z: 0 }),
     react: vi.fn(),
