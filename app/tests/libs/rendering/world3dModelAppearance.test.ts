@@ -449,7 +449,8 @@ describe("3D appearance selection", () => {
     const geometry = new BufferGeometry();
     const vertices = new BufferAttribute(
       new Float32Array([
-        -0.12, 0.9, -0.25, 0.12, 0.9, -0.25, 0, 1.66, -0.12, 0.04, 1.48, 0.12,
+        -0.12, 0.6, -0.45, 0.12, 0.6, -0.45, 0, 1.66, -0.12, 0.04, 1.48, 0.12, 0, 1.39,
+        -0.32,
       ]),
       3,
     );
@@ -458,8 +459,11 @@ describe("3D appearance selection", () => {
     tuckCharacterHair(geometry, undefined, undefined, false, true);
     expect(vertices.getX(0)).toBeLessThan(vertices.getX(1));
     expect(vertices.getX(1)).toBeLessThan(-0.2);
-    expect(vertices.getY(0)).toBeGreaterThan(0.9);
-    expect(vertices.array.slice(6)).toEqual(original.slice(6));
+    expect(vertices.getY(0)).toBeGreaterThan(0.6);
+    expect(vertices.getZ(0)).toBeGreaterThan(-0.39);
+    expect(vertices.getZ(0)).toBeLessThan(-0.3);
+    expect(vertices.getZ(4)).toBeLessThan(-0.32);
+    expect(vertices.array.slice(6, 12)).toEqual(original.slice(6, 12));
     expect(geometry.boundingBox?.min.x).toBe(vertices.getX(0));
   });
 

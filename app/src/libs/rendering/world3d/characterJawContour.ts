@@ -161,10 +161,11 @@ export const tuckCharacterHair = (
             (0.32 + 0.64 * position.getX(i)) *
             MathUtils.smoothstep(fall, 0, 0.51),
       );
-      position.setZ(
-        i,
-        position.getZ(i) - weight * 0.034 * MathUtils.smoothstep(fall, 0, 0.4),
-      );
+      // Draw the gathered lengths back toward the torso as they clear
+      // the shoulders so they follow the body through a fall.
+      const gather = 1 - MathUtils.smoothstep(position.getY(i), 0.95, 1.34);
+      const clearance = 0.034 * MathUtils.smoothstep(fall, 0, 0.4);
+      position.setZ(i, position.getZ(i) + weight * (0.115 * gather - clearance));
     }
     // Lift the nape over the hood and fan the ends behind the raised shoulders.
     if (raisedNape && y < 1.68) {
