@@ -202,6 +202,19 @@ const highScarfJewelry = new Map([
 for (const jewel of highScarfJewelry.keys())
   allowThirdLayer("scarf", jewel, [...collars, "hooded-cloak"]);
 
+// A high collar holds the scarf ends under the neckline. The shorter front
+// fold clears the mask, hanging earrings and the sides of the headwear.
+const scarfAccessories = [...foxEars, "mask", "piercing", "wide-hat"];
+const scarfTops = ["plate", "kitsune-armor"];
+for (const top of scarfTops) {
+  allowThirdLayer("scarf", top, scarfAccessories);
+  for (const hood of ["hood", "hood-horned"])
+    drapeOver.set(layerKey("scarf", top, hood), top);
+}
+allowThirdLayer("scarf", "hooded-cloak", scarfAccessories);
+allowThirdLayer("scarf", "robe", ["armarmour", "sash"]);
+allowThirdLayer("scarf", "crown", [...foxEars, "wide-hat"]);
+
 type Layer = SpriteAppearance["layers"][number];
 const layerShape = (
   layers: SpriteAppearance["layers"],
@@ -3138,10 +3151,18 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
   if (result.has("belt") && !result.has(foxTailPants)) return;
   if (accessories.has("neck") && collars.some((id) => result.has(id))) return;
   if (coversHair && result.has("glasses")) return;
+  if (
+    result.get("scarf") === collarScarf &&
+    (scarfAccessories.some((id) => result.has(id)) ||
+      result.has("hood") ||
+      result.has("hood-horned"))
+  )
+    result.set("scarf", tuckedScarf);
   // Lower the rim to leave the mask and hanging jewelry exposed.
   if (
     result.has("scarf") &&
     result.get("scarf") !== hoodScarf &&
+    result.get("scarf") !== tuckedScarf &&
     (result.has("mask") || result.has("piercing"))
   )
     result.set("scarf", lowScarf);
