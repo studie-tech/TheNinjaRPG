@@ -3479,17 +3479,23 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
         ({ slot, profile }) => slot && outfit.get(slot) === profile,
       ),
   );
-  // These headpieces replace the entire hair slot. Keep the saved layer for
-  // dye and revision checks, but only visible geometry can obstruct a fit.
+  // Keep replaced layers for dye and revision checks. Only geometry left
+  // visible by the fitted manifests' replacement slots needs clearance.
   const coversHair = appearance.layers.some(({ profile }) =>
     headwear.includes(profile),
   );
   const replacesHair = appearance.layers.some(({ profile }) =>
     hasFittedFringe(profile),
   );
-  const visibleLayers = replacesHair
-    ? appearance.layers.filter(({ slot }) => slot !== "hair")
-    : appearance.layers;
+  const coversWrap =
+    coversHair || appearance.layers.some(({ profile }) => profile === "crown");
+  const coversBeard = appearance.layers.some(({ profile }) => profile === "mask");
+  const visibleLayers = appearance.layers.filter(
+    ({ slot }) =>
+      !(replacesHair && slot === "hair") &&
+      !(coversWrap && slot === "bandana") &&
+      !(coversBeard && slot === "beard"),
+  );
   const variants = matchedSet && outfitFits.get(matchedSet);
   const slots = new Set<string>();
   const accessories = new Set<string>();
@@ -3517,7 +3523,8 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
     if (!fit) return;
     slots.add(slot);
     result.set(profile, variants?.get(profile) ?? fit.manifest);
-    if (matchedSet) continue;
+    if (matchedSet || (coversWrap && slot === "bandana" && profile === "bandana"))
+      continue;
     if (slot === "head") {
       if (!bareHeads.has(profile)) return;
       head = profile;
@@ -3574,10 +3581,10 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
     if (!bare) return;
     result.set(head, bare);
   }
-  const beard = appearance.layers.find(({ slot }) => slot === "beard");
+  const beard = visibleLayers.find(({ slot }) => slot === "beard");
   if (beard) {
     if (
-      appearance.layers.some(
+      visibleLayers.some(
         ({ slot, profile }) =>
           slot !== "head" &&
           slot !== "beard" &&
@@ -3604,7 +3611,7 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
       if (
         !ponytail &&
         hasFittedHairline(hair.profile) &&
-        appearance.layers.some(
+        visibleLayers.some(
           ({ slot, profile }) =>
             slot !== "hair" &&
             slot !== "head" &&
