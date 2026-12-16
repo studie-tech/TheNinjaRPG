@@ -51,6 +51,21 @@ export const acquireCharacterModelAnimation = (
   };
 };
 
+/** Refit a shared motion to the visible geometry, including tiers that need no floor offset. */
+export const fitCharacterGroundMotion = (
+  clip: AnimationClip,
+  body: CharacterBody,
+  sources?: CharacterModelMotionSources,
+) => {
+  const motions =
+    (sources && "motions" in sources ? sources.motions : sources) ?? references[body];
+  return composeCharacterGroundMotion(
+    clip,
+    motions[clip.name as keyof CharacterModelAnimations].sha256,
+    sources && "motions" in sources ? sources.contacts : [],
+  );
+};
+
 /** Runtime additions remain lease-owned and never change the published body motion references. */
 export type CharacterModelMotionSources =
   | CharacterModelAnimations

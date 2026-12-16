@@ -1,5 +1,9 @@
+import type { AnimationClip } from "three";
 import { AnimationMixer, Group, LoopOnce, LoopRepeat } from "three";
-import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
+import {
+  acquireCharacterModelAnimation,
+  fitCharacterGroundMotion,
+} from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
 import {
   isCharacterClothReady,
@@ -37,7 +41,34 @@ export const createCharacterModelMotion = async (options: {
   );
   const root = new Group();
   type Model = Awaited<ReturnType<typeof loadCharacterModelAppearance>>;
-  const entry = (model: Model) => ({ model, mixer: new AnimationMixer(model.root) });
+  const entry = (model: Model) => ({
+    model,
+    mixer: new AnimationMixer(model.root),
+    clips: new Map<CharacterAnimationName, AnimationClip>(),
+  });
+  const bindClip = (
+    layout: ReturnType<typeof entry>,
+    animation: CharacterAnimationName,
+    clip: AnimationClip,
+  ) => {
+    if (layout.model.matchesAnimationLayout(animation)) {
+      layout.clips.set(
+        animation,
+        fitCharacterGroundMotion(
+          clip,
+          options.appearance.body,
+          layout.model.animationSources,
+        ),
+      );
+    }
+  };
+  const readyClip = (
+    layout: ReturnType<typeof entry>,
+    animation: CharacterAnimationName,
+  ) => {
+    const clip = layout.clips.get(animation);
+    return clip && isCharacterClothReady(layout.model.root, clip) ? clip : undefined;
+  };
   let shown = entry(initial);
   const models = [shown];
   root.add(initial.root);
@@ -105,11 +136,13 @@ export const createCharacterModelMotion = async (options: {
     record.promise = lease.resource
       .then((clip) => {
         if (disposed) return;
+        for (const layout of models) bindClip(layout, animation, clip);
         record.clip = clip;
         options.invalidate();
       })
       .catch((error: unknown) => {
         if (clips.get(animation) === record) {
+          for (const layout of models) layout.clips.delete(animation);
           clips.delete(animation);
           lease.release();
         }
@@ -151,7 +184,18 @@ export const createCharacterModelMotion = async (options: {
           model.dispose();
           return;
         }
-        models.push(entry(model));
+        // Zoom can change clearance while a pose is held. Prepare each resident motion
+        // for the new mesh before it can replace the visible actor.
+        const next = entry(model);
+        try {
+          for (const [name, record] of clips) {
+            if (record.clip) bindClip(next, name, record.clip);
+          }
+        } catch (error) {
+          releaseModel(next);
+          throw error;
+        }
+        models.push(next);
         if (models.length > 2) {
           const index = models.findIndex((record) => record !== shown);
           const previous = models.splice(index, 1)[0];
@@ -180,12 +224,12 @@ export const createCharacterModelMotion = async (options: {
       await Promise.all([loadClip(animation), loadLayout(animation)]);
       // A new physical grip supplies its own motion sources once its layout has loaded.
       await loadClip(animation);
-      const clip = clips.get(animation)?.clip;
-      if (!clip || disposed || failed(animation)) return;
+      if (disposed || failed(animation)) return;
       await Promise.all(
-        models
-          .filter((record) => record.model.matchesAnimationLayout(animation))
-          .map((record) => prepareCharacterCloth(record.model.root, [clip])),
+        models.map((record) => {
+          const clip = record.clips.get(animation);
+          return clip && prepareCharacterCloth(record.model.root, [clip]);
+        }),
       );
       if (!disposed) options.invalidate();
     } catch (error) {
@@ -209,16 +253,9 @@ export const createCharacterModelMotion = async (options: {
       },
       /** A failed optional motion is settled so its cue can finish using the retained actor. */
       readyFor: (animation: CharacterAnimationName) => {
-        const clip = clips.get(animation)?.clip;
         return (
           !disposed &&
-          (failed(animation) ||
-            (!!clip &&
-              models.some(
-                (record) =>
-                  record.model.matchesAnimationLayout(animation) &&
-                  isCharacterClothReady(record.model.root, clip),
-              )))
+          (failed(animation) || models.some((record) => readyClip(record, animation)))
         );
       },
       duration: (animation: CharacterAnimationName) =>
@@ -228,17 +265,15 @@ export const createCharacterModelMotion = async (options: {
       /** Sample an explicit scene time, including backwards seeks after a clamped death pose. */
       render: (animation: CharacterAnimationName, seconds: number, loop = true) => {
         if (disposed || failed(animation)) return false;
-        const clip = clips.get(animation)?.clip;
         const compatible = (record: (typeof models)[number]) =>
-          !!clip &&
-          record.model.matchesAnimationLayout(animation) &&
-          isCharacterClothReady(record.model.root, clip);
+          readyClip(record, animation);
         const preferred = models.find(
           (record) => compatible(record) && record.model.matchesDetail(detail),
         );
         const selected =
           preferred || (compatible(shown) && shown) || models.find(compatible);
         if (!preferred) void loadLayout(animation);
+        const clip = selected?.clips.get(animation);
         if (!clip || !selected) {
           void prepare(animation);
           return false;
