@@ -1240,6 +1240,49 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "keeps the %s cloak opening and collar fit independent",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const cloak = { slot: "CHEST", profile: "hooded-cloak", color: "black" };
+    const tail = { slot: "LEGS", profile: "yT1hFiwBqw7ZTu3eQOW9P", color: "white" };
+    for (const [slot, profile] of [
+      ["HEAD", "helmet-horned"],
+      ["HEAD", "hood"],
+      ["HEAD", "hood-horned"],
+      ["HEAD", "mask"],
+      ["HEAD", "wide-hat"],
+      ["ITEM_1", "scarf"],
+      ["ITEM_1", "beads"],
+      ["KEYSTONE", "piercing"],
+    ] as const) {
+      const accessory = { slot, profile, color: "red" };
+      const pair = fittedModelReferences(
+        withSpriteEquipment(starter, [cloak, accessory]),
+        lookup,
+      );
+      expect(pair?.has(profile)).toBe(true);
+      for (const layers of [
+        [tail, cloak, accessory],
+        [accessory, cloak, tail],
+      ]) {
+        const refs = fittedModelReferences(
+          withSpriteEquipment(starter, layers),
+          lookup,
+        );
+        expect(refs?.get("hooded-cloak")?.sha256).toBe(
+          fitted["hooded-cloak"].withFoxTail.sha256,
+        );
+        expect(refs?.get(profile)).toEqual(pair?.get(profile));
+      }
+    }
+    const skirt = { slot: "WAIST", profile: "skirt", color: "red" };
+    expect(
+      fittedModelReferences(withSpriteEquipment(starter, [cloak, tail, skirt]), lookup),
+    ).toBeUndefined();
+  },
+);
+
+it.each(["Male", "Female"])(
   "fits the %s cloak to the tail or ears while retaining the sash",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });

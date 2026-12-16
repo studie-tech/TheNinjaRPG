@@ -210,6 +210,16 @@ allowThirdLayer(shortFoxEars, "necklace", ["kitsune-armor", "rugged-flak-jacket"
 allowThirdLayer("kitsune-armor", "skirt", foxTails);
 for (const tail of foxTails) {
   allowThirdLayer(tail, "plate", ["kitsune-armor", "rugged-flak-jacket"]);
+  allowThirdLayer(tail, "hooded-cloak", [
+    "scarf",
+    "mask",
+    "piercing",
+    "hood",
+    "hood-horned",
+    "wide-hat",
+    "helmet-horned",
+    "beads",
+  ]);
   allowThirdLayer(tail, "sash", ["kitsune-armor"]);
 }
 allowThirdLayer("rugged-flak-jacket", "sash", [foxTailShorts, foxTailSkirt]);
