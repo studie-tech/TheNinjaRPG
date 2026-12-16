@@ -3437,7 +3437,27 @@ const stackedOutfit = (appearance: SpriteAppearance) => {
   };
 };
 
-const fittedOutfit = (source: SpriteAppearance, reference: Lookup) => {
+// These published traits use the fitted skin itself. A revised or recolored
+// design keeps its authored surface and must load through the original rig.
+const skinMarks = new Map([
+  ["scar", "195d276397fc1a86ce888b222522f3654788bdd0cc31a401c73ed10564c11158"],
+  ["tattoo", "da15ddbb9cf4a174b2fa94bc981ceef3deb79c16b2fb2657a8f4a8255fae8a29"],
+]);
+const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
+  let source = recipe;
+  for (const [id, digest] of skinMarks) {
+    const mark = recipe.layers.find(({ slot }) => slot === id);
+    if (!mark) continue;
+    if (
+      mark.profile !== id ||
+      mark.color !== "black" ||
+      mark.mirror ||
+      mark.materialColors ||
+      reference(id)?.sha256 !== digest
+    )
+      return;
+    source = { ...source, layers: source.layers.filter((layer) => layer !== mark) };
+  }
   const appearance = source.layers.some(({ slot }) => slot && extraLayer.test(slot))
     ? stackedOutfit(source)
     : source;
