@@ -721,6 +721,13 @@
       "bytes": 1482,
       "category": "headgear",
       "format": "model"
+    },
+    "aboveCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnE7NrimojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+      "sha256": "ce1fac5362f8dba8dcb0477ced85ee07bfe0c71540386e81627cfdf77746acdc",
+      "bytes": 1478,
+      "category": "headgear",
+      "format": "model"
     }
   },
   "wide-hat": {
@@ -749,6 +756,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmNF71rHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
       "sha256": "b132244c43fc9f0f2b803f05277a6457e205115445ccd07890fc71202d65cab5",
       "bytes": 1496,
+      "category": "headgear",
+      "format": "model"
+    },
+    "aboveCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvfiJjU0EmSnXwslYEpV1yOeNL8gMtqhjPdf3",
+      "sha256": "9091f7b57e3d86d9c32355396c789b2353c004a74e5a408b1dc5d470da72bae5",
+      "bytes": 1464,
       "category": "headgear",
       "format": "model"
     }
@@ -923,6 +937,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIvvNS1TxfOewksxBoS1HQCihpL7c42Ky9uUF",
       "sha256": "3a422416e9f4a7f6dcf7e0ddcc1203d60277e70596d59d305badabedac038c42",
       "bytes": 1504,
+      "category": "headgear",
+      "format": "model"
+    },
+    "aboveCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzulZ4hyemvaQu94EYJs8HpxVzofny6iPtbgC",
+      "sha256": "0576398357ef929caf5fcfa8a5cbc7fb948c458e79935b8bc78ce33875b6b112",
+      "bytes": 1487,
       "category": "headgear",
       "format": "model"
     }

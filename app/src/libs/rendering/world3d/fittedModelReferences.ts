@@ -19,7 +19,20 @@ const tailGarments = new Map<string, CharacterManifestReference>([
   ["robe", characterManifestReferenceValidator.parse(fitted.robe.withFoxTail)],
   ["skirt", characterManifestReferenceValidator.parse(fitted.skirt.withFoxTail)],
 ]);
-const tailBase = new Set([
+const raisedHeadwear = new Map<string, CharacterManifestReference>([
+  ["hood", characterManifestReferenceValidator.parse(fitted.hood.aboveCollar)],
+  [
+    "hood-horned",
+    characterManifestReferenceValidator.parse(fitted["hood-horned"].aboveCollar),
+  ],
+  [
+    "helmet-horned",
+    characterManifestReferenceValidator.parse(fitted["helmet-horned"].aboveCollar),
+  ],
+]);
+const highCollars = new Set(["plate", "kitsune-armor", "rugged-flak-jacket"]);
+const helmetCollars = new Set([...highCollars, "hooded-cloak", "robe", "scarf"]);
+const starterLayers = new Set([
   "body",
   "head-hard",
   "head-soft",
@@ -2284,6 +2297,25 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
     } else if (!fitsSlot(slot, profile)) return;
     if (profile !== "shirt" && profile !== "pants" && profile !== "sandals") {
       let location = contactRegions.get(profile) ?? profile;
+      const raised = raisedHeadwear.get(profile);
+      if (raised) {
+        const collars = profile === "helmet-horned" ? helmetCollars : highCollars;
+        const collar = appearance.layers.find((layer) => collars.has(layer.profile));
+        if (collar) {
+          // A shorter rim clears a single collar. Additional layers change the fit.
+          if (
+            appearance.layers.some(
+              (other) =>
+                other !== layer &&
+                other !== collar &&
+                !starterLayers.has(other.profile),
+            )
+          )
+            return;
+          result.set(profile, raised);
+          location = "raised headwear";
+        }
+      }
       const shapes = neckDrapes.get(profile);
       if (shapes) {
         const garment = appearance.layers.find((layer) => shapes.has(layer.profile));
@@ -2401,7 +2433,9 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
       if (
         appearance.layers.some(
           (layer) =>
-            layer !== garment && layer.profile !== tail && !tailBase.has(layer.profile),
+            layer !== garment &&
+            layer.profile !== tail &&
+            !starterLayers.has(layer.profile),
         )
       )
         return;
@@ -2436,8 +2470,6 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
   // Lower the rim to leave the mask and hanging jewelry exposed.
   if (result.has("scarf") && (result.has("mask") || result.has("piercing")))
     result.set("scarf", lowScarf);
-  if (result.has("helmet-horned") && (result.has("robe") || result.has("hooded-cloak")))
-    return;
   if (result.has("robe") && (result.has("armarmour") || result.has("sash"))) return;
   if (result.has("skirt") && result.has("loose-training-trousers")) return;
   if (["body", "head", "shirt", "legs", "feet"].every((slot) => slots.has(slot)))
