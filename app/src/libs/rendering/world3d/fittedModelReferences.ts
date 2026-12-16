@@ -10,8 +10,8 @@ const shortFoxEars = "H910LySdhM5FzVjAiMOo-";
 const foxTailSkirt = "VdFaEliF0d6rz-1orjL6S";
 const foxEars = ["ce0mFLGVHWramfRoOzc-g", shortFoxEars];
 const foxTailPants = "yT1hFiwBqw7ZTu3eQOW9P";
-
-const foxTails = [foxTailPants, "AOIDPvY_Ko3lPbdUxofKL", foxTailSkirt];
+const foxTailShorts = "AOIDPvY_Ko3lPbdUxofKL";
+const foxTails = [foxTailPants, foxTailShorts, foxTailSkirt];
 
 // Keep the fitted hairline above collars. Complete outfits and replacement
 // fringes still use their own manifests and palettes.
@@ -135,7 +135,7 @@ allowThirdLayer("helmet-horned", "mask", ["beads", "robe", "hooded-cloak", ...co
 allowThirdLayer("helmet-horned", "gem", ["hooded-cloak", "plate", "robe"]);
 allowThirdLayer("helmet-horned", "plate", ["robe", "rugged-flak-jacket"]);
 for (const hood of ["hood", "hood-horned"]) {
-  allowThirdLayer(hood, "crown", ["gem", ...collars]);
+  allowThirdLayer(hood, "crown", ["gem", "hooded-cloak", "robe", ...collars]);
   allowThirdLayer(hood, "mask", neckwear);
   allowThirdLayer(hood, "gem", ["plate"]);
 }
@@ -160,28 +160,68 @@ allowThirdLayer("armarmour", "ring", [
   "rugged-flak-jacket",
 ]);
 allowThirdLayer("armarmour", "bracelet", ["gem"]);
-allowThirdLayer("plate", "gem", ["armarmour", "scarf", "sash"]);
-allowThirdLayer("robe", "gem", ["sash"]);
+allowThirdLayer("plate", "gem", [
+  "armarmour",
+  "scarf",
+  "sash",
+  "beads",
+  "bracelet",
+  "robe",
+  "necklace",
+]);
+allowThirdLayer("plate", "wide-hat", ["kitsune-armor"]);
+allowThirdLayer("mask", "necklace", collars);
+allowThirdLayer("gloves", "ring", ["gem"]);
+allowThirdLayer("sash", "skirt", ["gem"]);
+allowThirdLayer("armarmour", "gloves", ["plate", "robe", "rugged-flak-jacket"]);
+allowThirdLayer("plate", "skirt", ["hooded-cloak", "robe", "rugged-flak-jacket"]);
+allowThirdLayer("rugged-flak-jacket", "skirt", ["hooded-cloak"]);
+for (const jewel of ["beads", "necklace"]) {
+  allowThirdLayer(jewel, "robe", ["armarmour", "sash"]);
+}
+for (const accessory of ["piercing", "crown"]) {
+  allowThirdLayer(accessory, "wide-hat", ["beads", "gem", "robe", ...collars]);
+}
+allowThirdLayer("crown", "wide-hat", ["hooded-cloak"]);
+allowThirdLayer("robe", "gem", ["sash", "armarmour"]);
 allowThirdLayer("bracelet", "ring", ["plate"]);
 allowThirdLayer("gem", "piercing", ["helmet-horned", "hood", "hood-horned"]);
-allowThirdLayer("plate", "sash", ["hooded-cloak", "robe", "scarf", foxTailSkirt]);
+allowThirdLayer("plate", "sash", ["hooded-cloak", "robe", "scarf", ...foxTails]);
 allowThirdLayer("hooded-cloak", "necklace", [
   ...foxEars,
   ...foxTails,
   "mask",
   "piercing",
+  "gem",
+  "wide-hat",
 ]);
 allowThirdLayer("hooded-cloak", "gem", [...foxTails, "scarf"]);
 allowThirdLayer("hooded-cloak", "sash", [
   "rugged-flak-jacket",
+  "kitsune-armor",
+  "robe",
+  "skirt",
   ...foxTails,
-  shortFoxEars,
+  ...foxEars,
 ]);
+allowThirdLayer("hooded-cloak", "beads", ["gem", "piercing"]);
+allowThirdLayer("helmet-horned", "hooded-cloak", ["kitsune-armor", "robe"]);
+allowThirdLayer("helmet-horned", "robe", ["scarf"]);
+allowThirdLayer("hooded-cloak", "kitsune-armor", ["scarf"]);
 allowThirdLayer("crown", "gem", foxEars);
-allowThirdLayer("crown", shortFoxEars, ["robe", "beads"]);
-allowThirdLayer("beads", "necklace", [shortFoxEars]);
-allowThirdLayer("kitsune-armor", foxTailSkirt, ["plate", "sash"]);
+allowThirdLayer("beads", "necklace", [...foxEars, "wide-hat"]);
+for (const ears of foxEars)
+  allowThirdLayer(ears, "crown", ["robe", "beads", ...collars]);
+// Longer locks reach the pendant on the jacket and the kitsune chest piece.
+allowThirdLayer("necklace", "plate", foxEars);
+allowThirdLayer(shortFoxEars, "beads", collars);
+allowThirdLayer(shortFoxEars, "necklace", ["kitsune-armor", "rugged-flak-jacket"]);
 allowThirdLayer("kitsune-armor", "skirt", foxTails);
+for (const tail of foxTails) {
+  allowThirdLayer(tail, "plate", ["kitsune-armor", "rugged-flak-jacket"]);
+  allowThirdLayer(tail, "sash", ["kitsune-armor"]);
+}
+allowThirdLayer("rugged-flak-jacket", "sash", [foxTailShorts, foxTailSkirt]);
 
 // When two garments require different cuts, the outer silhouette determines
 // the drape. The jacket pockets also need a lower sash under a plate.
