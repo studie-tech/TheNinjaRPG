@@ -1494,6 +1494,27 @@ it.each([
   },
 );
 
+it("keeps the buckle centered while clearing both wrist guards and the pouch", () => {
+  const geometry = new BufferGeometry();
+  const position = new BufferAttribute(
+    new Float32Array([
+      -0.19, 0.95, 0, 0.19, 0.95, 0, 0.22, 0.95, 0.01, 0.025, 0.95, 0.15,
+    ]),
+    3,
+  );
+  geometry.setAttribute("position", position);
+  const original = geometry.clone();
+  fitCharacterSeparates(geometry, { beltFit: "female-cuffs" });
+  fitCharacterSeparates(original, { beltFit: "female" });
+  const standard = original.getAttribute("position");
+  expect(position.getX(0)).toBeCloseTo(-position.getX(1));
+  expect(position.getX(1)).toBeLessThan(standard.getX(1));
+  expect(position.getX(2)).toBeGreaterThan(position.getX(1));
+  expect(position.getX(2)).toBeLessThan(standard.getX(2));
+  expect(position.getX(3)).toBe(standard.getX(3));
+  expect(position.getZ(3)).toBe(standard.getZ(3));
+});
+
 it("seats both pendant pins against the leather panel without moving the gem", () => {
   const geometry = new BufferGeometry();
   const position = new BufferAttribute(

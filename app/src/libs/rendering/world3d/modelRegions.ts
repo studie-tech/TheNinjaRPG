@@ -118,7 +118,27 @@ export const fitCharacterSeparates = (
 ) => {
   if (beltFit) {
     // The starter waistband is narrower than the tunic that the belt also fits.
-    geometry.scale(beltFit === "female" ? 0.9 : 0.96, 1, 0.99);
+    geometry.scale(beltFit === "male" ? 0.96 : 0.9, 1, 0.99);
+    // Both wrists pass close to the waist during the walk. Flatten just the
+    // side panels and pouch, keeping the buckle and front loops in place.
+    if (beltFit === "female-cuffs") {
+      const position = geometry.getAttribute("position");
+      const normal = geometry.getAttribute("normal");
+      for (let i = 0; i < position.count; i++) {
+        const x = position.getX(i);
+        const overhang = Math.abs(x) - 0.15;
+        if (overhang <= 0) continue;
+        const scale = 0.54;
+        position.setX(i, Math.sign(x) * (0.15 + overhang * scale));
+        if (normal) {
+          const nx = normal.getX(i) / scale,
+            ny = normal.getY(i),
+            nz = normal.getZ(i);
+          const length = Math.hypot(nx, ny, nz) || 1;
+          normal.setXYZ(i, nx / length, ny / length, nz / length);
+        }
+      }
+    }
     return;
   }
   const position = geometry.getAttribute("position");
