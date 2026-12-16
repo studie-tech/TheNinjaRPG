@@ -1,7 +1,8 @@
-import type { AnimationClip, Camera, Material } from "three";
+import type { AnimationClip, BufferGeometry, Camera, Material } from "three";
 import {
   Bone,
   Box3,
+  BufferAttribute,
   Color,
   DynamicDrawUsage,
   Float32BufferAttribute,
@@ -89,6 +90,7 @@ export const createCharacterCrowd = (
     source: T,
     extra: boolean,
     floor: boolean,
+    compact: boolean,
     depth = false,
     discrete = false,
   ) => {
@@ -99,6 +101,7 @@ export const createCharacterCrowd = (
       defines: {
         ...("defines" in material ? material.defines : {}),
         USE_SKINNING: "",
+        ...(compact ? { CROWD_COMPACT_SKIN: "" } : {}),
         ...(discrete ? { CROWD_STEP_VISIBILITY: "" } : {}),
       },
     });
@@ -131,7 +134,7 @@ export const createCharacterCrowd = (
     // Hashed coverage preserves scene depth and shadows without sorting translucent crowd members or adding a pass.
     if (options.effects) material.alphaHash = true;
     material.customProgramCacheKey = () =>
-      `${key}/crowd-pose-v3/${extra}/${floor}/${depth}/${!!options.effects}${discrete ? "/step" : ""}`;
+      `${key}/crowd-pose-v4/${compact}/${extra}/${floor}/${depth}/${!!options.effects}${discrete ? "/step" : ""}`;
     materials.add(material);
     return material;
   };
@@ -170,10 +173,12 @@ export const createCharacterCrowd = (
         }
         geometry.setAttribute(name, new Float32BufferAttribute(values, 3));
       }
+      let compact = true;
       if (source instanceof SkinnedMesh) {
         if (source.skeleton !== model.skeleton)
           throw new Error("Crowd pieces must share the canonical rig");
         geometry.applyMatrix4(source.bindMatrix);
+        compact = compactCrowdSkin(geometry);
       } else {
         let parent = source.parent;
         let joint = -1;
@@ -208,14 +213,10 @@ export const createCharacterCrowd = (
             for (let i = 0; i < tangent.count; i++) tangent.setW(i, -tangent.getW(i));
         }
         const vertices = geometry.getAttribute("position").count,
-          indices = new Uint16Array(vertices * 4),
-          weights = new Float32Array(vertices * 4);
-        for (let i = 0; i < vertices; i++) {
-          indices[i * 4] = joint;
-          weights[i * 4] = 1;
-        }
-        geometry.setAttribute("skinIndex", new Uint16BufferAttribute(indices, 4));
-        geometry.setAttribute("skinWeight", new Float32BufferAttribute(weights, 4));
+          indices = new Uint16Array(vertices).fill(joint),
+          weights = new Float32Array(vertices).fill(1);
+        geometry.setAttribute("skinIndex", new Uint16BufferAttribute(indices, 1));
+        geometry.setAttribute("skinWeight", new Float32BufferAttribute(weights, 1));
       }
       const extra = geometry.hasAttribute("skinWeight1"),
         floor = geometry.hasAttribute("_cloth_floor");
@@ -233,13 +234,14 @@ export const createCharacterCrowd = (
       geometry.boundingSphere = atlas.bounds.getBoundingSphere(new Sphere());
       mesh.material = Array.isArray(source.material)
         ? source.material.map((material) =>
-            patch(material, extra, floor, false, discrete),
+            patch(material, extra, floor, compact, false, discrete),
           )
-        : patch(source.material, extra, floor, false, discrete);
+        : patch(source.material, extra, floor, compact, false, discrete);
       mesh.customDepthMaterial = patch(
         new MeshDepthMaterial({ depthPacking: RGBADepthPacking }),
         extra,
         floor,
+        compact,
         true,
         discrete,
       );
@@ -247,6 +249,7 @@ export const createCharacterCrowd = (
         new MeshDistanceMaterial(),
         extra,
         floor,
+        compact,
         true,
         discrete,
       );
@@ -348,13 +351,52 @@ export const createCharacterCrowd = (
   }
 };
 
+/** Crowd vertices are posed only on the GPU. Keep each active influence at source precision. */
+const compactCrowdSkin = (geometry: BufferGeometry) => {
+  const weights = geometry.getAttribute("skinWeight");
+  const joints = geometry.getAttribute("skinIndex");
+  if (
+    !(weights instanceof BufferAttribute) ||
+    !(joints instanceof BufferAttribute) ||
+    weights.itemSize !== 4 ||
+    joints.itemSize !== 4 ||
+    weights.count !== joints.count ||
+    "isFloat16BufferAttribute" in weights ||
+    "isFloat16BufferAttribute" in joints
+  )
+    return false;
+  let width = 1;
+  for (let i = 0; i < weights.count; i++) {
+    if (weights.getZ(i) !== 0 || weights.getW(i) !== 0) return false;
+    if (weights.getY(i) !== 0) width = 2;
+  }
+  for (const name of ["skinIndex", "skinWeight"]) {
+    const source = name === "skinIndex" ? joints : weights;
+    const values = source.array.slice(0, source.count * width);
+    for (let i = 0; i < source.count; i++) {
+      values[i * width] = source.array[i * 4] ?? 0;
+      if (width === 2) values[i * width + 1] = source.array[i * 4 + 1] ?? 0;
+    }
+    const packed = new BufferAttribute(values, width, source.normalized);
+    packed.gpuType = source.gpuType;
+    geometry.setAttribute(name, packed);
+  }
+  return true;
+};
+
 // Rigid equipment and sparse skinning avoid fetching four pose matrices for one active influence.
 const activeBonesShader = `
   #ifdef USE_SKINNING
     mat4 boneMatX = skinWeight.x > 0.0 ? getBoneMatrix(skinIndex.x) : mat4(0.0);
     mat4 boneMatY = skinWeight.y > 0.0 ? getBoneMatrix(skinIndex.y) : mat4(0.0);
-    mat4 boneMatZ = skinWeight.z > 0.0 ? getBoneMatrix(skinIndex.z) : mat4(0.0);
-    mat4 boneMatW = skinWeight.w > 0.0 ? getBoneMatrix(skinIndex.w) : mat4(0.0);
+    #ifdef CROWD_COMPACT_SKIN
+      // WebGL fills missing w with one. Zero its matrix in every pass.
+      mat4 boneMatZ = mat4(0.0);
+      mat4 boneMatW = mat4(0.0);
+    #else
+      mat4 boneMatZ = skinWeight.z > 0.0 ? getBoneMatrix(skinIndex.z) : mat4(0.0);
+      mat4 boneMatW = skinWeight.w > 0.0 ? getBoneMatrix(skinIndex.w) : mat4(0.0);
+    #endif
   #endif
 `;
 
