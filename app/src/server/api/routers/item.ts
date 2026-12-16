@@ -884,7 +884,7 @@ export const itemRouter = createTRPCRouter({
           return errorResponse(
             input.force
               ? "Delete incomplete — an evolution or variant now requires this item. Remove the reference and retry."
-              : "Delete incomplete — a player now owns this item, or an evolution or variant now requires it. Review its impact and retry.",
+              : "Delete incomplete — a player, quest, item effect, evolution or variant now uses this item. Review its impact and retry.",
           );
         }
         // Record the deletion before retryable cleanup loses the item's metadata.

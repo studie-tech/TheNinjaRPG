@@ -419,13 +419,12 @@ describeWithDatabase("item variant unlock requirements", () => {
         await (await callerFor(itemRouter, "staff")).delete({ id: "token" }),
       ).toMatchObject({ success: true });
       expect(await deletionLogs()).toEqual(logs);
-      // Owners are logged before their copies go, so a failed cleanup keeps the record.
-      expect(
-        (await db.select().from(actionLog)).some(
-          (log) =>
-            log.relatedValue === 2 && (log.changes as string[])[1] === "staff: 2",
-        ),
-      ).toBe(true);
+      // Owners are logged once before their copies go, so cleanup retries keep the original record without duplicating it.
+      const ownerLogs = (await db.select().from(actionLog)).filter(
+        (log) => log.relatedValue === 2,
+      );
+      expect(ownerLogs).toHaveLength(1);
+      expect((ownerLogs[0]?.changes as string[] | undefined)?.[1]).toBe("staff: 2");
       expect(await db.select().from(itemVariant)).toHaveLength(0);
       expect(await db.select().from(userItemVariant)).toHaveLength(0);
       expect(await db.select().from(userItem)).toHaveLength(0);

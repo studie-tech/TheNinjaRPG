@@ -528,6 +528,23 @@ describeWithDatabase("item.delete owner guard", () => {
       { batchRows: batchCount, summaryRows: 1 },
     ]);
 
+    // Re-running on a retry preserves the existing rows without creating duplicates.
+    await recordOwnedDeleteActionLogs(
+      db,
+      { userId: "staff" },
+      { id: "cookie_1", name: "cookie_1" },
+      owners,
+      2,
+    );
+    const afterRetry = await db
+      .select()
+      .from(actionLog)
+      .where(eq(actionLog.relatedId, "cookie_1"));
+    expect(afterRetry).toHaveLength(batchCount + 1);
+    expect(afterRetry.find((row) => row.tableName === "item")?.relatedMsg).toContain(
+      "Christmas Cookie",
+    );
+
     // A failure in an earlier chunk stops before the final summary row is persisted.
     await expect(
       recordOwnedDeleteActionLogs(
@@ -543,11 +560,13 @@ describeWithDatabase("item.delete owner guard", () => {
     ).toHaveLength(0);
   });
 
-  it("refuses a non-forced delete when a player acquires the item before parent deletion", async () => {
+  it("refuses a non-forced delete when ownership or content references arrive before parent deletion", async () => {
     const db = await getTestDatabase();
     await insertItems([
       { id: "sword", name: "Iron Sword", itemType: "WEAPON", slot: "HAND" },
       { id: "hat", name: "Festival Hat", itemType: "ARMOR", slot: "HEAD" },
+      { id: "scroll", name: "Quest Scroll", itemType: "CONSUMABLE" },
+      { id: "gem", name: "Reward Gem", itemType: "CONSUMABLE" },
     ]);
     await insertUserItems([
       { id: "alice-sword", userId: "alice", itemId: "sword", quantity: 1 },
@@ -580,6 +599,39 @@ describeWithDatabase("item.delete owner guard", () => {
           db
             .insert(userCosmetic)
             .values({ id: "raced-cos", userId: "alice", itemId: "hat" }),
+      ],
+      [
+        "quest reference",
+        "scroll",
+        () =>
+          insertQuests([
+            {
+              id: "raced-quest",
+              name: "Raced Quest",
+              content: {
+                reward: { reward_items: [{ ids: ["scroll"], number: 1 }] },
+                objectives: [],
+              } as never,
+            },
+          ]),
+      ],
+      [
+        "item effect reference",
+        "gem",
+        () =>
+          insertItems([
+            {
+              id: "raced-chest",
+              name: "Raced Chest",
+              itemType: "CONSUMABLE",
+              effects: [
+                {
+                  type: "rollitem",
+                  reward_items: [{ ids: ["gem"], number: 1 }],
+                } as never,
+              ],
+            },
+          ]),
       ],
     ] as const) {
       const raced = callerForDatabase(
