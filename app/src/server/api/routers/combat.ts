@@ -349,6 +349,7 @@ import {
 } from "@/server/utils/dungeonEntry";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import { notifyBattleDefenders } from "@/server/utils/push/combat";
+import { recordOpening } from "@/server/utils/pvpArchive/snapshot";
 import {
   commitQuestEntryBattle,
   getQuestEntryCharges,
@@ -1763,16 +1764,19 @@ export const combatRouter = createTRPCRouter({
       );
 
       if (result.rowsAffected > 0) {
-        await createAction(ctx.drizzle, userBattle, [
-          {
-            battleVersion: userBattle.version - 1,
-            battleRound: userBattle.round,
-            userId: ctx.userId,
-            actionId: "loadout",
-            appliedEffects: [],
-            description: `${user.username} changes their battle loadout.`,
-            replay: replayRecord,
-          },
+        await Promise.all([
+          recordOpening(ctx.drizzle, userBattle, userBattle.version - 1),
+          createAction(ctx.drizzle, userBattle, [
+            {
+              battleVersion: userBattle.version - 1,
+              battleRound: userBattle.round,
+              userId: ctx.userId,
+              actionId: "loadout",
+              appliedEffects: [],
+              description: `${user.username} changes their battle loadout.`,
+              replay: replayRecord,
+            },
+          ]),
         ]);
         announceLobbyChange(userBattle);
         return {
@@ -4257,6 +4261,10 @@ export const initiateBattle = async (
       actionReadiness.user,
       { status: "BATTLE", battleId },
     );
+  }
+  if (startedBattle && PvpBattleTypes.includes(battleType)) {
+    const admitted = startedBattle;
+    runAfterResponse(() => recordOpening(client, admitted, -1));
   }
   announcePvpBattle(client, {
     battleId,
