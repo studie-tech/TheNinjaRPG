@@ -1,5 +1,6 @@
 import { beforeEach, expect, it } from "bun:test";
 import { inArray } from "drizzle-orm";
+import type { BattleType } from "@/drizzle/constants";
 import {
   battle,
   battleAction,
@@ -189,50 +190,13 @@ describeWithDatabase("spar spectator consent", () => {
         { ...spar("null-spectatable", false), spectatable: null },
         spar("null-type-private", false),
       ]);
-    const start = new Date("2026-01-01T12:00:00.000Z").getTime();
-    await database.insert(battleHistory).values([
-      {
-        createdAt: new Date(start),
-        battleId: "private",
-        battleType: "SPARRING",
-        attackedId: "challenger",
-        defenderId: "receiver",
-      },
-      {
-        createdAt: new Date(start + 1000),
-        battleId: "null-spectatable",
-        battleType: "SPARRING",
-        attackedId: "challenger",
-        defenderId: "receiver",
-      },
-      {
-        createdAt: new Date(start + 2000),
-        battleId: "null-type-private",
-        battleType: null,
-        attackedId: "challenger",
-        defenderId: "receiver",
-      },
-      {
-        createdAt: new Date(start + 3000),
-        battleId: "public",
-        battleType: "SPARRING",
-        attackedId: "challenger",
-        defenderId: "receiver",
-      },
-      {
-        createdAt: new Date(start + 4000),
-        battleId: "arena",
-        battleType: "COMBAT",
-        attackedId: "challenger",
-        defenderId: "receiver",
-      },
-      {
-        createdAt: new Date(start + 5000),
-        battleId: "arena-2",
-        battleType: "COMBAT",
-        attackedId: "challenger",
-        defenderId: "receiver",
-      },
+    await seedHistory([
+      "private",
+      "null-spectatable",
+      { battleId: "null-type-private", battleType: null },
+      "public",
+      "arena",
+      { battleId: "arena-2", battleType: "COMBAT" },
     ]);
 
     const outsider = await callerFor(combatRouter, "outsider");
@@ -324,16 +288,27 @@ const spar = (battleId: string, spectatable: boolean) => ({
 });
 
 /** History rows for the challenger's battles, the last listed first (newest). */
-const seedHistory = async (battleIds: string[]) => {
+const seedHistory = async (
+  entries: (string | { battleId: string; battleType: BattleType | null })[],
+) => {
   const database = await getTestDatabase();
   const start = new Date("2026-01-01T12:00:00.000Z").getTime();
   await database.insert(battleHistory).values(
-    battleIds.map((battleId, index) => ({
-      createdAt: new Date(start + index * 1000),
-      battleId,
-      battleType: battleId === "arena" ? ("COMBAT" as const) : ("SPARRING" as const),
-      attackedId: "challenger",
-      defenderId: "receiver",
-    })),
+    entries.map((entry, index) => {
+      const battleId = typeof entry === "string" ? entry : entry.battleId;
+      const battleType =
+        typeof entry === "string"
+          ? battleId === "arena"
+            ? ("COMBAT" as const)
+            : ("SPARRING" as const)
+          : entry.battleType;
+      return {
+        createdAt: new Date(start + index * 1000),
+        battleId,
+        battleType,
+        attackedId: "challenger",
+        defenderId: "receiver",
+      };
+    }),
   );
 };

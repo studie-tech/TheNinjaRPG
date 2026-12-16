@@ -22,7 +22,7 @@ Sentry.init({
     // keeps the battle visible, clears pending state and lets its automatic driver retry.
     ...RATE_LIMIT_MESSAGES,
     // A non-fighter opening a private spar's log. UX: the battle log screen explains that
-    // the spar is private; profile histories no longer link other players' private spars.
+    // the spar is private; profile histories omit other players' private spars.
     PRIVATE_SPAR_MESSAGE,
   ],
 });
