@@ -2358,6 +2358,16 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
         ({ slot, profile }) => slot && outfit.get(slot) === profile,
       ),
   );
+  // These headpieces replace the entire hair slot. Keep the saved layer for
+  // dye and revision checks, but only visible geometry can obstruct a fit.
+  const coversHair = appearance.layers.some(({ profile }) =>
+    headwear.includes(profile),
+  );
+  const replacesHair =
+    coversHair || appearance.layers.some(({ profile }) => foxEars.includes(profile));
+  const visibleLayers = replacesHair
+    ? appearance.layers.filter(({ slot }) => slot !== "hair")
+    : appearance.layers;
   const variants = matchedSet && outfitFits.get(matchedSet);
   const slots = new Set<string>();
   const accessories = new Set<string>();
@@ -2391,7 +2401,7 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
             return;
           if (
             !hasClearance(
-              appearance.layers,
+              visibleLayers,
               layer,
               inner,
               fits,
@@ -2412,7 +2422,7 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
         if (garment) {
           if (
             !hasClearance(
-              appearance.layers,
+              visibleLayers,
               layer,
               garment,
               shapes,
@@ -2432,14 +2442,6 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
     }
   }
   if (matchedSet) return result;
-  const coversHair =
-    result.has("helmet-horned") ||
-    result.has("hood") ||
-    result.has("hood-horned") ||
-    result.has("wide-hat");
-  // The headpiece replaces the entire hair slot. The saved design still
-  // supplies its palette and must pass the same source revision check.
-  const replacesHair = coversHair || foxEars.some((id) => result.has(id));
   // Bald characters omit the hairstyle entirely. A replacement fringe would
   // invent hair and use a dye the player never selected for that layer.
   if (!slots.has("hair")) {
