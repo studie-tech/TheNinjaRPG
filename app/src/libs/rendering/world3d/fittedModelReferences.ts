@@ -11,7 +11,8 @@ import { facialHairStyleProfiles as facialHair } from "@/validators/register";
 
 const shortFoxEars = "H910LySdhM5FzVjAiMOo-";
 const foxTailSkirt = "VdFaEliF0d6rz-1orjL6S";
-const foxEars = ["ce0mFLGVHWramfRoOzc-g", shortFoxEars];
+const longFoxEars = "ce0mFLGVHWramfRoOzc-g";
+const foxEars = [longFoxEars, shortFoxEars];
 const foxTailPants = "yT1hFiwBqw7ZTu3eQOW9P";
 const foxTailShorts = "AOIDPvY_Ko3lPbdUxofKL";
 const foxTails = [foxTailPants, foxTailShorts, foxTailSkirt];
@@ -599,7 +600,28 @@ const closeCuts = new Set<string>([
   facialHair["Jawline Beard"],
 ]);
 const shortCuts = new Set<string>([...closeCuts, facialHair["Short Chin Beard"]]);
+// The longer ear fringe reaches the sides of the jaw on wider faces.
+const helmetCuts = new Set<string>(Object.values(facialHair));
+const shortEarCuts = new Set(helmetCuts);
+shortEarCuts.delete(facialHair["Full Beard"]);
+const longEarCuts = new Set(shortEarCuts);
+longEarCuts.delete(facialHair["Flared Beard"]);
+longEarCuts.delete(facialHair["Wide Beard"]);
 const beardClearance = new Map<string, ReadonlySet<string>>([
+  [shortFoxEars, shortEarCuts],
+  [longFoxEars, longEarCuts],
+  ["helmet-horned", helmetCuts],
+  ["hood", moustaches],
+  ["hood-horned", moustaches],
+  [
+    "wide-hat",
+    new Set([
+      ...moustaches,
+      facialHair["Chin Stubble"],
+      facialHair["Short Chin Beard"],
+      facialHair["Short Goatee"],
+    ]),
+  ],
   ["rugged-flak-jacket", narrowMoustaches],
   ["beads", moustaches],
   ["plate", bareChin],
