@@ -4,6 +4,8 @@ import {
   type Bone,
   Box3,
   LoopOnce,
+  type Object3D,
+  SkinnedMesh,
   Vector3,
 } from "three";
 import {
@@ -244,8 +246,9 @@ export const createCharacterModelPreviewScene = async (options: {
             0.1,
             headCenter.y - actor.root.getWorldPosition(headDelta).y,
           );
-          // Keep the eyes near the center with room for a topknot above the hairline.
-          head = { joint, offset: height * 0.023 };
+          // Leave room for tall hairstyles without pulling the face away from the viewer.
+          const lift = portraitCrownLift(actor.root, joint, headCenter, height);
+          head = { joint, offset: height * 0.023 + lift };
           headCenter.y += head.offset;
           bounds.setFromCenterAndSize(
             headCenter,
@@ -288,6 +291,31 @@ export const createCharacterModelPreviewScene = async (options: {
       holdMotion();
     },
   };
+};
+
+/** Measure once in the initial pose. Only skin carried by the head should influence face framing. */
+const portraitCrownLift = (
+  root: Object3D,
+  head: Bone,
+  center: Vector3,
+  height: number,
+) => {
+  const point = new Vector3();
+  let top = center.y;
+  root.traverseVisible((mesh) => {
+    if (!(mesh instanceof SkinnedMesh)) return;
+    const index = mesh.skeleton.bones.indexOf(head);
+    if (index < 0) return;
+    const joints = mesh.geometry.getAttribute("skinIndex");
+    for (let i = 0; i < joints.count; i++) {
+      if (joints.getX(i) !== index) continue;
+      mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld);
+      top = Math.max(top, point.y);
+    }
+  });
+  // Portraits have a 4:5 aspect ratio. Keep space for the hair tips as the camera turns,
+  // and cap the shift so oversized headwear cannot push the chin out of frame.
+  return Math.min(height * 0.115, Math.max(0, top - center.y - height * 0.215));
 };
 
 /** Fit the complete motion once per inspected facing; cheap bone bounds retain eight-weight garments and long rigid gear. */
