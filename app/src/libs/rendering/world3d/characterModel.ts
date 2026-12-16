@@ -234,7 +234,7 @@ export const createCharacterModel = (
         if (piece.hoodOverJewelry) liftHoodEdge(geometry);
         if (piece.beadsOverPendant) liftBeadsOverPendant(geometry);
         if (piece.splitHem) blendCharacterHem(geometry, skeleton, skinJoints);
-        if (piece.lowerCollar) lowerCharacterCollar(geometry);
+        if (piece.collarDrop) lowerCharacterCollar(geometry, piece.collarDrop);
         if (piece.jawContour) fitCharacterJawContour(geometry, piece.jawContour);
         if (
           piece.hiddenRegions?.size ||
@@ -448,7 +448,7 @@ export type CharacterModelPiece = {
   tuckCuffs?: boolean;
   beltFit?: "male" | "female" | "female-cuffs";
   splitHem?: boolean;
-  lowerCollar?: boolean;
+  collarDrop?: number;
   hideFringe?: boolean;
   openCrown?: boolean;
   crownOnScalp?: boolean;
