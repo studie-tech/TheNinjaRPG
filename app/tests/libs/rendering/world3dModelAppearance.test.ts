@@ -352,6 +352,46 @@ describe("3D appearance selection", () => {
     },
   );
 
+  it.each(["scarf", "hooded-cloak"])(
+    "keeps loose hair above the collar with %s",
+    (id) => {
+      const choose = (hair: string, fitted: boolean) =>
+        characterModelAppearancePlan(
+          {
+            version: 1,
+            body: "female",
+            layers: [
+              { slot: "hair", profile: hair, color: "black" },
+              { slot: "ITEM_1", profile: id, color: "gray" },
+            ],
+          },
+          new Map([
+            [hair, profile(hair, { category: "hair" })],
+            [id, profile(id)],
+          ]),
+          "idle",
+          fitted,
+        ).map((piece) => piece.collarTuck);
+      expect(choose("hair-long", true)).toEqual([true, false]);
+      expect(choose("hair-short", true)).toEqual([false, false]);
+      expect(choose("hair-long", false)).toEqual([false, false]);
+    },
+  );
+
+  it("eases the hanging hair behind a collar without moving roots or fringe", () => {
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(
+      new Float32Array([0, 1.32, -0.2, 0, 1.61, -0.14, 0, 1.52, 0.12]),
+      3,
+    );
+    geometry.setAttribute("position", vertices);
+    const original = vertices.array.slice();
+    tuckCharacterHair(geometry, "ear", undefined, true);
+    expect(vertices.getZ(0)).toBeCloseTo(-0.27);
+    expect(vertices.array.slice(3)).toEqual(original.slice(3));
+    expect(geometry.boundingBox?.min.z).toBe(vertices.getZ(0));
+  });
+
   it("lifts both temple locks without moving the nape, centre fringe or long ends", () => {
     const geometry = new BufferGeometry();
     const vertices = new BufferAttribute(
