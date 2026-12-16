@@ -1066,6 +1066,48 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "fastens the %s jewelry to a lowered scarf in either equipment order",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const scarf = { slot: "WAIST", profile: "scarf", color: "black" };
+    for (const profile of ["beads", "necklace"] as const) {
+      const jewel = { slot: "ITEM_1", profile, color: "red" };
+      for (const face of [
+        { slot: "HEAD", profile: "mask", color: "white" },
+        { slot: "KEYSTONE", profile: "piercing", color: "blue" },
+      ]) {
+        const look = withSpriteEquipment(starter, [jewel, scarf, face]);
+        const refs = fittedModelReferences(look, lookup);
+        expect(refs?.get(profile)?.sha256).toBe(fitted[profile].withLowScarf.sha256);
+        expect(refs?.get("scarf")?.sha256).toBe(fitted.scarf.withFaceAccessory.sha256);
+        expect(
+          await resolveFittedModelReferences(
+            { ...look, layers: [...look.layers].reverse() },
+            lookup,
+          ),
+        ).toEqual(refs);
+        expect(
+          fittedModelReferences(look, (id) =>
+            id === "scarf" ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
+        expect(
+          fittedModelReferences(
+            withSpriteEquipment(starter, [
+              jewel,
+              scarf,
+              face,
+              { slot: "ITEM_2", profile: "plate", color: "black" },
+            ]),
+            lookup,
+          ),
+        ).toBeUndefined();
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "fits the %s scarf to a single collar or hood in either order",
   async (gender) => {
     const starter = resolveSpriteAppearance({ gender });

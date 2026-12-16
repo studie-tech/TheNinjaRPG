@@ -265,6 +265,13 @@
       "bytes": 1384,
       "category": "equipment",
       "format": "model"
+    },
+    "withLowScarf": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDyMMUJ0zEwoh0WXMnscL279N8ayVQUCbRzS3",
+      "sha256": "b40750f0db210ee18f52801089773344b1df434ab5ed85eea6ab6c801f2f1944",
+      "bytes": 1391,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "ring": {
@@ -409,6 +416,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdxiAFIP62PI3ciLaYzgVX8FopBADxSrGmvQl",
       "sha256": "194786db25b5c5760650f4ba22b584a1399b87a799455db8ee404b694a0a8bbb",
       "bytes": 1407,
+      "category": "equipment",
+      "format": "model"
+    },
+    "withLowScarf": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1Jst9P6bo95WClq4K0wxZUmJcvThgdVenO3P",
+      "sha256": "10196bdae1739c7eb96aa6b96dd4f4c5158174400089bc81ec554a092b98038e",
+      "bytes": 1406,
       "category": "equipment",
       "format": "model"
     }
