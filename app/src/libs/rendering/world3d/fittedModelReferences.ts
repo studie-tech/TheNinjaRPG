@@ -320,9 +320,12 @@ for (const [id, entry] of Object.entries(fitted)) {
   if ("withoutHair" in entry)
     bareHeads.set(id, characterManifestReferenceValidator.parse(entry.withoutHair));
 }
-const closeBeard = characterManifestReferenceValidator.parse(
-  fitted["beard-full"].withOpenCollar,
-);
+const openCollarBeards = new Map<string, CharacterManifestReference>();
+for (const [id, entry] of Object.entries(fitted)) {
+  if (entry.manifest.category !== "beard") continue;
+  const shape = "withOpenCollar" in entry ? entry.withOpenCollar : entry.manifest;
+  openCollarBeards.set(id, characterManifestReferenceValidator.parse(shape));
+}
 const tiedPonytail = characterManifestReferenceValidator.parse(
   fitted["hair-ponytail"].withFoldedCloak,
 );
@@ -438,7 +441,7 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   ["shirt", ["shirt"]],
   ["legs", ["pants"]],
   ["feet", ["sandals"]],
-  ["beard", ["beard-stubble", "beard-full"]],
+  ["beard", [...openCollarBeards.keys()]],
   ["glasses", ["glasses"]],
   ["piercing", ["piercing"]],
   [
@@ -3062,7 +3065,10 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
         profile !== (appearance.body === "male" ? "head-hard" : "head-soft") &&
         appearance.layers.some(
           ({ slot, profile }) =>
-            slot !== "head" && slot !== "hair" && !clearOfHair.has(profile),
+            slot !== "head" &&
+            slot !== "hair" &&
+            slot !== "beard" &&
+            !clearOfHair.has(profile),
         )
       )
         return;
@@ -3121,14 +3127,15 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
     if (!bare) return;
     result.set(head, bare);
   }
-  if (slots.has("beard")) {
+  const beard = appearance.layers.find(({ slot }) => slot === "beard");
+  if (beard) {
     // The beard follows the chin through turns. Keep the cheeks and collar clear.
     if (
       appearance.layers.some(
         ({ slot, profile }) =>
           slot !== "head" &&
           slot !== "beard" &&
-          profile !== "hair-short" &&
+          slot !== "hair" &&
           profile !== "glasses" &&
           profile !== "piercing" &&
           !clearOfHair.has(profile),
@@ -3136,7 +3143,9 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
       result.has("necklace")
     )
       return;
-    if (result.has("beard-full")) result.set("beard-full", closeBeard);
+    const shape = openCollarBeards.get(beard.profile);
+    if (!shape) return;
+    result.set(beard.profile, shape);
   }
   // Check clearance against every visible layer, regardless of inventory slot.
   if (!replacesHair) {
@@ -3146,7 +3155,10 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
       openCollarHair.includes(hair.profile) &&
       appearance.layers.some(
         ({ slot, profile }) =>
-          slot !== "head" && slot !== "hair" && !clearOfHair.has(profile),
+          slot !== "head" &&
+          slot !== "hair" &&
+          slot !== "beard" &&
+          !clearOfHair.has(profile),
       )
     )
       return;
@@ -3156,7 +3168,10 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
         if (
           appearance.layers.some(
             ({ slot, profile }) =>
-              slot !== "hair" && slot !== "head" && !clearOfCollarHair.has(profile),
+              slot !== "hair" &&
+              slot !== "head" &&
+              slot !== "beard" &&
+              !clearOfCollarHair.has(profile),
           )
         )
           return;
@@ -3173,7 +3188,13 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
     if (hair && tucked) {
       let needsTuck = false;
       for (const { slot, profile } of appearance.layers) {
-        if (slot === "hair" || slot === "head" || clearOfHair.has(profile)) continue;
+        if (
+          slot === "hair" ||
+          slot === "head" ||
+          slot === "beard" ||
+          clearOfHair.has(profile)
+        )
+          continue;
         if (tiePonytail ? profile === "hooded-cloak" : raisedCollars.has(profile)) {
           needsTuck = true;
           continue;

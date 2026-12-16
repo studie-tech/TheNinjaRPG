@@ -21,6 +21,7 @@ import {
   configureCharacterEquipment,
   fittedHandBones,
 } from "@/libs/rendering/world3d/characterEquipment";
+import { fitCharacterFacialHair } from "@/libs/rendering/world3d/characterFacialHair";
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
@@ -164,6 +165,8 @@ export const createCharacterModel = (
           skinJoints,
         );
         owned.push(geometry);
+        if (piece.facialHairContour)
+          fitCharacterFacialHair(geometry, piece.facialHairContour);
         if (piece.hiddenRegions?.size)
           maskCharacterRegions(geometry, piece.hiddenRegions);
         if (piece.colors) colorCharacterGeometry(geometry, piece.colors);
@@ -334,4 +337,5 @@ export type CharacterModelPiece = {
   colors?: CharacterModelColors;
   /** Covered natural body sections are removed from actor-owned triangle indices. */
   hiddenRegions?: ReadonlySet<number>;
+  facialHairContour?: string;
 };
