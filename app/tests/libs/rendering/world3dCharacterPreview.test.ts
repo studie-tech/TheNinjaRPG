@@ -4,12 +4,17 @@ import {
   Bone,
   type Box3,
   BoxGeometry,
+  BufferGeometry,
+  Float32BufferAttribute,
   Group,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   NumberKeyframeTrack,
   OrthographicCamera,
+  Skeleton,
+  SkinnedMesh,
+  Uint16BufferAttribute,
   Vector3,
 } from "three";
 import { renderingFrames } from "@/libs/rendering/frameLoop";
@@ -356,4 +361,40 @@ it("keeps face framing on the head through turning and pose edits, independent o
   expect(f.game.controls.target.z).toBeCloseTo(center.z);
   expect(f.game.fit).toHaveBeenCalledTimes(1);
   expect(f.errors).not.toHaveBeenCalled();
+});
+
+it("fits tall hair once and keeps face magnification stable through turns", async () => {
+  const f = await fixture();
+  const head = f.actor.skeleton.bones[0]!;
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new Float32BufferAttribute([0, 2.2, 0, 0.1, 2.1, 0, -0.1, 2.1, 0], 3),
+  );
+  geometry.setAttribute("skinIndex", new Uint16BufferAttribute(new Uint16Array(12), 4));
+  geometry.setAttribute(
+    "skinWeight",
+    new Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4),
+  );
+  const hair = new SkinnedMesh(geometry, new MeshBasicMaterial());
+  f.actor.root.add(hair);
+  f.actor.root.updateMatrixWorld(true);
+  hair.bind(new Skeleton([head]));
+  cleanups.push(() => {
+    geometry.dispose();
+    hair.material.dispose();
+    hair.skeleton.dispose();
+  });
+  const sample = vi.spyOn(hair, "getVertexPosition");
+  await f.scene.show({ version: 1, body: "female", layers: [] }, "walk", "head");
+  const bounds = f.game.fit.mock.lastCall?.[0];
+  expect(bounds?.getSize(new Vector3()).y).toBeCloseTo(1.7 * 0.315);
+  const y = bounds!.getCenter(new Vector3()).y;
+  expect(y).toBeGreaterThan(1.8);
+  expect(y).toBeLessThan(1.95);
+  f.scene.setInspection({ direction: 3, playing: false, time: 0.6 });
+  f.tick(1000);
+  expect(f.game.controls.target.y).toBeCloseTo(y);
+  expect(sample).toHaveBeenCalledTimes(3);
+  expect(f.game.fit).toHaveBeenCalledTimes(1);
 });
