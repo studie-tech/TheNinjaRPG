@@ -4194,6 +4194,50 @@ it.each(["Male", "Female"])(
   },
 );
 
+it.each(["Male", "Female"])(
+  "checks %s facial hair against every collar and pendant in the outfit",
+  (gender) => {
+    const robe = { slot: "CHEST", profile: "robe", color: "blue" };
+    const armor = { ...robe, profile: "kitsune-armor" };
+    const plate = { slot: "ITEM_1", profile: "plate", color: "black" };
+    const necklace = { ...plate, profile: "necklace" };
+    const beads = { ...plate, profile: "beads" };
+    for (const [items, allowed, blocked] of [
+      [[robe], "Trimmed Beard", "Long Beard"],
+      [[armor], "Short Chin Beard", "Trimmed Beard"],
+      [[armor, plate], "Mutton Chops", "Stubble"],
+      [[necklace], "Jawline Beard", "Short Chin Beard"],
+      [[beads], "Handlebar Moustache", "Mutton Chops"],
+      [
+        [{ ...robe, profile: "rugged-flak-jacket" }],
+        "Thin Moustache",
+        "Handlebar Moustache",
+      ],
+      [[{ ...plate, profile: "gem" }], "Full Beard", undefined],
+    ] as const) {
+      const outfit = (trait?: string) =>
+        withSpriteEquipment(
+          resolveSpriteAppearance({ gender, attributes: trait ? [trait] : [] }),
+          [...items],
+        );
+      const look = outfit(allowed);
+      const refs = fittedModelReferences(look, lookup);
+      expect(refs?.get(facialHairStyleProfiles[allowed])?.category).toBe("beard");
+      for (const { profile } of items) {
+        expect(refs?.has(profile)).toBe(true);
+        expect(refs?.get(profile)).toEqual(
+          fittedModelReferences(outfit(), lookup)?.get(profile),
+        );
+      }
+      expect(
+        fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+      ).toEqual(refs);
+      if (blocked)
+        expect(fittedModelReferences(outfit(blocked), lookup)).toBeUndefined();
+    }
+  },
+);
+
 it("fits the Banshee with the assigned headwear on both portrait paths", () => {
   const avatar =
     "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzrMpolgv4fPaX5ME0GW2FRtebgh1BJNVmQkKT";
