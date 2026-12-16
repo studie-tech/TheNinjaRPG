@@ -1383,6 +1383,53 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "pins %s earrings to headwear above a collar in either order",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const drops = { slot: "KEYSTONE", profile: "piercing", color: "red" };
+    for (const profile of ["hood", "hood-horned", "helmet-horned"]) {
+      const headwear = { slot: "HEAD", profile, color: "gray" };
+      const helmet = profile === "helmet-horned";
+      const earrings = fitted.piercing;
+      const pair = fittedModelReferences(
+        withSpriteEquipment(starter, [headwear, drops]),
+        lookup,
+      );
+      expect(pair?.get("piercing")?.sha256).toBe(
+        (helmet ? earrings.withHelmet : earrings.withHood).sha256,
+      );
+      for (const top of [
+        "plate",
+        "kitsune-armor",
+        "rugged-flak-jacket",
+        "robe",
+        "scarf",
+      ]) {
+        const collar = {
+          slot: top === "scarf" ? "ITEM_1" : "CHEST",
+          profile: top,
+          color: "blue",
+        };
+        const layers = [headwear, collar, drops];
+        for (const order of [layers, [drops, collar, headwear]]) {
+          const refs = fittedModelReferences(
+            withSpriteEquipment(starter, order),
+            lookup,
+          );
+          expect(refs?.get("piercing")?.sha256).toBe(
+            (helmet ? earrings.onHelmet : earrings.onHood).sha256,
+          );
+          if (top === "scarf")
+            expect(refs?.get("scarf")?.sha256).toBe(
+              (helmet ? fitted.scarf.withHeadwear : fitted.scarf.aroundHood).sha256,
+            );
+        }
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "keeps the %s cloak opening and collar fit independent",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });

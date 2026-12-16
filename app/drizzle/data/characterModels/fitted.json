@@ -223,6 +223,20 @@
       "bytes": 1233,
       "category": "equipment",
       "format": "model"
+    },
+    "onHood": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOTAW5CVHevxIThUauQkGJEBY3D2cPqy8f5sp",
+      "sha256": "6f8f20b59ff7b3b6e265b97e09edab50641252db929436b1a3f56f383e005546",
+      "bytes": 1259,
+      "format": "model",
+      "category": "equipment"
+    },
+    "onHelmet": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVRRhP5aF2veAXohUuE59nTQHRJIYjtiG18aF",
+      "sha256": "df88a48fe214b8ccc2470f0c3574f29b8edbbed8b8729717ba0f0cd4c349c011",
+      "bytes": 1258,
+      "format": "model",
+      "category": "equipment"
     }
   },
   "necklace": {
