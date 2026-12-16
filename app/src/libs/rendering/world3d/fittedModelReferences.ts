@@ -26,18 +26,6 @@ for (const [id, entry] of Object.entries(fitted)) {
         : undefined;
   if (shape) collarStyles.set(id, characterManifestReferenceValidator.parse(shape));
 }
-/** Only these cuts have a fitted temple and nape contour. */
-export const hasFittedHairline = (id: string) => collarStyles.has(id);
-
-const starterLayers = new Set([
-  ...collarStyles.keys(),
-  "body",
-  "hair-short",
-  "shirt",
-  "pants",
-  "sandals",
-]);
-
 // A fitted surface can coexist with one more piece outside its contact area.
 // Keep untested stacks and competing inner garments on the whole-outfit fallback.
 const collars = ["plate", "kitsune-armor", "rugged-flak-jacket"];
@@ -441,7 +429,11 @@ const highScarf = characterManifestReferenceValidator.parse(
 const lowScarf = characterManifestReferenceValidator.parse(
   fitted.scarf.withFaceAccessory,
 );
-const raisedCollars = new Set([
+const tuckedHairLayers = new Set([
+  "glasses",
+  "mask",
+  "piercing",
+  "gem",
   "hooded-cloak",
   "scarf",
   "robe",
@@ -451,13 +443,24 @@ const raisedCollars = new Set([
   "beads",
 ]);
 const openCollarHair = ["hair-long", "hair-low-spikes", ...starterHair.keys()];
+const starterLayers = new Set([
+  ...collarStyles.keys(),
+  ...openCollarHair,
+  "body",
+  "hair-short",
+  "shirt",
+  "pants",
+  "sandals",
+]);
+
+/** Only these cuts have a fitted temple and nape contour. */
+export const hasFittedHairline = (id: string) =>
+  collarStyles.has(id) || openCollarHair.includes(id) || layeredHair.has(id);
+
 // Tails can cross the rear band during bends. The windswept fringe needs a separate forehead fit.
 const crownConflicts = new Set(["hairstyle-fc1d81d2e1", "hair-tied", "hair-windswept"]);
 export const usesCrownHairFit = (profile: string) =>
-  !crownConflicts.has(profile) &&
-  (collarStyles.has(profile) ||
-    openCollarHair.includes(profile) ||
-    layeredHair.has(profile));
+  !crownConflicts.has(profile) && hasFittedHairline(profile);
 const clearOfHair = new Set([
   "body",
   "shirt",
@@ -664,16 +667,7 @@ const neckDrapes = new Map([
   ["scarf", garmentScarves],
   ["beads", garmentBeads],
 ]);
-const drapeBase = new Set([
-  ...collarStyles.keys(),
-  "body",
-  "hair-short",
-  "hair-ponytail",
-  "shirt",
-  "pants",
-  "sandals",
-  ...footwear,
-]);
+const drapeBase = new Set([...starterLayers, "hair-ponytail", ...footwear]);
 
 // The plate sleeves and greaves share the tunic rig and require matching boots.
 const plateOutfit = new Map([
@@ -3295,23 +3289,10 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
   // Check clearance against every visible layer, regardless of inventory slot.
   if (!replacesHair) {
     const hair = appearance.layers.find(({ slot }) => slot === "hair");
-    if (
-      hair &&
-      openCollarHair.includes(hair.profile) &&
-      appearance.layers.some(
-        ({ slot, profile }) =>
-          slot !== "head" &&
-          slot !== "hair" &&
-          slot !== "beard" &&
-          profile !== "crown" &&
-          !clearOfHair.has(profile),
-      )
-    )
-      return;
     if (hair) {
       if (result.has("crown") && crownConflicts.has(hair.profile)) return;
       const collarHair = collarStyles.get(hair.profile);
-      if (collarHair) {
+      if (collarHair || openCollarHair.includes(hair.profile)) {
         if (
           appearance.layers.some(
             ({ slot, profile }) =>
@@ -3322,6 +3303,8 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
           )
         )
           return;
+      }
+      if (collarHair) {
         if (result.has("scarf") && hair.profile === lowPonytail) return;
         if (result.has("hooded-cloak")) {
           // A fitted shell for a plate or tail needs its own hood fold.
@@ -3335,10 +3318,33 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
         }
         result.set(hair.profile, collarHair);
       }
-      const loose = starterHair.get(hair.profile);
-      if (loose) {
-        if (foxTails.some((id) => result.has(id))) return;
-        result.set(hair.profile, loose);
+      if (openCollarHair.includes(hair.profile)) {
+        // Check the ends against the entire outfit, including accessories in alternate slots.
+        if (
+          (hair.profile !== "hair-low-spikes" &&
+            (result.has("scarf") || result.has("hooded-cloak"))) ||
+          (hair.profile === "hair-long" &&
+            result.has("rugged-flak-jacket") &&
+            result.has("plate")) ||
+          (hair.profile === "hair-bob" &&
+            (result.has("plate") || result.has("kitsune-armor"))) ||
+          (hair.profile === "hair-flowing" &&
+            (result.has("mask") ||
+              result.has("rugged-flak-jacket") ||
+              foxTails.some((id) => result.has(id)))) ||
+          (hair.profile === "hairstyle-0f0698794a" && result.has("glasses"))
+        )
+          return;
+        if (result.has("hooded-cloak")) {
+          if (
+            needsLowRim ||
+            result.get("hooded-cloak") !== fittings.get("hooded-cloak")?.manifest
+          )
+            return;
+          result.set("hooded-cloak", foldedCloak);
+        }
+        const loose = starterHair.get(hair.profile);
+        if (loose) result.set(hair.profile, loose);
       }
     }
     const tiePonytail = hair?.profile === "hair-ponytail" && result.has("hooded-cloak");
@@ -3354,15 +3360,10 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
           clearOfHair.has(profile)
         )
           continue;
-        if (tiePonytail ? profile === "hooded-cloak" : raisedCollars.has(profile)) {
+        if (tiePonytail ? profile === "hooded-cloak" : tuckedHairLayers.has(profile)) {
           needsTuck = true;
           continue;
         }
-        if (
-          hair.profile === "hair-messy" &&
-          (profile === "mask" || profile === "piercing")
-        )
-          continue;
         return;
       }
       if (needsTuck) result.set(hair.profile, tucked);
