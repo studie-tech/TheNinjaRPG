@@ -140,7 +140,7 @@ allowThirdLayer("helmet-horned", "gem", ["hooded-cloak", "plate", "robe"]);
 allowThirdLayer("helmet-horned", "plate", ["robe", "rugged-flak-jacket"]);
 for (const hood of ["hood", "hood-horned"]) {
   allowThirdLayer(hood, "crown", ["gem", "hooded-cloak", "robe", ...collars]);
-  allowThirdLayer(hood, "mask", neckwear);
+  allowThirdLayer(hood, "mask", [...neckwear, ...collars]);
   allowThirdLayer(hood, "gem", ["plate"]);
   allowThirdLayer(hood, "hooded-cloak", ["rugged-flak-jacket", "kitsune-armor"]);
   allowThirdLayer(hood, "plate", ["robe", "rugged-flak-jacket"]);
@@ -638,6 +638,11 @@ export const raisedHoodFit = (
     return "braided" as const;
   return "standard" as const;
 };
+
+/** These hoods sit higher over rigid collars, narrowing the opening under the jaw. */
+export const wearsRaisedHood = (layers: readonly Layer[]) =>
+  layers.some(({ profile }) => raisedHoods.has(profile)) &&
+  layers.some(({ profile }) => collars.includes(profile));
 
 const raisedHoods = new Map<string, CharacterManifestReference>();
 for (const hood of ["hood", "hood-horned"] as const) {
@@ -3784,7 +3789,14 @@ const stackedOutfit = (appearance: SpriteAppearance) => {
   }
   const place = (layer: Layer, visited: Set<string>): boolean => {
     for (const slot of ItemSlots) {
-      if (visited.has(slot) || occupied.has(slot) || !fitsSlot(slot, layer.profile))
+      // A stacked glove and guard can share the arms via a hand and an item
+      // slot. Only mirrored pieces can occupy the second hand.
+      if (
+        visited.has(slot) ||
+        occupied.has(slot) ||
+        Boolean(layer.mirror) !== (slot === "HAND_2") ||
+        !fitsSlot(slot, layer.profile)
+      )
         continue;
       visited.add(slot);
       const current = assigned.get(slot);

@@ -416,6 +416,10 @@ it.each(["Male", "Female"])(
       );
     for (const pieces of [
       [
+        ["gloves", "HAND_1"],
+        ["armarmour", "ITEM_1"],
+      ],
+      [
         ["crown", "KEYSTONE"],
         ["hood", "HEAD"],
       ],
@@ -2465,6 +2469,9 @@ it.each(["Male", "Female"])(
       ["hooded-cloak", "hood-horned", "plate", true],
       ["hooded-cloak", "plate", "scarf", true],
       ["robe", "hood", "plate", true],
+      ["plate", "hood", "mask", true],
+      ["rugged-flak-jacket", "hood-horned", "mask", true],
+      ["kitsune-armor", "hood", "mask", true],
       ["robe", "hood-horned", "scarf", true],
       ["robe", "plate", "scarf", true],
       ["rugged-flak-jacket", "hood-horned", "plate", true],
