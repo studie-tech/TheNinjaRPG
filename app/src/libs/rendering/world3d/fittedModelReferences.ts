@@ -2728,8 +2728,9 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
     if (!(leather || belt || band)) return false;
     if (profile === "crown") return !band;
     if (profile === "legarmour") return !has("tabi") && !has("footarmour");
-    if (armGarment(profile) || profile === "bracelet")
-      return !leather && (!has("sash") || profile === "gloves");
+    if (profile === "gloves") return true;
+    if (profile === "armarmour" || profile === "bracelet")
+      return !leather && !has("sash");
     if (profile === "beads" || profile === "sash") return !leather;
     return [
       "ring",
