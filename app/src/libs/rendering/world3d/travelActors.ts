@@ -29,6 +29,7 @@ import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOccl
 import {
   characterWalkCycles,
   createTravelPose,
+  createTravelTurn,
 } from "@/libs/rendering/world3d/characterWalk";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
@@ -69,6 +70,7 @@ export const createWorldTravelActors = (options: {
     if (record.model) {
       record.model.dispose();
       record.pose = createTravelPose();
+      record.turn = createTravelTurn();
     }
     record.fallback?.dispose();
     record.model = undefined;
@@ -207,6 +209,7 @@ export const createWorldTravelActors = (options: {
           moving: false,
           gait: 0,
           pose: createTravelPose(),
+          turn: createTravelTurn(),
           loading: false,
           lastNear: 0,
           retryAt: 0,
@@ -378,8 +381,7 @@ export const createWorldTravelActors = (options: {
         }
         if (walking) record.turnAt = now + 3000;
         y = options.surface?.(x, z, y) ?? y;
-        const walkingNpc = walking && (script || wander);
-        if (walkingNpc && record.moving) {
+        if (walking && record.moving) {
           const previous = record.root.position;
           const distance = Math.hypot(x - previous.x, z - previous.z);
           // Limit cadence on fast pursuits and clock corrections without delaying arrival.
@@ -411,20 +413,35 @@ export const createWorldTravelActors = (options: {
           record.loading = true;
           void load(record);
         }
-        if (record.model) record.model.root.rotation.y = record.yaw;
+        if (record.model) {
+          const turning = record.turn(
+            record.model.root,
+            record.yaw,
+            now,
+            reducedMotion || !near,
+          );
+          moving ||= turning;
+        }
         if (record.occlusion) record.occlusion.container.visible = own && near;
         if (near && record.model) {
           const model = record.model;
           model.setDetail(record.detail);
-          const blending = record.pose(model.root, walking, now, reducedMotion, () =>
-            model.render(
-              walking ? "walk" : "idle",
-              reducedMotion
-                ? 0
-                : walkingNpc
-                  ? record.gait * model.duration("walk")
-                  : now / 1000,
-            ),
+          const blending = record.pose(
+            model.root,
+            walking,
+            now,
+            reducedMotion,
+            () =>
+              model.render(
+                walking ? "walk" : "idle",
+                reducedMotion
+                  ? 0
+                  : walking
+                    ? record.gait * model.duration("walk")
+                    : now / 1000,
+              ),
+            // Show a full stride pose before a short player edge ends.
+            step && walking && !script && !wander ? SECTOR_WALK_STEP_MS / 2 : undefined,
           );
           moving ||= blending;
           // Only the viewer gets a depth-tested silhouette, reusing its posed meshes and rig.
@@ -475,6 +492,7 @@ type Actor = {
   moving: boolean;
   gait: number;
   pose: ReturnType<typeof createTravelPose>;
+  turn: ReturnType<typeof createTravelTurn>;
   loading: boolean;
   lastNear: number;
   retryAt: number;

@@ -12,6 +12,7 @@ import {
   Skeleton,
   Vector3,
 } from "three";
+import { SECTOR_WALK_STEP_MS } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { createHexGrid } from "@/libs/hexgrid";
 import * as telemetry from "@/libs/rendering/telemetry";
@@ -19,7 +20,10 @@ import type { TravelActorsSnapshot } from "@/libs/rendering/travelPlacements";
 import * as billboards from "@/libs/rendering/world3d/billboard";
 import * as animations from "@/libs/rendering/world3d/characterAnimation";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
-import { createTravelPose } from "@/libs/rendering/world3d/characterWalk";
+import {
+  createTravelPose,
+  createTravelTurn,
+} from "@/libs/rendering/world3d/characterWalk";
 import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { CharacterModelDetail } from "@/validators/characterModel";
@@ -337,6 +341,70 @@ it("uses scripted story waypoints, terrain height and fixed dialogue facing inde
   expect(record.root.position.toArray()).toEqual([6, 0, -6]);
   expect(record.moving).toBe(false);
 });
+
+it("turns across the angle seam and redirects from the displayed pose", () => {
+  const root = new Group();
+  const turn = createTravelTurn();
+  const left = Math.PI - 0.2,
+    right = -left;
+  expect(turn(root, left, 0, false)).toBe(false);
+  expect(root.rotation.y).toBe(left);
+  expect(turn(root, right, 10, false)).toBe(true);
+  expect(turn(root, right, 50, false)).toBe(true);
+  expect(Math.abs(root.rotation.y)).toBeCloseTo(Math.PI);
+  const displayed = root.quaternion.clone();
+  expect(turn(root, 0, 50, false)).toBe(true);
+  expect(root.quaternion.angleTo(displayed)).toBeCloseTo(0);
+  expect(turn(root, 0, 130, false)).toBe(false);
+  expect(root.rotation.y).toBe(0);
+  expect(turn(root, 1, 140, true)).toBe(false);
+  expect(root.rotation.y).toBe(1);
+});
+
+it.each([true, false])(
+  "tracks player cadence, turns and arrival on a published edge (viewer %s)",
+  async (own) => {
+    const f = fixture(own);
+    f.visible("near");
+    f.update(900);
+    await settle();
+    f.update(950);
+    const id = own ? "viewer" : "other";
+    const record = f.actors.records.get(`user:${id}`)!;
+    const render = vi.spyOn(record.model!, "render");
+    const steps = new Map([
+      [
+        id,
+        {
+          from: { x: 1, y: 2, sector: 724 },
+          to: { x: 2, y: 2, sector: 724 },
+          direction: "horizontal" as const,
+          facing: 1 as const,
+          startedAt: 1000,
+        },
+      ],
+    ]);
+    const frame = (elapsed: number, delta: number, reduced = false) =>
+      f.actors.update(1000 + elapsed, delta, reduced, steps);
+    frame(0, 0);
+    expect(render).toHaveBeenLastCalledWith("walk", 0);
+    expect(record.model!.root.rotation.y).toBeCloseTo(0);
+    frame(40, 0.04);
+    expect(record.model!.root.rotation.y).toBeCloseTo(Math.PI / 4);
+    expect(record.gait).toBeCloseTo(0.096);
+    const phase = record.gait;
+    frame(40, 0.04);
+    expect(record.gait).toBe(phase);
+    frame(80, 0.04);
+    expect(record.model!.root.rotation.y).toBeCloseTo(Math.PI / 2);
+    expect(record.gait).toBeCloseTo(0.192);
+    frame(SECTOR_WALK_STEP_MS, 0.02);
+    expect(record.root.position.x).toBeCloseTo(6);
+    expect(render.mock.calls.at(-1)?.[0]).toBe("idle");
+    frame(SECTOR_WALK_STEP_MS + 10, 0.01, true);
+    expect(render).toHaveBeenLastCalledWith("idle", 0);
+  },
+);
 
 it("blends travel starts and interrupted stops without accumulating changes on cached poses", () => {
   const pose = createTravelPose(),
