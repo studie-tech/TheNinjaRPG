@@ -26,7 +26,10 @@ import { characterModelYaw } from "@/libs/rendering/world3d/characterAnimation";
 import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
 import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOcclusion";
-import { characterWalkCycles } from "@/libs/rendering/world3d/characterWalk";
+import {
+  characterWalkCycles,
+  createTravelPose,
+} from "@/libs/rendering/world3d/characterWalk";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
@@ -62,7 +65,10 @@ export const createWorldTravelActors = (options: {
     record.controller.abort();
     record.occlusion?.dispose();
     record.occlusion = undefined;
-    record.model?.dispose();
+    if (record.model) {
+      record.model.dispose();
+      record.pose = createTravelPose();
+    }
     record.fallback?.dispose();
     record.model = undefined;
     record.fallback = undefined;
@@ -198,6 +204,7 @@ export const createWorldTravelActors = (options: {
           controller: new AbortController(),
           moving: false,
           gait: 0,
+          pose: createTravelPose(),
           loading: false,
           lastNear: 0,
           retryAt: 0,
@@ -407,15 +414,19 @@ export const createWorldTravelActors = (options: {
         if (record.model) record.model.root.rotation.y = record.yaw;
         if (record.occlusion) record.occlusion.container.visible = own && near;
         if (near && record.model) {
-          record.model.setDetail(record.detail);
-          record.model.render(
-            walking ? "walk" : "idle",
-            reducedMotion
-              ? 0
-              : walkingNpc
-                ? record.gait * record.model.duration("walk")
-                : now / 1000,
+          const model = record.model;
+          model.setDetail(record.detail);
+          const blending = record.pose(model.root, walking, now, reducedMotion, () =>
+            model.render(
+              walking ? "walk" : "idle",
+              reducedMotion
+                ? 0
+                : walkingNpc
+                  ? record.gait * model.duration("walk")
+                  : now / 1000,
+            ),
           );
+          moving ||= blending;
           // Only the viewer gets a depth-tested silhouette, reusing its posed meshes and rig.
           if (own) {
             if (!record.occlusion) {
@@ -463,6 +474,7 @@ type Actor = {
   fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
   moving: boolean;
   gait: number;
+  pose: ReturnType<typeof createTravelPose>;
   loading: boolean;
   lastNear: number;
   retryAt: number;

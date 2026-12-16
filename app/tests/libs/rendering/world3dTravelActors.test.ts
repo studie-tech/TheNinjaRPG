@@ -1,11 +1,13 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import {
   AnimationClip,
+  Bone,
   BoxGeometry,
   Group,
   Mesh,
   MeshBasicMaterial,
   Skeleton,
+  Vector3,
 } from "three";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { createHexGrid } from "@/libs/hexgrid";
@@ -14,6 +16,7 @@ import type { TravelActorsSnapshot } from "@/libs/rendering/travelPlacements";
 import * as billboards from "@/libs/rendering/world3d/billboard";
 import * as animations from "@/libs/rendering/world3d/characterAnimation";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
+import { createTravelPose } from "@/libs/rendering/world3d/characterWalk";
 import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { CharacterModelDetail } from "@/validators/characterModel";
@@ -288,6 +291,61 @@ it("uses scripted story waypoints, terrain height and fixed dialogue facing inde
   f.actors.update(300000, 0.1, true, undefined, 1400);
   expect(record.root.position.toArray()).toEqual([6, 0, -6]);
   expect(record.moving).toBe(false);
+});
+
+it("blends travel starts and interrupted stops without accumulating changes on cached poses", () => {
+  const pose = createTravelPose(),
+    root = new Group(),
+    layout = new Group(),
+    joint = new Bone();
+  root.add(layout);
+  layout.add(joint);
+  const sample = (x: number) => () => {
+    joint.position.x = x;
+    joint.rotation.y = x;
+    return true;
+  };
+  const cached = () => true;
+  expect(pose(root, false, 0, false, sample(0))).toBe(false);
+  expect(pose(root, true, 10, false, sample(1))).toBe(true);
+  expect(joint.position.x).toBe(0);
+  expect(pose(root, true, 55, false, cached)).toBe(true);
+  expect(joint.position.x).toBeCloseTo(0.5);
+  expect(joint.rotation.y).toBeCloseTo(0.5);
+  expect(pose(root, false, 55, false, sample(0))).toBe(true);
+  expect(joint.position.x).toBeCloseTo(0.5);
+  expect(pose(root, false, 100, false, cached)).toBe(true);
+  expect(joint.position.x).toBeCloseTo(0.25);
+  expect(pose(root, false, 145, false, cached)).toBe(false);
+  expect(joint.position.x).toBe(0);
+  expect(pose(root, true, 150, false, sample(1))).toBe(true);
+  expect(pose(root, true, 160, true, cached)).toBe(false);
+  expect(joint.position.x).toBe(1);
+});
+
+it("keeps a swinging fitted toe above the local floor on a scaled actor", () => {
+  const pose = createTravelPose(),
+    root = new Group(),
+    layout = new Group(),
+    foot = new Bone();
+  foot.name = "foot-1";
+  root.position.y = 5;
+  root.scale.setScalar(2);
+  root.add(layout);
+  layout.add(foot);
+  const sample = (height: number, pitch: number) => () => {
+    foot.position.y = height;
+    foot.rotation.x = pitch;
+    return true;
+  };
+  pose(root, false, 0, false, sample(0.09, 0));
+  pose(root, true, 10, false, sample(0.18, 1));
+  pose(root, true, 55, false, sample(0.18, 1));
+  const toe = foot.localToWorld(new Vector3(0, -0.09, 0.19));
+  expect(toe.y).toBeGreaterThanOrEqual(5);
+  pose(root, true, 100, false, () => true);
+  expect(foot.position.y).toBeCloseTo(0.18);
+  expect(foot.rotation.x).toBeCloseTo(1);
 });
 
 it("paces story footsteps by distance and actor size, including a paused clock", async () => {
