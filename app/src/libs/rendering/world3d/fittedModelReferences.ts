@@ -1,3 +1,4 @@
+import { ItemSlots } from "@/drizzle/constants";
 import fitted from "@/drizzle/data/characterModels/fitted.json";
 import { anonymousSpriteAppearance } from "@/libs/characterSprites/anonymous";
 import { acquireCharacterModelProfile } from "@/libs/rendering/world3d/modelProfile";
@@ -715,8 +716,11 @@ const wardrobeGroups = new Map([
   ["wardrobe-arms-hands", "HAND_1"],
   ["wardrobe-arms-lower", "ITEM"],
 ]);
+const playgroundAccessory = /^accessory-([1-9]|[12]\d|3[0-2])$/;
 const fitsSlot = (slot: string, profile: string) => {
-  if (/^accessory-([1-9]|[12]\d|3[0-2])$/.test(slot))
+  // The playground assigns held gems to its right-hand control.
+  if (slot === "weapon-right") return profile === "gem";
+  if (playgroundAccessory.test(slot))
     return ["ITEM", "WAIST", "KEYSTONE", "HEAD"].some((group) =>
       fittedSlots.get(group)?.includes(profile),
     );
@@ -3380,7 +3384,64 @@ const anonymousUniforms = new Set([
   canonicalJson(anonymousSpriteAppearance(true)),
 ]);
 
-const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
+const extraLayer = /^extra-[a-f0-9]{8}-[a-f0-9]{3}$/;
+/** Match stacked draft pieces to distinct inventory slots without changing the saved recipe.
+ * A flexible piece such as a crown can move to KEYSTONE when a hood needs HEAD. */
+const stackedOutfit = (appearance: SpriteAppearance) => {
+  const assigned = new Map<string, Layer>();
+  const layers = appearance.layers.filter(
+    ({ slot }) =>
+      slot &&
+      (extraLayer.test(slot) ||
+        wardrobeGroups.has(slot) ||
+        playgroundAccessory.test(slot) ||
+        slot === "weapon-right"),
+  );
+  const occupied = new Set(appearance.layers.map((layer) => layer.slot));
+  if (
+    occupied.size !== appearance.layers.length ||
+    new Set(layers.map((layer) => layer.profile)).size !== layers.length
+  )
+    return;
+  for (const { slot } of layers) {
+    const group = slot && wardrobeGroups.get(slot);
+    if (group && occupied.has(group)) return;
+  }
+  const place = (layer: Layer, visited: Set<string>): boolean => {
+    for (const slot of ItemSlots) {
+      if (visited.has(slot) || occupied.has(slot) || !fitsSlot(slot, layer.profile))
+        continue;
+      visited.add(slot);
+      const current = assigned.get(slot);
+      if (current && !place(current, visited)) continue;
+      assigned.set(slot, layer);
+      return true;
+    }
+    return false;
+  };
+  for (const layer of layers) {
+    if (
+      !layer.slot ||
+      (!extraLayer.test(layer.slot) && !fitsSlot(layer.slot, layer.profile))
+    )
+      return;
+    if (!place(layer, new Set())) return;
+  }
+  const slots = new Map([...assigned].map(([slot, layer]) => [layer, slot]));
+  return {
+    ...appearance,
+    layers: appearance.layers.map((layer) => {
+      const slot = slots.get(layer);
+      return slot ? { ...layer, slot } : layer;
+    }),
+  };
+};
+
+const fittedOutfit = (source: SpriteAppearance, reference: Lookup) => {
+  const appearance = source.layers.some(({ slot }) => slot && extraLayer.test(slot))
+    ? stackedOutfit(source)
+    : source;
+  if (!appearance) return;
   if (!appearance.layers[0]?.slot) {
     if (!anonymousUniforms.has(canonicalJson(appearance))) return;
     const uniform = new Map<string, CharacterManifestReference>();
