@@ -2464,6 +2464,13 @@ it.each(["Male", "Female"])(
       ["hooded-cloak", "hood", "plate", true],
       ["hooded-cloak", "hood-horned", "plate", true],
       ["hooded-cloak", "plate", "scarf", true],
+      ["robe", "hood", "plate", true],
+      ["robe", "hood-horned", "scarf", true],
+      ["robe", "plate", "scarf", true],
+      ["rugged-flak-jacket", "hood-horned", "plate", true],
+      ["rugged-flak-jacket", "plate", "scarf", true],
+      ["rugged-flak-jacket", "plate", "hooded-cloak", true],
+      ["kitsune-armor", "hood", "hooded-cloak", true],
       ["robe", "necklace", "beads", true],
       ["robe", "necklace", "scarf", true],
       ["hooded-cloak", "mask", "plate", true],
@@ -4293,7 +4300,9 @@ it.each(["Male", "Female"])(
         { slot: "CHEST", profile: "robe", color: "gray" },
         { slot: "HEAD", profile, color: "black" },
       ]);
-      expect(fittedModelReferences(outfit, lookup)).toBeUndefined();
+      const refs = fittedModelReferences(outfit, lookup);
+      expect(refs?.get("scarf")?.sha256).toBe(fitted.scarf.aroundHood.sha256);
+      expect(await resolveFittedModelReferences(outfit, lookup)).toEqual(refs);
     }
   },
 );
