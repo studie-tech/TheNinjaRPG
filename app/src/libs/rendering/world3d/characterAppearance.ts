@@ -28,6 +28,7 @@ import {
   createCharacterModel,
 } from "@/libs/rendering/world3d/characterModel";
 import {
+  hasFittedFringe,
   hasFittedHairline,
   hoodFoldFor,
   resolveFittedDesignPreview,
@@ -350,13 +351,17 @@ export const characterModelAppearancePlan = (
       : undefined);
   const head = identity("head");
   // A bald character stores the chosen hair dye only on the beard.
-  const hairLayer = identity("hair") ?? identity("beard");
+  const hairstyle = identity("hair");
+  const hairLayer = hairstyle ?? identity("beard");
   const skin = identity("body")?.color ?? "light",
     hair = hairLayer?.color ?? "black",
     eyes = head?.eyes ?? "blue";
   const shapeHair = fitted && hairLayer && hasFittedHairline(hairLayer.profile);
   const visibleHoodFold =
     shapeHair && visible.includes(hairLayer) ? hoodFold : undefined;
+  const bareScalp = fitted && !hairstyle;
+  const crownOnScalp =
+    bareScalp && !covering.some(({ profile }) => hasFittedFringe(profile));
   const crownFit =
     fitted &&
     hairLayer &&
@@ -419,7 +424,17 @@ export const characterModelAppearancePlan = (
           : physical === variants.main
             ? carried.main
             : (carried.offhand ?? carried.main);
-      return chosen.map((variant) => ({
+      // Some headpieces provide their own hair mesh, others share a single
+      // primitive with the fringe. A beard supplies dye but never a hairstyle.
+      const hideFringe = bareScalp && hasFittedFringe(layer.profile);
+      const pieces = hideFringe
+        ? chosen.filter(
+            (variant) => !variant.parts.every((part) => part.node === "part_hair"),
+          )
+        : chosen;
+      return pieces.map((variant) => ({
+        hideFringe,
+        crownOnScalp: crownOnScalp && layer.profile === "crown",
         variant,
         colors,
         hiddenRegions: masks.get(layer),
@@ -611,6 +626,8 @@ const characterModelPiece = (
     })),
     colors: plan.colors,
     hiddenRegions: plan.hiddenRegions,
+    hideFringe: plan.hideFringe,
+    crownOnScalp: plan.crownOnScalp,
     jawContour: plan.jawContour,
     crownFit: plan.crownFit,
     templeFit: plan.templeFit,

@@ -486,6 +486,53 @@ describe("3D appearance selection", () => {
     expect(plan[0]?.colors.hair).toEqual([0.8, 0.2, 0.04]);
   });
 
+  it("keeps a bare crown close to the scalp and omits only replacement hair", () => {
+    const hood = profile("hood", { replacementSlots: ["hair"] });
+    const main = hood.variants.male.main;
+    const variant = main[0];
+    if (!variant) throw new Error("Missing hood");
+    main.push({ ...variant, parts: [{ node: "part_hair", skinned: true }] });
+    const definitions = new Map(
+      [
+        hood,
+        profile("hair-short", { category: "hair" }),
+        profile("crown"),
+        profile("beard-full", { category: "beard" }),
+      ].map((p) => [p.profile, p]),
+    );
+    const crown = { slot: "ITEM_1", profile: "crown", color: "gold" };
+    const hat = { slot: "HEAD", profile: "hood", color: "black" };
+    const beard = { slot: "beard", profile: "beard-full", color: "yellow" };
+    const hair = { slot: "hair", profile: "hair-short", color: "yellow" };
+    const plan = (layers: SpriteAppearance["layers"], fitted = true) =>
+      characterModelAppearancePlan(
+        { body: "male", version: 1, layers },
+        definitions,
+        "idle",
+        fitted,
+      );
+    expect(plan([crown, beard]).find((p) => p.crownOnScalp)?.variant).toBe(
+      definitions.get("crown")?.variants.male.main[0],
+    );
+    expect(plan([hat, crown]).some((p) => p.crownOnScalp)).toBe(false);
+    expect(plan([hat]).map((p) => p.hideFringe)).toEqual([true]);
+    expect(plan([hair, hat]).map((p) => p.hideFringe)).toEqual([false, false]);
+    expect(plan([hat], false).map((p) => p.hideFringe)).toEqual([false, false]);
+  });
+
+  it("removes the embedded fringe without removing fixed trim or garment dye surfaces", () => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(new Float32Array(27), 3));
+    geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(9), 1));
+    geometry.setAttribute(
+      "_surface",
+      new BufferAttribute(new Uint8Array([2, 2, 2, 4, 4, 4, 8, 8, 8]), 1),
+    );
+    maskCharacterRegions(geometry, undefined, true);
+    expect(Array.from(geometry.index?.array ?? [])).toEqual([3, 4, 5, 6, 7, 8]);
+    geometry.dispose();
+  });
+
   it("inherits custom identity colours absent from a garment's populated palettes", () => {
     const body = profile("body", { category: "body" }),
       head = profile("head", { category: "head" }),

@@ -35,6 +35,8 @@ const hands = ["gloves", "ring"];
 const arms = [...hands, "bracelet", "armarmour"];
 const face = ["mask", "glasses", "piercing", "crown", ...foxEars];
 const headwear = ["hood", "hood-horned", "helmet-horned", "wide-hat"];
+export const hasFittedFringe = (profile: string) =>
+  headwear.includes(profile) || foxEars.includes(profile);
 const waist = ["sash", "skirt", ...foxTails];
 const clearOfCollar = new Set([...footwear, ...arms, ...waist]);
 // A crown or glasses sit above the drape. An earring can reach its folds,
@@ -3220,8 +3222,9 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
   const coversHair = appearance.layers.some(({ profile }) =>
     headwear.includes(profile),
   );
-  const replacesHair =
-    coversHair || appearance.layers.some(({ profile }) => foxEars.includes(profile));
+  const replacesHair = appearance.layers.some(({ profile }) =>
+    hasFittedFringe(profile),
+  );
   const visibleLayers = replacesHair
     ? appearance.layers.filter(({ slot }) => slot !== "hair")
     : appearance.layers;
@@ -3302,10 +3305,8 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
     }
   }
   if (matchedSet) return result;
-  // Bald characters omit the hairstyle entirely. A replacement fringe would
-  // invent hair and use a dye the player never selected for that layer.
+  // Headwear uses the complete scalp when the character has no hair layer.
   if (!slots.has("hair")) {
-    if (replacesHair || result.has("crown")) return;
     if (!head) return;
     const bare = bareHeads.get(head);
     if (!bare) return;
