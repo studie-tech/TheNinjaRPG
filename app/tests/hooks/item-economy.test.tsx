@@ -767,14 +767,19 @@ describe("staff item selector refreshes", () => {
     deleteItem: (
       input: client.RouterInputs["item"]["delete"],
     ) => Promise<client.RouterOutputs["item"]["delete"]>,
-    impactState?: { isError?: boolean; isFetching?: boolean },
+    options?: {
+      isError?: boolean;
+      isFetching?: boolean;
+      itemOverride?: Partial<typeof data>;
+    },
   ) => {
+    const listedItem = { ...data, ...options?.itemOverride };
     const refetch = vi.fn(async () => undefined);
     const refetchImpact = vi.fn(async () => undefined);
     Object.assign(client.api.item, {
       getAll: {
         useInfiniteQuery: () => ({
-          data: { pages: [{ data: [data] }] },
+          data: { pages: [{ data: [listedItem] }] },
           isFetching: false,
           isPending: false,
           refetch,
@@ -785,20 +790,20 @@ describe("staff item selector refreshes", () => {
       getDeleteImpact: {
         useQuery: () => ({
           data: impact,
-          isError: impactState?.isError ?? false,
-          isFetching: impactState?.isFetching ?? false,
+          isError: options?.isError ?? false,
+          isFetching: options?.isFetching ?? false,
           refetch: refetchImpact,
         }),
       },
       create: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
       delete: {
         useMutation: (
-          options?: UseMutationOptions<
+          mutationOptions?: UseMutationOptions<
             client.RouterOutputs["item"]["delete"],
             Error,
             client.RouterInputs["item"]["delete"]
           >,
-        ) => useMutation({ ...options, mutationFn: deleteItem }),
+        ) => useMutation({ ...mutationOptions, mutationFn: deleteItem }),
       },
     });
     vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
@@ -812,8 +817,8 @@ describe("staff item selector refreshes", () => {
       <div>{deleteControl}</div>
     ));
     const view = render(<ManualItems />, { wrapper });
-    fireEvent.click(view.getByRole("button", { name: `Delete ${data.name}` }));
-    return { view, refetch, refetchImpact };
+    fireEvent.click(view.getByRole("button", { name: `Delete ${listedItem.name}` }));
+    return { view, refetch, refetchImpact, listedItem };
   };
 
   it.each([true, false])(
@@ -827,6 +832,7 @@ describe("staff item selector refreshes", () => {
         { ownerCount: 0, quantity: 0, quests: [], items: [], inUse: false },
         deleteItem,
       );
+      expect(view.getByText(/no quest or item references it/)).toBeTruthy();
       fireEvent.click(view.getByRole("button", { name: "Delete item" }));
       await waitFor(() => expect(deleteItem).toHaveBeenCalledTimes(1));
       expect(deleteItem).toHaveBeenCalledWith(
@@ -845,33 +851,131 @@ describe("staff item selector refreshes", () => {
     },
   );
 
-  it("forces the delete of an owned item only after its name is typed", async () => {
-    const deleteItem = vi.fn(async () => ({ success: true, message: "Deleted" }));
+  it("forces the delete of an owned item only after its name is typed and locks controls while deleting", async () => {
+    let resolveDelete!: (value: client.RouterOutputs["item"]["delete"]) => void;
+    const deleteItem = vi.fn(
+      () =>
+        new Promise<client.RouterOutputs["item"]["delete"]>((resolve) => {
+          resolveDelete = resolve;
+        }),
+    );
     const { view, refetch } = renderManualItems(
       {
         ownerCount: 3,
         quantity: 5,
-        quests: [{ id: "q", name: "Pick the presents!" }],
+        quests: [
+          { id: "q1", name: "Pick the presents!" },
+          { id: "q2", name: "Quest 2" },
+          { id: "q3", name: "Quest 3" },
+          { id: "q4", name: "Quest 4" },
+          { id: "q5", name: "Quest 5" },
+          { id: "q6", name: "Quest 6" },
+        ],
         items: [],
         inUse: true,
       },
       deleteItem,
     );
     expect(view.getByText(/3 players own it/)).toBeTruthy();
-    expect(view.getByText(/Pick the presents!/)).toBeTruthy();
-    expect(view.getByRole("link", { name: /Open editor to hide/ })).toBeTruthy();
+    expect(view.getByText(/Referenced by 6 quests:/)).toBeTruthy();
+    expect(view.getByText(/Those objectives or rewards would break\./)).toBeTruthy();
+    const editorLink = view.getByRole("link", { name: /Open editor to hide/ });
+    expect(editorLink.querySelector("button")).toBeNull();
+    const input = view.getByLabelText("Delete anyway");
+    expect(input.getAttribute("aria-describedby")).toBe(`delete-item-hint-${data.id}`);
+    expect(input.getAttribute("spellcheck")).toBe("false");
+    expect(input.getAttribute("autocorrect")).toBe("off");
+    expect(input.getAttribute("autocapitalize")).toBe("off");
     const proceed = view.getByRole("button", { name: "Delete from 3 players" });
     expect(proceed.hasAttribute("disabled")).toBe(true);
-    fireEvent.change(view.getByLabelText("Delete anyway"), {
-      target: { value: data.name },
-    });
+    fireEvent.change(input, { target: { value: "Wrong name" } });
+    expect(view.getByText("Name does not match.")).toBeTruthy();
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toContain(
+      `delete-item-mismatch-${data.id}`,
+    );
+    expect(proceed.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(input, { target: { value: ` ${data.name} ` } });
+    expect(view.queryByText("Name does not match.")).toBeNull();
     expect(proceed.hasAttribute("disabled")).toBe(false);
     fireEvent.click(proceed);
+    await waitFor(() => expect(deleteItem).toHaveBeenCalledTimes(1));
+    expect(view.queryByRole("link", { name: /Open editor to hide/ })).toBeNull();
+    expect(
+      view
+        .getByRole("button", { name: /Open editor to hide/ })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    expect(input.hasAttribute("disabled")).toBe(true);
+    expect(
+      view.getByRole("button", { name: "Show 1 more" }).hasAttribute("disabled"),
+    ).toBe(true);
+    await act(async () => {
+      resolveDelete({ success: true, message: "Deleted" });
+    });
     await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
     expect(deleteItem).toHaveBeenCalledWith(
       { id: data.id, force: true },
       expect.anything(),
     );
+  });
+
+  it("caps long reference lists and resets expanded state when the dialog closes", () => {
+    const deleteItem = vi.fn(async () => ({ success: true, message: "Deleted" }));
+    const { view } = renderManualItems(
+      {
+        ownerCount: 0,
+        quantity: 0,
+        quests: Array.from({ length: 7 }, (_, i) => ({
+          id: `q${i + 1}`,
+          name: `Quest ${i + 1}`,
+        })),
+        items: Array.from({ length: 6 }, (_, i) => ({
+          id: `i${i + 1}`,
+          name: `Chest ${i + 1}`,
+        })),
+        inUse: true,
+      },
+      deleteItem,
+    );
+    expect(view.getByText(/Quest 5/)).toBeTruthy();
+    expect(view.queryByText(/Quest 6/)).toBeNull();
+    expect(view.getByText(/Chest 5/)).toBeTruthy();
+    expect(view.queryByText(/Chest 6/)).toBeNull();
+
+    fireEvent.click(view.getByRole("button", { name: "Show 2 more" }));
+    expect(view.getByText(/Quest 7/)).toBeTruthy();
+    expect(view.getByRole("button", { name: "Show fewer" })).toBeTruthy();
+
+    const closeButton = view
+      .getAllByRole("button", { name: "Close" })
+      .find((button) => button.id === `delete-item-${data.id}-close`);
+    expect(closeButton).toBeDefined();
+    fireEvent.click(closeButton as HTMLButtonElement);
+    fireEvent.click(view.getByRole("button", { name: `Delete ${data.name}` }));
+    expect(view.queryByText(/Quest 6/)).toBeNull();
+    expect(view.getByRole("button", { name: "Show 2 more" })).toBeTruthy();
+  });
+
+  it("tailors the hide recommendation when the item is already hidden", () => {
+    const deleteItem = vi.fn(async () => ({ success: true, message: "Deleted" }));
+    const { view } = renderManualItems(
+      {
+        ownerCount: 1,
+        quantity: 2,
+        quests: [],
+        items: [],
+        inUse: true,
+      },
+      deleteItem,
+      { itemOverride: { hidden: true } },
+    );
+    expect(view.getByText("Already hidden (recommended)")).toBeTruthy();
+    expect(
+      view.getByText(/already hidden from players without deleting anyone's copy/),
+    ).toBeTruthy();
+    expect(view.getByRole("link", { name: "Open editor" })).toBeTruthy();
+    expect(view.queryByText(/Open editor to hide/)).toBeNull();
   });
 
   it("shows a retryable error instead of a spinner when the delete impact query fails", () => {
@@ -880,9 +984,11 @@ describe("staff item selector refreshes", () => {
       isError: true,
       isFetching: false,
     });
-    expect(view.getByRole("alert").textContent).toContain(
+    const alert = view.getByRole("alert");
+    expect(alert.textContent).toContain(
       `Could not check whether players or content still use ${data.name}`,
     );
+    expect(alert.className).toContain("border-destructive/40");
     expect(view.queryByText("Checking who still has this item")).toBeNull();
     expect(view.getByRole("button", { name: "Delete" }).hasAttribute("disabled")).toBe(
       true,

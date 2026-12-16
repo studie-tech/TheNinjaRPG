@@ -119,7 +119,7 @@ describeWithDatabase("item.delete owner guard", () => {
     });
     const result = await api.delete({ id: "cookie_1" });
     expect(result.success).toBe(false);
-    expect(result.message).toContain("1 quest reward it (Pick the presents!)");
+    expect(result.message).toContain("1 quest references it (Pick the presents!)");
     expect(result.message).toContain("1 item reference it in effects");
     expect(
       await (await getTestDatabase())

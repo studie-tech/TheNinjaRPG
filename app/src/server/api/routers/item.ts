@@ -797,7 +797,7 @@ export const itemRouter = createTRPCRouter({
       return { success: true, message: newItemId };
     }),
   // Delete a item
-  // Players' copies, quest rewards and other items' effects all reference the item, so
+  // Players' copies, quests and other items' effects all reference the item, so
   // staff see what a delete would break before they confirm it.
   getDeleteImpact: protectedProcedure.input(idSchema).query(async ({ ctx, input }) => {
     const user = await fetchUser(ctx.drizzle, ctx.userId);
@@ -4316,7 +4316,7 @@ const describeItemDeleteImpact = (
     summary.ownerCount > 0 &&
       `${plural(summary.ownerCount, "player")} own it (${summary.quantity} in total)`,
     summary.quests.length > 0 &&
-      `${plural(summary.quests.length, "quest")} reward it (${summary.quests.map((q) => q.name).join(", ")})`,
+      `${plural(summary.quests.length, "quest")} ${summary.quests.length === 1 ? "references" : "reference"} it (${summary.quests.map((q) => q.name).join(", ")})`,
     summary.items.length > 0 &&
       `${plural(summary.items.length, "item")} reference it in effects (${summary.items.map((i) => i.name).join(", ")})`,
   ].filter(Boolean);

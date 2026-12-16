@@ -1,6 +1,6 @@
 "use client";
 
-import { EyeOff, Trash2 } from "lucide-react";
+import { EyeOff, Pencil, Trash2 } from "lucide-react";
 import type React from "react";
 import { useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
@@ -9,18 +9,51 @@ import { Input } from "@/components/ui/input";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
+import { QueryError } from "@/layout/QueryError";
 import { showMutationToast } from "@/libs/toast";
 
+const INITIAL_REFERENCE_LIMIT = 5;
+
 interface ItemDeleteControlProps {
-  item: { id: string; name: string };
+  item: { id: string; name: string; hidden: boolean };
   /** Runs after a successful delete, e.g. to refresh the listing. */
   onDeleted?: () => unknown;
 }
 
+const ReferenceNames: React.FC<{
+  entries: { id: string; name: string }[];
+  expanded: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}> = ({ entries, expanded, disabled, onToggle }) => {
+  const hiddenCount = entries.length - INITIAL_REFERENCE_LIMIT;
+  const visible =
+    expanded || hiddenCount <= 0 ? entries : entries.slice(0, INITIAL_REFERENCE_LIMIT);
+  return (
+    <>
+      {visible.map((entry) => entry.name).join(", ")}
+      {hiddenCount > 0 && (
+        <>
+          {" ("}
+          <button
+            type="button"
+            disabled={disabled}
+            className="text-primary font-medium underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={onToggle}
+          >
+            {expanded ? "Show fewer" : `Show ${hiddenCount} more`}
+          </button>
+          {")"}
+        </>
+      )}
+    </>
+  );
+};
+
 /**
  * Delete behind a check of who still depends on the item. A delete that would empty
- * players' inventories or leave quest and chest rewards pointing at nothing offers
- * hiding instead, and goes ahead only once the item's name is typed out.
+ * players' inventories or break quest or item references offers hiding instead, and
+ * goes ahead only once the item's name is typed out.
  */
 export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
   item,
@@ -29,6 +62,8 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [typedName, setTypedName] = useState("");
+  const [showAllQuests, setShowAllQuests] = useState(false);
+  const [showAllItems, setShowAllItems] = useState(false);
   const impact = api.item.getDeleteImpact.useQuery(
     { id: item.id },
     { enabled: isOpen, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false },
@@ -37,7 +72,9 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
 
   const summary = impact.isError || impact.isFetching ? undefined : impact.data;
   const inUse = summary?.inUse ?? false;
-  const nameMatches = typedName.trim() === item.name;
+  const trimmedTypedName = typedName.trim();
+  const nameMatches = trimmedTypedName === item.name.trim();
+  const showMismatch = trimmedTypedName.length > 0 && !nameMatches;
   const canDelete = !!summary && (!inUse || nameMatches);
   const owners = summary?.ownerCount ?? 0;
   const proceedLabel = !summary
@@ -47,10 +84,17 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
       : inUse
         ? "Delete anyway"
         : "Delete item";
+  const inputId = `delete-item-name-${item.id}`;
+  const hintId = `delete-item-hint-${item.id}`;
+  const mismatchId = `delete-item-mismatch-${item.id}`;
+  const editorLabel = item.hidden ? "Open editor" : "Open editor to hide";
+  const EditorIcon = item.hidden ? Pencil : EyeOff;
 
   const setOpen: React.Dispatch<React.SetStateAction<boolean>> = (next) => {
     setIsOpen(next);
     setTypedName("");
+    setShowAllQuests(false);
+    setShowAllItems(false);
   };
 
   return (
@@ -84,7 +128,7 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
           keepOpenOnAccept
           onAccept={(event) => {
             event.preventDefault();
-            if (!canDelete) return;
+            if (!canDelete || remove.isPending) return;
             remove.mutate(
               { id: item.id, force: inUse },
               {
@@ -102,27 +146,19 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
           }}
         >
           {impact.isError && !impact.isFetching ? (
-            <div className="flex flex-col gap-3">
-              <p role="alert">
-                Could not check whether players or content still use {item.name}. Please
-                try again.
-              </p>
-              <div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void impact.refetch()}
-                >
-                  Retry
-                </Button>
-              </div>
-            </div>
+            <QueryError
+              layout="panel"
+              message={`Could not check whether players or content still use ${item.name}. Please try again.`}
+              retryLabel="Retry"
+              isRetrying={impact.isFetching}
+              onRetry={() => void impact.refetch()}
+            />
           ) : !summary ? (
             <Loader explanation="Checking who still has this item" />
           ) : !inUse ? (
             <p>
-              No player owns {item.name} and no quest or item rewards it. Delete it from
-              the game? This cannot be undone.
+              No player owns {item.name} and no quest or item references it. Delete it
+              from the game? This cannot be undone.
             </p>
           ) : (
             <div className="@container flex flex-col gap-3">
@@ -139,48 +175,88 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
                 {summary.quests.length > 0 && (
                   <li>
                     <b>
-                      Rewarded by {summary.quests.length === 1 ? "quest" : "quests"}:
+                      Referenced by {summary.quests.length}{" "}
+                      {summary.quests.length === 1 ? "quest" : "quests"}:
                     </b>{" "}
-                    {summary.quests.map((quest) => quest.name).join(", ")}. Those
-                    rewards would give nothing.
+                    <ReferenceNames
+                      entries={summary.quests}
+                      expanded={showAllQuests}
+                      disabled={remove.isPending}
+                      onToggle={() => setShowAllQuests((open) => !open)}
+                    />
+                    . Those objectives or rewards would break.
                   </li>
                 )}
                 {summary.items.length > 0 && (
                   <li>
-                    <b>Used in effects of:</b>{" "}
-                    {summary.items.map((entry) => entry.name).join(", ")}. Those effects
-                    would give nothing.
+                    <b>
+                      Used in effects of {summary.items.length}{" "}
+                      {summary.items.length === 1 ? "item" : "items"}:
+                    </b>{" "}
+                    <ReferenceNames
+                      entries={summary.items}
+                      expanded={showAllItems}
+                      disabled={remove.isPending}
+                      onToggle={() => setShowAllItems((open) => !open)}
+                    />
+                    . Those effects would give nothing.
                   </li>
                 )}
               </ul>
               <div className="grid gap-3 @md:grid-cols-2">
                 <div className="border-border flex flex-col gap-2 rounded-md border p-3">
-                  <p className="font-bold">Hide instead (recommended)</p>
-                  <p className="text-sm">
-                    A hidden item leaves inventories, shops and rewards, but players
-                    keep their copies. Unhide it later to give them back.
+                  <p className="font-bold">
+                    {item.hidden
+                      ? "Already hidden (recommended)"
+                      : "Hide instead (recommended)"}
                   </p>
-                  <Link href={`/manual/item/edit/${item.id}`} className="mt-auto">
-                    <Button type="button" className="w-full">
-                      <EyeOff className="mr-2 h-5 w-5" />
-                      Open editor to hide
+                  <p className="text-sm">
+                    {item.hidden
+                      ? "This item is already hidden from players without deleting anyone's copy."
+                      : "A hidden item leaves inventories, shops and rewards, but players keep their copies. Unhide it later to give them back."}
+                  </p>
+                  {remove.isPending ? (
+                    <Button type="button" disabled className="mt-auto w-full">
+                      <EditorIcon className="mr-2 h-5 w-5" />
+                      {editorLabel}
                     </Button>
-                  </Link>
+                  ) : (
+                    <Button asChild className="mt-auto w-full">
+                      <Link href={`/manual/item/edit/${item.id}`}>
+                        <EditorIcon className="mr-2 h-5 w-5" />
+                        {editorLabel}
+                      </Link>
+                    </Button>
+                  )}
                 </div>
                 <div className="border-destructive flex flex-col gap-2 rounded-md border p-3">
-                  <label htmlFor={`delete-item-name-${item.id}`} className="font-bold">
+                  <label htmlFor={inputId} className="font-bold">
                     Delete anyway
                   </label>
-                  <p className="text-sm">
+                  <p id={hintId} className="text-sm">
                     Type <b>{item.name}</b> to confirm.
                   </p>
-                  <Input
-                    id={`delete-item-name-${item.id}`}
-                    className="mt-auto"
-                    autoComplete="off"
-                    value={typedName}
-                    onChange={(event) => setTypedName(event.target.value)}
-                  />
+                  <div className="mt-auto flex flex-col gap-1">
+                    <Input
+                      id={inputId}
+                      autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize="off"
+                      spellCheck={false}
+                      disabled={remove.isPending}
+                      aria-invalid={showMismatch || undefined}
+                      aria-describedby={
+                        showMismatch ? `${hintId} ${mismatchId}` : hintId
+                      }
+                      value={typedName}
+                      onChange={(event) => setTypedName(event.target.value)}
+                    />
+                    {showMismatch && (
+                      <p id={mismatchId} className="text-destructive text-xs">
+                        Name does not match.
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

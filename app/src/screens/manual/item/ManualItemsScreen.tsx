@@ -163,7 +163,7 @@ export function ManualItemsScreen() {
                 canChangeContent(userData.role) && (
                   <ItemDeleteControl
                     key={item.id}
-                    item={{ id: item.id, name: item.name }}
+                    item={{ id: item.id, name: item.name, hidden: item.hidden }}
                     onDeleted={onDeleted}
                   />
                 )
