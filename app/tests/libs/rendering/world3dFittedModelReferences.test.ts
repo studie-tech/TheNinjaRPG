@@ -3861,6 +3861,47 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "fits paired %s arm garments in either inventory hand without changing the sleeve cut",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const jacket = { slot: "CHEST", profile: "rugged-flak-jacket", color: "blue" };
+    for (const profile of ["armarmour", "gloves"]) {
+      const item = { slot: "ITEM_1", profile, color: "brown" };
+      const expected = fittedModelReferences(
+        withSpriteEquipment(starter, [jacket, item]),
+        lookup,
+      );
+      expect(expected?.has(profile)).toBe(true);
+      for (const glove of [
+        { ...item, slot: "HAND_1", mirror: false },
+        { ...item, slot: "HAND_2", mirror: true },
+      ]) {
+        const look = withSpriteEquipment(starter, [jacket, glove]);
+        expect(fittedModelReferences(look, lookup)).toEqual(expected);
+        expect(await resolveFittedModelReferences(look, lookup)).toEqual(expected);
+        expect(
+          fittedModelReferences(withSpriteEquipment(starter, [glove, jacket]), lookup),
+        ).toEqual(expected);
+        expect(
+          fittedModelReferences(look, (id) =>
+            id === profile ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
+        expect(
+          fittedModelReferences(
+            withSpriteEquipment(starter, [{ ...glove, mirror: !glove.mirror }]),
+            lookup,
+          ),
+        ).toBeUndefined();
+        expect(
+          fittedModelReferences(withSpriteEquipment(starter, [glove, item]), lookup),
+        ).toBeUndefined();
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "uses the same %s face fit for masks worn in any inventory accessory slot",
   async (gender) => {
     const starter = resolveSpriteAppearance({ gender, attributes: ["Full Beard"] });

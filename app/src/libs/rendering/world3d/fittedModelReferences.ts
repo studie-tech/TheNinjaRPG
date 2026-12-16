@@ -986,7 +986,11 @@ const wardrobeGroups = new Map([
   ["wardrobe-arms-lower", "ITEM"],
 ]);
 const playgroundAccessory = /^accessory-([1-9]|[12]\d|3[0-2])$/;
+// These garments are skinned to both arms. The inventory mirror flag describes
+// the second slot and does not change the fitted geometry.
+const armGarment = (profile: string) => profile === "armarmour" || profile === "gloves";
 const fitsSlot = (slot: string, profile: string) => {
+  if (slot === "HAND_1" || slot === "HAND_2") return armGarment(profile);
   // The playground assigns held gems to its right-hand control.
   if (slot === "weapon-right") return profile === "gem";
   if (playgroundAccessory.test(slot))
@@ -3803,7 +3807,8 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
       !slot ||
       slots.has(slot) ||
       Boolean(layer.mirror) !==
-        (!!matchedSet && (slot === "HAND_2" || slot === "OFFHAND"))
+        ((slot === "HAND_2" && (!!matchedSet || armGarment(profile))) ||
+          (slot === "OFFHAND" && !!matchedSet))
     )
       return;
     const fit = fittings.get(profile);
