@@ -28,6 +28,7 @@ import {
   createCharacterModel,
 } from "@/libs/rendering/world3d/characterModel";
 import {
+  fitsWardrobeBandana,
   hasFittedFringe,
   hasFittedHairline,
   hasJewelryCollar,
@@ -391,6 +392,10 @@ export const characterModelAppearancePlan = (
   const bareScalp = fitted && !hairstyle;
   const crownOnScalp =
     bareScalp && !covering.some(({ profile }) => hasFittedFringe(profile));
+  const wrap =
+    fitted &&
+    covering.some(({ slot }) => slot === "bandana") &&
+    fitsWardrobeBandana(covering);
   const crowned = shapeHair && covering.some(({ profile }) => profile === "crown");
   const raisedNape =
     visibleHoodFold && hairLayer
@@ -522,11 +527,22 @@ export const characterModelAppearancePlan = (
           !!crownFit &&
           layer.profile === "crown" &&
           (hairLayer?.profile === "hair-tied" || crownFit === "open"),
+        wrapFit:
+          wrap && layer.slot === "bandana"
+            ? bareScalp
+              ? ("bare" as const)
+              : ("hair" as const)
+            : undefined,
         crownOnScalp: crownOnScalp && layer.profile === "crown",
         variant,
         colors,
         hiddenRegions: masks.get(layer),
-        crownFit: layer === hairLayer ? crownFit : undefined,
+        crownFit:
+          layer === hairstyle && wrap
+            ? ("wrap" as const)
+            : layer === hairLayer
+              ? crownFit
+              : undefined,
         // The wide hat carries its own locks after replacing the hairstyle.
         scarfHair:
           layer === hairLayer
@@ -742,6 +758,7 @@ const characterModelPiece = (
     hiddenRegions: plan.hiddenRegions,
     hideFringe: plan.hideFringe,
     openCrown: plan.openCrown,
+    wrapFit: plan.wrapFit,
     crownOnScalp: plan.crownOnScalp,
     jawContour: plan.jawContour,
     crownFit: plan.crownFit,

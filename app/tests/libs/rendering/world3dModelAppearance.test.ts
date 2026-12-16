@@ -9,6 +9,7 @@ import {
 } from "@/libs/rendering/world3d/characterAppearance";
 import { colorCharacterGeometry } from "@/libs/rendering/world3d/characterColors";
 import {
+  fitCharacterBandana,
   fitCharacterJawContour,
   foldCharacterHood,
   liftBeadsOverPendant,
@@ -867,6 +868,55 @@ describe("3D appearance selection", () => {
       "idle",
     );
     expect(plan[0]?.colors.hair).toEqual([0.8, 0.2, 0.04]);
+  });
+
+  it("fits the band and hair together only while the wrap is visible", () => {
+    const hair = profile("hair-short", { category: "hair" });
+    const band = profile("bandana");
+    const hat = profile("hood", { replacementSlots: ["hair", "bandana"] });
+    const definitions = new Map([hair, band, hat].map((p) => [p.profile, p]));
+    const locks = { slot: "hair", profile: "hair-short", color: "black" };
+    const plan = (extra: SpriteAppearance["layers"], fitted = true) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "male",
+          layers: [{ slot: "bandana", profile: "bandana", color: "black" }, ...extra],
+        },
+        definitions,
+        "idle",
+        fitted,
+      );
+    const wrapped = plan([locks]);
+    expect(wrapped[0]?.wrapFit).toBe("hair");
+    expect(wrapped[1]?.crownFit).toBe("wrap");
+    expect(plan([])[0]?.wrapFit).toBe("bare");
+    expect(plan([locks], false)[0]?.wrapFit).toBeUndefined();
+    expect(
+      plan([locks, { slot: "HEAD", profile: "hood", color: "blue" }]).some(
+        (p) => p.wrapFit || p.crownFit,
+      ),
+    ).toBe(false);
+  });
+
+  it("keeps the wrap knot at head height while lifting the ribbon ends", () => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new BufferAttribute(
+        new Float32Array([0.12, 1.67, 0, 0.12, 1.44, -0.2, 0, 1.68, 0.12]),
+        3,
+      ),
+    );
+    const bare = geometry.clone();
+    fitCharacterBandana(bare, "bare");
+    fitCharacterBandana(geometry, "hair");
+    const position = geometry.getAttribute("position");
+    expect(position.getY(0)).toBeCloseTo(1.67);
+    expect(position.getY(1)).toBeGreaterThan(1.51);
+    expect(position.getX(1)).toBeGreaterThan(position.getX(0));
+    expect(bare.getAttribute("position").getX(0)).toBeLessThan(position.getX(0));
+    expect(geometry.boundingBox?.min.y).toBeCloseTo(position.getY(1));
   });
 
   it("lifts the wide hat’s hair only over a fitted scarf", () => {
