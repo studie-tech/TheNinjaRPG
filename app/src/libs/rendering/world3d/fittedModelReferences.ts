@@ -13,6 +13,7 @@ const foxEars = ["ce0mFLGVHWramfRoOzc-g", shortFoxEars];
 const foxTailPants = "yT1hFiwBqw7ZTu3eQOW9P";
 const foxTailShorts = "AOIDPvY_Ko3lPbdUxofKL";
 const foxTails = [foxTailPants, foxTailShorts, foxTailSkirt];
+export const isFittedFoxTail = (profile: string) => foxTails.includes(profile);
 
 // Keep the fitted hairline above collars. Complete outfits and replacement
 // fringes still use their own manifests and palettes.
@@ -3462,9 +3463,7 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
           (hair.profile === "hair-long" &&
             result.has("rugged-flak-jacket") &&
             result.has("plate")) ||
-          (hair.profile === "hair-flowing" &&
-            (result.has("rugged-flak-jacket") ||
-              foxTails.some((id) => result.has(id)))) ||
+          (hair.profile === "hair-flowing" && result.has("rugged-flak-jacket")) ||
           (hair.profile === "hairstyle-0f0698794a" && result.has("glasses"))
         )
           return;
