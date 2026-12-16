@@ -964,8 +964,12 @@ describe("3D appearance selection", () => {
     ] as const) {
       definitions.set(style, profile(style, { category: "hair" }));
       const look = plan([{ ...locks, profile: style }]);
-      expect(look[0]?.wrapFit).toBe("hair");
+      expect(look[0]?.wrapFit).toBe(fit === "tuckedWrap" ? "close" : "hair");
       expect(look[1]?.crownFit).toBe(fit);
+    }
+    for (const style of ["hair-topknot", "hairstyle-fc1d81d2e1"]) {
+      definitions.set(style, profile(style, { category: "hair" }));
+      expect(plan([{ ...locks, profile: style }])[0]?.wrapFit).toBe("hair");
     }
     expect(plan([])[0]?.wrapFit).toBe("bare");
     expect(plan([locks], false)[0]?.wrapFit).toBeUndefined();
@@ -974,6 +978,26 @@ describe("3D appearance selection", () => {
         (p) => p.wrapFit || p.crownFit,
       ),
     ).toBe(false);
+  });
+
+  it("fits the rear and temples of the wrap without shifting the forehead", () => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new BufferAttribute(
+        new Float32Array([0, 1.7, -0.16, 0.1, 1.68, 0, 0, 1.7, 0.12]),
+        3,
+      ),
+    );
+    const snug = geometry.clone();
+    fitCharacterBandana(geometry, "hair");
+    fitCharacterBandana(snug, "close");
+    const a = geometry.getAttribute("position");
+    const b = snug.getAttribute("position");
+    expect(b.getZ(0) - a.getZ(0)).toBeCloseTo(0.018, 6);
+    expect(b.getX(1)).toBeLessThan(a.getX(1));
+    expect(b.array.slice(4)).toEqual(a.array.slice(4));
+    expect(snug.boundingBox?.min.z).toBeCloseTo(b.getZ(0));
   });
 
   it("keeps the wrap knot at head height while lifting the ribbon ends", () => {

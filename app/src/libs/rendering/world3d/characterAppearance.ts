@@ -423,6 +423,13 @@ export const characterModelAppearancePlan = (
     fitted &&
     appearance.layers.some(({ slot }) => slot === "shirt") &&
     covering.some(({ profile, slot }) => profile === "headband" && slot === "HEAD");
+  // The shorter rear edge follows the compressed hair. Leave room for raised ties.
+  const closeWrap =
+    wrap &&
+    hairstyle &&
+    wrapHairFit(hairstyle.profile) === "tuckedWrap" &&
+    hairstyle.profile !== "hair-topknot" &&
+    hairstyle.profile !== "hairstyle-fc1d81d2e1";
   const crowned = shapeHair && covering.some(({ profile }) => profile === "crown");
   const raisedNape =
     visibleHoodFold && hairLayer
@@ -574,9 +581,11 @@ export const characterModelAppearancePlan = (
           (hairLayer?.profile === "hair-tied" || crownFit === "open"),
         wrapFit:
           wrap && layer.slot === "bandana"
-            ? bareScalp
-              ? ("bare" as const)
-              : ("hair" as const)
+            ? closeWrap
+              ? ("close" as const)
+              : bareScalp
+                ? ("bare" as const)
+                : ("hair" as const)
             : undefined,
         headbandFit:
           headband && layer.profile === "headband"
