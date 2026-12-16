@@ -146,7 +146,12 @@ allowThirdLayer("armarmour", "bracelet", ["gem"]);
 allowThirdLayer("bracelet", "ring", ["plate"]);
 allowThirdLayer("gem", "piercing", ["helmet-horned", "hood", "hood-horned"]);
 allowThirdLayer("plate", "sash", ["hooded-cloak", "robe", "scarf"]);
-allowThirdLayer("hooded-cloak", "necklace", [...foxEars, ...foxTails]);
+allowThirdLayer("hooded-cloak", "necklace", [
+  ...foxEars,
+  ...foxTails,
+  "mask",
+  "piercing",
+]);
 allowThirdLayer("hooded-cloak", "gem", foxTails);
 allowThirdLayer("hooded-cloak", "sash", [
   "rugged-flak-jacket",
@@ -258,6 +263,9 @@ const closeBeard = characterManifestReferenceValidator.parse(
 );
 const tiedPonytail = characterManifestReferenceValidator.parse(
   fitted["hair-ponytail"].withFoldedCloak,
+);
+const lowRimCloak = characterManifestReferenceValidator.parse(
+  fitted["hooded-cloak"].withLowRim,
 );
 const foldedCloak = characterManifestReferenceValidator.parse(
   fitted["hooded-cloak"].withLayeredHair,
@@ -2871,6 +2879,15 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
       if (result.has("hooded-cloak")) result.set("hooded-cloak", foldedCloak);
       if (result.has("scarf")) result.set("scarf", highScarf);
     }
+  }
+  // Keep the pendant on the chest while the collar clears the face accessory.
+  if (
+    result.has("hooded-cloak") &&
+    result.has("necklace") &&
+    (result.has("mask") || result.has("piercing"))
+  ) {
+    if (result.get("hooded-cloak") !== fittings.get("hooded-cloak")?.manifest) return;
+    result.set("hooded-cloak", lowRimCloak);
   }
   // The pouch sits against the fitted waistband.
   if (result.has("belt") && !result.has(foxTailPants)) return;
