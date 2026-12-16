@@ -26,6 +26,9 @@ for (const [id, entry] of Object.entries(fitted)) {
         : undefined;
   if (shape) collarStyles.set(id, characterManifestReferenceValidator.parse(shape));
 }
+/** Only these cuts have a fitted temple and nape contour. */
+export const hasFittedHairline = (id: string) => collarStyles.has(id);
+
 const starterLayers = new Set([
   ...collarStyles.keys(),
   "body",
@@ -426,7 +429,21 @@ const clearOfHair = new Set([
   ...foxTails,
 ]);
 
-const clearOfCollarHair = new Set([...clearOfHair, ...collars, "robe", "beads", "gem"]);
+// Shaggy hair and long braids cross the folded hood during forward bends.
+const foldedHoodConflicts = new Set(["hairstyle-f445bebee2", "hairstyle-500b97d6dc"]);
+const lowPonytail = "hairstyle-17b4801af2";
+const clearOfCollarHair = new Set([
+  ...clearOfHair,
+  ...collars,
+  "robe",
+  "beads",
+  "gem",
+  "mask",
+  "glasses",
+  "piercing",
+  "scarf",
+  "hooded-cloak",
+]);
 
 // A saved equipment slot and the physical location on a character are independent.
 // Two items can occupy distinct inventory slots but still compete for one necklace fit.
@@ -3209,6 +3226,19 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
           )
         )
           return;
+        if (result.has("scarf") && hair.profile === lowPonytail) return;
+        if (result.has("hooded-cloak")) {
+          // A fitted shell for a plate or tail needs its own hood fold.
+          if (
+            foldedHoodConflicts.has(hair.profile) ||
+            result.get("hooded-cloak") !== fittings.get("hooded-cloak")?.manifest ||
+            result.has("scarf") ||
+            result.has("beads") ||
+            result.has("necklace")
+          )
+            return;
+          result.set("hooded-cloak", foldedCloak);
+        }
         result.set(hair.profile, collarHair);
       }
       const loose = starterHair.get(hair.profile);

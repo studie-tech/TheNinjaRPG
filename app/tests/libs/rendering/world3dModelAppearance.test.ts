@@ -11,6 +11,7 @@ import { colorCharacterGeometry } from "@/libs/rendering/world3d/characterColors
 import {
   fitCharacterJawContour,
   lowerCharacterCollar,
+  tuckCharacterHair,
 } from "@/libs/rendering/world3d/characterJawContour";
 import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
 import { characterBodyParts } from "@/validators/characterAsset";
@@ -296,6 +297,53 @@ describe("3D appearance selection", () => {
     expect(vertices.getY(1)).toBeCloseTo(1.49, 5);
     expect(vertices.getY(2)).toBe(1.25);
     expect(geometry.boundingBox?.max.y).toBeCloseTo(1.49, 5);
+    expect(geometry.getAttribute("normal").array.every(Number.isFinite)).toBe(true);
+  });
+
+  it.each(["glasses", "mask", "piercing"])(
+    "clears the temple only for visible fitted hair with %s",
+    (id) => {
+      const choose = (hair: string, fitted: boolean) =>
+        characterModelAppearancePlan(
+          {
+            version: 1,
+            body: "female",
+            layers: [
+              { slot: "hair", profile: hair, color: "black" },
+              { slot: "HEAD", profile: id, color: "gray" },
+            ],
+          },
+          new Map([
+            [hair, profile(hair, { category: "hair" })],
+            [id, profile(id)],
+          ]),
+          "idle",
+          fitted,
+        ).map((piece) => piece.templeFit);
+      expect(choose("hair-tied", true)).toEqual([
+        id === "glasses" ? "glasses" : "ear",
+        undefined,
+      ]);
+      expect(choose("hair-short", true)).toEqual([undefined, undefined]);
+      expect(choose("hair-tied", false)).toEqual([undefined, undefined]);
+    },
+  );
+
+  it("lifts both temple locks without moving the nape, centre fringe or long ends", () => {
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(
+      new Float32Array([
+        -0.09, 1.58, 0.03, 0.09, 1.58, 0.03, 0, 1.58, 0.1, 0.09, 1.58, -0.12, 0.09,
+        1.25, 0, 0.09, 1.76, 0.06,
+      ]),
+      3,
+    );
+    geometry.setAttribute("position", vertices);
+    const original = vertices.array.slice();
+    tuckCharacterHair(geometry, "glasses");
+    expect(vertices.getY(0)).toBeGreaterThan(1.63);
+    expect(vertices.getY(0)).toBe(vertices.getY(1));
+    expect(vertices.array.slice(6)).toEqual(original.slice(6));
     expect(geometry.getAttribute("normal").array.every(Number.isFinite)).toBe(true);
   });
 
