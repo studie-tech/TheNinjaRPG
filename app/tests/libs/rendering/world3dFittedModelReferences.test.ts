@@ -839,10 +839,7 @@ it.each(["Male", "Female"])(
           withSpriteEquipment(bare, [layer]),
           lookup,
         );
-        if (
-          layer.profile === "scarf" ||
-          (layer.slot === "LEGS" && profile === "hair-flowing")
-        ) {
+        if (layer.slot === "LEGS" && profile === "hair-flowing") {
           expect(selected).toBeUndefined();
         } else {
           expect(selected?.get(profile)?.sha256).toBe(
@@ -2850,11 +2847,13 @@ it.each(["Male", "Female"])(
         { slot: "CHEST", profile: "hooded-cloak", color: "black" },
       ]);
       const refs = fittedModelReferences(cloak, lookup);
-      if (profile === "hair-long") expect(refs).toBeUndefined();
-      else
-        expect(refs?.get("hooded-cloak")?.sha256).toBe(
-          fitted["hooded-cloak"].withLayeredHair.sha256,
+      if (profile === "hair-long")
+        expect(refs?.get(profile)?.sha256).toBe(
+          fitted["hair-long"].withFoldedHood.sha256,
         );
+      expect(refs?.get("hooded-cloak")?.sha256).toBe(
+        fitted["hooded-cloak"].withLayeredHair.sha256,
+      );
     }
   },
 );

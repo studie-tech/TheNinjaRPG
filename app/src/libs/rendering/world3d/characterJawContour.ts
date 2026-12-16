@@ -85,6 +85,7 @@ export const tuckCharacterHair = (
   geometry: BufferGeometry,
   fit?: "glasses" | "ear",
   crownFit?: "band" | "ponytail",
+  collarTuck = false,
 ) => {
   const position = geometry.getAttribute("position");
   const height = fit === "glasses" ? 1.638 : 1.602;
@@ -92,6 +93,14 @@ export const tuckCharacterHair = (
     const x = Math.abs(position.getX(i)),
       y = position.getY(i),
       z = position.getZ(i);
+    // Ease the hanging strands behind the raised neckline while keeping the roots fixed.
+    if (collarTuck && y < 1.58 && z < -0.07) {
+      const drape =
+        MathUtils.smoothstep(-z, 0.07, 0.16) *
+        (1 - MathUtils.smoothstep(y, 1.37, 1.58)) *
+        MathUtils.smoothstep(y, 0.85, 1.16);
+      position.setZ(i, z - 0.07 * drape);
+    }
     if (crownFit === "ponytail" && z < -0.115) {
       // Lift the tie over the rear band and leave the hanging ends at full width.
       const rise =

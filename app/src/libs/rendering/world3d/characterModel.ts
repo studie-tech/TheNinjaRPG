@@ -175,7 +175,12 @@ export const createCharacterModel = (
         );
         owned.push(geometry);
         if (piece.templeFit || piece.crownFit)
-          tuckCharacterHair(geometry, piece.templeFit, piece.crownFit);
+          tuckCharacterHair(
+            geometry,
+            piece.templeFit,
+            piece.crownFit,
+            piece.collarTuck,
+          );
         // Match the narrower bare scalp and its slightly farther-back centre.
         if (piece.crownOnScalp) geometry.scale(0.76, 1, 0.8).translate(0, 0, -0.007);
         if (piece.hoodFold) foldCharacterHood(geometry, piece.hoodFold);
@@ -362,5 +367,6 @@ export type CharacterModelPiece = {
   crownOnScalp?: boolean;
   hoodFold?: "shoulders" | "tail";
   crownFit?: "band" | "ponytail";
+  collarTuck?: boolean;
   templeFit?: "glasses" | "ear";
 };
