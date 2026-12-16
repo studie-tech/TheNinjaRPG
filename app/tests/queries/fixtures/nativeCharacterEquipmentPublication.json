@@ -629,23 +629,6 @@
     }
   },
   {
-    "id": "hinged-field-tassets",
-    "previous": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeRT951yV3OvUJQExAi0bGoIZDF74LqSnHRdp",
-      "sha256": "8ddb1f5e7fa26d16f5c2009e122a6dc70bebc042c61c72eeebfc3f4618e722fe",
-      "bytes": 1377,
-      "category": "equipment",
-      "format": "model"
-    },
-    "next": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnN4CCKmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
-      "sha256": "51626c49ca42dbf5eba7f3e3d9f8abe21ccd5c9dfc0c1a8e544bb1e6817a358d",
-      "bytes": 1375,
-      "category": "equipment",
-      "format": "model"
-    }
-  },
-  {
     "id": "plain-travel-cloak",
     "previous": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJm6ruTaHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
