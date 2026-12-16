@@ -1878,6 +1878,56 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "keeps the %s tail opening and upper garment fit independent of equip order",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const wear = (slot: string, profile: string) => ({ slot, profile, color: "black" });
+    for (const id of [
+      "yT1hFiwBqw7ZTu3eQOW9P",
+      "AOIDPvY_Ko3lPbdUxofKL",
+      "VdFaEliF0d6rz-1orjL6S",
+    ]) {
+      const tail = wear("LEGS", id);
+      for (const [top, extra, opened] of [
+        ["robe", wear("HEAD", "necklace"), "robe"],
+        ["robe", wear("ITEM_1", "necklace"), "robe"],
+        ["robe", wear("ITEM_1", "beads"), "robe"],
+        ["robe", wear("ITEM_1", "plate"), "robe"],
+        ["robe", wear("ITEM_1", "scarf"), "robe"],
+        ["robe", wear("WAIST", "scarf"), "robe"],
+        ["rugged-flak-jacket", wear("WAIST", "skirt"), "skirt"],
+      ] as const) {
+        const chest = wear("CHEST", top);
+        const pair = fittedModelReferences(
+          withSpriteEquipment(starter, [chest, extra]),
+          lookup,
+        );
+        const outer = opened === "robe" ? extra.profile : top;
+        expect(pair?.has(outer)).toBe(true);
+        for (const layers of [
+          [tail, chest, extra],
+          [extra, tail, chest],
+          [chest, extra, tail],
+        ]) {
+          const selected = fittedModelReferences(
+            withSpriteEquipment(starter, layers),
+            lookup,
+          );
+          expect(selected?.get(opened)?.sha256).toBe(fitted[opened].withFoxTail.sha256);
+          expect(selected?.get(outer)).toEqual(pair?.get(outer));
+        }
+      }
+      const conflict = withSpriteEquipment(starter, [
+        tail,
+        wear("CHEST", "robe"),
+        wear("ITEM_1", "gem"),
+      ]);
+      expect(fittedModelReferences(conflict, lookup)).toBeUndefined();
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "opens the %s garment around a single tail in either order",
   async (gender) => {
     const starter = resolveSpriteAppearance({ gender });
