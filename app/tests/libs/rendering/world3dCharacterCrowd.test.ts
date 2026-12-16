@@ -121,6 +121,25 @@ const fixture = (face = false) => {
   return { root, skeleton, body, hand, geometry, material, clip, weapon, skin };
 };
 
+it("keeps surface shading but releases resolved coverage and dye labels from crowd buffers", () => {
+  const f = fixture(true);
+  const labels = ["_body_region", "_dye_region", "_dye_channel", "_dye_shade"];
+  for (const name of labels)
+    f.geometry.setAttribute(name, new Float32BufferAttribute([1, 1, 1], 1));
+  const crowd = createCharacterCrowd(f, [f.clip], 2);
+  cleanups.push(crowd.dispose);
+  const body = crowd.container.children.find(
+    (child) =>
+      child instanceof InstancedMesh && child.geometry.hasAttribute("_surface"),
+  );
+  if (!(body instanceof InstancedMesh)) throw new Error("Missing crowd body");
+  for (const name of labels) {
+    expect(body.geometry.hasAttribute(name)).toBe(false);
+    expect(f.geometry.hasAttribute(name)).toBe(true);
+  }
+  expect(body.geometry.getAttribute("_surface").getX(0)).toBe(1);
+});
+
 it("keeps rigid release visibility discrete in crowd colour and shadow passes without changing body interpolation", () => {
   const f = fixture(),
     arrow = new Bone();

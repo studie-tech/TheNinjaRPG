@@ -127,6 +127,22 @@ describe("3D eight-influence garments", () => {
     },
   );
 
+  it.each([256, 257])("retains exact joint indices on a %i-bone rig", (count) => {
+    const c = garment();
+    const padding = Array.from({ length: count - c.bones.length }, () => new Bone());
+    const canonical = new Skeleton([...padding, ...[...c.bones].reverse()]);
+    const geometry = characterPartGeometry(c.mesh, c.root, canonical);
+    for (const name of ["skinIndex", "skinIndex1"]) {
+      const joints = geometry.getAttribute(name);
+      expect(joints.array).toBeInstanceOf(count === 256 ? Uint8Array : Uint16Array);
+      expect(joints.normalized).toBe(false);
+    }
+    expect(geometry.getAttribute("skinIndex").getX(0)).toBe(count - 1);
+    expect(geometry.getAttribute("skinIndex1").getW(0)).toBe(count - c.bones.length);
+    geometry.dispose();
+    canonical.dispose();
+  });
+
   it("remaps additional joints and validates their rest pose without modifying the source", () => {
     const c = garment();
     const canonical = new Skeleton([...c.bones].reverse());
