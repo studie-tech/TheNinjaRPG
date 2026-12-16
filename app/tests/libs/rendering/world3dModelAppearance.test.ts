@@ -1481,3 +1481,31 @@ it("tucks cuffs and the waistband while keeping the knee and wrist seams in plac
   fitCharacterSeparates(geometry, { coverForearms: true });
   expect([...regions.array]).toEqual([3, 0, 0, 3]);
 });
+
+it("fits the player headband to the scalp and tucks the hair without changing authored costumes", () => {
+  const definitions = new Map(
+    [
+      profile("shirt"),
+      profile("hair-ponytail", { category: "hair" }),
+      profile("headband", { category: "headgear" }),
+    ].map((p) => [p.profile, p]),
+  );
+  const shirt = { slot: "shirt", profile: "shirt", color: "red" };
+  const hair = { slot: "hair", profile: "hair-ponytail", color: "black" };
+  const band = { slot: "HEAD", profile: "headband", color: "blue" };
+  const plan = (layers: SpriteAppearance["layers"], fitted = true) =>
+    characterModelAppearancePlan(
+      { body: "male", version: 1, layers },
+      definitions,
+      "idle",
+      fitted,
+    );
+  expect(plan([shirt, band]).some((p) => p.headbandFit === "bare")).toBe(true);
+  const worn = plan([shirt, hair, band]);
+  expect(worn.some((p) => p.headbandFit === "hair")).toBe(true);
+  expect(worn.some((p) => p.crownFit === "ponytailWrap")).toBe(true);
+  expect(plan([hair, band]).some((p) => p.crownFit || p.headbandFit)).toBe(false);
+  expect(
+    plan([shirt, hair, band], false).some((p) => p.crownFit || p.headbandFit),
+  ).toBe(false);
+});

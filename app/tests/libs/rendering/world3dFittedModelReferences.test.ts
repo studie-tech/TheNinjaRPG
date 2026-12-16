@@ -5008,3 +5008,55 @@ it.each(["Male", "Female"])(
     ).toBeUndefined();
   },
 );
+
+it.each(["Male", "Female"])(
+  "keeps the %s starter separates fitted through every hair choice",
+  (gender) => {
+    const pieces = [
+      { slot: "HEAD", profile: "headband", color: "red" },
+      { slot: "CHEST", profile: "leather", color: "brown" },
+      { slot: "FEET", profile: "boots", color: "black" },
+      { slot: "WAIST", profile: "belt", color: "brown" },
+      { slot: "KEYSTONE", profile: "necklace", color: "gold" },
+    ];
+    for (const style of ["Bald", ...Object.keys(hairStyleProfiles)]) {
+      const starter = resolveSpriteAppearance({ gender, attributes: [style] });
+      const look = withSpriteEquipment(starter, pieces);
+      const fit = fittedModelReferences(look, lookup);
+      expect(fit?.size).toBe(look.layers.length);
+      expect(
+        fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+      ).toEqual(fit);
+      if (style === "Bald") {
+        const head = gender === "Male" ? "head-hard" : "head-soft";
+        expect(fit?.get(head)?.sha256).toBe(fitted[head].withoutHair.sha256);
+      }
+    }
+  },
+);
+
+it("uses the same pendant drape for a keystone and an inventory accessory and keeps boot cuffs with fitted trousers", () => {
+  const starter = resolveSpriteAppearance({
+    gender: "Female",
+    attributes: ["Flowing Hair"],
+  });
+  const look = (slot: string) =>
+    withSpriteEquipment(starter, [
+      { slot, profile: "necklace", color: "gold" },
+      { slot: "CHEST", profile: "plate", color: "gray" },
+      { slot: "FEET", profile: "boots", color: "black" },
+    ]);
+  const worn = look("KEYSTONE");
+  const fit = fittedModelReferences(worn, lookup);
+  expect(fit?.get("necklace")?.sha256).toBe(fitted.necklace.overPlate.sha256);
+  expect(fit).toEqual(fittedModelReferences(look("ITEM_1"), lookup));
+  expect(
+    fittedModelReferences(
+      withSpriteEquipment(starter, [
+        { slot: "FEET", profile: "boots", color: "black" },
+        { slot: "LEGS", profile: "loose-training-trousers", color: "blue" },
+      ]),
+      lookup,
+    ),
+  ).toBeUndefined();
+});
