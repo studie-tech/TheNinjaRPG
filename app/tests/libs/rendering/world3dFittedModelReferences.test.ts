@@ -245,6 +245,18 @@ it.each(["Male", "Female"])(
       expect(await select(draft, profile)).toEqual(equipped);
     }
     expect(await select("wardrobe-tops", "tabi")).toBeUndefined();
+    const layered = await resolveFittedModelReferences(
+      {
+        ...starter,
+        layers: [
+          ...starter.layers,
+          { slot: "accessory-2", profile: "plate", color: "gray" },
+          { slot: "wardrobe-tops", profile: "rugged-flak-jacket", color: "green" },
+        ],
+      },
+      lookup,
+    );
+    expect(layered?.get("plate")?.sha256).toBe(fitted.plate.overJacket.sha256);
     expect(await select("accessory-33", "sash")).toBeUndefined();
     expect(
       await resolveFittedModelReferences(
@@ -1370,15 +1382,58 @@ it.each(["Male", "Female"])(
         fitted[profile].manifest.sha256,
       );
     }
-    for (const pair of [
-      [wear("CHEST", "rugged-flak-jacket"), wear("ITEM_1", "plate")],
-      [wear("CHEST", "kitsune-armor"), wear("ITEM_2", "plate")],
-      [wear("CHEST", "robe"), wear("ITEM_1", "plate")],
-    ]) {
+    for (const [slot, inner, outer, profile, variant] of [
+      ["CHEST", "rugged-flak-jacket", "ITEM_1", "plate", fitted.plate.overJacket],
+      ["CHEST", "kitsune-armor", "ITEM_2", "plate", fitted.plate.overKitsune],
+      ["CHEST", "robe", "ITEM_1", "plate", fitted.plate.overRobe],
+      [
+        "CHEST",
+        "plate",
+        "ITEM_1",
+        "hooded-cloak",
+        fitted["hooded-cloak"].aboveShoulders,
+      ],
+      [
+        "CHEST",
+        "rugged-flak-jacket",
+        "ITEM_1",
+        "hooded-cloak",
+        fitted["hooded-cloak"].aboveShoulders,
+      ],
+      [
+        "ITEM_1",
+        "plate",
+        "CHEST",
+        "hooded-cloak",
+        fitted["hooded-cloak"].aboveShoulders,
+      ],
+      [
+        "ITEM_2",
+        "plate",
+        "ITEM_1",
+        "hooded-cloak",
+        fitted["hooded-cloak"].aboveShoulders,
+      ],
+    ] as const) {
+      const pair = [wear(slot, inner), wear(outer, profile)];
       const worn = withSpriteEquipment(starter, pair);
-      expect(fittedModelReferences(worn, lookup)).toBeUndefined();
+      const refs = fittedModelReferences(worn, lookup);
+      expect(refs?.get(profile)?.sha256).toBe(variant.sha256);
+      expect(refs?.get(inner)?.sha256).toBe(fitted[inner].manifest.sha256);
       expect(
-        fittedModelReferences({ ...worn, layers: [...worn.layers].reverse() }, lookup),
+        fittedModelReferences(
+          withSpriteEquipment(starter, [...pair].reverse()),
+          lookup,
+        ),
+      ).toEqual(refs);
+      expect(
+        fittedModelReferences(worn, (id) => (id === inner ? undefined : lookup(id))),
+      ).toBeUndefined();
+      expect(
+        fittedModelReferences(
+          withSpriteEquipment(starter, [...pair, wear("WAIST", "sash")]),
+          lookup,
+        ),
       ).toBeUndefined();
     }
   },
