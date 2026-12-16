@@ -50,8 +50,6 @@ export const selectStoryUser = (user: NonNullable<UserWithRelations>) =>
     jutsuLoadoutSize: user.loadout?.jutsuIds.length ?? 0,
   }) satisfies StoryUser & Record<string, unknown>;
 
-export { academyQuestIdsAtom };
-
 /** The player's story state and what the dock should show for it. */
 export const useStoryGuidance = () => {
   const { data: user } = useUserDataSelector(selectStoryUser);

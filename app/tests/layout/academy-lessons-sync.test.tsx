@@ -5,12 +5,12 @@ import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import { BLACKSTEEL_CHAPTERS, BLACKSTEEL_PYRAMID_QUEST_ID } from "@/drizzle/constants";
-import { academyQuestIdsAtom } from "@/hooks/useStoryGuidance";
 import { AcademyLessonsSync } from "@/layout/AcademyLessonsSync";
 import * as ContentBox from "@/layout/ContentBox";
 import * as ContentFilteringModule from "@/layout/ContentFiltering";
 import * as QuestPicker from "@/layout/QuestPicker";
 import * as StatsDistributionForm from "@/layout/StatsDistributionForm";
+import { academyQuestIdsAtom } from "@/libs/academyLessons";
 import { calcLevelRequirements } from "@/libs/profile";
 import { AcademyScreen } from "@/screens/academy/AcademyScreen";
 import { AssignExperienceScreen } from "@/screens/profile/experience/AssignExperienceScreen";
@@ -82,22 +82,20 @@ describe("AcademyLessonsSync", () => {
       },
     });
 
-    // Before the user loads, the sync marks pending (`null`) without touching tRPC.
-    const view = render(
+    const renderSync = () => (
       <JotaiProvider store={store}>
         <AcademyLessonsSync />
-      </JotaiProvider>,
+      </JotaiProvider>
     );
+
+    // Before the user loads, the sync marks pending (`null`) without touching tRPC.
+    const view = render(renderSync());
     expect(store.get(academyQuestIdsAtom)).toBeNull();
     expect(queryCalls).toBe(0);
 
     // Once a chapter looks ready and the query is still in flight, stay pending (`null`).
     user = geninAtPyramid();
-    view.rerender(
-      <JotaiProvider store={store}>
-        <AcademyLessonsSync />
-      </JotaiProvider>,
-    );
+    view.rerender(renderSync());
     expect(store.get(academyQuestIdsAtom)).toBeNull();
     expect(queryCalls).toBe(1);
     expect(queryOptions.at(-1)).toEqual({
@@ -108,11 +106,7 @@ describe("AcademyLessonsSync", () => {
 
     // Verified response populates the list.
     queryResult = { data: [{ id: chapterQuestId(17) }], isError: false };
-    view.rerender(
-      <JotaiProvider store={store}>
-        <AcademyLessonsSync />
-      </JotaiProvider>,
-    );
+    view.rerender(renderSync());
     const firstList = store.get(academyQuestIdsAtom);
     expect(firstList).toEqual([chapterQuestId(17)]);
 
@@ -120,11 +114,7 @@ describe("AcademyLessonsSync", () => {
     const onAtomChange = vi.fn();
     const unsubscribe = store.sub(academyQuestIdsAtom, onAtomChange);
     queryResult = { data: [{ id: chapterQuestId(17) }], isError: false };
-    view.rerender(
-      <JotaiProvider store={store}>
-        <AcademyLessonsSync />
-      </JotaiProvider>,
-    );
+    view.rerender(renderSync());
     expect(store.get(academyQuestIdsAtom)).toBe(firstList);
     expect(onAtomChange).not.toHaveBeenCalled();
 
@@ -133,11 +123,7 @@ describe("AcademyLessonsSync", () => {
       data: [{ id: chapterQuestId(17) }, { id: BLACKSTEEL_PYRAMID_QUEST_ID }],
       isError: false,
     };
-    view.rerender(
-      <JotaiProvider store={store}>
-        <AcademyLessonsSync />
-      </JotaiProvider>,
-    );
+    view.rerender(renderSync());
     expect(store.get(academyQuestIdsAtom)).toEqual([
       chapterQuestId(17),
       BLACKSTEEL_PYRAMID_QUEST_ID,
@@ -147,47 +133,27 @@ describe("AcademyLessonsSync", () => {
 
     // A new level's query key starts with data undefined: switch to pending (`null`).
     queryResult = { data: undefined, isError: false };
-    view.rerender(
-      <JotaiProvider store={store}>
-        <AcademyLessonsSync />
-      </JotaiProvider>,
-    );
+    view.rerender(renderSync());
     expect(store.get(academyQuestIdsAtom)).toBeNull();
 
     // Populate again, then verify a query error clears stale cached data and fails open (`undefined`).
     queryResult = { data: [{ id: BLACKSTEEL_PYRAMID_QUEST_ID }], isError: false };
-    view.rerender(
-      <JotaiProvider store={store}>
-        <AcademyLessonsSync />
-      </JotaiProvider>,
-    );
+    view.rerender(renderSync());
     expect(store.get(academyQuestIdsAtom)).toEqual([BLACKSTEEL_PYRAMID_QUEST_ID]);
 
     queryResult = { data: [{ id: BLACKSTEEL_PYRAMID_QUEST_ID }], isError: true };
-    view.rerender(
-      <JotaiProvider store={store}>
-        <AcademyLessonsSync />
-      </JotaiProvider>,
-    );
+    view.rerender(renderSync());
     expect(store.get(academyQuestIdsAtom)).toBeUndefined();
 
     // Populate again, then leave chapterReady: clears stale list back to pending (`null`).
     queryResult = { data: [{ id: BLACKSTEEL_PYRAMID_QUEST_ID }], isError: false };
-    view.rerender(
-      <JotaiProvider store={store}>
-        <AcademyLessonsSync />
-      </JotaiProvider>,
-    );
+    view.rerender(renderSync());
     expect(store.get(academyQuestIdsAtom)).toEqual([BLACKSTEEL_PYRAMID_QUEST_ID]);
 
     user = geninAtPyramid({
       userQuests: [{ questId: BLACKSTEEL_PYRAMID_QUEST_ID, completed: 0 }],
     });
-    view.rerender(
-      <JotaiProvider store={store}>
-        <AcademyLessonsSync />
-      </JotaiProvider>,
-    );
+    view.rerender(renderSync());
     expect(store.get(academyQuestIdsAtom)).toBeNull();
 
     // Unmounting leaves the shell's pending `null` intact without notifying subscribers.
@@ -219,49 +185,29 @@ describe("AssignExperienceScreen", () => {
     const queryClient = new QueryClient();
     const trpcClient = client.api.createClient({ links: [] });
 
+    const renderInitialTab = (academyQuestIds: readonly string[] | null) => {
+      const store = createStore();
+      store.set(academyQuestIdsAtom, academyQuestIds);
+      const view = render(
+        <client.api.Provider client={trpcClient} queryClient={queryClient}>
+          <QueryClientProvider client={queryClient}>
+            <JotaiProvider store={store}>
+              <AssignExperienceScreen />
+            </JotaiProvider>
+          </QueryClientProvider>
+        </client.api.Provider>,
+      );
+      const initialTab = receivedInitialTabs.at(-1);
+      view.unmount();
+      return initialTab;
+    };
+
     // While the Academy list is still loading (`null`), the dock falls through to assignXp.
-    const loadingStore = createStore();
-    loadingStore.set(academyQuestIdsAtom, null);
-    const loading = render(
-      <client.api.Provider client={trpcClient} queryClient={queryClient}>
-        <QueryClientProvider client={queryClient}>
-          <JotaiProvider store={loadingStore}>
-            <AssignExperienceScreen />
-          </JotaiProvider>
-        </QueryClientProvider>
-      </client.api.Provider>,
-    );
-    expect(receivedInitialTabs.at(-1)).toBe("Simple");
-    loading.unmount();
-
+    expect(renderInitialTab(null)).toBe("Simple");
     // Chapter follow-up is not listed at the Academy, so the dock falls through to assignXp.
-    const unlistedStore = createStore();
-    unlistedStore.set(academyQuestIdsAtom, [chapterQuestId(17)]);
-    const first = render(
-      <client.api.Provider client={trpcClient} queryClient={queryClient}>
-        <QueryClientProvider client={queryClient}>
-          <JotaiProvider store={unlistedStore}>
-            <AssignExperienceScreen />
-          </JotaiProvider>
-        </QueryClientProvider>
-      </client.api.Provider>,
-    );
-    expect(receivedInitialTabs.at(-1)).toBe("Simple");
-    first.unmount();
-
+    expect(renderInitialTab([chapterQuestId(17)])).toBe("Simple");
     // When the Academy does list the quest, chapterReady takes priority over assignXp.
-    const listedStore = createStore();
-    listedStore.set(academyQuestIdsAtom, [BLACKSTEEL_PYRAMID_QUEST_ID]);
-    render(
-      <client.api.Provider client={trpcClient} queryClient={queryClient}>
-        <QueryClientProvider client={queryClient}>
-          <JotaiProvider store={listedStore}>
-            <AssignExperienceScreen />
-          </JotaiProvider>
-        </QueryClientProvider>
-      </client.api.Provider>,
-    );
-    expect(receivedInitialTabs.at(-1)).toBeUndefined();
+    expect(renderInitialTab([BLACKSTEEL_PYRAMID_QUEST_ID])).toBeUndefined();
   });
 });
 
@@ -309,29 +255,22 @@ describe("AcademyScreen", () => {
     });
 
     const store = createStore();
-    const view = render(
+    const renderScreen = () => (
       <JotaiProvider store={store}>
         <AcademyScreen />
-      </JotaiProvider>,
+      </JotaiProvider>
     );
+    const view = render(renderScreen());
     expect(receivedIntros.at(-1)).toContain("Chapter 16");
 
     // Switching to "Completed" hides the level-locked unlock notice.
     completed = true;
-    view.rerender(
-      <JotaiProvider store={store}>
-        <AcademyScreen />
-      </JotaiProvider>,
-    );
+    view.rerender(renderScreen());
     expect(receivedIntros.at(-1)).toBeUndefined();
 
     // Switching to "All" shows the level-locked unlock notice again.
     completed = undefined;
-    view.rerender(
-      <JotaiProvider store={store}>
-        <AcademyScreen />
-      </JotaiProvider>,
-    );
+    view.rerender(renderScreen());
     expect(receivedIntros.at(-1)).toContain("Chapter 16");
   });
 });

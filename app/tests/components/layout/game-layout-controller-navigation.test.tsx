@@ -5,7 +5,6 @@ import type { ReactElement, ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import GameLayoutController from "@/components/layout/shared/GameLayoutController";
 import type { GameLayoutRenderProps } from "@/components/layout/shared/layoutTypes";
-import { BLACKSTEEL_CHAPTERS, BLACKSTEEL_PYRAMID_QUEST_ID } from "@/drizzle/constants";
 import * as gameMenu from "@/hooks/useGameMenu";
 import * as media from "@/hooks/useMediaQuery";
 import * as pageActive from "@/hooks/usePageActive";
@@ -16,7 +15,6 @@ import * as audio from "@/layout/GlobalAudioProvider";
 import * as tutorial from "@/layout/TutorialAssistant";
 import { academyQuestIdsAtom } from "@/libs/academyLessons";
 import type { NavBarDropdownLink } from "@/libs/menus";
-import { calcLevelRequirements } from "@/libs/profile";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
 
@@ -37,41 +35,14 @@ const Renderer = (props: GameLayoutRenderProps) => {
   return null;
 };
 
-const makeStoryUser = (overrides: Record<string, unknown> = {}) => {
-  const level = (overrides.level as number | undefined) ?? 26;
-  const completedQuests = BLACKSTEEL_CHAPTERS.filter(
-    (entry) => entry.chapter >= 8 && entry.chapter <= 16,
-  ).map((entry) => ({ questId: entry.questId, completed: 1 }));
-  return {
-    userId: "user",
-    username: "TestNinja",
-    status: "AWAKE",
-    rank: "GENIN",
-    level,
-    experience: calcLevelRequirements(level) - 10,
-    earnedExperience: 0,
-    guidanceLevel: "FULL",
-    seenIntros: [],
-    curHealth: 100,
-    maxHealth: 100,
-    curChakra: 100,
-    maxChakra: 100,
-    curStamina: 100,
-    maxStamina: 100,
-    village: { name: "Hyorin" },
-    userQuests: [],
-    completedQuests,
-    loadout: { jutsuIds: [] },
-    tutorialOn: false,
-    tutorialStep: 100,
-    musicOn: false,
-    buttonSfxOn: false,
-    sfxOn: false,
-    isOutlaw: false,
-    bloodlineId: null,
-    ...overrides,
-  };
-};
+// Level 5 unlocks chapter 8 so AcademyLessonsSync runs its lesson query while Genin.
+const makeStoryUser = (rank: "GENIN" | "CHUNIN") => ({
+  userId: "user",
+  rank,
+  level: 5,
+  experience: 0,
+  tutorialOn: false,
+});
 
 beforeEach(() => {
   renderProps = undefined;
@@ -301,7 +272,7 @@ it("keeps academyQuestIdsAtom pending across GENIN -> CHUNIN -> GENIN transition
   const store = createStore();
   let queryCalls = 0;
   let queryResult: { data?: { id: string }[]; isError?: boolean } = {
-    data: [{ id: BLACKSTEEL_PYRAMID_QUEST_ID }],
+    data: [{ id: "quest-1" }],
     isError: false,
   };
   Object.assign(vi.spyOn(client, "api" as never), {
@@ -316,7 +287,7 @@ it("keeps academyQuestIdsAtom pending across GENIN -> CHUNIN -> GENIN transition
   });
 
   // Start as a Genin with a ready chapter so dynamic AcademyLessonsSync loads and syncs.
-  currentUser = makeStoryUser({ rank: "GENIN" });
+  currentUser = makeStoryUser("GENIN");
   const renderShell = () => (
     <JotaiProvider store={store}>
       <GameLayoutController variant="default" renderer={Renderer}>
@@ -325,16 +296,14 @@ it("keeps academyQuestIdsAtom pending across GENIN -> CHUNIN -> GENIN transition
     </JotaiProvider>
   );
   const view = render(renderShell());
-  await waitFor(() =>
-    expect(store.get(academyQuestIdsAtom)).toEqual([BLACKSTEEL_PYRAMID_QUEST_ID]),
-  );
+  await waitFor(() => expect(store.get(academyQuestIdsAtom)).toEqual(["quest-1"]));
 
   // Promoting GENIN -> CHUNIN while mounted clears stale IDs directly to `null`, never `undefined`.
   const observed: Array<readonly string[] | null | undefined> = [];
   const unsubscribe = store.sub(academyQuestIdsAtom, () => {
     observed.push(store.get(academyQuestIdsAtom));
   });
-  currentUser = makeStoryUser({ rank: "CHUNIN" });
+  currentUser = makeStoryUser("CHUNIN");
   view.rerender(renderShell());
   expect(store.get(academyQuestIdsAtom)).toBeNull();
   expect(observed).toEqual([null]);
@@ -343,26 +312,24 @@ it("keeps academyQuestIdsAtom pending across GENIN -> CHUNIN -> GENIN transition
   observed.length = 0;
   const callsBeforeRemount = queryCalls;
   queryResult = { data: undefined, isError: false };
-  currentUser = makeStoryUser({ rank: "GENIN" });
+  currentUser = makeStoryUser("GENIN");
   view.rerender(renderShell());
   await waitFor(() => expect(queryCalls).toBeGreaterThan(callsBeforeRemount));
   expect(store.get(academyQuestIdsAtom)).toBeNull();
   expect(observed).toEqual([]);
 
   // Leaving GENIN while already pending (`null`) produces zero subscriber churn.
-  currentUser = makeStoryUser({ rank: "CHUNIN" });
+  currentUser = makeStoryUser("CHUNIN");
   view.rerender(renderShell());
   expect(store.get(academyQuestIdsAtom)).toBeNull();
   expect(observed).toEqual([]);
 
   // Re-entering GENIN with resolved data syncs again, and unmounting the shell while GENIN
   // resets the atom to `undefined` without any child cleanup clobbering it back to `null`.
-  queryResult = { data: [{ id: BLACKSTEEL_PYRAMID_QUEST_ID }], isError: false };
-  currentUser = makeStoryUser({ rank: "GENIN" });
+  queryResult = { data: [{ id: "quest-1" }], isError: false };
+  currentUser = makeStoryUser("GENIN");
   view.rerender(renderShell());
-  await waitFor(() =>
-    expect(store.get(academyQuestIdsAtom)).toEqual([BLACKSTEEL_PYRAMID_QUEST_ID]),
-  );
+  await waitFor(() => expect(store.get(academyQuestIdsAtom)).toEqual(["quest-1"]));
 
   unsubscribe();
   act(() => view.unmount());
