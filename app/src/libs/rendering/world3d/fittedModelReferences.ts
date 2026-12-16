@@ -7,6 +7,8 @@ import { characterManifestReferenceValidator } from "@/validators/characterManif
 import type { CharacterModelProfile } from "@/validators/characterModel";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
+import { facialHairStyleProfiles as facialHair } from "@/validators/register";
+
 const shortFoxEars = "H910LySdhM5FzVjAiMOo-";
 const foxTailSkirt = "VdFaEliF0d6rz-1orjL6S";
 const foxEars = ["ce0mFLGVHWramfRoOzc-g", shortFoxEars];
@@ -295,6 +297,7 @@ const layerShape = (
   for (const layer of layers) {
     if (
       layer.slot === "head" ||
+      layer.slot === "beard" ||
       layer === outer ||
       layer === inner ||
       base.has(layer.profile)
@@ -544,7 +547,7 @@ export const hasFittedHairline = (id: string) =>
   layeredHair.has(id) ||
   id === "hair-ponytail";
 
-const clearOfHair = new Set([
+const clearOfBeard = new Set([
   "body",
   "shirt",
   "pants",
@@ -555,7 +558,10 @@ const clearOfHair = new Set([
   "armarmour",
   "ring",
   "bracelet",
-  "necklace",
+  "gem",
+  "crown",
+  "glasses",
+  "piercing",
   "legarmour",
   "skirt",
   "sash",
@@ -564,17 +570,45 @@ const clearOfHair = new Set([
 
 const lowPonytail = "hairstyle-17b4801af2";
 const clearOfCollarHair = new Set([
-  ...clearOfHair,
+  ...clearOfBeard,
   ...collars,
   "robe",
   "beads",
-  "gem",
-  "crown",
+  "necklace",
   "mask",
-  "glasses",
-  "piercing",
   "scarf",
   "hooded-cloak",
+]);
+
+// Clearance depends on how far each cut travels below the jaw during a head turn.
+const narrowMoustaches = new Set<string>([
+  facialHair["Straight Moustache"],
+  facialHair["Thin Moustache"],
+]);
+const moustaches = new Set<string>([
+  ...narrowMoustaches,
+  facialHair["Chevron Moustache"],
+  facialHair["Handlebar Moustache"],
+  facialHair["Horseshoe Moustache"],
+]);
+const bareChin = new Set<string>([...moustaches, facialHair["Mutton Chops"]]);
+const closeCuts = new Set<string>([
+  ...bareChin,
+  facialHair.Stubble,
+  facialHair["Chin Stubble"],
+  facialHair["Jawline Beard"],
+]);
+const shortCuts = new Set<string>([...closeCuts, facialHair["Short Chin Beard"]]);
+const beardClearance = new Map<string, ReadonlySet<string>>([
+  ["rugged-flak-jacket", narrowMoustaches],
+  ["beads", moustaches],
+  ["plate", bareChin],
+  ["necklace", closeCuts],
+  ["kitsune-armor", shortCuts],
+  [
+    "robe",
+    new Set([...shortCuts, facialHair["Short Goatee"], facialHair["Trimmed Beard"]]),
+  ],
 ]);
 
 // A saved equipment slot and the physical location on a character are independent.
@@ -3439,19 +3473,15 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
   }
   const beard = appearance.layers.find(({ slot }) => slot === "beard");
   if (beard) {
-    // The beard follows the chin through turns. Keep the cheeks and collar clear.
     if (
       appearance.layers.some(
         ({ slot, profile }) =>
           slot !== "head" &&
           slot !== "beard" &&
           slot !== "hair" &&
-          profile !== "crown" &&
-          profile !== "glasses" &&
-          profile !== "piercing" &&
-          !clearOfHair.has(profile),
-      ) ||
-      result.has("necklace")
+          !clearOfBeard.has(profile) &&
+          !beardClearance.get(profile)?.has(beard.profile),
+      )
     )
       return;
     const shape = openCollarBeards.get(beard.profile);
