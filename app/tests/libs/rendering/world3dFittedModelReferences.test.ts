@@ -458,6 +458,53 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "paints published %s skin traits without changing the fitted wardrobe",
+  async (gender) => {
+    const source = new Map([
+      ["scar", "195d276397fc1a86ce888b222522f3654788bdd0cc31a401c73ed10564c11158"],
+      ["tattoo", "da15ddbb9cf4a174b2fa94bc981ceef3deb79c16b2fb2657a8f4a8255fae8a29"],
+    ]);
+    const published = (id: string) => {
+      const sha256 = source.get(id);
+      return sha256
+        ? {
+            ...fitted.robe.manifest,
+            format: "model" as const,
+            category: "equipment" as const,
+            sha256,
+          }
+        : lookup(id);
+    };
+    const wardrobe = (traits: string[]) =>
+      withSpriteEquipment(
+        resolveSpriteAppearance({ gender, attributes: ["Bald", ...traits] }),
+        [{ slot: "CHEST", profile: "robe", color: "blue" }],
+      );
+    const expected = fittedModelReferences(wardrobe([]), lookup);
+    expect(expected?.has("robe")).toBe(true);
+    for (const traits of [["Scar"], ["Tattoo"], ["Scar", "Tattoo"]]) {
+      const look = wardrobe(traits);
+      expect(fittedModelReferences(look, published)).toEqual(expected);
+      expect(await resolveFittedModelReferences(look, published)).toEqual(expected);
+      expect(fittedModelReferences(look, lookup)).toBeUndefined();
+      for (const trait of traits) {
+        const id = trait.toLowerCase();
+        expect(
+          await resolveFittedModelReferences(look, (k) =>
+            k === id ? lookup("shirt") : published(k),
+          ),
+        ).toBeUndefined();
+        const recolored = {
+          ...look,
+          layers: look.layers.map((l) => (l.slot === id ? { ...l, color: "red" } : l)),
+        };
+        expect(fittedModelReferences(recolored, published)).toBeUndefined();
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "selects the complete %s fitted starter rig and preserves saved choices",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });

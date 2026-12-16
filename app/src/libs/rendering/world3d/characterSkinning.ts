@@ -19,6 +19,7 @@ export const configureCharacterSkinning = (
   root: Object3D,
   fitted = false,
   actor = root,
+  tattoo = false,
 ) => {
   let eyelids: { value: number } | undefined;
   const materials = new Map<string, Material>();
@@ -38,7 +39,20 @@ export const configureCharacterSkinning = (
       floor = object.geometry.hasAttribute("_cloth_floor");
     const illustrated = fitted && object.geometry.hasAttribute("_surface");
     if (!extra && !floor && !illustrated) return;
-    const features = `${extra}/${floor}/${illustrated}`;
+    // Only the batch containing exposed arm skin needs the ink shader.
+    let ink = false;
+    if (tattoo && illustrated) {
+      const surface = object.geometry.getAttribute("_surface");
+      const position = object.geometry.getAttribute("position");
+      for (let i = 0; i < surface.count && !ink; i++) {
+        ink =
+          surface.getX(i) === 1 &&
+          position.getX(i) < -0.15 &&
+          position.getY(i) > 1.05 &&
+          position.getY(i) < 1.23;
+      }
+    }
+    const features = `${extra}/${floor}/${illustrated}/${ink}`;
     const material = (source: Material) => {
       const variant = `${source.uuid}/${features}`;
       let derived = materials.get(variant);
@@ -54,10 +68,10 @@ export const configureCharacterSkinning = (
           before.call(derived, shader, renderer);
           extendCharacterSkinShader(shader, { extra, floor });
           if (blink) shader.uniforms.characterBlink = blink;
-          if (illustrated) shadeFittedCharacter(shader, blink);
+          if (illustrated) shadeFittedCharacter(shader, blink, ink && !face);
         };
         derived.customProgramCacheKey = () =>
-          `${key}/character-skin-v4/${features}/${face}`;
+          `${key}/character-skin-v5/${features}/${face}`;
         materials.set(variant, derived);
       }
       return derived;
