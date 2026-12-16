@@ -378,6 +378,50 @@ describe("3D appearance selection", () => {
     },
   );
 
+  it.each(["AOIDPvY_Ko3lPbdUxofKL", "VdFaEliF0d6rz-1orjL6S", "yT1hFiwBqw7ZTu3eQOW9P"])(
+    "sweeps only fitted flowing hair clear of tail %s",
+    (id) => {
+      const choose = (hair: string, fitted: boolean) =>
+        characterModelAppearancePlan(
+          {
+            version: 1,
+            body: "female",
+            layers: [
+              { slot: "hair", profile: hair, color: "black" },
+              { slot: "LEGS", profile: id, color: "gray" },
+            ],
+          },
+          new Map([
+            [hair, profile(hair, { category: "hair" })],
+            [id, profile(id)],
+          ]),
+          "idle",
+          fitted,
+        ).map((piece) => piece.sweepHair);
+      expect(choose("hair-flowing", true)).toEqual([true, false]);
+      expect(choose("hair-short", true)).toEqual([false, false]);
+      expect(choose("hair-flowing", false)).toEqual([false, false]);
+    },
+  );
+
+  it("gathers flowing ends away from the tail while keeping the roots and fringe fixed", () => {
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(
+      new Float32Array([
+        -0.12, 0.9, -0.25, 0.12, 0.9, -0.25, 0, 1.66, -0.12, 0.04, 1.48, 0.12,
+      ]),
+      3,
+    );
+    geometry.setAttribute("position", vertices);
+    const original = vertices.array.slice();
+    tuckCharacterHair(geometry, undefined, undefined, false, true);
+    expect(vertices.getX(0)).toBeLessThan(vertices.getX(1));
+    expect(vertices.getX(1)).toBeLessThan(-0.2);
+    expect(vertices.getY(0)).toBeGreaterThan(0.9);
+    expect(vertices.array.slice(6)).toEqual(original.slice(6));
+    expect(geometry.boundingBox?.min.x).toBe(vertices.getX(0));
+  });
+
   it("eases the hanging hair behind a collar without moving roots or fringe", () => {
     const geometry = new BufferGeometry();
     const vertices = new BufferAttribute(

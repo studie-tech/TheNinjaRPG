@@ -868,13 +868,9 @@ it.each(["Male", "Female"])(
           withSpriteEquipment(bare, [layer]),
           lookup,
         );
-        if (layer.slot === "LEGS" && profile === "hair-flowing") {
-          expect(selected).toBeUndefined();
-        } else {
-          expect(selected?.get(profile)?.sha256).toBe(
-            fitted[profile].withStarterShirt.sha256,
-          );
-        }
+        expect(selected?.get(profile)?.sha256).toBe(
+          fitted[profile].withStarterShirt.sha256,
+        );
       }
     }
   },
@@ -887,8 +883,8 @@ it.each(["Male", "Female"])("checks %s loose ends in both equip orders", (gender
     ["Flowing Hair", "HEAD", "mask", true],
     ["Flowing Hair", "CHEST", "rugged-flak-jacket", false],
     ["Waist Length Hair", "HEAD", "glasses", false],
-    ["Flowing Hair", "LEGS", "AOIDPvY_Ko3lPbdUxofKL", false],
-    ["Flowing Hair", "LEGS", "VdFaEliF0d6rz-1orjL6S", false],
+    ["Flowing Hair", "LEGS", "AOIDPvY_Ko3lPbdUxofKL", true],
+    ["Flowing Hair", "LEGS", "VdFaEliF0d6rz-1orjL6S", true],
   ] as const) {
     const look = resolveSpriteAppearance({ gender, attributes: [cut] });
     const item = { slot, profile, color: "black" };
