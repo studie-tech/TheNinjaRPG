@@ -390,6 +390,14 @@ export const characterModelAppearancePlan = (
     !!shapeHair &&
     needsCollarTuck(hairLayer.profile) &&
     covering.some(({ profile }) => profile === "hooded-cloak" || profile === "scarf");
+  const hoodHair =
+    shapeHair && covering.some(({ profile }) => profile === "hooded-cloak")
+      ? hairLayer.profile === "hairstyle-f445bebee2"
+        ? ("shaggy" as const)
+        : hairLayer.profile === "hairstyle-500b97d6dc"
+          ? ("braids" as const)
+          : undefined
+      : undefined;
   const sweepHair =
     fitted &&
     hairLayer?.profile === "hair-flowing" &&
@@ -470,6 +478,7 @@ export const characterModelAppearancePlan = (
         colors,
         hiddenRegions: masks.get(layer),
         crownFit: layer === hairLayer ? crownFit : undefined,
+        hoodHair: layer === hairLayer ? hoodHair : undefined,
         sweepHair: layer === hairLayer && sweepHair,
         collarTuck: layer === hairLayer && collarTuck,
         templeFit: layer === hairLayer ? templeFit : undefined,
@@ -664,6 +673,7 @@ const characterModelPiece = (
     jawContour: plan.jawContour,
     crownFit: plan.crownFit,
     templeFit: plan.templeFit,
+    hoodHair: plan.hoodHair,
     sweepHair: plan.sweepHair,
     collarTuck: plan.collarTuck,
     lowerCollar: plan.lowerCollar,
