@@ -5127,6 +5127,13 @@ it.each(["Male", "Female"])(
     const legs = wear("LEGS", "legarmour");
     const feet = wear("FEET", "footarmour");
     for (const pieces of [
+      [band, wear("CHEST", "plate"), feet],
+      [band, wear("CHEST", "rugged-flak-jacket"), wear("KEYSTONE", "piercing")],
+      [band, wear("CHEST", "robe"), mask],
+      [band, wear("CHEST", "kitsune-armor"), wear("WAIST", "skirt")],
+      [band, wear("ITEM_1", "scarf"), gloves],
+      [band, wear("CHEST", "hooded-cloak"), wear("WAIST", "sash")],
+      [band, wear("LEGS", "skirt"), wear("ITEM_1", "beads")],
       [band, gloves, mask],
       [jacket, belt, feet],
       [band, jacket, wear("KEYSTONE", "piercing")],
@@ -5141,6 +5148,13 @@ it.each(["Male", "Female"])(
       ).toEqual(fit);
     }
     for (const pieces of [
+      [band, wear("CHEST", "plate"), mask],
+      [band, wear("CHEST", "robe"), gloves],
+      [band, wear("LEGS", "skirt"), gloves],
+      [band, wear("CHEST", "hooded-cloak"), wear("FEET", "boots")],
+      [band, wear("CHEST", "rugged-flak-jacket"), mask],
+      [band, wear("CHEST", "kitsune-armor"), wear("WAIST", "sash")],
+      [band, wear("CHEST", "plate"), feet, wear("KEYSTONE", "ring")],
       [band, wear("KEYSTONE", "crown")],
       [jacket, mask],
       [jacket, wear("ITEM_1", "necklace")],

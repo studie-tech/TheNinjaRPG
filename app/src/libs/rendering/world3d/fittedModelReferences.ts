@@ -2653,11 +2653,45 @@ const leatherSeparates = new Map([
   ["WAIST", "belt"],
 ]);
 
+// A forehead band leaves the collar free. Each outer layer still needs
+// clearance for the other garments during turns and falls.
+const clearOfJacket = [...footwear, "piercing", "ring"];
+const bandOutfits = new Map([
+  ["plate", clearOfJacket],
+  ["rugged-flak-jacket", clearOfJacket],
+  ["kitsune-armor", [...clearOfJacket, "skirt"]],
+  ["robe", [...clearOfJacket, "mask"]],
+  ["hooded-cloak", ["legarmour", "sash"]],
+  ["scarf", [...footwear, ...arms, "mask", "piercing", "sash", "skirt"]],
+  [
+    "skirt",
+    ["beads", "kitsune-armor", "legarmour", "mask", "necklace", "piercing", "scarf"],
+  ],
+]);
+
 const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
   const has = (id: string) => layers.some(({ profile }) => profile === id);
   const leather = has("leather");
   const belt = has("belt");
   const band = has("headband");
+  if (band && !leather && !belt) {
+    const pieces = layers.filter(
+      ({ slot, profile }) =>
+        slot !== "head" && profile !== "headband" && !starterLayers.has(profile),
+    );
+    if (pieces.some(({ profile }) => bandOutfits.has(profile))) {
+      return (
+        pieces.length <= 2 &&
+        pieces.every((piece) => {
+          const clear = bandOutfits.get(piece.profile);
+          return (
+            !clear ||
+            pieces.every((other) => other === piece || clear.includes(other.profile))
+          );
+        })
+      );
+    }
+  }
   return layers.every(({ slot, profile }) => {
     if (
       slot === "head" ||
