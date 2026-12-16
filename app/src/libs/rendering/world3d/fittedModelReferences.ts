@@ -134,6 +134,7 @@ for (const hood of ["hood", "hood-horned"]) {
   allowThirdLayer(hood, "crown", ["gem", "hooded-cloak", "robe", ...collars]);
   allowThirdLayer(hood, "mask", neckwear);
   allowThirdLayer(hood, "gem", ["plate"]);
+  allowThirdLayer(hood, "hooded-cloak", ["rugged-flak-jacket"]);
 }
 for (const top of ["rugged-flak-jacket", "kitsune-armor"]) {
   allowThirdLayer(top, "gem", ["helmet-horned", "hood", "hood-horned", "sash"]);
@@ -191,7 +192,7 @@ allowThirdLayer("hooded-cloak", "necklace", [
   "gem",
   "wide-hat",
 ]);
-allowThirdLayer("hooded-cloak", "gem", [...foxTails, "scarf"]);
+allowThirdLayer("hooded-cloak", "gem", [...foxTails, ...foxEars, "scarf"]);
 allowThirdLayer("hooded-cloak", "sash", [
   "rugged-flak-jacket",
   "kitsune-armor",
@@ -203,6 +204,8 @@ allowThirdLayer("hooded-cloak", "sash", [
 allowThirdLayer("hooded-cloak", "beads", ["gem", "piercing"]);
 allowThirdLayer("helmet-horned", "hooded-cloak", ["kitsune-armor", "robe"]);
 allowThirdLayer("helmet-horned", "robe", ["scarf"]);
+allowThirdLayer("robe", "necklace", ["helmet-horned", "hood", "hood-horned"]);
+allowThirdLayer("wide-hat", "scarf", ["piercing"]);
 allowThirdLayer("hooded-cloak", "kitsune-armor", ["scarf"]);
 allowThirdLayer("crown", "gem", foxEars);
 allowThirdLayer("beads", "necklace", [...foxEars, "wide-hat", "robe", "scarf"]);
@@ -273,14 +276,13 @@ for (const jewel of highScarfJewelry.keys())
 // A high collar holds the scarf ends under the neckline. The shorter front
 // fold clears the mask, hanging earrings and the sides of the headwear.
 const scarfAccessories = [...foxEars, "mask", "piercing", "wide-hat"];
-const scarfTops = ["plate", "kitsune-armor"];
+const scarfTops = ["plate", "kitsune-armor", "rugged-flak-jacket"];
 for (const top of scarfTops) {
   allowThirdLayer("scarf", top, scarfAccessories);
   for (const hood of ["hood", "hood-horned"])
     drapeOver.set(layerKey("scarf", top, hood), top);
 }
 allowThirdLayer("scarf", "hooded-cloak", scarfAccessories);
-allowThirdLayer("scarf", "rugged-flak-jacket", scarfAccessories);
 allowThirdLayer("scarf", "robe", ["armarmour", "sash", "necklace"]);
 allowThirdLayer("hooded-cloak", "plate", ["hood", "hood-horned", "scarf"]);
 allowThirdLayer("scarf", "crown", [...foxEars, "wide-hat"]);
@@ -3679,12 +3681,12 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
       result.has("hood-horned"))
   )
     result.set("scarf", tuckedScarf);
-  // Lower the rim to leave the mask and hanging jewelry exposed.
+  // Leave space below the mask, hanging jewelry and the wide hat’s chin strap.
   if (
     result.has("scarf") &&
     result.get("scarf") !== hoodScarf &&
     result.get("scarf") !== tuckedScarf &&
-    (result.has("mask") || result.has("piercing"))
+    (result.has("mask") || result.has("piercing") || result.has("wide-hat"))
   )
     result.set("scarf", lowScarf);
   if (result.has("skirt") && result.has("loose-training-trousers")) return;

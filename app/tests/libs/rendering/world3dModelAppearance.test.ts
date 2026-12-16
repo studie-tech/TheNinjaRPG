@@ -869,6 +869,30 @@ describe("3D appearance selection", () => {
     expect(plan[0]?.colors.hair).toEqual([0.8, 0.2, 0.04]);
   });
 
+  it("lifts the wide hat’s hair only over a fitted scarf", () => {
+    const hair = profile("hair-short", { category: "hair" });
+    const hat = profile("wide-hat", { replacementSlots: ["hair"] });
+    const scarf = profile("scarf");
+    const definitions = new Map([hair, hat, scarf].map((p) => [p.profile, p]));
+    const locks = { slot: "hair", profile: "hair-short", color: "black" };
+    const wrap = { slot: "ITEM_1", profile: "scarf", color: "blue" };
+    const plan = (extra: SpriteAppearance["layers"], fitted = true) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "male",
+          layers: [{ slot: "HEAD", profile: "wide-hat", color: "black" }, ...extra],
+        },
+        definitions,
+        "idle",
+        fitted,
+      ).map((piece) => piece.scarfHair);
+    expect(plan([locks, wrap])).toEqual(["short", undefined]);
+    expect(plan([locks])).toEqual([undefined]);
+    expect(plan([wrap])).not.toContain("short");
+    expect(plan([locks, wrap], false)).not.toContain("short");
+  });
+
   it("dyes a hood fringe from the replaced hairstyle without drawing the covered hair", () => {
     const hair = profile("hair-short", { category: "hair" });
     hair.identity.hair = { copper: [0.8, 0.2, 0.04] };

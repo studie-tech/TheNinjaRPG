@@ -426,10 +426,9 @@ export const characterModelAppearancePlan = (
       covering.some(
         ({ profile }) => profile === "hooded-cloak" || profile === "scarf",
       ));
+  const hasScarf = fitted && covering.some(({ profile }) => profile === "scarf");
   const scarfHair =
-    shapeHair && covering.some(({ profile }) => profile === "scarf")
-      ? scarfHairFor(hairLayer.profile, highScarf)
-      : undefined;
+    shapeHair && hasScarf ? scarfHairFor(hairLayer.profile, highScarf) : undefined;
   const shoulderFit =
     shapeHair && highJacket && hairLayer.profile === "hair-flowing"
       ? ("jacket" as const)
@@ -528,7 +527,13 @@ export const characterModelAppearancePlan = (
         colors,
         hiddenRegions: masks.get(layer),
         crownFit: layer === hairLayer ? crownFit : undefined,
-        scarfHair: layer === hairLayer ? scarfHair : undefined,
+        // The wide hat carries its own locks after replacing the hairstyle.
+        scarfHair:
+          layer === hairLayer
+            ? scarfHair
+            : layer.profile === "wide-hat" && hasScarf && !hideFringe
+              ? "short"
+              : undefined,
         raisedNape: layer === hairLayer ? raisedNape : undefined,
         shoulderFit: layer === hairLayer ? shoulderFit : undefined,
         sweepHair: layer === hairLayer && sweepHair,
