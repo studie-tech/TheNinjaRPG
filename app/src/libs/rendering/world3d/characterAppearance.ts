@@ -9,17 +9,15 @@ import {
 import {
   acquireCharacterModelAnimation,
   type CharacterModelMotionSources,
-  composeCharacterGripMotion,
+  composeCharacterOutfitMotion,
 } from "@/libs/rendering/world3d/characterAnimation";
 import { prepareCharacterCloth } from "@/libs/rendering/world3d/characterCloth";
 import {
-  composeCharacterClothMotion,
   readCharacterClothMotions,
   validateCharacterClothMotionSources,
 } from "@/libs/rendering/world3d/characterClothMotions";
 import type { CharacterModelColors } from "@/libs/rendering/world3d/characterColors";
 import {
-  composeCharacterGroundMotion,
   configureCharacterGroundContact,
   readCharacterGroundContact,
 } from "@/libs/rendering/world3d/characterGroundContact";
@@ -55,7 +53,6 @@ import {
 } from "@/libs/rendering/world3d/modelProfile";
 import { characterBodyParts } from "@/validators/characterAsset";
 import type {
-  CharacterModelAnimations,
   CharacterModelDetail,
   CharacterModelProfile,
 } from "@/validators/characterModel";
@@ -222,27 +219,29 @@ export const loadCharacterModelAppearance = async (
       ...(pieces.some(({ piece }) => piece.settleCloak) ? ["cloak" as const] : []),
     ];
     const contacts = pieces.flatMap(({ contact }) => (contact ? [contact] : []));
-    const composed = clips.map((clip) =>
-      composeCharacterGroundMotion(
-        composeCharacterGripMotion(
-          composeCharacterClothMotion(clip, additions, drapes),
-          grips,
-        ),
-        (motions ?? motionReferences[appearance.body])[
-          clip.name as keyof CharacterModelAnimations
-        ].sha256,
-        contacts,
-      ),
-    );
+    const gloveClearance =
+      fitted?.has("shirt") &&
+      fitted.has("gloves") &&
+      (fitted.has("belt") || (fitted.has("headband") && fitted.has("sash"))) &&
+      !grips.length
+        ? appearance.body
+        : undefined;
+    const outfit = {
+      motions: motions ?? motionReferences[appearance.body],
+      cloth: additions,
+      ...(drapes.length ? { drapes } : {}),
+      ...(grips.length ? { grips } : {}),
+      ...(contacts.length ? { contacts } : {}),
+      ...(gloveClearance ? { gloveClearance } : {}),
+    };
+    const composed = clips.map((clip) => composeCharacterOutfitMotion(clip, outfit));
     const animationSources: CharacterModelMotionSources | undefined =
-      additions.length || grips.length || contacts.length || drapes.length
-        ? {
-            motions: motions ?? motionReferences[appearance.body],
-            cloth: additions,
-            ...(drapes.length ? { drapes } : {}),
-            ...(grips.length ? { grips } : {}),
-            ...(contacts.length ? { contacts } : {}),
-          }
+      additions.length ||
+      grips.length ||
+      contacts.length ||
+      drapes.length ||
+      gloveClearance
+        ? outfit
         : motions;
     actor = createCharacterModel(
       base.scene,
