@@ -17,6 +17,10 @@ import {
   ensureParticleOverlayCanvas,
 } from "@/libs/particleOverlay";
 import { registerParticlePlugins } from "@/libs/particlePlugins";
+import {
+  REWARD_CHOICE_NO_DROPS_MESSAGE,
+  REWARD_CHOICE_READY_MESSAGE,
+} from "@/libs/rewardChoice";
 import { getSessionErrorToastId } from "@/libs/trpcSession";
 import { countNames } from "@/utils/array";
 import { playPreloadedAudio, savedSfxVolume } from "@/utils/audio";
@@ -65,6 +69,10 @@ const loadConfetti = (): Promise<FireConfetti | null> => {
 
 const CONFETTI_DURATION_MS = 1000;
 const CONFETTI_COLORS = ["#FFD700", "#FFA500", "#FF6347", "#4169E1", "#32CD32"];
+const REWARD_CHOICE_NOTICES = new Set<string>([
+  REWARD_CHOICE_READY_MESSAGE,
+  REWARD_CHOICE_NO_DROPS_MESSAGE,
+]);
 
 /**
  * Trigger a confetti animation
@@ -252,7 +260,7 @@ export const showUndoToast = (message: string, onUndo: () => void) => {
 
 /**
  * Show a success toast listing collected rewards, then trigger confetti
- * @param notifications - Objective descriptions to show
+ * @param notifications - Objective descriptions and reward-choice notices to show
  * @param rewards - The rewards that were collected
  * @param title - The toast title
  * @param resolved - Whether the quest was resolved, which shows its success description
@@ -284,17 +292,25 @@ export const showRewardToast = (
       ))}
       {notifications.length > 0 && (
         <div className="flex flex-col gap-2">
-          {notifications.map((description, notificationIndex) => (
-            <div
-              key={`objective-success-${notificationIndex}-${description.slice(0, 20)}`}
-            >
-              <b>Objective complete</b>
-              <br />
-              <i>
-                <LazyParsedHtml html={description} />
-              </i>
-            </div>
-          ))}
+          {notifications.map((description, notificationIndex) =>
+            REWARD_CHOICE_NOTICES.has(description) ? (
+              <p
+                key={`reward-choice-notice-${notificationIndex}-${description.slice(0, 20)}`}
+              >
+                {description}
+              </p>
+            ) : (
+              <div
+                key={`objective-success-${notificationIndex}-${description.slice(0, 20)}`}
+              >
+                <b>Objective complete</b>
+                <br />
+                <i>
+                  <LazyParsedHtml html={description} />
+                </i>
+              </div>
+            ),
+          )}
         </div>
       )}
       {resolved && quest?.successDescription && (
