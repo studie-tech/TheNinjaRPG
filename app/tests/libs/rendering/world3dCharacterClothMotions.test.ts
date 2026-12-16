@@ -398,6 +398,32 @@ it.each([
   expect(() => readCharacterClothMotions(f.model)).toThrow();
 });
 
+it("keeps the braided nape fixed and settles both tips by the same amount", () => {
+  const chest = new Bone();
+  chest.name = "chest";
+  const rig = addHairJoint([chest]);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new Float32BufferAttribute(
+      [0, 1.52, -0.28, -0.1, 1.19, -0.27, 0.1, 1.19, -0.31],
+      3,
+    ),
+  );
+  geometry.setAttribute("skinIndex", new Uint16BufferAttribute(new Uint16Array(12), 4));
+  geometry.setAttribute(
+    "skinWeight",
+    new Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4),
+  );
+  weightHairEnds(geometry, rig, { distance: 0.1, braided: true });
+  const weights = geometry.getAttribute("skinWeight");
+  expect(weights.getX(0)).toBe(1);
+  for (const i of [1, 2]) {
+    expect(weights.getX(i)).toBeCloseTo(0.9);
+    expect(weights.getW(i)).toBeCloseTo(0.1);
+  }
+});
+
 it("settles only the free hair length on impact and restores it on rewind", () => {
   const chest = new Bone();
   chest.name = "chest";
@@ -416,7 +442,7 @@ it("settles only the free hair length on impact and restores it on rewind", () =
     "skinWeight",
     new Float32BufferAttribute([1, 0, 0, 0, 0.87, 0.13, 0, 0], 4),
   );
-  weightHairEnds(geometry, rig, 0.35);
+  weightHairEnds(geometry, rig, { distance: 0.35, braided: false });
   const weights = geometry.getAttribute("skinWeight");
   expect(weights.getX(0)).toBe(1);
   expect(weights.getX(1)).toBeCloseTo(0.52);

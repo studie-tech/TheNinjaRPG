@@ -22,6 +22,7 @@ import {
   fittedHandBones,
 } from "@/libs/rendering/world3d/characterEquipment";
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
+import type { HairDrop } from "@/libs/rendering/world3d/characterHair";
 import { addHairJoint, weightHairEnds } from "@/libs/rendering/world3d/characterHair";
 import {
   type CharacterHairFit,
@@ -423,6 +424,6 @@ export type CharacterModelPiece = {
   shoulderFit?: "shaggy" | "braids" | "jacket";
   sweepHair?: boolean;
   collarTuck?: boolean;
-  hairDrop?: number;
+  hairDrop?: HairDrop;
   templeFit?: "glasses" | "ear" | "wrap";
 };

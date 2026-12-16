@@ -432,6 +432,17 @@ export const characterModelAppearancePlan = (
           ? ("ponytail" as const)
           : ("band" as const)
       : undefined;
+  const cloak = covering.some(({ profile }) => profile === "hooded-cloak");
+  // A cloak or outer layer supports the braids higher than the base shirt.
+  const outerLayer = covering.some(({ profile }) =>
+    ["plate", "kitsune-armor", "rugged-flak-jacket", "robe", "scarf"].includes(profile),
+  );
+  const hairDrop =
+    hairLayer?.profile === "hair-flowing"
+      ? { distance: cloak ? 0.21 : 0.27, braided: false }
+      : hairLayer?.profile === "hairstyle-88aa5bb834"
+        ? { distance: cloak ? 0.015 : outerLayer ? 0.1 : 0.145, braided: true }
+        : undefined;
   const highJacket =
     (hairLayer?.profile === "hair-flowing" ||
       (hairLayer?.profile === "hair-long" &&
@@ -572,12 +583,7 @@ export const characterModelAppearancePlan = (
         shoulderFit: layer === hairLayer ? shoulderFit : undefined,
         sweepHair: layer === hairLayer && sweepHair,
         collarTuck: layer === hairLayer && collarTuck,
-        hairDrop:
-          fitted && layer === hairLayer && layer.profile === "hair-flowing"
-            ? covering.some(({ profile }) => profile === "hooded-cloak")
-              ? 0.21
-              : 0.27
-            : undefined,
+        hairDrop: fitted && layer === hairLayer ? hairDrop : undefined,
         templeFit: layer === hairLayer ? templeFit : undefined,
         hoodFold:
           layer.profile === "hooded-cloak" && visibleHoodFold !== "low"

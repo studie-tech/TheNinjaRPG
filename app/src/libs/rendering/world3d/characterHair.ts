@@ -36,7 +36,7 @@ export const addHairJoint = (bones: Bone[]) => {
 export const weightHairEnds = (
   geometry: BufferGeometry,
   rig: ReturnType<typeof addHairJoint>,
-  drop: number,
+  { distance: drop, braided }: HairDrop,
 ) => {
   const position = geometry.getAttribute("position"),
     indices = geometry.getAttribute("skinIndex"),
@@ -45,7 +45,9 @@ export const weightHairEnds = (
     // Settle the longer tips and the outward bend above the shoulders independently.
     const length = MathUtils.smoothstep(1.49 - position.getY(i), 0, 0.57);
     const depth = Math.max(0, -position.getZ(i) - 0.19);
-    const distance = Math.max(drop * length, Math.min(drop, depth * 0.8));
+    const distance = braided
+      ? drop * MathUtils.smoothstep(1.46 - position.getY(i), 0, 0.26)
+      : Math.max(drop * length, Math.min(drop, depth * 0.8));
     if (!distance) continue;
     let chest = -1,
       empty = -1;
@@ -61,3 +63,5 @@ export const weightHairEnds = (
     weights.setComponent(i, empty, transfer);
   }
 };
+
+export type HairDrop = { distance: number; braided: boolean };
