@@ -54,3 +54,27 @@ export const lowerCharacterCollar = (geometry: BufferGeometry) => {
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
 };
+
+/** Lift the temple locks clear of the ear or glasses without moving the bangs or nape. */
+export const tuckCharacterHair = (geometry: BufferGeometry, fit: "glasses" | "ear") => {
+  const position = geometry.getAttribute("position");
+  const height = fit === "glasses" ? 1.638 : 1.602;
+  for (let i = 0; i < position.count; i++) {
+    const x = Math.abs(position.getX(i)),
+      y = position.getY(i),
+      z = position.getZ(i);
+    if (x <= 0.025 || z <= -0.07 || z >= 0.16 || y <= 1.42 || y >= height + 0.09)
+      continue;
+    const temple =
+      MathUtils.smoothstep(x, 0.025, 0.067) *
+      MathUtils.smoothstep(z, -0.07, -0.006) *
+      (1 - MathUtils.smoothstep(z, 0.105, 0.16)) *
+      MathUtils.smoothstep(y, 1.42, 1.52);
+    // A soft floor preserves the shape of the ends as they approach the rim.
+    const lift = (0.87 * Math.log1p(Math.exp((height - y) * 85))) / 85;
+    position.setY(i, y + temple * lift);
+  }
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+};
