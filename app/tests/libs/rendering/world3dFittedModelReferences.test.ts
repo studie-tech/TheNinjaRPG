@@ -3854,6 +3854,29 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "uses the same %s face fit for masks worn in any inventory accessory slot",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender, attributes: ["Full Beard"] });
+    const mask = { slot: "KEYSTONE", profile: "mask", color: "black" };
+    const hood = { slot: "HEAD", profile: "hood", color: "blue" };
+    const wear = (slot: string) =>
+      withSpriteEquipment(starter, [hood, { ...mask, slot }]);
+    const expected = fittedModelReferences(wear("KEYSTONE"), lookup);
+    expect(expected?.get("mask")?.sha256).toBe(fitted.mask.manifest.sha256);
+    for (let i = 1; i <= 6; i++) {
+      const outfit = wear(`ITEM_${i}`);
+      expect(fittedModelReferences(outfit, lookup)).toEqual(expected);
+      expect(await resolveFittedModelReferences(outfit, lookup)).toEqual(expected);
+    }
+    for (const slot of ["ITEM_0", "ITEM_7", "wardrobe-arms-lower"]) {
+      expect(fittedModelReferences(wear(slot), lookup)).toBeUndefined();
+    }
+    const duplicate = withSpriteEquipment(starter, [mask, { ...mask, slot: "ITEM_1" }]);
+    expect(fittedModelReferences(duplicate, lookup)).toBeUndefined();
+  },
+);
+
+it.each(["Male", "Female"])(
   "folds the %s cloak under the hood wrap in either accessory order",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });

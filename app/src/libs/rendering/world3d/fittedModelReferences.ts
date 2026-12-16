@@ -985,7 +985,11 @@ const fitsSlot = (slot: string, profile: string) => {
     return ["ITEM", "WAIST", "KEYSTONE", "HEAD"].some((group) =>
       fittedSlots.get(group)?.includes(profile),
     );
-  const group = /^ITEM_[1-6]$/.test(slot) ? "ITEM" : (wardrobeGroups.get(slot) ?? slot);
+  // Inventory masks share the face fit, but the lower-arm wardrobe group
+  // also maps to ITEM and must only accept its own designs.
+  if (/^ITEM_[1-6]$/.test(slot))
+    return profile === "mask" || fittedSlots.get("ITEM")?.includes(profile);
+  const group = wardrobeGroups.get(slot) ?? slot;
   return fittedSlots.get(group)?.includes(profile);
 };
 
