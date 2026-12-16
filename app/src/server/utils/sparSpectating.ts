@@ -1,10 +1,8 @@
+import { PRIVATE_SPAR_MESSAGE } from "@/libs/sparPrivacy";
 import { findUserRoleById } from "@/queries/profile";
 import { serverError } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { canModerate } from "@/utils/permissions";
-
-/** Shown to a player who opens a spar its fighters did not open to spectators. */
-export const PRIVATE_SPAR_MESSAGE = "This spar is private to its fighters";
 
 /**
  * Reject a viewer of a battle that a non-spectatable spar challenge started, unless they
@@ -21,6 +19,22 @@ export const assertSparViewable = async (
   const viewer = await findUserRoleById(client, viewerId);
   if (!viewer || !canModerate(viewer.role))
     throw serverError("UNAUTHORIZED", PRIVATE_SPAR_MESSAGE);
+};
+
+/**
+ * The viewer a battle history listing must leave private spars out for: nobody when they
+ * list their own history (they fought every battle in it) or moderate, like
+ * `assertSparViewable`; otherwise the viewer, so the listing never links a battle log
+ * that would refuse them.
+ */
+export const privateSparsHiddenFrom = async (
+  client: DrizzleClient,
+  viewerId: string,
+  listedUserId: string,
+) => {
+  if (viewerId === listedUserId) return undefined;
+  const viewer = await findUserRoleById(client, viewerId);
+  return viewer && canModerate(viewer.role) ? undefined : viewerId;
 };
 
 /** Whether a spar challenge keeps its battle from this viewer, before any staff exemption. */

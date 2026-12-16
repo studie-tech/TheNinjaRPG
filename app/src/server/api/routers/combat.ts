@@ -356,7 +356,10 @@ import {
 import { fetchSanninRankedPlayers } from "@/server/utils/ranked";
 import { fetchPublishedSectorMap } from "@/server/utils/sectorMap";
 import { flushSafe } from "@/server/utils/sentry";
-import { assertSparViewable } from "@/server/utils/sparSpectating";
+import {
+  assertSparViewable,
+  privateSparsHiddenFrom,
+} from "@/server/utils/sparSpectating";
 import { hasDueTimedJob, settleDueTimedQueues } from "@/server/utils/userQueue";
 import {
   ensureVillageDutyShift,
@@ -717,10 +720,12 @@ export const combatRouter = createTRPCRouter({
     .meta({ mcp: { description: "Get specific battle history entry" } })
     .input(z.object({ battleId: z.string() }))
     .query(async ({ ctx, input }) => {
-      const result = await findBattleHistoryForGetBattleHistoryEntry(
-        ctx.drizzle,
-        input,
-      );
+      // The fighters and results of a private spar are as private as its log.
+      const [result, spar] = await Promise.all([
+        findBattleHistoryForGetBattleHistoryEntry(ctx.drizzle, input),
+        findSparChallengeForBattle(ctx.drizzle, input.battleId),
+      ]);
+      await assertSparViewable(ctx.drizzle, ctx.userId, spar);
       return result ?? null;
     }),
   getBattleHistory: protectedProcedure
@@ -738,11 +743,32 @@ export const combatRouter = createTRPCRouter({
     )
     .query(async ({ ctx, input }) => {
       const userId = input.userId || ctx.userId;
-      const results = await listBattleHistoryForGetBattleHistory(
-        ctx.drizzle,
-        userId,
-        input,
-      );
+      const mayIncludeSpars =
+        !input.combatTypes ||
+        input.combatTypes.some((type) => SPARRING_BATTLE_TYPES.includes(type));
+      // Fetch the unfiltered listing alongside the viewer's role check: self-history,
+      // non-sparring filters, moderators, and pages without sparring rows finish in one
+      // round trip; only an outsider whose page (including its lookahead row) touches a
+      // spar re-queries with privacy filtering.
+      const [hidePrivateSparsFrom, unfiltered] = await Promise.all([
+        mayIncludeSpars
+          ? privateSparsHiddenFrom(ctx.drizzle, ctx.userId, userId)
+          : undefined,
+        listBattleHistoryForGetBattleHistory(ctx.drizzle, userId, input),
+      ]);
+      const mayContainPrivateSpar =
+        hidePrivateSparsFrom !== undefined &&
+        unfiltered.some(
+          (row) => !row.battleType || SPARRING_BATTLE_TYPES.includes(row.battleType),
+        );
+      const results = mayContainPrivateSpar
+        ? await listBattleHistoryForGetBattleHistory(
+            ctx.drizzle,
+            userId,
+            input,
+            hidePrivateSparsFrom,
+          )
+        : unfiltered;
       const hasMore = results.length > input.limit;
       // Each row's result is the listed player's own.
       const data = results.slice(0, input.limit).map((row) => ({

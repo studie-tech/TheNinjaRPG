@@ -10,6 +10,7 @@ import {
   MUTATION_RATE_LIMIT_MESSAGE,
   QUERY_RATE_LIMIT_MESSAGE,
 } from "@/libs/rateLimitMessages";
+import { PRIVATE_SPAR_MESSAGE } from "@/libs/sparPrivacy";
 
 /** The ignoreErrors lists the server and edge configs initialize Sentry with (each runs once). */
 const init = vi.spyOn(Sentry, "init").mockImplementation((() => undefined) as never);
@@ -49,6 +50,14 @@ describe.each([
       const error = new TRPCError({ code: "TOO_MANY_REQUESTS", message });
       expect(await isDropped(ignoreErrors, error)).toBe(true);
     }
+  });
+
+  it("ignores a non-fighter's refusal from a private spar", async () => {
+    const error = new TRPCError({
+      code: "UNAUTHORIZED",
+      message: PRIVATE_SPAR_MESSAGE,
+    });
+    expect(await isDropped(ignoreErrors, error)).toBe(true);
   });
 
   it("still reports other combat errors", async () => {

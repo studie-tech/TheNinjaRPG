@@ -6,6 +6,7 @@ import * as Sentry from "@sentry/nextjs";
 import { stripQueryMetricUserAttributes } from "@/libs/queryTelemetry";
 import { RATE_LIMIT_MESSAGES } from "@/libs/rateLimitMessages";
 import { SENTRY_BASE_OPTIONS } from "@/libs/sentryOptions";
+import { PRIVATE_SPAR_MESSAGE } from "@/libs/sparPrivacy";
 
 Sentry.init({
   ...SENTRY_BASE_OPTIONS,
@@ -21,6 +22,9 @@ Sentry.init({
     // UX: the tRPC provider and manual combat actions show retry guidance. Combat
     // keeps the battle visible, clears pending state and lets its automatic driver retry.
     ...RATE_LIMIT_MESSAGES,
+    // A non-fighter opening a private spar's log. UX: the battle log screen explains that
+    // the spar is private; profile histories omit other players' private spars.
+    PRIVATE_SPAR_MESSAGE,
     // Stale client after a deployment: the router state tree's last element used
     // to be a boolean and is now a number, so a browser still running the
     // previous build fails Next's schema check on every RSC request. UX: the

@@ -102,6 +102,7 @@ import {
   userItemImbuement,
   userJutsu,
   userPet,
+  userRequest,
   village,
   villageAlliance,
   villageDutyShift,
@@ -388,10 +389,13 @@ export const findBattleHistoryForGetBattleHistoryEntry = (
 
 /**
  * Build the `battleHistory` listing for `getBattleHistory`, including predicates on
- * `attackedId`, `defenderId`, `createdAt`.
+ * `attackedId`, `defenderId`, `createdAt`. With `hidePrivateSparsFrom`, a correlated
+ * `NOT EXISTS` on `UserRequest(relatedId, type)` leaves out battles of non-spectatable
+ * spar challenges that viewer did not fight in, so pages and their cursors only ever
+ * count rows the viewer may open.
  */
 export const listBattleHistoryForGetBattleHistory = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "query" | "select">,
   userId: string,
   input: {
     secondsBack?: undefined | number;
@@ -399,26 +403,46 @@ export const listBattleHistoryForGetBattleHistory = (
     combatTypes?: undefined | BattleType[];
     limit: number;
   },
+  hidePrivateSparsFrom?: string,
 ) =>
   client.query.battleHistory.findMany({
-    where: and(
-      or(eq(battleHistory.attackedId, userId), eq(battleHistory.defenderId, userId)),
-      input.secondsBack !== undefined
-        ? gt(battleHistory.createdAt, secondsFromNow(-input.secondsBack))
-        : undefined,
-      input.cursor
-        ? or(
-            lt(battleHistory.createdAt, input.cursor.createdAt),
-            and(
-              eq(battleHistory.createdAt, input.cursor.createdAt),
-              lt(battleHistory.id, input.cursor.id),
-            ),
-          )
-        : undefined,
-      ...(input.combatTypes
-        ? [inArray(battleHistory.battleType, input.combatTypes)]
-        : []),
-    ),
+    where: (history) =>
+      and(
+        or(eq(history.attackedId, userId), eq(history.defenderId, userId)),
+        hidePrivateSparsFrom
+          ? notExists(
+              client
+                .select({ id: userRequest.id })
+                .from(userRequest)
+                .where(
+                  and(
+                    eq(userRequest.relatedId, history.battleId),
+                    eq(userRequest.type, "SPAR"),
+                    eq(userRequest.status, "ACCEPTED"),
+                    or(
+                      eq(userRequest.spectatable, false),
+                      isNull(userRequest.spectatable),
+                    ),
+                    ne(userRequest.senderId, hidePrivateSparsFrom),
+                    ne(userRequest.receiverId, hidePrivateSparsFrom),
+                  ),
+                ),
+            )
+          : undefined,
+        input.secondsBack !== undefined
+          ? gt(history.createdAt, secondsFromNow(-input.secondsBack))
+          : undefined,
+        input.cursor
+          ? or(
+              lt(history.createdAt, input.cursor.createdAt),
+              and(
+                eq(history.createdAt, input.cursor.createdAt),
+                lt(history.id, input.cursor.id),
+              ),
+            )
+          : undefined,
+        ...(input.combatTypes ? [inArray(history.battleType, input.combatTypes)] : []),
+      ),
     with: {
       attacker: { columns: { username: true, userId: true, avatar: true } },
       defender: { columns: { username: true, userId: true, avatar: true } },

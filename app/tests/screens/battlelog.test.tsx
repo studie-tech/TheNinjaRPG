@@ -17,6 +17,7 @@ import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as ContentBox from "@/layout/ContentBox";
 import * as globalAudio from "@/layout/GlobalAudioProvider";
 import { captureBattleReplay, createBattleReplayRecorder } from "@/libs/combat/replay";
+import { PRIVATE_SPAR_MESSAGE } from "@/libs/sparPrivacy";
 import { BattleLogScreen } from "@/screens/battlelog/BattleLogScreen";
 import { BattleReplayPlayer } from "@/screens/battlelog/BattleReplay";
 import * as ReplayField from "@/screens/battlelog/BattleReplayField";
@@ -676,6 +677,59 @@ it("pauses replay while the full log continues receiving live actions", async ()
   expect(selectedAction(view)).toBe("2");
   expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
   expect(view.queryByRole("region", { name: "Action log" })).toBeNull();
+});
+
+it("explains a private spar instead of loading its replay or log", async () => {
+  const refuse = () => {
+    throw new Error(PRIVATE_SPAR_MESSAGE);
+  };
+  const { view } = setup({ readReplay: refuse, readHistory: refuse });
+  await view.findByText("This spar is private");
+  expect(
+    view.getByRole("link", { name: "Watch open battles" }).getAttribute("href"),
+  ).toBe("/colosseum");
+  expect(view.queryByRole("region", { name: "Action timeline" })).toBeNull();
+  expect(view.queryByRole("tab", { name: "Log" })).toBeNull();
+});
+
+it("waits for the replay read before querying text entries when switching to Log on a private spar", async () => {
+  const pendingReplay = deferred<unknown>();
+  const pendingHistory = deferred<unknown>();
+  const { view, reads } = setup({
+    readReplay: () => pendingReplay.promise,
+    readHistory: () => pendingHistory.promise,
+    readEntries: () => {
+      throw new Error(PRIVATE_SPAR_MESSAGE);
+    },
+  });
+  await act(async () => fireEvent.click(view.getByRole("tab", { name: "Log" })));
+  const log = within(view.getByRole("tabpanel", { name: "Log" }));
+  expect(log.getByText("Loading battle log")).toBeTruthy();
+  expect(log.queryByRole("alert")).toBeNull();
+  expect(reads).not.toContain("combat.getBattleEntries");
+  await act(async () => {
+    pendingReplay.reject(new Error(PRIVATE_SPAR_MESSAGE));
+    pendingHistory.reject(new Error(PRIVATE_SPAR_MESSAGE));
+  });
+  await view.findByText("This spar is private");
+  expect(reads).not.toContain("combat.getBattleEntries");
+});
+
+it("restores page scrolling when a private spar refuses a full-screen viewer", async () => {
+  const pendingReplay = deferred<unknown>();
+  const pendingHistory = deferred<unknown>();
+  const { view } = setup({
+    readReplay: () => pendingReplay.promise,
+    readHistory: () => pendingHistory.promise,
+  });
+  fireEvent.click(view.getByRole("button", { name: "Full screen" }));
+  expect(document.body.style.overflow).toBe("hidden");
+  await act(async () => {
+    pendingReplay.reject(new Error(PRIVATE_SPAR_MESSAGE));
+    pendingHistory.reject(new Error(PRIVATE_SPAR_MESSAGE));
+  });
+  await view.findByText("This spar is private");
+  expect(document.body.style.overflow).toBe("");
 });
 
 it("lets the full text log recover when a legacy history read fails", async () => {

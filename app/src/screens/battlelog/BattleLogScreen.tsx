@@ -1,7 +1,7 @@
 "use client";
 
-import { Flag, Maximize2, Minimize2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Flag, Lock, Maximize2, Minimize2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PortalContainerContext } from "@/components/ui/portal-container";
@@ -12,11 +12,14 @@ import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import { BattleOutcomeLabel } from "@/layout/BattleOutcomeLabel";
 import CombatHistory from "@/layout/CombatHistory";
 import ContentBox from "@/layout/ContentBox";
+import { EmptyState } from "@/layout/EmptyState";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import NavTabs from "@/layout/NavTabs";
 import ReportUser from "@/layout/Report";
 import { UserCombatSettings } from "@/layout/UserCombatSettings";
 import { cn } from "@/libs/shadui";
+import { isPrivateSparError } from "@/libs/sparPrivacy";
 import {
   BattleReplayPlayer,
   BattleReplayUpdates,
@@ -29,7 +32,7 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
   const battleId = params.battleid;
   const [tab, setTab] = useState("Replay");
   const config = useCombatPreferences();
-  const { setStageElement, element, isFullscreen, toggle } = useFullscreenStage();
+  const { setStageElement, element, isFullscreen, toggle, exit } = useFullscreenStage();
   const replay = useBattleReplay(battleId);
   const logEntries = useMemo(
     () =>
@@ -43,7 +46,8 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
   const { data: userData } = useRequiredUserData();
   const history = api.combat.getBattleHistoryEntry.useQuery(
     { battleId },
-    { enabled: !!battleId, staleTime: 0 },
+    // A private spar's refusal is explained below rather than toasted.
+    { enabled: !!battleId, staleTime: 0, meta: { explainsPrivateSpar: true } },
   );
   const entry = history.data;
   const outcomes = useMemo<ReplayFighterOutcomes>(
@@ -66,6 +70,31 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
     hour: "2-digit",
     minute: "2-digit",
   });
+
+  const isPrivateSpar =
+    isPrivateSparError(replay.query.error) || isPrivateSparError(history.error);
+
+  // A refused private spar replaces the stage with a page notice, so hand the screen back.
+  useEffect(() => {
+    if (isPrivateSpar) exit();
+  }, [exit, isPrivateSpar]);
+
+  if (isPrivateSpar) {
+    return (
+      <ContentBox title="Spectate" subtitle="Private spar" defaultBackHref="/profile">
+        <EmptyState
+          icon={Lock}
+          title="This spar is private"
+          description="Its fighters did not open it to spectators, so only they can watch the replay or read the battle log."
+          action={
+            <Link href="/colosseum" className={buttonVariants()}>
+              Watch open battles
+            </Link>
+          }
+        />
+      </ContentBox>
+    );
+  }
 
   return (
     <PortalContainerContext value={isFullscreen ? element : null}>
@@ -237,15 +266,19 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                   </section>
                 )}
                 <BattleReplayUpdates replay={replay} />
-                {replay.query.hasNextPage && !replay.query.isFetchNextPageError && (
+                {(replay.query.isPending ||
+                  (replay.query.hasNextPage && !replay.query.isFetchNextPageError)) && (
                   <Loader explanation="Loading battle log" />
                 )}
-                <CombatHistory
-                  key={battleId}
-                  battleId={battleId}
-                  entries={replay.query.isFetchNextPageError ? undefined : logEntries}
-                  fallbackEntries={logEntries}
-                />
+                {/* Wait for the replay read so recorded battles reuse its entries and private spars are rejected first. */}
+                {!replay.query.isPending && (
+                  <CombatHistory
+                    key={battleId}
+                    battleId={battleId}
+                    entries={replay.query.isFetchNextPageError ? undefined : logEntries}
+                    fallbackEntries={logEntries}
+                  />
+                )}
               </TabsContent>
             </ContentBox>
           </Tabs>
