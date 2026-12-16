@@ -130,6 +130,7 @@ allowThirdLayer("helmet-horned", "scarf", [
   "crown",
   "gem",
   "hooded-cloak",
+  "mask",
   "necklace",
   ...collars,
 ]);
@@ -3947,9 +3948,10 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
   if (result.has("belt") && !result.has(foxTailPants)) return;
   if (accessories.has("neck") && collars.some((id) => result.has(id))) return;
   if (coversHair && result.has("glasses")) return;
-  const helmetDrops = result.has("helmet-horned") && result.has("piercing");
+  const tuckUnderHelmet =
+    result.has("helmet-horned") && (result.has("piercing") || result.has("mask"));
   if (
-    (helmetDrops && result.has("scarf")) ||
+    (tuckUnderHelmet && result.has("scarf")) ||
     (result.get("scarf") === collarScarf &&
       (scarfAccessories.some((id) => result.has(id)) ||
         result.has("hood") ||
