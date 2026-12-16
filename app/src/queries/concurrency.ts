@@ -28,6 +28,15 @@ import {
 } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 
+/**
+ * Snapshot guard for a single-precision FLOAT column. MySQL hands FLOAT values to the client
+ * rounded to six significant digits (a stored 10.69999980926513671875 is read as 10.7), so
+ * `column = <value read>` never matches a fractional value. Match within that rounding instead;
+ * whole-unit concurrent changes are still rejected.
+ */
+export const floatColumnMatches = (column: AnyMySqlColumn, read: number) =>
+  sql`ABS(${column} - ${read}) <= GREATEST(0.001, ABS(${read}) * 0.00001)`;
+
 /** SQL twin of `getNextUserSnapshotAt`: it has to advance a CAS snapshot the same way. */
 export const nextSnapshotSql = (column: AnyMySqlColumn) =>
   sql`GREATEST(NOW(3), TIMESTAMPADD(MICROSECOND, 1000, ${column}))`;

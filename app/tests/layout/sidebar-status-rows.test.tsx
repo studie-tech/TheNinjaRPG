@@ -21,7 +21,10 @@ import * as pools from "@/hooks/useEffectivePools";
 import * as gameMenu from "@/hooks/useGameMenu";
 import * as Avatar from "@/layout/Avatar";
 import * as Image from "@/layout/Image";
-import MenuBoxProfile, { ProfileTimers } from "@/layout/MenuBoxProfile";
+import MenuBoxProfile, {
+  ProfileReputation,
+  ProfileTimers,
+} from "@/layout/MenuBoxProfile";
 import * as PoolStatusBars from "@/layout/PoolStatusBars";
 import * as userContext from "@/utils/UserContext";
 
@@ -262,5 +265,19 @@ describe("sidebar status rows", () => {
     });
     const view = render(<MenuBoxProfile />);
     expect(rows(view).filter((row) => row.href === "/missionhall")).toEqual([]);
+  });
+
+  it("formats fractional and large reputation balances in the sidebar link and label", () => {
+    vi.spyOn(userContext, "useUserDataSelector").mockImplementation((select) => {
+      const value = {
+        data: { ...user, reputationPoints: 1000.6999999999999 },
+        timeDiff: 0,
+      };
+      return { ...value, data: select(value.data as never) } as never;
+    });
+    const formatted = (1000.7).toLocaleString();
+    const view = render(<ProfileReputation />);
+    const link = view.getByRole("link", { name: `Reputation points: ${formatted}` });
+    expect(link.textContent?.trim()).toBe(formatted);
   });
 });

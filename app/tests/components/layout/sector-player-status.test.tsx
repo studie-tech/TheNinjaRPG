@@ -231,7 +231,7 @@ it("shortens HUD balances while retaining their exact accessible values", () => 
     view.getByRole("link", { name: "Money on hand: 1,234,567" }).textContent,
   ).toContain("1.2M");
   expect(
-    view.getByRole("link", { name: "Reputation points: 100000" }).textContent,
+    view.getByRole("link", { name: "Reputation points: 100,000" }).textContent,
   ).toContain("100K");
 });
 

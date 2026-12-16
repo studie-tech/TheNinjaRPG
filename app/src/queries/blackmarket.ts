@@ -25,6 +25,7 @@ import {
   RYO_FOR_REP_RESERVE,
 } from "@/drizzle/constants";
 import { actionLog, ryoTrade, userData } from "@/drizzle/schema";
+import { floatColumnMatches } from "@/queries/concurrency";
 import type { DrizzleClient } from "@/server/db";
 import type { Gender } from "@/validators/register";
 
@@ -285,7 +286,7 @@ export const updateUserDataForChangeUserGender = (
         ne(userData.gender, input.gender),
         ne(userData.status, "BATTLE"),
         eq(userData.isBanned, false),
-        eq(userData.reputationPoints, user.reputationPoints),
+        floatColumnMatches(userData.reputationPoints, user.reputationPoints),
         gte(userData.reputationPoints, COST_CHANGE_GENDER),
       ),
     );

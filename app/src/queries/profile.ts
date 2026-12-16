@@ -92,6 +92,7 @@ import {
   withoutActivityReservation,
   withoutCaravanEscort,
 } from "@/queries/activityReservation";
+import { floatColumnMatches } from "@/queries/concurrency";
 import { revisionSql } from "@/queries/definitionRevisions";
 import { questPartyRelations } from "@/queries/questParty";
 import { questRevisionColumns, questRevisionRelation } from "@/queries/questRevisions";
@@ -1373,7 +1374,7 @@ export const updateUserDataForUpdateUsername = (
       and(
         eq(userData.userId, ctx.userId),
         eq(userData.username, user.username),
-        eq(userData.reputationPoints, user.reputationPoints),
+        floatColumnMatches(userData.reputationPoints, user.reputationPoints),
         gte(userData.reputationPoints, COST_CHANGE_USERNAME),
       ),
     );

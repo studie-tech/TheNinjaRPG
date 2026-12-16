@@ -477,6 +477,10 @@ export const getActionPreferenceUserUpdate = (
     ? { autoWakeUp }
     : undefined;
 
+/** Subtract a reputation fee from a FLOAT balance without binary-float subtraction noise. */
+export const subtractReputationPoints = (balance: number, cost: number) =>
+  Number((balance - cost).toFixed(6)) + 0;
+
 /** Project the saved username and the reputation balance remaining after its change fee. */
 export const getUpdateUsernameUserUpdate = ({
   inputUsername,
@@ -487,7 +491,10 @@ export const getUpdateUsernameUserUpdate = ({
 }) => ({
   userPatch: {
     username: inputUsername,
-    reputationPoints: userReputationPoints - COST_CHANGE_USERNAME,
+    reputationPoints: subtractReputationPoints(
+      userReputationPoints,
+      COST_CHANGE_USERNAME,
+    ),
   },
 });
 
