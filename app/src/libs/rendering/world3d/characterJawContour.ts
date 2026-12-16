@@ -59,7 +59,7 @@ export const lowerCharacterCollar = (geometry: BufferGeometry) => {
 export const tuckCharacterHair = (
   geometry: BufferGeometry,
   fit?: "glasses" | "ear",
-  underCrown = false,
+  crownFit?: "band" | "ponytail",
 ) => {
   const position = geometry.getAttribute("position");
   const height = fit === "glasses" ? 1.638 : 1.602;
@@ -67,7 +67,16 @@ export const tuckCharacterHair = (
     const x = Math.abs(position.getX(i)),
       y = position.getY(i),
       z = position.getZ(i);
-    if (underCrown && y > 1.53 && y < 1.858) {
+    if (crownFit === "ponytail" && z < -0.115) {
+      // Lift the tie over the rear band and leave the hanging ends at full width.
+      const rise =
+        MathUtils.smoothstep(-z, 0.115, 0.14) *
+        (1 - MathUtils.smoothstep(-z, 0.19, 0.255));
+      const lift = Math.log1p(Math.exp((1.785 - y) * 60)) / 60;
+      position.setY(i, y + rise * (lift + 0.018));
+      continue;
+    }
+    if (crownFit && y > 1.53 && y < 1.858) {
       // The circlet is elliptical and centred one centimetre behind the head origin.
       const radius = Math.hypot(x / 0.131, (z + 0.01) / 0.15);
       if (radius > 0.88) {
