@@ -9,6 +9,7 @@ import {
   getCypherHuntPointsForRole,
   getVillageWarShrineAction,
   getWarEventTypeForSlot,
+  getWarObjectives,
   getWarSide,
   maskCypherHuntForViewer,
   maskWarObjectives,
@@ -287,6 +288,14 @@ describe("shrine war lookup", () => {
     expect(findObjectiveWarForSector([baseWar, open], 200)).toBe(open);
     expect(findObjectiveWarForSector([baseWar, open], 300)).toBeUndefined();
     expect(findObjectiveWarForSector([baseWar, open], null)).toBeUndefined();
+  });
+  it("falls back to objectiveState objectives when a 2-sided war has an empty warObjectives relation", () => {
+    const withEmptyRelation = { ...objectiveWar(), warObjectives: [] };
+    expect(getWarObjectives(withEmptyRelation)).toHaveLength(1);
+    expect(findShrineAttackWar([withEmptyRelation], "a", "user", 200)).toBe(
+      withEmptyRelation,
+    );
+    expect(findObjectiveWarForSector([withEmptyRelation], 200)).toBe(withEmptyRelation);
   });
 });
 

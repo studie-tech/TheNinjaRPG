@@ -123,10 +123,15 @@ export const getLivingWorldWarParticipants = <
 /** Unified objective list for both 2-sided objective wars and N-sided World Wars. */
 export const getWarObjectives = (
   activeWar: Pick<War, "objectiveState"> & {
+    type?: War["type"];
     warObjectives?: WarObjectiveLike[];
   },
 ): WarObjectiveLike[] =>
-  activeWar.warObjectives ?? activeWar.objectiveState?.objectives ?? [];
+  activeWar.type === "WORLD_WAR"
+    ? (activeWar.warObjectives ?? [])
+    : activeWar.warObjectives?.length
+      ? activeWar.warObjectives
+      : (activeWar.objectiveState?.objectives ?? []);
 
 /** Whether the user holds a mercenary appointment in any of the wars. */
 export const isWarMercenary = (
