@@ -3894,8 +3894,7 @@ it.each(["Male", "Female"])(
         withSpriteEquipment(starter, [scarf]),
         lookup,
       );
-      if (trait === "Low Ponytail") expect(wrapped).toBeUndefined();
-      else expect(wrapped?.has("scarf")).toBe(true);
+      expect(wrapped?.has("scarf")).toBe(true);
       const raised = fittedModelReferences(
         withSpriteEquipment(starter, [cloak, plate]),
         lookup,
@@ -3929,7 +3928,7 @@ it.each(["Male", "Female"])(
         const accessory = { ...scarf, profile };
         const dressed = withSpriteEquipment(starter, [cloak, accessory]);
         const fittedLook = fittedModelReferences(dressed, lookup);
-        if (!refs || (profile === "scarf" && trait === "Low Ponytail")) {
+        if (!refs) {
           expect(fittedLook).toBeUndefined();
           continue;
         }

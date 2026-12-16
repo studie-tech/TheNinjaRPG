@@ -688,6 +688,16 @@ const garmentPendants = new Map<string, CharacterManifestReference>([
 const collarScarf = characterManifestReferenceValidator.parse(
   fitted.scarf.overHighCollar,
 );
+export const isHighScarf = (reference?: CharacterManifestReference) =>
+  reference === collarScarf;
+
+export const scarfHairFor = (id: string, high: boolean) => {
+  if (id === lowPonytail) return "low" as const;
+  if (!high) return;
+  if (id === "hairstyle-0f0698794a") return "long" as const;
+  if (id === "hair-flowing" || id === "hair-windswept") return "short" as const;
+};
+
 const hoodScarf = characterManifestReferenceValidator.parse(fitted.scarf.aroundHood);
 const garmentScarves = new Map<string, CharacterManifestReference>([
   ["hood", hoodScarf],
@@ -3441,15 +3451,9 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
         )
       )
         return;
-      if (hair.profile === lowPonytail && result.has("scarf")) return;
-      // Long rear locks reach the low rim. The high scarf also fills the
-      // space behind the ears on the windswept cut.
-      const rearLocks =
-        hair.profile === "hair-flowing" || hair.profile === "hairstyle-0f0698794a";
       if (
-        (rearLocks && needsLowRim) ||
-        ((rearLocks || hair.profile === "hair-windswept") &&
-          result.get("scarf") === collarScarf)
+        needsLowRim &&
+        (hair.profile === "hair-flowing" || hair.profile === "hairstyle-0f0698794a")
       )
         return;
       if (openCollarHair.includes(hair.profile)) {
