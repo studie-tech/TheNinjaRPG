@@ -379,6 +379,54 @@ it("instances eight-weight clothing and rigid equipment with independent poses a
   expect(materialDispose).not.toHaveBeenCalled();
 });
 
+it.each([1, 2, 3, 4])(
+  "preserves %i active joint lanes in crowd colour and shadow passes",
+  (lanes) => {
+    const f = fixture();
+    const weights = f.geometry.getAttribute("skinWeight");
+    for (let i = 0; i < weights.count; i++) {
+      // The final vertex alone needs the widest set of influences.
+      const last = i === weights.count - 1;
+      weights.setXYZW(
+        i,
+        last ? 0.75 / lanes : 0.75,
+        last && lanes >= 2 ? 0.75 / lanes : 0,
+        last && lanes >= 3 ? 0.75 / lanes : 0,
+        last && lanes === 4 ? 0.75 / lanes : 0,
+      );
+    }
+    const crowd = createCharacterCrowd(f, [f.clip], 2);
+    cleanups.push(crowd.dispose);
+    const mesh = crowd.container.children.find(
+      (child) =>
+        child instanceof InstancedMesh && child.geometry.hasAttribute("skinWeight1"),
+    );
+    if (!(mesh instanceof InstancedMesh) || Array.isArray(mesh.material))
+      throw new Error("Missing crowd body");
+    for (const name of ["skinIndex", "skinWeight", "skinIndex1", "skinWeight1"]) {
+      const source = f.geometry.getAttribute(name);
+      const packed = mesh.geometry.getAttribute(name);
+      expect(source.itemSize).toBe(4);
+      expect(packed.itemSize).toBe(lanes < 3 && !name.endsWith("1") ? lanes : 4);
+      expect(packed.array.constructor).toBe(source.array.constructor);
+      for (let i = 0; i < source.count; i++)
+        for (let j = 0; j < packed.itemSize; j++)
+          expect(packed.getComponent(i, j)).toBe(source.getComponent(i, j));
+    }
+    for (const pass of [
+      mesh.material,
+      mesh.customDepthMaterial,
+      mesh.customDistanceMaterial,
+    ]) {
+      if (!pass) throw new Error("Missing crowd skinning pass");
+      expect(
+        "defines" in pass &&
+          "CROWD_COMPACT_SKIN" in (pass.defines as Record<string, unknown>),
+      ).toBe(lanes < 3);
+    }
+  },
+);
+
 it("keeps opted-in cloth ground contact in crowd colour and both shadow passes", () => {
   const f = fixture();
   f.geometry.setAttribute(
