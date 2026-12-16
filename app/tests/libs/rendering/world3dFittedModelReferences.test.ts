@@ -3761,3 +3761,42 @@ it.each(["Male", "Female"])(
     }
   },
 );
+
+it("fits the Warden of the Severed Dawn with tucked hair and a scarf under the cloak", async () => {
+  const avatar =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-GYCvy2Otl6hWZ2uwDS7aX-main-36c6a00d78c8.webp";
+  const avatarLight =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-GYCvy2Otl6hWZ2uwDS7aX-thumbnail-b392ef5ca2c0.png";
+  const look = resolveWorldActorAppearance({ isAi: true, avatar });
+  if (!look) throw Error("Missing NPC outfit");
+  expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
+  const refs = fittedModelReferences(look, lookup);
+  expect(refs?.size).toBe(look.layers.length);
+  expect(refs?.get("hair-long")?.sha256).toBe(
+    fitted["hair-long"].withFoldedHood.sha256,
+  );
+  expect(refs?.get("ragged-serpent-cloak")?.sha256).toBe(
+    fitted["ragged-serpent-cloak"].withRaisedCollar.sha256,
+  );
+  expect(refs?.get("long-field-scarf")?.sha256).toBe(
+    fitted["long-field-scarf"].underCloak.sha256,
+  );
+  expect(refs?.get("crown")?.sha256).toBe(fitted.crown.manifest.sha256);
+  expect(
+    await resolveFittedModelReferences(
+      { ...look, layers: [...look.layers].reverse() },
+      lookup,
+    ),
+  ).toEqual(refs);
+  expect(
+    fittedModelReferences(look, (id) =>
+      id === "smooth-face-mask" ? null : lookup(id),
+    ),
+  ).toBeUndefined();
+  expect(
+    fittedModelReferences(
+      { ...look, layers: look.layers.filter((l) => l.profile !== "long-field-scarf") },
+      lookup,
+    ),
+  ).toBeUndefined();
+});
