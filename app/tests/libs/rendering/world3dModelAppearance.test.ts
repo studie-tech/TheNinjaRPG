@@ -423,6 +423,46 @@ describe("3D appearance selection", () => {
   });
 
   it.each([
+    ["hairstyle-17b4801af2", "low"],
+    ["hair-flowing", "short"],
+    ["hair-windswept", "short"],
+    ["hairstyle-0f0698794a", "long"],
+  ] as const)("fits %s at the scarf without moving the roots", (hair, fit) => {
+    const choose = (fitted: boolean, high: boolean) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "female",
+          layers: [
+            { slot: "hair", profile: hair, color: "black" },
+            { slot: "ITEM_1", profile: "scarf", color: "gray" },
+          ],
+        },
+        new Map([
+          [hair, profile(hair, { category: "hair" })],
+          ["scarf", profile("scarf")],
+        ]),
+        "walk",
+        fitted,
+        undefined,
+        high,
+      ).map((piece) => piece.scarfHair);
+    expect(choose(true, true)).toEqual([fit, undefined]);
+    expect(choose(true, false)).toEqual([fit === "low" ? fit : undefined, undefined]);
+    expect(choose(false, true)).toEqual([undefined, undefined]);
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(
+      new Float32Array([0.09, 1.54, -0.1, 0, 1.7, -0.11, 0, 1.28, -0.29]),
+      3,
+    );
+    const original = vertices.array.slice();
+    geometry.setAttribute("position", vertices);
+    tuckCharacterHair(geometry, "ear", undefined, false, false, undefined, fit);
+    expect(vertices.getY(0)).toBeGreaterThan(1.58);
+    expect(vertices.array.slice(3)).toEqual(original.slice(3));
+  });
+
+  it.each([
     ["hairstyle-f445bebee2", "shaggy"],
     ["hairstyle-500b97d6dc", "braids"],
   ] as const)("fits %s to the visible folded hood only", (hair, fit) => {

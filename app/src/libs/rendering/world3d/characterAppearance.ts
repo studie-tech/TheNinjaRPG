@@ -32,9 +32,11 @@ import {
   hasFittedHairline,
   hoodFoldFor,
   isFittedFoxTail,
+  isHighScarf,
   needsCollarTuck,
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
+  scarfHairFor,
   usesWorkshopProportions,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
@@ -145,6 +147,7 @@ export const loadCharacterModelAppearance = async (
       requestedAnimation,
       Boolean(fitted),
       hoodFoldFor(fitted?.get("hooded-cloak")),
+      isHighScarf(fitted?.get("scarf")),
     );
     const { rig, motions, grips } = characterModelMotionPlan(
       plan,
@@ -275,6 +278,7 @@ export const loadCharacterModelAppearance = async (
               animation,
               Boolean(fitted),
               hoodFoldFor(fitted?.get("hooded-cloak")),
+              isHighScarf(fitted?.get("scarf")),
             ),
           );
           layouts.set(animation, matches);
@@ -295,6 +299,7 @@ export const characterModelAppearancePlan = (
   animation: CharacterAnimationName,
   fitted = false,
   hoodFold?: ReturnType<typeof hoodFoldFor>,
+  highScarf = false,
 ) => {
   // Geometry, coverage and palettes share the same verified definition in previews and gameplay.
   const catalog = {
@@ -391,6 +396,10 @@ export const characterModelAppearancePlan = (
     !!shapeHair &&
     needsCollarTuck(hairLayer.profile) &&
     covering.some(({ profile }) => profile === "hooded-cloak" || profile === "scarf");
+  const scarfHair =
+    shapeHair && covering.some(({ profile }) => profile === "scarf")
+      ? scarfHairFor(hairLayer.profile, highScarf)
+      : undefined;
   const hoodHair =
     shapeHair && covering.some(({ profile }) => profile === "hooded-cloak")
       ? hairLayer.profile === "hairstyle-f445bebee2"
@@ -484,6 +493,7 @@ export const characterModelAppearancePlan = (
         colors,
         hiddenRegions: masks.get(layer),
         crownFit: layer === hairLayer ? crownFit : undefined,
+        scarfHair: layer === hairLayer ? scarfHair : undefined,
         hoodHair: layer === hairLayer ? hoodHair : undefined,
         sweepHair: layer === hairLayer && sweepHair,
         collarTuck: layer === hairLayer && collarTuck,
@@ -680,6 +690,7 @@ const characterModelPiece = (
     jawContour: plan.jawContour,
     crownFit: plan.crownFit,
     templeFit: plan.templeFit,
+    scarfHair: plan.scarfHair,
     hoodHair: plan.hoodHair,
     sweepHair: plan.sweepHair,
     collarTuck: plan.collarTuck,
