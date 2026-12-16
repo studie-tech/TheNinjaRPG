@@ -1421,3 +1421,35 @@ it("keeps authored skin pieces on source rigs and paints only their fitted count
   expect(plan[1]?.colors?.scar).toBe(true);
   expect(plan[1]?.colors?.tattoo).toBeUndefined();
 });
+
+it.each([
+  [12, 60],
+  [6, 24],
+] as const)(
+  "hides whole beads at both ends of a %i-vertex bead strand",
+  (vertices, indices) => {
+    const geometry = new BufferGeometry();
+    const count = vertices * 5;
+    geometry.setAttribute(
+      "position",
+      new BufferAttribute(new Float32Array(count * 3), 3),
+    );
+    geometry.setAttribute(
+      "_body_region",
+      new BufferAttribute(new Uint8Array(count), 1),
+    );
+    const strand = Array.from(
+      { length: 5 * indices },
+      (_, i) => Math.floor(i / indices) * vertices + (i % vertices),
+    );
+    geometry.setIndex(strand);
+    geometry.addGroup(0, strand.length, 1);
+    maskCharacterRegions(geometry, undefined, false, false, 1);
+    expect(Array.from(geometry.index?.array ?? [])).toEqual(
+      strand.slice(indices, -indices),
+    );
+    expect(geometry.groups).toEqual([
+      { start: 0, count: indices * 3, materialIndex: 1 },
+    ]);
+  },
+);

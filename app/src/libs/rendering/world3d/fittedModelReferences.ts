@@ -246,6 +246,26 @@ allowThirdLayer("rugged-flak-jacket", "sash", [foxTailShorts, foxTailSkirt]);
 const jewelryCollars = [...collars, "hooded-cloak"];
 export const hasJewelryCollar = (profile: string) => jewelryCollars.includes(profile);
 
+// The ends of a chest strand tuck into the collar below moving headwear.
+const beadEnds = new Map<string, number>();
+for (const collar of jewelryCollars) {
+  const jacket = collar === "rugged-flak-jacket";
+  const cloak = collar === "hooded-cloak";
+  beadEnds.set(layerKey("beads", collar, "mask"), jacket ? 1 : 2);
+  beadEnds.set(layerKey("beads", collar, "wide-hat"), jacket ? 1 : cloak ? 2 : 3);
+  beadEnds.set(layerKey("beads", collar, longFoxEars), jacket || cloak ? 3 : 4);
+}
+for (const key of beadEnds.keys()) layeredFits.add(key);
+
+export const coveredBeadEnds = (layers: SpriteAppearance["layers"]) => {
+  const collar = layers.find(({ profile }) => hasJewelryCollar(profile));
+  if (!collar) return;
+  for (const { profile } of layers) {
+    const count = beadEnds.get(layerKey("beads", collar.profile, profile));
+    if (count) return count;
+  }
+};
+
 const drapeOver = new Map<string, string>();
 for (const jewelry of ["beads", "necklace"]) {
   for (const garment of jewelryCollars)
