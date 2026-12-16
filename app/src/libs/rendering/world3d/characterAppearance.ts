@@ -367,6 +367,11 @@ export const characterModelAppearancePlan = (
     );
   });
   const masks = spriteBodyPartMasks(catalog, covering);
+  const leather = fitted && covering.some(({ profile }) => profile === "leather");
+  const boots =
+    fitted &&
+    covering.some(({ profile, slot }) => profile === "boots" && slot === "FEET");
+  const pants = fitted && covering.some(({ profile }) => profile === "pants");
   // A one-piece costume supplies its own hands and limbs. Separates still use
   // the exposed anatomy between their individual region boundaries.
   const fullCostume = covering.some(({ profile }) => {
@@ -562,6 +567,11 @@ export const characterModelAppearancePlan = (
         variant,
         colors,
         hiddenRegions: masks.get(layer),
+        coverForearms: leather && layer.profile === "body",
+        tuckWaist: leather && layer.profile === "pants",
+        tuckCuffs: boots && layer.profile === "pants",
+        beltFit:
+          pants && layer.profile === "belt" && !leather ? appearance.body : undefined,
         crownFit:
           layer === hairstyle && wrap
             ? wrapHairFit(hairstyle.profile)
@@ -695,6 +705,10 @@ export const characterModelLayoutsMatch = (
     return (
       part.variant === other?.variant &&
       part.rigOnly === other.rigOnly &&
+      part.coverForearms === other.coverForearms &&
+      part.tuckWaist === other.tuckWaist &&
+      part.tuckCuffs === other.tuckCuffs &&
+      part.beltFit === other.beltFit &&
       part.useRigFingers === other?.useRigFingers &&
       part.equipmentMotion === other?.equipmentMotion &&
       part.isTwoHanded === other?.isTwoHanded &&
@@ -796,6 +810,10 @@ const characterModelPiece = (
     })),
     colors: plan.colors,
     hiddenRegions: plan.hiddenRegions,
+    coverForearms: plan.coverForearms,
+    tuckWaist: plan.tuckWaist,
+    tuckCuffs: plan.tuckCuffs,
+    beltFit: plan.beltFit,
     hideFringe: plan.hideFringe,
     openCrown: plan.openCrown,
     wrapFit: plan.wrapFit,

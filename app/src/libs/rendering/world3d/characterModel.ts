@@ -45,6 +45,7 @@ import {
 import {
   compactMaskedVertices,
   discardCharacterLabels,
+  fitCharacterSeparates,
   maskCharacterRegions,
 } from "@/libs/rendering/world3d/modelRegions";
 
@@ -205,6 +206,8 @@ export const createCharacterModel = (
           weightHairEnds(geometry, hair, piece.hairDrop);
           skinJoints.add(hair.ends);
         }
+        if (piece.coverForearms || piece.tuckWaist || piece.tuckCuffs || piece.beltFit)
+          fitCharacterSeparates(geometry, piece);
         if (piece.wrapFit) fitCharacterBandana(geometry, piece.wrapFit);
         // Match the narrower bare scalp and its slightly farther-back centre.
         if (piece.crownOnScalp) geometry.scale(0.76, 1, 0.8).translate(0, 0, -0.007);
@@ -421,6 +424,10 @@ export type CharacterModelPiece = {
   hoodOverJewelry?: boolean;
   hiddenBeads?: number;
   beadsOverPendant?: boolean;
+  coverForearms?: boolean;
+  tuckWaist?: boolean;
+  tuckCuffs?: boolean;
+  beltFit?: "male" | "female";
   splitHem?: boolean;
   lowerCollar?: boolean;
   hideFringe?: boolean;
