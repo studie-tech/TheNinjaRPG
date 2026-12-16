@@ -287,19 +287,26 @@ export const tuckCharacterHair = (
 };
 
 /** Fit the forehead band and sweep the free ends clear of a raised collar. */
-export const fitCharacterBandana = (geometry: BufferGeometry, fit: "bare" | "hair") => {
+export const fitCharacterBandana = (
+  geometry: BufferGeometry,
+  fit: "bare" | "hair" | "close",
+) => {
   const bare = fit === "bare";
   const position = geometry.getAttribute("position");
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i);
     // Only the ribbons extend below the knot at 1.61 m in the bind pose.
     const drop = Math.max(0, 1.61 - y);
-    position.setXYZ(
-      i,
-      position.getX(i) * (bare ? 0.885 : 1.074) + drop * 0.36,
-      y + drop * 0.5,
-      position.getZ(i) * (bare ? 0.915 : 1.075) + (bare ? -0.002 : 0.0008),
-    );
+    const width = position.getX(i) * (bare ? 0.885 : 1.074) + drop * 0.36;
+    const temple =
+      fit === "close"
+        ? Math.sign(width) *
+          0.0075 *
+          MathUtils.smoothstep(Math.abs(width), 0.075, 0.127)
+        : 0;
+    const depth = position.getZ(i) * (bare ? 0.915 : 1.075) + (bare ? -0.002 : 0.0008);
+    const tuck = fit === "close" ? 0.018 * MathUtils.smoothstep(-depth, 0.05, 0.16) : 0;
+    position.setXYZ(i, width - temple, y + drop * 0.5, depth + tuck);
   }
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
