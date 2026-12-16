@@ -22,13 +22,18 @@ import { countUserReads } from "../../../../setup/userReads";
 
 const userId = "cosmetic-cache-user";
 const reputationPoints = 100;
-const purchases = [
+// 10.7 is stored in the FLOAT column as 10.69999980926513671875 and read back as 10.7,
+// so snapshot guards must tolerate MySQL FLOAT rounding instead of using exact equality.
+const fractionalReputationPoints = 10.7;
+const reputationGuardedPurchases = [
   {
     name: "username",
+    cost: COST_CHANGE_USERNAME,
     run: (client: DrizzleClient) =>
       callerForDatabase(profileRouter, userId, client).updateUsername({
         username: "CacheName",
       }),
+    changedField: { username: "CacheName" },
     userPatch: {
       username: "CacheName",
       reputationPoints: reputationPoints - COST_CHANGE_USERNAME,
@@ -37,16 +42,21 @@ const purchases = [
   },
   {
     name: "gender",
+    cost: COST_CHANGE_GENDER,
     run: (client: DrizzleClient) =>
       callerForDatabase(blackMarketRouter, userId, client).changeUserGender({
         gender: "Female",
       }),
+    changedField: { gender: "Female" },
     userPatch: {
       gender: "Female",
       reputationPoints: reputationPoints - COST_CHANGE_GENDER,
     },
     reads: 1,
   },
+];
+const purchases = [
+  ...reputationGuardedPurchases,
   {
     name: "tavern username color",
     run: (client: DrizzleClient) =>
@@ -55,7 +65,7 @@ const purchases = [
         currentColor: "DEFAULT",
         color: "NAVY",
       }),
-    userPatch: { tavernUsernameColor: "NAVY" },
+    userPatch: { tavernUsernameColor: "NAVY" as const },
     reads: 1,
   },
 ];
@@ -131,10 +141,73 @@ describeWithDatabase("Committed cosmetic cache patches", () => {
     },
   );
 
-  it.each(purchases.filter((purchase) => purchase.name !== "tavern username color"))(
-    "rejects a concurrent balance change before the $name debit",
+  it.each(reputationGuardedPurchases)(
+    "debits a fractional balance for $name without float noise",
     async (purchase) => {
       const database = await getTestDatabase();
+      await database
+        .update(userData)
+        .set({ reputationPoints: fractionalReputationPoints })
+        .where(eq(userData.userId, userId));
+      const expectedBalance = Number(
+        (fractionalReputationPoints - purchase.cost).toFixed(6),
+      );
+      const result = await purchase.run(database);
+      expect(result.success).toBe(true);
+      expect(result.userPatch).toEqual({
+        ...purchase.changedField,
+        reputationPoints: expectedBalance,
+      });
+      const saved = await database.query.userData.findFirst({
+        where: eq(userData.userId, userId),
+      });
+      for (const [field, value] of Object.entries(purchase.changedField)) {
+        expect(saved?.[field as keyof NonNullable<typeof saved>]).toEqual(value);
+      }
+      expect(saved?.reputationPoints).toBeCloseTo(expectedBalance, 4);
+    },
+  );
+
+  it.each(reputationGuardedPurchases)(
+    "refuses $name when a fractional balance is below cost",
+    async (purchase) => {
+      const database = await getTestDatabase();
+      const belowCost = Number((purchase.cost - 0.3).toFixed(6));
+      await database
+        .update(userData)
+        .set({ reputationPoints: belowCost })
+        .where(eq(userData.userId, userId));
+      const result = await purchase.run(database);
+      expect(result.success).toBe(false);
+      expect(result.userPatch).toBeUndefined();
+      const saved = await database.query.userData.findFirst({
+        where: eq(userData.userId, userId),
+      });
+      expect(saved?.username).toBe("CacheUser");
+      expect(saved?.gender).toBe("Other");
+      expect(saved?.reputationPoints).toBeCloseTo(belowCost, 4);
+      const logs = await database.query.actionLog.findMany({
+        where: eq(actionLog.userId, userId),
+      });
+      expect(logs).toHaveLength(0);
+    },
+  );
+
+  it.each(
+    reputationGuardedPurchases.flatMap((purchase) => [
+      { ...purchase, startingBalance: reputationPoints, label: "integer" },
+      { ...purchase, startingBalance: fractionalReputationPoints, label: "fractional" },
+    ]),
+  )(
+    "rejects a concurrent $label balance change before the $name debit",
+    async (purchase) => {
+      const database = await getTestDatabase();
+      if (purchase.startingBalance !== reputationPoints) {
+        await database
+          .update(userData)
+          .set({ reputationPoints: purchase.startingBalance })
+          .where(eq(userData.userId, userId));
+      }
       const result = await purchase.run(
         beforeStatements(database, userData, [
           async () => {
@@ -152,7 +225,9 @@ describeWithDatabase("Committed cosmetic cache patches", () => {
       const saved = await database.query.userData.findFirst({
         where: eq(userData.userId, userId),
       });
-      expect(saved?.reputationPoints).toBe(reputationPoints + 1);
+      expect(saved?.username).toBe("CacheUser");
+      expect(saved?.gender).toBe("Other");
+      expect(saved?.reputationPoints).toBeCloseTo(purchase.startingBalance + 1, 4);
       const logs = await database.query.actionLog.findMany({
         where: eq(actionLog.userId, userId),
       });
