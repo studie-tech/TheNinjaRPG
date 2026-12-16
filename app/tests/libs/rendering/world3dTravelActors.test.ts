@@ -437,6 +437,45 @@ it("blends travel starts and interrupted stops without accumulating changes on c
   expect(joint.position.x).toBe(1);
 });
 
+it("continues a travel blend across detail changes and restores each rig's own sample", () => {
+  const pose = createTravelPose(),
+    root = new Group(),
+    full = new Group(),
+    distant = new Group(),
+    hip = new Bone(),
+    reducedHip = new Bone(),
+    tassel = new Bone(),
+    fringe = new Bone();
+  hip.name = reducedHip.name = "hips";
+  tassel.name = "tassel";
+  fringe.name = "fringe";
+  full.add(hip, tassel);
+  distant.add(fringe, reducedHip);
+  root.add(full);
+  const cached = () => true;
+  pose(root, false, 0, false, cached);
+  pose(root, true, 10, false, () => {
+    hip.position.x = 2;
+    return true;
+  });
+  const switchTier = () => {
+    root.remove(full);
+    root.add(distant);
+    reducedHip.position.x = 3;
+    reducedHip.rotation.y = 1;
+    fringe.position.y = 4;
+    return true;
+  };
+  expect(pose(root, true, 55, false, switchTier)).toBe(true);
+  expect(hip.position.x).toBe(2);
+  expect(reducedHip.position.x).toBeCloseTo(1.5);
+  expect(reducedHip.rotation.y).toBeCloseTo(0.5);
+  expect(fringe.position.y).toBe(4);
+  expect(pose(root, true, 100, false, cached)).toBe(false);
+  expect(reducedHip.position.x).toBe(3);
+  expect(reducedHip.rotation.y).toBeCloseTo(1);
+});
+
 it("keeps a swinging fitted toe above the local floor on a scaled actor", () => {
   const pose = createTravelPose(),
     root = new Group(),
