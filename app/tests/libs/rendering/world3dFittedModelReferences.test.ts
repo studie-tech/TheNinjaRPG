@@ -2796,3 +2796,62 @@ it.each(["Male", "Female"])(
     }
   },
 );
+
+it.each([
+  {
+    name: "Suna no Seirei",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-yWmaHQTYMsvqZpChkoqKz-main-f20427d3ec7c.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-yWmaHQTYMsvqZpChkoqKz-thumbnail-a12930fa76db.png",
+  },
+  {
+    name: "Shoal Wayfinder",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-v7T9_XdGMfP46em0dPuBc-main-84598d9f5e8a.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-8MCW9gZoRzC_oTI7nrWPK.png",
+  },
+  {
+    name: "Faded Oathkeeper",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-0PZU_FvlbM3ErYGlD5r56-main-e3de85db0334.webp",
+    avatarLight:
+      "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+  },
+  {
+    name: "Foundry Warden",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/lzAi8J-6y6bxAPPyL3POX.webp",
+    avatarLight:
+      "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+  },
+  {
+    name: "Crown Lancer",
+    avatar: "https://ui0arpl8sm.ufs.sh/f/Cw4oE45NzqUlaD620cJNL.webp",
+    avatarLight:
+      "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+  },
+  {
+    name: "Thorn Ambush Captain",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-6BeNEyxNcPhqcQL3q1KUM-main-8f535110b122.webp",
+    avatarLight:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-6BeNEyxNcPhqcQL3q1KUM-thumbnail-4c6052a890e8.png",
+  },
+])("fits $name only as a complete registered outfit", ({ avatar, avatarLight }) => {
+  const look = resolveWorldActorAppearance({ isAi: true, avatar, avatarLight });
+  if (!look) throw Error("Missing registered outfit");
+  const refs = fittedModelReferences(look, lookup);
+  expect(refs?.size).toBe(new Set(look.layers.map((l) => l.profile)).size);
+  for (const { profile } of look.layers) {
+    expect(refs?.has(profile)).toBe(true);
+    expect(
+      fittedModelReferences(look, (id) => (id === profile ? undefined : lookup(id))),
+    ).toBeUndefined();
+  }
+  expect(
+    fittedModelReferences(
+      { ...look, layers: look.layers.filter((layer) => layer.slot !== "CHEST") },
+      lookup,
+    ),
+  ).toBeUndefined();
+});
