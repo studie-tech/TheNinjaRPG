@@ -1,4 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  mock,
+  vi,
+} from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import {
   act,
@@ -21,6 +30,7 @@ import * as objective from "@/layout/Objective";
 import TutorialAssistant from "@/layout/TutorialAssistant";
 import { guidedLessonAtom } from "@/layout/tutorial/guidedLesson";
 import { chatPanelAtom } from "@/libs/chatPanel";
+import type * as TutorialSteps from "@/libs/tutorialSteps";
 import type { TutorialStepConfig } from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 import * as routing from "@/utils/routing";
@@ -135,6 +145,13 @@ function mockApi() {
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
+// Bun keeps module mocks for the rest of the process, so later files in the same shard
+// (e.g. combat preload) would see the one synthetic step below. Put the real steps back.
+const realStepsPath = "../../src/libs/tutorialSteps.tsx?real";
+const realSteps = (await import(realStepsPath)) as typeof TutorialSteps;
+afterAll(() => {
+  void mock.module("@/libs/tutorialSteps", () => realSteps);
+});
 vi.mock("@/libs/tutorialSteps", () => {
   const step = {
     id: "welcome",
