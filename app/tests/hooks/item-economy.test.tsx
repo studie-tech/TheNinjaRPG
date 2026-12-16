@@ -1027,4 +1027,47 @@ describe("staff item selector refreshes", () => {
     fireEvent.click(proceed);
     expect(deleteItem).not.toHaveBeenCalled();
   });
+
+  it("defers mounting delete impact query and mutation hooks until the dialog opens", () => {
+    const useImpactQuery = vi.fn(() => ({
+      data: { ownerCount: 0, quantity: 0, quests: [], items: [], inUse: false },
+      isError: false,
+      isFetching: false,
+      refetch: vi.fn(async () => undefined),
+    }));
+    const useDeleteMutation = vi.fn(() => ({ mutate: vi.fn(), isPending: false }));
+    Object.assign(client.api.item, {
+      getAll: {
+        useInfiniteQuery: () => ({
+          data: { pages: [{ data: [data] }] },
+          isFetching: false,
+          isPending: false,
+          refetch: vi.fn(async () => undefined),
+          fetchNextPage: async () => undefined,
+          hasNextPage: false,
+        }),
+      },
+      getDeleteImpact: { useQuery: useImpactQuery },
+      create: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
+      delete: { useMutation: useDeleteMutation },
+    });
+    vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
+    vi.spyOn(itemFiltering, "default").mockImplementation(() => null);
+    vi.spyOn(itemFiltering, "useFiltering").mockReturnValue({
+      itemType: "ANY",
+      cf: { isReady: true },
+    } as never);
+    vi.spyOn(itemFiltering, "getFilter").mockReturnValue({} as never);
+    vi.spyOn(ItemWithEffects, "default").mockImplementation(({ deleteControl }) => (
+      <div>{deleteControl}</div>
+    ));
+
+    const view = render(<ManualItems />, { wrapper });
+    expect(useImpactQuery).not.toHaveBeenCalled();
+    expect(useDeleteMutation).not.toHaveBeenCalled();
+
+    fireEvent.click(view.getByRole("button", { name: `Delete ${data.name}` }));
+    expect(useImpactQuery).toHaveBeenCalledTimes(1);
+    expect(useDeleteMutation).toHaveBeenCalledTimes(1);
+  });
 });

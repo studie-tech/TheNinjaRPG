@@ -308,6 +308,7 @@ import {
   selectUserItemVariantForGetUserUnlockedVariants,
   selectVillageStructureForSellUserItem,
   sellUserItemAtomically,
+  summarizeItemOwnersForDelete,
   updateItemForUpdate,
   updateItemLoadoutForEvolveItem,
   updateItemLoadoutForRenameLoadout,
@@ -890,16 +891,18 @@ export const itemRouter = createTRPCRouter({
         // Record the deletion before retryable cleanup loses the item's metadata.
         await insertActionLogForDelete(ctx.drizzle, ctx, entry);
       }
-      // Variant saves require a live parent; load cleanup IDs after deleting it.
-      const variants = await listItemVariantForDelete(ctx.drizzle, input);
+      // Variant saves and item grants both require a live parent, so both cleanup lists
+      // can be read together once it is gone.
+      const [variants, owners] = await Promise.all([
+        listItemVariantForDelete(ctx.drizzle, input),
+        fetchItemOwnersForDelete(ctx.drizzle, input),
+      ]);
       if (variants.length > 0) {
         await deleteUserItemVariantForDelete(ctx.drizzle, variants);
         await deleteItemVariantForDelete(ctx.drizzle, input);
       }
-      // Re-read owners now that the item is gone (no new copies can be granted), and log
-      // them before removing stacks, imbuements and cosmetics so a failed cleanup never
-      // loses the record.
-      const owners = await fetchItemOwnersForDelete(ctx.drizzle, input);
+      // Log owners before removing stacks, imbuements and cosmetics so a failed cleanup
+      // never loses the record.
       if (owners.length > 0) {
         await insertActionLogForOwnedDelete(
           ctx.drizzle,
@@ -912,14 +915,13 @@ export const itemRouter = createTRPCRouter({
         deleteItemCosmetics(ctx.drizzle, input.id),
         deleteUserItemForDelete(ctx.drizzle, input),
         deleteUserItemImbuementForDelete(ctx.drizzle, input),
+        outdateProposalsFor(
+          ctx.drizzle,
+          "ITEM",
+          [input.id],
+          deletedReason("ITEM", entry?.name ?? input.id, user.username),
+        ),
       ]);
-
-      await outdateProposalsFor(
-        ctx.drizzle,
-        "ITEM",
-        [input.id],
-        deletedReason("ITEM", entry?.name ?? input.id, user.username),
-      );
       const removed = owners.reduce((sum, owner) => sum + owner.quantity, 0);
       return {
         success: true,
@@ -4281,30 +4283,31 @@ const fetchItemOwnersForDelete = async (
     .map(([userId, quantity]) => ({ userId, quantity }));
 };
 
-/** Read everything that still depends on an item: owned copies and content references. */
+/** Read everything that still depends on an item: owner totals and content references. */
 const fetchItemDeleteImpact = async (client: DrizzleClient, input: { id: string }) => {
-  const [owners, quests, items] = await Promise.all([
-    fetchItemOwnersForDelete(client, input),
+  const [[ownerSummary], quests, items] = await Promise.all([
+    summarizeItemOwnersForDelete(client, input),
     listQuestReferencesForDelete(client, input),
     listItemEffectReferencesForDelete(client, input),
   ]);
-  return { owners, quests, items };
+  return {
+    ownerCount: ownerSummary?.ownerCount ?? 0,
+    quantity: ownerSummary?.quantity ?? 0,
+    quests,
+    items,
+  };
 };
 
 /** Totals staff need to judge a delete, without the per-player owner list. */
 const summarizeItemDeleteImpact = (
   impact: Awaited<ReturnType<typeof fetchItemDeleteImpact>>,
-) => {
-  const ownerCount = impact.owners.length;
-  const quantity = impact.owners.reduce((sum, owner) => sum + owner.quantity, 0);
-  return {
-    ownerCount,
-    quantity,
-    quests: impact.quests,
-    items: impact.items,
-    inUse: ownerCount > 0 || impact.quests.length > 0 || impact.items.length > 0,
-  };
-};
+) => ({
+  ownerCount: impact.ownerCount,
+  quantity: impact.quantity,
+  quests: impact.quests,
+  items: impact.items,
+  inUse: impact.ownerCount > 0 || impact.quests.length > 0 || impact.items.length > 0,
+});
 
 /** Explain why a delete was refused and what staff can do instead. */
 const describeItemDeleteImpact = (

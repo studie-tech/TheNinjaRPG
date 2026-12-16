@@ -12,7 +12,12 @@ import {
   userItemImbuement,
   userItemVariant,
 } from "@/drizzle/schema";
+import {
+  insertActionLogForOwnedDelete,
+  MAX_INLINE_OWNED_DELETE_LOG_OWNERS,
+} from "@/queries/item";
 import { itemRouter } from "@/server/api/routers/item";
+import { logsRouter } from "@/server/api/routers/logs";
 import {
   insertItems,
   insertQuests,
@@ -310,6 +315,137 @@ describeWithDatabase("item.delete owner guard", () => {
       changes: ["Removed 1 Festival Mask from 1 player", "alice: 1"],
     });
     expect(await db.select().from(userCosmetic)).toHaveLength(0);
+  });
+
+  it("deduplicates one player across stacks, imbuements and cosmetics in getDeleteImpact", async () => {
+    const db = await getTestDatabase();
+    await insertItems([
+      { id: "sword", name: "Iron Sword", itemType: "WEAPON", slot: "HAND" },
+      { id: "gem", name: "Hybrid Gem", itemType: "CRYSTAL" },
+    ]);
+    await insertUserItems([
+      { id: "alice-sword", userId: "alice", itemId: "sword", quantity: 1 },
+      { id: "alice-gem-1", userId: "alice", itemId: "gem", quantity: 2 },
+      { id: "alice-gem-claim", userId: "alice", itemId: "gem", quantity: -3 },
+      { id: "alice-gem-zero", userId: "alice", itemId: "gem", quantity: 0 },
+    ]);
+    await db.insert(userItemImbuement).values([
+      {
+        id: "imb-alice-gem",
+        userItemId: "alice-sword",
+        imbuementItemId: "gem",
+        craftingFinishedAt: new Date(),
+      },
+    ]);
+    await db
+      .insert(userCosmetic)
+      .values([{ id: "cos-alice-gem", userId: "alice", itemId: "gem" }]);
+
+    const api = await callerFor(itemRouter, "staff");
+    // 2 + |-3| (stacks) + 1 (imbuement) + 1 (cosmetic) = 7 copies owned by 1 distinct player.
+    expect(await api.getDeleteImpact({ id: "gem" })).toMatchObject({
+      ownerCount: 1,
+      quantity: 7,
+      inUse: true,
+    });
+  });
+
+  it("splits large owner delete logs into bounded itemDeleteOwners batch rows hidden from /manual/logs", async () => {
+    const db = await getTestDatabase();
+    const ownerCount = MAX_INLINE_OWNED_DELETE_LOG_OWNERS + 1;
+    await db.insert(userItem).values(
+      Array.from({ length: ownerCount }, (_, index) => ({
+        id: `bulk-${index}`,
+        userId: `bulk-user-${String(index).padStart(4, "0")}`,
+        itemId: "cookie_1",
+        quantity: (index % 3) + 1,
+      })),
+    );
+    const expectedTotal = Array.from(
+      { length: ownerCount },
+      (_, index) => (index % 3) + 1,
+    ).reduce((sum, quantity) => sum + quantity, 0);
+
+    const api = await callerFor(itemRouter, "staff");
+    const result = await api.delete({ id: "cookie_1", force: true });
+    expect(result).toMatchObject({ success: true });
+    expect(result.message).toContain(
+      `removed ${expectedTotal} from ${ownerCount} players`,
+    );
+
+    const allLogs = await db
+      .select()
+      .from(actionLog)
+      .where(eq(actionLog.relatedId, "cookie_1"));
+    const summaryLog = allLogs.find(
+      (log) => log.tableName === "item" && log.relatedValue > 0,
+    );
+    expect(summaryLog).toMatchObject({
+      userId: "staff",
+      tableName: "item",
+      relatedId: "cookie_1",
+      relatedValue: expectedTotal,
+      changes: [
+        `Removed ${expectedTotal} Christmas Cookie from ${ownerCount} players`,
+        "Owner list split across 2 itemDeleteOwners log rows for cookie_1",
+      ],
+    });
+
+    const batchLogs = allLogs
+      .filter((log) => log.tableName === "itemDeleteOwners")
+      .sort((a, b) => (a.relatedMsg ?? "").localeCompare(b.relatedMsg ?? ""));
+    expect(batchLogs).toHaveLength(2);
+    expect(batchLogs[0]?.relatedMsg).toBe("Delete owners (1/2): Christmas Cookie");
+    expect(batchLogs[1]?.relatedMsg).toBe("Delete owners (2/2): Christmas Cookie");
+    expect(batchLogs[0]?.changes).toHaveLength(MAX_INLINE_OWNED_DELETE_LOG_OWNERS);
+    expect(batchLogs[1]?.changes).toHaveLength(1);
+    expect(batchLogs.reduce((sum, log) => sum + log.relatedValue, 0)).toBe(
+      expectedTotal,
+    );
+    expect(batchLogs.flatMap((log) => log.changes as string[])).toEqual(
+      Array.from(
+        { length: ownerCount },
+        (_, index) => `bulk-user-${String(index).padStart(4, "0")}: ${(index % 3) + 1}`,
+      ),
+    );
+
+    // /manual/logs only queries LOG_TYPES (e.g. "item"), so batch rows stay out of the UI feed.
+    const logsApi = await callerFor(logsRouter, "staff");
+    const itemLogFeed = await logsApi.getContentChanges({
+      logtype: "item",
+      relatedId: "cookie_1",
+      limit: 50,
+    });
+    expect(itemLogFeed.data.length).toBe(2);
+    expect(
+      itemLogFeed.data.every((entry) => (entry.changes as string[]).length <= 2),
+    ).toBe(true);
+
+    // Custom chunkSize splits evenly and preserves per-batch totals.
+    await insertActionLogForOwnedDelete(
+      db,
+      { userId: "staff" },
+      { id: "cookieX1", name: "Other Cookie" },
+      [
+        { userId: "u1", quantity: 2 },
+        { userId: "u2", quantity: 3 },
+        { userId: "u3", quantity: 4 },
+        { userId: "u4", quantity: 5 },
+        { userId: "u5", quantity: 6 },
+      ],
+      2,
+    );
+    const customBatches = (
+      await db.select().from(actionLog).where(eq(actionLog.relatedId, "cookieX1"))
+    )
+      .filter((log) => log.tableName === "itemDeleteOwners")
+      .sort((a, b) => (a.relatedMsg ?? "").localeCompare(b.relatedMsg ?? ""));
+    expect(customBatches.map((log) => log.relatedValue)).toEqual([5, 9, 6]);
+    expect(customBatches.map((log) => log.changes)).toEqual([
+      ["u1: 2", "u2: 3"],
+      ["u3: 4", "u4: 5"],
+      ["u5: 6"],
+    ]);
   });
 
   it("refuses a non-forced delete when a player acquires the item before parent deletion", async () => {
