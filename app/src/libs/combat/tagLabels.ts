@@ -107,20 +107,12 @@ export const TAG_LABELS: Record<ZodAllTags["type"], string> = {
   wound: "wound",
 };
 
-/**
- * Joined tag identifiers that may appear in battle-log text, including the
- * "onehitkill" stem left when " prevention" messages drop a prevent tag's suffix.
- */
+/** Tag identifiers whose stored key differs from their readable label. */
 const JOINED_TAG_NAMES = new Map(
-  Object.entries(TAG_LABELS)
-    .flatMap(([type, label]): [string, string][] => [
-      [type, label],
-      [type.replace(/prevent$/, ""), label.replace(/ prevent$/, "")],
-    ])
-    .filter(([type, label]) => type !== label),
+  Object.entries(TAG_LABELS).filter(([type, label]) => type !== label),
 );
 const JOINED_TAG_PATTERN = new RegExp(
-  `\\b(${[...JOINED_TAG_NAMES.keys()].sort((a, b) => b.length - a.length).join("|")})\\b`,
+  `\\b(${[...JOINED_TAG_NAMES.keys()].join("|")})\\b`,
   "g",
 );
 

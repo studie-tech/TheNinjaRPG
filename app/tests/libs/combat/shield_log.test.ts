@@ -1,6 +1,11 @@
 import { expect, it } from "bun:test";
 import { applyEffects } from "@/libs/combat/process";
-import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
+import {
+  makeBattleUser,
+  makeCompleteBattle,
+  makeDamageEffect,
+  makeEffect,
+} from "../../setup/combat";
 
 const shield = (id: string, hp: number) =>
   makeEffect(
@@ -17,21 +22,6 @@ const shield = (id: string, hp: number) =>
     },
   );
 
-const hit = (id: string, damage: number) =>
-  makeEffect(
-    "damage",
-    { power: damage, calculation: "static", rounds: 0 },
-    {
-      id,
-      creatorId: "attacker",
-      targetId: "defender",
-      targetType: "user",
-      isNew: true,
-      createdRound: 3,
-      fromType: "jutsu",
-    },
-  );
-
 it("announces a depleted shield once, not again on the holder's next action", () => {
   const first = applyEffects(
     makeCompleteBattle({
@@ -40,7 +30,18 @@ it("announces a depleted shield once, not again on the holder's next action", ()
         makeBattleUser("attacker", { curHealth: 10000, maxHealth: 10000 }),
         makeBattleUser("defender", { curHealth: 10000, maxHealth: 10000 }),
       ],
-      usersEffects: [shield("shield-a", 45), shield("shield-b", 49), hit("hit", 1000)],
+      usersEffects: [
+        shield("shield-a", 45),
+        shield("shield-b", 49),
+        makeDamageEffect({
+          power: 1000,
+          calculation: "static",
+          rounds: 0,
+          targetType: "user",
+          createdRound: 3,
+          fromType: "jutsu",
+        }),
+      ],
     }),
     "attacker",
   );
