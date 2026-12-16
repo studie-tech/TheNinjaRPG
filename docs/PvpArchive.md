@@ -5,7 +5,7 @@ The archive is opt-in. It collects new human PvP matches from admission onwards.
 ## Enable collection
 
 1. Apply the migration creating `PvpArchiveOpening` and `PvpArchive`.
-2. Use a dedicated UploadThing app with private files, ACL overrides enabled and no public CDN integration. Set its server-only token as `PVP_ARCHIVE_TOKEN`. Test with synthetic data first and confirm an unsigned request is denied.
+2. Reuse the server’s existing `UPLOADTHING_TOKEN`. Enable ACL overrides for private uploads. Confirm unsigned access is denied with a synthetic file. Keep archives off the media CDN. Anyone with administrative access to this UploadThing app can also access the archives.
 3. Set `PVP_ARCHIVE_SECRET` to an independent, stable random secret of at least 32 characters. Keep both settings restricted to the intended deployment. Rotating this key breaks continuity between pseudonyms and prevents pending openings from being matched. Drain the queue before changing it.
 4. Verify the authenticated `/api/pvp-archive` job runs at minute 17 UTC each hour. Both variables are required. Removing them pauses processing as well as collection, including expiry of queued rows.
 
@@ -28,7 +28,7 @@ Openings expire after 72 hours. Staged bytes have a separate 72-hour retry budge
 
 ## Export for analysis
 
-From `app/`, use the normal server environment with a read-only database connection and the private archive token. The export does not require the pseudonym secret. Supply a UTC start date and exclusive end date by battle start, and a new path outside the repository.
+From `app/`, use the normal server environment with a read-only database connection and the existing `UPLOADTHING_TOKEN`. The export does not require the pseudonym secret. Supply a UTC start date and exclusive end date by battle start, and a new path outside the repository.
 
 ```sh
 bun scripts/export-pvp.ts 2027-01-01 2027-02-01 ~/pvp-january.jsonl

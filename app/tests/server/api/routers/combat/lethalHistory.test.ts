@@ -41,13 +41,13 @@ import {
 } from "../../../../setup/testDatabase";
 
 describeWithDatabase("lethal combat history", () => {
-  restoreEnvAfterEach("PVP_ARCHIVE_SECRET", "PVP_ARCHIVE_TOKEN");
+  restoreEnvAfterEach("PVP_ARCHIVE_SECRET", "UPLOADTHING_TOKEN");
   it("archives the committed PvP opening and terminal replay without exposing identities", async () => {
     const db = await getTestDatabase();
     await resetTables(pvpArchive, pvpArchiveOpening);
     const secret = "test-key".repeat(5);
     process.env.PVP_ARCHIVE_SECRET = secret;
-    process.env.PVP_ARCHIVE_TOKEN = "test";
+    process.env.UPLOADTHING_TOKEN = "test";
     const snapshot = await startLethalBattle("COMBAT");
     const caller = await callerFor(combatRouter, "killer");
     const won = await caller.performAction({

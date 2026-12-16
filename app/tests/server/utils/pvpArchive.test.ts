@@ -10,7 +10,11 @@ import {
   pvpArchiveOpening,
 } from "@/drizzle/schema";
 import { createEmptyExtraState } from "@/libs/combat/util";
-import { captureOpening, recordOpening } from "@/server/utils/pvpArchive/snapshot";
+import {
+  archiveSecret,
+  captureOpening,
+  recordOpening,
+} from "@/server/utils/pvpArchive/snapshot";
 import { type ArchiveStorage, decodeFile } from "@/server/utils/pvpArchive/storage";
 import { archivePvp } from "@/server/utils/pvpArchive/worker";
 import { HOUR_S, secondsFromDate } from "@/utils/time";
@@ -55,7 +59,16 @@ const memory = () => {
   };
   return storage;
 };
-restoreEnvAfterEach("CRON_SECRET", "PVP_ARCHIVE_SECRET", "PVP_ARCHIVE_TOKEN");
+restoreEnvAfterEach("CRON_SECRET", "PVP_ARCHIVE_SECRET", "UPLOADTHING_TOKEN");
+it("requires both the standard UploadThing token and a separate pseudonym key", () => {
+  process.env.PVP_ARCHIVE_SECRET = secret;
+  delete process.env.UPLOADTHING_TOKEN;
+  expect(archiveSecret()).toBeUndefined();
+  process.env.UPLOADTHING_TOKEN = "test";
+  expect(archiveSecret()).toBe(secret);
+  process.env.PVP_ARCHIVE_SECRET = "short";
+  expect(archiveSecret()).toBeUndefined();
+});
 it("requires cron authentication even while disabled", async () => {
   process.env.CRON_SECRET = "test";
   delete process.env.PVP_ARCHIVE_SECRET;
@@ -80,7 +93,7 @@ it("excludes PvE and isolates pseudonyms", () => {
 describeWithDatabase("PvP archive handoff", () => {
   beforeEach(async () => {
     process.env.PVP_ARCHIVE_SECRET = secret;
-    process.env.PVP_ARCHIVE_TOKEN = "test";
+    process.env.UPLOADTHING_TOKEN = "test";
     const db = await getTestDatabase();
     await resetTables(pvpArchive, pvpArchiveOpening, battleAction, battleHistory);
     const battle = fixture();

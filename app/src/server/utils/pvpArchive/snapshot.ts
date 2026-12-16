@@ -11,7 +11,7 @@ import { HOUR_S, secondsFromDate } from "@/utils/time";
 
 export const archiveSecret = () => {
   const key = process.env.PVP_ARCHIVE_SECRET;
-  return process.env.PVP_ARCHIVE_TOKEN && key && key.length >= 32 ? key : undefined;
+  return process.env.UPLOADTHING_TOKEN && key && key.length >= 32 ? key : undefined;
 };
 
 export const fingerprint = (content: unknown) =>

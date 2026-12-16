@@ -10,9 +10,7 @@ export type ArchiveStorage = {
 };
 
 export const privateStorage = (): ArchiveStorage => {
-  const token = process.env.PVP_ARCHIVE_TOKEN;
-  if (!token) throw new Error("Missing private archive token");
-  const api = new UTApi({ token });
+  const api = new UTApi();
   return {
     async upload(bytes, digest) {
       const file = new UTFile([new Uint8Array(bytes)], `pvp-${digest}.jsonl.gz`, {
