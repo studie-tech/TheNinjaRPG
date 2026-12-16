@@ -33,6 +33,7 @@ import {
   GENIN_EXAM_LEVEL,
   getUserCaps,
   KAGE_MIN_PRESTIGE,
+  KAGE_PRESTIGE_REQUIREMENT,
   MAP_WAKE_ISLAND_SECTOR,
   MAX_ATTRIBUTES,
   MAX_SKILL_POINTS,
@@ -3506,9 +3507,12 @@ const fetchUpdatedUserOnce = async (
       ]);
       if (syndicate) {
         const previousVillageId = user.villageId;
-        // Membership and tenure change together only while the prestige/village snapshot matches.
+        const kageReplacement =
+          needNewKage && elder && previousVillageId
+            ? { elder, previousVillageId }
+            : null;
+        // Membership and tenure change together only while prestige remains negative and the village matches.
         const kickUpdate = {
-          villagePrestige: Math.abs(user.villagePrestige),
           villageId: syndicate.id,
           isOutlaw: true,
           joinedVillageAt: new Date(),
@@ -3525,13 +3529,9 @@ const fetchUpdatedUserOnce = async (
           expectedVillage,
         );
         if (kickResult.rowsAffected !== 1) return null;
-        Object.assign(user, kickUpdate);
-        // The update flips the stored prestige, which a concurrent change may have moved.
-        const [committed] = await selectUserDataPrestigeForFetchUpdatedUserOnce(
-          client,
-          user.userId,
-        );
-        if (committed) user.villagePrestige = committed.villagePrestige;
+        Object.assign(user, kickUpdate, {
+          villagePrestige: Math.abs(user.villagePrestige),
+        });
         if (storedRegeneration !== undefined) {
           // Keep accrued ticks at the member rate; future ticks use the new membership.
           user.regenerationWithoutTimedBuffs = calcActiveUserRegen(
@@ -3554,26 +3554,41 @@ const fetchUpdatedUserOnce = async (
           routeText: "To Profile",
         });
         // Complete the guarded transition before starting related membership cleanup.
-        await Promise.all([
-          ...(user.anbuId && squadData
-            ? [removeFromSquad(client, squadData, user.userId)]
-            : []),
-          ...(user.clanId && clanData
-            ? [removeFromClan(client, clanData, user, ["Turned outlaw"])]
-            : []),
-          ...(needNewKage && elder && previousVillageId
-            ? [
-                updateVillageForFetchUpdatedUserOnce(client, elder, previousVillageId),
-                updateUserDataForFetchUpdatedUserOnce2(client, user),
-                pusher.trigger(user.userId, "event", {
-                  type: "userMessage",
-                  message: `Your prestige dropped below ${KAGE_MIN_PRESTIGE} and you are no longer kage`,
-                  route: "/profile",
-                  routeText: "To Profile",
-                }),
-              ]
-            : []),
+        const [committedPrestige] = await Promise.all([
+          // Read the SQL-flipped prestige concurrently unless Kage replacement overwrites it.
+          kageReplacement
+            ? null
+            : selectUserDataPrestigeForFetchUpdatedUserOnce(client, user.userId),
+          Promise.all([
+            ...(user.anbuId && squadData
+              ? [removeFromSquad(client, squadData, user.userId)]
+              : []),
+            ...(user.clanId && clanData
+              ? [removeFromClan(client, clanData, user, ["Turned outlaw"])]
+              : []),
+            ...(kageReplacement
+              ? [
+                  updateVillageForFetchUpdatedUserOnce(
+                    client,
+                    kageReplacement.elder,
+                    kageReplacement.previousVillageId,
+                  ),
+                  updateUserDataForFetchUpdatedUserOnce2(client, user),
+                  pusher.trigger(user.userId, "event", {
+                    type: "userMessage",
+                    message: `Your prestige dropped below ${KAGE_MIN_PRESTIGE} and you are no longer kage`,
+                    route: "/profile",
+                    routeText: "To Profile",
+                  }),
+                ]
+              : []),
+          ]),
         ]);
+        if (kageReplacement) {
+          user.villagePrestige = KAGE_PRESTIGE_REQUIREMENT;
+        } else if (committedPrestige?.[0]) {
+          user.villagePrestige = committedPrestige[0].villagePrestige;
+        }
       }
     }
   }

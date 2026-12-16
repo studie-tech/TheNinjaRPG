@@ -2513,15 +2513,14 @@ export const updateUserActivity = (
 
 /**
  * Build the village expulsion `userData` update for `fetchUpdatedUserOnce`, guarded on the
- * expulsion condition (`villagePrestige < 0`, `isOutlaw`, village) rather than exact prestige.
- * `villagePrestige` is a single-precision FLOAT: the value read back into JS (e.g. -6443.92)
- * never equals the stored -6443.9208984375, so an equality guard always lost and blocked every
- * profile read of the expelled player. The stored prestige is flipped in SQL for the same reason.
+ * expulsion condition (`villagePrestige < 0`, `isOutlaw`, village) and flipping prestige with
+ * `ABS(villagePrestige)` in SQL. `villagePrestige` is a single-precision MySQL FLOAT whose
+ * stored binary value can differ from its JS decimal representation, so exact equality checks
+ * against a read value do not reliably match the stored row.
  */
 export const updateUserDataForFetchUpdatedUserOnce = (
   client: Pick<DrizzleClient, "update">,
   kickUpdate: {
-    villagePrestige: number;
     villageId: string;
     isOutlaw: false | true;
     joinedVillageAt: Date;

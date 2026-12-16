@@ -106,8 +106,7 @@ describeWithDatabase("village expulsion clan cleanup", () => {
 
   it("expels a player whose fractional prestige is not exact in the FLOAT column", async () => {
     const db = await getTestDatabase();
-    // -6443.92 is stored as -6443.9208984375 and read back as -6443.92, so an
-    // equality guard on the read value never matched and every profile read conflicted.
+    // -6443.92 rounds in single-precision FLOAT storage and differs from its JS decimal value.
     await db
       .update(userData)
       .set({ status: "AWAKE", battleId: null, villagePrestige: -6443.92 })
@@ -123,6 +122,78 @@ describeWithDatabase("village expulsion clan cleanup", () => {
     expect(stored).toMatchObject({ isOutlaw: true, villageId: VILLAGE_SYNDICATE_ID });
     expect(stored?.villagePrestige).toBeCloseTo(6443.92, 2);
     expect(result.user?.villagePrestige).toBe(stored?.villagePrestige);
+  });
+
+  it("returns the SQL-flipped prestige when negative prestige changes concurrently", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ status: "AWAKE", battleId: null, villagePrestige: -100 })
+      .where(eq(userData.userId, "expelled"));
+    const client = beforeStatements(
+      db,
+      userData,
+      [
+        async () => {
+          await db
+            .update(userData)
+            .set({ villagePrestige: -250.5 })
+            .where(eq(userData.userId, "expelled"));
+        },
+      ],
+      { when: (values) => values.isOutlaw === true },
+    );
+    const result = await fetchUpdatedUser({ client, userId: "expelled" });
+    const stored = await db.query.userData.findFirst({
+      where: eq(userData.userId, "expelled"),
+    });
+    expect(stored).toMatchObject({
+      isOutlaw: true,
+      villageId: VILLAGE_SYNDICATE_ID,
+      villagePrestige: 250.5,
+    });
+    expect(result.user).toMatchObject({
+      isOutlaw: true,
+      villageId: VILLAGE_SYNDICATE_ID,
+      villagePrestige: 250.5,
+    });
+  });
+
+  it("skips expulsion when prestige recovers to non-negative concurrently", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ status: "AWAKE", battleId: null, villagePrestige: -100 })
+      .where(eq(userData.userId, "expelled"));
+    const client = beforeStatements(
+      db,
+      userData,
+      [
+        async () => {
+          await db
+            .update(userData)
+            .set({ villagePrestige: 0 })
+            .where(eq(userData.userId, "expelled"));
+        },
+      ],
+      { when: (values) => values.isOutlaw === true },
+    );
+    const result = await fetchUpdatedUser({ client, userId: "expelled" });
+    const stored = await db.query.userData.findFirst({
+      where: eq(userData.userId, "expelled"),
+    });
+    expect(stored).toMatchObject({
+      isOutlaw: false,
+      villageId: "old-village",
+      villagePrestige: 0,
+      clanId: "old-clan",
+    });
+    expect(result.user).toMatchObject({
+      isOutlaw: false,
+      villageId: "old-village",
+      villagePrestige: 0,
+      clanId: "old-clan",
+    });
   });
 
   it.each([false, true])(
@@ -141,7 +212,11 @@ describeWithDatabase("village expulsion clan cleanup", () => {
         .update(userData)
         .set({ isElder: true, isAi, villagePrestige: KAGE_PRESTIGE_REQUIREMENT })
         .where(eq(userData.userId, "remaining"));
-      await fetchUpdatedUser({ client: db, userId: "expelled" });
+      const result = await fetchUpdatedUser({ client: db, userId: "expelled" });
+      expect(result.user?.villagePrestige).toBe(KAGE_PRESTIGE_REQUIREMENT);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, "expelled") }),
+      ).toMatchObject({ villagePrestige: KAGE_PRESTIGE_REQUIREMENT });
       expect(
         await db.query.village.findFirst({ where: eq(village.id, "old-village") }),
       ).toMatchObject({ kageId: "remaining" });
