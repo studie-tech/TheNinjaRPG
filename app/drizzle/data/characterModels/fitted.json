@@ -1597,6 +1597,13 @@
       "bytes": 1634,
       "category": "equipment",
       "format": "model"
+    },
+    "withFoldedWings": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8gOl5skkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+      "sha256": "b0fd19c076c481accbeb3de96c2070d713be45218e9f4d8a0900c6bf9cfb6932",
+      "bytes": 1616,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "hair-high-spikes": {

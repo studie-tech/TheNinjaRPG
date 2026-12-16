@@ -1021,6 +1021,32 @@ const vulcanOutfit = new Map([
   ["NECKLACE", "neck-wrap"],
 ]);
 
+const maskedGuardLayers = new Map([
+  ["body", "shadow-body"],
+  ["head", "shadow-head"],
+  ["legs", "panelled-field-trousers"],
+  ["feet", "shoes-253094259c"],
+  ["CHEST", "lapped-guard-cuirass"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["ARMS", "wrapped-forearm-plates"],
+  ["HANDS", "gloves-564c192a68"],
+  ["NECK", "low-neck-wrap"],
+  ["FACE", "ridged-guard-visor"],
+  ["WAIST", "ragged-guard-sash"],
+  ["HEAD", "pact-horns"],
+]);
+
+const wingedGuardOutfit = new Map([
+  ...maskedGuardLayers,
+  ["WINGS", "ragged-serpent-cloak"],
+]);
+const subakuLordOutfit = new Map([
+  ...maskedGuardLayers,
+  ["BACK", "ragged-serpent-cloak"],
+  ["hair", "hair-ponytail"],
+]);
+const skyAbbotOutfit = new Map([...subakuLordOutfit, ["HEAD", "crown"]]);
+
 const gatemasterOutfit = new Map([
   ["body", "shadow-body"],
   ["head", "shadow-head"],
@@ -2427,6 +2453,9 @@ const completeOutfits = {
     crystalGuardianOutfit,
     zakkuOutfit,
     vulcanOutfit,
+    wingedGuardOutfit,
+    subakuLordOutfit,
+    skyAbbotOutfit,
     gatemasterOutfit,
     skyglassOutfit,
     shipwrightOutfit,
@@ -2578,6 +2607,18 @@ const narrowCloak = new Map([
   ],
 ]);
 const outfitFits = new Map([
+  // Wing geometry belongs to the wing slot, independent of hair and dye choices.
+  [
+    wingedGuardOutfit,
+    new Map([
+      [
+        "ragged-serpent-cloak",
+        characterManifestReferenceValidator.parse(
+          fitted["ragged-serpent-cloak"].withFoldedWings,
+        ),
+      ],
+    ]),
+  ],
   // The lowered collar leaves the jaw visible beneath the floral halo.
   [
     divineShishiOutfit,
