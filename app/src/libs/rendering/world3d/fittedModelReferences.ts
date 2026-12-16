@@ -315,10 +315,11 @@ for (const [id, entry] of Object.entries(fitted)) {
     );
   }
 }
-const bareHeads = {
-  male: characterManifestReferenceValidator.parse(fitted["head-hard"].withoutHair),
-  female: characterManifestReferenceValidator.parse(fitted["head-soft"].withoutHair),
-};
+const bareHeads = new Map<string, CharacterManifestReference>();
+for (const [id, entry] of Object.entries(fitted)) {
+  if ("withoutHair" in entry)
+    bareHeads.set(id, characterManifestReferenceValidator.parse(entry.withoutHair));
+}
 const closeBeard = characterManifestReferenceValidator.parse(
   fitted["beard-full"].withOpenCollar,
 );
@@ -3029,6 +3030,7 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
   const slots = new Set<string>();
   const accessories = new Set<string>();
   const result = new Map<string, CharacterManifestReference>();
+  let head: string | undefined;
   for (const layer of appearance.layers) {
     const { profile, slot } = layer;
     if (
@@ -3053,7 +3055,17 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
     result.set(profile, variants?.get(profile) ?? fit.manifest);
     if (matchedSet) continue;
     if (slot === "head") {
-      if (profile !== (appearance.body === "male" ? "head-hard" : "head-soft")) return;
+      if (!bareHeads.has(profile)) return;
+      head = profile;
+      // Alternate jaw contours require their own fits for face coverings and raised collars.
+      if (
+        profile !== (appearance.body === "male" ? "head-hard" : "head-soft") &&
+        appearance.layers.some(
+          ({ slot, profile }) =>
+            slot !== "head" && slot !== "hair" && !clearOfHair.has(profile),
+        )
+      )
+        return;
     } else if (!fitsSlot(slot, profile)) return;
     if (profile !== "shirt" && profile !== "pants" && profile !== "sandals") {
       let location = contactRegions.get(profile) ?? profile;
@@ -3104,10 +3116,10 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
   // invent hair and use a dye the player never selected for that layer.
   if (!slots.has("hair")) {
     if (replacesHair || result.has("crown")) return;
-    result.set(
-      appearance.body === "male" ? "head-hard" : "head-soft",
-      bareHeads[appearance.body],
-    );
+    if (!head) return;
+    const bare = bareHeads.get(head);
+    if (!bare) return;
+    result.set(head, bare);
   }
   if (slots.has("beard")) {
     // The beard follows the chin through turns. Keep the cheeks and collar clear.

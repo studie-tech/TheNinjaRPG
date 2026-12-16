@@ -18,7 +18,7 @@ import {
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
 import { characterManifestReferenceValidator } from "@/validators/characterManifest";
-import { hairStyleProfiles } from "@/validators/register";
+import { faceShapeProfiles, hairStyleProfiles } from "@/validators/register";
 
 import { nativeCharacterModel } from "../../setup/nativeCharacterModel";
 
@@ -3538,6 +3538,29 @@ it.each(["Male", "Female"])(
         { slot: "HEAD", profile: "mask", color: "gray" },
       ]);
       expect(fittedModelReferences(blocked, lookup)).toBeUndefined();
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
+  "preserves the selected %s face with each hairstyle and the bare scalp",
+  async (gender) => {
+    for (const [face, profile] of Object.entries(faceShapeProfiles)) {
+      for (const hair of ["Bald", ...Object.keys(hairStyleProfiles)]) {
+        const look = resolveSpriteAppearance({ gender, attributes: [face, hair] });
+        const expected =
+          hair === "Bald" ? fitted[profile].withoutHair : fitted[profile].manifest;
+        const refs = fittedModelReferences(look, lookup);
+        expect(refs?.get(profile)).toEqual(
+          characterManifestReferenceValidator.parse(expected),
+        );
+        expect(await resolveFittedModelReferences(look, lookup)).toEqual(refs);
+        expect(
+          fittedModelReferences(look, (id) =>
+            id === profile ? undefined : lookup(id),
+          ),
+        ).toBeUndefined();
+      }
     }
   },
 );
