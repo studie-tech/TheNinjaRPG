@@ -39,8 +39,8 @@ export const fitCharacterJawContour = (geometry: BufferGeometry, head: string) =
   geometry.computeBoundingSphere();
 };
 
-/** Leave space for the longer chin during forward bends while keeping the shoulders fixed. */
-export const lowerCharacterCollar = (geometry: BufferGeometry) => {
+/** Leave space for the chin or mask during forward bends while keeping the shoulders fixed. */
+export const lowerCharacterCollar = (geometry: BufferGeometry, drop: number) => {
   const position = geometry.getAttribute("position");
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i),
@@ -48,7 +48,7 @@ export const lowerCharacterCollar = (geometry: BufferGeometry) => {
     const neckline =
       MathUtils.smoothstep(y, 1.39, 1.48) *
       (1 - MathUtils.smoothstep(Math.abs(x), 0.09, 0.15));
-    position.setY(i, y - 0.008 * neckline);
+    position.setY(i, y - drop * neckline);
   }
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();

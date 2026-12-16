@@ -285,11 +285,40 @@ describe("3D appearance selection", () => {
           ]),
           "idle",
           fitted,
-        ).map((piece) => piece.lowerCollar);
-      expect(lowered("male", "head-elderly", true)).toEqual([false, true]);
-      expect(lowered("female", "head-elderly", true)).toEqual([false, false]);
-      expect(lowered("male", "head-round", true)).toEqual([false, false]);
-      expect(lowered("male", "head-elderly", false)).toEqual([false, false]);
+        ).map((piece) => piece.collarDrop);
+      expect(lowered("male", "head-elderly", true)).toEqual([0, 0.008]);
+      expect(lowered("female", "head-elderly", true)).toEqual([0, 0]);
+      expect(lowered("male", "head-round", true)).toEqual([0, 0]);
+      expect(lowered("male", "head-elderly", false)).toEqual([0, 0]);
+    },
+  );
+  it.each(["male", "female"] as const)(
+    "lowers the fitted %s leather collar only under a mask",
+    (body) => {
+      const drops = (fitted: boolean, masked: boolean) =>
+        characterModelAppearancePlan(
+          {
+            version: 1,
+            body,
+            layers: [
+              { slot: "CHEST", profile: "leather", color: "brown" },
+              ...(masked
+                ? [{ slot: "ITEM_1", profile: "mask", color: "red" as const }]
+                : []),
+            ],
+          },
+          new Map(
+            ["leather", "mask"].map((id) => [
+              id,
+              profile(id, { category: "equipment" }),
+            ]),
+          ),
+          "idle",
+          fitted,
+        ).map((piece) => piece.collarDrop);
+      expect(drops(true, true)).toEqual([0.018, 0]);
+      expect(drops(false, true)).toEqual([0, 0]);
+      expect(drops(true, false)).toEqual([0]);
     },
   );
   it("lowers both sides of the cloak rim beneath a scarf without pulling the cape", () => {
@@ -334,7 +363,7 @@ describe("3D appearance selection", () => {
       3,
     );
     geometry.setAttribute("position", vertices);
-    lowerCharacterCollar(geometry);
+    lowerCharacterCollar(geometry, 0.008);
     expect(vertices.getY(0)).toBeCloseTo(1.482, 5);
     expect(vertices.getY(1)).toBeCloseTo(1.49, 5);
     expect(vertices.getY(2)).toBe(1.25);

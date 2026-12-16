@@ -672,11 +672,16 @@ export const characterModelAppearancePlan = (
           (layer.profile === "ceremonial-wrap" ||
             layer.profile === "long-sleeved-field-coat" ||
             layer.profile === "open-travel-kimono"),
-        lowerCollar:
-          fitted &&
-          appearance.body === "male" &&
-          head?.profile === "head-elderly" &&
-          (layer.profile === "plate" || layer.profile === "kitsune-armor"),
+        collarDrop: !fitted
+          ? 0
+          : layer.profile === "leather" &&
+              covering.some(({ profile }) => profile === "mask")
+            ? 0.018
+            : appearance.body === "male" &&
+                head?.profile === "head-elderly" &&
+                (layer.profile === "plate" || layer.profile === "kitsune-armor")
+              ? 0.008
+              : 0,
         jawContour:
           fitted &&
           (profile.metadata.category === "beard" ||
@@ -758,6 +763,7 @@ export const characterModelLayoutsMatch = (
       part.rigOnly === other.rigOnly &&
       part.coverForearms === other.coverForearms &&
       part.pinToLeather === other.pinToLeather &&
+      part.collarDrop === other.collarDrop &&
       part.tuckWaist === other.tuckWaist &&
       part.tuckCuffs === other.tuckCuffs &&
       part.beltFit === other.beltFit &&
@@ -888,7 +894,7 @@ const characterModelPiece = (
     hiddenBeads: plan.hiddenBeads,
     beadsOverPendant: plan.beadsOverPendant,
     splitHem: plan.splitHem,
-    lowerCollar: plan.lowerCollar,
+    collarDrop: plan.collarDrop,
     hoodFold: plan.hoodFold,
   };
 };
