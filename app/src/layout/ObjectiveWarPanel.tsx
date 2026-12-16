@@ -512,11 +512,11 @@ export const ObjectiveWarPanel = ({
         </TabsContent>
         <TabsContent value="camps" className="space-y-3 pt-2">
           <p className="text-muted-foreground text-sm">
-            A camp opens every {WAR_CAMP_INTERVAL_HOURS} hours for{" "}
-            {WAR_CAMP_DURATION_HOURS} hour. Each win scores {WAR_CAMP_SCORE_PER_WIN}{" "}
-            camp points for your side but no personal war points. The side with the most
-            camp points deals {rules.campDamage.toLocaleString()} townhall damage. Ties
-            deal no damage.
+            A camp stays open for {WAR_CAMP_DURATION_HOURS} hour, and the next one opens{" "}
+            {WAR_CAMP_INTERVAL_HOURS} hours after it closes. Each win scores{" "}
+            {WAR_CAMP_SCORE_PER_WIN} camp points for your side but no personal war
+            points. The side with the most camp points deals{" "}
+            {rules.campDamage.toLocaleString()} townhall damage. Ties deal no damage.
           </p>
           {!openCamps.length && (
             <EmptyNote>
