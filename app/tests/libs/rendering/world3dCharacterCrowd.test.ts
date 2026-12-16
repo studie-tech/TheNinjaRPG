@@ -645,3 +645,39 @@ it("keeps eye closures independent in one crowd draw and resets reused rows", ()
   crowd.commit();
   expect(eyes?.getX(0)).toBe(0);
 });
+
+it("uploads only the current visible prefix after skipped draws and crowd size changes", () => {
+  const f = fixture();
+  const crowd = createCharacterCrowd(f, [f.clip], 50, { effects: true });
+  cleanups.push(crowd.dispose);
+  const mesh = crowd.container.children[0] as InstancedMesh;
+  const draw = (size: number) => {
+    crowd.begin();
+    for (let i = 0; i < size; i++)
+      crowd.add(new Matrix4().makeTranslation(i, 0, 0), "walk", i / 20);
+    crowd.commit();
+  };
+  draw(12);
+  draw(1);
+  expect(mesh.instanceMatrix.updateRanges).toEqual([{ start: 0, count: 16 }]);
+  expect(mesh.instanceColor?.updateRanges).toEqual([{ start: 0, count: 3 }]);
+  expect(mesh.geometry.getAttribute("crowdPose")).toMatchObject({
+    updateRanges: [{ start: 0, count: 3 }],
+  });
+  expect(mesh.geometry.getAttribute("crowdOpacity")).toMatchObject({
+    updateRanges: [{ start: 0, count: 1 }],
+  });
+  const range = mesh.instanceMatrix.updateRanges[0];
+  mesh.instanceMatrix.clearUpdateRanges();
+  const version = mesh.instanceMatrix.version;
+  draw(0);
+  expect(mesh.instanceMatrix.version).toBe(version);
+  expect(mesh.visible).toBe(false);
+  draw(4);
+  expect(mesh.instanceMatrix.updateRanges[0]).toBe(range);
+  expect(range?.count).toBe(64);
+  draw(50);
+  expect(mesh.instanceMatrix.updateRanges).toEqual([]);
+  expect(mesh.instanceMatrix.version).toBeGreaterThan(version);
+  expect(mesh.count).toBe(50);
+});

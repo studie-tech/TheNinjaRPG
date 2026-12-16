@@ -257,6 +257,18 @@ export const createCharacterCrowd = (
     });
     const instances = meshes[0];
     if (!instances) throw new Error("Character crowd has no visible geometry");
+    // Each outfit reserves the whole crowd capacity. Only its visible prefix
+    // is drawn, and every element in that prefix is rewritten on each commit.
+    const uploads = [
+      instances.instanceMatrix,
+      instances.instanceColor,
+      pose,
+      blink,
+      flameTime,
+      options.effects ? opacity : undefined,
+    ].flatMap((attribute) =>
+      attribute ? [{ attribute, range: { start: 0, count: 0 } }] : [],
+    );
     return {
       container,
       dispose,
@@ -308,12 +320,18 @@ export const createCharacterCrowd = (
       /** Upload matrices and pose rows once; conservative animated bounds serve culling and shadow-camera fitting. */
       commit: () => {
         if (disposed) return;
-        instances.instanceMatrix.needsUpdate = true;
-        if (instances.instanceColor) instances.instanceColor.needsUpdate = true;
-        pose.needsUpdate = true;
-        if (blink) blink.needsUpdate = true;
-        if (flameTime) flameTime.needsUpdate = true;
-        if (options.effects) opacity.needsUpdate = true;
+        if (count) {
+          for (const { attribute, range } of uploads) {
+            // Three clears the ranges after upload. Reuse the same record even
+            // when a skipped frame left the previous range pending.
+            attribute.clearUpdateRanges();
+            if (count < capacity) {
+              range.count = count * attribute.itemSize;
+              attribute.updateRanges.push(range);
+            }
+            attribute.needsUpdate = true;
+          }
+        }
         for (const mesh of meshes) {
           mesh.count = count;
           mesh.visible = count > 0;
