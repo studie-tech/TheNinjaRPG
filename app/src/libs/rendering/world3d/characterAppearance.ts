@@ -217,12 +217,15 @@ export const loadCharacterModelAppearance = async (
           throw new Error("Equipment grip needs its attachment hand's joints.");
       }
     const additions = pieces.flatMap(({ clothClips }) => clothClips);
-    const settleHair = pieces.some(({ piece }) => piece.hairDrop);
+    const drapes = [
+      ...(pieces.some(({ piece }) => piece.hairDrop) ? ["hair" as const] : []),
+      ...(pieces.some(({ piece }) => piece.settleCloak) ? ["cloak" as const] : []),
+    ];
     const contacts = pieces.flatMap(({ contact }) => (contact ? [contact] : []));
     const composed = clips.map((clip) =>
       composeCharacterGroundMotion(
         composeCharacterGripMotion(
-          composeCharacterClothMotion(clip, additions, settleHair),
+          composeCharacterClothMotion(clip, additions, drapes),
           grips,
         ),
         (motions ?? motionReferences[appearance.body])[
@@ -232,11 +235,11 @@ export const loadCharacterModelAppearance = async (
       ),
     );
     const animationSources: CharacterModelMotionSources | undefined =
-      additions.length || grips.length || contacts.length || settleHair
+      additions.length || grips.length || contacts.length || drapes.length
         ? {
             motions: motions ?? motionReferences[appearance.body],
             cloth: additions,
-            ...(settleHair ? { settleHair } : {}),
+            ...(drapes.length ? { drapes } : {}),
             ...(grips.length ? { grips } : {}),
             ...(contacts.length ? { contacts } : {}),
           }
@@ -458,12 +461,24 @@ export const characterModelAppearancePlan = (
   const outerLayer = covering.some(({ profile }) =>
     ["plate", "kitsune-armor", "rugged-flak-jacket", "robe", "scarf"].includes(profile),
   );
+  const settleCloak =
+    fitted &&
+    cloak &&
+    appearance.layers.some(({ slot }) => slot === "shirt") &&
+    !covering.some(
+      ({ profile }) =>
+        isFittedFoxTail(profile) || profile === "robe" || profile === "skirt",
+    );
   const belted = pants && covering.some(({ profile }) => profile === "belt");
   const hairDrop =
     hairLayer?.profile === "hair-flowing"
       ? { distance: cloak || belted ? 0.21 : 0.27, braided: false }
       : hairLayer?.profile === "hairstyle-88aa5bb834"
-        ? { distance: cloak ? 0.015 : outerLayer ? 0.1 : 0.145, braided: true }
+        ? {
+            distance: cloak ? 0.015 : outerLayer ? 0.1 : 0.145,
+            braided: true,
+            drape: cloak ? 0 : outerLayer ? 0.035 : 0.075,
+          }
         : undefined;
   const highJacket =
     (hairLayer?.profile === "hair-flowing" ||
@@ -624,6 +639,7 @@ export const characterModelAppearancePlan = (
         shoulderFit: layer === hairLayer ? shoulderFit : undefined,
         sweepHair: layer === hairLayer && sweepHair,
         collarTuck: layer === hairLayer && collarTuck,
+        settleCloak: settleCloak && layer.profile === "hooded-cloak",
         hairDrop: fitted && layer === hairLayer ? hairDrop : undefined,
         templeFit: layer === hairLayer ? templeFit : undefined,
         hoodFold: layer.profile === "hooded-cloak" ? cloakFold : undefined,
@@ -855,6 +871,7 @@ const characterModelPiece = (
     shoulderFit: plan.shoulderFit,
     sweepHair: plan.sweepHair,
     hairDrop: plan.hairDrop,
+    settleCloak: plan.settleCloak,
     collarTuck: plan.collarTuck,
     rolledRim: plan.rolledRim,
     hoodOverJewelry: plan.hoodOverJewelry,

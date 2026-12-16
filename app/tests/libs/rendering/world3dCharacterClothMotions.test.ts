@@ -29,7 +29,7 @@ import {
   readCharacterClothMotions,
   validateCharacterClothMotionSources,
 } from "@/libs/rendering/world3d/characterClothMotions";
-import { addHairJoint, weightHairEnds } from "@/libs/rendering/world3d/characterHair";
+import { addDrapeJoint, weightDrape } from "@/libs/rendering/world3d/characterDrape";
 import * as media from "@/libs/rendering/world3d/modelMedia";
 import { characterAnimationNames } from "@/validators/characterSprites";
 import { nativeCharacterAnimations } from "../../setup/nativeCharacterModel";
@@ -401,7 +401,7 @@ it.each([
 it("keeps the braided nape fixed and settles both tips by the same amount", () => {
   const chest = new Bone();
   chest.name = "chest";
-  const rig = addHairJoint([chest]);
+  const rig = addDrapeJoint([chest], "hair");
   const geometry = new BufferGeometry();
   geometry.setAttribute(
     "position",
@@ -415,7 +415,7 @@ it("keeps the braided nape fixed and settles both tips by the same amount", () =
     "skinWeight",
     new Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4),
   );
-  weightHairEnds(geometry, rig, { distance: 0.1, braided: true });
+  weightDrape(geometry, rig, { distance: 0.1, braided: true });
   const weights = geometry.getAttribute("skinWeight");
   expect(weights.getX(0)).toBe(1);
   for (const i of [1, 2]) {
@@ -428,7 +428,7 @@ it("settles only the free hair length on impact and restores it on rewind", () =
   const chest = new Bone();
   chest.name = "chest";
   const bones = [chest];
-  const rig = addHairJoint(bones);
+  const rig = addDrapeJoint(bones, "hair");
   const geometry = new BufferGeometry();
   geometry.setAttribute(
     "position",
@@ -442,7 +442,7 @@ it("settles only the free hair length on impact and restores it on rewind", () =
     "skinWeight",
     new Float32BufferAttribute([1, 0, 0, 0, 0.87, 0.13, 0, 0], 4),
   );
-  weightHairEnds(geometry, rig, { distance: 0.35, braided: false });
+  weightDrape(geometry, rig, { distance: 0.35, braided: false });
   const weights = geometry.getAttribute("skinWeight");
   expect(weights.getX(0)).toBe(1);
   expect(weights.getX(1)).toBeCloseTo(0.52);
@@ -451,9 +451,9 @@ it("settles only the free hair length on impact and restores it on rewind", () =
   expect(geometry.getAttribute("skinIndex").getW(1)).toBe(rig.ends);
   const fall = new AnimationClip("die", 2, []);
   const walk = new AnimationClip("walk", 1, []);
-  expect(composeCharacterClothMotion(walk, [], true)).toBe(walk);
-  const motion = composeCharacterClothMotion(fall, [], true);
-  expect(composeCharacterClothMotion(fall, [], true)).toBe(motion);
+  expect(composeCharacterClothMotion(walk, [], ["hair"])).toBe(walk);
+  const motion = composeCharacterClothMotion(fall, [], ["hair"]);
+  expect(composeCharacterClothMotion(fall, [], ["hair"])).toBe(motion);
   expect(composeCharacterClothMotion(fall, [])).toBe(fall);
   expect(fall.tracks).toHaveLength(0);
   const mixer = new AnimationMixer(chest);
@@ -466,6 +466,77 @@ it("settles only the free hair length on impact and restores it on rewind", () =
   expect(ends?.position.z).toBeGreaterThan(0.95);
   mixer.setTime(0);
   expect(ends?.position.z).toBe(0);
+  mixer.stopAllAction();
+  geometry.dispose();
+});
+
+it("curves braid tips at rest and reserves the remaining travel for landing", () => {
+  const chest = new Bone();
+  chest.name = "chest";
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new Float32BufferAttribute([0, 1.52, -0.13, 0, 1.19, -0.27], 3),
+  );
+  geometry.setAttribute("skinIndex", new Uint16BufferAttribute(new Uint16Array(8), 4));
+  geometry.setAttribute(
+    "skinWeight",
+    new Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0], 4),
+  );
+  weightDrape(geometry, addDrapeJoint([chest], "hair"), {
+    distance: 0.145,
+    braided: true,
+    drape: 0.075,
+  });
+  const position = geometry.getAttribute("position");
+  expect(position.getZ(0)).toBeCloseTo(-0.13);
+  expect(position.getY(0)).toBeCloseTo(1.52);
+  expect(position.getZ(1)).toBeCloseTo(-0.195);
+  expect(position.getY(1)).toBeCloseTo(1.115);
+  expect(geometry.getAttribute("skinWeight").getW(1)).toBeCloseTo(0.07);
+  geometry.dispose();
+});
+
+it("settles the cloak and hair together while preserving collar and wind weights", () => {
+  const base = new Bone();
+  base.name = "base";
+  const chest = new Bone();
+  chest.name = "chest";
+  base.add(chest);
+  const bones = [base, chest, new Bone()];
+  const cloak = addDrapeJoint(bones, "cloak");
+  const hair = addDrapeJoint(bones, "hair");
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new Float32BufferAttribute([0, 1.4, -0.35, 0, 0.55, -0.35, 0, 0.55, -0.1], 3),
+  );
+  geometry.setAttribute(
+    "skinIndex",
+    new Uint16BufferAttribute([0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0], 4),
+  );
+  geometry.setAttribute(
+    "skinWeight",
+    new Float32BufferAttribute([1, 0, 0, 0, 0.8, 0.2, 0, 0, 1, 0, 0, 0], 4),
+  );
+  weightDrape(geometry, cloak, "cloak");
+  const weights = geometry.getAttribute("skinWeight");
+  expect(weights.getX(0)).toBe(1);
+  expect(weights.getX(2)).toBe(1);
+  expect(weights.getX(1)).toBeCloseTo(0.54);
+  expect(weights.getY(1)).toBeCloseTo(0.2);
+  expect(weights.getW(1)).toBeCloseTo(0.26);
+  expect(geometry.getAttribute("skinIndex").getW(1)).toBe(cloak.ends);
+  const fall = new AnimationClip("die", 2, []);
+  const clip = composeCharacterClothMotion(fall, [], ["hair", "cloak"]);
+  expect(clip.tracks).toHaveLength(2);
+  expect(fall.tracks).toHaveLength(0);
+  const mixer = new AnimationMixer(base);
+  mixer.clipAction(clip).setLoop(LoopOnce, 1).play().clampWhenFinished = true;
+  mixer.setTime(1.96);
+  for (const part of [cloak, hair]) expect(bones[part.ends]?.position.z).toBeCloseTo(1);
+  mixer.setTime(0);
+  for (const part of [cloak, hair]) expect(bones[part.ends]?.position.z).toBe(0);
   mixer.stopAllAction();
   geometry.dispose();
 });
