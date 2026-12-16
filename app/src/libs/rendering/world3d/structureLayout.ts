@@ -1,5 +1,6 @@
 import type { Grid } from "honeycomb-grid";
 import { Matrix4, Quaternion, Vector3 } from "three";
+import { WAR_SHRINE_IMAGE_BY_BIOME } from "@/drizzle/constants";
 import type { VillageStructure } from "@/drizzle/schema";
 import type { TerrainHex } from "@/libs/hexgrid";
 import type { ModelMediaReference } from "@/libs/rendering/world3d/modelMedia";
@@ -16,6 +17,12 @@ const byArtwork = new Map<string, WorldStructureDefinition>(
   ]),
 );
 
+// Dungeons without a custom location asset use the biome shrine artwork.
+// Share only those known models while picking retains the dungeon ID.
+const dungeonEntrances = new Set(
+  Object.values(WAR_SHRINE_IMAGE_BY_BIOME).map(transformImageUrl),
+);
+
 /** Preserve shared service campuses while excluding hidden and off-map structures. */
 export const worldStructureLayout = (
   structures: readonly Structure[],
@@ -27,11 +34,13 @@ export const worldStructureLayout = (
     if (structure.hasPage === 0) continue;
     const tile = grid.getHex({ col: structure.longitude, row: structure.latitude });
     if (!tile) continue;
-    const art = resolveWorldStructure(
-      structure.image,
-      structure.route,
-      structure.worldArt,
-    );
+    const image =
+      transformImageUrl(structure.image).split(/[?#]/)[0] ?? structure.image;
+    const artRoute =
+      structure.route === "/dungeon" && dungeonEntrances.has(image)
+        ? "/shrine"
+        : structure.route;
+    const art = resolveWorldStructure(structure.image, artRoute, structure.worldArt);
     const key = `${structure.longitude},${structure.latitude}`;
     const campus = art ? campuses.get(key) : undefined;
     if (campus) {
@@ -41,9 +50,7 @@ export const worldStructureLayout = (
     const site = {
       point: { ...worldGroundPoint(tile, tile.width), y: worldGroundHeight(tile) },
       structureIds: [structure.id],
-      definition: byArtwork.get(
-        `${structure.route}:${transformImageUrl(structure.image).split(/[?#]/)[0]}`,
-      ),
+      definition: byArtwork.get(`${artRoute}:${image}`),
     };
     sites.push(site);
     if (art) campuses.set(key, site);
