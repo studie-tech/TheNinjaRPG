@@ -5,12 +5,15 @@ import {
   quest,
   questHistory,
   questParty,
+  title,
   userBadge,
   userData,
+  userTitle,
   userVote,
 } from "@/drizzle/schema";
 import { getNewTrackers } from "@/libs/quest";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
+import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { handleQuestConsequences } from "@/server/utils/questConsequences";
 import {
   type AllObjectivesType,
@@ -52,6 +55,8 @@ const dialogObjective = DialogObjective.parse({
 describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
   beforeEach(async () => {
     await resetTables(
+      userTitle,
+      title,
       userBadge,
       badge,
       questParty,
@@ -407,5 +412,178 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
     expect(
       await db.query.userBadge.findMany({ where: eq(userBadge.userId, playerId) }),
     ).toEqual([]);
+  });
+
+  it("refreshes user.updatedAt after a fail_quest title grant so later snapshot claims succeed", async () => {
+    const db = await getTestDatabase();
+    const titleId = "fail-title";
+    await db.insert(title).values({
+      id: titleId,
+      name: "Fallen Title",
+      effects: [],
+    });
+    await insertQuests([
+      {
+        id: "title-fail-quest",
+        name: "Titled Failure",
+        questType: "story",
+        consecutiveObjectives: true,
+        requiredLevel: 1,
+        content: {
+          objectives: [
+            dialogObjective,
+            {
+              id: "fail-title-obj",
+              task: "fail_quest",
+              description: "Failed with a title.",
+              reward_titles: [titleId],
+            } as unknown as AllObjectivesType,
+          ],
+          reward: ObjectiveReward.parse({}),
+          sceneBackground: "",
+          sceneCharacters: [],
+        },
+      },
+      {
+        id: "isolated-replacement",
+        name: "Replacement Pyramid",
+        questType: "battlepyramid",
+        consecutiveObjectives: true,
+        requiredLevel: 1,
+        maxAttempts: 10,
+        maxCompletes: 10,
+        content: {
+          isolated: true,
+          entryItems: [],
+          objectives: [dialogObjective],
+          reward: ObjectiveReward.parse({}),
+          sceneBackground: "",
+          sceneCharacters: [],
+        },
+      },
+    ]);
+    await insertQuestHistory([
+      {
+        id: "attempt-title-fail",
+        userId: playerId,
+        questId: "title-fail-quest",
+        questType: "story",
+        completed: 0,
+        endAt: null,
+      },
+    ]);
+
+    const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
+    expect(user).toBeDefined();
+
+    const result = await handleQuestConsequences(
+      db,
+      user!,
+      [
+        {
+          type: "fail_quest",
+          ids: ["title-fail-quest"],
+          objectiveId: "fail-title-obj",
+        },
+        { type: "start_quest", ids: ["isolated-replacement"] },
+      ],
+      [],
+    );
+
+    expect(result.claimed).toBe(true);
+    expect(result.notifications).toContain("Received: Fallen Title");
+    expect(result.notifications).toContain("Started new quest: Replacement Pyramid");
+
+    const grantedTitles = await db.query.userTitle.findMany({
+      where: eq(userTitle.userId, playerId),
+    });
+    expect(grantedTitles.map((entry) => entry.titleId)).toEqual([titleId]);
+
+    const savedUser = await db.query.userData.findFirst({
+      where: eq(userData.userId, playerId),
+    });
+    expect(user!.updatedAt.getTime()).toBe(savedUser!.updatedAt.getTime());
+
+    // A follow-up snapshot claim (like a caller after fetchUpdatedUser) succeeds with user.updatedAt.
+    const nextClaim = await claimUserSnapshot({
+      client: db,
+      userId: playerId,
+      updatedAt: user!.updatedAt,
+    });
+    expect(nextClaim.success).toBe(true);
+  });
+
+  it("refreshes user.updatedAt after a standalone fail_quest title grant", async () => {
+    const db = await getTestDatabase();
+    const titleId = "fail-title-solo";
+    await db.insert(title).values({
+      id: titleId,
+      name: "Solo Fallen Title",
+      effects: [],
+    });
+    await insertQuests([
+      {
+        id: "title-fail-solo",
+        name: "Solo Titled Failure",
+        questType: "story",
+        consecutiveObjectives: true,
+        requiredLevel: 1,
+        content: {
+          objectives: [
+            dialogObjective,
+            {
+              id: "fail-title-solo-obj",
+              task: "fail_quest",
+              description: "Failed with a solo title.",
+              reward_titles: [titleId],
+            } as unknown as AllObjectivesType,
+          ],
+          reward: ObjectiveReward.parse({}),
+          sceneBackground: "",
+          sceneCharacters: [],
+        },
+      },
+    ]);
+    await insertQuestHistory([
+      {
+        id: "attempt-title-fail-solo",
+        userId: playerId,
+        questId: "title-fail-solo",
+        questType: "story",
+        completed: 0,
+        endAt: null,
+      },
+    ]);
+
+    const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
+    expect(user).toBeDefined();
+
+    const result = await handleQuestConsequences(
+      db,
+      user!,
+      [
+        {
+          type: "fail_quest",
+          ids: ["title-fail-solo"],
+          objectiveId: "fail-title-solo-obj",
+        },
+      ],
+      [],
+    );
+
+    expect(result.claimed).toBe(true);
+    expect(result.notifications).toContain("Received: Solo Fallen Title");
+
+    const savedUser = await db.query.userData.findFirst({
+      where: eq(userData.userId, playerId),
+    });
+    expect(user!.updatedAt.getTime()).toBe(savedUser!.updatedAt.getTime());
+
+    const nextClaim = await claimUserSnapshot({
+      client: db,
+      userId: playerId,
+      updatedAt: user!.updatedAt,
+    });
+    expect(nextClaim.success).toBe(true);
   });
 });

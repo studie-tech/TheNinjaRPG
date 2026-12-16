@@ -489,6 +489,17 @@ export const getRewardedFailedQuestIds = (
   return questIds;
 };
 
+/** Whether any eligible `fail_quest` consequence carries a title reward (direct or packaged). */
+export const hasFailedObjectiveTitleRewards = (
+  user: FailedObjectiveRewardUser,
+  consequences: QuestConsequence[],
+): boolean =>
+  consequences.some((consequence) =>
+    getEligibleFailedObjectivePayloads(user, consequence).some(
+      (payload) => payload.reward_titles.length > 0,
+    ),
+  );
+
 /**
  * Rewards authored on the `fail_quest` objectives that end quests in these consequences.
  * Failing closes the quest outside `getReward`, so these never reach its objective payout.
@@ -498,9 +509,17 @@ export const getFailedObjectiveRewards = (
   user: FailedObjectiveRewardUser & Parameters<typeof postProcessRewards>[1],
   consequences: QuestConsequence[],
 ): PostProcessedRewards | undefined => {
-  const payloads = consequences.flatMap((consequence) =>
-    getEligibleFailedObjectivePayloads(user, consequence),
-  );
+  const seen = new Set<string>();
+  const payloads = consequences.flatMap((consequence) => {
+    const questId = consequence.ids[0];
+    if (consequence.type !== "fail_quest" || !questId || !consequence.objectiveId) {
+      return [];
+    }
+    const key = `${questId}:${consequence.objectiveId}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return getEligibleFailedObjectivePayloads(user, consequence);
+  });
   if (payloads.length === 0) return undefined;
   const collapsed = collapseRewards(payloads);
   return hasReward(collapsed) ? postProcessRewards(collapsed, user) : undefined;

@@ -597,7 +597,17 @@ export const getNewTrackers = (
         startAt: placeholder && placeholderStartAt(placeholder),
       });
     if (questTracker.party && questTracker.failed) {
-      consequences.push({ type: "fail_quest", ids: [quest.id] });
+      const failObjective = quest.content.objectives.find(
+        (objective, index) =>
+          objective.task === "fail_quest" &&
+          !questTracker.goals.find((goal) => goal.id === objective.id)?.done &&
+          isQuestObjectiveAvailable(quest, questTracker, index),
+      );
+      consequences.push({
+        type: "fail_quest",
+        ids: [quest.id],
+        ...(failObjective ? { objectiveId: failObjective.id } : {}),
+      });
       notifications.push(`Your quest team failed: ${quest.name}`);
       return questTracker;
     }

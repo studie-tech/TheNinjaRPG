@@ -38,6 +38,7 @@ import {
   getFailedObjectiveRewards,
   type getReward,
   getRewardedFailedQuestIds,
+  hasFailedObjectiveTitleRewards,
 } from "@/libs/quest/rewards";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
@@ -55,6 +56,7 @@ import {
   fetchUserQuestByQuestId,
   findQuestRewardSkillPoints,
   findUserPvpRewardState,
+  findUserUpdatedAt,
   insertBankTransfersForCommitQuestObjectiveRewards,
   insertQuestHistoryForCommitQuestObjectiveRewards,
   listQuestsByIds,
@@ -981,6 +983,12 @@ const executeClaimedQuestConsequences = async ({
             reason: "QUEST",
             persistQuestData: false,
           });
+          if (granted.titles.length > 0) {
+            // Title grants advance userData.updatedAt in SQL; refresh in memory so later
+            // snapshot claims (isolated starts, fetchUpdatedUser callers) stay aligned.
+            const refreshed = await findUserUpdatedAt(client, user.userId);
+            if (refreshed) user.updatedAt = refreshed.updatedAt;
+          }
           nameGrantedRewards(failedObjectiveRewards, granted);
           const names = [
             ...failedObjectiveRewards.reward_badges,
@@ -993,6 +1001,14 @@ const executeClaimedQuestConsequences = async ({
           if (names.length > 0) notifications.push(`Received: ${names.join(", ")}`);
         })()
       : undefined;
+  const failRewardGrantsTitles =
+    rewardedFailedQuestIds.size > 0 &&
+    hasFailedObjectiveTitleRewards(user, failConsequences);
+  // Title grants advance userData.updatedAt in SQL; finish them before concurrent
+  // snapshot-claiming consequences (isolated starts, battle initiation) run.
+  if (failRewardGrantsTitles && (startedQuestIds.length > 0 || opponent)) {
+    await failRewardPayout;
+  }
   // Start the delivery once so the mutation phase and the success check share one execution.
   const itemRemoval = deliverQuestItems(client, user.userId, deliveries);
   // A battle owns the delivered stacks once it starts, so deliveries finish first.

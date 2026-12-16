@@ -1,7 +1,13 @@
 import { describe, expect, it } from "bun:test";
+import type { Quest, QuestParty } from "@/drizzle/schema";
 import { getNewTrackers } from "@/libs/quest";
 import { getFailedObjectiveRewards } from "@/libs/quest/rewards";
-import { questPartyHelperAttemptId } from "@/libs/questParty";
+import {
+  mergePartyProgress,
+  projectPartyTracker,
+  questPartyHelperAttemptId,
+} from "@/libs/questParty";
+import { ObjectiveTracker, QuestTracker } from "@/validators/objectives";
 import { trackerUser as makeUser, trackerQuest } from "../../setup/quest";
 
 // ---------------------------------------------------------------------------
@@ -195,5 +201,117 @@ describe("fail_quest objective rewards", () => {
         { type: "fail_quest", ids: ["q1"], objectiveId: "w1" },
       ]),
     ).toBeUndefined();
+  });
+
+  it("deduplicates repeated fail_quest consequences for the same quest and objective", () => {
+    const user = makeUser([makeQuest(failWithBadge)]);
+    const duplicate = { type: "fail_quest" as const, ids: ["q1"], objectiveId: "f1" };
+    const rewards = getFailedObjectiveRewards(user, [duplicate, duplicate]);
+
+    expect(rewards?.reward_badges).toEqual(["fail-badge"]);
+    expect(rewards?.reward_money).toBe(100);
+  });
+
+  it("preserves fail_quest objectiveId across quest-party battle loss and sync", () => {
+    const battle = {
+      id: "b1",
+      task: "start_battle" as const,
+      description: "",
+      opponentAIs: [{ ids: ["enemy-1"], number: 1 }],
+      nextObjectiveId: "w1",
+      failObjectiveId: "f1",
+    };
+    const quest = trackerQuest("q1", [battle, win, failWithBadge], "event", {
+      consecutiveObjectives: true,
+      teamEnabled: true,
+    });
+    const partyQuest = quest as unknown as Quest;
+    const party = {
+      id: "party-1",
+      questId: "q1",
+      leaderId: "u1",
+      memberIds: ["u1", "u2"],
+      invitedUserIds: [],
+      isPublic: false,
+      battleId: null,
+      maxPlayers: 3,
+      createdAt: new Date(),
+      version: 0,
+      tracker: QuestTracker.parse({
+        id: "q1",
+        goals: [ObjectiveTracker.parse({ id: "b1" })],
+      }),
+      contributions: {},
+    } as QuestParty;
+
+    // Pre-battle evaluation populates the default nextObjectiveId ("w1") on the party tracker.
+    const loser = makeUser([quest], [projectPartyTracker(party)], {
+      userId: "u1",
+      questPartyId: party.id,
+    });
+    const preBattle = getNewTrackers(loser, [{ task: "any" }]);
+    const preMerged = mergePartyProgress(
+      party,
+      [{ userId: "u1", questData: preBattle.trackers }],
+      partyQuest,
+    );
+    const syncedParty = { ...party, ...preMerged };
+
+    // Battle settlement records the loss, routes b1 -> f1, and marks the tracker failed.
+    loser.questData = [projectPartyTracker(syncedParty)];
+    const settled = getNewTrackers(
+      loser,
+      [{ task: "start_battle", contentId: "enemy-1", text: "Lost" }],
+      { inWarTornSector: false, isWarParticipant: false },
+    );
+    const postMerged = mergePartyProgress(
+      syncedParty,
+      [{ userId: "u1", questData: settled.trackers }],
+      partyQuest,
+    );
+    const failedParty = { ...syncedParty, ...postMerged };
+    expect(failedParty.tracker.failed).toBe(true);
+    expect(
+      failedParty.tracker.goals.find((goal) => goal.id === "b1")
+        ?.selectedNextObjectiveId,
+    ).toBe("f1");
+
+    // On the next read, both the loser and a teammate resolve f1 and receive its rewards.
+    for (const userId of ["u1", "u2"]) {
+      const member = makeUser([quest], [projectPartyTracker(failedParty)], {
+        userId,
+        questPartyId: party.id,
+      });
+      const result = getNewTrackers(member, [{ task: "any" }]);
+      expect(result.consequences).toContainEqual({
+        type: "fail_quest",
+        ids: ["q1"],
+        objectiveId: "f1",
+      });
+      const rewards = getFailedObjectiveRewards(member, result.consequences);
+      expect(rewards?.reward_badges).toEqual(["fail-badge"]);
+      expect(rewards?.reward_money).toBe(100);
+    }
+  });
+
+  it("omits objectiveId on a failed party tracker when no fail_quest objective was reached", () => {
+    const quest = trackerQuest("q1", [choice, win, failWithBadge], "event", {
+      consecutiveObjectives: true,
+      teamEnabled: true,
+    });
+    const failedWithoutObjective = QuestTracker.parse({
+      id: "q1",
+      failed: true,
+      goals: [ObjectiveTracker.parse({ id: "d1", done: true })],
+      party: { id: "party-1", generation: 0, contributions: [] },
+    });
+    const member = makeUser([quest], [failedWithoutObjective], {
+      questPartyId: "party-1",
+    });
+
+    const result = getNewTrackers(member, [{ task: "any" }]);
+    const failure = result.consequences.find((c) => c.type === "fail_quest");
+    expect(failure).toEqual({ type: "fail_quest", ids: ["q1"] });
+    expect(getFailedObjectiveRewards(member, result.consequences)).toBeUndefined();
   });
 });

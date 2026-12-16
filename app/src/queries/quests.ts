@@ -1217,6 +1217,16 @@ export const findQuestRewardSkillPoints = (
     where: eq(userData.userId, userId),
   });
 
+/** Read `userData.updatedAt` after a title grant advances the account snapshot in SQL. */
+export const findUserUpdatedAt = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  client.query.userData.findFirst({
+    columns: { updatedAt: true },
+    where: eq(userData.userId, userId),
+  });
+
 /** Build the `recruitmentRewards` insert for `updateRewards`. */
 export const insertRecruitmentRewardsForUpdateRewards = (
   client: Pick<DrizzleClient, "insert">,

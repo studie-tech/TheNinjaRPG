@@ -57,7 +57,13 @@ export const recordPartyContributions = (
       if (goal.battleValues)
         contribution.battleValues = structuredClone(goal.battleValues);
       if (goal.done && !old?.done) contribution.done = true;
-      if (goal.selectedNextObjectiveId && !old?.selectedNextObjectiveId)
+      if (
+        goal.selectedNextObjectiveId &&
+        (!old?.selectedNextObjectiveId ||
+          (goal.done &&
+            !old?.done &&
+            goal.selectedNextObjectiveId !== old.selectedNextObjectiveId))
+      )
         contribution.selectedNextObjectiveId = goal.selectedNextObjectiveId;
       if (goal.recentlyDied !== old?.recentlyDied)
         contribution.recentlyDied = goal.recentlyDied;
@@ -129,7 +135,13 @@ export const mergePartyProgress = (
             )
           : goal.value + Math.max(0, contribution.value - (previous?.value ?? 0));
       }
-      if (!goal.selectedNextObjectiveId && contribution.selectedNextObjectiveId)
+      if (
+        contribution.selectedNextObjectiveId &&
+        (!goal.selectedNextObjectiveId ||
+          (contribution.done &&
+            !goal.done &&
+            contribution.selectedNextObjectiveId !== goal.selectedNextObjectiveId))
+      )
         goal.selectedNextObjectiveId = contribution.selectedNextObjectiveId;
       goal.done ||= contribution.done;
       if (objective && "value" in objective && goal.value >= objective.value)
