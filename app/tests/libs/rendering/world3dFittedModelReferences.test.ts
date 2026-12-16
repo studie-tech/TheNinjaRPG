@@ -3242,3 +3242,47 @@ it.each([
     ).toBeUndefined();
   },
 );
+
+it.each([
+  {
+    name: "Gale Step Acolyte",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzEuOg3K7jK2JvnHgLOldXB4NmbqQcF6a89ZUi",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-vJjYe5m8ZkxtP0OQ9ymBR.png",
+    metal: "brown",
+  },
+  {
+    name: "Thunder Disciple",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzedn8ox9S8VReqhaitN7XMmEsl9YOz6rxW2kD",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-3ZHJFT9WSzbgKEm2CXmQV.png",
+    metal: "gold",
+  },
+] as const)(
+  "fits the wrapped sleeves and open skirt for $name",
+  ({ avatar, avatarLight, metal }) => {
+    const look = resolveWorldActorAppearance({ isAi: true, avatar });
+    if (!look) throw Error("Missing acolyte outfit");
+    expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
+    expect(look.layers.find((l) => l.profile === "beads")?.materialColors?.metal).toBe(
+      metal,
+    );
+    const refs = fittedModelReferences(look, lookup);
+    expect(refs?.size).toBe(look.layers.length);
+    expect(refs?.get("open-travel-kimono")?.sha256).toBe(
+      fitted["open-travel-kimono"].withWristWraps.sha256,
+    );
+    expect(refs?.get("loose-training-trousers")?.sha256).toBe(
+      fitted["loose-training-trousers"].underTravelKimono.sha256,
+    );
+    expect(refs?.get("sash")?.sha256).toBe(fitted.sash.overArmor.sha256);
+    expect(
+      fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+    ).toEqual(refs);
+    expect(
+      fittedModelReferences(look, (id) =>
+        id === "cloth-wrist-wraps" ? undefined : lookup(id),
+      ),
+    ).toBeUndefined();
+  },
+);

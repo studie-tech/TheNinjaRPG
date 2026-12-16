@@ -18,6 +18,13 @@
       "bytes": 1472,
       "category": "equipment",
       "format": "model"
+    },
+    "underTravelKimono": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUBNgxkILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
+      "sha256": "e3c6479c44b6625a308b7dc780af89c253fc6e0312d197645ae57765d3ba0b10",
+      "bytes": 2022,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "head-hard": {
@@ -1473,6 +1480,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuU3PQlCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
       "sha256": "44933af9c75fef9c4f55267969e69c29466e013de383d6f8fa38c477ddbb80ec",
       "bytes": 1616,
+      "category": "equipment",
+      "format": "model"
+    },
+    "withWristWraps": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgFRZYTcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
+      "sha256": "60c43287eba589db03e68218938081e82c5c7a49f4e0d80deca5a9ddec41fef8",
+      "bytes": 1613,
       "category": "equipment",
       "format": "model"
     }

@@ -2304,6 +2304,18 @@ const hyorinGuard = new Map([
   ["HAND", "spear"],
 ]);
 
+const acolyteOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-topknot"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "open-toe-training-sandals"],
+  ["CHEST", "open-travel-kimono"],
+  ["NECKLACE", "beads"],
+  ["BELT", "sash"],
+  ["HAND", "cloth-wrist-wraps"],
+]);
+
 const completeOutfits = {
   female: [
     horizonScout,
@@ -2436,6 +2448,7 @@ const completeOutfits = {
     anbuOutfit,
     layeredPlateOutfit("head-hard"),
     layeredLeatherOutfit("head-hard"),
+    acolyteOutfit,
     ...starterOutfits("head-hard"),
     plateOutfit,
     windOutfit,
@@ -2619,6 +2632,25 @@ const narrowCloak = new Map([
   ],
 ]);
 const outfitFits = new Map([
+  // The wraps replace the flared cuffs. The open skirt covers the trouser pouch.
+  [
+    acolyteOutfit,
+    new Map([
+      [
+        "open-travel-kimono",
+        characterManifestReferenceValidator.parse(
+          fitted["open-travel-kimono"].withWristWraps,
+        ),
+      ],
+      [
+        "loose-training-trousers",
+        characterManifestReferenceValidator.parse(
+          fitted["loose-training-trousers"].underTravelKimono,
+        ),
+      ],
+      ["sash", characterManifestReferenceValidator.parse(fitted.sash.overArmor)],
+    ]),
+  ],
   // Wing geometry belongs to the wing slot, independent of hair and dye choices.
   [
     wingedGuardOutfit,
