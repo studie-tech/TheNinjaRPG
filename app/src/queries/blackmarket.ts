@@ -25,6 +25,7 @@ import {
   RYO_FOR_REP_RESERVE,
 } from "@/drizzle/constants";
 import { actionLog, ryoTrade, userData } from "@/drizzle/schema";
+import { floatColumnMatches } from "@/queries/concurrency";
 import type { DrizzleClient } from "@/server/db";
 import type { Gender } from "@/validators/register";
 
@@ -285,8 +286,7 @@ export const updateUserDataForChangeUserGender = (
         ne(userData.gender, input.gender),
         ne(userData.status, "BATTLE"),
         eq(userData.isBanned, false),
-        // reputationPoints is a FLOAT: fractional balances never equal the value read back,
-        // so only the balance check guards the debit, which is applied in SQL.
+        floatColumnMatches(userData.reputationPoints, user.reputationPoints),
         gte(userData.reputationPoints, COST_CHANGE_GENDER),
       ),
     );

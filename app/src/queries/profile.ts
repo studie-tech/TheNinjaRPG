@@ -92,6 +92,7 @@ import {
   withoutActivityReservation,
   withoutCaravanEscort,
 } from "@/queries/activityReservation";
+import { floatColumnMatches } from "@/queries/concurrency";
 import { revisionSql } from "@/queries/definitionRevisions";
 import { questPartyRelations } from "@/queries/questParty";
 import { questRevisionColumns, questRevisionRelation } from "@/queries/questRevisions";
@@ -1373,8 +1374,7 @@ export const updateUserDataForUpdateUsername = (
       and(
         eq(userData.userId, ctx.userId),
         eq(userData.username, user.username),
-        // reputationPoints is a FLOAT: fractional balances never equal the value read back,
-        // so only the balance check guards the debit, which is applied in SQL.
+        floatColumnMatches(userData.reputationPoints, user.reputationPoints),
         gte(userData.reputationPoints, COST_CHANGE_USERNAME),
       ),
     );
