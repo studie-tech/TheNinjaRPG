@@ -34,6 +34,7 @@ import {
   isFittedFoxTail,
   isHighScarf,
   needsCollarTuck,
+  raisedHoodFit,
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
   scarfHairFor,
@@ -381,12 +382,20 @@ export const characterModelAppearancePlan = (
   const bareScalp = fitted && !hairstyle;
   const crownOnScalp =
     bareScalp && !covering.some(({ profile }) => hasFittedFringe(profile));
+  const raisedNape =
+    visibleHoodFold === "shoulders" && hairLayer
+      ? raisedHoodFit(hairLayer.profile)
+      : undefined;
   const crownFit =
     fitted &&
     hairLayer &&
     hasFittedHairline(hairLayer.profile) &&
     covering.some(({ profile }) => profile === "crown")
-      ? hairLayer.profile === "hairstyle-fc1d81d2e1"
+      ? hairLayer.profile === "hairstyle-fc1d81d2e1" ||
+        (raisedNape &&
+          ["hair-long", "hair-braid", "hair-topknot", "hairstyle-88aa5bb834"].includes(
+            hairLayer.profile,
+          ))
         ? ("open" as const)
         : hairLayer.profile === "hair-ponytail"
           ? ("ponytail" as const)
@@ -486,14 +495,14 @@ export const characterModelAppearancePlan = (
         openCrown:
           !!crownFit &&
           layer.profile === "crown" &&
-          (hairLayer?.profile === "hair-tied" ||
-            hairLayer?.profile === "hairstyle-fc1d81d2e1"),
+          (hairLayer?.profile === "hair-tied" || crownFit === "open"),
         crownOnScalp: crownOnScalp && layer.profile === "crown",
         variant,
         colors,
         hiddenRegions: masks.get(layer),
         crownFit: layer === hairLayer ? crownFit : undefined,
         scarfHair: layer === hairLayer ? scarfHair : undefined,
+        raisedNape: layer === hairLayer ? raisedNape : undefined,
         hoodHair: layer === hairLayer ? hoodHair : undefined,
         sweepHair: layer === hairLayer && sweepHair,
         collarTuck: layer === hairLayer && collarTuck,
@@ -691,6 +700,7 @@ const characterModelPiece = (
     crownFit: plan.crownFit,
     templeFit: plan.templeFit,
     scarfHair: plan.scarfHair,
+    raisedNape: plan.raisedNape,
     hoodHair: plan.hoodHair,
     sweepHair: plan.sweepHair,
     collarTuck: plan.collarTuck,

@@ -406,7 +406,7 @@ export const hoodFoldFor = (
   if (reference?.sha256 === fitted["hooded-cloak"].withFoxTail.sha256) return "tail";
 };
 
-const raisedShoulderConflicts = new Set([
+const raisedHoodCuts = new Set([
   "hairstyle-f445bebee2",
   "hairstyle-500b97d6dc",
   "hair-long",
@@ -427,6 +427,14 @@ const raisedShoulderConflicts = new Set([
   "hairstyle-d76aa40f87",
   "hairstyle-fc1d81d2e1",
 ]);
+
+export const raisedHoodFit = (profile: string) => {
+  if (!raisedHoodCuts.has(profile)) return;
+  if (profile === "hair-ponytail" || profile === "hair-topknot") return "high" as const;
+  if (profile === "hair-braid" || profile === "hairstyle-88aa5bb834")
+    return "braided" as const;
+  return "standard" as const;
+};
 
 const raisedHoods = new Map<string, CharacterManifestReference>();
 for (const hood of ["hood", "hood-horned"] as const) {
@@ -3471,10 +3479,18 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
       if (hasFittedHairline(hair.profile) && result.has("hooded-cloak")) {
         const cloak = result.get("hooded-cloak");
         const fold = hoodFoldFor(cloak);
+        // Long, wide locks cannot pass between the raised hood and the crown.
         if (
-          (needsLowRim &&
-            (hair.profile === lowPonytail || hair.profile === "hair-low-spikes")) ||
-          (fold === "shoulders" && raisedShoulderConflicts.has(hair.profile))
+          fold === "shoulders" &&
+          result.has("crown") &&
+          (hair.profile === lowPonytail ||
+            hair.profile === "hair-flowing" ||
+            hair.profile === "hairstyle-0f0698794a")
+        )
+          return;
+        if (
+          needsLowRim &&
+          (hair.profile === lowPonytail || hair.profile === "hair-low-spikes")
         )
           return;
         if (!fold) {

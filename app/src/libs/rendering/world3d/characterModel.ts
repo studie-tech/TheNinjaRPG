@@ -179,7 +179,8 @@ export const createCharacterModel = (
           piece.crownFit ||
           piece.sweepHair ||
           piece.hoodHair ||
-          piece.scarfHair
+          piece.scarfHair ||
+          piece.raisedNape
         )
           tuckCharacterHair(
             geometry,
@@ -189,6 +190,7 @@ export const createCharacterModel = (
             piece.sweepHair,
             piece.hoodHair,
             piece.scarfHair,
+            piece.raisedNape,
           );
         // Match the narrower bare scalp and its slightly farther-back centre.
         if (piece.crownOnScalp) geometry.scale(0.76, 1, 0.8).translate(0, 0, -0.007);
@@ -388,6 +390,7 @@ export type CharacterModelPiece = {
   hoodFold?: "shoulders" | "tail";
   crownFit?: "band" | "ponytail" | "open";
   scarfHair?: "low" | "short" | "long";
+  raisedNape?: "standard" | "braided" | "high";
   hoodHair?: "shaggy" | "braids";
   sweepHair?: boolean;
   collarTuck?: boolean;
