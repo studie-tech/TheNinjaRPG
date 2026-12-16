@@ -256,6 +256,159 @@ describeWithDatabase("NPC visual equipment", () => {
     expect(await db.select().from(userItem)).toHaveLength(0);
   });
 
+  it("keeps the registered clothing and head layers when using shared dyes and non-shop outfits", async () => {
+    const db = await getTestDatabase();
+    const actors = [
+      {
+        actor: {
+          userId: "3-2jbHJN_4IjEs4765e91",
+          avatar:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3-2jbHJN_4IjEs4765e91-main-d5ad27158537.webp",
+          avatarLight:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3-2jbHJN_4IjEs4765e91-thumbnail-7da75a3faa0f.png",
+          isAi: true,
+          isSummon: false,
+        },
+        slot: "CHEST",
+        itemId: "outfit-tidal-robe",
+        variantId: null,
+      },
+      {
+        actor: {
+          userId: "bCTTWqMLn_clRjR21aB2N",
+          avatar:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-bCTTWqMLn_clRjR21aB2N-main-026fa96d4dcf.webp",
+          avatarLight:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-bCTTWqMLn_clRjR21aB2N-thumbnail-9f0e325d50e3.png",
+          isAi: true,
+          isSummon: false,
+        },
+        slot: "CHEST",
+        itemId: "outfit-frayed-tunic",
+        variantId: null,
+      },
+      {
+        actor: {
+          userId: "5C-jm87KVb4r0w4NAaOoV",
+          avatar:
+            "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzphGdIHUCToatIj3q1EcUVmCM7KRrQ2d4ObS0",
+          avatarLight:
+            "https://ui0arpl8sm.ufs.sh/f/thumbnail-VykZ_I33dlu2TwNm9aDiE.png",
+          isAi: true,
+          isSummon: false,
+        },
+        slot: "HEAD",
+        itemId: "outfit-scaled-hood",
+        variantId: null,
+      },
+      {
+        actor: {
+          userId: "blacksteel-proctor-clone",
+          avatar:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp",
+          avatarLight:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-thumbnail-b6b3f4d1f36b.png",
+          isAi: true,
+          isSummon: false,
+        },
+        slot: "CHEST",
+        itemId: "outfit-watch-tunic",
+        variantId: "outfit-watch-tunic-white-wraps",
+      },
+      {
+        actor: {
+          userId: "97U7ui81xEMFFVz1Isn-z",
+          avatar:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-97U7ui81xEMFFVz1Isn-z-main-17401b3d5ba7.webp",
+          avatarLight:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-97U7ui81xEMFFVz1Isn-z-thumbnail-db5af56b34dd.png",
+          isAi: true,
+          isSummon: false,
+        },
+        slot: "CHEST",
+        itemId: "outfit-watch-tunic",
+        variantId: "outfit-watch-tunic-gray-fittings",
+      },
+      {
+        actor: {
+          userId: "7T_S65RAV7gVg9AsfKlMK",
+          avatar:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-7T_S65RAV7gVg9AsfKlMK-main-56947ece2205.webp",
+          avatarLight:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-7T_S65RAV7gVg9AsfKlMK-thumbnail-4f06a4726b3a.png",
+          isAi: true,
+          isSummon: false,
+        },
+        slot: "CHEST",
+        itemId: "outfit-watch-tunic",
+        variantId: null,
+      },
+      {
+        actor: {
+          userId: "blacksteel-masked-courier",
+          avatar:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp",
+          avatarLight:
+            "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-thumbnail-84e05b831101.png",
+          isAi: true,
+          isSummon: false,
+        },
+        slot: "CHEST",
+        itemId: "outfit-ember-tunic",
+        variantId: "outfit-ember-tunic-charcoal",
+      },
+    ] as const;
+    await insertUsers(actors.map(({ actor }) => actor));
+    for (const [id, sha256] of [
+      [
+        "tunic-aad010a02b",
+        "d7972b3820fd5cf39cfa9277dea9bcb863aacabb780f184c156cf03159660814",
+      ],
+      [
+        "tunic-26461ceca3",
+        "620885147c1e48e7354d509ae0fbfef926a10ed303704bb031087fce031c3f97",
+      ],
+    ] as const) {
+      await db.insert(gameAsset).values({
+        id,
+        name: id,
+        type: "CHARACTER",
+        image: "https://uploadthing.b-cdn.net/f/tunic-image",
+        frames: 1,
+        speed: 1,
+        licenseDetails: "",
+        url: "",
+        onInitialBattleField: false,
+        hidden: false,
+        characterManifest: {
+          url: "https://uploadthing.b-cdn.net/f/tunic",
+          sha256,
+          bytes: 1024,
+          category: "equipment",
+        },
+      });
+    }
+    await runRawSql(migration);
+    await runRawSql(migration);
+    for (const { actor, slot, itemId, variantId } of actors) {
+      const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+      expect(cosmeticSlots).toMatchObject([{ slot, itemId, variantId }]);
+      expect(await db.select().from(item).where(eq(item.id, itemId))).toMatchObject([
+        {
+          itemType: "COSMETIC",
+          inShop: false,
+          preventBattleUsage: true,
+          canBeTraded: false,
+          effects: [],
+        },
+      ]);
+      const outfit = resolveWorldActorAppearance(actor);
+      if (!outfit) throw Error("Missing registered outfit");
+      expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(outfit);
+    }
+    expect(await db.select().from(userItem)).toHaveLength(0);
+  });
+
   it("skips a new trouser assignment when its dye has been edited", async () => {
     const db = await getTestDatabase();
     await runRawSql(migration);
