@@ -16544,6 +16544,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "blue",
           },
+          { slot: "legs", profile: "pants", color: "black" },
           {
             slot: "CHEST",
             profile: "close-segmented-armour",

@@ -3595,3 +3595,48 @@ it.each(["Male", "Female"])(
     }
   },
 );
+
+it("fits the Banshee with the assigned headwear on both portrait paths", () => {
+  const avatar =
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzrMpolgv4fPaX5ME0GW2FRtebgh1BJNVmQkKT";
+  const avatarLight =
+    "https://uploadthing.b-cdn.net/f/thumbnail-7IUWDRRDllQdKP8VoMW4Z.png";
+  const look = resolveWorldActorAppearance({ isAi: true, avatar });
+  if (!look) throw Error("Missing NPC outfit");
+  expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
+
+  const refs = fittedModelReferences(look, lookup);
+  expect(refs?.size).toBe(look.layers.length);
+  expect(refs?.get("crown")?.sha256).toBe(fitted.crown.withWideHat.sha256);
+  expect(
+    fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+  ).toEqual(refs);
+  expect(
+    fittedModelReferences(look, (id) => (id === "crown" ? null : lookup(id))),
+  ).toBeUndefined();
+});
+
+it("fits Frost Warden with the assigned headwear on both portrait paths", () => {
+  const avatar =
+    "https://uploadthing.b-cdn.net/f/ai-sprite-20261019-v3-gqOxWqXElRszsLksj83zx-main-1a4dff6e6bd2.webp";
+  const avatarLight =
+    "https://uploadthing.b-cdn.net/f/ai-sprite-20261019-v3-gqOxWqXElRszsLksj83zx-thumbnail-90c088b189f4.png";
+  const look = resolveWorldActorAppearance({ isAi: true, avatar });
+  if (!look) throw Error("Missing NPC outfit");
+  expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
+  expect(look.layers.find((l) => l.slot === "legs")?.profile).toBe("pants");
+  expect(look.layers.find((l) => l.slot === "LEGS")?.profile).toBe("legarmour");
+  const refs = fittedModelReferences(look, lookup);
+  expect(refs?.size).toBe(look.layers.length);
+  expect(refs?.get("headwear-85d99e4047")?.sha256).toBe(
+    fitted["headwear-85d99e4047"].withLowerVisor.sha256,
+  );
+  expect(
+    fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+  ).toEqual(refs);
+  expect(
+    fittedModelReferences(look, (id) =>
+      id === "headwear-85d99e4047" ? null : lookup(id),
+    ),
+  ).toBeUndefined();
+});

@@ -2396,6 +2396,31 @@ const subakuGeneralOutfit = new Map([
   ["HAND_2", "katana"],
 ]);
 
+const bansheeOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hairstyle-0f0698794a"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "robe"],
+  ["HEAD", "crown"],
+  ["BACK", "plain-travel-cloak"],
+  ["HAND", "gloves"],
+]);
+
+const frostWardenOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "pants"],
+  ["CHEST", "close-segmented-armour"],
+  ["ARMS", "armarmour"],
+  ["LEGS", "legarmour"],
+  ["FEET", "footarmour"],
+  ["HAND", "gloves"],
+  ["HEAD", "headwear-85d99e4047"],
+  ["SHOULDERS", "field-shoulder-guards"],
+]);
+
 const completeOutfits = {
   female: [
     horizonScout,
@@ -2436,6 +2461,7 @@ const completeOutfits = {
     layeredPlateOutfit("head-soft"),
     layeredLeatherOutfit("head-soft"),
     subakuPrincessOutfit,
+    bansheeOutfit,
     ...starterOutfits("head-soft"),
     fieldCoatOutfit,
     hoodedFieldCoatOutfit,
@@ -2533,6 +2559,7 @@ const completeOutfits = {
     subakuPrinceOutfit,
     subakuGuardOutfit,
     subakuGeneralOutfit,
+    frostWardenOutfit,
     ...starterOutfits("head-hard"),
     plateOutfit,
     windOutfit,
@@ -2729,6 +2756,23 @@ const subakuCourtFits = new Map([
   ],
 ]);
 const outfitFits = new Map([
+  [
+    frostWardenOutfit,
+    new Map([
+      [
+        "headwear-85d99e4047",
+        characterManifestReferenceValidator.parse(
+          fitted["headwear-85d99e4047"].withLowerVisor,
+        ),
+      ],
+    ]),
+  ],
+  [
+    bansheeOutfit,
+    new Map([
+      ["crown", characterManifestReferenceValidator.parse(fitted.crown.withWideHat)],
+    ]),
+  ],
   [subakuPrinceOutfit, subakuCourtFits],
   [subakuPrincessOutfit, subakuCourtFits],
   [subakuGuardOutfit, subakuCourtFits],
