@@ -30,6 +30,7 @@ import {
   rewardPayloads,
 } from "@/validators/rewardPackages";
 import {
+  hasReward,
   MASTERY_EXPERIENCE_FIELDS,
   type ObjectiveRewardType,
   type PendingRewardChoice,
@@ -434,3 +435,25 @@ export const postProcessRewards = (
 };
 
 export type GetRewardResult = ReturnType<typeof getReward>["rewards"];
+
+/**
+ * Rewards authored on the `fail_quest` objectives that end quests in these consequences.
+ * Failing closes the quest outside `getReward`, so these never reach its objective payout.
+ * @returns Post-processed rewards to grant, or undefined when the fail objectives grant nothing.
+ */
+export const getFailedObjectiveRewards = (
+  user: Pick<NonNullable<UserWithRelations>, "userQuests"> &
+    Parameters<typeof postProcessRewards>[1],
+  consequences: QuestConsequence[],
+): PostProcessedRewards | undefined => {
+  const payloads = consequences.flatMap((consequence) => {
+    if (consequence.type !== "fail_quest" || !consequence.objectiveId) return [];
+    const objective = user.userQuests
+      .find((entry) => entry.questId === consequence.ids[0])
+      ?.quest?.content.objectives.find((entry) => entry.id === consequence.objectiveId);
+    return objective ? rewardPayloads(objective) : [];
+  });
+  if (payloads.length === 0) return undefined;
+  const collapsed = collapseRewards(payloads);
+  return hasReward(collapsed) ? postProcessRewards(collapsed, user) : undefined;
+};

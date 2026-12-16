@@ -775,7 +775,12 @@ export const getNewTrackers = (
         });
       } else if (task === "fail_quest") {
         if (questTracker.party) questTracker.failed = true;
-        consequences.push({ type: "fail_quest", ids: [quest.id] });
+        // The objective id lets the consequence handler pay its authored failure rewards.
+        consequences.push({
+          type: "fail_quest",
+          ids: [quest.id],
+          objectiveId: objective.id,
+        });
         notifications.push(objective.description || `Failed: ${quest.name}`);
       } else if (task === "new_quest" && "newQuestIds" in objective) {
         status.done = true;
@@ -1802,6 +1807,7 @@ export type QuestConsequence = {
   forceKeepPools?: boolean;
   /** Owning battle objective, carried through consequences into battle progress attribution. */
   questId?: string;
+  /** Battle objective as above; for `fail_quest`, the fail objective whose rewards are paid. */
   objectiveId?: string;
   /** Optional shared HP/CP/SP starting percentage; absence preserves carried pools. */
   givePools?: number;
