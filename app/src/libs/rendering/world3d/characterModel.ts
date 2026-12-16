@@ -25,6 +25,7 @@ import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlam
 import {
   fitCharacterJawContour,
   foldCharacterHood,
+  liftBeadsOverPendant,
   liftHoodEdge,
   lowerCharacterCollar,
   tuckCharacterHair,
@@ -197,6 +198,7 @@ export const createCharacterModel = (
         if (piece.crownOnScalp) geometry.scale(0.76, 1, 0.8).translate(0, 0, -0.007);
         if (piece.hoodFold) foldCharacterHood(geometry, piece.hoodFold);
         if (piece.hoodOverJewelry) liftHoodEdge(geometry);
+        if (piece.beadsOverPendant) liftBeadsOverPendant(geometry);
         if (piece.lowerCollar) lowerCharacterCollar(geometry);
         if (piece.jawContour) fitCharacterJawContour(geometry, piece.jawContour);
         if (piece.hiddenRegions?.size || piece.hideFringe || piece.openCrown)
@@ -391,6 +393,7 @@ export type CharacterModelPiece = {
   hiddenRegions?: ReadonlySet<number>;
   jawContour?: string;
   hoodOverJewelry?: boolean;
+  beadsOverPendant?: boolean;
   lowerCollar?: boolean;
   hideFringe?: boolean;
   openCrown?: boolean;

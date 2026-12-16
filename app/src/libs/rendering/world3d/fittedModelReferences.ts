@@ -203,7 +203,7 @@ allowThirdLayer("helmet-horned", "hooded-cloak", ["kitsune-armor", "robe"]);
 allowThirdLayer("helmet-horned", "robe", ["scarf"]);
 allowThirdLayer("hooded-cloak", "kitsune-armor", ["scarf"]);
 allowThirdLayer("crown", "gem", foxEars);
-allowThirdLayer("beads", "necklace", [...foxEars, "wide-hat", "robe"]);
+allowThirdLayer("beads", "necklace", [...foxEars, "wide-hat", "robe", "scarf"]);
 for (const ears of foxEars)
   allowThirdLayer(ears, "crown", ["robe", "beads", ...collars]);
 // Longer locks reach the pendant on the jacket and the kitsune chest piece.
