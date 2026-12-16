@@ -4400,7 +4400,25 @@ it.each(["Male", "Female"])(
       attributes: ["Ponytail"],
       spriteWardrobe,
     });
-    expect(fittedModelReferences(tied, lookup)).toBeUndefined();
+    for (const [style, profile] of Object.entries(hairStyleProfiles)) {
+      const wrapped = resolveSpriteAppearance({
+        gender,
+        attributes: [style],
+        spriteWardrobe,
+      });
+      const refs = fittedModelReferences(wrapped, lookup);
+      expect(refs?.has(profile)).toBe(true);
+      expect(refs?.has("bandana")).toBe(true);
+      expect(
+        await resolveFittedModelReferences(
+          { ...wrapped, layers: [...wrapped.layers].reverse() },
+          lookup,
+        ),
+      ).toEqual(refs);
+    }
+    expect(fittedModelReferences(tied, lookup)?.get("bandana")?.sha256).toBe(
+      fitted.bandana.tucked.sha256,
+    );
     const covered = withSpriteEquipment(tied, [
       { slot: "HEAD", profile: "hood", color: "blue" },
     ]);

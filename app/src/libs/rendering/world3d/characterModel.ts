@@ -23,6 +23,7 @@ import {
 } from "@/libs/rendering/world3d/characterEquipment";
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import {
+  type CharacterHairFit,
   fitCharacterBandana,
   fitCharacterJawContour,
   foldCharacterHood,
@@ -407,7 +408,7 @@ export type CharacterModelPiece = {
   crownOnScalp?: boolean;
   wrapFit?: "bare" | "hair";
   hoodFold?: "shoulders" | "tail";
-  crownFit?: "band" | "ponytail" | "open" | "wrap";
+  crownFit?: CharacterHairFit;
   scarfHair?: "low" | "short" | "long";
   raisedNape?: "standard" | "braided" | "high" | "gathered";
   shoulderFit?: "shaggy" | "braids" | "jacket";

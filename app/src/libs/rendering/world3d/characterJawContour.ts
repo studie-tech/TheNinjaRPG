@@ -84,7 +84,7 @@ export const foldCharacterHood = (
 export const tuckCharacterHair = (
   geometry: BufferGeometry,
   fit?: "glasses" | "ear" | "wrap",
-  crownFit?: "band" | "ponytail" | "open" | "wrap",
+  crownFit?: CharacterHairFit,
   collarTuck = false,
   sweepHair = false,
   shoulderFit?: "shaggy" | "braids" | "jacket",
@@ -94,6 +94,7 @@ export const tuckCharacterHair = (
   const position = geometry.getAttribute("position");
   const height = fit === "ear" ? 1.602 : 1.638;
   // Some locks reach behind the ear, across the glasses arm or mask strap.
+  const tucked = crownFit === "tuckedWrap" || crownFit === "ponytailWrap";
   const rear = fit === "wrap" ? -0.128 : -0.07;
   for (let i = 0; i < position.count; i++) {
     const x = Math.abs(position.getX(i)),
@@ -201,7 +202,7 @@ export const tuckCharacterHair = (
         (1 - MathUtils.smoothstep(y, 1.62, 1.72));
       position.setX(i, position.getX(i) * (1 - 0.25 * gather));
     }
-    if (crownFit === "ponytail" && z < -0.115) {
+    if ((crownFit === "ponytail" || crownFit === "ponytailWrap") && z < -0.115) {
       // Lift the tie over the rear band and leave the hanging ends at full width.
       const rise =
         MathUtils.smoothstep(-z, 0.115, 0.14) *
@@ -210,12 +211,20 @@ export const tuckCharacterHair = (
       position.setY(i, y + rise * (lift + 0.018));
       continue;
     }
+    // Route long locks under the raised rear seam while leaving their tips free.
+    if (crownFit === "tuckedWrap" && z < -0.09) {
+      const bend =
+        MathUtils.smoothstep(-z, 0.09, 0.16) *
+        MathUtils.smoothstep(y, 1.48, 1.6) *
+        (1 - MathUtils.smoothstep(y, 1.69, 1.77));
+      position.setY(i, position.getY(i) - 0.042 * bend);
+    }
     const bandY = scarfHair || raisedNape ? position.getY(i) : y;
     if (crownFit && bandY > 1.53 && y < 1.858) {
       // The cloth wrap sits closer to the temples than the metal circlet.
       const radius =
-        crownFit === "wrap"
-          ? Math.hypot(x / 0.122, (z + 0.014) / 0.14)
+        crownFit === "wrap" || tucked
+          ? Math.hypot(x / 0.122, (z + 0.014) / (tucked && z < 0 ? 0.128 : 0.14))
           : Math.hypot(x / 0.131, (z + 0.01) / 0.15);
       if (radius > 0.88) {
         const weight =
@@ -321,3 +330,11 @@ export const liftBeadsOverPendant = (geometry: BufferGeometry) => {
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
 };
+
+export type CharacterHairFit =
+  | "band"
+  | "ponytail"
+  | "open"
+  | "wrap"
+  | "tuckedWrap"
+  | "ponytailWrap";

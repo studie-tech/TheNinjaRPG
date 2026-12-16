@@ -1263,6 +1263,13 @@
       "bytes": 1471,
       "category": "headgear",
       "format": "model"
+    },
+    "tucked": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHq2YZ1QvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "eeff25da2098413c1aabeb68c9bbb63ab6ea4047355e170a0666f0ffaeb4348c",
+      "bytes": 1440,
+      "format": "model",
+      "category": "headgear"
     }
   },
   "frayed-shoulder-mantle": {
