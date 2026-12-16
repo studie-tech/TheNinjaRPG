@@ -38,7 +38,7 @@ const ReferenceNames: React.FC<{
           <button
             type="button"
             disabled={disabled}
-            className="text-primary font-medium underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+            className="text-link font-medium underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             onClick={onToggle}
           >
             {expanded ? "Show fewer" : `Show ${hiddenCount} more`}
@@ -62,6 +62,7 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [typedName, setTypedName] = useState("");
+  const [inputBlurred, setInputBlurred] = useState(false);
   const [showAllQuests, setShowAllQuests] = useState(false);
   const [showAllItems, setShowAllItems] = useState(false);
   const impact = api.item.getDeleteImpact.useQuery(
@@ -72,9 +73,13 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
 
   const summary = impact.isError || impact.isFetching ? undefined : impact.data;
   const inUse = summary?.inUse ?? false;
+  const trimmedItemName = item.name.trim();
   const trimmedTypedName = typedName.trim();
-  const nameMatches = trimmedTypedName === item.name.trim();
-  const showMismatch = trimmedTypedName.length > 0 && !nameMatches;
+  const nameMatches = trimmedTypedName === trimmedItemName;
+  const showMismatch =
+    trimmedTypedName.length > 0 &&
+    !nameMatches &&
+    (!trimmedItemName.startsWith(trimmedTypedName) || inputBlurred);
   const canDelete = !!summary && (!inUse || nameMatches);
   const owners = summary?.ownerCount ?? 0;
   const proceedLabel = !summary
@@ -93,6 +98,7 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
   const setOpen: React.Dispatch<React.SetStateAction<boolean>> = (next) => {
     setIsOpen(next);
     setTypedName("");
+    setInputBlurred(false);
     setShowAllQuests(false);
     setShowAllItems(false);
   };
@@ -203,7 +209,7 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
                   </li>
                 )}
               </ul>
-              <div className="grid gap-3 @md:grid-cols-2">
+              <div className="grid gap-3 @xl:grid-cols-2">
                 <div className="border-border flex flex-col gap-2 rounded-md border p-3">
                   <p className="font-bold">
                     {item.hidden
@@ -217,13 +223,13 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
                   </p>
                   {remove.isPending ? (
                     <Button type="button" disabled className="mt-auto w-full">
-                      <EditorIcon className="mr-2 h-5 w-5" />
+                      <EditorIcon className="mr-2 h-5 w-5 shrink-0" />
                       {editorLabel}
                     </Button>
                   ) : (
                     <Button asChild className="mt-auto w-full">
                       <Link href={`/manual/item/edit/${item.id}`}>
-                        <EditorIcon className="mr-2 h-5 w-5" />
+                        <EditorIcon className="mr-2 h-5 w-5 shrink-0" />
                         {editorLabel}
                       </Link>
                     </Button>
@@ -249,13 +255,19 @@ export const ItemDeleteControl: React.FC<ItemDeleteControlProps> = ({
                         showMismatch ? `${hintId} ${mismatchId}` : hintId
                       }
                       value={typedName}
-                      onChange={(event) => setTypedName(event.target.value)}
+                      onChange={(event) => {
+                        setTypedName(event.target.value);
+                        setInputBlurred(false);
+                      }}
+                      onBlur={() => setInputBlurred(true)}
                     />
-                    {showMismatch && (
-                      <p id={mismatchId} className="text-destructive text-xs">
-                        Name does not match.
-                      </p>
-                    )}
+                    <div className="min-h-4">
+                      {showMismatch && (
+                        <p id={mismatchId} className="text-destructive text-xs">
+                          Name does not match.
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>

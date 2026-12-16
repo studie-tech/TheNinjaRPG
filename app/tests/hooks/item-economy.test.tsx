@@ -888,6 +888,16 @@ describe("staff item selector refreshes", () => {
     expect(input.getAttribute("autocapitalize")).toBe("off");
     const proceed = view.getByRole("button", { name: "Delete from 3 players" });
     expect(proceed.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(input, { target: { value: "Shop" } });
+    expect(view.queryByText("Name does not match.")).toBeNull();
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+    expect(input.getAttribute("aria-describedby")).toBe(`delete-item-hint-${data.id}`);
+    expect(proceed.hasAttribute("disabled")).toBe(true);
+    fireEvent.blur(input);
+    expect(view.getByText("Name does not match.")).toBeTruthy();
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(input, { target: { value: "Shop i" } });
+    expect(view.queryByText("Name does not match.")).toBeNull();
     fireEvent.change(input, { target: { value: "Wrong name" } });
     expect(view.getByText("Name does not match.")).toBeTruthy();
     expect(input.getAttribute("aria-invalid")).toBe("true");
