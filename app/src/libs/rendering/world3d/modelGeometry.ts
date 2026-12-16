@@ -91,8 +91,11 @@ export const characterPartGeometry = (
   const targetIndices = new Map(
     skeleton.bones.map((bone, index) => [bone.name, index]),
   );
-  const indices = new Uint16Array(joints.count * 4);
-  const extraIndices = extraJoints && new Uint16Array(joints.count * 4);
+  // Choose one index width for the entire rig so its garment buffers can batch.
+  // Joint indices are unnormalized and include zero, so 256 joints fit in one byte.
+  const JointArray = skeleton.bones.length <= 256 ? Uint8Array : Uint16Array;
+  const indices = new JointArray(joints.count * 4);
+  const extraIndices = extraJoints && new JointArray(joints.count * 4);
   const used = new Map<number, number>();
   const sets = [{ joints, weights, indices }];
   if (extraJoints && extraWeights && extraIndices)
