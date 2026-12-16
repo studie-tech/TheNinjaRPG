@@ -364,12 +364,32 @@ describe("3D appearance selection", () => {
         ]),
         "idle",
         fitted,
-      ).map((piece) => piece.underCrown);
-    expect(plan("hair-topknot", true)).toEqual([true, false]);
-    expect(plan("hair-bob", true)).toEqual([true, false]);
-    expect(plan("hair-short", true)).toEqual([false, false]);
-    expect(plan("hair-topknot", false)).toEqual([false, false]);
+      ).map((piece) => piece.crownFit);
+    expect(plan("hair-topknot", true)).toEqual(["band", undefined]);
+    expect(plan("hair-bob", true)).toEqual(["band", undefined]);
+    expect(plan("hair-short", true)).toEqual([undefined, undefined]);
+    expect(plan("hair-topknot", false)).toEqual([undefined, undefined]);
+    expect(plan("hair-ponytail", true)).toEqual(["ponytail", undefined]);
   });
+  it("lifts the ponytail tie above the crown without narrowing the ends", () => {
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(
+      new Float32Array([
+        0, 1.695, -0.16, -0.07, 1.61, -0.28, 0.07, 1.61, -0.28, -0.16, 1.71, 0, 0.16,
+        1.71, 0, 0, 1.73, 0.07,
+      ]),
+      3,
+    );
+    geometry.setAttribute("position", vertices);
+    const original = vertices.array.slice();
+    tuckCharacterHair(geometry, undefined, "ponytail");
+    expect(vertices.getY(0)).toBeGreaterThan(1.78);
+    expect(vertices.array.slice(2, 9)).toEqual(original.slice(2, 9));
+    expect(vertices.getX(4)).toBeLessThan(0.131);
+    expect(vertices.getX(3)).toBe(-vertices.getX(4));
+    expect(geometry.getAttribute("normal").array.every(Number.isFinite)).toBe(true);
+  });
+
   it("preserves strand depth, side symmetry and the ends beyond the crown", () => {
     const geometry = new BufferGeometry();
     const vertices = new BufferAttribute(
@@ -381,7 +401,7 @@ describe("3D appearance selection", () => {
     );
     geometry.setAttribute("position", vertices);
     const original = vertices.array.slice();
-    tuckCharacterHair(geometry, undefined, true);
+    tuckCharacterHair(geometry, undefined, "band");
     expect(vertices.getX(1)).toBeLessThan(0.131);
     expect(vertices.getX(1)).toBeGreaterThan(vertices.getX(2));
     expect(vertices.getX(0)).toBe(-vertices.getX(1));

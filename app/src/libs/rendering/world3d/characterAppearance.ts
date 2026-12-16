@@ -351,11 +351,15 @@ export const characterModelAppearancePlan = (
     hair = hairLayer?.color ?? "black",
     eyes = head?.eyes ?? "blue";
   const shapeHair = fitted && hairLayer && hasFittedHairline(hairLayer.profile);
-  const underCrown =
+  const crownFit =
     fitted &&
     hairLayer &&
     usesCrownHairFit(hairLayer.profile) &&
-    covering.some(({ profile }) => profile === "crown");
+    covering.some(({ profile }) => profile === "crown")
+      ? hairLayer.profile === "hair-ponytail"
+        ? ("ponytail" as const)
+        : ("band" as const)
+      : undefined;
   const templeFit = shapeHair
     ? covering.some(({ profile }) => profile === "glasses")
       ? ("glasses" as const)
@@ -413,7 +417,7 @@ export const characterModelAppearancePlan = (
         variant,
         colors,
         hiddenRegions: masks.get(layer),
-        underCrown: layer === hairLayer && underCrown,
+        crownFit: layer === hairLayer ? crownFit : undefined,
         templeFit: layer === hairLayer ? templeFit : undefined,
         lowerCollar:
           fitted &&
@@ -601,7 +605,7 @@ const characterModelPiece = (
     colors: plan.colors,
     hiddenRegions: plan.hiddenRegions,
     jawContour: plan.jawContour,
-    underCrown: plan.underCrown,
+    crownFit: plan.crownFit,
     templeFit: plan.templeFit,
     lowerCollar: plan.lowerCollar,
   };
