@@ -407,6 +407,8 @@ export const hoodFoldFor = (
 };
 
 const raisedShoulderConflicts = new Set([
+  "hairstyle-f445bebee2",
+  "hairstyle-500b97d6dc",
   "hair-long",
   ...starterHair.keys(),
   "hair-messy",
@@ -535,8 +537,6 @@ const clearOfHair = new Set([
   ...foxTails,
 ]);
 
-// Shaggy hair and long braids cross the folded hood during forward bends.
-const foldedHoodConflicts = new Set(["hairstyle-f445bebee2", "hairstyle-500b97d6dc"]);
 const lowPonytail = "hairstyle-17b4801af2";
 const clearOfCollarHair = new Set([
   ...clearOfHair,
@@ -3473,7 +3473,6 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
         const cloak = result.get("hooded-cloak");
         const fold = hoodFoldFor(cloak);
         if (
-          foldedHoodConflicts.has(hair.profile) ||
           (needsLowRim &&
             (hair.profile === lowPonytail || hair.profile === "hair-low-spikes")) ||
           (fold === "shoulders" && raisedShoulderConflicts.has(hair.profile))

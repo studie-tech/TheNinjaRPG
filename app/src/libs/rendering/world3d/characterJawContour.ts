@@ -87,6 +87,7 @@ export const tuckCharacterHair = (
   crownFit?: "band" | "ponytail",
   collarTuck = false,
   sweepHair = false,
+  hoodHair?: "shaggy" | "braids",
 ) => {
   const position = geometry.getAttribute("position");
   const height = fit === "ear" ? 1.602 : 1.638;
@@ -103,6 +104,20 @@ export const tuckCharacterHair = (
         (1 - MathUtils.smoothstep(y, 1.37, 1.58)) *
         MathUtils.smoothstep(y, 0.85, 1.16);
       position.setZ(i, z - 0.07 * drape);
+    }
+    // Short nape tufts brush the hood rim. Long braids need space at the waist.
+    if (hoodHair === "shaggy" && z < -0.05 && y > 1.36 && y < 1.65) {
+      const lift =
+        MathUtils.smoothstep(-z, 0.05, 0.11) *
+        MathUtils.smoothstep(y, 1.36, 1.5) *
+        (1 - MathUtils.smoothstep(y, 1.54, 1.65));
+      position.setY(i, y + lift * 0.024);
+    }
+    if (hoodHair === "braids" && z < -0.16 && y < 1.24) {
+      const drape =
+        MathUtils.smoothstep(-z, 0.16, 0.24) *
+        (1 - MathUtils.smoothstep(y, 1.07, 1.24));
+      position.setZ(i, z - drape * 0.018);
     }
     // Gather the lower locks above the tail and leave the roots fixed.
     if (sweepHair && y < 1.55 && z < -0.07) {

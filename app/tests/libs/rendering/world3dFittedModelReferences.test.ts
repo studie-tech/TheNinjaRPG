@@ -3881,12 +3881,9 @@ it.each(["Male", "Female"])(
       const starter = resolveSpriteAppearance({ gender, attributes: [trait] });
       const outfit = withSpriteEquipment(starter, [cloak, glasses]);
       const refs = fittedModelReferences(outfit, lookup);
-      if (trait === "Long Braids" || trait === "Shaggy Hair")
-        expect(refs).toBeUndefined();
-      else
-        expect(refs?.get("hooded-cloak")?.sha256).toBe(
-          fitted["hooded-cloak"].withLayeredHair.sha256,
-        );
+      expect(refs?.get("hooded-cloak")?.sha256).toBe(
+        fitted["hooded-cloak"].withLayeredHair.sha256,
+      );
       expect(
         await resolveFittedModelReferences(
           withSpriteEquipment(starter, [glasses, cloak]),
