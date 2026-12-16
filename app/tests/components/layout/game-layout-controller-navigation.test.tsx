@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { act, cleanup, render } from "@testing-library/react";
+import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ReactElement, ReactNode } from "react";
 import GameLayoutController from "@/components/layout/shared/GameLayoutController";
 import type { GameLayoutRenderProps } from "@/components/layout/shared/layoutTypes";
@@ -10,6 +11,7 @@ import * as rankedQueue from "@/hooks/useRankedQueueCount";
 import * as territoryWar from "@/hooks/useTerritoryWarNotice";
 import * as audio from "@/layout/GlobalAudioProvider";
 import * as tutorial from "@/layout/TutorialAssistant";
+import { academyQuestIdsAtom } from "@/libs/academyLessons";
 import type { NavBarDropdownLink } from "@/libs/menus";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
@@ -217,3 +219,33 @@ it.each([
     expect(renderProps!.rightSideBarOpen).toBe(false);
   },
 );
+
+it("holds academyQuestIdsAtom pending while mounted and resets it on unmount", () => {
+  const store = createStore();
+  expect(store.get(academyQuestIdsAtom)).toBeUndefined();
+
+  const view = render(
+    <JotaiProvider store={store}>
+      <GameLayoutController variant="default" renderer={Renderer}>
+        <div />
+      </GameLayoutController>
+    </JotaiProvider>,
+  );
+  expect(store.get(academyQuestIdsAtom)).toBeNull();
+
+  // Synced values set after mount survive navigation re-renders untouched.
+  const synced = ["quest-1"];
+  act(() => store.set(academyQuestIdsAtom, synced));
+  pathname = "/academy";
+  view.rerender(
+    <JotaiProvider store={store}>
+      <GameLayoutController variant="default" renderer={Renderer}>
+        <div />
+      </GameLayoutController>
+    </JotaiProvider>,
+  );
+  expect(store.get(academyQuestIdsAtom)).toBe(synced);
+
+  view.unmount();
+  expect(store.get(academyQuestIdsAtom)).toBeUndefined();
+});

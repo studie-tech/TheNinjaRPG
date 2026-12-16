@@ -63,6 +63,7 @@ describe("AcademyLessonsSync", () => {
     const store = createStore();
     let user: ReturnType<typeof geninAtPyramid> | undefined;
     let queryCalls = 0;
+    const queryOptions: Array<Record<string, unknown> | undefined> = [];
     let queryResult: { data?: { id: string }[]; isError?: boolean } = {
       data: undefined,
       isError: false,
@@ -72,8 +73,9 @@ describe("AcademyLessonsSync", () => {
     Object.assign(vi.spyOn(client, "api" as never), {
       quests: {
         specificQuests: {
-          useQuery: () => {
+          useQuery: (_input: unknown, options?: Record<string, unknown>) => {
             queryCalls += 1;
+            queryOptions.push(options);
             return queryResult;
           },
         },
@@ -98,6 +100,11 @@ describe("AcademyLessonsSync", () => {
     );
     expect(store.get(academyQuestIdsAtom)).toBeNull();
     expect(queryCalls).toBe(1);
+    expect(queryOptions.at(-1)).toEqual({
+      staleTime: Infinity,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+    });
 
     // Verified response populates the list.
     queryResult = { data: [{ id: chapterQuestId(17) }], isError: false };
@@ -106,7 +113,37 @@ describe("AcademyLessonsSync", () => {
         <AcademyLessonsSync />
       </JotaiProvider>,
     );
-    expect(store.get(academyQuestIdsAtom)).toEqual([chapterQuestId(17)]);
+    const firstList = store.get(academyQuestIdsAtom);
+    expect(firstList).toEqual([chapterQuestId(17)]);
+
+    // A refetch returning a fresh array with identical quest IDs preserves the atom reference.
+    const onAtomChange = vi.fn();
+    const unsubscribe = store.sub(academyQuestIdsAtom, onAtomChange);
+    queryResult = { data: [{ id: chapterQuestId(17) }], isError: false };
+    view.rerender(
+      <JotaiProvider store={store}>
+        <AcademyLessonsSync />
+      </JotaiProvider>,
+    );
+    expect(store.get(academyQuestIdsAtom)).toBe(firstList);
+    expect(onAtomChange).not.toHaveBeenCalled();
+
+    // Changing the returned quest IDs replaces the reference and notifies subscribers.
+    queryResult = {
+      data: [{ id: chapterQuestId(17) }, { id: BLACKSTEEL_PYRAMID_QUEST_ID }],
+      isError: false,
+    };
+    view.rerender(
+      <JotaiProvider store={store}>
+        <AcademyLessonsSync />
+      </JotaiProvider>,
+    );
+    expect(store.get(academyQuestIdsAtom)).toEqual([
+      chapterQuestId(17),
+      BLACKSTEEL_PYRAMID_QUEST_ID,
+    ]);
+    expect(onAtomChange).toHaveBeenCalledTimes(1);
+    unsubscribe();
 
     // A new level's query key starts with data undefined: switch to pending (`null`).
     queryResult = { data: undefined, isError: false };

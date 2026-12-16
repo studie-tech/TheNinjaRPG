@@ -3,12 +3,10 @@
 import { useSetAtom } from "jotai";
 import { useEffect } from "react";
 import { api } from "@/app/_trpc/client";
-import { academyQuestIdsAtom, selectStoryUser } from "@/hooks/useStoryGuidance";
+import { selectStoryUser } from "@/hooks/useStoryGuidance";
+import { academyQuestIdsAtom } from "@/libs/academyLessons";
 import { getStoryDockItem } from "@/libs/storyGuidance";
 import { useUserDataSelector } from "@/utils/UserContext";
-
-/** How long the Academy's lesson list is trusted before a page change checks it again. */
-const ACADEMY_LESSONS_STALE_MS = 60_000;
 
 /**
  * Keeps the Academy's lesson list on hand while a story chapter looks ready, so the
@@ -34,14 +32,26 @@ export const AcademyLessonsSync: React.FC = () => {
 /** Queries the Academy's starter list only while a chapter looks ready. */
 const AcademyLessonsQuery: React.FC<{ level: number }> = ({ level }) => {
   const setAcademyQuestIds = useSetAtom(academyQuestIdsAtom);
+  // Stays fresh until level changes, quest start/reward cache updates, or Academy mount.
   const { data, isError } = api.quests.specificQuests.useQuery(
     { level, questType: "starter" },
-    { staleTime: ACADEMY_LESSONS_STALE_MS },
+    { staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false },
   );
   useEffect(() => {
-    if (isError) setAcademyQuestIds(undefined);
-    else if (data) setAcademyQuestIds(data.map((quest) => quest.id));
-    else setAcademyQuestIds(null);
+    if (isError) {
+      setAcademyQuestIds(undefined);
+    } else if (data) {
+      const nextIds = data.map((quest) => quest.id);
+      setAcademyQuestIds((current) =>
+        Array.isArray(current) &&
+        current.length === nextIds.length &&
+        current.every((id, index) => id === nextIds[index])
+          ? current
+          : nextIds,
+      );
+    } else {
+      setAcademyQuestIds(null);
+    }
   }, [data, isError, setAcademyQuestIds]);
   return null;
 };

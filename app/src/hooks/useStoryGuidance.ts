@@ -4,6 +4,7 @@ import { atom, useAtomValue } from "jotai";
 import { useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { getSeenIntroPatch } from "@/deltas/profile";
+import { academyQuestIdsAtom } from "@/libs/academyLessons";
 import {
   getNewSystemBadges,
   getStoryDockItem,
@@ -49,14 +50,7 @@ export const selectStoryUser = (user: NonNullable<UserWithRelations>) =>
     jutsuLoadoutSize: user.loadout?.jutsuIds.length ?? 0,
   }) satisfies StoryUser & Record<string, unknown>;
 
-/**
- * The lessons the Academy lists for the player, kept by `AcademyLessonsSync`:
- * an array once verified, `null` while synced and pending (holding off on marking
- * the Academy ready), or `undefined` when unsynced or after a query error (fail open).
- */
-export const academyQuestIdsAtom = atom<readonly string[] | null | undefined>(
-  undefined,
-);
+export { academyQuestIdsAtom };
 
 /** The player's story state and what the dock should show for it. */
 export const useStoryGuidance = () => {
