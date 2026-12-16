@@ -33,6 +33,7 @@ import {
   GENIN_EXAM_LEVEL,
   getUserCaps,
   KAGE_MIN_PRESTIGE,
+  KAGE_PRESTIGE_REQUIREMENT,
   MAP_WAKE_ISLAND_SECTOR,
   MAX_ATTRIBUTES,
   MAX_SKILL_POINTS,
@@ -268,6 +269,7 @@ import {
   selectQuestHistoryForWhere,
   selectUserDataForCountOnlineUsers,
   selectUserDataForLevelUp,
+  selectUserDataPrestigeForFetchUpdatedUserOnce,
   selectUserItemForExpressTrials,
   selectUserItemForGetSidebarTimers,
   selectUserItemImbuementForGetSidebarTimers,
@@ -279,7 +281,6 @@ import {
   updateUserDataForAwardExperience,
   updateUserDataForAwardExperienceToAll,
   updateUserDataForFetchUpdatedUserOnce,
-  updateUserDataForFetchUpdatedUserOnce2,
   updateUserDataForGetPublicUser,
   updateUserDataForMarkIntroSeen,
   updateUserDataForToggleDeletionTimer,
@@ -3505,14 +3506,18 @@ const fetchUpdatedUserOnce = async (
       ]);
       if (syndicate) {
         const previousVillageId = user.villageId;
-        // Membership and tenure change together only while the prestige/village snapshot matches.
+        const kageReplacement =
+          needNewKage && elder && previousVillageId
+            ? { elder, previousVillageId }
+            : null;
+        // Membership and tenure change together only while prestige remains negative and the village matches.
         const kickUpdate = {
-          villagePrestige: Math.abs(user.villagePrestige),
           villageId: syndicate.id,
           isOutlaw: true,
           joinedVillageAt: new Date(),
           villagePenaltyExempt: user.villagePenaltyWaivers > 0,
           villagePenaltyWaivers: Math.max(0, (user.villagePenaltyWaivers ?? 0) - 1),
+          ...(kageReplacement ? { villagePrestige: KAGE_PRESTIGE_REQUIREMENT } : {}),
         };
         const expectedVillage = previousVillageId
           ? eq(userData.villageId, previousVillageId)
@@ -3547,26 +3552,37 @@ const fetchUpdatedUserOnce = async (
           routeText: "To Profile",
         });
         // Complete the guarded transition before starting related membership cleanup.
-        await Promise.all([
-          ...(user.anbuId && squadData
-            ? [removeFromSquad(client, squadData, user.userId)]
-            : []),
-          ...(user.clanId && clanData
-            ? [removeFromClan(client, clanData, user, ["Turned outlaw"])]
-            : []),
-          ...(needNewKage && elder && previousVillageId
-            ? [
-                updateVillageForFetchUpdatedUserOnce(client, elder, previousVillageId),
-                updateUserDataForFetchUpdatedUserOnce2(client, user),
-                pusher.trigger(user.userId, "event", {
-                  type: "userMessage",
-                  message: `Your prestige dropped below ${KAGE_MIN_PRESTIGE} and you are no longer kage`,
-                  route: "/profile",
-                  routeText: "To Profile",
-                }),
-              ]
-            : []),
+        const [committedPrestige] = await Promise.all([
+          // Read the SQL-flipped prestige concurrently unless Kage expulsion set it explicitly.
+          kageReplacement
+            ? null
+            : selectUserDataPrestigeForFetchUpdatedUserOnce(client, user.userId),
+          user.anbuId && squadData
+            ? removeFromSquad(client, squadData, user.userId)
+            : null,
+          user.clanId && clanData
+            ? removeFromClan(client, clanData, user, ["Turned outlaw"])
+            : null,
+          kageReplacement
+            ? updateVillageForFetchUpdatedUserOnce(
+                client,
+                kageReplacement.elder,
+                kageReplacement.previousVillageId,
+              )
+            : null,
+          kageReplacement
+            ? pusher.trigger(user.userId, "event", {
+                type: "userMessage",
+                message: `Your prestige dropped below ${KAGE_MIN_PRESTIGE} and you are no longer kage`,
+                route: "/profile",
+                routeText: "To Profile",
+              })
+            : null,
         ]);
+        if (!kageReplacement) {
+          user.villagePrestige =
+            committedPrestige?.[0]?.villagePrestige ?? Math.abs(user.villagePrestige);
+        }
       }
     }
   }
