@@ -2316,6 +2316,43 @@ const acolyteOutfit = new Map([
   ["HAND", "cloth-wrist-wraps"],
 ]);
 
+const subakuCourtLayers = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "footarmour"],
+  ["HAND", "gloves"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["FOREARMS", "wrapped-forearm-plates"],
+  ["SHINS", "legarmour"],
+  ["hair", "hair-long"],
+  ["HEAD", "pact-horns"],
+  ["SASH", "hanging-side-sash"],
+  ["BACK", "ragged-serpent-cloak"],
+]);
+const subakuPrinceOutfit = new Map([...subakuCourtLayers, ["HAND_1", "katana"]]);
+const subakuPrincessOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "footarmour"],
+  ["HAND", "gloves"],
+  ["hair", "hair-long"],
+  ["HEAD", "pact-horns"],
+  ["CHEST", "open-travel-kimono"],
+  ["SASH", "hanging-side-sash"],
+  ["BACK", "ragged-serpent-cloak"],
+  ["HAND_1", "fan"],
+]);
+const subakuGuardOutfit = new Map([...subakuCourtLayers, ["HAND_2", "shield"]]);
+const subakuGeneralOutfit = new Map([
+  ...subakuCourtLayers,
+  ["NECK", "long-field-scarf"],
+  ["HAND_1", "katana"],
+  ["HAND_2", "katana"],
+]);
+
 const completeOutfits = {
   female: [
     horizonScout,
@@ -2355,6 +2392,7 @@ const completeOutfits = {
     kazeOutfit,
     layeredPlateOutfit("head-soft"),
     layeredLeatherOutfit("head-soft"),
+    subakuPrincessOutfit,
     ...starterOutfits("head-soft"),
     fieldCoatOutfit,
     hoodedFieldCoatOutfit,
@@ -2449,6 +2487,9 @@ const completeOutfits = {
     layeredPlateOutfit("head-hard"),
     layeredLeatherOutfit("head-hard"),
     acolyteOutfit,
+    subakuPrinceOutfit,
+    subakuGuardOutfit,
+    subakuGeneralOutfit,
     ...starterOutfits("head-hard"),
     plateOutfit,
     windOutfit,
@@ -2631,7 +2672,30 @@ const narrowCloak = new Map([
     characterManifestReferenceValidator.parse(fitted.cloak.withNarrowShoulders),
   ],
 ]);
+// The raised collar covers the scarf knot while leaving its tails visible.
+const subakuCourtFits = new Map([
+  [
+    "ragged-serpent-cloak",
+    characterManifestReferenceValidator.parse(
+      fitted["ragged-serpent-cloak"].withRaisedCollar,
+    ),
+  ],
+  [
+    "pact-horns",
+    characterManifestReferenceValidator.parse(fitted["pact-horns"].withLongHair),
+  ],
+]);
 const outfitFits = new Map([
+  [subakuPrinceOutfit, subakuCourtFits],
+  [subakuPrincessOutfit, subakuCourtFits],
+  [subakuGuardOutfit, subakuCourtFits],
+  [
+    subakuGeneralOutfit,
+    new Map(subakuCourtFits).set(
+      "long-field-scarf",
+      characterManifestReferenceValidator.parse(fitted["long-field-scarf"].underCloak),
+    ),
+  ],
   // The wraps replace the flared cuffs. The open skirt covers the trouser pouch.
   [
     acolyteOutfit,

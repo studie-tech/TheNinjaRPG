@@ -1256,6 +1256,13 @@
       "bytes": 1586,
       "category": "equipment",
       "format": "model"
+    },
+    "underCloak": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH7wd7uQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "4fee42d76c80827fb27adef501b7e6c215fffdb0ce1610344ded44a889b55795",
+      "bytes": 1264,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "fingerless-gloves": {
@@ -1616,6 +1623,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8gOl5skkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
       "sha256": "b0fd19c076c481accbeb3de96c2070d713be45218e9f4d8a0900c6bf9cfb6932",
       "bytes": 1616,
+      "category": "equipment",
+      "format": "model"
+    },
+    "withRaisedCollar": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCfNF1g26OYrIJuNP1pvSyz29edFtKbngjRcA",
+      "sha256": "16427ea6438ca77dc9227d77e89fee3dc709a7418b9d87fd300957ff0d21d896",
+      "bytes": 1627,
       "category": "equipment",
       "format": "model"
     }
@@ -3314,6 +3328,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8anXY0kkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
       "sha256": "c619e6f4445fa6d9c447289697fdfa8593716adf65685250005c895a02cb12d5",
       "bytes": 1432,
+      "category": "headgear",
+      "format": "model"
+    },
+    "withLongHair": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4B2GeLlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+      "sha256": "6c3679a3a082175a59a0d82c33bb8eff61d75e9419f4b86c7bc8ef258d799e39",
+      "bytes": 1453,
       "category": "headgear",
       "format": "model"
     }
