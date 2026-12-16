@@ -470,6 +470,15 @@ export const characterModelAppearancePlan = (
         isFittedFoxTail(profile) || profile === "robe" || profile === "skirt",
     );
   const belted = pants && covering.some(({ profile }) => profile === "belt");
+  const beltFit =
+    belted && !leather
+      ? appearance.body === "female" &&
+        covering.some(
+          ({ profile }) => profile === "armarmour" || profile === "bracelet",
+        )
+        ? ("female-cuffs" as const)
+        : appearance.body
+      : undefined;
   const hairDrop =
     hairLayer?.profile === "hair-flowing"
       ? { distance: cloak || belted ? 0.21 : 0.27, braided: false }
@@ -616,8 +625,7 @@ export const characterModelAppearancePlan = (
         pinToLeather: leather && layer.profile === "necklace",
         tuckWaist: leather && layer.profile === "pants",
         tuckCuffs: boots && layer.profile === "pants",
-        beltFit:
-          pants && layer.profile === "belt" && !leather ? appearance.body : undefined,
+        beltFit: layer.profile === "belt" ? beltFit : undefined,
         crownFit:
           layer === hairstyle && (wrap || headband)
             ? wrapHairFit(hairstyle.profile)
