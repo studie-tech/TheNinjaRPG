@@ -5,6 +5,30 @@ import { characterGroundNode } from "@/libs/rendering/world3d/characterGroundCon
 export const characterWalkCycles = (distance: number, scale: number) =>
   scale > 0 ? distance / (1.54 * scale) : 0;
 
+/** Follow the shortest arc, including turns across the ±π seam and interrupted turns. */
+export const createTravelTurn = () => {
+  let target: number | undefined;
+  let start = 0;
+  let arc = 0;
+  return (root: Object3D, yaw: number, now: number, snap: boolean) => {
+    if (snap || target === undefined) {
+      arc = 0;
+    } else if (target !== yaw) {
+      const delta = yaw - root.rotation.y;
+      arc = Math.atan2(Math.sin(delta), Math.cos(delta));
+      start = now;
+    }
+    target = yaw;
+    if (arc && now < start + 80) {
+      root.rotation.y = yaw - arc * (1 - MathUtils.smoothstep(now - start, 0, 80));
+      return true;
+    }
+    arc = 0;
+    root.rotation.y = yaw;
+    return false;
+  };
+};
+
 /** Blend the displayed skeleton, including secondary cloth joints, across short travel starts and stops. */
 export const createTravelPose = () => {
   let walking: boolean | undefined;
@@ -15,10 +39,11 @@ export const createTravelPose = () => {
     now: number,
     reduced: boolean,
     sample: () => boolean,
+    blendMs = 90,
   ) => {
     const next =
       !reduced && walking !== undefined && walking !== walk
-        ? capturePose(root, now)
+        ? capturePose(root, now, blendMs)
         : undefined;
     // The mixer skips unchanged tracks. Restore the exact sample before it advances.
     transition?.restore();
@@ -32,7 +57,7 @@ export const createTravelPose = () => {
   };
 };
 
-const capturePose = (root: Object3D, start: number) => {
+const capturePose = (root: Object3D, start: number, duration: number) => {
   const layout = root.children[0];
   const joints: {
     bone: Object3D;
@@ -62,9 +87,9 @@ const capturePose = (root: Object3D, start: number) => {
       }
     },
     apply: (now: number) => {
-      if (!joints.length || layout !== root.children[0] || now >= start + 90)
+      if (!joints.length || layout !== root.children[0] || now >= start + duration)
         return false;
-      const weight = 1 - MathUtils.smoothstep(now - start, 0, 90);
+      const weight = 1 - MathUtils.smoothstep(now - start, 0, duration);
       for (const j of joints) {
         j.target.copy(j.bone.position);
         j.orientation.copy(j.bone.quaternion);
