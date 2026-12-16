@@ -288,7 +288,20 @@ for (const top of scarfTops) {
 allowThirdLayer("scarf", "hooded-cloak", scarfAccessories);
 allowThirdLayer("scarf", "robe", ["armarmour", "sash", "necklace"]);
 allowThirdLayer("hooded-cloak", "plate", ["hood", "hood-horned", "scarf"]);
+
 allowThirdLayer("scarf", "crown", [...foxEars, "wide-hat"]);
+
+// The wider shoulder shell leaves room for the front clasp when the rim folds down.
+const rolledCollars = [...foxEars, "rugged-flak-jacket", "plate"];
+const rolledHeadwear = ["hood", "hood-horned", "wide-hat"];
+allowThirdLayer("hooded-cloak", "mask", rolledCollars);
+allowThirdLayer("hooded-cloak", "piercing", [...rolledCollars, ...rolledHeadwear]);
+
+export const rollsCloakRim = (layers: SpriteAppearance["layers"]) =>
+  (layers.some(({ profile }) => profile === "mask" || profile === "piercing") &&
+    layers.some(({ profile }) => rolledCollars.includes(profile))) ||
+  (layers.some(({ profile }) => profile === "piercing") &&
+    layers.some(({ profile }) => rolledHeadwear.includes(profile)));
 
 type Layer = SpriteAppearance["layers"][number];
 // A pendant on a beaded strand uses the bottom bead as its attachment point.
@@ -436,6 +449,9 @@ const tiedPonytail = characterManifestReferenceValidator.parse(
 );
 const lowRimCloak = characterManifestReferenceValidator.parse(
   fitted["hooded-cloak"].withLowRim,
+);
+const raisedCloak = characterManifestReferenceValidator.parse(
+  fitted["hooded-cloak"].aboveShoulders,
 );
 const foldedCloak = characterManifestReferenceValidator.parse(
   fitted["hooded-cloak"].withLayeredHair,
@@ -3733,6 +3749,9 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
     const shape = openCollarBeards.get(beard.profile);
     if (!shape) return;
     result.set(beard.profile, shape);
+  }
+  if (result.has("hooded-cloak") && rollsCloakRim(visibleLayers)) {
+    result.set("hooded-cloak", raisedCloak);
   }
   // Lower the front rim for a pendant worn with a face accessory.
   const needsLowRim =

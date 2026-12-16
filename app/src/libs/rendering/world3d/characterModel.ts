@@ -30,6 +30,7 @@ import {
   liftBeadsOverPendant,
   liftHoodEdge,
   lowerCharacterCollar,
+  rollCloakRim,
   tuckCharacterHair,
 } from "@/libs/rendering/world3d/characterJawContour";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
@@ -200,6 +201,7 @@ export const createCharacterModel = (
         // Match the narrower bare scalp and its slightly farther-back centre.
         if (piece.crownOnScalp) geometry.scale(0.76, 1, 0.8).translate(0, 0, -0.007);
         if (piece.hoodFold) foldCharacterHood(geometry, piece.hoodFold);
+        if (piece.rolledRim) rollCloakRim(geometry);
         if (piece.hoodOverJewelry) liftHoodEdge(geometry);
         if (piece.beadsOverPendant) liftBeadsOverPendant(geometry);
         if (piece.lowerCollar) lowerCharacterCollar(geometry);
@@ -400,6 +402,7 @@ export type CharacterModelPiece = {
   /** Covered natural body sections are removed from actor-owned triangle indices. */
   hiddenRegions?: ReadonlySet<number>;
   jawContour?: string;
+  rolledRim?: boolean;
   hoodOverJewelry?: boolean;
   beadsOverPendant?: boolean;
   lowerCollar?: boolean;
