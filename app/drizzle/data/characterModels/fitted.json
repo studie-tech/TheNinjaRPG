@@ -2851,6 +2851,13 @@
       "bytes": 1494,
       "category": "headgear",
       "format": "model"
+    },
+    "withLowerVisor": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHBbrbMQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "4be777c6b5fd4acb34df0de7250e8293611e041ebb76f421c1b064cd548d5c7f",
+      "bytes": 1497,
+      "category": "headgear",
+      "format": "model"
     }
   },
   "student-wrap-top": {
