@@ -8,6 +8,7 @@ import {
   characterModelMotionPlan,
 } from "@/libs/rendering/world3d/characterAppearance";
 import { colorCharacterGeometry } from "@/libs/rendering/world3d/characterColors";
+import { fitCharacterFacialHair } from "@/libs/rendering/world3d/characterFacialHair";
 import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
 import { characterBodyParts } from "@/validators/characterAsset";
 import type { CharacterModelProfile } from "@/validators/characterModel";
@@ -226,6 +227,48 @@ describe("3D appearance selection", () => {
     expect(walking.map((p) => p.variant)).toEqual(throwing.map((p) => p.variant));
     expect(characterModelLayoutsMatch(walking, throwing)).toBe(false);
   });
+  it("applies the selected contour only to fitted facial hair on a non-neutral jaw", () => {
+    const beard = profile("beard-full", { category: "beard" });
+    const plan = (face: string, fitted: boolean) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "male",
+          layers: [
+            { slot: "head", profile: face, color: "light" },
+            { slot: "beard", profile: beard.profile, color: "black" },
+          ],
+        },
+        new Map([
+          [face, profile(face, { category: "head" })],
+          [beard.profile, beard],
+        ]),
+        "idle",
+        fitted,
+      ).map((piece) => piece.facialHairContour);
+    expect(plan("head-round", true)).toEqual([undefined, "head-round"]);
+    expect(plan("head-hard", true)).toEqual([undefined, undefined]);
+    expect(plan("head-round", false)).toEqual([undefined, undefined]);
+  });
+
+  it("widens both sides of a round jaw without moving the back of the head", () => {
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(
+      new Float32Array([-0.055, 1.53, 0.07, 0.055, 1.53, 0.07, 0, 1.53, -0.02]),
+      3,
+    );
+    geometry.setAttribute("position", vertices);
+    const rear = vertices.getY(2);
+    fitCharacterFacialHair(geometry, "head-round");
+    expect(vertices.getX(1)).toBeGreaterThan(0.055);
+    expect(vertices.getX(0)).toBe(-vertices.getX(1));
+    expect(vertices.getY(0)).toBeGreaterThan(rear);
+    expect(vertices.getY(2)).toBe(rear);
+    expect(geometry.boundingBox?.max.x).toBe(vertices.getX(1));
+    expect(geometry.getAttribute("normal").getZ(0)).toBeFinite();
+    geometry.dispose();
+  });
+
   it("uses the beard palette when a bald character has no hair layer", () => {
     const beard = profile("beard-full", { category: "beard" });
     beard.identity.hair = { copper: [0.8, 0.2, 0.04] };

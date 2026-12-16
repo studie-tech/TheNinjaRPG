@@ -343,10 +343,12 @@ export const characterModelAppearancePlan = (
         )
       : undefined);
   // A bald character stores the chosen hair dye only on the beard.
+  const head = identity("head");
   const hairLayer = identity("hair") ?? identity("beard");
   const skin = identity("body")?.color ?? "light",
     hair = hairLayer?.color ?? "black",
-    eyes = identity("head")?.eyes ?? "blue";
+    eyes = head?.eyes ?? "blue";
+  const neutralHead = appearance.body === "male" ? "head-hard" : "head-soft";
   const identityProfile = (category: "body" | "hair" | "head") => {
     const layer = category === "hair" ? hairLayer : identity(category);
     return layer && definitions.get(layer.profile);
@@ -396,6 +398,12 @@ export const characterModelAppearancePlan = (
         variant,
         colors,
         hiddenRegions: masks.get(layer),
+        facialHairContour:
+          fitted &&
+          profile.metadata.category === "beard" &&
+          head?.profile !== neutralHead
+            ? head?.profile
+            : undefined,
         ...(profile.metadata.category === "body" && variants.animations
           ? { animations: variants.animations, rigOnly: fullCostume }
           : {}),
@@ -568,5 +576,6 @@ const characterModelPiece = (
     })),
     colors: plan.colors,
     hiddenRegions: plan.hiddenRegions,
+    facialHairContour: plan.facialHairContour,
   };
 };
