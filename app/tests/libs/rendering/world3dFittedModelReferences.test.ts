@@ -1202,8 +1202,8 @@ it.each(["Male", "Female"])(
       for (const layers of [
         [garment, scarf],
         [scarf, garment],
-      ]) {
-        const look = withSpriteEquipment(starter, layers);
+      ] as const) {
+        const look = withSpriteEquipment(starter, [...layers]);
         const refs = fittedModelReferences(look, lookup);
         expect(refs?.get("scarf")?.sha256).toBe(variant.sha256);
         expect(await resolveFittedModelReferences(look, lookup)).toEqual(refs);
@@ -1212,18 +1212,27 @@ it.each(["Male", "Female"])(
             id === "scarf" ? lookup("shirt") : lookup(id),
           ),
         ).toBeUndefined();
-        const withBeads = fittedModelReferences(
-          withSpriteEquipment(starter, [
-            ...layers,
-            { slot: "ITEM_2", profile: "beads", color: "red" },
-          ]),
-          lookup,
-        );
-        if (profile === "hood" || profile === "hood-horned")
-          expect(withBeads?.get("scarf")?.sha256).toBe(
-            fitted.scarf.withHeadwear.sha256,
-          );
-        else expect(withBeads).toBeUndefined();
+        const hood = profile === "hood" || profile === "hood-horned";
+        for (const jewel of ["beads", "necklace"] as const) {
+          const clasp = { slot: "ITEM_2", profile: jewel, color: "red" };
+          for (const order of [
+            [...layers, clasp],
+            [clasp, ...layers],
+            [layers[0], clasp, layers[1]],
+          ]) {
+            const outfit = withSpriteEquipment(starter, order);
+            const dressed = fittedModelReferences(outfit, lookup);
+            expect(dressed?.get("scarf")?.sha256).toBe(
+              hood ? fitted.scarf.withHeadwear.sha256 : variant.sha256,
+            );
+            expect(dressed?.get(jewel)?.sha256).toBe(
+              hood
+                ? fitted[jewel].withLowScarf.sha256
+                : fitted[jewel].withHighScarf.sha256,
+            );
+            expect(await resolveFittedModelReferences(outfit, lookup)).toEqual(dressed);
+          }
+        }
       }
     }
   },
@@ -1254,7 +1263,7 @@ it.each(["Male", "Female"])(
             id === profile ? undefined : lookup(id),
           ),
         ).toBeUndefined();
-        for (const extra of ["beads", "scarf", "necklace"]) {
+        for (const extra of ["beads", "necklace"]) {
           expect(
             fittedModelReferences(
               withSpriteEquipment(starter, [
@@ -1310,7 +1319,11 @@ it.each(["Male", "Female"])(
             withSpriteEquipment(dressed, [extra]),
             lookup,
           );
-          if (profile === "helmet-horned" && extra.profile === "hooded-cloak") {
+          if (profile === "scarf" && extra.profile === "hooded-cloak") {
+            expect(stack?.get("necklace")?.sha256).toBe(
+              fitted.necklace.withHighScarf.sha256,
+            );
+          } else if (profile === "helmet-horned" && extra.profile === "hooded-cloak") {
             expect(stack?.get("necklace")?.sha256).toBe(
               fitted.necklace.overCloak.sha256,
             );

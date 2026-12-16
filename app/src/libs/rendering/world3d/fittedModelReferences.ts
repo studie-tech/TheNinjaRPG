@@ -185,6 +185,18 @@ const scarfJewelry = new Map([
 
 for (const jewel of scarfJewelry.keys()) allowThirdLayer("scarf", jewel, scarfHeadwear);
 
+// A high collar lifts the scarf above the chest. Attach the jewelry to
+// its front fold so it stays clear of the outer garment.
+const highScarfJewelry = new Map([
+  [
+    "necklace",
+    characterManifestReferenceValidator.parse(fitted.necklace.withHighScarf),
+  ],
+  ["beads", characterManifestReferenceValidator.parse(fitted.beads.withHighScarf)],
+]);
+for (const jewel of highScarfJewelry.keys())
+  allowThirdLayer("scarf", jewel, [...collars, "hooded-cloak"]);
+
 type Layer = SpriteAppearance["layers"][number];
 const layerShape = (
   layers: SpriteAppearance["layers"],
@@ -205,6 +217,17 @@ const layerShape = (
       (layer.profile === "mask" || layer.profile === "piercing")
     ) {
       shape = scarfJewelry.get(outer.profile);
+      continue;
+    }
+    const clasp = highScarfJewelry.get(outer.profile);
+    if (
+      clasp &&
+      ((inner.profile === "scarf" &&
+        garmentScarves.get(layer.profile) === collarScarf) ||
+        (layer.profile === "scarf" &&
+          garmentScarves.get(inner.profile) === collarScarf))
+    ) {
+      shape = clasp;
       continue;
     }
     const alternative = shapes.get(layer.profile);
