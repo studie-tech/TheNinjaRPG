@@ -433,6 +433,8 @@ describe("3D appearance selection", () => {
       );
     const pieces = choose(true);
     expect(pieces.map((piece) => piece.shoulderFit)).toEqual(["jacket", undefined]);
+    expect(pieces.map((piece) => piece.hairDrop)).toEqual([0.27, undefined]);
+    expect(choose(false)[0]?.hairDrop).toBeUndefined();
     expect(pieces[0]?.collarTuck).toBe(true);
     expect(choose(false)[0]?.shoulderFit).toBeUndefined();
     const geometry = new BufferGeometry();
