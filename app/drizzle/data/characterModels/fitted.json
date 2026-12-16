@@ -737,6 +737,13 @@
       "bytes": 1489,
       "category": "equipment",
       "format": "model"
+    },
+    "withFoxTail": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzf1LDMemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+      "sha256": "5359a9dd8fb07692fdba81562f379d14a033f55285b80963650969176864e8cd",
+      "bytes": 1490,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "skirt": {
@@ -752,6 +759,13 @@
       "bytes": 1515,
       "category": "equipment",
       "format": "model"
+    },
+    "withFoxTail": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJY1X3AoOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
+      "sha256": "888848bf61ed5e0f5c27ca0e30ddb26be566093300887601b31a1cea689168b6",
+      "bytes": 1490,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "robe": {
@@ -765,6 +779,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4Zmc52lYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
       "sha256": "c24da65bde347294a68e2d30d5cc0a4a0707d10bd5a5608916f2f5c4a2bae033",
       "bytes": 1548,
+      "category": "equipment",
+      "format": "model"
+    },
+    "withFoxTail": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2OWvOcnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+      "sha256": "fa1ba94e92e778bd5f94914d8a719c33bccd9198bedd712c48cd2c0ca6884b01",
+      "bytes": 1526,
       "category": "equipment",
       "format": "model"
     }

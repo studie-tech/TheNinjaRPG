@@ -1051,6 +1051,52 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "opens the %s garment around a single tail in either order",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    for (const id of [
+      "yT1hFiwBqw7ZTu3eQOW9P",
+      "AOIDPvY_Ko3lPbdUxofKL",
+      "VdFaEliF0d6rz-1orjL6S",
+    ]) {
+      const tail = { slot: "LEGS", profile: id, color: "white" };
+      for (const [slot, profile] of [
+        ["CHEST", "robe"],
+        ["CHEST", "hooded-cloak"],
+        ["ITEM_1", "hooded-cloak"],
+        ["WAIST", "skirt"],
+      ] as const) {
+        const garment = { slot, profile, color: "gray" };
+        for (const layers of [
+          [garment, tail],
+          [tail, garment],
+        ]) {
+          const look = withSpriteEquipment(starter, layers);
+          const refs = fittedModelReferences(look, lookup);
+          expect(refs?.get(profile)?.sha256).toBe(fitted[profile].withFoxTail.sha256);
+          expect(await resolveFittedModelReferences(look, lookup)).toEqual(refs);
+          expect(
+            fittedModelReferences(look, (key) =>
+              key === id ? lookup("shirt") : lookup(key),
+            ),
+          ).toBeUndefined();
+          const extra =
+            profile === "skirt"
+              ? { slot: "CHEST", profile: "robe" }
+              : { slot: "WAIST", profile: "skirt" };
+          expect(
+            fittedModelReferences(
+              withSpriteEquipment(starter, [...layers, { ...extra, color: "red" }]),
+              lookup,
+            ),
+          ).toBeUndefined();
+        }
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "resolves the %s Kitsune layers and keeps the tail clear",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });
@@ -1110,9 +1156,6 @@ it.each(["Male", "Female"])(
     }
     for (const pair of [
       [wear("HEAD", ears), wear("KEYSTONE", "crown")],
-      [wear("LEGS", tail), wear("WAIST", "skirt")],
-      [wear("LEGS", tail), wear("CHEST", "robe")],
-      [wear("LEGS", tail), wear("ITEM_1", "hooded-cloak")],
       [wear("WAIST", "belt")],
     ])
       expect(
