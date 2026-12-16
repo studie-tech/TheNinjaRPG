@@ -10,6 +10,7 @@ const makeCaller = (
   missingUser = false,
   entryPaid?: boolean,
   craftingItemsChanged = false,
+  failRewardsGranted = false,
 ) => {
   const location = { sector: 1, longitude: 1, latitude: 1 };
   const quest = {
@@ -59,6 +60,7 @@ const makeCaller = (
     user: missingUser ? undefined : user,
     trackerResults: { consequences, notifications: [], questIdsUpdated: [] },
     craftingItemsChanged,
+    failRewardsGranted,
   })) as never);
   const insertItems = vi.fn().mockResolvedValue({ rowsAffected: 1 });
   const drizzle = withEmptyIsolationHistory({
@@ -108,6 +110,16 @@ describe("location quest inventory signal", () => {
   it("reports crafting settlement without quest consequences", async () => {
     const { caller } = makeCaller([], false, false, undefined, true);
     expect((await caller.checkLocationQuest()).itemsChanged).toBe(true);
+  });
+
+  it("requests inventory and profile refresh when the profile pass paid fail rewards", async () => {
+    const { caller } = makeCaller([], false, false, undefined, false, true);
+    expect(await caller.checkLocationQuest()).toMatchObject({
+      success: true,
+      itemsChanged: true,
+      inventoryChanges: undefined,
+      requiresUserRefresh: true,
+    });
   });
 
   it("reports and grants items collected in the location pass", async () => {

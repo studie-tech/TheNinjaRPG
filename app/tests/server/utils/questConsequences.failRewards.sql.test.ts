@@ -2,17 +2,20 @@ import { beforeEach, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import {
   badge,
+  item,
   quest,
   questHistory,
   questParty,
   title,
   userBadge,
   userData,
+  userItem,
   userTitle,
   userVote,
 } from "@/drizzle/schema";
 import { getNewTrackers } from "@/libs/quest";
-import { fetchUpdatedUser } from "@/server/api/routers/profile";
+import { fetchUpdatedUser, profileRouter } from "@/server/api/routers/profile";
+import { questsRouter } from "@/server/api/routers/quests";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { handleQuestConsequences } from "@/server/utils/questConsequences";
 import {
@@ -23,12 +26,14 @@ import {
 } from "@/validators/objectives";
 import { ObjectiveReward } from "@/validators/rewards";
 import {
+  insertItems,
   insertQuestHistory,
   insertQuests,
   insertUsers,
   insertUserVotes,
 } from "../../setup/factories";
 import {
+  callerFor,
   describeWithDatabase,
   getTestDatabase,
   resetTables,
@@ -55,6 +60,8 @@ const dialogObjective = DialogObjective.parse({
 describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
   beforeEach(async () => {
     await resetTables(
+      userItem,
+      item,
       userTitle,
       title,
       userBadge,
@@ -176,9 +183,10 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
     );
 
     expect(result.claimed).toBe(true);
+    expect(result.failRewardsGranted).toBe(true);
     expect(result.notifications).toEqual([
       "The mission ended in failure.",
-      "Received: Failure Badge",
+      "Received: Failure Badge, 150 ryo",
     ]);
 
     const savedUser = await db.query.userData.findFirst({
@@ -585,5 +593,152 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
       updatedAt: user!.updatedAt,
     });
     expect(nextClaim.success).toBe(true);
+  });
+
+  it("refreshes profile.getUser after a fail_quest payout and includes stacked items and scalar rewards in its toast", async () => {
+    const db = await getTestDatabase();
+    const titleId = "fail-title-profile";
+    const itemId = "fail-kunai";
+    await db.insert(title).values({
+      id: titleId,
+      name: "Fallen Strategist",
+      effects: [],
+    });
+    await insertItems([{ id: itemId, name: "Kunai", canStack: true, stackSize: 10 }]);
+    await insertQuests([
+      {
+        id: "story-fail-full",
+        name: "Doomed Full Payout",
+        questType: "story",
+        consecutiveObjectives: true,
+        requiredLevel: 1,
+        content: {
+          objectives: [
+            dialogObjective,
+            {
+              id: "fail-full-obj",
+              task: "fail_quest",
+              description: "The plan collapsed.",
+              reward_badges: [badgeId],
+              reward_titles: [titleId],
+              reward_items: [{ ids: [itemId], number: 100, quantity: 3 }],
+              reward_money: 150,
+            } as unknown as AllObjectivesType,
+          ],
+          reward: ObjectiveReward.parse({}),
+          sceneBackground: "",
+          sceneCharacters: [],
+        },
+      },
+    ]);
+    await insertQuestHistory([
+      {
+        id: "attempt-profile-refresh",
+        userId: playerId,
+        questId: "story-fail-full",
+        questType: "story",
+        completed: 0,
+        endAt: null,
+      },
+    ]);
+    await db
+      .update(userData)
+      .set({
+        questData: [
+          QuestTracker.parse({
+            id: "story-fail-full",
+            goals: [
+              ObjectiveTracker.parse({
+                id: "choice-obj",
+                done: true,
+                selectedNextObjectiveId: "fail-full-obj",
+              }),
+            ],
+          }),
+        ],
+      })
+      .where(eq(userData.userId, playerId));
+
+    const profile = await (await callerFor(profileRouter, playerId)).getUser();
+    expect(profile.userData?.money).toBe(250);
+    expect(profile.userData?.titles.map((entry) => entry.titleId)).toContain(titleId);
+    expect(
+      profile.userData?.userQuests.find((q) => q.questId === "story-fail-full")?.endAt,
+    ).not.toBeNull();
+    expect(profile.notifications.map((n) => n.name)).toContain("The plan collapsed.");
+    expect(profile.notifications.map((n) => n.name)).toContain(
+      "Received: Failure Badge, Fallen Strategist, 3x Kunai, 150 ryo",
+    );
+
+    const grantedItems = await db.query.userItem.findMany({
+      where: eq(userItem.userId, playerId),
+    });
+    expect(
+      grantedItems.map((row) => ({ itemId: row.itemId, quantity: row.quantity })),
+    ).toEqual([{ itemId, quantity: 3 }]);
+  });
+
+  it("signals inventory and profile refresh from checkLocationQuest when a fail_quest pays rewards", async () => {
+    const db = await getTestDatabase();
+    const itemId = "fail-loc-kunai";
+    await insertItems([{ id: itemId, name: "Kunai", canStack: true, stackSize: 10 }]);
+    await insertQuests([
+      {
+        id: "story-fail-loc",
+        name: "Location Fail Payout",
+        questType: "story",
+        consecutiveObjectives: true,
+        requiredLevel: 1,
+        content: {
+          objectives: [
+            dialogObjective,
+            {
+              id: "fail-loc-obj",
+              task: "fail_quest",
+              description: "Ambushed on the road.",
+              reward_items: [{ ids: [itemId], number: 100, quantity: 3 }],
+              reward_money: 150,
+            } as unknown as AllObjectivesType,
+          ],
+          reward: ObjectiveReward.parse({}),
+          sceneBackground: "",
+          sceneCharacters: [],
+        },
+      },
+    ]);
+    await insertQuestHistory([
+      {
+        id: "attempt-loc-refresh",
+        userId: playerId,
+        questId: "story-fail-loc",
+        questType: "story",
+        completed: 0,
+        endAt: null,
+      },
+    ]);
+    await db
+      .update(userData)
+      .set({
+        questData: [
+          QuestTracker.parse({
+            id: "story-fail-loc",
+            goals: [
+              ObjectiveTracker.parse({
+                id: "choice-obj",
+                done: true,
+                selectedNextObjectiveId: "fail-loc-obj",
+              }),
+            ],
+          }),
+        ],
+      })
+      .where(eq(userData.userId, playerId));
+
+    const result = await (await callerFor(questsRouter, playerId)).checkLocationQuest();
+    expect(result.success).toBe(true);
+    expect(result.itemsChanged).toBe(true);
+    expect(result.requiresUserRefresh).toBe(true);
+    expect(result.inventoryChanges).toBeUndefined();
+    expect(result.notifications).toContain("Received: 3x Kunai, 150 ryo");
   });
 });

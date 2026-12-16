@@ -8,7 +8,7 @@ import {
 import type { GameSetting } from "@/drizzle/schema";
 import { getClanBoost } from "@/libs/clanBoost";
 import { getGameSettingBoost } from "@/libs/gameSettingBoost";
-import { isQuestComplete } from "@/libs/objectives";
+import { getRewardArray, isQuestComplete } from "@/libs/objectives";
 import { boostPvpGain, boostPvpRewards, getPvpBoost } from "@/libs/pvpExperience";
 import {
   getNewTrackers,
@@ -523,4 +523,49 @@ export const getFailedObjectiveRewards = (
   if (payloads.length === 0) return undefined;
   const collapsed = collapseRewards(payloads);
   return hasReward(collapsed) ? postProcessRewards(collapsed, user) : undefined;
+};
+
+/**
+ * Summarize granted rewards (named entities with aggregated item counts plus scalar/enum
+ * payouts) for concise notification text such as fail-objective toasts.
+ */
+export const formatGrantedRewardsSummary = (
+  rewards: PostProcessedRewards,
+  granted: {
+    items: readonly { name: string; quantity: number }[];
+    jutsus: readonly { name: string }[];
+    bloodlines: readonly { name: string }[];
+    sageModes: readonly { name: string }[];
+    badges: readonly { name: string }[];
+    titles: readonly { name: string }[];
+  },
+): string[] => {
+  const itemCounts = new Map<string, number>();
+  for (const item of granted.items) {
+    if (item.quantity > 0) {
+      itemCounts.set(item.name, (itemCounts.get(item.name) ?? 0) + item.quantity);
+    }
+  }
+  const scalarAndEnumLabels = getRewardArray({
+    ...rewards,
+    reward_items: [],
+    reward_jutsus: [],
+    reward_titles: [],
+    reward_badges: [],
+    reward_bloodlines: [],
+    reward_sage_modes: [],
+    reward_hunter_items: false,
+    reward_gathering_items: false,
+  });
+  return [
+    ...granted.badges.map((entry) => entry.name),
+    ...granted.titles.map((entry) => entry.name),
+    ...[...itemCounts].map(([name, quantity]) =>
+      quantity > 1 ? `${quantity}x ${name}` : name,
+    ),
+    ...granted.jutsus.map((entry) => entry.name),
+    ...granted.bloodlines.map((entry) => entry.name),
+    ...granted.sageModes.map((entry) => entry.name),
+    ...scalarAndEnumLabels,
+  ];
 };

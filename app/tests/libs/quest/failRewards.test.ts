@@ -1,13 +1,17 @@
 import { describe, expect, it } from "bun:test";
 import type { Quest, QuestParty } from "@/drizzle/schema";
 import { getNewTrackers } from "@/libs/quest";
-import { getFailedObjectiveRewards } from "@/libs/quest/rewards";
+import {
+  formatGrantedRewardsSummary,
+  getFailedObjectiveRewards,
+} from "@/libs/quest/rewards";
 import {
   mergePartyProgress,
   projectPartyTracker,
   questPartyHelperAttemptId,
 } from "@/libs/questParty";
 import { ObjectiveTracker, QuestTracker } from "@/validators/objectives";
+import { PostProcessedRewardSchema } from "@/validators/rewards";
 import { trackerUser as makeUser, trackerQuest } from "../../setup/quest";
 
 // ---------------------------------------------------------------------------
@@ -313,5 +317,85 @@ describe("fail_quest objective rewards", () => {
     const failure = result.consequences.find((c) => c.type === "fail_quest");
     expect(failure).toEqual({ type: "fail_quest", ids: ["q1"] });
     expect(getFailedObjectiveRewards(member, result.consequences)).toBeUndefined();
+  });
+
+  it("formats named rewards, aggregated item stacks, scalar amounts, and enum grants", () => {
+    const emptyGranted = {
+      items: [],
+      jutsus: [],
+      bloodlines: [],
+      sageModes: [],
+      badges: [],
+      titles: [],
+    };
+    const rewards = PostProcessedRewardSchema.parse({
+      reward_money: 250,
+      reward_exp: 500,
+      reward_seichi_silver: 10,
+      reward_reputation: 3,
+      reward_tokens: 15,
+      reward_prestige: 20,
+      reward_clanpoints: 30,
+      reward_anbupoints: 40,
+      reward_skillpoints: 2,
+      reward_pet_experience: 120,
+      reward_ninjutsu_experience: 75,
+      reward_sage_mastery_experience: 60,
+      reward_rank: "CHUNIN",
+      reward_village_membership: "HYORIN",
+      reward_war_damage: 25,
+      reward_war_healing: 15,
+      reward_hunter_items: true,
+      reward_gathering_items: true,
+    });
+    const summary = formatGrantedRewardsSummary(rewards, {
+      ...emptyGranted,
+      badges: [{ name: "Failure Badge" }],
+      titles: [{ name: "Fallen" }],
+      items: [
+        { name: "Kunai", quantity: 10 },
+        { name: "Scroll", quantity: 1 },
+        { name: "Kunai", quantity: 5 },
+      ],
+      jutsus: [{ name: "Shadow Clone" }],
+      bloodlines: [{ name: "Sharingan" }],
+      sageModes: [{ name: "Toad Sage" }],
+    });
+
+    expect(summary).toEqual([
+      "Failure Badge",
+      "Fallen",
+      "15x Kunai",
+      "Scroll",
+      "Shadow Clone",
+      "Sharingan",
+      "Toad Sage",
+      "rank of chunin",
+      "village membership of Hyorin",
+      "250 ryo",
+      "10 seichi silver",
+      "30 clan points",
+      "40 anbu points",
+      "500 exp",
+      "120 pet experience",
+      "15 village tokens",
+      "20 prestige",
+      "3 reputation points",
+      "2 skill points",
+      "75 Ninjutsu Mastery XP",
+      "60 sage mode experience",
+      "25 war damage to enemy",
+      "15 war health restored",
+    ]);
+    // Material drop flags do not emit generic placeholder labels when no items dropped.
+    expect(
+      formatGrantedRewardsSummary(
+        PostProcessedRewardSchema.parse({
+          reward_hunter_items: true,
+          reward_gathering_items: true,
+        }),
+        emptyGranted,
+      ),
+    ).toEqual([]);
   });
 });

@@ -34,6 +34,7 @@ import {
   rollObjectiveAttackers,
 } from "@/libs/quest";
 import {
+  formatGrantedRewardsSummary,
   type GetRewardResult,
   getFailedObjectiveRewards,
   type getReward,
@@ -736,6 +737,7 @@ export const handleQuestConsequences = async (
   notifications: string[];
   claimed: boolean;
   battleAttempted: boolean;
+  failRewardsGranted: boolean;
   inventoryChanges?: InventoryQuantityChange[];
   battleUserUpdate?: Pick<UserDeltaResponse, "userPatch" | "userDelta">;
   committedActivity?: UserRecoveryActivity;
@@ -869,7 +871,7 @@ export const handleQuestConsequences = async (
         });
         notifications.push("Quest team progress will update on your next request.");
       }
-      const { battleUserUpdate, itemsRemoved, committedActivity } =
+      const { battleUserUpdate, itemsRemoved, committedActivity, failRewardsGranted } =
         await executeClaimedQuestConsequences({
           client,
           user,
@@ -892,12 +894,18 @@ export const handleQuestConsequences = async (
           itemsRemoved,
         ),
         battleAttempted: !!opponent,
+        failRewardsGranted,
         ...(battleUserUpdate ? { battleUserUpdate } : {}),
         ...(committedActivity ? { committedActivity } : {}),
       };
     }
   }
-  return { notifications, claimed: !shouldClaimUserState, battleAttempted: false };
+  return {
+    notifications,
+    claimed: !shouldClaimUserState,
+    battleAttempted: false,
+    failRewardsGranted: false,
+  };
 };
 
 /**
@@ -970,12 +978,12 @@ const executeClaimedQuestConsequences = async ({
     rewardedFailedQuestIds.size > 0 && closeQuests
       ? (async () => {
           const closedQuestIds = await closeQuests;
-          if (closedQuestIds.size === 0) return;
+          if (closedQuestIds.size === 0) return false;
           const failedObjectiveRewards = getFailedObjectiveRewards(
             user,
             failConsequences.filter((c) => !!c.ids[0] && closedQuestIds.has(c.ids[0])),
           );
-          if (!failedObjectiveRewards) return;
+          if (!failedObjectiveRewards) return false;
           const granted = await updateRewards({
             client,
             user,
@@ -989,16 +997,9 @@ const executeClaimedQuestConsequences = async ({
             const refreshed = await findUserUpdatedAt(client, user.userId);
             if (refreshed) user.updatedAt = refreshed.updatedAt;
           }
-          nameGrantedRewards(failedObjectiveRewards, granted);
-          const names = [
-            ...failedObjectiveRewards.reward_badges,
-            ...failedObjectiveRewards.reward_titles,
-            ...failedObjectiveRewards.reward_items,
-            ...failedObjectiveRewards.reward_jutsus,
-            ...failedObjectiveRewards.reward_bloodlines,
-            ...failedObjectiveRewards.reward_sage_modes,
-          ];
-          if (names.length > 0) notifications.push(`Received: ${names.join(", ")}`);
+          const summary = formatGrantedRewardsSummary(failedObjectiveRewards, granted);
+          if (summary.length > 0) notifications.push(`Received: ${summary.join(", ")}`);
+          return true;
         })()
       : undefined;
   const failRewardGrantsTitles =
@@ -1166,6 +1167,7 @@ const executeClaimedQuestConsequences = async ({
     battleUserUpdate,
     committedActivity: battleActivity ?? questActivity,
     itemsRemoved: await itemRemoval,
+    failRewardsGranted: (await failRewardPayout) ?? false,
   };
 };
 

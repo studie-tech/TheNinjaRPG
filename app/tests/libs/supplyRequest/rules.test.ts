@@ -106,6 +106,13 @@ it("withholds inventory projection when queue settlement changed other stacks", 
       startedQueuedJobs: 1,
     }),
   ).toBeUndefined();
+  expect(
+    getSupplyRequestInventoryUpdate(stack, 200, updatedAt, {
+      craftingItemsChanged: false,
+      startedQueuedJobs: 0,
+      failRewardsGranted: true,
+    }),
+  ).toBeUndefined();
 });
 
 it("withholds the entire profile projection when progression needs reconciliation", () => {
@@ -123,17 +130,20 @@ it("withholds the entire profile projection when progression needs reconciliatio
   ).toEqual({});
 });
 
-it.each(["add_item", "remove_item", "combat", "random_encounter"] as const)(
-  "withholds inventory projection for %s quest effects",
-  (type) => {
-    expect(
-      getSupplyRequestInventoryUpdate(
-        { id: "stock", itemId: "herb", quantity: 250 },
-        200,
-        new Date(),
-        { craftingItemsChanged: false, startedQueuedJobs: 0 },
-        [{ type, ids: ["quest-target"] }],
-      ),
-    ).toBeUndefined();
-  },
-);
+it.each([
+  "add_item",
+  "remove_item",
+  "combat",
+  "random_encounter",
+  "fail_quest",
+] as const)("withholds inventory projection for %s quest effects", (type) => {
+  expect(
+    getSupplyRequestInventoryUpdate(
+      { id: "stock", itemId: "herb", quantity: 250 },
+      200,
+      new Date(),
+      { craftingItemsChanged: false, startedQueuedJobs: 0 },
+      [{ type, ids: ["quest-target"] }],
+    ),
+  ).toBeUndefined();
+});
