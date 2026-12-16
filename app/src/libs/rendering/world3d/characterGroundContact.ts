@@ -14,8 +14,8 @@ import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { z } from "zod";
 import { characterAnimationNames } from "@/validators/characterSprites";
 
-const groundNode = "character_ground_contact";
-const groundTrack = `${groundNode}.position[y]`;
+export const characterGroundNode = "character_ground_contact";
+const groundTrack = `${characterGroundNode}.position[y]`;
 // A rotation vector gives the local neck axis and the turn in radians.
 const turnValidator = z
   .object({
@@ -88,7 +88,7 @@ export const readCharacterGroundContact = (model: GLTF) => {
   if (inspected.has(model)) return inspected.get(model) ?? undefined;
   const raw = model.scene.userData.characterGroundContact;
   const contact = raw === undefined ? undefined : contactValidator.parse(raw);
-  if (contact && model.scene.getObjectByName(groundNode))
+  if (contact && model.scene.getObjectByName(characterGroundNode))
     throw new Error("Character ground-contact node is reserved.");
   inspected.set(model, contact ?? null);
   return contact;
@@ -96,10 +96,10 @@ export const readCharacterGroundContact = (model: GLTF) => {
 
 /** Keep map placement on the caller's root while body, garments and attachments settle together. */
 export const configureCharacterGroundContact = (root: Object3D) => {
-  if (root.getObjectByName(groundNode))
+  if (root.getObjectByName(characterGroundNode))
     throw new Error("Character ground-contact node is reserved.");
   const contact = new Group();
-  contact.name = groundNode;
+  contact.name = characterGroundNode;
   contact.add(...root.children);
   root.add(contact);
 };
