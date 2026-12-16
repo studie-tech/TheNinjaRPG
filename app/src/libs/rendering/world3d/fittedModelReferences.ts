@@ -2569,6 +2569,19 @@ const godstormOutfit = new Map([
   ["FACE", "mask"],
 ]);
 
+const workshopOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-round"],
+  ["hair", "hair-pixie"],
+  ["legs", "loose-field-trousers"],
+  ["feet", "boots"],
+  ["HAND", "fingerless-gloves"],
+  ["CHEST", "court-coat"],
+  ["NECK", "neck-wrap"],
+  ["glasses", "glasses"],
+  ["HEAD", "headwear-54ce832f68"],
+]);
+
 const completeOutfits = {
   female: [
     horizonScout,
@@ -2709,6 +2722,7 @@ const completeOutfits = {
     subakuGeneralOutfit,
     frostWardenOutfit,
     severedDawnOutfit,
+    workshopOutfit,
     godstormOutfit,
     ...starterOutfits("head-hard"),
     plateOutfit,
@@ -2905,7 +2919,25 @@ const subakuCourtFits = new Map([
     characterManifestReferenceValidator.parse(fitted["pact-horns"].withLongHair),
   ],
 ]);
+const workshopCoat = characterManifestReferenceValidator.parse(
+  fitted["court-coat"].withWorkshopCoat,
+);
+
+/** Only the complete workshop outfit uses the shorter body and oversized head. */
+export const usesWorkshopProportions = (coat?: CharacterManifestReference) =>
+  coat?.sha256 === workshopCoat.sha256;
+
 const outfitFits = new Map([
+  [
+    workshopOutfit,
+    new Map([
+      ["court-coat", workshopCoat],
+      [
+        "glasses",
+        characterManifestReferenceValidator.parse(fitted.glasses.withWorkshopCoat),
+      ],
+    ]),
+  ],
   // The tall breastplate closes the neck beneath the visor. The shorter
   // cloak collar leaves room for the helmet to turn.
   [

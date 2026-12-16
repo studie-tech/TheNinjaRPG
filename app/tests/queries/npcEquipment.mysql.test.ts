@@ -1453,6 +1453,42 @@ describeWithDatabase("NPC visual equipment", () => {
       expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
     }
   });
+  it("reconstructs the workshop outfit from four cosmetic slots for either portrait", async () => {
+    const db = await getTestDatabase();
+    const actor = {
+      userId: "3wpecyEAeGA-swfu_rkJQ",
+      avatar: "https://ui0arpl8sm.ufs.sh/f/nhCBiKL9j_K2_a53BLpnL.png",
+      avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-sFsXKkXBcfLmYY8Qfnl1z.png",
+      isAi: true,
+    };
+    await insertGarmentDesign(
+      "boots",
+      "Pilgrim Boots",
+      "37f267880aef3a17df93c15665020824fe043aade6db65be3fe196acb6c92d08",
+    );
+    await insertGarmentDesign(
+      "headwear-54ce832f68",
+      "Knitted Cap",
+      "ec7749b8f55101d060b437d39b1f9da6235d1ab891cb39e64313671735af98b5",
+    );
+    await insertUsers([actor]);
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+    expect(cosmeticSlots.map((row) => row.variantId).sort()).toEqual([
+      "outfit-court-coat-workshop",
+      "outfit-knitted-cap-workshop",
+      "outfit-pilgrim-boots-workshop",
+      "outfit-wanderer-trousers-workshop",
+    ]);
+    const appearance = resolveWorldActorAppearance(actor);
+    expect(
+      appearance?.layers.some((layer) => layer.profile === "headwear-54ce832f68"),
+    ).toBe(true);
+    expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
+    expect(resolveWorldActorAppearance({ ...actor, avatar: null })).toEqual(appearance);
+  });
+
   it("keeps the court and cellar dyes on their own garments", async () => {
     const db = await getTestDatabase();
     const actors = [
