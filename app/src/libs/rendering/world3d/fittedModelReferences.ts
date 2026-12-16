@@ -2653,6 +2653,32 @@ const leatherSeparates = new Map([
   ["WAIST", "belt"],
 ]);
 
+const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
+  const has = (id: string) => layers.some(({ profile }) => profile === id);
+  const leather = has("leather");
+  const belt = has("belt");
+  const band = has("headband");
+  return layers.every(({ slot, profile }) => {
+    if (
+      slot === "head" ||
+      starterLayers.has(profile) ||
+      (slot && leatherSeparates.get(slot) === profile)
+    )
+      return true;
+    if (!(leather || belt || band)) return false;
+    // Keep the pendant on its complete leather fit. The loose drape cuts
+    // through the jacket when combined with other accessories.
+    if (leather && has("necklace")) return false;
+    if (profile === "crown") return !band;
+    if (profile === "legarmour") return !has("tabi") && !has("footarmour");
+    // The sleeves, pouch and sash occupy the forearm sweep during falls.
+    if (armGarment(profile) || profile === "bracelet")
+      return !leather && !belt && !has("sash");
+    if (["mask", "beads", "sash", "necklace"].includes(profile)) return !leather;
+    return ["ring", "tabi", "footarmour", "piercing", "glasses"].includes(profile);
+  });
+};
+
 const layeredLeatherOutfit = (head: "head-hard" | "head-soft") =>
   new Map([
     ...starterClothes(head),
@@ -3789,14 +3815,7 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
       !(coversBeard && slot === "beard"),
   );
   const variants = matchedSet && outfitFits.get(matchedSet);
-  const separates =
-    !matchedSet &&
-    appearance.layers.every(
-      ({ slot, profile }) =>
-        slot === "head" ||
-        starterLayers.has(profile) ||
-        (slot && leatherSeparates.get(slot) === profile),
-    );
+  const separates = !matchedSet && fitsStarterSeparates(appearance.layers);
   const slots = new Set<string>();
   const accessories = new Set<string>();
   const result = new Map<string, CharacterManifestReference>();
