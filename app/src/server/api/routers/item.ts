@@ -890,8 +890,8 @@ export const itemRouter = createTRPCRouter({
         // Record the deletion before retryable cleanup loses the item's metadata.
         await insertActionLogForDelete(ctx.drizzle, ctx, entry);
       }
-      // Variant saves and item grants both require a live parent, so both cleanup lists
-      // can be read together once it is gone.
+      // Variant saves require a live parent; load variant and owner cleanup lists together
+      // once the parent is gone.
       const [variants, owners] = await Promise.all([
         listItemVariantForDelete(ctx.drizzle, input),
         listItemOwnersForDelete(ctx.drizzle, input),
