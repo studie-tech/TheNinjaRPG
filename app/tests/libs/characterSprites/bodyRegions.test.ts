@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   type CharacterCatalog,
   spriteBodyPartMasks,
+  visibleSpriteLayers,
 } from "@/libs/characterSprites/catalog";
 import { characterBodyParts } from "@/validators/characterAsset";
 import type { SpriteLayer } from "@/validators/characterSprites";
@@ -36,6 +37,31 @@ const selection = (profile: string, slot?: string): SpriteLayer => ({
 });
 
 describe("modular body sections", () => {
+  it.each([
+    ["shirt", "shirt", "CHEST"],
+    ["shirt", "shirt", "wardrobe-tops"],
+    ["legs", "pants", "LEGS"],
+    ["feet", "sandals", "FEET"],
+  ] as const)(
+    "covers the %s garment when %s is equipped through %s",
+    (slot, garment, equippedSlot) => {
+      const base = selection(garment, slot);
+      const equipped = selection(garment, equippedSlot);
+      const outer = selection("outer", "ITEM_1");
+      const replacement = { ...design("equipment", []), replacementSlots: [slot] };
+      const designs = { [garment]: replacement, outer: replacement };
+      const visible = (layers: SpriteLayer[]) =>
+        visibleSpriteLayers({ designs }, { version: 1, body: "male", layers });
+      expect(visible([base, equipped])).toEqual([equipped]);
+      expect(visible([base, outer, equipped])).toEqual([outer]);
+      expect(visible([base, equipped, outer])).toEqual([outer]);
+      expect(visible([base, equipped, selection("belt")])).toEqual([
+        equipped,
+        selection("belt"),
+      ]);
+    },
+  );
+
   it("replaces pants legs with armour while retaining their hips and the body's uncovered hands", () => {
     const body = selection("body"),
       pants = selection("pants", "legs"),
