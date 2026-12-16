@@ -10,6 +10,7 @@ import {
   NotEqualStencilFunc,
   ReplaceStencilOp,
   Skeleton,
+  Sprite,
   Vector3,
 } from "three";
 import { SECTOR_WALK_STEP_MS } from "@/drizzle/constants";
@@ -534,4 +535,59 @@ it("samples bridge support after crowd offsets and returns to the water surface 
   f.actors.sync(f.snapshot);
   f.update(2000);
   expect(record.root.position.y).toBe(0);
+});
+
+it("retains a single travel portrait through retries and replaces it with the moving model", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+  const f = fixture();
+  const sprite = new Sprite();
+  const dispose = vi.fn(() => {
+    sprite.removeFromParent();
+    sprite.material.dispose();
+  });
+  const image = vi
+    .spyOn(billboards, "loadWorldBillboard")
+    .mockResolvedValue({ sprite, dispose });
+  const unavailable = new Error("Missing model");
+  f.load.mockRejectedValueOnce(unavailable).mockRejectedValueOnce(unavailable);
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const actor = f.actors.records.get("user:other")!;
+  expect(sprite.parent).toBe(actor.root);
+  f.update(30999);
+  expect(f.load).toHaveBeenCalledTimes(1);
+  clock.mockReturnValue(31000);
+  f.update(31000);
+  await settle();
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(image).toHaveBeenCalledTimes(1);
+  expect(sprite.parent).toBe(actor.root);
+  clock.mockReturnValue(61000);
+  f.update(61000);
+  expect(sprite.parent).toBe(actor.root);
+  await settle();
+  expect(actor.model?.root.parent).toBe(actor.root);
+  expect(sprite.parent).toBeNull();
+  expect(dispose).toHaveBeenCalledTimes(1);
+  expect(actor.retry).toBeUndefined();
+  f.update(92000);
+  expect(f.load).toHaveBeenCalledTimes(3);
+});
+
+it("does not retry a successful portrait-only travel actor", async () => {
+  const f = fixture();
+  const sprite = new Sprite();
+  const dispose = () => sprite.material.dispose();
+  const image = vi
+    .spyOn(billboards, "loadWorldBillboard")
+    .mockResolvedValue({ sprite, dispose });
+  f.snapshot.users[0]!.spriteAppearance = undefined;
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  f.update(62000);
+  expect(image).toHaveBeenCalledTimes(1);
+  expect(f.load).not.toHaveBeenCalled();
 });
