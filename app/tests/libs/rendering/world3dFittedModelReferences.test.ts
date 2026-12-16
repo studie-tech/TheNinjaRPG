@@ -3286,3 +3286,62 @@ it.each([
     ).toBeUndefined();
   },
 );
+
+it.each([
+  {
+    name: "Subaku Prince",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzT6SrXREUitJKAXwp5ZWhojMyv4gO2kaPrdYn",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-xTNHMGxI5PzIP7vVWd_OO.png",
+    scarf: false,
+  },
+  {
+    name: "Subaku Princess",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzezoMaEw9S8VReqhaitN7XMmEsl9YOz6rxW2k",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-oInW9JfXFgmP3YVdxnS4x.png",
+    scarf: false,
+  },
+  {
+    name: "Subaku Guard",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzM4sGF31cLXcweuU7CfBRq2T3S1iWhVAz8Glb",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-YHxwGb2kk9iQNT3YabF9w.png",
+    scarf: false,
+  },
+  {
+    name: "Subaku General",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzjXr8HCImc39ZTe6WMYKBx5v7QSbuFdLykit8",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-LIabS-_RELg6xbneXMrnj.png",
+    scarf: true,
+  },
+] as const)(
+  "fits the raised collar and long hair for $name",
+  ({ avatar, avatarLight, scarf }) => {
+    const look = resolveWorldActorAppearance({ isAi: true, avatar });
+    if (!look) throw Error("Missing court outfit");
+    expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
+    const refs = fittedModelReferences(look, lookup);
+    expect(new Set(refs?.keys())).toEqual(
+      new Set(look.layers.map(({ profile }) => profile)),
+    );
+    expect(refs?.get("ragged-serpent-cloak")?.sha256).toBe(
+      fitted["ragged-serpent-cloak"].withRaisedCollar.sha256,
+    );
+    expect(refs?.get("pact-horns")?.sha256).toBe(
+      fitted["pact-horns"].withLongHair.sha256,
+    );
+    expect(refs?.get("long-field-scarf")?.sha256).toBe(
+      scarf ? fitted["long-field-scarf"].underCloak.sha256 : undefined,
+    );
+    expect(
+      fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+    ).toEqual(refs);
+    expect(
+      fittedModelReferences(look, (id) =>
+        id === "hair-long" ? undefined : lookup(id),
+      ),
+    ).toBeUndefined();
+  },
+);
