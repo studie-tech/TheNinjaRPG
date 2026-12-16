@@ -1904,19 +1904,20 @@ export const findCypherQueueMemberForUser = (
     with: { clanBattle: true },
   });
 
-/** Atomically transition an awake user in the boss sector to QUEUED with no other reservations. */
+/** Atomically transition a ready user in the boss sector to QUEUED with no other reservations. */
 export const updateUserDataToQueuedForCypher = (
   client: Pick<DrizzleClient, "update">,
   userId: string,
   sectorNum: number,
+  readiness?: ActionReadinessWrite,
 ) =>
   client
     .update(userData)
-    .set({ status: "QUEUED" })
+    .set({ ...readiness?.set, status: "QUEUED" })
     .where(
       and(
         eq(userData.userId, userId),
-        eq(userData.status, "AWAKE"),
+        readiness?.where ?? eq(userData.status, "AWAKE"),
         eq(userData.isBanned, false),
         eq(userData.sector, sectorNum),
         isNull(userData.battleId),

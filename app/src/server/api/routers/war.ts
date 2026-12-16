@@ -1135,6 +1135,7 @@ export const warRouter = createTRPCRouter({
         ctx.drizzle,
         ctx.userId,
         targetSector,
+        readiness,
       );
       if (claimedUser.rowsAffected === 0)
         return errorResponse(
@@ -1155,8 +1156,13 @@ export const warRouter = createTRPCRouter({
           rules.cypherHuntMaxConcurrentTeams,
         );
         if (created.rowsAffected === 0) {
-          await wakeQueuedUser(ctx.drizzle, ctx.userId);
-          return errorResponse("Maximum active groups reached for this Cypher Boss");
+          const wake = await wakeQueuedUser(ctx.drizzle, ctx.userId);
+          return actionReadinessResponse(
+            errorResponse("Maximum active groups reached for this Cypher Boss"),
+            readiness,
+            ctx.drizzle,
+            wake.rowsAffected > 0 ? { status: "AWAKE" } : null,
+          );
         }
       }
 
@@ -1173,14 +1179,24 @@ export const warRouter = createTRPCRouter({
         );
         if (seated.rowsAffected === 0) {
           if (isCreating) await deleteUnclaimedBattleQueue(ctx.drizzle, teamId);
-          await wakeQueuedUser(ctx.drizzle, ctx.userId);
-          return errorResponse("This group is full or no longer available");
+          const wake = await wakeQueuedUser(ctx.drizzle, ctx.userId);
+          return actionReadinessResponse(
+            errorResponse("This group is full or no longer available"),
+            readiness,
+            ctx.drizzle,
+            wake.rowsAffected > 0 ? { status: "AWAKE" } : null,
+          );
         }
       } catch (error) {
         if (isCreating) await deleteUnclaimedBattleQueue(ctx.drizzle, teamId);
-        await wakeQueuedUser(ctx.drizzle, ctx.userId);
+        const wake = await wakeQueuedUser(ctx.drizzle, ctx.userId);
         if (isMysqlDuplicateKeyError(error))
-          return errorResponse("You are already in a group queue");
+          return actionReadinessResponse(
+            errorResponse("You are already in a group queue"),
+            readiness,
+            ctx.drizzle,
+            wake.rowsAffected > 0 ? { status: "AWAKE" } : null,
+          );
         throw error;
       }
 
