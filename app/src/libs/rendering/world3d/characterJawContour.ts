@@ -55,15 +55,41 @@ export const lowerCharacterCollar = (geometry: BufferGeometry) => {
   geometry.computeBoundingSphere();
 };
 
-/** Lift the temple locks clear of the ear or glasses without moving the bangs or nape. */
-export const tuckCharacterHair = (geometry: BufferGeometry, fit: "glasses" | "ear") => {
+/** Fit the hair once in bind space so every pose shares the same silhouette. */
+export const tuckCharacterHair = (
+  geometry: BufferGeometry,
+  fit?: "glasses" | "ear",
+  underCrown = false,
+) => {
   const position = geometry.getAttribute("position");
   const height = fit === "glasses" ? 1.638 : 1.602;
   for (let i = 0; i < position.count; i++) {
     const x = Math.abs(position.getX(i)),
       y = position.getY(i),
       z = position.getZ(i);
-    if (x <= 0.025 || z <= -0.07 || z >= 0.16 || y <= 1.42 || y >= height + 0.09)
+    if (underCrown && y > 1.53 && y < 1.858) {
+      // The circlet is elliptical and centred one centimetre behind the head origin.
+      const radius = Math.hypot(x / 0.131, (z + 0.01) / 0.15);
+      if (radius > 0.88) {
+        const weight =
+          MathUtils.smoothstep(y, 1.53, 1.605) *
+          (1 - MathUtils.smoothstep(y, 1.79, 1.858));
+        // Taper toward the inside of the band without flattening adjacent strands together.
+        const excess = radius - 0.88;
+        const pressed = 0.88 + excess / (1 + excess / 0.081);
+        const scale = 1 - weight * (1 - pressed / radius);
+        position.setX(i, position.getX(i) * scale);
+        position.setZ(i, (z + 0.01) * scale - 0.01);
+      }
+    }
+    if (
+      !fit ||
+      x <= 0.025 ||
+      z <= -0.07 ||
+      z >= 0.16 ||
+      y <= 1.42 ||
+      y >= height + 0.09
+    )
       continue;
     const temple =
       MathUtils.smoothstep(x, 0.025, 0.067) *

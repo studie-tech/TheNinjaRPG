@@ -347,6 +347,48 @@ describe("3D appearance selection", () => {
     expect(geometry.getAttribute("normal").array.every(Number.isFinite)).toBe(true);
   });
 
+  it("fits the band only on exposed hair that needs compression", () => {
+    const plan = (id: string, fitted: boolean) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "male",
+          layers: [
+            { slot: "hair", profile: id, color: "black" },
+            { slot: "HEAD", profile: "crown", color: "gold" },
+          ],
+        },
+        new Map([
+          [id, profile(id, { category: "hair" })],
+          ["crown", profile("crown")],
+        ]),
+        "idle",
+        fitted,
+      ).map((piece) => piece.underCrown);
+    expect(plan("hair-topknot", true)).toEqual([true, false]);
+    expect(plan("hair-bob", true)).toEqual([true, false]);
+    expect(plan("hair-short", true)).toEqual([false, false]);
+    expect(plan("hair-topknot", false)).toEqual([false, false]);
+  });
+  it("preserves strand depth, side symmetry and the ends beyond the crown", () => {
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(
+      new Float32Array([
+        -0.16, 1.71, -0.01, 0.16, 1.71, -0.01, 0.14, 1.71, -0.01, 0, 1.71, 0.05, 0.15,
+        1.35, -0.18, 0.15, 1.9, -0.15,
+      ]),
+      3,
+    );
+    geometry.setAttribute("position", vertices);
+    const original = vertices.array.slice();
+    tuckCharacterHair(geometry, undefined, true);
+    expect(vertices.getX(1)).toBeLessThan(0.131);
+    expect(vertices.getX(1)).toBeGreaterThan(vertices.getX(2));
+    expect(vertices.getX(0)).toBe(-vertices.getX(1));
+    expect(vertices.array.slice(9)).toEqual(original.slice(9));
+    expect(geometry.getAttribute("normal").array.every(Number.isFinite)).toBe(true);
+  });
+
   it("widens both sides of a round jaw without moving the back of the head", () => {
     const geometry = new BufferGeometry();
     const vertices = new BufferAttribute(

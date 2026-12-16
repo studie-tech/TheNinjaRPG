@@ -31,6 +31,7 @@ import {
   hasFittedHairline,
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
+  usesCrownHairFit,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { characterModelNodes } from "@/libs/rendering/world3d/modelNodes";
@@ -349,14 +350,19 @@ export const characterModelAppearancePlan = (
   const skin = identity("body")?.color ?? "light",
     hair = hairLayer?.color ?? "black",
     eyes = head?.eyes ?? "blue";
-  const templeFit =
-    fitted && hairLayer && hasFittedHairline(hairLayer.profile)
-      ? covering.some(({ profile }) => profile === "glasses")
-        ? ("glasses" as const)
-        : covering.some(({ profile }) => profile === "mask" || profile === "piercing")
-          ? ("ear" as const)
-          : undefined
-      : undefined;
+  const shapeHair = fitted && hairLayer && hasFittedHairline(hairLayer.profile);
+  const underCrown =
+    fitted &&
+    hairLayer &&
+    usesCrownHairFit(hairLayer.profile) &&
+    covering.some(({ profile }) => profile === "crown");
+  const templeFit = shapeHair
+    ? covering.some(({ profile }) => profile === "glasses")
+      ? ("glasses" as const)
+      : covering.some(({ profile }) => profile === "mask" || profile === "piercing")
+        ? ("ear" as const)
+        : undefined
+    : undefined;
   const neutralHead = appearance.body === "male" ? "head-hard" : "head-soft";
   const identityProfile = (category: "body" | "hair" | "head") => {
     const layer = category === "hair" ? hairLayer : identity(category);
@@ -407,6 +413,7 @@ export const characterModelAppearancePlan = (
         variant,
         colors,
         hiddenRegions: masks.get(layer),
+        underCrown: layer === hairLayer && underCrown,
         templeFit: layer === hairLayer ? templeFit : undefined,
         lowerCollar:
           fitted &&
@@ -594,6 +601,7 @@ const characterModelPiece = (
     colors: plan.colors,
     hiddenRegions: plan.hiddenRegions,
     jawContour: plan.jawContour,
+    underCrown: plan.underCrown,
     templeFit: plan.templeFit,
     lowerCollar: plan.lowerCollar,
   };
