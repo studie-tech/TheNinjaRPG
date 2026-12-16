@@ -3,9 +3,12 @@ import {
   AnimationClip,
   Bone,
   BoxGeometry,
+  GreaterDepth,
   Group,
   Mesh,
   MeshBasicMaterial,
+  NotEqualStencilFunc,
+  ReplaceStencilOp,
   Skeleton,
   Vector3,
 } from "three";
@@ -206,6 +209,18 @@ it("keeps only the viewer's occluded silhouette and releases it with the actor",
   expect(silhouette.container.parent).toBe(f.actors.container);
   expect(silhouette.container.children).toHaveLength(1);
   expect(material.stencilWrite).toBe(true);
+  expect(material.stencilZPass).toBe(ReplaceStencilOp);
+  const overlay = silhouette.container.children[0];
+  if (!(overlay instanceof Mesh) || !(overlay.material instanceof MeshBasicMaterial))
+    throw new Error("Missing player silhouette");
+  const paint = overlay.material;
+  expect(paint.depthFunc).toBe(GreaterDepth);
+  expect(paint.depthWrite).toBe(false);
+  expect(paint.stencilWrite).toBe(true);
+  expect(paint.stencilFunc).toBe(NotEqualStencilFunc);
+  expect(paint.stencilRef).toBe(material.stencilRef);
+  expect(paint.stencilWriteMask & paint.stencilRef).toBe(paint.stencilRef);
+  expect(paint.stencilZPass).toBe(ReplaceStencilOp);
   expect(f.actors.records.get("user:other")?.occlusion).toBeUndefined();
   f.visible("outside");
   f.update(1200);

@@ -24,7 +24,9 @@ export const createCharacterOcclusion = (actor: Group) => {
       stencilWrite: true,
       stencilRef: 1,
       stencilFunc: NotEqualStencilFunc,
-      stencilWriteMask: 0,
+      // Mark the first hidden surface so overlapping hair, clothing and
+      // skin blend only once per sample, regardless of mesh order.
+      stencilZPass: ReplaceStencilOp,
     }),
     paints = new Map<string, MeshBasicMaterial>([["false/false", material]]),
     parts = new Map<Mesh, Mesh>(),
