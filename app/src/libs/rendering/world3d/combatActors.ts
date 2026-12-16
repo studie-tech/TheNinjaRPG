@@ -40,6 +40,7 @@ import {
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
+import { canonicalJson } from "@/utils/canonicalJson";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import type { SpriteAction } from "@/validators/characterSprites";
 
@@ -316,7 +317,7 @@ export const createWorldCombatActors = (options: {
       record.ring.scale.setScalar(scale);
       if (seek) record.arrival = undefined;
       const appearance = resolveWorldActorAppearance(user),
-        signature = JSON.stringify(appearance ?? user.avatar ?? IMG_AVATAR_DEFAULT);
+        signature = canonicalJson(appearance ?? user.avatar ?? IMG_AVATAR_DEFAULT);
       if (signature !== record.signature) {
         record.signature = signature;
         load(record);

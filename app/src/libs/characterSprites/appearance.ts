@@ -200,7 +200,7 @@ export const resolveSpriteEquipment = (
   cosmetics?: SpriteUser["cosmeticSlots"],
 ) => {
   const result: Record<string, SpriteLayer> = {};
-  const equipped = [...(items ?? [])]
+  const equipped = (items ?? [])
     .filter(
       (entry) =>
         entry.equipped &&
@@ -211,11 +211,7 @@ export const resolveSpriteEquipment = (
         (!entry.craftingFinishedAt ||
           new Date(entry.craftingFinishedAt).getTime() <= Date.now()),
     )
-    .sort(
-      (a, b) =>
-        (a.equipped ?? "").localeCompare(b.equipped ?? "") ||
-        (a.item?.id ?? "").localeCompare(b.item?.id ?? ""),
-    );
+    .sort(compareSpriteItems);
   for (const owned of equipped) {
     if (!owned.item || !owned.equipped) continue;
     const variant =
@@ -265,6 +261,32 @@ export const withSpriteEquipment = (
   );
   for (const layer of equipment) layers.set(layer.slot ?? layer.profile, layer);
   return { ...base, layers: [...layers.values()] };
+};
+
+type SpriteItemOrder = { equipped?: string; itemId?: string; item?: { id?: string } };
+const compareSpriteItems = (a: SpriteItemOrder, b: SpriteItemOrder) =>
+  (a.equipped ?? "").localeCompare(b.equipped ?? "") ||
+  (a.itemId ?? a.item?.id ?? "").localeCompare(b.itemId ?? b.item?.id ?? "");
+
+/**
+ * Rebuild from the preloaded visuals in the same slot order as resolveSpriteEquipment.
+ * Inventory order and persisted object key order can both change between turns.
+ * Layer order is part of the replay delta and the 3D actor's model identity.
+ */
+export const withCapturedSpriteEquipment = (
+  base: SpriteAppearance,
+  items: readonly { id: string; itemId: string; equipped: string; quantity: number }[],
+  equipment: Readonly<Record<string, SpriteLayer>>,
+) => {
+  const active = items.filter(
+    ({ id, equipped, quantity }) =>
+      equipped !== "NONE" && quantity > 0 && equipment[id]?.slot === equipped,
+  );
+  active.sort(compareSpriteItems);
+  return withSpriteEquipment(
+    base,
+    active.flatMap(({ id }) => equipment[id] ?? []),
+  );
 };
 
 /** Visual fields shared by selected-variant joins and full catalogue entries. */
