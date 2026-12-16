@@ -266,3 +266,35 @@ export const liftHoodEdge = (geometry: BufferGeometry) => {
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
 };
+
+/** Raise the centre of the bead strand over the pendant while keeping each bead rigid. */
+export const liftBeadsOverPendant = (geometry: BufferGeometry) => {
+  const position = geometry.getAttribute("position");
+  // The fitted strand contains 30 consecutive beads at each detail level.
+  const stride = position.count / 30;
+  if (!Number.isInteger(stride)) return;
+  for (let start = 0; start < position.count; start += stride) {
+    let x = 0,
+      z = 0;
+    for (let i = start; i < start + stride; i++) {
+      x += position.getX(i);
+      z += position.getZ(i);
+    }
+    if (z / stride < 0.08) continue;
+    const centre = x / stride;
+    const side = Math.abs(centre);
+    if (side >= 0.07) continue;
+    // Bring the outer pair inward to keep the spacing even as the centre rises.
+    const outer = side > 0.045;
+    const weight = MathUtils.clamp((0.054 - side) / 0.032, 0, 1);
+    const rise = outer ? 0.018 : 0.04 * weight;
+    const forward = outer ? 0.008 : 0.038 * weight;
+    for (let i = start; i < start + stride; i++) {
+      if (outer) position.setX(i, position.getX(i) - Math.sign(centre) * 0.004);
+      position.setY(i, position.getY(i) + rise);
+      position.setZ(i, position.getZ(i) + forward);
+    }
+  }
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+};
