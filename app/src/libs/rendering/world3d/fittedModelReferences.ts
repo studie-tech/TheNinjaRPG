@@ -449,6 +449,8 @@ const layerShape = (
       continue;
     if (extra || layer.profile === outer.profile) return;
     extra = true;
+    // The forehead band leaves the fitted neckline and its drape unchanged.
+    if (layer.profile === "headband" && neckwear.includes(outer.profile)) continue;
     if (
       inner.profile === "scarf" &&
       scarfJewelry.has(outer.profile) &&
@@ -2660,14 +2662,29 @@ const leatherSeparates = new Map([
 
 // A forehead band leaves the collar free. Each outer layer still needs
 // clearance for the other garments during turns and falls.
-const clearOfJacket = [...footwear, "piercing", "ring"];
+const clearOfJacket = [...footwear, "piercing", "ring", ...neckwear];
 const bandOutfits = new Map([
   ["plate", clearOfJacket],
   ["rugged-flak-jacket", clearOfJacket],
   ["kitsune-armor", [...clearOfJacket, "skirt"]],
   ["robe", [...clearOfJacket, "mask"]],
-  ["hooded-cloak", ["legarmour", "sash"]],
-  ["scarf", [...footwear, ...arms, "mask", "piercing", "sash", "skirt"]],
+  ["hooded-cloak", ["legarmour", "sash", ...neckwear]],
+  [
+    "scarf",
+    [
+      ...footwear,
+      ...arms,
+      "mask",
+      "piercing",
+      "sash",
+      "skirt",
+      ...collars,
+      "hooded-cloak",
+      "robe",
+      "necklace",
+      "beads",
+    ],
+  ],
   [
     "skirt",
     ["beads", "kitsune-armor", "legarmour", "mask", "necklace", "piercing", "scarf"],

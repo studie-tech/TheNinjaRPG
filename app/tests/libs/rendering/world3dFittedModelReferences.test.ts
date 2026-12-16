@@ -5124,6 +5124,50 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "preserves fitted %s collar and jewelry shapes under a forehead band",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const band = { slot: "HEAD", profile: "headband", color: "black" as const };
+    const tops = [
+      "plate",
+      "robe",
+      "kitsune-armor",
+      "rugged-flak-jacket",
+      "hooded-cloak",
+    ];
+    const drapes = [
+      { slot: "ITEM_1", profile: "beads", color: "red" as const },
+      { slot: "KEYSTONE", profile: "necklace", color: "red" as const },
+      { slot: "WAIST", profile: "scarf", color: "black" as const },
+    ];
+    for (const [index, drape] of drapes.entries()) {
+      for (const layer of [
+        ...tops.map((profile) => ({ slot: "CHEST", profile, color: "black" as const })),
+        ...drapes.slice(0, index),
+      ]) {
+        const pair = fittedModelReferences(
+          withSpriteEquipment(starter, [layer, drape]),
+          lookup,
+        );
+        expect(pair).toBeDefined();
+        for (const order of [
+          [band, layer, drape],
+          [drape, layer, band],
+        ]) {
+          const fit = fittedModelReferences(
+            withSpriteEquipment(starter, order),
+            lookup,
+          );
+          expect(fit?.get("headband")?.sha256).toBe(fitted.headband.manifest.sha256);
+          expect(fit?.get(layer.profile)).toEqual(pair?.get(layer.profile));
+          expect(fit?.get(drape.profile)).toEqual(pair?.get(drape.profile));
+        }
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "checks the %s starter accessories against the other garments in either order",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });
