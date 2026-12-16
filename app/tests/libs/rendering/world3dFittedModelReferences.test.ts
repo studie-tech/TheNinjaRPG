@@ -1071,6 +1071,62 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "fits the %s head accessory to its rim in both equip orders",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    for (const [id, profile, variant] of [
+      ...["hood", "hood-horned"].flatMap(
+        (id) =>
+          [
+            [id, "crown", fitted.crown.withHood],
+            [id, "piercing", fitted.piercing.withHood],
+          ] as const,
+      ),
+      ["wide-hat", "crown", fitted.crown.withWideHat],
+      ["wide-hat", "piercing", fitted.piercing.withWideHat],
+      ["helmet-horned", "crown", fitted.crown.withHelmet],
+      ["helmet-horned", "piercing", fitted.piercing.withHelmet],
+      ...["H910LySdhM5FzVjAiMOo-", "ce0mFLGVHWramfRoOzc-g"].flatMap(
+        (id) =>
+          [
+            [id, "crown", fitted.crown.withFoxEars],
+            [id, "hooded-cloak", fitted["hooded-cloak"].withLayeredHair],
+          ] as const,
+      ),
+    ] as const) {
+      const head = { slot: "HEAD", profile: id, color: "gray" };
+      const accessory = {
+        slot: profile === "hooded-cloak" ? "CHEST" : "KEYSTONE",
+        profile,
+        color: "blue",
+      };
+      for (const layers of [
+        [head, accessory],
+        [accessory, head],
+      ]) {
+        const look = withSpriteEquipment(starter, layers);
+        const refs = fittedModelReferences(look, lookup);
+        expect(refs?.get(profile)?.sha256).toBe(variant.sha256);
+        expect(await resolveFittedModelReferences(look, lookup)).toEqual(refs);
+        expect(
+          fittedModelReferences(look, (key) =>
+            key === id ? lookup("shirt") : lookup(key),
+          ),
+        ).toBeUndefined();
+        expect(
+          fittedModelReferences(
+            withSpriteEquipment(starter, [
+              ...layers,
+              { slot: "ITEM_2", profile: "beads", color: "red" },
+            ]),
+            lookup,
+          ),
+        ).toBeUndefined();
+      }
+    }
+  },
+);
+it.each(["Male", "Female"])(
   "keeps the %s hood clear of other collars and headwear",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });
@@ -1086,16 +1142,12 @@ it.each(["Male", "Female"])(
     expect(fittedModelReferences(wrapped, lookup)?.get("scarf")?.sha256).toBe(
       fitted.scarf.aroundHood.sha256,
     );
-    for (const [slot, profile] of [
-      ["KEYSTONE", "crown"],
-      ["KEYSTONE", "piercing"],
-    ] as const) {
-      const conflict = withSpriteEquipment(starter, [
-        hood,
-        { slot, profile, color: "black" },
-      ]);
-      expect(fittedModelReferences(conflict, lookup)).toBeUndefined();
-    }
+    const glasses = { slot: "glasses", profile: "glasses", color: "black" };
+    const withGlasses = { ...starter, layers: [...starter.layers, glasses] };
+    expect(fittedModelReferences(withGlasses, lookup)?.has("glasses")).toBe(true);
+    expect(
+      fittedModelReferences({ ...worn, layers: [...worn.layers, glasses] }, lookup),
+    ).toBeUndefined();
   },
 );
 
@@ -1133,7 +1185,6 @@ it.each(["Male", "Female"])(
       [wear("WAIST", "sash"), wear("LEGS", "skirt")],
       [wear("CHEST", "robe"), wear("ITEM_1", "armarmour")],
       [wear("WAIST", "skirt"), wear("LEGS", "loose-training-trousers")],
-      [wear("HEAD", "wide-hat"), wear("KEYSTONE", "crown")],
     ]) {
       expect(
         fittedModelReferences(withSpriteEquipment(starter, pair), lookup),
@@ -1246,13 +1297,8 @@ it.each(["Male", "Female"])(
         ).toBeUndefined();
       }
     }
-    for (const pair of [
-      [wear("HEAD", ears), wear("KEYSTONE", "crown")],
-      [wear("WAIST", "belt")],
-    ])
-      expect(
-        fittedModelReferences(withSpriteEquipment(starter, pair), lookup),
-      ).toBeUndefined();
+    const belt = withSpriteEquipment(starter, [wear("WAIST", "belt")]);
+    expect(fittedModelReferences(belt, lookup)).toBeUndefined();
   },
 );
 
@@ -1281,7 +1327,6 @@ it.each(["Male", "Female"])(
       [wear("CHEST", "kitsune-armor"), wear("ITEM_2", "plate")],
       [wear("CHEST", "robe"), wear("ITEM_1", "plate")],
       [wear("CHEST", "plate"), wear("ITEM_1", "armarmour")],
-      [wear("HEAD", "helmet-horned"), wear("KEYSTONE", "crown")],
     ]) {
       const worn = withSpriteEquipment(starter, pair);
       expect(fittedModelReferences(worn, lookup)).toBeUndefined();
