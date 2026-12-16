@@ -229,13 +229,18 @@ allowThirdLayer("rugged-flak-jacket", "sash", [foxTailShorts, foxTailSkirt]);
 
 // When two garments require different cuts, the outer silhouette determines
 // the drape. The jacket pockets also need a lower sash under a plate.
+const jewelryCollars = [...collars, "hooded-cloak"];
+export const hasJewelryCollar = (profile: string) => jewelryCollars.includes(profile);
+
 const drapeOver = new Map<string, string>();
 for (const jewelry of ["beads", "necklace"]) {
-  for (const garment of [...collars, "hooded-cloak"])
-    drapeOver.set(layerKey(jewelry, "helmet-horned", garment), garment);
+  for (const garment of jewelryCollars)
+    for (const headwear of ["helmet-horned", "hood", "hood-horned"])
+      drapeOver.set(layerKey(jewelry, headwear, garment), garment);
   drapeOver.set(layerKey(jewelry, "kitsune-armor", "plate"), "kitsune-armor");
 }
 drapeOver.set(layerKey("plate", "rugged-flak-jacket", "sash"), "rugged-flak-jacket");
+drapeOver.set(layerKey("beads", "plate", "rugged-flak-jacket"), "rugged-flak-jacket");
 
 // A tucked scarf and a lowered scarf expose the same jewelry anchors.
 const scarfHeadwear = [...foxEars, "hood", "hood-horned", "wide-hat"];
