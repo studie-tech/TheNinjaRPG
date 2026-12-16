@@ -11,6 +11,7 @@ import { colorCharacterGeometry } from "@/libs/rendering/world3d/characterColors
 import {
   fitCharacterJawContour,
   foldCharacterHood,
+  liftBeadsOverPendant,
   liftHoodEdge,
   lowerCharacterCollar,
   tuckCharacterHair,
@@ -465,6 +466,47 @@ describe("3D appearance selection", () => {
     expect(vertices.getZ(4)).toBeLessThan(-0.32);
     expect(vertices.array.slice(6, 12)).toEqual(original.slice(6, 12));
     expect(geometry.boundingBox?.min.x).toBe(vertices.getX(0));
+  });
+
+  it("lifts only the front beads when a scarf supports both strands", () => {
+    const choose = (top: string, fitted = true) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "female",
+          layers: [
+            { slot: "CHEST", profile: top, color: "gray" },
+            { slot: "ITEM_1", profile: "beads", color: "red" },
+            { slot: "ITEM_2", profile: "necklace", color: "gold" },
+          ],
+        },
+        new Map([top, "beads", "necklace"].map((id) => [id, profile(id)])),
+        "walk",
+        fitted,
+      ).map((p) => p.beadsOverPendant);
+    expect(choose("scarf")).toEqual([false, true, false]);
+    expect(choose("robe")).not.toContain(true);
+    expect(choose("scarf", false)).not.toContain(true);
+    for (const stride of [6, 12]) {
+      const geometry = new BufferGeometry();
+      const vertices = new BufferAttribute(new Float32Array(30 * stride * 3), 3);
+      for (let i = 0; i < stride; i++) {
+        vertices.setXYZ(i, i % 2 ? 0.01 : -0.01, 1.24, 0.12 + i * 0.001);
+        vertices.setXYZ(i + stride, 0.056, 1.27, 0.13);
+        vertices.setXYZ(i + stride * 2, 0.09, 1.31, 0.12);
+        vertices.setXYZ(i + stride * 3, 0, 1.4, -0.06);
+      }
+      const original = vertices.array.slice();
+      geometry.setAttribute("position", vertices);
+      liftBeadsOverPendant(geometry);
+      for (let i = 0; i < stride; i++) {
+        expect(vertices.getY(i)).toBeCloseTo(1.28, 5);
+        expect(vertices.getZ(i)).toBeCloseTo(0.158 + i * 0.001, 5);
+        expect(vertices.getX(i + stride)).toBeCloseTo(0.052, 5);
+      }
+      expect(vertices.array.slice(6 * stride)).toEqual(original.slice(6 * stride));
+      expect(geometry.boundingBox?.max.z).toBe(vertices.getZ(stride - 1));
+    }
   });
 
   it("rolls only the front hood edge when jewelry rests on a raised collar", () => {

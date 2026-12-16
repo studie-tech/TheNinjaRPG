@@ -1414,15 +1414,19 @@ it.each(["Male", "Female"])(
             id === "beads" ? lookup("shirt") : lookup(id),
           ),
         ).toBeUndefined();
-        expect(
-          fittedModelReferences(
-            withSpriteEquipment(starter, [
-              ...layers,
-              { slot: "ITEM_2", profile: "necklace", color: "red" },
-            ]),
-            lookup,
-          ),
-        ).toBeUndefined();
+        const layered = fittedModelReferences(
+          withSpriteEquipment(starter, [
+            ...layers,
+            { slot: "ITEM_2", profile: "necklace", color: "red" },
+          ]),
+          lookup,
+        );
+        if (profile === "scarf") {
+          expect(layered?.get("beads")?.sha256).toBe(variant.sha256);
+          expect(layered?.get("necklace")?.sha256).toBe(
+            fitted.necklace.belowCollar.sha256,
+          );
+        } else expect(layered).toBeUndefined();
       }
     }
   },
@@ -1642,7 +1646,7 @@ it.each(["Male", "Female"])(
   },
 );
 it.each(["Male", "Female"])(
-  "drapes the %s necklace below one collar without stacking neckwear",
+  "selects the %s pendant drape for layered neckwear",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });
     const necklace = { slot: "LEGS", profile: "necklace", color: "blue" };
@@ -1690,7 +1694,10 @@ it.each(["Male", "Female"])(
             expect(stack?.get("necklace")?.sha256).toBe(
               fitted.necklace.overCloak.sha256,
             );
-          } else if (profile === "helmet-horned" && extra.profile === "scarf") {
+          } else if (
+            (profile === "helmet-horned" || profile === "beads") &&
+            extra.profile === "scarf"
+          ) {
             expect(stack?.get("necklace")?.sha256).toBe(
               fitted.necklace.belowCollar.sha256,
             );

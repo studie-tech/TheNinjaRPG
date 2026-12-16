@@ -535,6 +535,11 @@ export const characterModelAppearancePlan = (
             ({ profile }) => profile === "necklace" || profile === "beads",
           ) &&
           covering.some(({ profile }) => hasJewelryCollar(profile)),
+        beadsOverPendant:
+          fitted &&
+          layer.profile === "beads" &&
+          covering.some(({ profile }) => profile === "scarf") &&
+          covering.some(({ profile }) => profile === "necklace"),
         lowerCollar:
           fitted &&
           appearance.body === "male" &&
@@ -732,6 +737,7 @@ const characterModelPiece = (
     sweepHair: plan.sweepHair,
     collarTuck: plan.collarTuck,
     hoodOverJewelry: plan.hoodOverJewelry,
+    beadsOverPendant: plan.beadsOverPendant,
     lowerCollar: plan.lowerCollar,
     hoodFold: plan.hoodFold,
   };
