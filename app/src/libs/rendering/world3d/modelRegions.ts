@@ -1,5 +1,7 @@
 import { BufferAttribute, type BufferGeometry, type SkinnedMesh } from "three";
+import type { CharacterModelPiece } from "@/libs/rendering/world3d/characterModel";
 import { retainSkinBounds } from "@/libs/rendering/world3d/shadowBounds";
+import { characterBodyParts } from "@/validators/characterAsset";
 
 /** Remove covered triangles while retaining each primitive's material and all skin/colour attributes. */
 export const maskCharacterRegions = (
@@ -96,4 +98,48 @@ export const compactMaskedVertices = (mesh: SkinnedMesh) => {
     geometry.setAttribute(name, compact);
   }
   for (let i = 0; i < index.count; i++) index.setX(i, remap[index.getX(i)] ?? 0);
+};
+
+const forearmRegion = characterBodyParts.indexOf("lower-arms") + 1;
+
+/** Fit the shared trousers inside tall boots and a leather tunic in decoded rig space. */
+export const fitCharacterSeparates = (
+  geometry: BufferGeometry,
+  {
+    coverForearms,
+    tuckWaist,
+    tuckCuffs,
+    beltFit,
+  }: Pick<CharacterModelPiece, "coverForearms" | "tuckWaist" | "tuckCuffs" | "beltFit">,
+) => {
+  if (beltFit) {
+    // The starter waistband is narrower than the tunic that the belt also fits.
+    geometry.scale(beltFit === "female" ? 0.9 : 0.96, 1, 0.99);
+    return;
+  }
+  const position = geometry.getAttribute("position");
+  const regions = geometry.getAttribute("_body_region");
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      y = position.getY(i),
+      z = position.getZ(i);
+    // Keep the wrist ring inside the sleeve to seal the seam during flexion.
+    if (
+      coverForearms &&
+      y > 0.89 &&
+      y < 1.46 &&
+      Math.abs(x) > 0.14 &&
+      regions?.getX(i) === 0
+    )
+      regions.setX(i, forearmRegion);
+    if (tuckWaist && y > 0.89) {
+      const taper = 1 - 0.18 * Math.min(1, (y - 0.89) / 0.045);
+      position.setXYZ(i, x * taper, y, z * taper);
+    }
+    if (tuckCuffs && y < 0.445) {
+      const center = Math.sign(x) * 0.115;
+      const taper = 1 - 0.26 * Math.min(1, (0.445 - y) / 0.045);
+      position.setXYZ(i, center + (x - center) * taper, y, z * taper);
+    }
+  }
 };
