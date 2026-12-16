@@ -1023,6 +1023,84 @@ it("keeps the complete Sealwright coat and guards together across portrait sizes
   ).toBeUndefined();
 });
 it.each(["Male", "Female"])(
+  "keeps the %s hood drape when a mask is added in either order",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    for (const hood of ["hood", "hood-horned"]) {
+      for (const jewel of ["beads", "necklace"] as const) {
+        const layers = [
+          { slot: "HEAD", profile: hood, color: "black" },
+          { slot: "ITEM_1", profile: jewel, color: "red" },
+          { slot: "KEYSTONE", profile: "mask", color: "brown" },
+        ];
+        for (const order of [layers, [...layers].reverse()]) {
+          const look = withSpriteEquipment(starter, order);
+          const refs = fittedModelReferences(look, lookup);
+          expect(refs?.get(jewel)?.sha256).toBe(fitted[jewel].belowCollar.sha256);
+          expect(refs?.get("mask")?.sha256).toBe(fitted.mask.manifest.sha256);
+          expect(await resolveFittedModelReferences(look, lookup)).toEqual(refs);
+        }
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
+  "preserves the %s plate fit when attaching a gem and leaves conflicting collars unresolved",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const plate = { slot: "CHEST", profile: "plate", color: "gray" };
+    const gem = { slot: "ITEM_1", profile: "gem", color: "red" };
+    const scarf = { slot: "ITEM_2", profile: "scarf", color: "blue" };
+    const sash = { slot: "WAIST", profile: "sash", color: "red" };
+    for (const [layer, cut] of [
+      [scarf, fitted.scarf.overHighCollar],
+      [sash, fitted.sash.overArmor],
+    ] as const) {
+      for (const layers of [
+        [plate, layer, gem],
+        [gem, layer, plate],
+      ]) {
+        const refs = fittedModelReferences(
+          withSpriteEquipment(starter, layers),
+          lookup,
+        );
+        expect(refs?.get(layer.profile)?.sha256).toBe(cut.sha256);
+        expect(refs?.get("gem")?.sha256).toBe(fitted.gem.manifest.sha256);
+      }
+    }
+    const robe = { slot: "CHEST", profile: "robe", color: "gray" };
+    const helm = { slot: "HEAD", profile: "helmet-horned", color: "gray" };
+    expect(
+      fittedModelReferences(withSpriteEquipment(starter, [robe, helm, scarf]), lookup),
+    ).toBeUndefined();
+  },
+);
+
+it.each(["Male", "Female"])(
+  "keeps the %s cloak clear of a tail and sash but rejects loose locks over the hood",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const layers = [
+      { slot: "CHEST", profile: "hooded-cloak", color: "black" },
+      { slot: "WAIST", profile: "sash", color: "red" },
+    ];
+    const tail = { slot: "LEGS", profile: "VdFaEliF0d6rz-1orjL6S", color: "black" };
+    const hair = { slot: "HEAD", profile: "ce0mFLGVHWramfRoOzc-g", color: "black" };
+    const refs = fittedModelReferences(
+      withSpriteEquipment(starter, [...layers, tail]),
+      lookup,
+    );
+    expect(refs?.get("hooded-cloak")?.sha256).toBe(
+      fitted["hooded-cloak"].withFoxTail.sha256,
+    );
+    expect(
+      fittedModelReferences(withSpriteEquipment(starter, [...layers, hair]), lookup),
+    ).toBeUndefined();
+  },
+);
+
+it.each(["Male", "Female"])(
   "drapes the %s beads over one garment in either order",
   async (gender) => {
     const starter = resolveSpriteAppearance({ gender });
