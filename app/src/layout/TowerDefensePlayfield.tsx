@@ -47,6 +47,7 @@ export const TowerDefensePlayfield = (props: {
   /** The arena, loaded however the host loads its renderer. */
   Arena: ComponentType<ArenaProps>;
   appearance: ArenaProps["appearance"];
+  sources?: ArenaProps["sources"];
   sfxOn: boolean;
   /** Absent where the host owns sound, as YouTube does with its own mute. */
   onSound?: (enabled: boolean) => void;
@@ -232,6 +233,7 @@ export const TowerDefensePlayfield = (props: {
                 <Arena
                   runId={run.runId}
                   appearance={props.appearance}
+                  sources={props.sources}
                   fill={stage}
                   onFrame={run.advance}
                   playSound={props.playSound}

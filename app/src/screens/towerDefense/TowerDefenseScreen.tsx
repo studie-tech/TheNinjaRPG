@@ -6,6 +6,7 @@ import { useEffect, useMemo } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { TD_SFX, type TdSfx } from "@/drizzle/constants";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useTowerDefenseRun } from "@/hooks/useTowerDefenseRun";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import ContentBox from "@/layout/ContentBox";
@@ -57,6 +58,7 @@ export function TowerDefenseScreen() {
   }));
   const userId = user?.userId;
   const utils = api.useUtils();
+  const sources = useCharacterModelSources();
   const run = useTowerDefenseRun(userId);
   const progress = api.towerDefense.getProgress.useQuery(undefined, {
     enabled: !!userId,
@@ -194,6 +196,7 @@ export function TowerDefenseScreen() {
         run={run}
         Arena={TowerDefenseArena}
         appearance={appearance}
+        sources={sources}
         sfxOn={!!sfxOn}
         onSound={setSfxEnabled}
         playSound={playSound}

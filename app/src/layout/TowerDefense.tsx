@@ -1,6 +1,5 @@
 import { memo, useEffect, useRef } from "react";
 import type { TdSfx } from "@/drizzle/constants";
-import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useGameScene } from "@/hooks/game-scene";
 import Loader from "@/layout/Loader";
 import WebGlError from "@/layout/WebGLError";
@@ -8,6 +7,7 @@ import {
   createTowerDefenseScene,
   type TowerDefenseSceneView,
 } from "@/libs/rendering/scenes/towerDefense";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { cn } from "@/libs/shadui";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
@@ -18,13 +18,12 @@ const TowerDefenseArenaInner = (props: TowerDefenseArenaProps) => {
   useEffect(() => {
     latest.current = props;
   });
-  const sources = useCharacterModelSources();
   const { scene, error, isReady } = useGameScene(
     "tower-defense",
     mount,
     async (element, signal, onError) =>
       createTowerDefenseScene({
-        sources,
+        sources: props.sources,
         mount: element,
         signal,
         onError,
@@ -66,6 +65,8 @@ export const TowerDefenseArena = memo(TowerDefenseArenaInner);
 interface TowerDefenseArenaProps {
   runId: string;
   appearance: SpriteAppearance;
+  /** Standalone runs use the bundled character index. */
+  sources?: CharacterModelSources;
   /** Fill the container's height, as in full screen, instead of sizing from the width. */
   fill?: boolean;
   onFrame: (delta: number) => void;

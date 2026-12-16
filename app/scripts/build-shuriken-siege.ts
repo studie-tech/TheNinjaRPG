@@ -44,13 +44,10 @@ import {
 } from "@/standalone/shurikenSiege/build";
 import { collectShurikenSiegeMedia } from "@/standalone/shurikenSiege/media";
 import { bundledMediaKey, transformImageUrl } from "@/utils/image";
+import { bundleShurikenSiege } from "./shuriken-siege-bundle";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-/** The script runs on Bun, whose bundler builds the game; the app's types do not know it. */
-const bun = (globalThis as unknown as { Bun: BunBundler }).Bun;
-const ENTRY = join(APP, "src/standalone/shurikenSiege/main.tsx");
 const STYLES = join(APP, "src/standalone/shurikenSiege/styles.css");
-const SHIMS = join(APP, "src/standalone/shurikenSiege/shims");
 /** Each target's links, and the portal SDK its page loads. */
 const TARGETS: Record<ShurikenSiegeTarget, { links: boolean; sdk?: string }> = {
   // itch.io, Newgrounds: links back to TheNinja-RPG are welcome.
@@ -154,38 +151,7 @@ writeFileSync(indexPath, JSON.stringify(index, null, 1));
 // 4. The game's code and styles, shared by every target, staged apart from other builds
 const work = mkdtempSync(join(cache, "build-"));
 process.on("exit", () => rmSync(work, { recursive: true, force: true }));
-const bundle = await bun.build({
-  entrypoints: [ENTRY],
-  outdir: work,
-  target: "browser",
-  format: "esm",
-  splitting: true,
-  minify: true,
-  naming: { entry: "[name].[ext]", chunk: "chunks/[name]-[hash].[ext]" },
-  define: { "process.env.NODE_ENV": JSON.stringify("production") },
-  banner: "var process = globalThis.process || { env: {} };",
-  plugins: [
-    {
-      name: "shuriken-siege-shims",
-      setup(builder: BunPluginBuilder) {
-        const shims: Record<string, string> = {
-          "@/layout/Link": "Link.tsx",
-          "@/layout/Image": "Image.tsx",
-          "@/libs/toast": "toast.tsx",
-          "@sentry/nextjs": "sentry.ts",
-        };
-        builder.onResolve(
-          { filter: /^(@\/layout\/(Link|Image)|@\/libs\/toast|@sentry\/nextjs)$/ },
-          (resolved: { path: string }) => ({ path: join(SHIMS, shims[resolved.path] ?? "") }),
-        );
-        // Anything Next.js-specific left in the game's imports is a mistake to surface.
-        builder.onResolve({ filter: /^next(\/|$)/ }, (resolved: { path: string; importer: string }) => {
-          throw new Error(`${resolved.importer} imports ${resolved.path}`);
-        });
-      },
-    },
-  ],
-});
+const bundle = await bundleShurikenSiege(work);
 if (!bundle.success) {
   for (const log of bundle.logs) console.error(log);
   throw new Error("Bundling failed");
@@ -242,17 +208,6 @@ for (const target of targets) {
   console.log(
     `${target}: ${relative(process.cwd(), zip)} · ${count} files · ${(kilobytes / 1000).toFixed(1)} MB`,
   );
-}
-
-/** The bundler of the Bun runtime this script runs on, typed to what the build uses. */
-interface BunPluginBuilder {
-  onResolve: (
-    options: { filter: RegExp },
-    resolve: (args: { path: string; importer: string }) => { path: string },
-  ) => void;
-}
-interface BunBundler {
-  build: (options: Record<string, unknown>) => Promise<{ success: boolean; logs: unknown[] }>;
 }
 
 /** The page: viewport, title, build config, the portal SDK if any, styles and code. */
