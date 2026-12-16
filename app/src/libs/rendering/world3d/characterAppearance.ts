@@ -471,6 +471,12 @@ export const characterModelAppearancePlan = (
         ({ profile }) => profile === "hooded-cloak" || profile === "scarf",
       ));
   const hasScarf = fitted && covering.some(({ profile }) => profile === "scarf");
+  const cloakFold =
+    hoodFold === "low" && hasScarf
+      ? ("scarf" as const)
+      : visibleHoodFold === "low"
+        ? undefined
+        : visibleHoodFold;
   const scarfHair =
     shapeHair && hasScarf ? scarfHairFor(hairLayer.profile, highScarf) : undefined;
   const shoulderFit =
@@ -611,10 +617,7 @@ export const characterModelAppearancePlan = (
         collarTuck: layer === hairLayer && collarTuck,
         hairDrop: fitted && layer === hairLayer ? hairDrop : undefined,
         templeFit: layer === hairLayer ? templeFit : undefined,
-        hoodFold:
-          layer.profile === "hooded-cloak" && visibleHoodFold !== "low"
-            ? visibleHoodFold
-            : undefined,
+        hoodFold: layer.profile === "hooded-cloak" ? cloakFold : undefined,
         rolledRim:
           fitted && layer.profile === "hooded-cloak" && rollsCloakRim(covering),
         hoodOverJewelry:
