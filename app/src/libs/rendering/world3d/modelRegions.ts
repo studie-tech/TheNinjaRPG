@@ -11,11 +11,18 @@ export const maskCharacterRegions = (
     hideFringe,
     openCrown,
     hiddenBeads = 0,
+    hideHands,
     hideBuckle,
   }: Pick<
     CharacterModelPiece,
-    "hiddenRegions" | "hideFringe" | "openCrown" | "hiddenBeads" | "hideBuckle"
+    | "hiddenRegions"
+    | "hideFringe"
+    | "openCrown"
+    | "hiddenBeads"
+    | "hideHands"
+    | "hideBuckle"
   >,
+  bones?: readonly { name: string }[],
 ) => {
   const regions = geometry.getAttribute("_body_region");
   const positions = geometry.getAttribute("position");
@@ -24,6 +31,22 @@ export const maskCharacterRegions = (
   const surface = hideFringe ? geometry.getAttribute("_surface") : undefined;
   if (hideFringe && surface?.count !== positions.count)
     throw new Error("Character model surface labels are missing");
+  // The fitted palms and digits share the unlabelled wrist surface.
+  // Remove only triangles bound to the hands below a closed glove's cuff.
+  const hands = hideHands
+    ? bones?.map(({ name }) => /^(?:hand|thumb|digit|tip)-?1[0-3]?$/.test(name))
+    : undefined;
+  const joints = hands ? geometry.getAttribute("skinIndex") : undefined;
+  const weights = hands ? geometry.getAttribute("skinWeight") : undefined;
+  const onHand = (vertex: number) => {
+    if (!hands || !joints || !weights || positions.getY(vertex) >= 0.89) return false;
+    // A bent fingertip can have its entire weight on the second joint.
+    for (let i = 0; i < 4; i++) {
+      if (weights.getComponent(vertex, i) > 0 && hands[joints.getComponent(vertex, i)])
+        return true;
+    }
+    return false;
+  };
   const source = geometry.index;
   const count = source?.count ?? positions.count;
   if (count % 3) throw new Error("Character body coverage requires triangles");
@@ -44,6 +67,7 @@ export const maskCharacterRegions = (
       );
       if (hidden && triangle.every((vertex) => hidden.has(regions.getX(vertex))))
         continue;
+      if (hideHands && triangle.every(onHand)) continue;
       if (surface && triangle.every((vertex) => surface.getX(vertex) === 2)) continue;
       // End the circlet behind the ears so the hair tie can pass through the back.
       if (openCrown && triangle.some((vertex) => positions.getZ(vertex) < -0.055))

@@ -554,6 +554,54 @@ describe("3D appearance selection", () => {
     expect(geometry.boundingBox?.min.x).toBe(vertices.getX(0));
   });
 
+  it("hides only the fitted hands below closed glove cuffs", () => {
+    const choose = (glove: string, fitted = true) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "male",
+          layers: [
+            { slot: "body", profile: "body", color: "light" },
+            { slot: "HAND", profile: glove, color: "black" },
+          ],
+        },
+        new Map(["body", glove].map((id) => [id, profile(id)])),
+        "walk",
+        fitted,
+      );
+    const closed = choose("gloves-9c4435c2dd");
+    expect(closed.map((p) => p.hideHands)).toEqual([true, false]);
+    expect(choose("fingerless-gloves").some((p) => p.hideHands)).toBe(false);
+    expect(choose("gloves-9c4435c2dd", false).some((p) => p.hideHands)).toBe(false);
+    const geometry = new BufferGeometry();
+    const bones = [
+      "hand1",
+      "thumb-1",
+      "digit13",
+      "tip-12",
+      "elbow1",
+      "leg-1",
+      "hand-1",
+    ].map((name) => ({ name }));
+    const vertices = new BufferAttribute(new Float32Array(bones.length * 9), 3);
+    const indices = new BufferAttribute(new Uint8Array(bones.length * 12), 4);
+    const weights = new BufferAttribute(new Float32Array(bones.length * 12), 4);
+    for (let i = 0; i < vertices.count; i++) {
+      vertices.setY(i, i >= 18 ? 0.91 : 0.8);
+      indices.setY(i, Math.floor(i / 3));
+      weights.setY(i, 1);
+    }
+    geometry.setAttribute("position", vertices);
+    geometry.setAttribute("skinIndex", indices);
+    geometry.setAttribute("skinWeight", weights);
+    geometry.setAttribute(
+      "_body_region",
+      new BufferAttribute(new Uint8Array(vertices.count), 1),
+    );
+    maskCharacterRegions(geometry, closed[0]!, bones);
+    expect([...geometry.index!.array]).toEqual([12, 13, 14, 15, 16, 17, 18, 19, 20]);
+  });
+
   it("keeps the trouser pouch when the robe supplies the clasp", () => {
     const choose = (top: string, fitted = true) =>
       characterModelAppearancePlan(
