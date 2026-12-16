@@ -77,6 +77,40 @@ describe("3D model delivery", () => {
     }
   });
 
+  it("reuses a crowd of small outfit pieces and evicts the oldest idle model", async () => {
+    const source = fixture(),
+      fetch = globalThis.fetch;
+    const pieces = Array.from({ length: 96 }, (_, index) => ({
+      ...source.reference,
+      url: `${source.reference.url}-piece-${index}`,
+    }));
+    let calls = 0;
+    globalThis.fetch = Object.assign(async () => {
+      calls++;
+      return new Response(source.packed);
+    }, fetch);
+    const load = async (references: typeof pieces) => {
+      const leases = references.map(acquireModelMedia);
+      try {
+        await Promise.all(leases.map((lease) => lease.resource));
+      } finally {
+        for (const lease of leases) lease.release();
+      }
+    };
+    try {
+      await load(pieces);
+      await load(pieces);
+      expect(calls).toBe(pieces.length);
+      await load([{ ...source.reference, url: `${source.reference.url}-extra` }]);
+      await load(pieces.slice(1));
+      expect(calls).toBe(pieces.length + 1);
+      await load(pieces.slice(0, 1));
+      expect(calls).toBe(pieces.length + 2);
+    } finally {
+      globalThis.fetch = fetch;
+    }
+  });
+
   it("shares recovery from a dropped connection between model consumers", async () => {
     const source = fixture(),
       fetch = globalThis.fetch;
