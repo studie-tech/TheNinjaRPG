@@ -5093,8 +5093,14 @@ it.each(["Male", "Female"])(
       const worn = pieces.filter((_, index) => mask & (1 << index));
       const look = withSpriteEquipment(starter, worn);
       const selected = fittedModelReferences(look, lookup);
-      for (const { profile } of worn)
-        expect(selected?.get(profile)?.sha256).toBe(fitted[profile].manifest.sha256);
+      const jacket = worn.some(({ profile }) => profile === "leather");
+      for (const { profile } of worn) {
+        const expected =
+          jacket && profile === "necklace"
+            ? fitted.necklace.pinnedToCloak
+            : fitted[profile].manifest;
+        expect(selected?.get(profile)?.sha256).toBe(expected.sha256);
+      }
       expect(
         fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
       ).toEqual(selected);
@@ -5134,6 +5140,9 @@ it.each(["Male", "Female"])(
       [band, wear("ITEM_1", "scarf"), gloves],
       [band, wear("CHEST", "hooded-cloak"), wear("WAIST", "sash")],
       [band, wear("LEGS", "skirt"), wear("ITEM_1", "beads")],
+      [belt, wear("ITEM_1", "scarf"), wear("HEAD", "glasses")],
+      [belt, wear("CHEST", "hooded-cloak"), band],
+      [jacket, wear("ITEM_1", "necklace"), wear("KEYSTONE", "ring")],
       [band, gloves, mask],
       [jacket, belt, feet],
       [band, jacket, wear("KEYSTONE", "piercing")],
@@ -5155,9 +5164,13 @@ it.each(["Male", "Female"])(
       [band, wear("CHEST", "rugged-flak-jacket"), mask],
       [band, wear("CHEST", "kitsune-armor"), wear("WAIST", "sash")],
       [band, wear("CHEST", "plate"), feet, wear("KEYSTONE", "ring")],
+      [belt, wear("CHEST", "hooded-cloak"), mask],
+      [belt, wear("ITEM_1", "hooded-cloak"), feet],
+      [belt, wear("CHEST", "rugged-flak-jacket")],
+      [belt, wear("CHEST", "kitsune-armor")],
       [band, wear("KEYSTONE", "crown")],
       [jacket, mask],
-      [jacket, wear("ITEM_1", "necklace")],
+      [jacket, wear("ITEM_1", "beads")],
       [belt, gloves],
       [band, gloves, wear("WAIST", "sash")],
       [band, legs, feet],

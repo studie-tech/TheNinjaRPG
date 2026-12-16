@@ -2669,21 +2669,33 @@ const bandOutfits = new Map([
   ],
 ]);
 
+// A belt clears short scarves, but the swinging cloak needs bare sides.
+const beltOutfits = new Map([
+  ["scarf", [...footwear, "crown", "glasses", "headband", "mask", "piercing", "ring"]],
+  ["hooded-cloak", ["crown", "glasses", "headband", "legarmour"]],
+]);
+
+const pinnedPendant = characterManifestReferenceValidator.parse(
+  fitted.necklace.pinnedToCloak,
+);
+
 const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
   const has = (id: string) => layers.some(({ profile }) => profile === id);
   const leather = has("leather");
   const belt = has("belt");
   const band = has("headband");
-  if (band && !leather && !belt) {
+  if (!leather && (band || belt)) {
+    const outfits = belt ? beltOutfits : bandOutfits;
+    const anchor = belt ? "belt" : "headband";
     const pieces = layers.filter(
       ({ slot, profile }) =>
-        slot !== "head" && profile !== "headband" && !starterLayers.has(profile),
+        slot !== "head" && profile !== anchor && !starterLayers.has(profile),
     );
-    if (pieces.some(({ profile }) => bandOutfits.has(profile))) {
+    if (pieces.some(({ profile }) => outfits.has(profile))) {
       return (
         pieces.length <= 2 &&
         pieces.every((piece) => {
-          const clear = bandOutfits.get(piece.profile);
+          const clear = outfits.get(piece.profile);
           return (
             !clear ||
             pieces.every((other) => other === piece || clear.includes(other.profile))
@@ -2700,16 +2712,15 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
     )
       return true;
     if (!(leather || belt || band)) return false;
-    // Keep the pendant on its complete leather fit. The loose drape cuts
-    // through the jacket when combined with other accessories.
-    if (leather && has("necklace")) return false;
     if (profile === "crown") return !band;
     if (profile === "legarmour") return !has("tabi") && !has("footarmour");
     // The sleeves, pouch and sash occupy the forearm sweep during falls.
     if (armGarment(profile) || profile === "bracelet")
       return !leather && !belt && !has("sash");
-    if (["mask", "beads", "sash", "necklace"].includes(profile)) return !leather;
-    return ["ring", "tabi", "footarmour", "piercing", "glasses"].includes(profile);
+    if (["mask", "beads", "sash"].includes(profile)) return !leather;
+    return ["ring", "tabi", "footarmour", "piercing", "glasses", "necklace"].includes(
+      profile,
+    );
   });
 };
 
@@ -3930,6 +3941,10 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
       accessories.add(location);
     }
   }
+  // The leather front closes over the loose chain. Pin the pendant to the
+  // outside panel regardless of which slot supplied the jewelry.
+  if (result.has("leather") && result.has("necklace"))
+    result.set("necklace", pinnedPendant);
   if (matchedSet) return result;
   // Headwear uses the complete scalp when the character has no hair layer.
   if (!slots.has("hair")) {

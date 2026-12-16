@@ -102,15 +102,19 @@ export const compactMaskedVertices = (mesh: SkinnedMesh) => {
 
 const forearmRegion = characterBodyParts.indexOf("lower-arms") + 1;
 
-/** Fit the shared trousers inside tall boots and a leather tunic in decoded rig space. */
+/** Fit the starter garments and their accessories in decoded rig space. */
 export const fitCharacterSeparates = (
   geometry: BufferGeometry,
   {
     coverForearms,
+    pinToLeather,
     tuckWaist,
     tuckCuffs,
     beltFit,
-  }: Pick<CharacterModelPiece, "coverForearms" | "tuckWaist" | "tuckCuffs" | "beltFit">,
+  }: Pick<
+    CharacterModelPiece,
+    "pinToLeather" | "coverForearms" | "tuckWaist" | "tuckCuffs" | "beltFit"
+  >,
 ) => {
   if (beltFit) {
     // The starter waistband is narrower than the tunic that the belt also fits.
@@ -123,6 +127,19 @@ export const fitCharacterSeparates = (
     const x = position.getX(i),
       y = position.getY(i),
       z = position.getZ(i);
+    // Above the gem the two pins follow the slope of the leather chest panel.
+    if (pinToLeather && y > 1.325) {
+      const slope = 0.92;
+      position.setZ(i, z - (y - 1.325) * slope);
+      const normal = geometry.getAttribute("normal");
+      if (normal) {
+        const nx = normal.getX(i),
+          nz = normal.getZ(i),
+          ny = normal.getY(i) + slope * nz;
+        const length = Math.hypot(nx, ny, nz) || 1;
+        normal.setXYZ(i, nx / length, ny / length, nz / length);
+      }
+    }
     // Keep the wrist ring inside the sleeve to seal the seam during flexion.
     if (
       coverForearms &&
