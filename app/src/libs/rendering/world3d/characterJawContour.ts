@@ -89,7 +89,7 @@ export const tuckCharacterHair = (
   sweepHair = false,
   shoulderFit?: "shaggy" | "braids" | "jacket",
   scarfHair?: "low" | "short" | "long",
-  raisedNape?: "standard" | "braided" | "high",
+  raisedNape?: "standard" | "braided" | "high" | "gathered",
 ) => {
   const position = geometry.getAttribute("position");
   const height = fit === "ear" ? 1.602 : 1.638;
@@ -180,7 +180,7 @@ export const tuckCharacterHair = (
         MathUtils.smoothstep(-z, 0.143, 0.208) *
         MathUtils.smoothstep(y, 0.58, 1.05) *
         (1 -
-          (raisedNape === "high"
+          (raisedNape === "high" || raisedNape === "gathered"
             ? MathUtils.smoothstep(y, 1.54, 1.635)
             : MathUtils.smoothstep(y, 1.39, 1.55)));
       position.setZ(i, position.getZ(i) - 0.075 * drape);
@@ -191,6 +191,14 @@ export const tuckCharacterHair = (
         position.setZ(i, position.getZ(i) + 0.042 * tie);
         position.setY(i, position.getY(i) + 0.028 * tie);
       }
+    }
+    // Gather the low ponytail behind the open band as the head tips back.
+    if (raisedNape === "gathered" && z < -0.13) {
+      const gather =
+        MathUtils.smoothstep(-z, 0.13, 0.19) *
+        MathUtils.smoothstep(y, 1.3, 1.47) *
+        (1 - MathUtils.smoothstep(y, 1.62, 1.72));
+      position.setX(i, position.getX(i) * (1 - 0.25 * gather));
     }
     if (crownFit === "ponytail" && z < -0.115) {
       // Lift the tie over the rear band and leave the hanging ends at full width.
@@ -216,7 +224,8 @@ export const tuckCharacterHair = (
         const band = crownFit === "open" ? MathUtils.smoothstep(z, -0.115, -0.055) : 1;
         const scale = 1 - band * weight * (1 - pressed / radius);
         position.setX(i, position.getX(i) * scale);
-        position.setZ(i, (z + 0.01) * scale - 0.01);
+        const depth = raisedNape === "gathered" ? position.getZ(i) : z;
+        position.setZ(i, (depth + 0.01) * scale - 0.01);
       }
     }
     if (!fit || x <= 0.025 || z <= rear || z >= 0.16 || y <= 1.42 || y >= height + 0.09)

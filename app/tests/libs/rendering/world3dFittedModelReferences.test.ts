@@ -3927,6 +3927,8 @@ it.each(["Male", "Female"])(
       "Long Braids",
       "Shaggy Hair",
       "Low Ponytail",
+      "Flowing Hair",
+      "Waist Length Hair",
       "Soft Curls",
     ]) {
       const starter = resolveSpriteAppearance({ gender, attributes: [trait] });
@@ -3958,8 +3960,10 @@ it.each(["Male", "Female"])(
         withSpriteEquipment(starter, [cloak, plate, crown]),
         lookup,
       );
-      if (trait === "Low Ponytail") expect(crowned).toBeUndefined();
-      else expect(crowned?.has("crown")).toBe(true);
+      expect(crowned?.has("crown")).toBe(true);
+      expect(crowned?.get("hooded-cloak")?.sha256).toBe(
+        fitted["hooded-cloak"].aboveShoulders.sha256,
+      );
       for (const profile of ["mask", "piercing"]) {
         const layers = [
           cloak,
@@ -3968,11 +3972,9 @@ it.each(["Male", "Female"])(
         ];
         const look = withSpriteEquipment(starter, layers);
         const low = fittedModelReferences(look, lookup);
-        if (!refs || trait === "Low Ponytail") expect(low).toBeUndefined();
-        else
-          expect(low?.get("hooded-cloak")?.sha256).toBe(
-            fitted["hooded-cloak"].withLowRim.sha256,
-          );
+        expect(low?.get("hooded-cloak")?.sha256).toBe(
+          fitted["hooded-cloak"].withLowRim.sha256,
+        );
         expect(
           await resolveFittedModelReferences(
             withSpriteEquipment(starter, layers.reverse()),
