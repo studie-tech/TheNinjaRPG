@@ -75,6 +75,26 @@ describe("3D character part batching", () => {
     expect(c.parts[0]?.geometry.getAttribute("position").count).toBe(3);
   });
 
+  it("retains the sampling surface when detaching permanent outfit parts", () => {
+    const c = character();
+    const [fabric, other] = c.parts;
+    if (!fabric || !other) throw new Error("Missing test surfaces");
+    const batch = batchCharacterMeshes(c.root);
+    const detached = batch.detachSources([fabric]);
+    expect(detached).toHaveLength(1);
+    expect(detached[0]).toBe(other);
+    expect(other.parent).toBeNull();
+    expect(fabric.parent).toBe(c.root);
+    expect(fabric.visible).toBe(false);
+    expect(batch.meshes[0]?.geometry.getAttribute("position").count).toBe(6);
+    batch.dispose();
+    expect(fabric.visible).toBe(true);
+    expect(other.parent).toBeNull();
+    for (const part of c.parts) part.geometry.dispose();
+    c.material.dispose();
+    c.skeleton.dispose();
+  });
+
   it("keeps independent materials separate instead of collapsing their dye selection", () => {
     const c = character();
     const second = c.parts[1];

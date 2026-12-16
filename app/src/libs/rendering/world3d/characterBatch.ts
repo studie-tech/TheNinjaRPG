@@ -72,6 +72,19 @@ export const batchCharacterMeshes = (root: Object3D) => {
   let disposed = false;
   return {
     meshes: batches.map(({ mesh }) => mesh),
+    /** Permanent outfits can surrender merged parts except surfaces needed by the cloth sampler. */
+    detachSources: (retain: readonly SkinnedMesh[]) => {
+      const detached: SkinnedMesh[] = [];
+      for (const batch of batches) {
+        batch.sources = batch.sources.filter((source) => {
+          if (retain.includes(source)) return true;
+          source.removeFromParent();
+          detached.push(source);
+          return false;
+        });
+      }
+      return detached;
+    },
     dispose: () => {
       if (disposed) return;
       disposed = true;

@@ -156,6 +156,31 @@ describe("3D character assembly", () => {
     },
   );
 
+  it("keeps one merged skin without retaining decoded parts or releasing leased geometry", () => {
+    const source = paletteFixture(2, [1]);
+    let released = 0;
+    source.mesh.geometry.addEventListener("dispose", () => released++);
+    const piece = { root: source.root, meshes: [source.mesh], attachments: [] };
+    const actor = createCharacterModel(source.root, [piece, piece]);
+    try {
+      const skins: SkinnedMesh[] = [];
+      actor.root.traverse((node) => {
+        if (node instanceof SkinnedMesh && node.skeleton === actor.skeleton)
+          skins.push(node);
+      });
+      expect(skins).toHaveLength(1);
+      expect(skins[0]?.geometry.getAttribute("position").count).toBe(6);
+      expect(skins[0]?.visible).toBe(true);
+      actor.dispose();
+      expect(released).toBe(0);
+      expect(source.mesh.geometry.getAttribute("position").count).toBe(3);
+    } finally {
+      actor.dispose();
+      source.dispose();
+    }
+    expect(released).toBe(1);
+  });
+
   it("retains animated hierarchy parents while compacting independently baked garments and crowd poses", () => {
     const body = paletteFixture(127, [1]);
     body.bones[0]!.add(...body.bones.slice(1));
