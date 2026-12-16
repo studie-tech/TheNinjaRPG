@@ -2381,16 +2381,16 @@
   "hair-flowing": {
     "source": "858b3c2ae602e02c60e72b195650308ee06dab7ac18745f754b791908558d4d3",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnojXcWmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
-      "sha256": "79f330b0b939c4e606551dacacf405e7440f1a68cacd6f37b2b1eb7d56e76d39",
-      "bytes": 1271,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOKWchXVHevxIThUauQkGJEBY3D2cPqy8f5sp",
+      "sha256": "6062eb745635a5c00b072665c7faa3be24c3151895867cf1557fb757f1811e8d",
+      "bytes": 1274,
       "category": "hair",
       "format": "model"
     },
     "withStarterShirt": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCVQLhk26OYrIJuNP1pvSyz29edFtKbngjRcA",
-      "sha256": "6fb95cc56b6e581d8c63b200087011a65b8bef8144400a031030393611cf0566",
-      "bytes": 1274,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFJuxfQG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+      "sha256": "bb057810f2b4c6de7eb20ad03243f37c2dfed4b108511cfd5ddeca6fd5e3f59c",
+      "bytes": 1249,
       "category": "hair",
       "format": "model"
     }
