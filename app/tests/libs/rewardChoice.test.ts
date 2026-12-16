@@ -6,10 +6,13 @@ import {
 } from "@/libs/quest/rewards";
 import {
   buildRewardChoiceCards,
+  formatRewardChoicePreview,
   getFixedChoiceRewards,
   getRewardPickCount,
   getUnavailableRewardCards,
+  hasChancedRewardChoiceItems,
   isRewardChoiceQuest,
+  REWARD_CHOICE_NO_DROPS_MESSAGE,
   REWARD_CHOICE_OWNED_REASON,
   REWARD_CHOICE_SAGE_EQUIPPED_REASON,
   requiredRewardPicks,
@@ -19,6 +22,7 @@ import {
   validateRewardPicks,
   verifyRewardChoiceForSave,
 } from "@/libs/rewardChoice";
+import { QuestReward } from "@/validators/rewardPackages";
 import {
   ObjectiveReward,
   type PendingRewardChoice,
@@ -487,9 +491,10 @@ describe("reward choice item drop chances", () => {
     );
     expect(result.rewards.reward_items).toEqual([]);
     expect(result.rewardChoice?.cards.map((card) => card.id)).toEqual(["reward_exp"]);
+    expect(result.notifications).not.toContain(REWARD_CHOICE_NO_DROPS_MESSAGE);
   });
 
-  it("makes no offer when nothing on it dropped", () => {
+  it("makes no offer and explains why when nothing on it dropped", () => {
     spyOn(Math, "random").mockReturnValue(0.9999);
     const result = getReward(
       makeUser({
@@ -501,6 +506,38 @@ describe("reward choice item drop chances", () => {
     expect(result.resolved).toBe(true);
     expect(result.rewardChoice).toBeNull();
     expect(result.rewards.reward_items).toEqual([]);
+    expect(result.notifications).toContain(REWARD_CHOICE_NO_DROPS_MESSAGE);
+  });
+
+  it("reports no choice drops on completion-only companion returns too", () => {
+    spyOn(Math, "random").mockReturnValue(0.9999);
+    const result = getReward(
+      makeUser({
+        reward: { reward_items: [{ ids: ["rare"], number: 30, quantity: 1 }] },
+        rewardMode: "choose",
+      }),
+      "q1",
+      undefined,
+      undefined,
+      undefined,
+      true,
+    );
+    expect(result.resolved).toBe(true);
+    expect(result.rewardChoice).toBeNull();
+    expect(result.notifications).toContain(REWARD_CHOICE_NO_DROPS_MESSAGE);
+  });
+
+  it("does not report missed drops when a choose quest has no chanced items", () => {
+    const result = getReward(
+      makeUser({
+        reward: { reward_items: [{ ids: [], number: 30, quantity: 1 }] },
+        rewardMode: "choose",
+      }),
+      "q1",
+    );
+    expect(result.resolved).toBe(true);
+    expect(result.rewardChoice).toBeNull();
+    expect(result.notifications).not.toContain(REWARD_CHOICE_NO_DROPS_MESSAGE);
   });
 
   it("keeps the frozen roll when the offer is claimed later", () => {
@@ -521,5 +558,86 @@ describe("reward choice item drop chances", () => {
     if (!picked.success) throw new Error(picked.message);
     const granted = postProcessRewards(rewardFromChoiceCards(picked.cards));
     expect(granted.reward_items).toEqual(["uncommon-a", "uncommon-a"]);
+  });
+
+  it("detects chanced direct items only when non-empty entries can miss", () => {
+    expect(
+      hasChancedRewardChoiceItems(
+        reward({ reward_items: [{ ids: ["always"], number: 100, quantity: 1 }] }),
+      ),
+    ).toBe(false);
+    expect(
+      hasChancedRewardChoiceItems(
+        reward({ reward_items: [{ ids: [], number: 30, quantity: 1 }] }),
+      ),
+    ).toBe(false);
+    expect(
+      hasChancedRewardChoiceItems(
+        reward({ reward_items: [{ ids: ["rare"], number: 30, quantity: 1 }] }),
+      ),
+    ).toBe(true);
+  });
+
+  it("formats reward-choice preview copy for guaranteed and chanced offers", () => {
+    const guaranteedOnly = QuestReward.parse({
+      reward_exp: 50,
+      reward_items: [{ ids: ["common"], number: 100, quantity: 1 }],
+    });
+    expect(formatRewardChoicePreview(1, guaranteedOnly)).toBe(
+      "pick 1 reward on completion",
+    );
+    expect(formatRewardChoicePreview(2, guaranteedOnly)).toBe(
+      "pick 2 rewards on completion",
+    );
+
+    // Package item chances roll on claim, so package cards are guaranteed on the offer.
+    const packageOnlyChanced = QuestReward.parse({
+      reward_exp: 50,
+      reward_packages: [
+        {
+          id: "crate",
+          name: "Crate",
+          description: "",
+          rewards: reward({
+            reward_items: [{ ids: ["rare"], number: 25, quantity: 1 }],
+          }),
+        },
+      ],
+    });
+    expect(formatRewardChoicePreview(1, packageOnlyChanced)).toBe(
+      "pick 1 reward on completion",
+    );
+
+    // Enough guaranteed cards fill the pick count, while direct item drops still vary options.
+    const filledByGuaranteed = QuestReward.parse({
+      reward_exp: 50,
+      reward_money: 100,
+      reward_items: [{ ids: ["rare"], number: 30, quantity: 1 }],
+    });
+    expect(formatRewardChoicePreview(2, filledByGuaranteed)).toBe(
+      "pick 2 rewards on completion (item drop chances apply)",
+    );
+
+    // Fewer guaranteed compatible picks than pickCount can under-fill the offer.
+    const underfilled = QuestReward.parse({
+      reward_sage_modes: ["toad", "snake"],
+      reward_items: [
+        { ids: ["rare-a"], number: 30, quantity: 1 },
+        { ids: ["rare-b"], number: 30, quantity: 1 },
+      ],
+    });
+    expect(formatRewardChoicePreview(2, underfilled)).toBe(
+      "pick up to 2 rewards on completion (item drop chances apply)",
+    );
+
+    const chancedOnly = QuestReward.parse({
+      reward_items: [
+        { ids: ["rare-a"], number: 30, quantity: 1 },
+        { ids: ["rare-b"], number: 30, quantity: 1 },
+      ],
+    });
+    expect(formatRewardChoicePreview(1, chancedOnly)).toBe(
+      "pick up to 1 reward on completion (item drop chances apply)",
+    );
   });
 });

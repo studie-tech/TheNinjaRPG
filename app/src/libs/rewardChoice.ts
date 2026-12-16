@@ -66,6 +66,14 @@ export const getFixedChoiceRewards = (
     reward_gathering_items_ids: reward.reward_gathering_items_ids,
   });
 
+/** Whether direct `reward_items` include any item entry with a less-than-100% drop chance. */
+export const hasChancedRewardChoiceItems = (
+  reward: Pick<QuestRewardType, "reward_items"> | null | undefined,
+) =>
+  (reward?.reward_items ?? []).some(
+    (entry) => (entry.ids?.length ?? 0) > 0 && (entry.number ?? 100) < 100,
+  );
+
 /**
  * Roll each direct `reward_items` entry's drop chance once, as a normal completion does, and keep
  * only the entries that dropped (now guaranteed). Called when a "choose" offer is frozen, so the
@@ -83,6 +91,28 @@ export const rollRewardChoiceItemDrops = <
     .filter((entry) => random() * 100 < (entry.number ?? 100))
     .map((entry) => ({ ...entry, number: 100 })),
 });
+
+/** Preview copy for a "choose" quest's pick line, noting drop chances when direct items can miss. */
+export const formatRewardChoicePreview = (
+  pickCount: number,
+  reward?: QuestRewardType | null,
+) => {
+  const unit = `reward${pickCount === 1 ? "" : "s"}`;
+  if (!reward || !hasChancedRewardChoiceItems(reward)) {
+    return `pick ${pickCount} ${unit} on completion`;
+  }
+  const guaranteed = maxRewardPicks(
+    buildRewardChoiceCards({
+      ...reward,
+      reward_items: (reward.reward_items ?? []).filter(
+        (entry) => (entry.number ?? 100) >= 100,
+      ),
+    }),
+  );
+  const pickPhrase =
+    guaranteed < pickCount ? `pick up to ${pickCount}` : `pick ${pickCount}`;
+  return `${pickPhrase} ${unit} on completion (item drop chances apply)`;
+};
 
 /** Distinct content ids per reward field, looking inside bundled package cards. */
 export const rewardChoiceContentIds = (cards: RewardChoiceCard[]) => {
@@ -397,6 +427,9 @@ export const REWARD_CHOICE_PENDING_MESSAGE =
 
 /** Appended to a completion's notifications when its reward waits to be picked. */
 export const REWARD_CHOICE_READY_MESSAGE = "Choose your reward to claim it.";
+
+/** Appended to a completion's notifications when a "choose" quest's chanced items all missed and left no offer. */
+export const REWARD_CHOICE_NO_DROPS_MESSAGE = "No choice rewards dropped this time.";
 
 /** Player-facing names of the scalar reward cards. */
 export const REWARD_CHOICE_AMOUNT_LABELS: Record<RewardChoiceAmountField, string> = {

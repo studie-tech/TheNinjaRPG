@@ -41,6 +41,7 @@ import {
   isObjectiveComplete,
 } from "@/libs/objectives";
 import { getIsolatedPyramid, isBetweenPyramidBattles } from "@/libs/questRun";
+import { formatRewardChoicePreview } from "@/libs/rewardChoice";
 import { collapseRewards } from "@/libs/rewards";
 import { cn } from "@/libs/shadui";
 import { isTutorialTeachingTravel } from "@/libs/tutorialSteps";
@@ -592,8 +593,7 @@ export const Reward: React.FC<RewardProps> = (props) => {
     <>
       {pickCount && (
         <p>
-          <b>Reward choice</b>: pick {pickCount} reward{pickCount === 1 ? "" : "s"} on
-          completion
+          <b>Reward choice</b>: {formatRewardChoicePreview(pickCount, props.info)}
         </p>
       )}
       {rewards && (
