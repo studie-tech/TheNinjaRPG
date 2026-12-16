@@ -39,6 +39,7 @@ import {
   raisedHoodFit,
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
+  rollsCloakRim,
   scarfHairFor,
   usesWorkshopProportions,
   wrapHairFit,
@@ -560,6 +561,8 @@ export const characterModelAppearancePlan = (
           layer.profile === "hooded-cloak" && visibleHoodFold !== "low"
             ? visibleHoodFold
             : undefined,
+        rolledRim:
+          fitted && layer.profile === "hooded-cloak" && rollsCloakRim(covering),
         hoodOverJewelry:
           fitted &&
           (layer.profile === "hood" || layer.profile === "hood-horned") &&
@@ -769,6 +772,7 @@ const characterModelPiece = (
     shoulderFit: plan.shoulderFit,
     sweepHair: plan.sweepHair,
     collarTuck: plan.collarTuck,
+    rolledRim: plan.rolledRim,
     hoodOverJewelry: plan.hoodOverJewelry,
     beadsOverPendant: plan.beadsOverPendant,
     lowerCollar: plan.lowerCollar,

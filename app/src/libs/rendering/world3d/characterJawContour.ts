@@ -80,6 +80,25 @@ export const foldCharacterHood = (
   geometry.computeBoundingSphere();
 };
 
+/** Roll the top edge away from the jaw while keeping the cape below the shoulders fixed. */
+export const rollCloakRim = (geometry: BufferGeometry) => {
+  const position = geometry.getAttribute("position");
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i),
+      z = position.getZ(i);
+    const rim = MathUtils.clamp((y - 1.407) / 0.13, 0, 1);
+    const rear = 1 - MathUtils.clamp((z + 0.1) / 0.09, 0, 1);
+    const front = MathUtils.clamp((z + 0.02) / 0.1, 0, 1);
+    const edge = MathUtils.clamp((y - 1.335) / 0.115, 0, 1);
+    position.setY(i, y - 0.085 * rim * (1 - 0.63 * front));
+    position.setZ(i, z - 0.023 * rim * rear + 0.025 * edge * front);
+    position.setX(i, position.getX(i) * (1 + 0.05 * edge));
+  }
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+};
+
 /** Fit the hair once in bind space so every pose shares the same silhouette. */
 export const tuckCharacterHair = (
   geometry: BufferGeometry,
