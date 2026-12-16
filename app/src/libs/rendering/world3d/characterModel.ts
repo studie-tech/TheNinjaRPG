@@ -25,6 +25,7 @@ import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlam
 import {
   fitCharacterJawContour,
   lowerCharacterCollar,
+  tuckCharacterHair,
 } from "@/libs/rendering/world3d/characterJawContour";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
@@ -168,6 +169,7 @@ export const createCharacterModel = (
           skinJoints,
         );
         owned.push(geometry);
+        if (piece.templeFit) tuckCharacterHair(geometry, piece.templeFit);
         if (piece.lowerCollar) lowerCharacterCollar(geometry);
         if (piece.jawContour) fitCharacterJawContour(geometry, piece.jawContour);
         if (piece.hiddenRegions?.size)
@@ -342,4 +344,5 @@ export type CharacterModelPiece = {
   hiddenRegions?: ReadonlySet<number>;
   jawContour?: string;
   lowerCollar?: boolean;
+  templeFit?: "glasses" | "ear";
 };

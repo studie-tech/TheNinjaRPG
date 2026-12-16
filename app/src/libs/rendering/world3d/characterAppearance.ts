@@ -28,6 +28,7 @@ import {
   createCharacterModel,
 } from "@/libs/rendering/world3d/characterModel";
 import {
+  hasFittedHairline,
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
 } from "@/libs/rendering/world3d/fittedModelReferences";
@@ -348,6 +349,14 @@ export const characterModelAppearancePlan = (
   const skin = identity("body")?.color ?? "light",
     hair = hairLayer?.color ?? "black",
     eyes = head?.eyes ?? "blue";
+  const templeFit =
+    fitted && hairLayer && hasFittedHairline(hairLayer.profile)
+      ? covering.some(({ profile }) => profile === "glasses")
+        ? ("glasses" as const)
+        : covering.some(({ profile }) => profile === "mask" || profile === "piercing")
+          ? ("ear" as const)
+          : undefined
+      : undefined;
   const neutralHead = appearance.body === "male" ? "head-hard" : "head-soft";
   const identityProfile = (category: "body" | "hair" | "head") => {
     const layer = category === "hair" ? hairLayer : identity(category);
@@ -398,6 +407,7 @@ export const characterModelAppearancePlan = (
         variant,
         colors,
         hiddenRegions: masks.get(layer),
+        templeFit: layer === hairLayer ? templeFit : undefined,
         lowerCollar:
           fitted &&
           appearance.body === "male" &&
@@ -584,6 +594,7 @@ const characterModelPiece = (
     colors: plan.colors,
     hiddenRegions: plan.hiddenRegions,
     jawContour: plan.jawContour,
+    templeFit: plan.templeFit,
     lowerCollar: plan.lowerCollar,
   };
 };
