@@ -1578,6 +1578,46 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "preserves the %s fitted silhouette across headwear and accessory order",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    for (const [head, top, accessory] of [
+      ["helmet-horned", "robe", "necklace"],
+      ["hood", "robe", "necklace"],
+      ["hood-horned", "robe", "necklace"],
+      ["hood", "rugged-flak-jacket", "hooded-cloak"],
+      ["hood-horned", "rugged-flak-jacket", "hooded-cloak"],
+      ["H910LySdhM5FzVjAiMOo-", "hooded-cloak", "gem"],
+      ["ce0mFLGVHWramfRoOzc-g", "hooded-cloak", "gem"],
+    ] as const) {
+      const layers = [
+        { slot: "HEAD", profile: head, color: "black" },
+        { slot: "CHEST", profile: top, color: "blue" },
+        {
+          slot: "ITEM_1",
+          profile: accessory,
+          color: "red",
+        },
+      ];
+      const refs = fittedModelReferences(withSpriteEquipment(starter, layers), lookup);
+      expect(refs?.has(accessory)).toBe(true);
+      expect(
+        await resolveFittedModelReferences(
+          withSpriteEquipment(starter, [...layers].reverse()),
+          lookup,
+        ),
+      ).toEqual(refs);
+    }
+    const tucked = withSpriteEquipment(starter, [
+      { slot: "CHEST", profile: "rugged-flak-jacket", color: "blue" },
+      { slot: "ITEM_1", profile: "hooded-cloak", color: "black" },
+      { slot: "ITEM_2", profile: "scarf", color: "red" },
+    ]);
+    expect(fittedModelReferences(tucked, lookup)).toBeUndefined();
+  },
+);
+
+it.each(["Male", "Female"])(
   "tucks the %s scarf under headwear while keeping the jewelry on its fold",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });
@@ -2183,9 +2223,9 @@ it.each(["Male", "Female"])(
       [hat, piercing, scarf],
       [scarf, piercing, hat],
     ]) {
-      expect(
-        fittedModelReferences(withSpriteEquipment(starter, layers), lookup),
-      ).toBeUndefined();
+      const refs = fittedModelReferences(withSpriteEquipment(starter, layers), lookup);
+      expect(refs?.get("piercing")?.sha256).toBe(fitted.piercing.withWideHat.sha256);
+      expect(refs?.get("scarf")?.sha256).toBe(fitted.scarf.withFaceAccessory.sha256);
     }
   },
 );
@@ -3926,6 +3966,8 @@ it.each(["Male", "Female"])(
       ["plate", "mask"],
       ["rugged-flak-jacket", "mask"],
       ["rugged-flak-jacket", "wide-hat"],
+      ["rugged-flak-jacket", "hood"],
+      ["rugged-flak-jacket", "hood-horned"],
       ["rugged-flak-jacket", "piercing"],
       ["hooded-cloak", "piercing"],
       ["kitsune-armor", "hood"],
@@ -3952,13 +3994,10 @@ it.each(["Male", "Female"])(
         ).toBeUndefined();
       }
     }
-    for (const [top, profile] of [
-      ["rugged-flak-jacket", "hood"],
-      ["hooded-cloak", "hood"],
-    ] as const) {
+    for (const profile of ["hood", "hood-horned"]) {
       const outfit = withSpriteEquipment(starter, [
         scarf,
-        { slot: "CHEST", profile: top, color: "gray" },
+        { slot: "CHEST", profile: "hooded-cloak", color: "gray" },
         { slot: "HEAD", profile, color: "black" },
       ]);
       expect(fittedModelReferences(outfit, lookup)).toBeUndefined();
