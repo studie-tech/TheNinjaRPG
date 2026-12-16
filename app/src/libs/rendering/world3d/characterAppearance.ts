@@ -613,6 +613,7 @@ export const characterModelAppearancePlan = (
         colors,
         hiddenRegions: masks.get(layer),
         coverForearms: leather && layer.profile === "body",
+        pinToLeather: leather && layer.profile === "necklace",
         tuckWaist: leather && layer.profile === "pants",
         tuckCuffs: boots && layer.profile === "pants",
         beltFit:
@@ -749,6 +750,7 @@ export const characterModelLayoutsMatch = (
       part.variant === other?.variant &&
       part.rigOnly === other.rigOnly &&
       part.coverForearms === other.coverForearms &&
+      part.pinToLeather === other.pinToLeather &&
       part.tuckWaist === other.tuckWaist &&
       part.tuckCuffs === other.tuckCuffs &&
       part.beltFit === other.beltFit &&
@@ -855,6 +857,7 @@ const characterModelPiece = (
     colors: plan.colors,
     hiddenRegions: plan.hiddenRegions,
     coverForearms: plan.coverForearms,
+    pinToLeather: plan.pinToLeather,
     tuckWaist: plan.tuckWaist,
     tuckCuffs: plan.tuckCuffs,
     beltFit: plan.beltFit,

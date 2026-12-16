@@ -1494,6 +1494,25 @@ it.each([
   },
 );
 
+it("seats both pendant pins against the leather panel without moving the gem", () => {
+  const geometry = new BufferGeometry();
+  const position = new BufferAttribute(
+    new Float32Array([-0.04, 1.36, 0.142, 0.04, 1.36, 0.142, 0, 1.315, 0.149]),
+    3,
+  );
+  const normal = new BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), 3);
+  geometry.setAttribute("position", position);
+  geometry.setAttribute("normal", normal);
+  fitCharacterSeparates(geometry, { pinToLeather: true });
+  for (const i of [0, 1]) {
+    expect(position.getZ(i)).toBeCloseTo(0.11, 3);
+    expect(normal.getY(i)).toBeGreaterThan(0);
+    expect(Math.hypot(normal.getY(i), normal.getZ(i))).toBeCloseTo(1);
+  }
+  expect(position.getZ(2)).toBeCloseTo(0.149);
+  expect(normal.getY(2)).toBe(0);
+});
+
 it("tucks cuffs and the waistband while keeping the knee and wrist seams in place", () => {
   const geometry = new BufferGeometry();
   const position = new BufferAttribute(
