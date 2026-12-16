@@ -444,32 +444,6 @@ export type GetRewardResult = ReturnType<typeof getReward>["rewards"];
 type FailedObjectiveRewardUser = Pick<NonNullable<UserWithRelations>, "userQuests"> &
   Partial<Pick<NonNullable<UserWithRelations>, "questPartyId">>;
 
-/** Normalized reward payloads for an open, non-helper attempt's `fail_quest` objective. */
-const getEligibleFailedObjectivePayloads = (
-  user: FailedObjectiveRewardUser,
-  consequence: QuestConsequence,
-): ObjectiveRewardType[] => {
-  if (consequence.type !== "fail_quest" || !consequence.objectiveId) return [];
-  const questId = consequence.ids[0];
-  if (!questId) return [];
-  const entry = user.userQuests.find((q) => q.questId === questId);
-  if (
-    !entry ||
-    entry.completed ||
-    entry.endAt ||
-    isQuestPartyHelperAttempt(entry, user.questPartyId ?? null) ||
-    isMockQuestHistoryRow(entry)
-  ) {
-    return [];
-  }
-  const objective = entry.quest?.content.objectives.find(
-    (o) => o.id === consequence.objectiveId && o.task === "fail_quest",
-  );
-  return objective
-    ? rewardPayloads(objective).map((payload) => ObjectiveReward.parse(payload))
-    : [];
-};
-
 /**
  * Collapsed, eligible `fail_quest` objective rewards grouped by quest ID.
  * Deduplicates repeated `(questId, objectiveId)` pairs and omits quests whose fail objectives
@@ -490,7 +464,23 @@ export const getFailedObjectiveRewardsByQuest = (
     const key = `${questId}:${consequence.objectiveId}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const payloads = getEligibleFailedObjectivePayloads(user, consequence);
+    const entry = user.userQuests.find((q) => q.questId === questId);
+    if (
+      !entry ||
+      entry.completed ||
+      entry.endAt ||
+      isQuestPartyHelperAttempt(entry, user.questPartyId ?? null) ||
+      isMockQuestHistoryRow(entry)
+    ) {
+      continue;
+    }
+    const objective = entry.quest?.content.objectives.find(
+      (o) => o.id === consequence.objectiveId && o.task === "fail_quest",
+    );
+    if (!objective) continue;
+    const payloads = rewardPayloads(objective).map((payload) =>
+      ObjectiveReward.parse(payload),
+    );
     if (payloads.length === 0) continue;
     const existing = payloadsByQuest.get(questId);
     if (existing) {
@@ -507,22 +497,6 @@ export const getFailedObjectiveRewardsByQuest = (
     }
   }
   return rewardsByQuest;
-};
-
-/**
- * Rewards authored on the `fail_quest` objectives that end quests in these consequences.
- * Failing closes the quest outside `getReward`, so these never reach its objective payout.
- * @returns Post-processed rewards to grant, or undefined when the fail objectives grant nothing.
- */
-export const getFailedObjectiveRewards = (
-  user: FailedObjectiveRewardUser & Parameters<typeof postProcessRewards>[1],
-  consequences: QuestConsequence[],
-): PostProcessedRewards | undefined => {
-  const rewards = [...getFailedObjectiveRewardsByQuest(user, consequences).values()];
-  const [first] = rewards;
-  if (!first) return undefined;
-  const collapsed = rewards.length === 1 ? first : collapseRewards(rewards);
-  return hasReward(collapsed) ? postProcessRewards(collapsed, user) : undefined;
 };
 
 /**

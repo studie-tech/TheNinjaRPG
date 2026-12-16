@@ -962,7 +962,7 @@ const executeClaimedQuestConsequences = async ({
   const closeQuests =
     endedQuestIds.length > 0
       ? (async () => {
-          const [, ...closedRewarded] = await Promise.all([
+          const [, closedRewards] = await Promise.all([
             unrewardedEndedQuestIds.length > 0
               ? updateQuestHistoryForExecuteClaimedQuestConsequences(
                   client,
@@ -970,16 +970,21 @@ const executeClaimedQuestConsequences = async ({
                   user,
                 )
               : undefined,
-            ...[...failedRewardsByQuest.keys()].map(async (questId) => {
-              const result = await updateQuestHistoryForExecuteClaimedQuestConsequences(
-                client,
-                [questId],
-                user,
-              );
-              return result.rowsAffected > 0 ? questId : undefined;
-            }),
+            Promise.all(
+              [...failedRewardsByQuest].map(async ([questId, reward]) => {
+                const result =
+                  await updateQuestHistoryForExecuteClaimedQuestConsequences(
+                    client,
+                    [questId],
+                    user,
+                  );
+                return result.rowsAffected > 0 ? reward : undefined;
+              }),
+            ),
           ]);
-          return new Set(closedRewarded.filter((id): id is string => !!id));
+          return closedRewards.filter(
+            (reward): reward is ObjectiveRewardType => reward !== undefined,
+          );
         })()
       : undefined;
   // Ending a run frees its Pyramid slot before a replacement can claim it. Completed
@@ -990,11 +995,7 @@ const executeClaimedQuestConsequences = async ({
   const failRewardPayout =
     failedRewardsByQuest.size > 0 && closeQuests
       ? (async () => {
-          const closedQuestIds = await closeQuests;
-          const closedRewards = [...closedQuestIds].flatMap((questId) => {
-            const reward = failedRewardsByQuest.get(questId);
-            return reward ? [reward] : [];
-          });
+          const closedRewards = await closeQuests;
           const [firstReward] = closedRewards;
           if (!firstReward) {
             return { failRewardsGranted: false, failRewardItemsGranted: false };
@@ -1028,105 +1029,96 @@ const executeClaimedQuestConsequences = async ({
       : undefined;
   // Title grants advance userData.updatedAt in SQL; finish them before concurrent
   // snapshot-claiming consequences (isolated starts, battle initiation) run.
-  if (
-    failedRewardsByQuest.size > 0 &&
+  const fenceFailRewards =
+    Boolean(failRewardPayout) &&
     (startedQuestIds.length > 0 || Boolean(opponent)) &&
-    [...failedRewardsByQuest.values()].some((reward) => reward.reward_titles.length > 0)
-  ) {
-    await failRewardPayout;
-  }
+    [...failedRewardsByQuest.values()].some(
+      (reward) => reward.reward_titles.length > 0,
+    );
+  const fencedFailRewardResult = fenceFailRewards ? await failRewardPayout : undefined;
   // Start the delivery once so the mutation phase and the success check share one execution.
   const itemRemoval = deliverQuestItems(client, user.userId, deliveries);
   // A battle owns the delivered stacks once it starts, so deliveries finish first.
   if (opponent && deliveries.length > 0) await itemRemoval;
-  await Promise.all([
+  const [, parallelFailRewardResult, , , itemsRemoved] = await Promise.all([
     startedQuestIds.length === 0 ? closeQuests : undefined,
-    failRewardPayout,
-    ...(startedQuestIds.length > 0
-      ? [
-          (async () => {
-            const quests = await listQuestsByIds(client, startedQuestIds);
-            // Runs after the user snapshot is already committed, so a throw here would burn the
-            // objective without starting the quest. Content edits or migrations can strand
-            // edges to quests that cannot be personally assigned; skip those destinations.
-            const startable = quests.filter(
-              (q) =>
-                // Managed runs must reach upsertQuestEntry's persisted recovery guards.
-                (isManagedQuestRun(q) ||
-                  !user.userQuests.some(
-                    (entry) =>
-                      entry.questId === q.id &&
-                      !entry.endAt &&
-                      !isQuestPartyHelperAttempt(entry, user.questPartyId),
-                  )) &&
-                q.questType !== "hunting" &&
-                !isRestrictedQuestType(q.questType) &&
-                q.questType !== "village_mission" &&
-                !(q.questType === "mission" && q.questRank === "S"),
-            );
-            // Assignments share trackers. Isolated grants use their publication transaction
-            // to claim the Pyramid slot before inserting history, even with a stale projection.
-            for (const nextQuest of startable) {
-              if (
-                nextQuest.questType === "battlepyramid" &&
-                nextQuest.content.isolated
-              ) {
-                const assigned = await retryOnDeadlock(() =>
-                  client.transaction(async (database) => {
-                    const claim = await claimUserSnapshot({
-                      client: database,
-                      userId: user.userId,
-                      updatedAt: user.updatedAt,
-                      where: [
-                        inArray(userData.status, ["AWAKE", "BATTLE"]),
-                        isNull(userData.battleId),
-                        notExists(
-                          selectQuestHistoryForWhere2(database, user, nextQuest),
-                        ),
-                      ],
-                    });
-                    if (!claim.success) return undefined;
-                    const claimedUser = { ...user, updatedAt: claim.claimedAt };
-                    await upsertQuestEntry(
-                      database,
-                      claimedUser,
-                      nextQuest,
-                      "quest_objective",
-                      undefined,
-                      true,
-                    );
-                    return claimedUser;
-                  }),
-                );
-                if (!assigned) {
-                  notifications.push(
-                    `Could not start ${nextQuest.name}: your account changed or another Pyramid is active.`,
+    fenceFailRewards ? undefined : failRewardPayout,
+    startedQuestIds.length > 0
+      ? (async () => {
+          const quests = await listQuestsByIds(client, startedQuestIds);
+          // Runs after the user snapshot is already committed, so a throw here would burn the
+          // objective without starting the quest. Content edits or migrations can strand
+          // edges to quests that cannot be personally assigned; skip those destinations.
+          const startable = quests.filter(
+            (q) =>
+              // Managed runs must reach upsertQuestEntry's persisted recovery guards.
+              (isManagedQuestRun(q) ||
+                !user.userQuests.some(
+                  (entry) =>
+                    entry.questId === q.id &&
+                    !entry.endAt &&
+                    !isQuestPartyHelperAttempt(entry, user.questPartyId),
+                )) &&
+              q.questType !== "hunting" &&
+              !isRestrictedQuestType(q.questType) &&
+              q.questType !== "village_mission" &&
+              !(q.questType === "mission" && q.questRank === "S"),
+          );
+          // Assignments share trackers. Isolated grants use their publication transaction
+          // to claim the Pyramid slot before inserting history, even with a stale projection.
+          for (const nextQuest of startable) {
+            if (nextQuest.questType === "battlepyramid" && nextQuest.content.isolated) {
+              const assigned = await retryOnDeadlock(() =>
+                client.transaction(async (database) => {
+                  const claim = await claimUserSnapshot({
+                    client: database,
+                    userId: user.userId,
+                    updatedAt: user.updatedAt,
+                    where: [
+                      inArray(userData.status, ["AWAKE", "BATTLE"]),
+                      isNull(userData.battleId),
+                      notExists(selectQuestHistoryForWhere2(database, user, nextQuest)),
+                    ],
+                  });
+                  if (!claim.success) return undefined;
+                  const claimedUser = { ...user, updatedAt: claim.claimedAt };
+                  await upsertQuestEntry(
+                    database,
+                    claimedUser,
+                    nextQuest,
+                    "quest_objective",
+                    undefined,
+                    true,
                   );
-                  continue;
-                }
-                Object.assign(user, assigned);
-                questActivity = {
-                  status: assigned.status,
-                  battleId: assigned.battleId,
-                };
-              } else {
-                await upsertQuestEntry(client, user, nextQuest, "quest_objective");
+                  return claimedUser;
+                }),
+              );
+              if (!assigned) {
+                notifications.push(
+                  `Could not start ${nextQuest.name}: your account changed or another Pyramid is active.`,
+                );
+                continue;
               }
-              notifications.push(`Started new quest: ${nextQuest.name}`);
+              Object.assign(user, assigned);
+              questActivity = {
+                status: assigned.status,
+                battleId: assigned.battleId,
+              };
+            } else {
+              await upsertQuestEntry(client, user, nextQuest, "quest_objective");
             }
-          })(),
-        ]
-      : []),
-    ...(collectedItems.length > 0
-      ? [
-          grantUserItems(
-            client,
-            user.userId,
-            collectedItems.map((itemId) => ({ itemId, quantity: 1 })),
-            { excludeUserItemIds: deliveries.map(({ id }) => id) },
-          ),
-        ]
-      : []),
+            notifications.push(`Started new quest: ${nextQuest.name}`);
+          }
+        })()
+      : undefined,
+    collectedItems.length > 0
+      ? grantUserItems(
+          client,
+          user.userId,
+          collectedItems.map((itemId) => ({ itemId, quantity: 1 })),
+          { excludeUserItemIds: deliveries.map(({ id }) => id) },
+        )
+      : undefined,
     itemRemoval,
     opponent
       ? (async () => {
@@ -1188,14 +1180,15 @@ const executeClaimedQuestConsequences = async ({
         })()
       : Promise.resolve(),
   ]);
-  const failRewardResult = (await failRewardPayout) ?? {
-    failRewardsGranted: false,
-    failRewardItemsGranted: false,
-  };
+  const failRewardResult = fencedFailRewardResult ??
+    parallelFailRewardResult ?? {
+      failRewardsGranted: false,
+      failRewardItemsGranted: false,
+    };
   return {
     battleUserUpdate,
     committedActivity: battleActivity ?? questActivity,
-    itemsRemoved: await itemRemoval,
+    itemsRemoved,
     ...failRewardResult,
   };
 };

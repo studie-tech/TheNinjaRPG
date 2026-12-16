@@ -57,6 +57,90 @@ const dialogObjective = DialogObjective.parse({
   nextObjectiveId: [{ text: "Give up", nextObjectiveId: "fail-obj" }],
 });
 
+const insertFailStoryQuest = (
+  id: string,
+  name: string,
+  failObjective: AllObjectivesType,
+) =>
+  insertQuests([
+    {
+      id,
+      name,
+      questType: "story",
+      consecutiveObjectives: true,
+      requiredLevel: 1,
+      content: {
+        objectives: [dialogObjective, failObjective],
+        reward: ObjectiveReward.parse({}),
+      },
+    },
+  ]);
+
+const openStoryAttempt = async (
+  attemptId: string,
+  questId: string,
+  routeToObjectiveId?: string,
+) => {
+  await insertQuestHistory([
+    {
+      id: attemptId,
+      userId: playerId,
+      questId,
+      questType: "story",
+      completed: 0,
+      endAt: null,
+    },
+  ]);
+  if (routeToObjectiveId) {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({
+        questData: [
+          QuestTracker.parse({
+            id: questId,
+            goals: [
+              ObjectiveTracker.parse({
+                id: "choice-obj",
+                done: true,
+                selectedNextObjectiveId: routeToObjectiveId,
+              }),
+            ],
+          }),
+        ],
+      })
+      .where(eq(userData.userId, playerId));
+  }
+};
+
+const setupTitleFailQuest = async ({
+  titleId,
+  titleName,
+  questId,
+  questName,
+  objectiveId,
+  description,
+  attemptId,
+}: {
+  titleId: string;
+  titleName: string;
+  questId: string;
+  questName: string;
+  objectiveId: string;
+  description: string;
+  attemptId: string;
+}) => {
+  const db = await getTestDatabase();
+  await db.insert(title).values({ id: titleId, name: titleName, effects: [] });
+  await insertFailStoryQuest(questId, questName, {
+    id: objectiveId,
+    task: "fail_quest",
+    description,
+    reward_titles: [titleId],
+  } as unknown as AllObjectivesType);
+  await openStoryAttempt(attemptId, questId);
+};
+
 describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
   beforeEach(async () => {
     await resetTables(
@@ -91,52 +175,12 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
       image: "https://example.com/badge.png",
       description: "Awarded for taking the failed branch.",
     });
-    await insertQuests([
-      {
-        id: "story-fail",
-        name: "Doomed Story",
-        questType: "story",
-        consecutiveObjectives: true,
-        requiredLevel: 1,
-        content: {
-          objectives: [dialogObjective, sparseFailObjective],
-          reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
-        },
-      },
-    ]);
+    await insertFailStoryQuest("story-fail", "Doomed Story", sparseFailObjective);
   });
 
   it("closes the quest, pays sparse fail_quest badge and ryo, and appends Received notification", async () => {
     const db = await getTestDatabase();
-    await insertQuestHistory([
-      {
-        id: "attempt-open",
-        userId: playerId,
-        questId: "story-fail",
-        questType: "story",
-        completed: 0,
-        endAt: null,
-      },
-    ]);
-    await db
-      .update(userData)
-      .set({
-        questData: [
-          QuestTracker.parse({
-            id: "story-fail",
-            goals: [
-              ObjectiveTracker.parse({
-                id: "choice-obj",
-                done: true,
-                selectedNextObjectiveId: "fail-obj",
-              }),
-            ],
-          }),
-        ],
-      })
-      .where(eq(userData.userId, playerId));
+    await openStoryAttempt("attempt-open", "story-fail", "fail-obj");
 
     const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
     expect(user).toBeDefined();
@@ -162,16 +206,7 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
 
   it("appends Received notification when handleQuestConsequences closes a rewarded fail_quest", async () => {
     const db = await getTestDatabase();
-    await insertQuestHistory([
-      {
-        id: "attempt-direct",
-        userId: playerId,
-        questId: "story-fail",
-        questType: "story",
-        completed: 0,
-        endAt: null,
-      },
-    ]);
+    await openStoryAttempt("attempt-direct", "story-fail");
     const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
     expect(user).toBeDefined();
 
@@ -210,16 +245,7 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
     "grants nothing when questHistory is %s in DB despite stale in-memory state",
     async (_, persistedState) => {
       const db = await getTestDatabase();
-      await insertQuestHistory([
-        {
-          id: "attempt-stale",
-          userId: playerId,
-          questId: "story-fail",
-          questType: "story",
-          completed: 0,
-          endAt: null,
-        },
-      ]);
+      await openStoryAttempt("attempt-stale", "story-fail");
       // Load open state into memory, then close/complete the row concurrently in DB.
       const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
       expect(user).toBeDefined();
@@ -275,29 +301,11 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
             } as unknown as AllObjectivesType,
           ],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
-    await insertQuestHistory([
-      {
-        id: "attempt-unrewarded",
-        userId: playerId,
-        questId: "unrewarded-fail",
-        questType: "story",
-        completed: 0,
-        endAt: null,
-      },
-      {
-        id: "attempt-rewarded",
-        userId: playerId,
-        questId: "story-fail",
-        questType: "story",
-        completed: 0,
-        endAt: null,
-      },
-    ]);
+    await openStoryAttempt("attempt-unrewarded", "unrewarded-fail");
+    await openStoryAttempt("attempt-rewarded", "story-fail");
     const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
     expect(user).toBeDefined();
 
@@ -348,8 +356,6 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
         content: {
           objectives: [dialogObjective, sparseFailObjective],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
       },
     ]);
@@ -426,33 +432,16 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
   it("refreshes user.updatedAt after a fail_quest title grant so later snapshot claims succeed", async () => {
     const db = await getTestDatabase();
     const titleId = "fail-title";
-    await db.insert(title).values({
-      id: titleId,
-      name: "Fallen Title",
-      effects: [],
+    await setupTitleFailQuest({
+      titleId,
+      titleName: "Fallen Title",
+      questId: "title-fail-quest",
+      questName: "Titled Failure",
+      objectiveId: "fail-title-obj",
+      description: "Failed with a title.",
+      attemptId: "attempt-title-fail",
     });
     await insertQuests([
-      {
-        id: "title-fail-quest",
-        name: "Titled Failure",
-        questType: "story",
-        consecutiveObjectives: true,
-        requiredLevel: 1,
-        content: {
-          objectives: [
-            dialogObjective,
-            {
-              id: "fail-title-obj",
-              task: "fail_quest",
-              description: "Failed with a title.",
-              reward_titles: [titleId],
-            } as unknown as AllObjectivesType,
-          ],
-          reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
-        },
-      },
       {
         id: "isolated-replacement",
         name: "Replacement Pyramid",
@@ -466,19 +455,7 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
           entryItems: [],
           objectives: [dialogObjective],
           reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
         },
-      },
-    ]);
-    await insertQuestHistory([
-      {
-        id: "attempt-title-fail",
-        userId: playerId,
-        questId: "title-fail-quest",
-        questType: "story",
-        completed: 0,
-        endAt: null,
       },
     ]);
 
@@ -524,45 +501,15 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
 
   it("refreshes user.updatedAt after a standalone fail_quest title grant", async () => {
     const db = await getTestDatabase();
-    const titleId = "fail-title-solo";
-    await db.insert(title).values({
-      id: titleId,
-      name: "Solo Fallen Title",
-      effects: [],
+    await setupTitleFailQuest({
+      titleId: "fail-title-solo",
+      titleName: "Solo Fallen Title",
+      questId: "title-fail-solo",
+      questName: "Solo Titled Failure",
+      objectiveId: "fail-title-solo-obj",
+      description: "Failed with a solo title.",
+      attemptId: "attempt-title-fail-solo",
     });
-    await insertQuests([
-      {
-        id: "title-fail-solo",
-        name: "Solo Titled Failure",
-        questType: "story",
-        consecutiveObjectives: true,
-        requiredLevel: 1,
-        content: {
-          objectives: [
-            dialogObjective,
-            {
-              id: "fail-title-solo-obj",
-              task: "fail_quest",
-              description: "Failed with a solo title.",
-              reward_titles: [titleId],
-            } as unknown as AllObjectivesType,
-          ],
-          reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
-        },
-      },
-    ]);
-    await insertQuestHistory([
-      {
-        id: "attempt-title-fail-solo",
-        userId: playerId,
-        questId: "title-fail-solo",
-        questType: "story",
-        completed: 0,
-        endAt: null,
-      },
-    ]);
 
     const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
     expect(user).toBeDefined();
@@ -606,59 +553,20 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
       effects: [],
     });
     await insertItems([{ id: itemId, name: "Kunai", canStack: true, stackSize: 10 }]);
-    await insertQuests([
-      {
-        id: "story-fail-full",
-        name: "Doomed Full Payout",
-        questType: "story",
-        consecutiveObjectives: true,
-        requiredLevel: 1,
-        content: {
-          objectives: [
-            dialogObjective,
-            {
-              id: "fail-full-obj",
-              task: "fail_quest",
-              description: "The plan collapsed.",
-              reward_badges: [badgeId],
-              reward_titles: [titleId],
-              reward_items: [{ ids: [itemId], number: 100, quantity: 3 }],
-              reward_money: 150,
-            } as unknown as AllObjectivesType,
-          ],
-          reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
-        },
-      },
-    ]);
-    await insertQuestHistory([
-      {
-        id: "attempt-profile-refresh",
-        userId: playerId,
-        questId: "story-fail-full",
-        questType: "story",
-        completed: 0,
-        endAt: null,
-      },
-    ]);
-    await db
-      .update(userData)
-      .set({
-        questData: [
-          QuestTracker.parse({
-            id: "story-fail-full",
-            goals: [
-              ObjectiveTracker.parse({
-                id: "choice-obj",
-                done: true,
-                selectedNextObjectiveId: "fail-full-obj",
-              }),
-            ],
-          }),
-        ],
-      })
-      .where(eq(userData.userId, playerId));
+    await insertFailStoryQuest("story-fail-full", "Doomed Full Payout", {
+      id: "fail-full-obj",
+      task: "fail_quest",
+      description: "The plan collapsed.",
+      reward_badges: [badgeId],
+      reward_titles: [titleId],
+      reward_items: [{ ids: [itemId], number: 100, quantity: 3 }],
+      reward_money: 150,
+    } as unknown as AllObjectivesType);
+    await openStoryAttempt(
+      "attempt-profile-refresh",
+      "story-fail-full",
+      "fail-full-obj",
+    );
 
     const profile = await (await callerFor(profileRouter, playerId)).getUser();
     expect(profile.userData?.money).toBe(250);
@@ -680,60 +588,16 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
   });
 
   it("signals inventory and profile refresh from checkLocationQuest when a fail_quest pays rewards", async () => {
-    const db = await getTestDatabase();
     const itemId = "fail-loc-kunai";
     await insertItems([{ id: itemId, name: "Kunai", canStack: true, stackSize: 10 }]);
-    await insertQuests([
-      {
-        id: "story-fail-loc",
-        name: "Location Fail Payout",
-        questType: "story",
-        consecutiveObjectives: true,
-        requiredLevel: 1,
-        content: {
-          objectives: [
-            dialogObjective,
-            {
-              id: "fail-loc-obj",
-              task: "fail_quest",
-              description: "Ambushed on the road.",
-              reward_items: [{ ids: [itemId], number: 100, quantity: 3 }],
-              reward_money: 150,
-            } as unknown as AllObjectivesType,
-          ],
-          reward: ObjectiveReward.parse({}),
-          sceneBackground: "",
-          sceneCharacters: [],
-        },
-      },
-    ]);
-    await insertQuestHistory([
-      {
-        id: "attempt-loc-refresh",
-        userId: playerId,
-        questId: "story-fail-loc",
-        questType: "story",
-        completed: 0,
-        endAt: null,
-      },
-    ]);
-    await db
-      .update(userData)
-      .set({
-        questData: [
-          QuestTracker.parse({
-            id: "story-fail-loc",
-            goals: [
-              ObjectiveTracker.parse({
-                id: "choice-obj",
-                done: true,
-                selectedNextObjectiveId: "fail-loc-obj",
-              }),
-            ],
-          }),
-        ],
-      })
-      .where(eq(userData.userId, playerId));
+    await insertFailStoryQuest("story-fail-loc", "Location Fail Payout", {
+      id: "fail-loc-obj",
+      task: "fail_quest",
+      description: "Ambushed on the road.",
+      reward_items: [{ ids: [itemId], number: 100, quantity: 3 }],
+      reward_money: 150,
+    } as unknown as AllObjectivesType);
+    await openStoryAttempt("attempt-loc-refresh", "story-fail-loc", "fail-loc-obj");
 
     const result = await (await callerFor(questsRouter, playerId)).checkLocationQuest();
     expect(result.success).toBe(true);
@@ -744,34 +608,7 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
   });
 
   it("signals only profile refresh from checkLocationQuest when a fail_quest pays non-item rewards", async () => {
-    const db = await getTestDatabase();
-    await insertQuestHistory([
-      {
-        id: "attempt-loc-badge-only",
-        userId: playerId,
-        questId: "story-fail",
-        questType: "story",
-        completed: 0,
-        endAt: null,
-      },
-    ]);
-    await db
-      .update(userData)
-      .set({
-        questData: [
-          QuestTracker.parse({
-            id: "story-fail",
-            goals: [
-              ObjectiveTracker.parse({
-                id: "choice-obj",
-                done: true,
-                selectedNextObjectiveId: "fail-obj",
-              }),
-            ],
-          }),
-        ],
-      })
-      .where(eq(userData.userId, playerId));
+    await openStoryAttempt("attempt-loc-badge-only", "story-fail", "fail-obj");
 
     const result = await (await callerFor(questsRouter, playerId)).checkLocationQuest();
     expect(result.success).toBe(true);
