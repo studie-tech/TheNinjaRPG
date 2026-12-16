@@ -30,6 +30,27 @@ const face = ["mask", "glasses", "piercing", "crown", ...foxEars];
 const headwear = ["hood", "hood-horned", "helmet-horned", "wide-hat"];
 const waist = ["sash", "skirt", ...foxTails];
 const clearOfCollar = new Set([...footwear, ...arms, ...waist]);
+// A crown or glasses sit above the drape. An earring can reach its folds,
+// and the longer chain needs room below both the rim and the collar.
+const clearOfDrape = new Set([...clearOfCollar, "crown", "glasses"]);
+const clearOfJewelry = new Set([...clearOfDrape, "piercing"]);
+const clearOfChain = new Set([...clearOfJewelry, "gem"]);
+const clearOfScarf = new Set([...clearOfDrape, "gem"]);
+const clearOfLowerPendant = new Set([...clearOfChain, "mask"]);
+const drapeClearance = (profile: string, garment: string) => {
+  if (garment === "hooded-cloak") return clearOfDrape;
+  if (garment === "scarf" || profile === "scarf")
+    return garment === "plate" ? clearOfDrape : clearOfScarf;
+  if (garment === "plate") return clearOfJewelry;
+  if (profile === "necklace" && (garment === "beads" || garment === "helmet-horned"))
+    return clearOfLowerPendant;
+  return clearOfChain;
+};
+const clearOfHeadOrnament = new Set([...clearOfCollar, "necklace", "beads"]);
+const clearOfBrim = new Set([...clearOfCollar, "necklace"]);
+const clearOfEars = new Set([...clearOfBrim, "hooded-cloak"]);
+const clearOfCrown = new Set([...clearOfHeadOrnament, "scarf"]);
+const clearOfCloak = new Set([...footwear, ...arms, "crown", "glasses"]);
 const clearOfWaist = new Set([...footwear, ...arms, ...face, ...headwear]);
 const clearOfSleeves = new Set([...footwear, ...face, ...headwear, ...waist]);
 const clearOfChest = new Set([...footwear, ...hands, ...face]);
@@ -43,12 +64,12 @@ const clearOfHands = new Set([
   "hooded-cloak",
 ]);
 const fitClearance = new Map([
-  ["crown", clearOfCollar],
-  ["piercing", clearOfCollar],
+  ["crown", clearOfCrown],
+  ["piercing", clearOfHeadOrnament],
   ["helmet-horned", clearOfCollar],
   ["hood", clearOfCollar],
   ["hood-horned", clearOfCollar],
-  ["hooded-cloak", new Set([...footwear, ...arms])],
+  ["hooded-cloak", clearOfCloak],
   ["plate", clearOfChest],
   ["robe", clearOfWaist],
   ["skirt", clearOfWaist],
@@ -57,6 +78,13 @@ const fitClearance = new Map([
   ["bracelet", clearOfSleeves],
   ["ring", clearOfHands],
 ]);
+
+const layerClearance = (profile: string, inner: string) => {
+  if (profile === "crown" && foxEars.includes(inner)) return clearOfEars;
+  if ((profile === "crown" || profile === "piercing") && inner === "wide-hat")
+    return clearOfBrim;
+  return fitClearance.get(profile);
+};
 
 type Layer = SpriteAppearance["layers"][number];
 const hasClearance = (
@@ -2406,7 +2434,7 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
               inner,
               fits,
               starterLayers,
-              fitClearance.get(profile),
+              layerClearance(profile, inner.profile),
             )
           )
             return;
@@ -2427,7 +2455,7 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
               garment,
               shapes,
               drapeBase,
-              clearOfCollar,
+              drapeClearance(profile, garment.profile),
             )
           )
             return;

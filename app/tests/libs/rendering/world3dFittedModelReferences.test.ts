@@ -1158,6 +1158,36 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "keeps %s face accessories clear of folded collars",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const cloak = { slot: "CHEST", profile: "hooded-cloak", color: "black" };
+    const plate = { slot: "ITEM_1", profile: "plate", color: "blue" };
+    const crown = { slot: "KEYSTONE", profile: "crown", color: "gold" };
+    for (const layers of [
+      [cloak, plate, crown],
+      [crown, plate, cloak],
+    ]) {
+      const look = withSpriteEquipment(starter, layers);
+      const refs = fittedModelReferences(look, lookup);
+      expect(refs?.get("hooded-cloak")?.sha256).toBe(
+        fitted["hooded-cloak"].aboveShoulders.sha256,
+      );
+      expect(refs?.get("crown")?.sha256).toBe(fitted.crown.manifest.sha256);
+      expect(
+        fittedModelReferences(look, (id) =>
+          id === "crown" ? lookup("shirt") : lookup(id),
+        ),
+      ).toBeUndefined();
+      for (const profile of ["mask", "piercing"]) {
+        const conflict = withSpriteEquipment(look, [{ ...crown, profile }]);
+        expect(fittedModelReferences(conflict, lookup)).toBeUndefined();
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "fits the %s head accessory to its rim in both equip orders",
   async (gender) => {
     const starter = resolveSpriteAppearance({ gender });
@@ -1200,15 +1230,17 @@ it.each(["Male", "Female"])(
             key === id ? lookup("shirt") : lookup(key),
           ),
         ).toBeUndefined();
-        expect(
-          fittedModelReferences(
-            withSpriteEquipment(starter, [
-              ...layers,
-              { slot: "ITEM_2", profile: "beads", color: "red" },
-            ]),
-            lookup,
-          ),
-        ).toBeUndefined();
+        const beaded = withSpriteEquipment(starter, [
+          ...layers,
+          { slot: "ITEM_2", profile: "beads", color: "red" },
+        ]);
+        const withBeads = fittedModelReferences(beaded, lookup);
+        if (id !== "hood" && id !== "hood-horned" && id !== "helmet-horned") {
+          expect(withBeads).toBeUndefined();
+        } else {
+          expect(withBeads?.get(profile)?.sha256).toBe(variant.sha256);
+          expect(withBeads?.get("beads")?.sha256).toBe(fitted.beads.belowCollar.sha256);
+        }
       }
     }
   },
