@@ -1870,6 +1870,49 @@ const kazeOutfit = new Map([
   ["HAND_1", "elemental-staff"],
 ]);
 
+const marauderOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-low-spikes"],
+  ["legs", "panelled-field-trousers"],
+  ["feet", "shoes-9c8907d1e0"],
+  ["CHEST", "tunic-97a397650b"],
+  ["SHOULDERS", "shoulders-4844969b1d"],
+  ["NECK", "low-neck-wrap"],
+  ["BACK", "plain-travel-cloak"],
+  ["beard", "beard-stubble"],
+]);
+
+const tenshiroOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hairstyle-484f0b39fa"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "tunic-499b33e637"],
+  ["LEGS", "trousers-8e1879c02a"],
+  ["HAND", "gloves-9c4435c2dd"],
+  ["SHOULDERS", "shoulders-4844969b1d"],
+  ["bandana", "headband"],
+  ["BELT", "belt"],
+  ["beard", "beard-stubble"],
+]);
+
+const dojigiriOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "tunic-499b33e637"],
+  ["LEGS", "trousers-dc67cb83f6"],
+  ["FEET", "shoes-731f9d5ace"],
+  ["HAND", "gloves-9c4435c2dd"],
+  ["SHOULDERS", "shoulders-90ddb9d770"],
+  ["HEAD", "headwear-1477253d20"],
+  ["FACE", "hood-sack"],
+  ["BELT", "belt"],
+]);
+
 const maskedCourierOutfit = new Map([
   ["body", "body"],
   ["head", "head-hard"],
@@ -3213,6 +3256,9 @@ const completeOutfits = {
     kaizenArakuroOutfit,
     motZoellaOutfit,
     waywardBladeOutfit,
+    marauderOutfit,
+    tenshiroOutfit,
+    dojigiriOutfit,
     maskedCourierOutfit,
     bilgeCrewOutfit,
     forbiddenSorcererOutfit,
@@ -3439,6 +3485,12 @@ const workshopCoat = characterManifestReferenceValidator.parse(
 export const usesWorkshopProportions = (coat?: CharacterManifestReference) =>
   coat?.sha256 === workshopCoat.sha256;
 
+const openEyeHood = new Map([
+  [
+    "hood-sack",
+    characterManifestReferenceValidator.parse(fitted["hood-sack"].withEyeOpenings),
+  ],
+]);
 const outfitFits = new Map([
   [
     workshopOutfit,
@@ -3586,15 +3638,8 @@ const outfitFits = new Map([
   [towerScout, tuckedKerchief],
   [horizonRunner, tuckedKerchief],
   [akasumiRunner, tuckedKerchief],
-  [
-    akasumiGrunt,
-    new Map([
-      [
-        "hood-sack",
-        characterManifestReferenceValidator.parse(fitted["hood-sack"].withEyeOpenings),
-      ],
-    ]),
-  ],
+  [akasumiGrunt, openEyeHood],
+  [dojigiriOutfit, openEyeHood],
   [towerMystic, mysticFits],
   [akasumiCaptain, mysticFits],
   [hyorinScout, new Map([["scarf", lowScarf]])],

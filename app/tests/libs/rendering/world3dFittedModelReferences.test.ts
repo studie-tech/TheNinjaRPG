@@ -19,6 +19,7 @@ import {
   usesWorkshopProportions,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
+import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
 import { characterManifestReferenceValidator } from "@/validators/characterManifest";
 import {
@@ -340,6 +341,40 @@ it("checks only republished garments and rejects the whole fit for changed artwo
     acquire.mockRestore();
   }
 });
+
+it.each([
+  ["tunic-97a397650b", "HAND_1", "shoulders-4844969b1d"],
+  ["trousers-8e1879c02a", "BACK", "shoulders-4844969b1d"],
+  ["headwear-1477253d20", "HAND_1", "shoulders-90ddb9d770"],
+] as const)(
+  "fits the %s uniform and keeps its shoulder shape across dressing orders",
+  (garment, attachment, shoulders) => {
+    const source = worldNpcAppearances.find(({ appearance }) =>
+      [garment, shoulders].every((id) =>
+        appearance.layers.some((layer) => layer.profile === id),
+      ),
+    )?.appearance;
+    if (!source) throw new Error("Missing NPC uniform");
+    const layers = source.layers.filter((layer) => layer.slot !== attachment);
+    const look = { ...source, layers };
+    const fit = fittedModelReferences(look, lookup);
+    expect(fit?.size).toBe(layers.length);
+    expect(fit?.get(shoulders)?.sha256).toBe(fitted[shoulders].manifest.sha256);
+    expect(
+      fittedModelReferences({ ...look, layers: [...layers].reverse() }, lookup),
+    ).toEqual(fit);
+    if (garment === "headwear-1477253d20")
+      expect(fit?.get("hood-sack")?.sha256).toBe(
+        fitted["hood-sack"].withEyeOpenings.sha256,
+      );
+    expect(
+      fittedModelReferences(
+        { ...look, layers: layers.filter((layer) => layer.profile !== shoulders) },
+        lookup,
+      ),
+    ).toBeUndefined();
+  },
+);
 
 it("keeps the courier uniform fitted only with the matching footwear and trousers", () => {
   const appearance = {

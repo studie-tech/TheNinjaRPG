@@ -376,6 +376,8 @@ export const characterModelAppearancePlan = (
     );
   });
   const masks = spriteBodyPartMasks(catalog, covering);
+  const closedGloves =
+    fitted && covering.some(({ profile }) => profile === "gloves-9c4435c2dd");
   const leather = fitted && covering.some(({ profile }) => profile === "leather");
   const boots =
     fitted &&
@@ -641,6 +643,7 @@ export const characterModelAppearancePlan = (
             : undefined,
         pinToLeather: leather && layer.profile === "necklace",
         tuckMask: maskedHood && layer.profile === "mask",
+        hideHands: closedGloves && layer.profile === "body",
         hideBuckle: robeSash && layer.profile === "pants",
         tuckWaist: leather && layer.profile === "pants",
         tuckCuffs: boots && layer.profile === "pants",
@@ -788,6 +791,7 @@ export const characterModelLayoutsMatch = (
       part.pinToLeather === other.pinToLeather &&
       part.collarDrop === other.collarDrop &&
       part.tuckMask === other.tuckMask &&
+      part.hideHands === other.hideHands &&
       part.hideBuckle === other.hideBuckle &&
       part.tuckWaist === other.tuckWaist &&
       part.tuckCuffs === other.tuckCuffs &&
@@ -898,6 +902,7 @@ const characterModelPiece = (
     sleeveFit: plan.sleeveFit,
     pinToLeather: plan.pinToLeather,
     tuckMask: plan.tuckMask,
+    hideHands: plan.hideHands,
     hideBuckle: plan.hideBuckle,
     tuckWaist: plan.tuckWaist,
     tuckCuffs: plan.tuckCuffs,

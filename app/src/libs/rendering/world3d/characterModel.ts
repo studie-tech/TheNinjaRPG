@@ -243,10 +243,11 @@ export const createCharacterModel = (
           piece.hiddenRegions?.size ||
           piece.hideFringe ||
           piece.openCrown ||
+          piece.hideHands ||
           piece.hideBuckle ||
           piece.hiddenBeads
         )
-          maskCharacterRegions(geometry, piece);
+          maskCharacterRegions(geometry, piece, skeleton.bones);
         if (piece.colors) colorCharacterGeometry(geometry, piece.colors);
         if (fitted) discardCharacterLabels(geometry);
         if (
@@ -440,6 +441,7 @@ export type CharacterModelPiece = {
   rolledRim?: boolean;
   hoodOverJewelry?: boolean;
   hiddenBeads?: number;
+  hideHands?: boolean;
   hideBuckle?: boolean;
   beadsOverPendant?: boolean;
   coverForearms?: boolean;
