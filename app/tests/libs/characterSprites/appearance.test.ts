@@ -378,7 +378,12 @@ describe("character appearances", () => {
     ).toEqual(resolveSpriteAppearance({}));
   });
   it("gives anonymous fighters a uniform independent of their own attributes and equipment", () => {
-    expect(anonymousSpriteAppearance()).not.toEqual(anonymousSpriteAppearance(true));
+    const patrol = anonymousSpriteAppearance(true);
+    expect(patrol.layers).toEqual([
+      ...anonymousSpriteAppearance().layers,
+      { profile: "mask", color: "white" },
+    ]);
+    expect(visibleSpriteLayers(characterCatalog, patrol)).toEqual(patrol.layers);
     for (const appearance of [
       anonymousSpriteAppearance(),
       anonymousSpriteAppearance(true),
