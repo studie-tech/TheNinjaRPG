@@ -796,3 +796,83 @@ it("settles prior health losses when seeking to a different replay frame", async
   f.update(16);
   expect(f.actors.isAnimating()).toBe(false);
 });
+
+it("wakes reduced-motion combat to replace a temporary portrait without dropping the target", async () => {
+  vi.useFakeTimers();
+  try {
+    const f = fixture();
+    await f.actors.ready();
+    f.load
+      .mockRejectedValueOnce(new Error("Missing rig"))
+      .mockRejectedValueOnce(new Error("Still offline"));
+    f.snapshot.battle.usersState = [f.user("new")];
+    f.actors.sync(f.snapshot);
+    await f.actors.ready();
+    f.update(0, 0, true);
+    const fighter = f.actors.records.get("new")!;
+    const portrait = fighter.visual?.fallback?.sprite;
+    expect(portrait?.parent).toBe(fighter.art);
+    expect(f.actors.missingAssets).toBe(1);
+    expect(f.actors.proxies()).toContain(fighter.proxy);
+    f.options.invalidate.mockClear();
+    vi.advanceTimersByTime(29999);
+    expect(f.options.invalidate).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(f.options.invalidate).toHaveBeenCalledTimes(1);
+    f.update(30000, 0, true);
+    await f.actors.ready();
+    expect(f.image).toHaveBeenCalledTimes(1);
+    expect(fighter.visual?.fallback?.sprite).toBe(portrait);
+    vi.advanceTimersByTime(30000);
+    f.update(60000, 0, true);
+    await f.actors.ready();
+    expect(fighter.visual?.motion?.root.parent).toBe(fighter.art);
+    expect(portrait?.parent).toBeNull();
+    expect(f.actors.missingAssets).toBe(0);
+    expect(f.actors.proxies()).toContain(fighter.proxy);
+    f.options.invalidate.mockClear();
+    vi.advanceTimersByTime(30000);
+    expect(f.options.invalidate).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("requests a missing portrait only once and cancels its retry when the actor disappears", async () => {
+  vi.useFakeTimers();
+  try {
+    const f = fixture();
+    await f.actors.ready();
+    f.image.mockRejectedValue(new Error("Missing portrait"));
+    f.snapshot.battle.usersState = [f.user("new", { spriteAppearance: undefined })];
+    f.actors.sync(f.snapshot);
+    await f.actors.ready();
+    expect(f.image).toHaveBeenCalledTimes(1);
+    expect(f.actors.missingAssets).toBe(1);
+    f.snapshot.battle.usersState = [];
+    f.actors.sync(f.snapshot, true);
+    f.options.invalidate.mockClear();
+    vi.advanceTimersByTime(30000);
+    expect(f.options.invalidate).not.toHaveBeenCalled();
+    expect(f.actors.records.size).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("discards a rig that cannot draw its first combat pose", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const broken = makeMotion(f.controller.signal);
+  broken.render.mockImplementation(() => {
+    throw new Error("Missing pose");
+  });
+  f.load.mockResolvedValueOnce(broken);
+  f.snapshot.battle.usersState = [f.user("new")];
+  f.actors.sync(f.snapshot);
+  await f.actors.ready();
+  const fighter = f.actors.records.get("new")!;
+  expect(broken.dispose).toHaveBeenCalledTimes(1);
+  expect(fighter.visual?.fallback?.sprite.parent).toBe(fighter.art);
+  expect(f.actors.missingAssets).toBe(1);
+});
