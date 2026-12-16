@@ -1548,6 +1548,13 @@
       "bytes": 1622,
       "category": "equipment",
       "format": "model"
+    },
+    "withBlossomWheel": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeLx9HgyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+      "sha256": "d5971d855a53d82c62daaef0351158898bd411c22bcc097989d92e1f5ff6afe7",
+      "bytes": 1634,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "hair-high-spikes": {
@@ -3220,6 +3227,61 @@
       "sha256": "6a6d99ebca40e171f6fed7aa102a2e0d665f328a65c9824539878a0186f4f9c1",
       "bytes": 1933,
       "category": "equipment",
+      "format": "model"
+    }
+  },
+  "trousers-bb15e97355": {
+    "source": "16f8e6221e5cd0d5a3f915cca22905fddac7a353d9d0640212141ac57536d054",
+    "defaultColor": "gray",
+    "artwork": [
+      "920d54b8718aa8f202bb8b001a6683eb61b254a6a3e1f22ee6492827d781e19c",
+      "4e5599aae0e12548ecd872ba08c12ae770bc9775d6eee4be2364fdbba02812de"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmFJdxJHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+      "sha256": "f4c5ea05e5314b8dd36318a2d6aff99733bff90de393bfe61f7ecc3d6a40c600",
+      "bytes": 1552,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "pact-horns": {
+    "source": "62d481fe166f81a976c719dc933d3ad904effaa5af5600360bf8bce380842da9",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8anXY0kkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+      "sha256": "c619e6f4445fa6d9c447289697fdfa8593716adf65685250005c895a02cb12d5",
+      "bytes": 1432,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "votive-cuirass": {
+    "source": "2aabe0f8fb66037d4560ff20ab8391f76f1b303ac8f04f09acae86808f66407f",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5qFpj6b797jl4ubX8xrRqTZasyMp2WA5eLGU",
+      "sha256": "7aaa4b1d3bc1e9cdfaa3a46dce06335629fa1fef9929d58ff127ba890b58811c",
+      "bytes": 1586,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "chapel-helm": {
+    "source": "c857b24b5958ad78348ca0a6f152d8b129f83eaf5d016fe8ca8b1556d4f80ab2",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFAyTxoG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+      "sha256": "5a4fdf71475fff3f186f50abdc5cbd55cdcabcab45e50ceee6bcf5a504995c57",
+      "bytes": 1569,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "blossom-wheel": {
+    "source": "db83a5c6f15ebdec6fc889a81f49c8e9010d0ae165e763c575119feb693401f3",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPdGtyapKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
+      "sha256": "225c0f39fa46fcc4481ca95f95730c67c57d3f6fc7fe6753110295bcaaabe442",
+      "bytes": 1652,
+      "category": "headgear",
       "format": "model"
     }
   }
