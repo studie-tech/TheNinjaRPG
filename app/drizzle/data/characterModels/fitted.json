@@ -460,6 +460,13 @@
       "bytes": 1477,
       "category": "equipment",
       "format": "model"
+    },
+    "withWorkshopCoat": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2Hv0rjtnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
+      "sha256": "58bef824c6e100cb17ce902d28f3b52820f7182be943a806196d6a91c442556c",
+      "bytes": 1413,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "boots": {
@@ -1473,6 +1480,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHUYC5xQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "0d7e3d87983475e60456ea3cea86086dede6ab611caeca8ef9bcdba8c2a3f038",
       "bytes": 1709,
+      "category": "equipment",
+      "format": "model"
+    },
+    "withWorkshopCoat": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJToiSaf5IU29dZYJPoOKSh5vmlqatMub3EigH",
+      "sha256": "04b3a9af7d4babe42ff38e923f2f48ad8cd6d5f64a662df55e3b594517ec6412",
+      "bytes": 1737,
       "category": "equipment",
       "format": "model"
     }
@@ -4080,6 +4094,20 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRc94fpT0udmODoNtpa0FMcwI4k2Eq7nJhyvj",
       "sha256": "bc89396d561bbbf1481ce214c892fb51828367144131f0f05a60150446031048",
       "bytes": 1475,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "headwear-54ce832f68": {
+    "source": "ec7749b8f55101d060b437d39b1f9da6235d1ab891cb39e64313671735af98b5",
+    "defaultColor": "gray",
+    "artwork": [
+      "edf75bc556ddae16bdf8965894ef310b89b6a7bd57418ade8a8469fa07676411"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnALyJAmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+      "sha256": "16fef4ba3dd37dee0a2925848ba2bc1f05cc58c98f1240e7f88fcd8d1e8fe4f0",
+      "bytes": 1512,
       "category": "headgear",
       "format": "model"
     }

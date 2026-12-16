@@ -35,6 +35,7 @@ import {
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
   usesCrownHairFit,
+  usesWorkshopProportions,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { characterModelNodes } from "@/libs/rendering/world3d/modelNodes";
@@ -231,6 +232,18 @@ export const loadCharacterModelAppearance = async (
       undefined,
       Boolean(fitted),
     );
+    if (usesWorkshopProportions(fitted?.get("court-coat"))) {
+      // Size the private rig after binding so every layout shares the same proportions.
+      // Undo the wider torso at the head to keep the round lenses circular.
+      const head = actor.skeleton.getBoneByName("head");
+      if (!head) throw new Error("Workshop outfit requires a head joint");
+      const height = 0.65,
+        width = 1.23,
+        headScale = 1.56;
+      actor.root.scale.set(height * width, height, height * width);
+      head.scale.set(headScale / width, headScale, headScale / width);
+      actor.root.updateMatrixWorld(true);
+    }
     if (contacts.length) configureCharacterGroundContact(actor.root);
     signal.throwIfAborted();
     await prepareCharacterCloth(actor.root, composed);
