@@ -23,6 +23,7 @@ import {
   insertUsers,
 } from "../../../../setup/factories";
 import { readMigration } from "../../../../setup/migrations";
+import { stubRateLimitTransport } from "../../../../setup/rateLimit";
 import {
   callerFor,
   describeWithDatabase,
@@ -34,6 +35,8 @@ import {
 describeWithDatabase("Academy lesson settlement", () => {
   beforeEach(async () => {
     vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+    // Keep the tRPC limiter and combat-receipt Redis traffic local, like other combat suites.
+    stubRateLimitTransport({ answerOtherRequests: true });
     await resetTables(
       userBadge,
       badge,

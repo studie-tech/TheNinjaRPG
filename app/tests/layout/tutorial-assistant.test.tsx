@@ -1,4 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  mock,
+  vi,
+} from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import {
   act,
@@ -21,7 +31,7 @@ import * as objective from "@/layout/Objective";
 import TutorialAssistant from "@/layout/TutorialAssistant";
 import { guidedLessonAtom } from "@/layout/tutorial/guidedLesson";
 import { chatPanelAtom } from "@/libs/chatPanel";
-import type { TutorialStepConfig } from "@/libs/tutorialSteps";
+import type * as TutorialSteps from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
@@ -58,7 +68,7 @@ function testMocks() {
       }) => Promise<void>;
       updateUser: ReturnType<typeof vi.fn<(patch: UserPatch) => Promise<void>>>;
       rewardHook: ReturnType<typeof vi.fn>;
-      step: TutorialStepConfig;
+      step: TutorialSteps.TutorialStepConfig;
       stepNumber: number;
       next: ReturnType<typeof vi.fn>;
     };
@@ -135,21 +145,30 @@ function mockApi() {
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
-vi.mock("@/libs/tutorialSteps", () => {
-  const step = {
-    id: "welcome",
-    chapter: "arrival",
-    teaches: ["combat", "training"],
-    title: "Welcome",
-    description: "Welcome",
-    page: "/profile",
-  };
-  return {
-    TUTORIAL_STEPS: [step],
+// Bun keeps module mocks for the rest of the process. Scope the synthetic lesson to
+// beforeAll/afterAll so filtered runs that skip this suite never overwrite the real
+// module, and later suites in the same shard see the real steps again.
+const realStepsPath = "../../src/libs/tutorialSteps.tsx?real";
+const realSteps = (await import(realStepsPath)) as typeof TutorialSteps;
+const syntheticStep: TutorialSteps.TutorialStepConfig = {
+  id: "welcome",
+  chapter: "arrival",
+  teaches: ["combat", "training"],
+  title: "Welcome",
+  description: "Welcome",
+  page: "/profile",
+};
+beforeAll(async () => {
+  await mock.module("@/libs/tutorialSteps", () => ({
+    ...realSteps,
+    TUTORIAL_STEPS: [syntheticStep],
     TUTORIAL_CHAPTERS: [{ id: "student", title: "A New Student" }],
-    TUTORIAL_HOSPITALIZED_STEP: step,
+    TUTORIAL_HOSPITALIZED_STEP: syntheticStep,
     lessonReadingSeconds: () => 0,
-  };
+  }));
+});
+afterAll(async () => {
+  await mock.module("@/libs/tutorialSteps", () => realSteps);
 });
 vi.mock("@/hooks/tutorial", () => {
   return {
