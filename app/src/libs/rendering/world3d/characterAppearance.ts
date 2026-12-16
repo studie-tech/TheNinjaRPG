@@ -31,6 +31,7 @@ import {
   hasFittedFringe,
   hasFittedHairline,
   hoodFoldFor,
+  needsCollarTuck,
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
   usesCrownHairFit,
@@ -371,10 +372,15 @@ export const characterModelAppearancePlan = (
         ? ("ponytail" as const)
         : ("band" as const)
       : undefined;
+  const collarTuck =
+    !!shapeHair &&
+    needsCollarTuck(hairLayer.profile) &&
+    covering.some(({ profile }) => profile === "hooded-cloak" || profile === "scarf");
   const templeFit = shapeHair
     ? covering.some(({ profile }) => profile === "glasses")
       ? ("glasses" as const)
-      : covering.some(({ profile }) => profile === "mask" || profile === "piercing")
+      : collarTuck ||
+          covering.some(({ profile }) => profile === "mask" || profile === "piercing")
         ? ("ear" as const)
         : undefined
     : undefined;
@@ -439,6 +445,7 @@ export const characterModelAppearancePlan = (
         colors,
         hiddenRegions: masks.get(layer),
         crownFit: layer === hairLayer ? crownFit : undefined,
+        collarTuck: layer === hairLayer && collarTuck,
         templeFit: layer === hairLayer ? templeFit : undefined,
         hoodFold: layer.profile === "hooded-cloak" ? visibleHoodFold : undefined,
         lowerCollar:
@@ -631,6 +638,7 @@ const characterModelPiece = (
     jawContour: plan.jawContour,
     crownFit: plan.crownFit,
     templeFit: plan.templeFit,
+    collarTuck: plan.collarTuck,
     lowerCollar: plan.lowerCollar,
     hoodFold: plan.hoodFold,
   };

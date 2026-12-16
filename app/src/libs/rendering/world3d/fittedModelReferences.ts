@@ -404,6 +404,8 @@ export const hoodFoldFor = (
 };
 
 const raisedShoulderConflicts = new Set([
+  "hair-long",
+  ...starterHair.keys(),
   "hair-messy",
   "hair-parted",
   "hair-tied",
@@ -483,6 +485,11 @@ const tuckedHairLayers = new Set([
   "rugged-flak-jacket",
   "beads",
 ]);
+const longHoodHair = characterManifestReferenceValidator.parse(
+  fitted["hair-long"].withFoldedHood,
+);
+export const needsCollarTuck = (profile: string) =>
+  starterHair.has(profile) || profile === "hair-long";
 const openCollarHair = ["hair-long", "hair-low-spikes", ...starterHair.keys()];
 const starterLayers = new Set([
   ...collarStyles.keys(),
@@ -3367,11 +3374,19 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
       )
         return;
       if (hair.profile === lowPonytail && result.has("scarf")) return;
+      // Long rear locks reach the low rim. The high scarf also fills the
+      // space behind the ears on the windswept cut.
+      const rearLocks =
+        hair.profile === "hair-flowing" || hair.profile === "hairstyle-0f0698794a";
+      if (
+        (rearLocks && needsLowRim) ||
+        ((rearLocks || hair.profile === "hair-windswept") &&
+          result.get("scarf") === collarScarf)
+      )
+        return;
       if (openCollarHair.includes(hair.profile)) {
         // Check the ends against the entire outfit, including accessories in alternate slots.
         if (
-          (hair.profile !== "hair-low-spikes" &&
-            (result.has("scarf") || result.has("hooded-cloak"))) ||
           (hair.profile === "hair-long" &&
             result.has("rugged-flak-jacket") &&
             result.has("plate")) ||
@@ -3401,7 +3416,11 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
           if (!needsLowRim) result.set("hooded-cloak", foldedCloak);
         }
       }
-      const cut = collarStyles.get(hair.profile) ?? starterHair.get(hair.profile);
+      const cut =
+        hair.profile === "hair-long" &&
+        (result.has("scarf") || result.has("hooded-cloak"))
+          ? longHoodHair
+          : (collarStyles.get(hair.profile) ?? starterHair.get(hair.profile));
       if (cut) result.set(hair.profile, cut);
       const tucked = ponytail ? tiedPonytail : layeredHair.get(hair.profile);
       if (
