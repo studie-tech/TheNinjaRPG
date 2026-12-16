@@ -174,6 +174,27 @@
       "bytes": 1235,
       "category": "equipment",
       "format": "model"
+    },
+    "withHood": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy1bM5JukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+      "sha256": "088c0ac99f82df7e6454d47474aea05bb74df3a252e46bc85c2ea7277090ee2e",
+      "bytes": 1259,
+      "category": "equipment",
+      "format": "model"
+    },
+    "withHelmet": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzkUtYWemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+      "sha256": "86ea17f8e4b7b2bf58241e2220c87d9bd3a1a1e83f72c5216b3f972f54a39962",
+      "bytes": 1258,
+      "category": "equipment",
+      "format": "model"
+    },
+    "withWideHat": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGXE45FRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+      "sha256": "bf5c6a72c53a72c4a82edd21a975459ad3b232f1d359eae575680061141ff342",
+      "bytes": 1233,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "necklace": {
@@ -269,6 +290,34 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzulACsxemvaQu94EYJs8HpxVzofny6iPtbgC",
       "sha256": "5b33be4e5fd4a8c6b58ef907ca507466c6f618106fa904e2b027ab533594a82c",
       "bytes": 1440,
+      "category": "headgear",
+      "format": "model"
+    },
+    "withHood": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWLsDxSPvszvj71yaSYC0MDOmbko5q9JAGuLH",
+      "sha256": "4e5fc729c349aa3e9f8acd1cc08c9c3bba98860b8c244f2ff567546a68c2e1b8",
+      "bytes": 1436,
+      "category": "headgear",
+      "format": "model"
+    },
+    "withHelmet": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhsR4WMfUBdnwAX5LTajlNc4mrgzi0RJtqpMZ",
+      "sha256": "1221ba988d400906fc3c8007b0ef1b010bf0a1c4acabecce58d068be4241f6d5",
+      "bytes": 1469,
+      "category": "headgear",
+      "format": "model"
+    },
+    "withWideHat": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8FwwpCkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+      "sha256": "ec4da7c6a17a77cf9670da2f34574adfb317641b593fe32beb97b989b4b78867",
+      "bytes": 1460,
+      "category": "headgear",
+      "format": "model"
+    },
+    "withFoxEars": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEt28GELfKL5D7TAFe29bymSaPCIQ846MdzGg",
+      "sha256": "e8b77b08df0ffe9bb03d389359f2c029c67e36c1619c6dcdaa4ff43d9a039267",
+      "bytes": 1441,
       "category": "headgear",
       "format": "model"
     }
