@@ -1,4 +1,5 @@
 import fitted from "@/drizzle/data/characterModels/fitted.json";
+import { anonymousSpriteAppearance } from "@/libs/characterSprites/anonymous";
 import { acquireCharacterModelProfile } from "@/libs/rendering/world3d/modelProfile";
 import { canonicalJson } from "@/utils/canonicalJson";
 import type { CharacterManifestReference } from "@/validators/characterManifest";
@@ -3156,7 +3157,24 @@ export const fittedArtworkFingerprint = (model: CharacterModelProfile) => {
   return pending;
 };
 
+// These public recipes deliberately omit inventory slots. Match the entire uniform
+// so a preview or incomplete saved outfit cannot opt into the anonymous fit.
+const anonymousUniforms = new Set([
+  canonicalJson(anonymousSpriteAppearance()),
+  canonicalJson(anonymousSpriteAppearance(true)),
+]);
+
 const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
+  if (!appearance.layers[0]?.slot) {
+    if (!anonymousUniforms.has(canonicalJson(appearance))) return;
+    const uniform = new Map<string, CharacterManifestReference>();
+    for (const { profile } of appearance.layers) {
+      const shape = fittings.get(profile)?.manifest;
+      if (!shape) return;
+      uniform.set(profile, shape);
+    }
+    return uniform;
+  }
   const matchedSet = completeOutfits[appearance.body].find(
     (outfit) =>
       outfit.size === appearance.layers.length &&

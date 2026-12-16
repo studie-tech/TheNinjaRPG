@@ -1,6 +1,7 @@
 import { expect, it, vi } from "bun:test";
 import fitted from "@/drizzle/data/characterModels/fitted.json";
 import {
+  anonymousSpriteAppearance,
   previewSpriteDesign,
   resolveSpriteAppearance,
   withSpriteEquipment,
@@ -36,6 +37,45 @@ const baseline = new Map(
   ]),
 );
 const lookup = (id: string) => baseline.get(id);
+
+it.each([false, true])(
+  "fits only the complete anonymous uniform (ANBU: %s)",
+  async (anbu) => {
+    const appearance = anonymousSpriteAppearance(anbu);
+    const saved = structuredClone(appearance);
+    const publicLook = resolveWorldActorAppearance({
+      spriteAppearance: appearance,
+      isAi: true,
+      avatar: "unrelated.png",
+    });
+    expect(publicLook).toEqual(saved);
+    const refs = fittedModelReferences(appearance, lookup);
+    expect(refs?.size).toBe(appearance.layers.length);
+    expect(refs?.get("hood")?.sha256).toBe(fitted.hood.manifest.sha256);
+    expect(refs?.has("mask")).toBe(anbu);
+    expect(await resolveFittedModelReferences(appearance, lookup)).toEqual(refs);
+    for (const layer of appearance.layers) {
+      const missing = (id: string) => (id === layer.profile ? undefined : lookup(id));
+      expect(fittedModelReferences(appearance, missing)).toBeUndefined();
+      expect(await resolveFittedModelReferences(appearance, missing)).toBeUndefined();
+    }
+    for (const layers of [
+      appearance.layers.slice(1),
+      [...appearance.layers, { profile: "hair-short", color: "black" }],
+      appearance.layers.map((layer) =>
+        layer.profile === "shirt" ? { ...layer, color: "red" } : layer,
+      ),
+      appearance.layers.map((layer) =>
+        layer.profile === "hood" ? { ...layer, mirror: true } : layer,
+      ),
+    ]) {
+      const changed = { ...appearance, layers };
+      expect(fittedModelReferences(changed, lookup)).toBeUndefined();
+      expect(await resolveFittedModelReferences(changed, lookup)).toBeUndefined();
+    }
+    expect(appearance).toEqual(saved);
+  },
+);
 
 it("fits complete side-game uniforms and falls back when a garment is unavailable", async () => {
   const tower = towerDefenseEnemyLooks();
