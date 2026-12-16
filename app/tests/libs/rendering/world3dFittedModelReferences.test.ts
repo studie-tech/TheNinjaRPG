@@ -3114,3 +3114,70 @@ it.each([
     ).toBeUndefined();
   },
 );
+
+it.each([
+  {
+    name: "Bell-Rope Watcher",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzSY3jFepB7yrNdheGvWMsw2EaIALx4VXF1g9i",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-nDIJxU-jt2-Lk-TQTYvpQ.png",
+    size: 15,
+    chest: "sleeved-segmented-cuirass",
+    trim: "gold",
+  },
+  {
+    name: "Storm Bell Enforcer",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz5SCBhbNk4sAT0ftkQShaR5EpVFJWLueXM6co",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-n_jm5C7aBj8zPKL7mLOdH.png",
+    size: 10,
+    chest: "long-sleeved-field-coat",
+    trim: "gold",
+  },
+  {
+    name: "Stormbell Monk",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz9qKCSKft6zkoaRDLdSZETu5XYg9icKxsqHCr",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-1ZwX3xU41RATMOwqYpdjj.png",
+    size: 9,
+    chest: "long-sleeved-field-coat",
+    trim: "gold",
+  },
+  {
+    name: "Chain Sentinel",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzkV6UXfgTEWCgRcq1QomvB3suLUXxZJ6AS4YV",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-NZxdfg3dQsjke1VcB_WeO.png",
+    size: 14,
+    chest: "lapped-guard-cuirass",
+    trim: "gold",
+  },
+  {
+    name: "Subaku Grunt",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzvJX2TOpNygIu7Th3qVZKAacOMpJ5F2wXEs9Y",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-qe5Vw6kOfRRGWNQL2Cz_K.png",
+    size: 11,
+    chest: "ceremonial-wrap",
+    trim: "red",
+  },
+] as const)(
+  "fits $name from either portrait and preserves the outfit trim",
+  ({ avatar, avatarLight, size, chest, trim }) => {
+    const look = resolveWorldActorAppearance({ isAi: true, avatar });
+    if (!look) throw Error("Missing character outfit");
+    expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
+    expect(look.layers.find((layer) => layer.slot === "CHEST")).toMatchObject({
+      profile: chest,
+      materialColors: { trim },
+    });
+    const refs = fittedModelReferences(look, lookup);
+    expect(refs?.size).toBe(size);
+    expect(
+      fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+    ).toEqual(refs);
+    expect(
+      fittedModelReferences(look, (id) => (id === chest ? undefined : lookup(id))),
+    ).toBeUndefined();
+  },
+);
