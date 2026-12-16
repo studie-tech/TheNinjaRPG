@@ -17,6 +17,10 @@ const shortFoxEars = "H910LySdhM5FzVjAiMOo-";
 const foxTailSkirt = "VdFaEliF0d6rz-1orjL6S";
 const longFoxEars = "ce0mFLGVHWramfRoOzc-g";
 const foxEars = [longFoxEars, shortFoxEars];
+export const foxEarNape = (profile: string) => {
+  if (profile === longFoxEars) return "high" as const;
+  if (profile === shortFoxEars) return "standard" as const;
+};
 const foxTailPants = "yT1hFiwBqw7ZTu3eQOW9P";
 const foxTailShorts = "AOIDPvY_Ko3lPbdUxofKL";
 const foxTails = [foxTailPants, foxTailShorts, foxTailSkirt];
@@ -328,28 +332,62 @@ for (const hood of ["hood", "hood-horned", "helmet-horned"])
   beadedPendants.set(hood, hoodPendant);
 allowThirdLayer("beads", "necklace", [...beadedPendants.keys()]);
 
-// Short chains attach to two studs on the outer garment. The stud spacing
-// and depth depend on the surface beneath them, including the plate cut.
-const pinnedPendants = new Map<string, CharacterManifestReference>();
-const pinPendant = (garment: string, companions: string[], reference: unknown) => {
+// A three-piece fit can replace one specific outer mesh. Keep its cut
+// independent of which of the two supporting layers is equipped first.
+const outerCuts = new Map<
+  string,
+  { profile: string; shape: CharacterManifestReference }
+>();
+const fitOuter = (
+  profile: string,
+  garment: string,
+  companions: readonly string[],
+  reference: unknown,
+) => {
   const shape = characterManifestReferenceValidator.parse(reference);
   for (const companion of companions) {
-    const key = layerKey("necklace", garment, companion);
-    pinnedPendants.set(key, shape);
+    const key = layerKey(profile, garment, companion);
+    outerCuts.set(key, { profile, shape });
     layeredFits.add(key);
   }
 };
-pinPendant(
+
+// Short chains attach to two studs on the outer garment. The stud spacing
+// and depth depend on the surface beneath them, including the plate cut.
+fitOuter(
+  "necklace",
   "plate",
   ["hooded-cloak", "wide-hat", "sash"],
   fitted.necklace.pinnedToPlate,
 );
 const pendantAccessories = [longFoxEars, "hooded-cloak", "wide-hat"];
-pinPendant("kitsune-armor", pendantAccessories, fitted.necklace.pinnedToKitsune);
-pinPendant("rugged-flak-jacket", pendantAccessories, fitted.necklace.pinnedToJacket);
-pinPendant("robe", ["hooded-cloak"], fitted.necklace.pinnedToCloak);
-pinPendant("plate", ["robe"], fitted.necklace.pinnedToPlatedRobe);
-pinPendant("plate", ["rugged-flak-jacket"], fitted.necklace.pinnedToPlatedJacket);
+fitOuter(
+  "necklace",
+  "kitsune-armor",
+  pendantAccessories,
+  fitted.necklace.pinnedToKitsune,
+);
+fitOuter(
+  "necklace",
+  "rugged-flak-jacket",
+  pendantAccessories,
+  fitted.necklace.pinnedToJacket,
+);
+fitOuter("necklace", "robe", ["hooded-cloak"], fitted.necklace.pinnedToCloak);
+fitOuter("necklace", "plate", ["robe"], fitted.necklace.pinnedToPlatedRobe);
+fitOuter(
+  "necklace",
+  "plate",
+  ["rugged-flak-jacket"],
+  fitted.necklace.pinnedToPlatedJacket,
+);
+
+const tiedFoxEars = characterManifestReferenceValidator.parse(
+  fitted[longFoxEars].withRaisedCloak,
+);
+const splitCloak = characterManifestReferenceValidator.parse(
+  fitted["hooded-cloak"].splitMantle,
+);
 
 const layerShape = (
   layers: SpriteAppearance["layers"],
@@ -403,12 +441,10 @@ const layerShape = (
       continue;
     }
     const key = layerKey(outer.profile, inner.profile, layer.profile);
-    if (outer.profile === "necklace") {
-      const pinned = pinnedPendants.get(key);
-      if (pinned) {
-        shape = pinned;
-        continue;
-      }
+    const cut = outerCuts.get(key);
+    if (cut?.profile === outer.profile) {
+      shape = cut.shape;
+      continue;
     }
     const alternative = shapes.get(layer.profile);
     if (!alternative && clear?.has(layer.profile)) continue;
@@ -487,6 +523,17 @@ const foldedCloak = characterManifestReferenceValidator.parse(
   fitted["hooded-cloak"].withLayeredHair,
 );
 
+// Tails and skirts need a split back. The raised collar also leaves room
+// for the tied hair supplied by the ears when it replaces the base hairstyle.
+const cloakTops = [...collars, "robe"];
+for (const ears of foxEars) {
+  fitOuter("hooded-cloak", ears, cloakTops, raisedCloak);
+  fitOuter("hooded-cloak", ears, ["skirt"], splitCloak);
+}
+for (const tail of foxTails) {
+  fitOuter("hooded-cloak", tail, [...cloakTops, "skirt", ...foxEars], splitCloak);
+}
+
 // Each outer piece has a shape for the layer it touches. These fits are valid
 // on the starter body with exactly one matching layer underneath.
 const pairedFits = new Map<string, Map<string, CharacterManifestReference>>();
@@ -501,7 +548,10 @@ export const hoodFoldFor = (
   reference?: CharacterManifestReference,
 ): "shoulders" | "tail" | "low" | undefined => {
   if (reference?.sha256 === lowRimCloak.sha256) return "low";
-  if (reference?.sha256 === fitted["hooded-cloak"].aboveShoulders.sha256)
+  if (
+    reference?.sha256 === splitCloak.sha256 ||
+    reference?.sha256 === fitted["hooded-cloak"].aboveShoulders.sha256
+  )
     return "shoulders";
   if (reference?.sha256 === fitted["hooded-cloak"].withFoxTail.sha256) return "tail";
 };
@@ -3786,6 +3836,12 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
       (result.has("necklace") && (result.has("kitsune-armor") || result.has("robe"))))
   ) {
     result.set("hooded-cloak", raisedCloak);
+  }
+  if (
+    result.has(longFoxEars) &&
+    hoodFoldFor(result.get("hooded-cloak")) === "shoulders"
+  ) {
+    result.set(longFoxEars, tiedFoxEars);
   }
   // Lower the front rim for a pendant worn with a face accessory.
   const needsLowRim =

@@ -1420,8 +1420,11 @@ it.each(["Male", "Female"])(
     }
     const skirt = { slot: "WAIST", profile: "skirt", color: "red" };
     expect(
-      fittedModelReferences(withSpriteEquipment(starter, [cloak, tail, skirt]), lookup),
-    ).toBeUndefined();
+      fittedModelReferences(
+        withSpriteEquipment(starter, [cloak, tail, skirt]),
+        lookup,
+      )?.get("hooded-cloak")?.sha256,
+    ).toBe(fitted["hooded-cloak"].splitMantle.sha256);
   },
 );
 
@@ -2224,12 +2227,18 @@ it.each(["Male", "Female"])(
             profile === "skirt"
               ? { slot: "CHEST", profile: "robe" }
               : { slot: "WAIST", profile: "skirt" };
-          expect(
-            fittedModelReferences(
-              withSpriteEquipment(starter, [...layers, { ...extra, color: "red" }]),
-              lookup,
-            ),
-          ).toBeUndefined();
+          const layered = fittedModelReferences(
+            withSpriteEquipment(starter, [...layers, { ...extra, color: "red" }]),
+            lookup,
+          );
+          if (profile === "hooded-cloak") {
+            expect(layered?.get(profile)?.sha256).toBe(
+              fitted[profile].splitMantle.sha256,
+            );
+            expect(layered?.get("skirt")?.sha256).toBe(fitted.skirt.withFoxTail.sha256);
+          } else {
+            expect(layered).toBeUndefined();
+          }
         }
       }
     }
@@ -2291,6 +2300,55 @@ it.each(["Male", "Female"])(
       expect(refs?.get("piercing")?.sha256).toBe(fitted.piercing.withWideHat.sha256);
       expect(refs?.get("scarf")?.sha256).toBe(fitted.scarf.withFaceAccessory.sha256);
     }
+  },
+);
+
+it.each(["Male", "Female"])(
+  "splits the %s cloak for a tail or skirt without changing the saved hair",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const cloak = { slot: "CHEST", profile: "hooded-cloak", color: "red" };
+    const ears = { slot: "HEAD", profile: "ce0mFLGVHWramfRoOzc-g", color: "black" };
+    const plate = { slot: "ITEM_1", profile: "plate", color: "gray" };
+    for (const profile of [
+      "skirt",
+      "AOIDPvY_Ko3lPbdUxofKL",
+      "VdFaEliF0d6rz-1orjL6S",
+      "yT1hFiwBqw7ZTu3eQOW9P",
+    ]) {
+      const legs = { slot: "LEGS", profile, color: "blue" };
+      const layers = [cloak, ears, legs];
+      const refs = fittedModelReferences(withSpriteEquipment(starter, layers), lookup);
+      expect(refs?.get(cloak.profile)?.sha256).toBe(
+        fitted["hooded-cloak"].splitMantle.sha256,
+      );
+      expect(refs?.get(ears.profile)?.sha256).toBe(
+        fitted["ce0mFLGVHWramfRoOzc-g"].withRaisedCloak.sha256,
+      );
+      expect(
+        await resolveFittedModelReferences(
+          withSpriteEquipment(starter, [legs, ears, cloak]),
+          lookup,
+        ),
+      ).toEqual(refs);
+      if (profile !== "skirt") {
+        const armored = fittedModelReferences(
+          withSpriteEquipment(starter, [legs, plate, cloak]),
+          lookup,
+        );
+        expect(armored?.get(cloak.profile)).toEqual(refs?.get(cloak.profile));
+      }
+    }
+    const pair = fittedModelReferences(
+      withSpriteEquipment(starter, [cloak, ears]),
+      lookup,
+    );
+    expect(pair?.get(ears.profile)?.sha256).toBe(
+      fitted["ce0mFLGVHWramfRoOzc-g"].manifest.sha256,
+    );
+    expect(pair?.get(cloak.profile)?.sha256).toBe(
+      fitted["hooded-cloak"].withLayeredHair.sha256,
+    );
   },
 );
 

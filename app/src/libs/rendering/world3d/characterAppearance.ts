@@ -29,6 +29,7 @@ import {
 } from "@/libs/rendering/world3d/characterModel";
 import {
   fitsWardrobeBandana,
+  foxEarNape,
   hasFittedFringe,
   hasFittedHairline,
   hasJewelryCollar,
@@ -390,7 +391,12 @@ export const characterModelAppearancePlan = (
     eyes = head?.eyes ?? "blue";
   const shapeHair = fitted && hairLayer && hasFittedHairline(hairLayer.profile);
   const visibleHoodFold =
-    shapeHair && visible.includes(hairLayer) ? hoodFold : undefined;
+    (shapeHair && visible.includes(hairLayer)) ||
+    (fitted &&
+      hoodFold === "shoulders" &&
+      visible.some((layer) => foxEarNape(layer.profile)))
+      ? hoodFold
+      : undefined;
   const bareScalp = fitted && !hairstyle;
   const crownOnScalp =
     bareScalp && !covering.some(({ profile }) => hasFittedFringe(profile));
@@ -552,7 +558,12 @@ export const characterModelAppearancePlan = (
             : layer.profile === "wide-hat" && hasScarf && !hideFringe
               ? "short"
               : undefined,
-        raisedNape: layer === hairLayer ? raisedNape : undefined,
+        raisedNape:
+          layer === hairLayer
+            ? raisedNape
+            : visibleHoodFold === "shoulders"
+              ? foxEarNape(layer.profile)
+              : undefined,
         shoulderFit: layer === hairLayer ? shoulderFit : undefined,
         sweepHair: layer === hairLayer && sweepHair,
         collarTuck: layer === hairLayer && collarTuck,
