@@ -129,7 +129,9 @@ describe("war event scheduling and rotation", () => {
       new Date(cypherDue.getTime() + 15 * 60_000),
     );
     expect(firstCypher.executed).toHaveLength(1);
-    expect(firstCypher.executed[0]?.sql).toContain("INSERT IGNORE INTO `WarCypherHunt`");
+    expect(firstCypher.executed[0]?.sql).toContain(
+      "INSERT IGNORE INTO `WarCypherHunt`",
+    );
     expect(firstCypher.executed[0]?.sql).toContain("FROM `WarCamp` existingCamp");
     const params = firstCypher.executed[0]?.params ?? [];
     expect(params[0]).toBe(`war-1:${cypherDue.getTime()}`);
