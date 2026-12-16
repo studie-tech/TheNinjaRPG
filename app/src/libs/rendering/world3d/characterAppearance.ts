@@ -606,6 +606,11 @@ export const characterModelAppearancePlan = (
           layer.profile === "beads" &&
           covering.some(({ profile }) => profile === "scarf") &&
           covering.some(({ profile }) => profile === "necklace"),
+        splitHem:
+          fitted &&
+          (layer.profile === "ceremonial-wrap" ||
+            layer.profile === "long-sleeved-field-coat" ||
+            layer.profile === "open-travel-kimono"),
         lowerCollar:
           fitted &&
           appearance.body === "male" &&
@@ -808,6 +813,7 @@ const characterModelPiece = (
     hoodOverJewelry: plan.hoodOverJewelry,
     hiddenBeads: plan.hiddenBeads,
     beadsOverPendant: plan.beadsOverPendant,
+    splitHem: plan.splitHem,
     lowerCollar: plan.lowerCollar,
     hoodFold: plan.hoodFold,
   };
