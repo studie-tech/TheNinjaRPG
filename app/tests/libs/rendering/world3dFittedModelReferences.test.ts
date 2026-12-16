@@ -4150,3 +4150,42 @@ it("fits the Warden of the Severed Dawn with tucked hair and a scarf under the c
     ),
   ).toBeUndefined();
 });
+
+it("fits the Sovereign Echo of the Godstorm with a closed visor above the cloak", async () => {
+  const avatar =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-i8oFdDcneF7YE-8VpQsu3-main-662447fc7184.webp";
+  const avatarLight =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-i8oFdDcneF7YE-8VpQsu3-thumbnail-83770ba37444.png";
+  const look = resolveWorldActorAppearance({ isAi: true, avatar });
+  if (!look) throw Error("Missing NPC outfit");
+  expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
+  const refs = fittedModelReferences(look, lookup);
+  expect(refs?.size).toBe(look.layers.length);
+  expect(refs?.get("headwear-bb1602bcf7")?.sha256).toBe(
+    fitted["headwear-bb1602bcf7"].manifest.sha256,
+  );
+  expect(refs?.get("plate")?.sha256).toBe(fitted.plate.withAmethystPlates.sha256);
+  expect(refs?.get("footarmour")?.sha256).toBe(
+    fitted.footarmour.withAmethystPlates.sha256,
+  );
+  expect(refs?.get("ragged-serpent-cloak")?.sha256).toBe(
+    fitted["ragged-serpent-cloak"].withBlossomWheel.sha256,
+  );
+  expect(
+    await resolveFittedModelReferences(
+      { ...look, layers: [...look.layers].reverse() },
+      lookup,
+    ),
+  ).toEqual(refs);
+  expect(
+    fittedModelReferences(look, (id) =>
+      id === "headwear-bb1602bcf7" ? null : lookup(id),
+    ),
+  ).toBeUndefined();
+  expect(
+    fittedModelReferences(
+      { ...look, layers: look.layers.filter((l) => l.profile !== "mask") },
+      lookup,
+    ),
+  ).toBeUndefined();
+});

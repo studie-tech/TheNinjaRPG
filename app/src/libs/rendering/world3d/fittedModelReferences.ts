@@ -2553,6 +2553,22 @@ const severedDawnOutfit = new Map([
   ["HAND_1", "sword"],
 ]);
 
+const godstormOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "footarmour"],
+  ["HAND", "gloves"],
+  ["CHEST", "plate"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["FOREARMS", "armarmour"],
+  ["SHINS", "legarmour"],
+  ["HEAD", "headwear-bb1602bcf7"],
+  ["BACK", "ragged-serpent-cloak"],
+  ["SASH", "ragged-guard-sash"],
+  ["FACE", "mask"],
+]);
+
 const completeOutfits = {
   female: [
     horizonScout,
@@ -2693,6 +2709,7 @@ const completeOutfits = {
     subakuGeneralOutfit,
     frostWardenOutfit,
     severedDawnOutfit,
+    godstormOutfit,
     ...starterOutfits("head-hard"),
     plateOutfit,
     windOutfit,
@@ -2889,6 +2906,27 @@ const subakuCourtFits = new Map([
   ],
 ]);
 const outfitFits = new Map([
+  // The tall breastplate closes the neck beneath the visor. The shorter
+  // cloak collar leaves room for the helmet to turn.
+  [
+    godstormOutfit,
+    new Map([
+      [
+        "plate",
+        characterManifestReferenceValidator.parse(fitted.plate.withAmethystPlates),
+      ],
+      [
+        "footarmour",
+        characterManifestReferenceValidator.parse(fitted.footarmour.withAmethystPlates),
+      ],
+      [
+        "ragged-serpent-cloak",
+        characterManifestReferenceValidator.parse(
+          fitted["ragged-serpent-cloak"].withBlossomWheel,
+        ),
+      ],
+    ]),
+  ],
   [
     severedDawnOutfit,
     new Map([

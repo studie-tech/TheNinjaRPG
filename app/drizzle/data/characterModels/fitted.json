@@ -4069,5 +4069,19 @@
       "category": "beard",
       "format": "model"
     }
+  },
+  "headwear-bb1602bcf7": {
+    "source": "4c09cebdfbcfeb2e4fbf6062296c19af041dce78954d618514c2e12621416b3f",
+    "defaultColor": "gray",
+    "artwork": [
+      "71410baecde33901e792ab3b1872a7e47535499eb0c841ef48f3a08ea55525bf"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRc94fpT0udmODoNtpa0FMcwI4k2Eq7nJhyvj",
+      "sha256": "bc89396d561bbbf1481ce214c892fb51828367144131f0f05a60150446031048",
+      "bytes": 1475,
+      "category": "headgear",
+      "format": "model"
+    }
   }
 }
