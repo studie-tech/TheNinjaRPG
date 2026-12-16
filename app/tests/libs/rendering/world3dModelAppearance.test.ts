@@ -8,7 +8,10 @@ import {
   characterModelMotionPlan,
 } from "@/libs/rendering/world3d/characterAppearance";
 import { colorCharacterGeometry } from "@/libs/rendering/world3d/characterColors";
-import { fitCharacterFacialHair } from "@/libs/rendering/world3d/characterFacialHair";
+import {
+  fitCharacterJawContour,
+  lowerCharacterCollar,
+} from "@/libs/rendering/world3d/characterJawContour";
 import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
 import { characterBodyParts } from "@/validators/characterAsset";
 import type { CharacterModelProfile } from "@/validators/characterModel";
@@ -227,28 +230,73 @@ describe("3D appearance selection", () => {
     expect(walking.map((p) => p.variant)).toEqual(throwing.map((p) => p.variant));
     expect(characterModelLayoutsMatch(walking, throwing)).toBe(false);
   });
-  it("applies the selected contour only to fitted facial hair on a non-neutral jaw", () => {
-    const beard = profile("beard-full", { category: "beard" });
-    const plan = (face: string, fitted: boolean) =>
-      characterModelAppearancePlan(
-        {
-          version: 1,
-          body: "male",
-          layers: [
-            { slot: "head", profile: face, color: "light" },
-            { slot: "beard", profile: beard.profile, color: "black" },
-          ],
-        },
-        new Map([
-          [face, profile(face, { category: "head" })],
-          [beard.profile, beard],
-        ]),
-        "idle",
-        fitted,
-      ).map((piece) => piece.facialHairContour);
-    expect(plan("head-round", true)).toEqual([undefined, "head-round"]);
-    expect(plan("head-hard", true)).toEqual([undefined, undefined]);
-    expect(plan("head-round", false)).toEqual([undefined, undefined]);
+  it.each(["beard-full", "mask", "wide-hat"])(
+    "only adjusts the fitted %s on a non-neutral jaw",
+    (id) => {
+      const beard = id === "beard-full";
+      const accessory = profile(id, { category: beard ? "beard" : "equipment" });
+      const plan = (face: string, fitted: boolean) =>
+        characterModelAppearancePlan(
+          {
+            version: 1,
+            body: "male",
+            layers: [
+              { slot: "head", profile: face, color: "light" },
+              { slot: beard ? "beard" : "HEAD", profile: id, color: "black" },
+            ],
+          },
+          new Map([
+            [face, profile(face, { category: "head" })],
+            [id, accessory],
+          ]),
+          "idle",
+          fitted,
+        ).map((piece) => piece.jawContour);
+      expect(plan("head-round", true)).toEqual([undefined, "head-round"]);
+      expect(plan("head-hard", true)).toEqual([undefined, undefined]);
+      expect(plan("head-round", false)).toEqual([undefined, undefined]);
+    },
+  );
+
+  it.each(["plate", "kitsune-armor"])(
+    "only lowers the fitted %s collar for the long male chin",
+    (id) => {
+      const lowered = (body: SpriteAppearance["body"], face: string, fitted: boolean) =>
+        characterModelAppearancePlan(
+          {
+            version: 1,
+            body,
+            layers: [
+              { slot: "head", profile: face, color: "light" },
+              { slot: "CHEST", profile: id, color: "gray" },
+            ],
+          },
+          new Map([
+            [face, profile(face, { category: "head" })],
+            [id, profile(id, { category: "equipment" })],
+          ]),
+          "idle",
+          fitted,
+        ).map((piece) => piece.lowerCollar);
+      expect(lowered("male", "head-elderly", true)).toEqual([false, true]);
+      expect(lowered("female", "head-elderly", true)).toEqual([false, false]);
+      expect(lowered("male", "head-round", true)).toEqual([false, false]);
+      expect(lowered("male", "head-elderly", false)).toEqual([false, false]);
+    },
+  );
+  it("keeps the shoulders and torso fixed when lowering the neckline", () => {
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(
+      new Float32Array([0, 1.49, 0.07, 0.18, 1.49, 0, 0, 1.25, 0]),
+      3,
+    );
+    geometry.setAttribute("position", vertices);
+    lowerCharacterCollar(geometry);
+    expect(vertices.getY(0)).toBeCloseTo(1.482, 5);
+    expect(vertices.getY(1)).toBeCloseTo(1.49, 5);
+    expect(vertices.getY(2)).toBe(1.25);
+    expect(geometry.boundingBox?.max.y).toBeCloseTo(1.49, 5);
+    expect(geometry.getAttribute("normal").array.every(Number.isFinite)).toBe(true);
   });
 
   it("widens both sides of a round jaw without moving the back of the head", () => {
@@ -259,7 +307,7 @@ describe("3D appearance selection", () => {
     );
     geometry.setAttribute("position", vertices);
     const rear = vertices.getY(2);
-    fitCharacterFacialHair(geometry, "head-round");
+    fitCharacterJawContour(geometry, "head-round");
     expect(vertices.getX(1)).toBeGreaterThan(0.055);
     expect(vertices.getX(0)).toBe(-vertices.getX(1));
     expect(vertices.getY(0)).toBeGreaterThan(rear);
