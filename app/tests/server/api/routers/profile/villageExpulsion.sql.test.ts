@@ -104,6 +104,26 @@ describeWithDatabase("village expulsion clan cleanup", () => {
     ).toMatchObject({ leaderId: "remaining" });
   });
 
+  it("expels a player whose fractional prestige is not exact in the FLOAT column", async () => {
+    const db = await getTestDatabase();
+    // -6443.92 is stored as -6443.9208984375 and read back as -6443.92, so an
+    // equality guard on the read value never matched and every profile read conflicted.
+    await db
+      .update(userData)
+      .set({ status: "AWAKE", battleId: null, villagePrestige: -6443.92 })
+      .where(eq(userData.userId, "expelled"));
+    const result = await fetchUpdatedUser({ client: db, userId: "expelled" });
+    expect(result.user).toMatchObject({
+      isOutlaw: true,
+      villageId: VILLAGE_SYNDICATE_ID,
+    });
+    const stored = await db.query.userData.findFirst({
+      where: eq(userData.userId, "expelled"),
+    });
+    expect(stored).toMatchObject({ isOutlaw: true, villageId: VILLAGE_SYNDICATE_ID });
+    expect(stored?.villagePrestige).toBeCloseTo(6443.92, 2);
+  });
+
   it.each([false, true])(
     "replaces an expelled Kage and preserves only an AI fallback office (AI %s)",
     async (isAi) => {

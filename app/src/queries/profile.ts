@@ -2511,7 +2511,13 @@ export const updateUserActivity = (
       ),
     );
 
-/** Build the `userData` update for `fetchUpdatedUserOnce`, using predicates on `userId`, `villagePrestige`, `isOutlaw`. */
+/**
+ * Build the village expulsion `userData` update for `fetchUpdatedUserOnce`, guarded on the
+ * expulsion condition (`villagePrestige < 0`, `isOutlaw`, village) rather than exact prestige.
+ * `villagePrestige` is a single-precision FLOAT: the value read back into JS (e.g. -6443.92)
+ * never equals the stored -6443.9208984375, so an equality guard always lost and blocked every
+ * profile read of the expelled player. The stored prestige is flipped in SQL for the same reason.
+ */
 export const updateUserDataForFetchUpdatedUserOnce = (
   client: Pick<DrizzleClient, "update">,
   kickUpdate: {
@@ -2522,16 +2528,16 @@ export const updateUserDataForFetchUpdatedUserOnce = (
     villagePenaltyExempt: boolean;
     villagePenaltyWaivers: number;
   },
-  user: { userId: string; villagePrestige: number },
+  user: { userId: string },
   expectedVillage: SQL<unknown>,
 ) =>
   client
     .update(userData)
-    .set(kickUpdate)
+    .set({ ...kickUpdate, villagePrestige: sql`ABS(${userData.villagePrestige})` })
     .where(
       and(
         eq(userData.userId, user.userId),
-        eq(userData.villagePrestige, user.villagePrestige),
+        lt(userData.villagePrestige, 0),
         eq(userData.isOutlaw, false),
         expectedVillage,
       ),
