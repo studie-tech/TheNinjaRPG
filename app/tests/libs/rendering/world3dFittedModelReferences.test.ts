@@ -5111,6 +5111,54 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "checks the %s starter accessories against the other garments in either order",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const wear = (slot: string, profile: string) => ({
+      slot,
+      profile,
+      color: "black" as const,
+    });
+    const band = wear("HEAD", "headband");
+    const jacket = wear("CHEST", "leather");
+    const belt = wear("WAIST", "belt");
+    const gloves = wear("HAND_1", "gloves");
+    const mask = wear("ITEM_1", "mask");
+    const legs = wear("LEGS", "legarmour");
+    const feet = wear("FEET", "footarmour");
+    for (const pieces of [
+      [band, gloves, mask],
+      [jacket, belt, feet],
+      [band, jacket, wear("KEYSTONE", "piercing")],
+      [belt, mask, wear("HEAD", "glasses")],
+      [band, legs, wear("ITEM_1", "ring")],
+    ]) {
+      const look = withSpriteEquipment(starter, pieces);
+      const fit = fittedModelReferences(look, lookup);
+      expect(fit?.size).toBe(look.layers.length);
+      expect(
+        fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+      ).toEqual(fit);
+    }
+    for (const pieces of [
+      [band, wear("KEYSTONE", "crown")],
+      [jacket, mask],
+      [jacket, wear("ITEM_1", "necklace")],
+      [belt, gloves],
+      [band, gloves, wear("WAIST", "sash")],
+      [band, legs, feet],
+      [jacket, wear("HAND_1", "armarmour")],
+    ]) {
+      for (const order of [pieces, [...pieces].reverse()]) {
+        expect(
+          fittedModelReferences(withSpriteEquipment(starter, order), lookup),
+        ).toBeUndefined();
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "keeps the %s starter separates fitted through every hair choice",
   (gender) => {
     const pieces = [
