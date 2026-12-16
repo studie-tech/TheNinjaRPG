@@ -37,6 +37,7 @@ import {
   type GetRewardResult,
   getFailedObjectiveRewards,
   type getReward,
+  getRewardedFailedQuestIds,
 } from "@/libs/quest/rewards";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
@@ -742,11 +743,7 @@ export const handleQuestConsequences = async (
     (c) => c.type === "reset_quest" && c.ids.length > 0,
   );
   // Quests ended
-  const endedQuestIds = consequences
-    .filter((c) => c.type === "fail_quest")
-    .flatMap((c) => c.ids);
-  // Rewards authored on the fail objectives, paid once those quests are closed
-  const failedObjectiveRewards = getFailedObjectiveRewards(user, consequences);
+  const failConsequences = consequences.filter((c) => c.type === "fail_quest");
   // Quests started
   const startedQuestIds = consequences
     .filter((c) => c.type === "start_quest")
@@ -877,8 +874,7 @@ export const handleQuestConsequences = async (
           claimedAt: claimResult.claimedAt,
           notifications,
           startedQuestIds,
-          endedQuestIds,
-          failedObjectiveRewards,
+          failConsequences,
           collected,
           deliveries,
           opponent,
@@ -913,8 +909,7 @@ const executeClaimedQuestConsequences = async ({
   claimedAt,
   notifications,
   startedQuestIds,
-  endedQuestIds,
-  failedObjectiveRewards,
+  failConsequences,
   collected,
   deliveries,
   opponent,
@@ -924,8 +919,7 @@ const executeClaimedQuestConsequences = async ({
   claimedAt: Date;
   notifications: string[];
   startedQuestIds: string[];
-  endedQuestIds: string[];
-  failedObjectiveRewards?: GetRewardResult;
+  failConsequences: QuestConsequence[];
   collected: QuestConsequence[];
   deliveries: QuestItemDelivery[];
   opponent: QuestConsequence | undefined;
@@ -935,46 +929,70 @@ const executeClaimedQuestConsequences = async ({
   let questActivity: UserRecoveryActivity | undefined;
   let battleActivity: UserRecoveryActivity | undefined;
   const collectedItems = collected.flatMap(({ ids }) => ids);
-  // Combat preloads trackers without the live party relation; both carry receipt ownership.
-  const partyQuestId =
-    user.questParty?.questId ??
-    user.questData?.find(
-      (tracker) => tracker.party && tracker.party.id === user.questPartyId,
-    )?.id;
+  const endedQuestIds = [...new Set(failConsequences.flatMap((c) => c.ids))];
+  const rewardedFailedQuestIds = getRewardedFailedQuestIds(user, failConsequences);
+  const unrewardedEndedQuestIds = endedQuestIds.filter(
+    (id) => !rewardedFailedQuestIds.has(id),
+  );
+  // Close each rewarded quest individually so only quests this request actually transitioned
+  // from open to ended (rowsAffected > 0) can pay their authored fail-objective rewards.
   const closeQuests =
     endedQuestIds.length > 0
-      ? updateQuestHistoryForExecuteClaimedQuestConsequences(
-          client,
-          endedQuestIds,
-          user,
-          partyQuestId,
-        )
+      ? (async () => {
+          const [, ...closedRewarded] = await Promise.all([
+            unrewardedEndedQuestIds.length > 0
+              ? updateQuestHistoryForExecuteClaimedQuestConsequences(
+                  client,
+                  unrewardedEndedQuestIds,
+                  user,
+                )
+              : undefined,
+            ...[...rewardedFailedQuestIds].map(async (questId) => {
+              const result = await updateQuestHistoryForExecuteClaimedQuestConsequences(
+                client,
+                [questId],
+                user,
+              );
+              return result.rowsAffected > 0 ? questId : undefined;
+            }),
+          ]);
+          return new Set(closedRewarded.filter((id): id is string => !!id));
+        })()
       : undefined;
   // Ending a run frees its Pyramid slot before a replacement can claim it. Completed
   // history may already be closed while the caller's quest projection is still open.
   if (startedQuestIds.length > 0) await closeQuests;
-  // Fail objectives pay their authored rewards (e.g. a failure badge) after the quest closes.
-  // The snapshot claim above admits one request, and a closed quest never fails again.
-  const failRewardPayout = failedObjectiveRewards
-    ? (async () => {
-        await closeQuests;
-        const granted = await updateRewards({
-          client,
-          user,
-          rewards: failedObjectiveRewards,
-          reason: "QUEST",
-          persistQuestData: false,
-        });
-        nameGrantedRewards(failedObjectiveRewards, granted);
-        const names = [
-          ...failedObjectiveRewards.reward_badges,
-          ...failedObjectiveRewards.reward_titles,
-          ...failedObjectiveRewards.reward_items,
-          ...failedObjectiveRewards.reward_jutsus,
-        ];
-        if (names.length > 0) notifications.push(`Received: ${names.join(", ")}`);
-      })()
-    : undefined;
+  // Fail objectives pay their authored rewards (e.g. a failure badge) only for attempts
+  // that this request atomically closed from open state.
+  const failRewardPayout =
+    rewardedFailedQuestIds.size > 0 && closeQuests
+      ? (async () => {
+          const closedQuestIds = await closeQuests;
+          if (closedQuestIds.size === 0) return;
+          const failedObjectiveRewards = getFailedObjectiveRewards(
+            user,
+            failConsequences.filter((c) => !!c.ids[0] && closedQuestIds.has(c.ids[0])),
+          );
+          if (!failedObjectiveRewards) return;
+          const granted = await updateRewards({
+            client,
+            user,
+            rewards: failedObjectiveRewards,
+            reason: "QUEST",
+            persistQuestData: false,
+          });
+          nameGrantedRewards(failedObjectiveRewards, granted);
+          const names = [
+            ...failedObjectiveRewards.reward_badges,
+            ...failedObjectiveRewards.reward_titles,
+            ...failedObjectiveRewards.reward_items,
+            ...failedObjectiveRewards.reward_jutsus,
+            ...failedObjectiveRewards.reward_bloodlines,
+            ...failedObjectiveRewards.reward_sage_modes,
+          ];
+          if (names.length > 0) notifications.push(`Received: ${names.join(", ")}`);
+        })()
+      : undefined;
   // Start the delivery once so the mutation phase and the success check share one execution.
   const itemRemoval = deliverQuestItems(client, user.userId, deliveries);
   // A battle owns the delivered stacks once it starts, so deliveries finish first.

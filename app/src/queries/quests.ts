@@ -1849,13 +1849,12 @@ export const insertBankTransfersForCommitQuestObjectiveRewards = (
 
 /**
  * Build the `questHistory` update for `executeClaimedQuestConsequences`, setting
- * `completed` and `endAt`, using predicates on `questId`, `userId`, `completed`.
+ * `completed` and `endAt`, guarded on the attempt still being open (`completed = 0`, `endAt IS NULL`).
  */
 export const updateQuestHistoryForExecuteClaimedQuestConsequences = (
   client: Pick<DrizzleClient, "update">,
   endedQuestIds: string[],
   user: { userId: string },
-  partyQuestId: undefined | string,
 ) =>
   client
     .update(questHistory)
@@ -1864,10 +1863,9 @@ export const updateQuestHistoryForExecuteClaimedQuestConsequences = (
       and(
         inArray(questHistory.questId, endedQuestIds),
         eq(questHistory.userId, user.userId),
-        // Team helpers and finished members retain their personal reward receipts.
-        ...(partyQuestId
-          ? [or(ne(questHistory.questId, partyQuestId), eq(questHistory.completed, 0))]
-          : []),
+        // Preserve already-closed attempts and completed receipts (including team helpers).
+        eq(questHistory.completed, 0),
+        isNull(questHistory.endAt),
       ),
     );
 

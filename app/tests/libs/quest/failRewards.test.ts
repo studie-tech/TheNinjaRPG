@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { getNewTrackers } from "@/libs/quest";
 import { getFailedObjectiveRewards } from "@/libs/quest/rewards";
+import { questPartyHelperAttemptId } from "@/libs/questParty";
 import { trackerUser as makeUser, trackerQuest } from "../../setup/quest";
 
 // ---------------------------------------------------------------------------
@@ -100,5 +101,99 @@ describe("fail_quest objective rewards", () => {
 
     expect(result.consequences.some((c) => c.type === "fail_quest")).toBe(false);
     expect(getFailedObjectiveRewards(user, result.consequences)).toBeUndefined();
+  });
+
+  it("normalizes sparse objective JSON defaults and transforms legacy starter villages", () => {
+    const user = makeUser([makeQuest(failWithBadge)]);
+    const rewards = getFailedObjectiveRewards(user, [
+      { type: "fail_quest", ids: ["q1"], objectiveId: "f1" },
+    ]);
+    expect(rewards?.reward_rank).toBe("NONE");
+    expect(rewards?.reward_village_membership).toBe("NONE");
+
+    const legacyUser = makeUser([
+      makeQuest({
+        id: "f1",
+        task: "fail_quest" as const,
+        description: "",
+        reward_village_membership: "SHINE",
+      }),
+    ]);
+    expect(
+      getFailedObjectiveRewards(legacyUser, [
+        { type: "fail_quest", ids: ["q1"], objectiveId: "f1" },
+      ])?.reward_village_membership,
+    ).toBe("SHIROHANA");
+  });
+
+  it("resolves reward_packages attached to a fail_quest objective", () => {
+    const user = makeUser([
+      makeQuest({
+        id: "f1",
+        task: "fail_quest" as const,
+        description: "",
+        reward_money: 50,
+        reward_packages: [
+          {
+            id: "pack-1",
+            name: "Consolation",
+            description: "",
+            rewards: {
+              reward_badges: ["pack-badge"],
+              reward_money: 75,
+            },
+          },
+        ],
+      }),
+    ]);
+    const rewards = getFailedObjectiveRewards(user, [
+      { type: "fail_quest", ids: ["q1"], objectiveId: "f1" },
+    ]);
+    expect(rewards?.reward_badges).toEqual(["pack-badge"]);
+    expect(rewards?.reward_money).toBe(125);
+    expect(rewards?.reward_rank).toBe("NONE");
+    expect(rewards?.reward_village_membership).toBe("NONE");
+  });
+
+  it("skips completed, ended, helper, mock, and non-fail objectives", () => {
+    const consequence = [
+      { type: "fail_quest" as const, ids: ["q1"], objectiveId: "f1" },
+    ];
+    const completedUser = makeUser([{ quest: makeQuest(failWithBadge), completed: 1 }]);
+    expect(getFailedObjectiveRewards(completedUser, consequence)).toBeUndefined();
+
+    const endedUser = makeUser([
+      { quest: makeQuest(failWithBadge), endAt: new Date() },
+    ]);
+    expect(getFailedObjectiveRewards(endedUser, consequence)).toBeUndefined();
+
+    const helperUser = makeUser(
+      [
+        {
+          quest: makeQuest(failWithBadge),
+          id: questPartyHelperAttemptId("party-1"),
+        },
+      ],
+      [],
+      { questPartyId: "party-1" },
+    );
+    expect(getFailedObjectiveRewards(helperUser, consequence)).toBeUndefined();
+
+    const mockUser = makeUser([{ quest: makeQuest(failWithBadge), id: "q1" }]);
+    expect(getFailedObjectiveRewards(mockUser, consequence)).toBeUndefined();
+
+    const nonFailObjectiveUser = makeUser([
+      makeQuest({
+        id: "w1",
+        task: "win_quest" as const,
+        description: "",
+        reward_badges: ["win-badge"],
+      }),
+    ]);
+    expect(
+      getFailedObjectiveRewards(nonFailObjectiveUser, [
+        { type: "fail_quest", ids: ["q1"], objectiveId: "w1" },
+      ]),
+    ).toBeUndefined();
   });
 });

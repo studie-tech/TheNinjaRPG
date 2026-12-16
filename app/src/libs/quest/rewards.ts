@@ -10,7 +10,11 @@ import { getClanBoost } from "@/libs/clanBoost";
 import { getGameSettingBoost } from "@/libs/gameSettingBoost";
 import { isQuestComplete } from "@/libs/objectives";
 import { boostPvpGain, boostPvpRewards, getPvpBoost } from "@/libs/pvpExperience";
-import { getNewTrackers, type QuestConsequence } from "@/libs/quest";
+import {
+  getNewTrackers,
+  isMockQuestHistoryRow,
+  type QuestConsequence,
+} from "@/libs/quest";
 import { isQuestPartyHelperAttempt } from "@/libs/questParty";
 import {
   buildRewardChoiceCards,
@@ -32,6 +36,7 @@ import {
 import {
   hasReward,
   MASTERY_EXPERIENCE_FIELDS,
+  ObjectiveReward,
   type ObjectiveRewardType,
   type PendingRewardChoice,
   type PostProcessedRewards,
@@ -436,23 +441,66 @@ export const postProcessRewards = (
 
 export type GetRewardResult = ReturnType<typeof getReward>["rewards"];
 
+type FailedObjectiveRewardUser = Pick<NonNullable<UserWithRelations>, "userQuests"> &
+  Partial<Pick<NonNullable<UserWithRelations>, "questPartyId">>;
+
+/** Normalized reward payloads for an open, non-helper attempt's `fail_quest` objective. */
+const getEligibleFailedObjectivePayloads = (
+  user: FailedObjectiveRewardUser,
+  consequence: QuestConsequence,
+): ObjectiveRewardType[] => {
+  if (consequence.type !== "fail_quest" || !consequence.objectiveId) return [];
+  const questId = consequence.ids[0];
+  if (!questId) return [];
+  const entry = user.userQuests.find((q) => q.questId === questId);
+  if (
+    !entry ||
+    entry.completed ||
+    entry.endAt ||
+    isQuestPartyHelperAttempt(entry, user.questPartyId ?? null) ||
+    isMockQuestHistoryRow(entry)
+  ) {
+    return [];
+  }
+  const objective = entry.quest?.content.objectives.find(
+    (o) => o.id === consequence.objectiveId && o.task === "fail_quest",
+  );
+  return objective
+    ? rewardPayloads(objective).map((payload) => ObjectiveReward.parse(payload))
+    : [];
+};
+
+/** Distinct quest IDs whose `fail_quest` consequences carry eligible authored rewards. */
+export const getRewardedFailedQuestIds = (
+  user: FailedObjectiveRewardUser,
+  consequences: QuestConsequence[],
+): Set<string> => {
+  const questIds = new Set<string>();
+  for (const consequence of consequences) {
+    const payloads = getEligibleFailedObjectivePayloads(user, consequence);
+    if (
+      payloads.length > 0 &&
+      hasReward(collapseRewards(payloads)) &&
+      consequence.ids[0]
+    ) {
+      questIds.add(consequence.ids[0]);
+    }
+  }
+  return questIds;
+};
+
 /**
  * Rewards authored on the `fail_quest` objectives that end quests in these consequences.
  * Failing closes the quest outside `getReward`, so these never reach its objective payout.
  * @returns Post-processed rewards to grant, or undefined when the fail objectives grant nothing.
  */
 export const getFailedObjectiveRewards = (
-  user: Pick<NonNullable<UserWithRelations>, "userQuests"> &
-    Parameters<typeof postProcessRewards>[1],
+  user: FailedObjectiveRewardUser & Parameters<typeof postProcessRewards>[1],
   consequences: QuestConsequence[],
 ): PostProcessedRewards | undefined => {
-  const payloads = consequences.flatMap((consequence) => {
-    if (consequence.type !== "fail_quest" || !consequence.objectiveId) return [];
-    const objective = user.userQuests
-      .find((entry) => entry.questId === consequence.ids[0])
-      ?.quest?.content.objectives.find((entry) => entry.id === consequence.objectiveId);
-    return objective ? rewardPayloads(objective) : [];
-  });
+  const payloads = consequences.flatMap((consequence) =>
+    getEligibleFailedObjectivePayloads(user, consequence),
+  );
   if (payloads.length === 0) return undefined;
   const collapsed = collapseRewards(payloads);
   return hasReward(collapsed) ? postProcessRewards(collapsed, user) : undefined;
