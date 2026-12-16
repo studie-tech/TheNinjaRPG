@@ -499,8 +499,7 @@ describe("3D appearance selection", () => {
   });
 
   it("lifts the nape and drapes long strands only over a raised hood", () => {
-    const hair = "hair-braid";
-    const choose = (fold?: "shoulders" | "tail") =>
+    const choose = (fold?: "shoulders" | "tail" | "low", hair = "hair-braid") =>
       characterModelAppearancePlan(
         {
           version: 1,
@@ -524,7 +523,15 @@ describe("3D appearance selection", () => {
     expect(raised.map((p) => p.raisedNape)).toEqual(["braided", undefined, undefined]);
     expect(raised[0]?.crownFit).toBe("open");
     expect(raised[2]?.openCrown).toBe(true);
-    for (const plan of [choose("tail"), choose()]) {
+    const ponytail = choose("shoulders", "hairstyle-17b4801af2");
+    expect(ponytail[0]?.raisedNape).toBe("gathered");
+    expect(ponytail[2]?.openCrown).toBe(true);
+    for (const id of ["hair-flowing", "hairstyle-0f0698794a", "hairstyle-17b4801af2"]) {
+      const low = choose("low", id);
+      expect(low[0]?.raisedNape).toBe("standard");
+      expect(low[1]?.hoodFold).toBeUndefined();
+    }
+    for (const plan of [choose("tail"), choose(), choose("low")]) {
       expect(plan.some((p) => p.raisedNape || p.openCrown)).toBe(false);
       expect(plan[0]?.crownFit).toBe("band");
     }

@@ -393,7 +393,7 @@ export type CharacterModelPiece = {
   hoodFold?: "shoulders" | "tail";
   crownFit?: "band" | "ponytail" | "open";
   scarfHair?: "low" | "short" | "long";
-  raisedNape?: "standard" | "braided" | "high";
+  raisedNape?: "standard" | "braided" | "high" | "gathered";
   shoulderFit?: "shaggy" | "braids" | "jacket";
   sweepHair?: boolean;
   collarTuck?: boolean;

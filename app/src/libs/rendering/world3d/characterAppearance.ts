@@ -383,20 +383,24 @@ export const characterModelAppearancePlan = (
   const bareScalp = fitted && !hairstyle;
   const crownOnScalp =
     bareScalp && !covering.some(({ profile }) => hasFittedFringe(profile));
+  const crowned = shapeHair && covering.some(({ profile }) => profile === "crown");
   const raisedNape =
-    visibleHoodFold === "shoulders" && hairLayer
-      ? raisedHoodFit(hairLayer.profile)
+    visibleHoodFold && hairLayer
+      ? raisedHoodFit(hairLayer.profile, visibleHoodFold, !!crowned)
       : undefined;
   const crownFit =
-    fitted &&
-    hairLayer &&
-    hasFittedHairline(hairLayer.profile) &&
-    covering.some(({ profile }) => profile === "crown")
+    crowned && hairLayer
       ? hairLayer.profile === "hairstyle-fc1d81d2e1" ||
         (raisedNape &&
-          ["hair-long", "hair-braid", "hair-topknot", "hairstyle-88aa5bb834"].includes(
-            hairLayer.profile,
-          ))
+          [
+            "hair-long",
+            "hair-braid",
+            "hair-topknot",
+            "hairstyle-88aa5bb834",
+            "hairstyle-17b4801af2",
+            "hair-flowing",
+            "hairstyle-0f0698794a",
+          ].includes(hairLayer.profile))
         ? ("open" as const)
         : hairLayer.profile === "hair-ponytail"
           ? ("ponytail" as const)
@@ -520,7 +524,10 @@ export const characterModelAppearancePlan = (
         sweepHair: layer === hairLayer && sweepHair,
         collarTuck: layer === hairLayer && collarTuck,
         templeFit: layer === hairLayer ? templeFit : undefined,
-        hoodFold: layer.profile === "hooded-cloak" ? visibleHoodFold : undefined,
+        hoodFold:
+          layer.profile === "hooded-cloak" && visibleHoodFold !== "low"
+            ? visibleHoodFold
+            : undefined,
         hoodOverJewelry:
           fitted &&
           (layer.profile === "hood" || layer.profile === "hood-horned") &&
