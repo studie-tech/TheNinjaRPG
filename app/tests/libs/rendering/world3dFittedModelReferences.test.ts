@@ -859,6 +859,49 @@ it("keeps the complete Sealwright coat and guards together across portrait sizes
   ).toBeUndefined();
 });
 it.each(["Male", "Female"])(
+  "drapes the %s beads over one garment in either order",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const beads = { slot: "ITEM_1", profile: "beads", color: "red" };
+    for (const [slot, profile, variant] of [
+      ["CHEST", "plate", fitted.beads.overPlate],
+      ["CHEST", "kitsune-armor", fitted.beads.overKitsuneArmor],
+      ["CHEST", "rugged-flak-jacket", fitted.beads.overFlakJacket],
+      ["CHEST", "hooded-cloak", fitted.beads.overCloak],
+      ["HEAD", "hood", fitted.beads.belowCollar],
+      ["HEAD", "hood-horned", fitted.beads.belowCollar],
+      ["HEAD", "helmet-horned", fitted.beads.belowCollar],
+      ["WAIST", "scarf", fitted.beads.belowCollar],
+    ] as const) {
+      const garment = { slot, profile, color: "gray" };
+      for (const layers of [
+        [garment, beads],
+        [beads, garment],
+      ]) {
+        const look = withSpriteEquipment(starter, layers);
+        const refs = fittedModelReferences(look, lookup);
+        expect(refs?.get("beads")?.sha256).toBe(variant.sha256);
+        expect(await resolveFittedModelReferences(look, lookup)).toEqual(refs);
+        expect(
+          fittedModelReferences(look, (id) =>
+            id === "beads" ? lookup("shirt") : lookup(id),
+          ),
+        ).toBeUndefined();
+        expect(
+          fittedModelReferences(
+            withSpriteEquipment(starter, [
+              ...layers,
+              { slot: "ITEM_2", profile: "necklace", color: "red" },
+            ]),
+            lookup,
+          ),
+        ).toBeUndefined();
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "fits the %s scarf to a single collar or hood in either order",
   async (gender) => {
     const starter = resolveSpriteAppearance({ gender });
@@ -996,7 +1039,6 @@ it.each(["Male", "Female"])(
     for (const [slot, profile] of [
       ["KEYSTONE", "crown"],
       ["KEYSTONE", "piercing"],
-      ["ITEM_2", "beads"],
     ] as const) {
       const conflict = withSpriteEquipment(starter, [
         hood,

@@ -250,6 +250,28 @@ const garmentScarves = new Map<string, CharacterManifestReference>([
   ["kitsune-armor", collarScarf],
   ["rugged-flak-jacket", collarScarf],
 ]);
+const lowerBeads = characterManifestReferenceValidator.parse(fitted.beads.belowCollar);
+const garmentBeads = new Map<string, CharacterManifestReference>([
+  ["hood", lowerBeads],
+  ["hood-horned", lowerBeads],
+  ["helmet-horned", lowerBeads],
+  ["scarf", lowerBeads],
+  ["plate", characterManifestReferenceValidator.parse(fitted.beads.overPlate)],
+  ["hooded-cloak", characterManifestReferenceValidator.parse(fitted.beads.overCloak)],
+  [
+    "kitsune-armor",
+    characterManifestReferenceValidator.parse(fitted.beads.overKitsuneArmor),
+  ],
+  [
+    "rugged-flak-jacket",
+    characterManifestReferenceValidator.parse(fitted.beads.overFlakJacket),
+  ],
+]);
+const neckDrapes = new Map([
+  ["necklace", garmentPendants],
+  ["scarf", garmentScarves],
+  ["beads", garmentBeads],
+]);
 const drapeBase = new Set([
   "body",
   "head-hard",
@@ -2262,8 +2284,8 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
     } else if (!fitsSlot(slot, profile)) return;
     if (profile !== "shirt" && profile !== "pants" && profile !== "sandals") {
       let location = contactRegions.get(profile) ?? profile;
-      if (profile === "necklace" || profile === "scarf") {
-        const shapes = profile === "necklace" ? garmentPendants : garmentScarves;
+      const shapes = neckDrapes.get(profile);
+      if (shapes) {
         const garment = appearance.layers.find((layer) => shapes.has(layer.profile));
         if (garment) {
           // Each drape follows one garment. Another layer can cross its folds or chain.
@@ -2279,7 +2301,7 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
           const shape = shapes.get(garment.profile);
           if (!shape) return;
           result.set(profile, shape);
-          location = profile === "necklace" ? "pendant" : "draped scarf";
+          location = profile === "necklace" ? "pendant" : profile;
         } else if (
           profile === "necklace" &&
           appearance.layers.every((layer) => pendantLayers.has(layer.profile))
@@ -2414,8 +2436,6 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
   // Lower the rim to leave the mask and hanging jewelry exposed.
   if (result.has("scarf") && (result.has("mask") || result.has("piercing")))
     result.set("scarf", lowScarf);
-  // The cloak clasp crosses the bead strand.
-  if (result.has("hooded-cloak") && result.has("beads")) return;
   if (result.has("helmet-horned") && (result.has("robe") || result.has("hooded-cloak")))
     return;
   if (result.has("robe") && (result.has("armarmour") || result.has("sash"))) return;
