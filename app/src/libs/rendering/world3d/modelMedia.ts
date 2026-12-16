@@ -57,7 +57,9 @@ const models = createLeaseCache({
   },
   bytes: (entry) => entry.bytes,
   idleBudget: 32 * 1024 * 1024,
-  idleLimit: 48,
+  // A varied crowd shares many small modular pieces. Keep a full outfit set
+  // available for re-entry while decoded geometry and textures still fit.
+  idleLimit: 96,
   maxConcurrentLoads: 4,
 });
 
