@@ -1054,7 +1054,7 @@ it("retains the original outfit when a design changes or a required piece is abs
     ).toBeUndefined();
   }
   for (const extra of [
-    { slot: "CHEST", profile: "leather" },
+    { slot: "CHEST", profile: "headband" },
     { slot: "HAND_1", profile: "pants" },
     { slot: "legs", profile: "pants" },
     { slot: "LEGS", profile: "loose-training-trousers", mirror: true },
@@ -2638,7 +2638,9 @@ it.each(["Male", "Female"])(
       ).toBeUndefined();
     }
     const belt = withSpriteEquipment(starter, [wear("WAIST", "belt")]);
-    expect(fittedModelReferences(belt, lookup)).toBeUndefined();
+    expect(fittedModelReferences(belt, lookup)?.get("belt")?.sha256).toBe(
+      fitted.belt.manifest.sha256,
+    );
   },
 );
 
@@ -4974,3 +4976,35 @@ it("uses the compact workshop rig only for Tinker Topp’s complete outfit", asy
     ),
   ).toBeUndefined();
 });
+
+it.each(["Male", "Female"])(
+  "keeps every subset of the leather separates on the %s starter rig",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const pieces = [
+      { slot: "WAIST", profile: "belt", color: "brown" },
+      { slot: "CHEST", profile: "leather", color: "black" },
+      { slot: "HEAD", profile: "headband", color: "red" },
+      { slot: "FEET", profile: "boots", color: "gray" },
+      { slot: "KEYSTONE", profile: "necklace", color: "gold" },
+    ] as const;
+    for (let mask = 1; mask < 2 ** pieces.length; mask++) {
+      const worn = pieces.filter((_, index) => mask & (1 << index));
+      const look = withSpriteEquipment(starter, worn);
+      const selected = fittedModelReferences(look, lookup);
+      for (const { profile } of worn)
+        expect(selected?.get(profile)?.sha256).toBe(fitted[profile].manifest.sha256);
+      expect(
+        fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+      ).toEqual(selected);
+    }
+    const invalid = withSpriteEquipment(starter, [
+      { slot: "HEAD", profile: "boots", color: "gray" },
+    ]);
+    expect(fittedModelReferences(invalid, lookup)).toBeUndefined();
+    const look = withSpriteEquipment(starter, [...pieces]);
+    expect(
+      fittedModelReferences(look, (id) => (id === "boots" ? null : lookup(id))),
+    ).toBeUndefined();
+  },
+);

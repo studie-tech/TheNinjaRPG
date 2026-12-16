@@ -17,7 +17,10 @@ import {
   lowerCharacterCollar,
   tuckCharacterHair,
 } from "@/libs/rendering/world3d/characterJawContour";
-import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
+import {
+  fitCharacterSeparates,
+  maskCharacterRegions,
+} from "@/libs/rendering/world3d/modelRegions";
 import { characterBodyParts } from "@/validators/characterAsset";
 import type { CharacterModelProfile } from "@/validators/characterModel";
 import type { SpriteAppearance } from "@/validators/characterSprites";
@@ -1453,3 +1456,28 @@ it.each([
     ]);
   },
 );
+
+it("tucks cuffs and the waistband while keeping the knee and wrist seams in place", () => {
+  const geometry = new BufferGeometry();
+  const position = new BufferAttribute(
+    new Float32Array([
+      0.17, 0.38, 0.05, -0.17, 0.38, 0.05, 0.17, 0.52, 0.05, 0.15, 0.95, 0.1,
+    ]),
+    3,
+  );
+  geometry.setAttribute("position", position);
+  fitCharacterSeparates(geometry, { tuckCuffs: true, tuckWaist: true });
+  expect(position.getX(0)).toBeLessThan(0.17);
+  expect(position.getX(0)).toBeGreaterThan(0.115);
+  expect(position.getX(1)).toBeCloseTo(-position.getX(0));
+  expect(position.getX(2)).toBeCloseTo(0.17);
+  expect(position.getZ(3)).toBeLessThan(0.1);
+  const regions = new BufferAttribute(new Uint8Array([0, 0, 0, 0]), 1);
+  geometry.setAttribute("_body_region", regions);
+  position.setXYZ(0, 0.23, 1.05, 0);
+  position.setXYZ(1, 0.26, 0.87, 0);
+  position.setXYZ(2, 0.08, 1.03, 0);
+  position.setXYZ(3, -0.23, 1.05, 0);
+  fitCharacterSeparates(geometry, { coverForearms: true });
+  expect([...regions.array]).toEqual([3, 0, 0, 3]);
+});

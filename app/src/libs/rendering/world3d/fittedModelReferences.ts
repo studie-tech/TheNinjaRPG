@@ -2619,18 +2619,24 @@ const starterOutfits = (head: "head-hard" | "head-soft") => {
   );
 };
 
+// These pieces share the starter rig with or without the rest of the leather set.
+// Keep their clearance independent of equipment order and exclude unrelated layers.
+const leatherSeparates = new Map([
+  ["CHEST", "leather"],
+  ["FEET", "boots"],
+  ["HEAD", "headband"],
+  ["KEYSTONE", "necklace"],
+  ["WAIST", "belt"],
+]);
+
 const layeredLeatherOutfit = (head: "head-hard" | "head-soft") =>
   new Map([
     ...starterClothes(head),
-    ["CHEST", "leather"],
-    ["FEET", "boots"],
+    ...leatherSeparates,
     ["HAND_1", "armarmour"],
     ["HAND_2", "katana"],
-    ["HEAD", "headband"],
     ["ITEM_1", "mask"],
-    ["KEYSTONE", "necklace"],
     ["LEGS", "pants"],
-    ["WAIST", "belt"],
   ]);
 
 const layeredPlateOutfit = (head: "head-hard" | "head-soft") =>
@@ -3759,6 +3765,14 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
       !(coversBeard && slot === "beard"),
   );
   const variants = matchedSet && outfitFits.get(matchedSet);
+  const separates =
+    !matchedSet &&
+    appearance.layers.every(
+      ({ slot, profile }) =>
+        slot === "head" ||
+        (slot === "hair" ? profile === "hair-short" : starterLayers.has(profile)) ||
+        (slot && leatherSeparates.get(slot) === profile),
+    );
   const slots = new Set<string>();
   const accessories = new Set<string>();
   const result = new Map<string, CharacterManifestReference>();
@@ -3789,7 +3803,11 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
     if (slot === "head") {
       if (!bareHeads.has(profile)) return;
       head = profile;
-    } else if (!fitsSlot(slot, profile)) return;
+    } else if (
+      !fitsSlot(slot, profile) &&
+      !(separates && leatherSeparates.get(slot) === profile)
+    )
+      return;
     if (profile !== "shirt" && profile !== "pants" && profile !== "sandals") {
       let location = contactRegions.get(profile) ?? profile;
       const fits = pairedFits.get(profile);
@@ -3945,7 +3963,7 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
     }
   }
   // The pouch sits against the fitted waistband.
-  if (result.has("belt") && !result.has(foxTailPants)) return;
+  if (result.has("belt") && !result.has(foxTailPants) && !separates) return;
   if (accessories.has("neck") && collars.some((id) => result.has(id))) return;
   if (coversHair && result.has("glasses")) return;
   const tuckUnderHelmet =
