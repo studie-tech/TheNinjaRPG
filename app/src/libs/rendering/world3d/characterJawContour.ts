@@ -83,12 +83,14 @@ export const foldCharacterHood = (
 /** Fit the hair once in bind space so every pose shares the same silhouette. */
 export const tuckCharacterHair = (
   geometry: BufferGeometry,
-  fit?: "glasses" | "ear",
+  fit?: "glasses" | "ear" | "mask",
   crownFit?: "band" | "ponytail",
   collarTuck = false,
 ) => {
   const position = geometry.getAttribute("position");
-  const height = fit === "glasses" ? 1.638 : 1.602;
+  const height = fit === "ear" ? 1.602 : 1.638;
+  // The flowing cut wraps behind the ear, where the mask strap sits.
+  const rear = fit === "mask" ? -0.128 : -0.07;
   for (let i = 0; i < position.count; i++) {
     const x = Math.abs(position.getX(i)),
       y = position.getY(i),
@@ -125,18 +127,11 @@ export const tuckCharacterHair = (
         position.setZ(i, (z + 0.01) * scale - 0.01);
       }
     }
-    if (
-      !fit ||
-      x <= 0.025 ||
-      z <= -0.07 ||
-      z >= 0.16 ||
-      y <= 1.42 ||
-      y >= height + 0.09
-    )
+    if (!fit || x <= 0.025 || z <= rear || z >= 0.16 || y <= 1.42 || y >= height + 0.09)
       continue;
     const temple =
       MathUtils.smoothstep(x, 0.025, 0.067) *
-      MathUtils.smoothstep(z, -0.07, -0.006) *
+      MathUtils.smoothstep(z, rear, fit === "mask" ? -0.062 : -0.006) *
       (1 - MathUtils.smoothstep(z, 0.105, 0.16)) *
       MathUtils.smoothstep(y, 1.42, 1.52);
     // A soft floor preserves the shape of the ends as they approach the rim.

@@ -389,13 +389,20 @@ export const characterModelAppearancePlan = (
     !!shapeHair &&
     needsCollarTuck(hairLayer.profile) &&
     covering.some(({ profile }) => profile === "hooded-cloak" || profile === "scarf");
+  const raisedBob =
+    hairLayer?.profile === "hair-bob" &&
+    covering.some(({ profile }) => profile === "plate" || profile === "kitsune-armor");
   const templeFit = shapeHair
-    ? covering.some(({ profile }) => profile === "glasses")
-      ? ("glasses" as const)
-      : collarTuck ||
-          covering.some(({ profile }) => profile === "mask" || profile === "piercing")
-        ? ("ear" as const)
-        : undefined
+    ? hairLayer.profile === "hair-flowing" &&
+      covering.some(({ profile }) => profile === "mask")
+      ? ("mask" as const)
+      : covering.some(({ profile }) => profile === "glasses")
+        ? ("glasses" as const)
+        : raisedBob ||
+            collarTuck ||
+            covering.some(({ profile }) => profile === "mask" || profile === "piercing")
+          ? ("ear" as const)
+          : undefined
     : undefined;
   const neutralHead = appearance.body === "male" ? "head-hard" : "head-soft";
   const identityProfile = (category: "body" | "hair" | "head") => {
