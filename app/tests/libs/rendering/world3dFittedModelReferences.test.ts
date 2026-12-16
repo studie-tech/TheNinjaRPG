@@ -3391,3 +3391,42 @@ it.each(["Male", "Female"])(
     }
   },
 );
+
+it.each(["Male", "Female"])(
+  "uses the published %s braid palette only while a fitted fringe replaces the locks",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({
+      gender,
+      attributes: ["Braided Hair", "Blue Hair"],
+    });
+    const braid = lookup("hair-short")!;
+    const published = (id: string) => (id === "hair-braid" ? braid : lookup(id));
+    expect(fittedModelReferences(starter, published)).toBeUndefined();
+    for (const profile of [
+      "hood",
+      "hood-horned",
+      "wide-hat",
+      "helmet-horned",
+      "ce0mFLGVHWramfRoOzc-g",
+      "H910LySdhM5FzVjAiMOo-",
+    ]) {
+      const covered = withSpriteEquipment(starter, [
+        { slot: "HEAD", profile, color: "black" },
+      ]);
+      const refs = fittedModelReferences(covered, published);
+      expect(refs?.get("hair-braid")).toEqual(braid);
+      expect(await resolveFittedModelReferences(covered, published)).toEqual(refs);
+      expect(fittedModelReferences(covered, lookup)).toBeUndefined();
+      expect(
+        await resolveFittedModelReferences(covered, (id) =>
+          id === "hair-braid" ? lookup("shirt") : lookup(id),
+        ),
+      ).toBeUndefined();
+      expect(
+        fittedModelReferences(covered, (id) =>
+          id === profile ? lookup("shirt") : published(id),
+        ),
+      ).toBeUndefined();
+    }
+  },
+);
