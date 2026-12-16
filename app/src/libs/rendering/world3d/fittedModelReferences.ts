@@ -2448,6 +2448,24 @@ const frostWardenOutfit = new Map([
   ["SHOULDERS", "field-shoulder-guards"],
 ]);
 
+const severedDawnOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "footarmour"],
+  ["HAND", "gloves"],
+  ["CHEST", "plate"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["FOREARMS", "armarmour"],
+  ["SHINS", "legarmour"],
+  ["hair", "hair-long"],
+  ["HEAD", "crown"],
+  ["FACE", "smooth-face-mask"],
+  ["NECK", "long-field-scarf"],
+  ["BACK", "ragged-serpent-cloak"],
+  ["HAND_1", "sword"],
+]);
+
 const completeOutfits = {
   female: [
     horizonScout,
@@ -2587,6 +2605,7 @@ const completeOutfits = {
     subakuGuardOutfit,
     subakuGeneralOutfit,
     frostWardenOutfit,
+    severedDawnOutfit,
     ...starterOutfits("head-hard"),
     plateOutfit,
     windOutfit,
@@ -2783,6 +2802,27 @@ const subakuCourtFits = new Map([
   ],
 ]);
 const outfitFits = new Map([
+  [
+    severedDawnOutfit,
+    new Map([
+      [
+        "hair-long",
+        characterManifestReferenceValidator.parse(fitted["hair-long"].withFoldedHood),
+      ],
+      [
+        "long-field-scarf",
+        characterManifestReferenceValidator.parse(
+          fitted["long-field-scarf"].underCloak,
+        ),
+      ],
+      [
+        "ragged-serpent-cloak",
+        characterManifestReferenceValidator.parse(
+          fitted["ragged-serpent-cloak"].withRaisedCollar,
+        ),
+      ],
+    ]),
+  ],
   [
     frostWardenOutfit,
     new Map([
