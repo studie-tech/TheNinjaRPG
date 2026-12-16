@@ -9,6 +9,13 @@ import {
   Vector3,
 } from "three";
 
+// A masked outfit keeps the full silhouette for stable shadow-camera fitting
+// and crowd culling even after its unused vertices leave the draw buffers.
+const retainedBounds = new WeakMap<SkinnedMesh, ReturnType<typeof skinBounds>>();
+export const retainSkinBounds = (mesh: SkinnedMesh) => {
+  retainedBounds.set(mesh, skinBounds(mesh));
+};
+
 /** Bound shadow participants without reskinning every vertex on each frame. */
 export const createWorldShadowBounds = (includeNonShadowing = false) => {
   const bounds = new Box3(),
@@ -71,7 +78,7 @@ export const createWorldShadowBounds = (includeNonShadowing = false) => {
       } else if (object instanceof SkinnedMesh) {
         let held = skins.get(object);
         if (!held) {
-          held = skinBounds(object);
+          held = retainedBounds.get(object) ?? skinBounds(object);
           skins.set(object, held);
         }
         for (let index = 0; index < held.bones.length; index++) {

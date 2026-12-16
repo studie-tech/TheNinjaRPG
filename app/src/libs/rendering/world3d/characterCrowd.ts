@@ -29,6 +29,7 @@ import {
   hasCharacterEyes,
 } from "@/libs/rendering/world3d/characterShading";
 import { extendCharacterSkinShader } from "@/libs/rendering/world3d/characterSkinning";
+import { discardCharacterLabels } from "@/libs/rendering/world3d/modelRegions";
 
 /**
  * Batch one modular appearance across independently placed and timed figures, including equipment and shadows.
@@ -143,10 +144,7 @@ export const createCharacterCrowd = (
       if (Object.keys(source.geometry.morphAttributes).length)
         throw new Error("Crowd morphs must be resolved before instancing");
       const geometry = source.geometry.clone();
-      // Coverage and dyes are baked into the index and vertex colors before
-      // instancing. Keep the source labels on the leased model for other uses.
-      for (const label of ["_body_region", "_dye_region", "_dye_channel", "_dye_shade"])
-        geometry.deleteAttribute(label);
+      discardCharacterLabels(geometry);
       // All parts share instance order, transforms, tint and lifetime within this crowd.
       const first = meshes[0];
       const mesh = new InstancedMesh(geometry, source.material, first ? 0 : capacity);

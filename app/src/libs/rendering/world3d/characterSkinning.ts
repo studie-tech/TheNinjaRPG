@@ -25,6 +25,15 @@ export const configureCharacterSkinning = (
   const shadows = new Map<string, [MeshDepthMaterial, MeshDistanceMaterial]>();
   root.traverseVisible((object) => {
     if (!(object instanceof SkinnedMesh)) return;
+    // Keep a common layout until batching. A fitted batch with no floor
+    // offsets needs neither the extra vertex stream nor the shader branch.
+    const clearance = object.geometry.getAttribute("_cloth_floor");
+    if (fitted && clearance) {
+      let active = false;
+      for (let i = 0; i < clearance.count && !active; i++)
+        active = clearance.getX(i) > 0;
+      if (!active) object.geometry.deleteAttribute("_cloth_floor");
+    }
     const extra = object.geometry.hasAttribute("skinWeight1"),
       floor = object.geometry.hasAttribute("_cloth_floor");
     const illustrated = fitted && object.geometry.hasAttribute("_surface");
