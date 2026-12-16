@@ -4223,5 +4223,47 @@
       "category": "headgear",
       "format": "model"
     }
+  },
+  "shoes-eee79e3fc1": {
+    "source": "84137a1b0f730c8f9094fba092bcc71bd1c09366102402e64cceea21a56897c5",
+    "defaultColor": "gray",
+    "artwork": [
+      "0949175e546b5984e0061bde7d2d1be64fb6fdfcae547189a6b4a4ca0731a2ca"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmqwgdaHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+      "sha256": "2b174e74cc7ce1be55b17c350426ffe8f2283e16578b6107720d4ab222c24520",
+      "bytes": 1531,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "shoes-731f9d5ace": {
+    "source": "17f0f0e2b9fe7611dbe3a1a42daed4de7b6e2b2e2bbe29c6d8619979f57073a0",
+    "defaultColor": "gray",
+    "artwork": [
+      "b293eb86c9d5d224f5711d914dd1de3bde7a7aa0264669b60c09908ad7275dd0"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2Dt9b3nMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+      "sha256": "909c92746b471c40715d46553c2a45eb14f228132c1bce6f16ca7a9beac8e861",
+      "bytes": 1528,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "shoes-f30e45cd9d": {
+    "source": "cbdcae463c44a99fb8f6bf68a434cb3f5e8566753433146e1e56af1932d4a2b6",
+    "defaultColor": "gray",
+    "artwork": [
+      "ecca0ed68fe32da814277a7b03177ed3f49960f44cb1a0674529b889e26d3d9b"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyFSr7EukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+      "sha256": "3f31c5cd2c9a58d356b4cc7b5b9598b73d35451881329654181e9f87c41731c0",
+      "bytes": 1508,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }

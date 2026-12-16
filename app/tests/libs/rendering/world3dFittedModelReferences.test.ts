@@ -341,6 +341,60 @@ it("checks only republished garments and rejects the whole fit for changed artwo
   }
 });
 
+it("keeps the courier uniform fitted only with the matching footwear and trousers", () => {
+  const appearance = {
+    version: 1 as const,
+    body: "male" as const,
+    layers: [
+      { slot: "body", profile: "body", color: "black" as const },
+      { slot: "head", profile: "head-hard", color: "black" as const },
+      { slot: "legs", profile: "pants", color: "black" as const },
+      { slot: "feet", profile: "sandals", color: "black" as const },
+      { slot: "CHEST", profile: "tunic-26461ceca3", color: "black" as const },
+      { slot: "LEGS", profile: "trousers-dc67cb83f6", color: "black" as const },
+      { slot: "FEET", profile: "shoes-eee79e3fc1", color: "black" as const },
+      { slot: "HEAD", profile: "headwear-85d99e4047", color: "black" as const },
+      { slot: "NECKLACE", profile: "scarf", color: "black" as const },
+      { slot: "HAND", profile: "gloves", color: "black" as const },
+      { slot: "BELT", profile: "belt", color: "black" as const },
+      { slot: "MASK", profile: "mask", color: "black" as const },
+    ],
+  };
+  const fit = fittedModelReferences(appearance, lookup);
+  expect(fit?.size).toBe(appearance.layers.length);
+  expect(
+    fittedModelReferences(
+      { ...appearance, layers: [...appearance.layers].reverse() },
+      lookup,
+    ),
+  ).toEqual(fit);
+  expect(
+    fittedModelReferences(
+      {
+        ...appearance,
+        layers: appearance.layers.filter((layer) => layer.slot !== "FEET"),
+      },
+      lookup,
+    ),
+  ).toBeUndefined();
+  const starter = resolveSpriteAppearance({ gender: "Male" });
+  const shoes = { slot: "FEET", profile: "shoes-eee79e3fc1", color: "black" as const };
+  for (const profile of ["tabi", "shoes-f30e45cd9d"]) {
+    const stacked = withSpriteEquipment(starter, [
+      shoes,
+      { slot: "wardrobe-footwear", profile, color: "black" },
+    ]);
+    expect(fittedModelReferences(stacked, lookup)).toBeUndefined();
+  }
+  for (const profile of ["skirt", "legarmour", "loose-training-trousers"]) {
+    const dressed = withSpriteEquipment(starter, [
+      shoes,
+      { slot: "LEGS", profile, color: "black" },
+    ]);
+    expect(fittedModelReferences(dressed, lookup)).toBeUndefined();
+  }
+});
+
 it.each(["Male", "Female"])(
   "uses the same fitted layers in the %s playground and inventory",
   async (gender) => {
@@ -360,6 +414,9 @@ it.each(["Male", "Female"])(
       ["wardrobe-bottoms-hips", "LEGS", "loose-training-trousers"],
       ["wardrobe-bottoms-legs", "LEGS", "legarmour"],
       ["wardrobe-footwear", "FEET", "tabi"],
+      ["wardrobe-footwear", "FEET", "shoes-eee79e3fc1"],
+      ["wardrobe-footwear", "FEET", "shoes-731f9d5ace"],
+      ["wardrobe-footwear", "FEET", "shoes-f30e45cd9d"],
       ["wardrobe-arms-hands", "HAND_1", "gloves"],
       ["wardrobe-arms-lower", "ITEM_1", "armarmour"],
       ["accessory-2", "WAIST", "sash"],
