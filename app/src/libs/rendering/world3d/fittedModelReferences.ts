@@ -6,10 +6,12 @@ import { characterManifestReferenceValidator } from "@/validators/characterManif
 import type { CharacterModelProfile } from "@/validators/characterModel";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
-const foxEars = ["ce0mFLGVHWramfRoOzc-g", "H910LySdhM5FzVjAiMOo-"];
+const shortFoxEars = "H910LySdhM5FzVjAiMOo-";
+const foxTailSkirt = "VdFaEliF0d6rz-1orjL6S";
+const foxEars = ["ce0mFLGVHWramfRoOzc-g", shortFoxEars];
 const foxTailPants = "yT1hFiwBqw7ZTu3eQOW9P";
 
-const foxTails = [foxTailPants, "AOIDPvY_Ko3lPbdUxofKL", "VdFaEliF0d6rz-1orjL6S"];
+const foxTails = [foxTailPants, "AOIDPvY_Ko3lPbdUxofKL", foxTailSkirt];
 
 const starterLayers = new Set([
   "body",
@@ -23,6 +25,7 @@ const starterLayers = new Set([
 
 // A fitted surface can coexist with one more piece outside its contact area.
 // Keep untested stacks and competing inner garments on the whole-outfit fallback.
+const collars = ["plate", "kitsune-armor", "rugged-flak-jacket"];
 const footwear = ["tabi", "footarmour", "legarmour"];
 const hands = ["gloves", "ring"];
 const arms = [...hands, "bracelet", "armarmour"];
@@ -97,8 +100,76 @@ const layerClearance = (profile: string, inner: string) => {
   return fitClearance.get(profile);
 };
 
+// A close fit can depend on all three visible pieces. Keep exceptions
+// independent of equip order and specific to the tested garment shapes.
+const layerKey = (a: string, b: string, c: string) => [a, b, c].sort().join("/");
+const layeredFits = new Set<string>();
+const allowThirdLayer = (a: string, b: string, others: readonly string[]) => {
+  for (const c of others) layeredFits.add(layerKey(a, b, c));
+};
+allowThirdLayer("helmet-horned", "scarf", [
+  "beads",
+  "crown",
+  "gem",
+  "hooded-cloak",
+  "necklace",
+  ...collars,
+]);
+allowThirdLayer("helmet-horned", "crown", ["gem", "hooded-cloak", "robe", ...collars]);
+allowThirdLayer("helmet-horned", "mask", ["beads", "robe"]);
+allowThirdLayer("helmet-horned", "plate", ["robe", "rugged-flak-jacket"]);
+for (const hood of ["hood", "hood-horned"]) {
+  allowThirdLayer(hood, "crown", ["gem", ...collars]);
+  allowThirdLayer(hood, "mask", ["scarf"]);
+}
+for (const top of ["rugged-flak-jacket", "kitsune-armor"]) {
+  allowThirdLayer(top, "gem", ["helmet-horned", "hood", "hood-horned", "sash"]);
+}
+allowThirdLayer("rugged-flak-jacket", "bracelet", ["gem", "ring"]);
+allowThirdLayer("rugged-flak-jacket", "gem", ["armarmour", "plate"]);
+allowThirdLayer("rugged-flak-jacket", "armarmour", ["necklace", "scarf"]);
+allowThirdLayer("kitsune-armor", "plate", [
+  "gem",
+  "helmet-horned",
+  "hood",
+  "hood-horned",
+  "scarf",
+  "skirt",
+]);
+allowThirdLayer("armarmour", "ring", [
+  "bracelet",
+  "plate",
+  "robe",
+  "rugged-flak-jacket",
+]);
+allowThirdLayer("armarmour", "bracelet", ["gem"]);
+allowThirdLayer("bracelet", "ring", ["plate"]);
+allowThirdLayer("gem", "piercing", ["helmet-horned", "hood", "hood-horned"]);
+allowThirdLayer("plate", "sash", ["hooded-cloak", "robe", "scarf"]);
+allowThirdLayer("hooded-cloak", "necklace", [...foxEars, ...foxTails]);
+allowThirdLayer("hooded-cloak", "gem", foxTails);
+allowThirdLayer("hooded-cloak", "sash", [
+  "rugged-flak-jacket",
+  foxTailPants,
+  shortFoxEars,
+]);
+allowThirdLayer("crown", "gem", foxEars);
+allowThirdLayer("crown", shortFoxEars, ["robe", "beads"]);
+allowThirdLayer("beads", "necklace", [shortFoxEars]);
+allowThirdLayer("kitsune-armor", foxTailSkirt, ["plate", "sash", "skirt"]);
+
+// When two garments require different cuts, the outer silhouette determines
+// the drape. The jacket pockets also need a lower sash under a plate.
+const drapeOver = new Map<string, string>();
+for (const jewelry of ["beads", "necklace"]) {
+  for (const garment of [...collars, "hooded-cloak"])
+    drapeOver.set(layerKey(jewelry, "helmet-horned", garment), garment);
+  drapeOver.set(layerKey(jewelry, "kitsune-armor", "plate"), "kitsune-armor");
+}
+drapeOver.set(layerKey("plate", "rugged-flak-jacket", "sash"), "rugged-flak-jacket");
+
 type Layer = SpriteAppearance["layers"][number];
-const hasClearance = (
+const layerShape = (
   layers: SpriteAppearance["layers"],
   outer: Layer,
   inner: Layer,
@@ -106,19 +177,24 @@ const hasClearance = (
   base: ReadonlySet<string>,
   clear: ReadonlySet<string> | undefined,
 ) => {
+  let shape = shapes.get(inner.profile);
   let extra = false;
   for (const layer of layers) {
     if (layer === outer || layer === inner || base.has(layer.profile)) continue;
-    if (
-      extra ||
-      layer.profile === outer.profile ||
-      shapes.has(layer.profile) ||
-      !clear?.has(layer.profile)
-    )
-      return false;
+    if (extra || layer.profile === outer.profile) return;
     extra = true;
+    const alternative = shapes.get(layer.profile);
+    if (!alternative && clear?.has(layer.profile)) continue;
+    const key = layerKey(outer.profile, inner.profile, layer.profile);
+    const preferred = drapeOver.get(key);
+    if (!preferred && !layeredFits.has(key)) return;
+    if (alternative && alternative.sha256 !== shape?.sha256) {
+      if (!preferred) return;
+      shape = shapes.get(preferred);
+      if (!shape) return;
+    }
   }
-  return true;
+  return shape;
 };
 
 // The fan outfit has glass panels on the robe and a shorter sash that clears them.
@@ -183,7 +259,6 @@ const fitOver = (outer: string, reference: unknown, ...inner: string[]) => {
   for (const id of inner) shapes.set(id, shape);
   pairedFits.set(outer, shapes);
 };
-const collars = ["plate", "kitsune-armor", "rugged-flak-jacket"];
 fitOver("hood", fitted.hood.aboveCollar, ...collars);
 fitOver("hood-horned", fitted["hood-horned"].aboveCollar, ...collars);
 fitOver(
@@ -2491,18 +2566,14 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
           // competes with the inventory chest slot.
           if (profile === "plate" && (wardrobeGroups.get(slot) ?? slot) === "CHEST")
             return;
-          if (
-            !hasClearance(
-              visibleLayers,
-              layer,
-              inner,
-              fits,
-              starterLayers,
-              layerClearance(profile, inner.profile),
-            )
-          )
-            return;
-          const shape = fits.get(inner.profile);
+          const shape = layerShape(
+            visibleLayers,
+            layer,
+            inner,
+            fits,
+            starterLayers,
+            layerClearance(profile, inner.profile),
+          );
           if (!shape) return;
           result.set(profile, shape);
           location = profile;
@@ -2512,18 +2583,14 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
       if (shapes) {
         const garment = appearance.layers.find((layer) => shapes.has(layer.profile));
         if (garment) {
-          if (
-            !hasClearance(
-              visibleLayers,
-              layer,
-              garment,
-              shapes,
-              drapeBase,
-              drapeClearance(profile, garment.profile),
-            )
-          )
-            return;
-          const shape = shapes.get(garment.profile);
+          const shape = layerShape(
+            visibleLayers,
+            layer,
+            garment,
+            shapes,
+            drapeBase,
+            drapeClearance(profile, garment.profile),
+          );
           if (!shape) return;
           result.set(profile, shape);
           location = profile === "necklace" ? "pendant" : profile;
@@ -2606,7 +2673,11 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
   if (accessories.has("neck") && collars.some((id) => result.has(id))) return;
   if (coversHair && result.has("glasses")) return;
   // Lower the rim to leave the mask and hanging jewelry exposed.
-  if (result.has("scarf") && (result.has("mask") || result.has("piercing")))
+  if (
+    result.has("scarf") &&
+    result.get("scarf") !== hoodScarf &&
+    (result.has("mask") || result.has("piercing"))
+  )
     result.set("scarf", lowScarf);
   if (result.has("skirt") && result.has("loose-training-trousers")) return;
   if (["body", "head", "shirt", "legs", "feet"].every((slot) => slots.has(slot)))
