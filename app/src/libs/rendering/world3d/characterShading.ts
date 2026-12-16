@@ -201,7 +201,22 @@ const garmentLight = `
     pigment *= 1.-.26*collar;
     float sheen = smoothstep(.88,.96,dot(n,normalize(vec3(-.55,.44,.74))));
     float trouser = smoothstep(36.,43.,p.y)*(1.-smoothstep(88.,95.,p.y));
+    // Keep the broad value changes anchored to the garment as the actor moves.
+    float garment = characterSurface.y;
+    float shoulder = smoothstep(107.,145.,p.y);
+    float waist = 1.-smoothstep(2.,16.,abs(p.y-97.));
+    float inner = 1.-smoothstep(3.,16.,abs(p.x));
+    float recess = max(waist,trouser*inner);
+    // Taper the grade at both ends of the dye range to retain dark folds and pale trim.
+    float value = max(pigment.r,max(pigment.g,pigment.b));
+    float depth = smoothstep(.004,.033,value);
+    vec3 grade = mix(vec3(.91,.82,.99),vec3(1.24,1.14,1.19),shoulder)*(1.-.33*recess);
+    pigment *= 1.+garment*(min(grade-1.,vec3(0.))*depth
+      + max(grade-1.,vec3(0.))*(1.-smoothstep(.42,.82,value)));
     pigment += vec3(.037,.043,.068)*mix(1.,.28,trouser)*sheen*visibility*(1.-smoothstep(.05,.28,pigment.r));
-    pigment += vec3(.071,.087,.148)*smoothstep(.59,.87,n.x)*smoothstep(-.24,.58,n.y);
+    // Keep reflected light near the silhouette so the side planes stay dark.
+    float facing = smoothstep(.59,.87,n.x);
+    float edge = smoothstep(.78,.93,n.x);
+    pigment += vec3(.071,.087,.148)*mix(facing,edge,garment*depth)*smoothstep(-.24,.58,n.y);
   }
 `;
