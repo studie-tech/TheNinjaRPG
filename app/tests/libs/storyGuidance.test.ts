@@ -182,7 +182,7 @@ describe("getStoryDockItem", () => {
 
   it("only marks a chapter ready when the Academy lists its next quest", () => {
     const before = [8, 9, 10, 11, 12, 13, 14, 15].map((n) => chapter(n).questId);
-    // Deployment done, the Battle Pyramid follow-up not taken: nothing to start at the Academy.
+    // Deployment done, the Debrief follow-up not taken: nothing to start at the Academy.
     const atPyramid = genin({
       level: 26,
       completedQuests: done(...before, chapter(16).questId),
@@ -195,15 +195,15 @@ describe("getStoryDockItem", () => {
     const notListed = getStoryDockItem(atPyramid, [chapter(17).questId]);
     expect(notListed?.kind).not.toBe("chapterReady");
     expect(notListed?.kind).not.toBe("nextChapter");
-    expect(getStoryDockItem(atPyramid, [BLACKSTEEL_PYRAMID_QUEST_ID])).toMatchObject({
+    expect(getStoryDockItem(atPyramid, [BLACKSTEEL_DEBRIEF_QUEST_ID])).toMatchObject({
       kind: "chapterReady",
-      questId: BLACKSTEEL_PYRAMID_QUEST_ID,
+      questId: BLACKSTEEL_DEBRIEF_QUEST_ID,
     });
     // A chapter under way stays on the dock whatever the Academy lists.
     const active = genin({
       level: 26,
       completedQuests: done(...before, chapter(16).questId),
-      userQuests: [{ questId: BLACKSTEEL_PYRAMID_QUEST_ID, completed: 0 }],
+      userQuests: [{ questId: BLACKSTEEL_DEBRIEF_QUEST_ID, completed: 0 }],
     });
     expect(getStoryDockItem(active, [])?.kind).toBe("chapterActive");
     expect(getStoryDockItem(active, null)?.kind).toBe("chapterActive");
