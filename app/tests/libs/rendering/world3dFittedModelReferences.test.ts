@@ -361,6 +361,7 @@ it.each(["Male", "Female"])(
       ["wardrobe-arms-hands", "HAND_1", "gloves"],
       ["wardrobe-arms-lower", "ITEM_1", "armarmour"],
       ["accessory-2", "WAIST", "sash"],
+      ["weapon-right", "ITEM_1", "gem"],
     ] as const) {
       const equipped = await select(inventory, profile);
       expect(equipped?.has(profile)).toBe(true);
@@ -380,6 +381,8 @@ it.each(["Male", "Female"])(
     );
     expect(layered?.get("plate")?.sha256).toBe(fitted.plate.overJacket.sha256);
     expect(await select("accessory-33", "sash")).toBeUndefined();
+    expect(await select("weapon-right", "sash")).toBeUndefined();
+    expect(await select("extra-invalid", "robe")).toBeUndefined();
     expect(
       await resolveFittedModelReferences(
         {
@@ -393,6 +396,64 @@ it.each(["Male", "Female"])(
         lookup,
       ),
     ).toBeUndefined();
+  },
+);
+
+it.each(["Male", "Female"])(
+  "matches stacked %s playground pieces to distinct inventory slots without changing the draft",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const stack = (...profiles: string[]) =>
+      withSpriteEquipment(
+        starter,
+        profiles.map((profile, i) => ({
+          slot: `extra-abcd1234-00${i}`,
+          profile,
+          color: "original",
+        })),
+      );
+    for (const pieces of [
+      [
+        ["crown", "KEYSTONE"],
+        ["hood", "HEAD"],
+      ],
+      [
+        ["plate", "ITEM_1"],
+        ["kitsune-armor", "CHEST"],
+      ],
+      [
+        ["robe", "CHEST"],
+        ["skirt", "WAIST"],
+        ["tabi", "FEET"],
+      ],
+    ] as const) {
+      const expected = fittedModelReferences(
+        withSpriteEquipment(
+          starter,
+          pieces.map(([profile, slot]) => ({ profile, slot, color: "original" })),
+        ),
+        lookup,
+      );
+      expect(expected).toBeDefined();
+      for (const order of [pieces, [...pieces].reverse()]) {
+        const draft = stack(...order.map(([profile]) => profile));
+        const saved = structuredClone(draft);
+        expect(await resolveFittedModelReferences(draft, lookup)).toEqual(expected);
+        expect(draft).toEqual(saved);
+      }
+    }
+    const mixed = withSpriteEquipment(stack("crown"), [
+      { profile: "hood", slot: "wardrobe-headwear", color: "black" },
+    ]);
+    expect(fittedModelReferences(mixed, lookup)?.has("hood")).toBe(true);
+    for (const invalid of [
+      stack("sandals", "tabi"),
+      stack("hood", "wide-hat"),
+      stack("ring", "ring"),
+      stack("hair-short"),
+      stack("plate", "robe", "kitsune-armor"),
+    ])
+      expect(fittedModelReferences(invalid, lookup)).toBeUndefined();
   },
 );
 
