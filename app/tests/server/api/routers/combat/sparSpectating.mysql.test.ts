@@ -181,6 +181,117 @@ describeWithDatabase("spar spectator consent", () => {
     expect(found).toEqual(["arena-3", "arena-2", "arena-1"]);
   });
 
+  it("handles combatTypes filtering, nullable spectatable/battleType, and hidden lookahead rows", async () => {
+    const database = await getTestDatabase();
+    await database
+      .insert(userRequest)
+      .values([
+        { ...spar("null-spectatable", false), spectatable: null },
+        spar("null-type-private", false),
+      ]);
+    const start = new Date("2026-01-01T12:00:00.000Z").getTime();
+    await database.insert(battleHistory).values([
+      {
+        createdAt: new Date(start),
+        battleId: "private",
+        battleType: "SPARRING",
+        attackedId: "challenger",
+        defenderId: "receiver",
+      },
+      {
+        createdAt: new Date(start + 1000),
+        battleId: "null-spectatable",
+        battleType: "SPARRING",
+        attackedId: "challenger",
+        defenderId: "receiver",
+      },
+      {
+        createdAt: new Date(start + 2000),
+        battleId: "null-type-private",
+        battleType: null,
+        attackedId: "challenger",
+        defenderId: "receiver",
+      },
+      {
+        createdAt: new Date(start + 3000),
+        battleId: "public",
+        battleType: "SPARRING",
+        attackedId: "challenger",
+        defenderId: "receiver",
+      },
+      {
+        createdAt: new Date(start + 4000),
+        battleId: "arena",
+        battleType: "COMBAT",
+        attackedId: "challenger",
+        defenderId: "receiver",
+      },
+      {
+        createdAt: new Date(start + 5000),
+        battleId: "arena-2",
+        battleType: "COMBAT",
+        attackedId: "challenger",
+        defenderId: "receiver",
+      },
+    ]);
+
+    const outsider = await callerFor(combatRouter, "outsider");
+    const moderator = await callerFor(combatRouter, "moderator");
+
+    // Non-sparring filter returns non-spar rows directly.
+    const combatOnly = await outsider.getBattleHistory({
+      userId: "challenger",
+      combatTypes: ["COMBAT"],
+    });
+    expect(combatOnly.data.map((row) => row.battleId)).toEqual(["arena-2", "arena"]);
+
+    // Sparring filter still hides false and NULL spectatable spars from outsiders.
+    const sparringOnly = await outsider.getBattleHistory({
+      userId: "challenger",
+      combatTypes: ["SPARRING"],
+    });
+    expect(sparringOnly.data.map((row) => row.battleId)).toEqual(["public"]);
+
+    // Unfiltered listing hides false/NULL spectatable spars and NULL-battleType private spars.
+    const unfiltered = await outsider.getBattleHistory({ userId: "challenger" });
+    expect(unfiltered.data.map((row) => row.battleId)).toEqual([
+      "arena-2",
+      "arena",
+      "public",
+    ]);
+
+    // A moderator sees every row, including private and NULL-battleType spars.
+    const staffView = await moderator.getBattleHistory({ userId: "challenger" });
+    expect(staffView.data.map((row) => row.battleId)).toEqual([
+      "arena-2",
+      "arena",
+      "public",
+      "null-type-private",
+      "null-spectatable",
+      "private",
+    ]);
+
+    // Page of non-spar rows with a non-spar lookahead keeps its cursor intact.
+    const firstNonSparPage = await outsider.getBattleHistory({
+      userId: "challenger",
+      limit: 1,
+    });
+    expect(firstNonSparPage.data.map((row) => row.battleId)).toEqual(["arena-2"]);
+    expect(firstNonSparPage.nextCursor).toBeDefined();
+
+    // When the only rows older than the visible page are hidden spars, nextCursor stays undefined.
+    const pageOfThree = await outsider.getBattleHistory({
+      userId: "challenger",
+      limit: 3,
+    });
+    expect(pageOfThree.data.map((row) => row.battleId)).toEqual([
+      "arena-2",
+      "arena",
+      "public",
+    ]);
+    expect(pageOfThree.nextCursor).toBeUndefined();
+  });
+
   it("refuses a live non-spectatable spar to a player outside it", async () => {
     const database = await getTestDatabase();
     await database.insert(battle).values(

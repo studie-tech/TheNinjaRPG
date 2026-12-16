@@ -743,18 +743,38 @@ export const combatRouter = createTRPCRouter({
     )
     .query(async ({ ctx, input }) => {
       const userId = input.userId || ctx.userId;
-      // Another player's private spars are left out, as their battle logs refuse this viewer.
-      const hidePrivateSparsFrom = await privateSparsHiddenFrom(
-        ctx.drizzle,
-        ctx.userId,
-        userId,
-      );
-      const results = await listBattleHistoryForGetBattleHistory(
-        ctx.drizzle,
-        userId,
-        input,
-        hidePrivateSparsFrom,
-      );
+      const mayIncludeSpars =
+        !input.combatTypes ||
+        input.combatTypes.some((type) => SPARRING_BATTLE_TYPES.includes(type));
+      let results: Awaited<ReturnType<typeof listBattleHistoryForGetBattleHistory>>;
+      if (userId === ctx.userId || !mayIncludeSpars) {
+        results = await listBattleHistoryForGetBattleHistory(
+          ctx.drizzle,
+          userId,
+          input,
+        );
+      } else {
+        // Fetch the unfiltered listing alongside the viewer's role check: moderators and
+        // pages without sparring rows finish in one round trip, and only an outsider whose
+        // page (including its lookahead row) touches a spar re-queries with privacy filtering.
+        const [hidePrivateSparsFrom, unfiltered] = await Promise.all([
+          privateSparsHiddenFrom(ctx.drizzle, ctx.userId, userId),
+          listBattleHistoryForGetBattleHistory(ctx.drizzle, userId, input),
+        ]);
+        const mayContainPrivateSpar =
+          hidePrivateSparsFrom !== undefined &&
+          unfiltered.some(
+            (row) => !row.battleType || SPARRING_BATTLE_TYPES.includes(row.battleType),
+          );
+        results = mayContainPrivateSpar
+          ? await listBattleHistoryForGetBattleHistory(
+              ctx.drizzle,
+              userId,
+              input,
+              hidePrivateSparsFrom,
+            )
+          : unfiltered;
+      }
       const hasMore = results.length > input.limit;
       // Each row's result is the listed player's own.
       const data = results.slice(0, input.limit).map((row) => ({
