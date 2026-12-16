@@ -832,7 +832,10 @@ it.each(["Male", "Female"])(
       mask,
       { slot: "CHEST", profile: "rugged-flak-jacket", color: "blue" },
     ]);
-    expect(fittedModelReferences(jacket, lookup)).toBeUndefined();
+    const refs = fittedModelReferences(jacket, lookup);
+    expect(refs?.has("hair-flowing")).toBe(true);
+    expect(refs?.has("rugged-flak-jacket")).toBe(true);
+    expect(refs?.has("mask")).toBe(true);
   },
 );
 
@@ -885,14 +888,14 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])("checks %s loose ends in both equip orders", (gender) => {
-  for (const [cut, slot, profile, fits] of [
-    ["Bob Hair", "CHEST", "plate", true],
-    ["Bob Hair", "CHEST", "kitsune-armor", true],
-    ["Flowing Hair", "HEAD", "mask", true],
-    ["Flowing Hair", "CHEST", "rugged-flak-jacket", false],
-    ["Waist Length Hair", "HEAD", "glasses", false],
-    ["Flowing Hair", "LEGS", "AOIDPvY_Ko3lPbdUxofKL", true],
-    ["Flowing Hair", "LEGS", "VdFaEliF0d6rz-1orjL6S", true],
+  for (const [cut, slot, profile] of [
+    ["Bob Hair", "CHEST", "plate"],
+    ["Bob Hair", "CHEST", "kitsune-armor"],
+    ["Flowing Hair", "HEAD", "mask"],
+    ["Flowing Hair", "CHEST", "rugged-flak-jacket"],
+    ["Waist Length Hair", "HEAD", "glasses"],
+    ["Flowing Hair", "LEGS", "AOIDPvY_Ko3lPbdUxofKL"],
+    ["Flowing Hair", "LEGS", "VdFaEliF0d6rz-1orjL6S"],
   ] as const) {
     const look = resolveSpriteAppearance({ gender, attributes: [cut] });
     const item = { slot, profile, color: "black" };
@@ -903,8 +906,7 @@ it.each(["Male", "Female"])("checks %s loose ends in both equip orders", (gender
     ]) {
       const covered = withSpriteEquipment(look, layers);
       const selected = fittedModelReferences(covered, lookup);
-      if (fits) expect(selected?.has(profile)).toBe(true);
-      else expect(selected).toBeUndefined();
+      expect(selected?.has(profile)).toBe(true);
       const short = withSpriteEquipment(
         resolveSpriteAppearance({ gender, attributes: ["Short Hair"] }),
         layers,
@@ -2950,9 +2952,9 @@ it.each(["Male", "Female"])(
       [plate, jacket],
       [jacket, plate],
     ]) {
-      expect(
-        fittedModelReferences(withSpriteEquipment(starter, pieces), lookup),
-      ).toBeUndefined();
+      const refs = fittedModelReferences(withSpriteEquipment(starter, pieces), lookup);
+      expect(refs?.get("plate")?.sha256).toBe(fitted.plate.overJacket.sha256);
+      expect(refs?.get("hair-long")?.sha256).toBe(fitted["hair-long"].manifest.sha256);
       const short = resolveSpriteAppearance({ gender, attributes: ["Short Hair"] });
       expect(
         fittedModelReferences(withSpriteEquipment(short, pieces), lookup)?.get("plate")

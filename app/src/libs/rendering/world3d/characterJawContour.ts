@@ -83,18 +83,18 @@ export const foldCharacterHood = (
 /** Fit the hair once in bind space so every pose shares the same silhouette. */
 export const tuckCharacterHair = (
   geometry: BufferGeometry,
-  fit?: "glasses" | "ear" | "mask",
+  fit?: "glasses" | "ear" | "wrap",
   crownFit?: "band" | "ponytail" | "open",
   collarTuck = false,
   sweepHair = false,
-  hoodHair?: "shaggy" | "braids",
+  shoulderFit?: "shaggy" | "braids" | "jacket",
   scarfHair?: "low" | "short" | "long",
   raisedNape?: "standard" | "braided" | "high",
 ) => {
   const position = geometry.getAttribute("position");
   const height = fit === "ear" ? 1.602 : 1.638;
-  // The flowing cut wraps behind the ear, where the mask strap sits.
-  const rear = fit === "mask" ? -0.128 : -0.07;
+  // Some locks reach behind the ear, across the glasses arm or mask strap.
+  const rear = fit === "wrap" ? -0.128 : -0.07;
   for (let i = 0; i < position.count; i++) {
     const x = Math.abs(position.getX(i)),
       y = position.getY(i),
@@ -123,15 +123,24 @@ export const tuckCharacterHair = (
         position.setZ(i, position.getZ(i) - 0.052 * drape);
       }
     }
+    // Ease the side locks behind the padded shoulder without lifting the roots.
+    if (shoulderFit === "jacket" && y < 1.6 && z < 0) {
+      const side =
+        MathUtils.smoothstep(x, 0.095, 0.185) *
+        MathUtils.smoothstep(-z, 0, 0.09) *
+        MathUtils.smoothstep(y, 1.24, 1.43) *
+        (1 - MathUtils.smoothstep(y, 1.49, 1.6));
+      position.setZ(i, position.getZ(i) - 0.067 * side);
+    }
     // Short nape tufts brush the hood rim. Long braids need space at the waist.
-    if (hoodHair === "shaggy" && z < -0.05 && y > 1.36 && y < 1.65) {
+    if (shoulderFit === "shaggy" && z < -0.05 && y > 1.36 && y < 1.65) {
       const lift =
         MathUtils.smoothstep(-z, 0.05, 0.11) *
         MathUtils.smoothstep(y, 1.36, 1.5) *
         (1 - MathUtils.smoothstep(y, 1.54, 1.65));
       position.setY(i, y + lift * 0.024);
     }
-    if (hoodHair === "braids" && z < -0.16 && y < 1.24) {
+    if (shoulderFit === "braids" && z < -0.16 && y < 1.24) {
       const drape =
         MathUtils.smoothstep(-z, 0.16, 0.24) *
         (1 - MathUtils.smoothstep(y, 1.07, 1.24));
@@ -214,7 +223,7 @@ export const tuckCharacterHair = (
       continue;
     const temple =
       MathUtils.smoothstep(x, 0.025, 0.067) *
-      MathUtils.smoothstep(z, rear, fit === "mask" ? -0.062 : -0.006) *
+      MathUtils.smoothstep(z, rear, fit === "wrap" ? -0.062 : -0.006) *
       (1 - MathUtils.smoothstep(z, 0.105, 0.16)) *
       MathUtils.smoothstep(y, 1.42, 1.52);
     // A soft floor preserves the shape of the ends as they approach the rim.

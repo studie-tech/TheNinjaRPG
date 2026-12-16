@@ -402,22 +402,32 @@ export const characterModelAppearancePlan = (
           ? ("ponytail" as const)
           : ("band" as const)
       : undefined;
+  const highJacket =
+    (hairLayer?.profile === "hair-flowing" ||
+      (hairLayer?.profile === "hair-long" &&
+        covering.some(({ profile }) => profile === "plate"))) &&
+    covering.some(({ profile }) => profile === "rugged-flak-jacket");
   const collarTuck =
     !!shapeHair &&
     needsCollarTuck(hairLayer.profile) &&
-    covering.some(({ profile }) => profile === "hooded-cloak" || profile === "scarf");
+    (highJacket ||
+      covering.some(
+        ({ profile }) => profile === "hooded-cloak" || profile === "scarf",
+      ));
   const scarfHair =
     shapeHair && covering.some(({ profile }) => profile === "scarf")
       ? scarfHairFor(hairLayer.profile, highScarf)
       : undefined;
-  const hoodHair =
-    shapeHair && covering.some(({ profile }) => profile === "hooded-cloak")
-      ? hairLayer.profile === "hairstyle-f445bebee2"
-        ? ("shaggy" as const)
-        : hairLayer.profile === "hairstyle-500b97d6dc"
-          ? ("braids" as const)
-          : undefined
-      : undefined;
+  const shoulderFit =
+    shapeHair && highJacket && hairLayer.profile === "hair-flowing"
+      ? ("jacket" as const)
+      : shapeHair && covering.some(({ profile }) => profile === "hooded-cloak")
+        ? hairLayer.profile === "hairstyle-f445bebee2"
+          ? ("shaggy" as const)
+          : hairLayer.profile === "hairstyle-500b97d6dc"
+            ? ("braids" as const)
+            : undefined
+        : undefined;
   const sweepHair =
     fitted &&
     hairLayer?.profile === "hair-flowing" &&
@@ -426,9 +436,11 @@ export const characterModelAppearancePlan = (
     hairLayer?.profile === "hair-bob" &&
     covering.some(({ profile }) => profile === "plate" || profile === "kitsune-armor");
   const templeFit = shapeHair
-    ? hairLayer.profile === "hair-flowing" &&
-      covering.some(({ profile }) => profile === "mask")
-      ? ("mask" as const)
+    ? (hairLayer.profile === "hair-flowing" &&
+        covering.some(({ profile }) => profile === "mask")) ||
+      (hairLayer.profile === "hairstyle-0f0698794a" &&
+        covering.some(({ profile }) => profile === "glasses"))
+      ? ("wrap" as const)
       : covering.some(({ profile }) => profile === "glasses")
         ? ("glasses" as const)
         : raisedBob ||
@@ -504,7 +516,7 @@ export const characterModelAppearancePlan = (
         crownFit: layer === hairLayer ? crownFit : undefined,
         scarfHair: layer === hairLayer ? scarfHair : undefined,
         raisedNape: layer === hairLayer ? raisedNape : undefined,
-        hoodHair: layer === hairLayer ? hoodHair : undefined,
+        shoulderFit: layer === hairLayer ? shoulderFit : undefined,
         sweepHair: layer === hairLayer && sweepHair,
         collarTuck: layer === hairLayer && collarTuck,
         templeFit: layer === hairLayer ? templeFit : undefined,
@@ -709,7 +721,7 @@ const characterModelPiece = (
     templeFit: plan.templeFit,
     scarfHair: plan.scarfHair,
     raisedNape: plan.raisedNape,
-    hoodHair: plan.hoodHair,
+    shoulderFit: plan.shoulderFit,
     sweepHair: plan.sweepHair,
     collarTuck: plan.collarTuck,
     hoodOverJewelry: plan.hoodOverJewelry,

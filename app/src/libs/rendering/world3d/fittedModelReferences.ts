@@ -3469,17 +3469,6 @@ const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
         (hair.profile === "hair-flowing" || hair.profile === "hairstyle-0f0698794a")
       )
         return;
-      if (openCollarHair.includes(hair.profile)) {
-        // Check the ends against the entire outfit, including accessories in alternate slots.
-        if (
-          (hair.profile === "hair-long" &&
-            result.has("rugged-flak-jacket") &&
-            result.has("plate")) ||
-          (hair.profile === "hair-flowing" && result.has("rugged-flak-jacket")) ||
-          (hair.profile === "hairstyle-0f0698794a" && result.has("glasses"))
-        )
-          return;
-      }
       // A plate or tail changes the shell. Never overwrite its shape with a hood fold.
       if (hasFittedHairline(hair.profile) && result.has("hooded-cloak")) {
         const cloak = result.get("hooded-cloak");
