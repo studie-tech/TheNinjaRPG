@@ -389,6 +389,13 @@ const splitCloak = characterManifestReferenceValidator.parse(
   fitted["hooded-cloak"].splitMantle,
 );
 
+// Mount the drops on the headwear rim above the raised neckline.
+const earringCollars = [...collars, "robe", "scarf"];
+for (const hood of ["hood", "hood-horned"]) {
+  fitOuter("piercing", hood, earringCollars, fitted.piercing.onHood);
+}
+fitOuter("piercing", "helmet-horned", earringCollars, fitted.piercing.onHelmet);
+
 const layerShape = (
   layers: SpriteAppearance["layers"],
   outer: Layer,
@@ -412,6 +419,7 @@ const layerShape = (
     extra = true;
     if (
       inner.profile === "scarf" &&
+      scarfJewelry.has(outer.profile) &&
       (layer.profile === "mask" || layer.profile === "piercing")
     ) {
       shape = scarfJewelry.get(outer.profile);
@@ -3919,11 +3927,13 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
   if (result.has("belt") && !result.has(foxTailPants)) return;
   if (accessories.has("neck") && collars.some((id) => result.has(id))) return;
   if (coversHair && result.has("glasses")) return;
+  const helmetDrops = result.has("helmet-horned") && result.has("piercing");
   if (
-    result.get("scarf") === collarScarf &&
-    (scarfAccessories.some((id) => result.has(id)) ||
-      result.has("hood") ||
-      result.has("hood-horned"))
+    (helmetDrops && result.has("scarf")) ||
+    (result.get("scarf") === collarScarf &&
+      (scarfAccessories.some((id) => result.has(id)) ||
+        result.has("hood") ||
+        result.has("hood-horned")))
   )
     result.set("scarf", tuckedScarf);
   // Leave space below the mask, hanging jewelry and the wide hat’s chin strap.
