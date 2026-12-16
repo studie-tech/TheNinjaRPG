@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
-import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
+import { IMG_AVATAR_DEFAULT, MAX_ITEM_VARIANTS } from "@/drizzle/constants";
 import fittedProfiles from "@/drizzle/data/characterModels/fitted.json";
 import {
   aiTransformation,
@@ -166,7 +166,9 @@ describeWithDatabase("NPC visual equipment", () => {
       [scout, "field-bindings", null],
     ] as const) {
       const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
-      expect(cosmeticSlots).toMatchObject([{ slot: "LEGS", itemId, variantId }]);
+      expect(cosmeticSlots.filter((row) => row.slot === "LEGS")).toMatchObject([
+        { slot: "LEGS", itemId, variantId },
+      ]);
       const outfit = resolveWorldActorAppearance(actor);
       if (!outfit) throw Error("Missing registered outfit");
       const dressed = resolveNpcEquipment({ ...actor, cosmeticSlots });
@@ -244,9 +246,30 @@ describeWithDatabase("NPC visual equipment", () => {
     await insertUsers(outfits.map(({ actor }) => actor));
     await runRawSql(migration);
     await runRawSql(migration);
+    for (const row of await db.select().from(item)) {
+      if (!row.id.startsWith("outfit-")) continue;
+      expect(row).toMatchObject({
+        itemType: "COSMETIC",
+        inShop: false,
+        preventBattleUsage: true,
+        canBeTraded: false,
+        effects: [],
+      });
+    }
+    for (const variant of await db.select().from(itemVariant)) {
+      expect(variant.order).toBeGreaterThan(0);
+      expect(variant.order).toBeLessThanOrEqual(MAX_ITEM_VARIANTS);
+    }
     for (const { actor, slot, itemId, variantId } of outfits) {
       const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
-      expect(cosmeticSlots).toMatchObject([{ slot, itemId, variantId }]);
+      expect(cosmeticSlots.filter((row) => row.slot === slot)).toMatchObject([
+        { slot, itemId, variantId },
+      ]);
+      if (itemId === "outfit-court-coat") {
+        expect(cosmeticSlots.map((row) => row.itemId).sort()).toEqual(
+          [itemId, "outfit-jester-cap", "outfit-wanderer-trousers"].sort(),
+        );
+      }
       const outfit = resolveWorldActorAppearance(actor);
       const dressed = resolveNpcEquipment({ ...actor, cosmeticSlots });
       if (!outfit || !dressed) throw Error("Missing registered outfit");
@@ -392,7 +415,9 @@ describeWithDatabase("NPC visual equipment", () => {
     await runRawSql(migration);
     for (const { actor, slot, itemId, variantId } of actors) {
       const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
-      expect(cosmeticSlots).toMatchObject([{ slot, itemId, variantId }]);
+      expect(cosmeticSlots.filter((row) => row.slot === slot)).toMatchObject([
+        { slot, itemId, variantId },
+      ]);
       expect(await db.select().from(item).where(eq(item.id, itemId))).toMatchObject([
         {
           itemType: "COSMETIC",
@@ -932,7 +957,9 @@ describeWithDatabase("NPC visual equipment", () => {
     await runRawSql(migration);
     for (const actor of [base, divine]) {
       const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
-      expect(cosmeticSlots.map((s) => s.itemId)).toEqual(["flowering-halo"]);
+      expect(
+        cosmeticSlots.filter((row) => row.slot === "HEAD").map((s) => s.itemId),
+      ).toEqual(["flowering-halo"]);
       const fitted = resolveNpcEquipment({ ...actor, cosmeticSlots });
       expect(fitted?.layers.find((l) => l.slot === "HEAD")?.profile).toBe(
         "blossom-wheel",
@@ -1001,6 +1028,7 @@ describeWithDatabase("NPC visual equipment", () => {
     const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
     expect(cosmeticSlots.map((x) => [x.itemId, x.variantId])).toEqual([
       ["river-spirit-wrap", null],
+      ["indigo-sandals", "indigo-sandals-blue-cloth"],
     ]);
     const fitted = resolveNpcEquipment({ ...actor, cosmeticSlots });
     expect(fitted).toEqual(resolveWorldActorAppearance(actor));
@@ -1057,7 +1085,11 @@ describeWithDatabase("NPC visual equipment", () => {
     ];
     for (const [i, actor] of actors.entries()) {
       const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
-      expect(cosmeticSlots.map((x) => [x.itemId, x.variantId])).toEqual([fittings[i]!]);
+      expect(
+        cosmeticSlots
+          .filter((row) => row.slot === "HEAD")
+          .map((x) => [x.itemId, x.variantId]),
+      ).toEqual([fittings[i]!]);
       const appearance = resolveWorldActorAppearance(actor);
       expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
       expect(resolveWorldActorAppearance({ ...actor, avatar: null })).toEqual(
@@ -1101,7 +1133,11 @@ describeWithDatabase("NPC visual equipment", () => {
     ];
     for (const [i, actor] of actors.entries()) {
       const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
-      expect(cosmeticSlots.map((x) => [x.itemId, x.variantId])).toEqual([fittings[i]!]);
+      expect(
+        cosmeticSlots
+          .filter((row) => row.slot === "HEAD")
+          .map((x) => [x.itemId, x.variantId]),
+      ).toEqual([fittings[i]!]);
       const appearance = resolveWorldActorAppearance(actor);
       expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(appearance);
       expect(resolveWorldActorAppearance({ ...actor, avatar: null })).toEqual(
@@ -1136,6 +1172,8 @@ describeWithDatabase("NPC visual equipment", () => {
     const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
     expect(cosmeticSlots.map((x) => x.itemId).sort()).toEqual([
       "chapel-watch-helm",
+      "deck-warden-trousers",
+      "outfit-frayed-sash",
       "votive-coat",
     ]);
     const appearance = resolveWorldActorAppearance(actor);
@@ -1237,7 +1275,10 @@ describeWithDatabase("NPC visual equipment", () => {
     await insertUsers([actor]);
     await runRawSql(migration);
     const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
-    expect(cosmeticSlots.map((x) => x.itemId)).toEqual(["sunlit-cuirass"]);
+    expect(cosmeticSlots.map((x) => x.itemId)).toEqual([
+      "sunlit-cuirass",
+      "outfit-frayed-sash",
+    ]);
     const appearance = resolveWorldActorAppearance(actor);
     expect(appearance?.layers.find((l) => l.slot === "CHEST")).toMatchObject({
       profile: "lapped-guard-cuirass",
@@ -1377,7 +1418,9 @@ describeWithDatabase("NPC visual equipment", () => {
     await runRawSql(migration);
     for (const actor of actors) {
       const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
-      expect(cosmeticSlots.map((x) => x.itemId)).toEqual(["reed-travel-hat"]);
+      expect(
+        cosmeticSlots.filter((row) => row.slot === "HEAD").map((x) => x.itemId),
+      ).toEqual(["reed-travel-hat"]);
       const appearance = resolveNpcEquipment({ ...actor, cosmeticSlots });
       expect(
         appearance?.layers.filter((x) => x.slot === "HEAD").map((x) => x.profile),
@@ -1526,7 +1569,7 @@ describeWithDatabase("NPC visual equipment", () => {
     await runRawSql(migration);
     await runRawSql(migration);
     const slots = await db.select().from(userCosmeticSlot);
-    expect(slots).toHaveLength(3);
+    expect(slots).toHaveLength(10);
     const [wrap] = await db.select().from(item).where(eq(item.id, "spiral-field-wrap"));
     expect(wrap).toMatchObject({
       characterProfile: "spiral-scout-wrap",
@@ -1538,7 +1581,9 @@ describeWithDatabase("NPC visual equipment", () => {
     });
     expect(await db.select().from(userItem)).toHaveLength(0);
     for (const actor of actors) {
-      expect(slots.find((row) => row.userId === actor.userId)).toMatchObject({
+      expect(
+        slots.find((row) => row.userId === actor.userId && row.slot === "CHEST"),
+      ).toMatchObject({
         slot: "CHEST",
         itemId: wrap!.id,
       });
