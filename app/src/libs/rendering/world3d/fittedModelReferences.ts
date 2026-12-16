@@ -94,6 +94,40 @@ const tiedPonytail = characterManifestReferenceValidator.parse(
 const foldedCloak = characterManifestReferenceValidator.parse(
   fitted["hooded-cloak"].withLayeredHair,
 );
+const hoodAccessories = new Map([
+  ["crown", characterManifestReferenceValidator.parse(fitted.crown.withHood)],
+  ["piercing", characterManifestReferenceValidator.parse(fitted.piercing.withHood)],
+]);
+const earAccessories = new Map([
+  ["crown", characterManifestReferenceValidator.parse(fitted.crown.withFoxEars)],
+  ["hooded-cloak", foldedCloak],
+]);
+const headwearAccessories = new Map([
+  ["hood", hoodAccessories],
+  ["hood-horned", hoodAccessories],
+  [
+    "wide-hat",
+    new Map([
+      ["crown", characterManifestReferenceValidator.parse(fitted.crown.withWideHat)],
+      [
+        "piercing",
+        characterManifestReferenceValidator.parse(fitted.piercing.withWideHat),
+      ],
+    ]),
+  ],
+  [
+    "helmet-horned",
+    new Map([
+      ["crown", characterManifestReferenceValidator.parse(fitted.crown.withHelmet)],
+      [
+        "piercing",
+        characterManifestReferenceValidator.parse(fitted.piercing.withHelmet),
+      ],
+    ]),
+  ],
+  ...foxEars.map((id) => [id, earAccessories] as const),
+]);
+
 const highScarf = characterManifestReferenceValidator.parse(
   fitted.scarf.withLayeredHair,
 );
@@ -2444,12 +2478,24 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
       result.set(garment.profile, shape);
     }
   }
-  // The ear profiles supply hair. The armor has an integral collar and pendant.
-  if (
-    foxEars.some((id) => result.has(id)) &&
-    (result.has("crown") || result.has("hooded-cloak"))
-  )
-    return;
+  // Each ornament follows a specific rim. A third piece can cover its mount.
+  if (replacesHair) {
+    for (const [headwear, shapes] of headwearAccessories) {
+      if (!result.has(headwear)) continue;
+      for (const [piece, shape] of shapes) {
+        if (!result.has(piece)) continue;
+        if (
+          appearance.layers.some(
+            ({ profile }) =>
+              profile !== headwear && profile !== piece && !starterLayers.has(profile),
+          )
+        )
+          return;
+        result.set(piece, shape);
+      }
+    }
+  }
+  // The armor has an integral collar and pendant.
   if (result.has("kitsune-armor") && (accessories.has("neck") || result.has("sash")))
     return;
   // Fitted sleeves occupy the forearm, and the raised collars need clearance.
@@ -2461,12 +2507,7 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
       result.has("sash"))
   )
     return;
-  // The rim sits against both temples.
-  if (
-    coversHair &&
-    (result.has("glasses") || result.has("crown") || result.has("piercing"))
-  )
-    return;
+  if (coversHair && result.has("glasses")) return;
   // Lower the rim to leave the mask and hanging jewelry exposed.
   if (result.has("scarf") && (result.has("mask") || result.has("piercing")))
     result.set("scarf", lowScarf);
