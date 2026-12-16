@@ -1,0 +1,99 @@
+import type { BufferGeometry } from "three";
+import { AnimationClip, Bone, MathUtils, NumberKeyframeTrack } from "three";
+
+const joints = { hair: "flowing_hair_ends", cloak: "cloak_hem" } as const;
+export type Drape = keyof typeof joints;
+const falls = {
+  hair: new WeakMap<AnimationClip, AnimationClip>(),
+  cloak: new WeakMap<AnimationClip, AnimationClip>(),
+};
+
+/** Share a late settling motion across detail levels, including clips loaded after dressing. */
+export const drapeFall = (body: AnimationClip, part: Drape) => {
+  const joint = joints[part];
+  const prior = falls[part].get(body);
+  if (prior) return prior;
+  // The chest rolls face down at impact. Local Z then points towards the ground.
+  const phases = [0, 0.76, 0.8, 0.85, 0.9, 0.95, 0.975, 1];
+  const track = new NumberKeyframeTrack(
+    `${joint}.position[z]`,
+    phases.map((t) => t * body.duration),
+    phases.map((t) => MathUtils.smoothstep(t, 0.76, 0.975)),
+  );
+  const motion = new AnimationClip("cloth:die", body.duration, [track]);
+  falls[part].set(body, motion);
+  return motion;
+};
+
+/** Keep the wind control independent because it can also drive the cloak. */
+export const addDrapeJoint = (bones: Bone[], part: Drape) => {
+  const anchor = part === "hair" ? "chest" : "base";
+  const index = bones.findIndex((b) => b.name === anchor);
+  const parent = bones[index];
+  if (!parent) throw new Error("Missing drape anchor");
+  const ends = new Bone();
+  ends.name = joints[part];
+  parent.add(ends);
+  ends.updateMatrixWorld(true);
+  return { index, ends: bones.push(ends) - 1 };
+};
+
+/** Split the anchor influence without moving the roots or changing wind weights. */
+export const weightDrape = (
+  geometry: BufferGeometry,
+  rig: ReturnType<typeof addDrapeJoint>,
+  shape: HairDrop | "cloak",
+) => {
+  const drape = shape === "cloak" ? 0 : (shape.drape ?? 0);
+  const position = geometry.getAttribute("position"),
+    indices = geometry.getAttribute("skinIndex"),
+    weights = geometry.getAttribute("skinWeight");
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i),
+      z = position.getZ(i);
+    let distance: number;
+    if (shape === "cloak") {
+      // The centre trails further behind the waist than the two side panels.
+      distance =
+        MathUtils.smoothstep(1.16 - y, 0, 0.57) *
+        MathUtils.clamp((-z - 0.13) * 1.45, 0, 0.26);
+    } else if (shape.braided) {
+      // Curve the tied lengths towards the back, reserving only the remaining travel for landing.
+      if (drape) {
+        const offset = drape * MathUtils.smoothstep(-z, 0.132, 0.245);
+        position.setZ(i, z + offset);
+        position.setY(i, y - offset);
+      }
+      distance =
+        (shape.distance - drape) *
+        MathUtils.smoothstep(1.46 - position.getY(i), 0, 0.26);
+    } else {
+      const length = MathUtils.smoothstep(1.49 - y, 0, 0.57);
+      const depth = Math.max(0, -z - 0.19);
+      distance = Math.max(
+        shape.distance * length,
+        Math.min(shape.distance, depth * 0.8),
+      );
+    }
+    if (!distance) continue;
+    let anchor = -1,
+      empty = -1;
+    for (let j = 0; j < 4; j++) {
+      if (weights.getComponent(i, j) === 0) empty = j;
+      else if (indices.getComponent(i, j) === rig.index) anchor = j;
+    }
+    if (anchor < 0 || empty < 0) continue;
+    const weight = weights.getComponent(i, anchor),
+      transfer = Math.min(weight, distance);
+    indices.setComponent(i, empty, rig.ends);
+    weights.setComponent(i, anchor, weight - transfer);
+    weights.setComponent(i, empty, transfer);
+  }
+  if (drape) {
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
+};
+
+export type HairDrop = { distance: number; braided: boolean; drape?: number };

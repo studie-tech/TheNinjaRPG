@@ -17,13 +17,13 @@ import {
   colorCharacterGeometry,
   createCharacterColorMaterial,
 } from "@/libs/rendering/world3d/characterColors";
+import type { HairDrop } from "@/libs/rendering/world3d/characterDrape";
+import { addDrapeJoint, weightDrape } from "@/libs/rendering/world3d/characterDrape";
 import {
   configureCharacterEquipment,
   fittedHandBones,
 } from "@/libs/rendering/world3d/characterEquipment";
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
-import type { HairDrop } from "@/libs/rendering/world3d/characterHair";
-import { addHairJoint, weightHairEnds } from "@/libs/rendering/world3d/characterHair";
 import {
   type CharacterHairFit,
   fitCharacterBandana,
@@ -76,7 +76,12 @@ export const createCharacterModel = (
   if (!base) throw new Error("Character model needs a canonical skeleton");
   const bones = [...base.skeleton.bones];
   const cloth = extendCharacterClothRig(root, bones, pieces);
-  const hair = pieces.some((piece) => piece.hairDrop) ? addHairJoint(bones) : undefined;
+  const hair = pieces.some((piece) => piece.hairDrop)
+    ? addDrapeJoint(bones, "hair")
+    : undefined;
+  const cloak = pieces.some((piece) => piece.settleCloak)
+    ? addDrapeJoint(bones, "cloak")
+    : undefined;
   const byName = new Map(bones.map((bone) => [bone.name, bone]));
   if (byName.size !== bones.length)
     throw new Error("Character joint names must be unique");
@@ -203,8 +208,12 @@ export const createCharacterModel = (
             piece.raisedNape,
           );
         if (hair && piece.hairDrop) {
-          weightHairEnds(geometry, hair, piece.hairDrop);
+          weightDrape(geometry, hair, piece.hairDrop);
           skinJoints.add(hair.ends);
+        }
+        if (cloak && piece.settleCloak) {
+          weightDrape(geometry, cloak, "cloak");
+          skinJoints.add(cloak.ends);
         }
         if (piece.coverForearms || piece.tuckWaist || piece.tuckCuffs || piece.beltFit)
           fitCharacterSeparates(geometry, piece);
@@ -446,5 +455,6 @@ export type CharacterModelPiece = {
   sweepHair?: boolean;
   collarTuck?: boolean;
   hairDrop?: HairDrop;
+  settleCloak?: boolean;
   templeFit?: "glasses" | "ear" | "wrap";
 };

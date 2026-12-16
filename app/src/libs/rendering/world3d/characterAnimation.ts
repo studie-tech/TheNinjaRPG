@@ -6,6 +6,7 @@ import {
 } from "three";
 import references from "@/drizzle/data/characterModels/animations.json";
 import { composeCharacterClothMotion } from "@/libs/rendering/world3d/characterClothMotions";
+import type { Drape } from "@/libs/rendering/world3d/characterDrape";
 import {
   type CharacterGroundContact,
   composeCharacterGroundMotion,
@@ -39,7 +40,7 @@ export const acquireCharacterModelAnimation = (
       return sources && "motions" in sources
         ? composeCharacterGroundMotion(
             composeCharacterGripMotion(
-              composeCharacterClothMotion(clip, sources.cloth, sources.settleHair),
+              composeCharacterClothMotion(clip, sources.cloth, sources.drapes),
               sources.grips ?? [],
             ),
             (motions ?? references[body])[key].sha256,
@@ -72,7 +73,7 @@ export type CharacterModelMotionSources =
   | {
       motions: CharacterModelAnimations;
       cloth: readonly AnimationClip[];
-      settleHair?: boolean;
+      drapes?: readonly Drape[];
       grips?: readonly CharacterModelGrip[];
       contacts?: readonly CharacterGroundContact[];
     };
