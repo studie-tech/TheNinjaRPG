@@ -144,7 +144,7 @@ export const reservedContentDeletionError = (
     : null;
 
 /** Whether game code depends on a definition of this type and ID. */
-export const isReservedContent = (type: ReservedContentType, id: string) =>
+const isReservedContent = (type: ReservedContentType, id: string) =>
   // Compare conservatively across case, accents and trailing spaces so aliases cannot
   // bypass reservations on case-insensitive database lookups or shared character deletion.
   RESERVED_CONTENT_IDS[type].some(
@@ -159,17 +159,16 @@ type QuestPlacement = {
 };
 
 /**
- * Refuse to move a reserved quest out of the place game code expects it: a story chapter
- * whose type, visibility or prerequisite changes can strand every player on it. Only
- * staff allowed to edit starter quests may override, for deliberate story changes.
+ * Explain why a reserved quest's placement change is rejected: a story chapter whose
+ * type, visibility or prerequisite changes can strand every player on it. Callers gate
+ * whether privileged staff may bypass this check.
  */
 export const reservedQuestPlacementError = (
   id: string,
   previous: QuestPlacement,
   next: QuestPlacement,
-  canOverride: boolean,
 ): string | null => {
-  if (canOverride || !isReservedContent("quest", id)) return null;
+  if (!isReservedContent("quest", id)) return null;
   const changed = [
     previous.questType !== next.questType && "type",
     previous.hidden !== next.hidden && "visibility",

@@ -102,12 +102,10 @@ describe("reserved content", () => {
         { prerequisiteQuestId: "" },
       ]) {
         expect(
-          reservedQuestPlacementError(
-            BLACKSTEEL_DEBRIEF_QUEST_ID,
-            debrief,
-            { ...debrief, ...change },
-            false,
-          ),
+          reservedQuestPlacementError(BLACKSTEEL_DEBRIEF_QUEST_ID, debrief, {
+            ...debrief,
+            ...change,
+          }),
           JSON.stringify(change),
         ).toContain("reserved quest");
       }
@@ -115,32 +113,25 @@ describe("reserved content", () => {
 
     it("names every changed field", () => {
       expect(
-        reservedQuestPlacementError(
-          BLACKSTEEL_DEBRIEF_QUEST_ID,
-          debrief,
-          { questType: "mission", hidden: true, prerequisiteQuestId: "x" },
-          false,
-        ),
+        reservedQuestPlacementError(BLACKSTEEL_DEBRIEF_QUEST_ID, debrief, {
+          questType: "mission",
+          hidden: true,
+          prerequisiteQuestId: "x",
+        }),
       ).toContain("type, visibility, prerequisite");
     });
 
-    it("allows text edits, omitted or empty-prerequisite aliases, admins and ordinary quests", () => {
+    it("allows text edits, omitted or empty-prerequisite aliases and ordinary quests", () => {
       const open = { questType: "story", hidden: false, prerequisiteQuestId: null };
       const { prerequisiteQuestId: _, ...withoutPrerequisite } = debrief;
       expect(
-        reservedQuestPlacementError(
-          BLACKSTEEL_DEBRIEF_QUEST_ID,
-          debrief,
-          debrief,
-          false,
-        ),
+        reservedQuestPlacementError(BLACKSTEEL_DEBRIEF_QUEST_ID, debrief, debrief),
       ).toBeNull();
       expect(
         reservedQuestPlacementError(
           BLACKSTEEL_DEBRIEF_QUEST_ID,
           debrief,
           withoutPrerequisite,
-          false,
         ),
       ).toBeNull();
       expect(
@@ -148,32 +139,19 @@ describe("reserved content", () => {
           BLACKSTEEL_DEBRIEF_QUEST_ID,
           { ...open, prerequisiteQuestId: "" },
           open,
-          false,
         ),
       ).toBeNull();
       expect(
-        reservedQuestPlacementError(
-          BLACKSTEEL_DEBRIEF_QUEST_ID,
-          open,
-          { ...open, prerequisiteQuestId: "" },
-          false,
-        ),
+        reservedQuestPlacementError(BLACKSTEEL_DEBRIEF_QUEST_ID, open, {
+          ...open,
+          prerequisiteQuestId: "",
+        }),
       ).toBeNull();
       expect(
-        reservedQuestPlacementError(
-          BLACKSTEEL_DEBRIEF_QUEST_ID,
-          debrief,
-          { ...debrief, hidden: true },
-          true,
-        ),
-      ).toBeNull();
-      expect(
-        reservedQuestPlacementError(
-          "staff-made-quest",
-          debrief,
-          { ...debrief, hidden: true },
-          false,
-        ),
+        reservedQuestPlacementError("staff-made-quest", debrief, {
+          ...debrief,
+          hidden: true,
+        }),
       ).toBeNull();
     });
   });
