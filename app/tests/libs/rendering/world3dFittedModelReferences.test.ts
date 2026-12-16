@@ -3181,3 +3181,64 @@ it.each([
     ).toBeUndefined();
   },
 );
+
+it.each([
+  {
+    name: "Subaku Winged Captain",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzI4NzwoWapNFT9HeqgUu06JYilDnsxAOzKyMP",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-x1spkvyIiDRxzOWxCBoYP.png",
+    winged: true,
+  },
+  {
+    name: "Subaku Winged Guards",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzYgvrUH2GHZw2YIqSyaCdpTEFhxRcj56gLfio",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-SrvRcEVMH6svvTgIbjmym.png",
+    winged: true,
+  },
+  {
+    name: "Subaku Demon Lord",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzUFrFaF4tgG54rhZmyW79QeA2jMJuavVRloUz",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-gY-kUz6TYrD0FG-_djmz0.png",
+    winged: false,
+  },
+  {
+    name: "Abbot of the Broken Sky",
+    avatar:
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIztTu3cUzGhyvTwHIbs5xCj3PVfDMUm2z4pn6u",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-Z1xeJ3ni0MwFemZSgh2ls.png",
+    winged: false,
+  },
+] as const)(
+  "selects the fitted cloak for $name from either portrait",
+  ({ avatar, avatarLight, winged }) => {
+    const look = resolveWorldActorAppearance({ isAi: true, avatar });
+    if (!look) throw Error("Missing guard outfit");
+    expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toEqual(look);
+    const profile = "ragged-serpent-cloak";
+    if (!winged) {
+      const cropped = {
+        ...look,
+        layers: look.layers.filter((layer) => layer.slot !== "hair"),
+      };
+      expect(fittedModelReferences(cropped, lookup)?.get(profile)?.sha256).not.toBe(
+        fitted[profile].withFoldedWings.sha256,
+      );
+    }
+    const cloak = fitted[profile];
+    const expected = winged ? cloak.withFoldedWings : cloak.manifest;
+    const refs = fittedModelReferences(look, lookup);
+    expect(refs?.size).toBe(look.layers.length);
+    expect(refs?.get(profile)).toEqual(
+      characterManifestReferenceValidator.parse(expected),
+    );
+    expect(
+      fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+    ).toEqual(refs);
+    expect(
+      fittedModelReferences(look, (id) => (id === profile ? undefined : lookup(id))),
+    ).toBeUndefined();
+  },
+);

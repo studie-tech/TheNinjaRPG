@@ -560,9 +560,131 @@ const equippedNpcAppearances: WorldNpcOutfit[] = [
     equipmentSlots: ["WAIST"],
   },
 ];
+const maskedGuardOutfit = (
+  role: "captain" | "guard" | "lord" | "abbot",
+): SpriteAppearance => {
+  const abbot = role === "abbot";
+  const trim = abbot ? "gold" : "red";
+  const sash = role === "guard" ? "black" : trim;
+  const cloak = role === "lord" ? "red" : "black";
+  const armor = {
+    metal: "black",
+    cloth: "black",
+    leather: "black",
+    secondary: "black",
+    trim,
+  };
+  return {
+    version: 1,
+    body: "male",
+    layers: [
+      { slot: "body", profile: "shadow-body", color: "shadow" },
+      { slot: "head", profile: "shadow-head", color: "shadow", eyes: "blue" },
+      ...(abbot || role === "lord"
+        ? [{ slot: "hair", profile: "hair-ponytail", color: abbot ? "gray" : "black" }]
+        : []),
+      {
+        slot: "legs",
+        profile: "panelled-field-trousers",
+        color: "black",
+        materialColors: armor,
+      },
+      {
+        slot: "feet",
+        profile: "shoes-253094259c",
+        color: "black",
+        materialColors: armor,
+      },
+      {
+        slot: "CHEST",
+        profile: "lapped-guard-cuirass",
+        color: "black",
+        materialColors: { ...armor, secondary: sash },
+      },
+      {
+        slot: "SHOULDERS",
+        profile: "field-shoulder-guards",
+        color: "black",
+        materialColors: { metal: "black", cloth: "black", trim },
+      },
+      {
+        slot: "ARMS",
+        profile: "wrapped-forearm-plates",
+        color: "black",
+        materialColors: armor,
+      },
+      {
+        slot: "HANDS",
+        profile: "gloves-564c192a68",
+        color: "black",
+        materialColors: armor,
+      },
+      { slot: "NECK", profile: "low-neck-wrap", color: "black" },
+      {
+        slot: role === "captain" || role === "guard" ? "WINGS" : "BACK",
+        profile: "ragged-serpent-cloak",
+        color: cloak,
+        materialColors: {
+          cloth: cloak,
+          secondary: trim,
+          trim: role === "guard" ? "red" : "gold",
+        },
+      },
+      {
+        slot: "FACE",
+        profile: "ridged-guard-visor",
+        color: "black",
+        materialColors: { gem: trim, trim, cloth: "black", metal: "black" },
+      },
+      {
+        slot: "WAIST",
+        profile: "ragged-guard-sash",
+        color: sash,
+        materialColors: { trim, cloth: sash, leather: "black", secondary: "black" },
+      },
+      abbot
+        ? {
+            slot: "HEAD",
+            profile: "crown",
+            color: "gold",
+            materialColors: { metal: "gold", trim: "gold", gem: "white" },
+          }
+        : { slot: "HEAD", profile: "pact-horns", color: sash },
+    ],
+  };
+};
+
 export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[] }[] =
   [
     ...equippedNpcAppearances,
+    {
+      appearance: maskedGuardOutfit("captain"),
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzI4NzwoWapNFT9HeqgUu06JYilDnsxAOzKyMP",
+        "thumbnail-x1spkvyIiDRxzOWxCBoYP.png",
+      ],
+    },
+    {
+      appearance: maskedGuardOutfit("guard"),
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzYgvrUH2GHZw2YIqSyaCdpTEFhxRcj56gLfio",
+        "thumbnail-SrvRcEVMH6svvTgIbjmym.png",
+      ],
+    },
+    {
+      appearance: maskedGuardOutfit("lord"),
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzUFrFaF4tgG54rhZmyW79QeA2jMJuavVRloUz",
+        "thumbnail-gY-kUz6TYrD0FG-_djmz0.png",
+      ],
+    },
+    {
+      appearance: maskedGuardOutfit("abbot"),
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIztTu3cUzGhyvTwHIbs5xCj3PVfDMUm2z4pn6u",
+        "thumbnail-Z1xeJ3ni0MwFemZSgh2ls.png",
+      ],
+    },
     {
       appearance: {
         version: 1,
