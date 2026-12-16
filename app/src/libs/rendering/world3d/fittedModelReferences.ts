@@ -2833,12 +2833,15 @@ type Lookup = (id: string) => CharacterManifestReference | null | undefined;
 export const fittedModelReferences = (
   appearance: SpriteAppearance,
   reference: Lookup,
-) =>
-  appearance.layers.every(
-    ({ profile }) => reference(profile)?.sha256 === fittings.get(profile)?.source,
-  )
-    ? fittedOutfit(appearance)
-    : undefined;
+) => {
+  const outfit = fittedOutfit(appearance, reference);
+  if (!outfit) return;
+  for (const id of outfit.keys()) {
+    const fit = fittings.get(id);
+    if (fit && reference(id)?.sha256 !== fit.source) return;
+  }
+  return outfit;
+};
 
 /** The design editor labels its selected layer "preview" and omits the
  * garments it covers. Use the worn slots for fit selection, coverage and dyes.
@@ -2898,13 +2901,14 @@ export const resolveFittedModelReferences = async (
   appearance: SpriteAppearance,
   reference: Lookup,
 ) => {
-  const outfit = fittedOutfit(appearance);
+  const outfit = fittedOutfit(appearance, reference);
   if (!outfit) return;
   const checks: (() => Promise<boolean>)[] = [];
   for (const { profile, color } of appearance.layers) {
     const fit = fittings.get(profile);
+    if (!fit) continue;
     const source = reference(profile);
-    if (!fit || !source) return;
+    if (!source) return;
     if (source.sha256 === fit.source) continue;
     if (!fit.artwork || source.format !== "model") return;
     const artwork = fit.artwork;
@@ -2977,7 +2981,7 @@ export const fittedArtworkFingerprint = (model: CharacterModelProfile) => {
   return pending;
 };
 
-const fittedOutfit = (appearance: SpriteAppearance) => {
+const fittedOutfit = (appearance: SpriteAppearance, reference: Lookup) => {
   const matchedSet = completeOutfits[appearance.body].find(
     (outfit) =>
       outfit.size === appearance.layers.length &&
@@ -3009,6 +3013,15 @@ const fittedOutfit = (appearance: SpriteAppearance) => {
     )
       return;
     const fit = fittings.get(profile);
+    // A replacement fringe reads the published hair palette but never draws
+    // the underlying locks. Uncovered hair still requires a fitted mesh.
+    if (slot === "hair" && replacesHair && !matchedSet) {
+      const hair = fit?.manifest ?? reference(profile);
+      if (hair?.format !== "model" || hair.category !== "hair") return;
+      slots.add(slot);
+      result.set(profile, hair);
+      continue;
+    }
     if (!fit) return;
     slots.add(slot);
     result.set(profile, variants?.get(profile) ?? fit.manifest);
