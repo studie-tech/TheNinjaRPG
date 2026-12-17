@@ -3717,45 +3717,77 @@ const workshopOutfit = new Map([
   ["HEAD", "headwear-54ce832f68"],
 ]);
 
-const pairedAccessory = {
-  profile: "paired-katana",
-  source: "c59fccc77ef713bbc691332de1591ff608ef1788da0094b3b1ed4ce3c6a7fad6",
-};
+const archerEquipment = new Map([
+  ["BACK", "archer-quiver"],
+  ["HAND_1", "field-archer-bow"],
+]);
 
-// These rigid accessories are independent of the body skin. Only the
-// reviewed publication can accompany its matching uniform.
-const uniformAccessories = new Map([
-  [specialistOutfit, pairedAccessory],
-  [maskedCourierOutfit, pairedAccessory],
+const pairedEquipment = new Map([["HAND_1", "paired-katana"]]);
+
+const patrolEquipment = new Map([["HAND_1", "patrol-leaf-spear"]]);
+
+// The wardrobe and the fully equipped actor share garment cuts. Require
+// the complete set of additional slots before using the equipped fit.
+const uniformEquipment = new Map([
+  [specialistOutfit, pairedEquipment],
+  [maskedCourierOutfit, pairedEquipment],
+  [marauderOutfit, new Map([["HAND_1", "sword-arming"]])],
+  [yamaOutfit, new Map([["HAND_1", "tide-trident"]])],
+  [vanguardOutfit, new Map([["HAND_1", "cinder-sabre"]])],
+  [dojigiriOutfit, new Map([["HAND_1", "great-katana"]])],
+  [crownEchoOutfit, new Map([["HAND_1", "streamered-leaf-spear"]])],
+  [flintOutfit, archerEquipment],
+  [borealOutfit, archerEquipment],
+  [thornOutfit, archerEquipment],
   [
-    marauderOutfit,
-    {
-      profile: "sword-arming",
-      source: "7d3cc05390c8e29c30a340e6710338044f7aa3a5d0d71c57d9fef00ab106e41d",
-    },
+    armsmasterOutfit,
+    new Map([
+      ["HAND_1", "axe"],
+      ["HAND_2", "axe"],
+      ["BACK", "back-polearm"],
+    ]),
+  ],
+  [tenshiroOutfit, new Map([["BACK", "back-polearm"]])],
+  [
+    xerathOutfit,
+    new Map([
+      ["HAND_1", "cinder-sabre"],
+      ["BACK", "back-polearm"],
+    ]),
+  ],
+  [warriorMonkOutfit, new Map([["BACK", "back-mounted-staff"]])],
+  [
+    serpentCaptainOutfit,
+    new Map([
+      ["HAND_1", "serpent-broadsword"],
+      ["HAND_2", "gem-rim-roundshield"],
+    ]),
   ],
   [
-    yamaOutfit,
-    {
-      profile: "tide-trident",
-      source: "1b86f4a9ccf224a60fb151b5b17db40102c0094f31d180ebb3a1987cec670614",
-    },
+    syndicateThiefOutfit,
+    new Map([
+      ["BACK", "backwear-a82035900a"],
+      ["HAND_1", "katana"],
+    ]),
   ],
   [
-    vanguardOutfit,
-    {
-      profile: "cinder-sabre",
-      source: "8418bf6d0d1f60315d9ab4ebaefbf98430f6372d3b2418895014ce596f850b17",
-    },
+    violentOutlawOutfit,
+    new Map([
+      ["SHEATH", "hip-sheathed-knife"],
+      ["HAND_1", "katana"],
+    ]),
   ],
+  [tempestMonkOutfit, patrolEquipment],
+  [honorGuardOutfit, patrolEquipment],
   [
-    dojigiriOutfit,
-    {
-      profile: "great-katana",
-      source: "53a780544b400250ba2f7c860eee61222a417a0cc0e056d4a1906223b9a80460",
-    },
+    serpentGuardOutfit,
+    new Map([
+      ["HAND_1", "patrol-leaf-spear"],
+      ["HAND_2", "riveted-roundshield"],
+    ]),
   ],
 ]);
+
 const completeOutfits = {
   female: [
     specialistOutfit,
@@ -3882,7 +3914,6 @@ const completeOutfits = {
     dojigiriOutfit,
     flintOutfit,
     crownEchoOutfit,
-    new Map(crownEchoOutfit).set("HAND_1", "streamered-leaf-spear"),
     tempestMonkOutfit,
     violentOutlawOutfit,
     syndicateThiefOutfit,
@@ -4577,16 +4608,12 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
   }
   const matchedSet = completeOutfits[appearance.body].find((outfit) => {
     const extra =
-      appearance.layers.length === outfit.size + 1
-        ? uniformAccessories.get(outfit)
-        : undefined;
-    if (!extra && appearance.layers.length !== outfit.size) return false;
+      appearance.layers.length === outfit.size
+        ? undefined
+        : uniformEquipment.get(outfit);
+    if (appearance.layers.length !== outfit.size + (extra?.size ?? 0)) return false;
     return appearance.layers.every(
-      ({ slot, profile }) =>
-        slot &&
-        (slot === "HAND_1" && extra
-          ? extra.profile === profile
-          : outfit.get(slot) === profile),
+      ({ slot, profile }) => slot && (outfit.get(slot) ?? extra?.get(slot)) === profile,
     );
   });
   // Keep replaced layers for dye and revision checks. Only geometry left
@@ -4639,20 +4666,6 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
       if (hair?.format !== "model" || hair.category !== "hair") return;
       slots.add(slot);
       result.set(profile, hair);
-      continue;
-    }
-    if (!fit && matchedSet && slot === "HAND_1") {
-      const accessory = uniformAccessories.get(matchedSet);
-      const source = reference(profile);
-      if (
-        !accessory ||
-        accessory.profile !== profile ||
-        source?.format !== "model" ||
-        source.sha256 !== accessory.source
-      )
-        return;
-      slots.add(slot);
-      result.set(profile, source);
       continue;
     }
     if (!fit) return;
