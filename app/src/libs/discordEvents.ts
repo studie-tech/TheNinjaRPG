@@ -23,8 +23,10 @@ type Conflict = Pick<
   War,
   "id" | "startedAt" | "endedAt" | "type" | "status" | "sector" | "combatStartedAt"
 > & {
-  attackerVillage: { name: string };
-  defenderVillage: { name: string };
+  attackerVillage: { name: string } | null;
+  defenderVillage: { name: string } | null;
+  winnerVillage?: { name: string } | null;
+  participants?: { id: string }[];
 };
 
 /**
@@ -95,6 +97,30 @@ export const buildDiscordEvents = ({
         (war.endedAt && war.endedAt < enabledAt.wars && !observed.has(`${id}:start`))
       )
         continue;
+      const link = `https://www.theninja-rpg.com/townhall#Wars`;
+      if (war.type === "WORLD_WAR") {
+        const count = war.participants?.length ?? 0;
+        events.push({
+          id: `${id}:start`,
+          category: "wars",
+          message: `World War started: **${count} villages and factions** in a free-for-all! ${link}`,
+        });
+        if (war.endedAt) {
+          const result =
+            war.status === "DRAW"
+              ? "It ended in a draw."
+              : war.status === "COMPLETED" && war.winnerVillage
+                ? `Winner: **${plain(war.winnerVillage.name)}**.`
+                : "It was cancelled.";
+          events.push({
+            id: `${id}:end`,
+            category: "wars",
+            message: `World War ended. ${result} ${link}`,
+          });
+        }
+        continue;
+      }
+      if (!war.attackerVillage || !war.defenderVillage) continue;
       const label =
         war.type === "WAR_RAID"
           ? "Faction raid"
@@ -102,7 +128,6 @@ export const buildDiscordEvents = ({
             ? `Sector war (sector ${war.sector})`
             : "War";
       const sides = `**${plain(war.attackerVillage.name)}** vs **${plain(war.defenderVillage.name)}**`;
-      const link = `https://www.theninja-rpg.com/townhall#Wars`;
       const notice =
         war.combatStartedAt && war.combatStartedAt > war.startedAt
           ? ` Combat opens <t:${Math.floor(war.combatStartedAt.getTime() / 1000)}:F>.`

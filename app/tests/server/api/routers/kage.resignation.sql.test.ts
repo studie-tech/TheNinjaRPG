@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { KAGE_PRESTIGE_REQUIREMENT } from "@/drizzle/constants";
-import { userData, village } from "@/drizzle/schema";
+import { userData, village, war } from "@/drizzle/schema";
 import { kageRouter } from "@/server/api/routers/kage";
 import { insertUsers } from "../../../setup/factories";
 import { beforeStatements } from "../../../setup/statements";
@@ -18,7 +18,7 @@ const villageId = "resignation-village";
 
 describeWithDatabase("Kage resignation succession", () => {
   beforeEach(async () => {
-    await resetTables(userData, village);
+    await resetTables(war, userData, village);
     const db = await getTestDatabase();
     await db
       .insert(village)

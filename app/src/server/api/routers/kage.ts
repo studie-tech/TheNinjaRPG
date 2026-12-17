@@ -53,6 +53,7 @@ import {
 } from "@/queries/profile";
 
 import { fetchVillage } from "@/queries/village";
+import { findActiveWorldWar } from "@/queries/worldWar";
 import { kageDefenseProcedures } from "@/routers/kageDefense";
 import { fetchUpdatedUser, updateNindo } from "@/routers/profile";
 import {
@@ -110,12 +111,16 @@ export const kageRouter = createTRPCRouter({
       // Destructure
       const villageId = input.villageId;
       // Fetch
-      const [user, uVillage, elder] = await Promise.all([
+      const [user, uVillage, elder, activeWorldWar] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchVillage(ctx.drizzle, input.villageId),
         fetchKageReplacement(ctx.drizzle, input.villageId, ctx.userId),
+        findActiveWorldWar(ctx.drizzle),
       ]);
       // Guards
+      if (activeWorldWar) {
+        return errorResponse("You cannot resign as kage during a World War");
+      }
       if (!elder) return errorResponse("No elder found");
       if (!uVillage) return errorResponse("Village not found");
       if (uVillage.type !== "VILLAGE") return errorResponse("Only for villages");

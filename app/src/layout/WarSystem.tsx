@@ -11,9 +11,12 @@ import { SectorWar } from "@/layout/SectorWar";
 import UserRequestSystem from "@/layout/UserRequestSystem";
 import { VillageWar } from "@/layout/VillageWar";
 import { WarMap } from "@/layout/WarMap";
+import { WorldWarCard } from "@/layout/WorldWarCard";
+import { WorldWarAdminControls } from "@/layout/WorldWarRulesForm";
 import { isOfferForWarCard } from "@/libs/war";
 import type { UserWithRelations } from "@/routers/profile";
 import { isKage } from "@/utils/kage";
+import { canTriggerWorldWar } from "@/utils/permissions";
 import { useUserInfo } from "@/utils/UserContext";
 
 /**
@@ -65,7 +68,12 @@ export const WarRoom: React.FC<{
   const warIdsListingOffers = user.isOutlaw
     ? []
     : (activeWars ?? [])
-        .filter((war) => war.type !== "SECTOR_WAR" && war.status === "ACTIVE")
+        .filter(
+          (war) =>
+            war.type !== "SECTOR_WAR" &&
+            war.type !== "WORLD_WAR" &&
+            war.status === "ACTIVE",
+        )
         .map((war) => war.id);
   const boardOffers = requests?.filter(
     (request) => !warIdsListingOffers.some((id) => isOfferForWarCard(request, id)),
@@ -81,12 +89,15 @@ export const WarRoom: React.FC<{
         topRightContent={navTabs}
         initialBreak={initialBreak}
       >
-        <WarMap
-          user={user}
-          isKage={isLeader}
-          villages={villages}
-          relationships={relationships}
-        />
+        <div className="space-y-4">
+          {canTriggerWorldWar(user.role) && <WorldWarAdminControls />}
+          <WarMap
+            user={user}
+            isKage={isLeader}
+            villages={villages}
+            relationships={relationships}
+          />
+        </div>
       </ContentBox>
 
       {/* War Exhaustion Status */}
@@ -124,7 +135,9 @@ export const WarRoom: React.FC<{
       >
         <div className="grid grid-cols-1 gap-4">
           {shownWars?.map((war) =>
-            war.type === "SECTOR_WAR" ? (
+            war.type === "WORLD_WAR" ? (
+              <WorldWarCard key={war.id} war={war} user={user} />
+            ) : war.type === "SECTOR_WAR" ? (
               <SectorWar key={war.id} war={war} user={user} isKage={isLeader} />
             ) : (
               <VillageWar

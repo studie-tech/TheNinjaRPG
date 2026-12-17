@@ -1,4 +1,15 @@
-import { and, eq, getTableColumns, gte, is, isNull, or, SQL, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  getTableColumns,
+  gt,
+  gte,
+  is,
+  isNull,
+  or,
+  SQL,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
 import {
@@ -17,6 +28,7 @@ import {
   userData,
   village,
   war,
+  warParticipant,
 } from "@/drizzle/schema";
 import type { CombatResult, CompleteBattle } from "@/libs/combat/types";
 import { allocateMasteryGains, canPromoteMastery } from "@/libs/masteryProgression";
@@ -191,6 +203,19 @@ export const claimResourceSiloWithRewards = (
   }
   for (const [index, entry] of wars.entries()) {
     const target = alias(war, `siloWar${index}`);
+    if (entry.type === "WORLD_WAR") {
+      if (rewards.reward_war_healing > 0 && entry.sideVillageId) {
+        const targetParticipant = alias(warParticipant, `siloWp${index}`);
+        joins.push(
+          sql`LEFT JOIN ${war} AS ${sql.identifier(`siloWar${index}`)} ON ${and(eq(target.id, entry.id), eq(target.status, "ACTIVE"), isNull(target.endedAt))}`,
+          sql`LEFT JOIN ${warParticipant} AS ${sql.identifier(`siloWp${index}`)} ON ${and(eq(targetParticipant.warId, target.id), eq(targetParticipant.villageId, entry.sideVillageId), isNull(targetParticipant.eliminatedAt), gt(targetParticipant.warHealth, 0))}`,
+        );
+        assignments.push(
+          sql`${targetParticipant.warHealth} = LEAST(${targetParticipant.warHealth} + ${rewards.reward_war_healing}, ${targetParticipant.warHealthMax})`,
+        );
+      }
+      continue;
+    }
     joins.push(
       sql`LEFT JOIN ${war} AS ${sql.identifier(`siloWar${index}`)} ON ${and(eq(target.id, entry.id), isNull(target.endedAt), warRaidCombatGuard(target))}`,
     );
@@ -264,6 +289,7 @@ type ResourceSiloWarReward = {
   type: typeof war.$inferSelect.type;
   attackerWarHealth: number;
   defenderWarHealth: number;
+  sideVillageId?: string;
 };
 
 /** A paid revival spends money and consumes the death choice in the same guarded statement. */

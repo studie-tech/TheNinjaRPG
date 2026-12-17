@@ -73,6 +73,7 @@ import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { fetchWarRules, settleObjectiveWarSchedule } from "@/server/utils/objectiveWar";
 import { notifyWarVillages } from "@/server/utils/push/war";
 import { logError } from "@/server/utils/sentry";
+import { finishWorldWarSettlement, handleWorldWarEnd } from "@/server/utils/worldWar";
 import { DAY_S, secondsFromDate } from "@/utils/time";
 import type { WarSettlement } from "@/validators/war";
 
@@ -86,6 +87,9 @@ export const handleWarEnd = async (
     resolveByHealth?: boolean;
   } = {},
 ): Promise<FetchActiveWarsReturnType> => {
+  if (activeWar.type === "WORLD_WAR") {
+    return handleWorldWarEnd(activeWar, client);
+  }
   let current = activeWar;
   // Rules and the combat start never change, so the deadline survives the reloads below.
   const combatDeadline =
@@ -106,19 +110,27 @@ export const handleWarEnd = async (
       await finishWarSettlement(client, current);
       return current;
     }
+    if (!current.attackerVillage || !current.defenderVillage) {
+      return current;
+    }
+    const twoSidedCurrent = {
+      ...current,
+      attackerVillage: current.attackerVillage,
+      defenderVillage: current.defenderVillage,
+    };
     if (
       options.shrineBuilderId &&
-      (current.type !== "SECTOR_WAR" ||
-        current.defenderShrineHp > 0 ||
-        current.attackerVillage.kageId !== options.shrineBuilderId ||
-        current.attackerVillage.tokens < WAR_PURCHASE_SHRINE_TOKEN_COST)
+      (twoSidedCurrent.type !== "SECTOR_WAR" ||
+        twoSidedCurrent.defenderShrineHp > 0 ||
+        twoSidedCurrent.attackerVillage.kageId !== options.shrineBuilderId ||
+        twoSidedCurrent.attackerVillage.tokens < WAR_PURCHASE_SHRINE_TOKEN_COST)
     )
       return current;
 
     const now = new Date();
     const endedAt = new Date(Math.min(now.getTime(), combatDeadline ?? now.getTime()));
-    const isRaid = current.type === "WAR_RAID";
-    const raidEnded = isRaid && shouldEndRaid(current, endedAt);
+    const isRaid = twoSidedCurrent.type === "WAR_RAID";
+    const raidEnded = isRaid && shouldEndRaid(twoSidedCurrent, endedAt);
     const losingVillageId = raidEnded ? undefined : options.losingVillageId;
     if (isRaid && !raidEnded && !losingVillageId) return current;
     if (
@@ -127,14 +139,14 @@ export const handleWarEnd = async (
       !options.shrineBuilderId &&
       !options.resolveByHealth &&
       !(combatDeadline !== null && Date.now() >= combatDeadline) &&
-      (current.rules || current.attackerVillage.tokens > 0) &&
-      (current.rules || current.defenderVillage.tokens > 0) &&
-      current.attackerWarHealth > 0 &&
-      current.defenderWarHealth > 0
+      (twoSidedCurrent.rules || twoSidedCurrent.attackerVillage.tokens > 0) &&
+      (twoSidedCurrent.rules || twoSidedCurrent.defenderVillage.tokens > 0) &&
+      twoSidedCurrent.attackerWarHealth > 0 &&
+      twoSidedCurrent.defenderWarHealth > 0
     )
       return current;
 
-    const isSector = current.type === "SECTOR_WAR";
+    const isSector = twoSidedCurrent.type === "SECTOR_WAR";
     const {
       isDraw,
       winnerId,
@@ -145,13 +157,15 @@ export const handleWarEnd = async (
       winnerTokens,
       attackerCooldown,
       defenderCooldown,
-    } = computeWarOutcome(current, losingVillageId, options, endedAt);
-    const sectorWars = isSector ? await listWarForHandleWarEnd(client, current) : [];
+    } = computeWarOutcome(twoSidedCurrent, losingVillageId, options, endedAt);
+    const sectorWars = isSector
+      ? await listWarForHandleWarEnd(client, twoSidedCurrent)
+      : [];
     const villageIds = [
       ...new Set([
-        current.attackerVillageId,
-        current.defenderVillageId,
-        ...current.warAllies.map((ally) => ally.villageId),
+        twoSidedCurrent.attackerVillageId,
+        twoSidedCurrent.defenderVillageId,
+        ...twoSidedCurrent.warAllies.map((ally) => ally.villageId),
         ...sectorWars.flatMap((other) => [
           other.attackerVillageId,
           other.defenderVillageId,
@@ -160,32 +174,34 @@ export const handleWarEnd = async (
       ]),
     ];
     const winnerName =
-      winnerId === current.attackerVillageId
-        ? current.attackerVillage.name
-        : current.defenderVillage.name;
+      winnerId === twoSidedCurrent.attackerVillageId
+        ? twoSidedCurrent.attackerVillage.name
+        : twoSidedCurrent.defenderVillage.name;
     const settlement: WarSettlement = {
       villageIds,
       winningVillageIds,
-      warIds: [...new Set([current.id, ...sectorWars.map((other) => other.id)])],
+      warIds: [
+        ...new Set([twoSidedCurrent.id, ...sectorWars.map((other) => other.id)]),
+      ],
       notificationContent: isRaid
-        ? `Raid between ${current.attackerVillage.name} and ${current.defenderVillage.name} has ended. ${winnerName} receives the structure raid bonus.${winnerTokens ? ` The attacking faction receives ${winnerTokens.toLocaleString()} tokens.` : ""}`
+        ? `Raid between ${twoSidedCurrent.attackerVillage.name} and ${twoSidedCurrent.defenderVillage.name} has ended. ${winnerName} receives the structure raid bonus.${winnerTokens ? ` The attacking faction receives ${winnerTokens.toLocaleString()} tokens.` : ""}`
         : isSector
-          ? `Sector ${current.sector} has been claimed by ${winnerName}. `
-          : `War between ${current.attackerVillage.name} and ${current.defenderVillage.name} has ended. ${isDraw ? "The result was a draw." : `${winnerName} won the war and received ${winnerTokens} tokens. `}`,
+          ? `Sector ${twoSidedCurrent.sector} has been claimed by ${winnerName}. `
+          : `War between ${twoSidedCurrent.attackerVillage.name} and ${twoSidedCurrent.defenderVillage.name} has ended. ${isDraw ? "The result was a draw." : `${winnerName} won the war and received ${winnerTokens} tokens. `}`,
       boostsDelivered: isRaid || isSector || isDraw,
       structuresDelivered: isRaid || isSector,
       warehouseDelivered: !(
         isRaid &&
-        current.targetStructureRoute === "/warehouse" &&
+        twoSidedCurrent.targetStructureRoute === "/warehouse" &&
         status === "ATTACKER_VICTORY"
       ),
       notified: false,
     };
     const membership = alias(warAlly, "wa");
 
-    const rosterMatches = current.warAllies.length
+    const rosterMatches = twoSidedCurrent.warAllies.length
       ? sql.join(
-          current.warAllies.map(
+          twoSidedCurrent.warAllies.map(
             (ally) =>
               sql`(${membership.villageId} = ${ally.villageId} AND ${membership.supportVillageId} = ${ally.supportVillageId})`,
           ),
@@ -205,7 +221,7 @@ export const handleWarEnd = async (
         sectorWars,
         settlement,
         isRaid,
-        current,
+        twoSidedCurrent,
         status,
         endedAt,
         options,
@@ -248,6 +264,9 @@ export const resumePendingWarSettlements = async (client: DrizzleClient) => {
 
 /** Every effect is repeatable or coupled to its own receipt in one statement. */
 const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
+  if (endedWar.type === "WORLD_WAR") {
+    return finishWorldWarSettlement(client, endedWar);
+  }
   const receipt = endedWar.settlement;
   if (!receipt || !endedWar.endedAt || !endedWar.settlementPending) return;
   const endedAt = endedWar.endedAt;
@@ -413,6 +432,7 @@ export const startSectorWar = async (
         return false;
       // A transaction holds a single connection; its queries must run sequentially.
       const activeWars = await listWarForStartSectorWar(tx);
+      if (activeWars.some((w) => w.type === "WORLD_WAR")) return false;
       const targetSector = await findSectorByNumber(tx, declaration.sectorId);
       if (
         (targetSector?.villageId ?? VILLAGE_SYNDICATE_ID) !==
@@ -476,6 +496,7 @@ export const startDeclaredWar = async (
 
       // A transaction holds a single connection; its queries must run sequentially.
       const activeWars = await listWarForStartDeclaredWar(tx, rules);
+      if (activeWars.some((w) => w.type === "WORLD_WAR")) return false;
       const sectors = rules ? await listSectorForStartDeclaredWar(tx, villageIds) : [];
       if (
         villageIds.some((id) =>
@@ -635,7 +656,11 @@ export const startClaimedWarDeclaration = async (
       `War declaration against ${defenderName} was cancelled — ${reason}.`,
       "APPROVED",
     );
-  const warTypes = ["VILLAGE_WAR", "WAR_RAID"] satisfies War["type"][];
+  const warTypes = ["VILLAGE_WAR", "WAR_RAID", "WORLD_WAR"] satisfies War["type"][];
+  if (activeWars.some((w) => w.type === "WORLD_WAR")) {
+    await cancel("a World War is active");
+    return "VILLAGE_IN_WAR";
+  }
   if (
     isVillageInvolvedInAnyWar(activeWars, vote.villageId, undefined, warTypes) ||
     isVillageInvolvedInAnyWar(activeWars, vote.targetId, undefined, warTypes)

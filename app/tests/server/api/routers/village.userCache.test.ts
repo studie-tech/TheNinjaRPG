@@ -10,6 +10,7 @@ import {
   userData,
   userVote,
   village,
+  war,
 } from "@/drizzle/schema";
 import * as profileApi from "@/server/api/routers/profile";
 import { profileRouter } from "@/server/api/routers/profile";
@@ -47,6 +48,7 @@ describeWithDatabase("village membership quest reconciliation", () => {
       quest,
       userVote,
       gameSetting,
+      war,
       userData,
       village,
     );

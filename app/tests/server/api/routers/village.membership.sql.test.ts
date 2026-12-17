@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
 import { eq, sql } from "drizzle-orm";
-import { userData, userRequest, village } from "@/drizzle/schema";
+import { userData, userRequest, village, war } from "@/drizzle/schema";
 import { villageRouter } from "@/server/api/routers/village";
 import { insertUsers } from "../../../setup/factories";
 import { resetServerModuleStubs, stubProfile } from "../../../setup/serverModules";
@@ -17,7 +17,7 @@ const MEMBER = "moving-member";
 
 describeWithDatabase("village membership changes", () => {
   beforeEach(async () => {
-    await resetTables(userData, userRequest, village);
+    await resetTables(war, userData, userRequest, village);
     const db = await getTestDatabase();
     await db.insert(village).values(
       ["home", "destination"].map((id, index) => ({
