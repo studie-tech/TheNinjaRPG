@@ -139,22 +139,31 @@ const dailyOptions = (
     .slice(0, count)
     .map(({ option }) => option);
 
+/** Every tier's menu is a prefix of the largest one, so species are rolled at that size. */
+const MAX_PET_OPTION_COUNT = Math.max(...Object.values(PET_OPTION_COUNTS));
+
 /**
  * Every tier sees the same prefix. Additional subscriber slots roll with that
  * tier's better rarity weights, without replacing any previously offered animal.
  * Rarity is rolled before species so a tier's odds do not depend on bucket size.
+ * Species offered the day before rest first: they are only drawn again once every
+ * other active species is on today's menu.
  */
 const dailySpecies = (
   species: readonly PetSpeciesOption[],
   seed: string,
-  count: number,
+  resting: ReadonlySet<string>,
 ) => {
   const random = alea(seed);
-  const remaining = species
+  const active = species
     .filter((entry) => entry.isActive)
     .sort((a, b) => a.id.localeCompare(b.id));
+  const fresh = active.filter(({ id }) => !resting.has(id));
+  const rested = active.filter(({ id }) => resting.has(id));
   const selected: PetSpeciesOption[] = [];
-  for (let slot = 0; slot < count && remaining.length > 0; slot += 1) {
+  for (let slot = 0; slot < MAX_PET_OPTION_COUNT; slot += 1) {
+    const remaining = fresh.length > 0 ? fresh : rested;
+    if (remaining.length === 0) break;
     const tier = FederalStatuses.find((status) => slot < PET_OPTION_COUNTS[status]);
     if (!tier) break;
     const weights = PET_SPECIES_RARITY_WEIGHTS[tier];
@@ -177,6 +186,29 @@ const dailySpecies = (
 };
 
 /**
+ * Roll the full species menu for `dayKey`, resting the previous day's menu. Each
+ * UTC month starts a fresh chain, so a menu is replayed from at most 31 rolls
+ * instead of being stored, and consecutive days within a month never repeat a
+ * species while enough others are active.
+ */
+const dailySpeciesMenu = (
+  species: readonly PetSpeciesOption[],
+  userId: string,
+  dayKey: string,
+) => {
+  const lastDate = Number(dayKey.slice(8, 10));
+  let menu: PetSpeciesOption[] = [];
+  for (let date = 1; date <= lastDate; date += 1) {
+    menu = dailySpecies(
+      species,
+      `${userId}:${dayKey.slice(0, 8)}${String(date).padStart(2, "0")}:species`,
+      new Set(menu.map(({ id }) => id)),
+    );
+  }
+  return menu;
+};
+
+/**
  * Reproduce an owner's UTC-day offerings from the current available species.
  * Subscriber tiers extend the same ordered prefix; species are drawn without
  * replacement and the other trait families use independent deterministic seeds.
@@ -192,9 +224,9 @@ export const getDailyPetOptions = (
   const count = PET_OPTION_COUNTS[federalStatus];
   const seed = `${userId}:${dayKey}`;
   return {
-    species: dailySpecies(species, `${seed}:species`, count).filter(
-      ({ id }) => claims?.dayKey !== dayKey || !claims.speciesIds.includes(id),
-    ),
+    species: dailySpeciesMenu(species, userId, dayKey)
+      .slice(0, count)
+      .filter(({ id }) => claims?.dayKey !== dayKey || !claims.speciesIds.includes(id)),
     palettes: dailyOptions(PET_PALETTES, `${seed}:palette`, count),
     characteristics: dailyOptions(PET_CHARACTERISTICS, `${seed}:characteristic`, count),
     auras: dailyOptions(PET_AURAS, `${seed}:aura`, count),

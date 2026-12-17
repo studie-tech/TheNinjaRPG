@@ -96,6 +96,37 @@ describe("companion species rarity", () => {
     }
   });
 
+  it("rotates a small catalogue's menu at every daily reset", () => {
+    // Regression for #2852: with few low-rarity species, a Gold menu used to repeat them every day.
+    const catalogue = initialPetSpecies.slice(0, 19);
+    const ids = (dayKey: string, tier: (typeof FederalStatuses)[number] = "GOLD") =>
+      getDailyPetOptions("small-catalogue-player", tier, catalogue, dayKey).species.map(
+        ({ id }) => id,
+      );
+    for (let date = 2; date <= 31; date++) {
+      const today = `2026-12-${String(date).padStart(2, "0")}`;
+      const yesterday = `2026-12-${String(date - 1).padStart(2, "0")}`;
+      const previous = new Set(ids(yesterday));
+      expect(ids(today)).toHaveLength(PET_OPTION_COUNTS.GOLD);
+      expect(ids(today).filter((id) => previous.has(id))).toEqual([]);
+      expect(ids(today).slice(0, PET_OPTION_COUNTS.NONE)).toEqual(ids(today, "NONE"));
+    }
+    // Yesterday's animals return only once every other active species is offered.
+    const tenSpecies = catalogue.slice(0, 10);
+    const small = (dayKey: string) =>
+      getDailyPetOptions("small-catalogue-player", "GOLD", tenSpecies, dayKey).species;
+    const previous = new Set(small("2026-12-16").map(({ id }) => id));
+    const today = small("2026-12-17");
+    expect(today).toHaveLength(PET_OPTION_COUNTS.GOLD);
+    expect(today.slice(0, 2).some(({ id }) => previous.has(id))).toBe(false);
+    expect(new Set(today.map(({ id }) => id)).size).toBe(today.length);
+    // A lone active species is still offered every day.
+    for (const dayKey of ["2026-12-16", "2026-12-17", "2027-01-01"])
+      expect(
+        getDailyPetOptions("lone-player", "NONE", [catalogue[0]!], dayKey).species,
+      ).toEqual([catalogue[0]!]);
+  });
+
   it("defines valid basis-point odds for every selectable rarity", () => {
     for (const tier of FederalStatuses) {
       const weights = PET_SPECIES_RARITY_WEIGHTS[tier];
