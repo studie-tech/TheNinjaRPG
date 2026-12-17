@@ -74,7 +74,7 @@ type OutfitMotionSources = {
   jacketGloves?: boolean;
   sash?: boolean;
   wideWaist?: boolean;
-  clearBeltPouch?: boolean;
+  walkClearance?: "regular" | "wide";
   drapes?: readonly Drape[];
   grips?: readonly CharacterModelGrip[];
   contacts?: readonly CharacterGroundContact[];
@@ -88,11 +88,11 @@ export const composeCharacterOutfitMotion = (
   composeCharacterGroundMotion(
     composeCharacterGripMotion(
       composeCharacterClothMotion(
-        (sources.clearBeltPouch && clip.name === "walk") ||
+        (sources.walkClearance && clip.name === "walk") ||
           (sources.wideWaist &&
             sources.gloveClearance === "male" &&
             clip.name === "idle")
-          ? clearBeltPouch(clip, sources.wideWaist)
+          ? clearWaist(clip, clip.name === "idle" || sources.walkClearance === "wide")
           : clearGlovedHand(
               clip,
               sources.gloveClearance,
@@ -114,7 +114,7 @@ const strideAxis = new Vector3(0, 0, 1);
 const wideClips = new WeakMap<AnimationClip, AnimationClip>();
 
 // Keep the sleeve outside the waistband without changing stride timing.
-const clearBeltPouch = (clip: AnimationClip, wide = false) => {
+const clearWaist = (clip: AnimationClip, wide: boolean) => {
   const cache = wide ? wideClips : beltedClips;
   const cached = cache.get(clip);
   if (cached) return cached;

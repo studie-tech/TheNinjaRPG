@@ -60,16 +60,27 @@ it("keeps both sleeves clear of the belt without changing the walking loop", () 
     (name) => new QuaternionKeyframeTrack(name, [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
   );
   const walk = new AnimationClip("walk", 1, arms);
-  const source = { motions: references.female, cloth: [], clearBeltPouch: true };
+  const source = {
+    motions: references.female,
+    cloth: [],
+    walkClearance: "regular" as const,
+  };
   const fitted = composeCharacterOutfitMotion(walk, source);
   expect(fitted).toBe(composeCharacterOutfitMotion(walk, source));
-  const skirt = { ...source, wideWaist: true };
+  const skirt = { ...source, walkClearance: "wide" as const };
   const wider = composeCharacterOutfitMotion(walk, skirt);
   expect(wider.tracks[0]?.values[2] ?? 0).toBeGreaterThan(
     fitted.tracks[0]?.values[2] ?? 0,
   );
   expect(composeCharacterOutfitMotion(walk, source)).toBe(fitted);
   const idle = new AnimationClip("idle", 1, arms);
+  expect(composeCharacterOutfitMotion(idle, skirt)).toBe(idle);
+  for (const name of ["die", "block", "slash"]) {
+    const action = new AnimationClip(name, 1, arms);
+    expect(composeCharacterOutfitMotion(action, skirt)).toBe(action);
+  }
+  for (const track of wider.tracks)
+    expect(track.values.slice(0, 4)).toEqual(track.values.slice(-4));
   const male = { motions: references.male, cloth: [], gloveClearance: "male" as const };
   expect(composeCharacterOutfitMotion(idle, male)).toBe(idle);
   expect(composeCharacterOutfitMotion(idle, { ...male, wideWaist: true })).not.toBe(
@@ -80,9 +91,9 @@ it("keeps both sleeves clear of the belt without changing the walking loop", () 
   for (const track of fitted.tracks)
     expect(track.values.slice(0, 4)).toEqual(track.values.slice(-4));
   expect(arms[0]?.values[2]).toBe(0);
-  expect(composeCharacterOutfitMotion(walk, { ...source, clearBeltPouch: false })).toBe(
-    walk,
-  );
+  expect(
+    composeCharacterOutfitMotion(walk, { ...source, walkClearance: undefined }),
+  ).toBe(walk);
 });
 
 it("keeps jacket elbow adjustments separate from shared belt and body clips", () => {
