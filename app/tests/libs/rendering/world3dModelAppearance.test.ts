@@ -1814,6 +1814,10 @@ describe("3D appearance selection", () => {
       const fit = (fitted: boolean) =>
         characterModelAppearancePlan(appearance, definitions, "shoot", fitted);
       expect(fit(true)[0]?.raisedGrip).toBe(mirror ? undefined : grip);
+      if (id === "fan") {
+        expect(fit(true)[0]?.leftCarry).toBe(mirror ? "fan" : undefined);
+        expect(fit(false)[0]?.leftCarry).toBeUndefined();
+      }
       expect(fit(false)[0]?.raisedGrip).toBeUndefined();
     }
   });

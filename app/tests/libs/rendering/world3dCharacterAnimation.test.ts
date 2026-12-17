@@ -195,6 +195,36 @@ it("separates paired weapons without changing the striking elbow or shared clips
   }
 });
 
+it.each(["punch", "throw", "shoot"])(
+  "clears the off-hand fan independently of the drawing arm during %s",
+  (name) => {
+    const tracks = ["elbow1", "elbow-1"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 1],
+          [0, 0, 0, 1, 0, 0, 0, 1],
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const fit = (leftCarry?: "fan") =>
+      composeCharacterOutfitMotion(clip, {
+        motions: references.male,
+        cloth: [],
+        armClearance: "paired",
+        raisedGrip: "staff",
+        leftCarry,
+      });
+    const ordinary = fit();
+    const fan = fit("fan");
+    expect(fit()).toBe(ordinary);
+    expect(fit("fan")).toBe(fan);
+    expect(fan.tracks[1]?.values).toEqual(ordinary.tracks[1]?.values);
+    if (name === "shoot") expect(fan).toBe(ordinary);
+    else expect(fan.tracks[0]?.values).not.toEqual(ordinary.tracks[0]?.values);
+  },
+);
+
 it("keeps the lamp guard and raised grips separate when sharing a motion", () => {
   for (const name of ["block", "shoot", "throw"]) {
     const tracks = ["elbow1", "elbow-1"].map(

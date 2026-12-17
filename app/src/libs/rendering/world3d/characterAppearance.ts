@@ -1071,14 +1071,7 @@ export const characterModelAppearancePlan = (
                   layer.profile === "paired-katana"),
               leftCarry:
                 fitted && layer.mirror && !twoHanded(layer)
-                  ? [
-                      "shield",
-                      "weapon-f08fab6aa1",
-                      "riveted-roundshield",
-                      "gem-rim-roundshield",
-                    ].includes(layer.profile)
-                    ? ("shield" as const)
-                    : carryFor(layer, drapedBack)
+                  ? leftCarryFor(layer, drapedBack)
                   : undefined,
               rightCarry:
                 fitted && !layer.mirror && !twoHanded(layer)
@@ -1117,6 +1110,20 @@ export const characterModelAppearancePlan = (
           : {}),
       }));
     });
+};
+
+const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean) => {
+  if (layer.profile === "fan") return "fan" as const;
+  if (
+    [
+      "shield",
+      "weapon-f08fab6aa1",
+      "riveted-roundshield",
+      "gem-rim-roundshield",
+    ].includes(layer.profile)
+  )
+    return "shield" as const;
+  return carryFor(layer, drapedBack);
 };
 
 const carryFor = (layer: SpriteLayer, drapedBack: boolean) => {
