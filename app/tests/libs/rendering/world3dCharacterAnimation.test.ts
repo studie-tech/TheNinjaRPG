@@ -236,6 +236,53 @@ it("keeps the lamp guard and raised grips separate when sharing a motion", () =>
   }
 });
 
+it("keeps the bow and blade independently clear without changing the attack", () => {
+  for (const name of ["idle", "walk", "hurt", "shoot", "slash"]) {
+    const tracks = ["arm1", "arm-1", "elbow1", "elbow-1"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 1],
+          [0, 0, 0, 1, 0, 0, 0, 1],
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const sources = { motions: references.male, cloth: [] };
+    const mixed = {
+      ...sources,
+      leftCarry: "bow" as const,
+      rightCarry: "blade" as const,
+    };
+    const adjusted = composeCharacterOutfitMotion(clip, mixed);
+    const swapped = composeCharacterOutfitMotion(clip, {
+      ...sources,
+      leftCarry: "blade",
+      rightCarry: "bow",
+    });
+    expect(composeCharacterOutfitMotion(clip, mixed)).toBe(adjusted);
+    expect(composeCharacterOutfitMotion(clip, sources)).toBe(clip);
+    if (name === "shoot" || name === "slash") {
+      expect(adjusted).toBe(clip);
+      expect(swapped).toBe(clip);
+      continue;
+    }
+    expect(adjusted.tracks[0]).toBe(tracks[0]);
+    expect(adjusted.tracks[3]).toBe(tracks[3]);
+    expect(swapped.tracks[1]).toBe(tracks[1]);
+    expect(swapped.tracks[2]).toBe(tracks[2]);
+    expect(swapped.tracks[3]).not.toBe(tracks[3]);
+    if (name === "hurt") {
+      expect(adjusted.tracks[2]).toBe(tracks[2]);
+      expect(adjusted.tracks[1]).toBe(tracks[1]);
+      expect(swapped.tracks[0]).toBe(tracks[0]);
+    } else {
+      expect(adjusted.tracks[2]).not.toBe(tracks[2]);
+      expect(adjusted.tracks[1]?.values[2]).toBeLessThan(0);
+      expect(swapped.tracks[0]?.values[2]).toBeGreaterThan(0);
+    }
+  }
+});
+
 it("lifts the shield on recovery and keeps the carrying arm clear during locomotion", () => {
   for (const name of ["idle", "walk", "shoot", "slash"]) {
     const tracks = ["arm1", "arm-1"].map(

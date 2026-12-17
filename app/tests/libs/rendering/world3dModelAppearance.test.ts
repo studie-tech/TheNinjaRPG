@@ -1729,6 +1729,15 @@ describe("3D appearance selection", () => {
       "male-right",
       "male-left",
     ]);
+    const fitted = characterModelAppearancePlan(appearance, profiles, "walk", true);
+    expect(fitted.map((piece) => [piece.rightCarry, piece.leftCarry])).toEqual([
+      ["blade", undefined],
+      [undefined, "bow"],
+    ]);
+    const draw = characterModelAppearancePlan(appearance, profiles, "shoot", true);
+    expect(draw[0]?.leftCarry).toBeUndefined();
+    expect(draw[0]?.rightCarry).toBeUndefined();
+    expect(characterModelLayoutsMatch(fitted, draw)).toBe(false);
     const shooting = characterModelAppearancePlan(appearance, profiles, "shoot");
     expect(shooting).toHaveLength(1);
     expect(shooting[0]?.variant.parts[0]?.node).toBe("male-right");
