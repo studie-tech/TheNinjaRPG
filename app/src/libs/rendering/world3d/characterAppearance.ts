@@ -258,9 +258,23 @@ export const loadCharacterModelAppearance = async (
             (fitted.has("plate") ||
               fitted.has("skirt") ||
               fitted.has("rugged-flak-jacket")))));
-    const clearBeltPouch =
-      appearance.body === "female" &&
-      (wideWaist || beltedJacket || narrowWaist || leatherCuff === "armarmour");
+    // Lowered skirt panels flare into the cuffs during a stride. The robe
+    // needs the wider swing without changing the elbow pose on landing.
+    const skirtCuffs =
+      freeArms &&
+      fitted.has("skirt") &&
+      (fitted.has("plate") || fitted.has("robe")) &&
+      pieces.some(
+        ({ piece }) => piece.gatherWaist === "narrowLow" || piece.gatherWaist === "low",
+      );
+    const walkClearance =
+      appearance.body !== "female"
+        ? undefined
+        : wideWaist || (skirtCuffs && fitted.has("robe"))
+          ? ("wide" as const)
+          : skirtCuffs || beltedJacket || narrowWaist || leatherCuff === "armarmour"
+            ? ("regular" as const)
+            : undefined;
     const jacketGloves = wideWaist || pieces.some(({ piece }) => piece.sleeveFit);
     const glovedWaist =
       freeArms &&
@@ -280,7 +294,7 @@ export const loadCharacterModelAppearance = async (
       ...(drapes.length ? { drapes } : {}),
       ...(grips.length ? { grips } : {}),
       ...(contacts.length ? { contacts } : {}),
-      ...(clearBeltPouch ? { clearBeltPouch } : {}),
+      ...(walkClearance ? { walkClearance } : {}),
       ...(gloveClearance ? { gloveClearance, jacketGloves, sash, wideWaist } : {}),
     };
     const composed = clips.map((clip) => composeCharacterOutfitMotion(clip, outfit));
@@ -289,7 +303,7 @@ export const loadCharacterModelAppearance = async (
       grips.length ||
       contacts.length ||
       drapes.length ||
-      clearBeltPouch ||
+      walkClearance ||
       gloveClearance
         ? outfit
         : motions;
@@ -661,9 +675,11 @@ export const characterModelAppearancePlan = (
   const cloakFold =
     hoodFold === "low" && hasScarf
       ? ("scarf" as const)
-      : visibleHoodFold === "low"
-        ? undefined
-        : visibleHoodFold;
+      : fitted && has("helmet-horned")
+        ? ("helmet" as const)
+        : visibleHoodFold === "low"
+          ? undefined
+          : visibleHoodFold;
   const scarfHair =
     shapeHair && hasScarf ? scarfHairFor(hairLayer.profile, highScarf) : undefined;
   const shoulderFit =
