@@ -4349,5 +4349,117 @@
       "category": "headgear",
       "format": "model"
     }
+  },
+  "tide-beard": {
+    "source": "075d22a694c7f0dbfe163b36ddca907347f40b39dd769aa44b5970a0fe90ee08",
+    "defaultColor": "gray",
+    "artwork": [
+      "b5ea719d76ce6a362c2b822dc51e48d24a99e432bafef1def8a0d88dccff1a38"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDyMSN1GzEwoh0WXMnscL279N8ayVQUCbRzS3",
+      "sha256": "cc207be2036ae5f575f922abfca9a456109cdbcf3fe1ea3d554a96d7ae49a741",
+      "bytes": 1245,
+      "category": "beard",
+      "format": "model"
+    }
+  },
+  "tide-aureole": {
+    "source": "ced334cbbdf8fcfeda45e0718cc2a52d407984273012905ec15eb6581ed742e2",
+    "defaultColor": "tide-blue",
+    "artwork": [
+      "64286cb8b1d75586b4331e643f30c1edcd439a60067509659dd7f16f6504aee5"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnPMIqimojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+      "sha256": "6d58958d1e35de68aa2822d883b67a13ea8447888c3eb5bd9a56bdb12dbb0131",
+      "bytes": 1574,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "scaled-guard-hood": {
+    "source": "994db94a3959e66e3fa92687fdf1e21c71bc7c5a594cd5cae7a508b8eda2a9c2",
+    "defaultColor": "serpent-iron",
+    "artwork": [
+      "3a1fdaca3b8bfb2f5647194122f35b7c871b9310da5076d1df73b8be9fb3a4fd"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhpOXDWMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+      "sha256": "d227001e9831c2571b351be78fc1e5fdf23850e04d66db35766a76ab474db590",
+      "bytes": 1651,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "scaled-serpent-cuirass": {
+    "source": "1f24de6e4eb8fb3ad30b3f64f9b439022306a62b31358262302eb6904f9ca1d1",
+    "defaultColor": "serpent-steel",
+    "artwork": [
+      "2a162d8cdc3d439cef8e7531b96f1d8fc83ba7a270b541318525f63ce5acd95b"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEz34FCLfKL5D7TAFe29bymSaPCIQ846MdzGg",
+      "sha256": "3e59fe3210baa9bf741042929c076e20f0f991473339bab5ac4624de19f1f611",
+      "bytes": 1687,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "scaled-serpent-tassets": {
+    "source": "3e6077beb9e4147cac183e339abcba18fc8188e1ab45e44f2282fa11dd4760f6",
+    "defaultColor": "serpent-steel",
+    "artwork": [
+      "a2d92f210580ae7d0850bd290cce531af531fa81701bbbb0dfbe6cd61744721a"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbIDUErAtYUndMi56GkX19q0A4PzyeIloBrEa",
+      "sha256": "916629804dfd343ca2a88b7b79de0fcf01e65c96fd48c697698d6aa13518ac1b",
+      "bytes": 1813,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "scaled-serpent-hood": {
+    "source": "d8880113ae62c5ca5d2f9f21b06933cb828edabf0d415ebf70b505d947918ef2",
+    "defaultColor": "serpent-iron",
+    "artwork": [
+      "b3c44cb7f7e1c646cbd38faebaee4ab3390bd3ef5cf8b97ce1d565af109b1c59"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPs4AM2pKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
+      "sha256": "6cd92012704db3aa87866e74415e267cebab2cacde6e1e1fce0577d48539e346",
+      "bytes": 1666,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "headwear-71a0d74ebd": {
+    "source": "41204a8f2c92d90b385cdaac60fb11819f7b836df24ec1ebd2dc46e6b1d32a18",
+    "defaultColor": "gray",
+    "artwork": [
+      "3ba42b6f44d97ce8da1be6b67fcdb17ce81ceafc2c2181b0c796d5bf03dcc43e"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJo5tRLtZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
+      "sha256": "31a3de2148fd877204dcecda1f8722fbfb0ecaecac5e2218aa047b8ff86a5b58",
+      "bytes": 1518,
+      "category": "headgear",
+      "format": "model"
+    }
+  },
+  "icebranch-crown": {
+    "source": "9a266841d36b803d85ccea637d2f645b818882b42c70a99231a065cbb644474c",
+    "defaultColor": "rime",
+    "artwork": [
+      "37d3f240549c90781e041a644be185d103876074d5f9941b8203205764abad54"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpM9UOkbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
+      "sha256": "ebb12579434f17dde6d56c9f4973c5602d00187349dc2a8f3de6918eb1ec9ad7",
+      "bytes": 1664,
+      "category": "headgear",
+      "format": "model"
+    }
   }
 }

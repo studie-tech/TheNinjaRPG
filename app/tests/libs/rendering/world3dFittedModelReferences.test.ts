@@ -376,6 +376,38 @@ it.each([
   },
 );
 
+it.each([
+  "tide-aureole",
+  "scaled-guard-hood",
+  "scaled-serpent-hood",
+  "headwear-71a0d74ebd",
+  "icebranch-crown",
+] as const)("fits the %s clothing set independently of dressing order", (headwear) => {
+  const source = worldNpcAppearances.find(({ appearance }) =>
+    appearance.layers.some((layer) => layer.profile === headwear),
+  )?.appearance;
+  if (!source) throw new Error("Missing NPC uniform");
+  const layers = source.layers.filter(
+    ({ slot }) =>
+      slot !== "HAND_1" &&
+      slot !== "HAND_2" &&
+      !(headwear === "icebranch-crown" && slot === "BACK"),
+  );
+  const look = { ...source, layers };
+  const fit = fittedModelReferences(look, lookup);
+  expect(fit?.size).toBe(layers.length);
+  expect(fit?.get(headwear)?.sha256).toBe(fitted[headwear].manifest.sha256);
+  expect(
+    fittedModelReferences({ ...look, layers: [...layers].reverse() }, lookup),
+  ).toEqual(fit);
+  expect(
+    fittedModelReferences(
+      { ...look, layers: layers.filter(({ slot }) => slot !== "feet") },
+      lookup,
+    ),
+  ).toBeUndefined();
+});
+
 it("keeps the courier uniform fitted only with the matching footwear and trousers", () => {
   const appearance = {
     version: 1 as const,
