@@ -125,6 +125,34 @@ it("keeps jacket elbow adjustments separate from shared belt and body clips", ()
   for (const track of tracks) expect([...track.values]).toEqual(values);
 });
 
+it("settles the jacket cuff after the palm clears the ground during a fall", () => {
+  const rest = [0, 0, 0, 1];
+  const times = [0, 0.84, 0.88, 0.94, 1];
+  const elbow = new QuaternionKeyframeTrack(
+    "elbow1.quaternion",
+    times,
+    times.flatMap(() => rest),
+  );
+  const fall = new AnimationClip("die", 1, [elbow]);
+  for (const body of ["male", "female"] as const) {
+    for (const wideWaist of [false, true]) {
+      const fitted = composeCharacterOutfitMotion(fall, {
+        motions: references[body],
+        cloth: [],
+        gloveClearance: body,
+        jacketGloves: true,
+        wideWaist,
+      });
+      const values = fitted.tracks[0]?.values ?? [];
+      expect([...values.slice(4, 12)]).toEqual([...rest, ...rest]);
+      const angle = (index: number) =>
+        new Quaternion().fromArray(values, index * 4).angleTo(new Quaternion());
+      expect(angle(3)).toBeCloseTo(angle(4) / 2, 5);
+      expect(angle(4)).toBeCloseTo((Math.hypot(12, 4) * Math.PI) / 180, 5);
+    }
+  }
+});
+
 it("keeps independent held fingers closed across gestures and restores authored defeat poses", () => {
   const root = new Group(),
     right = new Bone(),
