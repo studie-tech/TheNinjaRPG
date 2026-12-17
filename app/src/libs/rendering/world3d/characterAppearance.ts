@@ -926,7 +926,12 @@ export const characterModelAppearancePlan = (
           (layer.profile === "ceremonial-wrap" ||
             layer.profile === "long-sleeved-field-coat" ||
             layer.profile === "open-travel-kimono"),
-        beardSweep: layer === beard ? beardFit?.sweep : undefined,
+        beardContour:
+          layer === beard
+            ? beardFit?.sweep
+            : layer.profile === beardFit?.headwear
+              ? beardFit.contour
+              : undefined,
         collarDrop:
           beardFit?.drop && beardFit.lowered.has(layer.profile)
             ? beardFit.drop
@@ -1036,7 +1041,7 @@ export const characterModelLayoutsMatch = (
       part.jacketCuff?.stacked === other.jacketCuff?.stacked &&
       part.underPlate === other.underPlate &&
       part.pinToLeather === other.pinToLeather &&
-      part.beardSweep === other.beardSweep &&
+      part.beardContour === other.beardContour &&
       part.plateJewelry === other.plateJewelry &&
       part.collarDrop === other.collarDrop &&
       part.frameFit === other.frameFit &&
@@ -1193,7 +1198,7 @@ const characterModelPiece = (
     beadsOverPendant: plan.beadsOverPendant,
     plateJewelry: plan.plateJewelry,
     splitHem: plan.splitHem,
-    beardSweep: plan.beardSweep,
+    beardContour: plan.beardContour,
     collarDrop: plan.collarDrop,
     hoodFold: plan.hoodFold,
   };
