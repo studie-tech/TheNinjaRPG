@@ -770,6 +770,23 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["red-deer", "Hzww9EQvYURJ4WXu7AlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3"],
+    ["red-deer", "Hzww9EQvYURJpmpakTbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D"],
+    [
+      "sin-of-envy-prime",
+      "ai-sprite-20261018-8jH9KrbXQsckLCtzt2dYB-main-a367b8933701.webp",
+    ],
+    [
+      "sin-of-envy-prime",
+      "ai-sprite-20261018-8jH9KrbXQsckLCtzt2dYB-thumbnail-65b87a0e3ea0.png",
+    ],
+    ["tundra-reindeer", "Hzww9EQvYURJQliNhS6jhzBPya1rwfCIqOTU0cV5xgsMeo3u"],
+    ["tundra-reindeer", "Hzww9EQvYURJck9gMtSnxBpQqGNDcTHbLmYz8uXAl3oa54ti"],
+    ["sad-puppy", "ai-sprite-20261018-oY4j0GzdZ_VUQSU45lPKx-main-df6c29e810c1.webp"],
+    [
+      "sad-puppy",
+      "ai-sprite-20261018-oY4j0GzdZ_VUQSU45lPKx-thumbnail-4f18e99f6aa5.png",
+    ],
     [
       "mega-triceranuggy",
       "ai-sprite-20261018-o3f0Z2uojGwDelp3fFnxU-main-554948137db1.webp",
