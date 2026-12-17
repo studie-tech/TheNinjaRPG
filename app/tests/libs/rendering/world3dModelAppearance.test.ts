@@ -1816,6 +1816,45 @@ it("keeps the short scarf on the chest and tucks both loose ends into the jacket
   }
 });
 
+it("keeps the bracelet between the glove and the raised guard", () => {
+  const edge = (
+    profile: "armarmour" | "bracelet",
+    stacked: "guard" | "glove",
+    y: number,
+  ) => {
+    const g = new BufferGeometry();
+    const position = new BufferAttribute(new Float32Array([0.29, y, 0.04]), 3);
+    g.setAttribute("position", position);
+    fitCharacterSeparates(g, { jacketCuff: { profile, body: "male", stacked } });
+    return position.getY(0);
+  };
+  expect(edge("bracelet", "guard", 0.94)).toBeLessThan(
+    edge("armarmour", "guard", 0.92),
+  );
+  expect(edge("bracelet", "glove", 0.9)).toBeGreaterThan(
+    edge("bracelet", "guard", 0.9),
+  );
+});
+
+it("lowers the pendant beneath beads and brings it forward over a chest panel", () => {
+  const pendant = (pinToLeather: "overPlate" | "overBeads") => {
+    const g = new BufferGeometry();
+    const position = new BufferAttribute(
+      new Float32Array([-0.04, 1.36, 0.15, 0.04, 1.36, 0.15, 0, 1.31, 0.14]),
+      3,
+    );
+    g.setAttribute("position", position);
+    fitCharacterSeparates(g, { pinToLeather });
+    expect(position.getZ(0)).toEqual(position.getZ(1));
+    return position;
+  };
+  const lower = pendant("overBeads");
+  const raised = pendant("overPlate");
+  expect(lower.getY(2)).toBeLessThan(1.25);
+  expect(raised.getY(2)).toBeCloseTo(1.31);
+  expect(raised.getZ(2)).toBeGreaterThan(0.16);
+});
+
 it("seats both pendant pins against the leather panel without moving the gem", () => {
   const geometry = new BufferGeometry();
   const position = new BufferAttribute(

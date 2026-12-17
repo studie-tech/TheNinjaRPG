@@ -420,10 +420,23 @@ export const characterModelAppearancePlan = (
         profile,
       ),
     );
+  const stackedCuff =
+    starterJacket && covering.some(({ profile }) => profile === "bracelet")
+      ? leatherCuff === "armarmour"
+        ? ("guard" as const)
+        : covering.some(({ profile }) => profile === "gloves")
+          ? ("glove" as const)
+          : undefined
+      : undefined;
   const jacketCloak =
     starterJacket && covering.some(({ profile }) => profile === "hooded-cloak");
   const jacketPlate =
     starterJacket && covering.some(({ profile }) => profile === "plate");
+  const pendant = jacketPlate
+    ? ("overPlate" as const)
+    : starterJacket && covering.some(({ profile }) => profile === "beads")
+      ? ("overBeads" as const)
+      : ("necklace" as const);
   const wrappedCollar =
     starterJacket && covering.some(({ profile }) => profile === "scarf");
   const jacketSash =
@@ -705,9 +718,15 @@ export const characterModelAppearancePlan = (
             ? appearance.body
             : undefined,
         jacketCuff:
-          leatherCuff && layer.profile === leatherCuff
-            ? { body: appearance.body, profile: leatherCuff }
-            : undefined,
+          stackedCuff && layer.profile === "bracelet"
+            ? {
+                body: appearance.body,
+                profile: "bracelet" as const,
+                stacked: stackedCuff,
+              }
+            : leatherCuff && layer.profile === leatherCuff
+              ? { body: appearance.body, profile: leatherCuff, stacked: stackedCuff }
+              : undefined,
         underPlate: jacketPlate && layer.profile === "leather",
         pinToLeather:
           jacketCloak && layer.profile === "hooded-cloak"
@@ -721,7 +740,7 @@ export const characterModelAppearancePlan = (
                 : wrappedCollar && layer.profile === "scarf"
                   ? ("scarf" as const)
                   : leather && layer.profile === "necklace"
-                    ? ("necklace" as const)
+                    ? pendant
                     : leather && layer.profile === "beads"
                       ? ("beads" as const)
                       : undefined,
@@ -894,6 +913,7 @@ export const characterModelLayoutsMatch = (
       part.sleeveFit === other.sleeveFit &&
       part.jacketCuff?.profile === other.jacketCuff?.profile &&
       part.jacketCuff?.body === other.jacketCuff?.body &&
+      part.jacketCuff?.stacked === other.jacketCuff?.stacked &&
       part.underPlate === other.underPlate &&
       part.pinToLeather === other.pinToLeather &&
       part.collarDrop === other.collarDrop &&

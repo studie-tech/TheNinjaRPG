@@ -339,6 +339,22 @@ export const fitCharacterSeparates = (
     geometry.computeBoundingSphere();
     return;
   }
+  if (pinToLeather === "overBeads" || pinToLeather === "overPlate") {
+    // Pin the chain below a short strand or let it follow the chest panel
+    // out from the collar. Keep the two pins symmetric about the gem.
+    const overBeads = pinToLeather === "overBeads";
+    const position = geometry.getAttribute("position");
+    for (let i = 0; i < position.count; i++) {
+      const y = position.getY(i);
+      const fall = Math.min(1, Math.max(0, (1.365 - y) / 0.05));
+      const depth = overBeads ? 0.034 - 0.03 * fall : 0.026 * fall;
+      if (overBeads) position.setY(i, y - 0.071);
+      position.setZ(i, position.getZ(i) + depth - Math.max(0, y - 1.325) * 0.84);
+    }
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+    return;
+  }
   if (pinToLeather === "beads") {
     // Seat the short strand against the jacket front below the standing collar.
     geometry.translate(0, 0, -0.02);
@@ -350,7 +366,16 @@ export const fitCharacterSeparates = (
     const female = jacketCuff.body === "female";
     const guard = jacketCuff.profile === "armarmour";
     const width = guard ? (female ? 0.78 : 0.81) : 0.86;
-    const length = guard ? 0.46 : 1;
+    // Stack the bracelet at the wrist and move the guard up the sleeve.
+    // The glove needs a higher bracelet to clear the hand as it flexes.
+    const { length, offset } =
+      jacketCuff.stacked === "glove"
+        ? { length: 0.65, offset: 0.009 }
+        : jacketCuff.stacked === "guard"
+          ? guard
+            ? { length: 0.24, offset: 0.028 }
+            : { length: 0.56, offset: 0.004 }
+          : { length: guard ? 0.46 : 1, offset: 0 };
     const position = geometry.getAttribute("position");
     const normal = geometry.getAttribute("normal");
     for (let i = 0; i < position.count; i++) {
@@ -360,7 +385,7 @@ export const fitCharacterSeparates = (
       const side = Math.sign(x);
       const centreX = side * ((female ? 0.236 : 0.255) - 0.14 * (y - 0.94));
       const centreZ = 0.014 - 0.135 * (y - 0.94);
-      const shift = (length - 1) * (y - 0.913) + (guard && female ? 0.005 : 0);
+      const shift = (length - 1) * (y - 0.913) + (guard && female ? 0.005 : 0) + offset;
       position.setXYZ(
         i,
         centreX + (x - centreX) * width - side * 0.14 * shift,
