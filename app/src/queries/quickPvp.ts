@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, ne, not, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
-import { QUICK_PVP_SETTING } from "@/drizzle/constants";
+import { QUICK_PVP_SETTING, VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import {
   gameSetting,
   quickPvpQueue,
@@ -43,16 +43,20 @@ export const quickEntries = (client: DrizzleClient, userId: string) =>
 const seeker = alias(userData, "quickSeeker");
 const alliance = villageAlliance;
 
+const effectiveVillage = (
+  column: typeof userData.villageId | typeof seeker.villageId,
+) => sql`COALESCE(NULLIF(${column}, ''), ${VILLAGE_SYNDICATE_ID})`;
+
 /**
  * Quick PvP settles under open-world rules, where a village member who defeats someone
  * from their own or an allied village pays FRIENDLY_PRESTIGE_COST. Those pairs are never
- * matched (villageless pairs count as one village, as in settlement); outlaws facing
- * outlaws earn notoriety instead and may still meet.
+ * matched (normalizing missing villages to Syndicate, as in battle initiation); outlaws
+ * facing outlaws earn notoriety instead and may still meet.
  */
 const friendlyPair = sql`COALESCE(NOT (${userData.isOutlaw} AND ${seeker.isOutlaw})
- AND (${userData.villageId} <=> ${seeker.villageId} OR EXISTS (SELECT 1 FROM ${alliance}
- WHERE ${alliance.status} = 'ALLY' AND ((${alliance.villageIdA} = ${seeker.villageId} AND ${alliance.villageIdB} = ${userData.villageId})
- OR (${alliance.villageIdA} = ${userData.villageId} AND ${alliance.villageIdB} = ${seeker.villageId})))), FALSE)`;
+ AND (${effectiveVillage(userData.villageId)} = ${effectiveVillage(seeker.villageId)} OR EXISTS (SELECT 1 FROM ${alliance}
+ WHERE ${alliance.status} = 'ALLY' AND ((${alliance.villageIdA} = ${effectiveVillage(seeker.villageId)} AND ${alliance.villageIdB} = ${effectiveVillage(userData.villageId)})
+ OR (${alliance.villageIdA} = ${effectiveVillage(userData.villageId)} AND ${alliance.villageIdB} = ${effectiveVillage(seeker.villageId)})))), FALSE)`;
 
 /** Find the oldest unexpired claimed, unbanned opponent who is not a village-mate or ally. */
 export const oldestQuickOpponent = (client: DrizzleClient, userId: string) =>

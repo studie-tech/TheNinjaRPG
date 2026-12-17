@@ -47,9 +47,10 @@ export function QuickPvpMode() {
         Quick PvP
       </h2>
       <p>
-        Fight any Chunin or higher, including outlaws and your own village. Both players
-        fight at maximum stats and masteries with their own jutsu, equipment, bloodline,
-        elements and Sage Mode when matched.
+        Fight Chunin or higher outside your village and its allies, including outlaws
+        (outlaws can face other outlaws). Both players fight at maximum stats and
+        masteries with their own jutsu, equipment, bloodline, elements and Sage Mode
+        when matched.
       </p>
       <p className="font-semibold">
         Open-world PvP consequences apply. Items can be consumed, gear wears down and
