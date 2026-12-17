@@ -6,15 +6,13 @@ import {
   IMG_BASIC_WAIT,
 } from "@/drizzle/constants";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
+import { worldPortraitUrl } from "@/libs/rendering/world3d/actorPortraits";
 import { isTutorialArrivalStep } from "@/libs/tutorial";
-import { bunnyImageUrl, textureImageUrl } from "@/utils/image";
+import { bunnyImageUrl } from "@/utils/image";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
 /** Width the action bar (`ActionSelector`) requests its action images at. */
 const ACTION_IMAGE_WIDTH = 125;
-/** Rendition of an NPC portrait on the battlefield (`combatActorParts`). */
-const COMBAT_PORTRAIT_WIDTH = 256;
-
 /** The basic actions shared by combat action bars. */
 const OPENING_ACTION_IMAGES = [
   IMG_BASIC_ATTACK,
@@ -42,17 +40,13 @@ export const combatArtUrls = (opponent?: {
   const appearance = opponent
     ? resolveWorldActorAppearance({ ...opponent, isAi: true })
     : undefined;
+  const portrait =
+    opponent && !appearance
+      ? worldPortraitUrl(opponent.avatar || IMG_AVATAR_DEFAULT)
+      : undefined;
   return {
     appearance,
-    textures:
-      opponent && !appearance
-        ? [
-            textureImageUrl(
-              opponent.avatar || IMG_AVATAR_DEFAULT,
-              COMBAT_PORTRAIT_WIDTH,
-            ),
-          ]
-        : [],
+    textures: portrait ? [portrait] : [],
     images: OPENING_ACTION_IMAGES.map((image) =>
       bunnyImageUrl(image, ACTION_IMAGE_WIDTH),
     ),
