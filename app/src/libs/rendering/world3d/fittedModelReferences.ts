@@ -129,7 +129,7 @@ const allowThirdLayer = (a: string, b: string, others: readonly string[]) => {
 // Keep fitted cuffs, footwear and jewelry when the waist or jacket is clear.
 for (const garment of ["belt", "leather"]) {
   allowThirdLayer(garment, "gloves", ["ring"]);
-  allowThirdLayer(garment, "legarmour", ["tabi", "footarmour"]);
+  allowThirdLayer(garment, "legarmour", ["tabi", "footarmour", "boots"]);
 }
 // These accessories share the same clearance across all fitted waistbands.
 const beltAccessories = [
@@ -160,6 +160,8 @@ export const beltCutFor = (layers: SpriteAppearance["layers"]) => {
 };
 for (const top of beltCuts.keys()) allowThirdLayer("belt", top, beltAccessories);
 allowThirdLayer("leather", "skirt", [
+  "belt",
+  "sash",
   "armarmour",
   "boots",
   "bracelet",
@@ -168,6 +170,9 @@ allowThirdLayer("leather", "skirt", [
   "tabi",
 ]);
 allowThirdLayer("belt", "skirt", [
+  "plate",
+  "robe",
+  "rugged-flak-jacket",
   "armarmour",
   "bracelet",
   "kitsune-armor",
@@ -3169,7 +3174,7 @@ const bandPairs = new Map([
   ["bracelet", [...collars, "robe"]],
   ["gloves", [...collars, "robe", "ring"]],
   ["mask", collars],
-  ["legarmour", ["tabi", "footarmour"]],
+  ["legarmour", ["tabi", "footarmour", "boots"]],
 ]);
 const clearsBand = (left: string, right: string) =>
   bandPairs.get(left)?.includes(right) || bandPairs.get(right)?.includes(left);
@@ -4682,7 +4687,7 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
     )
   )
     return;
-  // High cuffs need starter trousers unless a complete outfit fits the shin.
+  // Only the fitted boots have a shorter shaft for shin guards and a matching skirt hem.
   if (
     (uniformShoe || result.has("boots")) &&
     appearance.layers.some(
@@ -4692,9 +4697,8 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
         profile !== "pants" &&
         !(
           separates &&
-          result.has("leather") &&
           result.has("boots") &&
-          profile === "skirt"
+          (profile === "skirt" || profile === "legarmour")
         ) &&
         profile !== "necklace",
     )
