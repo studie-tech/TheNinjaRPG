@@ -142,7 +142,7 @@ describeWithDatabase("support ticket status after a comment", () => {
     expect(await ticketStatus()).toBe("WAITING_FOR_STAFF");
   });
 
-  it("keeps a banned member out of a ticket someone else created", async () => {
+  it("keeps a silenced member out of a ticket someone else created", async () => {
     await insertTicket("OPEN");
     await insertUsers([
       { userId: "friend", username: "friend", level: 50, isSilenced: true },

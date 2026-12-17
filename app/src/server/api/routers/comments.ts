@@ -503,11 +503,7 @@ export const commentsRouter = createTRPCRouter({
         convo.isStaffAvailable &&
         !convo.supportTicketCreatorId &&
         (user.isBanned || user.isSilenced);
-      const supportTicketCreatorId = needsTicketCreator
-        ? ((await findSupportTicketForConversation(ctx.drizzle, convo))
-            ?.createdByUserId ?? null)
-        : convo.supportTicketCreatorId;
-      const [comments] = await Promise.all([
+      const [comments, linkedSupportTicket] = await Promise.all([
         selectConversationCommentForGetConversationComments(
           ctx.drizzle,
           user,
@@ -516,11 +512,16 @@ export const commentsRouter = createTRPCRouter({
           input,
           skip,
         ),
+        needsTicketCreator
+          ? findSupportTicketForConversation(ctx.drizzle, convo)
+          : undefined,
         // Update last read
         ...(lastReadAt
           ? [updateUserConversationReadAt(ctx.drizzle, ctx, convo, lastReadAt)]
           : []),
       ]);
+      const supportTicketCreatorId =
+        convo.supportTicketCreatorId ?? linkedSupportTicket?.createdByUserId ?? null;
       const nextCursor = cursorAfter(comments);
       // Staff read these in private: messages stored with media from hosts their author
       // chose show those as links.
