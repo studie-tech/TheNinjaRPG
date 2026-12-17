@@ -6491,6 +6491,100 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "goodius-boyicus", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-W6ofbyqJ8sh2gwNh2BcEJ-main-3c6d9a5fc45c.webp",
+        "ai-sprite-20261018-W6ofbyqJ8sh2gwNh2BcEJ-thumbnail-51db44bef39f.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "titanboa", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-Gvl__65z9lZRZtPZP_zQR-main-9ccdf820b920.webp",
+        "ai-sprite-20261018-Gvl__65z9lZRZtPZP_zQR-thumbnail-7b89377c39e7.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "golden-tortoise", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-y07BRyFf73zFzoEJIWwNY-main-7837a8ef1bf5.webp",
+        "ai-sprite-20261018-y07BRyFf73zFzoEJIWwNY-thumbnail-e5fc3bf3a795.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "wild-boar", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-clik9wzuy000109l650ds0x6x-main-e0f3959556ff.webp",
+        "ai-sprite-20261018-clik9wzuy000109l650ds0x6x-thumbnail-e055a59497f6.png",
+        "thumbnail-v1lrQObdYCqespC7DJwmn.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "core-horror", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261019-v3-AQi-bHJ-5tHXtxrnc0P9E-main-c26f9dc4befc.webp",
+        "ai-sprite-20261019-v3-AQi-bHJ-5tHXtxrnc0P9E-thumbnail-7076d3c1e93c.png",
+        "thumbnail-y-10Peykohds9ae1I3n3L.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "badgertle", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-g3H-6AdPLopNL92v6ig66-main-9f002cb62884.webp",
+        "ai-sprite-20261018-gHPiwKQMYdf5-M1kfdom_-main-9f002cb62884.webp",
+        "ai-sprite-20261018-g3H-6AdPLopNL92v6ig66-thumbnail-3f02ba87ed94.png",
+        "ai-sprite-20261018-gHPiwKQMYdf5-M1kfdom_-thumbnail-3f02ba87ed94.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "diamond-dragon", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-KluiFx_j3tHNZ1AMKaP8G-main-ac8a8197aa50.webp",
+        "ai-sprite-20261018-ptmGFL_TzA0UdwCmfhKkB-main-ac8a8197aa50.webp",
+        "ai-sprite-20261018-KluiFx_j3tHNZ1AMKaP8G-thumbnail-5f79d99a39c1.png",
+        "ai-sprite-20261018-ptmGFL_TzA0UdwCmfhKkB-thumbnail-5f79d99a39c1.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "subaku-demon", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-zNKfCfR5EoZfF5Ulf0fLC-main-c8c30a858625.webp",
+        "ai-sprite-20261018-zNKfCfR5EoZfF5Ulf0fLC-thumbnail-179ae2e7becb.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "amaterasu-totem", color: "brown" }],
       },
       files: [
