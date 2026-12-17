@@ -6,7 +6,7 @@ import { describeWithDatabase } from "../setup/testDatabase";
 const sourceId = "RJl-uOXFYoHlxcgkptJF3";
 const sourceHash = "5885bdf64db8d6304bb156113f3c8bc7f9f278a87dfdbc95254557aa15dd6bb8";
 const fittedId = "WorldSkyglassFitV1";
-const statements = (await readMigration("0230_bored_malcolm_colcord.sql"))
+const statements = (await readMigration("0231_moaning_wrecking_crew.sql"))
   .split(/;\n/)
   .filter((statement) => statement.includes(`'${fittedId}'`));
 if (statements.length !== 2)
