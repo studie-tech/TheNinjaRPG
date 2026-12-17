@@ -87,6 +87,25 @@ describe("placeSpeech", () => {
     expect(place({}, [player, target, panel, ...beside]).side).toBe("above");
   });
 
+  it("clears the ambush target when a phone cannot fit speech beside the instructor", () => {
+    const target = {
+      kind: "subject",
+      left: 180,
+      top: 125,
+      width: 70,
+      height: 118,
+    } as const;
+    const bubble = { width: 262, height: 100 };
+    const placement = placeSpeech({
+      point: point({ x: 125, top: 164, foot: 179, tile: 52, width: 370, height: 318 }),
+      size: bubble,
+      obstacles: [target],
+      previous: "above",
+    });
+    expect(overlaps({ ...placement, ...bubble }, target)).toBe(false);
+    expect(placement.top).toBeGreaterThanOrEqual(8);
+  });
+
   it("leaves another bubble readable", () => {
     const other = {
       kind: "speech",
