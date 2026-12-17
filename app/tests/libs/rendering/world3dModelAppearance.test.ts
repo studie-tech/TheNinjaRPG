@@ -1718,6 +1718,32 @@ it("keeps the buckle centered while clearing both wrist guards and the pouch", (
   expect(position.getZ(3)).toBe(standard.getZ(3));
 });
 
+it("shortens the boot above the ankle without shifting the sole", () => {
+  const g = new BufferGeometry();
+  const positions = new BufferAttribute(
+    new Float32Array([0.1, 0, 0.12, 0.12, 0.17, 0.04, 0.12, 0.4, 0.07]),
+    3,
+  );
+  g.setAttribute("position", positions);
+  const foot = positions.array.slice(0, 6);
+  fitCharacterSeparates(g, { tuckCuffs: "shaft" });
+  expect(positions.array.slice(0, 6)).toEqual(foot);
+  expect(positions.getY(2)).toBeCloseTo(0.3032, 4);
+});
+
+it("lowers the waistband under a layered top without raising the hem", () => {
+  const g = new BufferGeometry();
+  const positions = new BufferAttribute(
+    new Float32Array([0.1, 1, 0.14, 0.2, 0.9, 0.16, -0.23, 0.75, 0.19]),
+    3,
+  );
+  g.setAttribute("position", positions);
+  fitCharacterSeparates(g, { gatherWaist: "low" });
+  expect(positions.getY(0)).toBeLessThan(0.94);
+  expect(positions.getY(0)).toBeGreaterThan(positions.getY(1));
+  expect(positions.getY(2)).toBeCloseTo(0.75);
+});
+
 it("lifts the flared hem without moving the skirt waistband", () => {
   const geometry = new BufferGeometry();
   const positions = new BufferAttribute(
