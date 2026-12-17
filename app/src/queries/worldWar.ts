@@ -29,7 +29,6 @@ import {
   VILLAGE_SYNDICATE_ID,
   WAR_CAMP_SCORE_PER_WIN,
   WAR_ESPIONAGE_TARGET,
-  WAR_RESERVE_LOCKOUT_DAYS,
   WAR_VICTORY_STRUCTURE_BOOST_LEVELS,
   WAR_WINNING_BOOST_REGEN_PERC,
   WAR_WINNING_BOOST_TRAINING_PERC,
@@ -40,7 +39,6 @@ import {
   mpvpBattleQueue,
   mpvpBattleUser,
   notification,
-  sector,
   userData,
   userRequest,
   village,
@@ -73,10 +71,10 @@ export const listGameSettingForFetchWorldWarRules = (
   client: Pick<DrizzleClient, "query">,
 ) =>
   client.query.gameSetting.findMany({
-    where: inArray(
-      gameSetting.name,
-      Object.keys(defaultWorldWarRules).map((key) => `WORLD_WAR_${key}`),
-    ),
+    where: inArray(gameSetting.name, [
+      ...Object.keys(defaultWorldWarRules).map((key) => `WORLD_WAR_${key}`),
+      "OBJECTIVE_WAR_objectiveDamage",
+    ]),
   });
 
 /** Upsert all Battle Config World War rule settings in one statement. */
@@ -113,7 +111,7 @@ export const findActiveWorldWar = (client: Pick<DrizzleClient, "query">) =>
 export const selectAllVillagesForUpdate = (client: Pick<DrizzleClient, "select">) =>
   client.select().from(village).orderBy(asc(village.id)).for("update");
 
-/** List all sectors for World War shrine equalization. */
+/** List all claimed sectors so temporary World War shrines avoid normal owned sectors. */
 export const listAllSectorsForWorldWar = (client: Pick<DrizzleClient, "query">) =>
   client.query.sector.findMany({
     columns: { sector: true, villageId: true, shrineLevel: true },
@@ -291,7 +289,7 @@ export const insertWarParticipants = (
     })),
   );
 
-/** Bulk insert equalized shrine objectives for a World War. */
+/** Bulk insert temporary shrine objectives for a World War. */
 export const insertWarObjectives = (
   client: Pick<DrizzleClient, "insert">,
   warId: string,
@@ -584,18 +582,6 @@ export const findOpenWarCampForUpdate = (
     )
     .for("update");
 
-/** Check ownership of a non-temporary objective sector inside an action transaction. */
-export const findOwnedObjectiveSectorForUpdate = (
-  client: Pick<DrizzleClient, "select">,
-  sectorNum: number,
-  villageId: string,
-) =>
-  client
-    .select({ sector: sector.sector })
-    .from(sector)
-    .where(and(eq(sector.sector, sectorNum), eq(sector.villageId, villageId)))
-    .for("update");
-
 /** Record clamped deltas on a World War action receipt. */
 export const updateWorldWarActionReceipt = (
   client: Pick<DrizzleClient, "update">,
@@ -681,29 +667,6 @@ export const updateWorldWarObjectiveHp = (
       ...(destroyed ? { destroyed: true } : {}),
     })
     .where(and(eq(warObjective.warId, warId), eq(warObjective.sector, sectorNum)));
-
-/** Permanently delete a destroyed owned non-temporary sector row. */
-export const deleteDestroyedObjectiveSector = (
-  client: Pick<DrizzleClient, "delete">,
-  sectorNum: number,
-  villageId: string,
-) =>
-  client
-    .delete(sector)
-    .where(and(eq(sector.sector, sectorNum), eq(sector.villageId, villageId)));
-
-/** Apply reserve lockout to a destroyed reserve sector row. */
-export const lockDestroyedReserveSector = (
-  client: Pick<DrizzleClient, "update">,
-  sectorNum: number,
-  villageId: string,
-) =>
-  client
-    .update(sector)
-    .set({
-      boostLockedUntil: sql`DATE_ADD(SYSDATE(3), INTERVAL ${WAR_RESERVE_LOCKOUT_DAYS} DAY)`,
-    })
-    .where(and(eq(sector.sector, sectorNum), eq(sector.villageId, villageId)));
 
 /** Increment a settlement's score in a World War camp. */
 export const upsertWarCampScore = (

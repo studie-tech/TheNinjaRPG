@@ -196,8 +196,8 @@ export const WorldWarAdminControls = () => {
               </div>
               <div>
                 <span className="text-muted-foreground">Shrines / Side:</span>{" "}
-                <strong>{preview.shrinesPerSide}</strong> (
-                {preview.temporaryShrineCount} temporary)
+                <strong>{preview.shrinesPerSide}</strong> temporary (
+                {preview.temporaryShrineCount} total)
               </div>
               <div>
                 <span className="text-muted-foreground">Townhall HP:</span>{" "}

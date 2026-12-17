@@ -434,7 +434,7 @@ export const warRouter = createTRPCRouter({
           "World War settings saved. Changes apply to newly triggered World Wars.",
       };
     }),
-  /** Preview active war cancellations, eligible settlements, and equalized shrine counts before triggering. */
+  /** Preview active war cancellations, eligible settlements, and temporary shrine counts before triggering. */
   getWorldWarPreview: protectedProcedure.query(async ({ ctx }) => {
     const [user, villages, activeWars, allSectors, rules] = await Promise.all([
       fetchUser(ctx.drizzle, ctx.userId),
