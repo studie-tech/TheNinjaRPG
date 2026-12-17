@@ -26,6 +26,7 @@ import {
   createCharacterModel,
 } from "@/libs/rendering/world3d/characterModel";
 import {
+  beltCutFor,
   coveredBeadEnds,
   fitsWardrobeBandana,
   foxEarNape,
@@ -494,27 +495,22 @@ export const characterModelAppearancePlan = (
     wearsRaisedHood(covering);
   const robeSash = pants && covering.some(({ profile }) => profile === "robe");
   const belted = pants && covering.some(({ profile }) => profile === "belt");
-  const narrowBelt =
-    belted &&
-    !leather &&
-    covering.some(
-      ({ profile }) =>
-        profile === "plate" ||
-        profile === "kitsune-armor" ||
-        profile === "rugged-flak-jacket",
-    );
-  const beltFit = narrowBelt
-    ? covering.some(({ profile }) => profile === "rugged-flak-jacket")
-      ? ("jacket" as const)
-      : ("plate" as const)
-    : belted && !leather
+  const waistLayer =
+    belted && !leather
+      ? covering.find(({ profile }) => beltCutFor(profile))
+      : undefined;
+  const cut = waistLayer && beltCutFor(waistLayer.profile);
+  const narrowBelt = !!cut;
+  const beltFit =
+    cut ??
+    (belted && !leather
       ? appearance.body === "female" &&
         covering.some(
           ({ profile }) => profile === "armarmour" || profile === "bracelet",
         )
         ? ("female-cuffs" as const)
         : appearance.body
-      : undefined;
+      : undefined);
   const hairDrop =
     hairLayer?.profile === "hair-flowing"
       ? { distance: cloak || belted ? 0.21 : 0.27, braided: false }
@@ -679,7 +675,8 @@ export const characterModelAppearancePlan = (
         tuckMask: maskedHood && layer.profile === "mask",
         hideHands: closedGloves && layer.profile === "body",
         hidePouch:
-          tuckedJacket && layer.profile === "pants"
+          (tuckedJacket || cut === "skirt" || cut === "robe") &&
+          layer.profile === "pants"
             ? ("pants" as const)
             : narrowBelt && layer.profile === "belt"
               ? ("belt" as const)
@@ -688,6 +685,8 @@ export const characterModelAppearancePlan = (
         tuckJacket: tuckedJacket && layer.profile === "leather",
         tuckWaist: (leather || narrowBelt) && layer.profile === "pants",
         tuckCuffs: boots && layer.profile === "pants",
+        gatherWaist:
+          layer === waistLayer && (cut === "robe" || cut === "skirt") ? cut : undefined,
         beltFit: layer.profile === "belt" ? beltFit : undefined,
         crownFit:
           layer === hairstyle && (wrap || headband)
@@ -840,6 +839,7 @@ export const characterModelLayoutsMatch = (
       part.tuckJacket === other.tuckJacket &&
       part.tuckWaist === other.tuckWaist &&
       part.tuckCuffs === other.tuckCuffs &&
+      part.gatherWaist === other.gatherWaist &&
       part.beltFit === other.beltFit &&
       part.headbandFit === other.headbandFit &&
       part.useRigFingers === other?.useRigFingers &&
@@ -954,6 +954,7 @@ const characterModelPiece = (
     tuckJacket: plan.tuckJacket,
     tuckWaist: plan.tuckWaist,
     tuckCuffs: plan.tuckCuffs,
+    gatherWaist: plan.gatherWaist,
     beltFit: plan.beltFit,
     hideFringe: plan.hideFringe,
     openCrown: plan.openCrown,

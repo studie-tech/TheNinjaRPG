@@ -1740,6 +1740,26 @@ it("seats both bead mounts at equal depth on the jacket", () => {
   expect(position.getZ(2)).toBeCloseTo(0.15, 4);
 });
 
+it("gathers the waist without dragging the separate sleeve into the belt", () => {
+  const geometry = new BufferGeometry();
+  const vertices = new BufferAttribute(
+    new Float32Array([
+      0.18, 0.96, 0, 0, 0.96, 0.13, -0.18, 0.96, 0, 0.18, 0.96, 0, 0.25, 0.95, 0.07,
+      0.31, 0.96, 0, 0.18, 1.3, 0,
+    ]),
+    3,
+  );
+  geometry.setAttribute("position", vertices);
+  geometry.setIndex([0, 1, 2, 3, 4, 5, 0, 1, 6]);
+  const skirt = geometry.clone();
+  fitCharacterSeparates(geometry, { gatherWaist: "robe" });
+  expect(vertices.getX(0)).toBeCloseTo(0.162, 4);
+  expect(vertices.getX(3)).toBeGreaterThan(0.19);
+  expect(vertices.getX(6)).toBeCloseTo(0.18, 4);
+  fitCharacterSeparates(skirt, { gatherWaist: "skirt" });
+  expect(skirt.getAttribute("position").getX(3)).toBeCloseTo(0.1584, 4);
+});
+
 it("keeps the narrow belt closed while removing the side pouch and its clasp", () => {
   const geometry = new BufferGeometry();
   const vertices = new BufferAttribute(
