@@ -28,6 +28,7 @@ import {
 import {
   beltCutFor,
   coveredBeadEnds,
+  fitsMantle,
   fitsWardrobeBandana,
   foxEarNape,
   hasFittedFringe,
@@ -529,6 +530,13 @@ export const characterModelAppearancePlan = (
           : ("band" as const)
       : undefined;
   const cloak = covering.some(({ profile }) => profile === "hooded-cloak");
+  const cloakCut = jacketCloak
+    ? wrappedCollar
+      ? ("cape" as const)
+      : ("cloak" as const)
+    : fitted && cloak && fitsMantle(covering)
+      ? ("mantle" as const)
+      : undefined;
   // A cloak or outer layer supports the braids higher than the base shirt.
   const outerLayer = covering.some(({ profile }) =>
     ["plate", "kitsune-armor", "rugged-flak-jacket", "robe", "scarf"].includes(profile),
@@ -746,10 +754,8 @@ export const characterModelAppearancePlan = (
               : undefined,
         underPlate: jacketPlate && layer.profile === "leather",
         pinToLeather:
-          jacketCloak && layer.profile === "hooded-cloak"
-            ? wrappedCollar
-              ? ("cape" as const)
-              : ("cloak" as const)
+          layer.profile === "hooded-cloak"
+            ? cloakCut
             : jacketPlate && layer.profile === "plate"
               ? ("plate" as const)
               : jacketSash && layer.profile === "sash"

@@ -427,6 +427,8 @@ export const coveredBeadEnds = (layers: SpriteAppearance["layers"]) => {
 };
 
 const drapeOver = new Map<string, string>();
+for (const top of [...collars, "robe"])
+  drapeOver.set(layerKey("beads", "hooded-cloak", top), "hooded-cloak");
 drapeOver.set(layerKey("beads", "scarf", "leather"), "leather");
 for (const jewelry of ["beads", "necklace"]) {
   for (const garment of jewelryCollars)
@@ -477,6 +479,39 @@ for (const top of scarfTops) {
 allowThirdLayer("scarf", "hooded-cloak", scarfAccessories);
 allowThirdLayer("scarf", "robe", ["armarmour", "sash", "necklace", "hooded-cloak"]);
 allowThirdLayer("scarf", "plate", ["robe", "rugged-flak-jacket"]);
+// Fold the hood below headwear and pull the side panels behind the wrists.
+const mantleFits = new Map<string, readonly string[]>();
+const allowMantle = (outer: string, accessories: readonly string[]) => {
+  allowThirdLayer("hooded-cloak", outer, accessories);
+  mantleFits.set(outer, accessories);
+};
+allowMantle(shortFoxEars, ["beads"]);
+allowMantle("plate", [
+  "armarmour",
+  "beads",
+  "bracelet",
+  "gem",
+  "helmet-horned",
+  "kitsune-armor",
+]);
+allowMantle("armarmour", ["bracelet"]);
+allowMantle("beads", ["kitsune-armor"]);
+allowMantle("robe", ["beads", "plate"]);
+allowMantle("rugged-flak-jacket", [
+  "armarmour",
+  "beads",
+  "bracelet",
+  "gem",
+  "helmet-horned",
+  "scarf",
+]);
+
+export const fitsMantle = (layers: SpriteAppearance["layers"]) =>
+  layers.some(({ profile }) => {
+    const accessories = mantleFits.get(profile);
+    return accessories && layers.some((other) => accessories.includes(other.profile));
+  });
+
 allowThirdLayer("hooded-cloak", "plate", [
   "hood",
   "hood-horned",

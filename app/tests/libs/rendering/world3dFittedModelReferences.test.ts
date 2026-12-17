@@ -1945,7 +1945,10 @@ it.each(["Male", "Female"])(
       { slot: "ITEM_1", profile: "hooded-cloak", color: "black" },
       { slot: "ITEM_2", profile: "scarf", color: "red" },
     ]);
-    expect(fittedModelReferences(tucked, lookup)).toBeUndefined();
+    const tuckedFit = fittedModelReferences(tucked, lookup);
+    expect(tuckedFit?.size).toBe(tucked.layers.length);
+    expect(tuckedFit?.has("scarf")).toBe(true);
+    expect(tuckedFit?.has("hooded-cloak")).toBe(true);
   },
 );
 
@@ -2344,7 +2347,7 @@ it.each(["Male", "Female"])(
         ) {
           expect(withBeads?.get(profile)?.sha256).toBe(variant.sha256);
           expect(withBeads?.get("beads")?.sha256).toBe(fitted.beads.manifest.sha256);
-        } else if (profile === "hooded-cloak" && id === "ce0mFLGVHWramfRoOzc-g") {
+        } else if (profile === "hooded-cloak") {
           expect(withBeads?.get(profile)?.sha256).toBe(variant.sha256);
           expect(withBeads?.get("beads")?.sha256).toBe(fitted.beads.overCloak.sha256);
         } else if (id !== "hood" && id !== "hood-horned" && id !== "helmet-horned") {
@@ -5598,6 +5601,13 @@ it.each(["Male", "Female"])(
       [belt, wear("CHEST", "kitsune-armor"), wear("LEGS", "skirt")],
       [belt, wear("CHEST", "rugged-flak-jacket"), wear("ITEM_1", "plate")],
       [belt, wear("CHEST", "plate"), wear("ITEM_1", "hooded-cloak")],
+      [wear("ITEM_1", "hooded-cloak"), wear("ITEM_2", "beads"), wear("CHEST", "plate")],
+      [
+        wear("CHEST", "rugged-flak-jacket"),
+        wear("ITEM_1", "hooded-cloak"),
+        wear("KEYSTONE", "bracelet"),
+      ],
+      [wear("CHEST", "robe"), wear("ITEM_1", "hooded-cloak"), wear("ITEM_2", "beads")],
       [belt, wear("CHEST", "plate"), wear("KEYSTONE", "bracelet")],
       [belt, jacket, wear("KEYSTONE", "bracelet")],
       [belt, wear("CHEST", "robe"), wear("KEYSTONE", "bracelet")],

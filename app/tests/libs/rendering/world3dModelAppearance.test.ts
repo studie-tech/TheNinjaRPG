@@ -734,6 +734,29 @@ describe("3D appearance selection", () => {
     expect(plan("plate", "mask", false)).not.toContain(true);
   });
 
+  it("pulls the fitted cape behind layered sleeves only for supported outfits", () => {
+    const plan = (accessory: string, fitted = true) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "male",
+          layers: [
+            { slot: "CHEST", profile: "plate", color: "gray" },
+            { slot: "ITEM_1", profile: "hooded-cloak", color: "black" },
+            { slot: "ITEM_2", profile: accessory, color: "red" },
+          ],
+        },
+        new Map(["hooded-cloak", "plate", accessory].map((id) => [id, profile(id)])),
+        "walk",
+        fitted,
+        "shoulders",
+      ).map((piece) => piece.pinToLeather);
+    expect(plan("armarmour")).toEqual([undefined, "mantle", undefined]);
+    expect(plan("beads")).toEqual([undefined, "mantle", undefined]);
+    expect(plan("wide-hat")).not.toContain("mantle");
+    expect(plan("armarmour", false)).not.toContain("mantle");
+  });
+
   it("folds a raised cloak under hair supplied by fox ears", () => {
     for (const [id, nape] of [
       ["ce0mFLGVHWramfRoOzc-g", "high"],
