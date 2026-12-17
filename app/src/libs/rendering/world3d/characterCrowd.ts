@@ -1,8 +1,7 @@
-import type { AnimationClip, BufferGeometry, Camera, Material } from "three";
+import type { AnimationClip, Camera, Material } from "three";
 import {
   Bone,
   Box3,
-  BufferAttribute,
   Color,
   DynamicDrawUsage,
   Float32BufferAttribute,
@@ -29,7 +28,11 @@ import {
   characterBlink,
   hasCharacterEyes,
 } from "@/libs/rendering/world3d/characterShading";
-import { extendCharacterSkinShader } from "@/libs/rendering/world3d/characterSkinning";
+import {
+  compactSkinInfluences,
+  compactSkinShader,
+  extendCharacterSkinShader,
+} from "@/libs/rendering/world3d/characterSkinning";
 import { discardCharacterLabels } from "@/libs/rendering/world3d/modelRegions";
 
 /**
@@ -178,7 +181,7 @@ export const createCharacterCrowd = (
         if (source.skeleton !== model.skeleton)
           throw new Error("Crowd pieces must share the canonical rig");
         geometry.applyMatrix4(source.bindMatrix);
-        compact = compactCrowdSkin(geometry);
+        compact = compactSkinInfluences(geometry);
       } else {
         let parent = source.parent;
         let joint = -1;
@@ -351,52 +354,15 @@ export const createCharacterCrowd = (
   }
 };
 
-/** Crowd vertices are posed only on the GPU. Keep each active influence at source precision. */
-const compactCrowdSkin = (geometry: BufferGeometry) => {
-  const weights = geometry.getAttribute("skinWeight");
-  const joints = geometry.getAttribute("skinIndex");
-  if (
-    !(weights instanceof BufferAttribute) ||
-    !(joints instanceof BufferAttribute) ||
-    weights.itemSize !== 4 ||
-    joints.itemSize !== 4 ||
-    weights.count !== joints.count ||
-    "isFloat16BufferAttribute" in weights ||
-    "isFloat16BufferAttribute" in joints
-  )
-    return false;
-  let width = 1;
-  for (let i = 0; i < weights.count; i++) {
-    if (weights.getZ(i) !== 0 || weights.getW(i) !== 0) return false;
-    if (weights.getY(i) !== 0) width = 2;
-  }
-  for (const name of ["skinIndex", "skinWeight"]) {
-    const source = name === "skinIndex" ? joints : weights;
-    const values = source.array.slice(0, source.count * width);
-    for (let i = 0; i < source.count; i++) {
-      values[i * width] = source.array[i * 4] ?? 0;
-      if (width === 2) values[i * width + 1] = source.array[i * 4 + 1] ?? 0;
-    }
-    const packed = new BufferAttribute(values, width, source.normalized);
-    packed.gpuType = source.gpuType;
-    geometry.setAttribute(name, packed);
-  }
-  return true;
-};
-
 // Rigid equipment and sparse skinning avoid fetching four pose matrices for one active influence.
 const activeBonesShader = `
-  #ifdef USE_SKINNING
+  #ifdef CROWD_COMPACT_SKIN
+    ${compactSkinShader}
+  #elif defined(USE_SKINNING)
     mat4 boneMatX = skinWeight.x > 0.0 ? getBoneMatrix(skinIndex.x) : mat4(0.0);
     mat4 boneMatY = skinWeight.y > 0.0 ? getBoneMatrix(skinIndex.y) : mat4(0.0);
-    #ifdef CROWD_COMPACT_SKIN
-      // WebGL fills missing w with one. Zero its matrix in every pass.
-      mat4 boneMatZ = mat4(0.0);
-      mat4 boneMatW = mat4(0.0);
-    #else
-      mat4 boneMatZ = skinWeight.z > 0.0 ? getBoneMatrix(skinIndex.z) : mat4(0.0);
-      mat4 boneMatW = skinWeight.w > 0.0 ? getBoneMatrix(skinIndex.w) : mat4(0.0);
-    #endif
+    mat4 boneMatZ = skinWeight.z > 0.0 ? getBoneMatrix(skinIndex.z) : mat4(0.0);
+    mat4 boneMatW = skinWeight.w > 0.0 ? getBoneMatrix(skinIndex.w) : mat4(0.0);
   #endif
 `;
 

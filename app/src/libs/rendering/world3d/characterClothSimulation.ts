@@ -121,7 +121,7 @@ export const createCharacterClothSimulation = (
         const joints = geometry.getAttribute(j),
           weights = geometry.getAttribute(w);
         if (!joints || !weights) continue;
-        for (let component = 0; component < 4; component++) {
+        for (let component = 0; component < weights.itemSize; component++) {
           const bone = mesh.skeleton.bones[joints.getComponent(index, component)],
             particle = bone && byBone.get(bone),
             weight = weights.getComponent(index, component);

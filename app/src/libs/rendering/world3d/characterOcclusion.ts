@@ -28,7 +28,7 @@ export const createCharacterOcclusion = (actor: Group) => {
       // skin blend only once per sample, regardless of mesh order.
       stencilZPass: ReplaceStencilOp,
     }),
-    paints = new Map<string, MeshBasicMaterial>([["false/false", material]]),
+    paints = new Map<string, MeshBasicMaterial>([["false/false/false", material]]),
     parts = new Map<Mesh, Mesh>(),
     originals = new Map<
       Material,
@@ -88,18 +88,22 @@ export const createCharacterOcclusion = (actor: Group) => {
         if (!mesh) {
           const extra = source.geometry.hasAttribute("skinWeight1"),
             floor = source.geometry.hasAttribute("_cloth_floor"),
-            key = `${extra}/${floor}`;
+            compact =
+              source instanceof SkinnedMesh &&
+              source.geometry.getAttribute("skinWeight")?.itemSize <= 2,
+            key = `${extra}/${floor}/${compact}`;
           let paint = paints.get(key);
           if (!paint) {
             paint = material.clone();
             paint.onBeforeCompile = (shader) =>
-              extendCharacterSkinShader(shader, { extra, floor });
+              extendCharacterSkinShader(shader, { extra, floor, compact });
             paint.customProgramCacheKey = () => `character-occlusion/${key}`;
             paints.set(key, paint);
           }
           if (source instanceof SkinnedMesh) {
             const skin = new SkinnedMesh(source.geometry, paint);
             skin.skeleton = source.skeleton;
+            skin.applyBoneTransform = source.applyBoneTransform;
             skin.bindMode = source.bindMode;
             skin.bindMatrix.copy(source.bindMatrix);
             mesh = skin;

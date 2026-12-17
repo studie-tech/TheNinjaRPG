@@ -409,7 +409,7 @@ const solidFollowerGeometry = (
         weights = geometry.getAttribute(`skinWeight${suffix}`);
       if (!indices || !weights) continue;
       for (let vertex = 0; vertex < indices.count; vertex++)
-        for (let component = 0; component < 4; component++)
+        for (let component = 0; component < weights.itemSize; component++)
           if (
             weights.getComponent(vertex, component) > 0 &&
             joints.has(indices.getComponent(vertex, component))

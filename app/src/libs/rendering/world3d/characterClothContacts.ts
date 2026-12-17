@@ -35,7 +35,7 @@ export const createCharacterClothContacts = (
       if (!joints || !weights) continue;
       for (let i = 0; i < (indices?.count ?? positions.count); i++) {
         const vertex = indices?.getX(i) ?? i;
-        for (let component = 0; component < 4; component++) {
+        for (let component = 0; component < weights.itemSize; component++) {
           if (weights.getComponent(vertex, component) < 0.25) continue;
           let bone = skeleton.bones[joints.getComponent(vertex, component)];
           // Twist and finger weights belong to anatomy; animated fabric must not inflate its rigid volume.

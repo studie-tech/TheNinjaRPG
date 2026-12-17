@@ -221,7 +221,7 @@ const skinBounds = (mesh: SkinnedMesh) => {
     vertex.fromBufferAttribute(positions, index);
     let sum = 0;
     for (const { joints, weights } of influences) {
-      for (let component = 0; component < 4; component++) {
+      for (let component = 0; component < weights.itemSize; component++) {
         const weight = weights.getComponent(index, component);
         if (!Number.isFinite(weight) || weight < 0)
           throw new Error("Shadow geometry requires finite nonnegative skin weights");
