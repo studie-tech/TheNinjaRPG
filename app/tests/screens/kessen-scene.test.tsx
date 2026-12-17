@@ -335,6 +335,94 @@ it("passes server timeDiff to useQuestDuelLosses for UTC midnight rollover", () 
   expect(lossesSpy.mock.calls.at(-1)?.[3]).toBe(45_000);
 });
 
+it.each([
+  [
+    "open, available, at location",
+    { atLocation: true, hideLocation: false, available: true, done: false },
+    4,
+  ],
+  [
+    "open, available, hidden location",
+    { atLocation: false, hideLocation: true, available: true, done: false },
+    4,
+  ],
+  [
+    "elsewhere with visible location",
+    { atLocation: false, hideLocation: false, available: true, done: false },
+    0,
+  ],
+  [
+    "locked behind an earlier objective",
+    { atLocation: true, hideLocation: false, available: false, done: false },
+    0,
+  ],
+  [
+    "already completed",
+    { atLocation: true, hideLocation: false, available: true, done: true },
+    0,
+  ],
+] as const)(
+  "passes mercyLosses to useQuestDuelLosses only when the briefing needs it (%s)",
+  (_label, state, expectedMercyLosses) => {
+    params.set("quest", "q1");
+    params.set("objective", "duel");
+    const earlierObjective = { id: "intro", task: "move_to_location" };
+    const duelObjective = {
+      id: "duel",
+      task: "win_kessen_challenge",
+      npcKey: "kazehiko",
+      tier: "standard",
+      mercyLosses: 4,
+      description: "",
+      sector: 724,
+      longitude: 10,
+      latitude: 7,
+      hideLocation: state.hideLocation,
+    };
+    mockUserContextValue({
+      data: {
+        userId: "player",
+        role: "USER",
+        sector: state.atLocation ? 724 : 100,
+        longitude: state.atLocation ? 10 : 1,
+        latitude: state.atLocation ? 7 : 1,
+        userQuests: [
+          {
+            questId: "q1",
+            quest: {
+              id: "q1",
+              name: "Cards at Dusk",
+              consecutiveObjectives: !state.available,
+              content: {
+                objectives: state.available
+                  ? [duelObjective]
+                  : [earlierObjective, duelObjective],
+              },
+            },
+          },
+        ],
+        questData: [
+          {
+            id: "q1",
+            goals: [
+              ...(state.available ? [] : [{ id: "intro", done: false }]),
+              { id: "duel", done: state.done },
+            ],
+          },
+        ],
+      },
+      isClerkLoaded: true,
+      isSignedIn: true,
+    });
+    const lossesSpy = vi
+      .spyOn(QuestDuelLosses, "useQuestDuelLosses")
+      .mockReturnValue(undefined);
+    render(<Screen />);
+    expect(lossesSpy).toHaveBeenCalled();
+    expect(lossesSpy.mock.calls.at(-1)?.[2]).toBe(expectedMercyLosses);
+  },
+);
+
 /** Complete engine state lets scene navigation exercise the real lazy-loaded table. */
 function rankedDuel(): KessenPvpMatchPayload {
   const deck = Array.from({ length: 13 }, () => "kessen-musashi-ken-swordsman");

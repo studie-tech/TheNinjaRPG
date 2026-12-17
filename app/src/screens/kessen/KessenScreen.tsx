@@ -212,10 +212,15 @@ function KessenHall() {
     challengeRequest && questUser
       ? findQuestChallenge(questUser, challengeRequest, "win_kessen_challenge")
       : null;
+  const questDuelNeedsLosses =
+    !!questDuel &&
+    !questDuel.done &&
+    questDuel.available &&
+    (questDuel.atLocation || questDuel.objective.hideLocation);
   const questDuelLosses = useQuestDuelLosses(
     challengeRequest,
     questDuel?.objective.npcKey,
-    questDuel ? questDuelSettings(questDuel.objective).mercyLosses : 0,
+    questDuelNeedsLosses ? questDuelSettings(questDuel.objective).mercyLosses : 0,
     timeDiff,
   );
   const [tab, setTab] = useState<KessenTab>(() => linkedTab ?? storedTab());
