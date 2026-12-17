@@ -13,6 +13,7 @@ import {
   coveredBeadEnds,
   fittedArtworkFingerprint,
   fittedModelReferences,
+  leatherCuffFor,
   matchesFittedArtwork,
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
@@ -5413,6 +5414,39 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "selects fitted cuffs only over the %s leather jacket",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const jacket = { slot: "CHEST", profile: "leather", color: "black" as const };
+    for (const [slot, profile, shape] of [
+      ["HAND_1", "armarmour", fitted.armarmour.overSleeves],
+      ["ITEM_1", "armarmour", fitted.armarmour.overSleeves],
+      ["KEYSTONE", "bracelet", fitted.bracelet.overCuff],
+    ] as const) {
+      const accessory = { slot, profile, color: "black" as const };
+      const look = withSpriteEquipment(starter, [jacket, accessory]);
+      const fit = fittedModelReferences(look, lookup);
+      expect(fit?.get(profile)?.sha256).toBe(shape.sha256);
+      expect(leatherCuffFor(fit)).toBe(profile);
+      expect(
+        fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+      ).toEqual(fit);
+      const gloves = {
+        slot: slot === "HAND_1" ? "ITEM_1" : "HAND_1",
+        profile: "gloves",
+        color: "black" as const,
+      };
+      const gloved = withSpriteEquipment(starter, [jacket, accessory, gloves]);
+      expect(Boolean(fittedModelReferences(gloved, lookup))).toBe(
+        profile === "armarmour",
+      );
+      const bare = withSpriteEquipment(starter, [accessory]);
+      expect(leatherCuffFor(fittedModelReferences(bare, lookup))).toBeUndefined();
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "checks the %s starter accessories against the other garments in either order",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });
@@ -5486,7 +5520,7 @@ it.each(["Male", "Female"])(
       [jacket, wear("ITEM_1", "beads")],
       [belt, wear("HAND_1", "armarmour"), jacket],
       [belt, wear("KEYSTONE", "bracelet"), wear("HAND_1", "armarmour")],
-      [jacket, wear("HAND_1", "armarmour")],
+      [jacket, wear("HAND_1", "armarmour"), wear("WAIST", "sash")],
     ]) {
       for (const order of [pieces, [...pieces].reverse()]) {
         expect(

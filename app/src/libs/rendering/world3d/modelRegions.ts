@@ -152,6 +152,7 @@ export const fitCharacterSeparates = (
   {
     coverForearms,
     sleeveFit,
+    jacketCuff,
     pinToLeather,
     tuckWaist,
     tuckCuffs,
@@ -159,6 +160,7 @@ export const fitCharacterSeparates = (
   }: Pick<
     CharacterModelPiece,
     | "sleeveFit"
+    | "jacketCuff"
     | "pinToLeather"
     | "coverForearms"
     | "tuckWaist"
@@ -166,6 +168,41 @@ export const fitCharacterSeparates = (
     | "beltFit"
   >,
 ) => {
+  if (jacketCuff) {
+    // Match the tapered sleeve centre line. Shorten the guard toward its wrist
+    // edge to keep the upper rim clear of the bent elbow and jacket front.
+    const female = jacketCuff.body === "female";
+    const guard = jacketCuff.profile === "armarmour";
+    const width = guard ? (female ? 0.78 : 0.81) : 0.86;
+    const length = guard ? 0.46 : 1;
+    const position = geometry.getAttribute("position");
+    const normal = geometry.getAttribute("normal");
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i),
+        y = position.getY(i),
+        z = position.getZ(i);
+      const side = Math.sign(x);
+      const centreX = side * ((female ? 0.236 : 0.255) - 0.14 * (y - 0.94));
+      const centreZ = 0.014 - 0.135 * (y - 0.94);
+      const shift = (length - 1) * (y - 0.913) + (guard && female ? 0.005 : 0);
+      position.setXYZ(
+        i,
+        centreX + (x - centreX) * width - side * 0.14 * shift,
+        y + shift,
+        centreZ + (z - centreZ) * width - 0.135 * shift,
+      );
+      if (normal) {
+        const nx = normal.getX(i) / width,
+          nz = normal.getZ(i) / width;
+        const ny =
+          (normal.getY(i) + (length - width) * (side * 0.14 * nx + 0.135 * nz)) /
+          length;
+        const magnitude = Math.hypot(nx, ny, nz) || 1;
+        normal.setXYZ(i, nx / magnitude, ny / magnitude, nz / magnitude);
+      }
+    }
+    return;
+  }
   if (beltFit) {
     // The starter waistband is narrower than the tunic that the belt also fits.
     geometry.scale(beltFit === "male" ? 0.96 : 0.9, 1, 0.99);

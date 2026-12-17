@@ -1659,6 +1659,34 @@ it.each(["female", "male"] as const)(
   },
 );
 
+it.each(["female", "male"] as const)(
+  "fits both %s guards along the sleeve without flattening the bracelet",
+  (body) => {
+    for (const profile of ["armarmour", "bracelet"] as const) {
+      const g = new BufferGeometry();
+      const position = new BufferAttribute(
+        new Float32Array([0.3, 0.91, 0.05, -0.3, 0.91, 0.05, 0.3, 1.04, 0.05]),
+        3,
+      );
+      const normal = new BufferAttribute(
+        new Float32Array([0.6, 0.8, 0, -0.6, 0.8, 0, 0, 1, 0]),
+        3,
+      );
+      g.setAttribute("position", position);
+      g.setAttribute("normal", normal);
+      fitCharacterSeparates(g, { jacketCuff: { profile, body } });
+      expect(position.getX(0)).toBeCloseTo(-position.getX(1));
+      expect(position.getX(0)).toBeLessThan(0.3);
+      expect(position.getY(2) - position.getY(0)).toBeCloseTo(
+        profile === "armarmour" ? 0.0598 : 0.13,
+        4,
+      );
+      expect(Math.hypot(normal.getX(0), normal.getY(0), normal.getZ(0))).toBeCloseTo(1);
+      expect(normal.getY(0)).toBeCloseTo(normal.getY(1));
+    }
+  },
+);
+
 it("keeps the buckle centered while clearing both wrist guards and the pouch", () => {
   const geometry = new BufferGeometry();
   const position = new BufferAttribute(
