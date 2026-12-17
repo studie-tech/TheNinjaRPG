@@ -35,6 +35,7 @@ import {
   hoodFoldFor,
   isFittedFoxTail,
   isHighScarf,
+  leatherCuffFor,
   needsCollarTuck,
   raisedHoodFit,
   resolveFittedDesignPreview,
@@ -146,6 +147,7 @@ export const loadCharacterModelAppearance = async (
       }),
     );
     signal.throwIfAborted();
+    const leatherCuff = leatherCuffFor(fitted);
     const plan = characterModelAppearancePlan(
       rendered,
       definitions,
@@ -153,6 +155,7 @@ export const loadCharacterModelAppearance = async (
       Boolean(fitted),
       hoodFoldFor(fitted?.get("hooded-cloak")),
       isHighScarf(fitted?.get("scarf")),
+      leatherCuff,
     );
     const { rig, motions, grips } = characterModelMotionPlan(
       plan,
@@ -222,11 +225,12 @@ export const loadCharacterModelAppearance = async (
     const contacts = pieces.flatMap(({ contact }) => (contact ? [contact] : []));
     const freeArms = fitted !== undefined && !grips.length && fitted.has("shirt");
     const beltedJacket = freeArms && fitted.has("leather") && fitted.has("belt");
-    const clearBeltPouch = appearance.body === "female" && beltedJacket;
+    const clearBeltPouch =
+      appearance.body === "female" && (beltedJacket || leatherCuff === "armarmour");
     const jacketGloves = pieces.some(({ piece }) => piece.sleeveFit);
     const glovedWaist =
       freeArms &&
-      fitted.has("gloves") &&
+      (fitted.has("gloves") || leatherCuff) &&
       (jacketGloves ||
         fitted.has("belt") ||
         (fitted.has("headband") && fitted.has("sash")));
@@ -300,6 +304,7 @@ export const loadCharacterModelAppearance = async (
               Boolean(fitted),
               hoodFoldFor(fitted?.get("hooded-cloak")),
               isHighScarf(fitted?.get("scarf")),
+              leatherCuff,
             ),
           );
           layouts.set(animation, matches);
@@ -321,6 +326,7 @@ export const characterModelAppearancePlan = (
   fitted = false,
   hoodFold?: ReturnType<typeof hoodFoldFor>,
   highScarf = false,
+  leatherCuff?: ReturnType<typeof leatherCuffFor>,
 ) => {
   // Geometry, coverage and palettes share the same verified definition in previews and gameplay.
   const catalog = {
@@ -638,8 +644,12 @@ export const characterModelAppearancePlan = (
         sleeveFit:
           leather &&
           layer.profile === "leather" &&
-          covering.some(({ profile }) => profile === "gloves")
+          (leatherCuff || covering.some(({ profile }) => profile === "gloves"))
             ? appearance.body
+            : undefined,
+        jacketCuff:
+          leatherCuff && layer.profile === leatherCuff
+            ? { body: appearance.body, profile: leatherCuff }
             : undefined,
         pinToLeather: leather && layer.profile === "necklace",
         tuckMask: maskedHood && layer.profile === "mask",
@@ -788,6 +798,8 @@ export const characterModelLayoutsMatch = (
       part.rigOnly === other.rigOnly &&
       part.coverForearms === other.coverForearms &&
       part.sleeveFit === other.sleeveFit &&
+      part.jacketCuff?.profile === other.jacketCuff?.profile &&
+      part.jacketCuff?.body === other.jacketCuff?.body &&
       part.pinToLeather === other.pinToLeather &&
       part.collarDrop === other.collarDrop &&
       part.tuckMask === other.tuckMask &&
@@ -900,6 +912,7 @@ const characterModelPiece = (
     hiddenRegions: plan.hiddenRegions,
     coverForearms: plan.coverForearms,
     sleeveFit: plan.sleeveFit,
+    jacketCuff: plan.jacketCuff,
     pinToLeather: plan.pinToLeather,
     tuckMask: plan.tuckMask,
     hideHands: plan.hideHands,

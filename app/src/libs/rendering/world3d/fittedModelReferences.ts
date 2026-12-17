@@ -132,6 +132,8 @@ for (const garment of ["belt", "leather"]) {
   allowThirdLayer(garment, "legarmour", ["tabi", "footarmour"]);
 }
 allowThirdLayer("belt", "necklace", ["beads", "scarf"]);
+allowThirdLayer("leather", "armarmour", ["headband", "ring", "gloves"]);
+allowThirdLayer("leather", "bracelet", ["headband", "ring"]);
 allowThirdLayer("belt", "hooded-cloak", [
   ...arms,
   ...neckwear,
@@ -703,10 +705,22 @@ fitOver(
 fitOver("sash", fitted.sash.overArmor, "plate", "kitsune-armor", "robe");
 fitOver("sash", fitted.sash.overSkirt, "skirt");
 fitOver("sash", fitted.sash.underPockets, "rugged-flak-jacket");
-fitOver("armarmour", fitted.armarmour.overSleeves, "plate", "rugged-flak-jacket");
+fitOver(
+  "armarmour",
+  fitted.armarmour.overSleeves,
+  "leather",
+  "plate",
+  "rugged-flak-jacket",
+);
 fitOver("armarmour", fitted.armarmour.overRobe, "robe");
 fitOver("bracelet", fitted.bracelet.overPlate, "plate");
-fitOver("bracelet", fitted.bracelet.overCuff, "armarmour", "rugged-flak-jacket");
+fitOver(
+  "bracelet",
+  fitted.bracelet.overCuff,
+  "leather",
+  "armarmour",
+  "rugged-flak-jacket",
+);
 fitOver("ring", fitted.ring.overGlove, "gloves");
 
 const highScarf = characterManifestReferenceValidator.parse(
@@ -1081,6 +1095,16 @@ const garmentPendants = new Map<string, CharacterManifestReference>([
 const collarScarf = characterManifestReferenceValidator.parse(
   fitted.scarf.overHighCollar,
 );
+export const leatherCuffFor = (
+  references?: ReadonlyMap<string, CharacterManifestReference>,
+) => {
+  if (!references?.has("leather")) return;
+  if (references.get("armarmour")?.sha256 === fitted.armarmour.overSleeves.sha256)
+    return "armarmour" as const;
+  if (references.get("bracelet")?.sha256 === fitted.bracelet.overCuff.sha256)
+    return "bracelet" as const;
+};
+
 export const isHighScarf = (reference?: CharacterManifestReference) =>
   reference === collarScarf;
 
@@ -3095,8 +3119,7 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
     if (profile === "crown") return !band;
     if (profile === "legarmour") return !has("tabi") && !has("footarmour");
     if (profile === "gloves") return true;
-    if (profile === "armarmour" || profile === "bracelet")
-      return !leather && !has("sash");
+    if (profile === "armarmour" || profile === "bracelet") return !has("sash");
     if (profile === "beads" || profile === "sash") return !leather;
     return [
       "gem",
