@@ -84,17 +84,45 @@ export const fitMaskUnderHood = (geometry: BufferGeometry) => {
   geometry.computeBoundingSphere();
 };
 
-/** Sweep the free end over the chest in bind space. Keep the roots on
- * the cheeks and give long beards extra lift above the bead strand. */
-export const sweepCharacterBeard = (
+/** Fit the beard and its surrounding headwear in bind space. Keep the
+ * roots on the cheeks and lift the free end above the collar or beads. */
+export const fitBeardContour = (
   geometry: BufferGeometry,
-  fit: "swept" | "raised",
+  fit: "swept" | "raised" | "strap" | "hood",
 ) => {
   const position = geometry.getAttribute("position");
   const lift = fit === "raised" ? 0.42 : 0.28;
   const forward = fit === "raised" ? 0.12 : 0.08;
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i);
+    if (fit === "strap" || fit === "hood") {
+      const x = position.getX(i),
+        z = position.getZ(i);
+      if (fit === "strap") {
+        // Leave the brim ribbons and rear ties anchored.
+        if (Math.abs(x) > 0.15 || z < -0.02) continue;
+        const jaw = 1 - MathUtils.smoothstep(y, 1.55, 1.65);
+        const side = MathUtils.smoothstep(Math.abs(x), 0.025, 0.07);
+        const chin = 1 - MathUtils.smoothstep(y, 1.515, 1.58);
+        position.setXYZ(
+          i,
+          x * (1 + 0.17 * jaw * side),
+          y,
+          z + 0.046 * chin * MathUtils.smoothstep(z, 0.025, 0.075),
+        );
+      } else {
+        const face = MathUtils.smoothstep(z, 0, 0.06);
+        const chin = face * (1 - MathUtils.smoothstep(y, 1.53, 1.63));
+        position.setXYZ(
+          i,
+          x * (1 + 0.25 * chin),
+          y - 0.06 * face * (1 - MathUtils.smoothstep(y, 1.5, 1.6)),
+          z,
+        );
+      }
+      continue;
+    }
+
     const length = 1.52 - y;
     if (length <= 0) continue;
     position.setY(i, y + length * lift);

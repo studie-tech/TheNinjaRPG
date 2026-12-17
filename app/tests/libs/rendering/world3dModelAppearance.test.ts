@@ -9,6 +9,7 @@ import {
 } from "@/libs/rendering/world3d/characterAppearance";
 import { colorCharacterGeometry } from "@/libs/rendering/world3d/characterColors";
 import {
+  fitBeardContour,
   fitCharacterBandana,
   fitCharacterJawContour,
   fitHoodFrames,
@@ -18,7 +19,6 @@ import {
   liftBeadsOverPendant,
   liftHoodEdge,
   lowerCharacterCollar,
-  sweepCharacterBeard,
   tuckCharacterHair,
 } from "@/libs/rendering/world3d/characterJawContour";
 import {
@@ -480,13 +480,17 @@ describe("3D appearance selection", () => {
         );
       const parts = choose("beard-long", true);
       expect(parts.map((p) => p.collarDrop)).toEqual([0, 0.037, 0.037]);
-      expect(parts.map((p) => p.beardSweep)).toEqual(["raised", undefined, undefined]);
-      expect(choose("beard-full", true)[0]?.beardSweep).toBe("swept");
+      expect(parts.map((p) => p.beardContour)).toEqual([
+        "raised",
+        undefined,
+        undefined,
+      ]);
+      expect(choose("beard-full", true)[0]?.beardContour).toBe("swept");
       expect(
-        choose("beard-stubble", true).every((p) => !p.collarDrop && !p.beardSweep),
+        choose("beard-stubble", true).every((p) => !p.collarDrop && !p.beardContour),
       ).toBe(true);
       expect(
-        choose("beard-long", false).every((p) => !p.collarDrop && !p.beardSweep),
+        choose("beard-long", false).every((p) => !p.collarDrop && !p.beardContour),
       ).toBe(true);
       const geometry = new BufferGeometry();
       const vertices = new BufferAttribute(
@@ -494,7 +498,7 @@ describe("3D appearance selection", () => {
         3,
       );
       geometry.setAttribute("position", vertices);
-      sweepCharacterBeard(geometry, "raised");
+      fitBeardContour(geometry, "raised");
       expect(vertices.getY(0)).toBeGreaterThan(1.42);
       expect(vertices.getZ(0)).toBeGreaterThan(0.1);
       expect(vertices.getY(1)).toBeCloseTo(1.55, 5);

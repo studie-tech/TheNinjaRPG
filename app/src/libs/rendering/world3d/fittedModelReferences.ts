@@ -1227,6 +1227,7 @@ export const beardFitFor = (beard: string | undefined, layers: readonly Layer[])
   let scarf = false;
   let helmet = false;
   let hood = false;
+  let hat = false;
   for (const { slot, profile } of layers) {
     if (
       profile === "plate" ||
@@ -1241,6 +1242,7 @@ export const beardFitFor = (beard: string | undefined, layers: readonly Layer[])
       jewelry.add(profile);
     } else if (profile === "hood-horned" && slot === "HEAD") hood = true;
     else if (profile === "scarf") scarf = true;
+    else if (profile === "wide-hat" && slot === "HEAD") hat = true;
     else if (fixedNecklines.has(profile)) return;
     else if (profile === "helmet-horned") helmet = true;
   }
@@ -1260,8 +1262,13 @@ export const beardFitFor = (beard: string | undefined, layers: readonly Layer[])
     !(beard === facialHair["Full Beard"] && !chest && !helmet)
   )
     return;
-  // Only a close shave fits inside the horned hood over a jacket.
-  if (hood && (!stubble || chest !== "leather")) return;
+  const full = beard === facialHair["Full Beard"];
+  if (hat && (!full || chest !== "plate" || jewelry.size)) return;
+  if (
+    hood &&
+    ((!stubble && !full) || chest !== "leather" || (full && jewelry.has("beads")))
+  )
+    return;
   if (trimmed && (chest !== "plate" || jewelry.size)) return;
   if (!stubble && helmet && jewelry.has("beads")) return;
   // A strand over a shirt sits closer to the body than one draped over plate.
@@ -1284,7 +1291,13 @@ export const beardFitFor = (beard: string | undefined, layers: readonly Layer[])
   // move together so the jewelry stays anchored during head turns.
   const lowered = wrappedPlate ? new Set(["scarf"]) : new Set(jewelry);
   if (chest && !wrappedPlate) lowered.add(chest);
-  return { chest, jewelry, drop, lowered, sweep, hood, scarf };
+  const headwear = hat ? "wide-hat" : hood ? "hood-horned" : undefined;
+  const contour = hat
+    ? ("strap" as const)
+    : hood && full
+      ? ("hood" as const)
+      : undefined;
+  return { chest, jewelry, drop, lowered, sweep, headwear, scarf, contour };
 };
 
 // A saved equipment slot and the physical location on a character are independent.
@@ -5201,7 +5214,7 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
           slot !== "beard" &&
           slot !== "hair" &&
           !clearOfBeard.has(profile) &&
-          !(cut?.hood && profile === "hood-horned") &&
+          profile !== cut?.headwear &&
           profile !== cut?.chest &&
           !(cut?.scarf && profile === "scarf") &&
           !cut?.jewelry.has(profile) &&

@@ -6233,8 +6233,8 @@ it.each(["Male", "Female"])(
     }
   },
 );
-it("leaves room for stubble inside a horned jacket hood while rejecting a full beard", () => {
-  for (const trait of ["Stubble", "Full Beard"]) {
+it("fits stubble and a full beard inside a horned jacket hood", () => {
+  for (const trait of ["Stubble", "Full Beard", "Long Beard"]) {
     const base = resolveSpriteAppearance({ gender: "Male", attributes: [trait] });
     const worn = withSpriteEquipment(base, [
       { slot: "HEAD", profile: "hood-horned", color: "blue" },
@@ -6243,8 +6243,26 @@ it("leaves room for stubble inside a horned jacket hood while rejecting a full b
       { slot: "WAIST", profile: "skirt", color: "gray" },
     ]);
     const refs = fittedModelReferences(worn, lookup);
-    if (trait === "Stubble") expect(refs?.size).toBe(worn.layers.length);
+    if (trait !== "Long Beard") expect(refs?.size).toBe(worn.layers.length);
     else expect(refs).toBeUndefined();
+  }
+});
+
+it("fits a wide hat strap around a full beard above plate in either order", () => {
+  const base = resolveSpriteAppearance({ gender: "Male", attributes: ["Full Beard"] });
+  const hat = { slot: "HEAD", profile: "wide-hat", color: "black" };
+  const plate = { slot: "CHEST", profile: "plate", color: "gray" };
+  const beads = { slot: "ITEM_2", profile: "beads", color: "white" };
+  for (const gear of [
+    [hat, plate],
+    [plate, hat],
+  ]) {
+    const worn = withSpriteEquipment(base, gear);
+    expect(fittedModelReferences(worn, lookup)?.get("beard-full")?.sha256).toBe(
+      fitted["beard-full"].withOpenCollar.sha256,
+    );
+    expect(beardFitFor("beard-full", worn.layers)?.contour).toBe("strap");
+    expect(beardFitFor("beard-full", [...gear, beads])).toBeUndefined();
   }
 });
 

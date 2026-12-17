@@ -27,6 +27,7 @@ import {
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import {
   type CharacterHairFit,
+  fitBeardContour,
   fitCharacterBandana,
   fitCharacterJawContour,
   fitHoodFrames,
@@ -37,7 +38,6 @@ import {
   liftHoodEdge,
   lowerCharacterCollar,
   rollCloakRim,
-  sweepCharacterBeard,
   tuckCharacterHair,
 } from "@/libs/rendering/world3d/characterJawContour";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
@@ -272,7 +272,7 @@ export const createCharacterModel = (
         if (piece.collarDrop) lowerCharacterCollar(geometry, piece.collarDrop);
         if (piece.frameFit) fitHoodFrames(geometry, piece.frameFit);
         if (piece.tuckMask) fitMaskUnderHood(geometry);
-        if (piece.beardSweep) sweepCharacterBeard(geometry, piece.beardSweep);
+        if (piece.beardContour) fitBeardContour(geometry, piece.beardContour);
         if (piece.jawContour) fitCharacterJawContour(geometry, piece.jawContour);
         if (
           piece.hiddenRegions?.size ||
@@ -485,7 +485,7 @@ export type CharacterModelPiece = {
   hiddenRegions?: ReadonlySet<number>;
   frameFit?: "glasses" | "hood-horned";
   tuckMask?: boolean;
-  beardSweep?: "swept" | "raised";
+  beardContour?: "swept" | "raised" | "strap" | "hood";
   jawContour?: string;
   rolledRim?: boolean;
   hoodOverJewelry?: boolean;
