@@ -55,6 +55,8 @@ it("restricts weapon sweeps to basic strikes with a melee grip", () => {
   for (const profile of [
     "katana",
     "dagger",
+    "hachiwara",
+    "saber",
     "streamered-leaf-spear",
     "serpent-broadsword",
   ])
