@@ -10,12 +10,14 @@ import {
   WORLD_WAR_SHRINES_PER_SIDE,
 } from "@/drizzle/constants";
 import {
+  actionLog,
   clan,
   gameSetting,
   notification,
   sector,
   userData,
   userRequest,
+  userVote,
   village,
   villageAlliance,
   villageElderVote,
@@ -47,7 +49,7 @@ import {
   startWorldWar,
 } from "@/server/utils/worldWar";
 import { defaultWarRules, defaultWorldWarRules } from "@/validators/war";
-import { insertUsers } from "../../setup/factories";
+import { insertClans, insertUsers } from "../../setup/factories";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -229,8 +231,10 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       war,
       villageElderVote,
       userRequest,
+      userVote,
       villageAlliance,
       notification,
+      actionLog,
       gameSetting,
       sector,
       villageStructure,
@@ -353,14 +357,16 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
         sector: 30,
       },
     ]);
-    await db.insert(clan).values({
-      id: "clan-hideout",
-      name: "Shadow Hideout",
-      villageId: "f-hideout",
-      founderId: "leader-hideout",
-      leaderId: "leader-hideout",
-      hasHideout: true,
-    });
+    await insertClans([
+      {
+        id: "clan-hideout",
+        name: "Shadow Hideout",
+        villageId: "f-hideout",
+        founderId: "leader-hideout",
+        leaderId: "leader-hideout",
+        hasHideout: true,
+      },
+    ]);
     await db
       .update(userData)
       .set({

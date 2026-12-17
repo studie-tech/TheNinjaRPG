@@ -45,7 +45,7 @@ import {
   STRONGHOLD_REESTABLISH_COST,
   VILLAGE_SYNDICATE_ID,
 } from "@/drizzle/constants";
-import type { UserData } from "@/drizzle/schema";
+import type { UserData, Village } from "@/drizzle/schema";
 import { clan, userData, village } from "@/drizzle/schema";
 import { getClanBoostCost, getClanBoostLevel } from "@/libs/clanBoost";
 import { isElderCandidateWithoutCutoff } from "@/libs/elder";
@@ -205,7 +205,7 @@ const isOutlawFaction = (
     | {
         villageId?: string | null;
         hasHideout?: boolean | null;
-        village?: { type: string } | null;
+        village?: Pick<Village, "type"> | null;
       }
     | null
     | undefined,
@@ -219,7 +219,7 @@ const isOutlawFaction = (
     clanInfo?.hasHideout ||
       clanInfo?.villageId === VILLAGE_SYNDICATE_ID ||
       clanInfo?.village?.type === "OUTLAW" ||
-      isFactionVillage(clanInfo?.village) ||
+      (clanInfo?.village && isFactionVillage(clanInfo.village)) ||
       users.some((u) => u?.isOutlaw || u?.villageId === VILLAGE_SYNDICATE_ID),
   );
 
