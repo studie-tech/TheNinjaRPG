@@ -770,6 +770,25 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    [
+      "mega-triceranuggy",
+      "ai-sprite-20261018-o3f0Z2uojGwDelp3fFnxU-main-554948137db1.webp",
+    ],
+    [
+      "mega-triceranuggy",
+      "ai-sprite-20261018-o3f0Z2uojGwDelp3fFnxU-thumbnail-05fe355f75eb.png",
+    ],
+    ["bristleback-boar", "Hzww9EQvYURJ1zlgKAM6bo95WClq4K0wxZUmJcvThgdVenO3"],
+    ["bristleback-boar", "Hzww9EQvYURJZO9XkcGaYQrBIUTu69nkMxWmS4ah0O7LVCp8"],
+    ["ice-bear", "Hzww9EQvYURJdqXmGaP62PI3ciLaYzgVX8FopBADxSrGmvQl"],
+    ["ice-bear", "Hzww9EQvYURJzVSXEzemvaQu94EYJs8HpxVzofny6iPtbgCZ"],
+    ["dune-camel", "Hzww9EQvYURJnQltfp5mojJ0EqeDCvBrNmZaXVdY97gSpOWi"],
+    ["dune-camel", "Hzww9EQvYURJwR88llT2j854CWbaITZyegfXimvd7s16cO0h"],
+    ["kugatsunagi", "ai-sprite-20261018-87b1bO9k4SI81KBYNoM8M-main-902d7ba56063.webp"],
+    [
+      "kugatsunagi",
+      "ai-sprite-20261018-87b1bO9k4SI81KBYNoM8M-thumbnail-308d3f3b4bd3.png",
+    ],
     ["shaper", "ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-main-9fb6fda3abcf.webp"],
     ["shaper", "ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-thumbnail-cef0333bc431.png"],
     ["shaper", "ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-main-2d9d7402c73f.webp"],
