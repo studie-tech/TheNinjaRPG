@@ -18,6 +18,7 @@ import {
   matchesFittedArtwork,
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
+  resolveFittedOutfit,
   usesWorkshopProportions,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
@@ -5911,3 +5912,66 @@ it.each(["Male", "Female"])(
     }
   },
 );
+
+it.each(["Male", "Female"])(
+  "renders one %s wearable per shared surface while retaining both weapons",
+  async (gender) => {
+    const base = resolveSpriteAppearance({ gender });
+    const right = { slot: "HAND_1", profile: "katana", color: "blue" };
+    const left = { ...right, slot: "HAND_2", mirror: true, color: "red" };
+    for (const [profile, first, last] of [
+      ["mask", "HEAD", "ITEM_6"],
+      ["piercing", "piercing", "KEYSTONE"],
+      ["necklace", "CHEST", "LEGS"],
+      ["crown", "HEAD", "KEYSTONE"],
+    ] as const) {
+      const lower = { slot: first, profile, color: "blue" };
+      const upper = { slot: last, profile, color: "red" };
+      const worn = withSpriteEquipment(base, [lower, upper, right, left]);
+      const saved = structuredClone(worn);
+      for (const layers of [worn.layers, [...worn.layers].reverse()]) {
+        const fit = await resolveFittedOutfit({ ...worn, layers }, lookup);
+        expect(fit?.appearance.layers.filter((l) => l.profile === profile)).toEqual([
+          upper,
+        ]);
+        expect(fit?.appearance.layers).toContainEqual(right);
+        expect(fit?.appearance.layers).toContainEqual(left);
+        expect(fit?.references.has(profile)).toBe(true);
+      }
+      expect(worn).toEqual(saved);
+      const removed = withSpriteEquipment(base, [lower, right, left]);
+      expect((await resolveFittedOutfit(removed, lookup))?.appearance).toBe(removed);
+    }
+  },
+);
+
+it("rejects malformed or conflicting copies when resolving shared surfaces", async () => {
+  const base = resolveSpriteAppearance({ gender: "Male" });
+  const mask = { slot: "HEAD", profile: "mask", color: "red" };
+  const worn = withSpriteEquipment(base, [mask]);
+  for (const other of [
+    mask,
+    { ...mask, slot: "ITEM_7" },
+    { ...mask, slot: "ITEM_1", mirror: true },
+    { ...mask, slot: "THROWN" },
+  ]) {
+    expect(
+      await resolveFittedOutfit({ ...worn, layers: [...worn.layers, other] }, lookup),
+    ).toBeUndefined();
+  }
+  const arms = withSpriteEquipment(base, [
+    { ...mask, slot: "HAND_1", profile: "armarmour" },
+    { ...mask, slot: "HAND_2", profile: "armarmour", mirror: true },
+  ]);
+  expect(
+    (await resolveFittedOutfit(arms, lookup))?.appearance.layers
+      .filter((l) => l.profile === "armarmour")
+      .map((l) => l.slot),
+  ).toEqual(["HAND_2"]);
+  expect(
+    await resolveFittedOutfit(
+      withSpriteEquipment(arms, [{ ...mask, slot: "ITEM_3", profile: "bracelet" }]),
+      lookup,
+    ),
+  ).toBeUndefined();
+});

@@ -45,7 +45,7 @@ import {
   needsCollarTuck,
   raisedHoodFit,
   resolveFittedDesignPreview,
-  resolveFittedModelReferences,
+  resolveFittedOutfit,
   rollsCloakRim,
   scarfHairFor,
   usesCanonicalHands,
@@ -124,17 +124,15 @@ export const loadCharacterModelAppearance = async (
     signal.throwIfAborted();
     const publishedReference = (id: string) =>
       sources?.[id] ?? baseline?.profiles[id]?.manifest;
-    const preview = options.profiles?.size
+    const outfitFit = options.profiles?.size
       ? await resolveFittedDesignPreview(
           appearance,
           publishedReference,
           options.profiles,
         )
-      : undefined;
-    const fitted = options.profiles?.size
-      ? preview?.references
-      : await resolveFittedModelReferences(appearance, publishedReference);
-    const rendered = preview?.appearance ?? appearance;
+      : await resolveFittedOutfit(appearance, publishedReference);
+    const fitted = outfitFit?.references;
+    const rendered = outfitFit?.appearance ?? appearance;
     const modelIds = fitted ? [...fitted.keys()] : ids;
     signal.throwIfAborted();
     const definitions = new Map<string, CharacterModelProfile>();
