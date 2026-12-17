@@ -6491,6 +6491,78 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "chakra-rift", color: "brown" }],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzPdVceELO23pR7lfVXK58YSMqjdWDakGBhJAT",
+        "thumbnail-64j0C2CO8glAONdcCVX4Z.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "feathered-enforcer", color: "brown" }],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIze7ZeAL9S8VReqhaitN7XMmEsl9YOz6rxW2kD",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "gobblefather", color: "brown" }],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzUKZm0L4tgG54rhZmyW79QeA2jMJuavVRloUz",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "don-giblet", color: "brown" }],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz6g1tEQaB7NEUrDZFf5xPoqvmVXlzdJtb13hS",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "feathered-accountant", color: "brown" }],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz4XahL3ZAqlIcWXTdkU8Gpz39eEjMFSVxv7r6",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "corn-collector", color: "brown" }],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzMGhvHacLXcweuU7CfBRq2T3S1iWhVAz8GlbQ",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "baby-wocky", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-lrkoOwoDW2utSOeO_poNG-main-fc27ef0546ab.webp",
+        "ai-sprite-20261018-lrkoOwoDW2utSOeO_poNG-thumbnail-84e0e68ed105.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "hoard-mimic", color: "brown" }],
       },
       files: ["YSiQ76pzX3Pn9VlGHwiJ9.png"],
