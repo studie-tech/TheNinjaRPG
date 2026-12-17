@@ -12,6 +12,7 @@ import {
   fitCharacterBandana,
   fitCharacterJawContour,
   fitMaskUnderHood,
+  fitPlateJewelry,
   foldCharacterHood,
   liftBeadsOverPendant,
   liftHoodEdge,
@@ -744,6 +745,29 @@ describe("3D appearance selection", () => {
     geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(9), 1));
     maskCharacterRegions(geometry, robe[1]!);
     expect([...geometry.index!.array]).toEqual([3, 4, 5, 6, 7, 8]);
+  });
+
+  it("keeps the plate strand ends fixed and moves each centre bead as one piece", () => {
+    for (const stride of [6, 12]) {
+      const geometry = new BufferGeometry();
+      const position = new BufferAttribute(new Float32Array(27 * stride * 3), 3);
+      for (let i = 0; i < position.count; i++)
+        position.setXYZ(i, 0, 1.2, 0.15 + (i % stride) * 0.001);
+      geometry.setAttribute("position", position);
+      fitPlateJewelry(geometry, "strand");
+      for (const i of [0, 26 * stride]) {
+        expect(position.getY(i)).toBeCloseTo(1.2, 5);
+        expect(position.getZ(i)).toBeCloseTo(0.15, 5);
+      }
+      const centre = 13 * stride;
+      expect(position.getY(centre)).toBeGreaterThan(1.23);
+      expect(position.getZ(centre)).toBeGreaterThan(0.17);
+      expect(position.getZ(centre + stride - 1) - position.getZ(centre)).toBeCloseTo(
+        (stride - 1) * 0.001,
+        5,
+      );
+      expect(geometry.boundingBox?.max.y).toBeCloseTo(position.getY(centre), 5);
+    }
   });
 
   it("lifts only the front beads when a scarf supports both strands", () => {

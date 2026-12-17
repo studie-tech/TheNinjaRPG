@@ -375,6 +375,36 @@ export const liftHoodEdge = (geometry: BufferGeometry) => {
   geometry.computeBoundingSphere();
 };
 
+/** Keep the ends tucked into the plate collar. The solo chain follows
+ * the raised chest panels. Paired beads sit above the longer pendant. */
+export const fitPlateJewelry = (
+  geometry: BufferGeometry,
+  piece: "chain" | "strand",
+) => {
+  const position = geometry.getAttribute("position");
+  if (piece === "strand") {
+    // The plate strand has 27 individually indexed beads at every detail level.
+    const stride = position.count / 27;
+    if (stride !== 6 && stride !== 12) return;
+    for (let bead = 0; bead < 27; bead++) {
+      const weight = 1 - MathUtils.smoothstep(Math.abs(bead - 13), 0, 10);
+      for (let i = bead * stride; i < (bead + 1) * stride; i++) {
+        position.setY(i, position.getY(i) + 0.044 * weight);
+        position.setZ(i, position.getZ(i) + 0.035 * weight);
+      }
+    }
+  } else {
+    for (let i = 0; i < position.count; i++) {
+      const y = position.getY(i);
+      const forward = 1 - MathUtils.smoothstep(y, 1.34, 1.45);
+      position.setZ(i, position.getZ(i) + 0.023 * forward);
+    }
+    geometry.computeVertexNormals();
+  }
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+};
+
 /** Raise the centre of the bead strand over the pendant while keeping each bead rigid. */
 export const liftBeadsOverPendant = (geometry: BufferGeometry) => {
   const position = geometry.getAttribute("position");

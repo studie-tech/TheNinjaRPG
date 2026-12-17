@@ -30,6 +30,7 @@ import {
   fitCharacterBandana,
   fitCharacterJawContour,
   fitMaskUnderHood,
+  fitPlateJewelry,
   foldCharacterHood,
   liftBeadsOverPendant,
   liftHoodEdge,
@@ -252,6 +253,7 @@ export const createCharacterModel = (
         if (piece.hoodFold) foldCharacterHood(geometry, piece.hoodFold);
         if (piece.rolledRim) rollCloakRim(geometry);
         if (piece.hoodOverJewelry) liftHoodEdge(geometry);
+        if (piece.plateJewelry) fitPlateJewelry(geometry, piece.plateJewelry);
         if (piece.beadsOverPendant) liftBeadsOverPendant(geometry);
         if (piece.splitHem) blendCharacterHem(geometry, skeleton, skinJoints);
         if (piece.collarDrop) lowerCharacterCollar(geometry, piece.collarDrop);
@@ -477,6 +479,7 @@ export type CharacterModelPiece = {
   hidePouch?: "pants" | "belt";
   hideBuckle?: boolean;
   beadsOverPendant?: boolean;
+  plateJewelry?: "chain" | "strand";
   coverForearms?: boolean;
   sleeveFit?: "male" | "female";
   jacketCuff?: {
