@@ -38,8 +38,10 @@ export const shieldGuard = (clip: AnimationClip, side: 1 | -1) => {
       rotation = new Quaternion();
     for (const [i, t] of track.times.entries()) {
       const phase = t / clip.duration;
+      // Start above the thigh so the lower rim clears the leg during the lift.
       const lift =
-        MathUtils.smoothstep(phase, 0, 0.42) -
+        0.36 +
+        0.64 * MathUtils.smoothstep(phase, 0, 0.42) -
         0.25 * MathUtils.smoothstep(phase, 0.68, 1);
       if (guarding) {
         upper
@@ -54,7 +56,7 @@ export const shieldGuard = (clip: AnimationClip, side: 1 | -1) => {
         else rotation.multiplyQuaternions(upper, lower).invert().multiply(face);
       } else if (joint === "arm") {
         rotation
-          .setFromAxisAngle(roll, -side * 0.53)
+          .setFromAxisAngle(roll, -side * 0.65)
           .multiply(upper.setFromAxisAngle(pitch, 0.24 - 0.06 * lift));
       } else if (joint === "elbow") {
         rotation

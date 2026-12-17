@@ -1016,9 +1016,11 @@ export const characterModelAppearancePlan = (
         ...(profile.metadata.category === "body" && variants.animations
           ? { animations: variants.animations, rigOnly: fullCostume }
           : {}),
-        // Both the round and pointed shields need room for the plate sleeve.
+        // Blocking presents the shield face to the attacker. Plate sleeves
+        // also need the angled grip while the shield is lowered.
         shieldArm:
-          plate &&
+          fitted &&
+          (plate || animation === "block") &&
           held.includes(layer) &&
           (layer.profile === "weapon-f08fab6aa1" || layer.profile === "shield")
             ? layer.mirror
