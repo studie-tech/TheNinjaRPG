@@ -585,6 +585,22 @@ it.each([
   },
 );
 
+it("bounds melee distances and reserves them for rigs with custom animations", () => {
+  const { model } = customBodyResources();
+  const body = model.variants.male;
+  body.meleeReach = "stationary";
+  expect(characterModelProfileValidator.safeParse(model).success).toBe(true);
+  body.meleeReach = { slash: 1.25, thrust: 1.6, punch: 1.35 };
+  expect(characterModelProfileValidator.safeParse(model).success).toBe(true);
+  for (const distance of [0, -1, 9, Infinity]) {
+    body.meleeReach.punch = distance;
+    expect(characterModelProfileValidator.safeParse(model).success).toBe(false);
+  }
+  body.meleeReach = "stationary";
+  delete body.animations;
+  expect(characterModelProfileValidator.safeParse(model).success).toBe(false);
+});
+
 it("requires a complete texture-free custom motion set on a skinned body", () => {
   const f = customBodyResources();
   expect(characterModelProfileValidator.safeParse(f.model).success).toBe(true);

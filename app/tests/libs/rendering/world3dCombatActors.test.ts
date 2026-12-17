@@ -615,6 +615,52 @@ it("closes a neighbouring melee gap at impact, keeps picking on the visible figh
   expect(record.proxy.position.z).toBe(0);
 });
 
+it("uses the custom rig's reach for each melee cue and leaves stationary actors in place", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.snapshot.battle = {
+    ...f.snapshot.battle,
+    usersState: [
+      f.snapshot.battle.usersState[0]!,
+      { ...f.snapshot.battle.usersState[1]!, longitude: 2 },
+    ],
+  };
+  f.actors.sync(f.snapshot);
+  f.actors.snap(true);
+  f.update(0);
+  const record = f.actors.records.get("a")!;
+  const motion = record.visual!.motion!;
+  const user = record.user;
+  const origin = f.actors.position("a")!.clone();
+  const reach = { slash: 1.4, punch: 1.25, thrust: 3 };
+  for (const [i, animation] of (
+    ["slash", "punch", "thrust", "slash"] as const
+  ).entries()) {
+    motion.meleeReach = i === 3 ? "stationary" : reach;
+    f.snapshot.battle = {
+      ...f.snapshot.battle,
+      usersState: [
+        {
+          ...user,
+          spriteAction: { id: String(i), animation, longitude: 2, latitude: 2 },
+        },
+        f.snapshot.battle.usersState[1]!,
+      ],
+    };
+    f.actors.sync(f.snapshot);
+    f.update(2000 * i);
+    f.update(
+      2000 * i + (animation === "slash" ? 400 : animation === "thrust" ? 550 : 500),
+    );
+    expect(record.root.position.equals(origin)).toBe(true);
+    if (i >= 2) expect(record.art.position.length()).toBe(0);
+    else
+      expect(
+        origin.clone().add(record.art.position).distanceTo(f.actors.position("b")!),
+      ).toBeCloseTo(1.5 * reach[animation]);
+  }
+});
+
 it("keeps ranged, distant and reduced-motion attacks at their authoritative ground positions", async () => {
   const f = fixture();
   await f.actors.ready();
