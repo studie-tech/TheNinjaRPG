@@ -234,6 +234,9 @@ export const createCharacterModel = (
           geometry.scale(0.75, 1, 0.76).translate(0, -0.024, -0.008);
         else if (piece.headbandFit === "hair") geometry.scale(0.95, 1, 0.98);
         if (piece.crownOnScalp) geometry.scale(0.76, 1, 0.8).translate(0, 0, -0.007);
+        // Seat the lower rim just above the band, which sits lower on a bare scalp.
+        if (piece.crownOverBand)
+          geometry.translate(0, piece.crownOnScalp ? 0.022 : 0.046, 0);
         if (piece.hoodFold) foldCharacterHood(geometry, piece.hoodFold);
         if (piece.rolledRim) rollCloakRim(geometry);
         if (piece.hoodOverJewelry) liftHoodEdge(geometry);
@@ -462,6 +465,7 @@ export type CharacterModelPiece = {
   collarDrop?: number;
   hideFringe?: boolean;
   openCrown?: boolean;
+  crownOverBand?: boolean;
   crownOnScalp?: boolean;
   headbandFit?: "bare" | "hair";
   wrapFit?: "bare" | "hair" | "close";

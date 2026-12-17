@@ -1221,6 +1221,8 @@ describe("3D appearance selection", () => {
         hood,
         profile("hair-short", { category: "hair" }),
         profile("crown"),
+        profile("shirt"),
+        profile("headband"),
         profile("beard-full", { category: "beard" }),
       ].map((p) => [p.profile, p]),
     );
@@ -1235,6 +1237,14 @@ describe("3D appearance selection", () => {
         "idle",
         fitted,
       );
+    const band = { slot: "HEAD", profile: "headband", color: "black" };
+    const shirt = { slot: "shirt", profile: "shirt", color: "black" };
+    for (const style of [hair, beard]) {
+      const parts = plan([shirt, style, band, crown]);
+      expect(parts.filter((p) => p.crownOverBand)).toHaveLength(1);
+      expect(parts.find((p) => p.crownOverBand)?.crownOnScalp).toBe(style === beard);
+      expect(plan([shirt, style, crown]).some((p) => p.crownOverBand)).toBe(false);
+    }
     expect(plan([crown, beard]).find((p) => p.crownOnScalp)?.variant).toBe(
       definitions.get("crown")?.variants.male.main[0],
     );
