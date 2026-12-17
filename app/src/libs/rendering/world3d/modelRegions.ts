@@ -229,6 +229,7 @@ export const fitCharacterSeparates = (
     underPlate,
     coverForearms,
     sleeveFit,
+    braceletSleeve,
     jacketCuff,
     pinToLeather,
     tuckJacket,
@@ -240,6 +241,7 @@ export const fitCharacterSeparates = (
   }: Pick<
     CharacterModelPiece,
     | "sleeveFit"
+    | "braceletSleeve"
     | "jacketCuff"
     | "pinToLeather"
     | "underPlate"
@@ -253,6 +255,7 @@ export const fitCharacterSeparates = (
   >,
   bones?: readonly { name: string }[],
 ) => {
+  if (braceletSleeve && bones) fitBraceletSleeve(geometry, braceletSleeve, bones);
   const mantle = pinToLeather === "mantle";
   if (pinToLeather === "cloak" || pinToLeather === "cape" || mantle) {
     // The collar wraps around the neck. The hood and cape stay behind the
@@ -690,5 +693,45 @@ export const fitCharacterSeparates = (
       const taper = 1 - 0.26 * Math.min(1, (0.445 - y) / 0.045);
       position.setXYZ(i, center + (x - center) * taper, y, z * taper);
     }
+  }
+};
+
+/** Draw the sleeve under the bracelet, leaving the waist and opposite arm alone. */
+const fitBraceletSleeve = (
+  geometry: BufferGeometry,
+  body: "male" | "female",
+  bones: readonly { name: string }[],
+) => {
+  const position = geometry.getAttribute("position");
+  const joints = geometry.getAttribute("skinIndex");
+  const weights = geometry.getAttribute("skinWeight");
+  const elbow = bones.findIndex(({ name }) => name === "elbow1");
+  const hand = bones.findIndex(({ name }) => name === "hand1");
+  if (!joints || !weights || elbow < 0 || hand < 0) return;
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (y < 0.85 || y > 1.035) continue;
+    let sleeve = 0;
+    let palm = 0;
+    for (let j = 0; j < 4; j++) {
+      const joint = joints.getComponent(i, j);
+      if (joint === elbow) sleeve += weights.getComponent(i, j);
+      if (joint === hand) palm += weights.getComponent(i, j);
+    }
+    if (sleeve + palm < 0.999) continue;
+    // Keep the cuff flexing with the hand without rolling it through the rigid band.
+    if (palm && y <= 0.95) {
+      joints.setXYZW(i, elbow, hand, 0, 0);
+      weights.setXYZW(i, 1 - palm / 2, palm / 2, 0, 0);
+    }
+    const cx = (body === "female" ? 0.236 : 0.255) - 0.14 * (y - 0.94);
+    const cz = 0.014 - 0.135 * (y - 0.94);
+    const x = position.getX(i) - cx,
+      z = position.getZ(i) - cz;
+    // Limit the radius along the sloped forearm and let it flare above and below the band.
+    const radius = 0.038 + Math.max(0, Math.abs(y - 0.92) - 0.03) * 0.12;
+    const distance = Math.hypot(x, z);
+    if (distance > radius)
+      position.setXYZ(i, cx + (x * radius) / distance, y, cz + (z * radius) / distance);
   }
 };

@@ -267,10 +267,11 @@ export const loadCharacterModelAppearance = async (
       pieces.some(
         ({ piece }) => piece.gatherWaist === "narrowLow" || piece.gatherWaist === "low",
       );
+    const robeBracelet = freeArms && fitted.has("robe") && fitted.has("bracelet");
     const walkClearance =
       appearance.body !== "female"
         ? undefined
-        : wideWaist || (skirtCuffs && fitted.has("robe"))
+        : wideWaist || robeBracelet || (skirtCuffs && fitted.has("robe"))
           ? ("wide" as const)
           : skirtCuffs || beltedJacket || narrowWaist || leatherCuff === "armarmour"
             ? ("regular" as const)
@@ -808,6 +809,14 @@ export const characterModelAppearancePlan = (
             covering.some(({ profile }) => profile === "gloves"))
             ? appearance.body
             : undefined,
+        braceletSleeve:
+          fitted &&
+          has("bracelet") &&
+          (layer.profile === "robe" ||
+            layer.profile === "plate" ||
+            (layer.profile === "armarmour" && !stackedCuff && has("belt")))
+            ? appearance.body
+            : undefined,
         jacketCuff:
           stackedCuff &&
           (layer.profile === "bracelet" ||
@@ -1052,6 +1061,7 @@ export const characterModelLayoutsMatch = (
       part.rigOnly === other.rigOnly &&
       part.coverForearms === other.coverForearms &&
       part.sleeveFit === other.sleeveFit &&
+      part.braceletSleeve === other.braceletSleeve &&
       part.jacketCuff?.profile === other.jacketCuff?.profile &&
       part.jacketCuff?.body === other.jacketCuff?.body &&
       part.jacketCuff?.stacked === other.jacketCuff?.stacked &&
@@ -1178,6 +1188,7 @@ const characterModelPiece = (
     hiddenRegions: plan.hiddenRegions,
     coverForearms: plan.coverForearms,
     sleeveFit: plan.sleeveFit,
+    braceletSleeve: plan.braceletSleeve,
     jacketCuff: plan.jacketCuff,
     underPlate: plan.underPlate,
     pinToLeather: plan.pinToLeather,
