@@ -219,6 +219,7 @@ export const createCharacterModel = (
         if (
           piece.sleeveFit ||
           piece.jacketCuff ||
+          piece.underPlate ||
           piece.pinToLeather ||
           piece.coverForearms ||
           piece.tuckJacket ||
@@ -456,7 +457,8 @@ export type CharacterModelPiece = {
   coverForearms?: boolean;
   sleeveFit?: "male" | "female";
   jacketCuff?: { body: "male" | "female"; profile: "armarmour" | "bracelet" };
-  pinToLeather?: "sash" | "necklace" | "beads" | "scarf";
+  underPlate?: boolean;
+  pinToLeather?: "plate" | "sash" | "necklace" | "beads" | "scarf";
   tuckJacket?: boolean | "sash";
   tuckWaist?: boolean;
   tuckCuffs?: boolean;

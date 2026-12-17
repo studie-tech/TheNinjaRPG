@@ -161,6 +161,19 @@ allowThirdLayer("belt", "necklace", ["beads", "scarf"]);
 allowThirdLayer("leather", "headband", ["crown"]);
 allowThirdLayer("belt", "headband", ["crown"]);
 allowThirdLayer("leather", "armarmour", ["headband", "ring", "gloves"]);
+allowThirdLayer("leather", "plate", [
+  ...arms,
+  ...footwear,
+  "crown",
+  "mask",
+  "piercing",
+  "glasses",
+  "headband",
+  "skirt",
+  "belt",
+  "sash",
+  "scarf",
+]);
 allowThirdLayer("leather", "sash", [
   ...arms,
   ...footwear,
@@ -366,6 +379,7 @@ for (const jewelry of ["beads", "necklace"]) {
   drapeOver.set(layerKey(jewelry, "kitsune-armor", "plate"), "kitsune-armor");
 }
 drapeOver.set(layerKey("plate", "rugged-flak-jacket", "sash"), "rugged-flak-jacket");
+drapeOver.set(layerKey("bracelet", "plate", "leather"), "leather");
 drapeOver.set(layerKey("beads", "plate", "rugged-flak-jacket"), "rugged-flak-jacket");
 
 // A tucked scarf and a lowered scarf expose the same jewelry anchors.
@@ -766,7 +780,7 @@ for (const id of ["crown", "piercing"] as const) {
 // The sleeveless plate leaves the underlying garment in charge of body coverage.
 fitOver("plate", fitted.plate.overKitsune, "kitsune-armor");
 fitOver("plate", fitted.plate.overRobe, "robe");
-fitOver("plate", fitted.plate.overJacket, "rugged-flak-jacket");
+fitOver("plate", fitted.plate.overJacket, "rugged-flak-jacket", "leather");
 fitOver(
   "hooded-cloak",
   fitted["hooded-cloak"].aboveShoulders,
@@ -3190,7 +3204,8 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
       (first?.profile === "skirt" ||
         first?.profile === "beads" ||
         first?.profile === "scarf" ||
-        first?.profile === "sash")
+        first?.profile === "sash" ||
+        first?.profile === "plate")
     )
       return true;
     if (pieces.length === 2 && first && second) {
