@@ -72,7 +72,7 @@ export const maskCharacterRegions = (
       : undefined;
   // A separate scarf supplies the collar. Keep the rear cloth and folded hood.
   const cape =
-    pinToLeather === "cape"
+    pinToLeather === "cape" || pinToLeather === "mantle"
       ? connectedPartsInside(geometry, (_, __, z) => z < 0)
       : undefined;
   const indices: number[] = [];
@@ -242,10 +242,11 @@ export const fitCharacterSeparates = (
   >,
   bones?: readonly { name: string }[],
 ) => {
-  if (pinToLeather === "cloak" || pinToLeather === "cape") {
+  const mantle = pinToLeather === "mantle";
+  if (pinToLeather === "cloak" || pinToLeather === "cape" || mantle) {
     // The collar wraps around the neck. The hood and cape stay behind the
     // shoulders, with the original joint weights driving the lower cloth.
-    if (pinToLeather === "cape") maskCharacterRegions(geometry, { pinToLeather });
+    if (pinToLeather !== "cloak") maskCharacterRegions(geometry, { pinToLeather });
     const back = connectedPartsInside(geometry, (_, __, z) => z < 0);
     const upper = connectedPartsInside(geometry, (_, y) => y > 1.1);
     const position = geometry.getAttribute("position");
@@ -265,7 +266,7 @@ export const fitCharacterSeparates = (
         position.setXYZ(
           i,
           x * 0.9,
-          y - 0.07 * crown,
+          y - 0.07 * crown - (mantle ? 0.043 : 0),
           Math.min(z, -0.143) + top * 0.03 + crown * 0.036,
         );
         continue;
@@ -276,7 +277,7 @@ export const fitCharacterSeparates = (
       const lift = top + (Math.max(0, Math.min(1, (y - 1.13) / 0.27)) - top) * side;
       position.setXYZ(
         i,
-        x * 0.9,
+        x * (mantle ? 0.74 : 0.9),
         y + 0.06 * top * (1 - 0.45 * edge),
         depth * (1 - lift) - lift * (0.07 + 0.035 * edge),
       );

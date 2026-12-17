@@ -466,6 +466,7 @@ export type CharacterModelPiece = {
     | "overPlate"
     | "overBeads"
     | "cape"
+    | "mantle"
     | "cloak"
     | "plate"
     | "sash"
