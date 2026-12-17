@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, ne, not, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { QUICK_PVP_SETTING, VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import {
@@ -41,22 +41,47 @@ export const quickEntries = (client: DrizzleClient, userId: string) =>
     .limit(1);
 
 const seeker = alias(userData, "quickSeeker");
-const alliance = villageAlliance;
 
 const effectiveVillage = (
   column: typeof userData.villageId | typeof seeker.villageId,
 ) => sql`COALESCE(NULLIF(${column}, ''), ${VILLAGE_SYNDICATE_ID})`;
 
+const opponentVillage = effectiveVillage(userData.villageId);
+const seekerVillage = effectiveVillage(seeker.villageId);
+
 /**
  * Quick PvP settles under open-world rules, where a village member who defeats someone
- * from their own or an allied village pays FRIENDLY_PRESTIGE_COST. Those pairs are never
- * matched (normalizing missing villages to Syndicate, as in battle initiation); outlaws
- * facing outlaws earn notoriety instead and may still meet.
+ * from their own or an allied village pays FRIENDLY_PRESTIGE_COST. Pair only opposing
+ * villages (normalizing missing villages to Syndicate, as in battle initiation), unless
+ * both fighters are outlaws, who earn notoriety instead.
  */
-const friendlyPair = sql`COALESCE(NOT (${userData.isOutlaw} AND ${seeker.isOutlaw})
- AND (${effectiveVillage(userData.villageId)} = ${effectiveVillage(seeker.villageId)} OR EXISTS (SELECT 1 FROM ${alliance}
- WHERE ${alliance.status} = 'ALLY' AND ((${alliance.villageIdA} = ${effectiveVillage(seeker.villageId)} AND ${alliance.villageIdB} = ${effectiveVillage(userData.villageId)})
- OR (${alliance.villageIdA} = ${effectiveVillage(userData.villageId)} AND ${alliance.villageIdB} = ${effectiveVillage(seeker.villageId)})))), FALSE)`;
+const eligiblePair = (client: DrizzleClient) =>
+  or(
+    and(eq(userData.isOutlaw, true), eq(seeker.isOutlaw, true)),
+    and(
+      ne(opponentVillage, seekerVillage),
+      notExists(
+        client
+          .select({ one: sql`1` })
+          .from(villageAlliance)
+          .where(
+            and(
+              eq(villageAlliance.status, "ALLY"),
+              or(
+                and(
+                  eq(villageAlliance.villageIdA, seekerVillage),
+                  eq(villageAlliance.villageIdB, opponentVillage),
+                ),
+                and(
+                  eq(villageAlliance.villageIdA, opponentVillage),
+                  eq(villageAlliance.villageIdB, seekerVillage),
+                ),
+              ),
+            ),
+          ),
+      ),
+    ),
+  );
 
 /** Find the oldest unexpired claimed, unbanned opponent who is not a village-mate or ally. */
 export const oldestQuickOpponent = (client: DrizzleClient, userId: string) =>
@@ -71,7 +96,7 @@ export const oldestQuickOpponent = (client: DrizzleClient, userId: string) =>
         fresh,
         ne(queue.userId, userId),
         eq(userData.isBanned, false),
-        not(friendlyPair),
+        eligiblePair(client),
       ),
     )
     .orderBy(asc(queue.createdAt), asc(queue.id))

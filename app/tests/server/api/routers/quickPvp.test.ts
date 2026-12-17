@@ -55,6 +55,29 @@ import {
 describeWithDatabase("Quick PvP", () => {
   const player = () => callerFor(quickPvpRouter, "one");
   const staff = () => callerFor(quickPvpRouter, "two");
+  const quickUser = (
+    id: string,
+    overrides: Partial<typeof userData.$inferInsert> = {},
+  ): Partial<typeof userData.$inferInsert> => ({
+    userId: id,
+    username: id,
+    rank: "CHUNIN",
+    role: "USER",
+    status: "AWAKE",
+    villageId: "home",
+    sector: 1,
+    level: 30,
+    experience: 1000,
+    curHealth: 100,
+    maxHealth: 100,
+    curChakra: 100,
+    maxChakra: 100,
+    curStamina: 100,
+    maxStamina: 100,
+    dailyPvpSilver: 19,
+    pvpSilverDay: getUtcDayKey(),
+    ...overrides,
+  });
   beforeEach(async () => {
     vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
     await resetTables(
@@ -81,28 +104,16 @@ describeWithDatabase("Quick PvP", () => {
       { id: "home", name: "Home", sector: 1, kageId: "kage" },
       { id: "other", name: "Other", sector: 2, kageId: "other-kage" },
     ]);
-    await insertUsers(
-      ["one", "two"].map((id, i) => ({
-        userId: id,
-        username: id,
-        rank: i ? "JONIN" : "CHUNIN",
-        role: i ? "HEAD_CONTENT" : "USER",
-        status: "AWAKE",
-        // Village-mates and allies never meet in Quick PvP; see the matching test below.
-        villageId: i ? "other" : "home",
-        sector: i + 1,
-        level: 30,
-        experience: 1000,
-        curHealth: 100,
-        maxHealth: 100,
-        curChakra: 100,
-        maxChakra: 100,
-        curStamina: 100,
-        maxStamina: 100,
-        dailyPvpSilver: 19,
-        pvpSilverDay: getUtcDayKey(),
-      })),
-    );
+    await insertUsers([
+      quickUser("one"),
+      // Village-mates and allies never meet in Quick PvP; see the matching test below.
+      quickUser("two", {
+        rank: "JONIN",
+        role: "HEAD_CONTENT",
+        villageId: "other",
+        sector: 2,
+      }),
+    ]);
     await insertDefaultAiProfile();
   });
   afterEach(async () => {
@@ -306,24 +317,7 @@ describeWithDatabase("Quick PvP", () => {
     const a = await player(),
       b = await staff(),
       db = await getTestDatabase();
-    await insertUsers([
-      {
-        userId: "three",
-        username: "three",
-        rank: "CHUNIN",
-        status: "AWAKE",
-        villageId: "other",
-        sector: 2,
-        level: 30,
-        experience: 1000,
-        curHealth: 100,
-        maxHealth: 100,
-        curChakra: 100,
-        maxChakra: 100,
-        curStamina: 100,
-        maxStamina: 100,
-      },
-    ]);
+    await insertUsers([quickUser("three", { villageId: "other", sector: 2 })]);
     await db
       .update(userData)
       .set({ villageId: "home" })
@@ -443,7 +437,7 @@ describeWithDatabase("Quick PvP", () => {
       db = await getTestDatabase();
     await db
       .update(userData)
-      .set({ villageId: "other", pvpSilverDay: "2000-01-01" })
+      .set({ pvpSilverDay: "2000-01-01" })
       .where(eq(userData.userId, "two"));
     await b.setEnabled({ enabled: true });
     await a.join();

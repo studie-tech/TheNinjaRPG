@@ -11,11 +11,7 @@ for (const expired of ["0", "1"]) {
     `releases a Quick PvP entry only when its PlanetScale expiry flag is set (${expired}) with %s input`,
     async (_label, input) => {
       const { database, statements } = planetScaleFixture((query) => {
-        if (
-          query.startsWith("select") &&
-          query.includes("NOT (") &&
-          !query.includes("quickSeeker")
-        )
+        if (query.startsWith("select") && query.includes("NOT ("))
           return {
             fields: [
               { name: "id", type: "VARCHAR" },
