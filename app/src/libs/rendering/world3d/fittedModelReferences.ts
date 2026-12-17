@@ -450,8 +450,12 @@ const layerShape = (
       continue;
     if (extra || layer.profile === outer.profile) return;
     extra = true;
-    // The forehead band leaves the fitted neckline and its drape unchanged.
-    if (layer.profile === "headband" && neckwear.includes(outer.profile)) continue;
+    // A fitted forehead band leaves the pair's existing cut unchanged.
+    if (
+      layer.profile === "headband" &&
+      (neckwear.includes(outer.profile) || clearsBand(outer.profile, inner.profile))
+    )
+      continue;
     if (
       inner.profile === "scarf" &&
       scarfJewelry.has(outer.profile) &&
@@ -2937,6 +2941,47 @@ const leatherSeparates = new Map([
   ["WAIST", "belt"],
 ]);
 
+// Keep the same fitted pair when adding a band. The two pieces can
+// exchange inventory slots without changing their seam or sleeve cut.
+const bandPairs = new Map([
+  [
+    "hooded-cloak",
+    [
+      ...arms,
+      "boots",
+      "tabi",
+      "footarmour",
+      ...collars,
+      "mask",
+      "piercing",
+      "robe",
+      "skirt",
+    ],
+  ],
+  [
+    "skirt",
+    [
+      ...arms,
+      "boots",
+      "tabi",
+      "footarmour",
+      "plate",
+      "robe",
+      "rugged-flak-jacket",
+      "sash",
+    ],
+  ],
+  ["plate", ["robe", "kitsune-armor", "rugged-flak-jacket"]],
+  ["sash", [...collars, "robe", "armarmour", "bracelet"]],
+  ["armarmour", [...collars, "robe", "bracelet"]],
+  ["bracelet", [...collars, "robe"]],
+  ["gloves", [...collars, "robe", "ring"]],
+  ["mask", collars],
+  ["legarmour", ["tabi", "footarmour"]],
+]);
+const clearsBand = (left: string, right: string) =>
+  bandPairs.get(left)?.includes(right) || bandPairs.get(right)?.includes(left);
+
 // A forehead band leaves the collar free. Each outer layer still needs
 // clearance for the other garments during turns and falls.
 const clearOfJacket = [...footwear, "piercing", "ring", ...neckwear];
@@ -3004,6 +3049,15 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
       ({ slot, profile }) =>
         slot !== "head" && profile !== anchor && !starterLayers.has(profile),
     );
+    const [first, second] = pieces;
+    if (
+      !belt &&
+      pieces.length === 2 &&
+      first &&
+      second &&
+      clearsBand(first.profile, second.profile)
+    )
+      return true;
     if (pieces.some(({ profile }) => outfits.has(profile))) {
       return (
         pieces.length <= 2 &&
