@@ -421,6 +421,37 @@ describe("combat scene startup", () => {
     expect(labels.children).toHaveLength(built);
   });
 
+  it("settles a seek when the requested IDs arrive without new asset rows", async () => {
+    const original = combatEffects.createCombatEffects;
+    const phases: boolean[] = [];
+    vi.spyOn(combatEffects, "createCombatEffects").mockImplementation((...args) => {
+      const effects = original(...args);
+      const sync = effects.sync;
+      effects.sync = (snapshot, initial = false) => {
+        phases.push(initial);
+        return sync(snapshot, initial);
+      };
+      return effects;
+    });
+    const fixture = start();
+    fixture.fighterArt.resolve(Texture.WHITE);
+    const scene = await fixture.scene;
+    fixture.tick();
+    phases.length = 0;
+    const battle = structuredClone(fixture.snapshot().battle);
+    battle.extraState.textureAssets = ["unknown"];
+    fixture.patchSnapshot({ battle });
+    scene.seek();
+    fixture.tick();
+    expect(phases).toEqual([true]);
+    fixture.patchSnapshot({ requestedIds: new Set(["unknown"]) });
+    fixture.tick();
+    expect(phases).toEqual([true, true]);
+    fixture.patchSnapshot({ battle: { ...battle, version: battle.version + 1 } });
+    fixture.tick();
+    expect(phases.at(-1)).toBe(false);
+  });
+
   it("loads static and looping replay artwork after a tail fetch without replacing existing effects", async () => {
     const original = combatEffects.createCombatEffects;
     let layer: ReturnType<typeof original> | undefined;

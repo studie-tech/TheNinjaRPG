@@ -31,7 +31,6 @@ import {
   VisualTag,
 } from "@/validators/combat";
 import {
-  makeBasicAttack,
   makeBattleUser,
   makeCombatAction,
   makeCompleteBattle,
@@ -1106,6 +1105,51 @@ describe("Pixi combat effects", () => {
     scene.effects.animate(40, false, false, null);
     expect(root?.children).toHaveLength(1);
   });
+  it("keeps a hidden fighter's overlay off a shared hex without hiding ground effects", async () => {
+    const scene = setup();
+    const target = makeBattleUser("hidden", {
+      hidden: true,
+      longitude: 3,
+      latitude: 1,
+    });
+    scene.snapshot.battle = makeCompleteBattle({
+      usersState: [target],
+      groundEffects: [scene.effect],
+      usersEffects: [
+        makeEffect(
+          "visual",
+          { staticAnimation: "animation" },
+          {
+            id: "attached",
+            creatorId: target.userId,
+            targetId: target.userId,
+            targetType: "user",
+          },
+        ),
+      ],
+    }) as unknown as ReturnedBattle;
+    await scene.effects.sync(scene.snapshot);
+    scene.effects.animate(0, false, false, null);
+    expect(scene.effects.container.getChildByLabel("attached")).toBeNull();
+    expect(scene.effects.container.getChildByLabel(scene.effect.id)?.visible).toBe(
+      true,
+    );
+  });
+
+  it("discards cast audio queued before a replay seek during movement", async () => {
+    const scene = setup();
+    await scene.effects.sync(scene.snapshot);
+    scene.effects.animate(0, false, true, null);
+    await scene.effects.sync(scene.snapshot, true);
+    scene.effects.animate(1, false, false, null);
+    scene.effects.animate(60, false, false, null);
+    expect(scene.play).not.toHaveBeenCalled();
+    scene.effect.power = 0;
+    await scene.effects.sync(scene.snapshot);
+    scene.effects.animate(70, false, false, null);
+    expect(scene.play.mock.calls).toEqual([["disappear.wav", 0.4]]);
+  });
+
   it("queues appearance and disappearance behind movement exactly once", async () => {
     const scene = setup();
     await scene.effects.sync(scene.snapshot);

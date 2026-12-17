@@ -3,7 +3,54 @@ import type { GameAsset } from "@/drizzle/schema";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import type { GroundEffect, ReturnedBattle, UserEffect } from "@/libs/combat/types";
 import type { TerrainHex } from "@/libs/hexgrid";
+import { combatEffectAssetIds } from "@/libs/rendering/combatEffectAssets";
 import { groundDecalBoundaries } from "@/libs/rendering/groundDecalBoundaries";
+
+/** Keep a replay seek silent even when its artwork metadata arrives on a later frame. */
+export const createCombatEffectSync = <T>(
+  sync: (snapshot: CombatEffectSnapshot, initial: boolean) => Promise<T>,
+) => {
+  let pendingSeek: Pick<ReturnedBattle, "id" | "version"> | undefined;
+  return (
+    snapshot: CombatEffectSnapshot & {
+      active: boolean;
+      requestedIds: ReadonlySet<string>;
+    },
+    seek: boolean,
+    initial: boolean,
+  ) => {
+    const { battle, assets, requestedIds } = snapshot;
+    if (
+      pendingSeek &&
+      (pendingSeek.id !== battle.id || pendingSeek.version !== battle.version)
+    )
+      pendingSeek = undefined;
+    const knownIds = new Set([...requestedIds, ...assets.map((asset) => asset.id)]);
+    const known = [
+      ...combatEffectAssetIds([...battle.groundEffects, ...battle.usersEffects]),
+      ...(battle.extraState.textureAssets ?? []),
+      ...(battle.extraState.sfxAssets ?? []),
+    ].every((id) => knownIds.has(id));
+    if (!known) {
+      if (seek) {
+        pendingSeek = { id: battle.id, version: battle.version };
+        // Release the former turn without creating records for unresolved artwork.
+        void sync(
+          {
+            ...snapshot,
+            sound: false,
+            battle: { ...battle, groundEffects: [], usersEffects: [] },
+          },
+          true,
+        );
+      }
+      return;
+    }
+    const quiet = seek || initial || !!pendingSeek;
+    pendingSeek = undefined;
+    return sync({ ...snapshot, sound: snapshot.active && snapshot.sound }, quiet);
+  };
+};
 
 /** Resolve effect visibility, shared ground edges and cast-scoped sound identities independently of the renderer. */
 export const planCombatEffects = (
@@ -37,7 +84,15 @@ export const planCombatEffects = (
     // Resolve inconsistent authored primaries before asynchronous texture loading.
     if (!selected || id < selected) primarySounds.set(key, id);
   };
-  for (const effect of [...next.battle.groundEffects, ...next.battle.usersEffects]) {
+  // A concealed or departed fighter can share a tile with a visible replacement.
+  // Drop its attached effects before choosing cast sounds or retaining artwork.
+  const users = new Map(next.battle.usersState.map((user) => [user.userId, user]));
+  const attached = next.battle.usersEffects.filter((effect) => {
+    const target = users.get(effect.targetId);
+    return target && !target.hidden && !target.leftBattle;
+  });
+  const effects = [...next.battle.groundEffects, ...attached];
+  for (const effect of effects) {
     selectPrimary(
       effect,
       effect.soundOrigin?.phase ?? "appear",
@@ -68,18 +123,13 @@ export const planCombatEffects = (
           ]),
     };
   };
-  const live = new Set(
-    [...next.battle.groundEffects, ...next.battle.usersEffects].map(
-      (effect) => effect.id,
-    ),
-  );
-  const users = new Map(next.battle.usersState.map((user) => [user.userId, user]));
+  const live = new Set(effects.map((effect) => effect.id));
   const displayed: { effect: GroundEffect | UserEffect; tile: TerrainHex }[] = [];
   for (const effect of next.battle.groundEffects) {
     const tile = grid.getHex({ col: effect.longitude, row: effect.latitude });
     if (tile) displayed.push({ effect, tile });
   }
-  for (const effect of next.battle.usersEffects) {
+  for (const effect of attached) {
     const user = users.get(effect.targetId);
     if (!user || !stillInBattle(user)) continue;
     const tile = grid.getHex({ col: user.longitude, row: user.latitude });
