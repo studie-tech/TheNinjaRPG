@@ -121,7 +121,7 @@ export const settleTerritoryWarCombat = async (
       points,
     );
   }
-  return (await resolveTerritoryWar(client, snapshot.id, now)).announcementId;
+  return resolveTerritoryWar(client, snapshot.id, now);
 };
 
 /**
@@ -143,8 +143,9 @@ export const notifyTerritoryWarChanged = async () => {
  * clan hideouts receive tokens; clans without hideouts receive clan points instead.
  * The caller owns the transaction so the guarded reward and announcement INSERT commit
  * together; this helper never starts its own transaction. Players' unread counters are
- * not touched here: the caller passes `announcementId` to `broadcastAnnouncement` after
- * commit, because one all-player UPDATE inside the transaction row-locked every player.
+ * not touched here: the caller passes the returned announcement id to
+ * `broadcastAnnouncement` after commit, because one all-player UPDATE inside the
+ * transaction row-locked every player.
  */
 export const resolveTerritoryWar = async (
   client: DrizzleClient,
@@ -152,12 +153,9 @@ export const resolveTerritoryWar = async (
   now = new Date(),
 ) => {
   const result = await executeResultForResolveTerritoryWar(client, now, id);
-  if (!result.rowsAffected) return { rowsAffected: 0, announcementId: undefined };
+  if (!result.rowsAffected) return undefined;
   const announcement = await executeRowsForResolveTerritoryWar(client, id);
-  return {
-    rowsAffected: result.rowsAffected,
-    announcementId: Number(announcement.insertId),
-  };
+  return Number(announcement.insertId);
 };
 
 /**
@@ -186,7 +184,7 @@ export const syncTerritoryWars = async (client: DrizzleClient, now = new Date())
         // Only scored, unresolved expiries need mixed-DML delivery: MySQL cannot
         // combine the guarded payout UPDATE with the announcement INSERT.
         // Use the deadline so delayed ticks retain the event's actual end/boost window.
-        const { announcementId } = await retryOnDeadlock(() =>
+        const announcementId = await retryOnDeadlock(() =>
           client.transaction((tx) => resolveTerritoryWar(tx, latest.id, latest.endsAt)),
         );
         if (announcementId) await broadcastAnnouncement(client, announcementId);
