@@ -1077,6 +1077,7 @@ export const wrapHairFit = (profile: string) => {
 };
 
 const wrapGarments = new Set([
+  "leather",
   "belt",
   ...footwear,
   ...arms,
@@ -3397,6 +3398,7 @@ const guardedLayers = new Set([
   ...starterLayers,
   ...arms,
   ...collars,
+  "sash",
   "scarf",
   "hood-horned",
   "helmet-horned",
@@ -3418,6 +3420,7 @@ const guardedLayers = new Set([
 // Ignore independent regions when choosing a sleeve or necklace cut. The
 // wardrobe still checks each part's slot, overlap and source revision.
 const guardClearance = new Set([
+  "sash",
   "skirt",
   "belt",
   "boots",
@@ -3453,10 +3456,13 @@ const guardDrapeClearance = new Set([
 const guardHeadwearClearance = new Set([
   ...guardSleeveClearance,
   ...arms,
+  "kitsune-armor",
   "leather",
   "plate",
 ]);
+const hoodEarringClearance = new Set([...guardSleeveClearance, ...arms, "leather"]);
 const guardCuts = new Map([
+  ["sash", guardDrapeClearance],
   ["armarmour", guardSleeveClearance],
   ["bracelet", guardSleeveClearance],
   ["helmet-horned", guardHeadwearClearance],
@@ -3478,27 +3484,33 @@ const fitsGuardedOutfit = (layers: readonly Layer[]) => {
   const plate = has("CHEST", "plate");
   const waistSkirt = has("WAIST", "skirt");
   const belted = has("WAIST", "belt");
-  if (helmet && !(plate || jacket)) return false;
-  if (hood && !jacket) return false;
+  const kitsune = has("CHEST", "kitsune-armor");
+  const sash = has("WAIST", "sash");
+  const armored = plate || kitsune;
+  if (helmet && !armored && !jacket) return false;
+  if (hood && !plate && !jacket) return false;
+  if (skirt && !(jacket || plate)) return false;
+  if (waistSkirt && (!(jacket || plate) || skirt)) return false;
+  if (sash && !(armored || jacket)) return false;
+  const lower = pants || guardedLegs || skirt;
   if (
     jacket &&
-    !pants &&
-    !skirt &&
-    !guardedLegs &&
-    !(waistSkirt && has("FEET", "boots"))
+    !lower &&
+    !(waistSkirt && has("FEET", "boots")) &&
+    (belted || !(helmet || has("HEAD", "crown")))
   )
     return false;
-  if (skirt && !jacket) return false;
-  if (waistSkirt && (!(jacket || plate) || skirt)) return false;
-  if (!belted && !waistSkirt && !pants && !guardedLegs && !skirt && !jacket)
-    return false;
+  if (!lower && !belted && !waistSkirt && !jacket) {
+    const cuff = plate && has("KEYSTONE", "bracelet");
+    const headband = has("HEAD", "headband") && !layers.some((l) => l.slot === "CHEST");
+    if (!cuff && !headband) return false;
+  }
   if (layers.some((l) => l.profile === "scarf") && (helmet || hood || jacket))
     return false;
-  // The sleeve cut has a second cuff for the keystone bracelet.
-  // A pendant on armor has a longer chain to clear the bead strand.
-  const stackedCuff = (jacket || plate) && has("KEYSTONE", "bracelet");
-  const stackedChain =
-    plate && has("KEYSTONE", "necklace") && layers.some((l) => l.profile === "beads");
+  // A bracelet sits on the cuff. Plate armor has a second chain cut
+  // with space for the strand regardless of which slot carries the pendant.
+  const stackedCuff = (jacket || armored) && has("KEYSTONE", "bracelet");
+  const stackedChain = plate && layers.some((l) => l.profile === "beads");
   const occupied = new Set<string>();
   for (const { slot, profile } of layers) {
     if (slot === "head" || slot === "beard") continue;
@@ -3508,7 +3520,7 @@ const fitsGuardedOutfit = (layers: readonly Layer[]) => {
     if (!region || (slot === "HEAD" && (helmet || hood)) || (slot === "LEGS" && skirt))
       continue;
     if (stackedCuff && profile === "bracelet") continue;
-    if (stackedChain && slot === "KEYSTONE" && profile === "necklace") continue;
+    if (stackedChain && profile === "necklace") continue;
     if (occupied.has(region)) return false;
     occupied.add(region);
   }
@@ -4987,7 +4999,11 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
             fits,
             starterLayers,
             layerClearance(profile, inner.profile),
-            guarded ? guardCuts.get(profile) : undefined,
+            !guarded
+              ? undefined
+              : profile === "piercing" && inner.profile === "hood-horned"
+                ? hoodEarringClearance
+                : guardCuts.get(profile),
           );
           if (!shape) return;
           result.set(profile, shape);
