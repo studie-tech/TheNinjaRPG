@@ -297,6 +297,7 @@ export const loadCharacterModelAppearance = async (
         : undefined;
     const shieldArm = plan.find(({ shieldArm }) => shieldArm)?.shieldArm;
     const raisedGrip = plan.find((piece) => piece.raisedGrip)?.raisedGrip;
+    const releaseLeft = plan.some((piece) => piece.releaseLeft);
     const leftCarry = plan.find((piece) => piece.leftCarry)?.leftCarry;
     const rightCarry = plan.find((piece) => piece.rightCarry)?.rightCarry;
     const carriedLoad = plan.some((piece) => piece.carriedLoad);
@@ -317,6 +318,7 @@ export const loadCharacterModelAppearance = async (
       ...(shieldArm ? { shieldArm } : {}),
       ...(armClearance ? { armClearance } : {}),
       ...(raisedGrip ? { raisedGrip } : {}),
+      ...(releaseLeft ? { releaseLeft } : {}),
       ...(leftCarry ? { leftCarry } : {}),
       ...(rightCarry ? { rightCarry } : {}),
       ...(carriedLoad ? { carriedLoad } : {}),
@@ -1056,6 +1058,12 @@ export const characterModelAppearancePlan = (
                   ? variants.motionSets?.main
                   : variants.motionSets?.offhand,
               isTwoHanded: twoHanded(layer),
+              releaseLeft:
+                fitted &&
+                ((layer.mirror &&
+                  ["sword", "katana", "dagger", "axe"].includes(layer.profile)) ||
+                  layer.profile === "paired-daggers" ||
+                  layer.profile === "paired-katana"),
               leftCarry:
                 fitted && layer.mirror && !twoHanded(layer)
                   ? carryFor(layer, drapedBack)
@@ -1200,6 +1208,7 @@ export const characterModelLayoutsMatch = (
       part.isTwoHanded === other?.isTwoHanded &&
       part.armClearance === other?.armClearance &&
       part.raisedGrip === other?.raisedGrip &&
+      part.releaseLeft === other?.releaseLeft &&
       part.leftCarry === other?.leftCarry &&
       part.rightCarry === other?.rightCarry &&
       part.carriedLoad === other?.carriedLoad &&

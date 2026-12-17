@@ -1818,6 +1818,34 @@ describe("3D appearance selection", () => {
     }
   });
 
+  it.each([
+    "sword",
+    "katana",
+    "dagger",
+    "axe",
+    "bow",
+    "shield",
+    "paired-daggers",
+    "paired-katana",
+  ])("selects the fitted off-hand release for %s", (id) => {
+    const definitions = new Map([[id, { ...profile("sword"), profile: id }]]);
+    for (const mirror of [false, true]) {
+      const appearance: SpriteAppearance = {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: mirror ? "HAND_2" : "HAND_1", profile: id, color: "gray", mirror },
+        ],
+      };
+      const fit = (fitted: boolean) =>
+        characterModelAppearancePlan(appearance, definitions, "die", fitted);
+      expect(fit(true)[0]?.releaseLeft).toBe(
+        id.startsWith("paired-") || (mirror && id !== "bow" && id !== "shield"),
+      );
+      expect(fit(false)[0]?.releaseLeft).toBe(false);
+    }
+  });
+
   it("selects carry clearance for the case and keeps the canister in its own grip", () => {
     const ids = ["inspection-canister", "ampoule-toolcase"];
     const profiles = new Map(
