@@ -303,9 +303,26 @@ const Combat: React.FC<CombatProps> = (props) => {
     if (!tooltip || !detailsTarget) return;
     const { width, height } = tooltip.getBoundingClientRect();
     const { x, y } = detailsTarget.position;
-    const above = y - height - 10;
-    tooltip.style.left = `${Math.max(8, Math.min(x + 15, window.innerWidth - width - 8))}px`;
-    tooltip.style.top = `${Math.max(8, Math.min(above >= 8 ? above : y + 15, window.innerHeight - height - 8))}px`;
+    const field = mountRef.current?.getBoundingClientRect();
+    const rightEdge = window.innerWidth - width - 8;
+    const bottomEdge = window.innerHeight - height - 8;
+    let left = x + 15 <= rightEdge ? x + 15 : x - width - 15;
+    let top = y - height - 10 >= 8 ? y - height - 10 : y + 15;
+    // Keep neighboring fighters visible. Use the nearest free margin before
+    // falling back to the pointer in a fullscreen or tightly cropped field.
+    if (field && field.width > 0) {
+      const roomLeft = field.left >= width + 16;
+      const roomRight = field.right + 8 <= rightEdge;
+      if (roomLeft || roomRight) {
+        left =
+          roomLeft && (!roomRight || x < field.left + field.width / 2)
+            ? field.left - width - 8
+            : field.right + 8;
+      } else if (field.top >= height + 16) top = field.top - height - 8;
+      else if (field.bottom + 8 <= bottomEdge) top = field.bottom + 8;
+    }
+    tooltip.style.left = `${Math.max(8, Math.min(left, rightEdge))}px`;
+    tooltip.style.top = `${Math.max(8, Math.min(top, bottomEdge))}px`;
   }, [detailsTarget, detailsEffects]);
 
   const lastHoverKeyRef = useRef<string | null>(null);

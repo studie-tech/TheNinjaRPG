@@ -358,6 +358,52 @@ it.each([false, true])(
   },
 );
 
+it("restarts a boss at its arena entry even when a later form has higher initiative", async () => {
+  const battle = makeCompleteBattle({
+    id: "boss-repeat",
+    battleType: "ARENA",
+    usersState: [
+      makeUser({ userId: "player" }),
+      makeUser({
+        userId: "last",
+        isAi: true,
+        controllerId: "unlisted-form",
+        transformation: {
+          id: "change",
+          fromUserId: "first",
+          tier: 2,
+          color: 1,
+          glow: 2,
+          announce: "Rise",
+          log: "Rise",
+        },
+      }),
+      makeUser({
+        userId: "first",
+        isAi: true,
+        controllerId: "listed-boss",
+        leftBattle: true,
+      }),
+    ],
+  });
+  const { view, start, changeProfile } = mount(
+    battle.id,
+    async () =>
+      ({
+        battle,
+        result: { outcome: "Won", curHealth: 50, curStamina: 50, curChakra: 50 },
+      }) as unknown as Response,
+  );
+  await view.findByText("Finished battle result");
+  changeProfile({ status: "AWAKE", battleId: null });
+  fireEvent.click(view.getByRole("button", { name: "Go Again" }));
+  await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+  expect(start).toHaveBeenCalledWith(
+    expect.objectContaining({ aiId: "listed-boss" }),
+    expect.anything(),
+  );
+});
+
 it.each(["settled", "healing", "starting"] as const)(
   "retains arena heal protection across viewport and focus remounts while %s",
   async (phase) => {

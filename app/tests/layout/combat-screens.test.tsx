@@ -1290,6 +1290,38 @@ describe("battlefield details", () => {
     expect(view.queryByRole("tooltip")).toBeNull();
   });
 
+  it("places inspection beside the field when the viewport has room", async () => {
+    const scene = startScene();
+    const battle = makeBattle();
+    battle.usersState = battle.usersState.map((user) =>
+      user.userId === "minion" ? { ...user, direction: "left" as const } : user,
+    );
+    const { view } = mount(
+      { battle, result: null, isPending: false },
+      { showAggro: true },
+    );
+    await act(async () => {
+      await scene.factory()?.(
+        document.createElement("div"),
+        new AbortController().signal,
+        () => {},
+      );
+    });
+    const field = view.container.querySelector<HTMLElement>("#tutorial-combat-field");
+    if (!field) throw new Error("Missing battlefield");
+    vi.spyOn(field, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(240, 60, 520, 380),
+    );
+    act(() =>
+      scene.options()?.onTap({ col: 3, row: 2 } as never, {
+        ...opponent,
+        position: { x: 310, y: 240 },
+      }),
+    );
+    const tooltip = view.getByRole("tooltip");
+    expect(parseFloat(tooltip.style.left)).toBeLessThan(240);
+  });
+
   it("lists a tile's ground effects without the visual-only marks attacks leave", async () => {
     const onTile = (effect: ReturnType<typeof makeEffect>, id: string) =>
       ({ ...effect, id, longitude: 3, latitude: 2 }) as never;

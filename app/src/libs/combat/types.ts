@@ -946,7 +946,7 @@ export type ActionEffect = {
   txt: string;
   color: "red" | "green" | "blue" | "yellow" | "purple" | "orange" | "pink" | "gray";
   types?: (GeneralType | StatType | ElementName | PoolType | ZodAllTags["type"])[];
-  /** Health this line reports, negative for damage; feeds the replay's numbers, never stored. */
+  /** Health this line reports, negative for damage; only visible whole points enter the public recording. */
   hp?: LoggedHealth;
 };
 

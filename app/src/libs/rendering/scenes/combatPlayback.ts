@@ -97,7 +97,7 @@ export const createCombatPlayback = (
 
   return {
     /** Queue a newer battle; other identities restart, and equal versions refresh in place. */
-    receive: (battle: ReturnedBattle) => {
+    receive: (battle: ReturnedBattle, recordedHits?: LoggedHealth[]) => {
       if (battle === latest) return;
       if (battle.id !== latest.id || battle.version < latest.version) {
         latest = battle;
@@ -106,6 +106,19 @@ export const createCombatPlayback = (
       }
       const frames =
         battle.version > latest.version ? buildPlaybackFrames(latest, battle) : [];
+      // Each recorded action supplies one frame. A cue-less change lands immediately.
+      if (
+        recordedHits?.length &&
+        battle.version > latest.version &&
+        !battle.playback?.length
+      ) {
+        const strike = frames[0];
+        if (strike) strike.hits = recordedHits;
+        else if (!current && !queue.length) {
+          landed.frames += 1;
+          landed.hits.push(...recordedHits);
+        }
+      }
       latest = battle;
       queue.push(...frames);
       if (queue.length > MAX_QUEUED_FRAMES) {
