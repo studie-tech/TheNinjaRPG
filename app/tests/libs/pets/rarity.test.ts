@@ -152,6 +152,68 @@ describe("companion species rarity", () => {
       ).toEqual([catalogue[0]!]);
   });
 
+  it("minimizes consecutive-day overlap without trapping bonus-slot species in small catalogues", () => {
+    const catalogue = initialPetSpecies.slice(0, 14);
+    for (const [size, bonusBandStart] of [
+      [8, PET_OPTION_COUNTS.NONE],
+      [9, PET_OPTION_COUNTS.NONE],
+      [11, PET_OPTION_COUNTS.NONE],
+      [13, PET_OPTION_COUNTS.NORMAL],
+      [14, PET_OPTION_COUNTS.SILVER],
+    ] as const) {
+      const subset = catalogue.slice(0, size);
+      const seenByNone = new Set<string>();
+      const alwaysInBonusBand = new Set(subset.map(({ id }) => id));
+      const alwaysInGold = new Set(subset.map(({ id }) => id));
+      let previousMenus:
+        | Record<(typeof FederalStatuses)[number], Set<string>>
+        | undefined;
+      for (let date = 1; date <= 31; date++) {
+        const dayKey = `2026-12-${String(date).padStart(2, "0")}`;
+        const gold = getDailyPetOptions(
+          "small-catalogue-player",
+          "GOLD",
+          subset,
+          dayKey,
+        ).species.map(({ id }) => id);
+        const bonusBand = new Set(gold.slice(bonusBandStart));
+        const goldSet = new Set(gold);
+        for (const id of gold.slice(0, PET_OPTION_COUNTS.NONE)) seenByNone.add(id);
+        for (const id of [...alwaysInBonusBand]) {
+          if (!bonusBand.has(id)) alwaysInBonusBand.delete(id);
+        }
+        for (const id of [...alwaysInGold]) {
+          if (!goldSet.has(id)) alwaysInGold.delete(id);
+        }
+        const currentMenus = {} as Record<
+          (typeof FederalStatuses)[number],
+          Set<string>
+        >;
+        for (const tier of FederalStatuses) {
+          const menu = getDailyPetOptions(
+            "small-catalogue-player",
+            tier,
+            subset,
+            dayKey,
+          ).species.map(({ id }) => id);
+          const expectedLength = Math.min(PET_OPTION_COUNTS[tier], size);
+          expect(menu).toHaveLength(expectedLength);
+          expect(gold.slice(0, expectedLength)).toEqual(menu);
+          if (previousMenus) {
+            const previous = previousMenus[tier];
+            const overlap = menu.filter((id) => previous.has(id)).length;
+            expect(overlap).toBe(Math.max(0, 2 * expectedLength - size));
+          }
+          currentMenus[tier] = new Set(menu);
+        }
+        previousMenus = currentMenus;
+      }
+      expect(alwaysInBonusBand.size).toBe(0);
+      expect(seenByNone.size).toBe(size);
+      if (size >= 11) expect(alwaysInGold.size).toBe(0);
+    }
+  });
+
   it("defines valid basis-point odds for every selectable rarity", () => {
     for (const tier of FederalStatuses) {
       const weights = PET_SPECIES_RARITY_WEIGHTS[tier];

@@ -143,11 +143,12 @@ const dailyOptions = (
 const MAX_PET_OPTION_COUNT = Math.max(...Object.values(PET_OPTION_COUNTS));
 
 /**
- * Distinct tier menu boundaries from least-visible to most-visible yesterday, so a
- * small catalogue exhausts unseen species and higher-tier bonus slots before repeating
- * choices a lower tier already saw.
+ * Distinct tier menu boundaries from least-visible to most-visible yesterday.
+ * Each slot draws from the least-visible non-empty band above its own tier's
+ * menu size before falling back to the full remaining pool, minimizing
+ * consecutive-day repeats for every tier without pinning bonus-slot species.
  */
-const TIER_REST_CUTOFFS = [...new Set([...Object.values(PET_OPTION_COUNTS), 0])].sort(
+const TIER_REST_CUTOFFS = [...new Set(Object.values(PET_OPTION_COUNTS))].sort(
   (a, b) => b - a,
 );
 
@@ -155,9 +156,10 @@ const TIER_REST_CUTOFFS = [...new Set([...Object.values(PET_OPTION_COUNTS), 0])]
  * Every tier sees the same prefix. Additional subscriber slots roll with that
  * tier's better rarity weights, without replacing any previously offered animal.
  * Rarity is rolled before species so a tier's odds do not depend on bucket size.
- * Unseen species are drawn first, followed by the previous day's higher-tier bonus
- * slots from least-visible to most-visible, so every tier avoids repeats whenever
- * at least twice its menu size is active.
+ * Each slot prefers species unseen by its tier yesterday (ordered from least-visible
+ * to most-visible across higher tiers) and falls back to all remaining species once
+ * none are left, avoiding consecutive-day repeats whenever at least twice a tier's
+ * menu size is active while letting every species circulate through the catalogue.
  */
 const dailySpecies = (
   active: readonly PetSpeciesOption[],
@@ -170,18 +172,32 @@ const dailySpecies = (
   for (const entry of active) {
     const slot = previousSlot.get(entry.id) ?? MAX_PET_OPTION_COUNT;
     const poolIndex = TIER_REST_CUTOFFS.findIndex((cutoff) => slot >= cutoff);
-    pools[poolIndex]?.push(entry);
+    if (poolIndex >= 0) pools[poolIndex]?.push(entry);
   }
+  let fallback: PetSpeciesOption[] | undefined;
   const selected: PetSpeciesOption[] = [];
   for (let slot = 0; slot < MAX_PET_OPTION_COUNT; slot += 1) {
-    const remaining = pools.find((pool) => pool.length > 0);
-    if (!remaining) break;
     const tier = FederalStatuses.find((status) => slot < PET_OPTION_COUNTS[status]);
     if (!tier) break;
+    const tierCount = PET_OPTION_COUNTS[tier];
+    let candidates = fallback;
+    if (!candidates) {
+      const poolIndex = TIER_REST_CUTOFFS.findIndex(
+        (cutoff, index) => cutoff >= tierCount && (pools[index]?.length ?? 0) > 0,
+      );
+      if (poolIndex >= 0) {
+        candidates = pools[poolIndex];
+      } else {
+        const selectedIds = new Set(selected.map(({ id }) => id));
+        fallback = active.filter(({ id }) => !selectedIds.has(id));
+        candidates = fallback;
+      }
+    }
+    if (!candidates || candidates.length === 0) break;
     const weights = PET_SPECIES_RARITY_WEIGHTS[tier];
     const buckets = PetRarities.map((rarity) => ({
       weight: weights[rarity],
-      species: remaining.filter((option) => option.rarity === rarity),
+      species: candidates.filter((option) => option.rarity === rarity),
     })).filter((bucket) => bucket.species.length > 0 && bucket.weight > 0);
     let roll = random() * buckets.reduce((sum, bucket) => sum + bucket.weight, 0);
     const bucket = buckets.find(({ weight }) => {
@@ -192,7 +208,7 @@ const dailySpecies = (
     const chosen = bucket.species[Math.floor(random() * bucket.species.length)];
     if (!chosen) throw new Error("No companion species in selected rarity");
     selected.push(chosen);
-    remaining.splice(remaining.indexOf(chosen), 1);
+    candidates.splice(candidates.indexOf(chosen), 1);
   }
   return selected;
 };
