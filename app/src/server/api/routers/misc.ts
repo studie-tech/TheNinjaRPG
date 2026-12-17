@@ -63,7 +63,6 @@ import {
   updateCaptchaForValidateCaptcha,
   updateConversationForToggleGlobalTavern,
   updateUserDataForAwardReputation,
-  updateUserDataForSubmitNotification,
 } from "@/queries/misc";
 import { fetchAllGameSettings, fetchUser } from "@/queries/profile";
 import {
@@ -83,6 +82,7 @@ import {
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { AD_CLICK_ID_PATTERN, adClickConsentFor } from "@/server/utils/adConversions";
+import { broadcastAnnouncement } from "@/server/utils/announcementBroadcast";
 import { offsetPage } from "@/server/utils/pagination";
 import {
   canAwardReputation,
@@ -252,10 +252,10 @@ export const miscRouter = createTRPCRouter({
         sender,
         input,
       );
-      await updateUserDataForSubmitNotification(
-        ctx.drizzle,
-        Number(announcement.insertId),
-      );
+      // Staff announcements target every row (AI included), batched so no player stays row-locked.
+      await broadcastAnnouncement(ctx.drizzle, Number(announcement.insertId), {
+        players: false,
+      });
       return { success: true, message: "Notification sent" };
     }),
   getPreviousNotifications: protectedProcedure
