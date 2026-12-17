@@ -78,7 +78,7 @@ type OutfitMotionSources = {
   armClearance?: "punch" | "weapon" | "paired" | "throw";
   shieldArm?: 1 | -1;
   raisedGrip?: "staff" | "wide" | "lantern" | "shield";
-  leftCarry?: "blade" | "bow" | "shield";
+  leftCarry?: "blade" | "bow" | "shield" | "fan";
   rightCarry?: "blade" | "bow";
   releaseLeft?: boolean;
   carriedLoad?: boolean;
@@ -107,8 +107,14 @@ export const composeCharacterOutfitMotion = (
     sources.contacts,
   );
 
+// The open fan extends past the wrist as the off hand rises beside the temple.
+const fanGuard = { left: new Vector3(0, 5, 0) };
+const fanGuards = new WeakMap<AnimationClip, AnimationClip>();
+
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   let arms = fitWeaponMotion(clip, sources);
+  if (sources.leftCarry === "fan" && (clip.name === "punch" || clip.name === "throw"))
+    return turnElbows(arms, fanGuard, fanGuards);
   if (clip.name === "die") {
     if (sources.leftCarry === "bow") return turnUpperArms(arms, "bow");
     if (sources.leftCarry === "shield") return turnUpperArms(arms, "shieldRelease");
