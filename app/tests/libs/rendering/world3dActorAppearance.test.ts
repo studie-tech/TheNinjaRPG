@@ -1287,6 +1287,22 @@ it("keeps the flame crown, broad body and mantle bound to their exact AI artwork
   ).toBe(player);
 });
 
+it("uses a registered light portrait only when an NPC has no primary portrait", () => {
+  const avatarLight = "https://ui0arpl8sm.ufs.sh/f/thumbnail-kGjeBY9I9c1Ucgj-Dr87M.png";
+  const light = { avatarLight, isAi: true };
+  expect(resolveWorldActorAppearance(light)).toBeDefined();
+  expect(resolveWorldActorAppearance({ ...light, isAi: false })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ ...light, avatar: "https://example.com/new.webp" }),
+  ).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({
+      ...light,
+      avatarLight: avatarLight.replace("ui0arpl8sm.ufs.sh", "example.com"),
+    }),
+  ).toBeUndefined();
+});
+
 it("does not assign a named outfit to shared fallback artwork", () => {
   expect(
     resolveWorldActorAppearance({
