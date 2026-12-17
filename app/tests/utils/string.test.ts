@@ -4,6 +4,7 @@ import {
   formatAmount,
   formatAttackMethod,
   formatAttackTarget,
+  formatConjunctionList,
   formatEnumLabel,
   forumTitleText,
   humanizeConstant,
@@ -133,5 +134,17 @@ describe("forumTitleText", () => {
     ["<p> </p>", "Forum discussion"],
   ])("renders %s as readable title text", (source, expected) => {
     expect(forumTitleText(source)).toBe(expected);
+  });
+});
+
+describe("formatConjunctionList", () => {
+  it.each<[readonly string[], string]>([
+    [[], ""],
+    [["a"], "a"],
+    [["a", "b"], "a and b"],
+    [["a", "b", "c"], "a, b, and c"],
+    [["a", "b", "c", "d"], "a, b, c, and d"],
+  ])("formats %j as %j", (items, expected) => {
+    expect(formatConjunctionList(items)).toBe(expected);
   });
 });
