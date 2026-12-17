@@ -39,7 +39,6 @@ import {
   withoutActivityReservation,
   withoutCaravanEscort,
 } from "@/queries/activityReservation";
-import { announcementDeliverySet } from "@/queries/notifications";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 
@@ -147,16 +146,6 @@ export const executeRowsForResolveTerritoryWar = (
   client.execute(
     sql`INSERT INTO ${notification} (userId, content) SELECT guardianId, ${`Territory War victory! Winners receive ${TERRITORY_WAR_TOKEN_REWARD.toLocaleString()} tokens (or clan points) and a ${TERRITORY_WAR_BOOST_HOURS}-hour Territory War boost. See [the standings](/territory-war).`} FROM ${territoryWar} WHERE ${territoryWar.id} = ${id}`,
   );
-
-/** Build the `userData` update for `resolveTerritoryWar`, setting `unreadNotifications`, using predicates on `isAi`. */
-export const updateUserDataForResolveTerritoryWar = (
-  client: Pick<DrizzleClient, "update">,
-  notificationId: number,
-) =>
-  client
-    .update(userData)
-    .set(announcementDeliverySet(notificationId))
-    .where(eq(userData.isAi, false));
 
 /** Build the `sector` listing for `syncTerritoryWars`, selecting only `sector`. */
 export const listSectorForSyncTerritoryWars = (client: Pick<DrizzleClient, "query">) =>

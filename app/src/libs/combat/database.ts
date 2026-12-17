@@ -140,6 +140,7 @@ import {
 import { warRaidCombatGuard } from "@/queries/war";
 import type { UserWithRelations } from "@/routers/profile";
 import type { DrizzleClient } from "@/server/db";
+import { broadcastAnnouncement } from "@/server/utils/announcementBroadcast";
 import { isSideStanding, settleCaravanCombat } from "@/server/utils/caravanSettlement";
 import { rewardClanBattleVictory } from "@/server/utils/clanBattle";
 import { settleDungeonBattle } from "@/server/utils/dungeon";
@@ -280,7 +281,7 @@ export const updateBattle = async (
   // Only the successful version claim may proceed to rewards and cleanup.
   // Ordinary settlement writes are not atomic with this claim; failures can leave partial settlement.
   // An early Territory War victory is announced once its transaction has committed.
-  let resolvedTerritoryWar = false;
+  let territoryWarAnnouncement: number | undefined;
   if (battleOver) {
     const deleteBattle = (database: DrizzleClient) =>
       deleteBattleIfVersionMatches(database, newBattle, fetchedVersion);
@@ -302,7 +303,7 @@ export const updateBattle = async (
               // unanswered ambush's loss. Retrying the claim after rollback preserves
               // credit without delivering it twice.
               if (newBattle.extraState.territoryWar)
-                resolvedTerritoryWar = await settleTerritoryWarCombat(
+                territoryWarAnnouncement = await settleTerritoryWarCombat(
                   database,
                   newBattle,
                 );
@@ -332,7 +333,7 @@ export const updateBattle = async (
             // MySQL cannot UPDATE Battle and INSERT missing receipt/score rows in one
             // statement. The version claim and receipt make whole-transaction retries safe.
             if (updated.rowsAffected === 1)
-              resolvedTerritoryWar = await settleTerritoryWarCombat(
+              territoryWarAnnouncement = await settleTerritoryWarCombat(
                 database,
                 newBattle,
               );
@@ -344,7 +345,16 @@ export const updateBattle = async (
       return null;
     }
   }
-  if (resolvedTerritoryWar) await notifyTerritoryWarChanged();
+  if (territoryWarAnnouncement) {
+    await notifyTerritoryWarChanged();
+    // Unread counters go out in short batches after commit, never under the battle claim.
+    // The victory is already settled, so a failed broadcast must not fail this action.
+    await broadcastAnnouncement(client, territoryWarAnnouncement).catch((error) =>
+      logError(error, "Territory War announcement not delivered", {
+        notificationId: territoryWarAnnouncement,
+      }),
+    );
+  }
 
   const finishBattle = async () => {
     if (battleOver) {

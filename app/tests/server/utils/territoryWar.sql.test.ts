@@ -18,6 +18,7 @@ import { updateBattle } from "@/libs/combat/database";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import type { CombatResult } from "@/libs/combat/types";
 import type { DrizzleClient } from "@/server/db";
+import { broadcastAnnouncement } from "@/server/utils/announcementBroadcast";
 import {
   cleanupTerritoryWarTeams,
   resolveTerritoryWar,
@@ -144,16 +145,25 @@ describeWithDatabase("Territory War atomic scoring and lifecycle", () => {
       villageId: "enemy",
       clanId: null,
     };
-    await Promise.all([apply(guardianVictory()), apply(enemy)]);
+    const resolved = await Promise.all([apply(guardianVictory()), apply(enemy)]);
+    // Only the winning claim returns the announcement; counters go out after its commit.
+    const announcementIds = resolved.filter((id) => id !== undefined);
+    expect(announcementIds).toHaveLength(1);
+    expect(
+      (await db.query.userData.findMany()).flatMap((row) => row.unreadNotificationIds),
+    ).toEqual([]);
+    await broadcastAnnouncement(db, announcementIds[0]!);
     const scores = await db.query.territoryWarScore.findMany();
     expect(scores.filter((score) => score.rewarded)).toHaveLength(1);
     expect(scores.map((score) => score.points).sort()).toEqual([395, 400]);
     const balances = await db.query.village.findMany();
     expect(balances.reduce((total, row) => total + row.tokens, 0)).toBe(300030);
     expect(balances.filter((row) => row.territoryWarBoostUntil)).toHaveLength(1);
-    await db.transaction((tx) =>
-      resolveTerritoryWar(tx as unknown as DrizzleClient, "event"),
-    );
+    expect(
+      await db.transaction((tx) =>
+        resolveTerritoryWar(tx as unknown as DrizzleClient, "event"),
+      ),
+    ).toEqual({ rowsAffected: 0, announcementId: undefined });
     expect(
       (await db.query.village.findMany()).reduce((total, row) => total + row.tokens, 0),
     ).toBe(300030);
@@ -320,10 +330,7 @@ describeWithDatabase("Territory War atomic scoring and lifecycle", () => {
     },
   );
 
-  it.each([
-    { label: "announcement", table: notification },
-    { label: "recipient counters", table: userData },
-  ])(
+  it.each([{ label: "announcement", table: notification }])(
     "rolls timeout rewards back when $label fails and allows retry",
     async ({ table }) => {
       const db = await getTestDatabase();
@@ -524,6 +531,47 @@ describeWithDatabase("Territory War atomic scoring and lifecycle", () => {
     expect(
       (await db.query.village.findFirst({ where: eq(village.id, "home") }))?.tokens,
     ).toBe(300010);
+  });
+
+  it("opens and resolves without writing UserData inside a transaction, then broadcasts to players in batches", async () => {
+    const db = await getTestDatabase();
+    await db.update(userData).set({ unreadNotifications: 7 });
+    // Any UserData statement inside a transaction would hold its row locks until commit.
+    const guarded = inTransactions(db, (tx) => failStatements(tx, userData));
+    const startsAt = now();
+    const opening = await recordQueries(() => syncTerritoryWars(guarded, startsAt));
+    const event = await db.query.territoryWar.findFirst();
+    expect(event).toBeDefined();
+    await db.insert(territoryWarScore).values({
+      warId: event!.id,
+      competitorId: "village:home",
+      name: "Home",
+      villageId: "home",
+      points: 12,
+    });
+    await syncTerritoryWars(guarded, new Date(event!.endsAt.getTime() + 1));
+    expect((await db.query.territoryWar.findFirst())?.resolvedAt).toEqual(
+      event!.endsAt,
+    );
+    const announcements = await db.query.notification.findMany({
+      orderBy: (row, { asc }) => asc(row.id),
+    });
+    expect(announcements).toHaveLength(2);
+    const recipients = await db.query.userData.findMany({
+      orderBy: (row, { asc }) => asc(row.userId),
+    });
+    expect(
+      recipients.map((row) => [row.unreadNotifications, row.unreadNotificationIds]),
+    ).toEqual([
+      [7, []],
+      ...[0, 1, 2].map(() => [9, announcements.map((row) => row.id)]),
+    ]);
+    // The broadcast UPDATE names its recipients instead of scanning every player.
+    const broadcasts = opening.statements.filter((statement) =>
+      /^update `UserData` set `unreadNotifications`/i.test(statement),
+    );
+    expect(broadcasts).toHaveLength(1);
+    expect(broadcasts[0]).toMatch(/`UserData`.`userId` in \(/i);
   });
 
   it("rolls score, receipts and rewards back together after a failed write", async () => {

@@ -34,10 +34,10 @@ import {
   listVillageForSyncTerritoryWars,
   updateTerritoryWarForSettleTerritoryWarCombat,
   updateTerritoryWarForSyncTerritoryWars,
-  updateUserDataForResolveTerritoryWar,
 } from "@/queries/territoryWar";
 import { listWarCampAiUserIds } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
+import { broadcastAnnouncement } from "@/server/utils/announcementBroadcast";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 
 /**
@@ -86,6 +86,8 @@ export const territoryWarAwards = (battle: CompleteBattle) => {
 
 /**
  * Write-only delivery inside the successful battle-version claim's transaction.
+ * Returns the victory announcement's id when this result ended the event; the caller
+ * broadcasts it once the transaction has committed.
  * The event guard serializes finishers with expiry, and the receipt makes repeated
  * result collections harmless. Always resolve before committing a score increment:
  * the scheduler relies on no qualifying score remaining unresolved after commit.
@@ -97,20 +99,20 @@ export const settleTerritoryWarCombat = async (
 ) => {
   const snapshot = battle.extraState.territoryWar;
   const awards = territoryWarAwards(battle);
-  if (!snapshot || !awards.length) return false;
+  if (!snapshot || !awards.length) return undefined;
   // Serialize only this global event. The same guard excludes late and post-victory results.
   const claimed = await updateTerritoryWarForSettleTerritoryWarCombat(
     client,
     snapshot,
     now,
   );
-  if (!claimed.rowsAffected) return false;
+  if (!claimed.rowsAffected) return undefined;
   const receipt = await executeReceiptForSettleTerritoryWarCombat(
     client,
     battle,
     snapshot,
   );
-  if (!receipt.rowsAffected) return false;
+  if (!receipt.rowsAffected) return undefined;
   for (const { competitor, points } of awards) {
     await insertTerritoryWarScoreForSettleTerritoryWarCombat(
       client,
@@ -119,7 +121,7 @@ export const settleTerritoryWarCombat = async (
       points,
     );
   }
-  return (await resolveTerritoryWar(client, snapshot.id, now)).rowsAffected > 0;
+  return (await resolveTerritoryWar(client, snapshot.id, now)).announcementId;
 };
 
 /**
@@ -139,8 +141,10 @@ export const notifyTerritoryWarChanged = async () => {
  * Atomically pay target finishers, or the highest positive scorers at the deadline.
  * Tied winners share rewards. Villages and
  * clan hideouts receive tokens; clans without hideouts receive clan points instead.
- * The caller owns the transaction so the guarded reward, announcement INSERT and
- * recipient counters commit together; this helper never starts its own transaction.
+ * The caller owns the transaction so the guarded reward and announcement INSERT commit
+ * together; this helper never starts its own transaction. Players' unread counters are
+ * not touched here: the caller passes `announcementId` to `broadcastAnnouncement` after
+ * commit, because one all-player UPDATE inside the transaction row-locked every player.
  */
 export const resolveTerritoryWar = async (
   client: DrizzleClient,
@@ -148,11 +152,12 @@ export const resolveTerritoryWar = async (
   now = new Date(),
 ) => {
   const result = await executeResultForResolveTerritoryWar(client, now, id);
-  if (result.rowsAffected) {
-    const announcement = await executeRowsForResolveTerritoryWar(client, id);
-    await updateUserDataForResolveTerritoryWar(client, Number(announcement.insertId));
-  }
-  return result;
+  if (!result.rowsAffected) return { rowsAffected: 0, announcementId: undefined };
+  const announcement = await executeRowsForResolveTerritoryWar(client, id);
+  return {
+    rowsAffected: result.rowsAffected,
+    announcementId: Number(announcement.insertId),
+  };
 };
 
 /**
@@ -179,11 +184,12 @@ export const syncTerritoryWars = async (client: DrizzleClient, now = new Date())
       const pending = await findTerritoryWarForSyncTerritoryWars(client, latest, now);
       if (pending) {
         // Only scored, unresolved expiries need mixed-DML delivery: MySQL cannot
-        // combine the guarded payout UPDATE with the announcement INSERT/counters.
+        // combine the guarded payout UPDATE with the announcement INSERT.
         // Use the deadline so delayed ticks retain the event's actual end/boost window.
-        await retryOnDeadlock(() =>
+        const { announcementId } = await retryOnDeadlock(() =>
           client.transaction((tx) => resolveTerritoryWar(tx, latest.id, latest.endsAt)),
         );
+        if (announcementId) await broadcastAnnouncement(client, announcementId);
       }
     }
     // A concurrent scorer may have closed earlier; the next tick reloads that end.
@@ -202,11 +208,12 @@ export const syncTerritoryWars = async (client: DrizzleClient, now = new Date())
   const sectorNumber = eligible[randomInt(eligible.length)]!;
   const guardianId = guardians[randomInt(guardians.length)]!.userId;
   const id = nanoid();
-  // MySQL cannot INSERT the event and notification and UPDATE unread counters in one
-  // statement. A committed event without its announcement cannot be replayed because
-  // its predecessor is unique, so creation needs this short mixed-DML transaction.
-  // Deadlocks roll back all three writes; the same id/predecessor makes retries safe.
-  const opened = await retryOnDeadlock(() =>
+  // MySQL cannot INSERT the event and notification in one statement. A committed event
+  // without its announcement cannot be replayed because its predecessor is unique, so
+  // creation needs this short transaction. Deadlocks roll back both writes; the same
+  // id/predecessor makes retries safe. Unread counters are broadcast after commit in
+  // short batches so no player row stays locked for the whole broadcast.
+  const announcementId = await retryOnDeadlock(() =>
     client.transaction(async (db) => {
       const inserted = await executeInsertedForSyncTerritoryWars(
         db,
@@ -216,7 +223,7 @@ export const syncTerritoryWars = async (client: DrizzleClient, now = new Date())
         guardianId,
         now,
       );
-      if (!inserted.rowsAffected) return false;
+      if (!inserted.rowsAffected) return undefined;
       const announcement = await insertNotificationForSyncTerritoryWars(
         db,
         guardianId,
@@ -224,11 +231,13 @@ export const syncTerritoryWars = async (client: DrizzleClient, now = new Date())
         id,
         new Date(now.getTime() + TERRITORY_WAR_DURATION_MINUTES * 60000),
       );
-      await updateUserDataForResolveTerritoryWar(db, Number(announcement.insertId));
-      return true;
+      return Number(announcement.insertId);
     }),
   );
-  if (opened) await notifyTerritoryWarChanged();
+  if (announcementId) {
+    await notifyTerritoryWarChanged();
+    await broadcastAnnouncement(client, announcementId);
+  }
 };
 
 /** Release only expired lobbies; real battles keep their roster until combat settles. */

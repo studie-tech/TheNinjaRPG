@@ -97,12 +97,6 @@ export const insertNotificationForSubmitNotification = (
     content: input.content,
   });
 
-/** Build the `userData` update for `submitNotification`, setting `unreadNotifications`. */
-export const updateUserDataForSubmitNotification = (
-  client: Pick<DrizzleClient, "update">,
-  notificationId: number,
-) => client.update(userData).set(announcementDeliverySet(notificationId));
-
 /** Build the `notification` listing for `getPreviousNotifications`. */
 export const listNotificationForGetPreviousNotifications = (
   client: Pick<DrizzleClient, "query">,
