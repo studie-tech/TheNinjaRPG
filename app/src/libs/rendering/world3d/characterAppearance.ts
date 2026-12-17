@@ -232,10 +232,23 @@ export const loadCharacterModelAppearance = async (
       fitted.has("leather") &&
       (fitted.has("belt") || fitted.has("skirt") || sash);
     const narrowWaist = pieces.some(({ piece }) => piece.hidePouch === "belt");
+    const belted = freeArms && fitted.has("belt");
+    const doubleCuff = belted && fitted.has("armarmour") && fitted.has("bracelet");
+    const wideWaist =
+      shortSkirt ||
+      doubleCuff ||
+      (belted &&
+        (leatherCuff !== undefined ||
+          (fitted.has("armarmour") &&
+            (fitted.has("robe") || fitted.has("rugged-flak-jacket"))) ||
+          (fitted.has("bracelet") &&
+            (fitted.has("plate") ||
+              fitted.has("skirt") ||
+              fitted.has("rugged-flak-jacket")))));
     const clearBeltPouch =
       appearance.body === "female" &&
-      (beltedJacket || narrowWaist || leatherCuff === "armarmour");
-    const jacketGloves = pieces.some(({ piece }) => piece.sleeveFit);
+      (wideWaist || beltedJacket || narrowWaist || leatherCuff === "armarmour");
+    const jacketGloves = wideWaist || pieces.some(({ piece }) => piece.sleeveFit);
     const glovedWaist =
       freeArms &&
       (fitted.has("gloves") ||
@@ -245,7 +258,9 @@ export const loadCharacterModelAppearance = async (
         fitted.has("belt") ||
         (fitted.has("headband") && fitted.has("sash")));
     const gloveClearance =
-      beltedJacket || narrowWaist || glovedWaist ? appearance.body : undefined;
+      wideWaist || beltedJacket || narrowWaist || glovedWaist
+        ? appearance.body
+        : undefined;
     const outfit = {
       motions: motions ?? motionReferences[appearance.body],
       cloth: additions,
@@ -253,7 +268,7 @@ export const loadCharacterModelAppearance = async (
       ...(grips.length ? { grips } : {}),
       ...(contacts.length ? { contacts } : {}),
       ...(clearBeltPouch ? { clearBeltPouch } : {}),
-      ...(gloveClearance ? { gloveClearance, jacketGloves, sash, shortSkirt } : {}),
+      ...(gloveClearance ? { gloveClearance, jacketGloves, sash, wideWaist } : {}),
     };
     const composed = clips.map((clip) => composeCharacterOutfitMotion(clip, outfit));
     const animationSources: CharacterModelMotionSources | undefined =
@@ -519,11 +534,9 @@ export const characterModelAppearancePlan = (
     wearsRaisedHood(covering);
   const robeSash = pants && covering.some(({ profile }) => profile === "robe");
   const belted = pants && covering.some(({ profile }) => profile === "belt");
-  const waistLayer =
-    belted && !leather
-      ? covering.find(({ profile }) => beltCutFor(profile))
-      : undefined;
-  const cut = waistLayer && beltCutFor(waistLayer.profile);
+  const waist = belted && !leather ? beltCutFor(covering) : undefined;
+  const waistLayer = waist?.layer;
+  const cut = waist?.cut;
   const narrowBelt = !!cut;
   const beltFit =
     cut ??
