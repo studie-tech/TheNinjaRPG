@@ -47,6 +47,11 @@ export const TravelBuildingActions = ({
             "--building-action-size",
             `${bounds.width * 0.18}px`,
           );
+          // On touch screens use up to half the roof, keeping nearby actors tappable.
+          contentRef.current?.style.setProperty(
+            "--building-touch-size",
+            `${Math.max(bounds.width * 0.18, Math.min(44, bounds.width / 2, bounds.height / 2))}px`,
+          );
           const right = Math.min(bounds.right, clip ? clip.right - 8 : bounds.right);
           const left = Math.max(bounds.left, clip ? clip.left + 8 : bounds.left);
           const top = Math.max(
@@ -113,7 +118,7 @@ export const TravelBuildingActions = ({
           if (event.target instanceof Node && boundary?.contains(event.target))
             event.preventDefault();
         }}
-        className="size-[var(--building-action-size)] rounded-none border-0 bg-transparent p-0 shadow-none"
+        className="size-[var(--building-action-size)] rounded-none border-0 bg-transparent p-0 shadow-none pointer-coarse:size-[var(--building-touch-size)]"
       >
         {services.length > 1 ? (
           <Popover open={servicesOpen} onOpenChange={setServicesOpen}>

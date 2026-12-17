@@ -122,12 +122,14 @@ it("scales the entrance hit target with its building through zoom", async () => 
   await waitFor(() =>
     expect(action.style.getPropertyValue("--building-action-size")).toBe("18px"),
   );
+  expect(action.style.getPropertyValue("--building-touch-size")).toBe("40px");
   view.rerender(
     <TravelBuildingActions {...props} getBounds={() => new DOMRect(20, 40, 50, 40)} />,
   );
   await waitFor(() =>
     expect(action.style.getPropertyValue("--building-action-size")).toBe("9px"),
   );
+  expect(action.style.getPropertyValue("--building-touch-size")).toBe("20px");
   view.rerender(
     <TravelBuildingActions
       {...props}
@@ -137,4 +139,5 @@ it("scales the entrance hit target with its building through zoom", async () => 
   await waitFor(() =>
     expect(action.style.getPropertyValue("--building-action-size")).toBe("36px"),
   );
+  expect(action.style.getPropertyValue("--building-touch-size")).toBe("44px");
 });
