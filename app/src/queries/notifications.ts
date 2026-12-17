@@ -9,11 +9,19 @@ export const announcementDeliverySet = (notificationId: number) => ({
 });
 
 /**
- * Recipients per broadcast statement. One statement over every player (~49k rows) took
- * 9-15 s on production and row-locked each player meanwhile; a batch this size locks a
- * fraction of a second's worth of rows.
+ * Recipient IDs fetched per non-locking keyset SELECT page. Keyset pagination uses a
+ * single `userId > ?` bound (not an `IN` list), so it stays clear of
+ * `range_optimizer_max_mem_size` while keeping sequential round-trips low across ~50k rows.
  */
-export const ANNOUNCEMENT_BATCH_SIZE = 1000;
+export const ANNOUNCEMENT_SELECT_BATCH_SIZE = 2000;
+
+/**
+ * Recipients written per batched UserData UPDATE statement. MySQL skips range optimization
+ * once an `IN` list of UserData keys outgrows `range_optimizer_max_mem_size` (from roughly
+ * 275 keys at the default 8 MB), causing the UPDATE to scan and lock the whole primary key.
+ * Keeping each write at 200 keys preserves a PRIMARY range plan and bounds row locks.
+ */
+export const ANNOUNCEMENT_UPDATE_BATCH_SIZE = 200;
 
 /** Recipient filter for broadcasts: all players, or every row (AI included) when `players` is false. */
 const broadcastAudience = (players: boolean) =>
@@ -24,7 +32,7 @@ export const listAnnouncementRecipientBatch = (
   client: Pick<DrizzleClient, "select">,
   afterUserId: string,
   players: boolean,
-  limit = ANNOUNCEMENT_BATCH_SIZE,
+  limit = ANNOUNCEMENT_SELECT_BATCH_SIZE,
 ) =>
   client
     .select({ userId: userData.userId })
