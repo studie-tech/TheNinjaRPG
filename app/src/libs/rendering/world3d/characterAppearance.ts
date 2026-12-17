@@ -893,10 +893,15 @@ export const characterModelAppearancePlan = (
         hiddenBeads:
           fitted && layer.profile === "beads" ? coveredBeadEnds(covering) : undefined,
         beadsOverPendant:
-          fitted &&
-          layer.profile === "beads" &&
-          covering.some(({ profile }) => profile === "scarf") &&
-          covering.some(({ profile }) => profile === "necklace"),
+          fitted && layer.profile === "beads" && has("scarf") && has("necklace"),
+        plateJewelry:
+          plate && !leather && !has("scarf")
+            ? layer.profile === "beads" && has("necklace")
+              ? ("strand" as const)
+              : layer.profile === "necklace" && !has("beads")
+                ? ("chain" as const)
+                : undefined
+            : undefined,
         splitHem:
           fitted &&
           (layer.profile === "ceremonial-wrap" ||
@@ -1014,6 +1019,7 @@ export const characterModelLayoutsMatch = (
       part.underPlate === other.underPlate &&
       part.pinToLeather === other.pinToLeather &&
       part.beardSweep === other.beardSweep &&
+      part.plateJewelry === other.plateJewelry &&
       part.collarDrop === other.collarDrop &&
       part.tuckMask === other.tuckMask &&
       part.hideHands === other.hideHands &&
@@ -1165,6 +1171,7 @@ const characterModelPiece = (
     hoodOverJewelry: plan.hoodOverJewelry,
     hiddenBeads: plan.hiddenBeads,
     beadsOverPendant: plan.beadsOverPendant,
+    plateJewelry: plan.plateJewelry,
     splitHem: plan.splitHem,
     beardSweep: plan.beardSweep,
     collarDrop: plan.collarDrop,
