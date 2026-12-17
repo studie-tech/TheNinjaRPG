@@ -1718,6 +1718,34 @@ it("keeps the buckle centered while clearing both wrist guards and the pouch", (
   expect(position.getZ(3)).toBe(standard.getZ(3));
 });
 
+it("keeps the short scarf on the chest and tucks both loose ends into the jacket", () => {
+  const geometry = new BufferGeometry();
+  const position = new BufferAttribute(
+    new Float32Array([
+      -0.12, 1.45, 0, 0.12, 1.45, 0, 0, 1.49, 0.12, -0.09, 1.21, -0.11, -0.11, 1.44,
+      -0.11, -0.08, 1.42, -0.1, 0.09, 1.21, -0.11, 0.11, 1.44, -0.11, 0.08, 1.42, -0.1,
+    ]),
+    3,
+  );
+  geometry.setAttribute("position", position);
+  geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(9), 1));
+  const joints = new BufferAttribute(new Uint16Array(36), 4);
+  const weights = new BufferAttribute(new Float32Array(36), 4);
+  geometry.setAttribute("skinIndex", joints);
+  geometry.setAttribute("skinWeight", weights);
+  geometry.setIndex([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const wrap = { pinToLeather: "scarf" as const };
+  fitCharacterSeparates(geometry, wrap, [{ name: "base" }, { name: "chest" }]);
+  maskCharacterRegions(geometry, wrap);
+  expect(Array.from(geometry.index?.array ?? [])).toEqual([0, 1, 2]);
+  expect(position.getX(1)).toBeLessThan(0.08);
+  expect(position.getY(2)).toBeGreaterThan(position.getY(1));
+  for (const i of [0, 1, 2]) {
+    expect(joints.getX(i)).toBe(1);
+    expect(weights.getX(i)).toBe(1);
+  }
+});
+
 it("seats both pendant pins against the leather panel without moving the gem", () => {
   const geometry = new BufferGeometry();
   const position = new BufferAttribute(

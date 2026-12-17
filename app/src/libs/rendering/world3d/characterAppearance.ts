@@ -390,6 +390,10 @@ export const characterModelAppearancePlan = (
   const closedGloves =
     fitted && covering.some(({ profile }) => profile === "gloves-9c4435c2dd");
   const leather = fitted && covering.some(({ profile }) => profile === "leather");
+  const wrappedCollar =
+    leather &&
+    appearance.layers.some(({ slot }) => slot === "shirt") &&
+    covering.some(({ profile }) => profile === "scarf");
   const tuckedJacket = leather && covering.some(({ profile }) => profile === "skirt");
   const boots =
     fitted &&
@@ -668,11 +672,13 @@ export const characterModelAppearancePlan = (
             ? { body: appearance.body, profile: leatherCuff }
             : undefined,
         pinToLeather:
-          leather && layer.profile === "necklace"
-            ? ("necklace" as const)
-            : leather && layer.profile === "beads"
-              ? ("beads" as const)
-              : undefined,
+          wrappedCollar && layer.profile === "scarf"
+            ? ("scarf" as const)
+            : leather && layer.profile === "necklace"
+              ? ("necklace" as const)
+              : leather && layer.profile === "beads"
+                ? ("beads" as const)
+                : undefined,
         tuckMask: maskedHood && layer.profile === "mask",
         hideHands: closedGloves && layer.profile === "body",
         hidePouch:
@@ -738,16 +744,18 @@ export const characterModelAppearancePlan = (
             layer.profile === "open-travel-kimono"),
         collarDrop: !fitted
           ? 0
-          : maskedHood && layer.profile === "rugged-flak-jacket"
-            ? 0.012
-            : layer.profile === "leather" &&
-                covering.some(({ profile }) => profile === "mask")
-              ? 0.018
-              : appearance.body === "male" &&
-                  head?.profile === "head-elderly" &&
-                  (layer.profile === "plate" || layer.profile === "kitsune-armor")
-                ? 0.008
-                : 0,
+          : wrappedCollar && layer.profile === "leather"
+            ? 0.052
+            : maskedHood && layer.profile === "rugged-flak-jacket"
+              ? 0.012
+              : layer.profile === "leather" &&
+                  covering.some(({ profile }) => profile === "mask")
+                ? 0.018
+                : appearance.body === "male" &&
+                    head?.profile === "head-elderly" &&
+                    (layer.profile === "plate" || layer.profile === "kitsune-armor")
+                  ? 0.008
+                  : 0,
         jawContour:
           fitted &&
           (profile.metadata.category === "beard" ||
