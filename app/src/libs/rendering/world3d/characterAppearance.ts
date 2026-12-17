@@ -449,6 +449,8 @@ export const characterModelAppearancePlan = (
     if (hands.some((hand) => occupied.has(hand))) selected.delete(layer);
     else for (const hand of hands) occupied.add(hand);
   }
+  const weaponClearance =
+    occupied.size === 2 ? ("paired" as const) : ("weapon" as const);
   // Stowed or displaced handwear cannot keep covering the hand used by the active pose.
   const covering = visible.filter((layer) => {
     const profile = definitions.get(layer.profile);
@@ -1052,7 +1054,7 @@ export const characterModelAppearancePlan = (
                         "paired-katana",
                         "wayfinder-compass-spike-kit",
                       ].includes(layer.profile)
-                    ? ("weapon" as const)
+                    ? weaponClearance
                     : undefined,
               motionPriority:
                 priority(layer) * 3 +

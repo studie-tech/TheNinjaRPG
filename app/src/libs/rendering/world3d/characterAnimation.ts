@@ -75,7 +75,7 @@ type OutfitMotionSources = {
   jacketGloves?: boolean;
   sash?: boolean;
   wideWaist?: boolean;
-  armClearance?: "punch" | "weapon" | "throw";
+  armClearance?: "punch" | "weapon" | "paired" | "throw";
   shieldArm?: 1 | -1;
   raisedJewelry?: boolean;
   walkClearance?: "regular" | "wide";
@@ -122,10 +122,7 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     (sources.armClearance === "punch" && clip.name !== "punch")
   )
     return arms;
-  return clearRaisedWeapon(
-    arms,
-    sources.armClearance === "throw" && clip.name === "throw",
-  );
+  return clearRaisedWeapon(arms, sources.armClearance);
 };
 
 const beltedClips = new WeakMap<AnimationClip, AnimationClip>();
@@ -167,6 +164,8 @@ const clearWaist = (clip: AnimationClip, wide: boolean) => {
   return adjustedClip;
 };
 
+const crossbowRight = new Vector3(15, -30, 0);
+
 // Local elbow rotation vectors in degrees. Rotation about the forearm keeps
 // the weapon, fingers and any shield moving together without shifting the shoulder.
 const raisedWeaponTurns = new Map<string, { left?: Vector3; right?: Vector3 }>([
@@ -176,7 +175,7 @@ const raisedWeaponTurns = new Map<string, { left?: Vector3; right?: Vector3 }>([
   ["thrust", { left: new Vector3(10, -5, 39) }],
   ["block", { right: new Vector3(45, -15, 0) }],
   ["shoot", { right: new Vector3(30, -15, 34) }],
-  ["crossbow", { left: new Vector3(0, 25, 0), right: new Vector3(15, -30, 0) }],
+  ["crossbow", { left: new Vector3(0, 25, 0), right: crossbowRight }],
   ["throw", { left: new Vector3(0, 0, -45), right: new Vector3(0, 0, 35) }],
 ]);
 
@@ -191,10 +190,22 @@ const raisedWeaponClips = new WeakMap<AnimationClip, AnimationClip>();
 
 const starThrows = new WeakMap<AnimationClip, AnimationClip>();
 
-const clearRaisedWeapon = (clip: AnimationClip, throwingStar: boolean) => {
-  const turns = raisedWeaponTurns.get(clip.name);
+// Independent weapons need room between the blades when the hands converge.
+const pairedWeaponTurns = new Map<string, { left: Vector3; right?: Vector3 }>([
+  ["crossbow", { left: new Vector3(30, 40, 7), right: crossbowRight }],
+  ["slash", { left: new Vector3(40, 0, 0) }],
+]);
+const pairedClips = new WeakMap<AnimationClip, AnimationClip>();
+
+const clearRaisedWeapon = (
+  clip: AnimationClip,
+  clearance: NonNullable<OutfitMotionSources["armClearance"]>,
+) => {
+  const throwingStar = clearance === "throw" && clip.name === "throw";
+  const paired = clearance === "paired" ? pairedWeaponTurns.get(clip.name) : undefined;
+  const turns = paired ?? raisedWeaponTurns.get(clip.name);
   if (!turns) return clip;
-  const cache = throwingStar ? starThrows : raisedWeaponClips;
+  const cache = paired ? pairedClips : throwingStar ? starThrows : raisedWeaponClips;
   const cached = cache.get(clip);
   if (cached) return cached;
   const tracks = clip.tracks.map((track) => {
@@ -213,20 +224,12 @@ const clearRaisedWeapon = (clip: AnimationClip, throwingStar: boolean) => {
     const angle = MathUtils.degToRad(axis.length());
     for (const [i, time] of track.times.entries()) {
       const phase = time / clip.duration;
-      // Restore the palms after dropping equipment and the striking arm at
-      // impact. Long blades need clearance throughout the throwing motion.
-      const weight =
-        clip.name === "die"
-          ? 1 - MathUtils.smoothstep(phase, 0.25, 0.55)
-          : throwingStar
-            ? 1 -
-              MathUtils.smoothstep(phase, 0.2, 0.44) +
-              MathUtils.smoothstep(phase, 0.58, 0.82)
-            : clip.name === "punch" && axis === turns.right
-              ? 1 -
-                MathUtils.smoothstep(phase, 0.13, 0.32) +
-                MathUtils.smoothstep(phase, 0.48, 0.76)
-              : 1;
+      const weight = weaponTurnWeight(
+        clip.name,
+        phase,
+        throwingStar,
+        axis === turns.right,
+      );
       turn.setFromAxisAngle(direction, weight * angle);
       if (clip.name === "thrust" && axis === turns.left) {
         const windup =
@@ -245,6 +248,34 @@ const clearRaisedWeapon = (clip: AnimationClip, throwingStar: boolean) => {
   const result = new AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
   cache.set(clip, result);
   return result;
+};
+
+// Keep the off-hand blade clear during the slash and release the arms at impact.
+const weaponTurnWeight = (
+  name: string,
+  phase: number,
+  throwingStar: boolean,
+  right: boolean,
+) => {
+  if (name === "slash")
+    return (
+      MathUtils.smoothstep(phase, 0, 0.12) *
+      (1 - MathUtils.smoothstep(phase, 0.39, 0.5))
+    );
+  if (name === "die") return 1 - MathUtils.smoothstep(phase, 0.25, 0.55);
+  if (throwingStar)
+    return (
+      1 -
+      MathUtils.smoothstep(phase, 0.2, 0.44) +
+      MathUtils.smoothstep(phase, 0.58, 0.82)
+    );
+  if (name === "punch" && right)
+    return (
+      1 -
+      MathUtils.smoothstep(phase, 0.13, 0.32) +
+      MathUtils.smoothstep(phase, 0.48, 0.76)
+    );
+  return 1;
 };
 
 const clearedGloves = new WeakMap<AnimationClip, AnimationClip>();

@@ -1751,9 +1751,9 @@ describe("3D appearance selection", () => {
 
   it.each([
     ["shuriken", "throw", "throw"],
-    ["paired-daggers", "punch", "weapon"],
-    ["paired-katana", "punch", "weapon"],
-    ["wayfinder-compass-spike-kit", "punch", "weapon"],
+    ["paired-daggers", "punch", "paired"],
+    ["paired-katana", "punch", "paired"],
+    ["wayfinder-compass-spike-kit", "punch", "paired"],
     ["bow", "shoot", undefined],
   ] as const)(
     "preserves both hand reservations while fitting %s",
@@ -1786,6 +1786,28 @@ describe("3D appearance selection", () => {
       expect(unfitted[0]?.armClearance).toBeUndefined();
     },
   );
+
+  it("uses paired clearance only when independent weapons occupy both hands", () => {
+    const definitions = new Map([["sword", profile("sword")]]);
+    for (const mirror of [false, true]) {
+      const plan = characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "male",
+          layers: [
+            { slot: "HAND_1", profile: "sword", color: "gray" },
+            { slot: "HAND_2", profile: "sword", color: "gray", mirror },
+          ],
+        },
+        definitions,
+        "slash",
+        true,
+      );
+      expect(plan.map((piece) => piece.armClearance)).toEqual(
+        mirror ? ["paired", "paired"] : ["weapon"],
+      );
+    }
+  });
 
   it.each(["shield", "weapon-f08fab6aa1"])(
     "reserves the angled %s grip for guards and plate sleeves",
