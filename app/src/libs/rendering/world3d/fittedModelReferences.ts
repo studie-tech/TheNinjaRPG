@@ -143,7 +143,18 @@ const beltAccessories = [
   "glasses",
   ...neckwear,
 ];
-for (const top of collars) allowThirdLayer("belt", top, beltAccessories);
+const beltCuts = new Map<string, "robe" | "skirt" | "jacket" | "plate">([
+  ["robe", "robe"],
+  ["skirt", "skirt"],
+  ["plate", "plate"],
+  ["kitsune-armor", "plate"],
+  ["rugged-flak-jacket", "jacket"],
+]);
+
+export const beltCutFor = (profile: string) => beltCuts.get(profile);
+for (const top of beltCuts.keys()) allowThirdLayer("belt", top, beltAccessories);
+allowThirdLayer("belt", "skirt", ["armarmour", "hooded-cloak"]);
+allowThirdLayer("belt", "robe", ["bracelet", "hooded-cloak"]);
 allowThirdLayer("belt", "armarmour", ["plate", "kitsune-armor"]);
 allowThirdLayer("belt", "bracelet", ["kitsune-armor"]);
 allowThirdLayer("belt", "necklace", ["beads", "scarf"]);
@@ -3129,7 +3140,7 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
       anchor === "belt" &&
       pieces.length === 1 &&
       first &&
-      collars.includes(first.profile)
+      beltCuts.has(first.profile)
     )
       return true;
     if (
@@ -4423,6 +4434,12 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
           location = profile === "necklace" ? "pendant" : profile;
         }
       }
+      if (
+        separates &&
+        profile === "belt" &&
+        appearance.layers.some(({ profile }) => profile === "skirt")
+      )
+        location = "belt";
       if (accessories.has(location)) return;
       accessories.add(location);
     }
