@@ -179,12 +179,17 @@ export const useConversation = (props: ConversationLogicProps) => {
   const wasBanOrSilenceRestrictedRef = useRef<boolean | undefined>(undefined);
   useEffect(() => {
     if (isBanOrSilenceRestricted === undefined) return;
+    if (!requestedConversation) {
+      if (!isBanOrSilenceRestricted) {
+        wasBanOrSilenceRestrictedRef.current = false;
+      }
+      return;
+    }
     const becameRestricted =
       wasBanOrSilenceRestrictedRef.current === false && isBanOrSilenceRestricted;
     wasBanOrSilenceRestrictedRef.current = isBanOrSilenceRestricted;
     if (
       becameRestricted &&
-      requestedConversation &&
       conversation?.isStaffAvailable &&
       !conversation.isPublic &&
       !props.supportTicketCreatedByUserId &&

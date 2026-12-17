@@ -674,3 +674,71 @@ it("refetches a private staff conversation once when the user is banned mid-sess
   expect(commentReads).toBe(2);
   expect(hook.result.current.canComposeMessage).toBe(true);
 });
+
+it("refetches once when a ban arrives while the initial history load is still in flight", async () => {
+  let currentUser = { ...user, isBanned: false };
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+  });
+  clients.push(queryClient);
+  const initialRead = deferred<object>();
+  let commentReads = 0;
+  const trpcClient = fakeTrpcClient((path) => {
+    if (path === "comments.getConversationComments") {
+      commentReads++;
+      if (commentReads === 1) return initialRead.promise;
+      return {
+        data: [row("a", "Ticket message", "Peer")],
+        convo: {
+          id: "chat",
+          isPublic: false,
+          isStaffAvailable: true,
+          supportTicketCreatorId: currentUser.isBanned ? "me" : null,
+          lastReadAt: new Date(),
+        },
+        nextCursor: null,
+      };
+    }
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  mockUserContextValue({ data: currentUser, pusher } as never);
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+      {children}
+    </TrpcTestProviders>
+  );
+  const hook = { result: {} as { current: ReturnType<typeof useConversation> } };
+  const Harness = () => {
+    hook.result.current = useConversation({ convo_id: "chat", refreshKey: 0 });
+    return null;
+  };
+  const view = render(<Harness />, { wrapper });
+  await waitFor(() => expect(commentReads).toBe(1));
+  expect(hook.result.current.conversation).toBeUndefined();
+
+  // Ban arrives before the unrestricted initial history fetch resolves.
+  currentUser = { ...user, isBanned: true };
+  mockUserContextValue({ data: currentUser, pusher } as never);
+  view.rerender(<Harness />);
+  expect(commentReads).toBe(1);
+
+  await act(async () => {
+    initialRead.resolve({
+      data: [row("a", "Ticket message", "Peer")],
+      convo: {
+        id: "chat",
+        isPublic: false,
+        isStaffAvailable: true,
+        supportTicketCreatorId: null,
+        lastReadAt: new Date(),
+      },
+      nextCursor: null,
+    });
+  });
+
+  await waitFor(() =>
+    expect(hook.result.current.conversation?.supportTicketCreatorId).toBe("me"),
+  );
+  expect(commentReads).toBe(2);
+  expect(hook.result.current.canComposeMessage).toBe(true);
+});
