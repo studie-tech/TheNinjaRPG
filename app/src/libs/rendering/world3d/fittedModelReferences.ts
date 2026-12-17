@@ -4222,6 +4222,7 @@ const completeOutfits = {
       ["FOREARMS", "armarmour"],
       ["BELT", "field-sash-pouch"],
       ["SHINS", "bound-shin-guards"],
+      ["ITEM_1", "scribe-kit"],
     ]),
     new Map([
       ["body", "body"],
