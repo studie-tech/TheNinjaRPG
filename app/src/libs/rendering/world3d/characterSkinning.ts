@@ -1,5 +1,6 @@
-import type { Material, Object3D } from "three";
+import type { BufferGeometry, Material, Object3D } from "three";
 import {
+  BufferAttribute,
   Matrix4,
   MeshDepthMaterial,
   MeshDistanceMaterial,
@@ -39,6 +40,7 @@ export const configureCharacterSkinning = (
       floor = object.geometry.hasAttribute("_cloth_floor");
     const illustrated = fitted && object.geometry.hasAttribute("_surface");
     if (!extra && !floor && !illustrated) return;
+    const compact = illustrated && compactSkinInfluences(object.geometry);
     // Only the batch containing exposed arm skin needs the ink shader.
     let ink = false;
     if (tattoo && illustrated) {
@@ -52,7 +54,7 @@ export const configureCharacterSkinning = (
           position.getY(i) < 1.23;
       }
     }
-    const features = `${extra}/${floor}/${illustrated}/${ink}`;
+    const features = `${extra}/${floor}/${illustrated}/${ink}/${compact}`;
     const material = (source: Material) => {
       const variant = `${source.uuid}/${features}`;
       let derived = materials.get(variant);
@@ -66,7 +68,7 @@ export const configureCharacterSkinning = (
         const key = source.customProgramCacheKey();
         derived.onBeforeCompile = (shader, renderer) => {
           before.call(derived, shader, renderer);
-          extendCharacterSkinShader(shader, { extra, floor });
+          extendCharacterSkinShader(shader, { extra, floor, compact });
           if (blink) shader.uniforms.characterBlink = blink;
           if (illustrated) shadeFittedCharacter(shader, blink, ink && !face);
         };
@@ -87,7 +89,7 @@ export const configureCharacterSkinning = (
       ];
       for (const pass of passes) {
         pass.onBeforeCompile = (shader) =>
-          extendCharacterSkinShader(shader, { extra, floor });
+          extendCharacterSkinShader(shader, { extra, floor, compact });
         pass.customProgramCacheKey = () => `character-skin-v3/${features}`;
       }
       shadows.set(features, passes);
@@ -101,10 +103,56 @@ export const configureCharacterSkinning = (
   };
 };
 
+/** Remove unused joint pairs after fitting and batching, retaining every active weight at source precision. */
+export const compactSkinInfluences = (geometry: BufferGeometry) => {
+  const weights = geometry.getAttribute("skinWeight");
+  const joints = geometry.getAttribute("skinIndex");
+  if (
+    !(weights instanceof BufferAttribute) ||
+    !(joints instanceof BufferAttribute) ||
+    weights.itemSize !== joints.itemSize ||
+    weights.count !== joints.count ||
+    "isFloat16BufferAttribute" in weights ||
+    "isFloat16BufferAttribute" in joints
+  )
+    return false;
+  // Crowds can inherit an already packed actor geometry.
+  if (weights.itemSize === 1 || weights.itemSize === 2) return true;
+  if (weights.itemSize !== 4) return false;
+  let width = 1;
+  for (let i = 0; i < weights.count; i++) {
+    if (weights.getZ(i) !== 0 || weights.getW(i) !== 0) return false;
+    if (weights.getY(i) !== 0) width = 2;
+  }
+  for (const name of ["skinIndex", "skinWeight"]) {
+    const source = name === "skinIndex" ? joints : weights;
+    const values = source.array.slice(0, source.count * width);
+    for (let i = 0; i < source.count; i++) {
+      values[i * width] = source.array[i * 4] ?? 0;
+      if (width === 2) values[i * width + 1] = source.array[i * 4 + 1] ?? 0;
+    }
+    const packed = new BufferAttribute(values, width, source.normalized);
+    packed.gpuType = source.gpuType;
+    geometry.setAttribute(name, packed);
+  }
+  return true;
+};
+
+// WebGL supplies one for a missing fourth component. Null both unused
+// matrices so the standard skinning chunks cannot add a phantom influence.
+export const compactSkinShader = `
+  #ifdef USE_SKINNING
+    mat4 boneMatX = getBoneMatrix(skinIndex.x);
+    mat4 boneMatY = skinWeight.y > 0.0 ? getBoneMatrix(skinIndex.y) : mat4(0.0);
+    mat4 boneMatZ = mat4(0.0);
+    mat4 boneMatW = mat4(0.0);
+  #endif
+`;
+
 /** Share extra skin influences and local cloth-floor projection across individual, crowd and visibility passes. */
 export const extendCharacterSkinShader = (
   shader: { vertexShader: string },
-  { extra = true, floor = false } = {},
+  { extra = true, floor = false, compact = false } = {},
 ) => {
   if (extra)
     shader.vertexShader = shader.vertexShader
@@ -147,6 +195,11 @@ export const extendCharacterSkinShader = (
           "skinMatrix += characterExtraSkin;\nskinMatrix = bindMatrixInverse",
         ),
       );
+  if (compact)
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <skinbase_vertex>",
+      compactSkinShader,
+    );
   if (floor)
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -202,7 +255,7 @@ export function applyCharacterBoneTransform(
     const joints = this.geometry.getAttribute(jointName);
     const weights = this.geometry.getAttribute(weightName);
     if (!joints || !weights) continue;
-    for (let component = 0; component < 4; component++) {
+    for (let component = 0; component < weights.itemSize; component++) {
       const weight = weights.getComponent(index, component);
       if (weight === 0) continue;
       const joint = joints.getComponent(index, component);
