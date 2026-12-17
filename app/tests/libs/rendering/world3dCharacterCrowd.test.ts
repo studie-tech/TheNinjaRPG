@@ -407,7 +407,7 @@ it.each([1, 2, 3, 4])(
       const source = f.geometry.getAttribute(name);
       const packed = mesh.geometry.getAttribute(name);
       expect(source.itemSize).toBe(4);
-      expect(packed.itemSize).toBe(lanes < 3 && !name.endsWith("1") ? lanes : 4);
+      expect(packed.itemSize).toBe(name.endsWith("1") ? 4 : lanes);
       expect(packed.array.constructor).toBe(source.array.constructor);
       for (let i = 0; i < source.count; i++)
         for (let j = 0; j < packed.itemSize; j++)
@@ -422,7 +422,7 @@ it.each([1, 2, 3, 4])(
       expect(
         "defines" in pass &&
           "CROWD_COMPACT_SKIN" in (pass.defines as Record<string, unknown>),
-      ).toBe(lanes < 3);
+      ).toBe(lanes < 4);
     }
   },
 );

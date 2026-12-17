@@ -1,10 +1,15 @@
 import type { BufferGeometry } from "three";
 import { AnimationClip, Bone, MathUtils, NumberKeyframeTrack } from "three";
 
-const joints = { hair: "flowing_hair_ends", cloak: "cloak_hem" } as const;
+const joints = {
+  hair: "flowing_hair_ends",
+  cloak: "cloak_hem",
+  mantle: "mantle_hem",
+} as const;
 export type Drape = keyof typeof joints;
 const falls = {
   hair: new WeakMap<AnimationClip, AnimationClip>(),
+  mantle: new WeakMap<AnimationClip, AnimationClip>(),
   cloak: new WeakMap<AnimationClip, AnimationClip>(),
 };
 
@@ -29,7 +34,7 @@ export const drapeFall = (body: AnimationClip, part: Drape) => {
 
 /** Keep the wind control independent because it can also drive the cloak. */
 export const addDrapeJoint = (bones: Bone[], part: Drape) => {
-  const anchor = part === "hair" ? "chest" : "base";
+  const anchor = part === "cloak" ? "base" : "chest";
   const index = bones.findIndex((b) => b.name === anchor);
   const parent = bones[index];
   if (!parent) throw new Error("Missing drape anchor");
@@ -44,7 +49,7 @@ export const addDrapeJoint = (bones: Bone[], part: Drape) => {
 export const weightDrape = (
   geometry: BufferGeometry,
   rig: ReturnType<typeof addDrapeJoint>,
-  shape: HairDrop | "cloak" | "jacketCloak",
+  shape: HairDrop | CloakDrop,
 ) => {
   const drape = typeof shape === "string" ? 0 : (shape.drape ?? 0);
   const position = geometry.getAttribute("position"),
@@ -54,7 +59,28 @@ export const weightDrape = (
     const y = position.getY(i),
       z = position.getZ(i);
     let distance: number;
-    if (typeof shape === "string") {
+    if (shape === "scarf") {
+      // The trailing end swings over the shoulder while the knot stays pinned.
+      const trail = MathUtils.smoothstep(-z, 0.18, 0.32);
+      distance = trail * (position.getX(i) < 0 ? 0.26 : 0.065);
+    } else if (shape === "longCloak" || shape === "mantle") {
+      // As the body rolls onto its front, the free panels lose the support of
+      // the shoulders. Preserve the folds and leave room over the legs.
+      const mantle = shape === "mantle";
+      const fall = MathUtils.smoothstep(
+        mantle ? 1.39 - y : 1.24 - y,
+        0,
+        mantle ? 0.43 : 0.55,
+      );
+      // The wind joint rolls the right edge under the torso. Ease that side
+      // less so the fabric clears the hip and the upper thigh.
+      const x = position.getX(i);
+      const tip = MathUtils.smoothstep(0.73 - y, 0, 0.41);
+      const support = mantle
+        ? 0.1 + 0.33 * x - 0.042 * MathUtils.smoothstep(0.96 - y, 0, 0.27)
+        : 0.14 + 0.06 * x - 0.11 * tip;
+      distance = fall * Math.max(0, -z * 0.8 - support);
+    } else if (typeof shape === "string") {
       // The centre trails further behind the waist than the two side panels.
       distance =
         MathUtils.smoothstep(1.16 - y, 0, 0.57) *
@@ -105,6 +131,24 @@ export const weightDrape = (
     geometry.computeVertexNormals();
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
+  }
+};
+
+export type CloakDrop = "cloak" | "jacketCloak" | "longCloak" | "mantle" | "scarf";
+
+export const cloakJoint = (shape?: CloakDrop) =>
+  !shape ? undefined : shape === "mantle" || shape === "scarf" ? "mantle" : "cloak";
+
+export const fittedCloakDrop = (profile: string): CloakDrop | undefined => {
+  switch (profile) {
+    case "long-field-scarf":
+      return "scarf";
+    case "frayed-shoulder-mantle":
+      return "mantle";
+    case "plain-travel-cloak":
+    case "ragged-serpent-cloak":
+    case "cloak":
+      return "longCloak";
   }
 };
 

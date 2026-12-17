@@ -19,8 +19,12 @@ import {
   colorCharacterGeometry,
   createCharacterColorMaterial,
 } from "@/libs/rendering/world3d/characterColors";
-import type { HairDrop } from "@/libs/rendering/world3d/characterDrape";
-import { addDrapeJoint, weightDrape } from "@/libs/rendering/world3d/characterDrape";
+import type { CloakDrop, HairDrop } from "@/libs/rendering/world3d/characterDrape";
+import {
+  addDrapeJoint,
+  cloakJoint,
+  weightDrape,
+} from "@/libs/rendering/world3d/characterDrape";
 import {
   configureCharacterEquipment,
   fittedHandBones,
@@ -93,7 +97,10 @@ export const createCharacterModel = (
   const hair = pieces.some((piece) => piece.hairDrop)
     ? addDrapeJoint(bones, "hair")
     : undefined;
-  const cloak = pieces.some((piece) => piece.settleCloak)
+  const mantle = pieces.some((piece) => cloakJoint(piece.cloakDrop) === "mantle")
+    ? addDrapeJoint(bones, "mantle")
+    : undefined;
+  const cloak = pieces.some((piece) => cloakJoint(piece.cloakDrop) === "cloak")
     ? addDrapeJoint(bones, "cloak")
     : undefined;
   const byName = new Map(bones.map((bone) => [bone.name, bone]));
@@ -225,11 +232,10 @@ export const createCharacterModel = (
           weightDrape(geometry, hair, piece.hairDrop);
           skinJoints.add(hair.ends);
         }
-        if (cloak && piece.settleCloak) {
-          const jacket =
-            piece.pinToLeather === "cloak" || piece.pinToLeather === "cape";
-          weightDrape(geometry, cloak, jacket ? "jacketCloak" : "cloak");
-          skinJoints.add(cloak.ends);
+        const hem = cloakJoint(piece.cloakDrop) === "mantle" ? mantle : cloak;
+        if (hem && piece.cloakDrop) {
+          weightDrape(geometry, hem, piece.cloakDrop);
+          skinJoints.add(hem.ends);
         }
         if (
           piece.sleeveFit ||
@@ -565,6 +571,6 @@ export type CharacterModelPiece = {
   sweepHair?: boolean;
   collarTuck?: boolean;
   hairDrop?: HairDrop;
-  settleCloak?: boolean;
+  cloakDrop?: CloakDrop;
   templeFit?: "glasses" | "ear" | "wrap";
 };

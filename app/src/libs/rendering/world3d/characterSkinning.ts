@@ -117,20 +117,26 @@ export const compactSkinInfluences = (geometry: BufferGeometry) => {
   )
     return false;
   // Crowds can inherit an already packed actor geometry.
-  if (weights.itemSize === 1 || weights.itemSize === 2) return true;
+  if (weights.itemSize >= 1 && weights.itemSize <= 3) return true;
   if (weights.itemSize !== 4) return false;
-  let width = 1;
-  for (let i = 0; i < weights.count; i++) {
-    if (weights.getZ(i) !== 0 || weights.getW(i) !== 0) return false;
-    if (weights.getY(i) !== 0) width = 2;
+  // A drape joint may occupy the last slot with a gap before it. Retain
+  // columns used by any vertex, keeping the order of the weighted sum.
+  const columns = [0];
+  for (let lane = 1; lane < 4; lane++) {
+    for (let i = 0; i < weights.count; i++) {
+      if (weights.getComponent(i, lane) === 0) continue;
+      columns.push(lane);
+      break;
+    }
   }
+  const width = columns.length;
+  if (width === 4) return false;
   for (const name of ["skinIndex", "skinWeight"]) {
     const source = name === "skinIndex" ? joints : weights;
     const values = source.array.slice(0, source.count * width);
-    for (let i = 0; i < source.count; i++) {
-      values[i * width] = source.array[i * 4] ?? 0;
-      if (width === 2) values[i * width + 1] = source.array[i * 4 + 1] ?? 0;
-    }
+    for (const [lane, column] of columns.entries())
+      for (let i = 0; i < source.count; i++)
+        values[i * width + lane] = source.array[i * 4 + column] ?? 0;
     const packed = new BufferAttribute(values, width, source.normalized);
     packed.gpuType = source.gpuType;
     geometry.setAttribute(name, packed);
@@ -138,13 +144,13 @@ export const compactSkinInfluences = (geometry: BufferGeometry) => {
   return true;
 };
 
-// WebGL supplies one for a missing fourth component. Null both unused
-// matrices so the standard skinning chunks cannot add a phantom influence.
+// WebGL supplies zero for absent Y/Z components but one for W. A missing
+// fourth influence must always contribute a zero matrix.
 export const compactSkinShader = `
   #ifdef USE_SKINNING
     mat4 boneMatX = getBoneMatrix(skinIndex.x);
     mat4 boneMatY = skinWeight.y > 0.0 ? getBoneMatrix(skinIndex.y) : mat4(0.0);
-    mat4 boneMatZ = mat4(0.0);
+    mat4 boneMatZ = skinWeight.z > 0.0 ? getBoneMatrix(skinIndex.z) : mat4(0.0);
     mat4 boneMatW = mat4(0.0);
   #endif
 `;
