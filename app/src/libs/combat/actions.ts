@@ -32,6 +32,7 @@ import {
 import type { Jutsu } from "@/drizzle/schema";
 import { applyBloodrightChanges } from "@/libs/bloodrightEffects";
 import { spriteActionAnimation } from "@/libs/characterSprites/actions";
+import { capturedActorAppearance } from "@/libs/characterSprites/actor";
 import { withCapturedSpriteEquipment } from "@/libs/characterSprites/appearance";
 import type { BattleJutsu } from "@/libs/combat/catalog";
 import { BARRIER_DAMAGE_TAG_TYPES, COMBAT_SECONDS } from "@/libs/combat/constants";
@@ -1538,6 +1539,17 @@ export const performBattleAction = (props: {
     );
   }
 
+  // Read the public grip before durability or consumption removes the attacking item.
+  const animation = spriteActionAnimation(
+    action,
+    action.id === "basicAttack"
+      ? capturedActorAppearance(user)?.layers.find((layer) => layer.slot === "HAND_1")
+          ?.profile
+      : "userItemId" in action && typeof action.userItemId === "string"
+        ? user.spriteEquipment?.[action.userItemId]?.profile
+        : undefined,
+  );
+
   // Track weapon durability usage
   if (action.type === "item") {
     const used = user.items.find((i) => i.id === action.userItemId);
@@ -1570,12 +1582,6 @@ export const performBattleAction = (props: {
     }
   }
   const animated = newBattle.usersState.find((entry) => entry.userId === actorId);
-  const animation = spriteActionAnimation(
-    action,
-    "userItemId" in action && typeof action.userItemId === "string"
-      ? animated?.spriteEquipment?.[action.userItemId]?.profile
-      : undefined,
-  );
   // Batched auto turns can end with wait/stance bookkeeping after the visible attack.
   if (animated && animation !== "idle")
     animated.spriteAction = {
