@@ -5862,15 +5862,20 @@ it.each(["Male", "Female"])(
         ),
       ).toEqual(fit);
       for (const profile of ["necklace", "bracelet"]) {
-        expect(
-          fittedModelReferences(
-            withSpriteEquipment(base, [
-              ...equipment,
-              { slot: "ITEM_2", profile, color: "gray" },
-            ]),
-            lookup,
-          ),
-        ).toBeUndefined();
+        const extra = fittedModelReferences(
+          withSpriteEquipment(base, [
+            ...equipment,
+            { slot: "ITEM_2", profile, color: "gray" },
+          ]),
+          lookup,
+        );
+        if (chest === "plate" && profile === "necklace") {
+          expect(extra?.get("necklace")?.sha256).toBe(
+            fitted.necklace.onPlateBeads.sha256,
+          );
+        } else {
+          expect(extra).toBeUndefined();
+        }
       }
     }
   },
@@ -6121,6 +6126,46 @@ it.each(["Male", "Female"])(
           ),
         ).toBeUndefined();
       }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
+  "keeps %s headwear and wrist cuts stable across layered armor changes",
+  (gender) => {
+    const base = resolveSpriteAppearance({
+      gender,
+      attributes: ["Sharp features", "Long Hair"],
+    });
+    const wear = (slot: string, profile: string) => ({ slot, profile, color: "blue" });
+    const plate = wear("CHEST", "plate");
+    const helmet = wear("HEAD", "helmet-horned");
+    const kitsune = wear("CHEST", "kitsune-armor");
+    const guards = wear("LEGS", "legarmour");
+    for (const pieces of [
+      [helmet, kitsune, guards, wear("WAIST", "belt"), wear("ITEM_1", "beads")],
+      [helmet, wear("CHEST", "leather"), wear("KEYSTONE", "necklace")],
+      [
+        wear("HEAD", "hood-horned"),
+        plate,
+        wear("LEGS", "skirt"),
+        wear("WAIST", "belt"),
+        wear("KEYSTONE", "piercing"),
+        wear("ITEM_2", "mask"),
+      ],
+      [kitsune, guards, wear("HAND_1", "armarmour"), wear("KEYSTONE", "bracelet")],
+      [plate, guards, wear("WAIST", "sash"), wear("FEET", "footarmour")],
+    ]) {
+      const look = withSpriteEquipment(base, pieces);
+      const fit = fittedModelReferences(look, lookup);
+      expect(fit?.size).toBe(look.layers.length);
+      expect(
+        fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+      ).toEqual(fit);
+      if (fit?.has("piercing"))
+        expect(fit.get("piercing")?.sha256).toBe(fitted.piercing.onHood.sha256);
+      if (fit?.has("bracelet"))
+        expect(fit.get("bracelet")?.sha256).toBe(fitted.bracelet.overCuff.sha256);
     }
   },
 );
