@@ -186,8 +186,9 @@ const clearGlovedHand = (
           (1 - MathUtils.smoothstep(phase, 0.8, 1))
         : MathUtils.smoothstep(phase, highWaist ? 0 : 0.23, highWaist ? 0.14 : 0.36) *
           (1 - MathUtils.smoothstep(phase, release, release + 0.13));
+    // Let the palm pass the ground before turning the cuff over the pocket.
     const landing =
-      jacket && clip.name === "die" ? MathUtils.smoothstep(phase, 0.68, 0.84) : 0;
+      jacket && clip.name === "die" ? MathUtils.smoothstep(phase, 0.88, 1) : 0;
     if (!weight && !landing) continue;
     turn.setFromAxisAngle(elbowAxis, MathUtils.degToRad(highWaist ? 14 : 7) * weight);
     if (landing)
