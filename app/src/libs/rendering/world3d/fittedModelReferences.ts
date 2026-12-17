@@ -611,11 +611,11 @@ const beadedPendants = new Map([
     characterManifestReferenceValidator.parse(fitted.necklace.onJacketBeads),
   ],
 ]);
-const hoodPendant = characterManifestReferenceValidator.parse(
+const strandPendant = characterManifestReferenceValidator.parse(
   fitted.necklace.onLowerBeads,
 );
 for (const hood of ["hood", "hood-horned", "helmet-horned"])
-  beadedPendants.set(hood, hoodPendant);
+  beadedPendants.set(hood, strandPendant);
 allowThirdLayer("beads", "necklace", [...beadedPendants.keys()]);
 
 // A three-piece fit can replace one specific outer mesh. Keep its cut
@@ -1208,7 +1208,6 @@ const collarBeards = new Set<string>([
 const fixedNecklines = new Set([
   "hood",
   "hood-horned",
-  "hooded-cloak",
   "scarf",
   "robe",
   "rugged-flak-jacket",
@@ -1222,19 +1221,28 @@ export const beardFitFor = (beard: string | undefined, layers: readonly Layer[])
   let chest: string | undefined;
   let jewelry: string | undefined;
   let helmet = false;
+  let hood = false;
   for (const { slot, profile } of layers) {
-    if (profile === "plate" || profile === "leather" || profile === "kitsune-armor") {
+    if (
+      profile === "plate" ||
+      profile === "leather" ||
+      profile === "kitsune-armor" ||
+      profile === "hooded-cloak"
+    ) {
       if (slot !== "CHEST" || chest) return;
       chest = profile;
     } else if (profile === "beads" || profile === "necklace") {
       if (jewelry) return;
       jewelry = profile;
-    } else if (fixedNecklines.has(profile)) return;
+    } else if (profile === "hood-horned" && slot === "HEAD") hood = true;
+    else if (fixedNecklines.has(profile)) return;
     else if (profile === "helmet-horned") helmet = true;
   }
   if (!chest && !jewelry) return;
   const stubble = beard === facialHair.Stubble;
   const trimmed = beard === facialHair["Trimmed Beard"];
+  // Only a close shave fits inside the horned hood over a jacket.
+  if (hood && (!stubble || chest !== "leather")) return;
   if (trimmed && (chest !== "plate" || jewelry)) return;
   if (!stubble && helmet && jewelry === "beads") return;
   // A strand over a shirt sits closer to the body than one draped over plate.
@@ -1245,7 +1253,7 @@ export const beardFitFor = (beard: string | undefined, layers: readonly Layer[])
       : beard === facialHair["Long Beard"] && jewelry === "beads"
         ? ("raised" as const)
         : ("swept" as const);
-  return { chest, jewelry, drop, sweep };
+  return { chest, jewelry, drop, sweep, hood };
 };
 
 // A saved equipment slot and the physical location on a character are independent.
@@ -3396,6 +3404,8 @@ const pinnedPendant = characterManifestReferenceValidator.parse(
 // lower leg, so they can be checked independently of the face and wrist layers.
 const guardedLayers = new Set([
   ...starterLayers,
+  "wide-hat",
+  "hooded-cloak",
   ...arms,
   ...collars,
   "sash",
@@ -3420,6 +3430,8 @@ const guardedLayers = new Set([
 // Ignore independent regions when choosing a sleeve or necklace cut. The
 // wardrobe still checks each part's slot, overlap and source revision.
 const guardClearance = new Set([
+  "wide-hat",
+  "ring",
   "sash",
   "skirt",
   "belt",
@@ -3492,6 +3504,22 @@ const fitsGuardedOutfit = (layers: readonly Layer[]) => {
   if (skirt && !(jacket || plate)) return false;
   if (waistSkirt && (!(jacket || plate) || skirt)) return false;
   if (sash && !(armored || jacket)) return false;
+  const cloak = has("CHEST", "hooded-cloak");
+  const hat = has("HEAD", "wide-hat");
+  // A cloak in another slot may conceal armor and needs a separate mantle cut.
+  if (
+    layers.some((l) => l.profile === "hooded-cloak") &&
+    (!cloak || (!pants && !guardedLegs && !has("LEGS", "necklace")))
+  )
+    return false;
+  const strand = layers.some((l) => l.profile === "beads");
+  const shirtChain =
+    strand &&
+    !layers.some(
+      (l) =>
+        l.slot === "CHEST" || l.profile === "scarf" || headwear.includes(l.profile),
+    ) &&
+    layers.some((l) => l.profile === "necklace");
   const lower = pants || guardedLegs || skirt;
   if (
     jacket &&
@@ -3500,7 +3528,7 @@ const fitsGuardedOutfit = (layers: readonly Layer[]) => {
     (belted || !(helmet || has("HEAD", "crown")))
   )
     return false;
-  if (!lower && !belted && !waistSkirt && !jacket) {
+  if (!lower && !belted && !waistSkirt && !jacket && !cloak && !hat && !shirtChain) {
     const cuff = plate && has("KEYSTONE", "bracelet");
     const headband = has("HEAD", "headband") && !layers.some((l) => l.slot === "CHEST");
     if (!cuff && !headband) return false;
@@ -3510,7 +3538,7 @@ const fitsGuardedOutfit = (layers: readonly Layer[]) => {
   // A bracelet sits on the cuff. Plate armor has a second chain cut
   // with space for the strand regardless of which slot carries the pendant.
   const stackedCuff = (jacket || armored) && has("KEYSTONE", "bracelet");
-  const stackedChain = plate && layers.some((l) => l.profile === "beads");
+  const stackedChain = shirtChain || ((plate || cloak) && strand);
   const occupied = new Set<string>();
   for (const { slot, profile } of layers) {
     if (slot === "head" || slot === "beard") continue;
@@ -5048,6 +5076,12 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
   if (result.has("leather") && result.has("necklace"))
     result.set("necklace", pinnedPendant);
   if (matchedSet) return result;
+  // A strand resting directly on the shirt needs the longer chain, too.
+  if (
+    result.get("necklace") === lowerPendant &&
+    result.get("beads") === fittings.get("beads")?.manifest
+  )
+    result.set("necklace", strandPendant);
   if (separates && result.has("leather") && result.has("sash"))
     result.set("sash", jacketSash);
   // Headwear uses the complete scalp when the character has no hair layer.
@@ -5067,6 +5101,7 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
           slot !== "beard" &&
           slot !== "hair" &&
           !clearOfBeard.has(profile) &&
+          !(cut?.hood && profile === "hood-horned") &&
           profile !== cut?.chest &&
           profile !== cut?.jewelry &&
           !beardClearance.get(profile)?.has(beard.profile),
