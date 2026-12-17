@@ -70,6 +70,11 @@ export const maskCharacterRegions = (
     pinToLeather === "scarf"
       ? connectedPartsInside(geometry, (x) => Math.abs(x) > 0.01)
       : undefined;
+  // A separate scarf supplies the collar. Keep the rear cloth and folded hood.
+  const cape =
+    pinToLeather === "cape"
+      ? connectedPartsInside(geometry, (_, __, z) => z < 0)
+      : undefined;
   const indices: number[] = [];
   geometry.clearGroups();
   for (const group of groups) {
@@ -88,6 +93,7 @@ export const maskCharacterRegions = (
         triangle.some((i) => positions.getY(i) >= 1.343 || positions.getZ(i) <= 0.094)
       )
         continue;
+      if (cape && triangle.every((vertex) => !cape[vertex])) continue;
       if (ends && triangle.every((vertex) => ends[vertex])) continue;
       if (pouch && triangle.every((vertex) => pouch[vertex])) continue;
       if (hideHands && triangle.every(onHand)) continue;
@@ -120,7 +126,7 @@ export const maskCharacterRegions = (
 // in the thigh or a sleeve to be gathered with the waist.
 const connectedPartsInside = (
   geometry: BufferGeometry,
-  contains: (x: number, y: number) => boolean,
+  contains: (x: number, y: number, z: number) => boolean,
 ) => {
   const index = geometry.index;
   if (!index) return;
@@ -142,7 +148,8 @@ const connectedPartsInside = (
   }
   const inside = new Uint8Array(position.count).fill(1);
   for (let i = 0; i < position.count; i++) {
-    if (!contains(position.getX(i), position.getY(i))) inside[root(i)] = 0;
+    if (!contains(position.getX(i), position.getY(i), position.getZ(i)))
+      inside[root(i)] = 0;
   }
   return inside.map((_, i) => inside[root(i)] ?? 0);
 };
@@ -235,6 +242,50 @@ export const fitCharacterSeparates = (
   >,
   bones?: readonly { name: string }[],
 ) => {
+  if (pinToLeather === "cloak" || pinToLeather === "cape") {
+    // The collar wraps around the neck. The hood and cape stay behind the
+    // shoulders, with the original joint weights driving the lower cloth.
+    if (pinToLeather === "cape") maskCharacterRegions(geometry, { pinToLeather });
+    const back = connectedPartsInside(geometry, (_, __, z) => z < 0);
+    const upper = connectedPartsInside(geometry, (_, y) => y > 1.1);
+    const position = geometry.getAttribute("position");
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i),
+        y = position.getY(i),
+        z = position.getZ(i);
+      if (!back?.[i]) {
+        const radius = Math.hypot(x, z);
+        const scale = (0.06 + 0.18 * (radius - 0.14)) / (radius || 1);
+        position.setXYZ(i, x * scale, 1.457 + (y - 1.43) * 0.2, z * scale - 0.007);
+        continue;
+      }
+      const top = Math.max(0, Math.min(1, (y - 1.315) / 0.085));
+      if (upper?.[i]) {
+        const crown = Math.min(1, Math.max(0, (y - 1.41) / 0.1));
+        position.setXYZ(
+          i,
+          x * 0.9,
+          y - 0.07 * crown,
+          Math.min(z, -0.143) + top * 0.03 + crown * 0.036,
+        );
+        continue;
+      }
+      const edge = Math.min(1, Math.abs(x) / 0.21);
+      const side = Math.max(0, Math.min(1, (Math.abs(x) - 0.11) / 0.09));
+      const depth = Math.min(z - 0.135 * side, -0.143);
+      const lift = top + (Math.max(0, Math.min(1, (y - 1.13) / 0.27)) - top) * side;
+      position.setXYZ(
+        i,
+        x * 0.9,
+        y + 0.06 * top * (1 - 0.45 * edge),
+        depth * (1 - lift) - lift * (0.07 + 0.035 * edge),
+      );
+    }
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    return;
+  }
   if (pinToLeather === "sash") {
     geometry.scale(0.92, 1, 0.95);
     return;

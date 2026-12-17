@@ -5487,6 +5487,9 @@ it.each(["Male", "Female"])(
     const feet = wear("FEET", "footarmour");
     for (const pieces of [
       [jacket, wear("ITEM_1", "plate"), wear("HAND_1", "armarmour")],
+      [jacket, wear("ITEM_1", "hooded-cloak")],
+      [jacket, wear("ITEM_1", "hooded-cloak"), wear("WAIST", "scarf")],
+      [jacket, wear("ITEM_1", "hooded-cloak"), wear("KEYSTONE", "necklace")],
       [jacket, wear("ITEM_1", "plate")],
       [jacket, wear("ITEM_1", "plate"), wear("KEYSTONE", "bracelet")],
       [jacket, wear("ITEM_1", "plate"), wear("WAIST", "sash")],

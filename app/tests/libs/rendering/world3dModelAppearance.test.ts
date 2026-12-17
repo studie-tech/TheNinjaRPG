@@ -1718,6 +1718,31 @@ it("keeps the buckle centered while clearing both wrist guards and the pouch", (
   expect(position.getZ(3)).toBe(standard.getZ(3));
 });
 
+it("keeps the hood and rear fabric when a scarf replaces the cloak collar", () => {
+  const geometry = new BufferGeometry();
+  const position = new BufferAttribute(
+    new Float32Array([
+      -0.21, 0.8, -0.11, 0.21, 0.8, -0.11, 0, 1.4, -0.11, -0.1, 1.4, -0.12, 0.1, 1.4,
+      -0.12, 0, 1.51, -0.12, -0.14, 1.43, 0.1, 0.14, 1.43, 0.1, 0, 1.43, -0.14,
+    ]),
+    3,
+  );
+  geometry.setAttribute("position", position);
+  geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(9), 1));
+  geometry.setIndex([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const cape = geometry.clone();
+  fitCharacterSeparates(geometry, { pinToLeather: "cloak" });
+  fitCharacterSeparates(cape, { pinToLeather: "cape" });
+  expect(geometry.index?.count).toBe(9);
+  expect(Array.from(cape.index?.array ?? [])).toEqual([0, 1, 2, 3, 4, 5]);
+  expect(position.getZ(0)).toBeLessThan(-0.2);
+  expect(position.getY(5)).toBeLessThan(1.5);
+  expect(position.getX(7)).toBeLessThan(0.1);
+  expect(cape.getAttribute("position").array.slice(0, 18)).toEqual(
+    position.array.slice(0, 18),
+  );
+});
+
 it("pins the decorated chest panel to the jacket without side ties, back or straps", () => {
   const geometry = new BufferGeometry();
   const position = new BufferAttribute(

@@ -161,6 +161,20 @@ allowThirdLayer("belt", "necklace", ["beads", "scarf"]);
 allowThirdLayer("leather", "headband", ["crown"]);
 allowThirdLayer("belt", "headband", ["crown"]);
 allowThirdLayer("leather", "armarmour", ["headband", "ring", "gloves"]);
+allowThirdLayer("leather", "hooded-cloak", [
+  ...arms,
+  ...footwear,
+  "crown",
+  "mask",
+  "piercing",
+  "glasses",
+  "headband",
+  "skirt",
+  "belt",
+  "sash",
+  "necklace",
+  "scarf",
+]);
 allowThirdLayer("leather", "plate", [
   ...arms,
   ...footwear,
@@ -784,6 +798,7 @@ fitOver("plate", fitted.plate.overJacket, "rugged-flak-jacket", "leather");
 fitOver(
   "hooded-cloak",
   fitted["hooded-cloak"].aboveShoulders,
+  "leather",
   "plate",
   "rugged-flak-jacket",
 );
@@ -3205,7 +3220,8 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
         first?.profile === "beads" ||
         first?.profile === "scarf" ||
         first?.profile === "sash" ||
-        first?.profile === "plate")
+        first?.profile === "plate" ||
+        first?.profile === "hooded-cloak")
     )
       return true;
     if (pieces.length === 2 && first && second) {
