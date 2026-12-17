@@ -1718,6 +1718,21 @@ it("keeps the buckle centered while clearing both wrist guards and the pouch", (
   expect(position.getZ(3)).toBe(standard.getZ(3));
 });
 
+it("lifts the flared hem without moving the skirt waistband", () => {
+  const geometry = new BufferGeometry();
+  const positions = new BufferAttribute(
+    new Float32Array([0.2, 0.98, 0.15, 0.25, 0.75, 0.21, -0.25, 0.75, 0.21]),
+    3,
+  );
+  geometry.setAttribute("position", positions);
+  const waist = positions.array.slice(0, 3);
+  fitCharacterSeparates(geometry, { gatherWaist: "short" });
+  expect(positions.array.slice(0, 3)).toEqual(waist);
+  expect(positions.getY(1)).toBeGreaterThan(0.8);
+  expect(positions.getX(1)).toBeLessThan(0.25);
+  expect(positions.getX(1)).toBe(-positions.getX(2));
+});
+
 it("keeps the hood and rear fabric when a scarf replaces the cloak collar", () => {
   const geometry = new BufferGeometry();
   const position = new BufferAttribute(
