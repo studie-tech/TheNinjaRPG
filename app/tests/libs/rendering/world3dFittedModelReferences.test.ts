@@ -455,6 +455,16 @@ it.each([
 
 it.each([
   [
+    "tunic-26461ceca3",
+    "paired-katana",
+    "c59fccc77ef713bbc691332de1591ff608ef1788da0094b3b1ed4ce3c6a7fad6",
+  ],
+  [
+    "tunic-aad010a02b",
+    "paired-katana",
+    "c59fccc77ef713bbc691332de1591ff608ef1788da0094b3b1ed4ce3c6a7fad6",
+  ],
+  [
     "tunic-97a397650b",
     "sword-arming",
     "7d3cc05390c8e29c30a340e6710338044f7aa3a5d0d71c57d9fef00ab106e41d",
