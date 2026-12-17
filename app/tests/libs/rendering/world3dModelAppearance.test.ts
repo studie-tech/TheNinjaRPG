@@ -74,6 +74,36 @@ const profile = (
 };
 
 describe("3D appearance selection", () => {
+  it("uses fitted finger animation for both pieces of a paired layer", () => {
+    const base = nativeCharacterModel("body");
+    base.metadata.category = "body";
+    const pair = nativeCharacterEquipment(base);
+    const variants = pair.variants.male;
+    variants.main.push(...variants.offhand!);
+    for (const [i, piece] of variants.main.entries()) {
+      piece.attachments[0]!.grip = [
+        { bone: i === 0 ? "thumb_01_r" : "thumb_01_l", rotation: [0, 0, 0, 1] },
+      ];
+    }
+    const definitions = new Map([base, pair].map((p) => [p.profile, p]));
+    const appearance: SpriteAppearance = {
+      version: 1,
+      body: "male",
+      layers: [
+        { profile: "body", slot: "body", color: "light" },
+        { profile: pair.profile, slot: "HAND_1", color: "gray" },
+      ],
+    };
+    const plan = (fitted: boolean) =>
+      characterModelAppearancePlan(appearance, definitions, "walk", fitted);
+    const fitted = plan(true);
+    expect(fitted.filter((piece) => piece.motionPriority !== undefined)).toHaveLength(
+      1,
+    );
+    expect(characterModelMotionPlan(fitted, base, "male").grips).toHaveLength(0);
+    expect(characterModelMotionPlan(plan(false), base, "male").grips).toHaveLength(2);
+  });
+
   it.each(["male", "female"] as const)(
     "stows either physical %s weapon without reserving a hand or retaining its finger grip",
     (body) => {

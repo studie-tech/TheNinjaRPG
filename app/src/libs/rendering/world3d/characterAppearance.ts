@@ -911,11 +911,11 @@ export const characterModelAppearancePlan = (
         ...(profile.metadata.category === "body" && variants.animations
           ? { animations: variants.animations, rigOnly: fullCostume }
           : {}),
+        // Fitted clips animate the fingers for every piece of a held layer.
+        // Only the first piece selects the motion for the entire layer.
+        useRigFingers: fitted && held.includes(layer),
         ...(variant === chosen[0] && held.includes(layer)
           ? {
-              // Fitted clips animate their own finger hierarchy. Published finger
-              // overlays address the canonical skeleton's joint names.
-              useRigFingers: fitted,
               equipmentMotion:
                 chosen === variants.main
                   ? variants.motionSets?.main

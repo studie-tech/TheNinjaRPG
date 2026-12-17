@@ -3717,9 +3717,16 @@ const workshopOutfit = new Map([
   ["HEAD", "headwear-54ce832f68"],
 ]);
 
+const pairedAccessory = {
+  profile: "paired-katana",
+  source: "c59fccc77ef713bbc691332de1591ff608ef1788da0094b3b1ed4ce3c6a7fad6",
+};
+
 // These rigid accessories are independent of the body skin. Only the
 // reviewed publication can accompany its matching uniform.
 const uniformAccessories = new Map([
+  [specialistOutfit, pairedAccessory],
+  [maskedCourierOutfit, pairedAccessory],
   [
     marauderOutfit,
     {
