@@ -3208,16 +3208,13 @@ const starterClothes = (head: "head-hard" | "head-soft") =>
     ["hair", "hair-short"],
   ]);
 
-// Rigid accessories retain the published geometry and the saved inventory slot.
-// Match the entire outfit so unrelated layers cannot bypass clearance checks.
-const starterOutfits = (head: "head-hard" | "head-soft") => {
-  const clothes = starterClothes(head);
-  return Object.entries(fitted).flatMap(([profile, entry]) =>
-    "starterSlots" in entry && entry.manifest.sha256 === entry.source
-      ? entry.starterSlots.map((slot) => new Map(clothes).set(slot, profile))
-      : [],
-  );
-};
+// These published accessories use hand sockets on both bodies and have no
+// skinned panels or replacement masks. Slot aliases keep the same attachment.
+const rigidSlots = new Map<string, readonly string[]>([["katana", ["HAND_1"]]]);
+for (const [id, entry] of Object.entries(fitted)) {
+  if ("starterSlots" in entry && entry.manifest.sha256 === entry.source)
+    rigidSlots.set(id, entry.starterSlots);
+}
 
 // These pieces share the starter rig with or without the rest of the leather set.
 // Keep their clearance independent of equipment order and exclude unrelated layers.
@@ -3840,7 +3837,6 @@ const completeOutfits = {
     layeredLeatherOutfit("head-soft"),
     subakuPrincessOutfit,
     bansheeOutfit,
-    ...starterOutfits("head-soft"),
     fieldCoatOutfit,
     hoodedFieldCoatOutfit,
     salvagerOutfit,
@@ -3960,7 +3956,6 @@ const completeOutfits = {
     severedDawnOutfit,
     workshopOutfit,
     godstormOutfit,
-    ...starterOutfits("head-hard"),
     plateOutfit,
     windOutfit,
     examOutfit,
@@ -4581,13 +4576,48 @@ const stackedOutfit = (appearance: SpriteAppearance) => {
   };
 };
 
+/** Preserve exact uniform fits, then check independent hand sockets outside garment clearance. */
+const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
+  const exact = fittedGarments(recipe, reference);
+  if (exact || !recipe.layers.some(({ slot }) => slot === "shirt")) return exact;
+  const sockets = new Map<string, CharacterManifestReference>();
+  const layers: SpriteAppearance["layers"] = [];
+  const occupied = new Set<string>();
+  for (const layer of recipe.layers) {
+    const { slot, profile, mirror } = layer;
+    if (!slot || occupied.has(slot)) return;
+    occupied.add(slot);
+    const allowed = rigidSlots.get(profile);
+    if (!allowed) {
+      layers.push(layer);
+      continue;
+    }
+    const group =
+      slot === "HAND_2" ? "HAND_1" : /^ITEM_[1-6]$/.test(slot) ? "ITEM_1" : slot;
+    const fit = fittings.get(profile);
+    if (
+      !allowed.includes(group) ||
+      Boolean(mirror) !== (slot === "HAND_2") ||
+      !fit ||
+      fit.source !== fit.manifest.sha256
+    )
+      return;
+    sockets.set(profile, fit.manifest);
+  }
+  if (!sockets.size) return;
+  const outfit = fittedGarments({ ...recipe, layers }, reference);
+  if (!outfit) return;
+  for (const [profile, manifest] of sockets) outfit.set(profile, manifest);
+  return outfit;
+};
+
 // These published traits use the fitted skin itself. A revised or recolored
 // design keeps its authored surface and must load through the original rig.
 const skinMarks = new Map([
   ["scar", "195d276397fc1a86ce888b222522f3654788bdd0cc31a401c73ed10564c11158"],
   ["tattoo", "da15ddbb9cf4a174b2fa94bc981ceef3deb79c16b2fb2657a8f4a8255fae8a29"],
 ]);
-const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
+const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
   let source = recipe;
   for (const [id, digest] of skinMarks) {
     const mark = recipe.layers.find(({ slot }) => slot === id);
