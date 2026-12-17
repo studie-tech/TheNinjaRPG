@@ -151,6 +151,7 @@ describeWithDatabase("NPC visual equipment", () => {
     const cosmeticSlots = await listCosmeticSlots(db, instructor.userId);
     expect(cosmeticSlots.map(({ itemId }) => itemId).sort()).toEqual([
       "deck-warden-trousers",
+      "outfit-academy-guards",
       "outfit-courier-boots",
       "outfit-long-guard-coat",
     ]);
@@ -194,7 +195,7 @@ describeWithDatabase("NPC visual equipment", () => {
         isAi: true,
         avatar: "https://ui0arpl8sm.ufs.sh/f/content-FXT177HCfitw5HcwRPNGs.webp",
         avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-XbcuO6HfiX-wEATHqyNJk.png",
-        count: 4,
+        count: 5,
         gear: "resonance-fork",
       },
     ];
@@ -242,6 +243,17 @@ describeWithDatabase("NPC visual equipment", () => {
     for (const actor of actors) {
       const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
       expect(cosmeticSlots.length).toBe(actor.count);
+      if (actor.gear === "resonance-fork" || !actor.gear) {
+        const hood = cosmeticSlots.find(({ slot }) => slot === "HEAD");
+        expect(hood?.itemId).toBe("outfit-watch-coif");
+        expect(hood?.item?.characterProfile).toBe("watch-coif");
+        expect(costumes.find(({ id }) => id === hood?.itemId)).toMatchObject({
+          inShop: false,
+          canBeTraded: false,
+          preventBattleUsage: true,
+          effects: [],
+        });
+      }
       if (actor.gear) {
         const gearSlot = actor.gear === "scribe-kit" ? "ITEM_1" : "HAND_1";
         const equipped = cosmeticSlots.find(({ slot }) => slot === gearSlot);

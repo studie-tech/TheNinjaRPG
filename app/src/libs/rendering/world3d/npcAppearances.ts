@@ -664,7 +664,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         layers: [
           { slot: "body", profile: "body", color: "light" },
           { slot: "head", profile: "head-soft", color: "light", eyes: "brown" },
-          { slot: "hair", profile: "hairstyle-0f0698794a", color: "black" },
+          { slot: "hair", profile: "hair-long", color: "purple" },
           {
             slot: "legs",
             profile: "panelled-field-trousers",
@@ -690,7 +690,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "red",
               cloth: "black",
               leather: "black",
-              secondary: "red",
+              secondary: "black",
             },
           },
           {
@@ -726,6 +726,12 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               gem: "red",
               wraps: "red",
             },
+          },
+          {
+            slot: "ITEM_1",
+            profile: "field-shoulder-guards",
+            color: "red",
+            materialColors: { metal: "red", trim: "black" },
           },
         ],
       },
@@ -863,7 +869,12 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         layers: [
           { slot: "body", profile: "body", color: "olive" },
           { slot: "head", profile: "head-soft", color: "olive", eyes: "brown" },
-          { slot: "hair", profile: "hair-parted", color: "black" },
+          {
+            slot: "HEAD",
+            profile: "watch-coif",
+            color: "black",
+            materialColors: { cloth: "black", secondary: "black", trim: "gold" },
+          },
           {
             slot: "legs",
             profile: "pants",
@@ -927,7 +938,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               cloth: "white",
               trim: "gold",
               leather: "black",
-              gem: "black",
+              gem: "green",
             },
           },
           {
@@ -11304,17 +11315,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         version: 1,
         body: "male",
         layers: [
-          {
-            slot: "body",
-            profile: "body",
-            color: "light",
-          },
-          {
-            slot: "head",
-            profile: "head-hard",
-            color: "light",
-            eyes: "black",
-          },
+          { slot: "body", profile: "body", color: "light" },
+          { slot: "head", profile: "head-hard", color: "light", eyes: "black" },
           {
             slot: "legs",
             profile: "loose-training-trousers",
@@ -11337,27 +11339,14 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "HAND",
-            profile: "fingerless-gloves",
-            color: "black",
-          },
+          { slot: "HAND", profile: "fingerless-gloves", color: "black" },
           {
             slot: "HEAD",
-            profile: "hood",
+            profile: "watch-coif",
             color: "blue",
-            materialColors: {
-              cloth: "blue",
-              secondary: "blue",
-              trim: "blue",
-              leather: "blue",
-            },
+            materialColors: { cloth: "blue", secondary: "blue", trim: "gold" },
           },
-          {
-            slot: "FACE",
-            profile: "mask",
-            color: "blue",
-          },
+          { slot: "FACE", profile: "mask", color: "blue" },
           {
             slot: "CHEST",
             profile: "segmented-field-vest",
@@ -11397,11 +11386,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             slot: "SHINS",
             profile: "bound-shin-guards",
             color: "gray",
-            materialColors: {
-              cloth: "gray",
-              metal: "gray",
-              leather: "black",
-            },
+            materialColors: { cloth: "gray", metal: "gray", leather: "black" },
           },
           {
             slot: "HAND_1",

@@ -2253,13 +2253,14 @@ const mizuOutfit = new Map([
 const academyInstructorOutfit = new Map([
   ["body", "body"],
   ["head", "head-soft"],
-  ["hair", "hairstyle-0f0698794a"],
+  ["hair", "hair-long"],
   ["legs", "panelled-field-trousers"],
   ["feet", "boots"],
   ["CHEST", "sleeved-segmented-cuirass"],
   ["FACE", "mask"],
   ["HAND", "gloves"],
   ["FOREARMS", "armarmour"],
+  ["ITEM_1", "field-shoulder-guards"],
 ]);
 
 const ravenaOutfit = new Map([
@@ -4202,7 +4203,7 @@ const completeOutfits = {
       ["legs", "loose-training-trousers"],
       ["feet", "boots"],
       ["HAND", "fingerless-gloves"],
-      ["HEAD", "hood"],
+      ["HEAD", "watch-coif"],
       ["FACE", "mask"],
       ["CHEST", "segmented-field-vest"],
       ["SASH", "ragged-guard-sash"],
@@ -4242,7 +4243,7 @@ const completeOutfits = {
     new Map([
       ["body", "body"],
       ["head", "head-soft"],
-      ["hair", "hair-parted"],
+      ["HEAD", "watch-coif"],
       ["legs", "pants"],
       ["feet", "boots"],
       ["CHEST", "court-coat"],
