@@ -13,8 +13,13 @@ export const createFarmOverlay = (mount: HTMLElement) => {
   canvas.style.cssText =
     "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
   mount.append(canvas);
+  const indicators: { x: number; y: number; slot: number }[] = [];
   return {
     dispose: () => canvas.remove(),
+    hit: (x: number, y: number) =>
+      indicators.find(
+        (badge) => Math.abs(x - badge.x) <= 7 && Math.abs(y - badge.y) <= 7,
+      )?.slot,
     render: (
       plots: readonly FarmPlotState[],
       total: number,
@@ -32,6 +37,7 @@ export const createFarmOverlay = (mount: HTMLElement) => {
         canvas.height = Math.ceil(height * dpr);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      indicators.length = 0;
       ctx.clearRect(0, 0, width, height);
       ctx.font = "700 9px Arial,sans-serif";
       ctx.textAlign = "center";
@@ -56,6 +62,7 @@ export const createFarmOverlay = (mount: HTMLElement) => {
         for (const [i, badge] of badges.entries()) {
           const bx = x + (i - (badges.length - 1) / 2) * 13;
           ctx.beginPath();
+          indicators.push({ x: bx, y, slot: plot.slotIndex });
           ctx.roundRect(bx - 5.5, y - 5.5, 11, 11, 3);
           ctx.fillStyle = badge.color;
           ctx.fill();
