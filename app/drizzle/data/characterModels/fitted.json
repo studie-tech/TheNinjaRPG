@@ -2869,6 +2869,19 @@
       "format": "model"
     }
   },
+  "hachiwara": {
+    "source": "6434d85e4f8e0bb22117a105cc55fadb46696374648669bb4c47b3c42d27d1c6",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmBSr9bHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+      "sha256": "6434d85e4f8e0bb22117a105cc55fadb46696374648669bb4c47b3c42d27d1c6",
+      "bytes": 3134,
+      "category": "equipment",
+      "format": "model"
+    },
+    "starterSlots": [
+      "HAND_1"
+    ]
+  },
   "dagger": {
     "source": "aea3586d735f66e0ad38000793d17485dc61a3bb5ae404cd84154b0b9c2f1d4f",
     "manifest": {

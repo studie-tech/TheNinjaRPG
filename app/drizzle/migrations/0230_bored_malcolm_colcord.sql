@@ -3645,6 +3645,21 @@ WHERE actor.isAi = TRUE AND actor.isSummon = FALSE
   AND (outfit.dyeId IS NULL OR dye.id IS NOT NULL)
 ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
 
+-- Preserve the weapon's gameplay data and any staff-authored appearance.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('hachiwara', 'Hachiwara', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlDXgj4rWYxAsuC7ofQn9pM45OD0ERqkdBXJU', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmBSr9bHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap","sha256":"6434d85e4f8e0bb22117a105cc55fadb46696374648669bb4c47b3c42d27d1c6","bytes":3134,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+UPDATE Item AS blade
+INNER JOIN GameAsset AS design ON design.id = 'hachiwara'
+SET blade.characterProfile = design.id, blade.characterColor = 'silver',
+    blade.characterMaterialColors = JSON_OBJECT('trim','gold')
+WHERE blade.id = 'XCUHuOaoQqOs8HDZyt4Or' AND BINARY blade.id = 'XCUHuOaoQqOs8HDZyt4Or'
+  AND BINARY blade.name = 'Hachiwara' AND blade.slot = 'HAND' AND blade.itemType = 'WEAPON'
+  AND blade.characterProfile IS NULL AND blade.characterColor IS NULL AND blade.characterMaterialColors IS NULL
+  AND BINARY design.id = 'hachiwara' AND design.type = 'CHARACTER' AND design.hidden = FALSE
+  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.sha256')) = '6434d85e4f8e0bb22117a105cc55fadb46696374648669bb4c47b3c42d27d1c6';
+
 -- Fit existing enemy-only waist items without changing their combat or reward data.
 UPDATE Item AS sash
 INNER JOIN UserItem AS worn ON worn.itemId = sash.id AND worn.equipped = 'WAIST' AND worn.quantity > 0

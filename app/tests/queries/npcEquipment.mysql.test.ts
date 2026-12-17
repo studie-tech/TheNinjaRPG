@@ -70,6 +70,65 @@ describeWithDatabase("NPC visual equipment", () => {
       invalidateOverworldSectorPlacements(),
     ]);
   });
+  it("assigns the hooked blade only to the unedited Hachiwara hand weapon", async () => {
+    const db = await getTestDatabase();
+    const id = "XCUHuOaoQqOs8HDZyt4Or";
+    await insertItems([
+      {
+        id,
+        name: "Hachiwara",
+        itemType: "WEAPON",
+        slot: "HAND",
+        inShop: true,
+        characterProfile: null,
+        characterColor: null,
+        characterMaterialColors: null,
+      },
+    ]);
+    const readBlade = () => db.select().from(item).where(eq(item.id, id));
+    await runRawSql(migration);
+    await runRawSql(migration);
+    expect(await readBlade()).toMatchObject([
+      {
+        characterProfile: "hachiwara",
+        characterColor: "silver",
+        characterMaterialColors: { trim: "gold" },
+        inShop: true,
+      },
+    ]);
+    expect(
+      await db.select().from(gameAsset).where(eq(gameAsset.id, "hachiwara")),
+    ).toMatchObject([
+      {
+        type: "CHARACTER",
+        characterManifest: fittedProfiles.hachiwara.manifest,
+      },
+    ]);
+    await db
+      .update(item)
+      .set({
+        characterProfile: "NONE",
+        characterColor: null,
+        characterMaterialColors: null,
+      })
+      .where(eq(item.id, id));
+    await runRawSql(migration);
+    expect(await readBlade()).toMatchObject([
+      { characterProfile: "NONE", characterColor: null },
+    ]);
+    await db.update(item).set({ characterProfile: null }).where(eq(item.id, id));
+    await db
+      .update(gameAsset)
+      .set({
+        characterManifest: characterManifestReferenceValidator.parse(
+          fittedProfiles.dagger.manifest,
+        ),
+      })
+      .where(eq(gameAsset.id, "hachiwara"));
+    await runRawSql(migration);
+    expect(await readBlade()).toMatchObject([{ characterProfile: null }]);
+  });
+
   it("equips matching trouser colors without replacing staff choices or unrelated portraits", async () => {
     const db = await getTestDatabase();
     const overseer = {
