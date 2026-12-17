@@ -58,6 +58,27 @@ export const fitMaskUnderHood = (geometry: BufferGeometry) => {
   geometry.computeBoundingSphere();
 };
 
+/** Sweep the free end over the chest in bind space. Keep the roots on
+ * the cheeks and give long beards extra lift above the bead strand. */
+export const sweepCharacterBeard = (
+  geometry: BufferGeometry,
+  fit: "swept" | "raised",
+) => {
+  const position = geometry.getAttribute("position");
+  const lift = fit === "raised" ? 0.42 : 0.28;
+  const forward = fit === "raised" ? 0.12 : 0.08;
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    const length = 1.52 - y;
+    if (length <= 0) continue;
+    position.setY(i, y + length * lift);
+    position.setZ(i, position.getZ(i) + length * forward);
+  }
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+};
+
 /** Leave space for the chin or mask during forward bends while keeping the shoulders fixed. */
 export const lowerCharacterCollar = (geometry: BufferGeometry, drop: number) => {
   const position = geometry.getAttribute("position");
