@@ -297,6 +297,8 @@ export const loadCharacterModelAppearance = async (
         : undefined;
     const shieldArm = plan.find(({ shieldArm }) => shieldArm)?.shieldArm;
     const raisedGrip = plan.find((piece) => piece.raisedGrip)?.raisedGrip;
+    const leftCarry = plan.find((piece) => piece.leftCarry)?.leftCarry;
+    const rightCarry = plan.find((piece) => piece.rightCarry)?.rightCarry;
     const carriedLoad = plan.some((piece) => piece.carriedLoad);
     const wideHat = fitted?.has("wide-hat");
     const armClearance =
@@ -315,6 +317,8 @@ export const loadCharacterModelAppearance = async (
       ...(shieldArm ? { shieldArm } : {}),
       ...(armClearance ? { armClearance } : {}),
       ...(raisedGrip ? { raisedGrip } : {}),
+      ...(leftCarry ? { leftCarry } : {}),
+      ...(rightCarry ? { rightCarry } : {}),
       ...(carriedLoad ? { carriedLoad } : {}),
       ...(walkClearance ? { walkClearance } : {}),
       ...(gloveClearance ? { gloveClearance, jacketGloves, sash, wideWaist } : {}),
@@ -327,6 +331,8 @@ export const loadCharacterModelAppearance = async (
       drapes.length ||
       raisedJewelry ||
       armClearance ||
+      leftCarry ||
+      rightCarry ||
       shieldArm ||
       walkClearance ||
       gloveClearance
@@ -592,6 +598,8 @@ export const characterModelAppearancePlan = (
           : ("band" as const)
       : undefined;
   const cloak = covering.some(({ profile }) => profile === "hooded-cloak");
+  // A wide swing would pull the blade through the outer fold of the cloak.
+  const drapedBack = cloak || has("plain-travel-cloak") || has("ragged-serpent-cloak");
   const hatLayers =
     fitted &&
     has("wide-hat") &&
@@ -1048,6 +1056,14 @@ export const characterModelAppearancePlan = (
                   ? variants.motionSets?.main
                   : variants.motionSets?.offhand,
               isTwoHanded: twoHanded(layer),
+              leftCarry:
+                fitted && layer.mirror && !twoHanded(layer)
+                  ? carryFor(layer, drapedBack)
+                  : undefined,
+              rightCarry:
+                fitted && !layer.mirror && !twoHanded(layer)
+                  ? carryFor(layer, drapedBack)
+                  : undefined,
               raisedGrip: fitted ? raisedGripFor(layer) : undefined,
               carriedLoad:
                 fitted &&
@@ -1081,6 +1097,13 @@ export const characterModelAppearancePlan = (
           : {}),
       }));
     });
+};
+
+const carryFor = (layer: SpriteLayer, drapedBack: boolean) => {
+  if (layer.profile === "bow") return "bow" as const;
+  if (!drapedBack && (layer.profile === "sword" || layer.profile === "katana"))
+    return "blade" as const;
+  return undefined;
 };
 
 // The lantern and blade meet during a block. Other props pass the temple
@@ -1177,6 +1200,8 @@ export const characterModelLayoutsMatch = (
       part.isTwoHanded === other?.isTwoHanded &&
       part.armClearance === other?.armClearance &&
       part.raisedGrip === other?.raisedGrip &&
+      part.leftCarry === other?.leftCarry &&
+      part.rightCarry === other?.rightCarry &&
       part.carriedLoad === other?.carriedLoad &&
       part.motionPriority === other?.motionPriority &&
       (part.hiddenRegions?.size ?? 0) === (other?.hiddenRegions?.size ?? 0) &&
