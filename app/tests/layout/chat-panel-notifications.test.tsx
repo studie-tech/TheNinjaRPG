@@ -150,7 +150,7 @@ it("uses a compact new-conversation button and hides direct messaging in Inbox f
   const promptSpy = vi.spyOn(prompt, "NewConversationPrompt").mockReturnValue(null);
   const chatConvoSpy = vi
     .spyOn(chatConversation, "ChatConversation")
-    .mockReturnValue(null);
+    .mockReturnValue(<div />);
   render(
     <TrpcTestProviders
       client={fakeTrpcClient((path) => {

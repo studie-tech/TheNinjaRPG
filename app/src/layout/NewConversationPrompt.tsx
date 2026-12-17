@@ -31,6 +31,7 @@ import Modal from "@/layout/Modal";
 import { PlayerDraftNotice } from "@/layout/PlayerDraftNotice";
 import RichInput from "@/layout/RichInput";
 import UserSearchSelect from "@/layout/UserSearchSelect";
+import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { canPostAsAi, getMessagingRestriction } from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
@@ -191,37 +192,35 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
         <TooltipProvider delayDuration={50}>
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className="inline-flex">
-                <Button
-                  id={
-                    props.compact || props.preSelectedUser ? undefined : "conversation"
-                  }
-                  disabled
-                  variant="outline"
-                  size={props.compact ? "icon" : undefined}
+              <Button
+                type="button"
+                id={props.compact || props.preSelectedUser ? undefined : "conversation"}
+                aria-disabled="true"
+                onClick={(e) => e.preventDefault()}
+                variant="outline"
+                size={props.compact ? "icon" : undefined}
+                className={cn(
+                  "hover:bg-background hover:text-foreground cursor-not-allowed opacity-50",
+                  props.compact &&
+                    "aspect-square h-[36px] w-auto shrink-0 rounded-full border-dashed p-0",
+                )}
+                aria-label={`${composeRestriction}. You cannot start a conversation.`}
+              >
+                <BellOff
                   className={
                     props.compact
-                      ? "h-[36px] w-[36px] shrink-0 rounded-full border-dashed p-0"
-                      : undefined
+                      ? "h-[16px] w-[16px] text-red-500"
+                      : "mr-2 h-6 w-6 text-red-500"
                   }
-                  aria-label={`${composeRestriction}. You cannot start a conversation.`}
-                >
-                  <BellOff
-                    className={
-                      props.compact
-                        ? "h-[16px] w-[16px] text-red-500"
-                        : "mr-2 h-6 w-6 text-red-500"
-                    }
-                    aria-hidden
-                  />
-                  {!props.compact &&
-                    (userData.isBanned
-                      ? "Banned"
-                      : userData.isSilenced
-                        ? "Silenced"
-                        : `Level ${MESSAGING_MIN_LEVEL} Required`)}
-                </Button>
-              </span>
+                  aria-hidden
+                />
+                {!props.compact &&
+                  (userData.isBanned
+                    ? "Banned"
+                    : userData.isSilenced
+                      ? "Silenced"
+                      : `Level ${MESSAGING_MIN_LEVEL} Required`)}
+              </Button>
             </TooltipTrigger>
             <TooltipContent>
               {composeRestriction}. You cannot start a conversation.
