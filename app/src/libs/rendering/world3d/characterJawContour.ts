@@ -131,7 +131,7 @@ export const tuckCharacterHair = (
   collarTuck = false,
   sweepHair = false,
   shoulderFit?: "shaggy" | "braids" | "jacket",
-  scarfHair?: "low" | "short" | "long",
+  scarfHair?: "low" | "short" | "long" | "brim",
   raisedNape?: "standard" | "braided" | "high" | "gathered",
 ) => {
   const position = geometry.getAttribute("position");
@@ -143,6 +143,11 @@ export const tuckCharacterHair = (
     const x = Math.abs(position.getX(i)),
       y = position.getY(i),
       z = position.getZ(i);
+    if (scarfHair === "brim") {
+      // Turn up the outer brim where raised sleeves cross the face.
+      const edge = MathUtils.smoothstep(Math.hypot(x, z), 0.13, 0.23);
+      position.setY(i, y + edge * 0.063);
+    }
     // Ease the hanging strands behind the raised neckline while keeping the roots fixed.
     if (collarTuck && y < 1.58 && z < -0.07) {
       const drape =
