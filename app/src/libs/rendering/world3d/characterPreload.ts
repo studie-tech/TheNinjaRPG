@@ -3,7 +3,7 @@ import {
   characterModelAppearancePlan,
   characterModelMotionPlan,
 } from "@/libs/rendering/world3d/characterAppearance";
-import { resolveFittedModelReferences } from "@/libs/rendering/world3d/fittedModelReferences";
+import { resolveFittedOutfit } from "@/libs/rendering/world3d/fittedModelReferences";
 import {
   acquireCharacterModelProfile,
   type CharacterModelSources,
@@ -49,7 +49,8 @@ export const preloadCombatCharacter = async (
   sources: CharacterModelSources,
 ) => {
   const references = await sources();
-  const fitted = await resolveFittedModelReferences(appearance, (id) => references[id]);
+  const outfit = await resolveFittedOutfit(appearance, (id) => references[id]);
+  const fitted = outfit?.references;
   const ids = fitted
     ? [...fitted.keys()]
     : [...new Set(["body", ...appearance.layers.map((layer) => layer.profile)])];
@@ -70,7 +71,7 @@ export const preloadCombatCharacter = async (
     // The middle gameplay tier avoids downloading preview geometry for background warmup.
     await prefetchMedia({
       textures: openingModelMediaUrls(
-        appearance,
+        outfit?.appearance ?? appearance,
         definitions,
         "medium",
         Boolean(fitted),
