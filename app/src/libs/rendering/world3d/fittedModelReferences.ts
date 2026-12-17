@@ -126,6 +126,21 @@ const layeredFits = new Set<string>();
 const allowThirdLayer = (a: string, b: string, others: readonly string[]) => {
   for (const c of others) layeredFits.add(layerKey(a, b, c));
 };
+// Keep fitted cuffs, footwear and jewelry when the waist or jacket is clear.
+for (const garment of ["belt", "leather"]) {
+  allowThirdLayer(garment, "gloves", ["ring"]);
+  allowThirdLayer(garment, "legarmour", ["tabi", "footarmour"]);
+}
+allowThirdLayer("belt", "necklace", ["beads", "scarf"]);
+allowThirdLayer("belt", "hooded-cloak", [
+  ...arms,
+  ...neckwear,
+  "boots",
+  "tabi",
+  "footarmour",
+  "mask",
+  "piercing",
+]);
 allowThirdLayer("helmet-horned", "scarf", [
   "beads",
   "crown",
@@ -3013,7 +3028,7 @@ const bandOutfits = new Map([
   ],
 ]);
 
-// A belt clears short scarves, but the swinging cloak needs bare sides.
+// The waist pouch needs clearance at the sides when the cloak swings.
 const beltOutfits = new Map([
   [
     "scarf",
@@ -3042,23 +3057,21 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
   const leather = has("leather");
   const belt = has("belt");
   const band = has("headband");
-  if (!leather && (band || belt)) {
-    const outfits = belt ? beltOutfits : bandOutfits;
-    const anchor = belt ? "belt" : "headband";
+  if (leather || belt || band) {
+    const anchor = leather ? "leather" : belt ? "belt" : "headband";
     const pieces = layers.filter(
       ({ slot, profile }) =>
         slot !== "head" && profile !== anchor && !starterLayers.has(profile),
     );
     const [first, second] = pieces;
-    if (
-      !belt &&
-      pieces.length === 2 &&
-      first &&
-      second &&
-      clearsBand(first.profile, second.profile)
-    )
-      return true;
-    if (pieces.some(({ profile }) => outfits.has(profile))) {
+    if (pieces.length === 2 && first && second) {
+      if (anchor === "headband") {
+        if (clearsBand(first.profile, second.profile)) return true;
+      } else if (layeredFits.has(layerKey(anchor, first.profile, second.profile)))
+        return true;
+    }
+    const outfits = belt ? beltOutfits : bandOutfits;
+    if (!leather && pieces.some(({ profile }) => outfits.has(profile))) {
       return (
         pieces.length <= 2 &&
         pieces.every((piece) => {
