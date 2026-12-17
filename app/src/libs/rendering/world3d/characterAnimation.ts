@@ -78,7 +78,7 @@ type OutfitMotionSources = {
   armClearance?: "punch" | "weapon" | "paired" | "throw";
   shieldArm?: 1 | -1;
   raisedGrip?: "staff" | "wide" | "lantern" | "shield";
-  leftCarry?: "blade" | "bow";
+  leftCarry?: "blade" | "bow" | "shield";
   rightCarry?: "blade" | "bow";
   releaseLeft?: boolean;
   carriedLoad?: boolean;
@@ -109,8 +109,10 @@ export const composeCharacterOutfitMotion = (
 
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   let arms = fitWeaponMotion(clip, sources);
-  if (sources.leftCarry === "bow" && clip.name === "die")
-    return turnUpperArms(arms, "bow");
+  if (clip.name === "die") {
+    if (sources.leftCarry === "bow") return turnUpperArms(arms, "bow");
+    if (sources.leftCarry === "shield") return turnUpperArms(arms, "shieldRelease");
+  }
   if (sources.raisedGrip === "shield" && clip.name === "shoot")
     return turnUpperArms(arms, "shield");
   if (clip.name === "idle" || clip.name === "walk" || clip.name === "hurt") {
@@ -180,6 +182,7 @@ const upperArmClips = {
   shield: upperArmFit(-1, -41, new Vector3(-5, 0, 1)),
   carry: upperArmFit(1, 14, new Vector3(0, -0.5, 1)),
   bow: upperArmFit(1, Math.hypot(35, 40), new Vector3(0, 35, 40)),
+  shieldRelease: upperArmFit(1, 40, new Vector3(-3, 4, 0)),
   belt: upperArmFit(0, 5),
   wide: upperArmFit(0, 7),
 };
@@ -199,13 +202,13 @@ const turnUpperArms = (clip: AnimationClip, fit: keyof typeof upperArmClips) => 
     const turn = new Quaternion(),
       rotation = new Quaternion();
     for (const [i, t] of track.times.entries()) {
-      // Open the bow arm until release. A shield only crosses the waist
-      // during recovery from a shot.
+      // Clear the thigh until the off-hand item drops. The drawing arm
+      // needs clearance only during recovery from a shot.
       const phase = t / clip.duration;
       const weight =
         fit === "shield"
           ? MathUtils.smoothstep(phase, 0.58, 0.76)
-          : fit === "bow"
+          : fit === "bow" || fit === "shieldRelease"
             ? 1 - MathUtils.smoothstep(phase, 0.25, 0.55)
             : 1;
       turn.setFromAxisAngle(axis, MathUtils.degToRad(side * spread * weight));
