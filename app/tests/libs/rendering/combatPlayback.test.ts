@@ -188,8 +188,8 @@ describe("combat replay director", () => {
     expect(windup.spriteAction?.id).toBe("a");
     expect(windup.curHealth).toBe(100);
     expect(playback.logVersion()).toBe(1);
-    expect(shown({ now: 300, cue: () => 0.4 }).curHealth).toBe(100);
-    expect(shown({ now: 400, cue: () => 0.5 }).curHealth).toBe(40);
+    expect(shown({ now: 300, cue: () => 0.39 }).curHealth).toBe(100);
+    expect(shown({ now: 400, cue: () => 0.4 }).curHealth).toBe(40);
     expect(playback.logVersion()).toBe(2);
     expect(playback.isPlaying()).toBe(true);
     playback.tick({ ...idle, now: 500 });

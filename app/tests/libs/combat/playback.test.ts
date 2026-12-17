@@ -137,7 +137,7 @@ describe("combat playback frames", () => {
     expect(strike!.windup && user(strike!.windup, "hero").curHealth).toBe(100);
     expect(strike!.windup && user(strike!.windup, "foe").spriteAction).toEqual(slash);
     expect(strike!.windup?.groundEffects).toEqual([]);
-    expect(strike!.impact).toBe(0.5);
+    expect(strike!.impact).toBe(0.4);
   });
 
   it("ends on the exact committed battle", () => {

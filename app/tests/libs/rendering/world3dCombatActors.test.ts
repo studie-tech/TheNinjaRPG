@@ -564,7 +564,7 @@ it("closes a neighbouring melee gap at impact, keeps picking on the visible figh
   f.actors.sync(f.snapshot);
   f.update(1000);
   expect(record.art.position.length()).toBe(0);
-  f.update(1500);
+  f.update(1400);
   expect(origin.clone().add(record.art.position).distanceTo(target)).toBeLessThan(1.6);
   expect(record.proxy.position.x).toBe(record.art.position.x);
   expect(record.proxy.position.z).toBe(record.art.position.z);

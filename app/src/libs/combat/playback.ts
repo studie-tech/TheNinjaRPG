@@ -25,6 +25,7 @@ const PLAYBACK_FIELDS = [
   "fledBattle",
   "leftBattle",
   "spriteAction",
+  "spriteAppearance",
   "spriteAnimationEvent",
 ] as const satisfies readonly (keyof BattleUserState & keyof ReturnedUserState)[];
 
@@ -34,7 +35,7 @@ type PlaybackUser = Pick<BattleUserState, "userId"> &
 
 /** Share of a cue at which its strike lands, matched to the authored character frames. */
 export const CUE_IMPACT: Partial<Record<CharacterAnimationName, number>> = {
-  slash: 0.5,
+  slash: 0.4,
   thrust: 0.55,
   spellcast: 0.6,
   shoot: 0.7,
@@ -174,9 +175,16 @@ export const createCombatPlaybackRecorder = (battle: CompleteBattle) => {
         userIds: [...nextUsers.keys()],
         users: [...nextUsers].flatMap(([userId, next]) => {
           const before = users.get(userId);
-          const changes = PLAYBACK_FIELDS.filter(
-            (key) => !before || !isSameValue(before[key], next[key]),
-          );
+          const changes = PLAYBACK_FIELDS.filter((key) => {
+            if (!before) return true;
+            if (isSameValue(before[key], next[key])) return false;
+            // Recomposition and effect cloning can recreate an identical outfit.
+            // Only send its public layers on the step that visibly changes gear.
+            return (
+              key !== "spriteAppearance" ||
+              JSON.stringify(before[key]) !== JSON.stringify(next[key])
+            );
+          });
           return changes.length
             ? [
                 {

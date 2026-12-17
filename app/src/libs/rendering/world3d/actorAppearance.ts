@@ -1,3 +1,4 @@
+import { capturedActorAppearance } from "@/libs/characterSprites/actor";
 import {
   type WorldNpcOutfit,
   worldNpcAppearances,
@@ -106,9 +107,8 @@ export const resolveWorldActorAppearance = (user: {
   isSummon?: boolean;
   isOriginal?: boolean;
 }) => {
-  const originalSummon = user.isAi && user.isOriginal && user.isSummon;
-  if (user.spriteAppearance && (!originalSummon || user.spriteAppearance.npcOutfit))
-    return user.spriteAppearance;
+  const appearance = capturedActorAppearance(user);
+  if (appearance) return appearance;
   if (!user.isNpc && !user.isAi) return undefined;
   return resolveNpcOutfit(user)?.appearance;
 };

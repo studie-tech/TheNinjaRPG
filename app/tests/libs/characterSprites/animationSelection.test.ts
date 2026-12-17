@@ -49,3 +49,34 @@ it("offers every native motion as an explicit preview choice", () => {
   expect(characterPreviewAnimationNames).toEqual(characterAnimationNames);
   expect(characterPreviewAnimationNames).toContain("thrust");
 });
+
+it("restricts weapon sweeps to basic strikes with a melee grip", () => {
+  const action = { id: "basicAttack", type: "basic", effects: [] };
+  for (const profile of [
+    "katana",
+    "dagger",
+    "streamered-leaf-spear",
+    "serpent-broadsword",
+  ])
+    expect(spriteActionAnimation(action, profile)).toBe("slash");
+  for (const profile of [
+    "shield",
+    "bow",
+    "crossbow",
+    "shuriken",
+    "inspection-canister",
+    "gloves",
+  ])
+    expect(spriteActionAnimation(action, profile)).toBe("punch");
+  expect(
+    spriteActionAnimation(
+      {
+        ...action,
+        id: "technique",
+        type: "jutsu",
+        data: { statClassification: "Taijutsu" },
+      },
+      "katana",
+    ),
+  ).toBe("punch");
+});
