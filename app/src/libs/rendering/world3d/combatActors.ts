@@ -402,8 +402,15 @@ export const createWorldCombatActors = (options: {
     transform: (id: string, fromId: string) => {
       const record = records.get(id);
       if (!record) return;
-      heldForms.add(fromId);
-      record.arrival = { fromId, waitingAt: animatedAt };
+      // If another wave supersedes a form before it ever appeared, transfer
+      // its hold to the new arrival. The skipped rig can be released normally.
+      const source = records.get(fromId);
+      const pending = source?.arrival;
+      const visibleId =
+        pending && pending.startedAt === undefined ? pending.fromId : fromId;
+      if (source && pending) source.arrival = undefined;
+      heldForms.add(visibleId);
+      record.arrival = { fromId: visibleId, waitingAt: animatedAt };
       record.cue = undefined;
       record.reaction = undefined;
       if (record.visual?.motion) void record.visual.motion.prepare("spellcast");
@@ -432,7 +439,10 @@ export const createWorldCombatActors = (options: {
       const record = records.get(id);
       if (!record?.root.visible || record.cue?.id !== cueId) return 1;
       const duration = record.visual?.motion?.duration(record.cue.animation) ?? 0;
-      if (record.cueAt === undefined) return record.visual?.motion ? 0 : 1;
+      // A pending model still has a windup to play. A settled portrait or failed
+      // load has no animation clock, so playback can land the impact immediately.
+      if (record.cueAt === undefined)
+        return record.visual?.motion || (!record.visual && record.pending) ? 0 : 1;
       return duration
         ? Math.min(1, (animatedAt - record.cueAt) / (duration * 1000))
         : 1;
@@ -498,7 +508,22 @@ export const createWorldCombatActors = (options: {
       // Resolve replacements before visibility so source/arrival iteration order cannot produce an empty frame.
       for (const record of records.values()) {
         const arrival = record.arrival;
-        if (!arrival || arrival.startedAt !== undefined) continue;
+        if (!arrival) continue;
+        // A slow handoff can outlast the transformation banner. Let the next
+        // action own the pose as soon as the replacement is visible.
+        if (
+          (record.visual || record.missing) &&
+          (frame.reducedMotion ||
+            record.cue ||
+            record.walk ||
+            record.reaction ||
+            !stillInBattle(record.user))
+        ) {
+          heldForms.delete(arrival.fromId);
+          record.arrival = undefined;
+          continue;
+        }
+        if (arrival.startedAt !== undefined) continue;
         const ready =
           record.visual &&
           (!record.visual.motion || record.visual.motion.readyFor("spellcast"));
@@ -575,6 +600,8 @@ export const createWorldCombatActors = (options: {
           visual &&
           (!motion || motion.readyFor(cue.animation))
         ) {
+          // A preceding hit must not consume the windup of a counterattack.
+          record.reaction = undefined;
           record.cueAt = frame.now;
           const target = options.grid.getHex({ col: cue.longitude, row: cue.latitude });
           if (target) {
