@@ -513,6 +513,7 @@ export type CharacterModelPiece = {
     | "short"
     | "skirt"
     | "low"
+    | "tailSkirt"
     | "shortBelted"
     | "underSkirt";
   beltFit?: "robe" | "skirt" | "plate" | "jacket" | "male" | "female" | "female-cuffs";
