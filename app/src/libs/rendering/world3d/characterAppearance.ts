@@ -224,7 +224,8 @@ export const loadCharacterModelAppearance = async (
     ];
     const contacts = pieces.flatMap(({ contact }) => (contact ? [contact] : []));
     const freeArms = fitted !== undefined && !grips.length && fitted.has("shirt");
-    const beltedJacket = freeArms && fitted.has("leather") && fitted.has("belt");
+    const beltedJacket =
+      freeArms && fitted.has("leather") && (fitted.has("belt") || fitted.has("skirt"));
     const clearBeltPouch =
       appearance.body === "female" && (beltedJacket || leatherCuff === "armarmour");
     const jacketGloves = pieces.some(({ piece }) => piece.sleeveFit);
@@ -385,6 +386,7 @@ export const characterModelAppearancePlan = (
   const closedGloves =
     fitted && covering.some(({ profile }) => profile === "gloves-9c4435c2dd");
   const leather = fitted && covering.some(({ profile }) => profile === "leather");
+  const tuckedJacket = leather && covering.some(({ profile }) => profile === "skirt");
   const boots =
     fitted &&
     covering.some(
@@ -644,7 +646,9 @@ export const characterModelAppearancePlan = (
         sleeveFit:
           leather &&
           layer.profile === "leather" &&
-          (leatherCuff || covering.some(({ profile }) => profile === "gloves"))
+          (tuckedJacket ||
+            leatherCuff ||
+            covering.some(({ profile }) => profile === "gloves"))
             ? appearance.body
             : undefined,
         jacketCuff:
@@ -654,7 +658,9 @@ export const characterModelAppearancePlan = (
         pinToLeather: leather && layer.profile === "necklace",
         tuckMask: maskedHood && layer.profile === "mask",
         hideHands: closedGloves && layer.profile === "body",
+        hidePouch: tuckedJacket && layer.profile === "pants",
         hideBuckle: robeSash && layer.profile === "pants",
+        tuckJacket: tuckedJacket && layer.profile === "leather",
         tuckWaist: leather && layer.profile === "pants",
         tuckCuffs: boots && layer.profile === "pants",
         beltFit: layer.profile === "belt" ? beltFit : undefined,
@@ -804,7 +810,9 @@ export const characterModelLayoutsMatch = (
       part.collarDrop === other.collarDrop &&
       part.tuckMask === other.tuckMask &&
       part.hideHands === other.hideHands &&
+      part.hidePouch === other.hidePouch &&
       part.hideBuckle === other.hideBuckle &&
+      part.tuckJacket === other.tuckJacket &&
       part.tuckWaist === other.tuckWaist &&
       part.tuckCuffs === other.tuckCuffs &&
       part.beltFit === other.beltFit &&
@@ -916,7 +924,9 @@ const characterModelPiece = (
     pinToLeather: plan.pinToLeather,
     tuckMask: plan.tuckMask,
     hideHands: plan.hideHands,
+    hidePouch: plan.hidePouch,
     hideBuckle: plan.hideBuckle,
+    tuckJacket: plan.tuckJacket,
     tuckWaist: plan.tuckWaist,
     tuckCuffs: plan.tuckCuffs,
     beltFit: plan.beltFit,

@@ -133,6 +133,16 @@ for (const garment of ["belt", "leather"]) {
 }
 allowThirdLayer("belt", "necklace", ["beads", "scarf"]);
 allowThirdLayer("leather", "armarmour", ["headband", "ring", "gloves"]);
+allowThirdLayer("leather", "skirt", [
+  "ring",
+  "legarmour",
+  "crown",
+  "glasses",
+  "mask",
+  "piercing",
+  "necklace",
+  "headband",
+]);
 allowThirdLayer("leather", "bracelet", ["headband", "ring"]);
 allowThirdLayer("belt", "hooded-cloak", [
   ...arms,
@@ -3088,6 +3098,7 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
         slot !== "head" && profile !== anchor && !starterLayers.has(profile),
     );
     const [first, second] = pieces;
+    if (leather && pieces.length === 1 && first?.profile === "skirt") return true;
     if (pieces.length === 2 && first && second) {
       if (anchor === "headband") {
         if (clearsBand(first.profile, second.profile)) return true;
