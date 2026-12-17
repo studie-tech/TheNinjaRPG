@@ -472,6 +472,45 @@ export const fitCharacterSeparates = (
     geometry.computeVertexNormals();
     return;
   }
+  // The pleats, tail and legs share a mesh. Select complete components so
+  // lifting the back hem never pulls a knee or splits the tail at the hip.
+  if (gatherWaist === "tailSkirt") {
+    const position = geometry.getAttribute("position");
+    const tail = connectedPartsInside(geometry, (_, __, z) => z < 0);
+    const fabric = connectedPartsInside(geometry, (_, y) => y > 0.6 && y < 0.96);
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i),
+        y = position.getY(i),
+        z = position.getZ(i);
+      if (tail?.[i]) {
+        // Anchor below the belt and curve away from the boot as the leg folds.
+        const root = Math.max(0, Math.min(1, (z + 0.32) / 0.15));
+        const arc = Math.max(0, Math.min(1, (-z - 0.12) / 0.16));
+        position.setXYZ(i, x, y - 0.075 * root + 0.12 * arc, z - 0.05 * arc);
+      } else if (y < 0.52) {
+        // Extend the calf into the shorter boot shaft.
+        const cuff = Math.min(1, (0.52 - y) / 0.16);
+        const center = Math.sign(x) * 0.12;
+        position.setXYZ(
+          i,
+          center + (x - center) * (1 - 0.2 * cuff),
+          y - 0.091 * cuff,
+          z * (1 - 0.2 * cuff),
+        );
+      } else if (fabric?.[i]) {
+        const taper = Math.max(0, Math.min(1, (y - 0.81) / 0.1));
+        const rear = Math.max(0, Math.min(1, (0.03 - z) / 0.15));
+        position.setXYZ(
+          i,
+          x * (1.01 - 0.05 * taper),
+          y + (0.04 + 0.32 * rear) * Math.max(0, 0.88 - y),
+          z * (0.96 + 0.02 * taper),
+        );
+      }
+    }
+    geometry.computeVertexNormals();
+    return;
+  }
   // Keep the jacket seam fixed and lift the flared panels clear of the
   // boots and wrists as the knees fold during a fall.
   if (gatherWaist === "short" || gatherWaist === "shortBelted") {
