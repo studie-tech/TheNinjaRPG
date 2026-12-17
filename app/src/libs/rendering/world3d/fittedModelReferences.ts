@@ -2250,6 +2250,18 @@ const mizuOutfit = new Map([
   ["HAND_1", "jewel-staff"],
 ]);
 
+const academyInstructorOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hairstyle-0f0698794a"],
+  ["legs", "panelled-field-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["FACE", "mask"],
+  ["HAND", "gloves"],
+  ["FOREARMS", "armarmour"],
+]);
+
 const ravenaOutfit = new Map([
   ["body", "body"],
   ["head", "head-soft"],
@@ -4162,6 +4174,7 @@ const completeOutfits = {
     nyraOutfit,
     miraOutfit,
     mizuOutfit,
+    academyInstructorOutfit,
     ravenaOutfit,
     kazeOutfit,
     layeredPlateOutfit("head-soft"),
