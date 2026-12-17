@@ -17,20 +17,25 @@ import type { CharacterManifestReference } from "@/validators/characterManifest"
 import type { CharacterModelDesign } from "@/validators/characterModel";
 
 /** Native scenes share the public directory query; immutable model bytes remain on the media CDN. */
-export const useCharacterModelSources = (): CharacterModelSources => {
+export const useCharacterModelSources = (): ((
+  refresh?: boolean,
+) => ReturnType<CharacterModelSources>) => {
   const utils = api.useUtils();
-  return useCallback(async () => {
-    const rows = await utils.gameAsset.getCharacterLibrary.fetch(undefined, {
-      staleTime: 5 * 60 * 1000,
-      trpc: { context: { skipBatch: true } },
-    });
-    return Object.fromEntries(
-      rows.map((row) => [
-        row.id,
-        row.characterManifest?.format === "model" ? row.characterManifest : null,
-      ]),
-    );
-  }, [utils]);
+  return useCallback(
+    async (refresh = false) => {
+      const rows = await utils.gameAsset.getCharacterLibrary.fetch(undefined, {
+        staleTime: refresh ? 0 : 5 * 60 * 1000,
+        trpc: { context: { skipBatch: true } },
+      });
+      return Object.fromEntries(
+        rows.map((row) => [
+          row.id,
+          row.characterManifest?.format === "model" ? row.characterManifest : null,
+        ]),
+      );
+    },
+    [utils],
+  );
 };
 
 /** Share immutable native browsing metadata across cards, wardrobe and the editor. */
