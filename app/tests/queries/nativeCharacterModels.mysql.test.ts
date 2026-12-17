@@ -172,7 +172,7 @@ describeWithDatabase("native character catalog migration", () => {
     const db = await getTestDatabase();
     const migration = await readFile(
       new URL(
-        "../../drizzle/migrations/0230_bored_malcolm_colcord.sql",
+        "../../drizzle/migrations/0231_moaning_wrecking_crew.sql",
         import.meta.url,
       ),
       "utf8",
@@ -427,7 +427,7 @@ describeWithDatabase("native character catalog migration", () => {
     const db = await getTestDatabase(),
       migration = await readFile(
         new URL(
-          "../../drizzle/migrations/0230_bored_malcolm_colcord.sql",
+          "../../drizzle/migrations/0231_moaning_wrecking_crew.sql",
           import.meta.url,
         ),
         "utf8",
@@ -583,7 +583,7 @@ describeWithDatabase("native character catalog migration", () => {
     const db = await getTestDatabase(),
       migration = await readFile(
         new URL(
-          "../../drizzle/migrations/0230_bored_malcolm_colcord.sql",
+          "../../drizzle/migrations/0231_moaning_wrecking_crew.sql",
           import.meta.url,
         ),
         "utf8",
@@ -627,7 +627,7 @@ describeWithDatabase("native character catalog migration", () => {
     const db = await getTestDatabase(),
       migration = await readFile(
         new URL(
-          "../../drizzle/migrations/0230_bored_malcolm_colcord.sql",
+          "../../drizzle/migrations/0231_moaning_wrecking_crew.sql",
           import.meta.url,
         ),
         "utf8",
@@ -661,7 +661,7 @@ describeWithDatabase("native character catalog migration", () => {
     const db = await getTestDatabase(),
       migration = await readFile(
         new URL(
-          "../../drizzle/migrations/0230_bored_malcolm_colcord.sql",
+          "../../drizzle/migrations/0231_moaning_wrecking_crew.sql",
           import.meta.url,
         ),
         "utf8",
