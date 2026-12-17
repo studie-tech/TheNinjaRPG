@@ -237,7 +237,9 @@ export const loadCharacterModelAppearance = async (
     const jacketGloves = pieces.some(({ piece }) => piece.sleeveFit);
     const glovedWaist =
       freeArms &&
-      (fitted.has("gloves") || leatherCuff) &&
+      (fitted.has("gloves") ||
+        leatherCuff ||
+        pieces.some(({ piece }) => piece.underPlate)) &&
       (jacketGloves ||
         fitted.has("belt") ||
         (fitted.has("headband") && fitted.has("sash")));
@@ -393,14 +395,14 @@ export const characterModelAppearancePlan = (
   const closedGloves =
     fitted && covering.some(({ profile }) => profile === "gloves-9c4435c2dd");
   const leather = fitted && covering.some(({ profile }) => profile === "leather");
+  const starterJacket =
+    leather && appearance.layers.some(({ slot }) => slot === "shirt");
+  const jacketPlate =
+    starterJacket && covering.some(({ profile }) => profile === "plate");
   const wrappedCollar =
-    leather &&
-    appearance.layers.some(({ slot }) => slot === "shirt") &&
-    covering.some(({ profile }) => profile === "scarf");
+    starterJacket && covering.some(({ profile }) => profile === "scarf");
   const jacketSash =
-    leather &&
-    appearance.layers.some(({ slot }) => slot === "shirt") &&
-    covering.some(({ profile }) => profile === "sash");
+    starterJacket && covering.some(({ profile }) => profile === "sash");
   const tuckedJacket =
     jacketSash || (leather && covering.some(({ profile }) => profile === "skirt"));
   const boots =
@@ -670,7 +672,8 @@ export const characterModelAppearancePlan = (
         sleeveFit:
           leather &&
           layer.profile === "leather" &&
-          (tuckedJacket ||
+          (jacketPlate ||
+            tuckedJacket ||
             leatherCuff ||
             covering.some(({ profile }) => profile === "gloves"))
             ? appearance.body
@@ -679,16 +682,19 @@ export const characterModelAppearancePlan = (
           leatherCuff && layer.profile === leatherCuff
             ? { body: appearance.body, profile: leatherCuff }
             : undefined,
+        underPlate: jacketPlate && layer.profile === "leather",
         pinToLeather:
-          jacketSash && layer.profile === "sash"
-            ? ("sash" as const)
-            : wrappedCollar && layer.profile === "scarf"
-              ? ("scarf" as const)
-              : leather && layer.profile === "necklace"
-                ? ("necklace" as const)
-                : leather && layer.profile === "beads"
-                  ? ("beads" as const)
-                  : undefined,
+          jacketPlate && layer.profile === "plate"
+            ? ("plate" as const)
+            : jacketSash && layer.profile === "sash"
+              ? ("sash" as const)
+              : wrappedCollar && layer.profile === "scarf"
+                ? ("scarf" as const)
+                : leather && layer.profile === "necklace"
+                  ? ("necklace" as const)
+                  : leather && layer.profile === "beads"
+                    ? ("beads" as const)
+                    : undefined,
         tuckMask: maskedHood && layer.profile === "mask",
         hideHands: closedGloves && layer.profile === "body",
         hidePouch:
@@ -854,6 +860,7 @@ export const characterModelLayoutsMatch = (
       part.sleeveFit === other.sleeveFit &&
       part.jacketCuff?.profile === other.jacketCuff?.profile &&
       part.jacketCuff?.body === other.jacketCuff?.body &&
+      part.underPlate === other.underPlate &&
       part.pinToLeather === other.pinToLeather &&
       part.collarDrop === other.collarDrop &&
       part.tuckMask === other.tuckMask &&
@@ -971,6 +978,7 @@ const characterModelPiece = (
     coverForearms: plan.coverForearms,
     sleeveFit: plan.sleeveFit,
     jacketCuff: plan.jacketCuff,
+    underPlate: plan.underPlate,
     pinToLeather: plan.pinToLeather,
     tuckMask: plan.tuckMask,
     hideHands: plan.hideHands,
