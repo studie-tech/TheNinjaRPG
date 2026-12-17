@@ -100,7 +100,6 @@ import {
   type TravelPick,
   type TravelSnapshot,
   travelDefaultZoom,
-  travelLightingMode,
 } from "@/libs/rendering/scenes/travel";
 import {
   type TravelMotionStep,
@@ -751,30 +750,65 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     if (originRef.current && pathFinderRef.current) {
       const x = originRef.current.col;
       const y = originRef.current.row;
+      const step = (point: SectorPoint) => {
+        // A step past an edge belongs to a neighbouring sector. Use the live
+        // window offset because the camera can still be following a crossing.
+        const nav = windowNavRef.current;
+        const offset = nav?.offsetOf(sectorRef.current);
+        if (!nav || !offset) return;
+        const tile = nav.toUnified(offset.dx, offset.dy, point.x, point.y);
+        if (!tile || tile.blocked) return;
+        const local = nav.fromUnified(tile);
+        const destination = nav.sectorAt(local.dx, local.dy);
+        if (destination !== undefined)
+          selectTravelTile(destination, local.col, local.row);
+      };
       switch (event.key) {
         // Up & Down
         case "w":
-          setTarget({ x: x, y: y + 1 });
+          step({ x: x, y: y + 1 });
           break;
         case "s":
-          setTarget({ x: x, y: y - 1 });
+          step({ x: x, y: y - 1 });
           break;
         // High left & right
         case "q":
-          setTarget({ x: x - 1, y: x % 2 === 0 ? y : y + 1 });
+          step({ x: x - 1, y: x % 2 === 0 ? y : y + 1 });
           break;
         case "e":
-          setTarget({ x: x + 1, y: x % 2 === 0 ? y : y + 1 });
+          step({ x: x + 1, y: x % 2 === 0 ? y : y + 1 });
           break;
         // Low left & right
         case "a":
-          setTarget({ x: x - 1, y: x % 2 === 0 ? y - 1 : y });
+          step({ x: x - 1, y: x % 2 === 0 ? y - 1 : y });
           break;
         case "d":
-          setTarget({ x: x + 1, y: x % 2 === 0 ? y - 1 : y });
+          step({ x: x + 1, y: x % 2 === 0 ? y - 1 : y });
           break;
       }
     }
+  };
+
+  /** Keyboard and pointer destinations share the same pending crossing and walk queue. */
+  const selectTravelTile = (destination: number, x: number, y: number) => {
+    if (destination === sectorRef.current) {
+      pendingCrossRef.current = null;
+      pendingWorldTargetRef.current = null;
+      setTarget({ x, y });
+      return;
+    }
+    const { sectors } = sectorWindowRef.current;
+    const current = sectors.find((entry) => entry.sector === sectorRef.current);
+    const target = sectors.find((entry) => entry.sector === destination);
+    const origin = originRef.current;
+    if (!current || !target || !origin) return;
+    routeTowardWorldTarget(
+      { sector: destination, x, y },
+      { col: origin.col, row: origin.row },
+      current.map,
+      target.dx - current.dx,
+      target.dy - current.dy,
+    );
   };
 
   const { mutate: checkQuest } = api.quests.checkLocationQuest.useMutation({
@@ -2510,32 +2544,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           hitLocation.latitude === target.row
         )
           return true;
-        if (clickedSector === sectorRef.current) {
-          pendingCrossRef.current = null;
-          pendingWorldTargetRef.current = null;
-          setTarget({ x: target.col, y: target.row });
-          return false;
-        }
-        // A tile in a neighboring sector: walk to the border, step
-        // across, and keep going (multi-hop for diagonal targets).
-        // Offsets come from the live window, relative to the sector
-        // the character currently stands in
-        const liveWindow = sectorWindowRef.current;
-        const currentEntry = liveWindow.sectors.find(
-          (candidate) => candidate.sector === sectorRef.current,
-        );
-        const targetEntry = liveWindow.sectors.find(
-          (candidate) => candidate.sector === clickedSector,
-        );
-        const origin = originRef.current;
-        if (!currentEntry || !targetEntry || !origin) return false;
-        routeTowardWorldTarget(
-          { sector: clickedSector, x: target.col, y: target.row },
-          { col: origin.col, row: origin.row },
-          currentEntry.map,
-          targetEntry.dx - currentEntry.dx,
-          targetEntry.dy - currentEntry.dy,
-        );
+        selectTravelTile(clickedSector, target.col, target.row);
         return false;
       } else if (showUsersRef.current && i.type === "avatar" && i.npcPlacementId) {
         // An NPC's body is a click target like its interaction icon;
