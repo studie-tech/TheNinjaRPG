@@ -770,6 +770,32 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    [
+      "rust-ferret",
+      "ai-sprite-20261019-v3-R9JRTtK3cZubEWUMbEkfL-main-462575c801e7.webp",
+    ],
+    [
+      "rust-ferret",
+      "ai-sprite-20261019-v3-R9JRTtK3cZubEWUMbEkfL-thumbnail-49b5180b96e1.png",
+    ],
+    [
+      "rust-ferret",
+      "ai-sprite-20261019-v3-gtku8xki8WJ3K1xob5oG_-main-4de6b6a51c0d.webp",
+    ],
+    [
+      "rust-ferret",
+      "ai-sprite-20261019-v3-gtku8xki8WJ3K1xob5oG_-thumbnail-b2bc4d8ec5b8.png",
+    ],
+    ["owlcat", "ai-sprite-20261019-v3-HS5pnbz_JDK43lNDBEoig-main-54ec6e702cf1.webp"],
+    [
+      "owlcat",
+      "ai-sprite-20261019-v3-HS5pnbz_JDK43lNDBEoig-thumbnail-42c165fc69b3.png",
+    ],
+    ["owlcat", "ai-sprite-20261019-v3-Y3P_iJ-9AyD-p77V0WxBv-main-c547fa9405e2.webp"],
+    [
+      "owlcat",
+      "ai-sprite-20261019-v3-Y3P_iJ-9AyD-p77V0WxBv-thumbnail-5339c793abdc.png",
+    ],
     ["moss-wolf", "ai-sprite-20261018-AkGY27OK7lNmxvGAcGtJr-main-021b7ed4985f.webp"],
     [
       "moss-wolf",

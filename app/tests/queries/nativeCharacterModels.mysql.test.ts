@@ -411,6 +411,8 @@ describeWithDatabase("native character catalog migration", () => {
       ["guard-body", "body", true],
       ["guard-head", "head", true],
       ["probe-dummy", "body", true],
+      ["rust-ferret", "body", true],
+      ["owlcat", "body", true],
       ["moss-wolf", "body", true],
       ["larry", "body", true],
       ["cryverin", "body", true],
@@ -487,6 +489,8 @@ describeWithDatabase("native character catalog migration", () => {
     await db.insert(gameAsset).values([
       { ...asset, id: "training-dummy", name: "Custom dummy" },
       { ...asset, id: "probe-dummy", name: "Custom target figure" },
+      { ...asset, id: "rust-ferret", name: "Custom rust-ferret" },
+      { ...asset, id: "owlcat", name: "Custom owlcat" },
       { ...asset, id: "moss-wolf", name: "Custom moss-wolf" },
       { ...asset, id: "larry", name: "Custom larry" },
       { ...asset, id: "cryverin", name: "Custom cryverin" },
