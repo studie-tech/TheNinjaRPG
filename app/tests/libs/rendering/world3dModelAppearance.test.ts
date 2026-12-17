@@ -989,6 +989,37 @@ describe("3D appearance selection", () => {
     }
   });
 
+  it("draws only the sleeve beneath the fitted bracelet into the band", () => {
+    const plan = (ids: string[], fitted = true) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "female",
+          layers: ids.map((profile, i) => ({
+            profile,
+            slot: `ITEM_${i + 1}`,
+            color: "black" as const,
+          })),
+        },
+        new Map(ids.map((id) => [id, profile(id)])),
+        "walk",
+        fitted,
+      ).map((p) => p.braceletSleeve);
+    expect(plan(["robe", "bracelet"])).toEqual(["female", undefined]);
+    expect(plan(["bracelet", "plate", "armarmour"])).toEqual([
+      undefined,
+      "female",
+      undefined,
+    ]);
+    expect(plan(["armarmour", "belt", "bracelet"])).toEqual([
+      "female",
+      undefined,
+      undefined,
+    ]);
+    expect(plan(["plate", "belt"])).toEqual([undefined, undefined]);
+    expect(plan(["robe", "bracelet"], false)).toEqual([undefined, undefined]);
+  });
+
   it("folds a raised cloak under hair supplied by fox ears", () => {
     for (const [id, nape] of [
       ["ce0mFLGVHWramfRoOzc-g", "high"],
@@ -2096,6 +2127,44 @@ it("keeps the short scarf on the chest and tucks both loose ends into the jacket
     expect(weights.getX(i)).toBe(1);
   }
 });
+
+it.each(["female", "male"] as const)(
+  "keeps the %s bracelet cuff flexible and preserves unrelated joints",
+  (body) => {
+    const geometry = new BufferGeometry();
+    const pos = new BufferAttribute(
+      new Float32Array([
+        0.31, 0.92, 0.04, -0.31, 0.92, 0.04, 0.19, 0.92, 0.02, 0.26, 1.14, 0.03,
+      ]),
+      3,
+    );
+    const joints = new BufferAttribute(
+      new Uint16Array([2, 1, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]),
+      4,
+    );
+    const weights = new BufferAttribute(
+      new Float32Array([0.4, 0.6, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]),
+      4,
+    );
+    geometry.setAttribute("position", pos);
+    geometry.setAttribute("skinIndex", joints);
+    geometry.setAttribute("skinWeight", weights);
+    const before = pos.array.slice();
+    fitCharacterSeparates(
+      geometry,
+      { braceletSleeve: body },
+      ["base", "elbow1", "hand1", "elbow-1"].map((name) => ({ name })),
+    );
+    expect(pos.getX(0)).toBeLessThan(0.31);
+    expect(pos.getY(0)).toBe(Math.fround(0.92));
+    expect(pos.array.slice(3)).toEqual(before.slice(3));
+    expect(joints.getX(0)).toBe(1);
+    expect(joints.getY(0)).toBe(2);
+    expect(weights.getY(0)).toBeCloseTo(0.2);
+    expect(weights.getX(0) + weights.getY(0)).toBeCloseTo(1);
+    expect(weights.getX(1)).toBe(1);
+  },
+);
 
 it("keeps the bracelet between the glove and the raised guard", () => {
   const edge = (
