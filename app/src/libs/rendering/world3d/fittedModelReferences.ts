@@ -161,6 +161,16 @@ allowThirdLayer("belt", "necklace", ["beads", "scarf"]);
 allowThirdLayer("leather", "headband", ["crown"]);
 allowThirdLayer("belt", "headband", ["crown"]);
 allowThirdLayer("leather", "armarmour", ["headband", "ring", "gloves"]);
+allowThirdLayer("leather", "sash", [
+  ...arms,
+  ...footwear,
+  "crown",
+  "mask",
+  "piercing",
+  "glasses",
+  "headband",
+  ...neckwear,
+]);
 allowThirdLayer("leather", "scarf", [
   ...arms,
   ...footwear,
@@ -763,7 +773,8 @@ fitOver(
   "plate",
   "rugged-flak-jacket",
 );
-fitOver("sash", fitted.sash.overArmor, "plate", "kitsune-armor", "robe");
+const jacketSash = characterManifestReferenceValidator.parse(fitted.sash.overArmor);
+fitOver("sash", jacketSash, "plate", "kitsune-armor", "robe");
 fitOver("sash", fitted.sash.overSkirt, "skirt");
 fitOver("sash", fitted.sash.underPockets, "rugged-flak-jacket");
 fitOver(
@@ -3178,7 +3189,8 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
       pieces.length === 1 &&
       (first?.profile === "skirt" ||
         first?.profile === "beads" ||
-        first?.profile === "scarf")
+        first?.profile === "scarf" ||
+        first?.profile === "sash")
     )
       return true;
     if (pieces.length === 2 && first && second) {
@@ -4481,6 +4493,8 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
   if (result.has("leather") && result.has("necklace"))
     result.set("necklace", pinnedPendant);
   if (matchedSet) return result;
+  if (separates && result.has("leather") && result.has("sash"))
+    result.set("sash", jacketSash);
   // Headwear uses the complete scalp when the character has no hair layer.
   if (!slots.has("hair")) {
     if (!head) return;

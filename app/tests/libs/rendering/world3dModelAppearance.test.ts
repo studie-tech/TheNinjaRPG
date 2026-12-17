@@ -1834,6 +1834,25 @@ it("removes whole pouch panels without cutting the thigh underneath", () => {
   expect(Array.from(geometry.index?.array ?? [])).toEqual([3, 4, 5, 5, 4, 6]);
 });
 
+it("draws in the waist under a sash without pulling the inner sleeve toward the body", () => {
+  const geometry = new BufferGeometry();
+  const position = new BufferAttribute(
+    new Float32Array([
+      0.18, 1, 0.1, 0, 1, 0.14, 0, 1.3, 0.14, 0.18, 1, 0.03, 0.24, 1, 0.02, 0.21, 0.9,
+      0.03,
+    ]),
+    3,
+  );
+  geometry.setAttribute("position", position);
+  geometry.setIndex([0, 1, 2, 3, 4, 5]);
+  fitCharacterSeparates(geometry, { tuckJacket: "sash" });
+  expect(position.getX(0)).toBeCloseTo(0.1584, 4);
+  expect(position.getZ(1)).toBeCloseTo(0.1232, 4);
+  expect(position.getZ(2)).toBeCloseTo(0.14, 4);
+  expect(position.getX(3)).toBeCloseTo(0.18, 4);
+  expect(position.getZ(3)).toBeCloseTo(0.03, 4);
+});
+
 it("tucks the jacket front and back without shrinking the chest or sleeves", () => {
   const geometry = new BufferGeometry();
   const position = new BufferAttribute(
