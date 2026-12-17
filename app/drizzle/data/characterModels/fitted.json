@@ -2867,7 +2867,8 @@
     },
     "starterSlots": [
       "HAND_1",
-      "THROWN"
+      "THROWN",
+      "ITEM_1"
     ]
   },
   "draped-field-tabard": {
@@ -4469,9 +4470,9 @@
       "f2a764e159dfe78561d62682a85482ec9185e5158363ba737d54ce9df6a4adb9"
     ],
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHEudlwQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-      "sha256": "30f7a88ccd0b3474b0262df9f0e6a8c37fae8c40ac554004f521cf0ce562292a",
-      "bytes": 4639,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJO95NUjVHevxIThUauQkGJEBY3D2cPqy8f5sp",
+      "sha256": "0b3b1ca41e08d5fd91ecbdaaed4dc998165c66864a958aeb0644921f70376fd8",
+      "bytes": 4689,
       "category": "equipment",
       "format": "model"
     }
@@ -4657,5 +4658,59 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  "bow": {
+    "source": "1c911865aef51ad86c7fc9332b4400f7522779c153acf92634d804592c2d744e",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpXeouabKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
+      "sha256": "1c911865aef51ad86c7fc9332b4400f7522779c153acf92634d804592c2d744e",
+      "bytes": 2207,
+      "category": "equipment",
+      "format": "model"
+    },
+    "starterSlots": [
+      "HAND_1",
+      "ITEM_1"
+    ]
+  },
+  "crossbow": {
+    "source": "50e7796ed7f032e48428e7d9543e7cfc5cdd1e9af18087e9cb188ecd2069909f",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtRSlFyUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
+      "sha256": "50e7796ed7f032e48428e7d9543e7cfc5cdd1e9af18087e9cb188ecd2069909f",
+      "bytes": 1985,
+      "category": "equipment",
+      "format": "model"
+    },
+    "starterSlots": [
+      "HAND_1"
+    ]
+  },
+  "paired-daggers": {
+    "source": "fcb8e373c63f7508a49b18698d2eda479442c56811c25c3bc10309b64e2e53ec",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5KhXxz797jl4ubX8xrRqTZasyMp2WA5eLGUP",
+      "sha256": "fcb8e373c63f7508a49b18698d2eda479442c56811c25c3bc10309b64e2e53ec",
+      "bytes": 3748,
+      "category": "equipment",
+      "format": "model"
+    },
+    "starterSlots": [
+      "HAND_1"
+    ]
+  },
+  "shuriken": {
+    "source": "30d44098da4f0eb24448cb773e113460886c370691a91406e898820b1137cede",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYkUYRGOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
+      "sha256": "30d44098da4f0eb24448cb773e113460886c370691a91406e898820b1137cede",
+      "bytes": 1690,
+      "category": "equipment",
+      "format": "model"
+    },
+    "starterSlots": [
+      "HAND_1",
+      "THROWN"
+    ]
   }
 }
