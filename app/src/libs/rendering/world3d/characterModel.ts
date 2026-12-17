@@ -227,7 +227,7 @@ export const createCharacterModel = (
           piece.gatherWaist ||
           piece.beltFit
         )
-          fitCharacterSeparates(geometry, piece);
+          fitCharacterSeparates(geometry, piece, skeleton.bones);
         if (piece.wrapFit) fitCharacterBandana(geometry, piece.wrapFit);
         // Match the narrower bare scalp and its slightly farther-back centre.
         if (piece.headbandFit === "bare")
@@ -252,6 +252,7 @@ export const createCharacterModel = (
           piece.hideHands ||
           piece.hidePouch ||
           piece.hideBuckle ||
+          piece.pinToLeather === "scarf" ||
           piece.hiddenBeads
         )
           maskCharacterRegions(geometry, piece, skeleton.bones);
@@ -455,7 +456,7 @@ export type CharacterModelPiece = {
   coverForearms?: boolean;
   sleeveFit?: "male" | "female";
   jacketCuff?: { body: "male" | "female"; profile: "armarmour" | "bracelet" };
-  pinToLeather?: "necklace" | "beads";
+  pinToLeather?: "necklace" | "beads" | "scarf";
   tuckJacket?: boolean;
   tuckWaist?: boolean;
   tuckCuffs?: boolean;

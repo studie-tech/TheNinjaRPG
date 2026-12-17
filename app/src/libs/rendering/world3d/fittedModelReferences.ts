@@ -161,6 +161,18 @@ allowThirdLayer("belt", "necklace", ["beads", "scarf"]);
 allowThirdLayer("leather", "headband", ["crown"]);
 allowThirdLayer("belt", "headband", ["crown"]);
 allowThirdLayer("leather", "armarmour", ["headband", "ring", "gloves"]);
+allowThirdLayer("leather", "scarf", [
+  ...arms,
+  ...footwear,
+  "crown",
+  "mask",
+  "piercing",
+  "glasses",
+  "headband",
+  "belt",
+  "skirt",
+  "necklace",
+]);
 allowThirdLayer("leather", "beads", [
   ...arms,
   ...footwear,
@@ -3164,7 +3176,9 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
     if (
       leather &&
       pieces.length === 1 &&
-      (first?.profile === "skirt" || first?.profile === "beads")
+      (first?.profile === "skirt" ||
+        first?.profile === "beads" ||
+        first?.profile === "scarf")
     )
       return true;
     if (pieces.length === 2 && first && second) {
@@ -4617,9 +4631,13 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
     result.has("scarf") &&
     result.get("scarf") !== hoodScarf &&
     result.get("scarf") !== tuckedScarf &&
-    (result.has("mask") || result.has("piercing") || result.has("wide-hat"))
+    (result.has("mask") ||
+      result.has("piercing") ||
+      result.has("wide-hat") ||
+      (separates && result.has("leather")))
   )
     result.set("scarf", lowScarf);
+
   if (result.has("skirt") && result.has("loose-training-trousers")) return;
   if (["body", "head", "shirt", "legs", "feet"].every((slot) => slots.has(slot)))
     return result;
