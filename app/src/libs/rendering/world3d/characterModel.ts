@@ -9,6 +9,7 @@ import {
   Skeleton,
   SkinnedMesh,
   Texture,
+  Vector3,
 } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { batchCharacterMeshes } from "@/libs/rendering/world3d/characterBatch";
@@ -23,6 +24,7 @@ import { addDrapeJoint, weightDrape } from "@/libs/rendering/world3d/characterDr
 import {
   configureCharacterEquipment,
   fittedHandBones,
+  isCharacterHandJoint,
 } from "@/libs/rendering/world3d/characterEquipment";
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import {
@@ -40,6 +42,7 @@ import {
   rollCloakRim,
   tuckCharacterHair,
 } from "@/libs/rendering/world3d/characterJawContour";
+import { shieldTilt } from "@/libs/rendering/world3d/characterShield";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 import {
@@ -338,6 +341,19 @@ export const createCharacterModel = (
           socket.position.y += 0.016;
           socket.updateMatrix();
         }
+        if ((piece.axeGrip || piece.shieldArm) && isCharacterHandJoint(bone.name)) {
+          // Pivot around the handle inside the fist. The axe haft also needs
+          // to sit deeper in the palm to clear the lower rim of the cuff.
+          const left = bone.name === "hand1" || bone.name === "hand_l";
+          const pivot = new Vector3(left ? -0.01 : 0.011, left ? -0.066 : -0.083, 0);
+          const turn = piece.shieldArm
+            ? shieldTilt(piece.shieldArm)
+            : new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 18);
+          socket.position.sub(pivot).applyQuaternion(turn).add(pivot);
+          if (piece.axeGrip) socket.position.y -= left ? 0.022 : 0.008;
+          socket.quaternion.premultiply(turn);
+          socket.updateMatrix();
+        }
         socket.traverse((object) => {
           if (object instanceof SkinnedMesh)
             throw new Error("Rigid equipment cannot contain a separate skin");
@@ -471,6 +487,8 @@ export type CharacterModelPiece = {
   /** Body coverage and equipment selection are resolved before assembly. */
   meshes: readonly SkinnedMesh[];
   canonicalHands?: boolean;
+  axeGrip?: boolean;
+  shieldArm?: 1 | -1;
   /** Each node's transform is expressed relative to its named attachment bone. */
   attachments: readonly {
     node: Object3D;
