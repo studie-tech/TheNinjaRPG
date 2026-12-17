@@ -1913,6 +1913,153 @@ const dojigiriOutfit = new Map([
   ["BELT", "belt"],
 ]);
 
+const flintOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-messy"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "long-sleeved-field-coat"],
+  ["SCARF", "long-field-scarf"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["ARMS", "armarmour"],
+  ["HAND", "fingerless-gloves"],
+  ["SASH", "ragged-guard-sash"],
+]);
+
+const crownEchoOutfit = new Map([
+  ["body", "shadow-body"],
+  ["head", "shadow-head"],
+  ["legs", "panelled-field-trousers"],
+  ["feet", "shoes-9c8907d1e0"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["ARMS", "padded-forearm-plates"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["HEAD", "rounded-hood"],
+  ["WAIST", "draped-field-tabard"],
+  ["BACK", "long-field-scarf"],
+  ["NECK", "low-neck-wrap"],
+  ["FACE", "mask"],
+  ["HANDS", "gloves"],
+  ["EYES", "glowing-eyes"],
+]);
+
+const tempestMonkOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "ceremonial-wrap"],
+  ["NECKLACE", "beads"],
+  ["HAND", "cloth-wrist-wraps"],
+]);
+
+const violentOutlawOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["HEAD", "hood"],
+  ["FACE", "mask"],
+  ["CHEST", "tunic-08a834ade5"],
+  ["legs", "loose-training-trousers"],
+  ["SASH", "hanging-side-sash"],
+  ["feet", "boots"],
+  ["HAND", "fingerless-gloves"],
+  ["NECK", "long-field-scarf"],
+]);
+
+const specialistOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-short"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "tunic-aad010a02b"],
+  ["HEAD", "headwear-54ce832f68"],
+  ["NECKLACE", "scarf"],
+  ["BELT", "sash"],
+  ["HEADBAND", "headband"],
+]);
+
+const syndicateThiefOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-short"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "tunic-aad010a02b"],
+  ["HEAD", "hood"],
+  ["FACE", "mask"],
+  ["BELT", "sash"],
+]);
+
+const warriorMonkOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-field-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "single-shoulder-wrap"],
+  ["WRISTS", "cloth-wrist-wraps"],
+]);
+
+const armsmasterOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "footarmour"],
+  ["HAND", "fingerless-gloves"],
+  ["HEAD", "headwear-85d99e4047"],
+  ["CHEST", "plate"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["SHINS", "legarmour"],
+  ["SASH", "ragged-guard-sash"],
+]);
+
+const honorGuardOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "boots"],
+  ["HAND", "fingerless-gloves"],
+  ["HEAD", "conical-travel-hat"],
+  ["FACE", "mask"],
+  ["CHEST", "tunic-43ca6c36b9"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["SASH", "ragged-guard-sash"],
+  ["NECK", "neck-wrap"],
+  ["SCARF", "long-field-scarf"],
+  ["FOREARMS", "wrapped-forearm-plates"],
+  ["SHINS", "bound-shin-guards"],
+]);
+
+const xerathOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "footarmour"],
+  ["HAND", "fingerless-gloves"],
+  ["HEAD", "hood"],
+  ["FACE", "mask"],
+  ["CHEST", "cinder-mail"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["SASH", "ragged-guard-sash"],
+  ["MANTLE", "frayed-shoulder-mantle"],
+  ["FOREARMS", "armarmour"],
+  ["SHINS", "legarmour"],
+]);
+
+const thornOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["hair", "hair-messy"],
+  ["legs", "loose-field-trousers"],
+  ["feet", "boots"],
+  ["CHEST", "ragged-wrap-tunic"],
+  ["NECK", "neck-wrap"],
+  ["FACE", "mask"],
+  ["HAND", "fingerless-gloves"],
+  ["SASH", "ragged-guard-sash"],
+]);
+
 const yamaOutfit = new Map([
   ["body", "body"],
   ["head", "head-hard"],
@@ -3209,6 +3356,7 @@ const workshopOutfit = new Map([
 
 const completeOutfits = {
   female: [
+    specialistOutfit,
     horizonScout,
     hyorinCaptain,
     towerScout,
@@ -3330,6 +3478,16 @@ const completeOutfits = {
     marauderOutfit,
     tenshiroOutfit,
     dojigiriOutfit,
+    flintOutfit,
+    crownEchoOutfit,
+    tempestMonkOutfit,
+    violentOutlawOutfit,
+    syndicateThiefOutfit,
+    warriorMonkOutfit,
+    armsmasterOutfit,
+    honorGuardOutfit,
+    xerathOutfit,
+    thornOutfit,
     yamaOutfit,
     serpentGuardOutfit,
     serpentCaptainOutfit,
