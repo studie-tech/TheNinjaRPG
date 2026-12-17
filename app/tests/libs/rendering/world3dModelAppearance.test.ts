@@ -1935,6 +1935,39 @@ it.each([
   },
 );
 
+it.each([
+  [12, 60],
+  [6, 24],
+] as const)(
+  "tucks the rear of a closed %i-vertex bead strand into a scarf",
+  (vertices, indices) => {
+    const geometry = new BufferGeometry();
+    const count = vertices * 30;
+    geometry.setAttribute(
+      "position",
+      new BufferAttribute(new Float32Array(count * 3), 3),
+    );
+    geometry.setAttribute(
+      "_body_region",
+      new BufferAttribute(new Uint8Array(count), 1),
+    );
+    const strand = Array.from(
+      { length: 30 * indices },
+      (_, i) => Math.floor(i / indices) * vertices + (i % vertices),
+    );
+    geometry.setIndex(strand);
+    geometry.addGroup(0, strand.length, 1);
+    maskCharacterRegions(geometry, { hiddenBeads: "scarf" });
+    expect(Array.from(geometry.index?.array ?? [])).toEqual([
+      ...strand.slice(0, 9 * indices),
+      ...strand.slice(22 * indices),
+    ]);
+    expect(geometry.groups).toEqual([
+      { start: 0, count: indices * 17, materialIndex: 1 },
+    ]);
+  },
+);
+
 it.each(["female", "male"] as const)(
   "tapers both %s cuffs without narrowing the torso or elbow",
   (sleeveFit) => {
