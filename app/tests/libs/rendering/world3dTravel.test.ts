@@ -370,6 +370,26 @@ it("opens the current sector before neighbours finish and coalesces their update
   scene.dispose();
 });
 
+it("loads terrain across the closest edges first even before a crossing recentres", async () => {
+  const f = fixture();
+  f.state.window.push(
+    entry(723, -1, 0),
+    entry(652, 0, 1),
+    entry(653, 1, 1),
+    entry(725, 1, 0),
+  );
+  f.state.sector = 725;
+  f.state.col = 0;
+  f.state.row = 11;
+  const loading = vi.spyOn(sectors, "createWorldSector");
+  const scene = await createWorldTravelScene(f.options);
+  await scene.updateWindow();
+  expect(loading.mock.calls.map(([o]) => o.data.sector)).toEqual([
+    725, 724, 653, 652, 723,
+  ]);
+  scene.dispose();
+});
+
 it("releases a superseded neighbour even when its model completes after the latest window", async () => {
   const f = fixture();
   f.state.window.push(entry(725, 1, 0));
