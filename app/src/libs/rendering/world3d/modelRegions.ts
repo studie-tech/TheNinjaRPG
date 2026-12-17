@@ -58,7 +58,11 @@ export const maskCharacterRegions = (
   if (count % 3) throw new Error("Character body coverage requires triangles");
   // Each collar strand is indexed from end to end. A bead has 20 faces
   // at full detail and 8 in the coarser meshes. Keep whole beads at every zoom.
-  const end = hiddenBeads * (count === positions.count * 5 ? 60 : 24);
+  const beadSize = count === positions.count * 5 ? 60 : 24;
+  const end = typeof hiddenBeads === "number" ? hiddenBeads * beadSize : 0;
+  // The closed strand starts at the centre of the chest and wraps around
+  // the nape. The scarf covers its rear arc. Leave short clasps intact.
+  const scarf = hiddenBeads === "scarf" && count === 30 * beadSize;
   const groups = geometry.groups.length
     ? [...geometry.groups]
     : [{ start: 0, count, materialIndex: 0 }];
@@ -89,6 +93,7 @@ export const maskCharacterRegions = (
     const start = indices.length;
     for (let at = group.start; at < group.start + group.count; at += 3) {
       if (at < end || at >= count - end) continue;
+      if (scarf && at >= 9 * beadSize && at < 22 * beadSize) continue;
       const triangle = [0, 1, 2].map(
         (offset) => source?.getX(at + offset) ?? at + offset,
       );

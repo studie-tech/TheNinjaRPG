@@ -453,7 +453,10 @@ export const coveredBeadEnds = (layers: SpriteAppearance["layers"]) => {
   )
     return 5;
   const collar = layers.find(({ profile }) => hasJewelryCollar(profile));
-  if (!collar) return;
+  if (!collar) {
+    if (layers.some(({ profile }) => profile === "scarf")) return "scarf" as const;
+    return;
+  }
   for (const { profile } of layers) {
     const count = beadEnds.get(layerKey("beads", collar.profile, profile));
     if (count) return count;

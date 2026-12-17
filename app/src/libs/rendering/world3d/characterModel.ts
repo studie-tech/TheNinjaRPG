@@ -490,7 +490,7 @@ export type CharacterModelPiece = {
   jawContour?: string;
   rolledRim?: boolean;
   hoodOverJewelry?: boolean;
-  hiddenBeads?: number;
+  hiddenBeads?: number | "scarf";
   hideHands?: boolean;
   hidePouch?: "pants" | "belt";
   hideBuckle?: boolean;
