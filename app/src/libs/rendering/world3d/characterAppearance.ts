@@ -649,6 +649,7 @@ export const characterModelAppearancePlan = (
               ? ("bare" as const)
               : ("hair" as const)
             : undefined,
+        crownOverBand: headband && layer.profile === "crown",
         crownOnScalp: crownOnScalp && layer.profile === "crown",
         variant,
         colors,
@@ -841,6 +842,7 @@ export const characterModelLayoutsMatch = (
       part.tuckCuffs === other.tuckCuffs &&
       part.gatherWaist === other.gatherWaist &&
       part.beltFit === other.beltFit &&
+      part.crownOverBand === other.crownOverBand &&
       part.headbandFit === other.headbandFit &&
       part.useRigFingers === other?.useRigFingers &&
       part.equipmentMotion === other?.equipmentMotion &&
@@ -959,6 +961,7 @@ const characterModelPiece = (
     hideFringe: plan.hideFringe,
     openCrown: plan.openCrown,
     wrapFit: plan.wrapFit,
+    crownOverBand: plan.crownOverBand,
     crownOnScalp: plan.crownOnScalp,
     headbandFit: plan.headbandFit,
     jawContour: plan.jawContour,

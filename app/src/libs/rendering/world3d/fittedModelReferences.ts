@@ -158,6 +158,8 @@ allowThirdLayer("belt", "robe", ["bracelet", "hooded-cloak"]);
 allowThirdLayer("belt", "armarmour", ["plate", "kitsune-armor"]);
 allowThirdLayer("belt", "bracelet", ["kitsune-armor"]);
 allowThirdLayer("belt", "necklace", ["beads", "scarf"]);
+allowThirdLayer("leather", "headband", ["crown"]);
+allowThirdLayer("belt", "headband", ["crown"]);
 allowThirdLayer("leather", "armarmour", ["headband", "ring", "gloves"]);
 allowThirdLayer("leather", "beads", [
   ...arms,
@@ -3032,6 +3034,20 @@ const leatherSeparates = new Map([
 // exchange inventory slots without changing their seam or sleeve cut.
 const bandPairs = new Map([
   [
+    "crown",
+    [
+      ...arms,
+      ...footwear,
+      ...neckwear,
+      ...collars,
+      "mask",
+      "skirt",
+      "sash",
+      "robe",
+      "hooded-cloak",
+    ],
+  ],
+  [
     "hooded-cloak",
     [
       ...arms,
@@ -3136,6 +3152,8 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
         slot !== "head" && profile !== anchor && !starterLayers.has(profile),
     );
     const [first, second] = pieces;
+    if (anchor === "headband" && pieces.length === 1 && first?.profile === "crown")
+      return true;
     if (
       anchor === "belt" &&
       pieces.length === 1 &&
