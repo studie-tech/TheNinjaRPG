@@ -29,7 +29,12 @@ import {
   readCharacterClothMotions,
   validateCharacterClothMotionSources,
 } from "@/libs/rendering/world3d/characterClothMotions";
-import { addDrapeJoint, weightDrape } from "@/libs/rendering/world3d/characterDrape";
+import {
+  addDrapeJoint,
+  cloakJoint,
+  fittedCloakDrop,
+  weightDrape,
+} from "@/libs/rendering/world3d/characterDrape";
 import * as media from "@/libs/rendering/world3d/modelMedia";
 import { characterAnimationNames } from "@/validators/characterSprites";
 import { nativeCharacterAnimations } from "../../setup/nativeCharacterModel";
@@ -533,6 +538,68 @@ it("settles jacket side panels and long tips while retaining the collar, centre 
   );
   geometry.dispose();
   locks.dispose();
+});
+
+it("settles shoulder and waist panels independently and resets both when replaying", () => {
+  const base = new Bone();
+  base.name = "base";
+  const chest = new Bone();
+  chest.name = "chest";
+  base.add(chest);
+  const bones = [base, chest, new Bone()];
+  const mantle = addDrapeJoint(bones, "mantle");
+  const cloak = addDrapeJoint(bones, "cloak");
+  expect(bones[mantle.ends]?.parent).toBe(chest);
+  expect(bones[cloak.ends]?.parent).toBe(base);
+  for (const profile of [
+    "long-field-scarf",
+    "frayed-shoulder-mantle",
+    "cloak",
+    "plain-travel-cloak",
+    "ragged-serpent-cloak",
+  ]) {
+    const shape = fittedCloakDrop(profile);
+    if (!shape) throw new Error("Missing cloth shape");
+    const shoulder =
+      profile === "long-field-scarf" || profile === "frayed-shoulder-mantle";
+    expect(cloakJoint(shape)).toBe(shoulder ? "mantle" : "cloak");
+    const rig = shoulder ? mantle : cloak;
+    const geometry = new BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new Float32BufferAttribute([0, 1.46, -0.1, -0.21, 0.65, -0.4], 3),
+    );
+    geometry.setAttribute(
+      "skinIndex",
+      new Uint16BufferAttribute([rig.index, 0, 0, 0, rig.index, 2, 0, 0], 4),
+    );
+    geometry.setAttribute(
+      "skinWeight",
+      new Float32BufferAttribute([1, 0, 0, 0, 0.8, 0.2, 0, 0], 4),
+    );
+    weightDrape(geometry, rig, shape);
+    const weights = geometry.getAttribute("skinWeight");
+    expect(weights.getX(0)).toBe(1);
+    expect(weights.getY(1)).toBeCloseTo(0.2);
+    expect(weights.getW(1)).toBeGreaterThan(0);
+    expect(weights.getX(1) + weights.getW(1)).toBeCloseTo(0.8);
+    expect(geometry.getAttribute("skinIndex").getW(1)).toBe(rig.ends);
+    geometry.dispose();
+  }
+  expect(fittedCloakDrop("wind-mantle")).toBeUndefined();
+  const clip = composeCharacterClothMotion(
+    new AnimationClip("die", 1, []),
+    [],
+    ["mantle", "cloak"],
+  );
+  const mixer = new AnimationMixer(base);
+  mixer.clipAction(clip).setLoop(LoopOnce, 1).play().clampWhenFinished = true;
+  mixer.setTime(0.98);
+  for (const part of [mantle, cloak])
+    expect(bones[part.ends]?.position.z).toBeCloseTo(1);
+  mixer.setTime(0.7);
+  for (const part of [mantle, cloak]) expect(bones[part.ends]?.position.z).toBe(0);
+  mixer.stopAllAction();
 });
 
 it("settles the cloak before the hair while preserving collar and wind weights", () => {

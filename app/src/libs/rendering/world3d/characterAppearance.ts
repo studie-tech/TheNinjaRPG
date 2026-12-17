@@ -17,6 +17,7 @@ import {
   validateCharacterClothMotionSources,
 } from "@/libs/rendering/world3d/characterClothMotions";
 import type { CharacterModelColors } from "@/libs/rendering/world3d/characterColors";
+import { cloakJoint, fittedCloakDrop } from "@/libs/rendering/world3d/characterDrape";
 import {
   fittedHandBones,
   isCharacterHandJoint,
@@ -231,7 +232,12 @@ export const loadCharacterModelAppearance = async (
     const additions = pieces.flatMap(({ clothClips }) => clothClips);
     const drapes = [
       ...(pieces.some(({ piece }) => piece.hairDrop) ? ["hair" as const] : []),
-      ...(pieces.some(({ piece }) => piece.settleCloak) ? ["cloak" as const] : []),
+      ...(pieces.some(({ piece }) => cloakJoint(piece.cloakDrop) === "mantle")
+        ? ["mantle" as const]
+        : []),
+      ...(pieces.some(({ piece }) => cloakJoint(piece.cloakDrop) === "cloak")
+        ? ["cloak" as const]
+        : []),
     ];
     const contacts = pieces.flatMap(({ contact }) => (contact ? [contact] : []));
     const freeArms = fitted !== undefined && !grips.length && fitted.has("shirt");
@@ -932,7 +938,14 @@ export const characterModelAppearancePlan = (
         shoulderFit: layer === hairLayer ? shoulderFit : undefined,
         sweepHair: layer === hairLayer && sweepHair,
         collarTuck: layer === hairLayer && collarTuck,
-        settleCloak: settleCloak && layer.profile === "hooded-cloak",
+        cloakDrop:
+          settleCloak && layer.profile === "hooded-cloak"
+            ? cloakCut === "cloak" || cloakCut === "cape"
+              ? ("jacketCloak" as const)
+              : ("cloak" as const)
+            : fitted
+              ? fittedCloakDrop(layer.profile)
+              : undefined,
         hairDrop: fitted && layer === hairLayer ? hairDrop : undefined,
         templeFit: layer === hairLayer ? templeFit : undefined,
         hoodFold: layer.profile === "hooded-cloak" ? cloakFold : undefined,
@@ -1260,7 +1273,7 @@ const characterModelPiece = (
     shoulderFit: plan.shoulderFit,
     sweepHair: plan.sweepHair,
     hairDrop: plan.hairDrop,
-    settleCloak: plan.settleCloak,
+    cloakDrop: plan.cloakDrop,
     collarTuck: plan.collarTuck,
     rolledRim: plan.rolledRim,
     hoodOverJewelry: plan.hoodOverJewelry,
