@@ -6,6 +6,7 @@ import {
   PET_OPTION_COUNTS,
   PET_SPECIES_RARITY_WEIGHTS,
   PetRarities,
+  type PetRarity,
 } from "@/drizzle/constants";
 import type { PetSpecies, UserData } from "@/drizzle/schema";
 import { getUtcDayKey } from "@/utils/time";
@@ -153,6 +154,46 @@ const TIER_REST_CUTOFFS = [...new Set(Object.values(PET_OPTION_COUNTS))].sort(
 );
 
 /**
+ * Static per-slot roll metadata derived from tier boundaries:
+ * - `maxPoolIndex`: highest rest-band index unseen by this slot's tier yesterday.
+ * - `restPoolIndex`: rest-band index assigned to an animal offered in this slot yesterday
+ *   (`-1` when every tier saw it).
+ * - `weights`: rarity weights used when rolling this slot.
+ */
+const SLOT_CONFIG = Array.from({ length: MAX_PET_OPTION_COUNT }, (_, slot) => {
+  const tier = FederalStatuses.find((status) => slot < PET_OPTION_COUNTS[status]);
+  if (!tier) throw new Error(`No federal tier covers pet option slot ${slot}`);
+  const tierCount = PET_OPTION_COUNTS[tier];
+  return {
+    maxPoolIndex: TIER_REST_CUTOFFS.indexOf(tierCount),
+    restPoolIndex: TIER_REST_CUTOFFS.findIndex((cutoff) => slot >= cutoff),
+    weights: PET_SPECIES_RARITY_WEIGHTS[tier],
+  };
+});
+
+/** Candidate pool partitioned by rarity so each slot rolls directly over non-empty buckets. */
+type RarityPool = {
+  total: number;
+  byRarity: Record<PetRarity, PetSpeciesOption[]>;
+};
+
+const createRarityPool = (): RarityPool => ({
+  total: 0,
+  byRarity: {
+    COMMON: [],
+    UNCOMMON: [],
+    RARE: [],
+    EPIC: [],
+    LEGENDARY: [],
+  },
+});
+
+const addToRarityPool = (pool: RarityPool, entry: PetSpeciesOption) => {
+  pool.byRarity[entry.rarity].push(entry);
+  pool.total += 1;
+};
+
+/**
  * Every tier sees the same prefix. Additional subscriber slots roll with that
  * tier's better rarity weights, without replacing any previously offered animal.
  * Rarity is rolled before species so a tier's odds do not depend on bucket size.
@@ -167,48 +208,62 @@ const dailySpecies = (
   previous: readonly PetSpeciesOption[],
 ) => {
   const random = alea(seed);
-  const previousSlot = new Map(previous.map(({ id }, index) => [id, index]));
-  const pools: PetSpeciesOption[][] = TIER_REST_CUTOFFS.map(() => []);
+  const pools = TIER_REST_CUTOFFS.map(() => createRarityPool());
   for (const entry of active) {
-    const slot = previousSlot.get(entry.id) ?? MAX_PET_OPTION_COUNT;
-    const poolIndex = TIER_REST_CUTOFFS.findIndex((cutoff) => slot >= cutoff);
-    if (poolIndex >= 0) pools[poolIndex]?.push(entry);
+    const previousIndex = previous.indexOf(entry);
+    const poolIndex =
+      previousIndex < 0 ? 0 : (SLOT_CONFIG[previousIndex]?.restPoolIndex ?? -1);
+    const pool = poolIndex >= 0 ? pools[poolIndex] : undefined;
+    if (pool) addToRarityPool(pool, entry);
   }
-  let fallback: PetSpeciesOption[] | undefined;
+  let fallback: RarityPool | undefined;
   const selected: PetSpeciesOption[] = [];
-  for (let slot = 0; slot < MAX_PET_OPTION_COUNT; slot += 1) {
-    const tier = FederalStatuses.find((status) => slot < PET_OPTION_COUNTS[status]);
-    if (!tier) break;
-    const tierCount = PET_OPTION_COUNTS[tier];
-    let candidates = fallback;
-    if (!candidates) {
-      const poolIndex = TIER_REST_CUTOFFS.findIndex(
-        (cutoff, index) => cutoff >= tierCount && (pools[index]?.length ?? 0) > 0,
-      );
-      if (poolIndex >= 0) {
-        candidates = pools[poolIndex];
-      } else {
-        const selectedIds = new Set(selected.map(({ id }) => id));
-        fallback = active.filter(({ id }) => !selectedIds.has(id));
-        candidates = fallback;
+  for (const config of SLOT_CONFIG) {
+    let pool = fallback;
+    if (!pool) {
+      for (let index = 0; index <= config.maxPoolIndex; index += 1) {
+        const candidate = pools[index];
+        if (candidate && candidate.total > 0) {
+          pool = candidate;
+          break;
+        }
+      }
+      if (!pool) {
+        fallback = createRarityPool();
+        for (const entry of active) {
+          if (!selected.includes(entry)) addToRarityPool(fallback, entry);
+        }
+        pool = fallback;
       }
     }
-    if (!candidates || candidates.length === 0) break;
-    const weights = PET_SPECIES_RARITY_WEIGHTS[tier];
-    const buckets = PetRarities.map((rarity) => ({
-      weight: weights[rarity],
-      species: candidates.filter((option) => option.rarity === rarity),
-    })).filter((bucket) => bucket.species.length > 0 && bucket.weight > 0);
-    let roll = random() * buckets.reduce((sum, bucket) => sum + bucket.weight, 0);
-    const bucket = buckets.find(({ weight }) => {
-      roll -= weight;
-      return roll < 0;
-    });
-    if (!bucket) throw new Error("No available companion species for rarity roll");
-    const chosen = bucket.species[Math.floor(random() * bucket.species.length)];
+    if (pool.total === 0) break;
+    const { weights } = config;
+    let totalWeight = 0;
+    for (const rarity of PetRarities) {
+      const weight = weights[rarity];
+      if (weight > 0 && pool.byRarity[rarity].length > 0) totalWeight += weight;
+    }
+    let roll = random() * totalWeight;
+    let chosenBucket: PetSpeciesOption[] | undefined;
+    for (const rarity of PetRarities) {
+      const weight = weights[rarity];
+      const bucket = pool.byRarity[rarity];
+      if (weight > 0 && bucket.length > 0) {
+        roll -= weight;
+        if (roll < 0) {
+          chosenBucket = bucket;
+          break;
+        }
+      }
+    }
+    if (!chosenBucket)
+      throw new Error("No available companion species for rarity roll");
+    const pickIndex = Math.floor(random() * chosenBucket.length);
+    const chosen = chosenBucket[pickIndex];
     if (!chosen) throw new Error("No companion species in selected rarity");
     selected.push(chosen);
-    candidates.splice(candidates.indexOf(chosen), 1);
+    chosenBucket.splice(pickIndex, 1);
+    pool.total -= 1;
   }
   return selected;
 };
