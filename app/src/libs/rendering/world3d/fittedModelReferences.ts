@@ -3397,6 +3397,7 @@ const guardedLayers = new Set([
   ...starterLayers,
   ...arms,
   ...collars,
+  "scarf",
   "hood-horned",
   "helmet-horned",
   "skirt",
@@ -3426,6 +3427,7 @@ const guardClearance = new Set([
 ]);
 const guardSleeveClearance = new Set([
   ...guardClearance,
+  "scarf",
   "hood-horned",
   "helmet-horned",
   "glasses",
@@ -3472,12 +3474,31 @@ const fitsGuardedOutfit = (layers: readonly Layer[]) => {
   const jacket = has("CHEST", "leather");
   const skirt = has("LEGS", "skirt");
   const pants = has("LEGS", "pants");
-  if (helmet && (!pants || !(has("CHEST", "plate") || jacket))) return false;
+  const guardedLegs = has("LEGS", "legarmour");
+  const plate = has("CHEST", "plate");
+  const waistSkirt = has("WAIST", "skirt");
+  const belted = has("WAIST", "belt");
+  if (helmet && !(plate || jacket)) return false;
   if (hood && !jacket) return false;
-  if (jacket && !pants && !skirt && !has("LEGS", "legarmour")) return false;
-  if (!has("WAIST", "belt") && !((hood || helmet) && pants && has("WAIST", "skirt")))
+  if (
+    jacket &&
+    !pants &&
+    !skirt &&
+    !guardedLegs &&
+    !(waistSkirt && has("FEET", "boots"))
+  )
     return false;
   if (skirt && !jacket) return false;
+  if (waistSkirt && (!(jacket || plate) || skirt)) return false;
+  if (!belted && !waistSkirt && !pants && !guardedLegs && !skirt && !jacket)
+    return false;
+  if (layers.some((l) => l.profile === "scarf") && (helmet || hood || jacket))
+    return false;
+  // The sleeve cut has a second cuff for the keystone bracelet.
+  // A pendant on armor has a longer chain to clear the bead strand.
+  const stackedCuff = (jacket || plate) && has("KEYSTONE", "bracelet");
+  const stackedChain =
+    plate && has("KEYSTONE", "necklace") && layers.some((l) => l.profile === "beads");
   const occupied = new Set<string>();
   for (const { slot, profile } of layers) {
     if (slot === "head" || slot === "beard") continue;
@@ -3486,6 +3507,8 @@ const fitsGuardedOutfit = (layers: readonly Layer[]) => {
     const region = contactRegions.get(profile);
     if (!region || (slot === "HEAD" && (helmet || hood)) || (slot === "LEGS" && skirt))
       continue;
+    if (stackedCuff && profile === "bracelet") continue;
+    if (stackedChain && slot === "KEYSTONE" && profile === "necklace") continue;
     if (occupied.has(region)) return false;
     occupied.add(region);
   }
@@ -3555,10 +3578,7 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
     if (profile === "crown") return !band;
     if (profile === "legarmour") return !has("tabi") && !has("footarmour");
     if (profile === "gloves") return true;
-    if (
-      ["armarmour", "bracelet", "helmet-horned", "piercing", "crown"].includes(profile)
-    )
-      return !has("sash");
+    if (profile === "armarmour" || profile === "bracelet") return !has("sash");
     if (profile === "beads" || profile === "sash") return !leather;
     return [
       "gem",

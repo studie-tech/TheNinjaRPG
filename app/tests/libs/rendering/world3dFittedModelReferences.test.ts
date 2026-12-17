@@ -6045,3 +6045,38 @@ it.each(["Stubble", "Full Beard", "Long Beard"])(
     ).toEqual(fit);
   },
 );
+
+it.each(["Male", "Female"])(
+  "selects the %s plate cuts for keystone jewelry with headband and greaves",
+  (gender) => {
+    const base = resolveSpriteAppearance({ gender, attributes: ["Long Hair"] });
+    const wear = (slot: string, profile: string) => ({ slot, profile, color: "blue" });
+    const armor = [
+      wear("HEAD", "headband"),
+      wear("CHEST", "plate"),
+      wear("LEGS", "legarmour"),
+      wear("FEET", "footarmour"),
+      wear("HAND_1", "armarmour"),
+    ];
+    const belt = wear("WAIST", "belt");
+    for (const extra of [
+      [],
+      [belt, wear("KEYSTONE", "bracelet")],
+      [belt, wear("KEYSTONE", "necklace"), wear("ITEM_6", "beads")],
+      [belt, wear("ITEM_2", "scarf")],
+    ]) {
+      const look = withSpriteEquipment(base, [...armor, ...extra]);
+      const fit = fittedModelReferences(look, lookup);
+      expect(fit?.get("armarmour")?.sha256).toBe(fitted.armarmour.overSleeves.sha256);
+      expect(
+        fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+      ).toEqual(fit);
+      if (extra.some((l) => l.profile === "bracelet"))
+        expect(fit?.get("bracelet")?.sha256).toBe(fitted.bracelet.overPlate.sha256);
+      if (extra.some((l) => l.profile === "necklace"))
+        expect(fit?.get("necklace")?.sha256).toBe(fitted.necklace.onPlateBeads.sha256);
+      if (extra.some((l) => l.profile === "scarf"))
+        expect(fit?.get("scarf")?.sha256).toBe(fitted.scarf.overHighCollar.sha256);
+    }
+  },
+);
