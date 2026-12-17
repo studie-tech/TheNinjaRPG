@@ -56,6 +56,10 @@ export const createCombatEffects = (
     else play(asset.url, snapshot.volume);
   };
   const sync = (next: CombatEffectSnapshot, initial = false) => {
+    if (initial || !next.sound) {
+      queued = [];
+      flushAt = null;
+    }
     snapshot = next;
     const { live, displayed, boundaries, soundEvent, assets } = planCombatEffects(
       next,

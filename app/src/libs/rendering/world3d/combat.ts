@@ -7,7 +7,8 @@ import { combatHits, type HitSeverity } from "@/libs/combat/playback";
 import { getTurnControl } from "@/libs/combat/turn";
 import { hexGridHeightRatio, stackedHexWidths, type TerrainHex } from "@/libs/hexgrid";
 import { getBackgroundColor } from "@/libs/rendering/biomes";
-import { combatEffectAssetIds } from "@/libs/rendering/combatEffectAssets";
+import { createCombatEffectSync } from "@/libs/rendering/combatEffectPlan";
+
 import { combatHighlightPlan } from "@/libs/rendering/combatHighlights";
 import { hoveredCombatant, nextCombatHoverCursor } from "@/libs/rendering/combatHover";
 import {
@@ -316,28 +317,19 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         effect: effects.hit(ray.ray),
       };
     };
+    const syncEffects = createCombatEffectSync(effects.sync);
     const sync = (snapshot: CombatSceneSnapshot, seek = false) => {
       actors.sync(
         { battle: snapshot.battle, viewer: snapshot.viewer, aggro: snapshot.aggro },
         seek,
       );
-      const knownIds = new Set([
-        ...snapshot.requestedIds,
-        ...snapshot.assets.map((asset) => asset.id),
-      ]);
-      const known = [
-        ...combatEffectAssetIds([
-          ...snapshot.battle.groundEffects,
-          ...snapshot.battle.usersEffects,
-        ]),
-        ...(snapshot.battle.extraState.textureAssets ?? []),
-        ...(snapshot.battle.extraState.sfxAssets ?? []),
-      ].every((id) => knownIds.has(id));
-      if (known) {
-        effectsReady = effects.sync(
-          { ...snapshot, sound: snapshot.active && snapshot.sound },
-          seek || (!effectsShown && !options.showInitialAppearance),
-        );
+      const ready = syncEffects(
+        snapshot,
+        seek,
+        !effectsShown && !options.showInitialAppearance,
+      );
+      if (ready) {
+        effectsReady = ready;
         if (!effectsKnown) void effectsReady.then(settleEffects, settleEffects);
         effectsKnown = true;
       } else if (snapshot.assetsFailed) {

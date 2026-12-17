@@ -20,10 +20,8 @@ import { getWorldCycleBrightness } from "@/libs/dayNight";
 import { hexGridHeightRatio, type TerrainHex } from "@/libs/hexgrid";
 import type { MapAnchors } from "@/libs/mapAnchors";
 import { getBackgroundColor } from "@/libs/rendering/biomes";
-import {
-  combatEffectAssetIds,
-  combatEffectRenditions,
-} from "@/libs/rendering/combatEffectAssets";
+import { combatEffectRenditions } from "@/libs/rendering/combatEffectAssets";
+import { createCombatEffectSync } from "@/libs/rendering/combatEffectPlan";
 import {
   combatGridEdges,
   combatHighlightEdges,
@@ -589,6 +587,7 @@ export const createCombatScene = async (options: {
       transform();
       invalidateHighlights();
     };
+    const syncEffects = createCombatEffectSync(effects.sync);
     const sync = (snapshot: CombatSceneSnapshot, seek = false) => {
       updateFraming(snapshot.battle);
       actors.sync(
@@ -606,26 +605,13 @@ export const createCombatScene = async (options: {
           .filter((user) => user.curHealth > 0 && !user.fledBattle)
           .map((user) => ({ col: user.longitude, row: user.latitude })),
       );
-      // Loaded rows are ready even in previews; confirmed IDs also include missing assets.
-      const knownIds = new Set([
-        ...snapshot.requestedIds,
-        ...snapshot.assets.map((asset) => asset.id),
-      ]);
-      const known = [
-        ...combatEffectAssetIds([
-          ...snapshot.battle.groundEffects,
-          ...snapshot.battle.usersEffects,
-        ]),
-        ...(snapshot.battle.extraState.textureAssets ?? []),
-        ...(snapshot.battle.extraState.sfxAssets ?? []),
-      ].every((id) => knownIds.has(id));
-      // Effects present before their first painted frame appear without replaying their arrival,
-      // including those whose asset list reaches the scene after it has started drawing.
-      if (known) {
-        effectsReady = effects.sync(
-          { ...snapshot, sound: snapshot.active && snapshot.sound },
-          seek || (!effectsShown && !options.showInitialAppearance),
-        );
+      const ready = syncEffects(
+        snapshot,
+        seek,
+        !effectsShown && !options.showInitialAppearance,
+      );
+      if (ready) {
+        effectsReady = ready;
         if (!effectsKnown) settleFirstEffects(effectsReady);
         effectsKnown = true;
       } else if (snapshot.assetsFailed) {
@@ -838,6 +824,8 @@ export const createCombatScene = async (options: {
         view.battle.version !== previous.battle.version ||
         snapshot.revision !== previous.revision ||
         snapshot.assets !== previous.assets ||
+        snapshot.requestedIds !== previous.requestedIds ||
+        snapshot.assetsFailed !== previous.assetsFailed ||
         snapshot.aggro !== previous.aggro ||
         snapshot.viewer !== previous.viewer ||
         snapshot.active !== previous.active ||
