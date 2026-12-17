@@ -1913,6 +1913,77 @@ const dojigiriOutfit = new Map([
   ["BELT", "belt"],
 ]);
 
+const yamaOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-short"],
+  ["feet", "boots"],
+  ["beard", "tide-beard"],
+  ["HEAD", "tide-aureole"],
+  ["CHEST", "tide-robe"],
+]);
+
+const serpentGuardOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hairstyle-8ce97878bc"],
+  ["legs", "pants"],
+  ["feet", "shoes-f30e45cd9d"],
+  ["HEAD", "scaled-guard-hood"],
+  ["shirt", "scaled-serpent-cuirass"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["WAIST", "scaled-serpent-tassets"],
+  ["BACK", "ragged-serpent-cloak"],
+  ["FOREARMS", "padded-forearm-plates"],
+  ["SHINS", "rounded-knee-greaves"],
+  ["NECK", "low-neck-wrap"],
+  ["HANDS", "fingerless-gloves"],
+]);
+
+const serpentCaptainOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hairstyle-8ce97878bc"],
+  ["legs", "pants"],
+  ["feet", "shoes-f30e45cd9d"],
+  ["HEAD", "scaled-serpent-hood"],
+  ["shirt", "scaled-serpent-cuirass"],
+  ["SHOULDERS", "paired-serpent-pauldrons"],
+  ["WAIST", "scaled-serpent-tassets"],
+  ["BACK", "ragged-serpent-cloak"],
+  ["FOREARMS", "padded-forearm-plates"],
+  ["SHINS", "rounded-knee-greaves"],
+]);
+
+const vanguardOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["legs", "loose-training-trousers"],
+  ["feet", "footarmour"],
+  ["HAND", "fingerless-gloves"],
+  ["HEAD", "headwear-71a0d74ebd"],
+  ["CHEST", "tunic-43ca6c36b9"],
+  ["SHOULDERS", "field-shoulder-guards"],
+  ["SASH", "ragged-guard-sash"],
+  ["NECK", "neck-wrap"],
+  ["SCARF", "long-field-scarf"],
+  ["FOREARMS", "wrapped-forearm-plates"],
+  ["SHINS", "bound-shin-guards"],
+]);
+
+const borealOutfit = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["hair", "hair-messy"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["CHEST", "sleeved-segmented-cuirass"],
+  ["FACE", "mask"],
+  ["MANTLE", "frayed-shoulder-mantle"],
+  ["HAND", "gloves"],
+  ["HEAD", "icebranch-crown"],
+]);
+
 const maskedCourierOutfit = new Map([
   ["body", "body"],
   ["head", "head-hard"],
@@ -3259,6 +3330,11 @@ const completeOutfits = {
     marauderOutfit,
     tenshiroOutfit,
     dojigiriOutfit,
+    yamaOutfit,
+    serpentGuardOutfit,
+    serpentCaptainOutfit,
+    vanguardOutfit,
+    borealOutfit,
     maskedCourierOutfit,
     bilgeCrewOutfit,
     forbiddenSorcererOutfit,
