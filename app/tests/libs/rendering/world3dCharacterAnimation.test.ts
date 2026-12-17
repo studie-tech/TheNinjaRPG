@@ -16,6 +16,7 @@ import {
   composeCharacterGripMotion,
   composeCharacterOutfitMotion,
 } from "@/libs/rendering/world3d/characterAnimation";
+import { shieldTilt } from "@/libs/rendering/world3d/characterShield";
 import type { CharacterModelGrip } from "@/validators/characterModel";
 import { characterModelProfileValidator } from "@/validators/characterModel";
 
@@ -98,7 +99,11 @@ it("clears the brim while retaining punch reach and shared source tracks", () =>
         [...identity, ...identity, ...identity],
       ),
   );
-  const source = { motions: references.male, cloth: [], wideHat: true };
+  const source = {
+    motions: references.male,
+    cloth: [],
+    armClearance: "punch" as const,
+  };
   const punch = new AnimationClip("punch", 2, tracks);
   const fitted = composeCharacterOutfitMotion(punch, source);
   expect(fitted.tracks[0]?.values[6]).toBeLessThan(0);
@@ -110,14 +115,14 @@ it("clears the brim while retaining punch reach and shared source tracks", () =>
   expect(fitted.tracks[2]).toBe(tracks[2]);
   expect(tracks[0]?.values[6]).toBe(0);
   expect(composeCharacterOutfitMotion(punch, source)).toBe(fitted);
-  expect(composeCharacterOutfitMotion(punch, { ...source, wideHat: false })).toBe(
-    punch,
-  );
+  expect(
+    composeCharacterOutfitMotion(punch, { ...source, armClearance: undefined }),
+  ).toBe(punch);
   const block = new AnimationClip("block", 2, tracks);
   expect(composeCharacterOutfitMotion(block, source)).toBe(block);
 });
 
-it("adjusts armed guards under a brim while preserving two-handed spacing", () => {
+it("shares raised weapon clearance between plate and wide hats", () => {
   const identity = [0, 0, 0, 1];
   const tracks = ["elbow1", "elbow-1", "head"].map(
     (bone) =>
@@ -130,18 +135,17 @@ it("adjusts armed guards under a brim while preserving two-handed spacing", () =
   const source = {
     motions: references.male,
     cloth: [],
-    wideHat: true,
-    brimWeapon: true,
+    armClearance: "weapon" as const,
   };
   for (const name of ["block", "thrust", "shoot", "throw", "crossbow"]) {
     const clip = new AnimationClip(name, 1, tracks);
     const fitted = composeCharacterOutfitMotion(clip, source);
-    expect(composeCharacterOutfitMotion(clip, { ...source, brimWeapon: false })).toBe(
-      clip,
-    );
-    expect(composeCharacterOutfitMotion(clip, { ...source, wideHat: false })).toBe(
-      clip,
-    );
+    expect(
+      composeCharacterOutfitMotion(clip, { ...source, armClearance: "punch" }),
+    ).toBe(clip);
+    expect(
+      composeCharacterOutfitMotion(clip, { ...source, armClearance: undefined }),
+    ).toBe(clip);
     expect(composeCharacterOutfitMotion(clip, source)).toBe(fitted);
     expect(fitted.tracks[2]).toBe(tracks[2]);
     for (const i of [0, 1]) {
@@ -153,6 +157,46 @@ it("adjusts armed guards under a brim while preserving two-handed spacing", () =
       expect(tracks[i]?.values[7]).toBe(1);
     }
   }
+});
+
+it("keeps the shield facing forward through the block on either arm", () => {
+  const values = Array.from({ length: 4 }, () => [0, 0, 0, 1]).flat();
+  const tracks = [
+    "arm1",
+    "elbow1",
+    "hand1",
+    "arm-1",
+    "elbow-1",
+    "hand-1",
+    "chest",
+    "finger1",
+  ].map(
+    (bone) =>
+      new QuaternionKeyframeTrack(`${bone}.quaternion`, [0, 0.42, 0.68, 1], values),
+  );
+  const block = new AnimationClip("block", 1, tracks);
+  const slash = new AnimationClip("slash", 1, tracks);
+  for (const shieldArm of [-1, 1] as const) {
+    const source = { motions: references.male, cloth: [], shieldArm };
+    const guard = composeCharacterOutfitMotion(block, source);
+    expect(composeCharacterOutfitMotion(block, source)).toBe(guard);
+    expect(composeCharacterOutfitMotion(slash, source)).toBe(slash);
+    expect(guard.tracks[6]).toBe(tracks[6]);
+    expect(guard.tracks[7]).toBe(tracks[7]);
+    for (let frame = 0; frame < 4; frame++) {
+      const facing = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -0.63);
+      for (const joint of ["arm", "elbow", "hand"]) {
+        const track = guard.tracks.find(
+          (t) => t.name === `${joint}${shieldArm}.quaternion`,
+        );
+        if (!track) throw new Error("Missing guard joint");
+        facing.multiply(new Quaternion().fromArray(track.values, frame * 4));
+      }
+      facing.multiply(shieldTilt(shieldArm));
+      expect(new Vector3(shieldArm, 0, 0).applyQuaternion(facing).z).toBeCloseTo(1, 5);
+    }
+  }
+  for (const track of tracks) expect(Array.from(track.values)).toEqual(values);
 });
 
 it("keeps both sleeves clear of the belt without changing the walking loop", () => {

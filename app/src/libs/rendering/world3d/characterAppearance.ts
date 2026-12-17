@@ -289,12 +289,19 @@ export const loadCharacterModelAppearance = async (
       wideWaist || beltedJacket || narrowWaist || glovedWaist
         ? appearance.body
         : undefined;
+    const shieldArm = plan.find(({ shieldArm }) => shieldArm)?.shieldArm;
     const wideHat = fitted?.has("wide-hat");
-    // A two-handed action needs the original spacing between both palms.
-    const brimWeapon =
-      wideHat &&
+    // Plate sleeves and broad brims both require room for raised weapons.
+    // Preserve the original spacing of both palms for two-handed actions.
+    const armed =
+      (wideHat || fitted?.has("plate")) &&
       plan.some((piece) => piece.motionPriority !== undefined) &&
       !plan.some((piece) => piece.isTwoHanded);
+    const armClearance = armed
+      ? ("weapon" as const)
+      : wideHat
+        ? ("punch" as const)
+        : undefined;
     const raisedJewelry =
       (fitted?.has("plate") || fitted?.has("hooded-cloak")) &&
       (fitted.has("necklace") || fitted.has("beads"));
@@ -305,7 +312,8 @@ export const loadCharacterModelAppearance = async (
       ...(grips.length ? { grips } : {}),
       ...(contacts.length ? { contacts } : {}),
       ...(raisedJewelry ? { raisedJewelry } : {}),
-      ...(wideHat ? { wideHat, brimWeapon } : {}),
+      ...(shieldArm ? { shieldArm } : {}),
+      ...(armClearance ? { armClearance } : {}),
       ...(walkClearance ? { walkClearance } : {}),
       ...(gloveClearance ? { gloveClearance, jacketGloves, sash, wideWaist } : {}),
     };
@@ -316,7 +324,8 @@ export const loadCharacterModelAppearance = async (
       contacts.length ||
       drapes.length ||
       raisedJewelry ||
-      wideHat ||
+      armClearance ||
+      shieldArm ||
       walkClearance ||
       gloveClearance
         ? outfit
@@ -1002,6 +1011,16 @@ export const characterModelAppearancePlan = (
         ...(profile.metadata.category === "body" && variants.animations
           ? { animations: variants.animations, rigOnly: fullCostume }
           : {}),
+        // Both the round and pointed shields need room for the plate sleeve.
+        shieldArm:
+          plate &&
+          held.includes(layer) &&
+          (layer.profile === "weapon-f08fab6aa1" || layer.profile === "shield")
+            ? layer.mirror
+              ? (1 as const)
+              : (-1 as const)
+            : undefined,
+        axeGrip: plate && held.includes(layer) && layer.profile === "axe",
         // Fitted clips animate the fingers for every piece of a held layer.
         // Only the first piece selects the motion for the entire layer.
         canonicalHands:
@@ -1096,6 +1115,8 @@ export const characterModelLayoutsMatch = (
       part.beltFit === other.beltFit &&
       part.crownOverBand === other.crownOverBand &&
       part.headbandFit === other.headbandFit &&
+      part.shieldArm === other.shieldArm &&
+      part.axeGrip === other.axeGrip &&
       part.canonicalHands === other.canonicalHands &&
       part.useRigFingers === other?.useRigFingers &&
       part.equipmentMotion === other?.equipmentMotion &&
@@ -1191,6 +1212,8 @@ const characterModelPiece = (
     root: model.scene,
     meshes: [...meshes],
     canonicalHands: plan.canonicalHands,
+    axeGrip: plan.axeGrip,
+    shieldArm: plan.shieldArm,
     attachments: plan.variant.attachments.map((entry) => ({
       node: node(entry.node),
       bone: entry.bone,
