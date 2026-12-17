@@ -150,13 +150,45 @@ it("shares raised weapon clearance between plate and wide hats", () => {
     expect(fitted.tracks[2]).toBe(tracks[2]);
     for (const i of [0, 1]) {
       const moves =
-        name === "throw" || (i === 0 ? name === "thrust" : name !== "thrust");
+        name === "throw" ||
+        name === "crossbow" ||
+        (i === 0 ? name === "thrust" : name !== "thrust");
       const values = fitted.tracks[i]?.values;
       expect(values?.[7] === 1).toBe(!moves);
       if (!moves) expect(fitted.tracks[i]).toBe(tracks[i]);
       expect(tracks[i]?.values[7]).toBe(1);
     }
   }
+});
+
+it("clears the off-hand blade during windup without redirecting the thrust", () => {
+  const times = [0, 0.25, 0.43, 0.55, 1];
+  const tracks = ["elbow1", "elbow-1", "arm1", "arm-1"].map(
+    (bone) =>
+      new QuaternionKeyframeTrack(
+        `${bone}.quaternion`,
+        times,
+        times.flatMap(() => [0, 0, 0, 1]),
+      ),
+  );
+  const clip = new AnimationClip("thrust", 1, tracks);
+  const fitted = composeCharacterOutfitMotion(clip, {
+    motions: references.female,
+    cloth: [],
+    armClearance: "weapon",
+  });
+  const guard = fitted.tracks[0];
+  if (!guard) throw new Error("Missing supporting elbow");
+  const poses = times.map((_, i) => new Quaternion().fromArray(guard.values, i * 4));
+  const [start, windup, easing, impact, end] = poses;
+  if (!start || !windup || !easing || !impact || !end)
+    throw new Error("Missing thrust key");
+  expect(windup.y).toBeGreaterThan(0.35);
+  expect(easing.y).toBeGreaterThan(start.y);
+  expect(easing.y).toBeLessThan(windup.y);
+  expect(impact.toArray()).toEqual(start.toArray());
+  expect(end.toArray()).toEqual(start.toArray());
+  for (const i of [1, 2, 3]) expect(fitted.tracks[i]).toBe(tracks[i]);
 });
 
 it("opens independent grips at rest and restores both elbows after release", () => {

@@ -176,9 +176,16 @@ const raisedWeaponTurns = new Map<string, { left?: Vector3; right?: Vector3 }>([
   ["thrust", { left: new Vector3(10, -5, 39) }],
   ["block", { right: new Vector3(45, -15, 0) }],
   ["shoot", { right: new Vector3(30, -15, 34) }],
-  ["crossbow", { right: new Vector3(15, -30, 0) }],
+  ["crossbow", { left: new Vector3(0, 25, 0), right: new Vector3(15, -30, 0) }],
   ["throw", { left: new Vector3(0, 0, -45), right: new Vector3(0, 0, 35) }],
 ]);
+
+// The supporting blade sweeps across the ribs while winding up a thrust.
+const thrustWindupAxis = new Vector3(35, 55, 25);
+const thrustWindup = new Quaternion().setFromAxisAngle(
+  thrustWindupAxis.clone().normalize(),
+  MathUtils.degToRad(thrustWindupAxis.length()),
+);
 
 const raisedWeaponClips = new WeakMap<AnimationClip, AnimationClip>();
 
@@ -221,6 +228,12 @@ const clearRaisedWeapon = (clip: AnimationClip, throwingStar: boolean) => {
                 MathUtils.smoothstep(phase, 0.48, 0.76)
               : 1;
       turn.setFromAxisAngle(direction, weight * angle);
+      if (clip.name === "thrust" && axis === turns.left) {
+        const windup =
+          MathUtils.smoothstep(phase, 0, 0.08) *
+          (1 - MathUtils.smoothstep(phase, 0.36, 0.52));
+        turn.slerp(thrustWindup, windup);
+      }
       rotation
         .fromArray(track.values, 4 * i)
         .premultiply(turn)
