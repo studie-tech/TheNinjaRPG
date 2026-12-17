@@ -289,12 +289,14 @@ export const loadCharacterModelAppearance = async (
       wideWaist || beltedJacket || narrowWaist || glovedWaist
         ? appearance.body
         : undefined;
+    const wideHat = fitted?.has("wide-hat");
     const outfit = {
       motions: motions ?? motionReferences[appearance.body],
       cloth: additions,
       ...(drapes.length ? { drapes } : {}),
       ...(grips.length ? { grips } : {}),
       ...(contacts.length ? { contacts } : {}),
+      ...(wideHat ? { wideHat } : {}),
       ...(walkClearance ? { walkClearance } : {}),
       ...(gloveClearance ? { gloveClearance, jacketGloves, sash, wideWaist } : {}),
     };
@@ -304,6 +306,7 @@ export const loadCharacterModelAppearance = async (
       grips.length ||
       contacts.length ||
       drapes.length ||
+      wideHat ||
       walkClearance ||
       gloveClearance
         ? outfit
