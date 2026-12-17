@@ -9,6 +9,7 @@ import {
 import motionReferences from "@/drizzle/data/characterModels/animations.json";
 import offhandReferences from "@/drizzle/data/characterModels/offhandAnimations.json";
 import { combatArtUrls, shouldPreloadFirstBattle } from "@/libs/combat/preload";
+import actorPortraits from "@/libs/rendering/world3d/actorPortraits.json";
 import {
   openingModelMediaUrls,
   preloadCombatCharacter,
@@ -91,6 +92,15 @@ describe("combatArtUrls", () => {
     expect(combatArtUrls({ avatar: null }).textures).toEqual([
       `${IMG_AVATAR_DEFAULT}?width=256`,
     ]);
+  });
+
+  it("warms only the approved billboard copy for opponents without a model", () => {
+    const avatar =
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzGgfRp6j9EeMrVS2zw5TCB37dJOK1myokpsUa";
+    expect(combatArtUrls({ avatar }).textures).toEqual([
+      `${actorPortraits[avatar]}?width=256`,
+    ]);
+    expect(combatArtUrls({ avatar: `${avatar}-unknown` }).textures).toEqual([]);
   });
 
   it("still preloads the action images without a known opponent", () => {
