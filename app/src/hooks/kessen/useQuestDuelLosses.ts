@@ -25,15 +25,17 @@ export const useQuestDuelLosses = (
   mercyLosses: number,
   timeDiff = 0,
 ) => {
+  const utils = api.useUtils();
   const enabled = !!challenge && !!npcKey && mercyLosses > 0;
-  const query = api.kessen.getQuestDuelLosses.useQuery(
-    {
-      questId: challenge?.questId ?? "",
-      objectiveId: challenge?.objectiveId ?? "",
-      npcKey: npcKey ?? "",
-    },
-    { enabled, staleTime: 60_000 },
-  );
+  const input: QuestDuelLossesInput = {
+    questId: challenge?.questId ?? "",
+    objectiveId: challenge?.objectiveId ?? "",
+    npcKey: npcKey ?? "",
+  };
+  const query = api.kessen.getQuestDuelLosses.useQuery(input, {
+    enabled,
+    staleTime: 60_000,
+  });
   const snapshotAt =
     query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt - timeDiff) : undefined;
   useRefreshAt(
@@ -42,7 +44,10 @@ export const useQuestDuelLosses = (
       nextUtcDayAt(new Date(Date.now() - timeDiff)),
     ],
     () => {
-      void query.refetch({ cancelRefetch: false });
+      // Cancel any in-flight request that may have read losses before UTC midnight.
+      void utils.kessen.getQuestDuelLosses
+        .cancel(input)
+        .then(() => query.refetch({ cancelRefetch: true }));
     },
     timeDiff,
     enabled,

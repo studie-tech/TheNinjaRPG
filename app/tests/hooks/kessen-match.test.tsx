@@ -7,9 +7,10 @@ import {
   setSystemTime,
   vi,
 } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
+import type { ReactNode } from "react";
 import * as appClient from "@/app/_trpc/client";
 import { useKessenMatch } from "@/hooks/kessen/useKessenMatch";
 import { useQuestDuelLosses } from "@/hooks/kessen/useQuestDuelLosses";
@@ -383,15 +384,23 @@ describe("useKessenMatch quest duel loss cache", () => {
 });
 
 describe("useQuestDuelLosses", () => {
-  it("refreshes today's losses across UTC midnight", async () => {
+  it("cancels and refetches today's losses across UTC midnight", async () => {
     vi.useFakeTimers();
     setSystemTime(new Date("2026-11-19T23:59:59.000Z"));
     let reads = 0;
+    const order: string[] = [];
+    const cancel = vi.fn(async () => {
+      order.push("cancel");
+    });
     const refetch = vi.fn(async () => {
+      order.push("refetch");
       reads += 1;
       return {};
     });
     Object.assign(vi.spyOn(appClient, "api" as never), {
+      useUtils: () => ({
+        kessen: { getQuestDuelLosses: { cancel } },
+      }),
       kessen: {
         getQuestDuelLosses: {
           useQuery: () => ({
@@ -408,18 +417,96 @@ describe("useQuestDuelLosses", () => {
 
     await act(async () => {
       vi.advanceTimersByTime(2500);
+      await Promise.resolve();
     });
+    expect(cancel).toHaveBeenCalledWith({ ...CHALLENGE, npcKey: "lemu" });
     expect(refetch).toHaveBeenCalledTimes(1);
-    expect(refetch).toHaveBeenCalledWith({ cancelRefetch: false });
+    expect(refetch).toHaveBeenCalledWith({ cancelRefetch: true });
+    expect(order).toEqual(["cancel", "refetch"]);
+  });
+
+  it("cancels an in-flight pre-midnight request before refetching after UTC midnight", async () => {
+    vi.useFakeTimers();
+    setSystemTime(new Date("2026-11-19T23:59:59.000Z"));
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const resolvers: Array<(value: { losses: number }) => void> = [];
+    const signals: Array<AbortSignal | undefined> = [];
+    const key = [
+      ["kessen", "getQuestDuelLosses"],
+      { input: { ...CHALLENGE, npcKey: "lemu" }, type: "query" },
+    ] as const;
+
+    Object.assign(vi.spyOn(appClient, "api" as never), {
+      useUtils: () => ({
+        kessen: {
+          getQuestDuelLosses: {
+            cancel: () => queryClient.cancelQueries({ queryKey: key }),
+          },
+        },
+      }),
+      kessen: {
+        getQuestDuelLosses: {
+          useQuery: (
+            _input: unknown,
+            options: { enabled?: boolean; staleTime?: number },
+          ) =>
+            useQuery({
+              queryKey: key,
+              enabled: options.enabled,
+              staleTime: options.staleTime,
+              queryFn: ({ signal }) => {
+                signals.push(signal);
+                return new Promise<{ losses: number }>((resolve) => {
+                  resolvers.push(resolve);
+                });
+              },
+            }),
+        },
+      },
+    });
+
+    const hook = renderHook(() => useQuestDuelLosses(CHALLENGE, "lemu", 3), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      ),
+    });
+    expect(resolvers).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(false);
+
+    // Midnight fires while the pre-midnight read is still in flight.
+    await act(async () => {
+      vi.advanceTimersByTime(2500);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(signals[0]?.aborted).toBe(true);
+    expect(resolvers).toHaveLength(2);
+
+    // Resolving the cancelled pre-midnight response must not overwrite today's count.
+    await act(async () => {
+      resolvers[0]?.({ losses: 3 });
+      resolvers[1]?.({ losses: 0 });
+      await Promise.resolve();
+      await Promise.resolve();
+      vi.advanceTimersByTime(1);
+    });
+    expect(hook.result.current).toBe(0);
+    expect(queryClient.getQueryData(key)).toEqual({ losses: 0 });
   });
 
   it("waits for server UTC midnight when the client clock is fast", async () => {
     vi.useFakeTimers();
     // Client is 60s ahead: 23:59:59Z on client is 23:58:59Z on server.
     setSystemTime(new Date("2026-11-19T23:59:59.000Z"));
+    const cancel = vi.fn(async () => {});
     const refetch = vi.fn(async () => ({}));
     const updatedAt = Date.now();
     Object.assign(vi.spyOn(appClient, "api" as never), {
+      useUtils: () => ({
+        kessen: { getQuestDuelLosses: { cancel } },
+      }),
       kessen: {
         getQuestDuelLosses: {
           useQuery: () => ({
@@ -435,13 +522,17 @@ describe("useQuestDuelLosses", () => {
 
     await act(async () => {
       vi.advanceTimersByTime(2500);
+      await Promise.resolve();
     });
+    expect(cancel).not.toHaveBeenCalled();
     expect(refetch).not.toHaveBeenCalled();
 
     await act(async () => {
       vi.advanceTimersByTime(60_000);
+      await Promise.resolve();
     });
+    expect(cancel).toHaveBeenCalledTimes(1);
     expect(refetch).toHaveBeenCalledTimes(1);
-    expect(refetch).toHaveBeenCalledWith({ cancelRefetch: false });
+    expect(refetch).toHaveBeenCalledWith({ cancelRefetch: true });
   });
 });
