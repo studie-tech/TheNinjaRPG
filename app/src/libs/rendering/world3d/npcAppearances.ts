@@ -6491,6 +6491,94 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "amaterasu-totem", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-q5f2tkQmAGPp_9ey8n2aP-main-5dec5d234ae0.webp",
+        "ai-sprite-20261018-q5f2tkQmAGPp_9ey8n2aP-thumbnail-8d4e7c639ff5.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "core-canister", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-frc9LTxqQlM7mncG4VZGK-main-6011ef9feb19.webp",
+        "ai-sprite-20261018-frc9LTxqQlM7mncG4VZGK-thumbnail-1fc56ae66e53.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "daikokuten-totem", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-L1oiR2oDJGmkLSSiutP4u-main-40ef0b8d73d3.webp",
+        "ai-sprite-20261018-L1oiR2oDJGmkLSSiutP4u-thumbnail-aaefca76463e.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "tsukuyomi-totem", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-cR_GDxFwU24HDem77k9NV-main-c14f26860ee8.webp",
+        "ai-sprite-20261018-cR_GDxFwU24HDem77k9NV-thumbnail-80f566d62964.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "watatsumi-totem", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-FrcrpaFGmQ1HTrZnAgpxI-main-61c4db5fba5b.webp",
+        "ai-sprite-20261018-FrcrpaFGmQ1HTrZnAgpxI-thumbnail-edd79d787811.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "underworld-gate", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-1NGM2WYa_2dakRAZFKc3f-main-ad8605801f0b.webp",
+        "ai-sprite-20261018-1NGM2WYa_2dakRAZFKc3f-thumbnail-d1b65267feeb.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "candelabra-wraith", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-nyT-FDJIWlOxWQjDBBsCP-main-79ce8a1aac70.webp",
+        "ai-sprite-20261018-nyT-FDJIWlOxWQjDBBsCP-thumbnail-cd62219134f1.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "kajioka", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-BYQd4zncGI2tvvoen1SEa-main-2cf86ba944be.webp",
+        "ai-sprite-20261018-BYQd4zncGI2tvvoen1SEa-thumbnail-2e14972a1b2e.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "fujin-totem", color: "brown" }],
       },
       files: [
