@@ -1,6 +1,6 @@
 "use client";
 
-import { type QueryKey, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import { useCallback } from "react";
 import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
@@ -19,7 +19,6 @@ type QuestDuelLossesCache = RouterOutputs["kessen"]["getQuestDuelLosses"];
 
 export type QuestDuelLossesSnapshot = {
   input: QuestDuelLossesInput;
-  key: QueryKey;
   revision: number | undefined;
   dataUpdatedAt: number;
 };
@@ -66,7 +65,7 @@ export const useQuestDuelLosses = (
 
 /**
  * Cache binding for `kessen.getQuestDuelLosses` across match actions: captures the
- * challenge's query key, revision and freshness before a mutation so confirmed losses
+ * challenge's input, revision and freshness before a mutation so confirmed losses
  * patch only a settled entry from the same server UTC day and leave wins, concessions,
  * expiries and stale or invalidated entries untouched.
  */
@@ -83,7 +82,6 @@ export const useQuestDuelLossesCache = () => {
       const state = queryClient.getQueryState<QuestDuelLossesCache>(key);
       return {
         input,
-        key,
         revision: prepareQueryUpdate<QuestDuelLossesCache>(queryClient, key),
         dataUpdatedAt: state?.dataUpdatedAt ?? 0,
       };
@@ -104,15 +102,10 @@ export const useQuestDuelLossesCache = () => {
         npcKey: confirmed.npcKey,
       };
       const key = getQueryKey(api.kessen.getQuestDuelLosses, input, "query");
-      if (!success) {
-        await updateQueryCache<QuestDuelLossesCache>(queryClient, key, undefined, {
-          revision: undefined,
-        });
-        return;
-      }
-      if (!kessenMatchCountsAsQuestDuelLoss(confirmed)) return;
+      if (success && !kessenMatchCountsAsQuestDuelLoss(confirmed)) return;
       const serverNow = new Date(Date.now() - timeDiff);
       const canPatch =
+        success &&
         snapshot !== null &&
         sameLossesInput(snapshot.input, input) &&
         snapshot.revision !== undefined &&
@@ -121,7 +114,7 @@ export const useQuestDuelLossesCache = () => {
         isSameDay(new Date(snapshot.dataUpdatedAt - timeDiff), serverNow);
       await updateQueryCache<QuestDuelLossesCache>(
         queryClient,
-        canPatch ? snapshot.key : key,
+        key,
         canPatch
           ? (current) => getQuestDuelLossesAfterEnd(current, confirmed)
           : undefined,

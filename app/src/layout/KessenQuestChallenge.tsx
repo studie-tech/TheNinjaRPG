@@ -92,11 +92,10 @@ export const KessenQuestChallenge = (props: {
   const name = KESSEN_NPC_NAMES[objective.npcKey];
   const { deckShare, mercyLosses } = questDuelSettings(objective);
   const lossesToday = props.lossesToday;
+  const open = challenge.available && !challenge.done;
   const mercyActive =
-    challenge.available &&
-    !challenge.done &&
-    lossesToday !== undefined &&
-    questDuelMercy(lossesToday, mercyLosses);
+    open && lossesToday !== undefined && questDuelMercy(lossesToday, mercyLosses);
+  const lead = mercyActive ? "Face" : "Win a best-of-three match against";
   const lostMatches =
     mercyLosses === 1 ? "1 lost match" : `${mercyLosses} lost matches`;
   const { resume } = props;
@@ -145,15 +144,11 @@ export const KessenQuestChallenge = (props: {
         </p>
       ) : null}
       <p className="text-muted-foreground text-sm">
-        {mercyActive
-          ? deckShare > 0
-            ? `Face ${name}, who builds a deck worth ${deckShare}% of the provision of the deck you bring.`
-            : `Face ${name}'s signature deck.`
-          : deckShare > 0
-            ? `Win a best-of-three match against ${name}, who builds a deck worth ${deckShare}% of the provision of the deck you bring.`
-            : `Win a best-of-three match against ${name}'s signature deck.`}{" "}
+        {deckShare > 0
+          ? `${lead} ${name}, who builds a deck worth ${deckShare}% of the provision of the deck you bring.`
+          : `${lead} ${name}'s signature deck.`}{" "}
         This duel earns no ryo, cards or Circuit progress; it counts only for the quest.
-        {mercyLosses > 0 && challenge.available && !challenge.done && !mercyActive
+        {mercyLosses > 0 && open && !mercyActive
           ? ` After ${lostMatches} today, winning a single round counts${
               lossesToday ? ` (${lossesToday} of ${mercyLosses} lost today)` : ""
             }.`

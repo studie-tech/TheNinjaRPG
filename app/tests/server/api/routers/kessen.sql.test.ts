@@ -35,6 +35,7 @@ import {
   collapseDeckCards,
   deckProvision,
   KESSEN_DECK_RULES,
+  normalizeDeckCards,
   starterDeck,
 } from "@/libs/kessen/deck";
 import { createMatch } from "@/libs/kessen/engine";
@@ -1731,9 +1732,7 @@ describeWithDatabase("kessen router", () => {
     const signature = kessenNpc("lemu")?.standard.deck;
     const stored = (await matchRow(match.id))?.state as unknown as KessenStoredMatch;
     expect(collapseDeckCards(stored.aiDeck)).not.toEqual(
-      collapseDeckCards(
-        signature?.cards.flatMap((e) => Array(e.count).fill(e.itemId)) ?? [],
-      ),
+      normalizeDeckCards(signature?.cards ?? []),
     );
   });
 
@@ -1743,9 +1742,7 @@ describeWithDatabase("kessen router", () => {
     const match = await startTableDuel(await api());
     const stored = (await matchRow(match.id))?.state as unknown as KessenStoredMatch;
     const signature = kessenNpc("lemu")?.standard.deck.cards ?? [];
-    expect(collapseDeckCards(stored.aiDeck)).toEqual(
-      collapseDeckCards(signature.flatMap((e) => Array(e.count).fill(e.itemId))),
-    );
+    expect(collapseDeckCards(stored.aiDeck)).toEqual(normalizeDeckCards(signature));
   });
 
   it("lets one round complete a quest duel after the day's lost matches", async () => {
