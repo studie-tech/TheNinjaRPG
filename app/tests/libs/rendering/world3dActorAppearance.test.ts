@@ -770,6 +770,22 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["moss-wolf", "ai-sprite-20261018-AkGY27OK7lNmxvGAcGtJr-main-021b7ed4985f.webp"],
+    [
+      "moss-wolf",
+      "ai-sprite-20261018-AkGY27OK7lNmxvGAcGtJr-thumbnail-54656710f2f2.png",
+    ],
+    ["moss-wolf", "ai-sprite-20261018-jl0lSpkKsqBYl0xjONEKd-main-8201b69b8e76.webp"],
+    [
+      "moss-wolf",
+      "ai-sprite-20261018-jl0lSpkKsqBYl0xjONEKd-thumbnail-411303edd94e.png",
+    ],
+    ["larry", "ai-sprite-20261018-_-LABA3r7vwogsQ4O3ALq-main-32ffee104eae.webp"],
+    ["larry", "ai-sprite-20261018-_-LABA3r7vwogsQ4O3ALq-thumbnail-c52bcd1f1e76.png"],
+    ["cryverin", "ai-sprite-20261018-d_rZiKu5QtovK1qQJKZEK-main-d6f0304bb8a7.webp"],
+    ["cryverin", "ai-sprite-20261018-d_rZiKu5QtovK1qQJKZEK-thumbnail-65bdc77b48c7.png"],
+    ["uramaru", "ai-sprite-20261018-PqybaYn519lgLjF8SDp3O-main-1816d18ab8f8.webp"],
+    ["uramaru", "ai-sprite-20261018-PqybaYn519lgLjF8SDp3O-thumbnail-149a44525ec0.png"],
     [
       "ancient-wood-golem",
       "ai-sprite-20261019-v3-N9CRRwZYydlBAxxDlQ4-q-main-f13491a639d9.webp",
