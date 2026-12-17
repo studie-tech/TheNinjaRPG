@@ -252,7 +252,8 @@ export const listTowerDefenseRunForGetRunHistory = (
 /**
  * Build the leaderboard: each player's best run, highest wave first, then most enemies
  * defeated. A run stays only while the same player has no better one; ties on wave and
- * kills keep the earlier run.
+ * kills keep the earlier run. Runs whose character no longer exists are left out, since
+ * the board shows each run's player.
  */
 export const listTowerDefenseRunForGetLeaderboard = (
   client: Pick<DrizzleClient, "query" | "select">,
@@ -261,27 +262,35 @@ export const listTowerDefenseRunForGetLeaderboard = (
   const better = alias(towerDefenseRun, "betterRun");
   return client.query.towerDefenseRun.findMany({
     where: (run) =>
-      notExists(
-        client
-          .select({ id: better.id })
-          .from(better)
-          .where(
-            and(
-              eq(better.userId, run.userId),
-              or(
-                gt(better.wave, run.wave),
-                and(eq(better.wave, run.wave), gt(better.score, run.score)),
-                and(
-                  eq(better.wave, run.wave),
-                  eq(better.score, run.score),
-                  or(
-                    lt(better.startedAt, run.startedAt),
-                    and(eq(better.startedAt, run.startedAt), lt(better.id, run.id)),
+      and(
+        exists(
+          client
+            .select({ userId: userData.userId })
+            .from(userData)
+            .where(eq(userData.userId, run.userId)),
+        ),
+        notExists(
+          client
+            .select({ id: better.id })
+            .from(better)
+            .where(
+              and(
+                eq(better.userId, run.userId),
+                or(
+                  gt(better.wave, run.wave),
+                  and(eq(better.wave, run.wave), gt(better.score, run.score)),
+                  and(
+                    eq(better.wave, run.wave),
+                    eq(better.score, run.score),
+                    or(
+                      lt(better.startedAt, run.startedAt),
+                      and(eq(better.startedAt, run.startedAt), lt(better.id, run.id)),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
+        ),
       ),
     orderBy: [desc(towerDefenseRun.wave), desc(towerDefenseRun.score)],
     limit: input.limit,

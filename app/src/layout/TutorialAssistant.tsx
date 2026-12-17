@@ -140,7 +140,7 @@ import type { UserWithRelations } from "@/routers/profile";
 import { getScrollBehavior } from "@/utils/dom";
 import { parseHtml } from "@/utils/parse";
 import { usePublicPathname } from "@/utils/routing";
-import { capitalizeFirstLetter } from "@/utils/string";
+import { capitalizeFirstLetter, formatConjunctionList } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 import type { QuestTrackerType } from "@/validators/objectives";
 import { getTravelHref } from "@/validators/travel";
@@ -168,8 +168,6 @@ const ACTIVITY_DOCK_FIELD_GAP_PX = 16;
 
 /** Seconds a step without a Next button stays up before a "skip" escape appears. */
 const STUCK_STEP_SECONDS = 60;
-/** Joins the topics the skip confirmation lists: "a, b, and c". */
-const LIST_FORMAT = new Intl.ListFormat("en", { type: "conjunction" });
 /** Idle seconds, after the lesson has been read, before a lesson that teaches a game control offers its own button. */
 const SHORTCUT_IDLE_SECONDS = 10;
 /**
@@ -2146,7 +2144,7 @@ const CancelTutorialConfirmDialog: React.FC<{
               </DialogDescription>
             </DialogHeader>
             <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
-              {topics.length > 0 && <li>Lessons on {LIST_FORMAT.format(topics)}</li>}
+              {topics.length > 0 && <li>Lessons on {formatConjunctionList(topics)}</li>}
               <li>The pointer that shows what to tap next</li>
             </ul>
             <p className="text-muted-foreground text-sm">

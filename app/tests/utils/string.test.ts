@@ -4,6 +4,7 @@ import {
   formatAmount,
   formatAttackMethod,
   formatAttackTarget,
+  formatConjunctionList,
   formatEnumLabel,
   forumTitleText,
   humanizeConstant,
@@ -133,5 +134,31 @@ describe("forumTitleText", () => {
     ["<p> </p>", "Forum discussion"],
   ])("renders %s as readable title text", (source, expected) => {
     expect(forumTitleText(source)).toBe(expected);
+  });
+});
+
+describe("formatConjunctionList", () => {
+  const lists = [[], ["a"], ["a", "b"], ["a", "b", "c"], ["a", "b", "c", "d"]];
+
+  it("words lists like Intl.ListFormat when the browser lacks it", () => {
+    const expected = lists.map((items) =>
+      new Intl.ListFormat("en", { type: "conjunction" }).format(items),
+    );
+    const listFormat = Intl.ListFormat;
+    Reflect.deleteProperty(Intl, "ListFormat");
+    try {
+      expect(typeof Intl.ListFormat).toBe("undefined");
+      expect(lists.map((items) => formatConjunctionList(items))).toEqual(expected);
+    } finally {
+      Object.defineProperty(Intl, "ListFormat", {
+        value: listFormat,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
+
+  it("uses Intl.ListFormat where it exists", () => {
+    expect(formatConjunctionList(["a", "b", "c"])).toBe("a, b, and c");
   });
 });

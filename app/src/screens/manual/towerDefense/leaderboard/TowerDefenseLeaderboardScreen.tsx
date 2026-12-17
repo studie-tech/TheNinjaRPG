@@ -18,26 +18,28 @@ export function TowerDefenseLeaderboardScreen() {
     limit: 50,
   });
 
-  // Process data for the table
-  const tableData = runs?.map((run, index) => ({
-    ...run,
-    rank: index + 1,
-    user: (
-      <div className="flex items-center gap-2">
-        <Link href={`/username/${run.user.username}`}>
-          <div className="w-10">
-            <AvatarImage href={run.user.avatar} alt={run.user.username} size={100} />
-          </div>
-        </Link>
-        <div>
-          <Link href={`/username/${run.user.username}`} className="font-bold">
-            {run.user.username}
+  // Process data for the table; a run whose character is gone has no player to show
+  const tableData = runs
+    ?.filter((run) => run.user?.username)
+    .map((run, index) => ({
+      ...run,
+      rank: index + 1,
+      user: (
+        <div className="flex items-center gap-2">
+          <Link href={`/username/${run.user.username}`}>
+            <div className="w-10">
+              <AvatarImage href={run.user.avatar} alt={run.user.username} size={100} />
+            </div>
           </Link>
-          <p className="text-muted-foreground text-xs">{run.user.rank}</p>
+          <div>
+            <Link href={`/username/${run.user.username}`} className="font-bold">
+              {run.user.username}
+            </Link>
+            <p className="text-muted-foreground text-xs">{run.user.rank}</p>
+          </div>
         </div>
-      </div>
-    ),
-  }));
+      ),
+    }));
 
   type RunWithJSX = ArrayElement<typeof tableData>;
 

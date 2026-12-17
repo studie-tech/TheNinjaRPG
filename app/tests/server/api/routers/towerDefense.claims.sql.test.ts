@@ -340,18 +340,19 @@ describeWithDatabase("tower defense runs and the Dojo", () => {
       startedAt: new Date(startedAt),
       endedAt: new Date(startedAt),
     });
-    await database
-      .insert(towerDefenseRun)
-      .values([
-        run("a-low", "td-user", 30, 400, "2026-11-01T10:00:00Z"),
-        run("a-best", "td-user", 55, 900, "2026-11-02T10:00:00Z"),
-        run("a-fewer-kills", "td-user", 55, 700, "2026-11-03T10:00:00Z"),
-        run("a-tie-later", "td-user", 55, 900, "2026-11-04T10:00:00Z"),
-        run("b-only", "td-other", 40, 500, "2026-11-01T11:00:00Z"),
-      ]);
+    await database.insert(towerDefenseRun).values([
+      run("a-low", "td-user", 30, 400, "2026-11-01T10:00:00Z"),
+      run("a-best", "td-user", 55, 900, "2026-11-02T10:00:00Z"),
+      run("a-fewer-kills", "td-user", 55, 700, "2026-11-03T10:00:00Z"),
+      run("a-tie-later", "td-user", 55, 900, "2026-11-04T10:00:00Z"),
+      run("b-only", "td-other", 40, 500, "2026-11-01T11:00:00Z"),
+      // A deleted character's run outranks everyone but has no player to show.
+      run("gone-top", "td-deleted", 90, 2000, "2026-11-01T12:00:00Z"),
+    ]);
     const api = await callerFor(towerDefenseRouter, "td-user");
     const leaderboard = await api.getLeaderboard({ limit: 10 });
     expect(leaderboard.map((entry) => entry.id)).toEqual(["a-best", "b-only"]);
+    expect(leaderboard.every((entry) => entry.user?.username)).toBe(true);
   });
 
   it("buys Dojo levels with scrolls and refuses locked or unaffordable ones", async () => {

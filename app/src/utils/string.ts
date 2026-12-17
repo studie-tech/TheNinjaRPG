@@ -21,6 +21,22 @@ export const capitalizeFirstLetter = (string: string) => {
   return string.charAt(0).toUpperCase() + string.slice(1).toLowerCase();
 };
 
+let conjunctionFormat: Intl.ListFormat | undefined;
+
+/**
+ * Join items as English prose: "a", "a and b", "a, b, and c". Browsers without
+ * `Intl.ListFormat` (Safari before 14.1) get the same wording from a plain join, so the
+ * formatter is built on first use rather than when a module loads.
+ */
+export const formatConjunctionList = (items: readonly string[]) => {
+  if (typeof Intl.ListFormat === "function") {
+    conjunctionFormat ??= new Intl.ListFormat("en", { type: "conjunction" });
+    return conjunctionFormat.format(items);
+  }
+  if (items.length <= 2) return items.join(" and ");
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+};
+
 /** Indefinite article for content rarities or a rank letter read by its name. */
 export const indefiniteArticle = (word: string) => {
   const value = word.trim();
