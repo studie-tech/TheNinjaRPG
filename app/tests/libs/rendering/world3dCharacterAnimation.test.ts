@@ -236,6 +236,41 @@ it("keeps the lamp guard and raised grips separate when sharing a motion", () =>
   }
 });
 
+it("lifts the shield on recovery and keeps the carrying arm clear during locomotion", () => {
+  for (const name of ["idle", "walk", "shoot", "slash"]) {
+    const tracks = ["arm1", "arm-1"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 0.5, 1],
+          [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const sources = {
+      motions: references.male,
+      cloth: [],
+      armClearance: "weapon" as const,
+    };
+    const ordinary = composeCharacterOutfitMotion(clip, sources);
+    const loaded = { ...sources, raisedGrip: "shield" as const, carriedLoad: true };
+    const adjusted = composeCharacterOutfitMotion(clip, loaded);
+    expect(composeCharacterOutfitMotion(clip, loaded)).toBe(adjusted);
+    expect(composeCharacterOutfitMotion(clip, sources)).toBe(ordinary);
+    if (name === "shoot") {
+      expect(adjusted.tracks[0]).toBe(tracks[0]);
+      const arm = adjusted.tracks[1]?.values;
+      expect(arm?.[4]).toBe(0);
+      expect(arm?.[8]).toBeLessThan(-0.3);
+      expect(ordinary.tracks[1]?.values[8]).toBe(0);
+    } else if (name === "slash") expect(adjusted).toBe(ordinary);
+    else {
+      expect(adjusted.tracks[0]?.values[2]).toBeGreaterThan(0.1);
+      expect(adjusted.tracks[1]).toBe(tracks[1]);
+    }
+  }
+});
+
 it("clears the off-hand blade during windup without redirecting the thrust", () => {
   const times = [0, 0.25, 0.43, 0.55, 1];
   const tracks = ["elbow1", "elbow-1", "arm1", "arm-1"].map(
