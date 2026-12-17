@@ -68,6 +68,8 @@ const fixture = () => {
     .mockImplementation(async (_image, _height, signal) => {
       const material = new SpriteMaterial(),
         sprite = new Sprite(material);
+      sprite.center.set(0.5, 0);
+      sprite.scale.setScalar(_height);
       const dispose = vi.fn(() => {
         sprite.removeFromParent();
         material.dispose();
@@ -126,6 +128,7 @@ const fixture = () => {
     actors.update({ now, delta, reducedMotion }, "a", undefined, camera, 30);
   return {
     actors,
+    camera,
     options,
     snapshot,
     grid,
@@ -279,6 +282,32 @@ it("updates AI footprint size, targeting and head clearance without reloading it
   expect(f.load).toHaveBeenCalledTimes(2);
 });
 
+it("keeps meters clear of the projected shoulders as the battlefield tilts", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const fighter = f.actors.records.get("a")!;
+  for (const pitch of [-Math.PI / 6, -Math.PI / 3]) {
+    f.camera.rotation.x = pitch;
+    f.update(16);
+    const head = fighter.head.clone().applyMatrix4(f.camera.matrixWorldInverse);
+    const shoulder = fighter.root.position.clone();
+    shoulder.y += 1.8 * fighter.art.scale.y;
+    shoulder.z -= 0.15 * fighter.art.scale.z;
+    shoulder.applyMatrix4(f.camera.matrixWorldInverse);
+    expect(head.y - shoulder.y).toBeCloseTo(0.25);
+    f.actors.update(
+      { now: 32, delta: 0.016, reducedMotion: false },
+      "a",
+      undefined,
+      f.camera,
+      8,
+    );
+    const distant = fighter.head.clone().applyMatrix4(f.camera.matrixWorldInverse);
+    expect((distant.y - shoulder.y) * 8).toBeCloseTo(4);
+    expect(head.x).toBeCloseTo(shoulder.x);
+  }
+});
+
 it("scales a deferred portrait and its hit proxy with the same AI footprint", async () => {
   const f = fixture();
   await f.actors.ready();
@@ -301,7 +330,17 @@ it("scales a deferred portrait and its hit proxy with the same AI footprint", as
   expect(fighter.visual?.fallback?.sprite.parent).toBe(fighter.art);
   expect(fighter.art.scale.x).toBe(4.5);
   expect(fighter.proxy.scale.y).toBe(4.5);
-  expect(fighter.head.y - fighter.root.position.y).toBeGreaterThan(7.5);
+  for (const pitch of [0, -Math.PI / 3]) {
+    f.camera.rotation.x = pitch;
+    f.camera.updateMatrixWorld();
+    f.update(16);
+    const head = fighter.head.clone().applyMatrix4(f.camera.matrixWorldInverse);
+    const feet = fighter.root.position
+      .clone()
+      .applyMatrix4(f.camera.matrixWorldInverse);
+    expect(head.y - feet.y).toBeCloseTo(2.4 * 4.5 + 0.25);
+    expect(head.x).toBeCloseTo(feet.x);
+  }
 });
 
 it("keeps authored NPC models through combat cues and preserves player clone appearances", async () => {

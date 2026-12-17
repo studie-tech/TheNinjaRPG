@@ -80,6 +80,7 @@ export const createWorldCombatActors = (options: {
     paths = new PathCalculator(options.grid),
     maxima = createCombatMaxPoolCache(),
     meters = createWorldCombatMeters(),
+    screenUp = new Vector3(),
     proxyGeometry = new BoxGeometry(0.75, 2, 0.75),
     proxyMaterial = new MeshBasicMaterial({ visible: false }),
     ringGeometry = new RingGeometry(0.38, 0.42, 32);
@@ -228,6 +229,9 @@ export const createWorldCombatActors = (options: {
           if (art) {
             const bounds = new Box3().setFromObject(art);
             record.modelHeight = bounds.isEmpty() ? 2 : Math.max(1.7, bounds.max.y);
+            record.modelRadius = bounds.isEmpty()
+              ? 0
+              : Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z) / 2;
             record.art.add(art);
           }
         }
@@ -313,6 +317,7 @@ export const createWorldCombatActors = (options: {
           head,
           hud: { id: user.userId, head, visible: true, show: false },
           modelHeight: 2,
+          modelRadius: 0,
           phase: alea(user.userId)() * 2,
           pose: createTravelPose(),
           turn: createTravelTurn(),
@@ -503,6 +508,12 @@ export const createWorldCombatActors = (options: {
           if (effect.timedBuffExpiresAt && effect.timedBuffExpiresAt > clock)
             expiry = Math.min(expiry, effect.timedBuffExpiresAt);
       }
+      camera.updateWorldMatrix(true, false);
+      screenUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+      // Use the inner half of the span for the head and shoulders so extended
+      // arms and weapons do not push the bars far above the fighter.
+      const viewDepth = Math.hypot(screenUp.x, screenUp.z) / 2,
+        clearance = Math.max(0.25, 4 / Math.max(0.001, pixelsPerMetre));
       const hud: CombatMeterFighter[] = [],
         fallen: Fighter[] = [];
       // Resolve replacements before visibility so source/arrival iteration order cannot produce an empty frame.
@@ -755,8 +766,13 @@ export const createWorldCombatActors = (options: {
             : 0.8;
         record.head.copy(root.position);
         record.head.x += art.position.x;
-        record.head.y += record.modelHeight * scale + 0.25;
         record.head.z += art.position.z;
+        // The far shoulder projects above the crown when looking down on a bulky
+        // fighter. A foot-anchored portrait always faces the camera instead.
+        const projectedHeight = visual?.fallback
+          ? visual.fallback.sprite.scale.y
+          : record.modelHeight * screenUp.y + record.modelRadius * viewDepth;
+        record.head.addScaledVector(screenUp, projectedHeight * scale + clearance);
         record.hud.visible = root.visible && art.visible && alive;
         record.hud.show = selected || hovered;
         hud.push(record.hud);
@@ -843,6 +859,7 @@ type Fighter = {
   head: Vector3;
   hud: CombatMeterFighter;
   modelHeight: number;
+  modelRadius: number;
   detail?: CharacterModelDetail;
   phase: number;
   pose: ReturnType<typeof createTravelPose>;
