@@ -3341,9 +3341,9 @@
       "b256f0c56175a5b9bab8bd50fb51b83e6f786fe0bc44c22c7865feb8618cb637"
     ],
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCmM1Vi626OYrIJuNP1pvSyz29edFtKbngjRc",
-      "sha256": "e720d5be1a4f384a79180a7f2a87afa432572a4e745d311836feed86a2d6bd76",
-      "bytes": 1295,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHNIRdRQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "bb2cb0e1eca5af201197aabd0a508dbb3a52e58f433e5104e38ca47083e6a75b",
+      "bytes": 1269,
       "category": "equipment",
       "format": "model"
     }
