@@ -1,5 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import { after } from "next/server";
 import { buildCombatProfileUpdate, canCacheCombatCompletion } from "@/deltas/combat";
 import {
   ARENA_RECOVERY_COOLDOWN_SECONDS,
@@ -147,7 +148,7 @@ import { settleDungeonBattle } from "@/server/utils/dungeon";
 import { settleHuntingBattle } from "@/server/utils/hunting";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { purgeRaidChatMembership } from "@/server/utils/raidChat";
-import { logError } from "@/server/utils/sentry";
+import { flushSafe, logError } from "@/server/utils/sentry";
 import {
   notifyTerritoryWarChanged,
   settleTerritoryWarCombat,
@@ -346,14 +347,27 @@ export const updateBattle = async (
     }
   }
   if (territoryWarAnnouncement) {
+    const notificationId = territoryWarAnnouncement;
     await notifyTerritoryWarChanged();
-    // Unread counters go out in short batches after commit, never under the battle claim.
-    // The victory is already settled, so a failed broadcast must not fail this action.
-    await broadcastAnnouncement(client, territoryWarAnnouncement).catch((error) =>
-      logError(error, "Territory War announcement not delivered", {
-        notificationId: territoryWarAnnouncement,
-      }),
-    );
+    // Unread counters go out in short batches after the response, never under the battle
+    // claim or ahead of battle settlement. The victory is already settled, so a failed
+    // broadcast must not fail this action.
+    const deliver = async () => {
+      try {
+        await broadcastAnnouncement(client, notificationId);
+      } catch (error) {
+        logError(error, "Territory War announcement not delivered", {
+          notificationId,
+        });
+        await flushSafe();
+      }
+    };
+    try {
+      after(deliver);
+    } catch {
+      // Outside a request scope (scripts, tests) there is nothing to defer to.
+      await deliver();
+    }
   }
 
   const finishBattle = async () => {

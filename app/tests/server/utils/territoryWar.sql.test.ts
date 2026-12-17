@@ -1,4 +1,5 @@
-import { beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import * as Sentry from "@sentry/nextjs";
 import { eq } from "drizzle-orm";
 import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import {
@@ -18,7 +19,7 @@ import { updateBattle } from "@/libs/combat/database";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import type { CombatResult } from "@/libs/combat/types";
 import type { DrizzleClient } from "@/server/db";
-import { broadcastAnnouncement } from "@/server/utils/announcementBroadcast";
+import * as announcementBroadcast from "@/server/utils/announcementBroadcast";
 import {
   cleanupTerritoryWarTeams,
   resolveTerritoryWar,
@@ -26,6 +27,7 @@ import {
   syncTerritoryWars,
   territoryWarBoostWindowsSql,
 } from "@/server/utils/territoryWar";
+import { afterTasks } from "../../setup/after";
 import { insertClans, insertUsers } from "../../setup/factories";
 import {
   failStatements,
@@ -113,6 +115,10 @@ describeWithDatabase("Territory War atomic scoring and lifecycle", () => {
     ]);
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("delivers team points once using only writes in combat settlement", async () => {
     const db = await getTestDatabase();
     await db.insert(territoryWar).values(eventRow());
@@ -152,7 +158,7 @@ describeWithDatabase("Territory War atomic scoring and lifecycle", () => {
     expect(
       (await db.query.userData.findMany()).flatMap((row) => row.unreadNotificationIds),
     ).toEqual([]);
-    await broadcastAnnouncement(db, announcementIds[0]!);
+    await announcementBroadcast.broadcastAnnouncement(db, announcementIds[0]!);
     const scores = await db.query.territoryWarScore.findMany();
     expect(scores.filter((score) => score.rewarded)).toHaveLength(1);
     expect(scores.map((score) => score.points).sort()).toEqual([395, 400]);
@@ -531,6 +537,96 @@ describeWithDatabase("Territory War atomic scoring and lifecycle", () => {
     expect(
       (await db.query.village.findFirst({ where: eq(village.id, "home") }))?.tokens,
     ).toBe(300010);
+    const announcement = await db.query.notification.findFirst();
+    expect(announcement).toBeDefined();
+    // Outside a request scope, the fallback awaits broadcast delivery before returning.
+    expect(
+      (
+        await db.query.userData.findMany({ orderBy: (row, { asc }) => asc(row.userId) })
+      ).map((row) => row.unreadNotificationIds),
+    ).toEqual([[], [announcement!.id], [announcement!.id], [announcement!.id]]);
+  });
+
+  it("defers the early-victory announcement broadcast past battle settlement in a request scope", async () => {
+    const db = await getTestDatabase();
+    await db.insert(territoryWar).values(eventRow());
+    await db.insert(territoryWarScore).values({
+      warId: "event",
+      competitorId: "village:home",
+      name: "Home",
+      villageId: "home",
+      points: 385,
+    });
+    const fight = guardianVictory(3);
+    await db.insert(battle).values(fight);
+    await db
+      .update(userData)
+      .set({ battleId: fight.id, status: "BATTLE" })
+      .where(eq(userData.isAi, false));
+    const result = { didWin: 1, friendsLeft: 2, targetsLeft: 0 } as CombatResult;
+    const tasks: Array<() => unknown> = [];
+    const claimed = await afterTasks.run(tasks, () =>
+      updateBattle(db, result, "player-0", fight, fight.version),
+    );
+    expect(claimed?.battleOver).toBe(true);
+    expect(tasks).toHaveLength(1);
+    // Battle is deleted and victory committed, while the broadcast has not run yet.
+    expect(await db.query.battle.findFirst()).toBeUndefined();
+    expect((await db.query.territoryWar.findFirst())?.resolvedAt).not.toBeNull();
+    expect(
+      (await db.query.userData.findMany()).flatMap((row) => row.unreadNotificationIds),
+    ).toEqual([]);
+    // Teammate release runs without waiting on the all-player broadcast.
+    await claimed?.finishBattle();
+    expect(
+      (await db.query.userData.findMany())
+        .filter((user) => user.userId !== "guardian" && user.userId !== "player-0")
+        .every((user) => user.status === "AWAKE" && user.battleId === null),
+    ).toBe(true);
+    for (const task of tasks) await task();
+    const announcement = await db.query.notification.findFirst();
+    expect(announcement).toBeDefined();
+    expect(
+      (
+        await db.query.userData.findMany({ orderBy: (row, { asc }) => asc(row.userId) })
+      ).map((row) => row.unreadNotificationIds),
+    ).toEqual([[], [announcement!.id], [announcement!.id], [announcement!.id]]);
+  });
+
+  it("reports and flushes a failed deferred early-victory broadcast without rejecting", async () => {
+    const db = await getTestDatabase();
+    await db.insert(territoryWar).values(eventRow());
+    await db.insert(territoryWarScore).values({
+      warId: "event",
+      competitorId: "village:home",
+      name: "Home",
+      villageId: "home",
+      points: 397,
+    });
+    const fight = pvpVictory();
+    await db.insert(battle).values(fight);
+    const win = calcBattleResult(fight, "player-0", []);
+    const failure = new Error("broadcast failed");
+    vi.spyOn(announcementBroadcast, "broadcastAnnouncement").mockRejectedValue(failure);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const capture = vi.spyOn(Sentry, "captureException").mockReturnValue("event-id");
+    const flush = vi.spyOn(Sentry, "flush").mockResolvedValue(true);
+    const tasks: Array<() => unknown> = [];
+    const claimed = await afterTasks.run(tasks, () =>
+      updateBattle(db, win, "player-0", fight, 0),
+    );
+    expect(claimed?.battleOver).toBe(false);
+    expect(tasks).toHaveLength(1);
+    await expect(Promise.resolve(tasks[0]!())).resolves.toBeUndefined();
+    const announcement = await db.query.notification.findFirst();
+    expect(consoleError).toHaveBeenCalledWith(failure);
+    expect(capture).toHaveBeenCalledWith(failure, {
+      extra: {
+        message: "Territory War announcement not delivered",
+        notificationId: announcement!.id,
+      },
+    });
+    expect(flush).toHaveBeenCalledTimes(1);
   });
 
   it("opens and resolves without writing UserData inside a transaction, then broadcasts to players in batches", async () => {
