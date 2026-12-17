@@ -770,6 +770,44 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["hoard-mimic", "YSiQ76pzX3Pn9VlGHwiJ9.png"],
+    ["lord-pengu", "ai-sprite-20261018-R_mDOir0ApMKBiui3aLiw-main-ed714b749625.webp"],
+    [
+      "lord-pengu",
+      "ai-sprite-20261018-R_mDOir0ApMKBiui3aLiw-thumbnail-0083ae3b5c86.png",
+    ],
+    [
+      "shaman-knight",
+      "ai-sprite-20261018-jQQD9CqybpYq_XKRGblGe-main-c35385c3e527.webp",
+    ],
+    [
+      "shaman-knight",
+      "ai-sprite-20261018-jQQD9CqybpYq_XKRGblGe-thumbnail-526529f1daf7.png",
+    ],
+    [
+      "tony-drumstick",
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzzPJaULqGCwEMtdvPNhSpnWyFZT4jsBmHgYIl",
+    ],
+    [
+      "mr-waddles",
+      "ai-sprite-20261019-v3-a0FYTNLNsLO50Ltl9X-A5-main-358b9c0da3cd.webp",
+    ],
+    [
+      "mr-waddles",
+      "ai-sprite-20261019-v3-a0FYTNLNsLO50Ltl9X-A5-thumbnail-cab03610faf2.png",
+    ],
+    [
+      "kappa-creature",
+      "ai-sprite-20261018-9zteAgVlXWDTDzxSS4Jxm-main-f289124ddeeb.webp",
+    ],
+    [
+      "kappa-creature",
+      "ai-sprite-20261018-9zteAgVlXWDTDzxSS4Jxm-thumbnail-0bdb6ce29d1a.png",
+    ],
+    ["luzzel", "ai-sprite-20261018-px11YTstH3oan7Bw3edRq-main-c5a3510a61b7.webp"],
+    ["luzzel", "ai-sprite-20261018-px11YTstH3oan7Bw3edRq-thumbnail-da9614c0d1a9.png"],
+    ["meadow-rabbit", "Hzww9EQvYURJaRTOkIYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk"],
+    ["meadow-rabbit", "Hzww9EQvYURJrbBd5thuJPmdY8zI2ptZXAoEj1c6BMKvrQOx"],
     [
       "goodius-boyicus",
       "ai-sprite-20261018-W6ofbyqJ8sh2gwNh2BcEJ-main-3c6d9a5fc45c.webp",
@@ -873,7 +911,7 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
     ["okami-totem", "ai-sprite-20261018-d2pm8ZOqkoIbuFHtctUkM-main-6041d399e6fd.webp"],
     ["seal-charge", "ai-sprite-20261018-wTgO-Q32caSSd0is1QIS7-main-067335f147b0.webp"],
   ] as const) {
-    const avatar = `https://ui0arpl8sm.ufs.sh/f/${file}`;
+    const avatar = new URL(file, "https://ui0arpl8sm.ufs.sh/f/").href;
     expect(resolveWorldActorAppearance({ isAi: true, avatar })?.layers).toEqual([
       { slot: "body", profile, color: "brown" },
     ]);

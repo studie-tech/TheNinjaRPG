@@ -6491,6 +6491,90 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "hoard-mimic", color: "brown" }],
+      },
+      files: ["YSiQ76pzX3Pn9VlGHwiJ9.png"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "lord-pengu", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-R_mDOir0ApMKBiui3aLiw-main-ed714b749625.webp",
+        "ai-sprite-20261018-R_mDOir0ApMKBiui3aLiw-thumbnail-0083ae3b5c86.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "shaman-knight", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-jQQD9CqybpYq_XKRGblGe-main-c35385c3e527.webp",
+        "ai-sprite-20261018-jQQD9CqybpYq_XKRGblGe-thumbnail-526529f1daf7.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "tony-drumstick", color: "brown" }],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzzPJaULqGCwEMtdvPNhSpnWyFZT4jsBmHgYIl",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "mr-waddles", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261019-v3-a0FYTNLNsLO50Ltl9X-A5-main-358b9c0da3cd.webp",
+        "ai-sprite-20261019-v3-a0FYTNLNsLO50Ltl9X-A5-thumbnail-cab03610faf2.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "kappa-creature", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-9zteAgVlXWDTDzxSS4Jxm-main-f289124ddeeb.webp",
+        "ai-sprite-20261018-9zteAgVlXWDTDzxSS4Jxm-thumbnail-0bdb6ce29d1a.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "luzzel", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-px11YTstH3oan7Bw3edRq-main-c5a3510a61b7.webp",
+        "ai-sprite-20261018-px11YTstH3oan7Bw3edRq-thumbnail-da9614c0d1a9.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "meadow-rabbit", color: "brown" }],
+      },
+      files: [
+        "Hzww9EQvYURJaRTOkIYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
+        "Hzww9EQvYURJrbBd5thuJPmdY8zI2ptZXAoEj1c6BMKvrQOx",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "goodius-boyicus", color: "brown" }],
       },
       files: [
