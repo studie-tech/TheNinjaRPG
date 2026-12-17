@@ -45,6 +45,7 @@ import {
   rollsCloakRim,
   scarfHairFor,
   usesWorkshopProportions,
+  waistAccessoryFor,
   wearsRaisedHood,
   wrapHairFit,
 } from "@/libs/rendering/world3d/fittedModelReferences";
@@ -553,19 +554,26 @@ export const characterModelAppearancePlan = (
     fitted &&
     covering.some(({ profile }) => profile === "mask") &&
     wearsRaisedHood(covering);
-  const robeSash = pants && covering.some(({ profile }) => profile === "robe");
+  const robe = fitted && covering.some(({ profile }) => profile === "robe");
+  const robeSash = pants && robe;
   const belted = pants && covering.some(({ profile }) => profile === "belt");
   const skirt = covering.some(({ profile }) => profile === "skirt");
-  // A long top carries the belt above the skirt. The cropped armor leaves
-  // the skirt waistband exposed, so it still takes the belt itself.
-  const lowerSkirt =
+  const tail = fitted && covering.some(({ profile }) => isFittedFoxTail(profile));
+  const sash = fitted && covering.some(({ profile }) => profile === "sash");
+  const plate = fitted && covering.some(({ profile }) => profile === "plate");
+  const flak =
+    fitted && covering.some(({ profile }) => profile === "rugged-flak-jacket");
+  const waistAccessory = fitted ? waistAccessoryFor(covering) : undefined;
+  // A long top supports the belt or sash above the skirt. The cropped
+  // chest piece leaves the waistband exposed when worn with a belt.
+  const stackedSkirt =
     skirt &&
-    (jacketSash ||
-      (belted &&
-        (leather ||
-          covering.some(({ profile }) =>
-            ["plate", "robe", "rugged-flak-jacket"].includes(profile),
-          ))));
+    (((tail || sash) && (plate || robe)) ||
+      (sash && (flak || covering.some(({ profile }) => profile === "kitsune-armor"))));
+  const lowerSkirt =
+    stackedSkirt ||
+    (skirt && (jacketSash || (belted && (leather || plate || robe || flak))));
+  const skirtCut = stackedSkirt && plate ? ("narrowLow" as const) : ("low" as const);
   const waist =
     belted && !leather
       ? beltCutFor(
@@ -788,18 +796,23 @@ export const characterModelAppearancePlan = (
           shortBoots && layer.profile === "boots"
             ? ("shaft" as const)
             : boots && layer.profile === "pants",
+        waistAccessory: layer.profile === waistAccessory ? waistAccessory : undefined,
         gatherWaist:
-          layer.profile === "robe" && lowerSkirt
-            ? ("underSkirt" as const)
-            : layer.profile === "skirt" && lowerSkirt
-              ? ("low" as const)
-              : layer.profile === "skirt" && boots && cut === "skirt"
-                ? ("shortBelted" as const)
-                : layer.profile === "skirt" && (shortSkirt || boots)
-                  ? ("short" as const)
-                  : layer === waistLayer && (cut === "robe" || cut === "skirt")
-                    ? cut
-                    : undefined,
+          layer.profile === "robe" &&
+          tail &&
+          (skirt || sash || waistAccessory === "gem")
+            ? ("shortRobe" as const)
+            : layer.profile === "robe" && lowerSkirt
+              ? ("underSkirt" as const)
+              : layer.profile === "skirt" && lowerSkirt
+                ? skirtCut
+                : layer.profile === "skirt" && boots && cut === "skirt"
+                  ? ("shortBelted" as const)
+                  : layer.profile === "skirt" && (shortSkirt || boots)
+                    ? ("short" as const)
+                    : layer === waistLayer && (cut === "robe" || cut === "skirt")
+                      ? cut
+                      : undefined,
         beltFit: layer.profile === "belt" ? beltFit : undefined,
         crownFit:
           layer === hairstyle && (wrap || headband)
@@ -956,6 +969,7 @@ export const characterModelLayoutsMatch = (
       part.tuckJacket === other.tuckJacket &&
       part.tuckWaist === other.tuckWaist &&
       part.tuckCuffs === other.tuckCuffs &&
+      part.waistAccessory === other.waistAccessory &&
       part.gatherWaist === other.gatherWaist &&
       part.beltFit === other.beltFit &&
       part.crownOverBand === other.crownOverBand &&
@@ -1073,6 +1087,7 @@ const characterModelPiece = (
     tuckJacket: plan.tuckJacket,
     tuckWaist: plan.tuckWaist,
     tuckCuffs: plan.tuckCuffs,
+    waistAccessory: plan.waistAccessory,
     gatherWaist: plan.gatherWaist,
     beltFit: plan.beltFit,
     hideFringe: plan.hideFringe,

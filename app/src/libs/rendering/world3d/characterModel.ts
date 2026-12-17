@@ -225,6 +225,7 @@ export const createCharacterModel = (
           piece.tuckJacket ||
           piece.tuckWaist ||
           piece.tuckCuffs ||
+          piece.waistAccessory ||
           piece.gatherWaist ||
           piece.beltFit
         )
@@ -253,6 +254,7 @@ export const createCharacterModel = (
           piece.hideHands ||
           piece.hidePouch ||
           piece.hideBuckle ||
+          piece.gatherWaist === "shortRobe" ||
           piece.pinToLeather === "scarf" ||
           piece.hiddenBeads
         )
@@ -476,7 +478,16 @@ export type CharacterModelPiece = {
   tuckJacket?: boolean | "sash";
   tuckWaist?: boolean;
   tuckCuffs?: boolean | "shaft";
-  gatherWaist?: "robe" | "short" | "skirt" | "low" | "shortBelted" | "underSkirt";
+  waistAccessory?: "gem" | "sash" | "beads";
+  gatherWaist?:
+    | "shortRobe"
+    | "narrowLow"
+    | "robe"
+    | "short"
+    | "skirt"
+    | "low"
+    | "shortBelted"
+    | "underSkirt";
   beltFit?: "robe" | "skirt" | "plate" | "jacket" | "male" | "female" | "female-cuffs";
   splitHem?: boolean;
   collarDrop?: number;

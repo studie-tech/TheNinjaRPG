@@ -1342,10 +1342,7 @@ it.each(["Male", "Female"])(
           ]),
           lookup,
         );
-        if (
-          (profile === "sash" && inner === "plate") ||
-          (profile === "armarmour" && inner === "rugged-flak-jacket")
-        ) {
+        if (profile === "armarmour" && inner === "rugged-flak-jacket") {
           expect(beaded).toBeUndefined();
         } else {
           expect(beaded?.get(profile)?.sha256).toBe(variant.sha256);
@@ -2435,6 +2432,9 @@ it.each(["Male", "Female"])(
     ]) {
       const tail = wear("LEGS", id);
       for (const [top, extra, opened] of [
+        ["robe", wear("ITEM_1", "gem"), "robe"],
+        ["robe", wear("WAIST", "sash"), "robe"],
+        ["plate", wear("WAIST", "skirt"), "skirt"],
         ["robe", wear("HEAD", "necklace"), "robe"],
         ["robe", wear("ITEM_1", "necklace"), "robe"],
         ["robe", wear("ITEM_1", "beads"), "robe"],
@@ -2463,12 +2463,15 @@ it.each(["Male", "Female"])(
           expect(selected?.get(outer)).toEqual(pair?.get(outer));
         }
       }
-      const conflict = withSpriteEquipment(starter, [
-        tail,
-        wear("CHEST", "robe"),
-        wear("ITEM_1", "gem"),
-      ]);
-      expect(fittedModelReferences(conflict, lookup)).toBeUndefined();
+      const layered = [tail, wear("CHEST", "robe"), wear("WAIST", "skirt")];
+      for (const layers of [layered, [...layered].reverse()]) {
+        const refs = fittedModelReferences(
+          withSpriteEquipment(starter, layers),
+          lookup,
+        );
+        expect(refs?.get("robe")?.sha256).toBe(fitted.robe.withFoxTail.sha256);
+        expect(refs?.get("skirt")?.sha256).toBe(fitted.skirt.withFoxTail.sha256);
+      }
     }
   },
 );
@@ -2517,7 +2520,8 @@ it.each(["Male", "Female"])(
             );
             expect(layered?.get("skirt")?.sha256).toBe(fitted.skirt.withFoxTail.sha256);
           } else {
-            expect(layered).toBeUndefined();
+            expect(layered?.get("robe")?.sha256).toBe(fitted.robe.withFoxTail.sha256);
+            expect(layered?.get("skirt")?.sha256).toBe(fitted.skirt.withFoxTail.sha256);
           }
         }
       }
@@ -2901,15 +2905,12 @@ it.each(["Male", "Female"])(
         withSpriteEquipment(starter, [...pair, wear("WAIST", "sash")]),
         lookup,
       );
-      if (inner === "kitsune-armor") expect(belted).toBeUndefined();
-      else {
-        expect(belted?.get(profile)?.sha256).toBe(variant.sha256);
-        expect(belted?.get("sash")?.sha256).toBe(
-          inner === "rugged-flak-jacket"
-            ? fitted.sash.underPockets.sha256
-            : fitted.sash.overArmor.sha256,
-        );
-      }
+      expect(belted?.get(profile)?.sha256).toBe(variant.sha256);
+      expect(belted?.get("sash")?.sha256).toBe(
+        inner === "rugged-flak-jacket"
+          ? fitted.sash.underPockets.sha256
+          : fitted.sash.overArmor.sha256,
+      );
     }
   },
 );

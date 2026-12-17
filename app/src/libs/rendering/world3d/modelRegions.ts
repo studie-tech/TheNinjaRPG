@@ -15,6 +15,7 @@ export const maskCharacterRegions = (
     hideHands,
     hidePouch,
     hideBuckle,
+    gatherWaist,
   }: Pick<
     CharacterModelPiece,
     | "hiddenRegions"
@@ -25,6 +26,7 @@ export const maskCharacterRegions = (
     | "hideHands"
     | "hidePouch"
     | "hideBuckle"
+    | "gatherWaist"
   >,
   bones?: readonly { name: string }[],
 ) => {
@@ -75,6 +77,12 @@ export const maskCharacterRegions = (
     pinToLeather === "cape" || pinToLeather === "mantle"
       ? connectedPartsInside(geometry, (_, __, z) => z < 0)
       : undefined;
+  // Tail outfits supply the lower garment. Remove the split panels and
+  // their piping as whole pieces, leaving the jacket and cuffs intact.
+  const shortRobe =
+    gatherWaist === "shortRobe"
+      ? connectedPartsInside(geometry, (_, y) => y >= 0.8)
+      : undefined;
   const indices: number[] = [];
   geometry.clearGroups();
   for (const group of groups) {
@@ -93,6 +101,7 @@ export const maskCharacterRegions = (
         triangle.some((i) => positions.getY(i) >= 1.343 || positions.getZ(i) <= 0.094)
       )
         continue;
+      if (shortRobe && triangle.every((vertex) => !shortRobe[vertex])) continue;
       if (cape && triangle.every((vertex) => !cape[vertex])) continue;
       if (ends && triangle.every((vertex) => ends[vertex])) continue;
       if (pouch && triangle.every((vertex) => pouch[vertex])) continue;
@@ -225,6 +234,7 @@ export const fitCharacterSeparates = (
     tuckJacket,
     tuckWaist,
     tuckCuffs,
+    waistAccessory,
     gatherWaist,
     beltFit,
   }: Pick<
@@ -237,6 +247,7 @@ export const fitCharacterSeparates = (
     | "tuckJacket"
     | "tuckWaist"
     | "tuckCuffs"
+    | "waistAccessory"
     | "gatherWaist"
     | "beltFit"
   >,
@@ -416,14 +427,39 @@ export const fitCharacterSeparates = (
     geometry.computeVertexNormals();
     return;
   }
-  if (gatherWaist === "low") {
+  if (waistAccessory === "beads") {
+    // Lift only the low end of the strand, keeping the pins on the collar.
+    const position = geometry.getAttribute("position");
+    for (let i = 0; i < position.count; i++) {
+      const y = position.getY(i);
+      position.setY(i, y + Math.max(0, 1.32 - y) * 0.27);
+    }
+    geometry.computeVertexNormals();
+    return;
+  }
+  // Keep the floating gem outside the flared hem and clear the trouser
+  // fastening with the lower edge of the sash.
+  if (waistAccessory === "gem") {
+    geometry.translate(-0.048, 0, 0);
+    return;
+  }
+  if (waistAccessory === "sash") {
+    geometry.translate(0, 0.022, 0);
+    return;
+  }
+  if (gatherWaist === "low" || gatherWaist === "narrowLow") {
     // Drop the upper band below the belt or sash and keep the skirt hem in place.
     const position = geometry.getAttribute("position");
     for (let i = 0; i < position.count; i++) {
       const y = position.getY(i);
+      // The plated cuffs swing inward at hip height. Preserve the flare below them.
+      const taper =
+        gatherWaist === "narrowLow"
+          ? 0.19 * Math.max(0, Math.min(1, (y - 0.77) / 0.08))
+          : 0;
       position.setXYZ(
         i,
-        position.getX(i) * 0.985,
+        position.getX(i) * (0.985 - taper),
         y - 0.68 * Math.max(0, y - 0.89),
         position.getZ(i) * 1.045,
       );
@@ -470,8 +506,12 @@ export const fitCharacterSeparates = (
           z * (1 - 0.24 * weight),
         );
       } else {
+        // Tuck the end of the shortened jacket inside the trouser band.
+        const tuck = gatherWaist === "shortRobe" ? Math.max(0, 0.996 - y) * 2.1 : 0;
         const scale =
-          1 - (skirt ? 0.12 : gatherWaist === "underSkirt" ? 0.34 : 0.1) * weight;
+          1 -
+          tuck -
+          (skirt ? 0.12 : gatherWaist === "underSkirt" ? 0.34 : 0.1) * weight;
         position.setXYZ(i, x * scale, y, z * scale);
       }
     }
