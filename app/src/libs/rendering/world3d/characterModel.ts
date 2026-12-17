@@ -230,6 +230,7 @@ export const createCharacterModel = (
         }
         if (
           piece.sleeveFit ||
+          piece.braceletSleeve ||
           piece.jacketCuff ||
           piece.underPlate ||
           piece.pinToLeather ||
@@ -497,6 +498,7 @@ export type CharacterModelPiece = {
   plateJewelry?: "chain" | "strand" | "clasp";
   coverForearms?: boolean;
   sleeveFit?: "male" | "female";
+  braceletSleeve?: "male" | "female";
   jacketCuff?: {
     body: "male" | "female";
     profile: "armarmour" | "bracelet";
