@@ -242,6 +242,7 @@ export const createCharacterModelMotion = async (options: {
     options.signal.throwIfAborted();
     return {
       root,
+      ...(initial.meleeReach ? { meleeReach: initial.meleeReach } : {}),
       prepare,
       dispose,
       /** Request geometry without hiding the ready actor or restarting its motion clock. */
