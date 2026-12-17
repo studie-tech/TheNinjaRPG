@@ -129,7 +129,7 @@ export const combatHits = (
   });
 
 /** The health lines an action's log entry carries, for its replay step. */
-const loggedHealth = (effects: ActionEffect[]) =>
+export const loggedHealth = (effects: ActionEffect[]) =>
   effects.flatMap(({ hp }) => (hp ? [{ userId: hp.userId, amount: hp.amount }] : []));
 
 /** Effects clone fighters between actions, so cues compare by their own identity. */

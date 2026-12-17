@@ -217,8 +217,9 @@ export function CombatScreen() {
     itemLoadoutId: sessionBattleUser?.itemLoadout,
   });
   const isAutoCombatActive = !!sessionBattleUser?.isAutoCombat;
+  // Waves sort by initiative. Only the opening form is listed for arena rematches.
   const arenaOpponentId = battle?.usersState.find(
-    (u) => u.userId !== userId && !u.isSummon && u.isAi,
+    (u) => u.userId !== userId && !u.isSummon && u.isAi && !u.transformation,
   )?.controllerId;
   const needsArenaHealing =
     !!userData &&

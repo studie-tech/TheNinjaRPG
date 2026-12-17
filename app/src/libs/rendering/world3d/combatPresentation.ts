@@ -107,21 +107,41 @@ export const createWorldCombatPresentation = (overlay: HTMLElement) => {
       }
       const top = Math.max(12 * unit, topInset),
         lower = Math.max(top, height - 64 - measuredHeight),
-        overlap = (y: number) =>
+        overlap = (y: number, size = measuredHeight) =>
           occupied.reduce(
             (total, actor) =>
               total +
-              Math.max(
-                0,
-                Math.min(y + measuredHeight, actor.bottom) - Math.max(y, actor.top),
-              ),
+              Math.max(0, Math.min(y + size, actor.bottom) - Math.max(y, actor.top)),
             0,
           );
       // Keep an equally clear position instead of flickering between slots as a fighter moves.
       if (overlap(lowerPlacement ? lower : top) > overlap(lowerPlacement ? top : lower))
         lowerPlacement = !lowerPlacement;
-      ribbon.style.top = `${isKnockout ? height * 0.59 : lowerPlacement ? lower : top}px`;
-      knockout.style.display = isKnockout ? "block" : "none";
+      let placement = lowerPlacement ? lower : top;
+      // If both edges cover fighters, try the gap between their projected bounds.
+      if (overlap(placement) > 0) {
+        for (const actor of occupied) {
+          if (
+            actor.bottom >= top &&
+            actor.bottom <= lower &&
+            overlap(actor.bottom) === 0
+          ) {
+            placement = actor.bottom;
+            break;
+          }
+        }
+      }
+      // Collapse the knockout into the ribbon when the full treatment covers the fight.
+      const compact =
+        isKnockout &&
+        (overlap(height * 0.59) > 0 ||
+          overlap(height * 0.43 - 36 * unit, 72 * unit) > 0);
+      if (isKnockout) {
+        const label = compact ? `K.O. · ${active.event.name}` : active.event.name;
+        if (title.textContent !== label) title.textContent = label;
+      }
+      ribbon.style.top = `${isKnockout && !compact ? height * 0.59 : placement}px`;
+      knockout.style.display = isKnockout && !compact ? "block" : "none";
       knockout.style.fontSize = `${64 * unit}px`;
       knockout.style.opacity = String(fade);
       knockout.style.transform = `translate(-50%,-50%) scale(${reducedMotion ? 1 : 1 + 0.35 * (1 - entrance) ** 2})`;

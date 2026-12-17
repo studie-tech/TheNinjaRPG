@@ -697,7 +697,7 @@ export const createAction = async (
         userId: entry.userId ?? "unknown",
         description: entry.description,
         replay: entry.replay ?? null,
-        // Health tags only pace the live replay; the log keeps its text.
+        // The replay stores public numbers separately. Keep raw health tags out of log text.
         appliedEffects: entry.appliedEffects.map(({ hp: _, ...effect }) => effect),
       };
     });
