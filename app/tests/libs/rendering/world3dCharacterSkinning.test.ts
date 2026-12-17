@@ -12,6 +12,7 @@ import {
   Vector4,
 } from "three";
 import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
+import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOcclusion";
 import {
   applyCharacterBoneTransform,
   configureCharacterSkinning,
@@ -54,6 +55,64 @@ const garment = () => {
   mesh.bind(new Skeleton(bones), new Matrix4());
   return { root, mesh, material, bones };
 };
+
+it.each([1, 2, 3])(
+  "retains %i active influences across fitted actor, shadow and occlusion passes",
+  (lanes) => {
+    const { mesh, root, bones } = garment();
+    const geometry = mesh.geometry;
+    geometry.deleteAttribute("joints_1");
+    geometry.deleteAttribute("weights_1");
+    geometry.setAttribute("_surface", new BufferAttribute(new Uint8Array(3), 1));
+    const weights = geometry.getAttribute("skinWeight");
+    const values =
+      lanes === 1
+        ? [1, 0, 0, 0]
+        : lanes === 2
+          ? [0.75, 0.25, 0, 0]
+          : [0.5, 0.25, 0.25, 0];
+    for (let i = 0; i < weights.count; i++) weights.array.set(values, i * 4);
+    for (const [i, bone] of bones.entries()) bone.position.y = i + 1;
+    root.updateMatrixWorld(true);
+    const expected = [0, 1, 2].map((i) => mesh.getVertexPosition(i, new Vector3()));
+    const release = configureCharacterSkinning(root, true);
+    const highlight = createCharacterOcclusion(root);
+    highlight.render();
+    const overlay = highlight.container.children[0];
+    if (!(overlay instanceof SkinnedMesh)) throw new Error("Missing fitted overlay");
+    for (const name of ["skinIndex", "skinWeight"]) {
+      const attr = geometry.getAttribute(name);
+      expect(attr.itemSize).toBe(lanes === 3 ? 4 : lanes);
+      expect(attr.count).toBe(3);
+    }
+    for (const [i, position] of expected.entries()) {
+      expect(mesh.getVertexPosition(i, new Vector3())).toEqual(position);
+      expect(overlay.getVertexPosition(i, new Vector3())).toEqual(position);
+    }
+    for (const material of [
+      mesh.material,
+      mesh.customDepthMaterial,
+      mesh.customDistanceMaterial,
+      overlay.material,
+    ]) {
+      if (!material || Array.isArray(material)) throw new Error("Missing fitted pass");
+      const shader = {
+        uniforms: {},
+        fragmentShader: "#include <lights_fragment_end>",
+        vertexShader: "#include <skinbase_vertex>",
+      };
+      material.onBeforeCompile(
+        shader as Parameters<typeof material.onBeforeCompile>[0],
+        {} as Parameters<typeof material.onBeforeCompile>[1],
+      );
+      expect(shader.vertexShader.includes("mat4 boneMatW = mat4(0.0)")).toBe(lanes < 3);
+    }
+    highlight.dispose();
+    release();
+    geometry.dispose();
+    mesh.skeleton.dispose();
+  },
+);
 
 describe("3D eight-influence garments", () => {
   it.each([false, true])(

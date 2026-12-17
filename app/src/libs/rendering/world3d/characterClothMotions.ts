@@ -57,7 +57,7 @@ export const readCharacterClothMotions = (model: GLTF) => {
           weights = node.geometry.getAttribute(`skinWeight${suffix}`);
         if (!indices || !weights) continue;
         for (let vertex = 0; vertex < indices.count; vertex++)
-          for (let component = 0; component < 4; component++)
+          for (let component = 0; component < weights.itemSize; component++)
             if (
               controlled.has(indices.getComponent(vertex, component)) &&
               weights.getComponent(vertex, component) > 0
