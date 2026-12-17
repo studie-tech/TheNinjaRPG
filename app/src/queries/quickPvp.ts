@@ -46,10 +46,11 @@ const alliance = villageAlliance;
 /**
  * Quick PvP settles under open-world rules, where a village member who defeats someone
  * from their own or an allied village pays FRIENDLY_PRESTIGE_COST. Those pairs are never
- * matched; outlaws facing outlaws earn notoriety instead and may still meet.
+ * matched (villageless pairs count as one village, as in settlement); outlaws facing
+ * outlaws earn notoriety instead and may still meet.
  */
 const friendlyPair = sql`COALESCE(NOT (${userData.isOutlaw} AND ${seeker.isOutlaw})
- AND (${userData.villageId} = ${seeker.villageId} OR EXISTS (SELECT 1 FROM ${alliance}
+ AND (${userData.villageId} <=> ${seeker.villageId} OR EXISTS (SELECT 1 FROM ${alliance}
  WHERE ${alliance.status} = 'ALLY' AND ((${alliance.villageIdA} = ${seeker.villageId} AND ${alliance.villageIdB} = ${userData.villageId})
  OR (${alliance.villageIdA} = ${userData.villageId} AND ${alliance.villageIdB} = ${seeker.villageId})))), FALSE)`;
 
