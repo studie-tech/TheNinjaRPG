@@ -14,11 +14,13 @@ export const drapeFall = (body: AnimationClip, part: Drape) => {
   const prior = falls[part].get(body);
   if (prior) return prior;
   // The chest rolls face down at impact. Local Z then points towards the ground.
+  // Let the cape clear the falling strands before the hair settles onto the back.
+  const start = part === "hair" ? 0.84 : 0.76;
   const phases = [0, 0.76, 0.8, 0.85, 0.9, 0.95, 0.975, 1];
   const track = new NumberKeyframeTrack(
     `${joint}.position[z]`,
     phases.map((t) => t * body.duration),
-    phases.map((t) => MathUtils.smoothstep(t, 0.76, 0.975)),
+    phases.map((t) => MathUtils.smoothstep(t, start, 0.975)),
   );
   const motion = new AnimationClip("cloth:die", body.duration, [track]);
   falls[part].set(body, motion);

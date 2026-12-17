@@ -650,7 +650,7 @@ export const characterModelAppearancePlan = (
     hairLayer?.profile === "hair-flowing"
       ? {
           distance: jacketCloak ? 0.135 : cloak || belted ? 0.21 : 0.27,
-          ...(overCape ? { tipDrop: 0.02 } : {}),
+          ...(overCape ? { tipDrop: 0.16 } : {}),
           braided: false,
         }
       : overCape &&
@@ -660,10 +660,10 @@ export const characterModelAppearancePlan = (
             "hairstyle-500b97d6dc",
             "hairstyle-d76aa40f87",
           ].includes(hairLayer.profile)
-        ? { distance: 0, braided: false, tipDrop: 0.14 }
+        ? { distance: 0, braided: false, tipDrop: 0.26 }
         : hairLayer?.profile === "hairstyle-88aa5bb834"
           ? {
-              distance: cloak ? 0.015 : outerLayer ? 0.1 : 0.145,
+              distance: cloak ? 0.055 : outerLayer ? 0.1 : 0.145,
               braided: true,
               drape: cloak ? 0 : outerLayer ? 0.035 : 0.075,
             }
