@@ -575,11 +575,20 @@ export const createWorldTravelScene = async (
           entry.markers.removeFromParent();
           sectors.delete(id);
         }
-      for (const source of [...sources].sort(
-        (a, b) =>
-          Number(b.source.sector === snapshot.sector) -
-          Number(a.source.sector === snapshot.sector),
-      )) {
+      // A crossing can move the player before the window recentres. Measure from
+      // their tile to the nearest edge of each sector in the same units as the camera.
+      const current =
+        sources.find((s) => s.source.sector === snapshot.sector) ?? center;
+      const { width, height } = center.map;
+      const distance = ({ dx, dy }: (typeof sources)[number]) => {
+        const x = (dx - current.dx) * width - snapshot.col - 0.5;
+        const y = (dy - current.dy) * height - snapshot.row - 0.5;
+        return Math.hypot(
+          1.5 * Math.max(0, x, -x - width),
+          Math.sqrt(3) * Math.max(0, y, -y - height),
+        );
+      };
+      for (const source of sources.sort((a, b) => distance(a) - distance(b))) {
         if (disposed || token !== generation) return;
         const data = source.source,
           resultKey = keys.get(data.sector),
