@@ -3717,6 +3717,38 @@ const workshopOutfit = new Map([
   ["HEAD", "headwear-54ce832f68"],
 ]);
 
+// These rigid accessories are independent of the body skin. Only the
+// reviewed publication can accompany its matching uniform.
+const uniformAccessories = new Map([
+  [
+    marauderOutfit,
+    {
+      profile: "sword-arming",
+      source: "7d3cc05390c8e29c30a340e6710338044f7aa3a5d0d71c57d9fef00ab106e41d",
+    },
+  ],
+  [
+    yamaOutfit,
+    {
+      profile: "tide-trident",
+      source: "1b86f4a9ccf224a60fb151b5b17db40102c0094f31d180ebb3a1987cec670614",
+    },
+  ],
+  [
+    vanguardOutfit,
+    {
+      profile: "cinder-sabre",
+      source: "8418bf6d0d1f60315d9ab4ebaefbf98430f6372d3b2418895014ce596f850b17",
+    },
+  ],
+  [
+    dojigiriOutfit,
+    {
+      profile: "great-katana",
+      source: "53a780544b400250ba2f7c860eee61222a417a0cc0e056d4a1906223b9a80460",
+    },
+  ],
+]);
 const completeOutfits = {
   female: [
     specialistOutfit,
@@ -4535,13 +4567,20 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
     }
     return uniform;
   }
-  const matchedSet = completeOutfits[appearance.body].find(
-    (outfit) =>
-      outfit.size === appearance.layers.length &&
-      appearance.layers.every(
-        ({ slot, profile }) => slot && outfit.get(slot) === profile,
-      ),
-  );
+  const matchedSet = completeOutfits[appearance.body].find((outfit) => {
+    const extra =
+      appearance.layers.length === outfit.size + 1
+        ? uniformAccessories.get(outfit)
+        : undefined;
+    if (!extra && appearance.layers.length !== outfit.size) return false;
+    return appearance.layers.every(
+      ({ slot, profile }) =>
+        slot &&
+        (slot === "HAND_1" && extra
+          ? extra.profile === profile
+          : outfit.get(slot) === profile),
+    );
+  });
   // Keep replaced layers for dye and revision checks. Only geometry left
   // visible by the fitted manifests' replacement slots needs clearance.
   const coversHair = appearance.layers.some(({ profile }) =>
@@ -4592,6 +4631,20 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
       if (hair?.format !== "model" || hair.category !== "hair") return;
       slots.add(slot);
       result.set(profile, hair);
+      continue;
+    }
+    if (!fit && matchedSet && slot === "HAND_1") {
+      const accessory = uniformAccessories.get(matchedSet);
+      const source = reference(profile);
+      if (
+        !accessory ||
+        accessory.profile !== profile ||
+        source?.format !== "model" ||
+        source.sha256 !== accessory.source
+      )
+        return;
+      slots.add(slot);
+      result.set(profile, source);
       continue;
     }
     if (!fit) return;
