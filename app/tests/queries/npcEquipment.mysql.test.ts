@@ -178,7 +178,8 @@ describeWithDatabase("NPC visual equipment", () => {
         isAi: true,
         avatar: "https://ui0arpl8sm.ufs.sh/f/content-rnc3jNgf5s6QLqPDGqOlF.webp",
         avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-JBKnGW2IF33LPcOHlOGoW.png",
-        count: 4,
+        count: 5,
+        gear: "scribe-kit",
       },
       {
         userId: "KvR7y_ebPhSHQ7ege43b0",
@@ -186,7 +187,7 @@ describeWithDatabase("NPC visual equipment", () => {
         avatar: "https://ui0arpl8sm.ufs.sh/f/content-vbeLKbGzdqybYdzHXB43D.webp",
         avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-IBM5hfJqf25q2mkxeOIs1.png",
         count: 5,
-        weapon: "bell-hammer",
+        gear: "bell-hammer",
       },
       {
         userId: "56z0IuiNUrBc2P6HHi2r5",
@@ -194,12 +195,10 @@ describeWithDatabase("NPC visual equipment", () => {
         avatar: "https://ui0arpl8sm.ufs.sh/f/content-FXT177HCfitw5HcwRPNGs.webp",
         avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-XbcuO6HfiX-wEATHqyNJk.png",
         count: 4,
-        weapon: "resonance-fork",
+        gear: "resonance-fork",
       },
     ];
-    await insertUsers(
-      actors.map(({ count: _count, weapon: _weapon, ...actor }) => actor),
-    );
+    await insertUsers(actors.map(({ count: _count, gear: _gear, ...actor }) => actor));
     await insertBootDesign();
     await insertGarmentDesign(
       "footarmour",
@@ -243,11 +242,12 @@ describeWithDatabase("NPC visual equipment", () => {
     for (const actor of actors) {
       const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
       expect(cosmeticSlots.length).toBe(actor.count);
-      if (actor.weapon) {
-        const hand = cosmeticSlots.find(({ slot }) => slot === "HAND_1");
-        expect(hand?.itemId).toBe(`outfit-${actor.weapon}`);
-        expect(hand?.item?.characterProfile).toBe(actor.weapon);
-        const costume = costumes.find(({ id }) => id === hand?.itemId);
+      if (actor.gear) {
+        const gearSlot = actor.gear === "scribe-kit" ? "ITEM_1" : "HAND_1";
+        const equipped = cosmeticSlots.find(({ slot }) => slot === gearSlot);
+        expect(equipped?.itemId).toBe(`outfit-${actor.gear}`);
+        expect(equipped?.item?.characterProfile).toBe(actor.gear);
+        const costume = costumes.find(({ id }) => id === equipped?.itemId);
         expect(costume).toMatchObject({
           itemType: "COSMETIC",
           inShop: false,

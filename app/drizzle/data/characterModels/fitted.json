@@ -4764,5 +4764,18 @@
     "starterSlots": [
       "HAND_1"
     ]
+  },
+  "scribe-kit": {
+    "source": "687191fb149952b9157651aa0a594762fa9562b29908a2076dbc51a51620052c",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ3ZTwlN8pYHJX5rdkUTfOKtvu2eGIELmSWqBx",
+      "sha256": "687191fb149952b9157651aa0a594762fa9562b29908a2076dbc51a51620052c",
+      "bytes": 1597,
+      "category": "equipment",
+      "format": "model"
+    },
+    "starterSlots": [
+      "ITEM_1"
+    ]
   }
 }

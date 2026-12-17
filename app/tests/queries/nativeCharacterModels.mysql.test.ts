@@ -286,6 +286,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["jewel-staff", "Jewelled staff"],
       ["tactical-cuirass", "Tactical armour"],
       ["tide-robe", "Tide robe"],
+      ["scribe-kit", "Scribe Kit"],
       ["tide-trident", "Tide trident"],
       ["bell-hammer", "Bell Hammer"],
       ["resonance-fork", "Resonance Fork"],
