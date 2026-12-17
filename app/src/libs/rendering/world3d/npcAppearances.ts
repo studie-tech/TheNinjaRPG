@@ -6491,6 +6491,51 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "hellfire-hound", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018--xF_-Uz5lF83yLGpQW2Z1-main-f45f00b90e65.webp",
+        "ai-sprite-20261018--xF_-Uz5lF83yLGpQW2Z1-thumbnail-2917d7e0b82f.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "nuee", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-oqeo5ssoyR4XlfOEWENbp-main-53d044f23599.webp",
+        "ai-sprite-20261018-oqeo5ssoyR4XlfOEWENbp-thumbnail-c23eeae0ca9e.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "iron-aberration", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-Rm9ejZjCEvWZD0JG3Slmm-main-9f54876023ff.webp",
+        "ai-sprite-20261018-Rm9ejZjCEvWZD0JG3Slmm-thumbnail-e365d518ba96.png",
+        "thumbnail-i-Gf9IhhVRQFhvfqcaFhL.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "white-wolf", color: "brown" }],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzZNjzN7OEvfCFMTLrpcik3uOxoG8maVq2nJR6",
+        "thumbnail-DCycLZR736PJ9tEMEoMRl.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "chakra-rift", color: "brown" }],
       },
       files: [
