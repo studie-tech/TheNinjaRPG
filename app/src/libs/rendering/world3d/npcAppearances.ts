@@ -690,7 +690,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "red",
               cloth: "black",
               leather: "black",
-              secondary: "black",
+              secondary: "red",
             },
           },
           {
@@ -787,9 +787,9 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "silver",
             materialColors: {
               metal: "silver",
-              cloth: "silver",
-              leather: "silver",
-              trim: "blue",
+              cloth: "gray",
+              leather: "gray",
+              trim: "gold",
             },
           },
           {
@@ -799,15 +799,16 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             materialColors: {
               cloth: "silver",
               secondary: "silver",
-              trim: "blue",
-              leather: "silver",
+              trim: "gold",
+              leather: "black",
+              metal: "gray",
             },
           },
           {
             slot: "SHINS",
             profile: "legarmour",
             color: "silver",
-            materialColors: { metal: "silver", leather: "silver", trim: "blue" },
+            materialColors: { metal: "silver", leather: "black", trim: "gold" },
           },
           {
             slot: "HEAD",
@@ -837,7 +838,12 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               gem: "blue",
             },
           },
-          { slot: "HAND_1", profile: "hammer", color: "silver" },
+          {
+            slot: "HAND_1",
+            profile: "hammer",
+            color: "silver",
+            materialColors: { metal: "gray", wood: "black", trim: "gold" },
+          },
         ],
       },
     },
@@ -11364,8 +11370,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "blue",
             materialColors: {
               cloth: "blue",
-              secondary: "blue",
-              trim: "black",
+              secondary: "green",
+              trim: "gold",
               metal: "gray",
               wood: "black",
               leather: "brown",
@@ -11378,8 +11384,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             materialColors: {
               cloth: "gray",
               metal: "gray",
-              leather: "black",
-              trim: "black",
+              leather: "brown",
+              trim: "gold",
             },
           },
           {
@@ -11396,11 +11402,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             slot: "HAND_1",
             profile: "sickle",
             color: "silver",
-            materialColors: {
-              metal: "silver",
-              trim: "black",
-              leather: "black",
-            },
+            materialColors: { metal: "gray", trim: "black", leather: "black" },
           },
         ],
       },
@@ -14050,20 +14052,20 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "gray",
             materialColors: {
               cloth: "gray",
-              secondary: "blue",
+              secondary: "green",
               trim: "black",
-              leather: "blue",
+              leather: "green",
             },
           },
           {
             slot: "HEAD",
             profile: "hood",
-            color: "blue",
+            color: "green",
             materialColors: {
-              cloth: "blue",
-              secondary: "blue",
+              cloth: "green",
+              secondary: "gray",
               trim: "gray",
-              leather: "blue",
+              leather: "green",
             },
           },
           {
@@ -14072,9 +14074,9 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "gray",
             materialColors: {
               cloth: "gray",
-              secondary: "blue",
-              trim: "gray",
-              leather: "blue",
+              secondary: "green",
+              trim: "green",
+              leather: "green",
             },
           },
           {
@@ -14082,10 +14084,11 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             profile: "armarmour",
             color: "blue",
             materialColors: {
-              cloth: "blue",
+              cloth: "green",
               secondary: "gray",
               trim: "gray",
-              leather: "gray",
+              leather: "black",
+              metal: "green",
             },
           },
           {
@@ -14105,9 +14108,9 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "gray",
             materialColors: {
               cloth: "gray",
-              secondary: "white",
+              secondary: "green",
               trim: "black",
-              leather: "white",
+              leather: "green",
             },
           },
         ],
