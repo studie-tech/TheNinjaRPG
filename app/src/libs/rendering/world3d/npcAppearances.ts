@@ -6491,6 +6491,56 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "shaper", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-main-9fb6fda3abcf.webp",
+        "ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-thumbnail-cef0333bc431.png",
+        "ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-main-2d9d7402c73f.webp",
+        "ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-thumbnail-a6e940413610.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "glimmermoth", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-fPHbAdToPNequ4j99Cpxp-main-2b8dbba072bf.webp",
+        "ai-sprite-20261018-fPHbAdToPNequ4j99Cpxp-thumbnail-8ae317aed292.png",
+        "ai-sprite-20261018-lQ45KotWMFRZq26vC6uU6-main-d45a62281c70.webp",
+        "ai-sprite-20261018-lQ45KotWMFRZq26vC6uU6-thumbnail-73008c234754.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "moonprowler", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-ld7Cd-yHU15NwRKyjToZs-main-712ba972678c.webp",
+        "ai-sprite-20261018-ld7Cd-yHU15NwRKyjToZs-thumbnail-735d22a2c5e8.png",
+        "ai-sprite-20261018-m5TczoVfGqq-Cd4w3S1_H-main-15e856d42bea.webp",
+        "ai-sprite-20261018-m5TczoVfGqq-Cd4w3S1_H-thumbnail-c24a0e4d25c1.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "triceranuggy", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-TYhE00BWPfvZNpcLgf1xB-main-cbcfc46afad1.webp",
+        "ai-sprite-20261018-TYhE00BWPfvZNpcLgf1xB-thumbnail-172e4ce4a3a3.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "rust-ferret", color: "brown" }],
       },
       files: [
