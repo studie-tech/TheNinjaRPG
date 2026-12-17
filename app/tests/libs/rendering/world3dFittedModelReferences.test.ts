@@ -5374,6 +5374,45 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "retains paired %s accessory shapes with a belt or jacket",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const wear = (slot: string, profile: string) => ({
+      slot,
+      profile,
+      color: "black" as const,
+    });
+    const belt = wear("WAIST", "belt");
+    const jacket = wear("CHEST", "leather");
+    const pendant = wear("KEYSTONE", "necklace");
+    const cloak = wear("CHEST", "hooded-cloak");
+    const gloves = wear("HAND_1", "gloves");
+    const ring = wear("KEYSTONE", "ring");
+    const guards = wear("LEGS", "legarmour");
+    for (const [outer, left, right] of [
+      [belt, cloak, pendant],
+      [belt, cloak, wear("ITEM_1", "scarf")],
+      [belt, pendant, wear("ITEM_1", "beads")],
+      [belt, pendant, wear("ITEM_1", "scarf")],
+      [belt, gloves, ring],
+      [jacket, gloves, ring],
+      [belt, guards, wear("FEET", "tabi")],
+      [jacket, guards, wear("FEET", "footarmour")],
+    ] as const) {
+      const resolve = (pieces: (typeof belt)[]) =>
+        fittedModelReferences(withSpriteEquipment(starter, pieces), lookup);
+      const pair = resolve([left, right]);
+      expect(pair).toBeDefined();
+      const fit = resolve([outer, left, right]);
+      expect(fit?.size).toBe((pair?.size ?? 0) + 1);
+      expect(fit?.get(left.profile)).toEqual(pair?.get(left.profile));
+      expect(fit?.get(right.profile)).toEqual(pair?.get(right.profile));
+      expect(resolve([right, left, outer])).toEqual(fit);
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "checks the %s starter accessories against the other garments in either order",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });
@@ -5410,6 +5449,9 @@ it.each(["Male", "Female"])(
       [belt, wear("HAND_1", "armarmour"), band],
       [belt, wear("ITEM_1", "armarmour"), feet],
       [belt, wear("KEYSTONE", "bracelet"), wear("ITEM_1", "scarf")],
+      [belt, wear("CHEST", "hooded-cloak"), mask],
+      [belt, wear("ITEM_1", "hooded-cloak"), feet],
+      [belt, wear("KEYSTONE", "bracelet"), wear("CHEST", "hooded-cloak")],
       [belt, gloves],
       [band, gloves, wear("WAIST", "sash")],
       [belt, gloves, wear("ITEM_1", "scarf")],
@@ -5438,14 +5480,12 @@ it.each(["Male", "Female"])(
       [band, wear("CHEST", "plate"), wear("ITEM_1", "gem")],
       [jacket, wear("HEAD", "gem")],
       [band, wear("CHEST", "plate"), feet, wear("KEYSTONE", "ring")],
-      [belt, wear("CHEST", "hooded-cloak"), mask],
-      [belt, wear("ITEM_1", "hooded-cloak"), feet],
       [belt, wear("CHEST", "rugged-flak-jacket")],
       [belt, wear("CHEST", "kitsune-armor")],
       [band, wear("KEYSTONE", "crown")],
       [jacket, wear("ITEM_1", "beads")],
       [belt, wear("HAND_1", "armarmour"), jacket],
-      [belt, wear("KEYSTONE", "bracelet"), wear("CHEST", "hooded-cloak")],
+      [belt, wear("KEYSTONE", "bracelet"), wear("HAND_1", "armarmour")],
       [jacket, wear("HAND_1", "armarmour")],
     ]) {
       for (const order of [pieces, [...pieces].reverse()]) {
