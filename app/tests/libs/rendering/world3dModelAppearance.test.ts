@@ -1749,6 +1749,44 @@ describe("3D appearance selection", () => {
     ).toBe(true);
   });
 
+  it.each([
+    ["shuriken", "throw", "throw"],
+    ["paired-daggers", "punch", "weapon"],
+    ["paired-katana", "punch", "weapon"],
+    ["wayfinder-compass-spike-kit", "punch", "weapon"],
+    ["bow", "shoot", undefined],
+  ] as const)(
+    "preserves both hand reservations while fitting %s",
+    (id, clip, clearance) => {
+      const weapon = {
+        ...profile("bow", { twoHandedAnimations: [clip] }),
+        profile: id,
+      };
+      const definitions = new Map(
+        [weapon, profile("sword")].map((item) => [item.profile, item]),
+      );
+      const appearance: SpriteAppearance = {
+        version: 1,
+        body: "female",
+        layers: [
+          { slot: "HAND_1", profile: id, color: "gray" },
+          { slot: "HAND_2", profile: "sword", color: "gray", mirror: true },
+        ],
+      };
+      const plan = characterModelAppearancePlan(appearance, definitions, clip, true);
+      expect(plan).toHaveLength(1);
+      expect(plan[0]?.isTwoHanded).toBe(true);
+      expect(plan[0]?.armClearance).toBe(clearance);
+      const unfitted = characterModelAppearancePlan(
+        appearance,
+        definitions,
+        clip,
+        false,
+      );
+      expect(unfitted[0]?.armClearance).toBeUndefined();
+    },
+  );
+
   it("uses attachment bones rather than nominal variant labels for left-carried weapons", () => {
     const bow = profile("bow");
     for (const body of ["male", "female"] as const) {

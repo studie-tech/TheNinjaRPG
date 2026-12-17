@@ -159,6 +159,29 @@ it("shares raised weapon clearance between plate and wide hats", () => {
   }
 });
 
+it("restores shuriken release reach without sharing the long-weapon throwing pose", () => {
+  const values = Array.from({ length: 5 }, () => [0, 0, 0, 1]).flat();
+  const tracks = ["elbow1", "elbow-1"].map(
+    (bone) =>
+      new QuaternionKeyframeTrack(`${bone}.quaternion`, [0, 0.2, 0.5, 0.82, 1], values),
+  );
+  const clip = new AnimationClip("throw", 1, tracks);
+  const base = { motions: references.male, cloth: [] };
+  const star = composeCharacterOutfitMotion(clip, { ...base, armClearance: "throw" });
+  const blade = composeCharacterOutfitMotion(clip, { ...base, armClearance: "weapon" });
+  expect(star).not.toBe(blade);
+  for (const [i, track] of star.tracks.entries()) {
+    expect(track.values.slice(8, 12)).toEqual(new Float32Array([0, 0, 0, 1]));
+    expect(track.values[3]).toBeLessThan(1);
+    expect(track.values[19]).toBeLessThan(1);
+    expect(blade.tracks[i]?.values[11]).toBeLessThan(1);
+  }
+  expect(composeCharacterOutfitMotion(clip, { ...base, armClearance: "throw" })).toBe(
+    star,
+  );
+  expect(composeCharacterOutfitMotion(clip, base)).toBe(clip);
+});
+
 it("keeps the shield facing forward through the block on either arm", () => {
   const values = Array.from({ length: 4 }, () => [0, 0, 0, 1]).flat();
   const tracks = [
