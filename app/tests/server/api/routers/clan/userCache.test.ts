@@ -14,6 +14,7 @@ import {
   userVote,
   village,
   villageStructure,
+  war,
 } from "@/drizzle/schema";
 import { clanRouter } from "@/server/api/routers/clan";
 import * as profileApi from "@/server/api/routers/profile";
@@ -61,6 +62,7 @@ describeWithDatabase("clan village membership progression", () => {
       sector,
       villageStructure,
       clan,
+      war,
       userData,
       village,
     );

@@ -10,6 +10,7 @@ import {
   WORLD_WAR_SHRINES_PER_SIDE,
 } from "@/drizzle/constants";
 import {
+  clan,
   gameSetting,
   notification,
   sector,
@@ -32,6 +33,8 @@ import {
   warObjective,
   warParticipant,
 } from "@/drizzle/schema";
+import { clanRouter } from "@/server/api/routers/clan";
+import { kageRouter } from "@/server/api/routers/kage";
 import { villageRouter } from "@/server/api/routers/village";
 import { warRouter } from "@/server/api/routers/war";
 import {
@@ -231,6 +234,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       gameSetting,
       sector,
       villageStructure,
+      clan,
       userData,
       village,
     );
@@ -328,6 +332,141 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       type: "ALLIANCE",
     });
     expect(allyRes.success).toBe(false);
+
+    // Village & faction membership changes are locked during World War, while staff village swap remains allowed
+    await insertUsers([
+      {
+        userId: "member-konoki",
+        username: "MemberK",
+        villageId: "v-konoki",
+        isOutlaw: false,
+        rank: "JONIN",
+        sector: 10,
+      },
+      {
+        userId: "outlaw-member",
+        username: "OutlawM",
+        villageId: "f-hideout",
+        clanId: "clan-hideout",
+        isOutlaw: true,
+        rank: "JONIN",
+        sector: 30,
+      },
+    ]);
+    await db.insert(clan).values({
+      id: "clan-hideout",
+      name: "Shadow Hideout",
+      villageId: "f-hideout",
+      founderId: "leader-hideout",
+      leaderId: "leader-hideout",
+      hasHideout: true,
+    });
+    await db
+      .update(userData)
+      .set({
+        isOutlaw: true,
+        rank: "JONIN",
+        clanId: "clan-hideout",
+        villageId: "f-hideout",
+      })
+      .where(eq(userData.userId, "leader-hideout"));
+    await db
+      .update(userData)
+      .set({ isOutlaw: true, rank: "JONIN" })
+      .where(eq(userData.userId, "outlaw-1"));
+    await db
+      .update(userData)
+      .set({ reputationPoints: 100, rank: "JONIN" })
+      .where(eq(userData.userId, "owner-1"));
+
+    const memberVillageCaller = callerForDatabase(villageRouter, "member-konoki", db);
+    const outlawVillageCaller = callerForDatabase(villageRouter, "outlaw-1", db);
+    const ownerVillageCaller = callerForDatabase(villageRouter, "owner-1", db);
+    const outlawClanCaller = callerForDatabase(clanRouter, "outlaw-1", db);
+    const factionMemberClanCaller = callerForDatabase(clanRouter, "outlaw-member", db);
+    const factionLeaderClanCaller = callerForDatabase(clanRouter, "leader-hideout", db);
+
+    const leaveVillageRes = await memberVillageCaller.leaveVillage();
+    expect(leaveVillageRes.success).toBe(false);
+    expect(leaveVillageRes.message).toContain("World War");
+
+    const joinVillageRes = await outlawVillageCaller.joinVillage({
+      villageId: "v-konoki",
+    });
+    expect(joinVillageRes.success).toBe(false);
+    expect(joinVillageRes.message).toContain("World War");
+
+    const kickVillageRes = await villageKageCaller.kickMember({
+      userId: "member-konoki",
+      reason: "Testing expulsion lock during active World War",
+    });
+    expect(kickVillageRes.success).toBe(false);
+    expect(kickVillageRes.message).toContain("World War");
+
+    const kageOfficeCaller = callerForDatabase(kageRouter, "kage-konoki", db);
+    const resignKageRes = await kageOfficeCaller.resignKage({
+      villageId: "v-konoki",
+    });
+    expect(resignKageRes.success).toBe(false);
+    expect(resignKageRes.message).toContain("World War");
+
+    const leaveFactionRes = await factionMemberClanCaller.leaveClan({
+      clanId: "clan-hideout",
+    });
+    expect(leaveFactionRes.success).toBe(false);
+    expect(leaveFactionRes.message).toContain("World War");
+
+    const joinFactionReqRes = await outlawClanCaller.createRequest({
+      clanId: "clan-hideout",
+    });
+    expect(joinFactionReqRes.success).toBe(false);
+    expect(joinFactionReqRes.message).toContain("World War");
+
+    const kickFactionRes = await factionLeaderClanCaller.kickMember({
+      clanId: "clan-hideout",
+      memberId: "outlaw-member",
+    });
+    expect(kickFactionRes.success).toBe(false);
+    expect(kickFactionRes.message).toContain("World War");
+
+    // Faction member -> assassin promotion and assassin -> member demotion are allowed,
+    // while promoting an assassin to co-leader and clearing leadership are blocked
+    const promoteToAssassinRes = await factionLeaderClanCaller.promoteMember({
+      clanId: "clan-hideout",
+      memberId: "outlaw-member",
+    });
+    expect(promoteToAssassinRes.success).toBe(true);
+
+    const promoteToColeaderRes = await factionLeaderClanCaller.promoteMember({
+      clanId: "clan-hideout",
+      memberId: "outlaw-member",
+    });
+    expect(promoteToColeaderRes.success).toBe(false);
+    expect(promoteToColeaderRes.message).toContain("World War");
+
+    const demoteAssassinRes = await factionLeaderClanCaller.demoteMember({
+      clanId: "clan-hideout",
+      memberId: "outlaw-member",
+    });
+    expect(demoteAssassinRes.success).toBe(true);
+
+    const clearFactionRes = await factionLeaderClanCaller.clearLeadership({
+      clanId: "clan-hideout",
+    });
+    expect(clearFactionRes.success).toBe(false);
+    expect(clearFactionRes.message).toContain("World War");
+
+    // Staff village swap and staff instant join/takeover remain permitted during World War
+    const staffSwapRes = await ownerVillageCaller.swapVillage({
+      villageId: "v-shroud",
+    });
+    expect(staffSwapRes.success).toBe(true);
+
+    const ownerClanCaller = callerForDatabase(clanRouter, "owner-1", db);
+    const staffTakeoverRes = await ownerClanCaller.instantJoinAndLead({
+      clanId: "clan-hideout",
+    });
+    expect(staffTakeoverRes.success).toBe(true);
   });
 
   it("applies first-day grace 400 drain, full-day 10-kill quota (400 vs 3000), immediate level-1 elimination, and 2x victory settlement", async () => {
