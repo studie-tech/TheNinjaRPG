@@ -234,7 +234,7 @@ const armInk = `
   float bands = max(abs(abs(armHeight) - .82) - .36, 2.45 - diamond);
   float inkDistance = min(seal,bands);
   float inkWidth = max(.035, .5 * fwidth(inkDistance));
-  float ink = (1. - smoothstep(-inkWidth,inkWidth,inkDistance))
+  float tattooInk = (1. - smoothstep(-inkWidth,inkWidth,inkDistance))
     * (1. - smoothstep(.7,2.4,inkWidth)) * step(.9,-characterSurface.x);
-  pigment = mix(pigment, pigment * .22 + vec3(.014,.012,.034), ink);
+  pigment = mix(pigment, pigment * .22 + vec3(.014,.012,.034), tattooInk);
 `;
