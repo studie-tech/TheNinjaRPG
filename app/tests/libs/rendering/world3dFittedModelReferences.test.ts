@@ -453,6 +453,72 @@ it.each([
   },
 );
 
+it.each([
+  [
+    "tunic-97a397650b",
+    "sword-arming",
+    "7d3cc05390c8e29c30a340e6710338044f7aa3a5d0d71c57d9fef00ab106e41d",
+  ],
+  [
+    "tide-aureole",
+    "tide-trident",
+    "1b86f4a9ccf224a60fb151b5b17db40102c0094f31d180ebb3a1987cec670614",
+  ],
+  [
+    "headwear-71a0d74ebd",
+    "cinder-sabre",
+    "8418bf6d0d1f60315d9ab4ebaefbf98430f6372d3b2418895014ce596f850b17",
+  ],
+  [
+    "headwear-1477253d20",
+    "great-katana",
+    "53a780544b400250ba2f7c860eee61222a417a0cc0e056d4a1906223b9a80460",
+  ],
+] as const)(
+  "keeps the complete uniform fitted with %s and its reviewed %s accessory",
+  async (garment, profile, sha256) => {
+    const look = worldNpcAppearances.find(
+      ({ appearance }) =>
+        appearance.layers.some((layer) => layer.profile === garment) &&
+        appearance.layers.some(
+          (layer) => layer.profile === profile && layer.slot === "HAND_1",
+        ),
+    )?.appearance;
+    if (!look) throw new Error("Missing equipped NPC");
+    const accessory = characterManifestReferenceValidator.parse({
+      ...fitted.body.manifest,
+      sha256,
+    });
+    const read = (id: string) => (id === profile ? accessory : lookup(id));
+    const uniform = fittedModelReferences(
+      { ...look, layers: look.layers.filter((layer) => layer.slot !== "HAND_1") },
+      lookup,
+    );
+    expect(uniform).toBeDefined();
+    const fit = fittedModelReferences(look, read);
+    expect(fit?.size).toBe(look.layers.length);
+    expect(fit?.get(profile)).toEqual(accessory);
+    for (const [id, manifest] of uniform ?? []) expect(fit?.get(id)).toEqual(manifest);
+    expect(
+      await resolveFittedModelReferences(
+        { ...look, layers: [...look.layers].reverse() },
+        read,
+      ),
+    ).toEqual(fit);
+    expect(
+      fittedModelReferences(look, (id) =>
+        id === profile ? lookup("body") : lookup(id),
+      ),
+    ).toBeUndefined();
+    expect(
+      fittedModelReferences(
+        { ...look, layers: look.layers.filter((layer) => layer.slot !== "feet") },
+        read,
+      ),
+    ).toBeUndefined();
+  },
+);
+
 it("keeps the courier uniform fitted only with the matching footwear and trousers", () => {
   const appearance = {
     version: 1 as const,
