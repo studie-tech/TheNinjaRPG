@@ -6816,6 +6816,9 @@ export const supportTicket = mysqlTable(
       priorityIdx: index("SupportTicket_priority_idx").on(table.priority),
       publicIdx: index("SupportTicket_isPublic_idx").on(table.isPublic),
       createdAtIdx: index("SupportTicket_createdAt_idx").on(table.createdAt),
+      conversationIdIdx: index("SupportTicket_conversationId_idx").on(
+        table.conversationId,
+      ),
     };
   },
 );

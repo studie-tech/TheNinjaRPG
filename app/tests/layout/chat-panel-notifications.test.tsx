@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as client from "@/app/_trpc/client";
 import * as mutes from "@/hooks/useChatMutes";
 import * as tavernActivity from "@/hooks/useTavernActivity";
 import * as taverns from "@/hooks/useTaverns";
+import * as banInfo from "@/layout/BanInfo";
+import * as chatConversation from "@/layout/ChatConversation";
 import ChatPanelBody from "@/layout/ChatPanelContent";
 import * as prompt from "@/layout/NewConversationPrompt";
 import {
@@ -121,4 +123,141 @@ it("shows new tavern messages per tavern on the phone chat list", () => {
   expect(view.getByRole("button", { name: "Global, 3 unread" })).toBeTruthy();
   expect(view.getByRole("button", { name: "Akikaze, muted" })).toBeTruthy();
   expect(view.getByRole("tab", { name: /Chats/ }).textContent).toContain("3");
+});
+
+for (const restriction of [
+  { label: "banned", isBanned: true, isSilenced: false },
+  { label: "silenced", isBanned: false, isSilenced: true },
+]) {
+  it(`hides direct messaging in Inbox and shows ban info in Tavern for ${restriction.label} users`, async () => {
+    getDefaultStore().set(chatPanelAtom, {
+      owner: "panel",
+      tab: "inbox",
+      conversationId: "ticket-convo",
+    });
+    mockUserContextValue({
+      data: {
+        userId: "reader",
+        role: "USER",
+        tutorialOn: true,
+        chatMuted: false,
+        mutedConversationIds: [],
+        unmutedTavernIds: [],
+        isBanned: restriction.isBanned,
+        isSilenced: restriction.isSilenced,
+      },
+      notifications: [],
+      updateNotifications: vi.fn(),
+    } as never);
+    vi.spyOn(taverns, "useTaverns").mockReturnValue({
+      availTaverns: ["Global"],
+      localTavern: "Global",
+      canAccessGlobal: true,
+      isLoading: false,
+    } as never);
+    vi.spyOn(mutes, "useChatMutes").mockReturnValue({
+      chatMuted: false,
+      isSilenced: () => false,
+    } as never);
+    const promptSpy = vi.spyOn(prompt, "NewConversationPrompt").mockReturnValue(null);
+    const banInfoSpy = vi
+      .spyOn(banInfo, "default")
+      .mockReturnValue(<div>Restricted tavern</div>);
+    const chatConvoSpy = vi
+      .spyOn(chatConversation, "ChatConversation")
+      .mockReturnValue(<div />);
+    const view = render(
+      <TrpcTestProviders
+        client={fakeTrpcClient((path) => {
+          if (path !== "comments.getUserConversations") throw new Error(path);
+          return [
+            {
+              id: "ticket-convo",
+              title: "Support ticket",
+              updatedAt: new Date(),
+              users: [
+                {
+                  userId: "reader",
+                  lastReadAt: new Date(),
+                  userData: { username: "Reader", avatar: null },
+                },
+              ],
+            },
+          ];
+        })}
+        queryClient={queryClient}
+      >
+        <ChatPanelBody
+          isPhone={false}
+          isWide={false}
+          onToggleWide={() => {}}
+          onClose={() => {}}
+        />
+      </TrpcTestProviders>,
+    );
+    await waitFor(() => expect(chatConvoSpy).toHaveBeenCalled());
+    expect(chatConvoSpy.mock.calls[0]?.[0].onMessageUser).toBeUndefined();
+    expect(promptSpy.mock.calls[0]?.[0].compact).toBe(true);
+
+    // Switching to Tavern still renders cleanly without exposing tavern messaging.
+    chatConvoSpy.mockClear();
+    act(() => {
+      getDefaultStore().set(chatPanelAtom, { owner: "panel", tab: "tavern" });
+    });
+    expect(await view.findByText("Restricted tavern")).toBeTruthy();
+    expect(banInfoSpy).toHaveBeenCalled();
+    expect(chatConvoSpy.mock.calls.every((call) => !call[0].convoTitle)).toBe(true);
+    expect(
+      chatConvoSpy.mock.calls.every((call) => call[0].onMessageUser === undefined),
+    ).toBe(true);
+  });
+}
+
+it("passes direct messaging through to TavernPane for unrestricted users", async () => {
+  getDefaultStore().set(chatPanelAtom, { owner: "panel", tab: "tavern" });
+  mockUserContextValue({
+    data: {
+      userId: "reader",
+      role: "USER",
+      tutorialOn: true,
+      chatMuted: false,
+      mutedConversationIds: [],
+      unmutedTavernIds: [],
+      isBanned: false,
+      isSilenced: false,
+    },
+    notifications: [],
+    updateNotifications: vi.fn(),
+  } as never);
+  vi.spyOn(taverns, "useTaverns").mockReturnValue({
+    availTaverns: ["Global"],
+    localTavern: "Global",
+    canAccessGlobal: true,
+    isLoading: false,
+  } as never);
+  vi.spyOn(mutes, "useChatMutes").mockReturnValue({
+    chatMuted: false,
+    isSilenced: () => false,
+  } as never);
+  const chatConvoSpy = vi
+    .spyOn(chatConversation, "ChatConversation")
+    .mockReturnValue(<div />);
+  render(
+    <TrpcTestProviders
+      client={fakeTrpcClient((path) => {
+        throw new Error(path);
+      })}
+      queryClient={queryClient}
+    >
+      <ChatPanelBody
+        isPhone={false}
+        isWide={false}
+        onToggleWide={() => {}}
+        onClose={() => {}}
+      />
+    </TrpcTestProviders>,
+  );
+  await waitFor(() => expect(chatConvoSpy).toHaveBeenCalled());
+  expect(chatConvoSpy.mock.calls[0]?.[0].convoTitle).toBe("Global");
+  expect(chatConvoSpy.mock.calls[0]?.[0].onMessageUser).toEqual(expect.any(Function));
 });

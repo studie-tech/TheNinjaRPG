@@ -64,6 +64,7 @@ import {
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
+import { getBanOrSilenceRestriction } from "@/utils/permissions";
 import { selectUserWithoutPosition, useUserDataSelector } from "@/utils/UserContext";
 
 /**
@@ -111,6 +112,9 @@ export default function ChatPanelBody({
   }, [isPhone, panel.tab, panel.conversationId, panel.startWith]);
 
   if (!userData) return null;
+  const messageUser = getBanOrSilenceRestriction(userData)
+    ? undefined
+    : openMessageWith;
   const inboxNews = mutes.chatMuted ? 0 : getInboxNews(notifications);
   const tavernMentions = countTavernUnread(userData, mentions, tavernActivity);
   const activeTab: ChatTab =
@@ -244,11 +248,11 @@ export default function ChatPanelBody({
           ) : showPhoneList ? (
             <PhoneChatList onOpen={setPhoneChat} />
           ) : (isPhone ? activeTab : tab.id) === "inbox" ? (
-            <InboxPane hideRail={isPhone} onMessageUser={openMessageWith} />
+            <InboxPane hideRail={isPhone} onMessageUser={messageUser} />
           ) : (
             <TavernPane
               fixedTavern={phoneChat?.kind === "tavern" ? phoneChat.tavern : undefined}
-              onMessageUser={openMessageWith}
+              onMessageUser={messageUser}
               onClose={onClose}
             />
           )}
@@ -265,7 +269,7 @@ function TavernPane({
   onClose,
 }: {
   fixedTavern?: string;
-  onMessageUser: (user: ChatStartUser) => void;
+  onMessageUser?: (user: ChatStartUser) => void;
   onClose: () => void;
 }) {
   const { data: userData } = useUserDataSelector(selectUserWithoutPosition);
@@ -446,7 +450,7 @@ function InboxPane({
   onMessageUser,
 }: {
   hideRail: boolean;
-  onMessageUser: (user: ChatStartUser) => void;
+  onMessageUser?: (user: ChatStartUser) => void;
 }) {
   const { data: userData } = useUserDataSelector((u) => ({ userId: u.userId }));
   const [panel, setPanel] = useAtom(chatPanelAtom);
@@ -489,6 +493,7 @@ function InboxPane({
   const newConversation = (
     <NewConversationPrompt
       key={startWith?.userId ?? "new"}
+      compact
       newButton={
         <span className="text-muted-foreground hover:text-foreground flex h-[36px] w-[36px] items-center justify-center rounded-full border border-dashed">
           <Plus className="h-[16px] w-[16px]" aria-hidden />
@@ -904,11 +909,13 @@ type InboxConversation = RouterOutputs["comments"]["getUserConversations"][numbe
 
 type PhoneChat = { kind: "tavern"; tavern: string } | { kind: "inbox" };
 
-/** Refresh the chat overview for tutorial eligibility and mute preferences only. */
+/** Refresh the chat overview for tutorial eligibility, mute preferences and ban/silence status only. */
 const selectChatOverviewUser = (user: NonNullable<UserWithRelations>) => ({
   tutorialOn: user.tutorialOn,
   userQuests: user.userQuests,
   chatMuted: user.chatMuted,
   mutedConversationIds: user.mutedConversationIds,
   unmutedTavernIds: user.unmutedTavernIds,
+  isBanned: user.isBanned,
+  isSilenced: user.isSilenced,
 });

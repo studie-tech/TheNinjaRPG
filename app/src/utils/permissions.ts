@@ -515,12 +515,17 @@ export const getConversationComposeRestriction = (
         sendRestriction?: string | null;
         isStaffAvailable?: boolean;
         isPublic?: boolean;
+        /** Creator of the linked support ticket, as the server resolved it. */
+        supportTicketCreatorId?: string | null;
       }
     | null
     | undefined,
-  supportTicketCreatedByUserId: string | null | undefined,
+  supportTicketCreatedByUserId?: string | null,
 ): string | null => {
   if (convo?.sendRestriction) return convo.sendRestriction;
+  // Views opened outside the ticket page (inbox, chat panel) know the ticket only
+  // through the conversation, so fall back to the creator the server attached.
+  const ticketCreatorId = supportTicketCreatedByUserId ?? convo?.supportTicketCreatorId;
   const messagingRestriction = user ? getMessagingRestriction(user) : null;
   if (!user || !messagingRestriction) return messagingRestriction;
   // Only banned/silenced users may post in staff conversations (own help tickets).
@@ -528,11 +533,11 @@ export const getConversationComposeRestriction = (
   if ((!user.isBanned && !user.isSilenced) || !convo?.isStaffAvailable) {
     return messagingRestriction;
   }
-  if (canReplyToStaffConversationWhileRestricted(user, supportTicketCreatedByUserId)) {
+  if (canReplyToStaffConversationWhileRestricted(user, ticketCreatorId)) {
     // A public ticket's replies are public posts, which a ban or silence forbids.
     return convo.isPublic ? RESTRICTED_PUBLIC_TICKET_REPLY_MESSAGE : null;
   }
-  return supportTicketCreatedByUserId
+  return ticketCreatorId
     ? RESTRICTED_SUPPORT_TICKET_REPLY_MESSAGE
     : RESTRICTED_STAFF_CONVERSATION_MESSAGE;
 };

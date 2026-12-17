@@ -520,14 +520,17 @@ const communicationPolicyColumns = {
   approvedUserIds: parentalControl.approvedUserIds,
 };
 
-/** Build the reader lookup for `getConversationComments`: the role that grants conversation access. */
+/**
+ * Build the reader lookup for `getConversationComments`: the `role` that grants conversation
+ * access and the `isBanned`/`isSilenced` flags that gate support-ticket creator lookups.
+ */
 export const findUserDataForGetConversationComments = (
   client: Pick<DrizzleClient, "query">,
   ctx: { userId: string },
 ) =>
   client.query.userData.findFirst({
     where: eq(userData.userId, ctx.userId),
-    columns: { role: true },
+    columns: { role: true, isBanned: true, isSilenced: true },
   });
 
 /**

@@ -497,7 +497,15 @@ export const commentsRouter = createTRPCRouter({
       }
 
       const lastReadAt = convo.isPublic ? undefined : new Date();
-      const [comments] = await Promise.all([
+      // A banned/silenced player may still reply to their own private ticket from any
+      // view, so the composer needs the ticket's creator even where the client does not
+      // know it. Public tickets are never replyable while restricted and mask staff IDs.
+      const needsTicketCreator =
+        convo.isStaffAvailable &&
+        !convo.isPublic &&
+        !convo.supportTicketCreatorId &&
+        (user.isBanned || user.isSilenced);
+      const [comments, linkedSupportTicket] = await Promise.all([
         selectConversationCommentForGetConversationComments(
           ctx.drizzle,
           user,
@@ -506,11 +514,16 @@ export const commentsRouter = createTRPCRouter({
           input,
           skip,
         ),
+        needsTicketCreator
+          ? findSupportTicketForConversation(ctx.drizzle, convo)
+          : undefined,
         // Update last read
         ...(lastReadAt
           ? [updateUserConversationReadAt(ctx.drizzle, ctx, convo, lastReadAt)]
           : []),
       ]);
+      const supportTicketCreatorId =
+        convo.supportTicketCreatorId ?? linkedSupportTicket?.createdByUserId ?? null;
       const nextCursor = cursorAfter(comments);
       // Staff read these in private: messages stored with media from hosts their author
       // chose show those as links.
@@ -522,7 +535,7 @@ export const commentsRouter = createTRPCRouter({
         : comments;
       return {
         restrictionMessage: null,
-        convo: { ...convo, ...(lastReadAt && { lastReadAt }) },
+        convo: { ...convo, supportTicketCreatorId, ...(lastReadAt && { lastReadAt }) },
         data: shownComments,
         nextCursor: nextCursor,
       };

@@ -1,0 +1,1 @@
+CREATE INDEX `SupportTicket_conversationId_idx` ON `SupportTicket` (`conversationId`);

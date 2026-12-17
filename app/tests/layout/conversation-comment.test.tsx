@@ -1152,3 +1152,50 @@ describe("compact message reactions", () => {
     }
   });
 });
+
+describe("restricted comment actions", () => {
+  it.each([false, true])(
+    "hides reaction, edit and delete controls for banned users while keeping quote available (compact: %p)",
+    (compact) => {
+      mockUserContextValue({
+        data: {
+          userId: "friend",
+          username: "Friend",
+          role: "USER",
+          isBanned: true,
+          isSilenced: false,
+        },
+      } as never);
+      vi.spyOn(Confirm, "default").mockImplementation(({ triggerLabel }) => (
+        <button type="button" aria-label={triggerLabel ?? "Delete message"} />
+      ));
+      const toggleReaction = vi.fn();
+      const setQuoteId = vi.fn();
+      const view = render(
+        <CommentOnConversation
+          comment={{ ...comment, reactions: { "👍": ["Ana"] } }}
+          user={user}
+          compact={compact}
+          canEdit={true}
+          toggleReaction={toggleReaction}
+          setQuoteId={setQuoteId}
+        >
+          {comment.content}
+        </CommentOnConversation>,
+      );
+      expect(view.queryByRole("button", { name: "Add reaction" })).toBeNull();
+      expect(view.queryByRole("button", { name: "Edit message" })).toBeNull();
+      expect(view.queryByRole("button", { name: /Delete/i })).toBeNull();
+      // Existing reactions stay readable with aria-disabled and do not toggle.
+      const reactionButton = view.getByRole("button", { name: /reacted by Ana/ });
+      expect(reactionButton.getAttribute("aria-disabled")).toBe("true");
+      fireEvent.click(reactionButton);
+      expect(toggleReaction).not.toHaveBeenCalled();
+      const quoteButton = view.getByRole("button", {
+        name: compact ? "Reply" : "Quote Friend",
+      });
+      fireEvent.click(quoteButton);
+      expect(setQuoteId).toHaveBeenCalledWith(comment.id);
+    },
+  );
+});
