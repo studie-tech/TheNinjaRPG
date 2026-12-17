@@ -730,6 +730,209 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         ],
       },
     },
+    {
+      files: [
+        "https://uploadthing.b-cdn.net/f/content-vbeLKbGzdqybYdzHXB43D.webp",
+        "https://uploadthing.b-cdn.net/f/thumbnail-IBM5hfJqf25q2mkxeOIs1.png",
+      ],
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "ivory" },
+          { slot: "head", profile: "head-hard", color: "ivory", eyes: "brown" },
+          {
+            slot: "legs",
+            profile: "loose-training-trousers",
+            color: "black",
+            materialColors: {
+              trim: "black",
+              cloth: "black",
+              leather: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "footarmour",
+            color: "silver",
+            materialColors: { trim: "blue", metal: "silver" },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "plate",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              cloth: "black",
+              gem: "blue",
+              leather: "black",
+              trim: "blue",
+            },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "field-shoulder-guards",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              cloth: "silver",
+              leather: "silver",
+              trim: "blue",
+            },
+          },
+          {
+            slot: "FOREARMS",
+            profile: "armarmour",
+            color: "silver",
+            materialColors: {
+              cloth: "silver",
+              secondary: "silver",
+              trim: "blue",
+              leather: "silver",
+            },
+          },
+          {
+            slot: "SHINS",
+            profile: "legarmour",
+            color: "silver",
+            materialColors: { metal: "silver", leather: "silver", trim: "blue" },
+          },
+          {
+            slot: "HEAD",
+            profile: "headwear-6c7ff7217b",
+            color: "silver",
+            materialColors: { trim: "blue", cloth: "blue", metal: "silver" },
+          },
+          {
+            slot: "SASH",
+            profile: "ragged-guard-sash",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+              secondary: "blue",
+              trim: "silver",
+              leather: "blue",
+            },
+          },
+          {
+            slot: "FACE",
+            profile: "smooth-face-mask",
+            color: "silver",
+            materialColors: {
+              cloth: "silver",
+              trim: "silver",
+              leather: "black",
+              gem: "blue",
+            },
+          },
+          { slot: "HAND_1", profile: "hammer", color: "silver" },
+        ],
+      },
+    },
+    {
+      files: [
+        "https://uploadthing.b-cdn.net/f/content-FXT177HCfitw5HcwRPNGs.webp",
+        "https://uploadthing.b-cdn.net/f/thumbnail-XbcuO6HfiX-wEATHqyNJk.png",
+      ],
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "olive" },
+          { slot: "head", profile: "head-soft", color: "olive", eyes: "brown" },
+          { slot: "hair", profile: "hair-parted", color: "black" },
+          {
+            slot: "legs",
+            profile: "pants",
+            color: "black",
+            materialColors: {
+              trim: "black",
+              cloth: "black",
+              leather: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              trim: "black",
+              cloth: "black",
+              leather: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "court-coat",
+            color: "black",
+            materialColors: {
+              trim: "gold",
+              cloth: "black",
+              leather: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "FACE",
+            profile: "smooth-face-mask",
+            color: "white",
+            materialColors: {
+              cloth: "white",
+              trim: "gold",
+              leather: "black",
+              gem: "black",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "tide-trident",
+            color: "tide-blue",
+            materialColors: {
+              wood: "tide-dark",
+              metal: "silver",
+              trim: "tide-gold",
+              gem: "tide-light",
+            },
+          },
+        ],
+      },
+    },
     ...equippedNpcAppearances,
     {
       files: ["nhCBiKL9j_K2_a53BLpnL.png", "thumbnail-sFsXKkXBcfLmYY8Qfnl1z.png"],
@@ -11149,6 +11352,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             profile: "segmented-field-vest",
             color: "blue",
             materialColors: {
+              trim: "black",
               cloth: "blue",
               leather: "gold",
               secondary: "blue",
