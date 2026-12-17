@@ -31,6 +31,7 @@ const payload = (status: KessenMatchPayload["status"]): KessenMatchPayload =>
     lesson: null,
     tier: "GENIN",
     startedAt: new Date(0),
+    mercy: false,
     borrowed: [],
     result: null,
     view: {

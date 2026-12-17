@@ -169,3 +169,16 @@ export const kessenEndNeedsHubRefresh = (match: KessenMatchPayload) =>
   !!match.result?.chapterWin ||
   !!match.result?.firstWin ||
   !!match.result?.lessonCompleted;
+
+/**
+ * Today's lost matches of a quest duel once one of its matches ended: one more for a
+ * finished match the player did not win, as the server counts them; conceded and expired
+ * matches leave the count.
+ */
+export const getQuestDuelLossesAfterEnd = (
+  current: { losses: number } | undefined,
+  match: KessenMatchPayload,
+) =>
+  current && match.status === "FINISHED" && match.result?.winner !== 0
+    ? { losses: current.losses + 1 }
+    : current;

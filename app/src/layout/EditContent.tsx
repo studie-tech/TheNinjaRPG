@@ -2431,6 +2431,9 @@ export const FORM_LABEL_MAP: Record<string, string> = {
   contract: "Silent Blade contract (1 to 8; 8 is the captain's)",
   ghost: "Must stay unseen (no alarm raised)",
   npcKey: "Kessen opponent",
+  deckShare:
+    "Kessen opponent deck (% of the player's deck provision; 0 plays its signature deck)",
+  mercyLosses: "Kessen lost matches a day before taking one round wins (0 never)",
   enemyHealth: "Enemy health (% of a normal run)",
   enemyDamage: "Enemy damage (% of a normal run)",
   nextObjectiveId: "Next Objective ID",

@@ -144,6 +144,7 @@ const payloadOf = (state: MatchState, version = 1): KessenMatchPayload => ({
   lesson: null,
   tier: "GENIN",
   startedAt: new Date(0),
+  mercy: false,
   view: viewFor(state, 0),
   borrowed: [],
   result: null,

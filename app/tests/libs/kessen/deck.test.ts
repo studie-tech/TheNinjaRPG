@@ -5,6 +5,7 @@ import {
   catalogById,
   collapseDeckCards,
   type DeckFaction,
+  deckProvision,
   deckSize,
   expandDeckCards,
   fillWithBorrowed,
@@ -16,6 +17,7 @@ import {
   loanerDeck,
   loanerFaction,
   loanerReserve,
+  matchedDeck,
   normalizeDeckCards,
   rotatingFaction,
   starterDeck,
@@ -482,6 +484,70 @@ describe("loanerDeck", () => {
       cards: KESSEN_SEED_CATALOG,
     });
     expect(state.seats[0].hand.length).toBe(10);
+  });
+});
+
+describe("matchedDeck", () => {
+  const leaderId = KESSEN_STARTER_LEADERS.AKASUMI;
+  const build = (provision: number, seed = "match") =>
+    matchedDeck({ leaderId, provision, seed, cards: KESSEN_SEED_CATALOG });
+
+  it("builds a valid deck around the leader at or below the target provision", () => {
+    for (const target of [110, 120, 130, 140]) {
+      for (const seed of ["a", "b", "c", "d"]) {
+        const deck = build(target, seed);
+        if (!deck) throw new Error(`No deck for ${target}`);
+        expect(deck.leaderId).toBe(leaderId);
+        expect(validateDeck(deck, CATALOG).ok).toBe(true);
+        const provision = deckProvision(deck.cards, KESSEN_SEED_CATALOG);
+        expect(provision).toBeLessThanOrEqual(target);
+        // The loaner's rarity weights and quotas fill high budgets only part of the way.
+        if (target <= 130) expect(provision).toBeGreaterThan(target - 15);
+      }
+    }
+  });
+
+  it("is deterministic per seed and target", () => {
+    expect(build(125, "x")).toEqual(build(125, "x"));
+    expect(
+      new Set(["x", "y", "z", "w"].map((seed) => JSON.stringify(build(125, seed))))
+        .size,
+    ).toBeGreaterThan(1);
+  });
+
+  it("raises a target too low to build until a valid deck comes out", () => {
+    const deck = build(20);
+    if (!deck) throw new Error("No deck");
+    expect(validateDeck(deck, CATALOG).ok).toBe(true);
+    expect(deckProvision(deck.cards, KESSEN_SEED_CATALOG)).toBeGreaterThan(20);
+  });
+
+  it("builds nothing for an unknown leader or a card that is not one", () => {
+    expect(
+      matchedDeck({
+        leaderId: "missing",
+        provision: 120,
+        seed: "s",
+        cards: KESSEN_SEED_CATALOG,
+      }),
+    ).toBeNull();
+    expect(
+      matchedDeck({
+        leaderId: cid("Musashi Ken Swordsman"),
+        provision: 120,
+        seed: "s",
+        cards: KESSEN_SEED_CATALOG,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("deckProvision", () => {
+  it("sums the provision of every copy", () => {
+    const starter = starterDeck("AKASUMI");
+    expect(deckProvision(starter.cards, KESSEN_SEED_CATALOG)).toBe(
+      STARTER_TABLE.AKASUMI[0],
+    );
   });
 });
 

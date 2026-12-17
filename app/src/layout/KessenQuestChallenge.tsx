@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Gauge,
   GraduationCap,
+  HandHeart,
   Hourglass,
   Play,
   ScrollText,
@@ -29,6 +30,7 @@ import {
 } from "@/layout/QuestChallenge";
 import { TowerDefenseStat } from "@/layout/TowerDefenseLobby";
 import type { DeckFaction } from "@/libs/kessen/deck";
+import { questDuelMercy, questDuelSettings } from "@/libs/kessen/questDuel";
 import type { findQuestChallenge } from "@/libs/quest/challenge";
 import { cn } from "@/libs/shadui";
 import { parseHtml } from "@/utils/parse";
@@ -37,7 +39,7 @@ import { hasReward } from "@/validators/rewards";
 
 /**
  * The briefing of a quest's Duel at the Table challenge, shown in full only at the
- * objective's position: the opponent, the AI's tier, the deck to bring and the start.
+ * objective's position: the opponent, the AI's tier, the deck to bring, the mercy rule and the start.
  * Elsewhere it only points the way there. The match pays nothing but the objective.
  * While a match or duel is unfinished (`resume`), the start gives way to its table: this
  * duel's own when the player left it for the hall, otherwise the one blocking the seat.
@@ -53,6 +55,8 @@ export const KessenQuestChallenge = (props: {
   decks: readonly KessenDeckSummary[];
   defaultDeckId: string | null | undefined;
   loanerFaction: DeckFaction;
+  /** The duel's matches lost today, for its mercy rule; undefined while unknown. */
+  lossesToday?: number;
   /** Lemu's Academy lessons completed and in all; null once the player graduated. */
   academy?: { completed: number; total: number } | null;
   isStarting: boolean;
@@ -86,6 +90,7 @@ export const KessenQuestChallenge = (props: {
       />
     );
   const name = KESSEN_NPC_NAMES[objective.npcKey];
+  const { deckShare, mercyLosses } = questDuelSettings(objective);
   const { resume } = props;
   const concedable = resume && !resume.isThisDuel && !resume.isPlayerDuel;
   const offersConcede = concedable && challenge.available;
@@ -117,7 +122,9 @@ export const KessenQuestChallenge = (props: {
         <TowerDefenseStat
           icon={<Swords className="h-5 w-5 text-red-500" />}
           label="Opponent"
-          value={`${name}'s signature deck`}
+          value={
+            deckShare > 0 ? `${deckShare}% of your deck` : `${name}'s signature deck`
+          }
         />
         <TowerDefenseStat
           icon={<Gauge className="h-5 w-5 text-amber-500" />}
@@ -132,9 +139,18 @@ export const KessenQuestChallenge = (props: {
         </p>
       ) : null}
       <p className="text-muted-foreground text-sm">
-        Win a best-of-three match against {name}&apos;s signature deck. This duel earns
-        no ryo, cards or Circuit progress; it counts only for the quest.
+        {deckShare > 0
+          ? `Win a best-of-three match against ${name}, who builds a deck worth ${deckShare}% of the provision of the deck you bring.`
+          : `Win a best-of-three match against ${name}'s signature deck.`}{" "}
+        This duel earns no ryo, cards or Circuit progress; it counts only for the quest.
       </p>
+      {mercyLosses > 0 && challenge.available && !challenge.done ? (
+        <MercyNote
+          name={name}
+          mercyLosses={mercyLosses}
+          lossesToday={props.lossesToday}
+        />
+      ) : null}
       {props.academy && !challenge.done ? (
         <AcademyNote completed={props.academy.completed} total={props.academy.total} />
       ) : null}
@@ -235,6 +251,46 @@ export const KessenQuestChallenge = (props: {
           </Button>
         )}
       </div>
+    </div>
+  );
+};
+
+/**
+ * The duel's mercy rule: how many lost matches today it takes, or, once reached, that one
+ * round won completes the duel until the UTC day ends.
+ */
+const MercyNote = (props: {
+  name: string;
+  mercyLosses: number;
+  lossesToday: number | undefined;
+}) => {
+  const losses = props.lossesToday;
+  const active = losses !== undefined && questDuelMercy(losses, props.mercyLosses);
+  return (
+    <div
+      className={cn(
+        "flex items-start gap-2 rounded-lg border p-2 text-sm",
+        active ? "border-green-500/60 bg-green-500/10" : "bg-muted/40",
+      )}
+    >
+      <HandHeart
+        className={cn(
+          "mt-0.5 h-5 w-5 shrink-0",
+          active ? "text-green-500" : "text-sky-500",
+        )}
+        aria-hidden
+      />
+      <p>
+        {active
+          ? `${props.name} goes easy on you for the rest of the day: win a single round and the duel counts.`
+          : `After ${props.mercyLosses} lost matches today, winning a single round is enough.`}
+        {!active && losses !== undefined ? (
+          <span className="text-muted-foreground">
+            {" "}
+            Lost today: {losses} of {props.mercyLosses}.
+          </span>
+        ) : null}
+      </p>
     </div>
   );
 };

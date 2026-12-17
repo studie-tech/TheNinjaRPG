@@ -8,6 +8,7 @@ import {
   getKessenHubAfterEnd,
   getKessenHubAfterTurn,
   getKessenMatchCache,
+  getQuestDuelLossesAfterEnd,
   kessenEndNeedsHubRefresh,
   kessenGrantsPacks,
   kessenResultGrantsItems,
@@ -103,6 +104,11 @@ export const useKessenMatch = (matchId: string | null) => {
     )
       void utils.kessen.getHub.invalidate();
     if (granted.length > 0 || grantsItems) void invalidateInventory();
+    if (ended && confirmed.challenge)
+      utils.kessen.getQuestDuelLosses.setData(
+        { ...confirmed.challenge, npcKey: confirmed.npcKey },
+        (current) => getQuestDuelLossesAfterEnd(current, confirmed),
+      );
     await Promise.all([
       matchCache.updateCache(
         (current) => getKessenMatchCache(current, confirmed),

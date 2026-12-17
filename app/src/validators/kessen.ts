@@ -146,6 +146,8 @@ export interface KessenMatchPayload {
   startedAt: Date;
   /** The quest objective a challenge match is played for; absent for every other match. */
   challenge?: QuestChallengeRequest | null;
+  /** A quest duel under its mercy rule, which taking one round completes. */
+  mercy: boolean;
   view: MatchView;
   /** Card item ids that were lent for this match (loaner or fill). */
   borrowed: string[];
@@ -335,6 +337,8 @@ export interface KessenStoredMatch {
    * records the objective and the match pays nothing else. Absent for every other match.
    */
   challenge?: QuestChallengeRequest | null;
+  /** A quest duel started under its mercy rule: taking one round completes it. */
+  mercy?: boolean;
   pool: KessenCard[];
   aiDeck: string[];
   borrowed: string[];

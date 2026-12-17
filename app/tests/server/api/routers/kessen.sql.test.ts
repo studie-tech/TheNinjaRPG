@@ -31,7 +31,12 @@ import {
 } from "@/libs/kessen/academy";
 import { aiRng, decide } from "@/libs/kessen/ai";
 import { kessenCardToCardData, snapshotCatalog } from "@/libs/kessen/catalog";
-import { KESSEN_DECK_RULES, starterDeck } from "@/libs/kessen/deck";
+import {
+  collapseDeckCards,
+  deckProvision,
+  KESSEN_DECK_RULES,
+  starterDeck,
+} from "@/libs/kessen/deck";
 import { createMatch } from "@/libs/kessen/engine";
 import { kessenNpc } from "@/libs/kessen/npcs";
 import { buildKessenPackEffects } from "@/libs/kessen/packContents";
@@ -238,20 +243,27 @@ const moveTo = async (location: {
   latitude: number;
 }) => (await db()).update(userData).set(location).where(eq(userData.userId, PLAYER));
 
-/** An active mission whose one objective is a Duel at the Table at `TABLE_SPOT`. */
-const assignTableChallenge = async (rules: object) => {
+/**
+ * An active mission whose one objective is a Duel at the Table at `TABLE_SPOT`; `omit`
+ * leaves settings out of the stored objective, as in content saved before them.
+ */
+const assignTableChallenge = async (rules: object, omit: readonly string[] = []) => {
   await insertQuests([
     {
       id: TABLE_REQUEST.questId,
       questType: "mission",
       content: {
         objectives: [
-          WinKessenChallenge.parse({
-            id: TABLE_REQUEST.objectiveId,
-            task: "win_kessen_challenge",
-            ...TABLE_SPOT,
-            ...rules,
-          }),
+          Object.fromEntries(
+            Object.entries(
+              WinKessenChallenge.parse({
+                id: TABLE_REQUEST.objectiveId,
+                task: "win_kessen_challenge",
+                ...TABLE_SPOT,
+                ...rules,
+              }),
+            ).filter(([key]) => !omit.includes(key)),
+          ) as ReturnType<typeof WinKessenChallenge.parse>,
         ],
         reward: ObjectiveReward.parse({}),
         sceneBackground: "",
@@ -273,6 +285,43 @@ const tableGoal = async () => {
   return (row?.questData as QuestTrackerType[] | null)
     ?.find((tracker) => tracker.id === TABLE_REQUEST.questId)
     ?.goals.find((entry) => entry.id === TABLE_REQUEST.objectiveId);
+};
+
+/** Starts the table challenge's duel with the AKASUMI loaner. */
+const startTableDuel = async (caller: Awaited<ReturnType<typeof api>>) => {
+  const started = await caller.startMatch({
+    npcKey: "lemu",
+    mode: "standard",
+    deck: { source: "loaner", faction: "AKASUMI" },
+    challenge: TABLE_REQUEST,
+    replaceActive: true,
+  });
+  if (!started.success || !("match" in started) || !started.match)
+    throw new Error(started.message);
+  return started.match;
+};
+
+/** Loses a match by keeping the hand and passing every turn; returns the last response. */
+const passOut = async (caller: Awaited<ReturnType<typeof api>>, matchId: string) => {
+  for (let turn = 0; turn < 40; turn++) {
+    const { match } = await caller.getMatch({ matchId });
+    if (match?.status !== "ACTIVE") throw new Error("The match ended unseen");
+    const action: KessenAction =
+      match.view.phase === "mulligan" ? { t: "mull", cards: [] } : { t: "pass" };
+    const response = await caller.playTurn({ matchId, version: match.version, action });
+    expect(response.success, response.message).toBe(true);
+    if ("match" in response && response.match?.status !== "ACTIVE") return response;
+  }
+  throw new Error("The match did not end");
+};
+
+/** The provision of one seat's deck in a stored match. */
+const seatProvision = async (matchId: string, seat: 0 | 1) => {
+  const stored = (await matchRow(matchId))?.state as unknown as KessenStoredMatch;
+  const ids = Object.entries(stored.engine.inst)
+    .filter(([id]) => id.startsWith(`s${seat}-`))
+    .map(([, cardId]) => cardId);
+  return deckProvision(collapseDeckCards(ids), POOL);
 };
 
 /** Plays a lesson match to its end along the coach's advice. */
@@ -1587,7 +1636,7 @@ describeWithDatabase("kessen router", () => {
   });
 
   it("completes the challenge objective on a win and pays nothing else", async () => {
-    await assignTableChallenge({ npcKey: "lemu", tier: "GENIN" });
+    await assignTableChallenge({ npcKey: "lemu", tier: "GENIN", mercyLosses: 0 });
     await insertQuests([
       {
         id: "duel-quest",
@@ -1665,5 +1714,88 @@ describeWithDatabase("kessen router", () => {
       challenge: TABLE_REQUEST,
     });
     expect(again.success).toBe(false);
+  });
+
+  it("plays a quest duel against a deck at the objective's share of the player's", async () => {
+    // Stored without its settings, the objective takes the default share of 90%.
+    await assignTableChallenge({ npcKey: "lemu", tier: "GENIN" }, [
+      "deckShare",
+      "mercyLosses",
+    ]);
+    await moveTo(TABLE_SPOT);
+    const match = await startTableDuel(await api());
+    const player = await seatProvision(match.id, 0);
+    const opponent = await seatProvision(match.id, 1);
+    expect(opponent).toBeLessThanOrEqual(Math.floor(player * 0.9));
+    expect(opponent).toBeGreaterThan(Math.floor(player * 0.9) - 15);
+    const signature = kessenNpc("lemu")?.standard.deck;
+    const stored = (await matchRow(match.id))?.state as unknown as KessenStoredMatch;
+    expect(collapseDeckCards(stored.aiDeck)).not.toEqual(
+      collapseDeckCards(
+        signature?.cards.flatMap((e) => Array(e.count).fill(e.itemId)) ?? [],
+      ),
+    );
+  });
+
+  it("plays a quest duel against the signature deck at a share of 0", async () => {
+    await assignTableChallenge({ npcKey: "lemu", tier: "GENIN", deckShare: 0 });
+    await moveTo(TABLE_SPOT);
+    const match = await startTableDuel(await api());
+    const stored = (await matchRow(match.id))?.state as unknown as KessenStoredMatch;
+    const signature = kessenNpc("lemu")?.standard.deck.cards ?? [];
+    expect(collapseDeckCards(stored.aiDeck)).toEqual(
+      collapseDeckCards(signature.flatMap((e) => Array(e.count).fill(e.itemId))),
+    );
+  });
+
+  it("lets one round complete a quest duel after the day's lost matches", async () => {
+    await assignTableChallenge({
+      npcKey: "lemu",
+      tier: "GENIN",
+      deckShare: 0,
+      mercyLosses: 2,
+    });
+    await moveTo(TABLE_SPOT);
+    const caller = await api();
+    const losses = () =>
+      caller.getQuestDuelLosses({ ...TABLE_REQUEST, npcKey: "lemu" });
+    expect(await losses()).toEqual({ losses: 0 });
+
+    const first = await startTableDuel(caller);
+    expect(first.mercy).toBe(false);
+    const lost = await passOut(caller, first.id);
+    expect(lost.message).toBe("You lost. Take your seat again when you are ready.");
+    expect(await losses()).toEqual({ losses: 1 });
+
+    // A conceded match is not a lost one.
+    const conceded = await startTableDuel(caller);
+    await caller.concede({ matchId: conceded.id, version: conceded.version });
+    expect(await losses()).toEqual({ losses: 1 });
+
+    await passOut(caller, (await startTableDuel(caller)).id);
+    expect(await losses()).toEqual({ losses: 2 });
+    expect((await tableGoal())?.done).toBeFalsy();
+
+    // Losses on another day do not count towards today's.
+    await (await db())
+      .update(kessenMatch)
+      .set({ finishedAt: new Date(periodStart("daily", new Date()).getTime() - 1) })
+      .where(eq(kessenMatch.id, first.id));
+    expect(await losses()).toEqual({ losses: 1 });
+    expect((await startTableDuel(caller)).mercy).toBe(false);
+    await passOut(caller, (await startTableDuel(caller)).id);
+
+    // Under the mercy rule a lost match completes the duel once the player took a round:
+    // on this seed the player takes Round 1 and loses the next two.
+    const merciful = await startTableDuel(caller);
+    expect(merciful.mercy).toBe(true);
+    await reseed(merciful.id, "seed-a");
+    const played = await playOut(merciful.id, { caller });
+    expect(played.match?.result?.winner).toBe(1);
+    expect(played.match?.view.history.map((round) => round.winner)).toEqual([0, 1, 1]);
+    expect(played.responses.at(-1)?.message).toBe(
+      "You lost. You took a round, and that counts today. Continue the quest in your logbook.",
+    );
+    expect((await tableGoal())?.done).toBe(true);
   });
 });
