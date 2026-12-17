@@ -170,6 +170,8 @@ const clearWaist = (clip: AnimationClip, wide: boolean) => {
 // Local elbow rotation vectors in degrees. Rotation about the forearm keeps
 // the weapon, fingers and any shield moving together without shifting the shoulder.
 const raisedWeaponTurns = new Map<string, { left?: Vector3; right?: Vector3 }>([
+  ["idle", { left: new Vector3(0, 20, 0), right: new Vector3(0, -28, 0) }],
+  ["die", { left: new Vector3(0, 20, 0), right: new Vector3(0, -20, 0) }],
   ["punch", { left: new Vector3(0, 0, -45), right: new Vector3(0, 0, 45) }],
   ["thrust", { left: new Vector3(10, -5, 39) }],
   ["block", { right: new Vector3(45, -15, 0) }],
@@ -204,17 +206,20 @@ const clearRaisedWeapon = (clip: AnimationClip, throwingStar: boolean) => {
     const angle = MathUtils.degToRad(axis.length());
     for (const [i, time] of track.times.entries()) {
       const phase = time / clip.duration;
-      // Return to the authored reach at impact or release. A long blade still
-      // needs clearance throughout the throwing motion.
-      const weight = throwingStar
-        ? 1 -
-          MathUtils.smoothstep(phase, 0.2, 0.44) +
-          MathUtils.smoothstep(phase, 0.58, 0.82)
-        : clip.name === "punch" && axis === turns.right
-          ? 1 -
-            MathUtils.smoothstep(phase, 0.13, 0.32) +
-            MathUtils.smoothstep(phase, 0.48, 0.76)
-          : 1;
+      // Restore the palms after dropping equipment and the striking arm at
+      // impact. Long blades need clearance throughout the throwing motion.
+      const weight =
+        clip.name === "die"
+          ? 1 - MathUtils.smoothstep(phase, 0.25, 0.55)
+          : throwingStar
+            ? 1 -
+              MathUtils.smoothstep(phase, 0.2, 0.44) +
+              MathUtils.smoothstep(phase, 0.58, 0.82)
+            : clip.name === "punch" && axis === turns.right
+              ? 1 -
+                MathUtils.smoothstep(phase, 0.13, 0.32) +
+                MathUtils.smoothstep(phase, 0.48, 0.76)
+              : 1;
       turn.setFromAxisAngle(direction, weight * angle);
       rotation
         .fromArray(track.values, 4 * i)

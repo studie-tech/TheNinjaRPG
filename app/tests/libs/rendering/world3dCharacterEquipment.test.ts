@@ -36,6 +36,7 @@ const fixture = (
   shape: "blade" | "shield" | "staff" | "head",
   follows = false,
   offset = 0.6,
+  handName = "hand_r",
 ) => {
   const root = new Group(),
     hand = new Bone(),
@@ -51,7 +52,7 @@ const fixture = (
     material = new MeshStandardMaterial(),
     mesh = new Mesh(geometry, material),
     end = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI);
-  hand.name = "hand_r";
+  hand.name = handName;
   hand.position.y = 1;
   root.add(hand);
   hand.add(socket);
@@ -63,10 +64,10 @@ const fixture = (
   socket.position.x = 0.04;
   mesh.position.y = offset;
   const clip = new AnimationClip("die", 1, [
-      new NumberKeyframeTrack("hand_r.position[x]", [0, 1], [0, 0.4]),
-      new NumberKeyframeTrack("hand_r.position[y]", [0, 0.5, 1], [1, 0.5, 0.05]),
+      new NumberKeyframeTrack(`${handName}.position[x]`, [0, 1], [0, 0.4]),
+      new NumberKeyframeTrack(`${handName}.position[y]`, [0, 0.5, 1], [1, 0.5, 0.05]),
       new QuaternionKeyframeTrack(
-        "hand_r.quaternion",
+        `${handName}.quaternion`,
         [0, 1],
         [0, 0, 0, 1, ...end.toArray()],
       ),
@@ -591,6 +592,23 @@ it.each([-1, 1])(
       point.fromBufferAttribute(points, i).applyMatrix4(f.mesh.matrixWorld);
       expect(side * point.x).toBeGreaterThanOrEqual(0.4999);
     }
+  },
+);
+
+it.each(["hand1", "hand-1"])(
+  "clears the fitted cuff on a short drop from %s",
+  (hand) => {
+    const f = fixture("head", false, 0, hand);
+    const side = hand === "hand1" ? 1 : -1;
+    f.clip.tracks[0]?.values.fill(side * 0.1);
+    f.clip.tracks[1]?.values.fill(0.6);
+    f.sample(0.22);
+    const start = f.socket.position.x;
+    f.sample(0.32);
+    expect(Math.abs(f.socket.position.x - start)).toBeLessThanOrEqual(0.281);
+    f.sample(1);
+    expect(side * f.socket.position.x - 0.2).toBeGreaterThanOrEqual(0.5599);
+    expect(f.floor()).toBeCloseTo(0.01, 5);
   },
 );
 
