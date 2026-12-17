@@ -916,8 +916,7 @@ export const characterModelAppearancePlan = (
             layer.profile === "open-travel-kimono"),
         beardSweep: layer === beard ? beardFit?.sweep : undefined,
         collarDrop:
-          beardFit?.drop &&
-          (layer.profile === beardFit.chest || layer.profile === beardFit.jewelry)
+          beardFit?.drop && beardFit.lowered.has(layer.profile)
             ? beardFit.drop
             : hatLayers &&
                 (layer.profile === "rugged-flak-jacket" || layer.profile === "plate")

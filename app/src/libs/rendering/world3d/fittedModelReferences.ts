@@ -596,8 +596,11 @@ export const rollsCloakRim = (layers: SpriteAppearance["layers"]) =>
 type Layer = SpriteAppearance["layers"][number];
 // A pendant on a beaded strand uses the bottom bead as its attachment point.
 // Each neckline changes that point, even when the torso rig is unchanged.
+const outerPendant = characterManifestReferenceValidator.parse(
+  fitted.necklace.onPlateBeads,
+);
 const beadedPendants = new Map([
-  ["plate", characterManifestReferenceValidator.parse(fitted.necklace.onPlateBeads)],
+  ["plate", outerPendant],
   [
     "hooded-cloak",
     characterManifestReferenceValidator.parse(fitted.necklace.onCloakBeads),
@@ -1219,7 +1222,8 @@ const fixedNecklines = new Set([
 export const beardFitFor = (beard: string | undefined, layers: readonly Layer[]) => {
   if (!beard || !collarBeards.has(beard)) return;
   let chest: string | undefined;
-  let jewelry: string | undefined;
+  const jewelry = new Set<string>();
+  let scarf = false;
   let helmet = false;
   let hood = false;
   for (const { slot, profile } of layers) {
@@ -1232,28 +1236,54 @@ export const beardFitFor = (beard: string | undefined, layers: readonly Layer[])
       if (slot !== "CHEST" || chest) return;
       chest = profile;
     } else if (profile === "beads" || profile === "necklace") {
-      if (jewelry) return;
-      jewelry = profile;
+      if (jewelry.has(profile)) return;
+      jewelry.add(profile);
     } else if (profile === "hood-horned" && slot === "HEAD") hood = true;
+    else if (profile === "scarf") scarf = true;
     else if (fixedNecklines.has(profile)) return;
     else if (profile === "helmet-horned") helmet = true;
   }
-  if (!chest && !jewelry) return;
+  if (!chest && !jewelry.size) return;
   const stubble = beard === facialHair.Stubble;
   const trimmed = beard === facialHair["Trimmed Beard"];
+  // The scarf fits over plate or a single chain on the shirt. The high
+  // wrap leaves too little room for a beard extending beyond the chin.
+  const wrappedPlate = scarf && chest === "plate" && !jewelry.size;
+  if (scarf) {
+    const wrappedChain = !chest && jewelry.size === 1 && jewelry.has("necklace");
+    if (!stubble || hood || helmet || !(wrappedPlate || wrappedChain)) return;
+  }
+  if (
+    jewelry.size === 2 &&
+    !(stubble && chest === "hooded-cloak") &&
+    !(beard === facialHair["Full Beard"] && !chest && !helmet)
+  )
+    return;
   // Only a close shave fits inside the horned hood over a jacket.
   if (hood && (!stubble || chest !== "leather")) return;
-  if (trimmed && (chest !== "plate" || jewelry)) return;
-  if (!stubble && helmet && jewelry === "beads") return;
+  if (trimmed && (chest !== "plate" || jewelry.size)) return;
+  if (!stubble && helmet && jewelry.has("beads")) return;
   // A strand over a shirt sits closer to the body than one draped over plate.
-  const drop = stubble ? 0 : chest ? 0.037 : jewelry === "beads" ? 0.012 : 0;
+  const drop = stubble
+    ? wrappedPlate || jewelry.size === 2
+      ? 0.036
+      : 0
+    : chest
+      ? 0.037
+      : jewelry.has("beads")
+        ? 0.012
+        : 0;
   const sweep =
     stubble || trimmed
       ? undefined
-      : beard === facialHair["Long Beard"] && jewelry === "beads"
+      : beard === facialHair["Long Beard"] && jewelry.has("beads")
         ? ("raised" as const)
         : ("swept" as const);
-  return { chest, jewelry, drop, sweep, hood };
+  // Lower only the wrap on plate. On a cloak the fastenings and collar
+  // move together so the jewelry stays anchored during head turns.
+  const lowered = wrappedPlate ? new Set(["scarf"]) : new Set(jewelry);
+  if (chest && !wrappedPlate) lowered.add(chest);
+  return { chest, jewelry, drop, lowered, sweep, hood, scarf };
 };
 
 // A saved equipment slot and the physical location on a character are independent.
@@ -5103,7 +5133,8 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
           !clearOfBeard.has(profile) &&
           !(cut?.hood && profile === "hood-horned") &&
           profile !== cut?.chest &&
-          profile !== cut?.jewelry &&
+          !(cut?.scarf && profile === "scarf") &&
+          !cut?.jewelry.has(profile) &&
           !beardClearance.get(profile)?.has(beard.profile),
       )
     )
@@ -5111,6 +5142,12 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
     const shape = openCollarBeards.get(beard.profile);
     if (!shape) return;
     result.set(beard.profile, shape);
+    // The folded cloak needs the longer outer chain to clear the beads
+    // when the neckline drops. A scarf on a shirt covers the short chain.
+    if (cut?.chest === "hooded-cloak" && cut.jewelry.size === 2)
+      result.set("necklace", outerPendant);
+    if (cut?.scarf && result.get("necklace") === lowerPendant)
+      result.set("necklace", strandPendant);
   }
   if (
     result.has("hooded-cloak") &&
