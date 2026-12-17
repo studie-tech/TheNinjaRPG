@@ -770,6 +770,27 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    [
+      "poison-salamander",
+      "ai-sprite-20261018-WsxviOuT_lkmv2TErd8L3-main-e96bb579be70.webp",
+    ],
+    [
+      "poison-salamander",
+      "ai-sprite-20261018-WsxviOuT_lkmv2TErd8L3-thumbnail-7cfed3f5f284.png",
+    ],
+    [
+      "komodo-dragon",
+      "ai-sprite-20261018-sxx4aPbgm0p71fG8yP4wp-main-7b4705f89df6.webp",
+    ],
+    [
+      "komodo-dragon",
+      "ai-sprite-20261018-sxx4aPbgm0p71fG8yP4wp-thumbnail-a1cb7dadb83b.png",
+    ],
+    ["reptile-king", "ai-sprite-20261018-Bq8WA_8nIM_SYGnOblCDs-main-e2767456e3cd.webp"],
+    [
+      "reptile-king",
+      "ai-sprite-20261018-Bq8WA_8nIM_SYGnOblCDs-thumbnail-e4e337e34258.png",
+    ],
     ["white-christmas-tree", "8rszGr5EN8qhMl8tFAttw.png"],
     ["cindermaw-hound", "9O50ShzZITygntGh-0_RT.png"],
     [
