@@ -77,6 +77,7 @@ type OutfitMotionSources = {
   wideWaist?: boolean;
   armClearance?: "punch" | "weapon" | "paired" | "throw";
   shieldArm?: 1 | -1;
+  raisedGrip?: "staff" | "wide" | "lantern";
   raisedJewelry?: boolean;
   walkClearance?: "regular" | "wide";
   drapes?: readonly Drape[];
@@ -122,7 +123,7 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     (sources.armClearance === "punch" && clip.name !== "punch")
   )
     return arms;
-  return clearRaisedWeapon(arms, sources.armClearance);
+  return clearRaisedWeapon(arms, sources.armClearance, sources.raisedGrip);
 };
 
 const beltedClips = new WeakMap<AnimationClip, AnimationClip>();
@@ -197,15 +198,47 @@ const pairedWeaponTurns = new Map<string, { left: Vector3; right?: Vector3 }>([
 ]);
 const pairedClips = new WeakMap<AnimationClip, AnimationClip>();
 
+// A curved blade or fan sweeps inwards above the wrist. The longer staff
+// needs a smaller turn on the draw and more space behind the shoulder.
+const lanternBlock = { left: new Vector3(20, 20, 0), right: new Vector3(45, -15, 0) };
+const wideDraw = { right: new Vector3(25, -32, 49) };
+const staffDraw = { right: new Vector3(26, -24, 38) };
+const staffThrow = { left: new Vector3(0, 0, -45), right: new Vector3(0, 0, 45) };
+const wideDraws = new WeakMap<AnimationClip, AnimationClip>();
+const staffClips = new WeakMap<AnimationClip, AnimationClip>();
+
 const clearRaisedWeapon = (
   clip: AnimationClip,
   clearance: NonNullable<OutfitMotionSources["armClearance"]>,
+  grip: OutfitMotionSources["raisedGrip"],
 ) => {
-  const throwingStar = clearance === "throw" && clip.name === "throw";
+  if (grip === "staff" && clip.name === "throw")
+    return turnElbows(clip, staffThrow, staffClips);
+  if (grip === "lantern" && clip.name === "block")
+    return turnElbows(clip, lanternBlock, pairedClips);
+  if ((grip === "staff" || grip === "wide") && clip.name === "shoot")
+    return grip === "staff"
+      ? turnElbows(clip, staffDraw, staffClips)
+      : turnElbows(clip, wideDraw, wideDraws);
   const paired = clearance === "paired" ? pairedWeaponTurns.get(clip.name) : undefined;
-  const turns = paired ?? raisedWeaponTurns.get(clip.name);
+  if (paired) return turnElbows(clip, paired, pairedClips);
+  const turns = raisedWeaponTurns.get(clip.name);
   if (!turns) return clip;
-  const cache = paired ? pairedClips : throwingStar ? starThrows : raisedWeaponClips;
+  const throwingStar = clearance === "throw" && clip.name === "throw";
+  return turnElbows(
+    clip,
+    turns,
+    throwingStar ? starThrows : raisedWeaponClips,
+    throwingStar,
+  );
+};
+
+const turnElbows = (
+  clip: AnimationClip,
+  turns: { left?: Vector3; right?: Vector3 },
+  cache: WeakMap<AnimationClip, AnimationClip>,
+  throwingStar = false,
+) => {
   const cached = cache.get(clip);
   if (cached) return cached;
   const tracks = clip.tracks.map((track) => {

@@ -296,6 +296,7 @@ export const loadCharacterModelAppearance = async (
         ? appearance.body
         : undefined;
     const shieldArm = plan.find(({ shieldArm }) => shieldArm)?.shieldArm;
+    const raisedGrip = plan.find((piece) => piece.raisedGrip)?.raisedGrip;
     const wideHat = fitted?.has("wide-hat");
     const armClearance =
       plan.find((piece) => piece.armClearance)?.armClearance ??
@@ -312,6 +313,7 @@ export const loadCharacterModelAppearance = async (
       ...(raisedJewelry ? { raisedJewelry } : {}),
       ...(shieldArm ? { shieldArm } : {}),
       ...(armClearance ? { armClearance } : {}),
+      ...(raisedGrip ? { raisedGrip } : {}),
       ...(walkClearance ? { walkClearance } : {}),
       ...(gloveClearance ? { gloveClearance, jacketGloves, sash, wideWaist } : {}),
     };
@@ -1042,6 +1044,7 @@ export const characterModelAppearancePlan = (
                   ? variants.motionSets?.main
                   : variants.motionSets?.offhand,
               isTwoHanded: twoHanded(layer),
+              raisedGrip: fitted ? raisedGripFor(layer) : undefined,
               // Reserving both hands also covers independent weapons. Only a
               // shared grip, such as a bow draw, must preserve the hand spacing.
               armClearance: !fitted
@@ -1053,6 +1056,7 @@ export const characterModelAppearancePlan = (
                         "paired-daggers",
                         "paired-katana",
                         "wayfinder-compass-spike-kit",
+                        "oathkeeper-lantern-kit",
                       ].includes(layer.profile)
                     ? weaponClearance
                     : undefined,
@@ -1063,6 +1067,16 @@ export const characterModelAppearancePlan = (
           : {}),
       }));
     });
+};
+
+// The lantern and blade meet during a block. Other props pass the temple
+// only when raised in the drawing hand.
+const raisedGripFor = (layer: SpriteLayer) => {
+  if (layer.profile === "oathkeeper-lantern-kit") return "lantern" as const;
+  if (layer.mirror) return undefined;
+  if (layer.profile === "caged-crystal-staff") return "staff" as const;
+  if (layer.profile === "fan" || layer.profile === "sickle") return "wide" as const;
+  return undefined;
 };
 
 /** Select the same body, physical-hand motion and finger grips for loading and background warmup. */
@@ -1145,6 +1159,7 @@ export const characterModelLayoutsMatch = (
       part.equipmentMotion === other?.equipmentMotion &&
       part.isTwoHanded === other?.isTwoHanded &&
       part.armClearance === other?.armClearance &&
+      part.raisedGrip === other?.raisedGrip &&
       part.motionPriority === other?.motionPriority &&
       (part.hiddenRegions?.size ?? 0) === (other?.hiddenRegions?.size ?? 0) &&
       [...(part.hiddenRegions ?? [])].every((region) =>

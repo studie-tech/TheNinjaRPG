@@ -195,6 +195,47 @@ it("separates paired weapons without changing the striking elbow or shared clips
   }
 });
 
+it("keeps the lamp guard and raised grips separate when sharing a motion", () => {
+  for (const name of ["block", "shoot", "throw"]) {
+    const tracks = ["elbow1", "elbow-1"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 1],
+          [0, 0, 0, 1, 0, 0, 0, 1],
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const fit = (raisedGrip?: "staff" | "wide" | "lantern") =>
+      composeCharacterOutfitMotion(clip, {
+        motions: references.male,
+        cloth: [],
+        armClearance: "paired",
+        raisedGrip,
+      });
+    const ordinary = fit();
+    const staff = fit("staff");
+    const fan = fit("wide");
+    const lamp = fit("lantern");
+    expect(fit()).toBe(ordinary);
+    expect(fit("staff")).toBe(staff);
+    expect(fit("wide")).toBe(fan);
+    expect(fit("lantern")).toBe(lamp);
+    if (name === "block") {
+      expect(lamp.tracks[0]?.values).not.toEqual(ordinary.tracks[0]?.values);
+      expect(lamp.tracks[1]?.values).toEqual(ordinary.tracks[1]?.values);
+      expect(staff).toBe(ordinary);
+      expect(fan).toBe(ordinary);
+    } else {
+      expect(lamp).toBe(ordinary);
+      expect(staff.tracks[1]?.values).not.toEqual(ordinary.tracks[1]?.values);
+      if (name === "shoot")
+        expect(fan.tracks[1]?.values).not.toEqual(staff.tracks[1]?.values);
+      else expect(fan).toBe(ordinary);
+    }
+  }
+});
+
 it("clears the off-hand blade during windup without redirecting the thrust", () => {
   const times = [0, 0.25, 0.43, 0.55, 1];
   const tracks = ["elbow1", "elbow-1", "arm1", "arm-1"].map(
