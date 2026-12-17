@@ -9,6 +9,7 @@ const rejectionClient = (
   target: Partial<UserData> = {},
   kageId = "kage",
   actor: Partial<UserData> = {},
+  activeWorldWar: { id: string } | null = null,
 ) => {
   let reads = 0;
   let writes = 0;
@@ -30,6 +31,9 @@ const rejectionClient = (
                 tutorialOn: false,
                 ...target,
               },
+      },
+      war: {
+        findFirst: async () => activeWorldWar,
       },
     },
     execute: async () => {
@@ -115,6 +119,17 @@ describe("Kage expulsion admission", () => {
       expect(result.message).toContain(target.anbuId ? "ANBU" : "clan");
       expect(client.writes()).toBe(0);
     }
+  });
+
+  it("blocks expelling village members during an active World War", async () => {
+    const client = rejectionClient({}, "kage", {}, { id: "ww-active" });
+    const result = await client.caller.kickMember({
+      userId: "member",
+      reason: "Repeated harassment of village members",
+    });
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("World War");
+    expect(client.writes()).toBe(0);
   });
 
   it("reports a lost atomic guard without logging or cleaning up membership", async () => {
