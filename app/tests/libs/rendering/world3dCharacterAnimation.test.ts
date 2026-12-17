@@ -117,6 +117,44 @@ it("clears the brim while retaining punch reach and shared source tracks", () =>
   expect(composeCharacterOutfitMotion(block, source)).toBe(block);
 });
 
+it("adjusts armed guards under a brim while preserving two-handed spacing", () => {
+  const identity = [0, 0, 0, 1];
+  const tracks = ["elbow1", "elbow-1", "head"].map(
+    (bone) =>
+      new QuaternionKeyframeTrack(
+        `${bone}.quaternion`,
+        [0, 0.22, 0.8, 1],
+        [...identity, ...identity, ...identity, ...identity],
+      ),
+  );
+  const source = {
+    motions: references.male,
+    cloth: [],
+    wideHat: true,
+    brimWeapon: true,
+  };
+  for (const name of ["block", "thrust", "shoot", "throw", "crossbow"]) {
+    const clip = new AnimationClip(name, 1, tracks);
+    const fitted = composeCharacterOutfitMotion(clip, source);
+    expect(composeCharacterOutfitMotion(clip, { ...source, brimWeapon: false })).toBe(
+      clip,
+    );
+    expect(composeCharacterOutfitMotion(clip, { ...source, wideHat: false })).toBe(
+      clip,
+    );
+    expect(composeCharacterOutfitMotion(clip, source)).toBe(fitted);
+    expect(fitted.tracks[2]).toBe(tracks[2]);
+    for (const i of [0, 1]) {
+      const moves =
+        name === "throw" || (i === 0 ? name === "thrust" : name !== "thrust");
+      const values = fitted.tracks[i]?.values;
+      expect(values?.[7] === 1).toBe(!moves);
+      if (!moves) expect(fitted.tracks[i]).toBe(tracks[i]);
+      expect(tracks[i]?.values[7]).toBe(1);
+    }
+  }
+});
+
 it("keeps both sleeves clear of the belt without changing the walking loop", () => {
   const arms = ["arm1.quaternion", "arm-1.quaternion"].map(
     (name) => new QuaternionKeyframeTrack(name, [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),

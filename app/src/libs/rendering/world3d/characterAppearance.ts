@@ -290,6 +290,11 @@ export const loadCharacterModelAppearance = async (
         ? appearance.body
         : undefined;
     const wideHat = fitted?.has("wide-hat");
+    // A two-handed action needs the original spacing between both palms.
+    const brimWeapon =
+      wideHat &&
+      plan.some((piece) => piece.motionPriority !== undefined) &&
+      !plan.some((piece) => piece.isTwoHanded);
     const raisedJewelry =
       (fitted?.has("plate") || fitted?.has("hooded-cloak")) &&
       (fitted.has("necklace") || fitted.has("beads"));
@@ -300,7 +305,7 @@ export const loadCharacterModelAppearance = async (
       ...(grips.length ? { grips } : {}),
       ...(contacts.length ? { contacts } : {}),
       ...(raisedJewelry ? { raisedJewelry } : {}),
-      ...(wideHat ? { wideHat } : {}),
+      ...(wideHat ? { wideHat, brimWeapon } : {}),
       ...(walkClearance ? { walkClearance } : {}),
       ...(gloveClearance ? { gloveClearance, jacketGloves, sash, wideWaist } : {}),
     };
