@@ -1834,7 +1834,7 @@ describe("3D appearance selection", () => {
     "gem-rim-roundshield",
     "paired-daggers",
     "paired-katana",
-  ])("selects the fitted off-hand release for %s", (id) => {
+  ])("selects the off-hand release for %s", (id) => {
     const definitions = new Map([[id, { ...profile("sword"), profile: id }]]);
     for (const mirror of [false, true]) {
       const appearance: SpriteAppearance = {
@@ -1849,7 +1849,7 @@ describe("3D appearance selection", () => {
       const shield = id.endsWith("shield") || id === "weapon-f08fab6aa1";
       if (shield) {
         expect(fit(true)[0]?.leftCarry).toBe(mirror ? "shield" : undefined);
-        expect(fit(false)[0]?.leftCarry).toBeUndefined();
+        expect(fit(false)[0]?.leftCarry).toBe(mirror ? "shield" : undefined);
       }
       expect(fit(true)[0]?.releaseLeft).toBe(
         id.startsWith("paired-") || (mirror && id !== "bow" && !shield),

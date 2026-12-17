@@ -1070,8 +1070,8 @@ export const characterModelAppearancePlan = (
                   layer.profile === "paired-daggers" ||
                   layer.profile === "paired-katana"),
               leftCarry:
-                fitted && layer.mirror && !twoHanded(layer)
-                  ? leftCarryFor(layer, drapedBack)
+                layer.mirror && !twoHanded(layer)
+                  ? leftCarryFor(layer, drapedBack, fitted)
                   : undefined,
               rightCarry:
                 fitted && !layer.mirror && !twoHanded(layer)
@@ -1112,8 +1112,7 @@ export const characterModelAppearancePlan = (
     });
 };
 
-const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean) => {
-  if (layer.profile === "fan") return "fan" as const;
+const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) => {
   if (
     [
       "shield",
@@ -1123,6 +1122,8 @@ const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean) => {
     ].includes(layer.profile)
   )
     return "shield" as const;
+  if (!fitted) return undefined;
+  if (layer.profile === "fan") return "fan" as const;
   return carryFor(layer, drapedBack);
 };
 
