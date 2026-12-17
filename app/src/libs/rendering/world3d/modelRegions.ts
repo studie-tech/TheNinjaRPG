@@ -58,7 +58,7 @@ export const maskCharacterRegions = (
   const groups = geometry.groups.length
     ? [...geometry.groups]
     : [{ start: 0, count, materialIndex: 0 }];
-  const pouch = hidePouch ? trouserPouchVertices(geometry) : undefined;
+  const pouch = hidePouch ? pouchVertices(geometry, hidePouch) : undefined;
   const indices: number[] = [];
   geometry.clearGroups();
   for (const group of groups) {
@@ -97,9 +97,9 @@ export const maskCharacterRegions = (
   geometry.setIndex(indices);
 };
 
-// The pouch, its straps and the trouser leg share a material. Only remove
-// whole connected parts inside the pouch bounds so the thigh stays closed.
-const trouserPouchVertices = (geometry: BufferGeometry) => {
+// Pouches share a material with the belt or trousers. Remove only entire
+// connected parts to keep the waistband and thigh closed.
+const pouchVertices = (geometry: BufferGeometry, garment: "pants" | "belt") => {
   const index = geometry.index;
   if (!index) return;
   const position = geometry.getAttribute("position");
@@ -121,7 +121,12 @@ const trouserPouchVertices = (geometry: BufferGeometry) => {
   const inside = new Uint8Array(position.count).fill(1);
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i);
-    if (position.getX(i) <= 0.01 || y < 0.68 || y > 0.82) inside[root(i)] = 0;
+    if (
+      garment === "belt"
+        ? position.getX(i) <= 0.095
+        : position.getX(i) <= 0.01 || y < 0.68 || y > 0.82
+    )
+      inside[root(i)] = 0;
   }
   return inside.map((_, i) => inside[root(i)] ?? 0);
 };
@@ -239,6 +244,26 @@ export const fitCharacterSeparates = (
           length;
         const magnitude = Math.hypot(nx, ny, nz) || 1;
         normal.setXYZ(i, nx / magnitude, ny / magnitude, nz / magnitude);
+      }
+    }
+    return;
+  }
+  if (beltFit === "plate" || beltFit === "jacket") {
+    // Keep the buckle below the jacket pockets. Pull the inward-facing lip
+    // out to the waistband without expanding the outer silhouette.
+    const jacket = beltFit === "jacket";
+    const width = jacket ? 1 : 0.9,
+      depth = jacket ? 1 : 0.92;
+    const center = jacket ? 0.953 : 0.96;
+    geometry.scale(width, 0.55, depth).translate(0, center - 0.95 * 0.55, 0);
+    const position = geometry.getAttribute("position");
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i),
+        z = position.getZ(i);
+      const radius = Math.hypot(x / (0.189 * width), z / (0.1445 * depth));
+      if (radius > 0 && radius < 0.98) {
+        position.setX(i, (x * 0.98) / radius);
+        position.setZ(i, (z * 0.98) / radius);
       }
     }
     return;
