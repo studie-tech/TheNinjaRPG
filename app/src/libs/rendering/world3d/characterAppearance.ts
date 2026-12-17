@@ -48,6 +48,7 @@ import {
   resolveFittedModelReferences,
   rollsCloakRim,
   scarfHairFor,
+  usesCanonicalHands,
   usesWorkshopProportions,
   waistAccessoryFor,
   wearsRaisedHood,
@@ -921,6 +922,8 @@ export const characterModelAppearancePlan = (
           : {}),
         // Fitted clips animate the fingers for every piece of a held layer.
         // Only the first piece selects the motion for the entire layer.
+        canonicalHands:
+          fitted && held.includes(layer) && usesCanonicalHands(layer.profile),
         useRigFingers: fitted && held.includes(layer),
         ...(variant === chosen[0] && held.includes(layer)
           ? {
@@ -1007,6 +1010,7 @@ export const characterModelLayoutsMatch = (
       part.beltFit === other.beltFit &&
       part.crownOverBand === other.crownOverBand &&
       part.headbandFit === other.headbandFit &&
+      part.canonicalHands === other.canonicalHands &&
       part.useRigFingers === other?.useRigFingers &&
       part.equipmentMotion === other?.equipmentMotion &&
       part.isTwoHanded === other?.isTwoHanded &&
@@ -1100,6 +1104,7 @@ const characterModelPiece = (
   return {
     root: model.scene,
     meshes: [...meshes],
+    canonicalHands: plan.canonicalHands,
     attachments: plan.variant.attachments.map((entry) => ({
       node: node(entry.node),
       bone: entry.bone,

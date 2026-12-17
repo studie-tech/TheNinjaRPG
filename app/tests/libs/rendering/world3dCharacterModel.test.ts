@@ -617,6 +617,47 @@ describe("3D character assembly", () => {
     expect(geometry.getAttribute("color").getX(0)).toBe(0.5);
   });
 
+  it("maps canonical grips into both fitted palms without moving native sockets", () => {
+    for (const [bone, alias, side] of [
+      ["hand_r", "hand-1", 1],
+      ["hand_l", "hand1", -1],
+    ] as const) {
+      const rig = template();
+      rig.hand.name = alias;
+      const socket = new Group();
+      socket.name = "grip";
+      socket.position.set(-side * 0.1, 0.022, -0.01);
+      socket.add(new Mesh(new BoxGeometry(), rig.mesh.material));
+      for (const canonicalHands of [true, false]) {
+        const actor = createCharacterModel(
+          rig.root,
+          [
+            {
+              root: rig.root,
+              meshes: [rig.mesh],
+              canonicalHands,
+              attachments: [{ node: socket, bone }],
+            },
+          ],
+          undefined,
+          true,
+        );
+        const grip = actor.root.getObjectByName("grip");
+        if (!grip) throw new Error("Missing grip");
+        expect(grip.parent?.name).toBe(alias);
+        const target = canonicalHands
+          ? new Vector3(side * 0.022, -0.084, 0.01)
+          : socket.position;
+        expect(grip.position.distanceTo(target)).toBeLessThan(1e-6);
+        const forward = new Vector3(0, 0, 1).applyQuaternion(grip.quaternion);
+        expect(forward.z).toBeCloseTo(canonicalHands ? -1 : 1);
+        actor.dispose();
+      }
+      expect(socket.position.toArray()).toEqual([-side * 0.1, 0.022, -0.01]);
+      expect(socket.quaternion.w).toBe(1);
+    }
+  });
+
   it("keeps independent poses, clothes and hand attachments aligned without owning source resources", () => {
     const rig = template(),
       garment = template();
