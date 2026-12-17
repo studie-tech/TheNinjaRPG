@@ -3882,6 +3882,7 @@ const completeOutfits = {
     dojigiriOutfit,
     flintOutfit,
     crownEchoOutfit,
+    new Map(crownEchoOutfit).set("HAND_1", "streamered-leaf-spear"),
     tempestMonkOutfit,
     violentOutlawOutfit,
     syndicateThiefOutfit,

@@ -529,6 +529,39 @@ it.each([
   },
 );
 
+it("pairs the crew's animated cloth with the complete shadow uniform", async () => {
+  const profile = "streamered-leaf-spear";
+  const look = worldNpcAppearances.find(
+    ({ appearance }) =>
+      appearance.layers.some((layer) => layer.profile === profile) &&
+      appearance.layers.some((layer) => layer.profile === "rounded-hood"),
+  )?.appearance;
+  if (!look) throw new Error("Missing crew uniform");
+  const fit = fittedModelReferences(look, lookup);
+  expect(fit?.size).toBe(look.layers.length);
+  expect(fit?.get(profile)).toEqual(
+    characterManifestReferenceValidator.parse(fitted[profile].manifest),
+  );
+  expect(fit?.get("shadow-body")).toEqual(
+    characterManifestReferenceValidator.parse(fitted["shadow-body"].manifest),
+  );
+  expect(
+    await resolveFittedModelReferences(
+      { ...look, layers: [...look.layers].reverse() },
+      lookup,
+    ),
+  ).toEqual(fit);
+  expect(
+    fittedModelReferences(
+      { ...look, layers: look.layers.filter((layer) => layer.slot !== "BACK") },
+      lookup,
+    ),
+  ).toBeUndefined();
+  expect(
+    fittedModelReferences(look, (id) => (id === profile ? lookup("body") : lookup(id))),
+  ).toBeUndefined();
+});
+
 it("keeps the courier uniform fitted only with the matching footwear and trousers", () => {
   const appearance = {
     version: 1 as const,
