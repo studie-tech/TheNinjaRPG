@@ -7,12 +7,23 @@ import {
   getSelectedVariantInventory,
   getSelectedVariantUserPatch,
 } from "@/deltas/item";
-import type { UserItemWithRelations, UserItemWithVariants } from "@/drizzle/schema";
+import type {
+  ItemVariant,
+  UserItemWithRelations,
+  UserItemWithVariants,
+} from "@/drizzle/schema";
 import { useCosmetics } from "@/hooks/useCosmetics";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
+import { EquipmentPreview } from "@/layout/EquipmentPreview";
 import Image from "@/layout/Image";
 import Modal from "@/layout/Modal";
-import { canUnlockVariant, isEquippableUserItem } from "@/libs/item";
+import { pickSpriteUser, resolveItemSprite } from "@/libs/characterSprites/appearance";
+import {
+  canUnlockVariant,
+  cosmeticSlotsForItem,
+  findFreeEquipSlot,
+  isEquippableUserItem,
+} from "@/libs/item";
 import { showMutationToast } from "@/libs/toast";
 import { getVillageLoyaltyShopCost } from "@/libs/villageLoyalty";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
@@ -26,12 +37,13 @@ export const ItemVariantModal: React.FC<ItemVariantModalProps> = ({
 }) => {
   const utils = api.useUtils();
   const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
-  const { refreshWardrobe } = useCosmetics();
+  const { refreshWardrobe, wardrobe } = useCosmetics();
   const {
     data: userData,
     prepareUserUpdate,
     updateUser,
   } = useRequiredUserDataSelector((u) => ({
+    ...pickSpriteUser(u),
     isOutlaw: u.isOutlaw,
     joinedVillageAt: u.joinedVillageAt,
     villageId: u.villageId,
@@ -126,6 +138,48 @@ export const ItemVariantModal: React.FC<ItemVariantModalProps> = ({
   });
 
   const activeVariantId = userItem.activeVariantId;
+  const inventory = allUserItems ?? userData?.items;
+  const slots = cosmeticSlotsForItem(userItem.item);
+  const slot = slots.includes(userItem.equipped)
+    ? userItem.equipped
+    : (findFreeEquipSlot(userItem.item.slot, inventory ?? []) ?? slots.at(-1));
+  // Try the item itself even when a cosmetic masks the slot. Keep other overrides
+  // and the opposite hand intact, including a second copy of this item.
+  const worn = inventory?.filter(
+    (row) => row.id !== userItem.id && row.equipped !== slot && row.equipped !== "NONE",
+  );
+  const cosmetics = wardrobe.data?.slots ?? userData?.cosmeticSlots;
+  const preview = (variant: ItemVariant | null) => {
+    if (
+      !userData ||
+      !worn ||
+      !slot ||
+      !slots.length ||
+      resolveItemSprite(userItem.item, variant).profile === "NONE"
+    )
+      return null;
+    return (
+      <div className="mt-1 flex justify-center">
+        <EquipmentPreview
+          label={variant?.name ?? userItem.item.name}
+          user={{
+            ...userData,
+            cosmeticSlots: cosmetics?.filter((entry) => entry.slot !== slot),
+          }}
+          items={[
+            ...worn,
+            {
+              id: userItem.id,
+              item: userItem.item,
+              equipped: slot,
+              activeVariantId: variant?.id ?? null,
+              activeVariant: variant,
+            },
+          ]}
+        />
+      </div>
+    );
+  };
 
   return (
     <Modal
@@ -138,13 +192,14 @@ export const ItemVariantModal: React.FC<ItemVariantModalProps> = ({
     >
       <p className="mb-4 text-muted-foreground text-sm">
         Purchase and select a variant to change how this item appears.
+        {slot &&
+          cosmetics?.some((entry) => entry.slot === slot) &&
+          " Previews hide this slot’s cosmetic. Remove it to see the variant in game."}
       </p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {/* Base look */}
-        <button
-          type="button"
-          className={`cursor-pointer rounded border p-2 ${!activeVariantId ? "ring-primary ring-2" : ""}`}
-          onClick={() => select.mutate({ userItemId: userItem.id, variantId: null })}
+        <div
+          className={`rounded border p-2 ${!activeVariantId ? "ring-primary ring-2" : ""}`}
         >
           <Image
             src={userItem.item.image}
@@ -154,10 +209,22 @@ export const ItemVariantModal: React.FC<ItemVariantModalProps> = ({
             className="mx-auto rounded"
           />
           <p className="mt-1 text-center font-medium text-xs">Base (Free)</p>
-          {!activeVariantId && (
-            <p className="text-center text-primary text-xs">Active</p>
+          {preview(null)}
+          {!activeVariantId ? (
+            <p className="text-primary text-center text-xs">Active</p>
+          ) : (
+            <Button
+              size="sm"
+              className="mt-1 w-full"
+              disabled={select.isPending}
+              onClick={() =>
+                select.mutate({ userItemId: userItem.id, variantId: null })
+              }
+            >
+              Select base
+            </Button>
           )}
-        </button>
+        </div>
 
         {variants.map((v) => {
           const isUnlocked = unlockedIds.has(v.id);
@@ -180,7 +247,7 @@ export const ItemVariantModal: React.FC<ItemVariantModalProps> = ({
           return (
             <div
               key={v.id}
-              className={`rounded border p-2 ${isActive ? "ring-primary ring-2" : ""} ${!isUnlocked ? "opacity-60" : "cursor-pointer"}`}
+              className={`rounded border p-2 ${isActive ? "ring-primary ring-2" : ""}`}
             >
               <Image
                 src={v.image}
@@ -198,9 +265,10 @@ export const ItemVariantModal: React.FC<ItemVariantModalProps> = ({
                 />
               )}
 
+              {preview(v)}
               {isUnlocked ? (
                 isActive ? (
-                  <p className="text-center text-primary text-xs">Active</p>
+                  <p className="text-primary text-center text-xs">Active</p>
                 ) : (
                   <Button
                     size="sm"
