@@ -6491,6 +6491,17 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "sandstalker", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-LIRaoHHoP0huRdr0vpsPm-main-bbad7f074162.webp",
+        "ai-sprite-20261018-LIRaoHHoP0huRdr0vpsPm-thumbnail-50b865799c98.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "ember-fox", color: "brown" }],
       },
       files: [

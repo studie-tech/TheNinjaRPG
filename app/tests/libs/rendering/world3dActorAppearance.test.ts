@@ -770,6 +770,11 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["sandstalker", "ai-sprite-20261018-LIRaoHHoP0huRdr0vpsPm-main-bbad7f074162.webp"],
+    [
+      "sandstalker",
+      "ai-sprite-20261018-LIRaoHHoP0huRdr0vpsPm-thumbnail-50b865799c98.png",
+    ],
     ["ember-fox", "ai-sprite-20261018-AFCsgwxOdlWwV5cwxEfN8-main-986c91c5976f.webp"],
     [
       "ember-fox",

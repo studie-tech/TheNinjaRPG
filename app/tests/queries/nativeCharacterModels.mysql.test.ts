@@ -411,6 +411,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["guard-body", "body", true],
       ["guard-head", "head", true],
       ["probe-dummy", "body", true],
+      ["sandstalker", "body", true],
       ["ember-fox", "body", true],
       ["red-deer", "body", true],
       ["sin-of-envy-prime", "body", true],
@@ -503,6 +504,7 @@ describeWithDatabase("native character catalog migration", () => {
     await db.insert(gameAsset).values([
       { ...asset, id: "training-dummy", name: "Custom dummy" },
       { ...asset, id: "probe-dummy", name: "Custom target figure" },
+      { ...asset, id: "sandstalker", name: "Custom sandstalker" },
       { ...asset, id: "ember-fox", name: "Custom ember-fox" },
       { ...asset, id: "red-deer", name: "Custom red-deer" },
       { ...asset, id: "sin-of-envy-prime", name: "Custom sin-of-envy-prime" },
