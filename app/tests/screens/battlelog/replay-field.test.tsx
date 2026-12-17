@@ -251,9 +251,13 @@ it("supplies only the performed public action to its cue without replacing the s
     type: "jutsu",
   });
   expect(action?.target).toBeTruthy();
+  expect(instances[0]!.options.getSnapshot().targetTiles).toHaveLength(1);
+  expect(instances[0]!.options.getSnapshot().replayActorId).toBe("hero");
   const hidden = { ...nextBattle, usersState: [{ ...actor, hidden: true }] };
   view.rerender(screen(hidden, [first.id], 0, true, hidden, entry));
   expect(instances[0]!.options.getSnapshot().presentationAction).toBeUndefined();
+  expect(instances[0]!.options.getSnapshot().targetTiles).toEqual([]);
+  expect(instances[0]!.options.getSnapshot().replayActorId).toBeUndefined();
   expect(instances).toHaveLength(1);
 });
 
@@ -441,6 +445,24 @@ it("shows the presented fighter's resources and hides them with the shared prefe
     if (saved === null) localStorage.removeItem("combatResourceBarsVisibility");
     else localStorage.setItem("combatResourceBarsVisibility", saved);
   }
+});
+
+it("identifies a recorded summon without implying spectator control", async () => {
+  const { view, screen, battle } = setup(async () => []);
+  await waitFor(() => expect(instances).toHaveLength(1));
+  const actor = battle.usersState[0]!;
+  view.rerender(
+    screen(
+      {
+        ...battle,
+        activeUserId: actor.userId,
+        usersState: [{ ...actor, username: "Kuro", isSummon: true }],
+      },
+      [],
+    ),
+  );
+  expect(await view.findByText("Summon · Kuro")).toBeTruthy();
+  expect(view.queryByText(/Controlling/)).toBeNull();
 });
 
 it("does not render a hidden active fighter's resource gauges", async () => {

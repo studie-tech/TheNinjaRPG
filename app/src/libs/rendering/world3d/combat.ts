@@ -197,7 +197,9 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
     game.controls.maxZoom = 3;
     game.canvas.setAttribute(
       "aria-label",
-      "Three-dimensional battlefield. Select an action, then a hex. Drag to pan, right-drag to rotate; scroll or pinch to zoom.",
+      initial.recordedVersion !== undefined
+        ? "Three-dimensional battle replay. Drag to pan, right-drag to rotate, scroll or pinch to zoom."
+        : "Three-dimensional battlefield. Select an action, then a hex. Drag to pan, right-drag to rotate; scroll or pinch to zoom.",
     );
     game.canvas.style.touchAction = options.interactive === false ? "auto" : "none";
     const overlay = document.createElement("div");
@@ -569,26 +571,38 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         announcementOccupants,
       );
       transformation.animate(clock);
-      const self = snapshot.battle.usersState.find(
-        (user) => user.userId === snapshot.userId,
-      );
-      const positionKey = `${snapshot.userId}:${self?.longitude}:${self?.latitude}`;
-      if (positionKey !== followed) {
+      const subjectId = snapshot.replayActorId ?? snapshot.userId;
+      const subject = snapshot.replayActorId
+        ? shown.usersState.find((user) => user.userId === subjectId && !user.hidden)
+        : snapshot.battle.usersState.find((user) => user.userId === subjectId);
+      const positionKey = `${subjectId}:${subject?.longitude}:${subject?.latitude}`;
+      if (positionKey !== followed || seek) {
         followed = positionKey;
-        if (!dragging) manualCamera = false;
+        if (!dragging && (seek || snapshot.recordedVersion === undefined))
+          manualCamera = false;
       }
       let following = false;
       if (!manualCamera && !options.focus) {
         const target =
-          game.camera.zoom > 1.5
-            ? (actors.position(snapshot.userId) ?? fieldCentre)
-            : fieldCentre;
-        const destination = target.clone();
+          game.camera.zoom > 1.5 && subject ? actors.position(subjectId) : undefined;
+        const destination = (target ?? fieldCentre).clone();
+        // Replay targets use the log's logical grid. Project the same hex on the rendered terrain.
+        const aim = target && snapshot.replayActorId && snapshot.targetTiles?.[0];
+        if (aim) {
+          const tile = data.grid.getHex({ col: aim.col, row: aim.row });
+          if (tile) {
+            // Long shots can span more than a zoomed viewport. Keep the caster in frame.
+            const offset = point(tile).sub(destination).multiplyScalar(0.5);
+            destination.add(offset.clampLength(0, viewport.height / (4 * scale)));
+          }
+        }
         destination.x = Math.max(bounds.min.x, Math.min(bounds.max.x, destination.x));
         destination.z = Math.max(bounds.min.z, Math.min(bounds.max.z, destination.z));
         const shift = destination.sub(game.controls.target);
         following = shift.lengthSq() > 0.000001;
-        shift.multiplyScalar(reduced ? 1 : -Math.expm1(-8 * delta));
+        // A paused recording draws just once for a zoom change.
+        if (!reduced && !seek && snapshot.active)
+          shift.multiplyScalar(-Math.expm1(-8 * delta));
         game.controls.target.add(shift);
         game.camera.position.add(shift);
       }

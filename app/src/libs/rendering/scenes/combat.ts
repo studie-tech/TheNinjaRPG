@@ -1112,6 +1112,8 @@ export type CombatSceneSnapshot = {
   presentationAction?: CombatPresentationAction;
   /** Saved action version for recordings without live playback steps. */
   recordedVersion?: number;
+  /** Camera subject only. Spectators never inherit the recorded fighter's controls. */
+  replayActorId?: string;
   /** Keep action announcements below screen-space battlefield controls. */
   presentationTopInset?: number;
   actions: CombatAction[];

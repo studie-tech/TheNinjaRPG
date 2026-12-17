@@ -53,7 +53,7 @@ export const CombatResourceBars = ({
     >
       {(actor.isSummon || (sessionUserId && actor.userId !== sessionUserId)) && (
         <div className="mb-1 w-fit max-w-full truncate rounded bg-slate-950/85 px-2 py-0.5 text-white text-xs">
-          Controlling {actor.username}
+          {sessionUserId ? "Controlling" : "Summon ·"} {actor.username}
           {!actor.isSummon ? " (Puppet)" : ""}
         </div>
       )}
