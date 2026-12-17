@@ -1787,6 +1787,33 @@ describe("3D appearance selection", () => {
     },
   );
 
+  it.each(["shield", "weapon-f08fab6aa1"])(
+    "reserves the angled %s grip for guards and plate sleeves",
+    (id) => {
+      const definitions = new Map([
+        [id, { ...profile("sword"), profile: id }],
+        ["plate", profile("plate")],
+      ]);
+      for (const mirror of [false, true]) {
+        const appearance: SpriteAppearance = {
+          version: 1,
+          body: "male",
+          layers: [{ slot: "HAND_1", profile: id, color: "gray", mirror }],
+        };
+        const plan = (clip: "idle" | "block", fitted = true) =>
+          characterModelAppearancePlan(appearance, definitions, clip, fitted);
+        const side = mirror ? 1 : -1;
+        expect(plan("idle")[0]?.shieldArm).toBeUndefined();
+        expect(plan("block", false)[0]?.shieldArm).toBeUndefined();
+        expect(plan("block")[0]?.shieldArm).toBe(side);
+        expect(characterModelLayoutsMatch(plan("idle"), plan("block"))).toBe(false);
+        appearance.layers.push({ slot: "CHEST", profile: "plate", color: "gray" });
+        expect(plan("idle").find((piece) => piece.shieldArm)?.shieldArm).toBe(side);
+        expect(characterModelLayoutsMatch(plan("idle"), plan("block"))).toBe(true);
+      }
+    },
+  );
+
   it("uses attachment bones rather than nominal variant labels for left-carried weapons", () => {
     const bow = profile("bow");
     for (const body of ["male", "female"] as const) {
