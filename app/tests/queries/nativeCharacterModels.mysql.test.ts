@@ -411,6 +411,9 @@ describeWithDatabase("native character catalog migration", () => {
       ["guard-body", "body", true],
       ["guard-head", "head", true],
       ["probe-dummy", "body", true],
+      ["fujin-totem", "body", true],
+      ["okami-totem", "body", true],
+      ["seal-charge", "body", true],
       ["ember-crown", "headgear", false],
       ["watch-coif", "headgear", false],
     ] as const)
@@ -435,6 +438,9 @@ describeWithDatabase("native character catalog migration", () => {
     await db.insert(gameAsset).values([
       { ...asset, id: "training-dummy", name: "Custom dummy" },
       { ...asset, id: "probe-dummy", name: "Custom target figure" },
+      { ...asset, id: "fujin-totem", name: "Custom fujin-totem" },
+      { ...asset, id: "okami-totem", name: "Custom okami-totem" },
+      { ...asset, id: "seal-charge", name: "Custom seal-charge" },
       { ...asset, id: "round-spectacles", name: "Custom spectacles" },
       { ...asset, id: "student-wrap-top", name: "Custom training top" },
       { ...asset, id: "training-wrap-trousers", name: "Custom training trousers" },
