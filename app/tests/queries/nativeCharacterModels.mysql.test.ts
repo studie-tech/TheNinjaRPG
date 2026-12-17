@@ -411,6 +411,8 @@ describeWithDatabase("native character catalog migration", () => {
       ["guard-body", "body", true],
       ["guard-head", "head", true],
       ["probe-dummy", "body", true],
+      ["white-christmas-tree", "body", true],
+      ["cindermaw-hound", "body", true],
       ["hellfire-hound", "body", true],
       ["nuee", "body", true],
       ["iron-aberration", "body", true],
@@ -473,6 +475,8 @@ describeWithDatabase("native character catalog migration", () => {
     await db.insert(gameAsset).values([
       { ...asset, id: "training-dummy", name: "Custom dummy" },
       { ...asset, id: "probe-dummy", name: "Custom target figure" },
+      { ...asset, id: "white-christmas-tree", name: "Custom white-christmas-tree" },
+      { ...asset, id: "cindermaw-hound", name: "Custom cindermaw-hound" },
       { ...asset, id: "hellfire-hound", name: "Custom hellfire-hound" },
       { ...asset, id: "nuee", name: "Custom nuee" },
       { ...asset, id: "iron-aberration", name: "Custom iron-aberration" },

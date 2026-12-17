@@ -770,6 +770,13 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["white-christmas-tree", "8rszGr5EN8qhMl8tFAttw.png"],
+    ["cindermaw-hound", "9O50ShzZITygntGh-0_RT.png"],
+    [
+      "cindermaw-hound",
+      "ai-sprite-20261018-13YpZRD2NcUjfCzJsV9oW-thumbnail-85bc7d1ea48e.png",
+    ],
+    ["cindermaw-hound", "thumbnail-Fd2RMe1VrcPdCbs3307Yo.png"],
     [
       "hellfire-hound",
       "ai-sprite-20261018--xF_-Uz5lF83yLGpQW2Z1-main-f45f00b90e65.webp",

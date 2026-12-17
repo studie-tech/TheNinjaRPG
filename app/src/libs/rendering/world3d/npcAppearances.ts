@@ -6491,6 +6491,26 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "white-christmas-tree", color: "brown" }],
+      },
+      files: ["8rszGr5EN8qhMl8tFAttw.png"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "cindermaw-hound", color: "brown" }],
+      },
+      files: [
+        "9O50ShzZITygntGh-0_RT.png",
+        "ai-sprite-20261018-13YpZRD2NcUjfCzJsV9oW-thumbnail-85bc7d1ea48e.png",
+        "thumbnail-Fd2RMe1VrcPdCbs3307Yo.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "hellfire-hound", color: "brown" }],
       },
       files: [
