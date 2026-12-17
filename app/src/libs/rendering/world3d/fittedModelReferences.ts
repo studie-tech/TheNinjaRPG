@@ -1448,6 +1448,13 @@ export const leatherCuffFor = (
     return "bracelet" as const;
 };
 
+export const tuckedClaspFor = (
+  references?: ReadonlyMap<string, CharacterManifestReference>,
+) => {
+  if (references?.get("scarf") !== tuckedScarf) return;
+  for (const [id, shape] of highScarfJewelry)
+    if (references.get(id) === shape) return id;
+};
 export const isHighScarf = (reference?: CharacterManifestReference) =>
   reference === collarScarf;
 
@@ -3434,6 +3441,10 @@ const pinnedPendant = characterManifestReferenceValidator.parse(
 // A belt follows the chest cut. Greaves and padded shoes share the same
 // lower leg, so they can be checked independently of the face and wrist layers.
 const guardedLayers = new Set([
+  "hood",
+  "robe",
+  "tabi",
+  foxTailPants,
   ...foxEars,
   foxTailSkirt,
   ...starterLayers,
@@ -3463,6 +3474,10 @@ const guardedLayers = new Set([
 // Ignore independent regions when choosing a sleeve or necklace cut. The
 // wardrobe still checks each part's slot, overlap and source revision.
 const guardClearance = new Set([
+  "hood",
+  "robe",
+  "tabi",
+  foxTailPants,
   ...foxEars,
   foxTailSkirt,
   "wide-hat",
@@ -3514,6 +3529,7 @@ const guardCuts = new Map([
   ["bracelet", guardSleeveClearance],
   ["helmet-horned", guardHeadwearClearance],
   ["hood-horned", guardHeadwearClearance],
+  ["hood", guardHeadwearClearance],
   ["piercing", guardHeadwearClearance],
   ["crown", guardHeadwearClearance],
 ]);
@@ -3571,7 +3587,20 @@ const fitsGuardedOutfit = (layers: readonly Layer[]) => {
     )
       return false;
   } else if (
-    layers.some((l) => l.profile === foxTailSkirt || foxEars.includes(l.profile))
+    layers.some(
+      (l) =>
+        l.profile === foxTailSkirt ||
+        (foxEars.includes(l.profile) && !has("LEGS", foxTailPants)),
+    )
+  )
+    return false;
+  const tailPants = has("LEGS", foxTailPants);
+  if (tailPants && !(plate && belted && has("FEET", "footarmour"))) return false;
+  const robe = has("CHEST", "robe");
+  const plainHood = has("HEAD", "hood");
+  if (
+    (robe || plainHood || has("FEET", "tabi")) &&
+    !(robe && plainHood && pants && belted && has("FEET", "tabi"))
   )
     return false;
   const lower = pants || guardedLegs || skirt || tailSkirt;
@@ -3579,7 +3608,7 @@ const fitsGuardedOutfit = (layers: readonly Layer[]) => {
     jacket &&
     !lower &&
     !(waistSkirt && has("FEET", "boots")) &&
-    (belted || !(helmet || has("HEAD", "crown")))
+    (belted || !(helmet || layers.some((l) => l.profile === "crown")))
   )
     return false;
   if (!lower && !belted && !waistSkirt && !jacket && !cloak && !hat && !shirtChain) {
@@ -3587,22 +3616,38 @@ const fitsGuardedOutfit = (layers: readonly Layer[]) => {
     const headband = has("HEAD", "headband") && !layers.some((l) => l.slot === "CHEST");
     if (!cuff && !headband) return false;
   }
-  if (layers.some((l) => l.profile === "scarf") && (helmet || hood || jacket))
+  const scarf = layers.some((l) => l.profile === "scarf");
+  const chain = layers.some((l) => l.profile === "necklace");
+  if (
+    scarf &&
+    (helmet ||
+      (jacket && !hood) ||
+      (strand && chain) ||
+      (hood && plate && (strand || chain)))
+  )
     return false;
-  // A bracelet sits on the cuff. Plate armor has a second chain cut
-  // with space for the strand regardless of which slot carries the pendant.
+  // The sleeve carries the cuff. A second chain sits below the strand
+  // on the torso, while a scarf carries a single piece at its clasp.
   const stackedCuff = (jacket || armored) && has("KEYSTONE", "bracelet");
-  const stackedChain = shirtChain || ((plate || cloak) && strand);
+  const stackedChain =
+    shirtChain ||
+    ((jacket || plate || cloak) && strand) ||
+    (scarf && (armored || jacket));
   const occupied = new Set<string>();
   for (const { slot, profile } of layers) {
     if (slot === "head" || slot === "beard") continue;
     if (!guardedLayers.has(profile)) return false;
     if (profile === "leather" && !jacket) return false;
     const region = contactRegions.get(profile);
-    if (!region || (slot === "HEAD" && (helmet || hood)) || (slot === "LEGS" && skirt))
+    if (
+      !region ||
+      (slot === "HEAD" && (helmet || hood || profile === "hood")) ||
+      (slot === "LEGS" && skirt)
+    )
       continue;
     if (stackedCuff && profile === "bracelet") continue;
     if (stackedChain && profile === "necklace") continue;
+    if (scarf && plate && profile === "beads") continue;
     if (occupied.has(region)) return false;
     occupied.add(region);
   }
@@ -5249,7 +5294,16 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
     if (result.get("hooded-cloak") !== fittings.get("hooded-cloak")?.manifest) return;
     result.set("hooded-cloak", lowRimCloak);
   }
-  if (result.has("scarf") && (result.has("necklace") || result.has("beads"))) {
+  // The jacket already pins the pendant. Keep the wide scarf outside the
+  // hood instead of raising the hood to make room for a second clasp.
+  if (
+    guarded &&
+    result.has("scarf") &&
+    result.has("leather") &&
+    result.has("hood-horned")
+  ) {
+    result.set("scarf", hoodScarf);
+  } else if (result.has("scarf") && (result.has("necklace") || result.has("beads"))) {
     const hat = scarfHeadwear.find((id) => result.has(id));
     if (hat) {
       result.set("scarf", tuckedScarf);
