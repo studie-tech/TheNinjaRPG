@@ -771,6 +771,33 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
     [
+      "ancient-wood-golem",
+      "ai-sprite-20261019-v3-N9CRRwZYydlBAxxDlQ4-q-main-f13491a639d9.webp",
+    ],
+    [
+      "ancient-wood-golem",
+      "ai-sprite-20261019-v3-N9CRRwZYydlBAxxDlQ4-q-thumbnail-e8a7d87f4e6a.png",
+    ],
+    [
+      "shrine-guardian",
+      "ai-sprite-20261019-v3-MJMzOE67Cx2YP3NX8SAbh-main-62275f8e945c.webp",
+    ],
+    [
+      "shrine-guardian",
+      "ai-sprite-20261019-v3-MJMzOE67Cx2YP3NX8SAbh-thumbnail-59d692005017.png",
+    ],
+    ["sandling", "ai-sprite-20261018-G8RPruFGyWX818aSlmIwJ-main-516044048eb0.webp"],
+    ["sandling", "ai-sprite-20261018-G8RPruFGyWX818aSlmIwJ-thumbnail-1b903592f875.png"],
+    [
+      "isonade",
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzpFzeu2CToatIj3q1EcUVmCM7KRrQ2d4ObS0H",
+    ],
+    ["mommy-shark", "ai-sprite-20261018-4RhSfEUz7JERt9N8txxIi-main-0ca879ee5c75.webp"],
+    [
+      "mommy-shark",
+      "ai-sprite-20261018-4RhSfEUz7JERt9N8txxIi-thumbnail-9589375d2d0b.png",
+    ],
+    [
       "poison-salamander",
       "ai-sprite-20261018-WsxviOuT_lkmv2TErd8L3-main-e96bb579be70.webp",
     ],

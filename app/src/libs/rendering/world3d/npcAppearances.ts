@@ -6491,6 +6491,60 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "ancient-wood-golem", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261019-v3-N9CRRwZYydlBAxxDlQ4-q-main-f13491a639d9.webp",
+        "ai-sprite-20261019-v3-N9CRRwZYydlBAxxDlQ4-q-thumbnail-e8a7d87f4e6a.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "shrine-guardian", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261019-v3-MJMzOE67Cx2YP3NX8SAbh-main-62275f8e945c.webp",
+        "ai-sprite-20261019-v3-MJMzOE67Cx2YP3NX8SAbh-thumbnail-59d692005017.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "sandling", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-G8RPruFGyWX818aSlmIwJ-main-516044048eb0.webp",
+        "ai-sprite-20261018-G8RPruFGyWX818aSlmIwJ-thumbnail-1b903592f875.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "isonade", color: "brown" }],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzpFzeu2CToatIj3q1EcUVmCM7KRrQ2d4ObS0H",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "mommy-shark", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-4RhSfEUz7JERt9N8txxIi-main-0ca879ee5c75.webp",
+        "ai-sprite-20261018-4RhSfEUz7JERt9N8txxIi-thumbnail-9589375d2d0b.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "poison-salamander", color: "brown" }],
       },
       files: [
