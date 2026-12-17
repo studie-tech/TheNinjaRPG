@@ -97,45 +97,41 @@ describe("companion species rarity", () => {
   });
 
   it("rotates a small catalogue's menu at every daily reset", () => {
-    // Even with few low-rarity species, consecutive menus avoid repeats whenever enough active species exist.
     const catalogue = initialPetSpecies.slice(0, 19);
     const ids = (
       dayKey: string,
-      tier: (typeof FederalStatuses)[number] = "GOLD",
-      pool = catalogue,
+      tier: (typeof FederalStatuses)[number],
+      pool: typeof catalogue,
     ) =>
       getDailyPetOptions("small-catalogue-player", tier, pool, dayKey).species.map(
         ({ id }) => id,
       );
-    for (let date = 2; date <= 31; date++) {
-      const today = `2026-12-${String(date).padStart(2, "0")}`;
-      const yesterday = `2026-12-${String(date - 1).padStart(2, "0")}`;
-      const previous = new Set(ids(yesterday));
-      expect(ids(today)).toHaveLength(PET_OPTION_COUNTS.GOLD);
-      expect(ids(today).filter((id) => previous.has(id))).toEqual([]);
-      expect(ids(today).slice(0, PET_OPTION_COUNTS.NONE)).toEqual(ids(today, "NONE"));
-    }
-    // Lower tiers avoid consecutive-day repeats once at least twice their menu size is active,
-    // while preserving the tier prefix invariant.
+    // Even with few low-rarity species, every tier avoids consecutive-day repeats once
+    // at least twice its menu size is active, while preserving the tier prefix invariant.
     for (const [size, nonRepeatingTiers] of [
       [6, ["NONE"]],
       [10, ["NONE", "NORMAL"]],
       [12, ["NONE", "NORMAL", "SILVER"]],
+      [19, ["NONE", "GOLD"]],
     ] as const) {
       const subset = catalogue.slice(0, size);
-      for (let date = 2; date <= 31; date++) {
-        const today = `2026-12-${String(date).padStart(2, "0")}`;
-        const yesterday = `2026-12-${String(date - 1).padStart(2, "0")}`;
-        const goldToday = ids(today, "GOLD", subset);
-        expect(goldToday).toHaveLength(Math.min(PET_OPTION_COUNTS.GOLD, size));
-        expect(new Set(goldToday).size).toBe(goldToday.length);
+      let previousGold: string[] | undefined;
+      for (let date = 1; date <= 31; date++) {
+        const dayKey = `2026-12-${String(date).padStart(2, "0")}`;
+        const gold = ids(dayKey, "GOLD", subset);
+        expect(gold).toHaveLength(Math.min(PET_OPTION_COUNTS.GOLD, size));
+        expect(new Set(gold).size).toBe(gold.length);
         for (const tier of nonRepeatingTiers) {
-          const previous = new Set(ids(yesterday, tier, subset));
-          const current = ids(today, tier, subset);
-          expect(current).toHaveLength(PET_OPTION_COUNTS[tier]);
-          expect(current.filter((id) => previous.has(id))).toEqual([]);
-          expect(goldToday.slice(0, PET_OPTION_COUNTS[tier])).toEqual(current);
+          const count = PET_OPTION_COUNTS[tier];
+          const current = tier === "GOLD" ? gold : ids(dayKey, tier, subset);
+          expect(current).toHaveLength(count);
+          expect(gold.slice(0, count)).toEqual(current);
+          if (previousGold) {
+            const previous = new Set(previousGold.slice(0, count));
+            expect(current.filter((id) => previous.has(id))).toEqual([]);
+          }
         }
+        previousGold = gold;
       }
     }
     // Yesterday's animals return only once every other active species is offered.
@@ -154,6 +150,14 @@ describe("companion species rarity", () => {
 
   it("minimizes consecutive-day overlap without trapping bonus-slot species in small catalogues", () => {
     const catalogue = initialPetSpecies.slice(0, 14);
+    const ids = (
+      dayKey: string,
+      tier: (typeof FederalStatuses)[number],
+      pool: typeof catalogue,
+    ) =>
+      getDailyPetOptions("small-catalogue-player", tier, pool, dayKey).species.map(
+        ({ id }) => id,
+      );
     for (const [size, bonusBandStart] of [
       [8, PET_OPTION_COUNTS.NONE],
       [9, PET_OPTION_COUNTS.NONE],
@@ -165,48 +169,31 @@ describe("companion species rarity", () => {
       const seenByNone = new Set<string>();
       const alwaysInBonusBand = new Set(subset.map(({ id }) => id));
       const alwaysInGold = new Set(subset.map(({ id }) => id));
-      let previousMenus:
-        | Record<(typeof FederalStatuses)[number], Set<string>>
-        | undefined;
+      let previousGold: string[] | undefined;
       for (let date = 1; date <= 31; date++) {
         const dayKey = `2026-12-${String(date).padStart(2, "0")}`;
-        const gold = getDailyPetOptions(
-          "small-catalogue-player",
-          "GOLD",
-          subset,
-          dayKey,
-        ).species.map(({ id }) => id);
+        const gold = ids(dayKey, "GOLD", subset);
         const bonusBand = new Set(gold.slice(bonusBandStart));
         const goldSet = new Set(gold);
         for (const id of gold.slice(0, PET_OPTION_COUNTS.NONE)) seenByNone.add(id);
-        for (const id of [...alwaysInBonusBand]) {
+        for (const id of alwaysInBonusBand) {
           if (!bonusBand.has(id)) alwaysInBonusBand.delete(id);
         }
-        for (const id of [...alwaysInGold]) {
+        for (const id of alwaysInGold) {
           if (!goldSet.has(id)) alwaysInGold.delete(id);
         }
-        const currentMenus = {} as Record<
-          (typeof FederalStatuses)[number],
-          Set<string>
-        >;
         for (const tier of FederalStatuses) {
-          const menu = getDailyPetOptions(
-            "small-catalogue-player",
-            tier,
-            subset,
-            dayKey,
-          ).species.map(({ id }) => id);
+          const menu = tier === "GOLD" ? gold : ids(dayKey, tier, subset);
           const expectedLength = Math.min(PET_OPTION_COUNTS[tier], size);
           expect(menu).toHaveLength(expectedLength);
           expect(gold.slice(0, expectedLength)).toEqual(menu);
-          if (previousMenus) {
-            const previous = previousMenus[tier];
+          if (previousGold) {
+            const previous = new Set(previousGold.slice(0, expectedLength));
             const overlap = menu.filter((id) => previous.has(id)).length;
             expect(overlap).toBe(Math.max(0, 2 * expectedLength - size));
           }
-          currentMenus[tier] = new Set(menu);
         }
-        previousMenus = currentMenus;
+        previousGold = gold;
       }
       expect(alwaysInBonusBand.size).toBe(0);
       expect(seenByNone.size).toBe(size);
