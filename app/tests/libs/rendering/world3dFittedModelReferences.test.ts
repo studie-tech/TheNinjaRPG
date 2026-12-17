@@ -5414,7 +5414,7 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
-  "fits the %s jacket under both skirt slots and keeps competing cuffs on fallback",
+  "fits the %s jacket under both skirt slots with handwear and high boots",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });
     const jacket = { slot: "CHEST", profile: "leather", color: "black" as const };
@@ -5430,8 +5430,22 @@ it.each(["Male", "Female"])(
       expect(
         fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
       ).toEqual(fit);
-      const clash = withSpriteEquipment(starter, [jacket, skirt, gloves]);
-      expect(fittedModelReferences(clash, lookup)).toBeUndefined();
+      for (const accessory of [
+        gloves,
+        { slot: "FEET", profile: "boots", color: "brown" as const },
+        { slot: "HAND_1", profile: "armarmour", color: "black" as const },
+        { slot: "KEYSTONE", profile: "bracelet", color: "gold" as const },
+      ]) {
+        const dressed = withSpriteEquipment(starter, [jacket, skirt, accessory]);
+        const references = fittedModelReferences(dressed, lookup);
+        expect(references?.size).toBe(dressed.layers.length);
+        expect(
+          fittedModelReferences(
+            { ...dressed, layers: [...dressed.layers].reverse() },
+            lookup,
+          ),
+        ).toEqual(references);
+      }
     }
   },
 );
@@ -5574,6 +5588,7 @@ it.each(["Male", "Female"])(
       [belt, wear("KEYSTONE", "bracelet"), wear("HAND_1", "armarmour")],
       [jacket, wear("ITEM_1", "plate"), wear("KEYSTONE", "necklace")],
       [jacket, wear("LEGS", "skirt"), wear("WAIST", "sash")],
+      [jacket, legs, wear("FEET", "boots")],
     ]) {
       for (const order of [pieces, [...pieces].reverse()]) {
         expect(

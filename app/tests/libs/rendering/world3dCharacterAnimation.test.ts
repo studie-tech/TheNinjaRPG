@@ -63,6 +63,18 @@ it("keeps both sleeves clear of the belt without changing the walking loop", () 
   const source = { motions: references.female, cloth: [], clearBeltPouch: true };
   const fitted = composeCharacterOutfitMotion(walk, source);
   expect(fitted).toBe(composeCharacterOutfitMotion(walk, source));
+  const skirt = { ...source, shortSkirt: true };
+  const wider = composeCharacterOutfitMotion(walk, skirt);
+  expect(wider.tracks[0]?.values[2] ?? 0).toBeGreaterThan(
+    fitted.tracks[0]?.values[2] ?? 0,
+  );
+  expect(composeCharacterOutfitMotion(walk, source)).toBe(fitted);
+  const idle = new AnimationClip("idle", 1, arms);
+  const male = { motions: references.male, cloth: [], gloveClearance: "male" as const };
+  expect(composeCharacterOutfitMotion(idle, male)).toBe(idle);
+  expect(composeCharacterOutfitMotion(idle, { ...male, shortSkirt: true })).not.toBe(
+    idle,
+  );
   expect(fitted.tracks[0]?.values[2]).toBeGreaterThan(0);
   expect(fitted.tracks[1]?.values[2]).toBeLessThan(0);
   for (const track of fitted.tracks)

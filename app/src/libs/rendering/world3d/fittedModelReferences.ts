@@ -153,6 +153,14 @@ const beltCuts = new Map<string, "robe" | "skirt" | "jacket" | "plate">([
 
 export const beltCutFor = (profile: string) => beltCuts.get(profile);
 for (const top of beltCuts.keys()) allowThirdLayer("belt", top, beltAccessories);
+allowThirdLayer("leather", "skirt", [
+  "armarmour",
+  "boots",
+  "bracelet",
+  "footarmour",
+  "gloves",
+  "tabi",
+]);
 allowThirdLayer("belt", "skirt", ["armarmour", "hooded-cloak"]);
 allowThirdLayer("belt", "robe", ["bracelet", "hooded-cloak"]);
 allowThirdLayer("belt", "armarmour", ["plate", "kitsune-armor"]);
@@ -4653,6 +4661,12 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
         slot &&
         (wardrobeGroups.get(slot) ?? slot) === "LEGS" &&
         profile !== "pants" &&
+        !(
+          separates &&
+          result.has("leather") &&
+          result.has("boots") &&
+          profile === "skirt"
+        ) &&
         profile !== "necklace",
     )
   )

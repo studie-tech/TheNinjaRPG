@@ -73,6 +73,7 @@ type OutfitMotionSources = {
   gloveClearance?: CharacterBody;
   jacketGloves?: boolean;
   sash?: boolean;
+  shortSkirt?: boolean;
   clearBeltPouch?: boolean;
   drapes?: readonly Drape[];
   grips?: readonly CharacterModelGrip[];
@@ -87,13 +88,16 @@ export const composeCharacterOutfitMotion = (
   composeCharacterGroundMotion(
     composeCharacterGripMotion(
       composeCharacterClothMotion(
-        sources.clearBeltPouch && clip.name === "walk"
-          ? clearBeltPouch(clip)
+        (sources.clearBeltPouch && clip.name === "walk") ||
+          (sources.shortSkirt &&
+            sources.gloveClearance === "male" &&
+            clip.name === "idle")
+          ? clearBeltPouch(clip, sources.shortSkirt)
           : clearGlovedHand(
               clip,
               sources.gloveClearance,
               sources.jacketGloves,
-              sources.sash,
+              sources.sash || sources.shortSkirt,
             ),
         sources.cloth,
         sources.drapes,
@@ -104,12 +108,15 @@ export const composeCharacterOutfitMotion = (
     sources.contacts,
   );
 
-const beltedWalks = new WeakMap<AnimationClip, AnimationClip>();
+const beltedClips = new WeakMap<AnimationClip, AnimationClip>();
 const strideAxis = new Vector3(0, 0, 1);
 
-// Keep the sleeve swing outside the waistband without changing stride timing.
-const clearBeltPouch = (clip: AnimationClip) => {
-  const cached = beltedWalks.get(clip);
+const skirtClips = new WeakMap<AnimationClip, AnimationClip>();
+
+// Keep the sleeve outside the waistband without changing stride timing.
+const clearBeltPouch = (clip: AnimationClip, wide = false) => {
+  const cache = wide ? skirtClips : beltedClips;
+  const cached = cache.get(clip);
   if (cached) return cached;
   const tracks = clip.tracks.map((track) => {
     if (!(track instanceof QuaternionKeyframeTrack)) return track;
@@ -119,7 +126,7 @@ const clearBeltPouch = (clip: AnimationClip) => {
     const adjusted = track.clone();
     const turn = new Quaternion().setFromAxisAngle(
       strideAxis,
-      side * MathUtils.degToRad(5),
+      side * MathUtils.degToRad(wide ? 7 : 5),
     );
     const rotation = new Quaternion();
     for (let i = 0; i < track.values.length; i += 4)
@@ -130,9 +137,14 @@ const clearBeltPouch = (clip: AnimationClip) => {
         .toArray(adjusted.values, i);
     return adjusted;
   });
-  const walk = new AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
-  beltedWalks.set(clip, walk);
-  return walk;
+  const adjustedClip = new AnimationClip(
+    clip.name,
+    clip.duration,
+    tracks,
+    clip.blendMode,
+  );
+  cache.set(clip, adjustedClip);
+  return adjustedClip;
 };
 
 const clearedGloves = new WeakMap<AnimationClip, AnimationClip>();

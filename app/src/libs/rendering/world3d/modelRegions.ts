@@ -379,6 +379,20 @@ export const fitCharacterSeparates = (
     }
     return;
   }
+  // Keep the jacket seam fixed and lift the flared panels clear of the
+  // boots and wrists as the knees fold during a fall.
+  if (gatherWaist === "short") {
+    const position = geometry.getAttribute("position");
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i),
+        y = position.getY(i),
+        z = position.getZ(i);
+      const flare = Math.max(0, Math.min(1, (0.915 - y) / 0.11));
+      position.setXYZ(i, x * (1 - 0.09 * flare), y + 0.38 * Math.max(0, 0.92 - y), z);
+    }
+    geometry.computeVertexNormals();
+    return;
+  }
   if (gatherWaist) {
     const skirt = gatherWaist === "skirt";
     const sleeves = skirt
