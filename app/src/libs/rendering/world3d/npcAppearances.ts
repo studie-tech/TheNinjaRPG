@@ -6491,6 +6491,39 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "poison-salamander", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-WsxviOuT_lkmv2TErd8L3-main-e96bb579be70.webp",
+        "ai-sprite-20261018-WsxviOuT_lkmv2TErd8L3-thumbnail-7cfed3f5f284.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "komodo-dragon", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-sxx4aPbgm0p71fG8yP4wp-main-7b4705f89df6.webp",
+        "ai-sprite-20261018-sxx4aPbgm0p71fG8yP4wp-thumbnail-a1cb7dadb83b.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "reptile-king", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-Bq8WA_8nIM_SYGnOblCDs-main-e2767456e3cd.webp",
+        "ai-sprite-20261018-Bq8WA_8nIM_SYGnOblCDs-thumbnail-e4e337e34258.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "white-christmas-tree", color: "brown" }],
       },
       files: ["8rszGr5EN8qhMl8tFAttw.png"],
