@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from "bun:test";
 import { readFile } from "node:fs/promises";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { IMG_AVATAR_DEFAULT, MAX_ITEM_VARIANTS } from "@/drizzle/constants";
 import fittedProfiles from "@/drizzle/data/characterModels/fitted.json";
 import {
@@ -185,17 +185,21 @@ describeWithDatabase("NPC visual equipment", () => {
         isAi: true,
         avatar: "https://ui0arpl8sm.ufs.sh/f/content-vbeLKbGzdqybYdzHXB43D.webp",
         avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-IBM5hfJqf25q2mkxeOIs1.png",
-        count: 4,
+        count: 5,
+        weapon: "bell-hammer",
       },
       {
         userId: "56z0IuiNUrBc2P6HHi2r5",
         isAi: true,
         avatar: "https://ui0arpl8sm.ufs.sh/f/content-FXT177HCfitw5HcwRPNGs.webp",
         avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-XbcuO6HfiX-wEATHqyNJk.png",
-        count: 3,
+        count: 4,
+        weapon: "resonance-fork",
       },
     ];
-    await insertUsers(actors.map(({ count: _count, ...actor }) => actor));
+    await insertUsers(
+      actors.map(({ count: _count, weapon: _weapon, ...actor }) => actor),
+    );
     await insertBootDesign();
     await insertGarmentDesign(
       "footarmour",
@@ -235,9 +239,23 @@ describeWithDatabase("NPC visual equipment", () => {
 
     await runRawSql(migration);
     await runRawSql(migration);
+    const costumes = await db.select().from(item);
     for (const actor of actors) {
       const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
       expect(cosmeticSlots.length).toBe(actor.count);
+      if (actor.weapon) {
+        const hand = cosmeticSlots.find(({ slot }) => slot === "HAND_1");
+        expect(hand?.itemId).toBe(`outfit-${actor.weapon}`);
+        expect(hand?.item?.characterProfile).toBe(actor.weapon);
+        const costume = costumes.find(({ id }) => id === hand?.itemId);
+        expect(costume).toMatchObject({
+          itemType: "COSMETIC",
+          inShop: false,
+          canBeTraded: false,
+          preventBattleUsage: true,
+          effects: [],
+        });
+      }
       const outfit = resolveWorldActorAppearance(actor);
       if (!outfit) throw Error("Missing Bellworks outfit");
       expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(outfit);
@@ -245,6 +263,19 @@ describeWithDatabase("NPC visual equipment", () => {
         outfit.layers.length,
       );
     }
+    // A replacement in an occupied hand belongs to the editor.
+    const wardenId = "KvR7y_ebPhSHQ7ege43b0";
+    await db
+      .update(userCosmeticSlot)
+      .set({ itemId: "outfit-resonance-fork" })
+      .where(
+        and(eq(userCosmeticSlot.userId, wardenId), eq(userCosmeticSlot.slot, "HAND_1")),
+      );
+    await runRawSql(migration);
+    expect(
+      (await listCosmeticSlots(db, wardenId)).find(({ slot }) => slot === "HAND_1")
+        ?.itemId,
+    ).toBe("outfit-resonance-fork");
   });
 
   it("equips matching trouser colors without replacing staff choices or unrelated portraits", async () => {

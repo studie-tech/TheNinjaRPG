@@ -4738,5 +4738,31 @@
       "HAND_1",
       "THROWN"
     ]
+  },
+  "bell-hammer": {
+    "source": "636de37d913ef104dba309085ec9e15fb73dd16a339ec1a09f3ccd248248b2a1",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxJOZ5PUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
+      "sha256": "636de37d913ef104dba309085ec9e15fb73dd16a339ec1a09f3ccd248248b2a1",
+      "bytes": 3123,
+      "category": "equipment",
+      "format": "model"
+    },
+    "starterSlots": [
+      "HAND_1"
+    ]
+  },
+  "resonance-fork": {
+    "source": "df0af545caa51c35f2a91738c682c7f7e4a72519f39f1f0aa245bcc281dedd2f",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvMePjuEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
+      "sha256": "df0af545caa51c35f2a91738c682c7f7e4a72519f39f1f0aa245bcc281dedd2f",
+      "bytes": 3151,
+      "category": "equipment",
+      "format": "model"
+    },
+    "starterSlots": [
+      "HAND_1"
+    ]
   }
 }

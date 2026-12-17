@@ -4,6 +4,7 @@ import type { CharacterAnimationName } from "@/validators/characterSprites";
 // sweeping motion. Utility props, ranged equipment and bare hands keep the punch.
 const meleeGrips = new Set([
   "axe",
+  "bell-hammer",
   "club",
   "dagger",
   "fan",
@@ -13,6 +14,7 @@ const meleeGrips = new Set([
   "katana",
   "paired-daggers",
   "paired-katana",
+  "resonance-fork",
   "saber",
   "sickle",
   "spear",

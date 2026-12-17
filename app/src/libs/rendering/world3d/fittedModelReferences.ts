@@ -4236,7 +4236,7 @@ const completeOutfits = {
       ["HEAD", "headwear-6c7ff7217b"],
       ["SASH", "ragged-guard-sash"],
       ["FACE", "smooth-face-mask"],
-      ["HAND_1", "hammer"],
+      ["HAND_1", "bell-hammer"],
     ]),
     new Map([
       ["body", "body"],
@@ -4248,7 +4248,7 @@ const completeOutfits = {
       ["HAND", "gloves"],
       ["NECK", "neck-wrap"],
       ["FACE", "smooth-face-mask"],
-      ["HAND_1", "tide-trident"],
+      ["HAND_1", "resonance-fork"],
     ]),
     towerKnight,
     towerWarlord,
