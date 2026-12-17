@@ -1,6 +1,12 @@
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, not, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
 import { QUICK_PVP_SETTING } from "@/drizzle/constants";
-import { gameSetting, quickPvpQueue, userData } from "@/drizzle/schema";
+import {
+  gameSetting,
+  quickPvpQueue,
+  userData,
+  villageAlliance,
+} from "@/drizzle/schema";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
 import {
   withoutCaravanEscort,
@@ -34,13 +40,35 @@ export const quickEntries = (client: DrizzleClient, userId: string) =>
     .where(and(live, eq(queue.userId, userId)))
     .limit(1);
 
-/** Find the oldest unexpired claimed opponent who is still queued and not banned. */
+const seeker = alias(userData, "quickSeeker");
+const alliance = villageAlliance;
+
+/**
+ * Quick PvP settles under open-world rules, where a village member who defeats someone
+ * from their own or an allied village pays FRIENDLY_PRESTIGE_COST. Those pairs are never
+ * matched; outlaws facing outlaws earn notoriety instead and may still meet.
+ */
+const friendlyPair = sql`COALESCE(NOT (${userData.isOutlaw} AND ${seeker.isOutlaw})
+ AND (${userData.villageId} = ${seeker.villageId} OR EXISTS (SELECT 1 FROM ${alliance}
+ WHERE ${alliance.status} = 'ALLY' AND ((${alliance.villageIdA} = ${seeker.villageId} AND ${alliance.villageIdB} = ${userData.villageId})
+ OR (${alliance.villageIdA} = ${userData.villageId} AND ${alliance.villageIdB} = ${seeker.villageId})))), FALSE)`;
+
+/** Find the oldest unexpired claimed, unbanned opponent who is not a village-mate or ally. */
 export const oldestQuickOpponent = (client: DrizzleClient, userId: string) =>
   client
     .select({ id: queue.id, userId: queue.userId, createdAt: queue.createdAt })
     .from(queue)
     .innerJoin(userData, eq(userData.userId, queue.userId))
-    .where(and(live, fresh, ne(queue.userId, userId), eq(userData.isBanned, false)))
+    .innerJoin(seeker, eq(seeker.userId, userId))
+    .where(
+      and(
+        live,
+        fresh,
+        ne(queue.userId, userId),
+        eq(userData.isBanned, false),
+        not(friendlyPair),
+      ),
+    )
     .orderBy(asc(queue.createdAt), asc(queue.id))
     .limit(1);
 

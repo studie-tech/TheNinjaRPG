@@ -17,6 +17,7 @@ import {
   userItem,
   userJutsu,
   village,
+  villageAlliance,
 } from "@/drizzle/schema";
 import { updateUser } from "@/libs/combat/database";
 import { calcBattleResult } from "@/libs/combat/settlement";
@@ -68,6 +69,7 @@ describeWithDatabase("Quick PvP", () => {
       quickPvpQueue,
       userData,
       village,
+      villageAlliance,
     );
     await invalidateGameSettings();
     const db = await getTestDatabase();
@@ -82,7 +84,8 @@ describeWithDatabase("Quick PvP", () => {
         rank: i ? "JONIN" : "CHUNIN",
         role: i ? "HEAD_CONTENT" : "USER",
         status: "AWAKE",
-        villageId: "home",
+        // Village-mates and allies never meet in Quick PvP; see the matching test below.
+        villageId: i ? "other" : "home",
         sector: i + 1,
         level: 30,
         experience: 1000,
@@ -267,7 +270,44 @@ describeWithDatabase("Quick PvP", () => {
     expect(await caller.status()).toMatchObject({ inQueue: true, count: 1 });
     expect((await quickPlayer(db, "one"))?.status).toBe("QUEUED");
   });
-  it("matches different ranks from one village once and keeps active fights on shutdown", async () => {
+  it("never pairs village-mates or allies, whose wins cost friendly prestige", async () => {
+    const a = await player(),
+      b = await staff(),
+      db = await getTestDatabase();
+    await b.setEnabled({ enabled: true });
+    await db
+      .update(userData)
+      .set({ villageId: "home" })
+      .where(eq(userData.userId, "two"));
+    await a.join();
+    await b.join();
+    expect(await a.match()).toEqual({ inQueue: true });
+    expect(await b.match()).toEqual({ inQueue: true });
+    await db
+      .update(userData)
+      .set({ villageId: "other" })
+      .where(eq(userData.userId, "two"));
+    await db.insert(villageAlliance).values({
+      id: "pact",
+      villageIdA: "other",
+      villageIdB: "home",
+      status: "ALLY",
+    });
+    expect(await a.match()).toEqual({ inQueue: true });
+    await db.update(villageAlliance).set({ status: "ENEMY" });
+    expect((await a.match()).battleId).toBeTruthy();
+  });
+  it("lets outlaws of one faction meet, since their wins earn notoriety", async () => {
+    const a = await player(),
+      b = await staff(),
+      db = await getTestDatabase();
+    await b.setEnabled({ enabled: true });
+    await db.update(userData).set({ villageId: "home", isOutlaw: true });
+    await a.join();
+    await b.join();
+    expect((await a.match()).battleId).toBeTruthy();
+  });
+  it("matches different ranks once and keeps active fights on shutdown", async () => {
     const a = await player(),
       b = await staff(),
       db = await getTestDatabase();
