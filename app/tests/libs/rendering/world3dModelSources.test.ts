@@ -457,6 +457,7 @@ it("assembles a custom body on its own reduced rig without loading canonical or 
   draft.profile = "custom-body";
   const selected = draft.variants.female;
   selected.animations = motions;
+  selected.meleeReach = { punch: 1.4, slash: 1.25, thrust: 1.6 };
   selected.main[0]!.detail = {
     distant: {
       ...selected.main[0]!.media,
@@ -517,6 +518,7 @@ it("assembles a custom body on its own reduced rig without loading canonical or 
   try {
     expect(actor.skeleton.bones[0]?.position.y).toBeCloseTo(0.8);
     expect(actor.animationSources).toBe(motions);
+    expect(actor.meleeReach).toEqual(selected.meleeReach);
     expect(actor.matchesDetail("distant")).toBe(true);
     expect(actor.matchesDetail("full")).toBe(false);
     expect(f.mediaRead.mock.calls.map(([ref]) => ref.sha256)).toEqual([

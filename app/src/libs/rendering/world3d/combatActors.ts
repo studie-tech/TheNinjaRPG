@@ -622,15 +622,20 @@ export const createWorldCombatActors = (options: {
             // Close a neighbouring melee gap at impact without moving the authoritative fighter.
             // Ranged casts and attacks across cliffs keep their original ground position.
             const distance = Math.hypot(direction.x, direction.z);
+            const reach = motion?.meleeReach;
+            const attack = cue.animation;
             if (
-              ["slash", "thrust", "punch"].includes(cue.animation) &&
-              distance > CHARACTER_SCALE &&
+              (attack === "slash" || attack === "thrust" || attack === "punch") &&
+              reach !== "stationary" &&
               distance <= WORLD_HEX_RADIUS * 2.01 &&
               Math.abs(direction.y) < 0.1
-            )
-              record.approach = direction.multiplyScalar(
-                Math.min(WORLD_HEX_RADIUS, distance - CHARACTER_SCALE) / distance,
-              );
+            ) {
+              const separation = reach ? reach[attack] * scale : CHARACTER_SCALE;
+              if (distance > separation)
+                record.approach = direction.multiplyScalar(
+                  Math.min(WORLD_HEX_RADIUS, distance - separation) / distance,
+                );
+            }
           }
         }
         const duration = cue && motion ? motion.duration(cue.animation) * 1000 : 0,

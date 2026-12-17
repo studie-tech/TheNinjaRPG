@@ -269,6 +269,7 @@ const equipmentMotion = z.object({
   animations,
 });
 
+const reach = z.number().positive().max(8);
 const body = z.object({
   main: z.array(variant).min(1).max(4),
   offhand: z.array(variant).min(1).max(4).optional(),
@@ -300,6 +301,13 @@ const body = z.object({
     )
     .optional(),
   animations: animations.optional(),
+  /** Desired separation from the target centre at impact, in unscaled model metres. */
+  meleeReach: z
+    .union([
+      z.literal("stationary"),
+      z.object({ slash: reach, thrust: reach, punch: reach }),
+    ])
+    .optional(),
   motionSets: z
     .object({ main: equipmentMotion, offhand: equipmentMotion.optional() })
     .optional(),
@@ -370,11 +378,11 @@ export const characterModelProfileValidator = z
   })
   .refine(
     (model) =>
-      Object.values(model.variants).every(
-        (body) =>
-          !body.animations ||
-          (model.metadata.category === "body" &&
-            body.main[0]?.parts.some((part) => part.skinned)),
+      Object.values(model.variants).every((body) =>
+        body.animations === undefined
+          ? body.meleeReach === undefined
+          : model.metadata.category === "body" &&
+            body.main[0]?.parts.some((part) => part.skinned),
       ),
     "Custom motions require a body with a skinned first main piece.",
   )

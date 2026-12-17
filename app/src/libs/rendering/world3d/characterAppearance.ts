@@ -169,7 +169,7 @@ export const loadCharacterModelAppearance = async (
       leatherCuff,
       clasp,
     );
-    const { rig, motions, grips } = characterModelMotionPlan(
+    const { rig, motions, grips, meleeReach } = characterModelMotionPlan(
       plan,
       definitions.get("body"),
       appearance.body,
@@ -368,6 +368,7 @@ export const loadCharacterModelAppearance = async (
     return {
       ...actor,
       clip: composed[0]!,
+      ...(meleeReach ? { meleeReach } : {}),
       ...(animationSources ? { animationSources } : {}),
       dispose,
       /** Missing tiers share full geometry without rebuilding it on every zoom update. */
@@ -1030,7 +1031,11 @@ export const characterModelAppearancePlan = (
             ? head?.profile
             : undefined,
         ...(profile.metadata.category === "body" && variants.animations
-          ? { animations: variants.animations, rigOnly: fullCostume }
+          ? {
+              animations: variants.animations,
+              rigOnly: fullCostume,
+              meleeReach: variants.meleeReach,
+            }
           : {}),
         // Blocking presents the shield face to the attacker. Plate sleeves
         // also need the angled grip while the shield is lowered.
@@ -1161,7 +1166,7 @@ export const characterModelMotionPlan = (
           attachment.grip ? [attachment.grip] : [],
         ),
   );
-  return { rig, motions, grips };
+  return { rig, motions, grips, meleeReach: custom?.meleeReach };
 };
 
 /** Motion changes retain geometry only when physical pieces and body-region masks remain identical. */
