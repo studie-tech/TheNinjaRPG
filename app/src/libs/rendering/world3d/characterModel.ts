@@ -224,6 +224,7 @@ export const createCharacterModel = (
           piece.tuckJacket ||
           piece.tuckWaist ||
           piece.tuckCuffs ||
+          piece.gatherWaist ||
           piece.beltFit
         )
           fitCharacterSeparates(geometry, piece);
@@ -455,7 +456,8 @@ export type CharacterModelPiece = {
   tuckJacket?: boolean;
   tuckWaist?: boolean;
   tuckCuffs?: boolean;
-  beltFit?: "plate" | "jacket" | "male" | "female" | "female-cuffs";
+  gatherWaist?: "robe" | "skirt";
+  beltFit?: "robe" | "skirt" | "plate" | "jacket" | "male" | "female" | "female-cuffs";
   splitHem?: boolean;
   collarDrop?: number;
   hideFringe?: boolean;

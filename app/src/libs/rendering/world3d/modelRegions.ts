@@ -58,7 +58,11 @@ export const maskCharacterRegions = (
   const groups = geometry.groups.length
     ? [...geometry.groups]
     : [{ start: 0, count, materialIndex: 0 }];
-  const pouch = hidePouch ? pouchVertices(geometry, hidePouch) : undefined;
+  const pouch = hidePouch
+    ? connectedPartsInside(geometry, (x, y) =>
+        hidePouch === "belt" ? x > 0.095 : x > 0.01 && y >= 0.68 && y <= 0.82,
+      )
+    : undefined;
   const indices: number[] = [];
   geometry.clearGroups();
   for (const group of groups) {
@@ -97,9 +101,12 @@ export const maskCharacterRegions = (
   geometry.setIndex(indices);
 };
 
-// Pouches share a material with the belt or trousers. Remove only entire
-// connected parts to keep the waistband and thigh closed.
-const pouchVertices = (geometry: BufferGeometry, garment: "pants" | "belt") => {
+// Work on whole connected panels so a shared material never causes a hole
+// in the thigh or a sleeve to be gathered with the waist.
+const connectedPartsInside = (
+  geometry: BufferGeometry,
+  contains: (x: number, y: number) => boolean,
+) => {
   const index = geometry.index;
   if (!index) return;
   const position = geometry.getAttribute("position");
@@ -120,13 +127,7 @@ const pouchVertices = (geometry: BufferGeometry, garment: "pants" | "belt") => {
   }
   const inside = new Uint8Array(position.count).fill(1);
   for (let i = 0; i < position.count; i++) {
-    const y = position.getY(i);
-    if (
-      garment === "belt"
-        ? position.getX(i) <= 0.095
-        : position.getX(i) <= 0.01 || y < 0.68 || y > 0.82
-    )
-      inside[root(i)] = 0;
+    if (!contains(position.getX(i), position.getY(i))) inside[root(i)] = 0;
   }
   return inside.map((_, i) => inside[root(i)] ?? 0);
 };
@@ -182,6 +183,12 @@ export const compactMaskedVertices = (mesh: SkinnedMesh) => {
   for (let i = 0; i < index.count; i++) index.setX(i, remap[index.getX(i)] ?? 0);
 };
 
+const waistbands = {
+  jacket: { width: 1, depth: 1, center: 0.953 },
+  plate: { width: 0.9, depth: 0.92, center: 0.96 },
+  robe: { width: 0.94, depth: 0.94, center: 0.963 },
+  skirt: { width: 0.98, depth: 0.98, center: 0.979 },
+};
 const forearmRegion = characterBodyParts.indexOf("lower-arms") + 1;
 
 /** Fit the starter garments and their accessories in decoded rig space. */
@@ -195,6 +202,7 @@ export const fitCharacterSeparates = (
     tuckJacket,
     tuckWaist,
     tuckCuffs,
+    gatherWaist,
     beltFit,
   }: Pick<
     CharacterModelPiece,
@@ -205,6 +213,7 @@ export const fitCharacterSeparates = (
     | "tuckJacket"
     | "tuckWaist"
     | "tuckCuffs"
+    | "gatherWaist"
     | "beltFit"
   >,
 ) => {
@@ -248,13 +257,45 @@ export const fitCharacterSeparates = (
     }
     return;
   }
-  if (beltFit === "plate" || beltFit === "jacket") {
-    // Keep the buckle below the jacket pockets. Pull the inward-facing lip
-    // out to the waistband without expanding the outer silhouette.
-    const jacket = beltFit === "jacket";
-    const width = jacket ? 1 : 0.9,
-      depth = jacket ? 1 : 0.92;
-    const center = jacket ? 0.953 : 0.96;
+  if (gatherWaist) {
+    const skirt = gatherWaist === "skirt";
+    const sleeves = skirt
+      ? undefined
+      : connectedPartsInside(geometry, (x) => Math.abs(x) > 0.126);
+    const position = geometry.getAttribute("position");
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i),
+        y = position.getY(i),
+        z = position.getZ(i);
+      const weight = Math.min(
+        1,
+        (y - (skirt ? 0.891 : 0.802)) / 0.065,
+        (1.104 - y) / 0.08,
+      );
+      if (weight <= 0) continue;
+      if (sleeves?.[i]) {
+        const center = Math.sign(x) * 0.25;
+        position.setXYZ(
+          i,
+          center + (x - center) * (1 - 0.3 * weight),
+          y,
+          z * (1 - 0.24 * weight),
+        );
+      } else {
+        const scale = 1 - (skirt ? 0.12 : 0.1) * weight;
+        position.setXYZ(i, x * scale, y, z * scale);
+      }
+    }
+    return;
+  }
+  if (
+    beltFit === "plate" ||
+    beltFit === "jacket" ||
+    beltFit === "skirt" ||
+    beltFit === "robe"
+  ) {
+    // Match the waistband and pull the inner lip out to its supporting layer.
+    const { width, depth, center } = waistbands[beltFit];
     geometry.scale(width, 0.55, depth).translate(0, center - 0.95 * 0.55, 0);
     const position = geometry.getAttribute("position");
     for (let i = 0; i < position.count; i++) {
