@@ -74,7 +74,8 @@ export default function BattleReplayField({
   });
   // The target stored in the actor's public cue uses the combat board's own coordinates.
   const actor = battle.usersState.find((user) => user.userId === actorId);
-  const cue = actor?.spriteAction;
+  const visibleActor = actor && !actor.hidden ? actor : undefined;
+  const cue = visibleActor?.spriteAction;
   const target =
     cue && getBattleGrid(1, battle).getHex({ col: cue.longitude, row: cue.latitude });
   useEffect(() => {
@@ -98,6 +99,7 @@ export default function BattleReplayField({
     snapshot.current = {
       battle: fieldBattle,
       recordedVersion: actionEntry?.battleVersion,
+      replayActorId: visibleActor?.userId,
       userId: "",
       actions: [],
       timeDiff: 0,
