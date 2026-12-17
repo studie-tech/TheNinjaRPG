@@ -220,7 +220,9 @@ export const createCharacterModel = (
           skinJoints.add(hair.ends);
         }
         if (cloak && piece.settleCloak) {
-          weightDrape(geometry, cloak, "cloak");
+          const jacket =
+            piece.pinToLeather === "cloak" || piece.pinToLeather === "cape";
+          weightDrape(geometry, cloak, jacket ? "jacketCloak" : "cloak");
           skinJoints.add(cloak.ends);
         }
         if (

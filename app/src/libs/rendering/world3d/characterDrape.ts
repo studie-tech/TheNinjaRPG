@@ -42,9 +42,9 @@ export const addDrapeJoint = (bones: Bone[], part: Drape) => {
 export const weightDrape = (
   geometry: BufferGeometry,
   rig: ReturnType<typeof addDrapeJoint>,
-  shape: HairDrop | "cloak",
+  shape: HairDrop | "cloak" | "jacketCloak",
 ) => {
-  const drape = shape === "cloak" ? 0 : (shape.drape ?? 0);
+  const drape = typeof shape === "string" ? 0 : (shape.drape ?? 0);
   const position = geometry.getAttribute("position"),
     indices = geometry.getAttribute("skinIndex"),
     weights = geometry.getAttribute("skinWeight");
@@ -52,11 +52,18 @@ export const weightDrape = (
     const y = position.getY(i),
       z = position.getZ(i);
     let distance: number;
-    if (shape === "cloak") {
+    if (typeof shape === "string") {
       // The centre trails further behind the waist than the two side panels.
       distance =
         MathUtils.smoothstep(1.16 - y, 0, 0.57) *
         MathUtils.clamp((-z - 0.13) * 1.45, 0, 0.26);
+      // A leather jacket spreads the cape sideways. Settle the flared panels
+      // without pressing the centre through the belt or the trouser legs.
+      if (shape === "jacketCloak") {
+        const side = MathUtils.smoothstep(Math.abs(position.getX(i)), 0.08, 0.19);
+        distance +=
+          Math.max(0, 0.23 - distance) * side * MathUtils.smoothstep(1.28 - y, 0, 0.35);
+      }
     } else if (shape.braided) {
       // Curve the tied lengths towards the back, reserving only the remaining travel for landing.
       if (drape) {
@@ -74,6 +81,9 @@ export const weightDrape = (
         shape.distance * length,
         Math.min(shape.distance, depth * 0.8),
       );
+    }
+    if (typeof shape !== "string" && shape.tipDrop) {
+      distance += shape.tipDrop * MathUtils.smoothstep(1.19 - y, 0, 0.4);
     }
     if (!distance) continue;
     let anchor = -1,
@@ -96,4 +106,9 @@ export const weightDrape = (
   }
 };
 
-export type HairDrop = { distance: number; braided: boolean; drape?: number };
+export type HairDrop = {
+  distance: number;
+  braided: boolean;
+  drape?: number;
+  tipDrop?: number;
+};
