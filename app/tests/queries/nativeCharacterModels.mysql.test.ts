@@ -412,6 +412,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["guard-head", "head", true],
       ["probe-dummy", "body", true],
       ["ember-crown", "headgear", false],
+      ["watch-coif", "headgear", false],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         hidden,

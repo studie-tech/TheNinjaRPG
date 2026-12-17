@@ -4766,16 +4766,29 @@
     ]
   },
   "scribe-kit": {
-    "source": "687191fb149952b9157651aa0a594762fa9562b29908a2076dbc51a51620052c",
+    "source": "1c76aacbe5a4f3228c6d386a62e1aa34c15a916fafeb48e1f07bcb3b2dd1acc7",
     "manifest": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ3ZTwlN8pYHJX5rdkUTfOKtvu2eGIELmSWqBx",
-      "sha256": "687191fb149952b9157651aa0a594762fa9562b29908a2076dbc51a51620052c",
-      "bytes": 1597,
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCscfQY26OYrIJuNP1pvSyz29edFtKbngjRcA",
+      "sha256": "1c76aacbe5a4f3228c6d386a62e1aa34c15a916fafeb48e1f07bcb3b2dd1acc7",
+      "bytes": 1600,
       "category": "equipment",
       "format": "model"
     },
     "starterSlots": [
       "ITEM_1"
+    ]
+  },
+  "watch-coif": {
+    "source": "df491ec610cb886ddf377700995849982e719121c395df03030cb7a7d681367e",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzShmcjemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+      "sha256": "df491ec610cb886ddf377700995849982e719121c395df03030cb7a7d681367e",
+      "bytes": 1504,
+      "category": "headgear",
+      "format": "model"
+    },
+    "starterSlots": [
+      "HEAD"
     ]
   }
 }
