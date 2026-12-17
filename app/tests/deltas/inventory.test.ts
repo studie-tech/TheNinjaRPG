@@ -153,6 +153,35 @@ describe("inventory reconciliation", () => {
     expect(getSelectedVariantUserPatch(lean, "two", variant, false)).toBeUndefined();
   });
 
+  it("updates shared variant artwork without changing other stacks' selections", () => {
+    const saved = {
+      id: "wave",
+      itemId: "blade",
+      characterColor: "blue",
+    } as ItemVariant;
+    const old = { ...saved, characterColor: "red" } as ItemVariant;
+    const item = { id: "blade", variants: [old] };
+    const rows = [
+      { id: "left", item, activeVariantId: null, activeVariant: null },
+      { id: "right", item, activeVariantId: old.id, activeVariant: old },
+      { id: "spare", item, activeVariantId: null, activeVariant: null },
+    ];
+    const updated = getSelectedVariantInventory(rows, "left", saved);
+    expect(updated?.map((row) => row.activeVariant)).toEqual([saved, saved, null]);
+    expect(updated?.map((row) => row.activeVariantId)).toEqual(["wave", "wave", null]);
+    expect(updated?.map((row) => row.item.variants)).toEqual([
+      [saved],
+      [saved],
+      [saved],
+    ]);
+    expect(
+      getSelectedVariantInventory(rows, "left", { ...saved, id: "new" }),
+    ).toBeUndefined();
+    expect(
+      getSelectedVariantInventory(rows, "left", { ...saved, itemId: "other" }),
+    ).toBeUndefined();
+  });
+
   it("credits a bulk sell's summed ryo", () => {
     expect(getSaleUserUpdate(1_250)).toEqual({ userDelta: { money: 1_250 } });
   });
