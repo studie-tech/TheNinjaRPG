@@ -348,6 +348,29 @@ it("clears the off-hand blade during windup without redirecting the thrust", () 
   for (const i of [1, 2, 3]) expect(fitted.tracks[i]).toBe(tracks[i]);
 });
 
+it("keeps the bow string outside the knees until the hand opens", () => {
+  const tracks = ["arm1", "arm-1"].map(
+    (joint) =>
+      new QuaternionKeyframeTrack(
+        `${joint}.quaternion`,
+        [0, 0.22, 0.4, 0.55, 1],
+        Array.from({ length: 5 }, () => [0, 0, 0, 1]).flat(),
+      ),
+  );
+  const clip = new AnimationClip("die", 1, tracks);
+  const sources = { motions: references.female, cloth: [] };
+  const adjusted = composeCharacterOutfitMotion(clip, { ...sources, leftCarry: "bow" });
+  const arm = adjusted.tracks[0]?.values;
+  expect(arm?.[5]).toBeGreaterThan(0.2);
+  expect(arm?.[6]).toBeGreaterThan(0.2);
+  expect(arm?.[10]).toBeLessThan(arm?.[6] ?? 0);
+  expect(arm?.slice(12)).toEqual(tracks[0]?.values.slice(12));
+  expect(adjusted.tracks[1]).toBe(tracks[1]);
+  expect(composeCharacterOutfitMotion(clip, { ...sources, rightCarry: "bow" })).toBe(
+    clip,
+  );
+});
+
 it("guides the off-hand blade through release and restores the authored landing", () => {
   const sources = {
     motions: references.male,

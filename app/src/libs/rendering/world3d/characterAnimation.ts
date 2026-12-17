@@ -109,6 +109,8 @@ export const composeCharacterOutfitMotion = (
 
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   let arms = fitWeaponMotion(clip, sources);
+  if (sources.leftCarry === "bow" && clip.name === "die")
+    return turnUpperArms(arms, "bow");
   if (sources.raisedGrip === "shield" && clip.name === "shoot")
     return turnUpperArms(arms, "shield");
   if (clip.name === "idle" || clip.name === "walk" || clip.name === "hurt") {
@@ -166,38 +168,28 @@ const rightBow = {
   hurt: { right: new Vector3(0, 0, -30) },
 };
 
+const upperArmFit = (side: -1 | 0 | 1, angle: number, axis = new Vector3(0, 0, 1)) => ({
+  side,
+  angle,
+  axis: axis.normalize(),
+  cache: new WeakMap<AnimationClip, AnimationClip>(),
+});
 const upperArmClips = {
-  leftBlade: new WeakMap<AnimationClip, AnimationClip>(),
-  rightBlade: new WeakMap<AnimationClip, AnimationClip>(),
-  shield: new WeakMap<AnimationClip, AnimationClip>(),
-  carry: new WeakMap<AnimationClip, AnimationClip>(),
-  belt: new WeakMap<AnimationClip, AnimationClip>(),
-  wide: new WeakMap<AnimationClip, AnimationClip>(),
+  leftBlade: upperArmFit(1, 7),
+  rightBlade: upperArmFit(-1, 9),
+  shield: upperArmFit(-1, -41, new Vector3(-5, 0, 1)),
+  carry: upperArmFit(1, 14, new Vector3(0, -0.5, 1)),
+  bow: upperArmFit(1, Math.hypot(35, 40), new Vector3(0, 35, 40)),
+  belt: upperArmFit(0, 5),
+  wide: upperArmFit(0, 7),
 };
-const shieldAxis = new Vector3(-5, 0, 1).normalize();
-const carryAxis = new Vector3(0, -0.5, 1).normalize();
-const strideAxis = new Vector3(0, 0, 1);
 
 // Move the arm and its equipment together so the handle stays in the palm.
 const turnUpperArms = (clip: AnimationClip, fit: keyof typeof upperArmClips) => {
-  const cache = upperArmClips[fit];
+  const { cache, axis, side: singleArm, angle } = upperArmClips[fit];
   const cached = cache.get(clip);
   if (cached) return cached;
-  const axis = fit === "shield" ? shieldAxis : fit === "carry" ? carryAxis : strideAxis;
-  const singleArm =
-    fit === "shield" || fit === "rightBlade"
-      ? -1
-      : fit === "carry" || fit === "leftBlade"
-        ? 1
-        : undefined;
-  const spread =
-    fit === "rightBlade"
-      ? clip.name === "walk"
-        ? 12
-        : 9
-      : fit === "wide" || fit === "leftBlade"
-        ? 7
-        : 5;
+  const spread = fit === "rightBlade" && clip.name === "walk" ? 12 : angle;
   const tracks = clip.tracks.map((track) => {
     if (!(track instanceof QuaternionKeyframeTrack)) return track;
     const side =
@@ -207,14 +199,16 @@ const turnUpperArms = (clip: AnimationClip, fit: keyof typeof upperArmClips) => 
     const turn = new Quaternion(),
       rotation = new Quaternion();
     for (const [i, t] of track.times.entries()) {
-      // The shield only swings through the waist on the return from the shot.
-      const angle =
+      // Open the bow arm until release. A shield only crosses the waist
+      // during recovery from a shot.
+      const phase = t / clip.duration;
+      const weight =
         fit === "shield"
-          ? 41 * MathUtils.smoothstep(t / clip.duration, 0.58, 0.76)
-          : fit === "carry"
-            ? 14
-            : side * spread;
-      turn.setFromAxisAngle(axis, MathUtils.degToRad(angle));
+          ? MathUtils.smoothstep(phase, 0.58, 0.76)
+          : fit === "bow"
+            ? 1 - MathUtils.smoothstep(phase, 0.25, 0.55)
+            : 1;
+      turn.setFromAxisAngle(axis, MathUtils.degToRad(side * spread * weight));
       rotation
         .fromArray(track.values, 4 * i)
         .premultiply(turn)
