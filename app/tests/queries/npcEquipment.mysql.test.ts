@@ -163,6 +163,90 @@ describeWithDatabase("NPC visual equipment", () => {
     );
   });
 
+  it("equips the Bellworks humanoids with matching dyes and fitted layers", async () => {
+    const db = await getTestDatabase();
+    const actors = [
+      {
+        userId: "MZ2b5cPl1hENkmlW1ET9k",
+        isAi: true,
+        avatar: "https://ui0arpl8sm.ufs.sh/f/content-DmMCPGT03QeUWTUvU3LiX.webp",
+        avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-wGgZ5Yp9oibuk9kJbeluA.png",
+        count: 4,
+      },
+      {
+        userId: "BrAB1Ao6pkr3uTOnfjhzn",
+        isAi: true,
+        avatar: "https://ui0arpl8sm.ufs.sh/f/content-rnc3jNgf5s6QLqPDGqOlF.webp",
+        avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-JBKnGW2IF33LPcOHlOGoW.png",
+        count: 4,
+      },
+      {
+        userId: "KvR7y_ebPhSHQ7ege43b0",
+        isAi: true,
+        avatar: "https://ui0arpl8sm.ufs.sh/f/content-vbeLKbGzdqybYdzHXB43D.webp",
+        avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-IBM5hfJqf25q2mkxeOIs1.png",
+        count: 4,
+      },
+      {
+        userId: "56z0IuiNUrBc2P6HHi2r5",
+        isAi: true,
+        avatar: "https://ui0arpl8sm.ufs.sh/f/content-FXT177HCfitw5HcwRPNGs.webp",
+        avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-XbcuO6HfiX-wEATHqyNJk.png",
+        count: 3,
+      },
+    ];
+    await insertUsers(actors.map(({ count: _count, ...actor }) => actor));
+    await insertBootDesign();
+    await insertGarmentDesign(
+      "footarmour",
+      "Character footarmour",
+      "3673ba339e8865945c024f4c4e9a0f672988e9db5f562505cdb79ed81e1ceb8b",
+    );
+    await insertGarmentDesign(
+      "headwear-6c7ff7217b",
+      "Swept Crest Helm",
+      "93534a71816f86f357be981e32b477243ef6e3517ac99f3d4f4cae885d8a784a",
+    );
+    await insertGarmentDesign(
+      "hood",
+      "Character hood",
+      "5cc26024f18b8c1fd5aa21090f293a201e918e25ae7bf7a840f9a92b7d96e4b8",
+    );
+    await insertGarmentDesign(
+      "long-sleeved-field-wrap",
+      "Long-sleeved field wrap",
+      "168c03529701216fa48c28e087f33ed079299db592307df3da080ea3621bc913",
+    );
+    await insertGarmentDesign(
+      "pants",
+      "Character pants",
+      "a422da05a86b3ee15069d477d9f4a1573db87347a0a72e9d0a4827bce6c38719",
+    );
+    await insertGarmentDesign(
+      "plate",
+      "Character plate",
+      "65a49e937fe588f563891aa9b95b62b89308925098a3f204cb3c7fe619fdc118",
+    );
+    await insertGarmentDesign(
+      "segmented-field-vest",
+      "Segmented field vest",
+      "8e2df0bf569c08f5ffd8f18b7568d3a1234ec37dbed6a05359fe2d9e0c3a0030",
+    );
+
+    await runRawSql(migration);
+    await runRawSql(migration);
+    for (const actor of actors) {
+      const cosmeticSlots = await listCosmeticSlots(db, actor.userId);
+      expect(cosmeticSlots.length).toBe(actor.count);
+      const outfit = resolveWorldActorAppearance(actor);
+      if (!outfit) throw Error("Missing Bellworks outfit");
+      expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(outfit);
+      expect(fittedModelReferences(outfit, lookupProfile)?.size).toBe(
+        outfit.layers.length,
+      );
+    }
+  });
+
   it("equips matching trouser colors without replacing staff choices or unrelated portraits", async () => {
     const db = await getTestDatabase();
     const overseer = {
