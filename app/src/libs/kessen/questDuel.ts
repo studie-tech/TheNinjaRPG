@@ -4,12 +4,12 @@
  * of a match is enough. The server and the end screen both decide through these.
  */
 
-/** Settings of a quest duel objective that predates them; see `WinKessenChallenge`. */
+/** Default deck share and mercy threshold for `WinKessenChallenge` objectives. */
 export const QUEST_DUEL_DEFAULTS = { deckShare: 90, mercyLosses: 3 } as const;
 
 /**
- * A quest duel objective's deck share and mercy rule. Quest content is read as stored,
- * so an objective saved before these settings existed takes `QUEST_DUEL_DEFAULTS`.
+ * A quest duel objective's deck share and mercy rule. Stored quest JSON is read without
+ * re-running Zod prefaults, so omitted fields fall back to `QUEST_DUEL_DEFAULTS`.
  */
 export const questDuelSettings = (objective: {
   deckShare?: number;

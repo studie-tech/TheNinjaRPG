@@ -962,9 +962,9 @@ const challengeResultMessage = (
 };
 
 /**
- * The opponent and AI tier of an active `win_kessen_challenge` objective the player
- * stands on, or why its match cannot start. The objective's location is the one rolled
- * for this player.
+ * The opponent, AI tier, deck share and mercy rule of an active `win_kessen_challenge`
+ * objective the player stands on, or why its match cannot start. The objective's location
+ * is the one rolled for this player.
  */
 const findTableChallenge = (
   user: UserWithRelations | undefined,

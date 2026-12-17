@@ -14,18 +14,6 @@ import { isSameDay, nextUtcDayAt } from "@/utils/time";
 import type { KessenMatchPayload } from "@/validators/kessen";
 import type { QuestChallengeRequest } from "@/validators/questChallenge";
 
-type QuestDuelLossesInput = RouterInputs["kessen"]["getQuestDuelLosses"];
-type QuestDuelLossesCache = RouterOutputs["kessen"]["getQuestDuelLosses"];
-
-export type QuestDuelLossesSnapshot = {
-  input: QuestDuelLossesInput;
-  revision: number | undefined;
-  dataUpdatedAt: number;
-};
-
-const sameLossesInput = (a: QuestDuelLossesInput, b: QuestDuelLossesInput) =>
-  a.questId === b.questId && a.objectiveId === b.objectiveId && a.npcKey === b.npcKey;
-
 /**
  * Today's lost matches of the quest duel a briefing shows, for its mercy rule; idle
  * without a duel or while its objective has no mercy rule. Refreshes at UTC midnight so
@@ -125,4 +113,17 @@ export const useQuestDuelLossesCache = () => {
   );
 
   return { prepareLossesUpdate, reconcileLossesAfterEnd };
+};
+
+const sameLossesInput = (a: QuestDuelLossesInput, b: QuestDuelLossesInput) =>
+  a.questId === b.questId && a.objectiveId === b.objectiveId && a.npcKey === b.npcKey;
+
+type QuestDuelLossesInput = RouterInputs["kessen"]["getQuestDuelLosses"];
+type QuestDuelLossesCache = RouterOutputs["kessen"]["getQuestDuelLosses"];
+
+/** Captured `getQuestDuelLosses` key, query revision and timestamp taken before a match action. */
+export type QuestDuelLossesSnapshot = {
+  input: QuestDuelLossesInput;
+  revision: number | undefined;
+  dataUpdatedAt: number;
 };
