@@ -91,7 +91,11 @@ const fixture = () => {
       status: () => "unavailable" as const,
     },
     soil = { container: new Group(), dispose: vi.fn(), render: vi.fn() },
-    hud = { render: vi.fn(), dispose: vi.fn() };
+    hud = {
+      hit: vi.fn<() => number | undefined>(() => undefined),
+      render: vi.fn(),
+      dispose: vi.fn(),
+    };
   vi.spyOn(world, "createWorldScene").mockReturnValue(game as never);
   vi.spyOn(crops, "createFarmCrops").mockReturnValue(planted);
   vi.spyOn(yard, "createFarmYard").mockResolvedValue(soil);
@@ -154,6 +158,17 @@ describe("native demand-rendered farm", () => {
     );
     f.game.canvas.dispatchEvent(new window.MouseEvent("pointerdown", { button: 0 }));
     expect(f.options.onFieldClick).toHaveBeenCalledTimes(1);
+  });
+  it("selects the marked bed when a nearby canopy overlaps its harvest icon", async () => {
+    const f = fixture(),
+      scene = await createFarmScene(f.options);
+    cleanups.push(scene.dispose);
+    f.hud.hit.mockReturnValueOnce(0);
+    f.planted.hit.mockReturnValue(5);
+    f.game.canvas.dispatchEvent(new window.MouseEvent("pointerdown", { button: 0 }));
+    expect(f.options.onPlotClick).toHaveBeenLastCalledWith(0);
+    f.game.canvas.dispatchEvent(new window.MouseEvent("pointerdown", { button: 0 }));
+    expect(f.options.onPlotClick).toHaveBeenLastCalledWith(5);
   });
   it("prioritises a canopy hit and resamples server timing, updates and expansion", async () => {
     const f = fixture(),

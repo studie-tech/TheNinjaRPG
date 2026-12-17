@@ -118,6 +118,9 @@ export const createFarmScene = async (options: {
   };
   options.signal.addEventListener("abort", dispose, { once: true });
   const pointerSlot = (event: PointerEvent) => {
+    // A tall crop in the next row can project behind another bed’s status icon.
+    const indicator = overlay.hit(event.offsetX, event.offsetY);
+    if (indicator !== undefined) return indicator;
     const ray = game.rayAt(event),
       plant = crops.hit(ray);
     if (plant !== undefined) return plant;
