@@ -225,6 +225,7 @@ export const loadCharacterModelAppearance = async (
     ];
     const contacts = pieces.flatMap(({ contact }) => (contact ? [contact] : []));
     const freeArms = fitted !== undefined && !grips.length && fitted.has("shirt");
+    const shortSkirt = pieces.some(({ piece }) => piece.gatherWaist === "short");
     const sash = pieces.some(({ piece }) => piece.pinToLeather === "sash");
     const beltedJacket =
       freeArms &&
@@ -252,7 +253,7 @@ export const loadCharacterModelAppearance = async (
       ...(grips.length ? { grips } : {}),
       ...(contacts.length ? { contacts } : {}),
       ...(clearBeltPouch ? { clearBeltPouch } : {}),
-      ...(gloveClearance ? { gloveClearance, jacketGloves, sash } : {}),
+      ...(gloveClearance ? { gloveClearance, jacketGloves, sash, shortSkirt } : {}),
     };
     const composed = clips.map((clip) => composeCharacterOutfitMotion(clip, outfit));
     const animationSources: CharacterModelMotionSources | undefined =
@@ -397,6 +398,13 @@ export const characterModelAppearancePlan = (
   const leather = fitted && covering.some(({ profile }) => profile === "leather");
   const starterJacket =
     leather && appearance.layers.some(({ slot }) => slot === "shirt");
+  const shortSkirt =
+    starterJacket &&
+    covering.some(({ profile }) =>
+      ["armarmour", "gloves", "bracelet", "boots", "tabi", "footarmour"].includes(
+        profile,
+      ),
+    );
   const jacketCloak =
     starterJacket && covering.some(({ profile }) => profile === "hooded-cloak");
   const jacketPlate =
@@ -723,7 +731,11 @@ export const characterModelAppearancePlan = (
         tuckWaist: (leather || narrowBelt) && layer.profile === "pants",
         tuckCuffs: boots && layer.profile === "pants",
         gatherWaist:
-          layer === waistLayer && (cut === "robe" || cut === "skirt") ? cut : undefined,
+          layer.profile === "skirt" && shortSkirt
+            ? ("short" as const)
+            : layer === waistLayer && (cut === "robe" || cut === "skirt")
+              ? cut
+              : undefined,
         beltFit: layer.profile === "belt" ? beltFit : undefined,
         crownFit:
           layer === hairstyle && (wrap || headband)
