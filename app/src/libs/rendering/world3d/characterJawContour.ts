@@ -39,6 +39,32 @@ export const fitCharacterJawContour = (geometry: BufferGeometry, head: string) =
   geometry.computeBoundingSphere();
 };
 
+/** Ease the front hood seam around the rims. Leave the ear hooks,
+ * back of the hood and neckline in their original bind positions. */
+export const fitHoodFrames = (
+  geometry: BufferGeometry,
+  part: "glasses" | "hood-horned",
+) => {
+  const position = geometry.getAttribute("position");
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      y = position.getY(i),
+      z = position.getZ(i);
+    if (part === "glasses") {
+      const front = MathUtils.smoothstep(z, 0.032, 0.082);
+      position.setX(i, x * (1 - 0.12 * front));
+      position.setY(i, y - (y - 1.607) * 0.08 * front);
+    } else {
+      const front = MathUtils.smoothstep(z, 0.018, 0.078);
+      const temple = 1 - MathUtils.smoothstep(Math.abs(y - 1.605), 0.055, 0.145);
+      position.setX(i, x * (1 + 0.28 * front * temple));
+    }
+  }
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+};
+
 /** Shorten the lower mask and tuck its cheek seams inside the raised hood.
  * The bridge and rear straps stay fixed so the mask follows the head. */
 export const fitMaskUnderHood = (geometry: BufferGeometry) => {
