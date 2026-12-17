@@ -5778,3 +5778,49 @@ it("uses the same pendant drape for a keystone and an inventory accessory and ke
     ),
   ).toBeUndefined();
 });
+
+it.each(["Male", "Female"])(
+  "keeps the %s fitted wardrobe when rigid weapons use independent sockets",
+  async (gender) => {
+    const base = resolveSpriteAppearance({
+      gender,
+      attributes: ["Sharp features", "Long Hair"],
+    });
+    const clothed = withSpriteEquipment(base, [
+      { slot: "FEET", profile: "boots", color: "black" },
+    ]);
+    const weapon = { slot: "THROWN", profile: "shuriken", color: "gray" };
+    const left = { slot: "HAND_2", profile: "sword", color: "gray", mirror: true };
+    const worn = withSpriteEquipment(clothed, [weapon, left]);
+    const expected = fittedModelReferences(clothed, lookup);
+    expect(expected).toBeDefined();
+    for (const layers of [worn.layers, [...worn.layers].reverse()]) {
+      const fittedLook = await resolveFittedModelReferences(
+        { ...worn, layers },
+        lookup,
+      );
+      expect(fittedLook?.get("shuriken")).toEqual(lookup("shuriken"));
+      expect(fittedLook?.get("sword")).toEqual(lookup("sword"));
+      for (const [id, manifest] of expected ?? [])
+        expect(fittedLook?.get(id)).toEqual(manifest);
+    }
+    for (const invalid of [
+      { ...weapon, mirror: true },
+      { ...left, mirror: false },
+      { ...weapon, slot: "WAIST" },
+      { ...weapon, slot: "THROWN", profile: "sword" },
+    ]) {
+      expect(
+        fittedModelReferences(withSpriteEquipment(clothed, [invalid]), lookup),
+      ).toBeUndefined();
+    }
+    expect(
+      fittedModelReferences({ ...worn, layers: [...worn.layers, weapon] }, lookup),
+    ).toBeUndefined();
+    expect(
+      fittedModelReferences(worn, (id) =>
+        id === "sword" ? lookup("shirt") : lookup(id),
+      ),
+    ).toBeUndefined();
+  },
+);
