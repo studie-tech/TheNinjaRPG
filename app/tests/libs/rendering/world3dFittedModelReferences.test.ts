@@ -5335,6 +5335,45 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "keeps the fitted %s clothing pair intact under a forehead band",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const wear = (slot: string, profile: string) => ({
+      slot,
+      profile,
+      color: "black" as const,
+    });
+    const band = wear("HEAD", "headband");
+    for (const pair of [
+      [wear("CHEST", "robe"), wear("ITEM_1", "plate")],
+      [wear("CHEST", "kitsune-armor"), wear("ITEM_1", "hooded-cloak")],
+      [wear("HAND_1", "armarmour"), wear("KEYSTONE", "bracelet")],
+      [wear("CHEST", "plate"), wear("WAIST", "sash")],
+      [wear("HAND_1", "gloves"), wear("KEYSTONE", "ring")],
+      [wear("LEGS", "skirt"), wear("WAIST", "sash")],
+    ]) {
+      const expected = fittedModelReferences(
+        withSpriteEquipment(starter, pair),
+        lookup,
+      );
+      expect(expected).toBeDefined();
+      expected?.set(
+        "headband",
+        characterManifestReferenceValidator.parse(fitted.headband.manifest),
+      );
+      for (const layers of [
+        [band, ...pair],
+        [...pair.reverse(), band],
+      ]) {
+        expect(
+          fittedModelReferences(withSpriteEquipment(starter, layers), lookup),
+        ).toEqual(expected);
+      }
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "checks the %s starter accessories against the other garments in either order",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });
@@ -5351,6 +5390,13 @@ it.each(["Male", "Female"])(
     const legs = wear("LEGS", "legarmour");
     const feet = wear("FEET", "footarmour");
     for (const pieces of [
+      [band, wear("CHEST", "plate"), mask],
+      [band, wear("CHEST", "robe"), gloves],
+      [band, wear("LEGS", "skirt"), gloves],
+      [band, wear("CHEST", "hooded-cloak"), wear("FEET", "boots")],
+      [band, wear("CHEST", "rugged-flak-jacket"), mask],
+      [band, wear("CHEST", "kitsune-armor"), wear("WAIST", "sash")],
+      [band, legs, feet],
       [band, wear("CHEST", "plate"), feet],
       [band, wear("CHEST", "rugged-flak-jacket"), wear("KEYSTONE", "piercing")],
       [band, wear("CHEST", "robe"), mask],
@@ -5389,14 +5435,8 @@ it.each(["Male", "Female"])(
       ).toEqual(fit);
     }
     for (const pieces of [
-      [band, wear("CHEST", "plate"), mask],
       [band, wear("CHEST", "plate"), wear("ITEM_1", "gem")],
       [jacket, wear("HEAD", "gem")],
-      [band, wear("CHEST", "robe"), gloves],
-      [band, wear("LEGS", "skirt"), gloves],
-      [band, wear("CHEST", "hooded-cloak"), wear("FEET", "boots")],
-      [band, wear("CHEST", "rugged-flak-jacket"), mask],
-      [band, wear("CHEST", "kitsune-armor"), wear("WAIST", "sash")],
       [band, wear("CHEST", "plate"), feet, wear("KEYSTONE", "ring")],
       [belt, wear("CHEST", "hooded-cloak"), mask],
       [belt, wear("ITEM_1", "hooded-cloak"), feet],
@@ -5406,7 +5446,6 @@ it.each(["Male", "Female"])(
       [jacket, wear("ITEM_1", "beads")],
       [belt, wear("HAND_1", "armarmour"), jacket],
       [belt, wear("KEYSTONE", "bracelet"), wear("CHEST", "hooded-cloak")],
-      [band, legs, feet],
       [jacket, wear("HAND_1", "armarmour")],
     ]) {
       for (const order of [pieces, [...pieces].reverse()]) {
