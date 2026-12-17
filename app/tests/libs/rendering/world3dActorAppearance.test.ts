@@ -771,6 +771,35 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 it("binds stationary models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
     [
+      "amaterasu-totem",
+      "ai-sprite-20261018-q5f2tkQmAGPp_9ey8n2aP-main-5dec5d234ae0.webp",
+    ],
+    [
+      "core-canister",
+      "ai-sprite-20261018-frc9LTxqQlM7mncG4VZGK-main-6011ef9feb19.webp",
+    ],
+    [
+      "daikokuten-totem",
+      "ai-sprite-20261018-L1oiR2oDJGmkLSSiutP4u-main-40ef0b8d73d3.webp",
+    ],
+    [
+      "tsukuyomi-totem",
+      "ai-sprite-20261018-cR_GDxFwU24HDem77k9NV-main-c14f26860ee8.webp",
+    ],
+    [
+      "watatsumi-totem",
+      "ai-sprite-20261018-FrcrpaFGmQ1HTrZnAgpxI-main-61c4db5fba5b.webp",
+    ],
+    [
+      "underworld-gate",
+      "ai-sprite-20261018-1NGM2WYa_2dakRAZFKc3f-main-ad8605801f0b.webp",
+    ],
+    [
+      "candelabra-wraith",
+      "ai-sprite-20261018-nyT-FDJIWlOxWQjDBBsCP-main-79ce8a1aac70.webp",
+    ],
+    ["kajioka", "ai-sprite-20261018-BYQd4zncGI2tvvoen1SEa-main-2cf86ba944be.webp"],
+    [
       "fujin-totem",
       "ai-sprite-20261019-v3-9IRSL39wl4k5vLEXd-32D-main-76dcd0f5d944.webp",
     ],
