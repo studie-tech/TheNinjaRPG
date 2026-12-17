@@ -161,6 +161,40 @@ it("shares raised weapon clearance between plate and wide hats", () => {
   }
 });
 
+it("separates paired weapons without changing the striking elbow or shared clips", () => {
+  const times = [0, 0.25, 0.6, 1];
+  for (const name of ["slash", "crossbow"]) {
+    const tracks = ["elbow1", "elbow-1"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          times,
+          times.flatMap(() => [0, 0, 0, 1]),
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const fit = (armClearance: "weapon" | "paired") =>
+      composeCharacterOutfitMotion(clip, {
+        motions: references.male,
+        cloth: [],
+        armClearance,
+      });
+    const single = fit("weapon");
+    const pair = fit("paired");
+    expect(fit("weapon")).toBe(single);
+    expect(fit("paired")).toBe(pair);
+    expect(pair.tracks[1]?.values).toEqual(single.tracks[1]?.values);
+    const left = pair.tracks[0]?.values;
+    expect(left?.[4]).toBeGreaterThan(0.2);
+    expect(tracks[0]?.values[4]).toBe(0);
+    if (name === "slash") {
+      expect(single).toBe(clip);
+      expect(left?.[0]).toBe(0);
+      expect(left?.[8]).toBe(0);
+    }
+  }
+});
+
 it("clears the off-hand blade during windup without redirecting the thrust", () => {
   const times = [0, 0.25, 0.43, 0.55, 1];
   const tracks = ["elbow1", "elbow-1", "arm1", "arm-1"].map(
