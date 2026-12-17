@@ -770,6 +770,14 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["red-fox", "Hzww9EQvYURJ7doh07TXKPBOUWGyFuM4DlL1v5HNTZhkte0z"],
+    ["red-fox", "Hzww9EQvYURJeEAnmJyV3OvUJQExAi0bGoIZDF74LqSnHRdp"],
+    [
+      "mutated-spider",
+      "ai-sprite-20261018-cljwj43ij000008ml4c2xho09-main-553094dd3b5c.webp",
+    ],
+    ["jurogumo", "ai-sprite-20261018-CJIymnUOxaIntPLmwABoz-main-da84a2869647.webp"],
+    ["jurogumo", "ai-sprite-20261018-CJIymnUOxaIntPLmwABoz-thumbnail-b68ddb0ab8c8.png"],
     ["sandstalker", "ai-sprite-20261018-LIRaoHHoP0huRdr0vpsPm-main-bbad7f074162.webp"],
     [
       "sandstalker",
