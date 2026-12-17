@@ -397,6 +397,8 @@ export const characterModelAppearancePlan = (
   const leather = fitted && covering.some(({ profile }) => profile === "leather");
   const starterJacket =
     leather && appearance.layers.some(({ slot }) => slot === "shirt");
+  const jacketCloak =
+    starterJacket && covering.some(({ profile }) => profile === "hooded-cloak");
   const jacketPlate =
     starterJacket && covering.some(({ profile }) => profile === "plate");
   const wrappedCollar =
@@ -527,7 +529,10 @@ export const characterModelAppearancePlan = (
       : undefined);
   const hairDrop =
     hairLayer?.profile === "hair-flowing"
-      ? { distance: cloak || belted ? 0.21 : 0.27, braided: false }
+      ? {
+          distance: jacketCloak ? 0.135 : cloak || belted ? 0.21 : 0.27,
+          braided: false,
+        }
       : hairLayer?.profile === "hairstyle-88aa5bb834"
         ? {
             distance: cloak ? 0.015 : outerLayer ? 0.1 : 0.145,
@@ -684,17 +689,21 @@ export const characterModelAppearancePlan = (
             : undefined,
         underPlate: jacketPlate && layer.profile === "leather",
         pinToLeather:
-          jacketPlate && layer.profile === "plate"
-            ? ("plate" as const)
-            : jacketSash && layer.profile === "sash"
-              ? ("sash" as const)
-              : wrappedCollar && layer.profile === "scarf"
-                ? ("scarf" as const)
-                : leather && layer.profile === "necklace"
-                  ? ("necklace" as const)
-                  : leather && layer.profile === "beads"
-                    ? ("beads" as const)
-                    : undefined,
+          jacketCloak && layer.profile === "hooded-cloak"
+            ? wrappedCollar
+              ? ("cape" as const)
+              : ("cloak" as const)
+            : jacketPlate && layer.profile === "plate"
+              ? ("plate" as const)
+              : jacketSash && layer.profile === "sash"
+                ? ("sash" as const)
+                : wrappedCollar && layer.profile === "scarf"
+                  ? ("scarf" as const)
+                  : leather && layer.profile === "necklace"
+                    ? ("necklace" as const)
+                    : leather && layer.profile === "beads"
+                      ? ("beads" as const)
+                      : undefined,
         tuckMask: maskedHood && layer.profile === "mask",
         hideHands: closedGloves && layer.profile === "body",
         hidePouch:
@@ -765,7 +774,7 @@ export const characterModelAppearancePlan = (
             layer.profile === "open-travel-kimono"),
         collarDrop: !fitted
           ? 0
-          : wrappedCollar && layer.profile === "leather"
+          : (wrappedCollar || jacketCloak) && layer.profile === "leather"
             ? 0.052
             : maskedHood && layer.profile === "rugged-flak-jacket"
               ? 0.012
