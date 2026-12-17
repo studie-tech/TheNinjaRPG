@@ -656,6 +656,80 @@ const maskedGuardOutfit = (
 
 export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[] }[] =
   [
+    {
+      files: ["https://uploadthing.b-cdn.net/f/content-NBVEXpYD8aRhwFof6jq45.webp"],
+      appearance: {
+        version: 1,
+        body: "female",
+        layers: [
+          { slot: "body", profile: "body", color: "light" },
+          { slot: "head", profile: "head-soft", color: "light", eyes: "brown" },
+          { slot: "hair", profile: "hairstyle-0f0698794a", color: "black" },
+          {
+            slot: "legs",
+            profile: "panelled-field-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "black",
+              leather: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: { cloth: "black", secondary: "gray" },
+          },
+          {
+            slot: "CHEST",
+            profile: "sleeved-segmented-cuirass",
+            color: "black",
+            materialColors: {
+              trim: "red",
+              cloth: "black",
+              leather: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "FACE",
+            profile: "mask",
+            color: "black",
+            materialColors: { cloth: "black" },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "red",
+              leather: "black",
+              metal: "black",
+              gem: "black",
+              wraps: "black",
+            },
+          },
+          {
+            slot: "FOREARMS",
+            profile: "armarmour",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "red",
+              leather: "black",
+              metal: "black",
+              gem: "red",
+              wraps: "red",
+            },
+          },
+        ],
+      },
+    },
     ...equippedNpcAppearances,
     {
       files: ["nhCBiKL9j_K2_a53BLpnL.png", "thumbnail-sFsXKkXBcfLmYY8Qfnl1z.png"],

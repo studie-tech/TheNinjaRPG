@@ -4728,6 +4728,7 @@ FROM JSON_TABLE('[
   ["wIvRTu5-w3t-ztCKLg2_F","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-wIvRTu5-w3t-ztCKLg2_F-main-4b4a6638fc6d.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-wIvRTu5-w3t-ztCKLg2_F-thumbnail-ecc0f8554bd8.png",0,"outfit-court-coat","outfit-court-coat-gold-braid"],
   ["BUxrRsXKaEEPV01CUKbl6","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-BUxrRsXKaEEPV01CUKbl6-main-2cfc68fccf4b.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-BUxrRsXKaEEPV01CUKbl6-thumbnail-7361fd6a3c91.png",0,"outfit-court-coat","outfit-court-coat-royal-purple"],
   ["OJ4mfMTWWr0sITFH8C2Au","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-OJ4mfMTWWr0sITFH8C2Au-main-14aa580ddd66.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-OJ4mfMTWWr0sITFH8C2Au-thumbnail-7d715d4bad61.png",0,"outfit-ceremonial-wrap",null],
+  ["academy-instructor","https://uploadthing.b-cdn.net/f/content-NBVEXpYD8aRhwFof6jq45.webp",null,0,"deck-warden-trousers","deck-warden-trousers-black-fittings"],
   ["Vg5Tqp6mBvOJsm5zPMpdv","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Vg5Tqp6mBvOJsm5zPMpdv-main-6727156fd8c8.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Vg5Tqp6mBvOJsm5zPMpdv-thumbnail-9fe48d3fa557.png",0,"deck-warden-trousers","deck-warden-trousers-black-fittings"],
   ["V2qtmcqQ7encMGIbay1TS","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-V2qtmcqQ7encMGIbay1TS-main-bd36ddc3bbe7.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-V2qtmcqQ7encMGIbay1TS-thumbnail-963eacc528a8.png",1,"deck-warden-trousers","deck-warden-trousers-black-fittings"],
   ["blacksteel-masked-courier","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-thumbnail-84e05b831101.png",0,"outfit-ember-tunic","outfit-ember-tunic-charcoal"],
@@ -4784,7 +4785,7 @@ FROM JSON_TABLE('[
 INNER JOIN UserData AS actor ON actor.userId = BINARY uniform.actorId
   AND actor.isAi = TRUE AND actor.isSummon = uniform.summon
   AND BINARY actor.avatar = BINARY uniform.portrait
-  AND BINARY actor.avatarLight = BINARY uniform.thumbnail
+  AND BINARY actor.avatarLight <=> BINARY uniform.thumbnail
 INNER JOIN JSON_TABLE('[
   ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},null,null,null,null],
   ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"training-slacks-ash","Ash","black",{"cloth":"gray","trim":"gray","secondary":"gray"}],
@@ -4936,6 +4937,7 @@ FROM JSON_TABLE('[
   ["QY69h271Nx9uHrBeR6jwW","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-main-b2d624ff6f62.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-thumbnail-a7302bda6e19.png",0,"LEGS","field-bindings","field-bindings-black-leather",[["outfit-long-guard-coat",null],["outfit-field-boots","outfit-field-boots-black-cloth"]]],
   ["rg-poMY3IBOl3xFrumEaq","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-main-b2d624ff6f62.webp","https://ui0arpl8sm.ufs.sh/f/thumbnail-hVNToXdtreQK9btm0qoqn.png",0,"LEGS","field-bindings","field-bindings-black-leather",[["outfit-long-guard-coat",null],["outfit-field-boots","outfit-field-boots-black-cloth"]]],
   ["rPc1p66rO4QaIKpb90KcR","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-main-b2d624ff6f62.webp","https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",0,"LEGS","field-bindings","field-bindings-black-leather",[["outfit-long-guard-coat",null],["outfit-field-boots","outfit-field-boots-black-cloth"]]],
+  ["academy-instructor","https://uploadthing.b-cdn.net/f/content-NBVEXpYD8aRhwFof6jq45.webp",null,0,"LEGS","deck-warden-trousers","deck-warden-trousers-black-fittings",[["outfit-long-guard-coat","outfit-long-guard-coat-black-with-red-trim"],["outfit-courier-boots","outfit-courier-boots-black-with-gray-panels"]]],
   ["Vg5Tqp6mBvOJsm5zPMpdv","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Vg5Tqp6mBvOJsm5zPMpdv-main-6727156fd8c8.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Vg5Tqp6mBvOJsm5zPMpdv-thumbnail-9fe48d3fa557.png",0,"LEGS","deck-warden-trousers","deck-warden-trousers-black-fittings",[["outfit-long-guard-coat","outfit-long-guard-coat-black-with-red-trim"],["outfit-courier-boots","outfit-courier-boots-brown-cloth"]]],
   ["GMxlkBSJ35CWS48YhKoG6","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-GMxlkBSJ35CWS48YhKoG6-main-43e70c10e0b5.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-GMxlkBSJ35CWS48YhKoG6-thumbnail-e9608c78ae83.png",0,"LEGS","training-slacks","training-slacks-black-leather",[["outfit-long-guard-coat","outfit-long-guard-coat-black-with-red-trim"],["outfit-field-boots","outfit-field-boots-black-cloth"]]],
   ["V2qtmcqQ7encMGIbay1TS","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-V2qtmcqQ7encMGIbay1TS-main-bd36ddc3bbe7.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-V2qtmcqQ7encMGIbay1TS-thumbnail-963eacc528a8.png",1,"LEGS","deck-warden-trousers","deck-warden-trousers-black-fittings",[["outfit-long-guard-coat","outfit-long-guard-coat-black-with-red-trim"],["outfit-courier-boots","outfit-courier-boots-brown-cloth"]]],
@@ -5083,7 +5085,7 @@ FROM JSON_TABLE('[
 INNER JOIN UserData AS actor ON actor.userId = BINARY uniform.actorId
   AND actor.isAi = TRUE AND actor.isSummon = uniform.summon
   AND BINARY actor.avatar = BINARY uniform.portrait
-  AND BINARY actor.avatarLight = BINARY uniform.thumbnail
+  AND BINARY actor.avatarLight <=> BINARY uniform.thumbnail
 LEFT JOIN UserCosmeticSlot AS anchor ON anchor.userId = actor.userId
   AND anchor.slot = BINARY uniform.anchorSlot AND BINARY anchor.itemId = BINARY uniform.anchorItem
   AND BINARY anchor.variantId <=> BINARY uniform.anchorDye

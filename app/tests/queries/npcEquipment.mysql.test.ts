@@ -129,6 +129,40 @@ describeWithDatabase("NPC visual equipment", () => {
     expect(await readBlade()).toMatchObject([{ characterProfile: null }]);
   });
 
+  it("matches the academy instructor with no thumbnail and respects a staff replacement", async () => {
+    const db = await getTestDatabase();
+    const instructor = {
+      userId: "academy-instructor",
+      isAi: true,
+      isSummon: false,
+      avatar: "https://uploadthing.b-cdn.net/f/content-NBVEXpYD8aRhwFof6jq45.webp",
+      avatarLight: null,
+    };
+    await insertBootDesign();
+    await insertUsers([{ ...instructor, avatarLight: "staff.webp" }]);
+    await runRawSql(migration);
+    expect(await listCosmeticSlots(db, instructor.userId)).toEqual([]);
+    await db
+      .update(userData)
+      .set({ avatarLight: null })
+      .where(eq(userData.userId, instructor.userId));
+    await runRawSql(migration);
+    await runRawSql(migration);
+    const cosmeticSlots = await listCosmeticSlots(db, instructor.userId);
+    expect(cosmeticSlots.map(({ itemId }) => itemId).sort()).toEqual([
+      "deck-warden-trousers",
+      "outfit-courier-boots",
+      "outfit-long-guard-coat",
+    ]);
+    const outfit = resolveWorldActorAppearance(instructor);
+    if (!outfit) throw Error("Missing academy instructor outfit");
+    expect(outfit.body).toBe("female");
+    expect(resolveNpcEquipment({ ...instructor, cosmeticSlots })).toEqual(outfit);
+    expect(fittedModelReferences(outfit, lookupProfile)?.size).toBe(
+      outfit.layers.length,
+    );
+  });
+
   it("equips matching trouser colors without replacing staff choices or unrelated portraits", async () => {
     const db = await getTestDatabase();
     const overseer = {
@@ -1520,11 +1554,7 @@ describeWithDatabase("NPC visual equipment", () => {
       avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-sFsXKkXBcfLmYY8Qfnl1z.png",
       isAi: true,
     };
-    await insertGarmentDesign(
-      "boots",
-      "Pilgrim Boots",
-      "37f267880aef3a17df93c15665020824fe043aade6db65be3fe196acb6c92d08",
-    );
+    await insertBootDesign();
     await insertGarmentDesign(
       "headwear-54ce832f68",
       "Knitted Cap",
@@ -2143,3 +2173,10 @@ const insertGarmentDesign = async (id: string, name: string, sha256: string) => 
     },
   });
 };
+
+const insertBootDesign = () =>
+  insertGarmentDesign(
+    "boots",
+    "Pilgrim Boots",
+    "37f267880aef3a17df93c15665020824fe043aade6db65be3fe196acb6c92d08",
+  );
