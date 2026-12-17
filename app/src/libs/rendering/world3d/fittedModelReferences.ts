@@ -350,7 +350,14 @@ allowThirdLayer("crown", "wide-hat", ["hooded-cloak"]);
 allowThirdLayer("robe", "gem", ["sash", "armarmour"]);
 allowThirdLayer("bracelet", "ring", ["plate"]);
 allowThirdLayer("gem", "piercing", ["helmet-horned", "hood", "hood-horned"]);
-allowThirdLayer("plate", "sash", ["hooded-cloak", "robe", "scarf", ...foxTails]);
+allowThirdLayer("plate", "sash", [
+  "kitsune-armor",
+  "beads",
+  "hooded-cloak",
+  "robe",
+  "scarf",
+  ...foxTails,
+]);
 allowThirdLayer("hooded-cloak", "necklace", [
   ...foxEars,
   ...foxTails,
@@ -383,10 +390,19 @@ allowThirdLayer("necklace", "plate", foxEars);
 allowThirdLayer(shortFoxEars, "beads", collars);
 allowThirdLayer(shortFoxEars, "necklace", ["kitsune-armor", "rugged-flak-jacket"]);
 allowThirdLayer("kitsune-armor", "skirt", foxTails);
+
 for (const tail of foxTails) {
-  allowThirdLayer(tail, "plate", ["kitsune-armor", "rugged-flak-jacket"]);
-  allowThirdLayer(tail, "robe", ["necklace", "beads", "scarf", "plate"]);
-  allowThirdLayer(tail, "skirt", ["rugged-flak-jacket"]);
+  allowThirdLayer(tail, "plate", ["skirt", "kitsune-armor", "rugged-flak-jacket"]);
+  allowThirdLayer(tail, "robe", [
+    "skirt",
+    "sash",
+    "gem",
+    "necklace",
+    "beads",
+    "scarf",
+    "plate",
+  ]);
+  allowThirdLayer(tail, "skirt", ["gem", "rugged-flak-jacket"]);
   allowThirdLayer(tail, "hooded-cloak", [
     "scarf",
     "mask",
@@ -399,7 +415,20 @@ for (const tail of foxTails) {
   ]);
   allowThirdLayer(tail, "sash", ["kitsune-armor"]);
 }
-allowThirdLayer("rugged-flak-jacket", "sash", [foxTailShorts, foxTailSkirt]);
+allowThirdLayer("rugged-flak-jacket", "sash", foxTails);
+
+export const waistAccessoryFor = (layers: SpriteAppearance["layers"]) => {
+  const has = (id: string) => layers.some(({ profile }) => profile === id);
+  if (
+    has("gem") &&
+    (has("robe") || has("skirt")) &&
+    layers.some(({ profile }) => isFittedFoxTail(profile))
+  )
+    return "gem" as const;
+  if (!has("sash")) return;
+  if (has("beads") && has("plate")) return "beads" as const;
+  if (has(foxTailPants) && has("rugged-flak-jacket")) return "sash" as const;
+};
 
 // When two garments require different cuts, the outer silhouette determines
 // the drape. The jacket pockets also need a lower sash under a plate.
@@ -427,6 +456,9 @@ export const coveredBeadEnds = (layers: SpriteAppearance["layers"]) => {
 };
 
 const drapeOver = new Map<string, string>();
+// A skirt sits below the sash. Keep the sash cut for the outer top.
+for (const top of [...collars, "robe"])
+  drapeOver.set(layerKey("skirt", "sash", top), top);
 for (const top of [...collars, "robe"])
   drapeOver.set(layerKey("beads", "hooded-cloak", top), "hooded-cloak");
 drapeOver.set(layerKey("beads", "scarf", "leather"), "leather");
