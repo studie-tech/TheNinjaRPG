@@ -770,6 +770,31 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["baby-diamond", "ai-sprite-20261018-11NiR7_xqwK5N6yps12_k-main-e36d0c63a776.webp"],
+    [
+      "baby-diamond",
+      "ai-sprite-20261018-11NiR7_xqwK5N6yps12_k-thumbnail-d56335274991.png",
+    ],
+    ["baby-emerald", "ai-sprite-20261018-XMlYJ6wB8XCd-iW2J9Mui-main-20f79d272835.webp"],
+    [
+      "baby-emerald",
+      "ai-sprite-20261018-XMlYJ6wB8XCd-iW2J9Mui-thumbnail-642ad4edad2e.png",
+    ],
+    [
+      "toto-baby-dragon",
+      "ai-sprite-20261018-BuyM_4fl_NPR0BgF8oKAw-main-322317884a0d.webp",
+    ],
+    [
+      "toto-baby-dragon",
+      "ai-sprite-20261018-BuyM_4fl_NPR0BgF8oKAw-thumbnail-62b7bcebd749.png",
+    ],
+    [
+      "monster-of-the-moon",
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzkrBVT7gTEWCgRcq1QomvB3suLUXxZJ6AS4YV",
+    ],
+    ["monster-of-the-moon", "thumbnail-0Rx12R5DgXXvcqnOqNAUq.png"],
+    ["cinderclaw-prowler", "d6iSIL7riB5EKgzAt3QUX.png"],
+    ["cinderclaw-prowler", "thumbnail-v6llZ-uxJbcMSvcwUcxJY.png"],
     ["red-fox", "Hzww9EQvYURJ7doh07TXKPBOUWGyFuM4DlL1v5HNTZhkte0z"],
     ["red-fox", "Hzww9EQvYURJeEAnmJyV3OvUJQExAi0bGoIZDF74LqSnHRdp"],
     [

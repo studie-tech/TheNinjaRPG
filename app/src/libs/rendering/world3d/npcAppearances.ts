@@ -6491,6 +6491,58 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "baby-diamond", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-11NiR7_xqwK5N6yps12_k-main-e36d0c63a776.webp",
+        "ai-sprite-20261018-11NiR7_xqwK5N6yps12_k-thumbnail-d56335274991.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "baby-emerald", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-XMlYJ6wB8XCd-iW2J9Mui-main-20f79d272835.webp",
+        "ai-sprite-20261018-XMlYJ6wB8XCd-iW2J9Mui-thumbnail-642ad4edad2e.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "toto-baby-dragon", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-BuyM_4fl_NPR0BgF8oKAw-main-322317884a0d.webp",
+        "ai-sprite-20261018-BuyM_4fl_NPR0BgF8oKAw-thumbnail-62b7bcebd749.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "monster-of-the-moon", color: "brown" }],
+      },
+      files: [
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzkrBVT7gTEWCgRcq1QomvB3suLUXxZJ6AS4YV",
+        "thumbnail-0Rx12R5DgXXvcqnOqNAUq.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "cinderclaw-prowler", color: "brown" }],
+      },
+      files: ["d6iSIL7riB5EKgzAt3QUX.png", "thumbnail-v6llZ-uxJbcMSvcwUcxJY.png"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "red-fox", color: "brown" }],
       },
       files: [
