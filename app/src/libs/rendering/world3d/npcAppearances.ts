@@ -6491,6 +6491,61 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "mega-triceranuggy", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-o3f0Z2uojGwDelp3fFnxU-main-554948137db1.webp",
+        "ai-sprite-20261018-o3f0Z2uojGwDelp3fFnxU-thumbnail-05fe355f75eb.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "bristleback-boar", color: "brown" }],
+      },
+      files: [
+        "Hzww9EQvYURJ1zlgKAM6bo95WClq4K0wxZUmJcvThgdVenO3",
+        "Hzww9EQvYURJZO9XkcGaYQrBIUTu69nkMxWmS4ah0O7LVCp8",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "ice-bear", color: "brown" }],
+      },
+      files: [
+        "Hzww9EQvYURJdqXmGaP62PI3ciLaYzgVX8FopBADxSrGmvQl",
+        "Hzww9EQvYURJzVSXEzemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "dune-camel", color: "brown" }],
+      },
+      files: [
+        "Hzww9EQvYURJnQltfp5mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
+        "Hzww9EQvYURJwR88llT2j854CWbaITZyegfXimvd7s16cO0h",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "kugatsunagi", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-87b1bO9k4SI81KBYNoM8M-main-902d7ba56063.webp",
+        "ai-sprite-20261018-87b1bO9k4SI81KBYNoM8M-thumbnail-308d3f3b4bd3.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "shaper", color: "brown" }],
       },
       files: [
