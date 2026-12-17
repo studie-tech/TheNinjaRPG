@@ -1825,6 +1825,9 @@ describe("3D appearance selection", () => {
     "axe",
     "bow",
     "shield",
+    "weapon-f08fab6aa1",
+    "riveted-roundshield",
+    "gem-rim-roundshield",
     "paired-daggers",
     "paired-katana",
   ])("selects the fitted off-hand release for %s", (id) => {
@@ -1839,8 +1842,13 @@ describe("3D appearance selection", () => {
       };
       const fit = (fitted: boolean) =>
         characterModelAppearancePlan(appearance, definitions, "die", fitted);
+      const shield = id.endsWith("shield") || id === "weapon-f08fab6aa1";
+      if (shield) {
+        expect(fit(true)[0]?.leftCarry).toBe(mirror ? "shield" : undefined);
+        expect(fit(false)[0]?.leftCarry).toBeUndefined();
+      }
       expect(fit(true)[0]?.releaseLeft).toBe(
-        id.startsWith("paired-") || (mirror && id !== "bow" && id !== "shield"),
+        id.startsWith("paired-") || (mirror && id !== "bow" && !shield),
       );
       expect(fit(false)[0]?.releaseLeft).toBe(false);
     }

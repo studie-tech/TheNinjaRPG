@@ -1071,7 +1071,14 @@ export const characterModelAppearancePlan = (
                   layer.profile === "paired-katana"),
               leftCarry:
                 fitted && layer.mirror && !twoHanded(layer)
-                  ? carryFor(layer, drapedBack)
+                  ? [
+                      "shield",
+                      "weapon-f08fab6aa1",
+                      "riveted-roundshield",
+                      "gem-rim-roundshield",
+                    ].includes(layer.profile)
+                    ? ("shield" as const)
+                    : carryFor(layer, drapedBack)
                   : undefined,
               rightCarry:
                 fitted && !layer.mirror && !twoHanded(layer)
