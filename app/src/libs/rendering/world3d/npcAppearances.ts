@@ -6491,6 +6491,36 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "kaeruun", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018--DHFxpBupYMiCUxTOekGf-main-90889d0e393a.webp",
+        "ai-sprite-20261018--DHFxpBupYMiCUxTOekGf-thumbnail-14e062983c2f.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "pyrrakai", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-S18oJw3ucXF3UaE4RWpIH-main-acb8b1fd80fc.webp",
+        "ai-sprite-20261018-S18oJw3ucXF3UaE4RWpIH-thumbnail-44822ab3aa4c.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "varkesh", color: "brown" }],
+      },
+      files: ["3k_CqsA7p_0YgRNcE3UYr.png", "thumbnail-8Rje6p7rFKcniqrJJGcHA.png"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "baby-diamond", color: "brown" }],
       },
       files: [
