@@ -1717,7 +1717,7 @@ it("seats both pendant pins against the leather panel without moving the gem", (
   const normal = new BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), 3);
   geometry.setAttribute("position", position);
   geometry.setAttribute("normal", normal);
-  fitCharacterSeparates(geometry, { pinToLeather: true });
+  fitCharacterSeparates(geometry, { pinToLeather: "necklace" });
   for (const i of [0, 1]) {
     expect(position.getZ(i)).toBeCloseTo(0.11, 3);
     expect(normal.getY(i)).toBeGreaterThan(0);
@@ -1725,6 +1725,19 @@ it("seats both pendant pins against the leather panel without moving the gem", (
   }
   expect(position.getZ(2)).toBeCloseTo(0.149);
   expect(normal.getY(2)).toBe(0);
+});
+
+it("seats both bead mounts at equal depth on the jacket", () => {
+  const geometry = new BufferGeometry();
+  const position = new BufferAttribute(
+    new Float32Array([-0.04, 1.35, 0.14, 0.04, 1.35, 0.14, 0, 1.31, 0.17]),
+    3,
+  );
+  geometry.setAttribute("position", position);
+  fitCharacterSeparates(geometry, { pinToLeather: "beads" });
+  expect(position.getZ(0)).toBeCloseTo(0.12, 4);
+  expect(position.getZ(1)).toBeCloseTo(position.getZ(0), 4);
+  expect(position.getZ(2)).toBeCloseTo(0.15, 4);
 });
 
 it("removes whole pouch panels without cutting the thigh underneath", () => {

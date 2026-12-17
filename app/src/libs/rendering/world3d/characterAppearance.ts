@@ -655,7 +655,12 @@ export const characterModelAppearancePlan = (
           leatherCuff && layer.profile === leatherCuff
             ? { body: appearance.body, profile: leatherCuff }
             : undefined,
-        pinToLeather: leather && layer.profile === "necklace",
+        pinToLeather:
+          leather && layer.profile === "necklace"
+            ? ("necklace" as const)
+            : leather && layer.profile === "beads"
+              ? ("beads" as const)
+              : undefined,
         tuckMask: maskedHood && layer.profile === "mask",
         hideHands: closedGloves && layer.profile === "body",
         hidePouch: tuckedJacket && layer.profile === "pants",
