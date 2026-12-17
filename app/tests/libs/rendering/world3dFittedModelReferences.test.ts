@@ -6029,3 +6029,19 @@ it.each(["Male", "Female"])(
     );
   },
 );
+
+it.each(["Stubble", "Full Beard", "Long Beard"])(
+  "fits %s over a chest plate and strand in either order",
+  (trait) => {
+    const base = resolveSpriteAppearance({ gender: "Male", attributes: [trait] });
+    const worn = withSpriteEquipment(base, [
+      { slot: "CHEST", profile: "plate", color: "blue" },
+      { slot: "ITEM_1", profile: "beads", color: "gold" },
+    ]);
+    const fit = fittedModelReferences(worn, lookup);
+    expect(fit?.get("beads")?.sha256).toBe(fitted.beads.overPlate.sha256);
+    expect(
+      fittedModelReferences({ ...worn, layers: [...worn.layers].reverse() }, lookup),
+    ).toEqual(fit);
+  },
+);
