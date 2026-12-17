@@ -347,15 +347,25 @@ export const createCharacterModel = (
           socket.position.y += 0.016;
           socket.updateMatrix();
         }
-        if ((piece.axeGrip || piece.shieldArm) && isCharacterHandJoint(bone.name)) {
-          // Pivot around the handle inside the fist. The axe haft also needs
-          // to sit deeper in the palm to clear the lower rim of the cuff.
+        if (
+          (piece.axeGrip || piece.shieldArm || piece.canisterGrip) &&
+          isCharacterHandJoint(bone.name)
+        ) {
           const left = bone.name === "hand1" || bone.name === "hand_l";
           const pivot = new Vector3(left ? -0.01 : 0.011, left ? -0.066 : -0.083, 0);
+          // The canister runs along the forearm in its local frame. Seat its
+          // centre across the knuckles so the cap clears the sleeve.
+          const handle = piece.canisterGrip
+            ? new Vector3(left ? -0.01 : 0.01, -0.0015, 0.07)
+            : pivot;
           const turn = piece.shieldArm
             ? shieldTilt(piece.shieldArm)
-            : new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 18);
-          socket.position.sub(pivot).applyQuaternion(turn).add(pivot);
+            : new Quaternion().setFromAxisAngle(
+                new Vector3(1, 0, 0),
+                piece.canisterGrip ? Math.PI / 2 : -Math.PI / 18,
+              );
+          socket.position.sub(handle).applyQuaternion(turn).add(pivot);
+          // The axe haft needs to sit deeper in the palm to clear the cuff.
           if (piece.axeGrip) socket.position.y -= left ? 0.022 : 0.008;
           socket.quaternion.premultiply(turn);
           socket.updateMatrix();
@@ -493,6 +503,7 @@ export type CharacterModelPiece = {
   /** Body coverage and equipment selection are resolved before assembly. */
   meshes: readonly SkinnedMesh[];
   canonicalHands?: boolean;
+  canisterGrip?: boolean;
   axeGrip?: boolean;
   shieldArm?: 1 | -1;
   /** Each node's transform is expressed relative to its named attachment bone. */

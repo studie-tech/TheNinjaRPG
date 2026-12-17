@@ -617,6 +617,37 @@ describe("3D character assembly", () => {
     expect(geometry.getAttribute("color").getX(0)).toBe(0.5);
   });
 
+  it("seats the canister across the palm without moving the source socket", () => {
+    const rig = template();
+    rig.hand.name = "hand-1";
+    const socket = new Group();
+    socket.name = "canister";
+    socket.add(new Mesh(new BoxGeometry(), rig.mesh.material));
+    const actor = createCharacterModel(
+      rig.root,
+      [
+        {
+          root: rig.root,
+          meshes: [rig.mesh],
+          canisterGrip: true,
+          attachments: [{ node: socket, bone: "hand_r" }],
+        },
+      ],
+      undefined,
+      true,
+    );
+    const grip = actor.root.getObjectByName("canister");
+    if (!grip) throw new Error("Missing canister");
+    const centre = new Vector3(0.01, -0.0015, 0.07)
+      .applyQuaternion(grip.quaternion)
+      .add(grip.position);
+    expect(centre.distanceTo(new Vector3(0.011, -0.083, 0))).toBeLessThan(1e-6);
+    expect(new Vector3(0, 1, 0).applyQuaternion(grip.quaternion).z).toBeCloseTo(1);
+    expect(socket.position.length()).toBe(0);
+    expect(socket.quaternion.w).toBe(1);
+    actor.dispose();
+  });
+
   it("maps canonical grips into both fitted palms without moving native sockets", () => {
     for (const [bone, alias, side] of [
       ["hand_r", "hand-1", 1],

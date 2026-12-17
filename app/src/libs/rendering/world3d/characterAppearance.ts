@@ -297,6 +297,7 @@ export const loadCharacterModelAppearance = async (
         : undefined;
     const shieldArm = plan.find(({ shieldArm }) => shieldArm)?.shieldArm;
     const raisedGrip = plan.find((piece) => piece.raisedGrip)?.raisedGrip;
+    const carriedLoad = plan.some((piece) => piece.carriedLoad);
     const wideHat = fitted?.has("wide-hat");
     const armClearance =
       plan.find((piece) => piece.armClearance)?.armClearance ??
@@ -314,6 +315,7 @@ export const loadCharacterModelAppearance = async (
       ...(shieldArm ? { shieldArm } : {}),
       ...(armClearance ? { armClearance } : {}),
       ...(raisedGrip ? { raisedGrip } : {}),
+      ...(carriedLoad ? { carriedLoad } : {}),
       ...(walkClearance ? { walkClearance } : {}),
       ...(gloveClearance ? { gloveClearance, jacketGloves, sash, wideWaist } : {}),
     };
@@ -1031,6 +1033,8 @@ export const characterModelAppearancePlan = (
               ? (1 as const)
               : (-1 as const)
             : undefined,
+        canisterGrip:
+          fitted && held.includes(layer) && layer.profile === "inspection-canister",
         axeGrip: plate && held.includes(layer) && layer.profile === "axe",
         // Fitted clips animate the fingers for every piece of a held layer.
         // Only the first piece selects the motion for the entire layer.
@@ -1045,6 +1049,16 @@ export const characterModelAppearancePlan = (
                   : variants.motionSets?.offhand,
               isTwoHanded: twoHanded(layer),
               raisedGrip: fitted ? raisedGripFor(layer) : undefined,
+              carriedLoad:
+                fitted &&
+                (layer.profile === "oathkeeper-lantern-kit" ||
+                  (layer.mirror &&
+                    [
+                      "ampoule-toolcase",
+                      "ceremonial-lantern",
+                      "riveted-roundshield",
+                      "gem-rim-roundshield",
+                    ].includes(layer.profile))),
               // Reserving both hands also covers independent weapons. Only a
               // shared grip, such as a bow draw, must preserve the hand spacing.
               armClearance: !fitted
@@ -1074,6 +1088,8 @@ export const characterModelAppearancePlan = (
 const raisedGripFor = (layer: SpriteLayer) => {
   if (layer.profile === "oathkeeper-lantern-kit") return "lantern" as const;
   if (layer.mirror) return undefined;
+  if (layer.profile === "shield" || layer.profile === "weapon-f08fab6aa1")
+    return "shield" as const;
   if (layer.profile === "caged-crystal-staff") return "staff" as const;
   if (layer.profile === "fan" || layer.profile === "sickle") return "wide" as const;
   return undefined;
@@ -1153,6 +1169,7 @@ export const characterModelLayoutsMatch = (
       part.crownOverBand === other.crownOverBand &&
       part.headbandFit === other.headbandFit &&
       part.shieldArm === other.shieldArm &&
+      part.canisterGrip === other?.canisterGrip &&
       part.axeGrip === other.axeGrip &&
       part.canonicalHands === other.canonicalHands &&
       part.useRigFingers === other?.useRigFingers &&
@@ -1160,6 +1177,7 @@ export const characterModelLayoutsMatch = (
       part.isTwoHanded === other?.isTwoHanded &&
       part.armClearance === other?.armClearance &&
       part.raisedGrip === other?.raisedGrip &&
+      part.carriedLoad === other?.carriedLoad &&
       part.motionPriority === other?.motionPriority &&
       (part.hiddenRegions?.size ?? 0) === (other?.hiddenRegions?.size ?? 0) &&
       [...(part.hiddenRegions ?? [])].every((region) =>
@@ -1251,6 +1269,7 @@ const characterModelPiece = (
     root: model.scene,
     meshes: [...meshes],
     canonicalHands: plan.canonicalHands,
+    canisterGrip: plan.canisterGrip,
     axeGrip: plan.axeGrip,
     shieldArm: plan.shieldArm,
     attachments: plan.variant.attachments.map((entry) => ({

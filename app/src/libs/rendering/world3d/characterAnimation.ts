@@ -77,7 +77,8 @@ type OutfitMotionSources = {
   wideWaist?: boolean;
   armClearance?: "punch" | "weapon" | "paired" | "throw";
   shieldArm?: 1 | -1;
-  raisedGrip?: "staff" | "wide" | "lantern";
+  raisedGrip?: "staff" | "wide" | "lantern" | "shield";
+  carriedLoad?: boolean;
   raisedJewelry?: boolean;
   walkClearance?: "regular" | "wide";
   drapes?: readonly Drape[];
@@ -104,13 +105,25 @@ export const composeCharacterOutfitMotion = (
   );
 
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
+  const arms = fitWeaponMotion(clip, sources);
+  if (sources.raisedGrip === "shield" && clip.name === "shoot")
+    return turnUpperArms(arms, "shield");
+  if (sources.carriedLoad && (clip.name === "idle" || clip.name === "walk"))
+    return turnUpperArms(arms, "carry");
+  return arms;
+};
+
+const fitWeaponMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   if (sources.shieldArm && clip.name === "block")
     return shieldGuard(clip, sources.shieldArm);
   if (
     (sources.walkClearance && clip.name === "walk") ||
     (sources.wideWaist && sources.gloveClearance === "male" && clip.name === "idle")
   )
-    return clearWaist(clip, clip.name === "idle" || sources.walkClearance === "wide");
+    return turnUpperArms(
+      clip,
+      clip.name === "idle" || sources.walkClearance === "wide" ? "wide" : "belt",
+    );
   const arms = clearGlovedHand(
     clip,
     sources.gloveClearance,
@@ -126,43 +139,51 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   return clearRaisedWeapon(arms, sources.armClearance, sources.raisedGrip);
 };
 
-const beltedClips = new WeakMap<AnimationClip, AnimationClip>();
+const upperArmClips = {
+  shield: new WeakMap<AnimationClip, AnimationClip>(),
+  carry: new WeakMap<AnimationClip, AnimationClip>(),
+  belt: new WeakMap<AnimationClip, AnimationClip>(),
+  wide: new WeakMap<AnimationClip, AnimationClip>(),
+};
+const shieldAxis = new Vector3(-5, 0, 1).normalize();
+const carryAxis = new Vector3(0, -0.5, 1).normalize();
 const strideAxis = new Vector3(0, 0, 1);
 
-const wideClips = new WeakMap<AnimationClip, AnimationClip>();
-
-// Keep the sleeve outside the waistband without changing stride timing.
-const clearWaist = (clip: AnimationClip, wide: boolean) => {
-  const cache = wide ? wideClips : beltedClips;
+// Move the arm and its equipment together so the handle stays in the palm.
+const turnUpperArms = (clip: AnimationClip, fit: keyof typeof upperArmClips) => {
+  const cache = upperArmClips[fit];
   const cached = cache.get(clip);
   if (cached) return cached;
+  const axis = fit === "shield" ? shieldAxis : fit === "carry" ? carryAxis : strideAxis;
   const tracks = clip.tracks.map((track) => {
     if (!(track instanceof QuaternionKeyframeTrack)) return track;
     const side =
       track.name === "arm1.quaternion" ? 1 : track.name === "arm-1.quaternion" ? -1 : 0;
-    if (!side) return track;
+    if (!side || (fit === "shield" && side === 1) || (fit === "carry" && side === -1))
+      return track;
     const adjusted = track.clone();
-    const turn = new Quaternion().setFromAxisAngle(
-      strideAxis,
-      side * MathUtils.degToRad(wide ? 7 : 5),
-    );
-    const rotation = new Quaternion();
-    for (let i = 0; i < track.values.length; i += 4)
+    const turn = new Quaternion(),
+      rotation = new Quaternion();
+    for (const [i, t] of track.times.entries()) {
+      // The shield only swings through the waist on the return from the shot.
+      const angle =
+        fit === "shield"
+          ? 41 * MathUtils.smoothstep(t / clip.duration, 0.58, 0.76)
+          : fit === "carry"
+            ? 14
+            : side * (fit === "wide" ? 7 : 5);
+      turn.setFromAxisAngle(axis, MathUtils.degToRad(angle));
       rotation
-        .fromArray(track.values, i)
+        .fromArray(track.values, 4 * i)
         .premultiply(turn)
         .normalize()
-        .toArray(adjusted.values, i);
+        .toArray(adjusted.values, 4 * i);
+    }
     return adjusted;
   });
-  const adjustedClip = new AnimationClip(
-    clip.name,
-    clip.duration,
-    tracks,
-    clip.blendMode,
-  );
-  cache.set(clip, adjustedClip);
-  return adjustedClip;
+  const result = new AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
+  cache.set(clip, result);
+  return result;
 };
 
 const crossbowRight = new Vector3(15, -30, 0);

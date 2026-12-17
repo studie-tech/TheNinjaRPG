@@ -1789,6 +1789,8 @@ describe("3D appearance selection", () => {
   );
 
   it.each([
+    ["shield", "shield"],
+    ["weapon-f08fab6aa1", "shield"],
     ["sickle", "wide"],
     ["fan", "wide"],
     ["caged-crystal-staff", "staff"],
@@ -1805,6 +1807,27 @@ describe("3D appearance selection", () => {
       expect(fit(true)[0]?.raisedGrip).toBe(mirror ? undefined : grip);
       expect(fit(false)[0]?.raisedGrip).toBeUndefined();
     }
+  });
+
+  it("selects carry clearance for the case and keeps the canister in its own grip", () => {
+    const ids = ["inspection-canister", "ampoule-toolcase"];
+    const profiles = new Map(
+      ids.map((id) => [id, { ...profile("sword"), profile: id }]),
+    );
+    const appearance: SpriteAppearance = {
+      version: 1,
+      body: "male",
+      layers: [
+        { slot: "HAND_1", profile: "inspection-canister", color: "gray" },
+        { slot: "HAND_2", profile: "ampoule-toolcase", color: "gray", mirror: true },
+      ],
+    };
+    const plan = characterModelAppearancePlan(appearance, profiles, "idle", true);
+    expect(plan.filter((piece) => piece.carriedLoad)).toHaveLength(1);
+    expect(plan.filter((piece) => piece.canisterGrip)).toHaveLength(1);
+    expect(plan.some((piece) => piece.canisterGrip && piece.carriedLoad)).toBe(false);
+    const plain = characterModelAppearancePlan(appearance, profiles, "idle");
+    expect(plain.some((piece) => piece.canisterGrip || piece.carriedLoad)).toBe(false);
   });
 
   it("uses paired clearance only when independent weapons occupy both hands", () => {
