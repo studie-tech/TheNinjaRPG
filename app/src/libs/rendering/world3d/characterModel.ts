@@ -254,7 +254,19 @@ export const createCharacterModel = (
         if (piece.hoodFold) foldCharacterHood(geometry, piece.hoodFold);
         if (piece.rolledRim) rollCloakRim(geometry);
         if (piece.hoodOverJewelry) liftHoodEdge(geometry);
-        if (piece.plateJewelry) fitPlateJewelry(geometry, piece.plateJewelry);
+        if (piece.plateJewelry === "clasp") {
+          // The tucked fold moves entirely with the chest. Letting the head
+          // pull on the clasp buries the pendant as the character turns.
+          const chest = skeleton.bones.findIndex((bone) => bone.name === "chest");
+          if (chest < 0) throw Error("Missing chest joint for scarf clasp");
+          geometry.translate(0, -0.045, 0.025);
+          const joints = geometry.getAttribute("skinIndex");
+          const weights = geometry.getAttribute("skinWeight");
+          for (let i = 0; i < joints.count; i++) {
+            joints.setXYZW(i, chest, 0, 0, 0);
+            weights.setXYZW(i, 1, 0, 0, 0);
+          }
+        } else if (piece.plateJewelry) fitPlateJewelry(geometry, piece.plateJewelry);
         if (piece.beadsOverPendant) liftBeadsOverPendant(geometry);
         if (piece.splitHem) blendCharacterHem(geometry, skeleton, skinJoints);
         if (piece.collarDrop) lowerCharacterCollar(geometry, piece.collarDrop);
@@ -482,7 +494,7 @@ export type CharacterModelPiece = {
   hidePouch?: "pants" | "belt";
   hideBuckle?: boolean;
   beadsOverPendant?: boolean;
-  plateJewelry?: "chain" | "strand";
+  plateJewelry?: "chain" | "strand" | "clasp";
   coverForearms?: boolean;
   sleeveFit?: "male" | "female";
   jacketCuff?: {

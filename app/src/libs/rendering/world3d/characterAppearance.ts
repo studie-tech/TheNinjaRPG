@@ -50,6 +50,7 @@ import {
   resolveFittedOutfit,
   rollsCloakRim,
   scarfHairFor,
+  tuckedClaspFor,
   usesCanonicalHands,
   usesWorkshopProportions,
   waistAccessoryFor,
@@ -156,6 +157,7 @@ export const loadCharacterModelAppearance = async (
     );
     signal.throwIfAborted();
     const leatherCuff = leatherCuffFor(fitted);
+    const clasp = tuckedClaspFor(fitted);
     const plan = characterModelAppearancePlan(
       rendered,
       definitions,
@@ -164,6 +166,7 @@ export const loadCharacterModelAppearance = async (
       hoodFoldFor(fitted?.get("hooded-cloak")),
       isHighScarf(fitted?.get("scarf")),
       leatherCuff,
+      clasp,
     );
     const { rig, motions, grips } = characterModelMotionPlan(
       plan,
@@ -341,6 +344,7 @@ export const loadCharacterModelAppearance = async (
               hoodFoldFor(fitted?.get("hooded-cloak")),
               isHighScarf(fitted?.get("scarf")),
               leatherCuff,
+              clasp,
             ),
           );
           layouts.set(animation, matches);
@@ -363,6 +367,7 @@ export const characterModelAppearancePlan = (
   hoodFold?: ReturnType<typeof hoodFoldFor>,
   highScarf = false,
   leatherCuff?: ReturnType<typeof leatherCuffFor>,
+  clasp?: string,
 ) => {
   // Geometry, coverage and palettes share the same verified definition in previews and gameplay.
   const catalog = {
@@ -810,7 +815,7 @@ export const characterModelAppearancePlan = (
               ? ("plate" as const)
               : jacketSash && layer.profile === "sash"
                 ? ("sash" as const)
-                : wrappedCollar && layer.profile === "scarf"
+                : wrappedCollar && !has("hood-horned") && layer.profile === "scarf"
                   ? ("scarf" as const)
                   : leather && layer.profile === "necklace"
                     ? pendant
@@ -907,13 +912,15 @@ export const characterModelAppearancePlan = (
         beadsOverPendant:
           fitted && layer.profile === "beads" && has("scarf") && has("necklace"),
         plateJewelry:
-          plate && !leather && !has("scarf")
-            ? layer.profile === "beads" && has("necklace")
-              ? ("strand" as const)
-              : layer.profile === "necklace" && !has("beads")
-                ? ("chain" as const)
-                : undefined
-            : undefined,
+          layer.profile === clasp
+            ? ("clasp" as const)
+            : plate && !leather && !has("scarf")
+              ? layer.profile === "beads" && has("necklace")
+                ? ("strand" as const)
+                : layer.profile === "necklace" && !has("beads")
+                  ? ("chain" as const)
+                  : undefined
+              : undefined,
         splitHem:
           fitted &&
           (layer.profile === "ceremonial-wrap" ||
