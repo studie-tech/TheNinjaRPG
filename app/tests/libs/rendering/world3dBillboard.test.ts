@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import { Texture, TextureLoader } from "three";
+import actorPortraits from "@/libs/rendering/world3d/actorPortraits.json";
 import {
   acquireWorldTexture,
   loadWorldBillboard,
@@ -82,4 +83,35 @@ it("disposes an oversized decoded image rather than retaining it in the source c
     ),
   ).rejects.toThrow("pixel limit");
   expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+it("uses the registered CDN copy of each actor portrait and rejects other files on the same host", async () => {
+  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(
+    async () =>
+      new Response(new Uint8Array([1, 2, 3]), {
+        headers: { "content-type": "image/webp" },
+      }),
+  );
+  const image = document.createElement("img");
+  image.width = image.height = 256;
+  vi.spyOn(TextureLoader.prototype, "loadAsync").mockImplementation(
+    async () => new Texture(image),
+  );
+  const signal = new AbortController().signal;
+  for (const [source, copy] of Object.entries(actorPortraits)) {
+    const portrait = await loadWorldBillboard(
+      `${source}?width=128#portrait`,
+      2,
+      signal,
+    );
+    expect(fetcher).toHaveBeenLastCalledWith(
+      `${copy}?width=256`,
+      expect.objectContaining({ redirect: "error" }),
+    );
+    portrait.dispose();
+  }
+  await expect(
+    loadWorldBillboard("https://bbenpyo9uu.ufs.sh/f/unregistered", 2, signal),
+  ).rejects.toThrow("media CDN");
+  expect(fetcher).toHaveBeenCalledTimes(Object.keys(actorPortraits).length);
 });

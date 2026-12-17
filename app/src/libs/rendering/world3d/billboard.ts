@@ -1,8 +1,13 @@
 import { Sprite, SpriteMaterial, SRGBColorSpace, TextureLoader } from "three";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
+import actorPortraits from "@/libs/rendering/world3d/actorPortraits.json";
 import { readBoundedWorldMedia } from "@/libs/rendering/world3d/mediaResource";
 import { withAbortTimeout } from "@/utils/http";
-import { isBunnyCdnUrl, textureImageUrl } from "@/utils/image";
+import { bundledMediaKey, isBunnyCdnUrl, textureImageUrl } from "@/utils/image";
+
+// Match individual NPC portraits without trusting the source host for other uploads.
+// The copies are pre-sized for WebGL so the browser can read them without forced optimization.
+const portraitCopies = new Map(Object.entries(actorPortraits));
 
 const held = new Map<string, Awaited<ReturnType<TextureLoader["loadAsync"]>>>();
 const images = createLeaseCache({
@@ -57,7 +62,8 @@ export const loadWorldBillboard = async (
   signal: AbortSignal,
 ) => {
   signal.throwIfAborted();
-  const lease = acquireWorldTexture(url, 256);
+  const portrait = portraitCopies.get(bundledMediaKey(url)) ?? url;
+  const lease = acquireWorldTexture(portrait, 256);
   let material: SpriteMaterial | undefined;
   let sprite: Sprite | undefined;
   let disposed = false;
