@@ -1740,6 +1740,26 @@ it("seats both bead mounts at equal depth on the jacket", () => {
   expect(position.getZ(2)).toBeCloseTo(0.15, 4);
 });
 
+it("keeps the narrow belt closed while removing the side pouch and its clasp", () => {
+  const geometry = new BufferGeometry();
+  const vertices = new BufferAttribute(
+    new Float32Array([
+      -0.19, 0.915, 0, 0.19, 0.915, 0, 0.15, 0.984, 0, 0, 0.984, 0.1, 0.18, 0.85, 0,
+      0.2, 0.93, 0, 0.19, 0.99, 0.03, 0.2, 0.93, 0.01, 0.21, 0.93, 0.02, 0.21, 0.94,
+      0.015,
+    ]),
+    3,
+  );
+  geometry.setAttribute("position", vertices);
+  geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(10), 1));
+  geometry.setIndex([0, 1, 2, 2, 3, 0, 4, 5, 6, 7, 8, 9]);
+  fitCharacterSeparates(geometry, { beltFit: "plate" });
+  maskCharacterRegions(geometry, { hidePouch: "belt" });
+  expect(Array.from(geometry.index?.array ?? [])).toEqual([0, 1, 2, 2, 3, 0]);
+  expect(vertices.getZ(3)).toBeGreaterThan(0.125);
+  expect(vertices.getX(0)).toBeCloseTo(-vertices.getX(1), 5);
+});
+
 it("removes whole pouch panels without cutting the thigh underneath", () => {
   const geometry = new BufferGeometry();
   const vertices = new BufferAttribute(
@@ -1752,7 +1772,7 @@ it("removes whole pouch panels without cutting the thigh underneath", () => {
   geometry.setAttribute("position", vertices);
   geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(7), 1));
   geometry.setIndex([0, 1, 2, 3, 4, 5, 5, 4, 6]);
-  maskCharacterRegions(geometry, { hidePouch: true });
+  maskCharacterRegions(geometry, { hidePouch: "pants" });
   expect(Array.from(geometry.index?.array ?? [])).toEqual([3, 4, 5, 5, 4, 6]);
 });
 

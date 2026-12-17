@@ -131,6 +131,21 @@ for (const garment of ["belt", "leather"]) {
   allowThirdLayer(garment, "gloves", ["ring"]);
   allowThirdLayer(garment, "legarmour", ["tabi", "footarmour"]);
 }
+// The narrow belt clears the sleeves. The bracelet still passes through
+// the buckle during a fall, and the jacket cuff reaches the belt at rest.
+const beltAccessories = [
+  ...footwear,
+  ...hands,
+  "headband",
+  "crown",
+  "mask",
+  "piercing",
+  "glasses",
+  ...neckwear,
+];
+for (const top of collars) allowThirdLayer("belt", top, beltAccessories);
+allowThirdLayer("belt", "armarmour", ["plate", "kitsune-armor"]);
+allowThirdLayer("belt", "bracelet", ["kitsune-armor"]);
 allowThirdLayer("belt", "necklace", ["beads", "scarf"]);
 allowThirdLayer("leather", "armarmour", ["headband", "ring", "gloves"]);
 allowThirdLayer("leather", "beads", [
@@ -3110,6 +3125,13 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
         slot !== "head" && profile !== anchor && !starterLayers.has(profile),
     );
     const [first, second] = pieces;
+    if (
+      anchor === "belt" &&
+      pieces.length === 1 &&
+      first &&
+      collars.includes(first.profile)
+    )
+      return true;
     if (
       leather &&
       pieces.length === 1 &&
