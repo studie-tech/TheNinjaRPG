@@ -497,6 +497,44 @@ it("curves braid tips at rest and reserves the remaining travel for landing", ()
   geometry.dispose();
 });
 
+it("settles jacket side panels and long tips while retaining the collar, centre and wind", () => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new Float32BufferAttribute(
+      [0.2, 1.4, -0.1, 0, 0.82, -0.1, -0.2, 0.82, -0.1, 0.2, 0.82, -0.1],
+      3,
+    ),
+  );
+  geometry.setAttribute(
+    "skinIndex",
+    new Uint16BufferAttribute(Array(4).fill([0, 1, 0, 0]).flat(), 4),
+  );
+  geometry.setAttribute(
+    "skinWeight",
+    new Float32BufferAttribute(Array(4).fill([0.85, 0.15, 0, 0]).flat(), 4),
+  );
+  const locks = geometry.clone();
+  const rig = { index: 0, ends: 2 };
+  weightDrape(geometry, rig, "jacketCloak");
+  const w = geometry.getAttribute("skinWeight");
+  expect(w.getW(0)).toBe(0);
+  expect(w.getW(1)).toBe(0);
+  for (const i of [2, 3]) {
+    expect(w.getW(i)).toBeCloseTo(0.23);
+    expect(w.getY(i)).toBeCloseTo(0.15);
+    expect(w.getX(i) + w.getY(i) + w.getW(i)).toBeCloseTo(1);
+  }
+  weightDrape(locks, rig, { distance: 0, braided: false, tipDrop: 0.14 });
+  expect(locks.getAttribute("skinWeight").getW(0)).toBe(0);
+  expect(locks.getAttribute("skinWeight").getW(1)).toBeCloseTo(0.14);
+  expect(locks.getAttribute("position").array).toEqual(
+    geometry.getAttribute("position").array,
+  );
+  geometry.dispose();
+  locks.dispose();
+});
+
 it("settles the cloak and hair together while preserving collar and wind weights", () => {
   const base = new Bone();
   base.name = "base";

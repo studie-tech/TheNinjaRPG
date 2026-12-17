@@ -612,19 +612,29 @@ export const characterModelAppearancePlan = (
         ? ("female-cuffs" as const)
         : appearance.body
       : undefined);
+  const overCape = jacketCloak && settleCloak;
   const hairDrop =
     hairLayer?.profile === "hair-flowing"
       ? {
           distance: jacketCloak ? 0.135 : cloak || belted ? 0.21 : 0.27,
+          ...(overCape ? { tipDrop: 0.02 } : {}),
           braided: false,
         }
-      : hairLayer?.profile === "hairstyle-88aa5bb834"
-        ? {
-            distance: cloak ? 0.015 : outerLayer ? 0.1 : 0.145,
-            braided: true,
-            drape: cloak ? 0 : outerLayer ? 0.035 : 0.075,
-          }
-        : undefined;
+      : overCape &&
+          hairLayer &&
+          [
+            "hairstyle-1cfcf00a94",
+            "hairstyle-500b97d6dc",
+            "hairstyle-d76aa40f87",
+          ].includes(hairLayer.profile)
+        ? { distance: 0, braided: false, tipDrop: 0.14 }
+        : hairLayer?.profile === "hairstyle-88aa5bb834"
+          ? {
+              distance: cloak ? 0.015 : outerLayer ? 0.1 : 0.145,
+              braided: true,
+              drape: cloak ? 0 : outerLayer ? 0.035 : 0.075,
+            }
+          : undefined;
   const highJacket =
     (hairLayer?.profile === "hair-flowing" ||
       (hairLayer?.profile === "hair-long" &&
