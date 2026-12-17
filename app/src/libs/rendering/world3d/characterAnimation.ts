@@ -75,6 +75,7 @@ type OutfitMotionSources = {
   sash?: boolean;
   wideWaist?: boolean;
   wideHat?: boolean;
+  raisedJewelry?: boolean;
   walkClearance?: "regular" | "wide";
   drapes?: readonly Drape[];
   grips?: readonly CharacterModelGrip[];
@@ -101,6 +102,7 @@ export const composeCharacterOutfitMotion = (
                 sources.gloveClearance,
                 sources.jacketGloves,
                 sources.sash || sources.wideWaist,
+                sources.raisedJewelry && clip.name === "die",
               ),
         sources.cloth,
         sources.drapes,
@@ -186,6 +188,8 @@ const clearBrim = (clip: AnimationClip) => {
 };
 
 const clearedGloves = new WeakMap<AnimationClip, AnimationClip>();
+const pendantFalls = new WeakMap<AnimationClip, AnimationClip>();
+const cuffedPendantFalls = new WeakMap<AnimationClip, AnimationClip>();
 const sashFalls = new WeakMap<AnimationClip, AnimationClip>();
 const jacketClips = new WeakMap<AnimationClip, AnimationClip>();
 const pocketAxis = new Vector3(3, -1, 0).normalize();
@@ -198,13 +202,22 @@ const clearGlovedHand = (
   body?: CharacterBody,
   jacket = false,
   sash = false,
+  pendant = false,
 ) => {
   const idle = clip.name === "idle" && body === "female";
   const block = jacket && clip.name === "block" && body === "female";
-  if (!body || (!idle && !block && clip.name !== "die")) return clip;
+  if (!pendant && (!body || (!idle && !block && clip.name !== "die"))) return clip;
   // The sleeve crosses a high sash before the hand reaches the belt.
   const highWaist = jacket && sash && clip.name === "die";
-  const cache = highWaist ? sashFalls : jacket ? jacketClips : clearedGloves;
+  const cache = pendant
+    ? jacket
+      ? cuffedPendantFalls
+      : pendantFalls
+    : highWaist
+      ? sashFalls
+      : jacket
+        ? jacketClips
+        : clearedGloves;
   const cached = cache.get(clip);
   if (cached) return cached;
   const bone = block ? "elbow-1.quaternion" : "elbow1.quaternion";
@@ -216,19 +229,27 @@ const clearGlovedHand = (
   for (const [i, time] of adjusted.times.entries()) {
     const phase = time / clip.duration;
     const release = jacket ? 0.67 : 0.53;
-    const weight = idle
-      ? 1
-      : block
-        ? -0.55 *
-          MathUtils.smoothstep(phase, 0, 0.3) *
-          (1 - MathUtils.smoothstep(phase, 0.8, 1))
-        : MathUtils.smoothstep(phase, highWaist ? 0 : 0.23, highWaist ? 0.14 : 0.36) *
-          (1 - MathUtils.smoothstep(phase, release, release + 0.13));
+    // The hand reaches raised jewelry before the waist. Clear the chest
+    // through the kneeling pose and recover the original wrist at landing.
+    const weight = pendant
+      ? MathUtils.smoothstep(phase, 0, 0.065) *
+        (1 - MathUtils.smoothstep(phase, 0.73, 0.81))
+      : idle
+        ? 1
+        : block
+          ? -0.55 *
+            MathUtils.smoothstep(phase, 0, 0.3) *
+            (1 - MathUtils.smoothstep(phase, 0.8, 1))
+          : MathUtils.smoothstep(phase, highWaist ? 0 : 0.23, highWaist ? 0.14 : 0.36) *
+            (1 - MathUtils.smoothstep(phase, release, release + 0.13));
     // Let the palm pass the ground before turning the cuff over the pocket.
     const landing =
       jacket && clip.name === "die" ? MathUtils.smoothstep(phase, 0.88, 1) : 0;
     if (!weight && !landing) continue;
-    turn.setFromAxisAngle(elbowAxis, MathUtils.degToRad(highWaist ? 14 : 7) * weight);
+    turn.setFromAxisAngle(
+      elbowAxis,
+      MathUtils.degToRad(highWaist || pendant ? 14 : 7) * weight,
+    );
     if (landing)
       turn.premultiply(
         rotation.setFromAxisAngle(

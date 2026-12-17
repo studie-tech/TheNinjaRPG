@@ -19,6 +19,39 @@ import {
 import type { CharacterModelGrip } from "@/validators/characterModel";
 import { characterModelProfileValidator } from "@/validators/characterModel";
 
+it("clears raised jewelry before kneeling and restores palm clearance before landing", () => {
+  const values = Array.from({ length: 6 }, () => [0, 0, 0, 1]).flat();
+  const elbow = new QuaternionKeyframeTrack(
+    "elbow1.quaternion",
+    [0, 0.2, 1.4, 1.65, 1.9, 2],
+    values,
+  );
+  const fall = new AnimationClip("die", 2, [elbow]);
+  const source = { motions: references.male, cloth: [], raisedJewelry: true };
+  const fitted = composeCharacterOutfitMotion(fall, source);
+  const corrected = fitted.tracks[0]?.values;
+  expect(corrected?.slice(0, 4)).toEqual(elbow.values.slice(0, 4));
+  expect(corrected?.[5]).toBeGreaterThan(0);
+  expect(corrected?.[9]).toBe(corrected?.[5]);
+  expect(corrected?.slice(12)).toEqual(elbow.values.slice(12));
+  expect(composeCharacterOutfitMotion(fall, source)).toBe(fitted);
+  const jacket = { ...source, gloveClearance: "male" as const, jacketGloves: true };
+  const cuff = composeCharacterOutfitMotion(fall, jacket);
+  expect(cuff.tracks[0]?.values.slice(16)).toEqual(
+    composeCharacterOutfitMotion(fall, {
+      ...jacket,
+      raisedJewelry: false,
+    }).tracks[0]?.values.slice(16),
+  );
+  expect(cuff.tracks[0]?.values.slice(16)).not.toEqual(elbow.values.slice(16));
+  expect(Array.from(elbow.values)).toEqual(values);
+  const idle = new AnimationClip("idle", 2, [elbow]);
+  expect(composeCharacterOutfitMotion(idle, source)).toBe(idle);
+  expect(composeCharacterOutfitMotion(fall, { ...source, raisedJewelry: false })).toBe(
+    fall,
+  );
+});
+
 it("clears gloves during the fall without changing the source clip or its endpoints", () => {
   const values = Array.from({ length: 5 }, () => [0, 0, 0, 1]).flat();
   const elbow = new QuaternionKeyframeTrack(
