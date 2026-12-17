@@ -348,6 +348,40 @@ it("clears the off-hand blade during windup without redirecting the thrust", () 
   for (const i of [1, 2, 3]) expect(fitted.tracks[i]).toBe(tracks[i]);
 });
 
+it("guides the off-hand blade through release and restores the authored landing", () => {
+  const sources = {
+    motions: references.male,
+    cloth: [],
+    armClearance: "paired" as const,
+  };
+  for (const name of ["die", "idle", "thrust"]) {
+    const tracks = ["elbow1", "elbow-1"].map(
+      (joint) =>
+        new QuaternionKeyframeTrack(
+          `${joint}.quaternion`,
+          [0, 0.22, 0.55, 1],
+          Array.from({ length: 4 }, () => [0, 0, 0, 1]).flat(),
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const ordinary = composeCharacterOutfitMotion(clip, sources);
+    const release = { ...sources, releaseLeft: true };
+    const adjusted = composeCharacterOutfitMotion(clip, release);
+    expect(composeCharacterOutfitMotion(clip, release)).toBe(adjusted);
+    expect(composeCharacterOutfitMotion(clip, sources)).toBe(ordinary);
+    if (name !== "die") {
+      expect(adjusted).toBe(ordinary);
+      continue;
+    }
+    const left = adjusted.tracks[0]?.values;
+    expect(left?.[4]).toBeLessThan(0);
+    expect(left?.[5]).toBeGreaterThan(0.3);
+    expect(left?.slice(8)).toEqual(tracks[0]?.values.slice(8));
+    expect(adjusted.tracks[1]?.values).toEqual(ordinary.tracks[1]?.values);
+    expect(tracks[0]?.values[5]).toBe(0);
+  }
+});
+
 it("opens independent grips at rest and restores both elbows after release", () => {
   const tracks = ["elbow1", "elbow-1"].map(
     (bone) =>
