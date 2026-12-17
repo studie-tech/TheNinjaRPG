@@ -5486,6 +5486,10 @@ it.each(["Male", "Female"])(
     const legs = wear("LEGS", "legarmour");
     const feet = wear("FEET", "footarmour");
     for (const pieces of [
+      [band, wear("KEYSTONE", "crown")],
+      [band, wear("KEYSTONE", "crown"), jacket],
+      [band, wear("KEYSTONE", "crown"), belt],
+      [band, wear("KEYSTONE", "crown"), wear("CHEST", "robe")],
       [band, wear("CHEST", "plate"), mask],
       [band, wear("CHEST", "robe"), gloves],
       [band, wear("LEGS", "skirt"), gloves],
@@ -5550,7 +5554,7 @@ it.each(["Male", "Female"])(
       [belt, wear("CHEST", "robe"), wear("HAND_1", "armarmour")],
       [belt, wear("LEGS", "skirt"), wear("KEYSTONE", "bracelet")],
       [belt, wear("CHEST", "rugged-flak-jacket"), wear("KEYSTONE", "bracelet")],
-      [band, wear("KEYSTONE", "crown")],
+      [band, wear("KEYSTONE", "crown"), jacket, belt],
       [jacket, wear("ITEM_1", "beads"), wear("KEYSTONE", "necklace")],
       [belt, wear("HAND_1", "armarmour"), jacket],
       [belt, wear("KEYSTONE", "bracelet"), wear("HAND_1", "armarmour")],
