@@ -408,6 +408,49 @@ it.each([
   ).toBeUndefined();
 });
 
+it.each([
+  ["male", ["hair-messy", "armarmour"]],
+  ["male", ["draped-field-tabard", "long-field-scarf"]],
+  ["male", ["ceremonial-wrap", "beads", "cloth-wrist-wraps"]],
+  ["male", ["tunic-08a834ade5", "long-field-scarf"]],
+  ["female", ["headwear-54ce832f68", "headband"]],
+  ["male", ["tunic-aad010a02b", "hood"]],
+  ["male", ["single-shoulder-wrap", "cloth-wrist-wraps"]],
+  ["male", ["fingerless-gloves", "headwear-85d99e4047", "plate"]],
+  ["male", ["conical-travel-hat", "field-shoulder-guards"]],
+  ["male", ["footarmour", "cinder-mail"]],
+  ["male", ["loose-field-trousers", "ragged-wrap-tunic"]],
+] as const)(
+  "fits the %s NPC clothing set with %j in either order",
+  (body, profiles) => {
+    const source = worldNpcAppearances.find(
+      ({ appearance }) =>
+        appearance.body === body &&
+        profiles.every((id) => appearance.layers.some((layer) => layer.profile === id)),
+    )?.appearance;
+    if (!source) throw new Error("Missing NPC uniform");
+    const layers = source.layers.filter(
+      ({ slot, profile }) =>
+        slot !== "HAND_1" &&
+        slot !== "HAND_2" &&
+        slot !== "SHEATH" &&
+        (slot !== "BACK" || profile === "long-field-scarf"),
+    );
+    const look = { ...source, layers };
+    const fit = fittedModelReferences(look, lookup);
+    expect(fit?.size).toBe(layers.length);
+    expect(
+      fittedModelReferences({ ...look, layers: [...layers].reverse() }, lookup),
+    ).toEqual(fit);
+    expect(
+      fittedModelReferences(
+        { ...look, layers: layers.filter(({ slot }) => slot !== "feet") },
+        lookup,
+      ),
+    ).toBeUndefined();
+  },
+);
+
 it("keeps the courier uniform fitted only with the matching footwear and trousers", () => {
   const appearance = {
     version: 1 as const,
