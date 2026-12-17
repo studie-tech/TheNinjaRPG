@@ -143,27 +143,39 @@ const dailyOptions = (
 const MAX_PET_OPTION_COUNT = Math.max(...Object.values(PET_OPTION_COUNTS));
 
 /**
+ * Distinct tier menu boundaries from least-visible to most-visible yesterday, so a
+ * small catalogue exhausts unseen species and higher-tier bonus slots before repeating
+ * choices a lower tier already saw.
+ */
+const TIER_REST_CUTOFFS = [...new Set([...Object.values(PET_OPTION_COUNTS), 0])].sort(
+  (a, b) => b - a,
+);
+
+/**
  * Every tier sees the same prefix. Additional subscriber slots roll with that
  * tier's better rarity weights, without replacing any previously offered animal.
  * Rarity is rolled before species so a tier's odds do not depend on bucket size.
- * Species offered the day before rest first: they are only drawn again once every
- * other active species is on today's menu.
+ * Unseen species are drawn first, followed by the previous day's higher-tier bonus
+ * slots from least-visible to most-visible, so every tier avoids repeats whenever
+ * at least twice its menu size is active.
  */
 const dailySpecies = (
-  species: readonly PetSpeciesOption[],
+  active: readonly PetSpeciesOption[],
   seed: string,
-  resting: ReadonlySet<string>,
+  previous: readonly PetSpeciesOption[],
 ) => {
   const random = alea(seed);
-  const active = species
-    .filter((entry) => entry.isActive)
-    .sort((a, b) => a.id.localeCompare(b.id));
-  const fresh = active.filter(({ id }) => !resting.has(id));
-  const rested = active.filter(({ id }) => resting.has(id));
+  const previousSlot = new Map(previous.map(({ id }, index) => [id, index]));
+  const pools: PetSpeciesOption[][] = TIER_REST_CUTOFFS.map(() => []);
+  for (const entry of active) {
+    const slot = previousSlot.get(entry.id) ?? MAX_PET_OPTION_COUNT;
+    const poolIndex = TIER_REST_CUTOFFS.findIndex((cutoff) => slot >= cutoff);
+    pools[poolIndex]?.push(entry);
+  }
   const selected: PetSpeciesOption[] = [];
   for (let slot = 0; slot < MAX_PET_OPTION_COUNT; slot += 1) {
-    const remaining = fresh.length > 0 ? fresh : rested;
-    if (remaining.length === 0) break;
+    const remaining = pools.find((pool) => pool.length > 0);
+    if (!remaining) break;
     const tier = FederalStatuses.find((status) => slot < PET_OPTION_COUNTS[status]);
     if (!tier) break;
     const weights = PET_SPECIES_RARITY_WEIGHTS[tier];
@@ -177,10 +189,10 @@ const dailySpecies = (
       return roll < 0;
     });
     if (!bucket) throw new Error("No available companion species for rarity roll");
-    const species = bucket.species[Math.floor(random() * bucket.species.length)];
-    if (!species) throw new Error("No companion species in selected rarity");
-    selected.push(species);
-    remaining.splice(remaining.indexOf(species), 1);
+    const chosen = bucket.species[Math.floor(random() * bucket.species.length)];
+    if (!chosen) throw new Error("No companion species in selected rarity");
+    selected.push(chosen);
+    remaining.splice(remaining.indexOf(chosen), 1);
   }
   return selected;
 };
@@ -189,20 +201,24 @@ const dailySpecies = (
  * Roll the full species menu for `dayKey`, resting the previous day's menu. Each
  * UTC month starts a fresh chain, so a menu is replayed from at most 31 rolls
  * instead of being stored, and consecutive days within a month never repeat a
- * species while enough others are active.
+ * species for any tier while at least twice that tier's menu size is active.
  */
 const dailySpeciesMenu = (
   species: readonly PetSpeciesOption[],
   userId: string,
   dayKey: string,
 ) => {
+  const active = species
+    .filter((entry) => entry.isActive)
+    .sort((a, b) => a.id.localeCompare(b.id));
+  if (active.length === 0) return [];
   const lastDate = Number(dayKey.slice(8, 10));
   let menu: PetSpeciesOption[] = [];
   for (let date = 1; date <= lastDate; date += 1) {
     menu = dailySpecies(
-      species,
+      active,
       `${userId}:${dayKey.slice(0, 8)}${String(date).padStart(2, "0")}:species`,
-      new Set(menu.map(({ id }) => id)),
+      menu,
     );
   }
   return menu;
