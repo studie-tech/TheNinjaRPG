@@ -32,7 +32,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const fixture = (shape: "blade" | "shield" | "staff" | "head", follows = false) => {
+const fixture = (
+  shape: "blade" | "shield" | "staff" | "head",
+  follows = false,
+  offset = 0.6,
+) => {
   const root = new Group(),
     hand = new Bone(),
     socket = new Group(),
@@ -57,7 +61,7 @@ const fixture = (shape: "blade" | "shield" | "staff" | "head", follows = false) 
   if (follows) hand.add(follower);
   socket.add(mesh);
   socket.position.x = 0.04;
-  mesh.position.y = 0.6;
+  mesh.position.y = offset;
   const clip = new AnimationClip("die", 1, [
       new NumberKeyframeTrack("hand_r.position[x]", [0, 1], [0, 0.4]),
       new NumberKeyframeTrack("hand_r.position[y]", [0, 0.5, 1], [1, 0.5, 0.05]),
@@ -569,6 +573,26 @@ it("keeps authored hand momentum after release instead of stopping equipment in 
   expect(f.socket.position.x).toBeGreaterThan(start);
   expect(f.floor()).toBeGreaterThanOrEqual(0.00999);
 });
+
+it.each([-1, 1])(
+  "drops a stationary round weapon clear of the body on side %i",
+  (side) => {
+    const f = fixture("head", false, 0);
+    const x = f.clip.tracks.find((track) => track.name === "hand_r.position[x]");
+    x?.values.fill(side * 0.26);
+    f.sample(0.22);
+    const start = f.socket.position.x;
+    f.sample(0.32);
+    expect(Math.abs(f.socket.position.x - start)).toBeLessThanOrEqual(0.201);
+    f.sample(1);
+    const points = f.mesh.geometry.getAttribute("position");
+    const point = new Vector3();
+    for (let i = 0; i < points.count; i++) {
+      point.fromBufferAttribute(points, i).applyMatrix4(f.mesh.matrixWorld);
+      expect(side * point.x).toBeGreaterThanOrEqual(0.4999);
+    }
+  },
+);
 
 it("settles a high release before the death cue ends", () => {
   const f = fixture("blade"),
