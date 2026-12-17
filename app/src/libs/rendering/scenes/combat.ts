@@ -15,7 +15,7 @@ import type { AggroDisplay } from "@/libs/combat/aggroDisplay";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import { type CombatHit, combatHits, type HitSeverity } from "@/libs/combat/playback";
 import { getTurnControl } from "@/libs/combat/turn";
-import type { CombatAction, ReturnedBattle } from "@/libs/combat/types";
+import type { CombatAction, LoggedHealth, ReturnedBattle } from "@/libs/combat/types";
 import { getWorldCycleBrightness } from "@/libs/dayNight";
 import { hexGridHeightRatio, type TerrainHex } from "@/libs/hexgrid";
 import type { MapAnchors } from "@/libs/mapAnchors";
@@ -760,7 +760,7 @@ export const createCombatScene = async (options: {
       lastFrameAt = performance.now();
       const seeking = seekPending;
       seekPending = false;
-      playback.receive(snapshot.battle);
+      playback.receive(snapshot.battle, snapshot.recordedHits);
       const instant =
         seeking ||
         frame.reducedMotion ||
@@ -1112,6 +1112,7 @@ export type CombatSceneSnapshot = {
   presentationAction?: CombatPresentationAction;
   /** Saved action version for recordings without live playback steps. */
   recordedVersion?: number;
+  recordedHits?: LoggedHealth[];
   /** Camera subject only. Spectators never inherit the recorded fighter's controls. */
   replayActorId?: string;
   /** Keep action announcements below screen-space battlefield controls. */

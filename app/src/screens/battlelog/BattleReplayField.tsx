@@ -100,6 +100,10 @@ export default function BattleReplayField({
       battle: fieldBattle,
       recordedVersion: actionEntry?.battleVersion,
       replayActorId: visibleActor?.userId,
+      recordedHits:
+        visibleActor && actionEntry?.replay?.kind === "step"
+          ? actionEntry.replay.hits
+          : undefined,
       userId: "",
       actions: [],
       timeDiff: 0,

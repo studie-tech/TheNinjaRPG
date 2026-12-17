@@ -673,3 +673,28 @@ it("finishes the final action with ordinary wave arrivals and expired visuals", 
   expect(frames?.[1]?.groundEffects).toEqual([]);
   expect(frames?.[0]?.usersState).toHaveLength(2);
 });
+
+it("records only visible hit numbers in log order, including overkill", () => {
+  const battle = setup();
+  const recorder = createBattleReplayRecorder(battle);
+  battle.usersState[0]!.hidden = true;
+  battle.usersState[1]!.curHealth = 0;
+  const action = { name: "Flame", type: "jutsu" as const, image: "", apCost: 80 };
+  const lines = ["hero", "foe", "absent", "foe"].map((userId, index) => ({
+    txt: "Damage",
+    color: "red" as const,
+    hp: { userId, amount: index === 3 ? -4.02 : -120.7 },
+  }));
+  const step = recorder.record(battle, 1, action, lines);
+  recorder.finish(battle, true);
+  expect(stored(step)).toMatchObject({
+    complete: true,
+    hits: [
+      { userId: "foe", amount: -121 },
+      { userId: "foe", amount: -4 },
+    ],
+  });
+  expect(stored(recorder.record(battle, 2, undefined, lines))).not.toHaveProperty(
+    "hits",
+  );
+});

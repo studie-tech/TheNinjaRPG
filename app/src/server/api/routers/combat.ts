@@ -1195,6 +1195,7 @@ export const combatRouter = createTRPCRouter({
               newBattle,
               newBattle.version + nActions,
               replayAction,
+              actionEffects,
             ),
             battleRound: actionRound,
             appliedEffects: actionEffects,

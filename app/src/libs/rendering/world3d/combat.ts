@@ -444,7 +444,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         capture ||
         !!options.staticActors ||
         !!options.advance;
-      playback.receive(snapshot.battle);
+      playback.receive(snapshot.battle, snapshot.recordedHits);
       const held = transformation.isPlaying() && !instant;
       const shown = held
         ? presented.battle

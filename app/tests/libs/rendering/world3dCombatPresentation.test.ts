@@ -89,3 +89,31 @@ it("combines simultaneous knockouts, holds their cue ahead of strikes and clears
   ).toBe("none");
   presentation.dispose();
 });
+
+it("uses the clear space between fighters when both edge positions cover them", () => {
+  const overlay = document.createElement("div");
+  const presentation = createWorldCombatPresentation(overlay);
+  const ribbon = overlay.querySelector<HTMLElement>("[data-combat-announcement]")!;
+  Object.defineProperty(ribbon, "offsetHeight", { value: 86 });
+  presentation.show(
+    [{ kind: "strike", name: "Ninja", detail: "Fireball", side: "left" }],
+    0,
+  );
+  presentation.animate(200, true, 651, 434, 44, [
+    { top: 80, bottom: 130 },
+    { top: 258, bottom: 305 },
+  ]);
+  expect(parseFloat(ribbon.style.top)).toBeGreaterThanOrEqual(130);
+  expect(parseFloat(ribbon.style.top) + 86).toBeLessThanOrEqual(258);
+  presentation.show(
+    [{ kind: "knockout", name: "Ninja", detail: "K.O.", side: "left" }],
+    300,
+  );
+  presentation.animate(450, true, 651, 434, 44, [
+    { top: 160, bottom: 225 },
+    { top: 258, bottom: 305 },
+  ]);
+  expect(ribbon.textContent).toContain("K.O. · Ninja");
+  expect(parseFloat(ribbon.style.top) + 86).toBeLessThanOrEqual(160);
+  presentation.dispose();
+});

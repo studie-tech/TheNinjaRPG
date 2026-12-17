@@ -1,9 +1,12 @@
 import type { BattleAction } from "@/drizzle/schema";
 import { maskBattleEffects, maskUsersState } from "@/libs/combat/masking";
+import { loggedHealth } from "@/libs/combat/playback";
 import type {
+  ActionEffect,
   CombatAction,
   CompleteBattle,
   GroundEffect,
+  LoggedHealth,
   PreBattleGearModifiers,
   ReturnedBattle,
   ReturnedUserState,
@@ -22,6 +25,7 @@ export type BattleReplayRecord =
       previousVersion: number;
       complete?: boolean;
       action?: BattleReplayAction;
+      hits?: LoggedHealth[];
       fields?: Partial<Pick<ReturnedBattle, "round" | "activeUserId">>;
       gear?: Rows<PreBattleGearModifiers>;
       villages?: Rows<ReturnedBattle["extraState"]["villages"][string]>;
@@ -195,14 +199,31 @@ export const createBattleReplayRecorder = (battle: CompleteBattle) => {
       state: CompleteBattle,
       version = previousVersion + 1,
       action?: BattleReplayAction,
+      lines?: ActionEffect[],
     ): BattleReplayRecord => {
       const capturedAt = Date.now();
       const next = captureBattleReplay(state, capturedAt);
+      // A capped health pool cannot recover overkill or separate simultaneous hits.
+      // Keep only whole points for fighters visible on both sides of the action.
+      const hits =
+        action && lines
+          ? loggedHealth(lines).flatMap(({ userId, amount }) => {
+              const points = Math.round(amount);
+              const visible = (user: ReturnedUserState) =>
+                user.userId === userId && !user.hidden;
+              return points &&
+                previous.usersState.some(visible) &&
+                next.usersState.some(visible)
+                ? [{ userId, amount: points }]
+                : [];
+            })
+          : [];
       const record: Extract<BattleReplayRecord, { kind: "step" }> = {
         format: 2,
         kind: "step",
         previousVersion,
         ...(action ? { action } : {}),
+        ...(hits.length ? { hits } : {}),
         ...delta(previous, next),
       };
       last = { record, before: previous, capturedAt };

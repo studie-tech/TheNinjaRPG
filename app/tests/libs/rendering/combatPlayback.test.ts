@@ -472,3 +472,34 @@ describe("combat replay director", () => {
     expect(playback.takeHits()).toBeUndefined();
   });
 });
+
+it("lands the recorded overkill once at impact and discards it on a seek", () => {
+  const first = battle(1, { usersState: [fighter(1)] });
+  const result = battle(2, { usersState: [fighter(0, cue("final"))] });
+  const hits = [{ userId: "foe", amount: -4 }];
+  const player = createCombatPlayback(first);
+  player.receive(result, hits);
+  player.tick({ ...idle, now: 0 });
+  expect(player.takeHits()).toBeUndefined();
+  player.tick({ ...idle, now: 500 });
+  expect(player.takeHits()).toEqual(hits);
+  player.tick({ ...idle, now: 800 });
+  expect(player.takeHits()).toBeUndefined();
+  player.receive(first);
+  player.receive(result, hits);
+  player.tick({ ...idle, now: 900, instant: true });
+  expect(player.takeHits()).toBeUndefined();
+});
+
+it("shows logged health changes without a strike cue once", () => {
+  const player = createCombatPlayback(battle(1));
+  const hits = [
+    { userId: "foe", amount: -7 },
+    { userId: "foe", amount: 5 },
+  ];
+  player.receive(battle(2, { usersState: [fighter(98)] }), hits);
+  player.tick({ ...idle, now: 10 });
+  expect(player.takeHits()).toEqual(hits);
+  player.receive(battle(2, { usersState: [fighter(98)] }), hits);
+  expect(player.takeHits()).toBeUndefined();
+});
