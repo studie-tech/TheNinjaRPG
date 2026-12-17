@@ -192,7 +192,7 @@ describeWithDatabase("native character catalog migration", () => {
       "equipment",
       string,
     ][];
-    expect(rows.length).toBe(822);
+    expect(rows.length).toBe(220);
     expect(new Set(rows.map((row) => row[0])).size).toBe(rows.length);
     const skipped = new Set(rows.slice(0, 3).map((row) => row[0]));
     const sourceRows = rows.map(([id, oldSha], i) => ({
@@ -209,6 +209,21 @@ describeWithDatabase("native character catalog migration", () => {
     }));
     for (let start = 0; start < sourceRows.length; start += 100)
       await db.insert(gameAsset).values(sourceRows.slice(start, start + 100));
+    // A sheet outside the native catalog must stay available in its original format.
+    const sheetId = "accessory-22b8bbae47";
+    await db.insert(gameAsset).values({
+      ...asset,
+      id: sheetId,
+      characterManifest: {
+        ...asset.characterManifest,
+        format: undefined,
+        sha256: "af5135cfa9421f024fa2861ffba67ea9a3db112d6a4fe6d3185f7644c3e5dc4b",
+      },
+    });
+    const sheet = await db.query.gameAsset.findFirst({
+      where: eq(gameAsset.id, sheetId),
+    });
+    expect(sheet).toBeDefined();
     const animationTable = /JSON_TABLE\(\s*'(\[[\s\S]*?\])', '\$\[\*\]'/.exec(
       migration,
     )?.[1];
@@ -227,6 +242,7 @@ describeWithDatabase("native character catalog migration", () => {
     await runRawSql(migration);
     const actual = await db.query.gameAsset.findMany(),
       byId = new Map(actual.map((row) => [row.id, row]));
+    expect(byId.get(sheetId)).toEqual(sheet);
     for (const [id, oldSha, url, sha256, bytes, category, poster] of rows) {
       const row = byId.get(id) ?? byId.get(id.toUpperCase());
       expect(row?.name).toBe(`Saved ${id}`);
