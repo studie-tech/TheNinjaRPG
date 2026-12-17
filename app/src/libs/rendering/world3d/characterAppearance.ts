@@ -237,6 +237,9 @@ export const loadCharacterModelAppearance = async (
     const belted = freeArms && fitted.has("belt");
     const doubleCuff = belted && fitted.has("armarmour") && fitted.has("bracelet");
     const wideWaist =
+      (freeArms &&
+        pieces.some(({ piece }) => piece.jacketCuff?.stacked) &&
+        !fitted.has("leather")) ||
       shortSkirt ||
       doubleCuff ||
       (belted &&
@@ -422,13 +425,18 @@ export const characterModelAppearancePlan = (
         profile,
       ),
     );
+  const has = (id: string) => covering.some(({ profile }) => profile === id);
+  const layeredSleeve = has("plate") || has("rugged-flak-jacket");
   const stackedCuff =
-    starterJacket && covering.some(({ profile }) => profile === "bracelet")
+    fitted && has("bracelet")
       ? leatherCuff === "armarmour"
         ? ("guard" as const)
-        : covering.some(({ profile }) => profile === "gloves")
-          ? ("glove" as const)
-          : undefined
+        : has("armarmour") &&
+            (layeredSleeve || has("robe") || has("gloves") || has("kitsune-armor"))
+          ? ("layered" as const)
+          : has("gloves") && (starterJacket || layeredSleeve)
+            ? ("glove" as const)
+            : undefined
       : undefined;
   const jacketCloak =
     starterJacket && covering.some(({ profile }) => profile === "hooded-cloak");
@@ -531,6 +539,11 @@ export const characterModelAppearancePlan = (
           : ("band" as const)
       : undefined;
   const cloak = covering.some(({ profile }) => profile === "hooded-cloak");
+  const hatLayers =
+    fitted &&
+    has("wide-hat") &&
+    ((layeredSleeve && cloak) ||
+      (has("plate") && (has("robe") || has("rugged-flak-jacket"))));
   const cloakCut = jacketCloak
     ? wrappedCollar
       ? ("cape" as const)
@@ -751,10 +764,15 @@ export const characterModelAppearancePlan = (
             ? appearance.body
             : undefined,
         jacketCuff:
-          stackedCuff && layer.profile === "bracelet"
+          stackedCuff &&
+          (layer.profile === "bracelet" ||
+            (stackedCuff === "layered" && layer.profile === "armarmour"))
             ? {
                 body: appearance.body,
-                profile: "bracelet" as const,
+                profile:
+                  layer.profile === "bracelet"
+                    ? ("bracelet" as const)
+                    : ("armarmour" as const),
                 stacked: stackedCuff,
               }
             : leatherCuff && layer.profile === leatherCuff
@@ -824,9 +842,11 @@ export const characterModelAppearancePlan = (
         scarfHair:
           layer === hairLayer
             ? scarfHair
-            : layer.profile === "wide-hat" && hasScarf && !hideFringe
-              ? "short"
-              : undefined,
+            : layer.profile === "wide-hat" && hatLayers
+              ? ("brim" as const)
+              : layer.profile === "wide-hat" && hasScarf && !hideFringe
+                ? ("short" as const)
+                : undefined,
         raisedNape:
           layer === hairLayer
             ? raisedNape
@@ -848,7 +868,8 @@ export const characterModelAppearancePlan = (
           covering.some(
             ({ profile }) => profile === "necklace" || profile === "beads",
           ) &&
-          covering.some(({ profile }) => hasJewelryCollar(profile)),
+          (covering.some(({ profile }) => hasJewelryCollar(profile)) ||
+            (robe && has("beads"))),
         hiddenBeads:
           fitted && layer.profile === "beads" ? coveredBeadEnds(covering) : undefined,
         beadsOverPendant:
@@ -861,20 +882,24 @@ export const characterModelAppearancePlan = (
           (layer.profile === "ceremonial-wrap" ||
             layer.profile === "long-sleeved-field-coat" ||
             layer.profile === "open-travel-kimono"),
-        collarDrop: !fitted
-          ? 0
-          : (wrappedCollar || jacketCloak) && layer.profile === "leather"
-            ? 0.052
-            : maskedHood && layer.profile === "rugged-flak-jacket"
-              ? 0.012
-              : layer.profile === "leather" &&
-                  covering.some(({ profile }) => profile === "mask")
-                ? 0.018
-                : appearance.body === "male" &&
-                    head?.profile === "head-elderly" &&
-                    (layer.profile === "plate" || layer.profile === "kitsune-armor")
-                  ? 0.008
-                  : 0,
+        collarDrop:
+          hatLayers &&
+          (layer.profile === "rugged-flak-jacket" || layer.profile === "plate")
+            ? 0.055
+            : !fitted
+              ? 0
+              : (wrappedCollar || jacketCloak) && layer.profile === "leather"
+                ? 0.052
+                : maskedHood && layer.profile === "rugged-flak-jacket"
+                  ? 0.012
+                  : layer.profile === "leather" &&
+                      covering.some(({ profile }) => profile === "mask")
+                    ? 0.018
+                    : appearance.body === "male" &&
+                        head?.profile === "head-elderly" &&
+                        (layer.profile === "plate" || layer.profile === "kitsune-armor")
+                      ? 0.008
+                      : 0,
         jawContour:
           fitted &&
           (profile.metadata.category === "beard" ||

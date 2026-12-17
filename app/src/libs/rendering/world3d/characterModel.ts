@@ -461,7 +461,7 @@ export type CharacterModelPiece = {
   jacketCuff?: {
     body: "male" | "female";
     profile: "armarmour" | "bracelet";
-    stacked?: "glove" | "guard";
+    stacked?: "glove" | "guard" | "layered";
   };
   underPlate?: boolean;
   pinToLeather?:
@@ -499,7 +499,7 @@ export type CharacterModelPiece = {
   wrapFit?: "bare" | "hair" | "close";
   hoodFold?: "shoulders" | "tail" | "scarf";
   crownFit?: CharacterHairFit;
-  scarfHair?: "low" | "short" | "long";
+  scarfHair?: "low" | "short" | "long" | "brim";
   raisedNape?: "standard" | "braided" | "high" | "gathered";
   shoulderFit?: "shaggy" | "braids" | "jacket";
   sweepHair?: boolean;

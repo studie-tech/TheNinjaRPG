@@ -377,17 +377,22 @@ export const fitCharacterSeparates = (
     // edge to keep the upper rim clear of the bent elbow and jacket front.
     const female = jacketCuff.body === "female";
     const guard = jacketCuff.profile === "armarmour";
-    const width = guard ? (female ? 0.78 : 0.81) : 0.86;
+    const width =
+      jacketCuff.stacked === "layered" ? 0.96 : guard ? (female ? 0.78 : 0.81) : 0.86;
     // Stack the bracelet at the wrist and move the guard up the sleeve.
     // The glove needs a higher bracelet to clear the hand as it flexes.
     const { length, offset } =
-      jacketCuff.stacked === "glove"
-        ? { length: 0.65, offset: 0.009 }
-        : jacketCuff.stacked === "guard"
-          ? guard
-            ? { length: 0.24, offset: 0.028 }
-            : { length: 0.56, offset: 0.004 }
-          : { length: guard ? 0.46 : 1, offset: 0 };
+      jacketCuff.stacked === "layered"
+        ? guard
+          ? { length: 0.36, offset: 0.07 }
+          : { length: 0.5, offset: 0.007 }
+        : jacketCuff.stacked === "glove"
+          ? { length: 0.65, offset: 0.009 }
+          : jacketCuff.stacked === "guard"
+            ? guard
+              ? { length: 0.24, offset: 0.028 }
+              : { length: 0.56, offset: 0.004 }
+            : { length: guard ? 0.46 : 1, offset: 0 };
     const position = geometry.getAttribute("position");
     const normal = geometry.getAttribute("normal");
     for (let i = 0; i < position.count; i++) {

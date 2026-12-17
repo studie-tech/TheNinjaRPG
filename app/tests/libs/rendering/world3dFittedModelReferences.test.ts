@@ -1342,11 +1342,7 @@ it.each(["Male", "Female"])(
           ]),
           lookup,
         );
-        if (profile === "armarmour" && inner === "rugged-flak-jacket") {
-          expect(beaded).toBeUndefined();
-        } else {
-          expect(beaded?.get(profile)?.sha256).toBe(variant.sha256);
-        }
+        expect(beaded?.get(profile)?.sha256).toBe(variant.sha256);
       }
     }
   },
@@ -2238,17 +2234,16 @@ it.each(["Male", "Female"])(
             ]),
             lookup,
           );
-          if (profile !== "robe") {
-            expect(beaded?.get(id)?.sha256).toBe(fitted[id].aboveCollar.sha256);
-            const cuts = new Map([
-              ["plate", fitted.beads.overPlate.sha256],
-              ["kitsune-armor", fitted.beads.overKitsuneArmor.sha256],
-              ["rugged-flak-jacket", fitted.beads.overFlakJacket.sha256],
-              ["hooded-cloak", fitted.beads.overCloak.sha256],
-              ["scarf", fitted.beads.belowCollar.sha256],
-            ]);
-            expect(beaded?.get("beads")?.sha256).toBe(cuts.get(profile));
-          } else expect(beaded).toBeUndefined();
+          expect(beaded?.get(id)?.sha256).toBe(fitted[id].aboveCollar.sha256);
+          const cuts = new Map([
+            ["plate", fitted.beads.overPlate.sha256],
+            ["kitsune-armor", fitted.beads.overKitsuneArmor.sha256],
+            ["rugged-flak-jacket", fitted.beads.overFlakJacket.sha256],
+            ["hooded-cloak", fitted.beads.overCloak.sha256],
+            ["scarf", fitted.beads.belowCollar.sha256],
+            ["robe", fitted.beads.belowCollar.sha256],
+          ]);
+          expect(beaded?.get("beads")?.sha256).toBe(cuts.get(profile));
         }
       }
     }
@@ -2659,7 +2654,7 @@ it.each(["Male", "Female"])(
       ["hooded-cloak", "mask", "plate", true],
       ["hooded-cloak", "hood", "piercing", true],
       ["hooded-cloak", "wide-hat", "piercing", true],
-      ["hooded-cloak", "helmet-horned", "piercing", false],
+      ["hooded-cloak", "helmet-horned", "piercing", true],
       ["robe", "beads", "scarf", false],
     ] as const) {
       const layers = [
@@ -2712,21 +2707,33 @@ it.each(["Male", "Female"])(
         fittedModelReferences(withSpriteEquipment(starter, layers.reverse()), lookup),
       ).toEqual(refs);
     }
+    for (const slot of ["ITEM_2", "WAIST"]) {
+      const layers = [
+        chest("robe"),
+        { slot: "ITEM_1", profile: "beads", color: "red" },
+        { slot, profile: "scarf", color: "gray" },
+      ];
+      const refs = fittedModelReferences(withSpriteEquipment(starter, layers), lookup);
+      expect(refs?.get("beads")?.sha256).toBe(fitted.beads.belowCollar.sha256);
+      expect(
+        fittedModelReferences(withSpriteEquipment(starter, layers.reverse()), lookup),
+      ).toEqual(refs);
+    }
     const belted = fittedModelReferences(
       withSpriteEquipment(starter, [plate, sash, necklace]),
       lookup,
     );
     expect(belted?.get("necklace")?.sha256).toBe(fitted.necklace.pinnedToPlate.sha256);
-    expect(
-      fittedModelReferences(
-        withSpriteEquipment(starter, [
-          chest("rugged-flak-jacket"),
-          cuffs,
-          { ...necklace, profile: "beads" },
-        ]),
-        lookup,
-      ),
-    ).toBeUndefined();
+    const strand = fittedModelReferences(
+      withSpriteEquipment(starter, [
+        chest("rugged-flak-jacket"),
+        cuffs,
+        { ...necklace, profile: "beads" },
+      ]),
+      lookup,
+    );
+    expect(strand?.get("beads")?.sha256).toBe(fitted.beads.overFlakJacket.sha256);
+    expect(strand?.get("armarmour")?.sha256).toBe(fitted.armarmour.overSleeves.sha256);
   },
 );
 
