@@ -5874,3 +5874,40 @@ it.each(["Male", "Female"])(
     }
   },
 );
+
+it.each(["Male", "Female"])(
+  "fits the %s helmet and skirt without moving the pendant off the chest",
+  (gender) => {
+    const base = resolveSpriteAppearance({
+      gender,
+      attributes: ["Sharp features", "Long Hair"],
+    });
+    for (const chest of ["plate", "leather"]) {
+      const look = withSpriteEquipment(base, [
+        { slot: "HEAD", profile: "helmet-horned", color: "gold" },
+        { slot: "CHEST", profile: chest, color: "gold" },
+        { slot: "WAIST", profile: "skirt", color: "brown" },
+        { slot: "LEGS", profile: "pants", color: "brown" },
+        { slot: "FEET", profile: "boots", color: "brown" },
+        { slot: "ITEM_1", profile: "necklace", color: "gold" },
+        { slot: "KEYSTONE", profile: "piercing", color: "gold" },
+        { slot: "ITEM_2", profile: "mask", color: "black" },
+      ]);
+      const fit = fittedModelReferences(look, lookup);
+      expect(fit?.get("helmet-horned")?.sha256).toBe(
+        (chest === "plate"
+          ? fitted["helmet-horned"].aboveCollar
+          : fitted["helmet-horned"].manifest
+        ).sha256,
+      );
+      expect(fit?.get("piercing")?.sha256).toBe(fitted.piercing.withHelmet.sha256);
+      expect(fit?.get("necklace")?.sha256).toBe(
+        (chest === "plate" ? fitted.necklace.overPlate : fitted.necklace.pinnedToCloak)
+          .sha256,
+      );
+      expect(
+        fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+      ).toEqual(fit);
+    }
+  },
+);
