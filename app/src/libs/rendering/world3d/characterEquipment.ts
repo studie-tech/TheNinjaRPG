@@ -33,6 +33,7 @@ export const fittedHandBones: ReadonlyMap<string, string> = new Map([
 ]);
 
 const handJoints = new Set([...fittedHandBones.keys(), ...fittedHandBones.values()]);
+export const isCharacterHandJoint = (bone: string) => handJoints.has(bone);
 
 /** Retain fitted sockets and solid geometry for deterministic, actor-owned equipment drops. */
 export const configureCharacterEquipment = (
@@ -224,7 +225,7 @@ const sampleHeldEquipment = (
       ),
     );
     let landingJoints: Vector3[] | undefined;
-    if (held.states.some(({ parent }) => !handJoints.has(parent.name))) {
+    if (held.states.some(({ parent }) => !isCharacterHandJoint(parent.name))) {
       mixer.setTime(clip.duration);
       root.updateMatrixWorld(true);
       const inverse = root.matrixWorld.clone().invert();
@@ -277,7 +278,7 @@ const sampleHeldEquipment = (
             (2 * (position.y + velocity.y * duration - floor)) / (duration * duration),
           );
         // Land beside the joint's final pose so the falling figure cannot land on a loose accessory.
-        if (!handJoints.has(state.parent.name)) {
+        if (!isCharacterHandJoint(state.parent.name)) {
           const width = new Box3()
             .setFromBufferAttribute(new BufferAttribute(state.points, 3))
             .applyMatrix4(held.matrix)

@@ -74,6 +74,38 @@ const profile = (
 };
 
 describe("3D appearance selection", () => {
+  it("selects the physical hand for equipment authored on fitted joints", () => {
+    const base = nativeCharacterModel("body");
+    base.metadata.category = "body";
+    const item = nativeCharacterEquipment(base);
+    const variants = item.variants.male;
+    variants.main[0]!.attachments[0]!.bone = "hand1";
+    variants.offhand![0]!.attachments[0]!.bone = "hand-1";
+    const definitions = new Map([base, item].map((p) => [p.profile, p]));
+    for (const mirror of [false, true]) {
+      const plan = characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "male",
+          layers: [
+            { profile: "body", slot: "body", color: "light" },
+            {
+              profile: item.profile,
+              slot: mirror ? "HAND_2" : "HAND_1",
+              color: "gray",
+              mirror,
+            },
+          ],
+        },
+        definitions,
+        "walk",
+        true,
+      );
+      const held = plan.find((piece) => piece.motionPriority !== undefined);
+      expect(held?.variant.attachments[0]?.bone).toBe(mirror ? "hand1" : "hand-1");
+    }
+  });
+
   it("uses fitted finger animation for both pieces of a paired layer", () => {
     const base = nativeCharacterModel("body");
     base.metadata.category = "body";

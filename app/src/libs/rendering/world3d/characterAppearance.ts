@@ -18,6 +18,10 @@ import {
 } from "@/libs/rendering/world3d/characterClothMotions";
 import type { CharacterModelColors } from "@/libs/rendering/world3d/characterColors";
 import {
+  fittedHandBones,
+  isCharacterHandJoint,
+} from "@/libs/rendering/world3d/characterEquipment";
+import {
   configureCharacterGroundContact,
   readCharacterGroundContact,
 } from "@/libs/rendering/world3d/characterGroundContact";
@@ -384,7 +388,7 @@ export const characterModelAppearancePlan = (
     return (
       profile &&
       pose(profile).main.some((variant) =>
-        variant.attachments.some(({ bone }) => bone === "hand_r" || bone === "hand_l"),
+        variant.attachments.some(({ bone }) => isCharacterHandJoint(bone)),
       )
     );
   });
@@ -703,7 +707,11 @@ export const characterModelAppearancePlan = (
       const desiredBone = layer.mirror ? "hand_l" : "hand_r";
       const carriesIn = (rows: typeof variants.main) =>
         rows.some((variant) =>
-          variant.attachments.some((attachment) => attachment.bone === desiredBone),
+          variant.attachments.some(
+            ({ bone }) =>
+              bone === desiredBone ||
+              (fitted && bone === fittedHandBones.get(desiredBone)),
+          ),
         );
       const physical = twoHanded(layer)
         ? variants.main

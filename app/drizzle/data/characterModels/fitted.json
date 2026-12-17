@@ -4461,5 +4461,19 @@
       "category": "headgear",
       "format": "model"
     }
+  },
+  "streamered-leaf-spear": {
+    "source": "7dde6f08f3f769e5789ad2c4bc330334165b9ff33a685495469bcdb6754c7cf4",
+    "defaultColor": "silver",
+    "artwork": [
+      "f2a764e159dfe78561d62682a85482ec9185e5158363ba737d54ce9df6a4adb9"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHEudlwQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "30f7a88ccd0b3474b0262df9f0e6a8c37fae8c40ac554004f521cf0ce562292a",
+      "bytes": 4639,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }
