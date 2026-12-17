@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
-import { CREATOR_USERNAME, RANKED_PVP_STATS } from "@/drizzle/constants";
+import {
+  CREATOR_USERNAME,
+  RANKED_PVP_STATS,
+  VILLAGE_SYNDICATE_ID,
+} from "@/drizzle/constants";
 import {
   aiProfile,
   battle,
@@ -17,6 +21,7 @@ import {
   userItem,
   userJutsu,
   village,
+  villageAlliance,
 } from "@/drizzle/schema";
 import { updateUser } from "@/libs/combat/database";
 import { calcBattleResult } from "@/libs/combat/settlement";
@@ -50,6 +55,29 @@ import {
 describeWithDatabase("Quick PvP", () => {
   const player = () => callerFor(quickPvpRouter, "one");
   const staff = () => callerFor(quickPvpRouter, "two");
+  const quickUser = (
+    id: string,
+    overrides: Partial<typeof userData.$inferInsert> = {},
+  ): Partial<typeof userData.$inferInsert> => ({
+    userId: id,
+    username: id,
+    rank: "CHUNIN",
+    role: "USER",
+    status: "AWAKE",
+    villageId: "home",
+    sector: 1,
+    level: 30,
+    experience: 1000,
+    curHealth: 100,
+    maxHealth: 100,
+    curChakra: 100,
+    maxChakra: 100,
+    curStamina: 100,
+    maxStamina: 100,
+    dailyPvpSilver: 19,
+    pvpSilverDay: getUtcDayKey(),
+    ...overrides,
+  });
   beforeEach(async () => {
     vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
     await resetTables(
@@ -68,6 +96,7 @@ describeWithDatabase("Quick PvP", () => {
       quickPvpQueue,
       userData,
       village,
+      villageAlliance,
     );
     await invalidateGameSettings();
     const db = await getTestDatabase();
@@ -75,27 +104,16 @@ describeWithDatabase("Quick PvP", () => {
       { id: "home", name: "Home", sector: 1, kageId: "kage" },
       { id: "other", name: "Other", sector: 2, kageId: "other-kage" },
     ]);
-    await insertUsers(
-      ["one", "two"].map((id, i) => ({
-        userId: id,
-        username: id,
-        rank: i ? "JONIN" : "CHUNIN",
-        role: i ? "HEAD_CONTENT" : "USER",
-        status: "AWAKE",
-        villageId: "home",
-        sector: i + 1,
-        level: 30,
-        experience: 1000,
-        curHealth: 100,
-        maxHealth: 100,
-        curChakra: 100,
-        maxChakra: 100,
-        curStamina: 100,
-        maxStamina: 100,
-        dailyPvpSilver: 19,
-        pvpSilverDay: getUtcDayKey(),
-      })),
-    );
+    await insertUsers([
+      quickUser("one"),
+      // Village-mates and allies never meet in Quick PvP; see the matching test below.
+      quickUser("two", {
+        rank: "JONIN",
+        role: "HEAD_CONTENT",
+        villageId: "other",
+        sector: 2,
+      }),
+    ]);
     await insertDefaultAiProfile();
   });
   afterEach(async () => {
@@ -267,7 +285,90 @@ describeWithDatabase("Quick PvP", () => {
     expect(await caller.status()).toMatchObject({ inQueue: true, count: 1 });
     expect((await quickPlayer(db, "one"))?.status).toBe("QUEUED");
   });
-  it("matches different ranks from one village once and keeps active fights on shutdown", async () => {
+  it("never pairs village-mates or allies, whose wins cost friendly prestige", async () => {
+    const a = await player(),
+      b = await staff(),
+      db = await getTestDatabase();
+    await b.setEnabled({ enabled: true });
+    await db
+      .update(userData)
+      .set({ villageId: "home" })
+      .where(eq(userData.userId, "two"));
+    await a.join();
+    await b.join();
+    expect(await a.match()).toEqual({ inQueue: true });
+    expect(await b.match()).toEqual({ inQueue: true });
+    await db
+      .update(userData)
+      .set({ villageId: "other" })
+      .where(eq(userData.userId, "two"));
+    await db.insert(villageAlliance).values({
+      id: "pact",
+      villageIdA: "other",
+      villageIdB: "home",
+      status: "ALLY",
+    });
+    expect(await a.match()).toEqual({ inQueue: true });
+    expect(await b.match()).toEqual({ inQueue: true });
+    await db.update(villageAlliance).set({ status: "ENEMY" });
+    expect((await a.match()).battleId).toBeTruthy();
+  });
+  it("skips older friendly entries in the queue to match a newer eligible opponent", async () => {
+    const a = await player(),
+      b = await staff(),
+      db = await getTestDatabase();
+    await insertUsers([quickUser("three", { villageId: "other", sector: 2 })]);
+    await db
+      .update(userData)
+      .set({ villageId: "home" })
+      .where(eq(userData.userId, "two"));
+    const c = await callerFor(quickPvpRouter, "three");
+    await b.setEnabled({ enabled: true });
+    await b.join();
+    await db
+      .update(quickPvpQueue)
+      .set({ createdAt: new Date(Date.now() - 20_000) })
+      .where(eq(quickPvpQueue.userId, "two"));
+    await c.join();
+    await a.join();
+    const matched = await a.match();
+    expect(matched.battleId).toBeTruthy();
+    expect((await quickPlayer(db, "one"))?.battleId).toBe(matched.battleId ?? null);
+    expect((await quickPlayer(db, "three"))?.battleId).toBe(matched.battleId ?? null);
+    expect((await quickPlayer(db, "two"))?.status).toBe("QUEUED");
+  });
+  it("normalizes villageless players to Syndicate while allowing villager versus outlaw matches", async () => {
+    const a = await player(),
+      b = await staff(),
+      db = await getTestDatabase();
+    await b.setEnabled({ enabled: true });
+    await db.update(userData).set({ villageId: null, isOutlaw: false });
+    await a.join();
+    await b.join();
+    expect(await a.match()).toEqual({ inQueue: true });
+    await db
+      .update(userData)
+      .set({ villageId: VILLAGE_SYNDICATE_ID, isOutlaw: true })
+      .where(eq(userData.userId, "two"));
+    expect(await a.match()).toEqual({ inQueue: true });
+    expect(await b.match()).toEqual({ inQueue: true });
+    await db
+      .update(userData)
+      .set({ villageId: "home", isOutlaw: false })
+      .where(eq(userData.userId, "one"));
+    expect((await a.match()).battleId).toBeTruthy();
+  });
+  it("lets outlaws of one faction meet, since their wins earn notoriety", async () => {
+    const a = await player(),
+      b = await staff(),
+      db = await getTestDatabase();
+    await b.setEnabled({ enabled: true });
+    await db.update(userData).set({ villageId: "home", isOutlaw: true });
+    await a.join();
+    await b.join();
+    expect((await a.match()).battleId).toBeTruthy();
+  });
+  it("matches different ranks once and keeps active fights on shutdown", async () => {
     const a = await player(),
       b = await staff(),
       db = await getTestDatabase();
@@ -336,7 +437,7 @@ describeWithDatabase("Quick PvP", () => {
       db = await getTestDatabase();
     await db
       .update(userData)
-      .set({ villageId: "other", pvpSilverDay: "2000-01-01" })
+      .set({ pvpSilverDay: "2000-01-01" })
       .where(eq(userData.userId, "two"));
     await b.setEnabled({ enabled: true });
     await a.join();
