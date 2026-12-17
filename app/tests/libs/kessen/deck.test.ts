@@ -11,6 +11,7 @@ import {
   fillWithBorrowed,
   KESSEN_ALT_LEADERS,
   KESSEN_DECK_FACTIONS,
+  KESSEN_DECK_RULES,
   KESSEN_LOANER,
   KESSEN_STARTER_LEADERS,
   type KessenDeckList,
@@ -520,6 +521,39 @@ describe("matchedDeck", () => {
     if (!deck) throw new Error("No deck");
     expect(validateDeck(deck, CATALOG).ok).toBe(true);
     expect(deckProvision(deck.cards, KESSEN_SEED_CATALOG)).toBeGreaterThan(20);
+  });
+
+  it("builds valid matched decks for non-collectible boss leaders", () => {
+    for (const name of ["Divine Shishi", "The Loom of Fate"]) {
+      const bossLeaderId = cid(name);
+      const deck = matchedDeck({
+        leaderId: bossLeaderId,
+        provision: 120,
+        seed: name,
+        cards: KESSEN_SEED_CATALOG,
+      });
+      if (!deck) throw new Error(`No deck for boss leader ${name}`);
+      expect(deck.leaderId).toBe(bossLeaderId);
+      expect(validateDeck(deck, CATALOG, { boss: true }).ok).toBe(true);
+      expect(deckProvision(deck.cards, KESSEN_SEED_CATALOG)).toBeLessThanOrEqual(120);
+    }
+  });
+
+  it("clamps targets above baseBudget to the leader's full deck budget", () => {
+    const leader = CATALOG[leaderId];
+    const maxBudget = KESSEN_DECK_RULES.baseBudget + (leader?.leaderBonus ?? 0);
+    for (const target of [
+      KESSEN_DECK_RULES.baseBudget + 5,
+      maxBudget,
+      maxBudget + 60,
+    ]) {
+      const deck = build(target, `high-${target}`);
+      if (!deck) throw new Error(`No deck for ${target}`);
+      expect(validateDeck(deck, CATALOG).ok).toBe(true);
+      expect(deckProvision(deck.cards, KESSEN_SEED_CATALOG)).toBeLessThanOrEqual(
+        maxBudget,
+      );
+    }
   });
 
   it("builds nothing for an unknown leader or a card that is not one", () => {

@@ -26,6 +26,7 @@ import Image from "@/layout/Image";
 import type { AcademyDebrief, KessenAcademyLessonInfo } from "@/libs/kessen/academy";
 import { KESSEN_DECK_FACTIONS } from "@/libs/kessen/deck";
 import { KESSEN_FACTION_NAMES, kessenPackName } from "@/libs/kessen/packs";
+import { questDuelCompletes } from "@/libs/kessen/questDuel";
 import { TOKEN_PREFIX } from "@/libs/kessen/rules";
 import { abilitySegments, cardKeywords } from "@/libs/kessen/text";
 import type { RoundResult, Seat } from "@/libs/kessen/types";
@@ -504,10 +505,22 @@ export const MatchEndScreen = ({
   const readCard = reading ? table.cardDisplay(reading) : null;
   // Rewards worth a column of their own: cards to see or a pick to make.
   const split = rewards.length > 0 || pickPending;
+  const questCompleted =
+    questDuel &&
+    confirmed?.status === "FINISHED" &&
+    questDuelCompletes({
+      winner,
+      rounds: history,
+      mercy: confirmed.mercy,
+    });
   const note = questDuel
-    ? result?.winner === table.me
-      ? "Quest duels pay nothing but the quest objective."
-      : "Quest duels pay nothing; win one to complete the objective."
+    ? questCompleted
+      ? winner === me
+        ? "Quest duels pay nothing but the quest objective."
+        : "You took a round, and that counts today. Continue the quest in your logbook."
+      : confirmed?.mercy
+        ? "Quest duels pay nothing; win a round to complete the objective today."
+        : "Quest duels pay nothing; win one to complete the objective."
     : result && !result.rewarded && result.reason && !lesson
       ? unrewardedNote(result.reason, firstWinPaid)
       : null;

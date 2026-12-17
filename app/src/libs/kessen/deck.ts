@@ -521,11 +521,12 @@ export const loanerDeck = (input: LoanerInput): BuiltDeck => {
 export const KESSEN_MATCHED_DECK = { budgetStep: 5 } as const;
 
 /**
- * An opponent's deck generated for `provision` (an integer), with the loaner's rarity weights and
- * quotas, around `leaderId` and its faction. Factions whose cheapest valid deck costs more
- * than the target are built at the lowest budget in `budgetStep` steps that yields one;
- * null when the leader is unknown or Neutral, or no budget up to the deck rules' base
- * budget builds a valid deck.
+ * An opponent's deck generated for `provision` (an integer, clamped to the leader's deck
+ * budget), with the loaner's rarity weights and quotas, around `leaderId` and its faction.
+ * Factions whose cheapest valid deck costs more than the target are built at the lowest
+ * budget in `budgetStep` steps up to the leader's budget that yields one; non-collectible
+ * boss leaders validate under boss deck rules. Returns null when the leader is unknown or
+ * Neutral, or no budget up to the leader's budget builds a valid deck.
  */
 export const matchedDeck = (input: {
   leaderId: string;
@@ -538,9 +539,11 @@ export const matchedDeck = (input: {
   if (leader?.kind !== "LEADER" || leader.faction === "NEUTRAL") return null;
   const faction = leader.faction;
   const pool = loanerPool(catalog, faction);
+  const maxBudget = KESSEN_DECK_RULES.baseBudget + leader.leaderBonus;
+  const boss = !leader.isCollectible;
   for (
-    let budget = Math.max(0, input.provision);
-    budget <= KESSEN_DECK_RULES.baseBudget;
+    let budget = Math.min(maxBudget, Math.max(0, input.provision));
+    budget <= maxBudget;
     budget += KESSEN_MATCHED_DECK.budgetStep
   ) {
     const ids = buildDeck({
@@ -554,7 +557,7 @@ export const matchedDeck = (input: {
       copiesAllowed: copyLimitOf,
     });
     const deck = { leaderId: leader.id, cards: collapseDeckCards(ids) };
-    if (validateDeck(deck, catalog).ok) return deck;
+    if (validateDeck(deck, catalog, { boss }).ok) return deck;
   }
   return null;
 };

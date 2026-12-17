@@ -1785,6 +1785,19 @@ describeWithDatabase("kessen router", () => {
     expect((await startTableDuel(caller)).mercy).toBe(false);
     await passOut(caller, (await startTableDuel(caller)).id);
 
+    // Mercy activates for the objective's opponent even if the request names another.
+    const mismatched = await caller.startMatch({
+      npcKey: "kazehiko",
+      mode: "standard",
+      deck: { source: "loaner", faction: "AKASUMI" },
+      challenge: TABLE_REQUEST,
+      replaceActive: true,
+    });
+    expect(mismatched).toMatchObject({
+      success: true,
+      match: { npcKey: "lemu", mercy: true },
+    });
+
     // Under the mercy rule a lost match completes the duel once the player took a round:
     // on this seed the player takes Round 1 and loses the next two.
     const merciful = await startTableDuel(caller);

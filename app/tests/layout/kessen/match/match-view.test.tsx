@@ -11,7 +11,7 @@ import {
 import { getDefaultStore, useAtomValue } from "jotai";
 import * as mediaQuery from "@/hooks/useMediaQuery";
 import { KessenDuelReplay } from "@/layout/kessen/match/DuelReplay";
-import { RoundEndOverlay } from "@/layout/kessen/match/MatchOverlays";
+import { MatchEndScreen, RoundEndOverlay } from "@/layout/kessen/match/MatchOverlays";
 import { KessenMatchView } from "@/layout/kessen/match/MatchView";
 import {
   type KessenTableOutcome,
@@ -1219,6 +1219,127 @@ describe("Spectating a duel", () => {
     fireEvent.change(slider, { target: { value: "0" } });
     expect(view.queryByRole("button", { name: "Replay again" })).toBeNull();
     expect(document.activeElement === slider).toBe(true);
+  });
+});
+
+describe("Quest duel end screen", () => {
+  const renderQuestEnd = (input: {
+    status: KessenMatchPayload["status"];
+    winner: 0 | 1 | null;
+    mercy: boolean;
+    roundWinners: (0 | 1 | null)[];
+  }) => {
+    const history = input.roundWinners.map((winner, index) => ({
+      round: index + 1,
+      totals: [winner === 0 ? 10 : 4, winner === 1 ? 10 : 4] as [number, number],
+      winner,
+      riggedOdds: false,
+    }));
+    const confirmed = {
+      id: "quest-match",
+      version: 5,
+      status: input.status,
+      npcKey: "lemu",
+      mode: "standard",
+      lesson: null,
+      tier: "GENIN",
+      startedAt: new Date(0),
+      challenge: { questId: "q-1", objectiveId: "obj-1" },
+      mercy: input.mercy,
+      borrowed: [],
+      view: {
+        result: { winner: input.winner },
+        history,
+      },
+      result: {
+        winner: input.winner,
+        rewarded: false,
+        reason: null,
+        ryo: 0,
+        drops: [],
+        firstWin: null,
+        weeklyFirstWinPack: false,
+        lessonCompleted: false,
+        academy: null,
+      },
+    } as unknown as KessenMatchPayload;
+    const table = {
+      me: 0,
+      them: 1,
+      npc: null,
+      opponentName: "Lemu",
+      npcMatch: confirmed,
+      confirmed,
+      setInspected: () => undefined,
+      cardDisplay: () => null,
+    } as unknown as MatchTable;
+    render(<MatchEndScreen table={table} lesson={false} onClose={() => undefined} />);
+    return document.querySelector(".km-reward-note")?.textContent;
+  };
+
+  it("explains each quest duel completion and mercy outcome", () => {
+    expect(
+      renderQuestEnd({
+        status: "FINISHED",
+        winner: 0,
+        mercy: false,
+        roundWinners: [0, 0],
+      }),
+    ).toBe("Quest duels pay nothing but the quest objective.");
+    cleanup();
+
+    expect(
+      renderQuestEnd({
+        status: "FINISHED",
+        winner: 1,
+        mercy: true,
+        roundWinners: [0, 1, 1],
+      }),
+    ).toBe(
+      "You took a round, and that counts today. Continue the quest in your logbook.",
+    );
+    cleanup();
+
+    expect(
+      renderQuestEnd({
+        status: "FINISHED",
+        winner: null,
+        mercy: true,
+        roundWinners: [0, 1, null],
+      }),
+    ).toBe(
+      "You took a round, and that counts today. Continue the quest in your logbook.",
+    );
+    cleanup();
+
+    expect(
+      renderQuestEnd({
+        status: "FINISHED",
+        winner: 1,
+        mercy: true,
+        roundWinners: [1, 1],
+      }),
+    ).toBe("Quest duels pay nothing; win a round to complete the objective today.");
+    cleanup();
+
+    expect(
+      renderQuestEnd({
+        status: "CONCEDED",
+        winner: 1,
+        mercy: true,
+        roundWinners: [0],
+      }),
+    ).toBe("Quest duels pay nothing; win a round to complete the objective today.");
+    cleanup();
+
+    expect(
+      renderQuestEnd({
+        status: "FINISHED",
+        winner: 1,
+        mercy: false,
+        roundWinners: [0, 1, 1],
+      }),
+    ).toBe("Quest duels pay nothing; win one to complete the objective.");
   });
 });
 

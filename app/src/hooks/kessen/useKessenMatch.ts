@@ -18,6 +18,7 @@ import { useKessenHubCache } from "@/hooks/kessen/useKessenHubCache";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useMinigameProtection } from "@/hooks/useMinigameProtection";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
+import { isToday } from "@/utils/time";
 import { useUserInfo } from "@/utils/UserContext";
 import type { KessenEvent, KessenMatchPayload } from "@/validators/kessen";
 import type { UserCachePatch } from "@/validators/userCache";
@@ -104,11 +105,16 @@ export const useKessenMatch = (matchId: string | null) => {
     )
       void utils.kessen.getHub.invalidate();
     if (granted.length > 0 || grantsItems) void invalidateInventory();
-    if (ended && confirmed.challenge)
-      utils.kessen.getQuestDuelLosses.setData(
-        { ...confirmed.challenge, npcKey: confirmed.npcKey },
-        (current) => getQuestDuelLossesAfterEnd(current, confirmed),
-      );
+    if (ended && confirmed.challenge) {
+      const challengeKey = { ...confirmed.challenge, npcKey: confirmed.npcKey };
+      if (data.success && isToday(new Date(confirmed.startedAt))) {
+        utils.kessen.getQuestDuelLosses.setData(challengeKey, (current) =>
+          getQuestDuelLossesAfterEnd(current, confirmed),
+        );
+      } else {
+        void utils.kessen.getQuestDuelLosses.invalidate(challengeKey);
+      }
+    }
     await Promise.all([
       matchCache.updateCache(
         (current) => getKessenMatchCache(current, confirmed),
@@ -129,14 +135,22 @@ export const useKessenMatch = (matchId: string | null) => {
 
   /**
    * The outcome is unknown after a transport failure (a finishing turn may have paid
-   * ryo and cards), so the match, hub, profile and inventory are read again. Callers
-   * do not await it: during an outage these reads retry with backoff, and the table must
-   * release the action meanwhile.
+   * ryo and cards), so the match, hub, quest-duel losses, profile and inventory are read
+   * again. Callers do not await it: during an outage these reads retry with backoff, and
+   * the table must release the action meanwhile.
    */
-  const recover = async (id: string) => {
+  const recover = async (
+    match: Pick<KessenMatchPayload, "id" | "challenge" | "npcKey">,
+  ) => {
     await Promise.allSettled([
-      utils.kessen.getMatch.invalidate({ matchId: id }),
+      utils.kessen.getMatch.invalidate({ matchId: match.id }),
       utils.kessen.getHub.invalidate(),
+      match.challenge
+        ? utils.kessen.getQuestDuelLosses.invalidate({
+            ...match.challenge,
+            npcKey: match.npcKey,
+          })
+        : null,
       updateUser(undefined),
       invalidateInventory(),
     ]);
@@ -150,7 +164,7 @@ export const useKessenMatch = (matchId: string | null) => {
     const snapshot = prepare();
     const sent = await settle(() => request(current));
     if (!sent.ok) {
-      void recover(current.id);
+      void recover(current);
       return { ok: false, message: errorText(sent.error) };
     }
     const data = sent.value;
@@ -182,7 +196,7 @@ export const useKessenMatch = (matchId: string | null) => {
       claimFirstWinChoice.mutateAsync({ matchId: current.id, itemId }),
     );
     if (!sent.ok) {
-      void recover(current.id);
+      void recover(current);
       return { ok: false, message: errorText(sent.error) };
     }
     const data = sent.value;

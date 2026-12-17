@@ -253,8 +253,8 @@ export const kessenRouter = createTRPCRouter({
   /**
    * Start a Circuit match, or a quest challenge match for an active
    * `win_kessen_challenge` objective whose location the caller stands on. A challenge
-   * takes its opponent and AI tier from the objective, never from the request, plays the
-   * opponent's signature deck and needs no Circuit unlock.
+   * takes its opponent, AI tier, deck share and mercy rule from the objective, never from
+   * the request, and needs no Circuit unlock.
    */
   startMatch: protectedProcedure
     .meta({ mcp: { description: "Start a Kessen match against a Circuit NPC" } })
@@ -309,8 +309,8 @@ export const kessenRouter = createTRPCRouter({
         !input.challenge && input.npcKey.startsWith("gauntlet:")
           ? listKessenGauntletAi(ctx.drizzle)
           : Promise.resolve([]),
-        // Read with the requested opponent; the mercy rule below applies only when it is
-        // the objective's.
+        // Read speculatively for the requested opponent; if the objective names another,
+        // the mercy check re-reads for the objective's opponent below.
         input.challenge
           ? countKessenQuestDuelLosses(ctx.drizzle, {
               userId,
@@ -374,10 +374,21 @@ export const kessenRouter = createTRPCRouter({
       const variant = quest
         ? questDuelVariant(signature, quest, deck, seed, pool)
         : signature;
-      const mercy =
-        !!quest &&
-        quest.npcKey === input.npcKey &&
-        questDuelMercy(duelLosses[0]?.losses ?? 0, quest.mercyLosses);
+      const lossesToday =
+        quest && input.challenge && quest.mercyLosses > 0
+          ? quest.npcKey === input.npcKey
+            ? (duelLosses[0]?.losses ?? 0)
+            : ((
+                await countKessenQuestDuelLosses(ctx.drizzle, {
+                  userId,
+                  npcKey: quest.npcKey,
+                  questId: input.challenge.questId,
+                  objectiveId: input.challenge.objectiveId,
+                  since: periodStart("daily", now),
+                })
+              )[0]?.losses ?? 0)
+          : 0;
+      const mercy = !!quest && questDuelMercy(lossesToday, quest.mercyLosses);
       const created = createNpcMatch({ seed, deck, variant, cards: pool });
       if (!created)
         return errorResponse("This opponent's cards are not available right now.");
