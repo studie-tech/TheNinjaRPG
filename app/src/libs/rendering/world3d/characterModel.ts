@@ -35,6 +35,7 @@ import {
   liftHoodEdge,
   lowerCharacterCollar,
   rollCloakRim,
+  sweepCharacterBeard,
   tuckCharacterHair,
 } from "@/libs/rendering/world3d/characterJawContour";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
@@ -255,6 +256,7 @@ export const createCharacterModel = (
         if (piece.splitHem) blendCharacterHem(geometry, skeleton, skinJoints);
         if (piece.collarDrop) lowerCharacterCollar(geometry, piece.collarDrop);
         if (piece.tuckMask) fitMaskUnderHood(geometry);
+        if (piece.beardSweep) sweepCharacterBeard(geometry, piece.beardSweep);
         if (piece.jawContour) fitCharacterJawContour(geometry, piece.jawContour);
         if (
           piece.hiddenRegions?.size ||
@@ -466,6 +468,7 @@ export type CharacterModelPiece = {
   /** Covered natural body sections are removed from actor-owned triangle indices. */
   hiddenRegions?: ReadonlySet<number>;
   tuckMask?: boolean;
+  beardSweep?: "swept" | "raised";
   jawContour?: string;
   rolledRim?: boolean;
   hoodOverJewelry?: boolean;

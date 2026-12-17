@@ -30,6 +30,7 @@ import {
   createCharacterModel,
 } from "@/libs/rendering/world3d/characterModel";
 import {
+  beardFitFor,
   beltCutFor,
   coveredBeadEnds,
   fitsMantle,
@@ -487,7 +488,9 @@ export const characterModelAppearancePlan = (
   const head = identity("head");
   // A bald character stores the chosen hair dye only on the beard.
   const hairstyle = identity("hair");
-  const hairLayer = hairstyle ?? identity("beard");
+  const beard = identity("beard");
+  const hairLayer = hairstyle ?? beard;
+  const beardFit = fitted ? beardFitFor(beard?.profile, covering) : undefined;
   const skin = identity("body")?.color ?? "light",
     hair = hairLayer?.color ?? "black",
     eyes = head?.eyes ?? "blue";
@@ -899,24 +902,29 @@ export const characterModelAppearancePlan = (
           (layer.profile === "ceremonial-wrap" ||
             layer.profile === "long-sleeved-field-coat" ||
             layer.profile === "open-travel-kimono"),
+        beardSweep: layer === beard ? beardFit?.sweep : undefined,
         collarDrop:
-          hatLayers &&
-          (layer.profile === "rugged-flak-jacket" || layer.profile === "plate")
-            ? 0.055
-            : !fitted
-              ? 0
-              : (wrappedCollar || jacketCloak) && layer.profile === "leather"
-                ? 0.052
-                : maskedHood && layer.profile === "rugged-flak-jacket"
-                  ? 0.012
-                  : layer.profile === "leather" &&
-                      covering.some(({ profile }) => profile === "mask")
-                    ? 0.018
-                    : appearance.body === "male" &&
-                        head?.profile === "head-elderly" &&
-                        (layer.profile === "plate" || layer.profile === "kitsune-armor")
-                      ? 0.008
-                      : 0,
+          beardFit?.drop &&
+          (layer.profile === beardFit.chest || layer.profile === beardFit.jewelry)
+            ? beardFit.drop
+            : hatLayers &&
+                (layer.profile === "rugged-flak-jacket" || layer.profile === "plate")
+              ? 0.055
+              : !fitted
+                ? 0
+                : (wrappedCollar || jacketCloak) && layer.profile === "leather"
+                  ? 0.052
+                  : maskedHood && layer.profile === "rugged-flak-jacket"
+                    ? 0.012
+                    : layer.profile === "leather" &&
+                        covering.some(({ profile }) => profile === "mask")
+                      ? 0.018
+                      : appearance.body === "male" &&
+                          head?.profile === "head-elderly" &&
+                          (layer.profile === "plate" ||
+                            layer.profile === "kitsune-armor")
+                        ? 0.008
+                        : 0,
         jawContour:
           fitted &&
           (profile.metadata.category === "beard" ||
@@ -1005,6 +1013,7 @@ export const characterModelLayoutsMatch = (
       part.jacketCuff?.stacked === other.jacketCuff?.stacked &&
       part.underPlate === other.underPlate &&
       part.pinToLeather === other.pinToLeather &&
+      part.beardSweep === other.beardSweep &&
       part.collarDrop === other.collarDrop &&
       part.tuckMask === other.tuckMask &&
       part.hideHands === other.hideHands &&
@@ -1157,6 +1166,7 @@ const characterModelPiece = (
     hiddenBeads: plan.hiddenBeads,
     beadsOverPendant: plan.beadsOverPendant,
     splitHem: plan.splitHem,
+    beardSweep: plan.beardSweep,
     collarDrop: plan.collarDrop,
     hoodFold: plan.hoodFold,
   };

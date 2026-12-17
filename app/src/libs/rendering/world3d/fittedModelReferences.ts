@@ -1197,6 +1197,56 @@ const beardClearance = new Map<string, ReadonlySet<string>>([
   ],
 ]);
 
+const collarBeards = new Set<string>([
+  facialHair.Stubble,
+  facialHair["Full Beard"],
+  facialHair["Long Beard"],
+  facialHair["Trimmed Beard"],
+]);
+
+const fixedNecklines = new Set([
+  "hood",
+  "hood-horned",
+  "hooded-cloak",
+  "scarf",
+  "robe",
+  "rugged-flak-jacket",
+  "wide-hat",
+]);
+
+/** A single chest piece and its jewelry can move together under the chin.
+ * Stacked plates, high hoods and scarves need their own clearance. */
+export const beardFitFor = (beard: string | undefined, layers: readonly Layer[]) => {
+  if (!beard || !collarBeards.has(beard)) return;
+  let chest: string | undefined;
+  let jewelry: string | undefined;
+  let helmet = false;
+  for (const { slot, profile } of layers) {
+    if (profile === "plate" || profile === "leather" || profile === "kitsune-armor") {
+      if (slot !== "CHEST" || chest) return;
+      chest = profile;
+    } else if (profile === "beads" || profile === "necklace") {
+      if (jewelry) return;
+      jewelry = profile;
+    } else if (fixedNecklines.has(profile)) return;
+    else if (profile === "helmet-horned") helmet = true;
+  }
+  if (!chest && !jewelry) return;
+  const stubble = beard === facialHair.Stubble;
+  const trimmed = beard === facialHair["Trimmed Beard"];
+  if (trimmed && (chest !== "plate" || jewelry)) return;
+  if (!stubble && helmet && jewelry === "beads") return;
+  // A strand over a shirt sits closer to the body than one draped over plate.
+  const drop = stubble ? 0 : chest ? 0.037 : jewelry === "beads" ? 0.012 : 0;
+  const sweep =
+    stubble || trimmed
+      ? undefined
+      : beard === facialHair["Long Beard"] && jewelry === "beads"
+        ? ("raised" as const)
+        : ("swept" as const);
+  return { chest, jewelry, drop, sweep };
+};
+
 // A saved equipment slot and the physical location on a character are independent.
 // Two items can occupy distinct inventory slots but still compete for one necklace fit.
 const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
@@ -4973,6 +5023,7 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
   }
   const beard = visibleLayers.find(({ slot }) => slot === "beard");
   if (beard) {
+    const cut = beardFitFor(beard.profile, visibleLayers);
     if (
       visibleLayers.some(
         ({ slot, profile }) =>
@@ -4980,6 +5031,8 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
           slot !== "beard" &&
           slot !== "hair" &&
           !clearOfBeard.has(profile) &&
+          profile !== cut?.chest &&
+          profile !== cut?.jewelry &&
           !beardClearance.get(profile)?.has(beard.profile),
       )
     )

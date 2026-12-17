@@ -16,6 +16,7 @@ import {
   liftBeadsOverPendant,
   liftHoodEdge,
   lowerCharacterCollar,
+  sweepCharacterBeard,
   tuckCharacterHair,
 } from "@/libs/rendering/world3d/characterJawContour";
 import {
@@ -449,6 +450,54 @@ describe("3D appearance selection", () => {
         fit === "tail" ? -0.172 : -0.19,
         5,
       );
+      expect(geometry.getAttribute("normal").array.every(Number.isFinite)).toBe(true);
+    },
+  );
+
+  it.each(["male", "female"] as const)(
+    "keeps %s beard roots on the jaw and lowers the necklace with its collar",
+    (body) => {
+      const choose = (id: string, fitted: boolean) =>
+        characterModelAppearancePlan(
+          {
+            version: 1,
+            body,
+            layers: [
+              { slot: "beard", profile: id, color: "brown" },
+              { slot: "CHEST", profile: "plate", color: "blue" },
+              { slot: "ITEM_1", profile: "beads", color: "gold" },
+            ],
+          },
+          new Map([
+            [id, profile(id, { category: "beard" })],
+            ["plate", profile("plate", { category: "equipment" })],
+            ["beads", profile("beads", { category: "equipment" })],
+          ]),
+          "spellcast",
+          fitted,
+        );
+      const parts = choose("beard-long", true);
+      expect(parts.map((p) => p.collarDrop)).toEqual([0, 0.037, 0.037]);
+      expect(parts.map((p) => p.beardSweep)).toEqual(["raised", undefined, undefined]);
+      expect(choose("beard-full", true)[0]?.beardSweep).toBe("swept");
+      expect(
+        choose("beard-stubble", true).every((p) => !p.collarDrop && !p.beardSweep),
+      ).toBe(true);
+      expect(
+        choose("beard-long", false).every((p) => !p.collarDrop && !p.beardSweep),
+      ).toBe(true);
+      const geometry = new BufferGeometry();
+      const vertices = new BufferAttribute(
+        new Float32Array([0, 1.42, 0.1, -0.05, 1.55, 0.03, 0.05, 1.55, 0.03]),
+        3,
+      );
+      geometry.setAttribute("position", vertices);
+      sweepCharacterBeard(geometry, "raised");
+      expect(vertices.getY(0)).toBeGreaterThan(1.42);
+      expect(vertices.getZ(0)).toBeGreaterThan(0.1);
+      expect(vertices.getY(1)).toBeCloseTo(1.55, 5);
+      expect(vertices.getZ(2)).toBeCloseTo(0.03, 5);
+      expect(geometry.boundingBox?.min.y).toBeCloseTo(vertices.getY(0), 5);
       expect(geometry.getAttribute("normal").array.every(Number.isFinite)).toBe(true);
     },
   );
