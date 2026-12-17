@@ -183,6 +183,7 @@ function KessenHall() {
     data: player,
     isClerkLoaded,
     status: profileStatus,
+    timeDiff,
     refreshUser,
   } = useUserDataSelector(selectPlayer);
   const userId = player?.userId;
@@ -215,6 +216,7 @@ function KessenHall() {
     challengeRequest,
     questDuel?.objective.npcKey,
     questDuel ? questDuelSettings(questDuel.objective).mercyLosses : 0,
+    timeDiff,
   );
   const [tab, setTab] = useState<KessenTab>(() => linkedTab ?? storedTab());
   // A section link that arrives while the hall is open switches to its section.

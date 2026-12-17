@@ -8,6 +8,7 @@ import * as Duel from "@/hooks/kessen/useKessenDuel";
 import * as Hub from "@/hooks/kessen/useKessenHub";
 import * as Match from "@/hooks/kessen/useKessenMatch";
 import * as Lobby from "@/hooks/kessen/useKessenPvpLobby";
+import * as QuestDuelLosses from "@/hooks/kessen/useQuestDuelLosses";
 import * as screenNavigation from "@/hooks/navigation";
 import * as ContentBox from "@/layout/ContentBox";
 import * as CircuitMap from "@/layout/kessen/hub/CircuitMap";
@@ -317,6 +318,21 @@ it("returns a Rules section link to Rules after leaving the matched duel", async
   expect(view.getByRole("button", { name: "Rules" }).getAttribute("aria-current")).toBe(
     "true",
   );
+});
+
+it("passes server timeDiff to useQuestDuelLosses for UTC midnight rollover", () => {
+  mockUserContextValue({
+    data: { userId: "player", role: "USER" },
+    isClerkLoaded: true,
+    isSignedIn: true,
+    timeDiff: 45_000,
+  });
+  const lossesSpy = vi
+    .spyOn(QuestDuelLosses, "useQuestDuelLosses")
+    .mockReturnValue(undefined);
+  render(<Screen />);
+  expect(lossesSpy).toHaveBeenCalled();
+  expect(lossesSpy.mock.calls.at(-1)?.[3]).toBe(45_000);
 });
 
 /** Complete engine state lets scene navigation exercise the real lazy-loaded table. */

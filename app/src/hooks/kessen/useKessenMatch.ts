@@ -8,17 +8,16 @@ import {
   getKessenHubAfterEnd,
   getKessenHubAfterTurn,
   getKessenMatchCache,
-  getQuestDuelLossesAfterEnd,
   kessenEndNeedsHubRefresh,
   kessenGrantsPacks,
   kessenResultGrantsItems,
 } from "@/deltas/kessen";
 import { errorText, settle } from "@/hooks/kessen/settle";
 import { useKessenHubCache } from "@/hooks/kessen/useKessenHubCache";
+import { useQuestDuelLossesCache } from "@/hooks/kessen/useQuestDuelLosses";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useMinigameProtection } from "@/hooks/useMinigameProtection";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
-import { isToday } from "@/utils/time";
 import { useUserInfo } from "@/utils/UserContext";
 import type { KessenEvent, KessenMatchPayload } from "@/validators/kessen";
 import type { UserCachePatch } from "@/validators/userCache";
@@ -65,16 +64,18 @@ export const useKessenMatch = (matchId: string | null) => {
     getQueryKey(api.kessen.getMatch, input, "query"),
   );
   const hubCache = useKessenHubCache();
-  const { prepareUserUpdate, updateUser } = useUserInfo();
+  const lossesCache = useQuestDuelLossesCache();
+  const { prepareUserUpdate, updateUser, timeDiff = 0 } = useUserInfo();
   const { invalidateInventory } = useInventoryCacheUpdate();
   const playTurn = api.kessen.playTurn.useMutation();
   const concedeMatch = api.kessen.concede.useMutation();
   const claimFirstWinChoice = api.kessen.claimFirstWinChoice.useMutation();
 
   /** Capture the caches this match's key points at when the action starts. */
-  const prepare = () => ({
+  const prepare = (current: KessenMatchPayload) => ({
     match: matchCache.prepareUpdate(),
     hub: hubCache.prepareHubUpdate(),
+    losses: lossesCache.prepareLossesUpdate(current),
     user: prepareUserUpdate(),
   });
 
@@ -105,16 +106,6 @@ export const useKessenMatch = (matchId: string | null) => {
     )
       void utils.kessen.getHub.invalidate();
     if (granted.length > 0 || grantsItems) void invalidateInventory();
-    if (ended && confirmed.challenge) {
-      const challengeKey = { ...confirmed.challenge, npcKey: confirmed.npcKey };
-      if (data.success && isToday(new Date(confirmed.startedAt))) {
-        utils.kessen.getQuestDuelLosses.setData(challengeKey, (current) =>
-          getQuestDuelLossesAfterEnd(current, confirmed),
-        );
-      } else {
-        void utils.kessen.getQuestDuelLosses.invalidate(challengeKey);
-      }
-    }
     await Promise.all([
       matchCache.updateCache(
         (current) => getKessenMatchCache(current, confirmed),
@@ -127,6 +118,14 @@ export const useKessenMatch = (matchId: string | null) => {
             : getKessenHubAfterTurn(current, confirmed),
         snapshot.hub,
       ),
+      ended && confirmed.challenge
+        ? lossesCache.reconcileLossesAfterEnd(
+            snapshot.losses,
+            confirmed,
+            data.success,
+            timeDiff,
+          )
+        : null,
       data.userDelta || data.userPatch
         ? updateUser(data, { revision: snapshot.user })
         : null,
@@ -161,7 +160,7 @@ export const useKessenMatch = (matchId: string | null) => {
   ): Promise<KessenActionOutcome> => {
     const current = query.data?.match;
     if (!current) return { ok: false, message: "The match is still loading." };
-    const snapshot = prepare();
+    const snapshot = prepare(current);
     const sent = await settle(() => request(current));
     if (!sent.ok) {
       void recover(current);
@@ -191,7 +190,7 @@ export const useKessenMatch = (matchId: string | null) => {
   const claimChoice = async (itemId: string): Promise<KessenActionOutcome> => {
     const current = query.data?.match;
     if (!current) return { ok: false, message: "The match is still loading." };
-    const snapshot = prepare();
+    const snapshot = prepare(current);
     const sent = await settle(() =>
       claimFirstWinChoice.mutateAsync({ matchId: current.id, itemId }),
     );
