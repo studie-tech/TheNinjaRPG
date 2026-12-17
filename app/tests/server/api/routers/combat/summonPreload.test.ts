@@ -12,6 +12,7 @@ import {
   userJutsu,
 } from "@/drizzle/schema";
 import { prepareEncounterWaves } from "@/libs/combat/encounters";
+import { maskUsersState } from "@/libs/combat/masking";
 import type { CombatQueryUser } from "@/libs/combat/types";
 import { Pusher } from "@/libs/pusher";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
@@ -97,6 +98,23 @@ const database = (rows: CombatQueryUser[]) => {
     reads,
   };
 };
+
+it("keeps a light-only NPC portrait visible to opponents without a second lookup", async () => {
+  const { client, reads } = database([]);
+  const npc = participant("portrait");
+  npc.avatar = null;
+  npc.avatarLight = "https://ui0arpl8sm.ufs.sh/f/thumbnail-kGjeBY9I9c1Ucgj-Dr87M.png";
+  const { usersState } = await prepare(client, [], undefined, npc);
+  const [opponent] = maskUsersState(usersState, "viewer");
+  expect(opponent?.avatar).toBe(npc.avatarLight);
+  expect(opponent).not.toHaveProperty("avatarLight");
+  expect(
+    resolveWorldActorAppearance(opponent ?? {})?.layers.some(
+      (layer) => layer.profile === "leather-work-apron",
+    ),
+  ).toBe(true);
+  expect(reads).toEqual([]);
+});
 
 it("captures an NPC costume at initiation without adding equipment or another read", async () => {
   const { client, reads } = database([]);

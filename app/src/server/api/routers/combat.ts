@@ -4683,6 +4683,11 @@ export const processUsersForBattle = async (
     // Build the processing user object with all required fields
     const user: ProcessingBattleUser = {
       ...inputUser,
+      // Only avatar reaches public battle state. Preserve a light-only NPC portrait
+      // before masking, without exposing extra player fields or changing template matching.
+      avatar: usesPlayerLoadout
+        ? inputUser.avatar
+        : inputUser.avatar || inputUser.avatarLight,
       // Capture existence before use gates remove unavailable replacements. Reprocessing
       // retains the snapshot even when its equipped record was filtered out.
       hasBasicAttackReplacement:
