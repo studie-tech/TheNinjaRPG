@@ -404,9 +404,35 @@ export const fitCharacterSeparates = (
     }
     return;
   }
+  // The calf folds against the back of the knee during a fall. Shorten
+  // the shaft above the ankle without moving the foot or changing its rig.
+  if (tuckCuffs === "shaft") {
+    const position = geometry.getAttribute("position");
+    for (let i = 0; i < position.count; i++) {
+      const y = position.getY(i);
+      if (y > 0.18) position.setY(i, y - 0.44 * (y - 0.18));
+    }
+    geometry.computeVertexNormals();
+    return;
+  }
+  if (gatherWaist === "low") {
+    // Drop the upper band below the belt or sash and keep the skirt hem in place.
+    const position = geometry.getAttribute("position");
+    for (let i = 0; i < position.count; i++) {
+      const y = position.getY(i);
+      position.setXYZ(
+        i,
+        position.getX(i) * 0.985,
+        y - 0.68 * Math.max(0, y - 0.89),
+        position.getZ(i) * 1.045,
+      );
+    }
+    geometry.computeVertexNormals();
+    return;
+  }
   // Keep the jacket seam fixed and lift the flared panels clear of the
   // boots and wrists as the knees fold during a fall.
-  if (gatherWaist === "short") {
+  if (gatherWaist === "short" || gatherWaist === "shortBelted") {
     const position = geometry.getAttribute("position");
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i),
@@ -416,10 +442,10 @@ export const fitCharacterSeparates = (
       position.setXYZ(i, x * (1 - 0.09 * flare), y + 0.38 * Math.max(0, 0.92 - y), z);
     }
     geometry.computeVertexNormals();
-    return;
+    if (gatherWaist === "short") return;
   }
   if (gatherWaist) {
-    const skirt = gatherWaist === "skirt";
+    const skirt = gatherWaist === "skirt" || gatherWaist === "shortBelted";
     const sleeves = skirt
       ? undefined
       : connectedPartsInside(geometry, (x) => Math.abs(x) > 0.126);
@@ -443,7 +469,8 @@ export const fitCharacterSeparates = (
           z * (1 - 0.24 * weight),
         );
       } else {
-        const scale = 1 - (skirt ? 0.12 : 0.1) * weight;
+        const scale =
+          1 - (skirt ? 0.12 : gatherWaist === "underSkirt" ? 0.34 : 0.1) * weight;
         position.setXYZ(i, x * scale, y, z * scale);
       }
     }

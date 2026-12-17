@@ -474,8 +474,8 @@ export type CharacterModelPiece = {
     | "scarf";
   tuckJacket?: boolean | "sash";
   tuckWaist?: boolean;
-  tuckCuffs?: boolean;
-  gatherWaist?: "robe" | "short" | "skirt";
+  tuckCuffs?: boolean | "shaft";
+  gatherWaist?: "robe" | "short" | "skirt" | "low" | "shortBelted" | "underSkirt";
   beltFit?: "robe" | "skirt" | "plate" | "jacket" | "male" | "female" | "female-cuffs";
   splitHem?: boolean;
   collarDrop?: number;

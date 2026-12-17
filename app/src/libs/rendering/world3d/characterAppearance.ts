@@ -547,9 +547,26 @@ export const characterModelAppearancePlan = (
     wearsRaisedHood(covering);
   const robeSash = pants && covering.some(({ profile }) => profile === "robe");
   const belted = pants && covering.some(({ profile }) => profile === "belt");
-  const waist = belted && !leather ? beltCutFor(covering) : undefined;
+  const skirt = covering.some(({ profile }) => profile === "skirt");
+  // A long top carries the belt above the skirt. The cropped armor leaves
+  // the skirt waistband exposed, so it still takes the belt itself.
+  const lowerSkirt =
+    skirt &&
+    (jacketSash ||
+      (belted &&
+        (leather ||
+          covering.some(({ profile }) =>
+            ["plate", "robe", "rugged-flak-jacket"].includes(profile),
+          ))));
+  const waist =
+    belted && !leather
+      ? beltCutFor(
+          lowerSkirt ? covering.filter(({ profile }) => profile !== "skirt") : covering,
+        )
+      : undefined;
+  const shortBoots = boots && covering.some(({ profile }) => profile === "legarmour");
   const waistLayer = waist?.layer;
-  const cut = waist?.cut;
+  const cut = belted && leather && skirt ? ("jacket" as const) : waist?.cut;
   const narrowBelt = !!cut;
   const beltFit =
     cut ??
@@ -756,18 +773,27 @@ export const characterModelAppearancePlan = (
         hideBuckle: robeSash && layer.profile === "pants",
         tuckJacket:
           tuckedJacket && layer.profile === "leather"
-            ? jacketSash
+            ? jacketSash || (skirt && belted)
               ? ("sash" as const)
               : true
             : false,
         tuckWaist: (leather || narrowBelt) && layer.profile === "pants",
-        tuckCuffs: boots && layer.profile === "pants",
+        tuckCuffs:
+          shortBoots && layer.profile === "boots"
+            ? ("shaft" as const)
+            : boots && layer.profile === "pants",
         gatherWaist:
-          layer.profile === "skirt" && shortSkirt
-            ? ("short" as const)
-            : layer === waistLayer && (cut === "robe" || cut === "skirt")
-              ? cut
-              : undefined,
+          layer.profile === "robe" && lowerSkirt
+            ? ("underSkirt" as const)
+            : layer.profile === "skirt" && lowerSkirt
+              ? ("low" as const)
+              : layer.profile === "skirt" && boots && cut === "skirt"
+                ? ("shortBelted" as const)
+                : layer.profile === "skirt" && (shortSkirt || boots)
+                  ? ("short" as const)
+                  : layer === waistLayer && (cut === "robe" || cut === "skirt")
+                    ? cut
+                    : undefined,
         beltFit: layer.profile === "belt" ? beltFit : undefined,
         crownFit:
           layer === hairstyle && (wrap || headband)

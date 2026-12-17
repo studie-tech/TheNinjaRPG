@@ -5578,6 +5578,17 @@ it.each(["Male", "Female"])(
       [belt, wear("CHEST", "plate"), band],
       [belt, wear("ITEM_1", "plate"), wear("KEYSTONE", "necklace")],
       [belt, wear("CHEST", "robe")],
+      [jacket, wear("LEGS", "skirt"), wear("WAIST", "sash")],
+      [jacket, legs, wear("FEET", "boots")],
+      [belt, jacket, wear("LEGS", "skirt")],
+      [belt, legs, wear("FEET", "boots")],
+      [band, legs, wear("FEET", "boots")],
+      [belt, wear("LEGS", "skirt"), wear("FEET", "boots")],
+      [band, wear("LEGS", "skirt"), wear("FEET", "boots")],
+      [belt, wear("LEGS", "skirt"), wear("ITEM_1", "plate")],
+      [belt, wear("LEGS", "skirt"), wear("CHEST", "plate")],
+      [belt, wear("LEGS", "skirt"), wear("CHEST", "robe")],
+      [belt, wear("LEGS", "skirt"), wear("CHEST", "rugged-flak-jacket")],
       [belt, wear("LEGS", "skirt")],
       [belt, wear("CHEST", "robe"), wear("HAND_1", "armarmour")],
       [belt, wear("LEGS", "skirt"), wear("KEYSTONE", "bracelet")],
@@ -5616,10 +5627,7 @@ it.each(["Male", "Female"])(
       [jacket, wear("HEAD", "gem")],
       [band, wear("CHEST", "plate"), feet, wear("KEYSTONE", "ring")],
       [band, wear("KEYSTONE", "crown"), jacket, belt],
-      [jacket, wear("LEGS", "skirt"), wear("WAIST", "sash")],
-      [jacket, legs, wear("FEET", "boots")],
       [jacket, gloves, wear("ITEM_1", "armarmour"), wear("KEYSTONE", "bracelet")],
-      [belt, jacket, wear("LEGS", "skirt")],
     ]) {
       for (const order of [pieces, [...pieces].reverse()]) {
         expect(
