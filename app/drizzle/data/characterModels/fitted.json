@@ -4475,5 +4475,187 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  "archer-quiver": {
+    "source": "4c387005256f05a6b85d70293a29b631abbfd81eba2ec87c5754306bd8c0d60a",
+    "defaultColor": "brown",
+    "artwork": [
+      "422692cbc29cd7987909ab7f1d4921e192642ad510135e84bea4725a63df148a"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHkBCKuQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+      "sha256": "b6299ccfb5a661971b28ed74c3b638f788d56dcd5b74f86fee394aa14964dfbf",
+      "bytes": 1477,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "field-archer-bow": {
+    "source": "fbe8b75e592ffbd799b454aef46df5e9197259af9d347cef288534bd1b3e0410",
+    "defaultColor": "gray",
+    "artwork": [
+      "3422d30c97891803010a9b6ef1a4d51905704192a1f022b01bebce19be8ac390"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvQPbv3EmSnXwslYEpV1yOeNL8gMtqhjPdf36",
+      "sha256": "66878e25d2048ad17a09c5a8fd70b0c730b51a6c195e5f82bbf303ca808a9445",
+      "bytes": 3667,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "back-polearm": {
+    "source": "ef576f36cde35a6e8f1bda2c89adbb05549df78d3ab262c25d340c0296985644",
+    "defaultColor": "brown",
+    "artwork": [
+      "a2bbfb522128b4d27444e222ad5c45511c8f2f0e63cb7c6643cf96ac4f8d67d8"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8BzqqLpkkp45TvAnoIBa0rtCf1lbyXYjVKQ2",
+      "sha256": "e2c36cb0ba3d49c3aa742e13fca804ce94e7385742499b62dbff83e313ab6e05",
+      "bytes": 1495,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "cinder-sabre": {
+    "source": "8418bf6d0d1f60315d9ab4ebaefbf98430f6372d3b2418895014ce596f850b17",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7jsw6BXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+      "sha256": "8418bf6d0d1f60315d9ab4ebaefbf98430f6372d3b2418895014ce596f850b17",
+      "bytes": 2079,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "back-mounted-staff": {
+    "source": "fdb41ec48436272629d917fcb8d8c0c4eaac03288ece19b334d6971732153be8",
+    "defaultColor": "brown",
+    "artwork": [
+      "73e694b3be809ff244f787cd7a20403d929aaa0d927247b359fb42147a8dc016"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlMWUCQWrWYxAsuC7ofQn9pM45OD0ERqkdBXJ",
+      "sha256": "270b943ee0bbfde2d756534782ece14da816c1cbdb9e1774d07351f5f6e1c625",
+      "bytes": 1348,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "serpent-broadsword": {
+    "source": "d5bceef71da3ad7ce9ef98af8848263b6fe654639f18bda501994e01f2c57d06",
+    "defaultColor": "silver",
+    "artwork": [
+      "0871bccc2848c8efc5d94d0bd092dfdcb46ebcb7d5fc2c3260dd73bcd5cd9fd6"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIvN1vFxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+      "sha256": "9dbd84a7a08a2ad89a63f1af3621561abb69c68e75881a5ccb6f2a8ec4ce4635",
+      "bytes": 3582,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "gem-rim-roundshield": {
+    "source": "d0ad7e42537de58c743d7889d49011679d652ef5b132bd579d3a37a2921c4bca",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOfD28HVHevxIThUauQkGJEBY3D2cPqy8f5sp",
+      "sha256": "d0ad7e42537de58c743d7889d49011679d652ef5b132bd579d3a37a2921c4bca",
+      "bytes": 3141,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "backwear-a82035900a": {
+    "source": "2aa00dab9e41dea65c59fd2288b783f133c630ec3c3f2949d6ff1644ba6a947a",
+    "defaultColor": "gray",
+    "artwork": [
+      "e7fe6650174dcf879917b6f31bbb5bd7031d02b8b873f7da4401b90adf68d2e8"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGakJxORfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+      "sha256": "dfa7d1e44a9b9b1d136f2509c73baa62d6d7da67fd570c9031a44324aab10342",
+      "bytes": 1513,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "hip-sheathed-knife": {
+    "source": "7941cef1c081721de4a69dd79fe9d97c8f60693aab8a55711f0c2dc2f0ea016b",
+    "defaultColor": "black",
+    "artwork": [
+      "4b91e361cfc72c5c2243d4ce4e5f05e09457e00dc4789e22dc8df9d0fcafacdb"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdihBFZP62PI3ciLaYzgVX8FopBADxSrGmvQl",
+      "sha256": "9235126a2ccb1f9c8df10e0a42bf75c3696615848c8b655792165dd772cc37ae",
+      "bytes": 1523,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "patrol-leaf-spear": {
+    "source": "50f668ec47816c203b422d5f5ac3f42428b710176c7825bbc6e24d7ba160292f",
+    "defaultColor": "silver",
+    "artwork": [
+      "2fc66c60a2c71cc31828000057dea67013678b601a3dc47b4dbf0927f064a48c"
+    ],
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcuzNHiSnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
+      "sha256": "dd15f4721f07150461e5db872f1f83fbd2b8bf48a732e6721f10939f580f8b81",
+      "bytes": 6286,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "riveted-roundshield": {
+    "source": "8cf8afbe4de27af90c90e550e6b58145b7de6e253bc5d8a833b7cf51743d8dbc",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRckG3uC0udmODoNtpa0FMcwI4k2Eq7nJhyvj",
+      "sha256": "8cf8afbe4de27af90c90e550e6b58145b7de6e253bc5d8a833b7cf51743d8dbc",
+      "bytes": 3177,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "paired-katana": {
+    "source": "c59fccc77ef713bbc691332de1591ff608ef1788da0094b3b1ed4ce3c6a7fad6",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSkBcRhm3jWrEB7TyZlmpoAxMK5Qi16kNPVJu",
+      "sha256": "c59fccc77ef713bbc691332de1591ff608ef1788da0094b3b1ed4ce3c6a7fad6",
+      "bytes": 3785,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "sword-arming": {
+    "source": "7d3cc05390c8e29c30a340e6710338044f7aa3a5d0d71c57d9fef00ab106e41d",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGgcmEUcRfoVrha0LP4mAS5KM7wtiZbUNXJxd",
+      "sha256": "7d3cc05390c8e29c30a340e6710338044f7aa3a5d0d71c57d9fef00ab106e41d",
+      "bytes": 1966,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "tide-trident": {
+    "source": "1b86f4a9ccf224a60fb151b5b17db40102c0094f31d180ebb3a1987cec670614",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJM8RGNPtsO4cexqW2RDgkE3zZbNXSFGitmnar",
+      "sha256": "1b86f4a9ccf224a60fb151b5b17db40102c0094f31d180ebb3a1987cec670614",
+      "bytes": 2042,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "great-katana": {
+    "source": "53a780544b400250ba2f7c860eee61222a417a0cc0e056d4a1906223b9a80460",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdkCffhP62PI3ciLaYzgVX8FopBADxSrGmvQl",
+      "sha256": "53a780544b400250ba2f7c860eee61222a417a0cc0e056d4a1906223b9a80460",
+      "bytes": 3492,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 }
