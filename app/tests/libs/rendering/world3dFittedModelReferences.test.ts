@@ -5494,9 +5494,10 @@ it.each(["Male", "Female"])(
         color: "black" as const,
       };
       const gloved = withSpriteEquipment(starter, [jacket, accessory, gloves]);
-      expect(Boolean(fittedModelReferences(gloved, lookup))).toBe(
-        profile === "armarmour",
-      );
+      const withGloves = fittedModelReferences(gloved, lookup);
+      expect(withGloves?.get(profile)?.sha256).toBe(shape.sha256);
+      expect(leatherCuffFor(withGloves)).toBe(profile);
+      expect(withGloves?.has("gloves")).toBe(true);
       const bare = withSpriteEquipment(starter, [accessory]);
       expect(leatherCuffFor(fittedModelReferences(bare, lookup))).toBeUndefined();
     }
@@ -5566,6 +5567,11 @@ it.each(["Male", "Female"])(
       [belt, gloves, wear("ITEM_1", "scarf")],
       [band, gloves, mask],
       [jacket, wear("ITEM_1", "beads")],
+      [jacket, wear("ITEM_1", "beads"), wear("KEYSTONE", "necklace")],
+      [jacket, wear("ITEM_1", "plate"), wear("KEYSTONE", "necklace")],
+      [jacket, wear("ITEM_1", "beads"), wear("WAIST", "scarf")],
+      [jacket, wear("HAND_1", "armarmour"), wear("KEYSTONE", "bracelet")],
+      [jacket, gloves, wear("KEYSTONE", "bracelet")],
       [jacket, wear("ITEM_1", "beads"), gloves],
       [belt, wear("CHEST", "rugged-flak-jacket")],
       [belt, wear("CHEST", "kitsune-armor")],
@@ -5610,10 +5616,9 @@ it.each(["Male", "Female"])(
       [jacket, wear("HEAD", "gem")],
       [band, wear("CHEST", "plate"), feet, wear("KEYSTONE", "ring")],
       [band, wear("KEYSTONE", "crown"), jacket, belt],
-      [jacket, wear("ITEM_1", "beads"), wear("KEYSTONE", "necklace")],
-      [jacket, wear("ITEM_1", "plate"), wear("KEYSTONE", "necklace")],
       [jacket, wear("LEGS", "skirt"), wear("WAIST", "sash")],
       [jacket, legs, wear("FEET", "boots")],
+      [jacket, gloves, wear("ITEM_1", "armarmour"), wear("KEYSTONE", "bracelet")],
       [belt, jacket, wear("LEGS", "skirt")],
     ]) {
       for (const order of [pieces, [...pieces].reverse()]) {

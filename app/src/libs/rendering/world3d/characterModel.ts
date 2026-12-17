@@ -456,9 +456,22 @@ export type CharacterModelPiece = {
   beadsOverPendant?: boolean;
   coverForearms?: boolean;
   sleeveFit?: "male" | "female";
-  jacketCuff?: { body: "male" | "female"; profile: "armarmour" | "bracelet" };
+  jacketCuff?: {
+    body: "male" | "female";
+    profile: "armarmour" | "bracelet";
+    stacked?: "glove" | "guard";
+  };
   underPlate?: boolean;
-  pinToLeather?: "cape" | "cloak" | "plate" | "sash" | "necklace" | "beads" | "scarf";
+  pinToLeather?:
+    | "overPlate"
+    | "overBeads"
+    | "cape"
+    | "cloak"
+    | "plate"
+    | "sash"
+    | "necklace"
+    | "beads"
+    | "scarf";
   tuckJacket?: boolean | "sash";
   tuckWaist?: boolean;
   tuckCuffs?: boolean;

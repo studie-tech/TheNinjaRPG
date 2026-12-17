@@ -193,7 +193,7 @@ allowThirdLayer("belt", "leather", ["armarmour", "bracelet"]);
 allowThirdLayer("belt", "necklace", ["beads", "scarf"]);
 allowThirdLayer("leather", "headband", ["crown"]);
 allowThirdLayer("belt", "headband", ["crown"]);
-allowThirdLayer("leather", "armarmour", ["headband", "ring", "gloves"]);
+allowThirdLayer("leather", "armarmour", ["headband", "ring", "gloves", "bracelet"]);
 allowThirdLayer("leather", "hooded-cloak", [
   ...arms,
   ...footwear,
@@ -209,6 +209,7 @@ allowThirdLayer("leather", "hooded-cloak", [
   "scarf",
 ]);
 allowThirdLayer("leather", "plate", [
+  "necklace",
   ...arms,
   ...footwear,
   "crown",
@@ -244,6 +245,8 @@ allowThirdLayer("leather", "scarf", [
   "necklace",
 ]);
 allowThirdLayer("leather", "beads", [
+  "necklace",
+  "scarf",
   ...arms,
   ...footwear,
   "crown",
@@ -264,7 +267,7 @@ allowThirdLayer("leather", "skirt", [
   "necklace",
   "headband",
 ]);
-allowThirdLayer("leather", "bracelet", ["headband", "ring"]);
+allowThirdLayer("leather", "bracelet", ["headband", "ring", "gloves"]);
 allowThirdLayer("belt", "hooded-cloak", [
   ...arms,
   ...neckwear,
@@ -419,6 +422,7 @@ export const coveredBeadEnds = (layers: SpriteAppearance["layers"]) => {
 };
 
 const drapeOver = new Map<string, string>();
+drapeOver.set(layerKey("beads", "scarf", "leather"), "leather");
 for (const jewelry of ["beads", "necklace"]) {
   for (const garment of jewelryCollars)
     for (const headwear of ["helmet-horned", "hood", "hood-horned"])
