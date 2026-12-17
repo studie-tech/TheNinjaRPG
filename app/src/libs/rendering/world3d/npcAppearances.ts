@@ -6491,6 +6491,32 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "rust-ferret", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261019-v3-R9JRTtK3cZubEWUMbEkfL-main-462575c801e7.webp",
+        "ai-sprite-20261019-v3-R9JRTtK3cZubEWUMbEkfL-thumbnail-49b5180b96e1.png",
+        "ai-sprite-20261019-v3-gtku8xki8WJ3K1xob5oG_-main-4de6b6a51c0d.webp",
+        "ai-sprite-20261019-v3-gtku8xki8WJ3K1xob5oG_-thumbnail-b2bc4d8ec5b8.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "owlcat", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261019-v3-HS5pnbz_JDK43lNDBEoig-main-54ec6e702cf1.webp",
+        "ai-sprite-20261019-v3-HS5pnbz_JDK43lNDBEoig-thumbnail-42c165fc69b3.png",
+        "ai-sprite-20261019-v3-Y3P_iJ-9AyD-p77V0WxBv-main-c547fa9405e2.webp",
+        "ai-sprite-20261019-v3-Y3P_iJ-9AyD-p77V0WxBv-thumbnail-5339c793abdc.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "moss-wolf", color: "brown" }],
       },
       files: [
