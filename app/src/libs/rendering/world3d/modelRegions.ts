@@ -81,6 +81,13 @@ export const maskCharacterRegions = (
       );
       if (hidden && triangle.every((vertex) => hidden.has(regions.getX(vertex))))
         continue;
+      // Mount the decorated front panel on the jacket. Discard the back
+      // panel, side ties and shoulder straps of the standalone vest.
+      if (
+        pinToLeather === "plate" &&
+        triangle.some((i) => positions.getY(i) >= 1.343 || positions.getZ(i) <= 0.094)
+      )
+        continue;
       if (ends && triangle.every((vertex) => ends[vertex])) continue;
       if (pouch && triangle.every((vertex) => pouch[vertex])) continue;
       if (hideHands && triangle.every(onHand)) continue;
@@ -203,6 +210,7 @@ const forearmRegion = characterBodyParts.indexOf("lower-arms") + 1;
 export const fitCharacterSeparates = (
   geometry: BufferGeometry,
   {
+    underPlate,
     coverForearms,
     sleeveFit,
     jacketCuff,
@@ -217,6 +225,7 @@ export const fitCharacterSeparates = (
     | "sleeveFit"
     | "jacketCuff"
     | "pinToLeather"
+    | "underPlate"
     | "coverForearms"
     | "tuckJacket"
     | "tuckWaist"
@@ -230,22 +239,48 @@ export const fitCharacterSeparates = (
     geometry.scale(0.92, 1, 0.95);
     return;
   }
-  if (pinToLeather === "scarf") {
-    // Fold the wide drape into a neck wrap. The lowered jacket collar follows
-    // the chest, so the wrap must stay with it when the head turns.
+  if (pinToLeather === "plate" || pinToLeather === "scarf") {
+    if (pinToLeather === "plate") maskCharacterRegions(geometry, { pinToLeather });
+    // The collar and chest panel must stay with the jacket when the head turns.
     const chest = bones?.findIndex((bone) => bone.name === "chest");
-    if (chest === undefined || chest < 0) throw Error("Missing chest joint for collar");
+    if (chest === undefined || chest < 0)
+      throw Error("Missing chest joint for jacket accessory");
     const position = geometry.getAttribute("position"),
       joints = geometry.getAttribute("skinIndex"),
       weights = geometry.getAttribute("skinWeight");
+    // Coarse rings lose a segment beside each stud. Extend the remaining
+    // panel to the fasteners without stretching the emblem or the studs.
+    const trim =
+      pinToLeather === "plate"
+        ? connectedPartsInside(geometry, (x) => Math.abs(x) > 0.1)
+        : undefined;
+    let width = 0;
+    if (trim && geometry.index) {
+      for (const i of geometry.index.array)
+        if (!trim[i]) width = Math.max(width, Math.abs(position.getX(i)));
+    }
     for (let i = 0; i < position.count; i++) {
-      const x = position.getX(i),
-        y = position.getY(i) - 1.45,
-        z = position.getZ(i);
-      const radius = Math.hypot(x, z);
-      const scale =
-        (0.061 + (radius - 0.12) * 0.19 + Math.max(0, -y) * 0.04) / (radius || 1);
-      position.setXYZ(i, x * scale, 1.462 + y * (y > 0 ? 0.6 : 0.205), z * scale);
+      if (pinToLeather === "plate") {
+        // Preserve the raised emblem as the panel bends around the ribs.
+        const raw = position.getX(i),
+          y = position.getY(i),
+          z = position.getZ(i);
+        const x =
+          trim && !trim[i] && width < 0.13 && Math.abs(raw) > 0.1 ? raw * 1.36 : raw;
+        const t = Math.min(1, Math.max(0, (y - 1.11) / 0.232));
+        const surface = 0.163 + 0.011 * t;
+        const depth =
+          0.143 - x * x * 0.63 + (z - surface) * 0.32 - (x !== raw ? 0.008 : 0);
+        position.setXYZ(i, x * 0.7, 1.338 + (y - 1.342) * 0.58, depth);
+      } else {
+        const x = position.getX(i),
+          y = position.getY(i) - 1.45,
+          z = position.getZ(i);
+        const radius = Math.hypot(x, z);
+        const scale =
+          (0.061 + (radius - 0.12) * 0.19 + Math.max(0, -y) * 0.04) / (radius || 1);
+        position.setXYZ(i, x * scale, 1.462 + y * (y > 0 ? 0.6 : 0.205), z * scale);
+      }
       joints.setXYZW(i, chest, 0, 0, 0);
       weights.setXYZW(i, 1, 0, 0, 0);
     }
@@ -430,6 +465,19 @@ export const fitCharacterSeparates = (
         const width = 1 - 0.12 * taper;
         position.setXYZ(i, x * width, y, z * width);
       } else position.setZ(i, z * (1 - 0.07 * taper));
+    }
+    if (underPlate && z > 0) {
+      // Ease only the covered chest into the panels. Keep the hem and shoulders full.
+      const weight = Math.max(
+        0,
+        Math.min(
+          1,
+          (y - 1.08) / 0.07,
+          (1.42 - y) / 0.08,
+          (0.185 - Math.abs(x)) / 0.065,
+        ),
+      );
+      if (weight) position.setZ(i, position.getZ(i) * (1 - 0.12 * weight));
     }
     if (tuckWaist && y > 0.89) {
       const taper = 1 - 0.18 * Math.min(1, (y - 0.89) / 0.045);
