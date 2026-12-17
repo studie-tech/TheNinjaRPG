@@ -285,8 +285,13 @@ const sampleHeldEquipment = (
           // Bound the lateral impulse for long blades and short drops.
           const side = position.x < 0 ? -1 : 1;
           const edge = side < 0 ? -bounds.max.x : bounds.min.x;
-          const outward = (0.5 - edge - side * position.x) / duration;
-          velocity.x = side * Math.max(side * velocity.x, Math.min(2, outward));
+          // Fitted elbows spread on impact. Leave room for the armored cuff
+          // and allow the tip of a long weapon to clear it during a short fall.
+          const fitted = !fittedHandBones.has(state.parent.name);
+          const clearance = fitted ? 0.56 : 0.5;
+          const outward = (clearance - edge - side * position.x) / duration;
+          velocity.x =
+            side * Math.max(side * velocity.x, Math.min(fitted ? 2.8 : 2, outward));
         } else {
           const width = bounds.max.x - bounds.min.x;
           const target = (landingJoints?.[index]?.x ?? position.x) + width / 2 + 0.25;

@@ -159,6 +159,33 @@ it("shares raised weapon clearance between plate and wide hats", () => {
   }
 });
 
+it("opens independent grips at rest and restores both elbows after release", () => {
+  const tracks = ["elbow1", "elbow-1"].map(
+    (bone) =>
+      new QuaternionKeyframeTrack(
+        `${bone}.quaternion`,
+        [0, 0.22, 0.6, 1],
+        Array.from({ length: 4 }, () => [0, 0, 0, 1]).flat(),
+      ),
+  );
+  for (const name of ["idle", "die"]) {
+    const clip = new AnimationClip(name, 1, tracks);
+    const source = { motions: references.male, cloth: [] };
+    const fitted = composeCharacterOutfitMotion(clip, {
+      ...source,
+      armClearance: "weapon",
+    });
+    expect(fitted.tracks[0]?.values[5]).toBeGreaterThan(0);
+    expect(fitted.tracks[1]?.values[5]).toBeLessThan(0);
+    for (const track of fitted.tracks) {
+      expect(track.values[1]).toBe(track.values[5]);
+      expect(track.values[9]).toBe(name === "die" ? 0 : (track.values[1] ?? 0));
+      expect(track.values[13]).toBe(track.values[9] ?? 0);
+    }
+    expect(composeCharacterOutfitMotion(clip, source)).toBe(clip);
+  }
+});
+
 it("restores shuriken release reach without sharing the long-weapon throwing pose", () => {
   const values = Array.from({ length: 5 }, () => [0, 0, 0, 1]).flat();
   const tracks = ["elbow1", "elbow-1"].map(
