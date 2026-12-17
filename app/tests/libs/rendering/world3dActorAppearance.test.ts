@@ -771,6 +771,30 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
     [
+      "hellfire-hound",
+      "ai-sprite-20261018--xF_-Uz5lF83yLGpQW2Z1-main-f45f00b90e65.webp",
+    ],
+    [
+      "hellfire-hound",
+      "ai-sprite-20261018--xF_-Uz5lF83yLGpQW2Z1-thumbnail-2917d7e0b82f.png",
+    ],
+    ["nuee", "ai-sprite-20261018-oqeo5ssoyR4XlfOEWENbp-main-53d044f23599.webp"],
+    ["nuee", "ai-sprite-20261018-oqeo5ssoyR4XlfOEWENbp-thumbnail-c23eeae0ca9e.png"],
+    [
+      "iron-aberration",
+      "ai-sprite-20261018-Rm9ejZjCEvWZD0JG3Slmm-main-9f54876023ff.webp",
+    ],
+    [
+      "iron-aberration",
+      "ai-sprite-20261018-Rm9ejZjCEvWZD0JG3Slmm-thumbnail-e365d518ba96.png",
+    ],
+    ["iron-aberration", "thumbnail-i-Gf9IhhVRQFhvfqcaFhL.png"],
+    [
+      "white-wolf",
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzZNjzN7OEvfCFMTLrpcik3uOxoG8maVq2nJR6",
+    ],
+    ["white-wolf", "thumbnail-DCycLZR736PJ9tEMEoMRl.png"],
+    [
       "chakra-rift",
       "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzPdVceELO23pR7lfVXK58YSMqjdWDakGBhJAT",
     ],
