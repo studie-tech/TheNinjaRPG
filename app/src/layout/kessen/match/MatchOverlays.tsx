@@ -37,7 +37,12 @@ import { KeywordGlossary, KeywordText } from "../KeywordText";
 import { kessenPackArt, kessenRarityTier } from "../kessenArt";
 import { Lanterns } from "./MatchBars";
 import { shortCardName } from "./MatchHand";
-import { catalogInspectKey, ReachGlossary, seatReach } from "./MatchPanels";
+import {
+  catalogInspectKey,
+  MercyRuleNote,
+  ReachGlossary,
+  seatReach,
+} from "./MatchPanels";
 import { houseRuleRoundNote, plural, unrewardedNote } from "./matchText";
 import { useLongPress } from "./useLongPress";
 import type { KessenTableOutcome, MatchTable } from "./useMatchTable";
@@ -87,10 +92,12 @@ export const MulliganScreen = ({
           : { ...current, atLimit: true },
     );
   };
+  const mercy = Boolean(table.npcMatch?.mercy);
+  const roundWon = mercy && view.history.some((entry) => entry.winner === table.me);
   return (
     <section
       className="km-overlay km-mulligan"
-      data-house={table.houseRule ? "" : undefined}
+      data-house={table.houseRule || mercy ? "" : undefined}
       aria-label={`Round ${view.round} mulligan`}
     >
       <header className="km-overlay-head">
@@ -109,6 +116,7 @@ export const MulliganScreen = ({
             {table.houseRule.text}
           </p>
         ) : null}
+        {mercy ? <MercyRuleNote roundWon={roundWon} /> : null}
       </header>
       <ul className="km-mull-grid" aria-label="Your hand">
         {hand.map((instance) => (
@@ -519,7 +527,9 @@ export const MatchEndScreen = ({
         ? "Quest duels pay nothing but the quest objective."
         : "You took a round, and that counts today. Continue the quest in your logbook."
       : confirmed?.mercy
-        ? "Quest duels pay nothing; win a round to complete the objective today."
+        ? conceded
+          ? "Conceded matches do not count; finish a match with a round won to complete the objective today."
+          : "Quest duels pay nothing; win a round to complete the objective today."
         : "Quest duels pay nothing; win one to complete the objective."
     : result && !result.rewarded && result.reason && !lesson
       ? unrewardedNote(result.reason, firstWinPaid)
@@ -556,6 +566,9 @@ export const MatchEndScreen = ({
             ) : null}
             <div className="km-brush-banner" data-size="large">
               <h2>{title}</h2>
+              {questCompleted && winner !== me ? (
+                <p className="km-brush-line">Quest objective complete</p>
+              ) : null}
               {result?.chapterWin && <p>{result.chapterWin.name} complete!</p>}
               {comeback && !lesson ? (
                 <p className="km-badge-comeback">Comeback</p>

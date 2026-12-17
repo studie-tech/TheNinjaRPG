@@ -440,7 +440,11 @@ export const MatchOptions = ({ table }: { table: MatchTable }) => {
         >
           {duel?.kind === "RANKED"
             ? `${table.opponentName} wins the duel, and your rating moves as for a loss.`
-            : `${table.opponentName} wins the ${duel ? "duel" : "match"}, and it counts as a loss.`}
+            : table.npcMatch?.challenge
+              ? table.npcMatch.mercy
+                ? `${table.opponentName} wins the match, and conceding does not complete the quest even if you won a round.`
+                : `${table.opponentName} wins the match, and conceding does not count as a finished match for the quest.`
+              : `${table.opponentName} wins the ${duel ? "duel" : "match"}, and it counts as a loss.`}
         </Confirm>
       )}
     </div>
@@ -448,16 +452,20 @@ export const MatchOptions = ({ table }: { table: MatchTable }) => {
 };
 
 /**
- * The match's house rule, if any, then the fifteen keywords and their one-line rules.
- * Terrain reads as the player casts it, with a second line when the opponent's reaches
- * differently (Permafrost).
+ * The match's house rule and quest-duel mercy rule, if any, then the fifteen keywords
+ * and their one-line rules. Terrain reads as the player casts it, with a second line
+ * when the opponent's reaches differently (Permafrost).
  */
 export const RulesGlossary = ({ table }: { table: MatchTable }) => {
   const mine = seatReach(table, table.me);
   const theirs = seatReach(table, table.them);
+  const mercy = Boolean(table.npcMatch?.mercy);
+  const roundWon =
+    mercy && table.confirmed.view.history.some((entry) => entry.winner === table.me);
   return (
     <>
       {table.houseRule ? <HouseRuleNote rule={table.houseRule} /> : null}
+      {mercy ? <MercyRuleNote roundWon={roundWon} /> : null}
       <ul className="km-glossary-list">
         {KESSEN_KEYWORDS.map((keyword) => (
           <li key={keyword}>
@@ -503,6 +511,16 @@ export const seatReach = (table: MatchTable, seat: Seat) =>
 export const HouseRuleNote = ({ rule }: { rule: KessenHouseRule }) => (
   <p className="km-house-line">
     <span className="km-house-name">House rule · {rule.name}</span> {rule.text}
+  </p>
+);
+
+/** A quest duel's mercy rule in force for the match: winning a round and finishing counts. */
+export const MercyRuleNote = ({ roundWon }: { roundWon: boolean }) => (
+  <p className="km-house-line">
+    <span className="km-house-name">Mercy rule</span>{" "}
+    {roundWon
+      ? "You won a round; finish the match without conceding to complete the quest."
+      : "Win any round and finish the match to complete the quest today."}
   </p>
 );
 

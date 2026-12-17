@@ -1274,7 +1274,10 @@ describe("Quest duel end screen", () => {
       cardDisplay: () => null,
     } as unknown as MatchTable;
     render(<MatchEndScreen table={table} lesson={false} onClose={() => undefined} />);
-    return document.querySelector(".km-reward-note")?.textContent;
+    return {
+      note: document.querySelector(".km-reward-note")?.textContent ?? null,
+      bannerLine: document.querySelector(".km-brush-line")?.textContent ?? null,
+    };
   };
 
   it("explains each quest duel completion and mercy outcome", () => {
@@ -1285,7 +1288,10 @@ describe("Quest duel end screen", () => {
         mercy: false,
         roundWinners: [0, 0],
       }),
-    ).toBe("Quest duels pay nothing but the quest objective.");
+    ).toEqual({
+      note: "Quest duels pay nothing but the quest objective.",
+      bannerLine: null,
+    });
     cleanup();
 
     expect(
@@ -1295,9 +1301,10 @@ describe("Quest duel end screen", () => {
         mercy: true,
         roundWinners: [0, 1, 1],
       }),
-    ).toBe(
-      "You took a round, and that counts today. Continue the quest in your logbook.",
-    );
+    ).toEqual({
+      note: "You took a round, and that counts today. Continue the quest in your logbook.",
+      bannerLine: "Quest objective complete",
+    });
     cleanup();
 
     expect(
@@ -1307,9 +1314,10 @@ describe("Quest duel end screen", () => {
         mercy: true,
         roundWinners: [0, 1, null],
       }),
-    ).toBe(
-      "You took a round, and that counts today. Continue the quest in your logbook.",
-    );
+    ).toEqual({
+      note: "You took a round, and that counts today. Continue the quest in your logbook.",
+      bannerLine: "Quest objective complete",
+    });
     cleanup();
 
     expect(
@@ -1319,7 +1327,10 @@ describe("Quest duel end screen", () => {
         mercy: true,
         roundWinners: [1, 1],
       }),
-    ).toBe("Quest duels pay nothing; win a round to complete the objective today.");
+    ).toEqual({
+      note: "Quest duels pay nothing; win a round to complete the objective today.",
+      bannerLine: null,
+    });
     cleanup();
 
     expect(
@@ -1329,7 +1340,10 @@ describe("Quest duel end screen", () => {
         mercy: true,
         roundWinners: [0],
       }),
-    ).toBe("Quest duels pay nothing; win a round to complete the objective today.");
+    ).toEqual({
+      note: "Conceded matches do not count; finish a match with a round won to complete the objective today.",
+      bannerLine: null,
+    });
     cleanup();
 
     expect(
@@ -1339,7 +1353,98 @@ describe("Quest duel end screen", () => {
         mercy: false,
         roundWinners: [0, 1, 1],
       }),
-    ).toBe("Quest duels pay nothing; win one to complete the objective.");
+    ).toEqual({
+      note: "Quest duels pay nothing; win one to complete the objective.",
+      bannerLine: null,
+    });
+  });
+
+  it("shows the mercy rule in mulligan and rules, and explains quest-duel concedes", () => {
+    const mulligan = structuredClone(practiceMatch());
+    mulligan.phase = "mulligan";
+    mulligan.seats[0].mull = 2;
+    const challenge = { questId: "q-1", objectiveId: "obj-1" };
+
+    render(
+      <KessenMatchView
+        payload={{ ...payloadOf(mulligan), challenge, mercy: true }}
+        catalog={catalog}
+        onAction={mock(async () => ({ ok: true }))}
+        onConcede={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+    const mullSection = document.querySelector(".km-mulligan");
+    expect(mullSection?.hasAttribute("data-house")).toBe(true);
+    expect(mullSection?.querySelector(".km-house-line")?.textContent).toBe(
+      "Mercy rule Win any round and finish the match to complete the quest today.",
+    );
+    cleanup();
+
+    const round2Mull = structuredClone(mulligan);
+    round2Mull.round = 2;
+    round2Mull.history = [{ round: 1, totals: [12, 8], winner: 0, riggedOdds: false }];
+    render(
+      <KessenMatchView
+        payload={{ ...payloadOf(round2Mull), challenge, mercy: true }}
+        catalog={catalog}
+        onAction={mock(async () => ({ ok: true }))}
+        onConcede={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+    expect(document.querySelector(".km-mulligan .km-house-line")?.textContent).toBe(
+      "Mercy rule You won a round; finish the match without conceding to complete the quest.",
+    );
+    cleanup();
+
+    const playing = structuredClone(practiceMatch());
+    playing.round = 2;
+    playing.history = [{ round: 1, totals: [12, 8], winner: 0, riggedOdds: false }];
+    render(
+      <KessenMatchView
+        payload={{ ...payloadOf(playing), challenge, mercy: true }}
+        catalog={catalog}
+        onAction={mock(async () => ({ ok: true }))}
+        onConcede={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Play log, discards and options" }),
+    );
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Rules" }));
+    expect(document.querySelector(".km-sheet .km-house-line")?.textContent).toBe(
+      "Mercy rule You won a round; finish the match without conceding to complete the quest.",
+    );
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Options" }));
+    fireEvent.click(screen.getByRole("button", { name: "Concede match" }));
+    expect(
+      screen.getByText(
+        "Lemu wins the match, and conceding does not complete the quest even if you won a round.",
+      ),
+    ).toBeTruthy();
+    cleanup();
+
+    render(
+      <KessenMatchView
+        payload={{ ...payloadOf(practiceMatch()), challenge, mercy: false }}
+        catalog={catalog}
+        onAction={mock(async () => ({ ok: true }))}
+        onConcede={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Play log, discards and options" }),
+    );
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Options" }));
+    fireEvent.click(screen.getByRole("button", { name: "Concede match" }));
+    expect(
+      screen.getByText(
+        "Lemu wins the match, and conceding does not count as a finished match for the quest.",
+      ),
+    ).toBeTruthy();
   });
 });
 

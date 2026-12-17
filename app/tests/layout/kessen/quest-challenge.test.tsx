@@ -37,7 +37,7 @@ const CHALLENGE = {
   done: false,
   available: true,
   atLocation: true,
-} as unknown as ComponentProps<typeof KessenQuestChallenge>["challenge"];
+} as unknown as NonNullable<ComponentProps<typeof KessenQuestChallenge>["challenge"]>;
 
 const renderBriefing = (
   patch: Partial<ComponentProps<typeof KessenQuestChallenge>> = {},
@@ -163,5 +163,56 @@ describe("KessenQuestChallenge", () => {
       challenge: { ...CHALLENGE, done: true } as typeof CHALLENGE,
     });
     expect(screen.queryByRole("link", { name: "Open the Academy" })).toBeNull();
+    expect(
+      screen.getByText("The duel is done. Continue the quest in your logbook."),
+    ).toBeTruthy();
+  });
+
+  it("keeps the briefing compact across inactive, singular and active mercy states", () => {
+    renderBriefing();
+    expect(screen.getByText("Opponent deck")).toBeTruthy();
+    expect(screen.getByText("90% of yours")).toBeTruthy();
+    expect(
+      screen.getByText(/After 3 lost matches today, winning a single round counts\./),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Mercy rule active today/)).toBeNull();
+    cleanup();
+
+    renderBriefing({ lossesToday: 0 });
+    expect(
+      screen.getByText(/After 3 lost matches today, winning a single round counts\./),
+    ).toBeTruthy();
+    expect(screen.queryByText(/0 of 3 lost today/)).toBeNull();
+    cleanup();
+
+    renderBriefing({ lossesToday: 2 });
+    expect(
+      screen.getByText(
+        /After 3 lost matches today, winning a single round counts \(2 of 3 lost today\)\./,
+      ),
+    ).toBeTruthy();
+    cleanup();
+
+    renderBriefing({
+      challenge: {
+        ...CHALLENGE,
+        objective: { ...CHALLENGE.objective, deckShare: 0, mercyLosses: 1 },
+      } as typeof CHALLENGE,
+      lossesToday: 0,
+    });
+    expect(screen.getByText("Signature deck")).toBeTruthy();
+    expect(
+      screen.getByText(/After 1 lost match today, winning a single round counts\./),
+    ).toBeTruthy();
+    cleanup();
+
+    renderBriefing({ lossesToday: 3 });
+    expect(
+      screen.getByText(
+        "Mercy rule active today: finish a match with at least one round won to complete the duel.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(/^Face Kazehiko, who builds a deck/)).toBeTruthy();
+    expect(screen.queryByText(/Win a best-of-three match/)).toBeNull();
   });
 });
