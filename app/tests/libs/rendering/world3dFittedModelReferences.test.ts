@@ -5824,3 +5824,53 @@ it.each(["Male", "Female"])(
     ).toBeUndefined();
   },
 );
+
+it.each(["Male", "Female"])(
+  "selects %s sleeve and bead cuts independently of belt, greaves and weapons",
+  async (gender) => {
+    const base = resolveSpriteAppearance({
+      gender,
+      attributes: ["Sharp features", "Short Hair", "Stubble"],
+    });
+    for (const chest of ["kitsune-armor", "plate"]) {
+      const equipment = [
+        { slot: "HEAD", profile: "mask", color: "red" },
+        { slot: "CHEST", profile: chest, color: "blue" },
+        { slot: "WAIST", profile: "belt", color: "brown" },
+        { slot: "LEGS", profile: "legarmour", color: "blue" },
+        { slot: "FEET", profile: "footarmour", color: "blue" },
+        { slot: "HAND_1", profile: "armarmour", color: "blue" },
+        { slot: "ITEM_6", profile: "beads", color: "white" },
+        { slot: "THROWN", profile: "shuriken", color: "gray" },
+      ];
+      const worn = withSpriteEquipment(base, equipment);
+      const fit = await resolveFittedModelReferences(worn, lookup);
+      expect(fit?.get("beads")?.sha256).toBe(
+        (chest === "plate" ? fitted.beads.overPlate : fitted.beads.overKitsuneArmor)
+          .sha256,
+      );
+      expect(fit?.get("armarmour")?.sha256).toBe(
+        (chest === "plate" ? fitted.armarmour.overSleeves : fitted.armarmour.manifest)
+          .sha256,
+      );
+      expect(fit?.get("shuriken")?.sha256).toBe(fitted.shuriken.manifest.sha256);
+      expect(
+        await resolveFittedModelReferences(
+          { ...worn, layers: [...worn.layers].reverse() },
+          lookup,
+        ),
+      ).toEqual(fit);
+      for (const profile of ["necklace", "bracelet"]) {
+        expect(
+          fittedModelReferences(
+            withSpriteEquipment(base, [
+              ...equipment,
+              { slot: "ITEM_2", profile, color: "gray" },
+            ]),
+            lookup,
+          ),
+        ).toBeUndefined();
+      }
+    }
+  },
+);

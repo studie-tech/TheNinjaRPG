@@ -689,6 +689,7 @@ const layerShape = (
   shapes: ReadonlyMap<string, CharacterManifestReference>,
   base: ReadonlySet<string>,
   clear: ReadonlySet<string> | undefined,
+  independent?: ReadonlySet<string>,
 ) => {
   let shape = shapes.get(inner.profile);
   let extra = false;
@@ -698,6 +699,7 @@ const layerShape = (
       layer.slot === "beard" ||
       layer === outer ||
       layer === inner ||
+      independent?.has(layer.profile) ||
       base.has(layer.profile)
     )
       continue;
@@ -1075,6 +1077,7 @@ export const wrapHairFit = (profile: string) => {
 };
 
 const wrapGarments = new Set([
+  "belt",
   ...footwear,
   ...arms,
   ...waist,
@@ -1100,10 +1103,12 @@ export const fitsWardrobeBandana = (layers: readonly Layer[]) =>
         slot === "body" ||
         slot === "beard" ||
         slot === "bandana" ||
+        rigidSlots.has(profile) ||
         wrapGarments.has(profile),
   );
 
 const clearOfBeard = new Set([
+  "headband",
   "body",
   "shirt",
   "pants",
@@ -3336,6 +3341,66 @@ const pinnedPendant = characterManifestReferenceValidator.parse(
   fitted.necklace.pinnedToCloak,
 );
 
+// A belt follows the chest cut. Greaves and padded shoes share the same
+// lower leg, so they can be checked independently of the face and wrist layers.
+const guardedLayers = new Set([
+  ...starterLayers,
+  ...arms,
+  ...collars,
+  "leather",
+  "belt",
+  "headband",
+  "mask",
+  "piercing",
+  "glasses",
+  "boots",
+  "footarmour",
+  "legarmour",
+  "necklace",
+  "beads",
+  "crown",
+  "gem",
+]);
+// Ignore independent regions when choosing a sleeve or necklace cut. The
+// wardrobe still checks each part's slot, overlap and source revision.
+const guardClearance = new Set([
+  "belt",
+  "boots",
+  "footarmour",
+  "legarmour",
+  "headband",
+]);
+const guardSleeveClearance = new Set([
+  ...guardClearance,
+  "glasses",
+  "piercing",
+  "mask",
+  "crown",
+  "necklace",
+  "beads",
+  "gem",
+]);
+const guardDrapeClearance = new Set([
+  ...guardClearance,
+  ...arms,
+  "glasses",
+  "piercing",
+  "mask",
+  "crown",
+  "gem",
+]);
+const fitsGuardedOutfit = (layers: readonly Layer[]) =>
+  layers.some(({ slot, profile }) => slot === "WAIST" && profile === "belt") &&
+  layers.filter(({ profile }) => contactRegions.get(profile) === "neck").length <= 1 &&
+  layers.filter(({ profile }) => contactRegions.get(profile) === "forearm").length <=
+    1 &&
+  (!layers.some(({ profile }) => profile === "leather") ||
+    layers.some(({ slot, profile }) => slot === "LEGS" && profile === "pants")) &&
+  layers.every(
+    ({ slot, profile }) =>
+      slot === "head" || slot === "beard" || guardedLayers.has(profile),
+  );
+
 const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
   const has = (id: string) => layers.some(({ profile }) => profile === id);
   const leather = has("leather");
@@ -4665,7 +4730,10 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
     hasFittedFringe(profile),
   );
   const coversWrap =
-    coversHair || appearance.layers.some(({ profile }) => profile === "crown");
+    coversHair ||
+    appearance.layers.some(
+      ({ profile }) => profile === "crown" || profile === "headband",
+    );
   const coversBeard = appearance.layers.some(({ profile }) => profile === "mask");
   // A visible wrap has its own clearance check. Keep its saved layer in
   // the manifest set without counting it as another overlapping garment.
@@ -4683,7 +4751,8 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
       !(coversBeard && slot === "beard"),
   );
   const variants = matchedSet && outfitFits.get(matchedSet);
-  const separates = !matchedSet && fitsStarterSeparates(appearance.layers);
+  const guarded = !matchedSet && fitsGuardedOutfit(visibleLayers);
+  const separates = guarded || (!matchedSet && fitsStarterSeparates(appearance.layers));
   const slots = new Set<string>();
   const accessories = new Set<string>();
   const result = new Map<string, CharacterManifestReference>();
@@ -4737,6 +4806,9 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
             fits,
             starterLayers,
             layerClearance(profile, inner.profile),
+            guarded && (profile === "armarmour" || profile === "bracelet")
+              ? guardSleeveClearance
+              : undefined,
           );
           if (!shape) return;
           result.set(profile, shape);
@@ -4754,6 +4826,7 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
             shapes,
             drapeBase,
             drapeClearance(profile, garment.profile),
+            guarded ? guardDrapeClearance : undefined,
           );
           if (!shape) return;
           result.set(profile, shape);
