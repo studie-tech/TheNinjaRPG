@@ -90,7 +90,7 @@ export const createCharacterOcclusion = (actor: Group) => {
             floor = source.geometry.hasAttribute("_cloth_floor"),
             compact =
               source instanceof SkinnedMesh &&
-              source.geometry.getAttribute("skinWeight")?.itemSize <= 2,
+              source.geometry.getAttribute("skinWeight")?.itemSize <= 3,
             key = `${extra}/${floor}/${compact}`;
           let paint = paints.get(key);
           if (!paint) {

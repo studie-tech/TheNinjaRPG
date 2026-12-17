@@ -15,6 +15,7 @@ import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
 import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOcclusion";
 import {
   applyCharacterBoneTransform,
+  compactSkinInfluences,
   configureCharacterSkinning,
 } from "@/libs/rendering/world3d/characterSkinning";
 import { characterPartGeometry } from "@/libs/rendering/world3d/modelGeometry";
@@ -56,6 +57,27 @@ const garment = () => {
   return { root, mesh, material, bones };
 };
 
+it("packs the final cloth joint across a gap without changing normalized values", () => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "skinIndex",
+    new BufferAttribute(new Uint16Array([5, 6, 0, 7, 8, 0, 0, 9]), 4),
+  );
+  geometry.setAttribute(
+    "skinWeight",
+    new BufferAttribute(new Uint8Array([128, 77, 0, 50, 165, 0, 0, 90]), 4, true),
+  );
+  expect(compactSkinInfluences(geometry)).toBe(true);
+  const weights = geometry.getAttribute("skinWeight");
+  expect(weights.normalized).toBe(true);
+  expect(weights.itemSize).toBe(3);
+  expect([...weights.array]).toEqual([128, 77, 50, 165, 0, 90]);
+  expect([...geometry.getAttribute("skinIndex").array]).toEqual([5, 6, 7, 8, 0, 9]);
+  expect(compactSkinInfluences(geometry)).toBe(true);
+  expect(geometry.getAttribute("skinWeight")).toBe(weights);
+  geometry.dispose();
+});
+
 it.each([1, 2, 3])(
   "retains %i active influences across fitted actor, shadow and occlusion passes",
   (lanes) => {
@@ -82,7 +104,7 @@ it.each([1, 2, 3])(
     if (!(overlay instanceof SkinnedMesh)) throw new Error("Missing fitted overlay");
     for (const name of ["skinIndex", "skinWeight"]) {
       const attr = geometry.getAttribute(name);
-      expect(attr.itemSize).toBe(lanes === 3 ? 4 : lanes);
+      expect(attr.itemSize).toBe(lanes);
       expect(attr.count).toBe(3);
     }
     for (const [i, position] of expected.entries()) {
@@ -105,7 +127,8 @@ it.each([1, 2, 3])(
         shader as Parameters<typeof material.onBeforeCompile>[0],
         {} as Parameters<typeof material.onBeforeCompile>[1],
       );
-      expect(shader.vertexShader.includes("mat4 boneMatW = mat4(0.0)")).toBe(lanes < 3);
+      expect(shader.vertexShader).toContain("mat4 boneMatW = mat4(0.0)");
+      expect(shader.vertexShader).toContain("getBoneMatrix(skinIndex.z)");
     }
     highlight.dispose();
     release();
