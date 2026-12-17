@@ -74,6 +74,7 @@ type OutfitMotionSources = {
   jacketGloves?: boolean;
   sash?: boolean;
   wideWaist?: boolean;
+  wideHat?: boolean;
   walkClearance?: "regular" | "wide";
   drapes?: readonly Drape[];
   grips?: readonly CharacterModelGrip[];
@@ -88,17 +89,19 @@ export const composeCharacterOutfitMotion = (
   composeCharacterGroundMotion(
     composeCharacterGripMotion(
       composeCharacterClothMotion(
-        (sources.walkClearance && clip.name === "walk") ||
-          (sources.wideWaist &&
-            sources.gloveClearance === "male" &&
-            clip.name === "idle")
-          ? clearWaist(clip, clip.name === "idle" || sources.walkClearance === "wide")
-          : clearGlovedHand(
-              clip,
-              sources.gloveClearance,
-              sources.jacketGloves,
-              sources.sash || sources.wideWaist,
-            ),
+        sources.wideHat && clip.name === "punch"
+          ? clearBrim(clip)
+          : (sources.walkClearance && clip.name === "walk") ||
+              (sources.wideWaist &&
+                sources.gloveClearance === "male" &&
+                clip.name === "idle")
+            ? clearWaist(clip, clip.name === "idle" || sources.walkClearance === "wide")
+            : clearGlovedHand(
+                clip,
+                sources.gloveClearance,
+                sources.jacketGloves,
+                sources.sash || sources.wideWaist,
+              ),
         sources.cloth,
         sources.drapes,
       ),
@@ -145,6 +148,41 @@ const clearWaist = (clip: AnimationClip, wide: boolean) => {
   );
   cache.set(clip, adjustedClip);
   return adjustedClip;
+};
+
+const guardedPunches = new WeakMap<AnimationClip, AnimationClip>();
+
+// Keep the guard below the brim and release the striking elbow through impact.
+// The grip tracks follow the hands, including a blade in the opposite hand.
+const clearBrim = (clip: AnimationClip) => {
+  const cached = guardedPunches.get(clip);
+  if (cached) return cached;
+  const tracks = clip.tracks.map((track) => {
+    if (!(track instanceof QuaternionKeyframeTrack)) return track;
+    const guard = track.name === "elbow1.quaternion";
+    if (!guard && track.name !== "elbow-1.quaternion") return track;
+    const adjusted = track.clone();
+    const turn = new Quaternion();
+    const rotation = new Quaternion();
+    for (const [i, time] of track.times.entries()) {
+      const phase = time / clip.duration;
+      const weight = guard
+        ? -1
+        : 1 -
+          MathUtils.smoothstep(phase, 0.13, 0.32) +
+          MathUtils.smoothstep(phase, 0.48, 0.76);
+      turn.setFromAxisAngle(strideAxis, (weight * Math.PI) / 4);
+      rotation
+        .fromArray(track.values, 4 * i)
+        .premultiply(turn)
+        .normalize()
+        .toArray(adjusted.values, 4 * i);
+    }
+    return adjusted;
+  });
+  const result = new AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
+  guardedPunches.set(clip, result);
+  return result;
 };
 
 const clearedGloves = new WeakMap<AnimationClip, AnimationClip>();

@@ -55,6 +55,35 @@ it("clears gloves during the fall without changing the source clip or its endpoi
   expect(composeCharacterOutfitMotion(walk, source)).toBe(walk);
 });
 
+it("clears the brim while retaining punch reach and shared source tracks", () => {
+  const identity = [0, 0, 0, 1];
+  const tracks = ["elbow1", "elbow-1", "head"].map(
+    (bone) =>
+      new QuaternionKeyframeTrack(
+        `${bone}.quaternion`,
+        [0, 0.8, 2],
+        [...identity, ...identity, ...identity],
+      ),
+  );
+  const source = { motions: references.male, cloth: [], wideHat: true };
+  const punch = new AnimationClip("punch", 2, tracks);
+  const fitted = composeCharacterOutfitMotion(punch, source);
+  expect(fitted.tracks[0]?.values[6]).toBeLessThan(0);
+  expect(fitted.tracks[1]?.values[2]).toBeGreaterThan(0);
+  expect(fitted.tracks[1]?.values.slice(4, 8)).toEqual(tracks[1]?.values.slice(4, 8));
+  expect(fitted.tracks[1]?.values.slice(-4)).toEqual(
+    fitted.tracks[1]?.values.slice(0, 4),
+  );
+  expect(fitted.tracks[2]).toBe(tracks[2]);
+  expect(tracks[0]?.values[6]).toBe(0);
+  expect(composeCharacterOutfitMotion(punch, source)).toBe(fitted);
+  expect(composeCharacterOutfitMotion(punch, { ...source, wideHat: false })).toBe(
+    punch,
+  );
+  const block = new AnimationClip("block", 2, tracks);
+  expect(composeCharacterOutfitMotion(block, source)).toBe(block);
+});
+
 it("keeps both sleeves clear of the belt without changing the walking loop", () => {
   const arms = ["arm1.quaternion", "arm-1.quaternion"].map(
     (name) => new QuaternionKeyframeTrack(name, [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
