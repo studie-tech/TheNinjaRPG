@@ -317,12 +317,15 @@ const createGroveShade = (
   sprites: WorldSpriteDescription[],
 ) => {
   const h = grid.toArray()[0]?.height ?? 1;
-  const canopies = sprites.filter(
-    (sprite) =>
-      sprite.kind === "decoration" &&
-      sprite.size > h * 2 &&
-      sprite.image === "/world-art/woodland-village.webp",
-  );
+  // Edge rebuilds reuse sprites lifted for display. Anchor shade to the tree's map position.
+  const canopies = sprites
+    .filter(
+      (sprite) =>
+        sprite.kind === "decoration" &&
+        sprite.size > h * 2 &&
+        sprite.image === "/world-art/woodland-village.webp",
+    )
+    .map((tree) => tree.groundPoint ?? { x: tree.x, y: tree.groundY });
   const courts = sprites.flatMap((sprite) =>
     sprite.entrance?.hasCourt ? [sprite.entrance] : [],
   );
@@ -334,7 +337,7 @@ const createGroveShade = (
     let density = 0;
     for (const tree of canopies) {
       const dx = (point.x - tree.x) / (h * 3),
-        dy = (point.y - tree.groundY) / (h * 1.9);
+        dy = (point.y - tree.y) / (h * 1.9);
       density += Math.min(1, Math.max(0, 1 - dx * dx - dy * dy) * 1.8);
     }
     let shade = Math.min(1, Math.max(0, density - 0.25) * 0.8);
