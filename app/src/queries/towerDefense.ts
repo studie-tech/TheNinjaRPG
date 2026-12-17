@@ -252,54 +252,62 @@ export const listTowerDefenseRunForGetRunHistory = (
 /**
  * Build the leaderboard: each player's best run, highest wave first, then most enemies
  * defeated. A run stays only while the same player has no better one; ties on wave and
- * kills keep the earlier run. Runs whose character no longer exists are left out, since
- * the board shows each run's player.
+ * kills keep the earlier run. Joining `userData` leaves out runs whose character no
+ * longer exists, since the board shows each run's player.
  */
 export const listTowerDefenseRunForGetLeaderboard = (
-  client: Pick<DrizzleClient, "query" | "select">,
+  client: Pick<DrizzleClient, "select">,
   input: { limit: number },
 ) => {
   const better = alias(towerDefenseRun, "betterRun");
-  return client.query.towerDefenseRun.findMany({
-    where: (run) =>
-      and(
-        exists(
-          client
-            .select({ userId: userData.userId })
-            .from(userData)
-            .where(eq(userData.userId, run.userId)),
-        ),
-        notExists(
-          client
-            .select({ id: better.id })
-            .from(better)
-            .where(
-              and(
-                eq(better.userId, run.userId),
-                or(
-                  gt(better.wave, run.wave),
-                  and(eq(better.wave, run.wave), gt(better.score, run.score)),
-                  and(
-                    eq(better.wave, run.wave),
-                    eq(better.score, run.score),
-                    or(
-                      lt(better.startedAt, run.startedAt),
-                      and(eq(better.startedAt, run.startedAt), lt(better.id, run.id)),
+  return client
+    .select({
+      id: towerDefenseRun.id,
+      userId: towerDefenseRun.userId,
+      startedAt: towerDefenseRun.startedAt,
+      startWave: towerDefenseRun.startWave,
+      wave: towerDefenseRun.wave,
+      score: towerDefenseRun.score,
+      user: {
+        username: userData.username,
+        avatar: userData.avatar,
+        rank: userData.rank,
+      },
+    })
+    .from(towerDefenseRun)
+    .innerJoin(userData, eq(userData.userId, towerDefenseRun.userId))
+    .where(
+      notExists(
+        client
+          .select({ id: better.id })
+          .from(better)
+          .where(
+            and(
+              eq(better.userId, towerDefenseRun.userId),
+              or(
+                gt(better.wave, towerDefenseRun.wave),
+                and(
+                  eq(better.wave, towerDefenseRun.wave),
+                  gt(better.score, towerDefenseRun.score),
+                ),
+                and(
+                  eq(better.wave, towerDefenseRun.wave),
+                  eq(better.score, towerDefenseRun.score),
+                  or(
+                    lt(better.startedAt, towerDefenseRun.startedAt),
+                    and(
+                      eq(better.startedAt, towerDefenseRun.startedAt),
+                      lt(better.id, towerDefenseRun.id),
                     ),
                   ),
                 ),
               ),
             ),
-        ),
+          ),
       ),
-    orderBy: [desc(towerDefenseRun.wave), desc(towerDefenseRun.score)],
-    limit: input.limit,
-    with: {
-      user: {
-        columns: { username: true, avatar: true, rank: true },
-      },
-    },
-  });
+    )
+    .orderBy(desc(towerDefenseRun.wave), desc(towerDefenseRun.score))
+    .limit(input.limit);
 };
 
 /** Sheets the arena draws enemies with. */
