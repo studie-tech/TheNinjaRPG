@@ -45,7 +45,7 @@ import {
 const avatar = "https://ui0arpl8sm.ufs.sh/f/lzAi8J-6y6bxAPPyL3POX.webp";
 const userId = "81lnIP-q97gItQYWl5vWD";
 const migration = await readFile(
-  new URL("../../drizzle/migrations/0230_bored_malcolm_colcord.sql", import.meta.url),
+  new URL("../../drizzle/migrations/0231_moaning_wrecking_crew.sql", import.meta.url),
   "utf8",
 );
 const costumeId = "foundry-work-apron";
