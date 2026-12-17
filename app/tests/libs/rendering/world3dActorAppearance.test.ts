@@ -770,6 +770,12 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["kaeruun", "ai-sprite-20261018--DHFxpBupYMiCUxTOekGf-main-90889d0e393a.webp"],
+    ["kaeruun", "ai-sprite-20261018--DHFxpBupYMiCUxTOekGf-thumbnail-14e062983c2f.png"],
+    ["pyrrakai", "ai-sprite-20261018-S18oJw3ucXF3UaE4RWpIH-main-acb8b1fd80fc.webp"],
+    ["pyrrakai", "ai-sprite-20261018-S18oJw3ucXF3UaE4RWpIH-thumbnail-44822ab3aa4c.png"],
+    ["varkesh", "3k_CqsA7p_0YgRNcE3UYr.png"],
+    ["varkesh", "thumbnail-8Rje6p7rFKcniqrJJGcHA.png"],
     ["baby-diamond", "ai-sprite-20261018-11NiR7_xqwK5N6yps12_k-main-e36d0c63a776.webp"],
     [
       "baby-diamond",
