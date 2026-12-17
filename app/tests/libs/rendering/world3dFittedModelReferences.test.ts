@@ -10,6 +10,7 @@ import { LEMU_APPEARANCE } from "@/libs/characterSprites/lemu";
 import { silentBladeOutlawLooks } from "@/libs/rendering/silentBladePresentation";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import {
+  beardFitFor,
   beltCutFor,
   coveredBeadEnds,
   fittedArtworkFingerprint,
@@ -6243,5 +6244,57 @@ it("leaves room for stubble inside a horned jacket hood while rejecting a full b
     const refs = fittedModelReferences(worn, lookup);
     if (trait === "Stubble") expect(refs?.size).toBe(worn.layers.length);
     else expect(refs).toBeUndefined();
+  }
+});
+
+it("keeps a scarf clear of stubble without lowering the armor beneath it", () => {
+  const scarf = { slot: "ITEM_6", profile: "scarf", color: "black" };
+  const chain = { slot: "KEYSTONE", profile: "necklace", color: "gold" };
+  const plate = { slot: "CHEST", profile: "plate", color: "blue" };
+  const stubble = resolveSpriteAppearance({ gender: "Male", attributes: ["Stubble"] });
+  const armored = withSpriteEquipment(stubble, [plate, scarf]);
+  expect(fittedModelReferences(armored, lookup)?.has("scarf")).toBe(true);
+  expect(beardFitFor(facialHairStyleProfiles.Stubble, armored.layers)?.lowered).toEqual(
+    new Set(["scarf"]),
+  );
+  for (const gear of [
+    [scarf, chain],
+    [chain, scarf],
+  ]) {
+    const refs = fittedModelReferences(withSpriteEquipment(stubble, gear), lookup);
+    expect(refs?.get("necklace")?.sha256).toBe(fitted.necklace.onLowerBeads.sha256);
+    expect(beardFitFor(facialHairStyleProfiles["Full Beard"], gear)).toBeUndefined();
+  }
+});
+
+it("fits a pendant and a strand together under facial hair in either order", () => {
+  const cloak = { slot: "CHEST", profile: "hooded-cloak", color: "black" };
+  const necklace = { slot: "KEYSTONE", profile: "necklace", color: "gold" };
+  const beads = { slot: "ITEM_2", profile: "beads", color: "white" };
+  for (const pair of [
+    [necklace, beads],
+    [beads, necklace],
+  ]) {
+    const shirt = resolveSpriteAppearance({
+      gender: "Male",
+      attributes: ["Full Beard"],
+    });
+    const refs = fittedModelReferences(withSpriteEquipment(shirt, pair), lookup);
+    expect(refs?.get("necklace")?.sha256).toBe(fitted.necklace.onLowerBeads.sha256);
+    const stubble = resolveSpriteAppearance({
+      gender: "Male",
+      attributes: ["Stubble"],
+    });
+    const worn = withSpriteEquipment(stubble, [
+      cloak,
+      { slot: "LEGS", profile: "pants", color: "gray" },
+      ...pair,
+    ]);
+    const layered = fittedModelReferences(worn, lookup);
+    expect(layered?.get("necklace")?.sha256).toBe(fitted.necklace.onPlateBeads.sha256);
+    expect(layered?.get("beads")?.sha256).toBe(fitted.beads.overCloak.sha256);
+    expect(
+      beardFitFor(facialHairStyleProfiles["Full Beard"], worn.layers),
+    ).toBeUndefined();
   }
 });
