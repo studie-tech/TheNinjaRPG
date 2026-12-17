@@ -80,6 +80,7 @@ type OutfitMotionSources = {
   raisedGrip?: "staff" | "wide" | "lantern" | "shield";
   leftCarry?: "blade" | "bow";
   rightCarry?: "blade" | "bow";
+  releaseLeft?: boolean;
   carriedLoad?: boolean;
   raisedJewelry?: boolean;
   walkClearance?: "regular" | "wide";
@@ -147,6 +148,8 @@ const fitWeaponMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     (sources.armClearance === "punch" && clip.name !== "punch")
   )
     return arms;
+  if (sources.releaseLeft && clip.name === "die")
+    return turnElbows(arms, releaseTurns, releaseClips);
   return clearRaisedWeapon(arms, sources.armClearance, sources.raisedGrip);
 };
 
@@ -246,6 +249,11 @@ const thrustWindup = new Quaternion().setFromAxisAngle(
   thrustWindupAxis.clone().normalize(),
   MathUtils.degToRad(thrustWindupAxis.length()),
 );
+
+// Set the hand direction before the drop samples its velocity. The elbow
+// settles back into the authored landing once the weapon is free.
+const releaseTurns = { left: new Vector3(-12, 44, 0), right: new Vector3(0, -20, 0) };
+const releaseClips = new WeakMap<AnimationClip, AnimationClip>();
 
 const raisedWeaponClips = new WeakMap<AnimationClip, AnimationClip>();
 
