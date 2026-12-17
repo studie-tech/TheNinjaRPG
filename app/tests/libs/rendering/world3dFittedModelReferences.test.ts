@@ -454,65 +454,55 @@ it.each([
 );
 
 it.each([
-  [
-    "tunic-26461ceca3",
-    "paired-katana",
-    "c59fccc77ef713bbc691332de1591ff608ef1788da0094b3b1ed4ce3c6a7fad6",
-  ],
-  [
-    "tunic-aad010a02b",
-    "paired-katana",
-    "c59fccc77ef713bbc691332de1591ff608ef1788da0094b3b1ed4ce3c6a7fad6",
-  ],
-  [
-    "tunic-97a397650b",
-    "sword-arming",
-    "7d3cc05390c8e29c30a340e6710338044f7aa3a5d0d71c57d9fef00ab106e41d",
-  ],
-  [
-    "tide-aureole",
-    "tide-trident",
-    "1b86f4a9ccf224a60fb151b5b17db40102c0094f31d180ebb3a1987cec670614",
-  ],
-  [
-    "headwear-71a0d74ebd",
-    "cinder-sabre",
-    "8418bf6d0d1f60315d9ab4ebaefbf98430f6372d3b2418895014ce596f850b17",
-  ],
-  [
-    "headwear-1477253d20",
-    "great-katana",
-    "53a780544b400250ba2f7c860eee61222a417a0cc0e056d4a1906223b9a80460",
-  ],
+  ["tunic-26461ceca3", "paired-katana"],
+  ["tunic-aad010a02b", "paired-katana"],
+  ["tunic-97a397650b", "sword-arming"],
+  ["tide-aureole", "tide-trident"],
+  ["headwear-71a0d74ebd", "cinder-sabre"],
+  ["headwear-1477253d20", "great-katana"],
+  ["rounded-hood", "streamered-leaf-spear"],
+  ["long-sleeved-field-coat", "archer-quiver"],
+  ["icebranch-crown", "archer-quiver"],
+  ["ragged-wrap-tunic", "archer-quiver"],
+  ["plate", "back-polearm"],
+  ["tunic-499b33e637", "back-polearm"],
+  ["cinder-mail", "back-polearm"],
+  ["single-shoulder-wrap", "back-mounted-staff"],
+  ["scaled-serpent-hood", "gem-rim-roundshield"],
+  ["mask", "backwear-a82035900a"],
+  ["tunic-08a834ade5", "hip-sheathed-knife"],
+  ["ceremonial-wrap", "patrol-leaf-spear"],
+  ["conical-travel-hat", "patrol-leaf-spear"],
+  ["scaled-guard-hood", "riveted-roundshield"],
 ] as const)(
-  "keeps the complete uniform fitted with %s and its reviewed %s accessory",
-  async (garment, profile, sha256) => {
-    const look = worldNpcAppearances.find(
-      ({ appearance }) =>
-        appearance.layers.some((layer) => layer.profile === garment) &&
-        appearance.layers.some(
-          (layer) => layer.profile === profile && layer.slot === "HAND_1",
-        ),
+  "fits the complete %s uniform with %s and preserves its garment cuts",
+  async (garment, profile) => {
+    const look = worldNpcAppearances.find(({ appearance }) =>
+      [garment, profile].every((id) =>
+        appearance.layers.some((layer) => layer.profile === id),
+      ),
     )?.appearance;
     if (!look) throw new Error("Missing equipped NPC");
-    const accessory = characterManifestReferenceValidator.parse({
-      ...fitted.body.manifest,
-      sha256,
-    });
-    const read = (id: string) => (id === profile ? accessory : lookup(id));
-    const uniform = fittedModelReferences(
-      { ...look, layers: look.layers.filter((layer) => layer.slot !== "HAND_1") },
-      lookup,
+    const clothes = look.layers.filter(
+      ({ slot, profile }) =>
+        slot !== "HAND_1" &&
+        slot !== "HAND_2" &&
+        slot !== "SHEATH" &&
+        (slot !== "BACK" ||
+          profile === "long-field-scarf" ||
+          profile === "plain-travel-cloak" ||
+          profile === "ragged-serpent-cloak"),
     );
+    const uniform = fittedModelReferences({ ...look, layers: clothes }, lookup);
     expect(uniform).toBeDefined();
-    const fit = fittedModelReferences(look, read);
-    expect(fit?.size).toBe(look.layers.length);
-    expect(fit?.get(profile)).toEqual(accessory);
+    const fit = fittedModelReferences(look, lookup);
+    expect(fit?.size).toBe(new Set(look.layers.map((layer) => layer.profile)).size);
     for (const [id, manifest] of uniform ?? []) expect(fit?.get(id)).toEqual(manifest);
+    expect(fit?.get(profile)?.sha256).toBe(fitted[profile].manifest.sha256);
     expect(
       await resolveFittedModelReferences(
         { ...look, layers: [...look.layers].reverse() },
-        read,
+        lookup,
       ),
     ).toEqual(fit);
     expect(
@@ -520,47 +510,19 @@ it.each([
         id === profile ? lookup("body") : lookup(id),
       ),
     ).toBeUndefined();
-    expect(
+    const without = (slot: string) =>
       fittedModelReferences(
-        { ...look, layers: look.layers.filter((layer) => layer.slot !== "feet") },
-        read,
-      ),
-    ).toBeUndefined();
+        { ...look, layers: look.layers.filter((layer) => layer.slot !== slot) },
+        lookup,
+      );
+    expect(without("feet")).toBeUndefined();
+    if (look.layers.length > clothes.length + 1) {
+      for (const layer of look.layers)
+        if (layer.slot && !clothes.includes(layer))
+          expect(without(layer.slot)).toBeUndefined();
+    }
   },
 );
-
-it("pairs the crew's animated cloth with the complete shadow uniform", async () => {
-  const profile = "streamered-leaf-spear";
-  const look = worldNpcAppearances.find(
-    ({ appearance }) =>
-      appearance.layers.some((layer) => layer.profile === profile) &&
-      appearance.layers.some((layer) => layer.profile === "rounded-hood"),
-  )?.appearance;
-  if (!look) throw new Error("Missing crew uniform");
-  const fit = fittedModelReferences(look, lookup);
-  expect(fit?.size).toBe(look.layers.length);
-  expect(fit?.get(profile)).toEqual(
-    characterManifestReferenceValidator.parse(fitted[profile].manifest),
-  );
-  expect(fit?.get("shadow-body")).toEqual(
-    characterManifestReferenceValidator.parse(fitted["shadow-body"].manifest),
-  );
-  expect(
-    await resolveFittedModelReferences(
-      { ...look, layers: [...look.layers].reverse() },
-      lookup,
-    ),
-  ).toEqual(fit);
-  expect(
-    fittedModelReferences(
-      { ...look, layers: look.layers.filter((layer) => layer.slot !== "BACK") },
-      lookup,
-    ),
-  ).toBeUndefined();
-  expect(
-    fittedModelReferences(look, (id) => (id === profile ? lookup("body") : lookup(id))),
-  ).toBeUndefined();
-});
 
 it("keeps the courier uniform fitted only with the matching footwear and trousers", () => {
   const appearance = {
