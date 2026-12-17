@@ -768,6 +768,30 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
   ).toBe(player);
 });
 
+it("binds stationary models to their own artwork and leaves shared placeholders unclaimed", () => {
+  for (const [profile, file] of [
+    [
+      "fujin-totem",
+      "ai-sprite-20261019-v3-9IRSL39wl4k5vLEXd-32D-main-76dcd0f5d944.webp",
+    ],
+    ["okami-totem", "ai-sprite-20261018-d2pm8ZOqkoIbuFHtctUkM-main-6041d399e6fd.webp"],
+    ["seal-charge", "ai-sprite-20261018-wTgO-Q32caSSd0is1QIS7-main-067335f147b0.webp"],
+  ] as const) {
+    const avatar = `https://ui0arpl8sm.ufs.sh/f/${file}`;
+    expect(resolveWorldActorAppearance({ isAi: true, avatar })?.layers).toEqual([
+      { slot: "body", profile, color: "brown" },
+    ]);
+    expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
+  }
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatarLight:
+        "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    }),
+  ).toBeUndefined();
+});
+
 it("uses the native training rig for the reviewed duplicate dummy artwork", () => {
   const avatar =
     "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-tra93opw09262024jut5ufa8f-main-5ef5c0a7c909.webp";

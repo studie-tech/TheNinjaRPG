@@ -6491,6 +6491,40 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "fujin-totem", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261019-v3-9IRSL39wl4k5vLEXd-32D-main-76dcd0f5d944.webp",
+        "ai-sprite-20261019-v3-9IRSL39wl4k5vLEXd-32D-thumbnail-5665880616ff.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "okami-totem", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-d2pm8ZOqkoIbuFHtctUkM-main-6041d399e6fd.webp",
+        "ai-sprite-20261018-d2pm8ZOqkoIbuFHtctUkM-thumbnail-e4a3fae541e8.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "seal-charge", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-wTgO-Q32caSSd0is1QIS7-main-067335f147b0.webp",
+        "ai-sprite-20261018-wTgO-Q32caSSd0is1QIS7-thumbnail-c5b14e106610.png",
+        "thumbnail-EjNMeejenDy9Bo3vcf5B1.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [
           { slot: "body", profile: "body", color: "light" },
           { slot: "head", profile: "head-hard", color: "light", eyes: "brown" },

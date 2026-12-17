@@ -2222,6 +2222,13 @@ INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, chara
 VALUES ('probe-dummy','Probe dummy','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEmBGiHLfKL5D7TAFe29bymSaPCIQ846MdzGg','',TRUE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcqhGwlSnxBpQqGNDcTHbLmYz8uXAl3oa54ti","sha256":"d38ef53d01849304a799e540f99efb0635dac732dc510dc6321c73592bf40a44","bytes":2760,"category":"body","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
 
+-- Stationary encounter models stay hidden from character selection.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('fujin-totem','Totem of Fujin','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5qFu9i0797jl4ubX8xrRqTZasyMp2WA5eLGU','',TRUE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOsfNiYVHevxIThUauQkGJEBY3D2cPqy8f5sp","sha256":"483228f9eb984b6a1f7dc7fd7d405c3e786d8677c8a86527b6f56a19924b0809","bytes":1774,"category":"body","format":"model"}'),
+('okami-totem','Totem of Okami','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCTWSAM26OYrIJuNP1pvSyz29edFtKbngjRcA','',TRUE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCVecPZ26OYrIJuNP1pvSyz29edFtKbngjRcA","sha256":"b8edb9290a49eca453501fecea207a51ac456d3b2684a22645ef9a928f006b89","bytes":1766,"category":"body","format":"model"}'),
+('seal-charge','Seal Charge','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyoTvjbukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp','',TRUE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJm8qFUYHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap","sha256":"1d5ae7abdd869cbb7d2928e2736f74287c473ea70ce69c235f138429afadb30c","bytes":1790,"category":"body","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
 -- Round frames retain visible eyes and the shared face attachment.
 INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('round-spectacles', 'Round spectacles', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpihW6hbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgrVyncU9cpECTimBdjaqbNn7vQsxGR1wLk4t","sha256":"3b1219bda4b8822254be47e16c8554afe6fcdc7d4d23647a337c99885dc7ae22","bytes":1467,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
 
