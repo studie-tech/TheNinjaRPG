@@ -2203,6 +2203,10 @@ it.each(["Male", "Female"])(
       ["ITEM_1", "beads"],
       ["WAIST", "scarf"],
     ] as const) {
+      const pendant =
+        profile === "beads"
+          ? fitted.necklace.onLowerBeads
+          : fitted.necklace.belowCollar;
       const collar = { slot, profile, color: "black" };
       for (const pair of [
         [necklace, collar],
@@ -2210,7 +2214,7 @@ it.each(["Male", "Female"])(
       ]) {
         const dressed = withSpriteEquipment(starter, pair);
         expect(fittedModelReferences(dressed, lookup)?.get("necklace")?.sha256).toBe(
-          fitted.necklace.belowCollar.sha256,
+          pendant.sha256,
         );
         expect(
           fittedModelReferences(dressed, (id) =>
@@ -2221,7 +2225,7 @@ it.each(["Male", "Female"])(
           { slot: "HAND_1", profile: "gloves", color: "black" },
         ]);
         expect(fittedModelReferences(withGloves, lookup)?.get("necklace")?.sha256).toBe(
-          fitted.necklace.belowCollar.sha256,
+          pendant.sha256,
         );
         for (const extra of [
           { slot: "ITEM_2", profile: "necklace", color: "black" },
@@ -6169,3 +6173,75 @@ it.each(["Male", "Female"])(
     }
   },
 );
+
+it.each(["Male", "Female"])(
+  "keeps %s cloak, brim and cuff fits independent of waist and hand accessories",
+  (gender) => {
+    const base = resolveSpriteAppearance({ gender, attributes: ["Long Hair"] });
+    const wear = (slot: string, profile: string) => ({ slot, profile, color: "red" });
+    const belt = wear("WAIST", "belt");
+    const pants = wear("LEGS", "pants");
+    const mask = wear("ITEM_1", "mask");
+    const necklace = wear("KEYSTONE", "necklace");
+    for (const [pieces, id, expected] of [
+      [
+        [
+          wear("HEAD", "headband"),
+          wear("CHEST", "hooded-cloak"),
+          pants,
+          belt,
+          wear("FEET", "boots"),
+          necklace,
+        ],
+        "necklace",
+        fitted.necklace.overCloak,
+      ],
+      [
+        [
+          wear("HEAD", "wide-hat"),
+          wear("CHEST", "leather"),
+          pants,
+          belt,
+          wear("KEYSTONE", "piercing"),
+          mask,
+        ],
+        "piercing",
+        fitted.piercing.withWideHat,
+      ],
+      [
+        [
+          wear("HEAD", "mask"),
+          wear("CHEST", "kitsune-armor"),
+          wear("LEGS", "legarmour"),
+          belt,
+          wear("HAND_1", "armarmour"),
+          wear("KEYSTONE", "bracelet"),
+          wear("ITEM_1", "ring"),
+        ],
+        "bracelet",
+        fitted.bracelet.overCuff,
+      ],
+    ] as const) {
+      for (const order of [[...pieces], [...pieces].reverse()]) {
+        const look = withSpriteEquipment(base, order);
+        const fit = fittedModelReferences(look, lookup);
+        expect(fit?.size).toBe(new Set(look.layers.map((l) => l.profile)).size);
+        expect(fit?.get(id)?.sha256).toBe(expected.sha256);
+      }
+    }
+  },
+);
+it("leaves room for stubble inside a horned jacket hood while rejecting a full beard", () => {
+  for (const trait of ["Stubble", "Full Beard"]) {
+    const base = resolveSpriteAppearance({ gender: "Male", attributes: [trait] });
+    const worn = withSpriteEquipment(base, [
+      { slot: "HEAD", profile: "hood-horned", color: "blue" },
+      { slot: "CHEST", profile: "leather", color: "blue" },
+      { slot: "LEGS", profile: "legarmour", color: "gray" },
+      { slot: "WAIST", profile: "skirt", color: "gray" },
+    ]);
+    const refs = fittedModelReferences(worn, lookup);
+    if (trait === "Stubble") expect(refs?.size).toBe(worn.layers.length);
+    else expect(refs).toBeUndefined();
+  }
+});
