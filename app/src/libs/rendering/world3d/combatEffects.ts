@@ -85,6 +85,10 @@ export const createWorldCombatEffects = (options: {
   };
   const sync = (next: CombatEffectSnapshot, initial = false) => {
     if (disposed) return Promise.resolve();
+    if (initial || !next.sound) {
+      queued = [];
+      flushAt = null;
+    }
     snapshot = next;
     const plan = planCombatEffects(next, options.grid, worldGroundHeight);
     assets = plan.assets;

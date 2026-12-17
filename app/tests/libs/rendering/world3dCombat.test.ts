@@ -401,6 +401,52 @@ it("keeps a failed initial artwork lookup recoverable and synchronizes its retry
   field.dispose();
 });
 
+it("clears previous effects on seek and suppresses late arrivals through a metadata retry", async () => {
+  const f = fixture();
+  const field = await createWorldCombatScene(f.options);
+  f.advance(100);
+  f.effect.sync.mockClear();
+  const next = structuredClone(f.state.battle);
+  next.version++;
+  next.usersEffects = [
+    makeEffect(
+      "visual",
+      { staticAnimation: "later" },
+      {
+        creatorId: "attacker",
+        targetId: "target",
+        targetType: "user",
+      },
+    ),
+  ];
+  f.state.battle = next;
+  field.seek();
+  f.advance(200);
+  expect(f.effect.sync).toHaveBeenCalledWith(
+    expect.objectContaining({
+      battle: expect.objectContaining({ groundEffects: [], usersEffects: [] }),
+    }),
+    true,
+  );
+  f.state.assetsFailed = true;
+  f.advance(300);
+  f.state.assetsFailed = false;
+  f.state.requestedIds = new Set(["later"]);
+  f.advance(400);
+  expect(f.effect.sync).toHaveBeenLastCalledWith(
+    expect.objectContaining({ battle: next }),
+    true,
+  );
+  f.state.battle = { ...next, version: next.version + 1 };
+  field.refresh();
+  f.advance(500);
+  expect(f.effect.sync).toHaveBeenLastCalledWith(
+    expect.objectContaining({ battle: f.state.battle }),
+    false,
+  );
+  field.dispose();
+});
+
 it("holds health and feedback until the shared replay's strike cue lands, and skips them on seek", async () => {
   const f = fixture();
   const field = await createWorldCombatScene(f.options);

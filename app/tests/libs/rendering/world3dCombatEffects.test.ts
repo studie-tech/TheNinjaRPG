@@ -161,6 +161,23 @@ it("keeps retained effect identities and queues cast audio until 50ms after move
   expect(f.release).toHaveBeenCalledTimes(1);
 });
 
+it("drops a queued cast when seeking after movement and plays the next cast", async () => {
+  const f = fixture();
+  await f.effects.sync(f.snapshot);
+  f.animate(0, true);
+  f.animate(10);
+  expect(f.effects.isPlaying()).toBe(true);
+  await f.effects.sync(f.snapshot, true);
+  f.animate(15);
+  expect(f.effects.isPlaying()).toBe(false);
+  f.animate(70);
+  expect(f.play).not.toHaveBeenCalled();
+  f.effect.power = 0;
+  await f.effects.sync(f.snapshot);
+  f.animate(80);
+  expect(f.play.mock.calls).toEqual([["disappear.wav", 0.4]]);
+});
+
 it("suppresses initial arrival clips and cast sounds while retaining static loops", async () => {
   const f = fixture();
   f.effect.appearAnimation = "animation";
@@ -231,6 +248,29 @@ it("settles a failed projectile and reports it without stalling playback or addi
   expect(f.release).toHaveBeenCalledTimes(2);
   expect(f.onError).toHaveBeenCalledTimes(1);
 });
+
+it.each(["hidden", "leftBattle"] as const)(
+  "removes attached artwork and pending cast sounds when the fighter becomes %s",
+  async (flag) => {
+    const f = fixture();
+    f.snapshot.battle.groundEffects = [];
+    f.snapshot.battle.usersEffects = [
+      { ...f.effect, targetId: "caster" } as UserEffect,
+    ];
+    await f.effects.sync(f.snapshot);
+    expect(f.nodes()).toHaveLength(1);
+    f.snapshot.battle.usersState[0]![flag] = true;
+    await f.effects.sync(f.snapshot);
+    f.animate(20);
+    expect(f.nodes()).toHaveLength(0);
+    expect(f.play).not.toHaveBeenCalled();
+    f.snapshot.battle.usersState[0]![flag] = false;
+    await f.effects.sync(f.snapshot, true);
+    f.animate(40);
+    expect(f.nodes()).toHaveLength(1);
+    expect(f.play).not.toHaveBeenCalled();
+  },
+);
 
 it("follows a moving fighter and restores the authored loop after a reduced-motion corner badge", async () => {
   const f = fixture(),
