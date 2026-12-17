@@ -706,26 +706,28 @@ export const createWorldTravelScene = async (
     return windowRequest;
   };
   const down = new Map<number, { x: number; y: number }>();
-  let multi = false;
+  // Once a pan or pinch starts, returning to the origin must not select a tile.
+  const tapRadius = 6;
+  let suppressTap = false;
   const pointerDown = (event: PointerEvent) => {
     if (event.pointerType !== "touch" && event.button !== 0) return;
     down.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (down.size > 1) multi = true;
+    if (down.size > 1) suppressTap = true;
   };
   const pointerUp = (event: PointerEvent) => {
     const start = down.get(event.pointerId);
     down.delete(event.pointerId);
     if (
       start &&
-      !multi &&
-      Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6 &&
+      !suppressTap &&
+      Math.hypot(event.clientX - start.x, event.clientY - start.y) < tapRadius &&
       options.getSnapshot().enabled
     ) {
       const hit = pick(event);
       options.onActorHover(hit.actor?.key ?? null, event.pointerType);
       options.onTap(hit, { x: event.clientX, y: event.clientY });
     }
-    if (!down.size) multi = false;
+    if (!down.size) suppressTap = false;
   };
   const pointerMove = (event: PointerEvent) => {
     pointer = {
@@ -733,7 +735,14 @@ export const createWorldTravelScene = async (
       clientY: event.clientY,
       pointerType: event.pointerType,
     };
-    if (down.size) manualCamera = true;
+    const start = down.get(event.pointerId);
+    if (
+      start &&
+      Math.hypot(event.clientX - start.x, event.clientY - start.y) >= tapRadius
+    ) {
+      suppressTap = true;
+      manualCamera = true;
+    }
     wake();
   };
   const pointerLeave = () => {
@@ -744,7 +753,7 @@ export const createWorldTravelScene = async (
   };
   const pointerCancel = (event: PointerEvent) => {
     down.delete(event.pointerId);
-    if (!down.size) multi = false;
+    if (!down.size) suppressTap = false;
   };
   const changed = () => {
     if (publishedZoom !== game.camera.zoom) {

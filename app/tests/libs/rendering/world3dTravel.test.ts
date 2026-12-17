@@ -586,3 +586,71 @@ it("checks physical scenery in front of a standing character rather than an aggr
   blocker.material.dispose();
   scene.dispose();
 });
+
+it("keeps a pan distinct from a tap even when it ends where it began", async () => {
+  const f = fixture();
+  f.game.canvas.getBoundingClientRect = () =>
+    ({ left: 80, top: 100, width: 800, height: 600 }) as DOMRect;
+  const scene = await createWorldTravelScene(f.options);
+  const send = (type: string, x: number, pointerId = 1) =>
+    f.game.canvas.dispatchEvent(
+      Object.assign(new MouseEvent(type, { clientX: x, clientY: 300, button: 0 }), {
+        pointerId,
+        pointerType: "touch",
+      }),
+    );
+  f.advance(1000);
+  send("pointerdown", 400);
+  send("pointermove", 454);
+  send("pointermove", 400);
+  send("pointerup", 400);
+  expect(f.options.onTap).not.toHaveBeenCalled();
+  send("pointerdown", 400);
+  send("pointerdown", 450, 2);
+  send("pointercancel", 450, 2);
+  send("pointerup", 400);
+  expect(f.options.onTap).not.toHaveBeenCalled();
+  send("pointerdown", 400);
+  send("pointermove", 406);
+  send("pointercancel", 406);
+  send("pointerdown", 400);
+  send("pointerup", 400);
+  expect(f.options.onTap).toHaveBeenCalledTimes(1);
+  scene.dispose();
+});
+
+it("retains camera follow after small finger movement and resumes it after a pan", async () => {
+  const f = fixture();
+  const scene = await createWorldTravelScene(f.options);
+  const send = (type: string, x: number) =>
+    f.game.canvas.dispatchEvent(
+      new MouseEvent(type, { clientX: x, clientY: 300, button: 0 }),
+    );
+  let now = 1000;
+  const settleCamera = () => {
+    for (let i = 0; i < 30; i++) {
+      now += 100;
+      f.advance(now);
+    }
+  };
+  settleCamera();
+  const start = f.game.controls.target.clone();
+  send("pointerdown", 400);
+  send("pointermove", 403);
+  send("pointerup", 403);
+  expect(f.options.onTap).toHaveBeenCalledTimes(1);
+  f.state.col = 6;
+  settleCamera();
+  const moved = f.game.controls.target.clone();
+  expect(moved.distanceTo(start)).toBeGreaterThan(1);
+  send("pointerdown", 400);
+  send("pointermove", 440);
+  send("pointerup", 440);
+  f.state.col = 4;
+  settleCamera();
+  expect(f.game.controls.target.distanceTo(moved)).toBeLessThan(0.001);
+  scene.recenter();
+  settleCamera();
+  expect(f.game.controls.target.distanceTo(start)).toBeLessThan(0.001);
+  scene.dispose();
+});
