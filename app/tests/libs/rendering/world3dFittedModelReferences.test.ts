@@ -10,6 +10,7 @@ import { LEMU_APPEARANCE } from "@/libs/characterSprites/lemu";
 import { silentBladeOutlawLooks } from "@/libs/rendering/silentBladePresentation";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import {
+  beltCutFor,
   coveredBeadEnds,
   fittedArtworkFingerprint,
   fittedModelReferences,
@@ -5413,6 +5414,25 @@ it.each(["Male", "Female"])(
   },
 );
 
+it("fits the belt to the same outer waist in either dressing order", () => {
+  const skirt = { slot: "LEGS", profile: "skirt", color: "black" as const };
+  const robe = { slot: "CHEST", profile: "robe", color: "black" as const };
+  const armor = { slot: "CHEST", profile: "kitsune-armor", color: "black" as const };
+  const plate = { slot: "ITEM_1", profile: "plate", color: "black" as const };
+  for (const order of [
+    [skirt, armor],
+    [armor, skirt],
+  ]) {
+    expect(beltCutFor(order)).toEqual({ layer: skirt, cut: "skirt" });
+  }
+  for (const order of [
+    [robe, plate],
+    [plate, robe],
+  ]) {
+    expect(beltCutFor(order)).toEqual({ layer: robe, cut: "robe" });
+  }
+});
+
 it.each(["Male", "Female"])(
   "fits the %s jacket under both skirt slots with handwear and high boots",
   (gender) => {
@@ -5553,6 +5573,16 @@ it.each(["Male", "Female"])(
       [belt, wear("ITEM_1", "plate"), wear("KEYSTONE", "necklace")],
       [belt, wear("CHEST", "robe")],
       [belt, wear("LEGS", "skirt")],
+      [belt, wear("CHEST", "robe"), wear("HAND_1", "armarmour")],
+      [belt, wear("LEGS", "skirt"), wear("KEYSTONE", "bracelet")],
+      [belt, wear("CHEST", "rugged-flak-jacket"), wear("KEYSTONE", "bracelet")],
+      [belt, wear("HAND_1", "armarmour"), jacket],
+      [belt, wear("KEYSTONE", "bracelet"), wear("HAND_1", "armarmour")],
+      [belt, wear("CHEST", "kitsune-armor"), wear("LEGS", "skirt")],
+      [belt, wear("CHEST", "rugged-flak-jacket"), wear("ITEM_1", "plate")],
+      [belt, wear("CHEST", "plate"), wear("ITEM_1", "hooded-cloak")],
+      [belt, wear("CHEST", "plate"), wear("KEYSTONE", "bracelet")],
+      [belt, jacket, wear("KEYSTONE", "bracelet")],
       [belt, wear("CHEST", "robe"), wear("KEYSTONE", "bracelet")],
       [belt, wear("LEGS", "skirt"), wear("HAND_1", "armarmour")],
       [jacket, gloves, mask],
@@ -5579,16 +5609,12 @@ it.each(["Male", "Female"])(
       [band, wear("CHEST", "plate"), wear("ITEM_1", "gem")],
       [jacket, wear("HEAD", "gem")],
       [band, wear("CHEST", "plate"), feet, wear("KEYSTONE", "ring")],
-      [belt, wear("CHEST", "robe"), wear("HAND_1", "armarmour")],
-      [belt, wear("LEGS", "skirt"), wear("KEYSTONE", "bracelet")],
-      [belt, wear("CHEST", "rugged-flak-jacket"), wear("KEYSTONE", "bracelet")],
       [band, wear("KEYSTONE", "crown"), jacket, belt],
       [jacket, wear("ITEM_1", "beads"), wear("KEYSTONE", "necklace")],
-      [belt, wear("HAND_1", "armarmour"), jacket],
-      [belt, wear("KEYSTONE", "bracelet"), wear("HAND_1", "armarmour")],
       [jacket, wear("ITEM_1", "plate"), wear("KEYSTONE", "necklace")],
       [jacket, wear("LEGS", "skirt"), wear("WAIST", "sash")],
       [jacket, legs, wear("FEET", "boots")],
+      [belt, jacket, wear("LEGS", "skirt")],
     ]) {
       for (const order of [pieces, [...pieces].reverse()]) {
         expect(

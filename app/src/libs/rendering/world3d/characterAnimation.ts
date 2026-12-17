@@ -73,7 +73,7 @@ type OutfitMotionSources = {
   gloveClearance?: CharacterBody;
   jacketGloves?: boolean;
   sash?: boolean;
-  shortSkirt?: boolean;
+  wideWaist?: boolean;
   clearBeltPouch?: boolean;
   drapes?: readonly Drape[];
   grips?: readonly CharacterModelGrip[];
@@ -89,15 +89,15 @@ export const composeCharacterOutfitMotion = (
     composeCharacterGripMotion(
       composeCharacterClothMotion(
         (sources.clearBeltPouch && clip.name === "walk") ||
-          (sources.shortSkirt &&
+          (sources.wideWaist &&
             sources.gloveClearance === "male" &&
             clip.name === "idle")
-          ? clearBeltPouch(clip, sources.shortSkirt)
+          ? clearBeltPouch(clip, sources.wideWaist)
           : clearGlovedHand(
               clip,
               sources.gloveClearance,
               sources.jacketGloves,
-              sources.sash || sources.shortSkirt,
+              sources.sash || sources.wideWaist,
             ),
         sources.cloth,
         sources.drapes,
@@ -111,11 +111,11 @@ export const composeCharacterOutfitMotion = (
 const beltedClips = new WeakMap<AnimationClip, AnimationClip>();
 const strideAxis = new Vector3(0, 0, 1);
 
-const skirtClips = new WeakMap<AnimationClip, AnimationClip>();
+const wideClips = new WeakMap<AnimationClip, AnimationClip>();
 
 // Keep the sleeve outside the waistband without changing stride timing.
 const clearBeltPouch = (clip: AnimationClip, wide = false) => {
-  const cache = wide ? skirtClips : beltedClips;
+  const cache = wide ? wideClips : beltedClips;
   const cached = cache.get(clip);
   if (cached) return cached;
   const tracks = clip.tracks.map((track) => {

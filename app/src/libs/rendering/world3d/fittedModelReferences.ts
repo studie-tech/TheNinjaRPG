@@ -131,8 +131,7 @@ for (const garment of ["belt", "leather"]) {
   allowThirdLayer(garment, "gloves", ["ring"]);
   allowThirdLayer(garment, "legarmour", ["tabi", "footarmour"]);
 }
-// The narrow belt clears the sleeves. The bracelet still passes through
-// the buckle during a fall, and the jacket cuff reaches the belt at rest.
+// These accessories share the same clearance across all fitted waistbands.
 const beltAccessories = [
   ...footwear,
   ...hands,
@@ -144,14 +143,21 @@ const beltAccessories = [
   ...neckwear,
 ];
 const beltCuts = new Map<string, "robe" | "skirt" | "jacket" | "plate">([
-  ["robe", "robe"],
   ["skirt", "skirt"],
-  ["plate", "plate"],
+  ["robe", "robe"],
   ["kitsune-armor", "plate"],
   ["rugged-flak-jacket", "jacket"],
+  ["plate", "plate"],
 ]);
 
-export const beltCutFor = (profile: string) => beltCuts.get(profile);
+// Fit the belt to the outer waistband first, then the top under a chest panel.
+// Map priority keeps the choice independent of dressing order.
+export const beltCutFor = (layers: SpriteAppearance["layers"]) => {
+  for (const [profile, cut] of beltCuts) {
+    const layer = layers.find((piece) => piece.profile === profile);
+    if (layer) return { layer, cut };
+  }
+};
 for (const top of beltCuts.keys()) allowThirdLayer("belt", top, beltAccessories);
 allowThirdLayer("leather", "skirt", [
   "armarmour",
@@ -161,10 +167,29 @@ allowThirdLayer("leather", "skirt", [
   "gloves",
   "tabi",
 ]);
-allowThirdLayer("belt", "skirt", ["armarmour", "hooded-cloak"]);
-allowThirdLayer("belt", "robe", ["bracelet", "hooded-cloak"]);
-allowThirdLayer("belt", "armarmour", ["plate", "kitsune-armor"]);
-allowThirdLayer("belt", "bracelet", ["kitsune-armor"]);
+allowThirdLayer("belt", "skirt", [
+  "armarmour",
+  "bracelet",
+  "kitsune-armor",
+  "hooded-cloak",
+]);
+allowThirdLayer("belt", "robe", ["armarmour", "bracelet", "hooded-cloak"]);
+allowThirdLayer("belt", "plate", [
+  "armarmour",
+  "bracelet",
+  "hooded-cloak",
+  "kitsune-armor",
+  "robe",
+  "rugged-flak-jacket",
+]);
+allowThirdLayer("belt", "armarmour", [
+  "bracelet",
+  "kitsune-armor",
+  "rugged-flak-jacket",
+]);
+allowThirdLayer("belt", "bracelet", ["kitsune-armor", "rugged-flak-jacket"]);
+allowThirdLayer("belt", "hooded-cloak", ["kitsune-armor", "rugged-flak-jacket"]);
+allowThirdLayer("belt", "leather", ["armarmour", "bracelet"]);
 allowThirdLayer("belt", "necklace", ["beads", "scarf"]);
 allowThirdLayer("leather", "headband", ["crown"]);
 allowThirdLayer("belt", "headband", ["crown"]);
