@@ -182,6 +182,11 @@ const upperArmFit = (side: -1 | 0 | 1, angle: number, axis = new Vector3(0, 0, 1
   axis: axis.normalize(),
   cache: new WeakMap<AnimationClip, AnimationClip>(),
 });
+// This skeleton uses a different local shoulder axis. The shield inherits
+// the hand velocity at release, so finish the turn before the drop.
+const fallbackShieldTurn = new Vector3(0, -40, 58);
+const fallbackShieldAngle = fallbackShieldTurn.length();
+const fallbackShieldAxis = fallbackShieldTurn.normalize();
 const upperArmClips = {
   leftBlade: upperArmFit(1, 7),
   rightBlade: upperArmFit(-1, 9),
@@ -195,15 +200,22 @@ const upperArmClips = {
 
 // Move the arm and its equipment together so the handle stays in the palm.
 const turnUpperArms = (clip: AnimationClip, fit: keyof typeof upperArmClips) => {
-  const { cache, axis, side: singleArm, angle } = upperArmClips[fit];
+  const { cache, side: singleArm, angle } = upperArmClips[fit];
   const cached = cache.get(clip);
   if (cached) return cached;
   const spread = fit === "rightBlade" && clip.name === "walk" ? 12 : angle;
   const tracks = clip.tracks.map((track) => {
     if (!(track instanceof QuaternionKeyframeTrack)) return track;
+    const fallback = fit === "shieldRelease" && track.name === "upperarm_l.quaternion";
     const side =
-      track.name === "arm1.quaternion" ? 1 : track.name === "arm-1.quaternion" ? -1 : 0;
+      fallback || track.name === "arm1.quaternion"
+        ? 1
+        : track.name === "arm-1.quaternion"
+          ? -1
+          : 0;
     if (!side || (singleArm && singleArm !== side)) return track;
+    const axis = fallback ? fallbackShieldAxis : upperArmClips[fit].axis;
+    const degrees = fallback ? fallbackShieldAngle : spread;
     const adjusted = track.clone();
     const turn = new Quaternion(),
       rotation = new Quaternion();
@@ -217,7 +229,8 @@ const turnUpperArms = (clip: AnimationClip, fit: keyof typeof upperArmClips) => 
           : fit === "bow" || fit === "shieldRelease"
             ? 1 - MathUtils.smoothstep(phase, 0.25, 0.55)
             : 1;
-      turn.setFromAxisAngle(axis, MathUtils.degToRad(side * spread * weight));
+      const lead = fallback ? MathUtils.smoothstep(phase, 0, 0.095) : 1;
+      turn.setFromAxisAngle(axis, MathUtils.degToRad(side * degrees * weight * lead));
       rotation
         .fromArray(track.values, 4 * i)
         .premultiply(turn)

@@ -408,6 +408,35 @@ it.each(["bow", "shield"] as const)(
   },
 );
 
+it("clears the fallback shield at defeat without changing the opening or landing", () => {
+  const tracks = ["upperarm_l", "upperarm_r"].map(
+    (joint) =>
+      new QuaternionKeyframeTrack(
+        `${joint}.quaternion`,
+        [0, 0.1, 0.22, 0.55, 1],
+        Array.from({ length: 5 }, () => [0, 0, 0, 1]).flat(),
+      ),
+  );
+  const clip = new AnimationClip("die", 1, tracks);
+  const sources = {
+    motions: references.female,
+    cloth: [],
+    leftCarry: "shield" as const,
+  };
+  const adjusted = composeCharacterOutfitMotion(clip, sources);
+  const arm = adjusted.tracks[0]?.values;
+  expect(arm?.slice(0, 4)).toEqual(tracks[0]?.values.slice(0, 4));
+  expect(arm?.[9]).toBeLessThan(-0.2);
+  expect(arm?.[10]).toBeGreaterThan(0.3);
+  expect(arm?.slice(4, 8)).toEqual(arm?.slice(8, 12));
+  expect(arm?.slice(12)).toEqual(tracks[0]?.values.slice(12));
+  expect(adjusted.tracks[1]).toBe(tracks[1]);
+  expect(composeCharacterOutfitMotion(clip, sources)).toBe(adjusted);
+  expect(
+    composeCharacterOutfitMotion(clip, { ...sources, leftCarry: "bow" }).tracks[0],
+  ).toBe(tracks[0]);
+});
+
 it("guides the off-hand blade through release and restores the authored landing", () => {
   const sources = {
     motions: references.male,
