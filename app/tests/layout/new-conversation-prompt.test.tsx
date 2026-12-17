@@ -126,3 +126,21 @@ it.each([
     expect(view.getByRole("tooltip").textContent).toContain(label);
   },
 );
+
+it.each([
+  { compact: true, expectedId: "" },
+  { compact: false, expectedId: "conversation" },
+])(
+  "omits the conversation trigger id on compact unrestricted prompts (compact: $compact)",
+  ({ compact, expectedId }) => {
+    mockPromptDeps();
+    const queryClient = new QueryClient();
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <NewConversationPrompt compact={compact} newButton="New chat" />
+      </QueryClientProvider>,
+    );
+    const button = view.getByRole("button", { name: "New chat" }) as HTMLButtonElement;
+    expect(button.id).toBe(expectedId);
+  },
+);

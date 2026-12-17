@@ -129,6 +129,7 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
   const restrictedLabel = composeRestriction
     ? `${composeRestriction}. You cannot start a conversation.`
     : undefined;
+  const buttonId = props.compact || props.preSelectedUser ? undefined : "conversation";
 
   useEffect(() => {
     // Recovery updates the picker before this render's watched selection catches up.
@@ -188,7 +189,7 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
       {userData && restrictedLabel && (
         <Button
           type="button"
-          id={props.compact || props.preSelectedUser ? undefined : "conversation"}
+          id={buttonId}
           aria-disabled="true"
           onClick={(e) => e.preventDefault()}
           variant="outline"
@@ -221,7 +222,7 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
         <>
           <button
             type="button"
-            id={props.preSelectedUser ? undefined : "conversation"}
+            id={buttonId}
             aria-haspopup="dialog"
             aria-expanded={isCreateDialogOpen}
             aria-busy={createConversation.isPending}
