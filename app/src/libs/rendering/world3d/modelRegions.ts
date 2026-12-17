@@ -11,6 +11,7 @@ export const maskCharacterRegions = (
     hideFringe,
     openCrown,
     hiddenBeads = 0,
+    pinToLeather,
     hideHands,
     hidePouch,
     hideBuckle,
@@ -20,6 +21,7 @@ export const maskCharacterRegions = (
     | "hideFringe"
     | "openCrown"
     | "hiddenBeads"
+    | "pinToLeather"
     | "hideHands"
     | "hidePouch"
     | "hideBuckle"
@@ -63,6 +65,11 @@ export const maskCharacterRegions = (
         hidePouch === "belt" ? x > 0.095 : x > 0.01 && y >= 0.68 && y <= 0.82,
       )
     : undefined;
+  // The tucked ends are separate panels on either side of the centre seam.
+  const ends =
+    pinToLeather === "scarf"
+      ? connectedPartsInside(geometry, (x) => Math.abs(x) > 0.01)
+      : undefined;
   const indices: number[] = [];
   geometry.clearGroups();
   for (const group of groups) {
@@ -74,6 +81,7 @@ export const maskCharacterRegions = (
       );
       if (hidden && triangle.every((vertex) => hidden.has(regions.getX(vertex))))
         continue;
+      if (ends && triangle.every((vertex) => ends[vertex])) continue;
       if (pouch && triangle.every((vertex) => pouch[vertex])) continue;
       if (hideHands && triangle.every(onHand)) continue;
       if (surface && triangle.every((vertex) => surface.getX(vertex) === 2)) continue;
@@ -216,7 +224,31 @@ export const fitCharacterSeparates = (
     | "gatherWaist"
     | "beltFit"
   >,
+  bones?: readonly { name: string }[],
 ) => {
+  if (pinToLeather === "scarf") {
+    // Fold the wide drape into a neck wrap. The lowered jacket collar follows
+    // the chest, so the wrap must stay with it when the head turns.
+    const chest = bones?.findIndex((bone) => bone.name === "chest");
+    if (chest === undefined || chest < 0) throw Error("Missing chest joint for collar");
+    const position = geometry.getAttribute("position"),
+      joints = geometry.getAttribute("skinIndex"),
+      weights = geometry.getAttribute("skinWeight");
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i),
+        y = position.getY(i) - 1.45,
+        z = position.getZ(i);
+      const radius = Math.hypot(x, z);
+      const scale =
+        (0.061 + (radius - 0.12) * 0.19 + Math.max(0, -y) * 0.04) / (radius || 1);
+      position.setXYZ(i, x * scale, 1.462 + y * (y > 0 ? 0.6 : 0.205), z * scale);
+      joints.setXYZW(i, chest, 0, 0, 0);
+      weights.setXYZW(i, 1, 0, 0, 0);
+    }
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+    return;
+  }
   if (pinToLeather === "beads") {
     // Seat the short strand against the jacket front below the standing collar.
     geometry.translate(0, 0, -0.02);
