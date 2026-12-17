@@ -10,8 +10,10 @@ import type { SpriteUser } from "@/libs/characterSprites/appearance";
 export const EquipmentPreview = ({
   user,
   items,
+  label,
 }: {
   user: SpriteUser;
+  label?: string;
   items: SpriteUser["items"];
 }) => (
   <Popover>
@@ -21,7 +23,7 @@ export const EquipmentPreview = ({
         variant="outline"
         size="sm"
         className="h-8 shrink-0 gap-1.5 px-2"
-        aria-label="Preview equipped appearance"
+        aria-label={`Preview ${label ?? "equipped appearance"}`}
         disabled={!items}
       >
         <Eye className="h-3.5 w-3.5" aria-hidden="true" />
@@ -32,12 +34,12 @@ export const EquipmentPreview = ({
       align="start"
       side="right"
       className="w-88 max-w-[calc(100vw-1rem)] p-3"
-      aria-label="Equipped appearance"
+      aria-label={label ?? "Equipped appearance"}
     >
       <CharacterPreview
         allowHeadZoom
         className="w-full"
-        label="Equipped appearance"
+        label={label ?? "Equipped appearance"}
         user={{ ...user, items }}
       />
     </PopoverContent>
