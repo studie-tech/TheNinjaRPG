@@ -1956,6 +1956,32 @@ it("gathers the waist without dragging the separate sleeve into the belt", () =>
   expect(skirt.getAttribute("position").getX(3)).toBeCloseTo(0.1584, 4);
 });
 
+it("removes complete split robe panels without cutting the jacket or cuffs", () => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(
+      new Float32Array([
+        0, 1, 0, 0.1, 0.91, 0, 0.12, 0.74, 0, 0.1, 0.96, 0, 0.22, 0.86, 0, 0.24, 0.9, 0,
+        0.21, 1.1, 0, 0, 0.88, 0, 0.1, 1, 0, 0, 1.42, 0,
+      ]),
+      3,
+    ),
+  );
+  geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(10), 1));
+  geometry.setIndex([0, 1, 2, 0, 3, 1, 4, 5, 6, 7, 8, 9]);
+  geometry.addGroup(0, 9, 0);
+  geometry.addGroup(9, 3, 1);
+  const fit = { gatherWaist: "shortRobe" as const };
+  fitCharacterSeparates(geometry, fit);
+  maskCharacterRegions(geometry, fit);
+  expect(Array.from(geometry.index?.array ?? [])).toEqual([4, 5, 6, 7, 8, 9]);
+  expect(geometry.groups.map(({ start, count }) => [start, count])).toEqual([
+    [0, 3],
+    [3, 3],
+  ]);
+});
+
 it("keeps the narrow belt closed while removing the side pouch and its clasp", () => {
   const geometry = new BufferGeometry();
   const vertices = new BufferAttribute(
