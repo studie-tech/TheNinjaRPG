@@ -7,6 +7,7 @@ import {
   getKessenHubWithGrants,
   getKessenMatchCache,
   getKessenPayoutUserUpdate,
+  getQuestDuelLossesAfterEnd,
   kessenEndNeedsHubRefresh,
   kessenGrantsPacks,
   kessenPendingPickOf,
@@ -313,5 +314,31 @@ describe("kessen deltas", () => {
     expect(
       kessenEndNeedsHubRefresh(payload({ result: result({ lessonCompleted: true }) })),
     ).toBe(true);
+  });
+});
+
+describe("getQuestDuelLossesAfterEnd", () => {
+  const duel = (patch: Partial<KessenMatchPayload>) =>
+    payload({ challenge: { questId: "q", objectiveId: "o" }, ...patch });
+
+  it("counts a finished match the player did not win", () => {
+    const lost = duel({ result: result({ winner: 1 }) });
+    const drawn = duel({ result: result({ winner: null }) });
+    expect(getQuestDuelLossesAfterEnd({ losses: 1 }, lost)).toEqual({ losses: 2 });
+    expect(getQuestDuelLossesAfterEnd({ losses: 1 }, drawn)).toEqual({ losses: 2 });
+  });
+
+  it("leaves wins, conceded matches and unloaded counts alone", () => {
+    const counts = { losses: 1 };
+    expect(getQuestDuelLossesAfterEnd(counts, duel({}))).toBe(counts);
+    expect(
+      getQuestDuelLossesAfterEnd(
+        counts,
+        duel({ status: "CONCEDED", result: result({ winner: 1 }) }),
+      ),
+    ).toBe(counts);
+    expect(
+      getQuestDuelLossesAfterEnd(undefined, duel({ result: result({ winner: 1 }) })),
+    ).toBeUndefined();
   });
 });

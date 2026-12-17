@@ -38,6 +38,7 @@ import {
   useKessenPvpLobby,
   useRankedQueuePolling,
 } from "@/hooks/kessen/useKessenPvpLobby";
+import { useQuestDuelLosses } from "@/hooks/kessen/useQuestDuelLosses";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { EmptyState } from "@/layout/EmptyState";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
@@ -81,6 +82,7 @@ import { other } from "@/libs/kessen/board";
 import type { DeckFaction } from "@/libs/kessen/deck";
 import type { KessenNpcKey } from "@/libs/kessen/npcs";
 import { KESSEN_PACK_IDS } from "@/libs/kessen/packs";
+import { questDuelCompletes, questDuelSettings } from "@/libs/kessen/questDuel";
 import { findQuestChallenge } from "@/libs/quest/challenge";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
@@ -181,6 +183,7 @@ function KessenHall() {
     data: player,
     isClerkLoaded,
     status: profileStatus,
+    timeDiff,
     refreshUser,
   } = useUserDataSelector(selectPlayer);
   const userId = player?.userId;
@@ -205,6 +208,21 @@ function KessenHall() {
       ? { questId: challengeQuest, objectiveId: challengeObjective }
       : null;
   const { data: questUser } = useUserDataSelector(selectChallengeUser);
+  const questDuel =
+    challengeRequest && questUser
+      ? findQuestChallenge(questUser, challengeRequest, "win_kessen_challenge")
+      : null;
+  const questDuelNeedsLosses =
+    !!questDuel &&
+    !questDuel.done &&
+    questDuel.available &&
+    (questDuel.atLocation || questDuel.objective.hideLocation);
+  const questDuelLosses = useQuestDuelLosses(
+    challengeRequest,
+    questDuel?.objective.npcKey,
+    questDuelNeedsLosses ? questDuelSettings(questDuel.objective).mercyLosses : 0,
+    timeDiff,
+  );
   const [tab, setTab] = useState<KessenTab>(() => linkedTab ?? storedTab());
   // A section link that arrives while the hall is open switches to its section.
   const [appliedLink, setAppliedLink] = useState(linkedTab);
@@ -505,7 +523,16 @@ function KessenHall() {
   // The failure shows next to Rematch on the end screen; the pending start disables it.
   // A lesson leads on with its own buttons (Next lesson, Try again).
   const playedChallenge = payload?.challenge ?? null;
-  const challengeWon = !!playedChallenge && payload?.result?.winner === 0;
+  // A lost duel that took a round under the mercy rule completes its objective too; a
+  // conceded one never does.
+  const challengeWon =
+    !!playedChallenge &&
+    payload?.status === "FINISHED" &&
+    questDuelCompletes({
+      winner: payload.result?.winner ?? null,
+      rounds: payload.view.history,
+      mercy: payload.mercy,
+    });
   const rematch =
     payload && payload.mode !== "lesson"
       ? () => {
@@ -778,9 +805,7 @@ function KessenHall() {
   // table; the duel comes first, as in the server's start guard. The match may be this
   // very duel, left for the hall.
   if (challengeRequest && !scene) {
-    const found = questUser
-      ? findQuestChallenge(questUser, challengeRequest, "win_kessen_challenge")
-      : null;
+    const found = questDuel;
     const resume = hallActions.find((action) => action.kind === "resume");
     const activeChallenge = hub.activeMatch?.challenge;
     const resumesThisDuel =
@@ -795,6 +820,7 @@ function KessenHall() {
           decks={summaries}
           defaultDeckId={playDeck?.id}
           loanerFaction={hub.loanerFaction}
+          lossesToday={questDuelLosses}
           academy={hub.academy.graduated ? null : hub.academy}
           isStarting={isStarting}
           error={startError}

@@ -101,6 +101,7 @@ import {
   VILLAGE_MISSION_ONLY_TASKS,
 } from "@/drizzle/constants";
 import { CombatLessons } from "@/libs/combat/curriculum";
+import { QUEST_DUEL_DEFAULTS } from "@/libs/kessen/questDuel";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { DateTimeRegExp } from "@/utils/regex";
 import { idsWithNumberField } from "@/validators/base";
@@ -856,15 +857,32 @@ export const WinSilentBlade = z.object({
 export type WinSilentBladeType = z.infer<typeof WinSilentBlade>;
 
 /**
- * Win a Kessen match at the objective's location against `npcKey`'s signature deck,
- * played by the AI at `tier`. The player brings any deck they could take to the Circuit,
- * and the opponent does not need to be unlocked there.
+ * Win a Kessen match at the objective's location against `npcKey`, played by the AI at
+ * `tier`. The player brings any deck they could take to the Circuit, and the opponent does
+ * not need to be unlocked there. Read stored objectives through `questDuelSettings`,
+ * which supplies `QUEST_DUEL_DEFAULTS` when either field is omitted in stored JSON. With
+ * `deckShare` above 0 the opponent plays a deck generated for that percentage of the
+ * player's deck provision, otherwise its signature deck. With `mercyLosses` above 0, once
+ * the player has lost that many of this objective's matches in the UTC day, a match in
+ * which they take one round counts as a win.
  */
 export const WinKessenChallenge = z.object({
   ...baseObjectiveFields,
   task: z.literal("win_kessen_challenge"),
   npcKey: z.enum(KESSEN_NPC_KEYS).prefault("kazehiko"),
   tier: z.enum(KessenTiers).prefault("GENIN"),
+  deckShare: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(150)
+    .prefault(QUEST_DUEL_DEFAULTS.deckShare),
+  mercyLosses: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(20)
+    .prefault(QUEST_DUEL_DEFAULTS.mercyLosses),
   ...complexObjectiveFields,
 });
 export type WinKessenChallengeType = z.infer<typeof WinKessenChallenge>;

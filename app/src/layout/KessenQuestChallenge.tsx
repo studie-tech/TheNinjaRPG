@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Gauge,
   GraduationCap,
+  HandHeart,
   Hourglass,
   Play,
   ScrollText,
@@ -29,6 +30,7 @@ import {
 } from "@/layout/QuestChallenge";
 import { TowerDefenseStat } from "@/layout/TowerDefenseLobby";
 import type { DeckFaction } from "@/libs/kessen/deck";
+import { questDuelMercy, questDuelSettings } from "@/libs/kessen/questDuel";
 import type { findQuestChallenge } from "@/libs/quest/challenge";
 import { cn } from "@/libs/shadui";
 import { parseHtml } from "@/utils/parse";
@@ -37,7 +39,7 @@ import { hasReward } from "@/validators/rewards";
 
 /**
  * The briefing of a quest's Duel at the Table challenge, shown in full only at the
- * objective's position: the opponent, the AI's tier, the deck to bring and the start.
+ * objective's position: the opponent, the AI's tier, the deck to bring, the mercy rule and the start.
  * Elsewhere it only points the way there. The match pays nothing but the objective.
  * While a match or duel is unfinished (`resume`), the start gives way to its table: this
  * duel's own when the player left it for the hall, otherwise the one blocking the seat.
@@ -53,6 +55,8 @@ export const KessenQuestChallenge = (props: {
   decks: readonly KessenDeckSummary[];
   defaultDeckId: string | null | undefined;
   loanerFaction: DeckFaction;
+  /** The duel's matches lost today, for its mercy rule; undefined while unknown. */
+  lossesToday?: number;
   /** Lemu's Academy lessons completed and in all; null once the player graduated. */
   academy?: { completed: number; total: number } | null;
   isStarting: boolean;
@@ -86,6 +90,14 @@ export const KessenQuestChallenge = (props: {
       />
     );
   const name = KESSEN_NPC_NAMES[objective.npcKey];
+  const { deckShare, mercyLosses } = questDuelSettings(objective);
+  const lossesToday = props.lossesToday;
+  const open = challenge.available && !challenge.done;
+  const mercyActive =
+    open && lossesToday !== undefined && questDuelMercy(lossesToday, mercyLosses);
+  const lead = mercyActive ? "Face" : "Win a best-of-three match against";
+  const lostMatches =
+    mercyLosses === 1 ? "1 lost match" : `${mercyLosses} lost matches`;
   const { resume } = props;
   const concedable = resume && !resume.isThisDuel && !resume.isPlayerDuel;
   const offersConcede = concedable && challenge.available;
@@ -115,12 +127,12 @@ export const KessenQuestChallenge = (props: {
       </div>
       <div className="grid grid-cols-2 gap-2 text-sm">
         <TowerDefenseStat
-          icon={<Swords className="h-5 w-5 text-red-500" />}
-          label="Opponent"
-          value={`${name}'s signature deck`}
+          icon={<Swords className="h-5 w-5 shrink-0 text-red-500" aria-hidden />}
+          label="Opponent deck"
+          value={deckShare > 0 ? `${deckShare}% of yours` : "Signature deck"}
         />
         <TowerDefenseStat
-          icon={<Gauge className="h-5 w-5 text-amber-500" />}
+          icon={<Gauge className="h-5 w-5 shrink-0 text-amber-500" aria-hidden />}
           label="Difficulty"
           value={KESSEN_TIER_LABELS[objective.tier]}
         />
@@ -132,20 +144,38 @@ export const KessenQuestChallenge = (props: {
         </p>
       ) : null}
       <p className="text-muted-foreground text-sm">
-        Win a best-of-three match against {name}&apos;s signature deck. This duel earns
-        no ryo, cards or Circuit progress; it counts only for the quest.
+        {deckShare > 0
+          ? `${lead} ${name}, who builds a deck worth ${deckShare}% of the provision of the deck you bring.`
+          : `${lead} ${name}'s signature deck.`}{" "}
+        This duel earns no ryo, cards or Circuit progress; it counts only for the quest.
+        {mercyLosses > 0 && open && !mercyActive
+          ? ` After ${lostMatches} today, winning a single round counts${
+              lossesToday ? ` (${lossesToday} of ${mercyLosses} lost today)` : ""
+            }.`
+          : ""}
       </p>
+      {mercyActive ? (
+        <ChallengeNotice
+          tone="success"
+          icon={<HandHeart className="h-5 w-5 shrink-0 text-green-500" aria-hidden />}
+        >
+          Mercy rule active today: finish a match with at least one round won to
+          complete the duel.
+        </ChallengeNotice>
+      ) : null}
       {props.academy && !challenge.done ? (
         <AcademyNote completed={props.academy.completed} total={props.academy.total} />
       ) : null}
       {challenge.done ? (
         <ChallengeNotice
           tone="success"
-          icon={<CheckCircle2 className="h-5 w-5 text-green-500" />}
+          icon={
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-green-500" aria-hidden />
+          }
         >
           {hasReward(objective)
-            ? "You won the duel. Collect the objective's reward in your logbook."
-            : "You won the duel. Continue the quest in your logbook."}
+            ? "The duel is done. Collect the objective's reward in your logbook."
+            : "The duel is done. Continue the quest in your logbook."}
         </ChallengeNotice>
       ) : !challenge.available ? (
         <ChallengeNotice icon={<ScrollText className="h-5 w-5 text-amber-500" />}>

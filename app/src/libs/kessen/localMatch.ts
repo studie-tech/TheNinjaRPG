@@ -172,6 +172,7 @@ export const localMatchPayload = (match: LocalKessenMatch): KessenMatchPayload =
   lesson: match.table.lesson,
   tier: match.tier,
   startedAt: match.startedAt,
+  mercy: false,
   view: viewFor(match.table.engine, 0),
   borrowed: match.borrowed,
   result: null,

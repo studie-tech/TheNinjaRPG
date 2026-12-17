@@ -7,7 +7,12 @@ import {
   KESSEN_DAILY_REWARDED_MATCHES,
   type KessenTier,
 } from "@/drizzle/constants";
-import type { KessenMatch, KessenNpcProgress, KessenProgress } from "@/drizzle/schema";
+import type {
+  KessenDeckCard,
+  KessenMatch,
+  KessenNpcProgress,
+  KessenProgress,
+} from "@/drizzle/schema";
 import {
   academyLessonFor,
   academyLessonLockReason,
@@ -27,9 +32,11 @@ import {
 } from "@/libs/kessen/catalog";
 import {
   buildPlayerDeck,
+  deckProvision,
   KESSEN_DECK_FACTIONS,
   KESSEN_RARITY_ORDER,
   loanerFaction,
+  matchedDeck,
 } from "@/libs/kessen/deck";
 import { actingSeats, applyAction, redactEvents, viewFor } from "@/libs/kessen/engine";
 import {
@@ -46,6 +53,7 @@ import {
   type KessenNpc,
   type KessenNpcKey,
   KessenNpcKeys,
+  type KessenNpcVariant,
   kessenNpc,
   momoFaction,
   npcLockReason,
@@ -58,11 +66,17 @@ import {
   kessenPackOdds,
   kessenPackSlots,
 } from "@/libs/kessen/packContents";
+import {
+  questDuelCompletes,
+  questDuelMercy,
+  questDuelSettings,
+} from "@/libs/kessen/questDuel";
 import { countPlays, weeklyWinsFor } from "@/libs/kessen/rewards";
 import { CARD_ENGINE_VERSION } from "@/libs/kessen/rules";
-import type { KessenEvent } from "@/libs/kessen/types";
+import type { KessenCard, KessenEvent } from "@/libs/kessen/types";
 import { findQuestChallenge } from "@/libs/quest/challenge";
 import {
+  countKessenQuestDuelLosses,
   findKessenDeck,
   findKessenMatch,
   findKessenNpcProgressRows,
@@ -219,10 +233,28 @@ export const kessenRouter = createTRPCRouter({
     }),
 
   /**
+   * How many of a quest duel's matches the player lost today, which its briefing counts
+   * towards the objective's mercy rule.
+   */
+  getQuestDuelLosses: protectedProcedure
+    .meta({ mcp: { description: "Count today's lost matches of a Kessen quest duel" } })
+    .input(questChallengeRequestSchema.extend({ npcKey: z.string().max(64) }))
+    .query(async ({ ctx, input }) => {
+      const [row] = await countKessenQuestDuelLosses(ctx.drizzle, {
+        userId: ctx.userId,
+        npcKey: input.npcKey,
+        questId: input.questId,
+        objectiveId: input.objectiveId,
+        since: periodStart("daily", new Date()),
+      });
+      return { losses: row?.losses ?? 0 };
+    }),
+
+  /**
    * Start a Circuit match, or a quest challenge match for an active
    * `win_kessen_challenge` objective whose location the caller stands on. A challenge
-   * takes its opponent and AI tier from the objective, never from the request, plays the
-   * opponent's signature deck and needs no Circuit unlock.
+   * takes its opponent, AI tier, deck share and mercy rule from the objective, never from
+   * the request, and needs no Circuit unlock.
    */
   startMatch: protectedProcedure
     .meta({ mcp: { description: "Start a Kessen match against a Circuit NPC" } })
@@ -257,6 +289,7 @@ export const kessenRouter = createTRPCRouter({
         questUser,
         gauntletRows,
         gauntletAis,
+        duelLosses,
       ] = await Promise.all([
         listKessenCards(ctx.drizzle),
         listActiveKessenMatchesForPlayers(ctx.drizzle, [userId]),
@@ -275,6 +308,17 @@ export const kessenRouter = createTRPCRouter({
         findKessenGauntlet(ctx.drizzle),
         !input.challenge && input.npcKey.startsWith("gauntlet:")
           ? listKessenGauntletAi(ctx.drizzle)
+          : Promise.resolve([]),
+        // Read speculatively for the requested opponent; if the objective names another,
+        // the mercy check re-reads for the objective's opponent below.
+        input.challenge
+          ? countKessenQuestDuelLosses(ctx.drizzle, {
+              userId,
+              npcKey: input.npcKey,
+              questId: input.challenge.questId,
+              objectiveId: input.challenge.objectiveId,
+              since: periodStart("daily", now),
+            })
           : Promise.resolve([]),
       ]);
       const quest = input.challenge
@@ -315,8 +359,8 @@ export const kessenRouter = createTRPCRouter({
       if (busy) return busy;
 
       const pool = snapshotCatalog(kessenCatalogCards(catalogRows));
-      const variant = npcVariant(npc, mode);
-      if (!variant) return errorResponse("This opponent has no such match.");
+      const signature = npcVariant(npc, mode);
+      if (!signature) return errorResponse("This opponent has no such match.");
       const deck = buildPlayerDeck({
         source: input.deck,
         deckRow: deckRows[0] ?? null,
@@ -326,7 +370,26 @@ export const kessenRouter = createTRPCRouter({
         owned: ownedCardCounts(ownedRows).free,
       });
       if ("error" in deck) return errorResponse(deck.error);
-      const created = createNpcMatch({ seed: nanoid(), deck, variant, cards: pool });
+      const seed = nanoid();
+      const variant = quest
+        ? questDuelVariant(signature, quest, deck, seed, pool)
+        : signature;
+      const lossesToday =
+        quest && input.challenge && quest.mercyLosses > 0
+          ? quest.npcKey === input.npcKey
+            ? (duelLosses[0]?.losses ?? 0)
+            : ((
+                await countKessenQuestDuelLosses(ctx.drizzle, {
+                  userId,
+                  npcKey: quest.npcKey,
+                  questId: input.challenge.questId,
+                  objectiveId: input.challenge.objectiveId,
+                  since: periodStart("daily", now),
+                })
+              )[0]?.losses ?? 0)
+          : 0;
+      const mercy = !!quest && questDuelMercy(lossesToday, quest.mercyLosses);
+      const created = createNpcMatch({ seed, deck, variant, cards: pool });
       if (!created)
         return errorResponse("This opponent's cards are not available right now.");
 
@@ -344,6 +407,7 @@ export const kessenRouter = createTRPCRouter({
           mode,
           lesson: null,
           challenge: quest ? input.challenge : null,
+          ...(mercy ? { mercy: true } : {}),
           boardImage:
             map?.boardImage ??
             (configuration.published === undefined ? configuration.boardImage : ""),
@@ -474,6 +538,13 @@ export const kessenRouter = createTRPCRouter({
       // player plays it again in full.
       const winner = ai.engine.result?.winner ?? null;
       const challenge = stored.challenge ?? null;
+      const challengeDone =
+        !!challenge &&
+        questDuelCompletes({
+          winner,
+          rounds: ai.engine.history,
+          mercy: stored.mercy === true,
+        });
       const objectivePossible = winner === 0 && stored.mode !== "lesson" && !challenge;
       const [progressRows, npcRows, ownedRows, questUser, questState, recorded] =
         await Promise.all([
@@ -482,7 +553,7 @@ export const kessenRouter = createTRPCRouter({
           listOwnedKessenCardCounts(ctx.drizzle, userId),
           objectivePossible ? fetchUser(ctx.drizzle, userId) : null,
           objectivePossible ? fetchQuestTrackerState(ctx.drizzle, userId) : null,
-          challenge && winner === 0
+          challenge && challengeDone
             ? recordQuestChallengeWin({
                 client: ctx.drizzle,
                 userId,
@@ -546,7 +617,7 @@ export const kessenRouter = createTRPCRouter({
       return {
         success: true,
         message: challenge
-          ? challengeResultMessage(winner, !!completedFor)
+          ? challengeResultMessage(winner, challengeDone, !!completedFor)
           : resultMessage(settled.result),
         match: toPayload({
           ...match,
@@ -838,6 +909,7 @@ const toPayload = (row: KessenMatch): KessenMatchPayload => {
     tier: row.tier as KessenTier,
     startedAt: row.startedAt,
     challenge: stored.challenge ?? null,
+    mercy: stored.mercy === true,
     view: viewFor(stored.engine, 0),
     borrowed: stored.borrowed ?? [],
     result: stored.result ?? null,
@@ -871,23 +943,33 @@ const resultMessage = (result: KessenMatchResult) => {
   return result.ryo > 0 ? `${outcome} +${result.ryo} ryo.` : outcome;
 };
 
-/** The outcome of a quest challenge match, pointing on to the logbook or another try. */
-const challengeResultMessage = (winner: number | null, objectiveDone: boolean) =>
-  winner !== 0
-    ? `${winner === 1 ? "You lost." : "A draw."} Take your seat again when you are ready.`
-    : objectiveDone
-      ? "You won! Continue the quest in your logbook."
-      : "You won, but this quest objective is no longer open.";
+/**
+ * The outcome of a quest challenge match, pointing on to the logbook or another try. A
+ * lost match that took a round under the mercy rule (`counts`) completes it too.
+ */
+const challengeResultMessage = (
+  winner: number | null,
+  counts: boolean,
+  objectiveDone: boolean,
+) => {
+  const outcome = winner === 0 ? "You won!" : winner === 1 ? "You lost." : "A draw.";
+  if (!counts) return `${outcome} Take your seat again when you are ready.`;
+  const lead =
+    winner === 0 ? outcome : `${outcome} You took a round, and that counts today.`;
+  return objectiveDone
+    ? `${lead} Continue the quest in your logbook.`
+    : `${lead} This quest objective is no longer open, though.`;
+};
 
 /**
- * The opponent and AI tier of an active `win_kessen_challenge` objective the player
- * stands on, or why its match cannot start. The objective's location is the one rolled
- * for this player.
+ * The opponent, AI tier, deck share and mercy rule of an active `win_kessen_challenge`
+ * objective the player stands on, or why its match cannot start. The objective's location
+ * is the one rolled for this player.
  */
 const findTableChallenge = (
   user: UserWithRelations | undefined,
   request: QuestChallengeRequest,
-): { npcKey: KessenNpcKey; tier: KessenTier } | { message: string } => {
+): QuestDuel | { message: string } => {
   if (!user) return { message: "User not found." };
   const found = findQuestChallenge(user, request, "win_kessen_challenge");
   if (!found || found.done || !found.available)
@@ -899,7 +981,41 @@ const findTableChallenge = (
         ? "You are not at this position."
         : `Travel to sector ${objective.sector} at [${objective.longitude}, ${objective.latitude}] to take your seat there.`,
     };
-  return { npcKey: objective.npcKey, tier: objective.tier };
+  return {
+    npcKey: objective.npcKey,
+    tier: objective.tier,
+    ...questDuelSettings(objective),
+  };
+};
+
+/**
+ * The opponent's side of a quest duel: with a `deckShare`, a deck generated for that
+ * share of the player's deck provision around the signature leader, seeded by the match;
+ * otherwise, or when no such deck can be built, the signature deck.
+ */
+const questDuelVariant = (
+  signature: KessenNpcVariant,
+  quest: QuestDuel,
+  deck: { cards: readonly KessenDeckCard[] },
+  seed: string,
+  pool: readonly KessenCard[],
+): KessenNpcVariant => {
+  if (quest.deckShare <= 0) return signature;
+  const matched = matchedDeck({
+    leaderId: signature.deck.leaderId,
+    provision: Math.floor((deckProvision(deck.cards, pool) * quest.deckShare) / 100),
+    seed,
+    cards: pool,
+  });
+  return matched ? { ...signature, deck: matched } : signature;
+};
+
+/** What a quest duel objective sets for its match. */
+type QuestDuel = {
+  npcKey: KessenNpcKey;
+  tier: KessenTier;
+  deckShare: number;
+  mercyLosses: number;
 };
 
 /** What the Circuit's unlock rules (`npcLockReason`) read from the player's records. */

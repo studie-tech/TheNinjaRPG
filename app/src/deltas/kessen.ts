@@ -169,3 +169,20 @@ export const kessenEndNeedsHubRefresh = (match: KessenMatchPayload) =>
   !!match.result?.chapterWin ||
   !!match.result?.firstWin ||
   !!match.result?.lessonCompleted;
+
+/** Whether a finished quest duel match counts as a loss for the mercy rule. */
+export const kessenMatchCountsAsQuestDuelLoss = (match: KessenMatchPayload) =>
+  match.status === "FINISHED" && match.result?.winner !== 0;
+
+/**
+ * Today's lost matches of a quest duel once one of its matches ended: one more for a
+ * finished match the player did not win, as the server counts them; conceded and expired
+ * matches leave the count.
+ */
+export const getQuestDuelLossesAfterEnd = (
+  current: { losses: number } | undefined,
+  match: KessenMatchPayload,
+) =>
+  current && kessenMatchCountsAsQuestDuelLoss(match)
+    ? { losses: current.losses + 1 }
+    : current;

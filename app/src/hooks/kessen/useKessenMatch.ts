@@ -14,6 +14,7 @@ import {
 } from "@/deltas/kessen";
 import { errorText, settle } from "@/hooks/kessen/settle";
 import { useKessenHubCache } from "@/hooks/kessen/useKessenHubCache";
+import { useQuestDuelLossesCache } from "@/hooks/kessen/useQuestDuelLosses";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useMinigameProtection } from "@/hooks/useMinigameProtection";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
@@ -63,16 +64,18 @@ export const useKessenMatch = (matchId: string | null) => {
     getQueryKey(api.kessen.getMatch, input, "query"),
   );
   const hubCache = useKessenHubCache();
-  const { prepareUserUpdate, updateUser } = useUserInfo();
+  const lossesCache = useQuestDuelLossesCache();
+  const { prepareUserUpdate, updateUser, timeDiff = 0 } = useUserInfo();
   const { invalidateInventory } = useInventoryCacheUpdate();
   const playTurn = api.kessen.playTurn.useMutation();
   const concedeMatch = api.kessen.concede.useMutation();
   const claimFirstWinChoice = api.kessen.claimFirstWinChoice.useMutation();
 
   /** Capture the caches this match's key points at when the action starts. */
-  const prepare = () => ({
+  const prepare = (current: KessenMatchPayload) => ({
     match: matchCache.prepareUpdate(),
     hub: hubCache.prepareHubUpdate(),
+    losses: lossesCache.prepareLossesUpdate(current),
     user: prepareUserUpdate(),
   });
 
@@ -115,6 +118,14 @@ export const useKessenMatch = (matchId: string | null) => {
             : getKessenHubAfterTurn(current, confirmed),
         snapshot.hub,
       ),
+      ended && confirmed.challenge
+        ? lossesCache.reconcileLossesAfterEnd(
+            snapshot.losses,
+            confirmed,
+            data.success,
+            timeDiff,
+          )
+        : null,
       data.userDelta || data.userPatch
         ? updateUser(data, { revision: snapshot.user })
         : null,
@@ -123,14 +134,22 @@ export const useKessenMatch = (matchId: string | null) => {
 
   /**
    * The outcome is unknown after a transport failure (a finishing turn may have paid
-   * ryo and cards), so the match, hub, profile and inventory are read again. Callers
-   * do not await it: during an outage these reads retry with backoff, and the table must
-   * release the action meanwhile.
+   * ryo and cards), so the match, hub, quest-duel losses, profile and inventory are read
+   * again. Callers do not await it: during an outage these reads retry with backoff, and
+   * the table must release the action meanwhile.
    */
-  const recover = async (id: string) => {
+  const recover = async (
+    match: Pick<KessenMatchPayload, "id" | "challenge" | "npcKey">,
+  ) => {
     await Promise.allSettled([
-      utils.kessen.getMatch.invalidate({ matchId: id }),
+      utils.kessen.getMatch.invalidate({ matchId: match.id }),
       utils.kessen.getHub.invalidate(),
+      match.challenge
+        ? utils.kessen.getQuestDuelLosses.invalidate({
+            ...match.challenge,
+            npcKey: match.npcKey,
+          })
+        : null,
       updateUser(undefined),
       invalidateInventory(),
     ]);
@@ -141,10 +160,10 @@ export const useKessenMatch = (matchId: string | null) => {
   ): Promise<KessenActionOutcome> => {
     const current = query.data?.match;
     if (!current) return { ok: false, message: "The match is still loading." };
-    const snapshot = prepare();
+    const snapshot = prepare(current);
     const sent = await settle(() => request(current));
     if (!sent.ok) {
-      void recover(current.id);
+      void recover(current);
       return { ok: false, message: errorText(sent.error) };
     }
     const data = sent.value;
@@ -171,12 +190,12 @@ export const useKessenMatch = (matchId: string | null) => {
   const claimChoice = async (itemId: string): Promise<KessenActionOutcome> => {
     const current = query.data?.match;
     if (!current) return { ok: false, message: "The match is still loading." };
-    const snapshot = prepare();
+    const snapshot = prepare(current);
     const sent = await settle(() =>
       claimFirstWinChoice.mutateAsync({ matchId: current.id, itemId }),
     );
     if (!sent.ok) {
-      void recover(current.id);
+      void recover(current);
       return { ok: false, message: errorText(sent.error) };
     }
     const data = sent.value;

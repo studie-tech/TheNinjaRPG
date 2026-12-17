@@ -9,6 +9,7 @@ import {
   eq,
   exists,
   gt,
+  gte,
   inArray,
   isNull,
   like,
@@ -84,6 +85,36 @@ export const listKessenPackItems = (client: Pick<DrizzleClient, "select">) =>
     })
     .from(item)
     .where(and(like(item.id, `${KESSEN_PACK_ID_PREFIX}%`), eq(item.hidden, false)));
+
+/**
+ * How many of a quest duel objective's matches against `npcKey` the player finished
+ * without winning since `since`, for the duel's mercy rule. Conceded and expired matches
+ * do not count. The objective's NPC narrows the read to its finishing-time index range.
+ */
+export const countKessenQuestDuelLosses = (
+  client: Pick<DrizzleClient, "select">,
+  input: {
+    userId: string;
+    npcKey: string;
+    questId: string;
+    objectiveId: string;
+    since: Date;
+  },
+) =>
+  client
+    .select({ losses: count() })
+    .from(kessenMatch)
+    .where(
+      and(
+        eq(kessenMatch.userId, input.userId),
+        eq(kessenMatch.npcKey, input.npcKey),
+        gte(kessenMatch.finishedAt, input.since),
+        eq(kessenMatch.status, "FINISHED"),
+        sql`JSON_UNQUOTE(JSON_EXTRACT(${kessenMatch.state}, '$.challenge.questId')) = ${input.questId}`,
+        sql`JSON_UNQUOTE(JSON_EXTRACT(${kessenMatch.state}, '$.challenge.objectiveId')) = ${input.objectiveId}`,
+        sql`COALESCE(JSON_UNQUOTE(JSON_EXTRACT(${kessenMatch.state}, '$.result.winner')), 'null') <> '0'`,
+      ),
+    );
 
 /** One NPC match of the player, with its stored state. */
 export const findKessenMatch = (
