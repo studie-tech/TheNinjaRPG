@@ -393,7 +393,13 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
 
   it("seeds only manifest references and preserves both staff configurations and published-reference edits", async () => {
     const database = await getTestDatabase();
-    expect(await seedCharacterAssets(database)).toEqual({
+    const seed = await recordQueries(() => seedCharacterAssets(database));
+    expect(
+      seed.statements.filter((statement) =>
+        statement.startsWith("insert into `GameAsset`"),
+      ),
+    ).toHaveLength(Math.ceil(nativeAssets.length / 10));
+    expect(seed.result).toEqual({
       designs: nativeAssets.length,
       inserted: nativeAssets.length,
       preserved: 0,

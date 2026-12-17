@@ -1,5 +1,5 @@
 import {
-  insertCharacterSeedAsset,
+  insertCharacterSeedAssets,
   selectCharacterSeedIdentities,
 } from "@/queries/asset";
 import type { DrizzleClient } from "@/server/db";
@@ -24,11 +24,7 @@ export const seedCharacterAssets = async (client: DrizzleClient) => {
   const missing = assets.filter((asset) => !existingIds.has(asset.id));
   // Bounded batches keep the seed usable over the HTTP database driver.
   for (const batch of chunkArray(missing, 10))
-    await Promise.all(
-      batch.map((asset) =>
-        retryOnDeadlock(() => insertCharacterSeedAsset(client, asset)),
-      ),
-    );
+    await retryOnDeadlock(() => insertCharacterSeedAssets(client, batch));
   if (missing.length > 0) await invalidateCharacterSceneCatalog();
   return {
     designs: assets.length,
