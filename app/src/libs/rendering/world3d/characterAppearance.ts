@@ -226,8 +226,10 @@ export const loadCharacterModelAppearance = async (
     const freeArms = fitted !== undefined && !grips.length && fitted.has("shirt");
     const beltedJacket =
       freeArms && fitted.has("leather") && (fitted.has("belt") || fitted.has("skirt"));
+    const narrowWaist = pieces.some(({ piece }) => piece.hidePouch === "belt");
     const clearBeltPouch =
-      appearance.body === "female" && (beltedJacket || leatherCuff === "armarmour");
+      appearance.body === "female" &&
+      (beltedJacket || narrowWaist || leatherCuff === "armarmour");
     const jacketGloves = pieces.some(({ piece }) => piece.sleeveFit);
     const glovedWaist =
       freeArms &&
@@ -235,7 +237,8 @@ export const loadCharacterModelAppearance = async (
       (jacketGloves ||
         fitted.has("belt") ||
         (fitted.has("headband") && fitted.has("sash")));
-    const gloveClearance = beltedJacket || glovedWaist ? appearance.body : undefined;
+    const gloveClearance =
+      beltedJacket || narrowWaist || glovedWaist ? appearance.body : undefined;
     const outfit = {
       motions: motions ?? motionReferences[appearance.body],
       cloth: additions,
@@ -491,8 +494,20 @@ export const characterModelAppearancePlan = (
     wearsRaisedHood(covering);
   const robeSash = pants && covering.some(({ profile }) => profile === "robe");
   const belted = pants && covering.some(({ profile }) => profile === "belt");
-  const beltFit =
-    belted && !leather
+  const narrowBelt =
+    belted &&
+    !leather &&
+    covering.some(
+      ({ profile }) =>
+        profile === "plate" ||
+        profile === "kitsune-armor" ||
+        profile === "rugged-flak-jacket",
+    );
+  const beltFit = narrowBelt
+    ? covering.some(({ profile }) => profile === "rugged-flak-jacket")
+      ? ("jacket" as const)
+      : ("plate" as const)
+    : belted && !leather
       ? appearance.body === "female" &&
         covering.some(
           ({ profile }) => profile === "armarmour" || profile === "bracelet",
@@ -663,10 +678,15 @@ export const characterModelAppearancePlan = (
               : undefined,
         tuckMask: maskedHood && layer.profile === "mask",
         hideHands: closedGloves && layer.profile === "body",
-        hidePouch: tuckedJacket && layer.profile === "pants",
+        hidePouch:
+          tuckedJacket && layer.profile === "pants"
+            ? ("pants" as const)
+            : narrowBelt && layer.profile === "belt"
+              ? ("belt" as const)
+              : undefined,
         hideBuckle: robeSash && layer.profile === "pants",
         tuckJacket: tuckedJacket && layer.profile === "leather",
-        tuckWaist: leather && layer.profile === "pants",
+        tuckWaist: (leather || narrowBelt) && layer.profile === "pants",
         tuckCuffs: boots && layer.profile === "pants",
         beltFit: layer.profile === "belt" ? beltFit : undefined,
         crownFit:

@@ -445,7 +445,7 @@ export type CharacterModelPiece = {
   hoodOverJewelry?: boolean;
   hiddenBeads?: number;
   hideHands?: boolean;
-  hidePouch?: boolean;
+  hidePouch?: "pants" | "belt";
   hideBuckle?: boolean;
   beadsOverPendant?: boolean;
   coverForearms?: boolean;
@@ -455,7 +455,7 @@ export type CharacterModelPiece = {
   tuckJacket?: boolean;
   tuckWaist?: boolean;
   tuckCuffs?: boolean;
-  beltFit?: "male" | "female" | "female-cuffs";
+  beltFit?: "plate" | "jacket" | "male" | "female" | "female-cuffs";
   splitHem?: boolean;
   collarDrop?: number;
   hideFringe?: boolean;
