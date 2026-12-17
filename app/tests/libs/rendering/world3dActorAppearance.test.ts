@@ -770,6 +770,11 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["ember-fox", "ai-sprite-20261018-AFCsgwxOdlWwV5cwxEfN8-main-986c91c5976f.webp"],
+    [
+      "ember-fox",
+      "ai-sprite-20261018-AFCsgwxOdlWwV5cwxEfN8-thumbnail-e2b929e9f3d6.png",
+    ],
     ["red-deer", "Hzww9EQvYURJ4WXu7AlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3"],
     ["red-deer", "Hzww9EQvYURJpmpakTbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D"],
     [
