@@ -96,6 +96,111 @@ describe("companion species rarity", () => {
     }
   });
 
+  it("rotates a small catalogue's menu at every daily reset", () => {
+    const catalogue = initialPetSpecies.slice(0, 19);
+    const ids = (
+      dayKey: string,
+      tier: (typeof FederalStatuses)[number],
+      pool: typeof catalogue,
+    ) =>
+      getDailyPetOptions("small-catalogue-player", tier, pool, dayKey).species.map(
+        ({ id }) => id,
+      );
+    // Even with few low-rarity species, every tier avoids consecutive-day repeats once
+    // at least twice its menu size is active, while preserving the tier prefix invariant.
+    for (const [size, nonRepeatingTiers] of [
+      [6, ["NONE"]],
+      [10, ["NONE", "NORMAL"]],
+      [12, ["NONE", "NORMAL", "SILVER"]],
+      [19, ["NONE", "GOLD"]],
+    ] as const) {
+      const subset = catalogue.slice(0, size);
+      let previousGold: string[] | undefined;
+      for (let date = 1; date <= 31; date++) {
+        const dayKey = `2026-12-${String(date).padStart(2, "0")}`;
+        const gold = ids(dayKey, "GOLD", subset);
+        expect(gold).toHaveLength(Math.min(PET_OPTION_COUNTS.GOLD, size));
+        expect(new Set(gold).size).toBe(gold.length);
+        for (const tier of nonRepeatingTiers) {
+          const count = PET_OPTION_COUNTS[tier];
+          const current = tier === "GOLD" ? gold : ids(dayKey, tier, subset);
+          expect(current).toHaveLength(count);
+          expect(gold.slice(0, count)).toEqual(current);
+          if (previousGold) {
+            const previous = new Set(previousGold.slice(0, count));
+            expect(current.filter((id) => previous.has(id))).toEqual([]);
+          }
+        }
+        previousGold = gold;
+      }
+    }
+    // Yesterday's animals return only once every other active species is offered.
+    const tenSpecies = catalogue.slice(0, 10);
+    const previous = new Set(ids("2026-12-16", "GOLD", tenSpecies));
+    const today = ids("2026-12-17", "GOLD", tenSpecies);
+    expect(today).toHaveLength(PET_OPTION_COUNTS.GOLD);
+    expect(today.slice(0, 2).some((id) => previous.has(id))).toBe(false);
+    expect(new Set(today).size).toBe(today.length);
+    // A lone active species is still offered every day.
+    for (const dayKey of ["2026-12-16", "2026-12-17", "2027-01-01"])
+      expect(
+        getDailyPetOptions("lone-player", "NONE", [catalogue[0]!], dayKey).species,
+      ).toEqual([catalogue[0]!]);
+  });
+
+  it("minimizes consecutive-day overlap without trapping bonus-slot species in small catalogues", () => {
+    const catalogue = initialPetSpecies.slice(0, 14);
+    const ids = (
+      dayKey: string,
+      tier: (typeof FederalStatuses)[number],
+      pool: typeof catalogue,
+    ) =>
+      getDailyPetOptions("small-catalogue-player", tier, pool, dayKey).species.map(
+        ({ id }) => id,
+      );
+    for (const [size, bonusBandStart] of [
+      [8, PET_OPTION_COUNTS.NONE],
+      [9, PET_OPTION_COUNTS.NONE],
+      [11, PET_OPTION_COUNTS.NONE],
+      [13, PET_OPTION_COUNTS.NORMAL],
+      [14, PET_OPTION_COUNTS.SILVER],
+    ] as const) {
+      const subset = catalogue.slice(0, size);
+      const seenByNone = new Set<string>();
+      const alwaysInBonusBand = new Set(subset.map(({ id }) => id));
+      const alwaysInGold = new Set(subset.map(({ id }) => id));
+      let previousGold: string[] | undefined;
+      for (let date = 1; date <= 31; date++) {
+        const dayKey = `2026-12-${String(date).padStart(2, "0")}`;
+        const gold = ids(dayKey, "GOLD", subset);
+        const bonusBand = new Set(gold.slice(bonusBandStart));
+        const goldSet = new Set(gold);
+        for (const id of gold.slice(0, PET_OPTION_COUNTS.NONE)) seenByNone.add(id);
+        for (const id of alwaysInBonusBand) {
+          if (!bonusBand.has(id)) alwaysInBonusBand.delete(id);
+        }
+        for (const id of alwaysInGold) {
+          if (!goldSet.has(id)) alwaysInGold.delete(id);
+        }
+        for (const tier of FederalStatuses) {
+          const menu = tier === "GOLD" ? gold : ids(dayKey, tier, subset);
+          const expectedLength = Math.min(PET_OPTION_COUNTS[tier], size);
+          expect(menu).toHaveLength(expectedLength);
+          expect(gold.slice(0, expectedLength)).toEqual(menu);
+          if (previousGold) {
+            const previous = new Set(previousGold.slice(0, expectedLength));
+            const overlap = menu.filter((id) => previous.has(id)).length;
+            expect(overlap).toBe(Math.max(0, 2 * expectedLength - size));
+          }
+        }
+        previousGold = gold;
+      }
+      expect(alwaysInBonusBand.size).toBe(0);
+      expect(seenByNone.size).toBe(size);
+      if (size >= 11) expect(alwaysInGold.size).toBe(0);
+    }
+  });
+
   it("defines valid basis-point odds for every selectable rarity", () => {
     for (const tier of FederalStatuses) {
       const weights = PET_SPECIES_RARITY_WEIGHTS[tier];
