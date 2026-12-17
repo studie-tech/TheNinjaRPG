@@ -443,6 +443,8 @@ function SectorMapEditorContent() {
     );
   }
 
+  const emptyTemplate =
+    jsonText === DEFAULT_JSON && (!sourceLabel || sourceLabel.kind === "template");
   const busy = isPreviewing || isSaving || isPublishing || isArchiving;
   // The live map, when the History filter includes it, named in publish confirmations.
   const publishedMap = maps?.find((map) => map.status === "PUBLISHED");
@@ -513,18 +515,26 @@ function SectorMapEditorContent() {
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={emptyTemplate || !normalized.map}
                   aria-pressed={threeDimensional}
                   onClick={() => setThreeDimensional((current) => !current)}
                 >
                   {threeDimensional ? "Show placement view" : "Inspect 3D terrain"}
                 </Button>
-                {sectorVillage && !threeDimensional && (
-                  <span className="text-muted-foreground text-xs">
-                    Drag a building to relocate it
-                  </span>
-                )}
+                {!emptyTemplate &&
+                  normalized.map &&
+                  sectorVillage &&
+                  !threeDimensional && (
+                    <span className="text-muted-foreground text-xs">
+                      Drag a building to relocate it
+                    </span>
+                  )}
               </div>
-              {normalized.map ? (
+              {emptyTemplate ? (
+                <p className="text-muted-foreground text-sm">
+                  A terrain layer is needed for the preview.
+                </p>
+              ) : normalized.map ? (
                 <div className="overflow-hidden rounded-md border">
                   <SectorPreview
                     threeDimensional={threeDimensional}

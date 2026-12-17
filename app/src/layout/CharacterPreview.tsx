@@ -45,6 +45,7 @@ export const CharacterPreview = ({
   onAnimationDuration?: (duration: number) => void;
 }) => {
   const sources = useCharacterModelSources();
+  const refreshSources = useRef(false);
   const drafts = useRef(modelDrafts);
   drafts.current = modelDrafts;
   const animationDuration = useRef(onAnimationDuration);
@@ -68,7 +69,11 @@ export const CharacterPreview = ({
         mount: element,
         signal,
         onError,
-        sources,
+        sources: () => {
+          const refresh = refreshSources.current;
+          refreshSources.current = false;
+          return sources(refresh);
+        },
         getDrafts: () => drafts.current,
       });
     },
@@ -153,6 +158,8 @@ export const CharacterPreview = ({
             variant="outline"
             size="sm"
             onClick={() => {
+              // A restored design may still be missing from the cached directory.
+              refreshSources.current = true;
               if (preview.error) {
                 // A failed renderer disposes its canvas, so there is no previous model to rotate.
                 setReady(false);
