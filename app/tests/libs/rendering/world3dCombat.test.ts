@@ -213,6 +213,44 @@ const fixture = () => {
   };
 };
 
+it("frames the public replay actor and target on zoomed seeks without granting control", async () => {
+  const f = fixture();
+  f.state.userId = "";
+  f.state.recordedVersion = 2;
+  f.state.replayActorId = "attacker";
+  const field = await createWorldCombatScene(f.options);
+  try {
+    const centre = f.game.controls.target.clone();
+    const actor = centre.clone().add(new Vector3(3, 0, 0));
+    f.actor.position.mockImplementation((id) =>
+      id === "attacker" ? actor : undefined,
+    );
+    f.state.active = false;
+    field.zoomBy(3);
+    f.advance(100);
+    expect(f.game.controls.target.x).toBeCloseTo(actor.x);
+    const target = field.grid.getHex({ col: 4, row: 2 })!;
+    f.state.targetTiles = [target];
+    field.seek();
+    f.advance(200);
+    expect(f.game.controls.target.x).toBeCloseTo(
+      (actor.x + worldGroundPoint(target, target.width).x) / 2,
+    );
+    expect(f.state.userId).toBe("");
+    f.state.battle.usersState[0]!.hidden = true;
+    field.seek();
+    f.advance(300);
+    expect(f.game.controls.target.x).toBeCloseTo(centre.x);
+    f.state.battle.usersState[0]!.hidden = false;
+    field.resetCamera();
+    field.seek();
+    f.advance(400);
+    expect(f.game.controls.target.x).toBeCloseTo(centre.x);
+  } finally {
+    field.dispose();
+  }
+});
+
 it("keeps native targeting aligned with the session controlling a puppeted actor", async () => {
   const f = fixture(),
     plan = vi.spyOn(highlights, "combatHighlightPlan");
