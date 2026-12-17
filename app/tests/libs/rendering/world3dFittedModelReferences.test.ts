@@ -6298,3 +6298,51 @@ it("fits a pendant and a strand together under facial hair in either order", () 
     ).toBeUndefined();
   }
 });
+
+it.each(["Male", "Female"])(
+  "keeps the %s belted fox skirt on the fitted rig with boots",
+  (gender) => {
+    const base = resolveSpriteAppearance({ gender, attributes: ["Long Hair"] });
+    const skirt = { slot: "LEGS", profile: "VdFaEliF0d6rz-1orjL6S", color: "black" };
+    const belt = { slot: "WAIST", profile: "belt", color: "black" };
+    const boots = { slot: "FEET", profile: "boots", color: "black" };
+    const coat = { slot: "CHEST", profile: "leather", color: "brown" };
+    const ears = { slot: "HEAD", profile: "ce0mFLGVHWramfRoOzc-g", color: "black" };
+    for (const outfit of [
+      [skirt, coat, ears],
+      [skirt, ears, { slot: "bandana", profile: "bandana", color: "blue" }],
+      [
+        { ...skirt, slot: "CHEST" },
+        { slot: "LEGS", profile: "pants", color: "blue" },
+      ],
+    ]) {
+      const layers = [...outfit, boots, belt];
+      const worn = withSpriteEquipment(base, layers);
+      const refs = fittedModelReferences(worn, lookup);
+      expect(refs?.get(skirt.profile)?.sha256).toBe(
+        fitted["VdFaEliF0d6rz-1orjL6S"].manifest.sha256,
+      );
+      expect(refs?.has("boots")).toBe(true);
+      expect(refs?.has("belt")).toBe(true);
+      expect(
+        fittedModelReferences(withSpriteEquipment(base, [...layers].reverse()), lookup),
+      ).toEqual(refs);
+      expect(
+        fittedModelReferences(worn, (id) =>
+          id === skirt.profile ? lookup("skirt") : lookup(id),
+        ),
+      ).toBeUndefined();
+    }
+    expect(
+      fittedModelReferences(
+        withSpriteEquipment(base, [
+          { ...skirt, slot: "CHEST" },
+          { slot: "LEGS", profile: "legarmour", color: "gray" },
+          belt,
+          boots,
+        ]),
+        lookup,
+      ),
+    ).toBeUndefined();
+  },
+);

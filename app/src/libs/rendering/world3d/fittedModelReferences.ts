@@ -14,7 +14,7 @@ import {
 } from "@/validators/register";
 
 const shortFoxEars = "H910LySdhM5FzVjAiMOo-";
-const foxTailSkirt = "VdFaEliF0d6rz-1orjL6S";
+export const foxTailSkirt = "VdFaEliF0d6rz-1orjL6S";
 const longFoxEars = "ce0mFLGVHWramfRoOzc-g";
 const foxEars = [longFoxEars, shortFoxEars];
 export const foxEarNape = (profile: string) => {
@@ -1108,6 +1108,7 @@ export const fitsWardrobeBandana = (layers: readonly Layer[]) =>
         slot === "beard" ||
         slot === "bandana" ||
         rigidSlots.has(profile) ||
+        (profile === longFoxEars && layers.some((l) => l.profile === foxTailSkirt)) ||
         wrapGarments.has(profile),
   );
 
@@ -3433,6 +3434,8 @@ const pinnedPendant = characterManifestReferenceValidator.parse(
 // A belt follows the chest cut. Greaves and padded shoes share the same
 // lower leg, so they can be checked independently of the face and wrist layers.
 const guardedLayers = new Set([
+  ...foxEars,
+  foxTailSkirt,
   ...starterLayers,
   "wide-hat",
   "hooded-cloak",
@@ -3460,6 +3463,8 @@ const guardedLayers = new Set([
 // Ignore independent regions when choosing a sleeve or necklace cut. The
 // wardrobe still checks each part's slot, overlap and source revision.
 const guardClearance = new Set([
+  ...foxEars,
+  foxTailSkirt,
   "wide-hat",
   "ring",
   "sash",
@@ -3550,7 +3555,26 @@ const fitsGuardedOutfit = (layers: readonly Layer[]) => {
         l.slot === "CHEST" || l.profile === "scarf" || headwear.includes(l.profile),
     ) &&
     layers.some((l) => l.profile === "necklace");
-  const lower = pants || guardedLegs || skirt;
+  // The tail skirt supplies the legs and has its own boot and belt fit.
+  // Some saved chest items carry this design over ordinary trousers.
+  const tailSkirt = has("LEGS", foxTailSkirt) || (pants && has("CHEST", foxTailSkirt));
+  if (tailSkirt) {
+    if (!belted || !has("FEET", "boots")) return false;
+    if (
+      layers.some(
+        (l) =>
+          l.slot === "CHEST" &&
+          l.profile !== "shirt" &&
+          l.profile !== foxTailSkirt &&
+          l.profile !== "leather",
+      )
+    )
+      return false;
+  } else if (
+    layers.some((l) => l.profile === foxTailSkirt || foxEars.includes(l.profile))
+  )
+    return false;
+  const lower = pants || guardedLegs || skirt || tailSkirt;
   if (
     jacket &&
     !lower &&
@@ -5037,6 +5061,7 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
       head = profile;
     } else if (
       !fitsSlot(slot, profile) &&
+      !(guarded && slot === "CHEST" && profile === foxTailSkirt) &&
       !(separates && leatherSeparates.get(slot) === profile)
     )
       return;
@@ -5255,7 +5280,7 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
         !(
           separates &&
           result.has("boots") &&
-          (profile === "skirt" || profile === "legarmour")
+          (profile === "skirt" || profile === "legarmour" || profile === foxTailSkirt)
         ) &&
         profile !== "necklace",
     )
