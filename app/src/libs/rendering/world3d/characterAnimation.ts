@@ -75,7 +75,7 @@ type OutfitMotionSources = {
   jacketGloves?: boolean;
   sash?: boolean;
   wideWaist?: boolean;
-  armClearance?: "punch" | "weapon";
+  armClearance?: "punch" | "weapon" | "throw";
   shieldArm?: 1 | -1;
   raisedJewelry?: boolean;
   walkClearance?: "regular" | "wide";
@@ -117,10 +117,15 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     sources.sash || sources.wideWaist,
     sources.raisedJewelry && clip.name === "die",
   );
-  return sources.armClearance === "weapon" ||
-    (sources.armClearance === "punch" && clip.name === "punch")
-    ? clearRaisedWeapon(arms)
-    : arms;
+  if (
+    !sources.armClearance ||
+    (sources.armClearance === "punch" && clip.name !== "punch")
+  )
+    return arms;
+  return clearRaisedWeapon(
+    arms,
+    sources.armClearance === "throw" && clip.name === "throw",
+  );
 };
 
 const beltedClips = new WeakMap<AnimationClip, AnimationClip>();
@@ -166,19 +171,22 @@ const clearWaist = (clip: AnimationClip, wide: boolean) => {
 // the weapon, fingers and any shield moving together without shifting the shoulder.
 const raisedWeaponTurns = new Map<string, { left?: Vector3; right?: Vector3 }>([
   ["punch", { left: new Vector3(0, 0, -45), right: new Vector3(0, 0, 45) }],
-  ["thrust", { left: new Vector3(10, -5, 30) }],
+  ["thrust", { left: new Vector3(10, -5, 39) }],
   ["block", { right: new Vector3(45, -15, 0) }],
-  ["shoot", { right: new Vector3(30, -15, 30) }],
+  ["shoot", { right: new Vector3(30, -15, 34) }],
   ["crossbow", { right: new Vector3(15, -30, 0) }],
   ["throw", { left: new Vector3(0, 0, -45), right: new Vector3(0, 0, 35) }],
 ]);
 
 const raisedWeaponClips = new WeakMap<AnimationClip, AnimationClip>();
 
-const clearRaisedWeapon = (clip: AnimationClip) => {
+const starThrows = new WeakMap<AnimationClip, AnimationClip>();
+
+const clearRaisedWeapon = (clip: AnimationClip, throwingStar: boolean) => {
   const turns = raisedWeaponTurns.get(clip.name);
   if (!turns) return clip;
-  const cached = raisedWeaponClips.get(clip);
+  const cache = throwingStar ? starThrows : raisedWeaponClips;
+  const cached = cache.get(clip);
   if (cached) return cached;
   const tracks = clip.tracks.map((track) => {
     if (!(track instanceof QuaternionKeyframeTrack)) return track;
@@ -196,9 +204,13 @@ const clearRaisedWeapon = (clip: AnimationClip) => {
     const angle = MathUtils.degToRad(axis.length());
     for (const [i, time] of track.times.entries()) {
       const phase = time / clip.duration;
-      // Release the striking elbow through impact to preserve punch reach.
-      const weight =
-        clip.name === "punch" && axis === turns.right
+      // Return to the authored reach at impact or release. A long blade still
+      // needs clearance throughout the throwing motion.
+      const weight = throwingStar
+        ? 1 -
+          MathUtils.smoothstep(phase, 0.2, 0.44) +
+          MathUtils.smoothstep(phase, 0.58, 0.82)
+        : clip.name === "punch" && axis === turns.right
           ? 1 -
             MathUtils.smoothstep(phase, 0.13, 0.32) +
             MathUtils.smoothstep(phase, 0.48, 0.76)
@@ -213,7 +225,7 @@ const clearRaisedWeapon = (clip: AnimationClip) => {
     return adjusted;
   });
   const result = new AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
-  raisedWeaponClips.set(clip, result);
+  cache.set(clip, result);
   return result;
 };
 
