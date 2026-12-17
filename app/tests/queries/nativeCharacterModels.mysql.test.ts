@@ -287,6 +287,8 @@ describeWithDatabase("native character catalog migration", () => {
       ["tactical-cuirass", "Tactical armour"],
       ["tide-robe", "Tide robe"],
       ["tide-trident", "Tide trident"],
+      ["bell-hammer", "Bell Hammer"],
+      ["resonance-fork", "Resonance Fork"],
       ["reed-coat", "Reed coat"],
       ["bamboo-flute", "Bamboo flute"],
       ["hip-gourd", "Hip gourd"],

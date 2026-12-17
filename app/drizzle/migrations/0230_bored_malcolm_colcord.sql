@@ -2158,6 +2158,14 @@ WHERE CAST(id AS BINARY)=CAST('mask' AS BINARY) AND type='CHARACTER' AND charact
 
 -- Tide clothing and equipment preserve existing staff designs.
 INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('bell-hammer', 'Bell Hammer', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRc1YYKD0udmODoNtpa0FMcwI4k2Eq7nJhyvj', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxJOZ5PUYJDfpFXWm3nrcPluEtIZqyLkaSV1","sha256":"636de37d913ef104dba309085ec9e15fb73dd16a339ec1a09f3ccd248248b2a1","bytes":3123,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('resonance-fork', 'Resonance Fork', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRlkzjS0udmODoNtpa0FMcwI4k2Eq7nJhyvjl', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvMePjuEmSnXwslYEpV1yOeNL8gMtqhjPdf36","sha256":"df0af545caa51c35f2a91738c682c7f7e4a72519f39f1f0aa245bcc281dedd2f","bytes":3151,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
 VALUES ('tide-robe','Tide robe','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGg8FDuqRfoVrha0LP4mAS5KM7wtiZbUNXJxd','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2bwplInMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8","sha256":"6f5ba8d97eb8465139e99a11621eb2968eb75004d40d8d1cdf43d0da23a51e8f","bytes":1738,"category":"equipment","format":"model"}'),
 ('tide-aureole','Tide headpiece','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6e1N4dDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOG9FtQTVHevxIThUauQkGJEBY3D2cPqy8f5s","sha256":"ced334cbbdf8fcfeda45e0718cc2a52d407984273012905ec15eb6581ed742e2","bytes":1567,"category":"headgear","format":"model"}'),
 ('tide-beard','Flowing elder beard','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTXaSWKq5IU29dZYJPoOKSh5vmlqatMub3Eig','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJY2xDksOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d","sha256":"075d22a694c7f0dbfe163b36ddca907347f40b39dd769aa44b5970a0fe90ee08","bytes":1278,"category":"beard","format":"model"}'),
@@ -4306,6 +4314,8 @@ INSERT INTO Item (id, name, description, effects, itemType, rarity, slot, target
 SELECT fit.itemKey, fit.itemName, fit.description, JSON_ARRAY(), 'COSMETIC', 'COMMON', fit.positionName, 'SELF',
   design.image, design.id, fit.baseColor, fit.basePalette, FALSE, TRUE, FALSE
 FROM JSON_TABLE('[
+  ["outfit-bell-hammer","Bell Hammer","HAND","bell-hammer","636de37d913ef104dba309085ec9e15fb73dd16a339ec1a09f3ccd248248b2a1","silver",{"wood":"black","metal":"silver","trim":"gold","gem":"resonance"},"A bronze-rimmed bell with twin suspended chimes."],
+  ["outfit-resonance-fork","Resonance Fork","HAND","resonance-fork","df0af545caa51c35f2a91738c682c7f7e4a72519f39f1f0aa245bcc281dedd2f","silver",{"wood":"black","metal":"silver","trim":"gold","gem":"resonance"},"A short three-pronged fork with luminous inlays."],
   ["training-slacks","Training Slacks","LEGS","loose-training-trousers","d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3","black",{},"Loose trousers cut for long training sessions."],
   ["field-bindings","Field Wrap Trousers","LEGS","field-wrap-trousers","5ddf1cad578da6f98f6c86ac145c371d1eaf487a00965fa519d19bc5d8bbcbb0","black",{"cloth":"black","secondary":"black","trim":"brown"},"Close wraps keep these trousers in place on the trail."],
   ["outfit-watch-tunic","Watch Tunic","CHEST","tunic-aad010a02b","3999d00d832051ddd1a1c8d2c8748cb045a4b0fe92f54f745de4b2e7667fc293","black",{"cloth":"black","leather":"black","secondary":"black"},"A black tunic with dark leather accents."],
@@ -4891,7 +4901,7 @@ ON DUPLICATE KEY UPDATE itemId = UserCosmeticSlot.itemId;
 
 -- Complete only outfits with the expected encounter garment or equipped sash.
 INSERT INTO UserCosmeticSlot (userId, slot, itemId, variantId)
-SELECT actor.userId, garment.slot, garment.id, dye.id
+SELECT actor.userId, IF(garment.slot = 'HAND', 'HAND_1', garment.slot), garment.id, dye.id
 FROM JSON_TABLE('[
   ["jXgvKSBhhLCqhE9t4VzCX","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-jXgvKSBhhLCqhE9t4VzCX-main-f0f6a44e7702.webp","https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-jXgvKSBhhLCqhE9t4VzCX-thumbnail-294e732b8700.png",1,"LEGS","field-bindings","field-bindings-black-leather",[["outfit-brawler-wrap",null],["outfit-field-boots","outfit-field-boots-black-cloth"]]],
   ["ZsfRoyJ55Zsay5bHNLMPv","https://ui0arpl8sm.ufs.sh/f/gopYfpegWNAse4ykX4erP.webp","https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",0,"LEGS","training-slacks",null,[["outfit-ceremonial-wrap","outfit-ceremonial-wrap-black-with-gold-trim"],["outfit-field-boots",null],["outfit-lookout-hood","outfit-lookout-hood-black"]]],
@@ -5084,8 +5094,8 @@ FROM JSON_TABLE('[
   ["3wpecyEAeGA-swfu_rkJQ","https://ui0arpl8sm.ufs.sh/f/nhCBiKL9j_K2_a53BLpnL.png","https://ui0arpl8sm.ufs.sh/f/thumbnail-sFsXKkXBcfLmYY8Qfnl1z.png",0,"CHEST","outfit-court-coat","outfit-court-coat-workshop",[["outfit-wanderer-trousers","outfit-wanderer-trousers-workshop"],["outfit-pilgrim-boots","outfit-pilgrim-boots-workshop"],["outfit-knitted-cap","outfit-knitted-cap-workshop"]]],
   ["MZ2b5cPl1hENkmlW1ET9k","https://ui0arpl8sm.ufs.sh/f/content-DmMCPGT03QeUWTUvU3LiX.webp","https://ui0arpl8sm.ufs.sh/f/thumbnail-wGgZ5Yp9oibuk9kJbeluA.png",0,"LEGS","training-slacks","training-slacks-black-leather",[["outfit-strider-vest","outfit-strider-vest-bellworks"],["outfit-field-boots","outfit-field-boots-black-cloth"],["outfit-scout-hood","outfit-scout-hood-blue-cloth"]]],
   ["BrAB1Ao6pkr3uTOnfjhzn","https://ui0arpl8sm.ufs.sh/f/content-rnc3jNgf5s6QLqPDGqOlF.webp","https://ui0arpl8sm.ufs.sh/f/thumbnail-JBKnGW2IF33LPcOHlOGoW.png",0,"LEGS","field-bindings","field-bindings-bellworks",[["outfit-trail-wrap","outfit-trail-wrap-bellworks"],["outfit-field-boots","outfit-field-boots-black-cloth"],["outfit-patrol-hood","outfit-patrol-hood-bellworks"]]],
-  ["KvR7y_ebPhSHQ7ege43b0","https://ui0arpl8sm.ufs.sh/f/content-vbeLKbGzdqybYdzHXB43D.webp","https://ui0arpl8sm.ufs.sh/f/thumbnail-IBM5hfJqf25q2mkxeOIs1.png",0,"LEGS","training-slacks","training-slacks-black-leather",[["pulse-plate",null],["pulse-boots",null],["outfit-swept-crest-helm","outfit-swept-crest-helm-bellworks"]]],
-  ["56z0IuiNUrBc2P6HHi2r5","https://ui0arpl8sm.ufs.sh/f/content-FXT177HCfitw5HcwRPNGs.webp","https://ui0arpl8sm.ufs.sh/f/thumbnail-XbcuO6HfiX-wEATHqyNJk.png",0,"LEGS","outfit-scout-trousers","outfit-scout-trousers-black-cloth",[["outfit-court-coat","outfit-court-coat-bellworks"],["outfit-field-boots","outfit-field-boots-black-cloth"]]]
+  ["KvR7y_ebPhSHQ7ege43b0","https://ui0arpl8sm.ufs.sh/f/content-vbeLKbGzdqybYdzHXB43D.webp","https://ui0arpl8sm.ufs.sh/f/thumbnail-IBM5hfJqf25q2mkxeOIs1.png",0,"LEGS","training-slacks","training-slacks-black-leather",[["pulse-plate",null],["pulse-boots",null],["outfit-swept-crest-helm","outfit-swept-crest-helm-bellworks"],["outfit-bell-hammer",null]]],
+  ["56z0IuiNUrBc2P6HHi2r5","https://ui0arpl8sm.ufs.sh/f/content-FXT177HCfitw5HcwRPNGs.webp","https://ui0arpl8sm.ufs.sh/f/thumbnail-XbcuO6HfiX-wEATHqyNJk.png",0,"LEGS","outfit-scout-trousers","outfit-scout-trousers-black-cloth",[["outfit-court-coat","outfit-court-coat-bellworks"],["outfit-field-boots","outfit-field-boots-black-cloth"],["outfit-resonance-fork",null]]]
 ]', '$[*]' COLUMNS (
   actorId VARCHAR(191) PATH '$[0]',
   portrait VARCHAR(512) PATH '$[1]',
@@ -5109,6 +5119,8 @@ LEFT JOIN UserCosmeticSlot AS anchor ON anchor.userId = actor.userId
 LEFT JOIN UserItem AS worn ON uniform.anchorSlot IS NULL AND worn.userId = actor.userId
   AND worn.equipped = 'WAIST' AND worn.itemId = BINARY uniform.anchorItem AND worn.quantity > 0
 INNER JOIN JSON_TABLE('[
+  ["outfit-bell-hammer","Bell Hammer","HAND","bell-hammer","636de37d913ef104dba309085ec9e15fb73dd16a339ec1a09f3ccd248248b2a1","silver",{"wood":"black","metal":"silver","trim":"gold","gem":"resonance"},null,null,null,null],
+  ["outfit-resonance-fork","Resonance Fork","HAND","resonance-fork","df0af545caa51c35f2a91738c682c7f7e4a72519f39f1f0aa245bcc281dedd2f","silver",{"wood":"black","metal":"silver","trim":"gold","gem":"resonance"},null,null,null,null],
   ["outfit-brawler-wrap","Brawler Wrap","CHEST","brawler-wrap-tunic","78dd8f75a566b872ab11f352054242073507063c5f4b133986da83d978678836","black",{"cloth":"black","leather":"black","secondary":"black","trim":"red"},null,null,null,null],
   ["outfit-field-boots","Field Boots","FEET","boots","37f267880aef3a17df93c15665020824fe043aade6db65be3fe196acb6c92d08","black",{},"outfit-field-boots-black-cloth","Black Cloth","black",{"cloth":"black","leather":"black","secondary":"black","trim":"black"}],
   ["outfit-ceremonial-wrap","Ceremonial Wrap","CHEST","ceremonial-wrap","1a3e019008f5447512f34e253289962cf49ac6e00227408abbc1fa15b05f593c","blue",{"trim":"white","cloth":"white","secondary":"blue"},"outfit-ceremonial-wrap-black-with-gold-trim","Black with Gold Trim","black",{"cloth":"black","leather":"black","metal":"black","secondary":"blue","trim":"gold"}],
