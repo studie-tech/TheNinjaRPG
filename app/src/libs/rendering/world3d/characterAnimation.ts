@@ -75,6 +75,7 @@ type OutfitMotionSources = {
   sash?: boolean;
   wideWaist?: boolean;
   wideHat?: boolean;
+  brimWeapon?: boolean;
   raisedJewelry?: boolean;
   walkClearance?: "regular" | "wide";
   drapes?: readonly Drape[];
@@ -90,20 +91,7 @@ export const composeCharacterOutfitMotion = (
   composeCharacterGroundMotion(
     composeCharacterGripMotion(
       composeCharacterClothMotion(
-        sources.wideHat && clip.name === "punch"
-          ? clearBrim(clip)
-          : (sources.walkClearance && clip.name === "walk") ||
-              (sources.wideWaist &&
-                sources.gloveClearance === "male" &&
-                clip.name === "idle")
-            ? clearWaist(clip, clip.name === "idle" || sources.walkClearance === "wide")
-            : clearGlovedHand(
-                clip,
-                sources.gloveClearance,
-                sources.jacketGloves,
-                sources.sash || sources.wideWaist,
-                sources.raisedJewelry && clip.name === "die",
-              ),
+        fitArmMotion(clip, sources),
         sources.cloth,
         sources.drapes,
       ),
@@ -112,6 +100,24 @@ export const composeCharacterOutfitMotion = (
     sources.motions[clip.name as keyof CharacterModelAnimations].sha256,
     sources.contacts,
   );
+
+const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
+  if (
+    (sources.walkClearance && clip.name === "walk") ||
+    (sources.wideWaist && sources.gloveClearance === "male" && clip.name === "idle")
+  )
+    return clearWaist(clip, clip.name === "idle" || sources.walkClearance === "wide");
+  const arms = clearGlovedHand(
+    clip,
+    sources.gloveClearance,
+    sources.jacketGloves,
+    sources.sash || sources.wideWaist,
+    sources.raisedJewelry && clip.name === "die",
+  );
+  return sources.wideHat && (clip.name === "punch" || sources.brimWeapon)
+    ? clearBrim(arms)
+    : arms;
+};
 
 const beltedClips = new WeakMap<AnimationClip, AnimationClip>();
 const strideAxis = new Vector3(0, 0, 1);
@@ -152,28 +158,48 @@ const clearWaist = (clip: AnimationClip, wide: boolean) => {
   return adjustedClip;
 };
 
-const guardedPunches = new WeakMap<AnimationClip, AnimationClip>();
+// Local elbow rotation vectors in degrees. Rotation about the forearm keeps
+// the weapon, fingers and any shield moving together without shifting the shoulder.
+const brimTurns = new Map<string, { left?: Vector3; right?: Vector3 }>([
+  ["punch", { left: new Vector3(0, 0, -45), right: new Vector3(0, 0, 45) }],
+  ["thrust", { left: new Vector3(10, -5, 30) }],
+  ["block", { right: new Vector3(45, -15, 0) }],
+  ["shoot", { right: new Vector3(30, -15, 30) }],
+  ["crossbow", { right: new Vector3(15, -30, 0) }],
+  ["throw", { left: new Vector3(0, 0, -45), right: new Vector3(0, 0, 35) }],
+]);
 
-// Keep the guard below the brim and release the striking elbow through impact.
-// The grip tracks follow the hands, including a blade in the opposite hand.
+const brimClips = new WeakMap<AnimationClip, AnimationClip>();
+
 const clearBrim = (clip: AnimationClip) => {
-  const cached = guardedPunches.get(clip);
+  const turns = brimTurns.get(clip.name);
+  if (!turns) return clip;
+  const cached = brimClips.get(clip);
   if (cached) return cached;
   const tracks = clip.tracks.map((track) => {
     if (!(track instanceof QuaternionKeyframeTrack)) return track;
-    const guard = track.name === "elbow1.quaternion";
-    if (!guard && track.name !== "elbow-1.quaternion") return track;
+    const axis =
+      track.name === "elbow1.quaternion"
+        ? turns.left
+        : track.name === "elbow-1.quaternion"
+          ? turns.right
+          : undefined;
+    if (!axis) return track;
     const adjusted = track.clone();
     const turn = new Quaternion();
     const rotation = new Quaternion();
+    const direction = axis.clone().normalize();
+    const angle = MathUtils.degToRad(axis.length());
     for (const [i, time] of track.times.entries()) {
       const phase = time / clip.duration;
-      const weight = guard
-        ? -1
-        : 1 -
-          MathUtils.smoothstep(phase, 0.13, 0.32) +
-          MathUtils.smoothstep(phase, 0.48, 0.76);
-      turn.setFromAxisAngle(strideAxis, (weight * Math.PI) / 4);
+      // Release the striking elbow through impact to preserve punch reach.
+      const weight =
+        clip.name === "punch" && axis === turns.right
+          ? 1 -
+            MathUtils.smoothstep(phase, 0.13, 0.32) +
+            MathUtils.smoothstep(phase, 0.48, 0.76)
+          : 1;
+      turn.setFromAxisAngle(direction, weight * angle);
       rotation
         .fromArray(track.values, 4 * i)
         .premultiply(turn)
@@ -183,7 +209,7 @@ const clearBrim = (clip: AnimationClip) => {
     return adjusted;
   });
   const result = new AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
-  guardedPunches.set(clip, result);
+  brimClips.set(clip, result);
   return result;
 };
 

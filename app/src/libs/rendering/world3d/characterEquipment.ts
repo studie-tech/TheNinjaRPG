@@ -277,12 +277,18 @@ const sampleHeldEquipment = (
             0.001,
             (2 * (position.y + velocity.y * duration - floor)) / (duration * duration),
           );
-        // Land beside the joint's final pose so the falling figure cannot land on a loose accessory.
-        if (!isCharacterHandJoint(state.parent.name)) {
-          const width = new Box3()
-            .setFromBufferAttribute(new BufferAttribute(state.points, 3))
-            .applyMatrix4(held.matrix)
-            .getSize(new Vector3()).x;
+        const bounds = new Box3()
+          .setFromBufferAttribute(new BufferAttribute(points, 3))
+          .applyMatrix4(held.matrix);
+        if (isCharacterHandJoint(state.parent.name)) {
+          // Keep the near edge of a released weapon outside the fallen shoulders.
+          // Bound the lateral impulse for long blades and short drops.
+          const side = position.x < 0 ? -1 : 1;
+          const edge = side < 0 ? -bounds.max.x : bounds.min.x;
+          const outward = (0.5 - edge - side * position.x) / duration;
+          velocity.x = side * Math.max(side * velocity.x, Math.min(2, outward));
+        } else {
+          const width = bounds.max.x - bounds.min.x;
           const target = (landingJoints?.[index]?.x ?? position.x) + width / 2 + 0.25;
           velocity.x = Math.max(velocity.x, (target - position.x) / duration);
         }
