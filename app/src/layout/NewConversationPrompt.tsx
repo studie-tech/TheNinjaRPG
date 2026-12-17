@@ -15,12 +15,6 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import type { FederalStatus, UserRank } from "@/drizzle/constants";
 import { CONVERSATION_MAX_USERS, MESSAGING_MIN_LEVEL } from "@/drizzle/constants";
 import { useConversationCacheUpdate } from "@/hooks/useConversationCacheUpdate";
@@ -132,6 +126,9 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
   const { methods: senderSearchMethods, user: senderUser } = useUserPicker();
   const canPostAsAI = userData && canPostAsAi(userData.role);
   const composeRestriction = userData ? getMessagingRestriction(userData) : null;
+  const restrictedLabel = composeRestriction
+    ? `${composeRestriction}. You cannot start a conversation.`
+    : undefined;
 
   useEffect(() => {
     // Recovery updates the picker before this render's watched selection catches up.
@@ -188,47 +185,39 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
 
   return (
     <div className="flex flex-row items-center">
-      {userData && composeRestriction && (
-        <TooltipProvider delayDuration={50}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                id={props.compact || props.preSelectedUser ? undefined : "conversation"}
-                aria-disabled="true"
-                onClick={(e) => e.preventDefault()}
-                variant="outline"
-                size={props.compact ? "icon" : undefined}
-                className={cn(
-                  "hover:bg-background hover:text-foreground cursor-not-allowed opacity-50",
-                  props.compact &&
-                    "aspect-square h-[36px] w-auto shrink-0 rounded-full border-dashed p-0",
-                )}
-                aria-label={`${composeRestriction}. You cannot start a conversation.`}
-              >
-                <BellOff
-                  className={
-                    props.compact
-                      ? "h-[16px] w-[16px] text-red-500"
-                      : "mr-2 h-6 w-6 text-red-500"
-                  }
-                  aria-hidden
-                />
-                {!props.compact &&
-                  (userData.isBanned
-                    ? "Banned"
-                    : userData.isSilenced
-                      ? "Silenced"
-                      : `Level ${MESSAGING_MIN_LEVEL} Required`)}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {composeRestriction}. You cannot start a conversation.
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+      {userData && restrictedLabel && (
+        <Button
+          type="button"
+          id={props.compact || props.preSelectedUser ? undefined : "conversation"}
+          aria-disabled="true"
+          onClick={(e) => e.preventDefault()}
+          variant="outline"
+          size={props.compact ? "icon" : undefined}
+          className={cn(
+            "hover:bg-background hover:text-foreground cursor-not-allowed opacity-50",
+            props.compact &&
+              "aspect-square h-[36px] w-auto shrink-0 rounded-full border-dashed p-0",
+          )}
+          aria-label={restrictedLabel}
+          hoverText={restrictedLabel}
+        >
+          <BellOff
+            className={
+              props.compact
+                ? "h-[16px] w-[16px] text-red-500"
+                : "mr-2 h-6 w-6 text-red-500"
+            }
+            aria-hidden
+          />
+          {!props.compact &&
+            (userData.isBanned
+              ? "Banned"
+              : userData.isSilenced
+                ? "Silenced"
+                : `Level ${MESSAGING_MIN_LEVEL} Required`)}
+        </Button>
       )}
-      {userData && !composeRestriction && (
+      {userData && !restrictedLabel && (
         <>
           <button
             type="button"

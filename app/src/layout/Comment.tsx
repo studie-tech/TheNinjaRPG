@@ -143,6 +143,17 @@ export const CommentOnConversation: React.FC<ConversationCommentProps> = (props)
     );
   }
 
+  const canEdit = !isBanOrSilenceRestricted && props.canEdit !== false;
+  const actionProps = {
+    toggleReaction: isBanOrSilenceRestricted ? undefined : props.toggleReaction,
+    editComment: canEdit ? editComment.mutate : undefined,
+    isEditPending: editComment.isPending,
+    deleteComment: isBanOrSilenceRestricted ? undefined : handleDelete,
+    isDeletePending: deleteComment.isPending,
+    editing: editing && canEdit,
+    setEditing,
+  };
+
   if (props.compact && props.user) {
     return (
       <CompactComment
@@ -152,43 +163,17 @@ export const CommentOnConversation: React.FC<ConversationCommentProps> = (props)
         tavernStyling={props.tavernStyling}
         highlighted={props.color === "poppopover"}
         quoteIds={props.quoteIds}
-        toggleReaction={isBanOrSilenceRestricted ? undefined : props.toggleReaction}
         setQuoteId={props.setQuoteId}
-        editComment={
-          isBanOrSilenceRestricted || props.canEdit === false
-            ? undefined
-            : editComment.mutate
-        }
-        isEditPending={editComment.isPending}
-        deleteComment={isBanOrSilenceRestricted ? undefined : handleDelete}
-        isDeletePending={deleteComment.isPending}
-        editing={editing && !isBanOrSilenceRestricted && props.canEdit !== false}
-        setEditing={setEditing}
         onMentionUser={props.onMentionUser}
         onMessageUser={props.onMessageUser}
+        {...actionProps}
       >
         {props.children}
       </CompactComment>
     );
   }
 
-  return (
-    <BaseComment
-      {...props}
-      system="conversation_comment"
-      toggleReaction={isBanOrSilenceRestricted ? undefined : props.toggleReaction}
-      editComment={
-        isBanOrSilenceRestricted || props.canEdit === false
-          ? undefined
-          : editComment.mutate
-      }
-      isEditPending={editComment.isPending}
-      deleteComment={isBanOrSilenceRestricted ? undefined : handleDelete}
-      isDeletePending={deleteComment.isPending}
-      editing={editing && !isBanOrSilenceRestricted && props.canEdit !== false}
-      setEditing={setEditing}
-    />
-  );
+  return <BaseComment {...props} system="conversation_comment" {...actionProps} />;
 };
 
 /**

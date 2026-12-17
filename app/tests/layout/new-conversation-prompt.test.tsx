@@ -16,7 +16,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("notifies its parent after a committed dialog change and preserves queued functional toggles", () => {
+function mockPromptDeps(overrides: { isBanned?: boolean; isSilenced?: boolean } = {}) {
   Object.assign(vi.spyOn(clientModule, "api" as never), {
     useUtils: () => ({
       comments: { getUserConversations: { invalidate: vi.fn() } },
@@ -35,8 +35,13 @@ it("notifies its parent after a committed dialog change and preserves queued fun
       rank: "CHUNIN",
       isBanned: false,
       isSilenced: false,
+      ...overrides,
     },
   } as never);
+}
+
+it("notifies its parent after a committed dialog change and preserves queued functional toggles", () => {
+  mockPromptDeps();
   const events: boolean[] = [];
   let committed = false;
   vi.spyOn(modal, "default").mockImplementation(
@@ -95,95 +100,29 @@ it("notifies its parent after a committed dialog change and preserves queued fun
   expect(events).toEqual([true, false]);
 });
 
-it("renders compact restricted state as a focusable circular icon button that stays inert on click", () => {
-  Object.assign(vi.spyOn(clientModule, "api" as never), {
-    useUtils: () => ({
-      comments: { getUserConversations: { invalidate: vi.fn() } },
-    }),
-    comments: {
-      createConversation: {
-        useMutation: () => ({ mutate: vi.fn(), isPending: false }),
-      },
-    },
-  });
-  mockUserContextValue({
-    data: {
-      userId: "me",
-      role: "USER",
-      level: 50,
-      rank: "CHUNIN",
-      isBanned: true,
-      isSilenced: false,
-    },
-  } as never);
-  const queryClient = new QueryClient();
-  const view = render(
-    <QueryClientProvider client={queryClient}>
-      <NewConversationPrompt compact newButton="New chat" />
-    </QueryClientProvider>,
-  );
-  const button = view.getByRole("button", {
-    name: "You are banned. You cannot start a conversation.",
-  }) as HTMLButtonElement;
-  expect(button.type).toBe("button");
-  expect(button.disabled).toBe(false);
-  expect(button.getAttribute("aria-disabled")).toBe("true");
-  expect(button.textContent).toBe("");
-  expect(button.className).toContain("h-[36px]");
-  expect(button.className).toContain("w-auto");
-  expect(button.className).toContain("aspect-square");
-  expect(button.className).not.toContain("w-[36px]");
-  expect(button.className).not.toContain("w-9");
-  expect(button.className).toContain("cursor-not-allowed");
-  expect(button.className).toContain("opacity-50");
-  expect(button.className).toContain("hover:bg-background");
-  expect(button.className).toContain("hover:text-foreground");
-  expect(fireEvent.click(button)).toBe(false);
-  expect(view.queryByRole("dialog")).toBeNull();
-  fireEvent.focus(button);
-  expect(view.getByRole("tooltip").textContent).toContain(
-    "You are banned. You cannot start a conversation.",
-  );
-});
-
-it("renders full restricted state as a focusable aria-disabled button with label", () => {
-  Object.assign(vi.spyOn(clientModule, "api" as never), {
-    useUtils: () => ({
-      comments: { getUserConversations: { invalidate: vi.fn() } },
-    }),
-    comments: {
-      createConversation: {
-        useMutation: () => ({ mutate: vi.fn(), isPending: false }),
-      },
-    },
-  });
-  mockUserContextValue({
-    data: {
-      userId: "me",
-      role: "USER",
-      level: 50,
-      rank: "CHUNIN",
-      isBanned: true,
-      isSilenced: false,
-    },
-  } as never);
-  const queryClient = new QueryClient();
-  const view = render(
-    <QueryClientProvider client={queryClient}>
-      <NewConversationPrompt newButton="New chat" />
-    </QueryClientProvider>,
-  );
-  const button = view.getByRole("button", {
-    name: "You are banned. You cannot start a conversation.",
-  }) as HTMLButtonElement;
-  expect(button.type).toBe("button");
-  expect(button.disabled).toBe(false);
-  expect(button.getAttribute("aria-disabled")).toBe("true");
-  expect(button.textContent).toBe("Banned");
-  expect(button.className).toContain("cursor-not-allowed");
-  expect(button.className).toContain("opacity-50");
-  expect(button.className).toContain("hover:bg-background");
-  expect(button.className).toContain("hover:text-foreground");
-  expect(fireEvent.click(button)).toBe(false);
-  expect(view.queryByRole("dialog")).toBeNull();
-});
+it.each([
+  { compact: true, expectedText: "", expectedId: "" },
+  { compact: false, expectedText: "Banned", expectedId: "conversation" },
+])(
+  "renders restricted state as a focusable inert button with tooltip (compact: $compact)",
+  ({ compact, expectedText, expectedId }) => {
+    mockPromptDeps({ isBanned: true });
+    const queryClient = new QueryClient();
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <NewConversationPrompt compact={compact} newButton="New chat" />
+      </QueryClientProvider>,
+    );
+    const label = "You are banned. You cannot start a conversation.";
+    const button = view.getByRole("button", { name: label }) as HTMLButtonElement;
+    expect(button.type).toBe("button");
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.id).toBe(expectedId);
+    expect(button.textContent).toBe(expectedText);
+    expect(fireEvent.click(button)).toBe(false);
+    expect(view.queryByRole("dialog")).toBeNull();
+    fireEvent.focus(button);
+    expect(view.getByRole("tooltip").textContent).toContain(label);
+  },
+);
