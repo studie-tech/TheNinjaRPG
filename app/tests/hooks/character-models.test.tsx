@@ -38,7 +38,10 @@ const library = () => {
     hidden: false,
     characterManifest: { format: "model", sha256: index ? "revision" : "published" },
   }));
-  const directory = vi.fn(async () => rows);
+  const directory = vi.fn(async () => [
+    ...rows,
+    { id: "unused-sheet", name: "Unused sheet", hidden: true, characterManifest: null },
+  ]);
   Object.assign(vi.spyOn(client, "api" as never), {
     gameAsset: {
       getCharacterLibrary: {
@@ -160,5 +163,18 @@ it("shares an immutable revision between a card and the full library", async () 
   expect(result.current.card.data).toEqual(
     result.current.wardrobe.data?.[1]?.characterConfig,
   );
+  expect(design).toHaveBeenCalledTimes(2);
+});
+
+it("excludes sprite-only artwork from the wardrobe availability count", async () => {
+  const { wrapper, design } = library();
+  const { result } = renderHook(() => useCharacterDesigns(), { wrapper });
+  await waitFor(() => expect(result.current.isPending).toBe(false));
+  expect(result.current.data?.map(({ id }) => id)).toEqual([
+    "boots",
+    "jacket",
+    "gloves",
+  ]);
+  expect(result.current.unavailable).toBe(0);
   expect(design).toHaveBeenCalledTimes(2);
 });

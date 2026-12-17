@@ -152,9 +152,16 @@ export const useCharacterDesigns = ({
   const error = library.error ?? models.error;
   const isPending =
     !error && (library.isPending || models.isPending || revised.pending);
+  // The shared directory also lists sprite-only art outside the native catalog.
+  // Explicit selections still need a warning if they have no usable model.
   const unavailable =
     data && !isPending
-      ? (profiles?.length ?? library.data?.length ?? 0) - data.length
+      ? (profiles?.length ??
+          library.data?.filter(
+            ({ id, characterManifest }) =>
+              characterManifest?.format === "model" || baseline?.designs[id],
+          ).length ??
+          0) - data.length
       : 0;
   return {
     data,

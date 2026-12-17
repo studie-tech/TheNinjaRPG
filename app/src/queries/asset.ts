@@ -143,13 +143,13 @@ export const selectCharacterSceneDefinitions = (
     );
 
 /** Insert immutable catalog seeds without overwriting staff-authored changes. */
-export const insertCharacterSeedAsset = (
+export const insertCharacterSeedAssets = (
   client: Pick<DrizzleClient, "insert">,
-  asset: typeof gameAsset.$inferInsert,
+  assets: (typeof gameAsset.$inferInsert)[],
 ) =>
   client
     .insert(gameAsset)
-    .values(asset)
+    .values(assets)
     .onDuplicateKeyUpdate({ set: { id: sql`${gameAsset.id}` } });
 
 /**
