@@ -13,6 +13,7 @@ import {
   type CharacterGroundContact,
   composeCharacterGroundMotion,
 } from "@/libs/rendering/world3d/characterGroundContact";
+import { shieldGuard } from "@/libs/rendering/world3d/characterShield";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type {
   CharacterModelAnimations,
@@ -74,8 +75,8 @@ type OutfitMotionSources = {
   jacketGloves?: boolean;
   sash?: boolean;
   wideWaist?: boolean;
-  wideHat?: boolean;
-  brimWeapon?: boolean;
+  armClearance?: "punch" | "weapon";
+  shieldArm?: 1 | -1;
   raisedJewelry?: boolean;
   walkClearance?: "regular" | "wide";
   drapes?: readonly Drape[];
@@ -102,6 +103,8 @@ export const composeCharacterOutfitMotion = (
   );
 
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
+  if (sources.shieldArm && clip.name === "block")
+    return shieldGuard(clip, sources.shieldArm);
   if (
     (sources.walkClearance && clip.name === "walk") ||
     (sources.wideWaist && sources.gloveClearance === "male" && clip.name === "idle")
@@ -114,8 +117,9 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     sources.sash || sources.wideWaist,
     sources.raisedJewelry && clip.name === "die",
   );
-  return sources.wideHat && (clip.name === "punch" || sources.brimWeapon)
-    ? clearBrim(arms)
+  return sources.armClearance === "weapon" ||
+    (sources.armClearance === "punch" && clip.name === "punch")
+    ? clearRaisedWeapon(arms)
     : arms;
 };
 
@@ -160,7 +164,7 @@ const clearWaist = (clip: AnimationClip, wide: boolean) => {
 
 // Local elbow rotation vectors in degrees. Rotation about the forearm keeps
 // the weapon, fingers and any shield moving together without shifting the shoulder.
-const brimTurns = new Map<string, { left?: Vector3; right?: Vector3 }>([
+const raisedWeaponTurns = new Map<string, { left?: Vector3; right?: Vector3 }>([
   ["punch", { left: new Vector3(0, 0, -45), right: new Vector3(0, 0, 45) }],
   ["thrust", { left: new Vector3(10, -5, 30) }],
   ["block", { right: new Vector3(45, -15, 0) }],
@@ -169,12 +173,12 @@ const brimTurns = new Map<string, { left?: Vector3; right?: Vector3 }>([
   ["throw", { left: new Vector3(0, 0, -45), right: new Vector3(0, 0, 35) }],
 ]);
 
-const brimClips = new WeakMap<AnimationClip, AnimationClip>();
+const raisedWeaponClips = new WeakMap<AnimationClip, AnimationClip>();
 
-const clearBrim = (clip: AnimationClip) => {
-  const turns = brimTurns.get(clip.name);
+const clearRaisedWeapon = (clip: AnimationClip) => {
+  const turns = raisedWeaponTurns.get(clip.name);
   if (!turns) return clip;
-  const cached = brimClips.get(clip);
+  const cached = raisedWeaponClips.get(clip);
   if (cached) return cached;
   const tracks = clip.tracks.map((track) => {
     if (!(track instanceof QuaternionKeyframeTrack)) return track;
@@ -209,7 +213,7 @@ const clearBrim = (clip: AnimationClip) => {
     return adjusted;
   });
   const result = new AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
-  brimClips.set(clip, result);
+  raisedWeaponClips.set(clip, result);
   return result;
 };
 
