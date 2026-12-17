@@ -226,6 +226,10 @@ export const fitCharacterSeparates = (
   >,
   bones?: readonly { name: string }[],
 ) => {
+  if (pinToLeather === "sash") {
+    geometry.scale(0.92, 1, 0.95);
+    return;
+  }
   if (pinToLeather === "scarf") {
     // Fold the wide drape into a neck wrap. The lowered jacket collar follows
     // the chest, so the wrap must stay with it when the head turns.
@@ -367,6 +371,11 @@ export const fitCharacterSeparates = (
     return;
   }
   const position = geometry.getAttribute("position");
+  // Keep the jacket's moving cuffs out of the side seams when the sash draws in the waist.
+  const panels =
+    tuckJacket === "sash"
+      ? connectedPartsInside(geometry, (x) => Math.abs(x) < 0.197)
+      : undefined;
   const regions = geometry.getAttribute("_body_region");
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i),
@@ -415,9 +424,12 @@ export const fitCharacterSeparates = (
       regions.setX(i, forearmRegion);
     // Ease the front and back panels under the skirt waistband, leaving the
     // side seams and the moving cuffs at their fitted width.
-    if (tuckJacket && y < 1.17 && Math.abs(x) < 0.19) {
+    if (tuckJacket && y < 1.17 && (panels ? panels[i] : Math.abs(x) < 0.19)) {
       const taper = Math.min(1, (1.17 - y) / 0.085);
-      position.setZ(i, z * (1 - 0.07 * taper));
+      if (panels) {
+        const width = 1 - 0.12 * taper;
+        position.setXYZ(i, x * width, y, z * width);
+      } else position.setZ(i, z * (1 - 0.07 * taper));
     }
     if (tuckWaist && y > 0.89) {
       const taper = 1 - 0.18 * Math.min(1, (y - 0.89) / 0.045);

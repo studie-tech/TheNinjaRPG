@@ -5486,6 +5486,9 @@ it.each(["Male", "Female"])(
     const legs = wear("LEGS", "legarmour");
     const feet = wear("FEET", "footarmour");
     for (const pieces of [
+      [jacket, wear("WAIST", "sash")],
+      [jacket, wear("HAND_1", "armarmour"), wear("WAIST", "sash")],
+      [jacket, wear("ITEM_1", "scarf"), wear("WAIST", "sash")],
       [jacket, wear("ITEM_1", "scarf")],
       [jacket, wear("WAIST", "scarf"), mask],
       [jacket, wear("ITEM_1", "scarf"), wear("KEYSTONE", "necklace")],
@@ -5562,7 +5565,7 @@ it.each(["Male", "Female"])(
       [jacket, wear("ITEM_1", "beads"), wear("KEYSTONE", "necklace")],
       [belt, wear("HAND_1", "armarmour"), jacket],
       [belt, wear("KEYSTONE", "bracelet"), wear("HAND_1", "armarmour")],
-      [jacket, wear("HAND_1", "armarmour"), wear("WAIST", "sash")],
+      [jacket, wear("LEGS", "skirt"), wear("WAIST", "sash")],
     ]) {
       for (const order of [pieces, [...pieces].reverse()]) {
         expect(
