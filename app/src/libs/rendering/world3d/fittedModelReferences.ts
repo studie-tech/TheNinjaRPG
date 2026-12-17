@@ -3347,6 +3347,8 @@ const guardedLayers = new Set([
   ...starterLayers,
   ...arms,
   ...collars,
+  "helmet-horned",
+  "skirt",
   "leather",
   "belt",
   "headband",
@@ -3364,6 +3366,7 @@ const guardedLayers = new Set([
 // Ignore independent regions when choosing a sleeve or necklace cut. The
 // wardrobe still checks each part's slot, overlap and source revision.
 const guardClearance = new Set([
+  "skirt",
   "belt",
   "boots",
   "footarmour",
@@ -3372,6 +3375,7 @@ const guardClearance = new Set([
 ]);
 const guardSleeveClearance = new Set([
   ...guardClearance,
+  "helmet-horned",
   "glasses",
   "piercing",
   "mask",
@@ -3381,7 +3385,9 @@ const guardSleeveClearance = new Set([
   "gem",
 ]);
 const guardDrapeClearance = new Set([
+  "leather",
   ...guardClearance,
+  "helmet-horned",
   ...arms,
   "glasses",
   "piercing",
@@ -3389,17 +3395,48 @@ const guardDrapeClearance = new Set([
   "crown",
   "gem",
 ]);
-const fitsGuardedOutfit = (layers: readonly Layer[]) =>
-  layers.some(({ slot, profile }) => slot === "WAIST" && profile === "belt") &&
-  layers.filter(({ profile }) => contactRegions.get(profile) === "neck").length <= 1 &&
-  layers.filter(({ profile }) => contactRegions.get(profile) === "forearm").length <=
-    1 &&
-  (!layers.some(({ profile }) => profile === "leather") ||
-    layers.some(({ slot, profile }) => slot === "LEGS" && profile === "pants")) &&
-  layers.every(
-    ({ slot, profile }) =>
-      slot === "head" || slot === "beard" || guardedLayers.has(profile),
-  );
+const guardHelmetClearance = new Set([
+  ...guardSleeveClearance,
+  ...arms,
+  "leather",
+  "plate",
+]);
+const guardCuts = new Map([
+  ["armarmour", guardSleeveClearance],
+  ["bracelet", guardSleeveClearance],
+  ["helmet-horned", guardHelmetClearance],
+  ["piercing", guardHelmetClearance],
+  ["crown", guardHelmetClearance],
+]);
+// A raised helmet clears the neck. Use the chest piece to select the
+// chain length and sleeve shape, regardless of inventory order.
+const fitsGuardedOutfit = (layers: readonly Layer[]) => {
+  const has = (slot: string, id: string) =>
+    layers.some((l) => l.slot === slot && l.profile === id);
+  const helmet = has("HEAD", "helmet-horned");
+  if (
+    helmet &&
+    (!has("LEGS", "pants") || !(has("CHEST", "plate") || has("CHEST", "leather")))
+  )
+    return false;
+  if (!has("WAIST", "belt") && !(helmet && has("WAIST", "skirt"))) return false;
+  if (
+    !helmet &&
+    layers.some((l) => l.profile === "skirt" || l.profile === "helmet-horned")
+  )
+    return false;
+  const occupied = new Set<string>();
+  for (const { slot, profile } of layers) {
+    if (slot === "head" || slot === "beard") continue;
+    if (!guardedLayers.has(profile)) return false;
+    if (profile === "leather" && !has("LEGS", "pants")) return false;
+    const region = contactRegions.get(profile);
+    if (!region || profile === "helmet-horned") continue;
+    if (occupied.has(region)) return false;
+    occupied.add(region);
+  }
+  return true;
+};
 
 const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
   const has = (id: string) => layers.some(({ profile }) => profile === id);
@@ -3464,7 +3501,10 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
     if (profile === "crown") return !band;
     if (profile === "legarmour") return !has("tabi") && !has("footarmour");
     if (profile === "gloves") return true;
-    if (profile === "armarmour" || profile === "bracelet") return !has("sash");
+    if (
+      ["armarmour", "bracelet", "helmet-horned", "piercing", "crown"].includes(profile)
+    )
+      return !has("sash");
     if (profile === "beads" || profile === "sash") return !leather;
     return [
       "gem",
@@ -4806,9 +4846,7 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
             fits,
             starterLayers,
             layerClearance(profile, inner.profile),
-            guarded && (profile === "armarmour" || profile === "bracelet")
-              ? guardSleeveClearance
-              : undefined,
+            guarded ? guardCuts.get(profile) : undefined,
           );
           if (!shape) return;
           result.set(profile, shape);
@@ -4817,7 +4855,12 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
       }
       const shapes = neckDrapes.get(profile);
       if (shapes) {
-        const garment = appearance.layers.find((layer) => shapes.has(layer.profile));
+        const garment =
+          (guarded &&
+            appearance.layers.find(
+              (l) => l.slot === "CHEST" && shapes.has(l.profile),
+            )) ||
+          appearance.layers.find((layer) => shapes.has(layer.profile));
         if (garment) {
           const shape = layerShape(
             visibleLayers,
