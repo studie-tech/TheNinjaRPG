@@ -20,6 +20,7 @@ import {
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
   resolveFittedOutfit,
+  tuckedClaspFor,
   usesWorkshopProportions,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
@@ -6341,6 +6342,82 @@ it.each(["Male", "Female"])(
           belt,
           boots,
         ]),
+        lookup,
+      ),
+    ).toBeUndefined();
+  },
+);
+
+it.each(["Male", "Female"])(
+  "keeps the %s scarf clasp on the tucked fold and the jacket pendant on its panel",
+  (gender) => {
+    const base = resolveSpriteAppearance({ gender });
+    const wear = (slot: string, profile: string) => ({ slot, profile, color: "black" });
+    const scarf = wear("ITEM_5", "scarf");
+    const necklace = wear("KEYSTONE", "necklace");
+    const belt = wear("WAIST", "belt");
+    const greaves = [wear("LEGS", "legarmour"), wear("FEET", "footarmour"), belt];
+    const headband = wear("HEAD", "headband");
+    const hood = wear("HEAD", "hood-horned");
+    for (const [jewel, layers] of [
+      [
+        "necklace",
+        [
+          headband,
+          wear("CHEST", "kitsune-armor"),
+          ...greaves,
+          wear("ITEM_4", "mask"),
+          scarf,
+          necklace,
+        ],
+      ],
+      [
+        "beads",
+        [
+          headband,
+          wear("CHEST", "plate"),
+          ...greaves,
+          wear("piercing", "piercing"),
+          scarf,
+          wear("ITEM_4", "beads"),
+        ],
+      ],
+    ] as const) {
+      const refs = fittedModelReferences(
+        withSpriteEquipment(base, [...layers]),
+        lookup,
+      );
+      expect(tuckedClaspFor(refs)).toBe(jewel);
+      expect(refs?.get("scarf")?.sha256).toBe(fitted.scarf.withHeadwear.sha256);
+      expect(refs?.get(jewel)?.sha256).toBe(fitted[jewel].withHighScarf.sha256);
+      expect(
+        fittedModelReferences(withSpriteEquipment(base, [...layers].reverse()), lookup),
+      ).toEqual(refs);
+    }
+    const jacket = [
+      hood,
+      wear("CHEST", "leather"),
+      wear("LEGS", "skirt"),
+      wear("FEET", "boots"),
+      belt,
+      necklace,
+    ];
+    const wrapped = fittedModelReferences(
+      withSpriteEquipment(base, [...jacket, scarf]),
+      lookup,
+    );
+    expect(wrapped?.get("scarf")?.sha256).toBe(fitted.scarf.aroundHood.sha256);
+    expect(wrapped?.get("necklace")?.sha256).toBe(fitted.necklace.pinnedToCloak.sha256);
+    expect(tuckedClaspFor(wrapped)).toBeUndefined();
+    const stacked = fittedModelReferences(
+      withSpriteEquipment(base, [...jacket, wear("ITEM_1", "beads")]),
+      lookup,
+    );
+    expect(stacked?.get("necklace")).toEqual(wrapped?.get("necklace"));
+    expect(stacked?.get("beads")?.sha256).toBe(fitted.beads.withLowScarf.sha256);
+    expect(
+      fittedModelReferences(
+        withSpriteEquipment(base, [...jacket, scarf, wear("ITEM_1", "beads")]),
         lookup,
       ),
     ).toBeUndefined();
