@@ -511,8 +511,25 @@ it("widens a guided view to include the player and a distant destination without
       expect(Math.abs(screen.y)).toBeLessThan(0.9);
     }
   }
+  const wide = f.game.camera.zoom;
+  f.state.cameraFocus = { kind: "tile", sector: 724, x: 5, y: 4 };
+  scene.recenter();
+  for (let frame = 0; frame < 60; frame++) f.advance(7000 + frame * 100);
+  expect(f.game.camera.zoom).toBeGreaterThan(wide);
+  expect(f.game.camera.zoom).toBe(f.options.initialZoom);
+  f.game.camera.zoom = 1.8;
+  f.game.camera.updateProjectionMatrix();
+  changed?.();
+  f.state.cameraFocus = { kind: "tile", sector: 724, x: 11, y: 10 };
+  for (let frame = 0; frame < 60; frame++) f.advance(13000 + frame * 100);
+  expect(f.game.camera.zoom).toBeLessThan(1.8);
+  f.state.cameraFocus = null;
+  scene.recenter();
+  for (let frame = 0; frame < 60; frame++) f.advance(19000 + frame * 100);
+  expect(f.game.camera.zoom).toBe(1.8);
   await new Promise((resolve) => setTimeout(resolve, 350));
-  expect(f.options.onZoom).not.toHaveBeenCalled();
+  expect(f.options.onZoom).toHaveBeenCalledTimes(1);
+  expect(f.options.onZoom).toHaveBeenCalledWith(1.8);
   scene.dispose();
 });
 

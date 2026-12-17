@@ -411,6 +411,7 @@ export const createWorldTravelScene = async (
         game.controls.update();
       }
       game.camera.updateMatrixWorld(true);
+      let targetZoom = preferredZoom;
       if (own && focus && !manualCamera) {
         const bounds = focusBounds
           .makeEmpty()
@@ -423,16 +424,29 @@ export const createWorldTravelScene = async (
           .expandByScalar(WORLD_HEX_RADIUS);
         const box = projectBounds(bounds);
         const rect = game.canvas.getBoundingClientRect();
-        const fit =
-          box &&
-          Math.min(1, (rect.width * 0.8) / box.width, (rect.height * 0.8) / box.height);
-        if (fit && fit < 0.999) {
-          // Widen guidance without persisting an automatic adjustment as the player's zoom.
-          game.camera.zoom = Math.max(game.controls.minZoom, game.camera.zoom * fit);
-          publishedZoom = game.camera.zoom;
-          if (zoomTimer) clearTimeout(zoomTimer);
-          game.camera.updateProjectionMatrix();
+        // Orthographic screen extents scale linearly with zoom. Fit against the
+        // player's preference even when the last speaker needed a wider frame.
+        if (box && rect.width && rect.height) {
+          const fit = Math.min(
+            (rect.width * 0.8) / box.width,
+            (rect.height * 0.8) / box.height,
+          );
+          targetZoom = Math.max(
+            game.controls.minZoom,
+            Math.min(preferredZoom, game.camera.zoom * fit),
+          );
         }
+      }
+      if (!manualCamera && Math.abs(targetZoom - game.camera.zoom) > 0.000001) {
+        // Reveal a distant target immediately. Ease back as the cast closes in.
+        const gap = targetZoom - game.camera.zoom;
+        const easing = !reduced && gap > 0.001;
+        if (easing) cameraMoving = true;
+        displayedZoom = easing
+          ? game.camera.zoom + gap * -Math.expm1(-8 * delta)
+          : targetZoom;
+        game.camera.zoom = displayedZoom;
+        game.camera.updateProjectionMatrix();
       }
       reportAnchors();
       const rect = game.canvas.getBoundingClientRect();
@@ -681,7 +695,7 @@ export const createWorldTravelScene = async (
               ),
               new Vector3(0, 40, 35),
             );
-            game.camera.zoom = options.initialZoom;
+            game.camera.zoom = displayedZoom = preferredZoom;
             game.camera.updateProjectionMatrix();
             manualCamera = false;
           }
@@ -765,14 +779,15 @@ export const createWorldTravelScene = async (
     if (!down.size) suppressTap = false;
   };
   const changed = () => {
-    if (publishedZoom !== game.camera.zoom) {
-      publishedZoom = game.camera.zoom;
+    if (displayedZoom !== game.camera.zoom) {
+      displayedZoom = preferredZoom = game.camera.zoom;
       if (zoomTimer) clearTimeout(zoomTimer);
-      zoomTimer = setTimeout(() => options.onZoom(publishedZoom), 300);
+      zoomTimer = setTimeout(() => options.onZoom(preferredZoom), 300);
     }
     wake();
   };
-  let publishedZoom = options.initialZoom;
+  let preferredZoom = options.initialZoom;
+  let displayedZoom = preferredZoom;
   let zoomTimer: ReturnType<typeof setTimeout> | undefined;
   game.controls.mouseButtons.LEFT = MOUSE.PAN;
   game.controls.mouseButtons.RIGHT = MOUSE.ROTATE;
