@@ -5975,3 +5975,57 @@ it("rejects malformed or conflicting copies when resolving shared surfaces", asy
     ),
   ).toBeUndefined();
 });
+
+it.each(["Male", "Female"])(
+  "fits the %s jacket with hood, skirt and arm guards in both waist layouts",
+  async (gender) => {
+    const base = resolveSpriteAppearance({ gender, attributes: ["Long Hair"] });
+    const wear = (slot: string, profile: string) => ({ slot, profile, color: "brown" });
+    const jacket = wear("CHEST", "leather");
+    const guard = wear("HAND_1", "armarmour");
+    const belt = wear("WAIST", "belt");
+    const chain = wear("KEYSTONE", "necklace");
+    const boots = wear("FEET", "boots");
+    for (const lower of [
+      [wear("LEGS", "pants"), wear("WAIST", "skirt")],
+      [wear("LEGS", "skirt"), belt],
+    ]) {
+      const look = withSpriteEquipment(base, [
+        jacket,
+        guard,
+        boots,
+        chain,
+        wear("HEAD", "hood-horned"),
+        wear("ITEM_1", "mask"),
+        ...lower,
+      ]);
+      const fit = await resolveFittedOutfit(look, lookup);
+      expect(fit?.references.get("armarmour")?.sha256).toBe(
+        fitted.armarmour.overSleeves.sha256,
+      );
+      expect(fit?.references.get("necklace")?.sha256).toBe(
+        fitted.necklace.pinnedToCloak.sha256,
+      );
+      expect(fit?.references.has("skirt")).toBe(true);
+      expect(
+        (
+          await resolveFittedOutfit(
+            { ...look, layers: [...look.layers].reverse() },
+            lookup,
+          )
+        )?.references,
+      ).toEqual(fit?.references);
+    }
+    const greaves = withSpriteEquipment(base, [
+      jacket,
+      belt,
+      boots,
+      chain,
+      guard,
+      wear("LEGS", "legarmour"),
+    ]);
+    expect(fittedModelReferences(greaves, lookup)?.get("armarmour")?.sha256).toBe(
+      fitted.armarmour.overSleeves.sha256,
+    );
+  },
+);
