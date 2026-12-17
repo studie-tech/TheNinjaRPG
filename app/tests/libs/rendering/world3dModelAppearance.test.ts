@@ -1753,6 +1753,7 @@ describe("3D appearance selection", () => {
     ["shuriken", "throw", "throw"],
     ["paired-daggers", "punch", "paired"],
     ["paired-katana", "punch", "paired"],
+    ["oathkeeper-lantern-kit", "punch", "paired"],
     ["wayfinder-compass-spike-kit", "punch", "paired"],
     ["bow", "shoot", undefined],
   ] as const)(
@@ -1786,6 +1787,25 @@ describe("3D appearance selection", () => {
       expect(unfitted[0]?.armClearance).toBeUndefined();
     },
   );
+
+  it.each([
+    ["sickle", "wide"],
+    ["fan", "wide"],
+    ["caged-crystal-staff", "staff"],
+  ] as const)("fits the raised %s only in the drawing hand", (id, grip) => {
+    const definitions = new Map([[id, { ...profile("sword"), profile: id }]]);
+    for (const mirror of [false, true]) {
+      const appearance: SpriteAppearance = {
+        version: 1,
+        body: "female",
+        layers: [{ slot: "HAND_1", profile: id, color: "gray", mirror }],
+      };
+      const fit = (fitted: boolean) =>
+        characterModelAppearancePlan(appearance, definitions, "shoot", fitted);
+      expect(fit(true)[0]?.raisedGrip).toBe(mirror ? undefined : grip);
+      expect(fit(false)[0]?.raisedGrip).toBeUndefined();
+    }
+  });
 
   it("uses paired clearance only when independent weapons occupy both hands", () => {
     const definitions = new Map([["sword", profile("sword")]]);
