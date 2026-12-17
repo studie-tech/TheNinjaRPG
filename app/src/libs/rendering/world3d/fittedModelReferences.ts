@@ -447,6 +447,11 @@ for (const collar of jewelryCollars) {
 for (const key of beadEnds.keys()) layeredFits.add(key);
 
 export const coveredBeadEnds = (layers: SpriteAppearance["layers"]) => {
+  if (
+    layers.some(({ profile }) => profile === "robe") &&
+    layers.some(({ profile }) => profile === "hood" || profile === "hood-horned")
+  )
+    return 5;
   const collar = layers.find(({ profile }) => hasJewelryCollar(profile));
   if (!collar) return;
   for (const { profile } of layers) {
@@ -456,6 +461,26 @@ export const coveredBeadEnds = (layers: SpriteAppearance["layers"]) => {
 };
 
 const drapeOver = new Map<string, string>();
+for (const top of ["robe", "kitsune-armor", "rugged-flak-jacket"]) {
+  allowThirdLayer(top, "plate", ["armarmour", "bracelet"]);
+}
+allowThirdLayer("armarmour", "bracelet", [...collars, "robe", "gloves"]);
+allowThirdLayer("gloves", "bracelet", ["plate", "rugged-flak-jacket"]);
+allowThirdLayer("rugged-flak-jacket", "armarmour", ["beads"]);
+allowThirdLayer("robe", "beads", [
+  "helmet-horned",
+  "hood",
+  "hood-horned",
+  "plate",
+  "scarf",
+]);
+allowThirdLayer("wide-hat", "plate", ["robe", "rugged-flak-jacket"]);
+drapeOver.set(layerKey("armarmour", "plate", "robe"), "robe");
+drapeOver.set(layerKey("bracelet", "plate", "armarmour"), "plate");
+drapeOver.set(
+  layerKey("bracelet", "plate", "rugged-flak-jacket"),
+  "rugged-flak-jacket",
+);
 // A skirt sits below the sash. Keep the sash cut for the outer top.
 for (const top of [...collars, "robe"])
   drapeOver.set(layerKey("skirt", "sash", top), top);
@@ -518,7 +543,9 @@ const allowMantle = (outer: string, accessories: readonly string[]) => {
   mantleFits.set(outer, accessories);
 };
 allowMantle(shortFoxEars, ["beads"]);
+allowMantle("helmet-horned", ["piercing"]);
 allowMantle("plate", [
+  "wide-hat",
   "armarmour",
   "beads",
   "bracelet",
@@ -528,8 +555,9 @@ allowMantle("plate", [
 ]);
 allowMantle("armarmour", ["bracelet"]);
 allowMantle("beads", ["kitsune-armor"]);
-allowMantle("robe", ["beads", "plate"]);
+allowMantle("robe", ["armarmour", "beads", "plate"]);
 allowMantle("rugged-flak-jacket", [
+  "wide-hat",
   "armarmour",
   "beads",
   "bracelet",

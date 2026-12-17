@@ -753,8 +753,33 @@ describe("3D appearance selection", () => {
       ).map((piece) => piece.pinToLeather);
     expect(plan("armarmour")).toEqual([undefined, "mantle", undefined]);
     expect(plan("beads")).toEqual([undefined, "mantle", undefined]);
-    expect(plan("wide-hat")).not.toContain("mantle");
+    expect(plan("wide-hat")).toEqual([undefined, "mantle", undefined]);
+    expect(plan("crown")).not.toContain("mantle");
     expect(plan("armarmour", false)).not.toContain("mantle");
+  });
+
+  it("stacks guards above the bracelet on fitted sleeves independently of dressing order", () => {
+    const ids = ["plate", "armarmour", "bracelet"] as const;
+    const layers = ids.map((profile, i) => ({
+      profile,
+      slot: i === 0 ? "CHEST" : `ITEM_${i}`,
+      color: "red",
+    }));
+    const definitions = new Map(ids.map((id) => [id, profile(id)]));
+    for (const order of [layers, [...layers].reverse()]) {
+      const plan = characterModelAppearancePlan(
+        { version: 1, body: "female", layers: order },
+        definitions,
+        "walk",
+        true,
+      );
+      expect(plan.flatMap((p) => (p.jacketCuff ? [p.jacketCuff] : []))).toEqual(
+        order
+          .map((l) => l.profile)
+          .filter((id) => id !== "plate")
+          .map((id) => ({ profile: id, body: "female", stacked: "layered" })),
+      );
+    }
   });
 
   it("folds a raised cloak under hair supplied by fox ears", () => {
