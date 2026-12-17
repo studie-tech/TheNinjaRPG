@@ -497,6 +497,16 @@ export const commentsRouter = createTRPCRouter({
       }
 
       const lastReadAt = convo.isPublic ? undefined : new Date();
+      // A banned/silenced player may still reply to their own ticket from any view, so
+      // the composer needs the ticket's creator even where the client does not know it.
+      const needsTicketCreator =
+        convo.isStaffAvailable &&
+        !convo.supportTicketCreatorId &&
+        (user.isBanned || user.isSilenced);
+      const supportTicketCreatorId = needsTicketCreator
+        ? ((await findSupportTicketForConversation(ctx.drizzle, convo))
+            ?.createdByUserId ?? null)
+        : convo.supportTicketCreatorId;
       const [comments] = await Promise.all([
         selectConversationCommentForGetConversationComments(
           ctx.drizzle,
@@ -522,7 +532,7 @@ export const commentsRouter = createTRPCRouter({
         : comments;
       return {
         restrictionMessage: null,
-        convo: { ...convo, ...(lastReadAt && { lastReadAt }) },
+        convo: { ...convo, supportTicketCreatorId, ...(lastReadAt && { lastReadAt }) },
         data: shownComments,
         nextCursor: nextCursor,
       };

@@ -11,7 +11,11 @@ import {
 } from "@/drizzle/schema";
 import { Pusher } from "@/libs/pusher";
 import { commentsRouter } from "@/server/api/routers/comments";
-import { RESTRICTED_PUBLIC_TICKET_REPLY_MESSAGE } from "@/utils/permissions";
+import {
+  getConversationComposeRestriction,
+  RESTRICTED_PUBLIC_TICKET_REPLY_MESSAGE,
+  RESTRICTED_SUPPORT_TICKET_REPLY_MESSAGE,
+} from "@/utils/permissions";
 import { insertUsers } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
 import {
@@ -117,6 +121,56 @@ describeWithDatabase("support ticket status after a comment", () => {
       expect(await ticketStatus()).toBe("IN_PROGRESS");
     },
   );
+
+  it("lets a banned creator reply to their ticket from the inbox", async () => {
+    await insertTicket("WAITING_FOR_USER");
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ isBanned: true })
+      .where(eq(userData.userId, "player"));
+    // The inbox opens the conversation by ID and passes no ticket to the composer.
+    const api = await callerFor(commentsRouter, "player");
+    const page = await api.getConversationComments({
+      convo_id: "ticket-convo",
+      limit: 10,
+    });
+    expect(page.convo?.supportTicketCreatorId).toBe("player");
+    const player = { userId: "player", isBanned: true, isSilenced: false, level: 50 };
+    expect(getConversationComposeRestriction(player, page.convo)).toBeNull();
+    await reply("player");
+    expect(await ticketStatus()).toBe("WAITING_FOR_STAFF");
+  });
+
+  it("keeps a banned member out of a ticket someone else created", async () => {
+    await insertTicket("OPEN");
+    await insertUsers([
+      { userId: "friend", username: "friend", level: 50, isSilenced: true },
+    ]);
+    const db = await getTestDatabase();
+    await db
+      .insert(user2conversation)
+      .values({ userId: "friend", conversationId: "ticket-convo" });
+    const api = await callerFor(commentsRouter, "friend");
+    const page = await api.getConversationComments({
+      convo_id: "ticket-convo",
+      limit: 10,
+    });
+    const friend = { userId: "friend", isBanned: false, isSilenced: true, level: 50 };
+    expect(getConversationComposeRestriction(friend, page.convo)).toBe(
+      RESTRICTED_SUPPORT_TICKET_REPLY_MESSAGE,
+    );
+    const result = await api.createConversationComment({
+      object_id: "ticket-convo",
+      comment: "Can I chime in here?",
+      quoteIds: null,
+      senderId: null,
+    });
+    expect(result).toMatchObject({
+      success: false,
+      message: RESTRICTED_SUPPORT_TICKET_REPLY_MESSAGE,
+    });
+  });
 
   it("does not reopen a resolved ticket on a reply", async () => {
     await insertTicket("RESOLVED");

@@ -264,6 +264,27 @@ test("conversation compose restriction lets banned users reply to their own tick
   expect(compose(banned, staffConvo, null)).toBe(RESTRICTED_STAFF_CONVERSATION_MESSAGE);
 });
 
+test("conversation compose restriction reads the ticket creator from the conversation", () => {
+  const banned = { userId: "me", isBanned: true, isSilenced: false, level: 50 };
+  const ownTicket = {
+    sendRestriction: null,
+    isStaffAvailable: true,
+    supportTicketCreatorId: "me",
+  };
+  const otherTicket = { ...ownTicket, supportTicketCreatorId: "other" };
+  const compose = getConversationComposeRestriction;
+
+  // Inbox and chat panel open a ticket without knowing it; the server-attached creator decides.
+  expect(compose(banned, ownTicket)).toBeNull();
+  expect(compose(banned, ownTicket, undefined)).toBeNull();
+  expect(compose(banned, otherTicket)).toBe(RESTRICTED_SUPPORT_TICKET_REPLY_MESSAGE);
+  expect(compose(banned, { ...ownTicket, isPublic: true })).toBe(
+    RESTRICTED_PUBLIC_TICKET_REPLY_MESSAGE,
+  );
+  // A creator the caller passes explicitly still wins.
+  expect(compose(banned, otherTicket, "me")).toBeNull();
+});
+
 test("conversation compose restriction keeps banned users out of their public tickets", () => {
   const banned = { userId: "me", isBanned: true, isSilenced: false, level: 50 };
   const silenced = { ...banned, isBanned: false, isSilenced: true };

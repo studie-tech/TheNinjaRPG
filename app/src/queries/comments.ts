@@ -527,7 +527,7 @@ export const findUserDataForGetConversationComments = (
 ) =>
   client.query.userData.findFirst({
     where: eq(userData.userId, ctx.userId),
-    columns: { role: true },
+    columns: { role: true, isBanned: true, isSilenced: true },
   });
 
 /**
