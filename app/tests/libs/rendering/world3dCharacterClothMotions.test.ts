@@ -535,7 +535,7 @@ it("settles jacket side panels and long tips while retaining the collar, centre 
   locks.dispose();
 });
 
-it("settles the cloak and hair together while preserving collar and wind weights", () => {
+it("settles the cloak before the hair while preserving collar and wind weights", () => {
   const base = new Bone();
   base.name = "base";
   const chest = new Bone();
@@ -571,6 +571,9 @@ it("settles the cloak and hair together while preserving collar and wind weights
   expect(fall.tracks).toHaveLength(0);
   const mixer = new AnimationMixer(base);
   mixer.clipAction(clip).setLoop(LoopOnce, 1).play().clampWhenFinished = true;
+  mixer.setTime(1.6);
+  expect(bones[cloak.ends]?.position.z).toBeGreaterThan(0);
+  expect(bones[hair.ends]?.position.z).toBe(0);
   mixer.setTime(1.96);
   for (const part of [cloak, hair]) expect(bones[part.ends]?.position.z).toBeCloseTo(1);
   mixer.setTime(0);
