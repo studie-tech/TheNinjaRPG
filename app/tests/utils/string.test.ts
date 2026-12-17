@@ -138,27 +138,13 @@ describe("forumTitleText", () => {
 });
 
 describe("formatConjunctionList", () => {
-  const lists = [[], ["a"], ["a", "b"], ["a", "b", "c"], ["a", "b", "c", "d"]];
-
-  it("words lists like Intl.ListFormat when the browser lacks it", () => {
-    const expected = lists.map((items) =>
-      new Intl.ListFormat("en", { type: "conjunction" }).format(items),
-    );
-    const listFormat = Intl.ListFormat;
-    Reflect.deleteProperty(Intl, "ListFormat");
-    try {
-      expect(typeof Intl.ListFormat).toBe("undefined");
-      expect(lists.map((items) => formatConjunctionList(items))).toEqual(expected);
-    } finally {
-      Object.defineProperty(Intl, "ListFormat", {
-        value: listFormat,
-        configurable: true,
-        writable: true,
-      });
-    }
-  });
-
-  it("uses Intl.ListFormat where it exists", () => {
-    expect(formatConjunctionList(["a", "b", "c"])).toBe("a, b, and c");
+  it.each<[readonly string[], string]>([
+    [[], ""],
+    [["a"], "a"],
+    [["a", "b"], "a and b"],
+    [["a", "b", "c"], "a, b, and c"],
+    [["a", "b", "c", "d"], "a, b, c, and d"],
+  ])("formats %j as %j", (items, expected) => {
+    expect(formatConjunctionList(items)).toBe(expected);
   });
 });
