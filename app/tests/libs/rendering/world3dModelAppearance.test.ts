@@ -421,6 +421,38 @@ describe("3D appearance selection", () => {
     expect(vertices.getY(1)).toBeCloseTo(1.516, 5);
     expect(vertices.getX(2)).toBeCloseTo(0.08, 5);
   });
+  it("keeps the folded cloak below the flared helmet without lowering the cape", () => {
+    const plan = characterModelAppearancePlan(
+      {
+        version: 1,
+        body: "female",
+        layers: [
+          { slot: "CHEST", profile: "hooded-cloak", color: "black" },
+          { slot: "HEAD", profile: "helmet-horned", color: "gold" },
+        ],
+      },
+      new Map([
+        ["hooded-cloak", profile("hooded-cloak")],
+        ["helmet-horned", profile("helmet-horned", { category: "headgear" })],
+      ]),
+      "die",
+      true,
+      "shoulders",
+    );
+    expect(plan[0]?.hoodFold).toBe("helmet");
+    expect(plan[1]?.hoodFold).toBeUndefined();
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(
+      new Float32Array([0, 1.46, -0.1, 0, 1.37, -0.1, 0, 1.25, -0.1]),
+      3,
+    );
+    geometry.setAttribute("position", vertices);
+    foldCharacterHood(geometry, "helmet");
+    expect(vertices.getY(0)).toBeCloseTo(1.436, 5);
+    expect(vertices.getY(1)).toBeCloseTo(1.358, 5);
+    expect(vertices.getY(2)).toBe(1.25);
+    expect(geometry.boundingBox?.max.y).toBeCloseTo(1.436, 5);
+  });
   it("lowers both sides of the cloak rim beneath a scarf without pulling the cape", () => {
     const geometry = new BufferGeometry();
     const vertices = new BufferAttribute(

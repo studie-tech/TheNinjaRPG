@@ -152,16 +152,17 @@ export const lowerCharacterCollar = (geometry: BufferGeometry, drop: number) => 
 /** Ease the back of the hood below the hair without disturbing the clasp or lower drape. */
 export const foldCharacterHood = (
   geometry: BufferGeometry,
-  fit: "shoulders" | "tail" | "scarf",
+  fit: "shoulders" | "tail" | "scarf" | "helmet",
 ) => {
   const raised = fit === "shoulders";
   const position = geometry.getAttribute("position");
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i),
       z = position.getZ(i);
-    if (fit === "scarf") {
-      // Compress the upper edge under the wrap without moving the cape below it.
-      position.setY(i, y - 0.05 * MathUtils.clamp((y - 1.28) / 0.18, 0, 1));
+    if (fit === "scarf" || fit === "helmet") {
+      // The helmet flares at the nape as the head tips back during a fall.
+      const drop = fit === "helmet" ? 0.024 : 0.05;
+      position.setY(i, y - drop * MathUtils.clamp((y - 1.28) / 0.18, 0, 1));
       continue;
     }
     const fold = raised
