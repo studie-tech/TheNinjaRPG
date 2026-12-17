@@ -13,7 +13,7 @@ import { chunkArray } from "@/utils/array";
  * primary-key batches, each its own autocommit statement. Call it with the root client AFTER
  * the transaction that inserted the announcement has committed: inside a transaction the
  * batches would keep every row lock until commit, which is the stall this avoids. Players
- * created mid-broadcast may be skipped, as they were when the single statement committed.
+ * created after the scan passes their key may not receive that broadcast.
  *
  * Keyset SELECT pages are fetched in larger chunks (`selectBatchSize`) and split into
  * sequential `updateBatchSize` writes so round-trips stay low while each UPDATE stays under

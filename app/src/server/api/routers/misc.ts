@@ -252,7 +252,7 @@ export const miscRouter = createTRPCRouter({
         sender,
         input,
       );
-      // Every row, AI included, as before; batched so no player stays row-locked throughout.
+      // Staff announcements target every row (AI included), batched so no player stays row-locked.
       await broadcastAnnouncement(ctx.drizzle, Number(announcement.insertId), {
         players: false,
       });

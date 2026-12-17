@@ -144,8 +144,8 @@ export const notifyTerritoryWarChanged = async () => {
  * The caller owns the transaction so the guarded reward and announcement INSERT commit
  * together; this helper never starts its own transaction. Players' unread counters are
  * not touched here: the caller passes the returned announcement id to
- * `broadcastAnnouncement` after commit, because one all-player UPDATE inside the
- * transaction row-locked every player.
+ * `broadcastAnnouncement` after commit, because an all-player UPDATE inside the
+ * transaction would hold row locks on every player until commit.
  */
 export const resolveTerritoryWar = async (
   client: DrizzleClient,
