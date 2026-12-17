@@ -6,12 +6,14 @@ import * as access from "@/hooks/useRequireRole";
 import * as preview from "@/layout/CharacterPreview";
 import * as thumbnail from "@/layout/CharacterThumbnail";
 import * as content from "@/layout/ContentBox";
+import { defaultCharacterPlaygroundRecipe } from "@/libs/characterSprites/playground";
 import { CharacterPlaygroundScreen } from "@/screens/manual/character_playground/CharacterPlaygroundScreen";
 import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
 import { characterAssets } from "../../setup/characterSprites";
+import { deferred } from "../../setup/deferred";
 
 beforeEach(() => installBrowserGlobals());
 
@@ -42,23 +44,7 @@ const Preview = ({
 it("inspects native motion and retains each staff character’s look across remounts", async () => {
   let now = 1000;
   vi.spyOn(performance, "now").mockImplementation(() => now);
-  vi.spyOn(access, "useRequireRole").mockReturnValue({
-    hasAccess: true,
-    userData: { userId: "staff-preview" },
-  } as ReturnType<typeof access.useRequireRole>);
-  vi.spyOn(designs, "useCharacterDesigns").mockReturnValue({
-    data: characterAssets.map((asset) => ({ ...asset, hidden: false })),
-    isPending: false,
-    error: null,
-    refetch: vi.fn(),
-  } as unknown as ReturnType<typeof designs.useCharacterDesigns>);
-  vi.spyOn(preview, "CharacterPreview").mockImplementation(Preview);
-  vi.spyOn(content, "default").mockImplementation(({ children }) => (
-    <section>{children}</section>
-  ));
-  vi.spyOn(thumbnail, "CharacterThumbnail").mockImplementation(({ label }) => (
-    <span>{label}</span>
-  ));
+  setupPlayground();
   const view = render(<CharacterPlaygroundScreen />),
     slider = view.getByLabelText("Animation position") as HTMLInputElement,
     read = () => JSON.parse(view.getByTestId("native-inspection").textContent!);
@@ -108,4 +94,69 @@ it("inspects native motion and retains each staff character’s look across remo
     JSON.parse(other.getByTestId("native-inspection").textContent!).appearance.body,
   ).toBe("male");
   localStorage.removeItem("character-playground:another-staff-preview");
+});
+
+function setupPlayground() {
+  vi.spyOn(access, "useRequireRole").mockReturnValue({
+    hasAccess: true,
+    userData: { userId: "staff-preview" },
+  } as ReturnType<typeof access.useRequireRole>);
+  vi.spyOn(designs, "useCharacterDesigns").mockReturnValue({
+    data: characterAssets.map((asset) => ({ ...asset, hidden: false })),
+    isPending: false,
+    error: null,
+    refetch: vi.fn(),
+  } as unknown as ReturnType<typeof designs.useCharacterDesigns>);
+  vi.spyOn(preview, "CharacterPreview").mockImplementation(Preview);
+  vi.spyOn(content, "default").mockImplementation(({ children }) => (
+    <section>{children}</section>
+  ));
+  vi.spyOn(thumbnail, "CharacterThumbnail").mockImplementation(({ label }) => (
+    <span>{label}</span>
+  ));
+}
+
+it("reviews a bounded local look before applying it and keeps the previous draft for undo", async () => {
+  setupPlayground();
+  const view = render(<CharacterPlaygroundScreen />);
+  const read = () =>
+    JSON.parse(view.getByTestId("native-inspection").textContent!).appearance;
+  const before = read();
+  fireEvent.click(view.getByRole("button", { name: "Share look" }));
+  const file = await view.findByLabelText("Open a JSON look");
+  const load = view.getByRole("button", { name: "Load look" });
+  const choose = (value: Partial<File>) =>
+    fireEvent.change(file, { target: { files: [value] } });
+  const text = vi.fn(async () => "");
+  choose({ size: 65537, text });
+  expect((await view.findByRole("alert")).textContent).toContain("64 KB");
+  expect(text).not.toHaveBeenCalled();
+  choose({
+    size: 1,
+    text: async () => {
+      throw new Error("read failed");
+    },
+  });
+  await view.findByText(/could not read/i);
+  choose({ size: 0, text: async () => "" });
+  await view.findByText(/file is empty/i);
+  choose({ size: 1, text: async () => "{" });
+  await view.findByDisplayValue("{");
+  fireEvent.click(load);
+  await view.findByText(/not valid JSON/i);
+  expect(read()).toEqual(before);
+  const slow = deferred<string>();
+  choose({ size: 3, text: () => slow.promise });
+  const recipe = { ...defaultCharacterPlaygroundRecipe(), body: "female" };
+  const raw = JSON.stringify(recipe);
+  choose({ size: raw.length, text: async () => raw });
+  await view.findByDisplayValue(raw);
+  await act(async () => slow.resolve("old"));
+  expect(view.getByDisplayValue(raw)).toBeTruthy();
+  expect(read()).toEqual(before);
+  fireEvent.click(load);
+  await view.findByText("Look imported");
+  expect(read().body).toBe("female");
+  fireEvent.click(view.getByRole("button", { name: "Undo" }));
+  expect(read()).toEqual(before);
 });

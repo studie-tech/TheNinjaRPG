@@ -192,12 +192,14 @@ export const characterPlaygroundAppearance = (
     .map(({ enabled: _enabled, ...layer }) => layer),
 });
 
+export const characterRecipeByteLimit = 64 * 1024;
+
 /** Reject unknown library references before mounting a renderer or importing an unbounded draft. */
 export const parseCharacterPlaygroundRecipe = (
   text: string,
   configs: ReadonlyMap<string, CharacterDesignConfig>,
 ) => {
-  if (new TextEncoder().encode(text).byteLength > 64 * 1024)
+  if (new TextEncoder().encode(text).byteLength > characterRecipeByteLimit)
     throw new Error("Character recipes must be at most 64 KB.");
   const parsed = characterPlaygroundRecipeValidator.safeParse(JSON.parse(text));
   if (!parsed.success)

@@ -9,7 +9,7 @@ import {
   Share2,
   Undo2,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -43,6 +44,7 @@ import {
 import {
   changePlaygroundBody,
   characterPlaygroundAppearance,
+  characterRecipeByteLimit,
   defaultCharacterPlaygroundRecipe,
   parseCharacterPlaygroundRecipe,
   wearCharacterDesign,
@@ -97,6 +99,32 @@ function CharacterPlayground({ userId }: { userId: string }) {
   const [recipeText, setRecipeText] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const recipeInput = useRef<HTMLInputElement>(null);
+  const [recipeFile, setRecipeFile] = useState<File | null>(null);
+  useEffect(() => {
+    if (!recipeFile) return;
+    let cancelled = false;
+    void recipeFile.text().then(
+      (text) => {
+        if (cancelled) return;
+        if (!text.trim()) {
+          if (recipeInput.current) recipeInput.current.value = "";
+          setError("The file is empty. Choose a saved JSON look.");
+        }
+        setRecipeText(text);
+        setRecipeFile(null);
+      },
+      () => {
+        if (cancelled) return;
+        if (recipeInput.current) recipeInput.current.value = "";
+        setError("Could not read the file. Choose another file or paste the JSON.");
+        setRecipeFile(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [recipeFile]);
   const configs = useMemo(
     () =>
       new Map(
@@ -241,7 +269,13 @@ function CharacterPlayground({ userId }: { userId: string }) {
       setMessage("Look imported");
       setSharing(false);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load this look.");
+      setError(
+        cause instanceof SyntaxError
+          ? "This file or pasted text is not valid JSON. Use an exported character look."
+          : cause instanceof Error
+            ? cause.message
+            : "Could not load this look.",
+      );
     }
   };
   const active = recipe.layers.find((layer) => layer.slot === selected);
@@ -637,7 +671,13 @@ function CharacterPlayground({ userId }: { userId: string }) {
           </details>
         </div>
       )}
-      <Dialog open={sharing} onOpenChange={setSharing}>
+      <Dialog
+        open={sharing}
+        onOpenChange={(open) => {
+          setSharing(open);
+          if (!open) setRecipeFile(null);
+        }}
+      >
         <DialogContent className="md:max-w-lg">
           <DialogHeader>
             <DialogTitle>Share this look</DialogTitle>
@@ -681,21 +721,49 @@ function CharacterPlayground({ userId }: { userId: string }) {
           <details>
             <summary className="cursor-pointer text-sm">Import a saved look</summary>
             <div className="mt-3 space-y-2">
-              <Label htmlFor="character-recipe">Paste a character recipe</Label>
+              <Label htmlFor="recipe-file">Open a JSON look</Label>
+              <Input
+                ref={recipeInput}
+                id="recipe-file"
+                type="file"
+                accept="application/json,.json"
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  if (!file) return;
+                  setRecipeText("");
+                  setMessage(null);
+                  if (file.size > characterRecipeByteLimit) {
+                    event.currentTarget.value = "";
+                    setRecipeFile(null);
+                    setError("Character recipes must be at most 64 KB.");
+                    return;
+                  }
+                  setError(null);
+                  setRecipeFile(file);
+                }}
+              />
+              <Label htmlFor="character-recipe">
+                Paste or review a character recipe
+              </Label>
               <Textarea
                 id="character-recipe"
                 className="min-h-32 font-mono text-xs"
                 placeholder="Paste the exported JSON"
-                maxLength={65536}
+                maxLength={characterRecipeByteLimit}
+                disabled={!!recipeFile}
                 value={recipeText}
-                onChange={(event) => setRecipeText(event.target.value)}
+                onChange={(event) => {
+                  if (recipeInput.current) recipeInput.current.value = "";
+                  setRecipeText(event.target.value);
+                  setError(null);
+                }}
               />
               <Button
                 type="button"
-                disabled={!designs.data || !recipeText.trim()}
+                disabled={!!recipeFile || !designs.data || !recipeText.trim()}
                 onClick={applyRecipe}
               >
-                Load look
+                {recipeFile ? "Reading file…" : "Load look"}
               </Button>
             </div>
           </details>
