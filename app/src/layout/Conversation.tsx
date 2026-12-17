@@ -170,6 +170,37 @@ export const useConversation = (props: ConversationLogicProps) => {
   const requestedConversation = props.convo_id
     ? conversation?.id === props.convo_id
     : conversation?.title === props.convo_title;
+  // Unrestricted reads omit `supportTicketCreatorId`; if a user is banned or silenced
+  // while viewing a private staff thread, refetch once so the composer recognizes their
+  // own support ticket without adding lookups to normal reads.
+  const isBanOrSilenceRestricted = userData
+    ? userData.isBanned || userData.isSilenced
+    : undefined;
+  const wasBanOrSilenceRestrictedRef = useRef<boolean | undefined>(undefined);
+  useEffect(() => {
+    if (isBanOrSilenceRestricted === undefined) return;
+    const becameRestricted =
+      wasBanOrSilenceRestrictedRef.current === false && isBanOrSilenceRestricted;
+    wasBanOrSilenceRestrictedRef.current = isBanOrSilenceRestricted;
+    if (
+      becameRestricted &&
+      requestedConversation &&
+      conversation?.isStaffAvailable &&
+      !conversation.isPublic &&
+      !props.supportTicketCreatedByUserId &&
+      !conversation.supportTicketCreatorId
+    ) {
+      void refetch();
+    }
+  }, [
+    isBanOrSilenceRestricted,
+    requestedConversation,
+    conversation?.isStaffAvailable,
+    conversation?.isPublic,
+    conversation?.supportTicketCreatorId,
+    props.supportTicketCreatedByUserId,
+    refetch,
+  ]);
   // Cached history stays visible while switching, but writing waits for its exact destination.
   const composeRestrictionMessage = requestedConversation
     ? getConversationComposeRestriction(

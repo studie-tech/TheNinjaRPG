@@ -6,6 +6,7 @@ import * as client from "@/app/_trpc/client";
 import * as mutes from "@/hooks/useChatMutes";
 import * as tavernActivity from "@/hooks/useTavernActivity";
 import * as taverns from "@/hooks/useTaverns";
+import * as chatConversation from "@/layout/ChatConversation";
 import ChatPanelBody from "@/layout/ChatPanelContent";
 import * as prompt from "@/layout/NewConversationPrompt";
 import {
@@ -121,4 +122,65 @@ it("shows new tavern messages per tavern on the phone chat list", () => {
   expect(view.getByRole("button", { name: "Global, 3 unread" })).toBeTruthy();
   expect(view.getByRole("button", { name: "Akikaze, muted" })).toBeTruthy();
   expect(view.getByRole("tab", { name: /Chats/ }).textContent).toContain("3");
+});
+
+it("uses a compact new-conversation button and hides direct messaging in Inbox for banned users", async () => {
+  getDefaultStore().set(chatPanelAtom, {
+    owner: "panel",
+    tab: "inbox",
+    conversationId: "ticket-convo",
+  });
+  mockUserContextValue({
+    data: {
+      userId: "reader",
+      tutorialOn: true,
+      chatMuted: false,
+      mutedConversationIds: [],
+      unmutedTavernIds: [],
+      isBanned: true,
+      isSilenced: false,
+    },
+    notifications: [],
+    updateNotifications: vi.fn(),
+  } as never);
+  vi.spyOn(mutes, "useChatMutes").mockReturnValue({
+    chatMuted: false,
+    isSilenced: () => false,
+  } as never);
+  const promptSpy = vi.spyOn(prompt, "NewConversationPrompt").mockReturnValue(null);
+  const chatConvoSpy = vi
+    .spyOn(chatConversation, "ChatConversation")
+    .mockReturnValue(null);
+  render(
+    <TrpcTestProviders
+      client={fakeTrpcClient((path) => {
+        if (path !== "comments.getUserConversations") throw new Error(path);
+        return [
+          {
+            id: "ticket-convo",
+            title: "Support ticket",
+            updatedAt: new Date(),
+            users: [
+              {
+                userId: "reader",
+                lastReadAt: new Date(),
+                userData: { username: "Reader", avatar: null },
+              },
+            ],
+          },
+        ];
+      })}
+      queryClient={queryClient}
+    >
+      <ChatPanelBody
+        isPhone={false}
+        isWide={false}
+        onToggleWide={() => {}}
+        onClose={() => {}}
+      />
+    </TrpcTestProviders>,
+  );
+  await waitFor(() => expect(chatConvoSpy).toHaveBeenCalled());
+  expect(chatConvoSpy.mock.calls[0]?.[0].onMessageUser).toBeUndefined();
+  expect(promptSpy.mock.calls[0]?.[0].compact).toBe(true);
 });

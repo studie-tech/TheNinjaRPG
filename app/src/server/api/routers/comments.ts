@@ -497,10 +497,12 @@ export const commentsRouter = createTRPCRouter({
       }
 
       const lastReadAt = convo.isPublic ? undefined : new Date();
-      // A banned/silenced player may still reply to their own ticket from any view, so
-      // the composer needs the ticket's creator even where the client does not know it.
+      // A banned/silenced player may still reply to their own private ticket from any
+      // view, so the composer needs the ticket's creator even where the client does not
+      // know it. Public tickets are never replyable while restricted and mask staff IDs.
       const needsTicketCreator =
         convo.isStaffAvailable &&
+        !convo.isPublic &&
         !convo.supportTicketCreatorId &&
         (user.isBanned || user.isSilenced);
       const [comments, linkedSupportTicket] = await Promise.all([

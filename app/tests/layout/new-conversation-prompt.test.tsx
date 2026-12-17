@@ -90,3 +90,39 @@ it("notifies its parent after a committed dialog change and preserves queued fun
   fireEvent.click(view.getByRole("button", { name: "Toggle once" }));
   expect(events).toEqual([true, false]);
 });
+
+it("renders compact restricted state as a circular icon button without wide text", () => {
+  Object.assign(vi.spyOn(clientModule, "api" as never), {
+    useUtils: () => ({
+      comments: { getUserConversations: { invalidate: vi.fn() } },
+    }),
+    comments: {
+      createConversation: {
+        useMutation: () => ({ mutate: vi.fn(), isPending: false }),
+      },
+    },
+  });
+  mockUserContextValue({
+    data: {
+      userId: "me",
+      role: "USER",
+      level: 50,
+      rank: "CHUNIN",
+      isBanned: true,
+      isSilenced: false,
+    },
+  } as never);
+  const queryClient = new QueryClient();
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <NewConversationPrompt compact newButton="New chat" />
+    </QueryClientProvider>,
+  );
+  const button = view.getByRole("button", {
+    name: "You are banned. You cannot start a conversation.",
+  }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  expect(button.textContent).toBe("");
+  expect(button.className).toContain("w-[36px]");
+  expect(button.className).toContain("h-[36px]");
+});

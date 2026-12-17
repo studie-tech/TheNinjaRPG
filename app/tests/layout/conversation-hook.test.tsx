@@ -621,3 +621,56 @@ for (const withFloatingView of [false, true]) {
     expect(fetchInputs).toEqual([]);
   });
 }
+
+it("refetches a private staff conversation once when the user is banned mid-session", async () => {
+  let currentUser = { ...user, isBanned: false };
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+  });
+  clients.push(queryClient);
+  let commentReads = 0;
+  const trpcClient = fakeTrpcClient((path) => {
+    if (path === "comments.getConversationComments") {
+      commentReads++;
+      return {
+        data: [row("a", "Ticket message", "Peer")],
+        convo: {
+          id: "chat",
+          isPublic: false,
+          isStaffAvailable: true,
+          supportTicketCreatorId: currentUser.isBanned ? "me" : null,
+          lastReadAt: new Date(),
+        },
+        nextCursor: null,
+      };
+    }
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  mockUserContextValue({ data: currentUser, pusher } as never);
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+      {children}
+    </TrpcTestProviders>
+  );
+  const hook = { result: {} as { current: ReturnType<typeof useConversation> } };
+  const Harness = () => {
+    hook.result.current = useConversation({ convo_id: "chat", refreshKey: 0 });
+    return null;
+  };
+  const view = render(<Harness />, { wrapper });
+  await waitFor(() => expect(hook.result.current.conversation?.id).toBe("chat"));
+  expect(commentReads).toBe(1);
+  expect(hook.result.current.canComposeMessage).toBe(true);
+  expect(hook.result.current.conversation?.supportTicketCreatorId).toBeNull();
+
+  // Mid-session ban updates UserContext while the ticket remains mounted.
+  currentUser = { ...user, isBanned: true };
+  mockUserContextValue({ data: currentUser, pusher } as never);
+  view.rerender(<Harness />);
+
+  await waitFor(() =>
+    expect(hook.result.current.conversation?.supportTicketCreatorId).toBe("me"),
+  );
+  expect(commentReads).toBe(2);
+  expect(hook.result.current.canComposeMessage).toBe(true);
+});

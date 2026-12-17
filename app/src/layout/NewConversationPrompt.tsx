@@ -55,6 +55,8 @@ export interface NewConversationPromptProps {
     federalStatus: FederalStatus;
   };
   newButton: React.ReactNode;
+  /** Renders the restricted state as a circular icon button for narrow rails and toolbars. */
+  compact?: boolean;
   /** Open the form right away, e.g. when messaging a player from the chat panel. */
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -191,17 +193,33 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
             <TooltipTrigger asChild>
               <span className="inline-flex">
                 <Button
-                  id="conversation"
+                  id={
+                    props.compact || props.preSelectedUser ? undefined : "conversation"
+                  }
                   disabled
                   variant="outline"
+                  size={props.compact ? "icon" : undefined}
+                  className={
+                    props.compact
+                      ? "h-[36px] w-[36px] shrink-0 rounded-full border-dashed p-0"
+                      : undefined
+                  }
                   aria-label={`${composeRestriction}. You cannot start a conversation.`}
                 >
-                  <BellOff className="mr-2 h-6 w-6 text-red-500" />
-                  {userData.isBanned
-                    ? "Banned"
-                    : userData.isSilenced
-                      ? "Silenced"
-                      : `Level ${MESSAGING_MIN_LEVEL} Required`}
+                  <BellOff
+                    className={
+                      props.compact
+                        ? "h-[16px] w-[16px] text-red-500"
+                        : "mr-2 h-6 w-6 text-red-500"
+                    }
+                    aria-hidden
+                  />
+                  {!props.compact &&
+                    (userData.isBanned
+                      ? "Banned"
+                      : userData.isSilenced
+                        ? "Silenced"
+                        : `Level ${MESSAGING_MIN_LEVEL} Required`)}
                 </Button>
               </span>
             </TooltipTrigger>

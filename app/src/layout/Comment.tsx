@@ -26,7 +26,11 @@ import { StaffConcernNotice } from "@/layout/StaffConcernNotice";
 import type { ChatStartUser } from "@/libs/chatPanel";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
-import { canDeleteComment, canSeeSecretData } from "@/utils/permissions";
+import {
+  canDeleteComment,
+  canSeeSecretData,
+  getBanOrSilenceRestriction,
+} from "@/utils/permissions";
 import { splitQuotedReply } from "@/utils/richText";
 import { stripHtmlPreview } from "@/utils/string";
 import { formatDateTime } from "@/utils/time";
@@ -72,7 +76,12 @@ export const CommentOnConversation: React.FC<ConversationCommentProps> = (props)
   const { data: userData } = useUserDataSelector((u) => ({
     userId: u.userId,
     role: u.role,
+    isBanned: u.isBanned,
+    isSilenced: u.isSilenced,
   }));
+  // Reaction, edit and delete mutations reject banned/silenced users even when
+  // replying to their own support ticket; quoting and mentions remain available.
+  const isBanOrSilenceRestricted = !!userData && !!getBanOrSilenceRestriction(userData);
 
   const editComment = api.comments.editConversationComment.useMutation({
     onSuccess: async (data) => {
@@ -119,6 +128,7 @@ export const CommentOnConversation: React.FC<ConversationCommentProps> = (props)
         createdAt={props.comment.createdAt}
         compact={props.compact}
         action={
+          !isBanOrSilenceRestricted &&
           userData &&
           canDeleteComment(userData, props.comment.userId) && (
             <DeleteCommentConfirm
@@ -142,13 +152,17 @@ export const CommentOnConversation: React.FC<ConversationCommentProps> = (props)
         tavernStyling={props.tavernStyling}
         highlighted={props.color === "poppopover"}
         quoteIds={props.quoteIds}
-        toggleReaction={props.toggleReaction}
+        toggleReaction={isBanOrSilenceRestricted ? undefined : props.toggleReaction}
         setQuoteId={props.setQuoteId}
-        editComment={props.canEdit === false ? undefined : editComment.mutate}
+        editComment={
+          isBanOrSilenceRestricted || props.canEdit === false
+            ? undefined
+            : editComment.mutate
+        }
         isEditPending={editComment.isPending}
-        deleteComment={handleDelete}
+        deleteComment={isBanOrSilenceRestricted ? undefined : handleDelete}
         isDeletePending={deleteComment.isPending}
-        editing={editing && props.canEdit !== false}
+        editing={editing && !isBanOrSilenceRestricted && props.canEdit !== false}
         setEditing={setEditing}
         onMentionUser={props.onMentionUser}
         onMessageUser={props.onMessageUser}
@@ -162,11 +176,16 @@ export const CommentOnConversation: React.FC<ConversationCommentProps> = (props)
     <BaseComment
       {...props}
       system="conversation_comment"
-      editComment={props.canEdit === false ? undefined : editComment.mutate}
+      toggleReaction={isBanOrSilenceRestricted ? undefined : props.toggleReaction}
+      editComment={
+        isBanOrSilenceRestricted || props.canEdit === false
+          ? undefined
+          : editComment.mutate
+      }
       isEditPending={editComment.isPending}
-      deleteComment={handleDelete}
+      deleteComment={isBanOrSilenceRestricted ? undefined : handleDelete}
       isDeletePending={deleteComment.isPending}
-      editing={editing && props.canEdit !== false}
+      editing={editing && !isBanOrSilenceRestricted && props.canEdit !== false}
       setEditing={setEditing}
     />
   );

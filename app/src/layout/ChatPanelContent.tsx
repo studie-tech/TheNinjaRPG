@@ -448,7 +448,11 @@ function InboxPane({
   hideRail: boolean;
   onMessageUser: (user: ChatStartUser) => void;
 }) {
-  const { data: userData } = useUserDataSelector((u) => ({ userId: u.userId }));
+  const { data: userData } = useUserDataSelector((u) => ({
+    userId: u.userId,
+    isBanned: u.isBanned,
+    isSilenced: u.isSilenced,
+  }));
   const [panel, setPanel] = useAtom(chatPanelAtom);
   const mutes = useChatMutes();
   const { data: conversations, isPending } = useInboxConversations();
@@ -489,6 +493,7 @@ function InboxPane({
   const newConversation = (
     <NewConversationPrompt
       key={startWith?.userId ?? "new"}
+      compact
       newButton={
         <span className="text-muted-foreground hover:text-foreground flex h-[36px] w-[36px] items-center justify-center rounded-full border border-dashed">
           <Plus className="h-[16px] w-[16px]" aria-hidden />
@@ -532,7 +537,9 @@ function InboxPane({
           <ChatConversation
             key={selected.id}
             convoId={selected.id}
-            onMessageUser={onMessageUser}
+            onMessageUser={
+              userData.isBanned || userData.isSilenced ? undefined : onMessageUser
+            }
             toolbarStart={
               <span className="truncate text-[13px] font-semibold">
                 {conversationTitle(selected, userData.userId)}

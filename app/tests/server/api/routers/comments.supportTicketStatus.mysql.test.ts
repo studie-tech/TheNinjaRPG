@@ -172,6 +172,25 @@ describeWithDatabase("support ticket status after a comment", () => {
     });
   });
 
+  it("does not expose supportTicketCreatorId for public tickets to banned readers", async () => {
+    await insertTicket("OPEN");
+    const db = await getTestDatabase();
+    await db
+      .update(conversation)
+      .set({ isPublic: true })
+      .where(eq(conversation.id, "ticket-convo"));
+    await db
+      .update(userData)
+      .set({ isBanned: true })
+      .where(eq(userData.userId, "player"));
+    const api = await callerFor(commentsRouter, "player");
+    const page = await api.getConversationComments({
+      convo_id: "ticket-convo",
+      limit: 10,
+    });
+    expect(page.convo?.supportTicketCreatorId).toBeNull();
+  });
+
   it("does not reopen a resolved ticket on a reply", async () => {
     await insertTicket("RESOLVED");
     await reply("player");
