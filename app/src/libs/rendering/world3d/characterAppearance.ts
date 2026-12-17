@@ -291,17 +291,9 @@ export const loadCharacterModelAppearance = async (
         : undefined;
     const shieldArm = plan.find(({ shieldArm }) => shieldArm)?.shieldArm;
     const wideHat = fitted?.has("wide-hat");
-    // Plate sleeves and broad brims both require room for raised weapons.
-    // Preserve the original spacing of both palms for two-handed actions.
-    const armed =
-      (wideHat || fitted?.has("plate")) &&
-      plan.some((piece) => piece.motionPriority !== undefined) &&
-      !plan.some((piece) => piece.isTwoHanded);
-    const armClearance = armed
-      ? ("weapon" as const)
-      : wideHat
-        ? ("punch" as const)
-        : undefined;
+    const armClearance =
+      plan.find((piece) => piece.armClearance)?.armClearance ??
+      (wideHat ? ("punch" as const) : undefined);
     const raisedJewelry =
       (fitted?.has("plate") || fitted?.has("hooded-cloak")) &&
       (fitted.has("necklace") || fitted.has("beads"));
@@ -1033,6 +1025,20 @@ export const characterModelAppearancePlan = (
                   ? variants.motionSets?.main
                   : variants.motionSets?.offhand,
               isTwoHanded: twoHanded(layer),
+              // Reserving both hands also covers independent weapons. Only a
+              // shared grip, such as a bow draw, must preserve the hand spacing.
+              armClearance: !fitted
+                ? undefined
+                : layer.profile === "shuriken" && animation === "throw"
+                  ? ("throw" as const)
+                  : !twoHanded(layer) ||
+                      [
+                        "paired-daggers",
+                        "paired-katana",
+                        "wayfinder-compass-spike-kit",
+                      ].includes(layer.profile)
+                    ? ("weapon" as const)
+                    : undefined,
               motionPriority:
                 priority(layer) * 3 +
                 (layer.slot === "HAND_1" ? 0 : layer.slot === "HAND_2" ? 1 : 2),
@@ -1121,6 +1127,7 @@ export const characterModelLayoutsMatch = (
       part.useRigFingers === other?.useRigFingers &&
       part.equipmentMotion === other?.equipmentMotion &&
       part.isTwoHanded === other?.isTwoHanded &&
+      part.armClearance === other?.armClearance &&
       part.motionPriority === other?.motionPriority &&
       (part.hiddenRegions?.size ?? 0) === (other?.hiddenRegions?.size ?? 0) &&
       [...(part.hiddenRegions ?? [])].every((region) =>
