@@ -4529,6 +4529,73 @@ export const resolveFittedDesignPreview = async (
   }
 };
 
+// A second copy covers exactly the same surface, including both arms for
+// guards. Held weapons have independent sockets and must retain both copies.
+const sharedSurfaces = new Set([
+  "mask",
+  "necklace",
+  "gem",
+  "crown",
+  "skirt",
+  "armarmour",
+  "piercing",
+  "ring",
+  "glasses",
+  "beads",
+  "bracelet",
+  "gloves",
+]);
+
+const surfaceSlots = new Set<string>([...ItemSlots, "piercing", "glasses"]);
+const surfaceOrder = (slot: string) =>
+  slot === "piercing" || slot === "glasses" ? "" : slot;
+
+/** Keep uniform fits intact. For overlapping copies in player equipment,
+ * use the last dye in canonical inventory order over the wardrobe default.
+ * Preserve the saved layers so removing an item reveals the underlying dye. */
+export const resolveFittedOutfit = async (
+  appearance: SpriteAppearance,
+  reference: Lookup,
+) => {
+  const exact = await resolveFittedModelReferences(appearance, reference);
+  if (exact) return { appearance, references: exact };
+  if (!appearance.layers.some((layer) => layer.slot === "shirt")) return;
+  const occupied = new Set<string>();
+  const chosen = new Map<string, Layer>();
+  let overlap = false;
+  for (const layer of appearance.layers) {
+    const { slot, profile, mirror } = layer;
+    if (!slot || occupied.has(slot)) return;
+    occupied.add(slot);
+    if (!sharedSurfaces.has(profile)) continue;
+    if (
+      !surfaceSlots.has(slot) ||
+      !fitsSlot(slot, profile) ||
+      Boolean(mirror) !== (slot === "HAND_2")
+    )
+      return;
+    const previous = chosen.get(profile);
+    if (previous) {
+      overlap = true;
+      if (
+        previous.slot &&
+        surfaceOrder(previous.slot).localeCompare(surfaceOrder(slot)) > 0
+      )
+        continue;
+    }
+    chosen.set(profile, layer);
+  }
+  if (!overlap) return;
+  const worn = {
+    ...appearance,
+    layers: appearance.layers.filter(
+      (layer) => !chosen.has(layer.profile) || chosen.get(layer.profile) === layer,
+    ),
+  };
+  const references = await resolveFittedModelReferences(worn, reference);
+  if (references) return { appearance: worn, references };
+};
+
 /** Keep the whole outfit on one skeleton, including when a staff publication changes only a poster or an unused default dye. */
 export const resolveFittedModelReferences = async (
   appearance: SpriteAppearance,
