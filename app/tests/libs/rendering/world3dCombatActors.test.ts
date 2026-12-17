@@ -607,6 +607,119 @@ it("keeps ranged, distant and reduced-motion attacks at their authoritative grou
   }
 });
 
+it("waits for a late boss rig and gives the next attack its own windup", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  const waiting = deferred<void>();
+  f.load.mockImplementationOnce(async ({ signal }) => {
+    await waiting.promise;
+    const motion = makeMotion(signal);
+    f.loaded.push(motion);
+    return motion;
+  });
+  const [first, foe] = f.snapshot.battle.usersState;
+  const form = f.user("second");
+  f.snapshot.battle.usersState = [
+    { ...first!, leftBattle: true, curHealth: 0 },
+    foe!,
+    form,
+  ];
+  f.actors.sync(f.snapshot);
+  f.actors.transform("second", "a");
+  f.update(100);
+  const attack = {
+    id: "counter",
+    animation: "slash" as const,
+    longitude: 5,
+    latitude: 2,
+  };
+  f.snapshot.battle.usersState[2] = { ...form, spriteAction: attack };
+  f.actors.sync(f.snapshot);
+  f.update(4000);
+  expect(f.actors.records.get("a")?.art.visible).toBe(true);
+  expect(f.actors.cue("second", attack.id)).toBe(0);
+  waiting.resolve();
+  await f.actors.ready();
+  f.update(4100);
+  expect(f.actors.records.has("a")).toBe(false);
+  const motion = f.loaded.at(-1)!;
+  expect(motion.render).toHaveBeenLastCalledWith("slash", 0, false);
+  f.update(4500);
+  expect(f.actors.cue("second", attack.id)).toBeCloseTo(0.4);
+  expect(motion.render).toHaveBeenLastCalledWith("slash", 0.4, false);
+});
+
+it("lets a counterattack interrupt the arrival pose and previous hit reaction", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  f.actors.transform("a", "previous");
+  f.update(100);
+  const motion = f.loaded[0]!;
+  expect(motion.render).toHaveBeenLastCalledWith("spellcast", 0, false);
+  f.actors.react("a", { x: 1, z: 0 }, "light");
+  f.snapshot.battle.usersState[0] = f.user("a", {
+    spriteAction: { id: "reply", animation: "punch", longitude: 5, latitude: 2 },
+  });
+  f.actors.sync(f.snapshot);
+  f.update(200);
+  expect(motion.render).toHaveBeenLastCalledWith("punch", 0, false);
+  expect(f.actors.records.get("a")?.arrival).toBeUndefined();
+  f.update(700);
+  expect(f.actors.cue("a", "reply")).toBeCloseTo(0.5);
+  expect(motion.render).toHaveBeenLastCalledWith("punch", 0.5, false);
+});
+
+it("hands the visible boss directly to a third form when the middle rig is still pending", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  const gates = [deferred<void>(), deferred<void>()];
+  for (const gate of gates)
+    f.load.mockImplementationOnce(async ({ signal }) => {
+      await gate.promise;
+      return makeMotion(signal);
+    });
+  const [first, foe] = f.snapshot.battle.usersState;
+  const middle = f.user("middle");
+  f.snapshot.battle.usersState = [
+    { ...first!, leftBattle: true, curHealth: 0 },
+    foe!,
+    middle,
+  ];
+  f.actors.sync(f.snapshot);
+  f.actors.transform("middle", "a");
+  f.update(100);
+  f.snapshot.battle.usersState[2] = { ...middle, leftBattle: true, curHealth: 0 };
+  f.snapshot.battle.usersState.push(f.user("last"));
+  f.actors.sync(f.snapshot);
+  f.actors.transform("last", "middle");
+  f.update(4100);
+  expect(f.actors.records.get("a")?.art.visible).toBe(true);
+  expect(f.actors.records.has("middle")).toBe(false);
+  expect(f.actors.records.get("last")?.art.visible).toBe(false);
+  for (const gate of gates) gate.resolve();
+  await f.actors.ready();
+  f.update(4200);
+  expect(f.actors.records.has("a")).toBe(false);
+  expect(f.actors.records.get("last")?.art.visible).toBe(true);
+  expect(f.actors.proxies()).toHaveLength(2);
+});
+
+it("settles an active arrival when motion is disabled", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  f.actors.transform("a", "previous");
+  f.update(100);
+  expect(f.loaded[0]!.render).toHaveBeenLastCalledWith("spellcast", 0, false);
+  f.update(150, 0.05, true);
+  expect(f.actors.records.get("a")?.arrival).toBeUndefined();
+  expect(f.loaded[0]!.render).toHaveBeenLastCalledWith("combat", 0, true);
+  expect(f.actors.isAnimating()).toBe(false);
+});
+
 it("keeps an outgoing form standing until the new rig can play its arrival, then seeks without replaying it", async () => {
   const f = fixture();
   await f.actors.ready();
