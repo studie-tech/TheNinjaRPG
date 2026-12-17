@@ -451,7 +451,7 @@ export type CharacterModelPiece = {
   coverForearms?: boolean;
   sleeveFit?: "male" | "female";
   jacketCuff?: { body: "male" | "female"; profile: "armarmour" | "bracelet" };
-  pinToLeather?: boolean;
+  pinToLeather?: "necklace" | "beads";
   tuckJacket?: boolean;
   tuckWaist?: boolean;
   tuckCuffs?: boolean;

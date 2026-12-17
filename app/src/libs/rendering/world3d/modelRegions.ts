@@ -203,6 +203,11 @@ export const fitCharacterSeparates = (
     | "beltFit"
   >,
 ) => {
+  if (pinToLeather === "beads") {
+    // Seat the short strand against the jacket front below the standing collar.
+    geometry.translate(0, 0, -0.02);
+    return;
+  }
   if (jacketCuff) {
     // Match the tapered sleeve centre line. Shorten the guard toward its wrist
     // edge to keep the upper rim clear of the bent elbow and jacket front.
