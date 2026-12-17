@@ -14118,6 +14118,18 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "green",
             },
           },
+          {
+            slot: "ITEM_1",
+            profile: "scribe-kit",
+            color: "walnut",
+            materialColors: {
+              wood: "walnut",
+              cloth: "vellum",
+              trim: "bronze",
+              gem: "sea-glass",
+              secondary: "ink",
+            },
+          },
         ],
       },
       files: [
