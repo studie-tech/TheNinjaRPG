@@ -3347,6 +3347,7 @@ const guardedLayers = new Set([
   ...starterLayers,
   ...arms,
   ...collars,
+  "hood-horned",
   "helmet-horned",
   "skirt",
   "leather",
@@ -3375,6 +3376,7 @@ const guardClearance = new Set([
 ]);
 const guardSleeveClearance = new Set([
   ...guardClearance,
+  "hood-horned",
   "helmet-horned",
   "glasses",
   "piercing",
@@ -3387,6 +3389,7 @@ const guardSleeveClearance = new Set([
 const guardDrapeClearance = new Set([
   "leather",
   ...guardClearance,
+  "hood-horned",
   "helmet-horned",
   ...arms,
   "glasses",
@@ -3395,7 +3398,7 @@ const guardDrapeClearance = new Set([
   "crown",
   "gem",
 ]);
-const guardHelmetClearance = new Set([
+const guardHeadwearClearance = new Set([
   ...guardSleeveClearance,
   ...arms,
   "leather",
@@ -3404,34 +3407,35 @@ const guardHelmetClearance = new Set([
 const guardCuts = new Map([
   ["armarmour", guardSleeveClearance],
   ["bracelet", guardSleeveClearance],
-  ["helmet-horned", guardHelmetClearance],
-  ["piercing", guardHelmetClearance],
-  ["crown", guardHelmetClearance],
+  ["helmet-horned", guardHeadwearClearance],
+  ["hood-horned", guardHeadwearClearance],
+  ["piercing", guardHeadwearClearance],
+  ["crown", guardHeadwearClearance],
 ]);
-// A raised helmet clears the neck. Use the chest piece to select the
+// The hood and helmet clear the jacket. Use the chest piece to select the
 // chain length and sleeve shape, regardless of inventory order.
 const fitsGuardedOutfit = (layers: readonly Layer[]) => {
   const has = (slot: string, id: string) =>
     layers.some((l) => l.slot === slot && l.profile === id);
   const helmet = has("HEAD", "helmet-horned");
-  if (
-    helmet &&
-    (!has("LEGS", "pants") || !(has("CHEST", "plate") || has("CHEST", "leather")))
-  )
+  const hood = has("HEAD", "hood-horned");
+  const jacket = has("CHEST", "leather");
+  const skirt = has("LEGS", "skirt");
+  const pants = has("LEGS", "pants");
+  if (helmet && (!pants || !(has("CHEST", "plate") || jacket))) return false;
+  if (hood && !jacket) return false;
+  if (jacket && !pants && !skirt && !has("LEGS", "legarmour")) return false;
+  if (!has("WAIST", "belt") && !((hood || helmet) && pants && has("WAIST", "skirt")))
     return false;
-  if (!has("WAIST", "belt") && !(helmet && has("WAIST", "skirt"))) return false;
-  if (
-    !helmet &&
-    layers.some((l) => l.profile === "skirt" || l.profile === "helmet-horned")
-  )
-    return false;
+  if (skirt && !jacket) return false;
   const occupied = new Set<string>();
   for (const { slot, profile } of layers) {
     if (slot === "head" || slot === "beard") continue;
     if (!guardedLayers.has(profile)) return false;
-    if (profile === "leather" && !has("LEGS", "pants")) return false;
+    if (profile === "leather" && !jacket) return false;
     const region = contactRegions.get(profile);
-    if (!region || profile === "helmet-horned") continue;
+    if (!region || (slot === "HEAD" && (helmet || hood)) || (slot === "LEGS" && skirt))
+      continue;
     if (occupied.has(region)) return false;
     occupied.add(region);
   }
