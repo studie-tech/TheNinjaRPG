@@ -221,6 +221,7 @@ export const createCharacterModel = (
           piece.jacketCuff ||
           piece.pinToLeather ||
           piece.coverForearms ||
+          piece.tuckJacket ||
           piece.tuckWaist ||
           piece.tuckCuffs ||
           piece.beltFit
@@ -245,6 +246,7 @@ export const createCharacterModel = (
           piece.hideFringe ||
           piece.openCrown ||
           piece.hideHands ||
+          piece.hidePouch ||
           piece.hideBuckle ||
           piece.hiddenBeads
         )
@@ -443,12 +445,14 @@ export type CharacterModelPiece = {
   hoodOverJewelry?: boolean;
   hiddenBeads?: number;
   hideHands?: boolean;
+  hidePouch?: boolean;
   hideBuckle?: boolean;
   beadsOverPendant?: boolean;
   coverForearms?: boolean;
   sleeveFit?: "male" | "female";
   jacketCuff?: { body: "male" | "female"; profile: "armarmour" | "bracelet" };
   pinToLeather?: boolean;
+  tuckJacket?: boolean;
   tuckWaist?: boolean;
   tuckCuffs?: boolean;
   beltFit?: "male" | "female" | "female-cuffs";

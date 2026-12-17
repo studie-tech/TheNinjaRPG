@@ -1727,6 +1727,36 @@ it("seats both pendant pins against the leather panel without moving the gem", (
   expect(normal.getY(2)).toBe(0);
 });
 
+it("removes whole pouch panels without cutting the thigh underneath", () => {
+  const geometry = new BufferGeometry();
+  const vertices = new BufferAttribute(
+    new Float32Array([
+      0.14, 0.69, 0.11, 0.22, 0.74, 0.09, 0.14, 0.8, 0.11, 0.12, 0.7, 0.08, 0.17, 0.73,
+      0.07, 0.15, 0.79, 0.04, 0.13, 0.88, 0.04,
+    ]),
+    3,
+  );
+  geometry.setAttribute("position", vertices);
+  geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(7), 1));
+  geometry.setIndex([0, 1, 2, 3, 4, 5, 5, 4, 6]);
+  maskCharacterRegions(geometry, { hidePouch: true });
+  expect(Array.from(geometry.index?.array ?? [])).toEqual([3, 4, 5, 5, 4, 6]);
+});
+
+it("tucks the jacket front and back without shrinking the chest or sleeves", () => {
+  const geometry = new BufferGeometry();
+  const position = new BufferAttribute(
+    new Float32Array([0.02, 0.92, 0.14, 0, 1, -0.13, 0.24, 0.94, 0.05, 0, 1.31, 0.13]),
+    3,
+  );
+  geometry.setAttribute("position", position);
+  fitCharacterSeparates(geometry, { tuckJacket: true });
+  expect(position.getZ(0)).toBeCloseTo(0.1302, 4);
+  expect(position.getZ(1)).toBeCloseTo(-0.1209, 4);
+  expect(position.getZ(2)).toBeCloseTo(0.05, 4);
+  expect(position.getZ(3)).toBeCloseTo(0.13, 4);
+});
+
 it("tucks cuffs and the waistband while keeping the knee and wrist seams in place", () => {
   const geometry = new BufferGeometry();
   const position = new BufferAttribute(

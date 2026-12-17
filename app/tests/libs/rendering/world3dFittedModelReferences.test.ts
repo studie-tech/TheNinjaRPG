@@ -5414,6 +5414,29 @@ it.each(["Male", "Female"])(
 );
 
 it.each(["Male", "Female"])(
+  "fits the %s jacket under both skirt slots and keeps competing cuffs on fallback",
+  (gender) => {
+    const starter = resolveSpriteAppearance({ gender });
+    const jacket = { slot: "CHEST", profile: "leather", color: "black" as const };
+    const mask = { slot: "ITEM_1", profile: "mask", color: "black" as const };
+    const gloves = { slot: "HAND_1", profile: "gloves", color: "black" as const };
+    for (const slot of ["LEGS", "WAIST"]) {
+      const skirt = { slot, profile: "skirt", color: "black" as const };
+      const pair = withSpriteEquipment(starter, [jacket, skirt]);
+      expect(fittedModelReferences(pair, lookup)?.has("skirt")).toBe(true);
+      const look = withSpriteEquipment(starter, [skirt, mask, jacket]);
+      const fit = fittedModelReferences(look, lookup);
+      expect(fit?.has("mask")).toBe(true);
+      expect(
+        fittedModelReferences({ ...look, layers: [...look.layers].reverse() }, lookup),
+      ).toEqual(fit);
+      const clash = withSpriteEquipment(starter, [jacket, skirt, gloves]);
+      expect(fittedModelReferences(clash, lookup)).toBeUndefined();
+    }
+  },
+);
+
+it.each(["Male", "Female"])(
   "selects fitted cuffs only over the %s leather jacket",
   (gender) => {
     const starter = resolveSpriteAppearance({ gender });

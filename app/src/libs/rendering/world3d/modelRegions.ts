@@ -12,6 +12,7 @@ export const maskCharacterRegions = (
     openCrown,
     hiddenBeads = 0,
     hideHands,
+    hidePouch,
     hideBuckle,
   }: Pick<
     CharacterModelPiece,
@@ -20,6 +21,7 @@ export const maskCharacterRegions = (
     | "openCrown"
     | "hiddenBeads"
     | "hideHands"
+    | "hidePouch"
     | "hideBuckle"
   >,
   bones?: readonly { name: string }[],
@@ -56,6 +58,7 @@ export const maskCharacterRegions = (
   const groups = geometry.groups.length
     ? [...geometry.groups]
     : [{ start: 0, count, materialIndex: 0 }];
+  const pouch = hidePouch ? trouserPouchVertices(geometry) : undefined;
   const indices: number[] = [];
   geometry.clearGroups();
   for (const group of groups) {
@@ -67,6 +70,7 @@ export const maskCharacterRegions = (
       );
       if (hidden && triangle.every((vertex) => hidden.has(regions.getX(vertex))))
         continue;
+      if (pouch && triangle.every((vertex) => pouch[vertex])) continue;
       if (hideHands && triangle.every(onHand)) continue;
       if (surface && triangle.every((vertex) => surface.getX(vertex) === 2)) continue;
       // End the circlet behind the ears so the hair tie can pass through the back.
@@ -91,6 +95,35 @@ export const maskCharacterRegions = (
     geometry.addGroup(start, indices.length - start, group.materialIndex);
   }
   geometry.setIndex(indices);
+};
+
+// The pouch, its straps and the trouser leg share a material. Only remove
+// whole connected parts inside the pouch bounds so the thigh stays closed.
+const trouserPouchVertices = (geometry: BufferGeometry) => {
+  const index = geometry.index;
+  if (!index) return;
+  const position = geometry.getAttribute("position");
+  const parent = Uint32Array.from({ length: position.count }, (_, i) => i);
+  const root = (i: number) => {
+    let next = parent[i];
+    while (next !== undefined && next !== i) {
+      parent[i] = parent[next] ?? next;
+      i = next;
+      next = parent[i];
+    }
+    return i;
+  };
+  for (let i = 0; i < index.count; i += 3) {
+    const first = root(index.getX(i));
+    parent[root(index.getX(i + 1))] = first;
+    parent[root(index.getX(i + 2))] = first;
+  }
+  const inside = new Uint8Array(position.count).fill(1);
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (position.getX(i) <= 0.01 || y < 0.68 || y > 0.82) inside[root(i)] = 0;
+  }
+  return inside.map((_, i) => inside[root(i)] ?? 0);
 };
 
 /** Coverage and dye selection have already been baked into the index and vertex colors. */
@@ -154,6 +187,7 @@ export const fitCharacterSeparates = (
     sleeveFit,
     jacketCuff,
     pinToLeather,
+    tuckJacket,
     tuckWaist,
     tuckCuffs,
     beltFit,
@@ -163,6 +197,7 @@ export const fitCharacterSeparates = (
     | "jacketCuff"
     | "pinToLeather"
     | "coverForearms"
+    | "tuckJacket"
     | "tuckWaist"
     | "tuckCuffs"
     | "beltFit"
@@ -275,6 +310,12 @@ export const fitCharacterSeparates = (
       regions?.getX(i) === 0
     )
       regions.setX(i, forearmRegion);
+    // Ease the front and back panels under the skirt waistband, leaving the
+    // side seams and the moving cuffs at their fitted width.
+    if (tuckJacket && y < 1.17 && Math.abs(x) < 0.19) {
+      const taper = Math.min(1, (1.17 - y) / 0.085);
+      position.setZ(i, z * (1 - 0.07 * taper));
+    }
     if (tuckWaist && y > 0.89) {
       const taper = 1 - 0.18 * Math.min(1, (y - 0.89) / 0.045);
       position.setXYZ(i, x * taper, y, z * taper);
