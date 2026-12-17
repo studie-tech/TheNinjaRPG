@@ -40,8 +40,8 @@ beforeEach(() => {
       { id: "v-2", name: "Shroud", type: "VILLAGE", sector: 20 },
       { id: "syn", name: "Syndicate", type: "OUTLAW", sector: 484 },
     ],
-    shrinesPerSide: 4,
-    temporaryShrineCount: 8,
+    shrinesPerSide: 10,
+    temporaryShrineCount: 30,
     rules: { ...defaultWorldWarRules },
   };
   vi.clearAllMocks();

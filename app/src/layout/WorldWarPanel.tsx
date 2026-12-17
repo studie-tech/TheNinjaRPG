@@ -36,7 +36,7 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type { UserDeltaResponse } from "@/validators/userCache";
 import { resolveWorldWarRules } from "@/validators/war";
 
-/** Present N-sided World War standings, equalized shrines, missions, FFA events, and contributions. */
+/** Present N-sided World War standings, temporary shrines, missions, FFA events, and contributions. */
 export const WorldWarPanel = ({
   warId,
   isFieldView = false,

@@ -5387,6 +5387,7 @@ export const WAR_DRAW_PENALTY_LEVELS = 1;
 
 /** World War defaults; staff-configurable in Battle Config and frozen at trigger time. */
 export const WORLD_WAR_TOWNHALL_HP = 20_000;
+export const WORLD_WAR_SHRINES_PER_SIDE = 10;
 export const WORLD_WAR_DAILY_DECAY = 400;
 export const WORLD_WAR_DAILY_INACTIVITY_DECAY = 3_000;
 export const WORLD_WAR_DAILY_KILL_QUOTA = 10;
@@ -5404,7 +5405,7 @@ export const WORLD_WAR_DEFAULTS = {
   defeatCooldownDays: OBJECTIVE_WAR_DEFENDER_COOLDOWN_DAYS,
   winnerCooldownDays: WAR_WINNING_COOLDOWN_DAYS,
   guardianDamage: OBJECTIVE_WAR_DEFAULTS.guardianDamage,
-  objectiveDamage: OBJECTIVE_WAR_DEFAULTS.objectiveDamage,
+  objectiveDamage: Math.floor(OBJECTIVE_WAR_DEFAULTS.objectiveDamage / 2),
   campDamage: OBJECTIVE_WAR_DEFAULTS.campDamage,
   campIntervalHours: OBJECTIVE_WAR_DEFAULTS.campIntervalHours,
   campDurationHours: OBJECTIVE_WAR_DEFAULTS.campDurationHours,

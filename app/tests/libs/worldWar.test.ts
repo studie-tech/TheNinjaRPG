@@ -1,9 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import {
   MAP_RESERVED_SECTORS,
+  OBJECTIVE_WAR_DEFAULTS,
   VILLAGE_SYNDICATE_ID,
   WAR_ESPIONAGE_TARGET,
   WORLD_WAR_DEFAULTS,
+  WORLD_WAR_SHRINES_PER_SIDE,
 } from "@/drizzle/constants";
 import type { Village, VillageAlliance, War } from "@/drizzle/schema";
 import {
@@ -110,7 +112,7 @@ const makeWorldWar = (overrides: Partial<War> = {}) => ({
       hp: 5000,
       maxHp: 5000,
       isReserve: false,
-      isTemporary: false,
+      isTemporary: true,
       destroyed: false,
     },
     {
@@ -150,6 +152,10 @@ describe("World War permissions and rule defaults", () => {
     const resolved = resolveWorldWarRules(undefined);
     expect(resolved.townhallHp).toBe(WORLD_WAR_DEFAULTS.townhallHp);
     expect(resolved.townhallHp).toBe(20_000);
+    expect(resolved.objectiveDamage).toBe(
+      Math.floor(OBJECTIVE_WAR_DEFAULTS.objectiveDamage / 2),
+    );
+    expect(resolved.objectiveDamage).toBe(750);
     expect(resolved.dailyDecay).toBe(400);
     expect(resolved.dailyKillQuota).toBe(10);
     expect(resolved.dailyInactivityDecay).toBe(3_000);
@@ -226,8 +232,8 @@ describe("World War participant eligibility", () => {
   });
 });
 
-describe("World War shrine equalization", () => {
-  it("keeps all owned shrines and pads deficits (including Syndicate) with distinct unclaimed temporary sectors", () => {
+describe("World War temporary shrine generation", () => {
+  it("assigns 10 temporary shrines per participant on distinct unclaimed sectors without touching normal shrines", () => {
     const participants = [
       { id: "v-1", sector: 10 },
       { id: "v-2", sector: 20 },
@@ -235,15 +241,12 @@ describe("World War shrine equalization", () => {
       { id: VILLAGE_SYNDICATE_ID, sector: 484 },
     ];
     const allSectors = [
-      // v-1 owns 3 ordinary shrines + 1 home sector
+      // Normal owned shrines and home sectors that must never be used in World War
       { sector: 10, villageId: "v-1", shrineLevel: 3 },
       { sector: 11, villageId: "v-1", shrineLevel: 2 },
       { sector: 12, villageId: "v-1", shrineLevel: 1 },
       { sector: 13, villageId: "v-1", shrineLevel: 3 },
-      // v-2 owns 1 ordinary shrine
       { sector: 21, villageId: "v-2", shrineLevel: 1 },
-      // f-1 owns 0 shrines
-      // Syndicate's sector rows do not count as permanent faction shrines
       { sector: 485, villageId: VILLAGE_SYNDICATE_ID, shrineLevel: 1 },
     ];
     const villageSectors = [10, 20, 30, 484];
@@ -255,42 +258,27 @@ describe("World War shrine equalization", () => {
       () => 0.1,
     );
 
-    // Every participant receives exactly 3 shrines (max owned = 3)
+    // Every participant receives WORLD_WAR_SHRINES_PER_SIDE (10) temporary shrines
+    expect(WORLD_WAR_SHRINES_PER_SIDE).toBe(10);
+    expect(objectives).toHaveLength(participants.length * WORLD_WAR_SHRINES_PER_SIDE);
     for (const p of participants) {
       const mine = objectives.filter((o) => o.villageId === p.id);
-      expect(mine).toHaveLength(3);
+      expect(mine).toHaveLength(WORLD_WAR_SHRINES_PER_SIDE);
+      expect(mine.every((o) => o.isTemporary && !o.isReserve && !o.destroyed)).toBe(
+        true,
+      );
     }
 
-    // v-1 keeps its 3 owned shrines with isTemporary = false
-    const v1Objectives = objectives.filter((o) => o.villageId === "v-1");
-    expect(v1Objectives.every((o) => !o.isTemporary)).toBe(true);
-    expect(v1Objectives.map((o) => o.sector).sort((a, b) => a - b)).toEqual([
-      11, 12, 13,
-    ]);
-
-    // v-2 keeps sector 21 (owned) + 2 temporary unclaimed sectors
-    const v2Objectives = objectives.filter((o) => o.villageId === "v-2");
-    expect(v2Objectives.filter((o) => !o.isTemporary).map((o) => o.sector)).toEqual([
-      21,
-    ]);
-    expect(v2Objectives.filter((o) => o.isTemporary)).toHaveLength(2);
-
-    // Syndicate gets 3 temporary sectors
-    const synObjectives = objectives.filter(
-      (o) => o.villageId === VILLAGE_SYNDICATE_ID,
-    );
-    expect(synObjectives.every((o) => o.isTemporary)).toBe(true);
-
-    // Every objective sector is unique and avoids home, reserved, and already-claimed sectors (for temporary ones)
+    // Every objective sector is unique and avoids home, reserved, and already-claimed sectors
     const allObjSectors = objectives.map((o) => o.sector);
     expect(new Set(allObjSectors).size).toBe(allObjSectors.length);
-    const forbiddenForTemp = new Set([
+    const forbidden = new Set([
       ...MAP_RESERVED_SECTORS,
       ...villageSectors,
       ...allSectors.map((s) => s.sector),
     ]);
-    for (const obj of objectives.filter((o) => o.isTemporary)) {
-      expect(forbiddenForTemp.has(obj.sector)).toBe(false);
+    for (const obj of objectives) {
+      expect(forbidden.has(obj.sector)).toBe(false);
     }
   });
 });

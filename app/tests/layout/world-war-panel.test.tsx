@@ -88,7 +88,7 @@ const makeWorldWarInfo = (overrides: Record<string, unknown> = {}) => ({
         sector: 101,
         hp: 5000,
         maxHp: 5000,
-        isTemporary: false,
+        isTemporary: true,
         destroyed: false,
       },
       {
@@ -237,7 +237,7 @@ afterEach(() => {
 });
 
 describe("WorldWarPanel", () => {
-  it("renders standings with kill quota badges, shrines with temporary/owned badges, and FFA events", () => {
+  it("renders standings with kill quota badges, temporary shrines, and FFA events", () => {
     const view = render(<WorldWarPanel warId="ww-1" />);
     expect(view.getByText("2 / 3 alive")).toBeDefined();
     expect(view.getByText("Quota Met (-400)")).toBeDefined();

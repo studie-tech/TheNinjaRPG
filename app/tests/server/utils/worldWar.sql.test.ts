@@ -7,6 +7,7 @@ import {
   WAR_VICTORY_TOKEN_BONUS,
   WAR_WINNING_BOOST_REGEN_PERC,
   WAR_WINNING_BOOST_TRAINING_PERC,
+  WORLD_WAR_SHRINES_PER_SIDE,
 } from "@/drizzle/constants";
 import {
   gameSetting,
@@ -198,7 +199,7 @@ const seedWorld = async () => {
     },
   ]);
 
-  // Konoki has 2 owned shrines; Shroud has 1; Hideout has 0; Syndicate has 0 -> target = 2 each
+  // Seed normal owned shrines that must remain untouched by World War temporary shrines
   await db.insert(sector).values([
     { sector: 11, villageId: "v-konoki", shrineLevel: 2 },
     { sector: 12, villageId: "v-konoki", shrineLevel: 1 },
@@ -235,7 +236,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     );
   });
 
-  it("enforces admin/owner trigger gating, freezes Battle Config rules, cancels active wars, equalizes shrines, and blocks alliances/surrender", async () => {
+  it("enforces admin/owner trigger gating, freezes Battle Config rules, cancels active wars, spawns 10 temporary shrines per side, and blocks alliances/surrender", async () => {
     const db = await seedWorld();
     const ownerCaller = callerForDatabase(warRouter, "owner-1", db);
     const modCaller = callerForDatabase(warRouter, "mod-1", db);
@@ -263,6 +264,15 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       recovery: 0,
     });
 
+    // Default objectiveDamage derives half of saved regular objective war damage when unset
+    await db.insert(gameSetting).values({
+      id: "OBJECTIVE_WAR_objectiveDamage",
+      name: "OBJECTIVE_WAR_objectiveDamage",
+      value: 2000,
+      time: new Date(),
+    });
+    expect((await fetchWorldWarRules(db)).objectiveDamage).toBe(1000);
+
     // Save custom Battle Config World War rule before trigger
     const savedRules = await ownerCaller.setWorldWarRules({
       ...defaultWorldWarRules,
@@ -270,6 +280,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     });
     expect(savedRules.success).toBe(true);
     expect((await fetchWorldWarRules(db)).townhallHp).toBe(22_000);
+    expect((await fetchWorldWarRules(db)).objectiveDamage).toBe(750);
 
     // Trigger World War
     const started = await ownerCaller.triggerWorldWar();
@@ -294,17 +305,19 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     );
     expect(participants.every((p) => p.warHealth === 22_000)).toBe(true);
 
-    // Verify equalized shrines (2 per participant = 8 total; Konoki's 2 permanent, Syndicate's 2 temporary)
+    // Verify temporary shrines (10 per participant = 40 total, all temporary, avoiding normal owned sectors)
     const objectives = await db.query.warObjective.findMany({
       where: eq(warObjective.warId, started.warId!),
     });
-    expect(objectives).toHaveLength(8);
+    expect(objectives).toHaveLength(4 * WORLD_WAR_SHRINES_PER_SIDE);
+    expect(objectives.every((o) => o.isTemporary)).toBe(true);
     expect(
-      objectives.filter((o) => o.villageId === "v-konoki" && !o.isTemporary),
-    ).toHaveLength(2);
+      objectives.filter((o) => o.villageId === "v-konoki" && o.isTemporary),
+    ).toHaveLength(WORLD_WAR_SHRINES_PER_SIDE);
     expect(
       objectives.filter((o) => o.villageId === VILLAGE_SYNDICATE_ID && o.isTemporary),
-    ).toHaveLength(2);
+    ).toHaveLength(WORLD_WAR_SHRINES_PER_SIDE);
+    expect(objectives.some((o) => [11, 12, 21].includes(o.sector))).toBe(false);
 
     // Surrender, mercenary invites, and new diplomatic alliances are blocked during World War
     const surrenderRes = await kageCaller.surrender({ warId: started.warId! });
@@ -426,7 +439,7 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     expect(trainBoost?.value).toBe(WAR_WINNING_BOOST_TRAINING_PERC * 2);
   });
 
-  it("handles temporary vs permanent shrine destruction, FFA War Camp, and Cypher Hunt auto-decrypt for Syndicate", async () => {
+  it("handles temporary shrine destruction without affecting normal shrines, FFA War Camp, and Cypher Hunt auto-decrypt for Syndicate", async () => {
     const db = await seedWorld();
     const started = await startWorldWar(db, "owner-1");
     expect(started.success).toBe(true);
@@ -441,26 +454,44 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
         and(eq(warParticipant.warId, warId), eq(warParticipant.villageId, "v-konoki")),
       );
 
-    // Destroy Shroud's permanent shrine (sector 21) -> deletes Sector row + deals objectiveDamage
-    const permanentApplied = await applyWorldWarAction(db, ww, {
-      id: "shrine-perm-1",
+    // Normal owned shrines (e.g. Shroud's sector 21) are not World War objectives and remain untouched
+    const normalShrineRejected = await applyWorldWarAction(db, ww, {
+      id: "shrine-normal-rejected",
       userId: "kage-konoki",
       sideVillageId: "v-konoki",
       objectiveSector: 21,
       shrineDamage: 5000,
     });
-    expect(permanentApplied).toBe(true);
-    const deletedSector = await db.query.sector.findFirst({
+    expect(normalShrineRejected).toBe(false);
+    const shroudOwnedSector = await db.query.sector.findFirst({
       where: eq(sector.sector, 21),
     });
-    expect(deletedSector).toBeUndefined();
-    const shroudAfterPerm = await db.query.warParticipant.findFirst({
+    expect(shroudOwnedSector?.villageId).toBe("v-shroud");
+
+    // Destroy Shroud's temporary shrine -> marks objective destroyed + deals objectiveDamage, leaves Sector rows untouched
+    const shroudObj = (await db.query.warObjective.findFirst({
+      where: and(eq(warObjective.warId, warId), eq(warObjective.villageId, "v-shroud")),
+    }))!;
+    expect(shroudObj.isTemporary).toBe(true);
+    const shroudApplied = await applyWorldWarAction(db, ww, {
+      id: "shrine-shroud-1",
+      userId: "kage-konoki",
+      sideVillageId: "v-konoki",
+      objectiveSector: shroudObj.sector,
+      shrineDamage: 5000,
+    });
+    expect(shroudApplied).toBe(true);
+    const intactOwnedSector = await db.query.sector.findFirst({
+      where: eq(sector.sector, 21),
+    });
+    expect(intactOwnedSector?.villageId).toBe("v-shroud");
+    const shroudAfterTemp = await db.query.warParticipant.findFirst({
       where: and(
         eq(warParticipant.warId, warId),
         eq(warParticipant.villageId, "v-shroud"),
       ),
     });
-    expect(shroudAfterPerm?.warHealth).toBe(
+    expect(shroudAfterTemp?.warHealth).toBe(
       20_000 - defaultWorldWarRules.objectiveDamage,
     );
 

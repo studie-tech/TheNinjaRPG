@@ -5,6 +5,7 @@ import {
   VILLAGE_SYNDICATE_ID,
   WAR_ESPIONAGE_TARGET,
   WAR_OBJECTIVES_PER_SIDE,
+  WORLD_WAR_SHRINES_PER_SIDE,
 } from "@/drizzle/constants";
 import type {
   Clan,
@@ -425,10 +426,9 @@ export const selectWarObjectives = (
 };
 
 /**
- * Equalize World War shrines across every participating village, faction and Syndicate.
- * Every settlement keeps all of its existing ordinary shrines, and any deficit up to
- * the highest owned count (min 1) is filled using distinct unclaimed map sectors as
- * temporary war-only shrines that vanish without granting permanent ownership.
+ * Assign temporary World War shrines to every participating village, faction, and Syndicate.
+ * Every settlement receives `WORLD_WAR_SHRINES_PER_SIDE` distinct unclaimed, non-reserved,
+ * non-home map sectors as temporary war-only shrines so normal owned shrines are unaffected.
  */
 export const selectWorldWarObjectives = (
   sectors: Pick<SectorType, "sector" | "villageId" | "shrineLevel">[],
@@ -437,29 +437,9 @@ export const selectWorldWarObjectives = (
   rules: Pick<WarRules, "shrineHp">,
   random = Math.random,
 ): WarObjectiveState[] => {
+  if (participants.length === 0) return [];
   const claimedSectors = new Set(sectors.map((s) => s.sector));
   const reserved = new Set<number>([...MAP_RESERVED_SECTORS, ...allVillageSectors]);
-
-  const ownedByVillage = new Map<string, number[]>();
-  let maxOwned = 1;
-  for (const participant of participants) {
-    // Syndicate has no permanent faction shrines; all of its World War shrines come from unclaimed sectors.
-    if (participant.id === VILLAGE_SYNDICATE_ID) {
-      ownedByVillage.set(participant.id, []);
-      continue;
-    }
-    const ordinary = sectors
-      .filter(
-        (s) =>
-          s.villageId === participant.id &&
-          s.shrineLevel > 0 &&
-          s.sector !== participant.sector &&
-          !MAP_RESERVED_SECTORS.includes(s.sector),
-      )
-      .map((s) => s.sector);
-    ownedByVillage.set(participant.id, ordinary);
-    if (ordinary.length > maxOwned) maxOwned = ordinary.length;
-  }
 
   const unclaimedPool: number[] = [];
   for (let s = 0; s < MAP_TOTAL_SECTORS; s++) {
@@ -468,37 +448,15 @@ export const selectWorldWarObjectives = (
     }
   }
   const shuffledUnclaimed = shuffle(unclaimedPool, (n) => Math.floor(random() * n));
-
-  // If the map has fewer unclaimed sectors than needed to equalize to maxOwned, find the
-  // highest target count the unclaimed pool can fill across every participant.
-  let targetCount = maxOwned;
-  while (targetCount > 1) {
-    const deficit = participants.reduce(
-      (sum, p) =>
-        sum + Math.max(0, targetCount - (ownedByVillage.get(p.id)?.length ?? 0)),
-      0,
-    );
-    if (deficit <= shuffledUnclaimed.length) break;
-    targetCount--;
-  }
+  const targetCount = Math.min(
+    WORLD_WAR_SHRINES_PER_SIDE,
+    Math.floor(shuffledUnclaimed.length / participants.length),
+  );
 
   let poolCursor = 0;
   const objectives: WarObjectiveState[] = [];
   for (const participant of participants) {
-    const owned = ownedByVillage.get(participant.id) ?? [];
-    for (const sectorNum of owned) {
-      objectives.push({
-        sector: sectorNum,
-        villageId: participant.id,
-        hp: rules.shrineHp,
-        maxHp: rules.shrineHp,
-        isReserve: false,
-        isTemporary: false,
-        destroyed: false,
-      });
-    }
-    const needed = Math.max(0, targetCount - owned.length);
-    for (let i = 0; i < needed && poolCursor < shuffledUnclaimed.length; i++) {
+    for (let i = 0; i < targetCount && poolCursor < shuffledUnclaimed.length; i++) {
       const tempSector = shuffledUnclaimed[poolCursor++];
       if (tempSector === undefined) break;
       objectives.push({

@@ -58,7 +58,6 @@ import {
   damageWorldWarParticipant,
   damageWorldWarParticipantsExcept,
   deductWorldWarCypherBossHp,
-  deleteDestroyedObjectiveSector,
   deleteMpvpQueueUsersByQueueIds,
   deleteUnclaimedMpvpQueuesByIds,
   deleteWarCampScoresByCampIds,
@@ -72,7 +71,6 @@ import {
   findActiveWorldWar,
   findEligibleWorldWarActor,
   findOpenWarCampForUpdate,
-  findOwnedObjectiveSectorForUpdate,
   healWorldWarCypherEnemyBoss,
   incrementUnreadNotificationsForVillages,
   insertActionLogForWorldWar,
@@ -92,7 +90,6 @@ import {
   listUnclaimedQueuesForEliminatedVillage,
   listUnclaimedQueuesForWarCleanup,
   listWarParticipants,
-  lockDestroyedReserveSector,
   markWorldWarNotified,
   rejectPendingWarDeclarationVotes,
   resolveWarCampsForCancelledWars,
@@ -130,15 +127,31 @@ import {
   worldWarRulesSchema,
 } from "@/validators/war";
 
-/** Overlay saved `WORLD_WAR_*` Battle Config settings on defaults. */
+/**
+ * Overlay saved `WORLD_WAR_*` Battle Config settings on defaults.
+ * When `WORLD_WAR_objectiveDamage` is not explicitly configured, default to half
+ * of the saved regular objective war `objectiveDamage` (or half its default).
+ */
 export const fetchWorldWarRules = async (
   client: DrizzleClient,
 ): Promise<WorldWarRules> => {
   const rows = await listGameSettingForFetchWorldWarRules(client);
   const rules = { ...defaultWorldWarRules };
+  let hasWorldWarObjectiveDamage = false;
+  let regularObjectiveDamage: number | undefined;
   for (const row of rows) {
+    if (row.name === "OBJECTIVE_WAR_objectiveDamage") {
+      regularObjectiveDamage = row.value;
+      continue;
+    }
     const key = row.name.replace("WORLD_WAR_", "");
-    if (key in rules) Object.assign(rules, { [key]: row.value });
+    if (key in rules) {
+      if (key === "objectiveDamage") hasWorldWarObjectiveDamage = true;
+      Object.assign(rules, { [key]: row.value });
+    }
+  }
+  if (!hasWorldWarObjectiveDamage && regularObjectiveDamage !== undefined) {
+    rules.objectiveDamage = Math.floor(regularObjectiveDamage / 2);
   }
   return worldWarRulesSchema.parse(rules);
 };
@@ -162,7 +175,7 @@ const teardownUnclaimedQueues = async (
  * Cancel all active wars and trigger an immediate N-sided World War across every
  * eligible village, Hideout/Stronghold faction, and Syndicate.
  * Uses a transaction because cancelling wars, locking all villages against racing
- * declarations, and creating participants + equalized objectives span multiple tables.
+ * declarations, and creating participants + temporary shrine objectives span multiple tables.
  */
 export const startWorldWar = async (
   client: DrizzleClient,
@@ -266,7 +279,7 @@ export const startWorldWar = async (
     });
     await teardownUnclaimedQueues(client, staleQueues);
 
-    const announcement = `WORLD WAR HAS BEGUN! All ${outcome.participantCount} villages and factions are now locked in free-for-all combat with ${frozenRules.townhallHp.toLocaleString()} townhall HP and ${outcome.shrinesPerSide} shrines each!`;
+    const announcement = `WORLD WAR HAS BEGUN! All ${outcome.participantCount} villages and factions are now locked in free-for-all combat with ${frozenRules.townhallHp.toLocaleString()} townhall HP and ${outcome.shrinesPerSide} temporary shrines each!`;
     await Promise.all([
       insertActionLogForWorldWar(client, adminUserId, warId, "Triggered World War", [
         `Triggered World War (${outcome.participantCount} participants, ${outcome.cancelledWarIds.length} active wars cancelled, ${outcome.objectiveCount} objectives)`,
@@ -444,22 +457,13 @@ export const applyWorldWarAction = async (
             objectiveOwnerParticipant.warHealth > 0,
         );
         const revealed = actingParticipant.espionage >= WAR_ESPIONAGE_TARGET;
-        let sectorValid = true;
-        if (!lockedObjective.isTemporary) {
-          const [ownedSector] = await findOwnedObjectiveSectorForUpdate(
-            tx,
-            lockedObjective.sector,
-            lockedObjective.villageId,
-          );
-          sectorValid = Boolean(ownedSector);
-        }
         canDamageShrine =
+          lockedObjective.isTemporary &&
           revealed &&
           ownerAlive &&
           lockedObjective.villageId !== action.sideVillageId &&
           !lockedObjective.destroyed &&
-          lockedObjective.hp > 0 &&
-          sectorValid;
+          lockedObjective.hp > 0;
       }
       if (
         action.objectiveSector !== undefined &&
@@ -569,21 +573,6 @@ export const applyWorldWarAction = async (
               : objectiveOwnerParticipant.warHealth - objectiveDamageApplied;
           if (remaining <= 0) {
             newlyZeroVillageIds.push(objectiveOwnerParticipant.villageId);
-          }
-        }
-        if (willDestroy && !lockedObjective.isTemporary) {
-          if (lockedObjective.isReserve) {
-            await lockDestroyedReserveSector(
-              tx,
-              lockedObjective.sector,
-              lockedObjective.villageId,
-            );
-          } else {
-            await deleteDestroyedObjectiveSector(
-              tx,
-              lockedObjective.sector,
-              lockedObjective.villageId,
-            );
           }
         }
       }
