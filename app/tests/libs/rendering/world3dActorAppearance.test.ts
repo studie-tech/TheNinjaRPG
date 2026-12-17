@@ -770,6 +770,36 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    [
+      "chakra-rift",
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzPdVceELO23pR7lfVXK58YSMqjdWDakGBhJAT",
+    ],
+    ["chakra-rift", "thumbnail-64j0C2CO8glAONdcCVX4Z.png"],
+    [
+      "feathered-enforcer",
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIze7ZeAL9S8VReqhaitN7XMmEsl9YOz6rxW2kD",
+    ],
+    [
+      "gobblefather",
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzUKZm0L4tgG54rhZmyW79QeA2jMJuavVRloUz",
+    ],
+    [
+      "don-giblet",
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz6g1tEQaB7NEUrDZFf5xPoqvmVXlzdJtb13hS",
+    ],
+    [
+      "feathered-accountant",
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz4XahL3ZAqlIcWXTdkU8Gpz39eEjMFSVxv7r6",
+    ],
+    [
+      "corn-collector",
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzMGhvHacLXcweuU7CfBRq2T3S1iWhVAz8GlbQ",
+    ],
+    ["baby-wocky", "ai-sprite-20261018-lrkoOwoDW2utSOeO_poNG-main-fc27ef0546ab.webp"],
+    [
+      "baby-wocky",
+      "ai-sprite-20261018-lrkoOwoDW2utSOeO_poNG-thumbnail-84e0e68ed105.png",
+    ],
     ["hoard-mimic", "YSiQ76pzX3Pn9VlGHwiJ9.png"],
     ["lord-pengu", "ai-sprite-20261018-R_mDOir0ApMKBiui3aLiw-main-ed714b749625.webp"],
     [
