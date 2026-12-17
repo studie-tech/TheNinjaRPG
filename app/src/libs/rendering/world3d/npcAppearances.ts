@@ -6491,6 +6491,36 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "red-fox", color: "brown" }],
+      },
+      files: [
+        "Hzww9EQvYURJ7doh07TXKPBOUWGyFuM4DlL1v5HNTZhkte0z",
+        "Hzww9EQvYURJeEAnmJyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "mutated-spider", color: "brown" }],
+      },
+      files: ["ai-sprite-20261018-cljwj43ij000008ml4c2xho09-main-553094dd3b5c.webp"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "jurogumo", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-CJIymnUOxaIntPLmwABoz-main-da84a2869647.webp",
+        "ai-sprite-20261018-CJIymnUOxaIntPLmwABoz-thumbnail-b68ddb0ab8c8.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "sandstalker", color: "brown" }],
       },
       files: [
