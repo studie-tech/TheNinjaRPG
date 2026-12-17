@@ -133,6 +133,17 @@ for (const garment of ["belt", "leather"]) {
 }
 allowThirdLayer("belt", "necklace", ["beads", "scarf"]);
 allowThirdLayer("leather", "armarmour", ["headband", "ring", "gloves"]);
+allowThirdLayer("leather", "beads", [
+  ...arms,
+  ...footwear,
+  "crown",
+  "glasses",
+  "mask",
+  "piercing",
+  "skirt",
+  "headband",
+  "belt",
+]);
 allowThirdLayer("leather", "skirt", [
   "ring",
   "legarmour",
@@ -1136,6 +1147,7 @@ const garmentScarves = new Map<string, CharacterManifestReference>([
 ]);
 const lowerBeads = characterManifestReferenceValidator.parse(fitted.beads.belowCollar);
 const garmentBeads = new Map<string, CharacterManifestReference>([
+  ["leather", characterManifestReferenceValidator.parse(fitted.beads.withLowScarf)],
   ["hood", lowerBeads],
   ["hood-horned", lowerBeads],
   ["helmet-horned", lowerBeads],
@@ -3098,7 +3110,12 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
         slot !== "head" && profile !== anchor && !starterLayers.has(profile),
     );
     const [first, second] = pieces;
-    if (leather && pieces.length === 1 && first?.profile === "skirt") return true;
+    if (
+      leather &&
+      pieces.length === 1 &&
+      (first?.profile === "skirt" || first?.profile === "beads")
+    )
+      return true;
     if (pieces.length === 2 && first && second) {
       if (anchor === "headband") {
         if (clearsBand(first.profile, second.profile)) return true;
