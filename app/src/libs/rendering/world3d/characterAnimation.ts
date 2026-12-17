@@ -72,6 +72,7 @@ type OutfitMotionSources = {
   cloth: readonly AnimationClip[];
   gloveClearance?: CharacterBody;
   jacketGloves?: boolean;
+  sash?: boolean;
   clearBeltPouch?: boolean;
   drapes?: readonly Drape[];
   grips?: readonly CharacterModelGrip[];
@@ -88,7 +89,12 @@ export const composeCharacterOutfitMotion = (
       composeCharacterClothMotion(
         sources.clearBeltPouch && clip.name === "walk"
           ? clearBeltPouch(clip)
-          : clearGlovedHand(clip, sources.gloveClearance, sources.jacketGloves),
+          : clearGlovedHand(
+              clip,
+              sources.gloveClearance,
+              sources.jacketGloves,
+              sources.sash,
+            ),
         sources.cloth,
         sources.drapes,
       ),
@@ -130,17 +136,25 @@ const clearBeltPouch = (clip: AnimationClip) => {
 };
 
 const clearedGloves = new WeakMap<AnimationClip, AnimationClip>();
+const sashFalls = new WeakMap<AnimationClip, AnimationClip>();
 const jacketClips = new WeakMap<AnimationClip, AnimationClip>();
 const pocketAxis = new Vector3(3, -1, 0).normalize();
 const elbowAxis = new Vector3(0, 1, 0);
 
 // The hand crosses the waist mid-fall. Leather cuffs also need room at
 // the opposite elbow during a block and over the side pocket at rest.
-const clearGlovedHand = (clip: AnimationClip, body?: CharacterBody, jacket = false) => {
+const clearGlovedHand = (
+  clip: AnimationClip,
+  body?: CharacterBody,
+  jacket = false,
+  sash = false,
+) => {
   const idle = clip.name === "idle" && body === "female";
   const block = jacket && clip.name === "block" && body === "female";
   if (!body || (!idle && !block && clip.name !== "die")) return clip;
-  const cache = jacket ? jacketClips : clearedGloves;
+  // The sleeve crosses a high sash before the hand reaches the belt.
+  const highWaist = jacket && sash && clip.name === "die";
+  const cache = highWaist ? sashFalls : jacket ? jacketClips : clearedGloves;
   const cached = cache.get(clip);
   if (cached) return cached;
   const bone = block ? "elbow-1.quaternion" : "elbow1.quaternion";
@@ -158,12 +172,12 @@ const clearGlovedHand = (clip: AnimationClip, body?: CharacterBody, jacket = fal
         ? -0.55 *
           MathUtils.smoothstep(phase, 0, 0.3) *
           (1 - MathUtils.smoothstep(phase, 0.8, 1))
-        : MathUtils.smoothstep(phase, 0.23, 0.36) *
+        : MathUtils.smoothstep(phase, highWaist ? 0 : 0.23, highWaist ? 0.14 : 0.36) *
           (1 - MathUtils.smoothstep(phase, release, release + 0.13));
     const landing =
       jacket && clip.name === "die" ? MathUtils.smoothstep(phase, 0.68, 0.84) : 0;
     if (!weight && !landing) continue;
-    turn.setFromAxisAngle(elbowAxis, MathUtils.degToRad(7) * weight);
+    turn.setFromAxisAngle(elbowAxis, MathUtils.degToRad(highWaist ? 14 : 7) * weight);
     if (landing)
       turn.premultiply(
         rotation.setFromAxisAngle(

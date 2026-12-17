@@ -88,6 +88,14 @@ it("keeps jacket elbow adjustments separate from shared belt and body clips", ()
   const fall = new AnimationClip("die", 1, tracks);
   const waist = composeCharacterOutfitMotion(fall, source);
   const fitted = composeCharacterOutfitMotion(fall, jacket);
+  const sash = { ...jacket, sash: true };
+  const early = composeCharacterOutfitMotion(fall, sash);
+  expect(early).toBe(composeCharacterOutfitMotion(fall, sash));
+  expect(early.tracks[0]?.values[5] ?? 0).toBeGreaterThan(
+    fitted.tracks[0]?.values[5] ?? 0,
+  );
+  expect(early.tracks[0]?.values.slice(-4)).toEqual(fitted.tracks[0]?.values.slice(-4));
+  expect(early.tracks[1]).toBe(tracks[1]);
   expect(fitted).toBe(composeCharacterOutfitMotion(fall, jacket));
   expect(waist).toBe(composeCharacterOutfitMotion(fall, source));
   expect(fitted.tracks[0]?.values.slice(-4)).not.toEqual(
