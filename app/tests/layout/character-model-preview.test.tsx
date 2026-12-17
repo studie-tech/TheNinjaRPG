@@ -55,7 +55,18 @@ it("keeps a model renderer through gender, face-focus and facing edits without a
 });
 
 it("retains usable form controls and retries an unavailable model on the same renderer", async () => {
-  scene.show.mockRejectedValueOnce(new Error("Model unavailable"));
+  const load = vi.fn(async (_refresh?: boolean) => ({}));
+  vi.spyOn(modelHooks, "useCharacterModelSources").mockReturnValue(load);
+  vi.spyOn(modelScene, "createCharacterModelPreviewScene").mockImplementation(
+    async ({ sources }) => {
+      scene.show.mockImplementation(async () => {
+        await sources!();
+        if (load.mock.calls.length === 1) throw new Error("Model unavailable");
+        return { duration: 1.6 };
+      });
+      return scene;
+    },
+  );
   const view = render(<CharacterPreview user={{}} allowHeadZoom />);
   const retry = await view.findByRole("button", { name: "Retry preview" });
   expect(view.getByRole("img").getAttribute("aria-busy")).toBe("false");
@@ -65,6 +76,9 @@ it("retains usable form controls and retries an unavailable model on the same re
   fireEvent.click(retry);
   await waitFor(() => expect(view.getByRole("status").textContent).toBe("Your ninja"));
   expect(scene.show).toHaveBeenCalledTimes(2);
+  expect(load.mock.calls).toEqual([[false], [true]]);
+  fireEvent.click(view.getByRole("button", { name: "Face" }));
+  await waitFor(() => expect(load.mock.calls).toEqual([[false], [true], [false]]));
   expect(modelScene.createCharacterModelPreviewScene).toHaveBeenCalledTimes(1);
 });
 

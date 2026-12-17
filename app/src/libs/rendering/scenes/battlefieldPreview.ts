@@ -1,7 +1,10 @@
 import type { Grid } from "honeycomb-grid";
 import { type CombatBiome, IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import type { GameAsset } from "@/drizzle/schema";
-import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import {
+  resolveSpriteAppearance,
+  withSpriteEquipment,
+} from "@/libs/characterSprites/appearance";
 import { projectileTravelMs } from "@/libs/combat/projectiles";
 import { getTargetTiles } from "@/libs/combat/targeting";
 import type {
@@ -85,7 +88,7 @@ export const createBattlefieldPreview = async (
     : TILES;
   const targetAnchor = placements.target;
   const battle = previewBattle(id, options.background, [
-    fighter(casterId, "Caster", placements.caster, null, "left"),
+    fighter(casterId, "Caster", placements.caster, null, "left", content.equipment),
     fighter(
       targetId,
       "Target",
@@ -683,13 +686,20 @@ const fighter = (
   tile: { col: number; row: number },
   aiAvatar: string | null,
   direction: "left" | "right",
+  equipment?: BattlefieldScene["equipment"],
 ) =>
   ({
     userId,
     username,
     avatar: aiAvatar ?? IMG_AVATAR_DEFAULT,
     direction,
-    ...(!aiAvatar ? { spriteAppearance: resolveSpriteAppearance({}) } : {}),
+    ...(!aiAvatar
+      ? {
+          spriteAppearance: equipment
+            ? withSpriteEquipment(resolveSpriteAppearance({}), [equipment])
+            : resolveSpriteAppearance({}),
+        }
+      : {}),
     avatarFacing: "left",
     isAi: !!aiAvatar,
     isOriginal: true,

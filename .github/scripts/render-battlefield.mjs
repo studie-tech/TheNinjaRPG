@@ -87,6 +87,9 @@ const holdsVisuals = (value) =>
 const setsVisuals = ([fieldPath, value]) =>
   VISUAL_FIELDS.includes(lastSegment(fieldPath)) ||
   fieldPath === "avatar" ||
+  fieldPath === "characterProfile" ||
+  fieldPath === "characterColor" ||
+  fieldPath.split(".")[0] === "characterMaterialColors" ||
   holdsVisuals(value);
 
 /**

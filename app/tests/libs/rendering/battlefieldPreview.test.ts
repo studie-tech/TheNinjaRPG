@@ -226,3 +226,35 @@ it("marks omitted effect and sound assets as looked up so previews can finish", 
     expect.arrayContaining(["missing-art", "hidden-animation", "missing-sound"]),
   );
 });
+
+it("wears the reviewed item only on the caster, including equipment without effects", async () => {
+  const item = {
+    itemType: "WEAPON",
+    slot: "HAND",
+    characterProfile: "katana",
+    characterColor: "red",
+    characterMaterialColors: { metal: "gold" },
+  };
+  await preview(battlefieldSceneOf("ITEM", "blade", item));
+  const [caster, target] = frames.at(-1)!.battle.usersState;
+  expect(caster!.spriteAppearance?.layers).toContainEqual({
+    slot: "HAND_2",
+    profile: "katana",
+    color: "red",
+    mirror: true,
+    materialColors: { metal: "gold" },
+  });
+  expect(
+    target!.spriteAppearance?.layers.some((layer) => layer.profile === "katana"),
+  ).toBe(false);
+  for (const patch of [
+    { slot: "NONE" },
+    { slot: "HA" },
+    { characterProfile: "NONE" },
+    { characterProfile: "AUTO" },
+    { characterProfile: "../bad" },
+  ]) {
+    expect(battlefieldSceneOf("ITEM", "blade", { ...item, ...patch })).toBeNull();
+  }
+  expect(battlefieldSceneOf("JUTSU", "other", item)).toBeNull();
+});
