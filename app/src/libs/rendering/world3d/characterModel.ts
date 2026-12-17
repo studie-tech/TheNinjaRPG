@@ -5,6 +5,7 @@ import {
   Matrix4,
   Mesh,
   MeshStandardMaterial,
+  Quaternion,
   Skeleton,
   SkinnedMesh,
   Texture,
@@ -49,6 +50,12 @@ import {
   fitCharacterSeparates,
   maskCharacterRegions,
 } from "@/libs/rendering/world3d/modelRegions";
+
+// Canonical hands extend along signed X with the index finger toward -Z.
+// Fitted hands extend down Y with the index finger toward +Z. Both changes
+// form a rotation, so the authored geometry keeps its handedness.
+const rightPalm = new Quaternion(Math.SQRT1_2, Math.SQRT1_2, 0, 0);
+const leftPalm = new Quaternion(Math.SQRT1_2, -Math.SQRT1_2, 0, 0);
 
 /**
  * Assemble selected outfit pieces on an independent rig. Templates, materials and
@@ -302,6 +309,14 @@ export const createCharacterModel = (
         if (!bone) throw new Error("Equipment attachment joint is unavailable");
         attachmentBones.add(bone);
         const socket = attachment.node.clone(true);
+        if (piece.canonicalHands && alias && bone.name === alias) {
+          const palm = attachment.bone === "hand_r" ? rightPalm : leftPalm;
+          socket.position.applyQuaternion(palm);
+          socket.quaternion.premultiply(palm);
+          // The fitted knuckle line is closer to the wrist.
+          socket.position.y += 0.016;
+          socket.updateMatrix();
+        }
         socket.traverse((object) => {
           if (object instanceof SkinnedMesh)
             throw new Error("Rigid equipment cannot contain a separate skin");
@@ -434,6 +449,7 @@ export type CharacterModelPiece = {
   root: Object3D;
   /** Body coverage and equipment selection are resolved before assembly. */
   meshes: readonly SkinnedMesh[];
+  canonicalHands?: boolean;
   /** Each node's transform is expressed relative to its named attachment bone. */
   attachments: readonly {
     node: Object3D;

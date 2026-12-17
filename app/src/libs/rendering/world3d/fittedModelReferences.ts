@@ -768,6 +768,16 @@ const echoFits = new Map([
   ["sash", characterManifestReferenceValidator.parse(fitted.sash.withEchoFan)],
 ]);
 
+// Some fitted sets replace only the stowed piece and retain the original
+// hand sockets. Custom hand meshes are already in the fitted frame.
+const retainedHandSockets = new Set(["serpent-broadsword", "patrol-leaf-spear"]);
+export const usesCanonicalHands = (profile: string) => {
+  const fit = fittings.get(profile);
+  return (
+    !!fit && (fit.source === fit.manifest.sha256 || retainedHandSockets.has(profile))
+  );
+};
+
 const fittings = new Map(
   Object.entries(fitted).map(([id, entry]) => [
     id,
