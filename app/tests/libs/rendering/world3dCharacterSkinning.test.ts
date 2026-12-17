@@ -12,7 +12,10 @@ import {
   Vector4,
 } from "three";
 import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
-import { applyCharacterBoneTransform } from "@/libs/rendering/world3d/characterSkinning";
+import {
+  applyCharacterBoneTransform,
+  configureCharacterSkinning,
+} from "@/libs/rendering/world3d/characterSkinning";
 import { characterPartGeometry } from "@/libs/rendering/world3d/modelGeometry";
 
 const garment = () => {
@@ -233,6 +236,37 @@ describe("3D eight-influence garments", () => {
 });
 
 describe("Fitted character lighting", () => {
+  it("keeps tattoo and outline declarations distinct in an exposed arm shader", () => {
+    const { root, mesh } = garment();
+    mesh.geometry.getAttribute("position").setXYZ(0, -0.22, 1.15, 0);
+    mesh.geometry.setAttribute(
+      "_surface",
+      new BufferAttribute(new Uint8Array([1, 1, 1]), 1),
+    );
+    const dispose = configureCharacterSkinning(root, true, root, true);
+    try {
+      const shader = {
+        uniforms: {},
+        vertexShader: "#include <skinnormal_vertex>\n#include <begin_vertex>",
+        fragmentShader:
+          "#include <shadowmap_pars_fragment>\n#include <opaque_fragment>",
+      };
+      mesh.material.onBeforeCompile(
+        shader as Parameters<typeof mesh.material.onBeforeCompile>[0],
+        {} as Parameters<typeof mesh.material.onBeforeCompile>[1],
+      );
+      expect(shader.fragmentShader).toContain("inkDistance");
+      // Both effects inject locals into the same GLSL main function.
+      const names = Array.from(
+        shader.fragmentShader.matchAll(/\bfloat\s+(\w+)\s*=/g),
+        (match) => match[1],
+      );
+      expect(new Set(names).size).toBe(names.length);
+    } finally {
+      dispose();
+    }
+  });
+
   it.each([false, true])(
     "isolates illustrated colour passes on fitted rigs (%s)",
     (fitted) => {
