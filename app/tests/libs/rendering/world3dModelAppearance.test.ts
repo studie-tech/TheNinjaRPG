@@ -11,6 +11,7 @@ import { colorCharacterGeometry } from "@/libs/rendering/world3d/characterColors
 import {
   fitCharacterBandana,
   fitCharacterJawContour,
+  fitHoodFrames,
   fitMaskUnderHood,
   fitPlateJewelry,
   foldCharacterHood,
@@ -502,6 +503,41 @@ describe("3D appearance selection", () => {
       expect(geometry.getAttribute("normal").array.every(Number.isFinite)).toBe(true);
     },
   );
+
+  it("only opens the fitted horned hood around glasses and leaves the ear hooks fixed", () => {
+    const choose = (headwear: string, fitted = true) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "female",
+          layers: [
+            { slot: "glasses", profile: "glasses", color: "black" },
+            { slot: "HEAD", profile: headwear, color: "brown" },
+          ],
+        },
+        new Map([headwear, "glasses"].map((id) => [id, profile(id)])),
+        "idle",
+        fitted,
+      ).map((p) => p.frameFit);
+    expect(choose("hood-horned")).toEqual(["glasses", "hood-horned"]);
+    expect(choose("helmet-horned")).toEqual([undefined, undefined]);
+    expect(choose("hood-horned", false)).toEqual([undefined, undefined]);
+    for (const part of ["glasses", "hood-horned"] as const) {
+      const geometry = new BufferGeometry();
+      const position = new BufferAttribute(
+        new Float32Array([-0.08, 1.61, 0.09, 0.08, 1.61, 0.09, 0.1, 1.6, 0]),
+        3,
+      );
+      geometry.setAttribute("position", position);
+      fitHoodFrames(geometry, part);
+      expect(position.getX(2)).toBeCloseTo(0.1, 6);
+      expect(position.getX(0)).toBeCloseTo(-position.getX(1), 6);
+      if (part === "glasses") expect(position.getX(1)).toBeLessThan(0.08);
+      else expect(position.getX(1)).toBeGreaterThan(0.08);
+      expect(geometry.boundingBox?.min.x).toBeCloseTo(position.getX(0), 6);
+      expect(geometry.getAttribute("normal").array.every(Number.isFinite)).toBe(true);
+    }
+  });
 
   it("keeps the shoulders and torso fixed when lowering the neckline", () => {
     const geometry = new BufferGeometry();

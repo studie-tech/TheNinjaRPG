@@ -569,6 +569,7 @@ export const characterModelAppearancePlan = (
       ({ profile }) =>
         isFittedFoxTail(profile) || profile === "robe" || profile === "skirt",
     );
+  const hoodFrames = fitted && has("hood-horned") && has("glasses");
   const maskedHood =
     fitted &&
     covering.some(({ profile }) => profile === "mask") &&
@@ -813,6 +814,12 @@ export const characterModelAppearancePlan = (
                     : leather && layer.profile === "beads"
                       ? ("beads" as const)
                       : undefined,
+        frameFit:
+          hoodFrames && layer.profile === "glasses"
+            ? ("glasses" as const)
+            : hoodFrames && layer.profile === "hood-horned"
+              ? ("hood-horned" as const)
+              : undefined,
         tuckMask: maskedHood && layer.profile === "mask",
         hideHands: closedGloves && layer.profile === "body",
         hidePouch:
@@ -1021,6 +1028,7 @@ export const characterModelLayoutsMatch = (
       part.beardSweep === other.beardSweep &&
       part.plateJewelry === other.plateJewelry &&
       part.collarDrop === other.collarDrop &&
+      part.frameFit === other.frameFit &&
       part.tuckMask === other.tuckMask &&
       part.hideHands === other.hideHands &&
       part.hidePouch === other.hidePouch &&
@@ -1141,6 +1149,7 @@ const characterModelPiece = (
     jacketCuff: plan.jacketCuff,
     underPlate: plan.underPlate,
     pinToLeather: plan.pinToLeather,
+    frameFit: plan.frameFit,
     tuckMask: plan.tuckMask,
     hideHands: plan.hideHands,
     hidePouch: plan.hidePouch,

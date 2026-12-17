@@ -5176,7 +5176,9 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
   // The pouch sits against the fitted waistband.
   if (result.has("belt") && !result.has(foxTailPants) && !separates) return;
   if (accessories.has("neck") && collars.some((id) => result.has(id))) return;
-  if (coversHair && result.has("glasses")) return;
+  // The horned helmet leaves the temples open. The horned hood has
+  // a fitted opening for frames. Other brims still cross the lenses.
+  if (result.has("glasses") && (result.has("hood") || result.has("wide-hat"))) return;
   const tuckUnderHelmet =
     result.has("helmet-horned") && (result.has("piercing") || result.has("mask"));
   if (

@@ -2615,6 +2615,19 @@
       "format": "model"
     }
   },
+  "saber": {
+    "source": "9116f25ec052a7fc557a028d158ddc9b7c58a8dc0b025c2153297827c2a07396",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy2rsgJxukVH2MI5Lo4ehEfAXvZdcmtWqPg7r",
+      "sha256": "9116f25ec052a7fc557a028d158ddc9b7c58a8dc0b025c2153297827c2a07396",
+      "bytes": 1976,
+      "category": "equipment",
+      "format": "model"
+    },
+    "starterSlots": [
+      "HAND_1"
+    ]
+  },
   "sword": {
     "source": "ecb0068146436c64a03997d029f3e282fd6db777c388c7f179aa9271e96cd989",
     "manifest": {

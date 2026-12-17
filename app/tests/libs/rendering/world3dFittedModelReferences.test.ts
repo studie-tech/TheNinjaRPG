@@ -6080,3 +6080,47 @@ it.each(["Male", "Female"])(
     }
   },
 );
+
+it.each(["Male", "Female"])(
+  "keeps the %s glasses, mask and saber under horned headwear",
+  async (gender) => {
+    const starter = resolveSpriteAppearance({ gender, attributes: ["Long Hair"] });
+    const glasses = { slot: "glasses", profile: "glasses", color: "black" };
+    const mask = { slot: "ITEM_2", profile: "mask", color: "blue" };
+    for (const profile of ["helmet-horned", "hood-horned"]) {
+      for (const hand of ["HAND_1", "HAND_2"]) {
+        const saber = {
+          slot: hand,
+          profile: "saber",
+          color: "gray",
+          mirror: hand === "HAND_2",
+        };
+        const look = withSpriteEquipment(starter, [
+          glasses,
+          { slot: "HEAD", profile, color: "gold" },
+          mask,
+          saber,
+        ]);
+        const fit = await resolveFittedOutfit(look, lookup);
+        expect(fit?.references.get("saber")?.sha256).toBe(fitted.saber.source);
+        expect(fit?.references.get("glasses")?.sha256).toBe(
+          fitted.glasses.manifest.sha256,
+        );
+        expect(fit?.references.has("mask")).toBe(true);
+        expect(
+          (
+            await resolveFittedOutfit(
+              { ...look, layers: [...look.layers].reverse() },
+              lookup,
+            )
+          )?.references,
+        ).toEqual(fit?.references);
+        expect(
+          await resolveFittedOutfit(look, (id) =>
+            id === "saber" ? lookup("sword") : lookup(id),
+          ),
+        ).toBeUndefined();
+      }
+    }
+  },
+);
