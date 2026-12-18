@@ -1,14 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import {
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
+import { type ReactNode, useEffect, useMemo, useState, useTransition } from "react";
 import { NavigationRouterContext } from "@/hooks/navigation";
 import { NavigationProgress } from "@/layout/NavigationProgress";
 
@@ -16,17 +9,21 @@ import { NavigationProgress } from "@/layout/NavigationProgress";
 export const NavigationProvider = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [settledCount, setSettledCount] = useState(0);
-  const originHref = useRef<string | null>(null);
+  const [settled, setSettled] = useState<{ id: number; originHref: string } | null>(
+    null,
+  );
 
   const navigationRouter = useMemo(() => {
     const start = (run: () => void) => {
-      if (originHref.current === null && typeof window !== "undefined") {
-        originHref.current = window.location.href;
-      }
+      const originHref = typeof window !== "undefined" ? window.location.href : null;
       startTransition(() => {
         run();
-        setSettledCount((count) => count + 1);
+        if (originHref !== null) {
+          setSettled((previous) => ({
+            id: (previous?.id ?? 0) + 1,
+            originHref,
+          }));
+        }
       });
     };
     return {
@@ -42,11 +39,8 @@ export const NavigationProvider = ({ children }: { children: ReactNode }) => {
   // in an insertion effect, which fires no hashchange event. Notify hash listeners once
   // the transition commits so browsers without the Navigation API still follow the hash.
   useEffect(() => {
-    if (settledCount === 0) return;
-    const oldURL = originHref.current;
-    if (!oldURL) return;
-    originHref.current = null;
-    const previous = new URL(oldURL);
+    if (!settled) return;
+    const previous = new URL(settled.originHref);
     const current = new URL(window.location.href);
     if (
       previous.origin === current.origin &&
@@ -63,7 +57,7 @@ export const NavigationProvider = ({ children }: { children: ReactNode }) => {
           : new Event("hashchange");
       window.dispatchEvent(event);
     }
-  }, [settledCount]);
+  }, [settled]);
 
   return (
     <NavigationRouterContext value={navigationRouter}>
