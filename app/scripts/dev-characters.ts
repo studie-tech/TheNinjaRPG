@@ -75,6 +75,14 @@ export const prepareDevCharacter = async ({
         !characterManifestReferenceValidator.safeParse(asset.characterManifest).success
       );
     });
+    // A valid staff edit can differ from the bundle and still be usable locally.
+    const invalidIds = new Set(invalid);
+    const differingManifests = baseline.flatMap(({ id, characterManifest }) => {
+      const current = saved.get(id)?.characterManifest;
+      return current && !invalidIds.has(id) && current.sha256 !== characterManifest.sha256
+        ? [id]
+        : [];
+    });
     const ready = missing.length === 0 && invalid.length === 0;
     return {
       status: ready ? "ready" : "incomplete",
@@ -82,8 +90,11 @@ export const prepareDevCharacter = async ({
       expectedDesigns: required.length,
       missing,
       invalid,
+      differingManifests,
       message: ready
-        ? "Native character designs and model references are configured."
+        ? differingManifests.length > 0
+          ? `${differingManifests.length} local character manifests differ from the bundle. Existing artwork is preserved. Check these IDs before visual comparisons.`
+          : "Native character designs and model references are configured."
         : readOnly && missing.length > 0
           ? "Run make dev-prepare to add missing character designs. Restart an already running server with make dev-down then make dev-up to refresh its scene catalog. Existing designs are preserved."
           : "Repair the listed character designs in the asset editor; existing artwork is preserved.",
@@ -110,6 +121,7 @@ type DevCharacterReport = {
   expectedDesigns?: number;
   missing?: string[];
   invalid?: string[];
+  differingManifests?: string[];
 };
 
 if (import.meta.main) {
