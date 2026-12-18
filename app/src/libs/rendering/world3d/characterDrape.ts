@@ -144,10 +144,16 @@ export const weightDrape = (
         position.setY(i, y - 0.016 * collar);
       }
       distance = trail * (position.getX(i) < 0 ? 0.26 : 0.065);
-    } else if (shape === "freeHem" || shape === "longCloak" || shape === "mantle") {
+    } else if (
+      shape === "travelCloak" ||
+      shape === "freeHem" ||
+      shape === "longCloak" ||
+      shape === "raisedMantle" ||
+      shape === "mantle"
+    ) {
       // As the body rolls onto its front, the free panels lose the support of
       // the shoulders. Preserve the folds and leave room over the legs.
-      const mantle = shape === "mantle";
+      const mantle = shape === "raisedMantle" || shape === "mantle";
       const fall = MathUtils.smoothstep(
         mantle ? 1.39 - y : 1.24 - y,
         0,
@@ -158,8 +164,12 @@ export const weightDrape = (
       const x = position.getX(i);
       const tip = MathUtils.smoothstep(0.73 - y, 0, 0.41);
       const support = mantle
-        ? 0.1 + 0.33 * x - 0.042 * MathUtils.smoothstep(0.96 - y, 0, 0.27)
-        : 0.14 + 0.06 * x - 0.11 * tip;
+        ? 0.1 +
+          0.33 * x -
+          (shape === "raisedMantle"
+            ? 0.042 * MathUtils.smoothstep(0.96 - y, 0, 0.27)
+            : 0.144 * MathUtils.smoothstep(0.95 - y, 0, 0.23))
+        : 0.14 + 0.06 * x - (shape === "travelCloak" ? 0.18 : 0.11) * tip;
       distance = fall * Math.max(0, -z * 0.8 - support);
       // Without a skirt under the torn panels, let the hem lie along the shins.
       if (shape === "freeHem")
@@ -193,6 +203,12 @@ export const weightDrape = (
         shape.distance * length,
         Math.min(shape.distance, depth * 0.8),
       );
+    }
+    if (typeof shape !== "string" && shape.looseTips) {
+      // The wind lifts the outer strands beyond the support of the legs.
+      const loose = MathUtils.smoothstep(0.95 - y, 0, 0.37);
+      const x = position.getX(i);
+      distance += loose * Math.max(0, Math.abs(x) - 0.29) * 0.93;
     }
     if (typeof shape !== "string" && shape.tipDrop) {
       const tip = shape.shortTips
@@ -240,14 +256,19 @@ export type CloakDrop =
   | "guardSash"
   | "kimono"
   | "freeHem"
+  | "travelCloak"
   | "longCloak"
   | "mantle"
+  | "raisedMantle"
   | "scarf"
   | "scarfUnderHair";
 
 export const cloakJoint = (shape: CloakDrop): Drape => {
   if (shape === "foxTail" || shape === "ties" || shape === "ponytail") return shape;
-  return shape === "mantle" || shape === "scarf" || shape === "scarfUnderHair"
+  return shape === "raisedMantle" ||
+    shape === "mantle" ||
+    shape === "scarf" ||
+    shape === "scarfUnderHair"
     ? "mantle"
     : "cloak";
 };
@@ -279,6 +300,7 @@ export const fittedCloakDrop = (profile: string): CloakDrop | undefined => {
     case "frayed-shoulder-mantle":
       return "mantle";
     case "plain-travel-cloak":
+      return "travelCloak";
     case "ragged-serpent-cloak":
     case "cloak":
       return "longCloak";
@@ -291,5 +313,6 @@ export type HairDrop = {
   drape?: number;
   tipDrop?: number;
   shortTips?: boolean;
+  looseTips?: boolean;
   sweptEnds?: boolean;
 };
