@@ -231,6 +231,9 @@ export const loadCharacterModelAppearance = async (
       }
     const additions = pieces.flatMap(({ clothClips }) => clothClips);
     const drapes = [
+      ...(pieces.some(({ piece }) => piece.cloakDrop === "foxTail")
+        ? ["foxTail" as const]
+        : []),
       ...(pieces.some(({ piece }) => piece.hairDrop) ? ["hair" as const] : []),
       ...(pieces.some(({ piece }) => cloakJoint(piece.cloakDrop) === "mantle")
         ? ["mantle" as const]
@@ -679,6 +682,7 @@ export const characterModelAppearancePlan = (
     );
   const cloakDropFor = (profile: string) => {
     if (!fitted) return;
+    if (isFittedFoxTail(profile)) return "foxTail";
     if (settleCloak && profile === "hooded-cloak")
       return cloakCut === "cloak" || cloakCut === "cape" ? "jacketCloak" : "cloak";
     if (freeHem && profile === "ragged-serpent-cloak") return "freeHem";
