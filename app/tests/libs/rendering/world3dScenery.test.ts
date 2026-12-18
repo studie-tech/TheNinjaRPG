@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "bun:test";
 import {
   BoxGeometry,
   Group,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   Raycaster,
@@ -19,6 +20,7 @@ import {
   worldSceneryLayout,
 } from "@/libs/rendering/world3d/sceneryLayout";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 import { WORLD_ASSET_SOURCES } from "@/libs/rendering/worldAssetSources";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import { deferred } from "../../setup/deferred";
@@ -400,4 +402,24 @@ it("keeps regional clusters deterministic, clear of reserved terrain", () => {
   expect(sample()).toEqual(clusters);
   for (const tile of grid) plan.walls.add(`${tile.col},${tile.row}`);
   expect(sample().size).toBe(0);
+});
+
+it("keeps the walker and camera clear of a trunk across sector shifts", () => {
+  const sector = new Vector3(10, 0, -12);
+  const trees = createTreeTrunks(sector);
+  trees.add([new Matrix4().makeTranslation(3, 0, 2)], 7);
+  const center = { x: 13, z: -10 };
+  const left = { x: 12.4, z: -10 };
+  expect(trees.blocksStep(left, { x: 12.6, z: -10 })).toBeTrue();
+  expect(trees.blocksStep(center, left)).toBeFalse();
+  expect(trees.blocksStep(left, { x: 12.52, z: -9 })).toBeFalse();
+  expect(trees.standingOffset(center, { x: 0, z: 0 }).x).toBeGreaterThan(0.5);
+  const camera = new Raycaster(new Vector3(13, 1.3, -13), new Vector3(0, 0, 1), 0, 4);
+  expect(camera.intersectObject(trees.obstacle)[0]?.distance).toBeCloseTo(2.72);
+  camera.ray.origin.y = 10;
+  expect(camera.intersectObject(trees.obstacle)).toHaveLength(0);
+  sector.x = 2;
+  camera.ray.origin.y = 1.3;
+  expect(camera.intersectObject(trees.obstacle)).toHaveLength(0);
+  expect(trees.blocksStep(left, center)).toBeFalse();
 });

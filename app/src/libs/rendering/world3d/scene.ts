@@ -291,6 +291,7 @@ export const createWorldScene = (options: {
   options.mount.appendChild(canvas);
   const environment = acquireWorldEnvironment();
   const terrainSurface = createWorldTerrainSurface({
+    detailed: () => quality.mode !== "low",
     scene,
     signal: options.signal,
     invalidate,

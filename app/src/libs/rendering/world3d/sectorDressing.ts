@@ -251,4 +251,53 @@ export const dressSector = (
     if (["/itemshop", "/blackmarket", "/ramenshop", "/bank"].includes(definition.route))
       place("camp.crates-wide", -side * 1.33, 0.13, 0.62);
   }
+
+  if (!width) return;
+  // Grow small groups beside the solid walls. Resolve each root against the
+  // actual terrace, since the eaves can reach past the entrance tile.
+  const garden = alea("gardens", plan.sector);
+  for (const box of buildings) {
+    for (const side of [-1, 1]) {
+      const along = (garden() - 0.5) * box.halfDepth;
+      const edge = side * (box.halfWidth + 0.34);
+      const offsets = [0, -0.83, 0.81, -1.54, 1.48];
+      for (const [i, offset] of offsets.entries()) {
+        const distance = along + offset;
+        if (Math.abs(distance) > box.halfDepth || (i > 2 && garden() < 0.45)) continue;
+        const lateral = edge + side * garden() * 0.42;
+        const x = box.x + box.dz * lateral + box.dx * distance,
+          z = box.z - box.dx * lateral + box.dz * distance;
+        const tile = grid.pointToHex(sectorGroundPoint({ x, z }, width), {
+          allowOutside: false,
+        });
+        if (
+          !tile ||
+          tile.spec?.isWater ||
+          clear.has(getSectorTileKey(tile.col, tile.row)) ||
+          plan.walls.has(getSectorTileKey(tile.col, tile.row)) ||
+          onPath(x, z, 0.42) ||
+          insideBuilding(x, z, 0.12) ||
+          !awayFromProps(x, z, 0.69) ||
+          doors.some((d) => Math.hypot(d.point.x - x, d.point.z - z) < 2.05)
+        )
+          continue;
+        const set = plants(tile);
+        const bush = i === 0 || (i < 3 && garden() < 0.42);
+        const name = bush
+          ? set.bush
+          : set === regional.ground && garden() < 0.72
+            ? "ground-detail.flowers"
+            : set.cover;
+        add(
+          name,
+          x,
+          worldGroundHeight(tile),
+          z,
+          (bush ? 0.65 : 0.51) + garden() * 0.32,
+          garden() * Math.PI * 2,
+        );
+        occupied.push({ x, z });
+      }
+    }
+  }
 };

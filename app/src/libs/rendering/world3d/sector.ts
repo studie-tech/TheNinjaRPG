@@ -102,7 +102,7 @@ export const createWorldSector = async (options: {
     });
     const roadLayout = getVillageRoadLayout(grid, roads);
     const terrain = buildWorldTerrain(grid);
-    world = createWorldTerrainMesh(terrain);
+    world = createWorldTerrainMesh(terrain, sites);
     container.add(world.container);
     // Settle independent owners before propagating a failure, so successful loads are released.
     const descriptions = sectorSpriteDescriptions({
@@ -136,6 +136,7 @@ export const createWorldSector = async (options: {
                 walls: wallsToClear,
                 anchors: data.map.anchors,
               },
+          container.position,
         ),
         createWorldRoads(grid, roads, data.sector, {
           entrances: sites.map((site) => site.point),
