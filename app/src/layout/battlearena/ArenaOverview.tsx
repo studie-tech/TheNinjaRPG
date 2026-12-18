@@ -111,6 +111,7 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
         : opponentsError
           ? null
           : undefined,
+      statusMuted: !bestMatch,
       detail: `Fights today: ${userData.dailyArenaFights}`,
       action: "Choose opponent",
       wide: true,
@@ -127,6 +128,7 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
         : challengesError
           ? null
           : undefined,
+      statusMuted: waiting === 0,
       detail: exam
         ? `${exam.questName}: ${exam.done} / ${exam.target} spars won`
         : null,
@@ -144,6 +146,7 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
           : towersError
             ? null
             : undefined,
+      statusMuted: !climbing && towers?.length === 0,
       detail: null,
       action: "See towers",
     },
@@ -164,6 +167,7 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
               : userData.rankedLp === 0
                 ? "Not entered this season"
                 : `${ranked.division} · ${userData.rankedLp} LP · ${queueCount ?? 0} in queue`,
+      statusMuted: !season || season.paused || userData.rankedLp === 0,
       detail: null,
       action: "Open ranked",
     },
@@ -180,6 +184,7 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
         : quickError
           ? null
           : undefined,
+      statusMuted: !quick?.enabled,
       detail: "Chunin and above",
       action: "Open Quick PvP",
     },
@@ -267,8 +272,8 @@ function ModeCard({
         </p>
         {card.status === undefined ? (
           // Holds the line its read fills, so the cards below stay put under a finger.
-          <p aria-hidden className={cn(STATUS_CLASS, "text-transparent")}>
-            <span className="bg-primary/10 animate-pulse rounded-md">
+          <p aria-hidden className={cn(STATUS_CLASS, "text-transparent select-none")}>
+            <span className="bg-foreground/15 animate-pulse rounded-md motion-reduce:animate-none">
               Loading status
             </span>
           </p>
@@ -276,7 +281,7 @@ function ModeCard({
           <p
             className={cn(
               STATUS_CLASS,
-              card.quiet || card.status === null
+              card.quiet || card.statusMuted || card.status === null
                 ? "text-muted-foreground"
                 : "text-primary",
             )}
@@ -312,6 +317,8 @@ type OverviewCard = {
   description: string;
   /** Undefined while the read behind it loads; null when that read fails. */
   status: string | null | undefined;
+  /** Mutes empty or inactive status text without dimming the card's action button. */
+  statusMuted?: boolean;
   detail: string | null;
   action: string;
   wide?: boolean;
