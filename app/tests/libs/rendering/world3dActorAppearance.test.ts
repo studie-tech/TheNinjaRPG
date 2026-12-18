@@ -1076,10 +1076,6 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
       "kugatsunagi",
       "ai-sprite-20261018-87b1bO9k4SI81KBYNoM8M-thumbnail-308d3f3b4bd3.png",
     ],
-    ["shaper", "ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-main-9fb6fda3abcf.webp"],
-    ["shaper", "ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-thumbnail-cef0333bc431.png"],
-    ["shaper", "ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-main-2d9d7402c73f.webp"],
-    ["shaper", "ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-thumbnail-a6e940413610.png"],
     ["glimmermoth", "ai-sprite-20261018-fPHbAdToPNequ4j99Cpxp-main-2b8dbba072bf.webp"],
     [
       "glimmermoth",
@@ -1410,6 +1406,26 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
         "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
     }),
   ).toBeUndefined();
+});
+
+it.each([
+  ["ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-main-9fb6fda3abcf.webp", "sotek-staff"],
+  [
+    "ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-thumbnail-cef0333bc431.png",
+    "sotek-staff",
+  ],
+  ["ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-main-2d9d7402c73f.webp", "shaper-staff"],
+  [
+    "ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-thumbnail-a6e940413610.png",
+    "shaper-staff",
+  ],
+])("pairs the Shaper rig with its staff for %s", (file, staff) => {
+  const avatar = new URL(file, "https://ui0arpl8sm.ufs.sh/f/").href;
+  expect(resolveWorldActorAppearance({ isAi: true, avatar })?.layers).toEqual([
+    { slot: "body", profile: "shaper", color: "brown" },
+    { slot: "HAND_1", profile: staff, color: "brown" },
+  ]);
+  expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
 });
 
 it("uses the native training rig for the reviewed duplicate dummy artwork", () => {

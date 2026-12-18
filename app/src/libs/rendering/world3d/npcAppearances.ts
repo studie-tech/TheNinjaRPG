@@ -7191,11 +7191,26 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "shaper", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "shaper", color: "brown" },
+          { slot: "HAND_1", profile: "sotek-staff", color: "brown" },
+        ],
       },
       files: [
         "ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-main-9fb6fda3abcf.webp",
         "ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-thumbnail-cef0333bc431.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "shaper", color: "brown" },
+          { slot: "HAND_1", profile: "shaper-staff", color: "brown" },
+        ],
+      },
+      files: [
         "ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-main-2d9d7402c73f.webp",
         "ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-thumbnail-a6e940413610.png",
       ],
