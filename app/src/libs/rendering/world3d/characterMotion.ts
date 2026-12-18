@@ -273,7 +273,9 @@ export const createCharacterModelMotion = async (options: {
         );
         const selected =
           preferred || (compatible(shown) && shown) || models.find(compatible);
-        if (!preferred) void loadLayout(animation);
+        // The visible pose can keep playing while a queued action loads its grip.
+        // An optional detail change for that pose must not cancel the action.
+        if (!preferred && !loading) void loadLayout(animation);
         const clip = selected?.clips.get(animation);
         if (!clip || !selected) {
           void prepare(animation);
