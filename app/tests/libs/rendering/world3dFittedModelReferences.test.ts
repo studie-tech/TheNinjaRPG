@@ -20,6 +20,7 @@ import {
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
   resolveFittedOutfit,
+  resolveWornOutfit,
   tuckedClaspFor,
   usesCanonicalHands,
   usesWorkshopProportions,
@@ -6524,3 +6525,24 @@ it("keeps the boxed goatee inside a horned helmet over plate", () => {
     fittedModelReferences(worn, lookup)?.has(facialHairStyleProfiles["Boxed Goatee"]),
   ).toBe(true);
 });
+
+it.each(["Male", "Female"])(
+  "keeps the %s body and equipped weapon when a new accessory cannot fit",
+  async (gender) => {
+    const base = resolveSpriteAppearance({ gender });
+    const weapon = { slot: "HAND_1", profile: "katana", color: "original" };
+    const extra = { slot: "ITEM_1", profile: "unknown-accessory", color: "original" };
+    const appearance = withSpriteEquipment(base, [extra, weapon]);
+    const original = structuredClone(appearance);
+    const expected = await resolveFittedOutfit(
+      withSpriteEquipment(base, [weapon]),
+      lookup,
+    );
+    expect(expected?.references.has("katana")).toBe(true);
+    expect(await resolveFittedOutfit(appearance, lookup)).toBeUndefined();
+    expect(await resolveWornOutfit(appearance, lookup)).toEqual(expected);
+    expect(appearance).toEqual(original);
+    const preview = withSpriteEquipment(base, [{ ...extra, slot: "preview" }]);
+    expect(await resolveWornOutfit(preview, lookup)).toBeUndefined();
+  },
+);

@@ -1,9 +1,10 @@
 import motionReferences from "@/drizzle/data/characterModels/animations.json";
+import locomotion from "@/drizzle/data/characterModels/locomotion.json";
 import {
   characterModelAppearancePlan,
   characterModelMotionPlan,
 } from "@/libs/rendering/world3d/characterAppearance";
-import { resolveFittedOutfit } from "@/libs/rendering/world3d/fittedModelReferences";
+import { resolveWornOutfit } from "@/libs/rendering/world3d/fittedModelReferences";
 import {
   acquireCharacterModelProfile,
   type CharacterModelSources,
@@ -33,6 +34,7 @@ export const openingModelMediaUrls = (
       (detail === "full" ? undefined : variant.detail?.[detail]) ?? variant.media,
   );
   media.push((motions ?? motionReferences[appearance.body]).combat);
+  if (fitted) media.push(locomotion[appearance.body]);
   return [
     ...new Set(
       media.flatMap((reference) => [
@@ -49,7 +51,7 @@ export const preloadCombatCharacter = async (
   sources: CharacterModelSources,
 ) => {
   const references = await sources();
-  const outfit = await resolveFittedOutfit(appearance, (id) => references[id]);
+  const outfit = await resolveWornOutfit(appearance, (id) => references[id]);
   const fitted = outfit?.references;
   const ids = fitted
     ? [...fitted.keys()]

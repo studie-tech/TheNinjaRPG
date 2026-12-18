@@ -7,6 +7,7 @@ import {
   IMG_BASIC_WAIT,
 } from "@/drizzle/constants";
 import motionReferences from "@/drizzle/data/characterModels/animations.json";
+import locomotion from "@/drizzle/data/characterModels/locomotion.json";
 import offhandReferences from "@/drizzle/data/characterModels/offhandAnimations.json";
 import { combatArtUrls, shouldPreloadFirstBattle } from "@/libs/combat/preload";
 import actorPortraits from "@/libs/rendering/world3d/actorPortraits.json";
@@ -150,6 +151,14 @@ describe("openingModelMediaUrls", () => {
       ]),
     };
   };
+
+  it("preloads the fitted body's locomotion together with its combat action", () => {
+    const { definitions } = setup();
+    const urls = openingModelMediaUrls(appearance, definitions, "medium", true);
+    expect(urls).toContain(locomotion.female.url);
+    expect(urls).not.toContain(locomotion.male.url);
+    expect(urls).toContain(motionReferences.female.combat.url);
+  });
 
   it("warms one gameplay tier and shared raw textures, with full geometry only as its fallback", () => {
     const f = setup();
