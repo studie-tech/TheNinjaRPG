@@ -10,6 +10,7 @@ import {
   Mesh,
   SkinnedMesh,
   Sphere,
+  Vector3,
 } from "three";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 import { createWorldWindMaterials } from "@/libs/rendering/world3d/wind";
@@ -25,10 +26,12 @@ export const instanceWorldModel = (
   cellSize = Number.POSITIVE_INFINITY,
   windBend?: number,
   compact = false,
+  groundCover = false,
 ) => {
   if (!(cellSize > 0)) throw new Error("Instance cells require a positive size");
   const container = new Group();
   const meshes: InstancedMesh[] = [];
+  const worldCentre = new Vector3();
   const pools: {
     mesh: InstancedMesh;
     cells: InstancedMesh[];
@@ -36,6 +39,7 @@ export const instanceWorldModel = (
     projection: Matrix4;
     frustum: Frustum;
     selected: boolean[];
+    horizon: number;
   }[] = [];
   const cells = new Map<string, Matrix4[]>();
   for (const placement of placements) {
@@ -117,6 +121,7 @@ export const instanceWorldModel = (
               projection: new Matrix4().makeScale(0, 0, 0),
               frustum: new Frustum(),
               selected: parts.map(() => true),
+              horizon: Infinity,
             });
           }
         }
@@ -133,7 +138,7 @@ export const instanceWorldModel = (
   return {
     container,
     /** Preserve each pass's original cell visibility, uploading matrices only when its visible cells change. */
-    updateCulling: (camera: Camera, shadowCamera: Camera) => {
+    updateCulling: (camera: Camera, shadowCamera: Camera, coverRange = Infinity) => {
       if (disposed || !pools.length) return;
       colourProjection
         .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
@@ -146,13 +151,28 @@ export const instanceWorldModel = (
         .multiply(container.matrixWorld);
       for (const pool of pools) {
         const projection = pool.shadow ? shadowProjection : colourProjection;
-        if (pool.projection.equals(projection)) continue;
+        const horizon = groundCover && "fov" in camera ? coverRange : Infinity;
+        if (
+          pool.projection.equals(projection) &&
+          horizon === pool.horizon &&
+          !(pool.shadow && Number.isFinite(horizon))
+        )
+          continue;
+        pool.horizon = horizon;
         pool.projection.copy(projection);
         pool.frustum.setFromProjectionMatrix(projection);
         let firstChanged = pool.cells.length;
         for (const [index, cell] of pool.cells.entries()) {
           const visible =
-            !!cell.boundingSphere && pool.frustum.intersectsSphere(cell.boundingSphere);
+            !!cell.boundingSphere &&
+            pool.frustum.intersectsSphere(cell.boundingSphere) &&
+            (!Number.isFinite(horizon) ||
+              camera.position.distanceToSquared(
+                worldCentre
+                  .copy(cell.boundingSphere.center)
+                  .applyMatrix4(container.matrixWorld),
+              ) <=
+                (horizon + cell.boundingSphere.radius) ** 2);
           if (visible !== pool.selected[index])
             firstChanged = Math.min(firstChanged, index);
           pool.selected[index] = visible;

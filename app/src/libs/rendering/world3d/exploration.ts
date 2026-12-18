@@ -36,6 +36,7 @@ export const createSectorWalker = (
   standingOffset?: (cell: TravelCell) => Footing | undefined,
 ) => {
   const keys = new Set<string>();
+  const velocity = { x: 0, z: 0 };
   let stick = { x: 0, z: 0 };
   let current: SectorFooting | undefined;
   let destination: SectorFooting | undefined;
@@ -45,6 +46,7 @@ export const createSectorWalker = (
     requestedAt = 0;
   const stop = () => {
     keys.clear();
+    velocity.x = velocity.z = 0;
     stick = { x: 0, z: 0 };
   };
   const release = (e: KeyboardEvent) => {
@@ -62,6 +64,7 @@ export const createSectorWalker = (
       wake();
     },
     aim: (target?: SectorFooting) => {
+      velocity.x = velocity.z = 0;
       destination = target;
       wake();
     },
@@ -120,13 +123,24 @@ export const createSectorWalker = (
         ? goal.z - current.z
         : back * Math.cos(yaw) - right * Math.sin(yaw);
       const length = Math.hypot(dx, dz);
-      const stride = speed * delta;
+      const pace = keys.has("shift") && !goal ? 5.15 : speed;
+      const stride = pace * delta;
       const scale = length
         ? Math.min(1, stride / (goal ? length : Math.max(1, length)))
         : 0;
-      const moving = length > 0.0001;
-      if (moving && scale > 0) {
-        let point = { x: current.x + dx * scale, z: current.z + dz * scale };
+      // Smooth analog steering and key reversals. Tap destinations stop exactly.
+      const ease =
+        goal || delta >= 0.1 ? 1 : -Math.expm1(-(steering ? 21 : 30) * delta);
+      const rate = delta > 0 ? scale / delta : 0;
+      velocity.x += (dx * rate - velocity.x) * ease;
+      velocity.z += (dz * rate - velocity.z) * ease;
+      if (Math.hypot(velocity.x, velocity.z) < 0.03) velocity.x = velocity.z = 0;
+      const moving = !!(velocity.x || velocity.z);
+      if (moving && delta > 0) {
+        let point = {
+          x: current.x + velocity.x * delta,
+          z: current.z + velocity.z * delta,
+        };
         if (blocked?.(current, point)) {
           // Slide along a facade instead of letting the camera enter the building.
           const alongX = { x: point.x, z: current.z };
@@ -149,7 +163,10 @@ export const createSectorWalker = (
           dirtySince ??= now;
         }
       }
-      if (goal && length <= stride) destination = undefined;
+      if (goal && (length <= stride || !moving || !destination)) {
+        destination = undefined;
+        velocity.x = velocity.z = 0;
+      }
       // Keep the last sample even if the player releases the keys during a tile request.
       if (
         dirtySince !== undefined &&
@@ -176,7 +193,7 @@ export const createChaseCamera = (
   const camera = new PerspectiveCamera(49, 1, 0.06, 380);
   const boom = new PerspectiveCamera();
   const home = (heading: number) =>
-    boom.position.set(5 * Math.sin(heading), 2.15, 5 * Math.cos(heading));
+    boom.position.set(5 * Math.sin(heading), 1.05, 5 * Math.cos(heading));
   home(yaw);
   const orbit = new OrbitControls(boom, canvas);
   camera.userData.travelTarget = orbit.target;
@@ -186,7 +203,7 @@ export const createChaseCamera = (
   orbit.zoomSpeed = 1.8;
   orbit.minPolarAngle = 0.36;
   orbit.maxPolarAngle = Math.PI * 0.49;
-  orbit.rotateSpeed = 0.68;
+  orbit.rotateSpeed = 0.61;
   orbit.addEventListener("change", wake);
   const ray = new Raycaster(),
     direction = new Vector3();
@@ -197,6 +214,7 @@ export const createChaseCamera = (
     sight = new Vector3();
   let clearance = Infinity,
     lift = 0,
+    desiredLift = 0,
     reach = orbit.getDistance(),
     distance = Infinity,
     previous = 0,
@@ -219,7 +237,19 @@ export const createChaseCamera = (
     ) => {
       const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
       direction.subVectors(boom.position, orbit.target);
-      orbit.target.set(foot.x, foot.y + 1.17, foot.z);
+      const dt = Math.min(0.1, Math.max(0, now - previous) / 1000);
+      const snap =
+        reducedMotion || !previous || orbit.target.distanceToSquared(foot) > 20;
+      const blend = snap ? 1 : -Math.expm1(-23 * dt);
+      orbit.target.x += (foot.x - orbit.target.x) * blend;
+      orbit.target.z += (foot.z - orbit.target.z) * blend;
+      orbit.target.y +=
+        (foot.y + 1.25 - orbit.target.y) * (snap ? 1 : -Math.expm1(-13 * dt));
+      const following =
+        Math.abs(orbit.target.y - foot.y - 1.25) +
+          Math.abs(orbit.target.x - foot.x) +
+          Math.abs(orbit.target.z - foot.z) >
+        0.001;
       boom.position.copy(orbit.target).add(direction);
       const requested = direction.length();
       const elapsed = Math.max(0, now - previous) / 1000;
@@ -252,7 +282,7 @@ export const createChaseCamera = (
       const clearRoofs = MathUtils.smoothstep(reach, 7, 17);
       if (clearRoofs === 1) {
         clearance = Infinity;
-        lift = 0;
+        desiredLift = 0;
         checked = -Infinity;
       } else if (
         now - checked > 400 ||
@@ -283,7 +313,7 @@ export const createChaseCamera = (
           return free;
         };
         clearance = freeDistance(pitch, yaw);
-        lift = 0;
+        desiredLift = 0;
         // Start on an open side of the street. After entry only the player turns the view.
         if (firstView && previous === 0 && clearance < 3) {
           for (const turn of [1, -1, 2, -2, 3]) {
@@ -300,19 +330,25 @@ export const createChaseCamera = (
         }
         lastBoom.copy(direction);
         // Look over near walls before squeezing the camera against the character.
-        for (const extra of [0.32, 0.65, 0.86, 1.1, 1.45]) {
+        // A close facade should shorten the arm instead of pitching
+        // the view straight down. Low obstacles can be seen over.
+        for (const extra of [0.32, 0.65, 0.86]) {
           if (clearance >= Math.min(3, length)) break;
           const angle = Math.min(1.52, pitch + extra);
           const free = freeDistance(angle, yaw);
           if (free > clearance) {
             clearance = free;
-            lift = angle - pitch;
+            desiredLift = angle - pitch;
           }
           if (angle >= 1.52) break;
         }
       }
+      lift =
+        reducedMotion || desiredLift > lift || lift - desiredLift < 0.001
+          ? desiredLift
+          : MathUtils.damp(lift, desiredLift, 12, elapsed);
       const available = MathUtils.lerp(
-        Math.min(length, Math.max(2.4, clearance)),
+        Math.min(length, Math.max(0.85, clearance)),
         length,
         clearRoofs,
       );
@@ -329,7 +365,9 @@ export const createChaseCamera = (
       camera.position.copy(orbit.target).add(direction);
       camera.lookAt(orbit.target);
       camera.updateMatrixWorld(true);
-      return distance < available || reach !== requested;
+      return (
+        lift !== desiredLift || following || distance < available || reach !== requested
+      );
     },
     dispose: () => {
       orbit.removeEventListener("change", wake);

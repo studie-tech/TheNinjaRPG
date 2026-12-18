@@ -824,10 +824,10 @@
     },
     "ground-detail.flowers-c573fb86f1": {
       "media": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUWuwNTMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
-        "sha256": "f235f391b55535fd19f237abb5902e8e1ee68b8a78820e6c98c6a83c3b641688",
-        "bytes": 19609,
-        "decodedBytes": 33356
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyOLMJxukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+        "sha256": "8309ffa54afc4aa828e4e1380a9618f74e2de54adace2761e7a176eb972e258b",
+        "bytes": 4371,
+        "decodedBytes": 12680
       },
       "displayHeight": 1.0657479371322989,
       "randomRotation": true,
@@ -876,10 +876,10 @@
     },
     "woodland.cedar-de310299f4": {
       "media": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPJfIoupKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
-        "sha256": "d9daaee982e2ce8973fb5581ac66e115e08bcef61fe7d9a01aed8d2f9fbba1b7",
-        "bytes": 4108,
-        "decodedBytes": 7272
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSynP0e3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",
+        "sha256": "1c094830474caac30ee34470e52258cd7f2d333e149a469dd6495ff6789f9783",
+        "bytes": 24079,
+        "decodedBytes": 86560
       },
       "displayHeight": 6.493523954224676,
       "randomRotation": true,
@@ -998,10 +998,10 @@
     },
     "tree.snow.pine-2cdc6d5dca": {
       "media": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ3pbuXJ8pYHJX5rdkUTfOKtvu2eGIELmSWqBx",
-        "sha256": "6ed687bca61e81b32f470f061057834f12e046a33c19efe90f4f2de579276376",
-        "bytes": 5339,
-        "decodedBytes": 9120
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeXThXLyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "sha256": "cf11c595c765b1ae1834c4e6f6484d22efb044eaa43c6a50f7f0adad57a738fa",
+        "bytes": 24595,
+        "decodedBytes": 86520
       },
       "displayHeight": 6.493523954224676,
       "randomRotation": true,
@@ -1070,10 +1070,10 @@
     },
     "woodland.flower-bush-c0e2c6d607": {
       "media": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHU3dXYQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-        "sha256": "fc3434524890d75e1ba5ea7759ab62b0b387011b183fac3a4df66da23789665c",
-        "bytes": 39893,
-        "decodedBytes": 73588
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJAwzn3xoZUC4muiGcQNzjfEndY5y1w20B8hTW",
+        "sha256": "3fbeacf2d4dd9d9a83455dabc21c98c0771317c4b3d8504e7b71040d3613cc53",
+        "bytes": 14485,
+        "decodedBytes": 47980
       },
       "displayHeight": 1.9480347072162765,
       "randomRotation": true,
@@ -1154,10 +1154,10 @@
     },
     "grass.flower-fade6d6799": {
       "media": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDnTUhDzEwoh0WXMnscL279N8ayVQUCbRzS3p",
-        "sha256": "0cdfe401649d918f81618fa5a965b799facc43189d87be0c112bc0ca067f3c33",
-        "bytes": 19599,
-        "decodedBytes": 33336
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyOLMJxukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+        "sha256": "8309ffa54afc4aa828e4e1380a9618f74e2de54adace2761e7a176eb972e258b",
+        "bytes": 4371,
+        "decodedBytes": 12680
       },
       "displayHeight": 1.0657479371322989,
       "randomRotation": true,
@@ -1367,10 +1367,10 @@
     },
     "camp.bush-ground": {
       "media": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaHMixfYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
-        "sha256": "7c3ae495c323b2431af6ef5154fcfabc736249a62bdb899a126515bfaad4bf8f",
-        "bytes": 47812,
-        "decodedBytes": 75480
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQhYgsnjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "sha256": "444b63b664fb6d0a19d5449f7d0a5b51ba5ad92cfbf783ff1c9e49796eb75357",
+        "bytes": 7625,
+        "decodedBytes": 24148
       },
       "displayHeight": 1.685917318760002,
       "randomRotation": true,
@@ -1378,10 +1378,10 @@
     },
     "camp.bush-desert": {
       "media": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlEAoq7jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
-        "sha256": "5288164ee2e81457844df4579c7e3f8453674c3dfdb3349394a5eb0147a6ede6",
-        "bytes": 47654,
-        "decodedBytes": 74936
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQ5YpcijhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "sha256": "0887684dc03eea9c114945ac0eb1829a0185476bdddc0dca75624777ad3cc20f",
+        "bytes": 7823,
+        "decodedBytes": 24176
       },
       "displayHeight": 1.685917318760002,
       "randomRotation": true,
@@ -1389,10 +1389,10 @@
     },
     "camp.bush-snow": {
       "media": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJV6TU7uF2veAXohUuE59nTQHRJIYjtiG18aF4",
-        "sha256": "b4cc4ace61dc131c15152df65cca14e9eb73e03480c643d37dff418968cfac38",
-        "bytes": 49301,
-        "decodedBytes": 84884
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZ52uoEaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
+        "sha256": "6cb65d973ee8fb0325c5af0a7b4810287d098685fa004858f4ea230e0c66120e",
+        "bytes": 7631,
+        "decodedBytes": 24144
       },
       "displayHeight": 1.685917318760002,
       "randomRotation": true,

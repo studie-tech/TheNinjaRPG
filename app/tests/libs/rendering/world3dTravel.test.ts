@@ -144,6 +144,7 @@ const fixture = () => {
     return {
       container,
       missingAssets: 0,
+      lanterns: [],
       updateCulling: vi.fn(),
       dispose: () => {
         container.removeFromParent();

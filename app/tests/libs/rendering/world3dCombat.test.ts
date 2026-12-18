@@ -161,6 +161,7 @@ const fixture = () => {
   vi.spyOn(feedback, "createWorldCombatFeedback").mockReturnValue(numbers);
   vi.spyOn(scenery, "createWorldScenery").mockImplementation(async () => ({
     container: new Group(),
+    lanterns: [],
     updateCulling() {},
     dispose() {},
     missingAssets: 0,
