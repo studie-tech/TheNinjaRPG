@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { type UserData, userData } from "@/drizzle/schema";
-import { updateUserDataForMoveInSector } from "@/queries/travel";
+import { findFootingOwner, updateUserDataForMoveInSector } from "@/queries/travel";
 import { prepareActionReadiness } from "@/server/utils/actionReadiness";
 import { insertUsers } from "../../../../setup/factories";
 import {
@@ -48,6 +48,27 @@ describeWithDatabase("sector movement claims", () => {
       "home",
       prepareActionReadiness(user, []),
     );
+
+  it("authorizes visual placement only for the awake player on their own tile outside combat", async () => {
+    const db = await getTestDatabase();
+    const cell = { sector: 612, col: 5, row: 6 };
+    const before = await snapshot();
+    expect(await findFootingOwner(db, USER, cell)).toBeDefined();
+    expect(await findFootingOwner(db, "other", cell)).toBeUndefined();
+    for (const patch of [{ sector: 613 }, { col: 4 }, { row: 7 }])
+      expect(await findFootingOwner(db, USER, { ...cell, ...patch })).toBeUndefined();
+    expect(await snapshot()).toEqual(before);
+    await db
+      .update(userData)
+      .set({ battleId: "active" })
+      .where(eq(userData.userId, USER));
+    expect(await findFootingOwner(db, USER, cell)).toBeUndefined();
+    await db
+      .update(userData)
+      .set({ battleId: null, status: "ASLEEP" })
+      .where(eq(userData.userId, USER));
+    expect(await findFootingOwner(db, USER, cell)).toBeUndefined();
+  });
 
   it("accepts walking after an unrelated profile update changes the timestamp", async () => {
     const user = await snapshot();

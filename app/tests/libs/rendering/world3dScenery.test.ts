@@ -358,3 +358,24 @@ it("keeps successful scenery when another model cannot load and reports the affe
   source.geometry.dispose();
   source.material.dispose();
 });
+
+it("keeps regional clusters deterministic, clear of reserved terrain", () => {
+  const grid = createHexGrid(40, 18, 18, { x: 0, y: 0 }).map((tile) => {
+    tile.battleBiome = "ice";
+    return tile;
+  });
+  const plan = {
+    sector: 177,
+    sites: [],
+    roads: { nodes: [], segments: [] },
+    walls: new Set<string>(),
+    anchors: [],
+  };
+  const sample = () => worldSceneryLayout([], grid, published, plan).groups;
+  const clusters = sample();
+  expect(clusters.size).toBeGreaterThan(1);
+  expect([...clusters.keys()].every((id) => id.includes("snow"))).toBeTrue();
+  expect(sample()).toEqual(clusters);
+  for (const tile of grid) plan.walls.add(`${tile.col},${tile.row}`);
+  expect(sample().size).toBe(0);
+});

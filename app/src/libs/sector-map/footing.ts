@@ -1,0 +1,48 @@
+import type { WindowNav } from "@/libs/sector-map/navigation";
+
+/** Ground metres from the centre of a flat-topped sector hex. */
+export const WORLD_HEX_RADIUS = 2;
+const halfHeight = (Math.sqrt(3) * WORLD_HEX_RADIUS) / 2;
+
+export type Footing = { x: number; z: number };
+export type TravelCell = { sector: number; col: number; row: number };
+export type SectorFooting = TravelCell & Footing;
+export type FootingEvent = SectorFooting & { userId: string; at: number };
+
+export const sameTravelCell = (a: TravelCell, b: TravelCell) =>
+  a.sector === b.sector && a.col === b.col && a.row === b.row;
+
+/** Largest projection onto any of the six outward edge normals. */
+const extent = ({ x, z }: Footing) =>
+  Math.max(Math.abs(z), (Math.abs(x) * Math.sqrt(3)) / 2 + Math.abs(z) / 2);
+
+export const insideTravelCell = (point: Footing) => extent(point) <= halfHeight;
+
+export const clipFooting = (point: Footing): Footing => {
+  const scale = Math.min(1, (halfHeight - 0.001) / extent(point));
+  return { x: point.x * scale, z: point.z * scale };
+};
+
+/** Carry the overshoot into the adjacent cell. Reject unavailable window edges. */
+export const adjacentFooting = (
+  nav: WindowNav,
+  cell: TravelCell,
+  point: Footing,
+): SectorFooting | undefined => {
+  const origin = nav.offsetOf(cell.sector);
+  if (!origin || insideTravelCell(point)) return;
+  const diagonal = Math.abs(point.x) * Math.sqrt(3) > Math.abs(point.z);
+  const dx = diagonal ? Math.sign(point.x) : 0;
+  const north = point.z < 0;
+  const dy = diagonal ? (cell.col & 1) - (north ? 0 : 1) : north ? 1 : -1;
+  const tile = nav.toUnified(origin.dx, origin.dy, cell.col + dx, cell.row + dy);
+  if (!tile || tile.blocked) return;
+  const local = nav.fromUnified(tile);
+  const sector = nav.sectorAt(local.dx, local.dy);
+  if (sector === undefined) return;
+  const offset = clipFooting({
+    x: point.x - dx * 1.5 * WORLD_HEX_RADIUS,
+    z: point.z - (north ? -1 : 1) * halfHeight * (diagonal ? 1 : 2),
+  });
+  return { sector, col: local.col, row: local.row, ...offset };
+};

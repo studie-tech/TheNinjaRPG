@@ -7,6 +7,7 @@ import {
   HemisphereLight,
   OrthographicCamera,
   PCFShadowMap,
+  type PerspectiveCamera,
   Raycaster,
   Scene,
   Vector2,
@@ -86,6 +87,7 @@ export const createWorldScene = (options: {
   const camera = new OrthographicCamera(-20, 20, 15, -15, 0.1, 400);
   camera.layers.enable(WORLD_MODEL_RENDER_LAYER);
   camera.position.set(30, 40, 35);
+  let viewCamera: OrthographicCamera | PerspectiveCamera = camera;
   const controls = new OrbitControls(camera, canvas);
   if (!portrait) controls.listenToKeyEvents(canvas);
   controls.enabled = !portrait;
@@ -126,11 +128,11 @@ export const createWorldScene = (options: {
     width = Math.max(1, options.width ?? options.mount.clientWidth);
   let onChange = () => {};
   let beforeRender = (
-    _camera: OrthographicCamera,
+    _camera: typeof viewCamera,
     _shadowCamera: OrthographicCamera,
   ) => {};
   // Scene callbacks run after shadow fitting and before Three uploads either pass's instance buffers.
-  scene.onBeforeRender = () => beforeRender(camera, sun.shadow.camera);
+  scene.onBeforeRender = () => beforeRender(viewCamera, sun.shadow.camera);
   const isActive = () =>
     !disposed &&
     visible &&
@@ -171,11 +173,11 @@ export const createWorldScene = (options: {
       const updatesWorld = scene.matrixWorldAutoUpdate;
       if (updatesWorld) scene.updateMatrixWorld();
       const bounds = shadowBounds(scene);
-      if (sun.castShadow) sun.shadow.autoUpdate = fitShadows(camera, sun, bounds);
+      if (sun.castShadow) sun.shadow.autoUpdate = fitShadows(viewCamera, sun, bounds);
       // Bounds and shadow fitting already updated world matrices; avoid a second graph traversal.
       scene.matrixWorldAutoUpdate = false;
       try {
-        renderer.render(scene, camera);
+        renderer.render(scene, viewCamera);
       } finally {
         scene.matrixWorldAutoUpdate = updatesWorld;
       }
@@ -315,6 +317,12 @@ export const createWorldScene = (options: {
     canvas,
     camera,
     controls,
+    setPerspective: (view?: PerspectiveCamera) => {
+      viewCamera = view ?? camera;
+      viewCamera.layers.enable(WORLD_MODEL_RENDER_LAYER);
+      controls.enabled = !portrait && !view;
+      invalidate();
+    },
     lighting: { sun, ambient },
     visualEffects: quality.visualEffects,
     isActive,
@@ -367,7 +375,7 @@ export const createWorldScene = (options: {
         ((event.clientX - rect.left) / rect.width) * 2 - 1,
         1 - ((event.clientY - rect.top) / rect.height) * 2,
       );
-      ray.setFromCamera(pointer, camera);
+      ray.setFromCamera(pointer, viewCamera);
       return ray;
     },
   };

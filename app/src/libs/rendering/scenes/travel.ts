@@ -9,6 +9,7 @@ import type {
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 import type { DecorationAsset } from "@/libs/sector-map/decorations";
+import type { Footing, SectorFooting } from "@/libs/sector-map/footing";
 import type { WindowNav } from "@/libs/sector-map/navigation";
 import type { TerrainSpec } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
@@ -17,11 +18,11 @@ import type { MapLocation } from "@/validators/mapLocation";
 
 /** Furthest out the sector camera zooms. */
 const TRAVEL_MIN_ZOOM = 0.8;
-/** Furthest in the sector camera zooms, including close tutorial encounters. */
-export const TRAVEL_MAX_ZOOM = 5;
+export const TRAVEL_GUIDED_ZOOM = 5;
+export const TRAVEL_MAX_ZOOM = 24;
 /** Keep the initial character scale readable across compact and wide map canvases. */
 export const travelDefaultZoom = (width: number) =>
-  clamp((2.4 * 600) / Math.max(1, width), TRAVEL_MIN_ZOOM, TRAVEL_MAX_ZOOM);
+  clamp((2.4 * 600) / Math.max(1, width), TRAVEL_MIN_ZOOM, TRAVEL_GUIDED_ZOOM);
 
 export type TravelSceneOptions = {
   sources?: CharacterModelSources;
@@ -41,6 +42,8 @@ export type TravelSceneOptions = {
     locationId: string | null,
     pointerType: string | null,
   ) => void;
+  onStep?: (next: SectorFooting) => void;
+  onFooting?: (point: SectorFooting) => void;
   onZoom: (zoom: number) => void;
   /** What overlays hold on to; the scene reports where those things stand as they move. */
   anchors?: MapAnchors;
@@ -60,6 +63,8 @@ export type TravelWindowEntry = {
 export type TravelSnapshot = Omit<TravelActorsSnapshot, "grid"> & {
   /** Increment for user/presence changes; users-array identity alone does not reconcile actors. */
   actorRevision: number;
+  thirdPerson?: boolean;
+  travelling?: boolean;
   window: TravelWindowEntry[];
   nav: WindowNav | null;
   col: number;
@@ -85,7 +90,7 @@ export type TravelSnapshot = Omit<TravelActorsSnapshot, "grid"> & {
   cameraFocus?: MapAnchor | null;
 };
 export type TravelPick = {
-  tile: { sector: number; hex: TerrainHex } | null;
+  tile: { sector: number; hex: TerrainHex; offset?: Footing } | null;
   actor: TravelActorHit | null;
   structureId: string | null;
   locationId: string | null;

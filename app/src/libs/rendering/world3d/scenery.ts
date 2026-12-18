@@ -7,6 +7,7 @@ import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import published from "@/libs/rendering/world3d/scenery.json";
 import { worldSceneryLayout } from "@/libs/rendering/world3d/sceneryLayout";
+import type { SectorDressing } from "@/libs/rendering/world3d/sectorDressing";
 
 /** Instance only scenery used by the sector; immutable geometry/materials remain with their bounded media leases. */
 export const createWorldScenery = async (
@@ -16,6 +17,7 @@ export const createWorldScenery = async (
   /** Compact battlefields can share one batch; travel retains cells for independent distance culling. */
   cellSize = 16,
   compact = false,
+  dressing?: SectorDressing,
 ) => {
   signal.throwIfAborted();
   const container = new Group();
@@ -32,7 +34,7 @@ export const createWorldScenery = async (
   };
   signal.addEventListener("abort", dispose, { once: true });
   try {
-    const layout = worldSceneryLayout(descriptions, grid, published);
+    const layout = worldSceneryLayout(descriptions, grid, published, dressing);
     const missing = await Promise.all(
       [...layout.groups.values()].map(async ({ definition, matrices, locationId }) => {
         const lease = acquireModelMedia(definition.media);

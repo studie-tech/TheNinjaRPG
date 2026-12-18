@@ -1,30 +1,30 @@
-import type { Grid } from "honeycomb-grid";
 import {
+  Box3,
   Group,
   LinearSRGBColorSpace,
   type Material,
   Mesh,
   MeshStandardMaterial,
   type Texture,
+  Vector3,
 } from "three";
-import type { VillageStructure } from "@/drizzle/schema";
-import type { TerrainHex } from "@/libs/hexgrid";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { acquireModelTexture } from "@/libs/rendering/world3d/modelTextures";
 import {
-  worldStructureLayout,
+  type StructureSite,
   worldStructureMatrix,
 } from "@/libs/rendering/world3d/structureLayout";
+import { clipFooting, type Footing } from "@/libs/sector-map/footing";
 
 /** Load shared buildings, regional palettes and fitted details in parallel without duplicating base geometry. */
 export const createWorldStructures = async (
-  structures: readonly VillageStructure[],
-  grid: Grid<TerrainHex>,
+  sites: readonly StructureSite[],
   signal: AbortSignal,
 ) => {
   signal.throwIfAborted();
   const container = new Group();
+  const foundations: { instance: Group; bounds: Box3 }[] = [];
   const leases: ReturnType<typeof acquireModelMedia>[] = [];
   const palettes: ReturnType<typeof acquireModelTexture>[] = [];
   const materials = new Set<Material>();
@@ -46,7 +46,7 @@ export const createWorldStructures = async (
   signal.addEventListener("abort", dispose, { once: true });
   try {
     const missing = await Promise.all(
-      worldStructureLayout(structures, grid).map(async (site) => {
+      sites.map(async (site) => {
         const definition = site.definition;
         if (!definition) return 1;
         try {
@@ -63,7 +63,6 @@ export const createWorldStructures = async (
           ]);
           signal.throwIfAborted();
           const instance = new Group();
-          instance.applyMatrix4(worldStructureMatrix(site.point, definition.entrance));
           instance.userData.structureId = site.structureIds[0];
           instance.userData.structureIds = site.structureIds;
           const copies = new Map<Material, Material>();
@@ -102,6 +101,11 @@ export const createWorldStructures = async (
             });
             instance.add(object);
           }
+          const bounds = new Box3().setFromObject(instance).expandByScalar(0.35);
+          instance.applyMatrix4(
+            worldStructureMatrix(site.point, definition.entrance, site.yaw),
+          );
+          foundations.push({ instance, bounds });
           container.add(instance);
           return details.length - available.length + (palette && !colours ? 1 : 0);
         } catch (error) {
@@ -110,9 +114,41 @@ export const createWorldStructures = async (
         }
       }),
     );
+    const local = new Vector3();
+    const clearance = (point: Footing) => {
+      for (const { instance, bounds } of foundations) {
+        instance.worldToLocal(local.set(point.x, 0, point.z));
+        const { x, z } = local;
+        if (
+          x <= bounds.min.x + 0.0001 ||
+          x >= bounds.max.x - 0.0001 ||
+          z <= bounds.min.z + 0.0001 ||
+          z >= bounds.max.z - 0.0001
+        )
+          continue;
+        const dx =
+          x - bounds.min.x < bounds.max.x - x ? bounds.min.x - x : bounds.max.x - x;
+        const dz =
+          z - bounds.min.z < bounds.max.z - z ? bounds.min.z - z : bounds.max.z - z;
+        if (Math.abs(dx) < Math.abs(dz)) local.x += dx;
+        else local.z += dz;
+        const moved = instance.localToWorld(local);
+        return { x: moved.x - point.x, z: moved.z - point.z };
+      }
+    };
     lighting.push(configureWorldCloudMaterials(container));
     return {
       container,
+      /** On tile-only arrivals, stand clear of the closest side of a rotated foundation. */
+      standingOffset: (point: Footing) =>
+        clipFooting(clearance(point) ?? { x: 0, z: 0 }),
+      blocksStep: (from: Footing, to: Footing) => {
+        const into = clearance(to);
+        if (!into) return false;
+        // A saved cell can be entirely under a roof. Always allow a way back outside.
+        const out = clearance(from);
+        return !out || Math.hypot(into.x, into.z) > Math.hypot(out.x, out.z) + 0.0001;
+      },
       dispose,
       missingAssets: missing.reduce<number>((total, count) => total + count, 0),
     };
