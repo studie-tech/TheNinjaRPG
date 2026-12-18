@@ -1781,7 +1781,7 @@ describe("3D appearance selection", () => {
     ["seal-card-fan", undefined, "paperFan"],
     ["sickle", "sickle", "axe"],
     ["axe", "axe", "axe"],
-    ["frost-crescent-cleaver", "axe", "axe"],
+    ["frost-crescent-cleaver", "axe", "cleaver"],
     ["trident", "polearm", "polearm"],
     ["spear", "polearm", "spear"],
     ["foundry-crucible", undefined, "crucible"],

@@ -473,6 +473,54 @@ it("moves the sword and shield around the cloak without altering combat or relea
   }
 });
 
+it.each([
+  ["block", "crucible", "staff", ["arm1"]],
+  ["punch", "crucible", "staff", ["hand-1"]],
+  ["block", "cleaver", "axe", ["hand1", "hand-1"]],
+  ["block", "axe", "axe", []],
+  ["block", "case", "short", ["elbow-1", "hand-1"]],
+  ["spellcast", "case", "short", ["hand-1"]],
+  ["shoot", "case", "short", ["hand-1"]],
+  ["shoot", undefined, "staff", ["hand-1"]],
+  ["combat", "lantern", undefined, ["arm1"]],
+] as const)(
+  "fits %s with %s and %s without changing the other joints",
+  (name, leftCarry, rightCarry, joints) => {
+    const bones = ["arm1", "arm-1", "elbow1", "elbow-1", "hand1", "hand-1", "digit10"];
+    const tracks = bones.map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 0.5, 0.8, 1],
+          [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const base = { motions: references.male, cloth: [] };
+    const outfit = { ...base, leftCarry, rightCarry };
+    const fitted = composeCharacterOutfitMotion(clip, outfit);
+    for (const [i, bone] of bones.entries()) {
+      const values = fitted.tracks[i]?.values;
+      if (!joints.some((joint) => joint === bone)) {
+        expect(fitted.tracks[i]).toBe(tracks[i]);
+        continue;
+      }
+      const recovery = name === "shoot" && rightCarry === "staff";
+      const offset = recovery ? 8 : 4;
+      expect(values?.slice(offset, offset + 4)).not.toEqual(
+        tracks[i]?.values.slice(offset, offset + 4),
+      );
+      if (recovery) expect(values?.slice(0, 8)).toEqual(tracks[i]?.values.slice(0, 8));
+      if (name === "shoot") {
+        expect(values?.slice(0, 4)).toEqual(tracks[i]?.values.slice(0, 4));
+        expect(values?.slice(12)).toEqual(tracks[i]?.values.slice(12));
+      }
+    }
+    expect(composeCharacterOutfitMotion(clip, outfit)).toBe(fitted);
+    expect(composeCharacterOutfitMotion(clip, base)).toBe(clip);
+  },
+);
+
 it("keeps a staff clear of the carried crucible without moving the fingers or attack", () => {
   for (const name of ["idle", "walk", "hurt", "thrust", "block", "die"]) {
     const tracks = ["arm1", "arm-1", "hand1", "hand-1"].map(
@@ -491,7 +539,12 @@ it("keeps a staff clear of the carried crucible without moving the fingers or at
       rightCarry: "staff" as const,
     };
     const paired = composeCharacterOutfitMotion(clip, sources);
-    if (name === "thrust" || name === "block" || name === "die") {
+    if (name === "block") {
+      expect(paired.tracks[0]).not.toBe(tracks[0]);
+      expect(paired.tracks.slice(1)).toEqual(tracks.slice(1));
+      continue;
+    }
+    if (name === "thrust" || name === "die") {
       expect(paired).toBe(clip);
       continue;
     }
