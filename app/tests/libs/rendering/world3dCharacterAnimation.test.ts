@@ -397,6 +397,7 @@ it.each([
 
 it.each([
   ["shoot", "hand-1", { rightCarry: "spear" }],
+  ["shoot", "hand-1", { rightCarry: "longStaff" }],
   ["slash", "hand-1", { rightCarry: "polearm" }],
   ["slash", "hand-1", { rightCarry: "staff" }],
   ["slash", "hand-1", { rightCarry: "longStaff" }],
@@ -577,12 +578,12 @@ it("keeps a staff clear of the carried crucible without moving the fingers or at
       rightCarry: "staff" as const,
     };
     const paired = composeCharacterOutfitMotion(clip, sources);
-    if (name === "block") {
+    if (name === "block" || name === "die") {
       expect(paired.tracks[0]).not.toBe(tracks[0]);
       expect(paired.tracks.slice(1)).toEqual(tracks.slice(1));
       continue;
     }
-    if (name === "thrust" || name === "die") {
+    if (name === "thrust") {
       expect(paired).toBe(clip);
       continue;
     }
@@ -711,7 +712,26 @@ it("clears the off-hand blade during windup without redirecting the thrust", () 
   for (const i of [1, 2, 3]) expect(fitted.tracks[i]).toBe(tracks[i]);
 });
 
-it.each(["bow", "shield"] as const)(
+it.each(["spear", "longStaff"] as const)(
+  "preserves the %s thrust until recovery",
+  (rightCarry) => {
+    const track = new QuaternionKeyframeTrack(
+      "arm-1.quaternion",
+      [0, 0.48, 0.64, 1],
+      Array.from({ length: 4 }, () => [0, 0, 0, 1]).flat(),
+    );
+    const clip = new AnimationClip("thrust", 1, [track]);
+    const sources = { motions: references.male, cloth: [], rightCarry };
+    const fit = composeCharacterOutfitMotion(clip, sources);
+    expect(fit.tracks[0]?.values.slice(0, 8)).toEqual(track.values.slice(0, 8));
+    expect(fit.tracks[0]?.values[10]).toBeLessThan(-0.06);
+    expect(
+      composeCharacterOutfitMotion(clip, { ...sources, rightCarry: "staff" }),
+    ).toBe(clip);
+  },
+);
+
+it.each(["bow", "shield", "crucible", "cleaver", "lantern"] as const)(
   "keeps the off-hand %s outside the knees until the hand opens",
   (item) => {
     const tracks = ["arm1", "arm-1"].map(
@@ -726,7 +746,7 @@ it.each(["bow", "shield"] as const)(
     const sources = { motions: references.female, cloth: [] };
     const adjusted = composeCharacterOutfitMotion(clip, {
       ...sources,
-      leftCarry: item,
+      ...(item === "lantern" ? { raisedGrip: item } : { leftCarry: item }),
     });
     const arm = adjusted.tracks[0]?.values;
     expect(arm?.[5]).toBeGreaterThan(0.2);
