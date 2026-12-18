@@ -67,6 +67,12 @@ import {
 const rightPalm = new Quaternion(Math.SQRT1_2, Math.SQRT1_2, 0, 0);
 const leftPalm = new Quaternion(Math.SQRT1_2, -Math.SQRT1_2, 0, 0);
 
+// Pivot the open cards around the knuckles to clear the inside of the cuff.
+const cardFanTilt = new Quaternion().setFromAxisAngle(
+  new Vector3(1, 0, 5).normalize(),
+  (56 * Math.PI) / 180,
+);
+
 /**
  * Assemble selected outfit pieces on an independent rig. Templates, materials and
  * rigid geometry remain owned by their media leases; decoded skin geometry and
@@ -348,7 +354,10 @@ export const createCharacterModel = (
           socket.updateMatrix();
         }
         if (
-          (piece.axeGrip || piece.shieldArm || piece.canisterGrip) &&
+          (piece.axeGrip ||
+            piece.shieldArm ||
+            piece.canisterGrip ||
+            piece.cardFanGrip) &&
           isCharacterHandJoint(bone.name)
         ) {
           const left = bone.name === "hand1" || bone.name === "hand_l";
@@ -360,10 +369,12 @@ export const createCharacterModel = (
             : pivot;
           const turn = piece.shieldArm
             ? shieldTilt(piece.shieldArm)
-            : new Quaternion().setFromAxisAngle(
-                new Vector3(1, 0, 0),
-                piece.canisterGrip ? Math.PI / 2 : -Math.PI / 18,
-              );
+            : piece.cardFanGrip
+              ? cardFanTilt
+              : new Quaternion().setFromAxisAngle(
+                  new Vector3(1, 0, 0),
+                  piece.canisterGrip ? Math.PI / 2 : -Math.PI / 18,
+                );
           socket.position.sub(handle).applyQuaternion(turn).add(pivot);
           // The axe haft needs to sit deeper in the palm to clear the cuff.
           if (piece.axeGrip) socket.position.y -= left ? 0.022 : 0.008;
@@ -504,6 +515,7 @@ export type CharacterModelPiece = {
   meshes: readonly SkinnedMesh[];
   canonicalHands?: boolean;
   canisterGrip?: boolean;
+  cardFanGrip?: boolean;
   axeGrip?: boolean;
   shieldArm?: 1 | -1;
   /** Each node's transform is expressed relative to its named attachment bone. */

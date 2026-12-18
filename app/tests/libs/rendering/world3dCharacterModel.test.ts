@@ -617,6 +617,37 @@ describe("3D character assembly", () => {
     expect(geometry.getAttribute("color").getX(0)).toBe(0.5);
   });
 
+  it("turns the card fan around the fitted knuckles without shifting its grip", () => {
+    const rig = template();
+    rig.hand.name = "hand1";
+    const socket = new Group();
+    socket.name = "cards";
+    const pivot = new Vector3(-0.01, -0.066, 0);
+    socket.position.copy(pivot);
+    socket.add(new Mesh(new BoxGeometry(), rig.mesh.material));
+    const actor = createCharacterModel(
+      rig.root,
+      [
+        {
+          root: rig.root,
+          meshes: [rig.mesh],
+          cardFanGrip: true,
+          attachments: [{ node: socket, bone: "hand_l" }],
+        },
+      ],
+      undefined,
+      true,
+    );
+    const grip = actor.root.getObjectByName("cards");
+    if (!grip) throw new Error("Missing card fan");
+    expect(grip.position.distanceTo(pivot)).toBeLessThan(1e-6);
+    expect(new Vector3(0, -1, 0).applyQuaternion(grip.quaternion).x).toBeGreaterThan(
+      0.5,
+    );
+    expect(socket.quaternion.w).toBe(1);
+    actor.dispose();
+  });
+
   it("seats the canister across the palm without moving the source socket", () => {
     const rig = template();
     rig.hand.name = "hand-1";

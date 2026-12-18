@@ -201,8 +201,10 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   if (sources.raisedGrip === "shield" && clip.name === "shoot")
     return turnUpperArms(arms, "shield");
   if (
-    (sources.rightCarry === "polearm" || sources.rightCarry === "spear") &&
-    (clip.name === "slash" || clip.name === "shoot")
+    ((sources.rightCarry === "polearm" || sources.rightCarry === "spear") &&
+      (clip.name === "slash" || clip.name === "shoot")) ||
+    ((sources.rightCarry === "longStaff" || sources.rightCarry === "staff") &&
+      clip.name === "slash")
   )
     arms = turnForearms(arms, poleSweep, poleSweeps);
   if (
