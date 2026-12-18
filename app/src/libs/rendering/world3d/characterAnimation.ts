@@ -163,7 +163,8 @@ const outfitGrips = (name: string, sources: OutfitMotionSources) => {
   const left = sources.fittedLeftGrip && (name === "idle" || name === "crossbow");
   const right =
     sources.fittedRightGrip &&
-    ["idle", "walk", "combat", "block", "hurt", "slash", "thrust"].includes(name);
+    (["idle", "walk", "combat", "block", "hurt", "slash", "thrust"].includes(name) ||
+      (sources.rightCarry === "sickle" && (name === "crossbow" || name === "throw")));
   if (left && right) return [...grips, fittedLeftGrip, fittedRightGrip];
   if (left) return [...grips, fittedLeftGrip];
   if (right) return [...grips, fittedRightGrip];

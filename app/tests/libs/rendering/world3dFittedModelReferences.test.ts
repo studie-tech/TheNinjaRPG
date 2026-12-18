@@ -21,6 +21,7 @@ import {
   resolveFittedModelReferences,
   resolveFittedOutfit,
   tuckedClaspFor,
+  usesCanonicalHands,
   usesWorkshopProportions,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
@@ -3696,6 +3697,28 @@ it.each(["Male", "Female"])(
   },
 );
 
+it.each(["sword", "katana", "whip", "sickle"] as const)(
+  "uses the fitted %s handle on either canonical hand only for the matching design",
+  async (profile) => {
+    const starter = resolveSpriteAppearance({ gender: "Male" });
+    expect(usesCanonicalHands(profile)).toBe(true);
+    expect(fitted[profile].manifest.sha256).not.toBe(fitted[profile].source);
+    for (const slot of ["HAND_1", "HAND_2"] as const) {
+      const look = withSpriteEquipment(starter, [
+        { slot, profile, color: "original", mirror: slot === "HAND_2" },
+      ]);
+      expect((await resolveFittedModelReferences(look, lookup))?.get(profile)).toEqual(
+        characterManifestReferenceValidator.parse(fitted[profile].manifest),
+      );
+      expect(
+        await resolveFittedModelReferences(look, (id) =>
+          id === profile ? lookup("shirt") : lookup(id),
+        ),
+      ).toBeUndefined();
+    }
+  },
+);
+
 it.each(["Male", "Female"])(
   "preserves reviewed rigid layers on the %s starter rig",
   async (gender) => {
@@ -3714,7 +3737,7 @@ it.each(["Male", "Female"])(
       );
       expect(
         (await resolveFittedModelReferences(look, lookup))?.get(profile)?.sha256,
-      ).toBe(fit.source);
+      ).toBe(fit.manifest.sha256);
       const changed = (id: string) => (id === profile ? lookup("shirt") : lookup(id));
       expect(await resolveFittedModelReferences(look, changed)).toBeUndefined();
       for (const invalid of [
@@ -5815,7 +5838,9 @@ it.each(["Male", "Female"])(
         lookup,
       );
       expect(fittedLook?.get("shuriken")).toEqual(lookup("shuriken"));
-      expect(fittedLook?.get("sword")).toEqual(lookup("sword"));
+      expect(fittedLook?.get("sword")).toEqual(
+        characterManifestReferenceValidator.parse(fitted.sword.manifest),
+      );
       for (const [id, manifest] of expected ?? [])
         expect(fittedLook?.get(id)).toEqual(manifest);
     }
