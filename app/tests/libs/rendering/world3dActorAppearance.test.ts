@@ -771,6 +771,22 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
     [
+      "tetsuboku-no-mamori",
+      "ai-sprite-20261018-e02hsRkt4zE-RsxhPrSJ8-main-a58d5e761d4f.webp",
+    ],
+    [
+      "tetsuboku-no-mamori",
+      "ai-sprite-20261018-e02hsRkt4zE-RsxhPrSJ8-thumbnail-7d7fb0332253.png",
+    ],
+    [
+      "seichin-no-mamori",
+      "ai-sprite-20261018-OyR05D8xKtgJ99WJx905t-main-9dfd0e8e047a.webp",
+    ],
+    [
+      "seichin-no-mamori",
+      "ai-sprite-20261018-OyR05D8xKtgJ99WJx905t-thumbnail-88e1b8167454.png",
+    ],
+    [
       "kori-no-seirei",
       "ai-sprite-20261019-v3-H9Ozvg5YEwdaLTBKaF7aP-main-7005b755358f.webp",
     ],
