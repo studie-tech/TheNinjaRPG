@@ -9,6 +9,7 @@ import { NavigationProgress } from "@/layout/NavigationProgress";
 export const NavigationProvider = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  // Fresh object per transition so repeated navigations from the same URL re-run the effect.
   const [settled, setSettled] = useState<{ originHref: string } | null>(null);
 
   const navigationRouter = useMemo(() => {
