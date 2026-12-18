@@ -451,15 +451,22 @@ export const characterModelAppearancePlan = (
     const variants = profile.variants[appearance.body];
     return variants.stowed?.animations.includes(animation) ? variants.stowed : variants;
   };
+  const hasHandAttachment = (variants: ReturnType<typeof pose>) =>
+    variants.main.some(({ attachments }) =>
+      attachments.some(({ bone }) => isCharacterHandJoint(bone)),
+    );
   const held = visible.filter((layer) => {
     const profile = definitions.get(layer.profile);
-    return (
-      profile &&
-      pose(profile).main.some((variant) =>
-        variant.attachments.some(({ bone }) => isCharacterHandJoint(bone)),
-      )
-    );
+    return profile && hasHandAttachment(pose(profile));
   });
+  // Keep the gathered cuffs in place when an action temporarily stows the weapon.
+  const gatherSleeves =
+    fitted &&
+    visible.some((layer) => layer.profile === "ceremonial-wrap") &&
+    visible.some(({ profile }) => {
+      const variants = definitions.get(profile)?.variants[appearance.body];
+      return variants && hasHandAttachment(variants);
+    });
   const occupied = new Set<string>();
   const twoHanded = (layer: SpriteLayer) =>
     definitions.get(layer.profile)?.metadata.twoHandedAnimations?.includes(animation) ??
@@ -868,6 +875,10 @@ export const characterModelAppearancePlan = (
             covering.some(({ profile }) => profile === "gloves"))
             ? appearance.body
             : undefined,
+        ceremonialSleeves:
+          gatherSleeves && layer.profile === "ceremonial-wrap"
+            ? appearance.body
+            : undefined,
         braceletSleeve:
           fitted &&
           has("bracelet") &&
@@ -1265,6 +1276,7 @@ export const characterModelLayoutsMatch = (
       part.rigOnly === other.rigOnly &&
       part.coverForearms === other.coverForearms &&
       part.sleeveFit === other.sleeveFit &&
+      part.ceremonialSleeves === other.ceremonialSleeves &&
       part.braceletSleeve === other.braceletSleeve &&
       part.jacketCuff?.profile === other.jacketCuff?.profile &&
       part.jacketCuff?.body === other.jacketCuff?.body &&
@@ -1405,6 +1417,7 @@ const characterModelPiece = (
     hiddenRegions: plan.hiddenRegions,
     coverForearms: plan.coverForearms,
     sleeveFit: plan.sleeveFit,
+    ceremonialSleeves: plan.ceremonialSleeves,
     braceletSleeve: plan.braceletSleeve,
     jacketCuff: plan.jacketCuff,
     underPlate: plan.underPlate,

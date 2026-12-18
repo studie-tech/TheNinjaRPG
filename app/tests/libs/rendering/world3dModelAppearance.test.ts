@@ -1818,6 +1818,25 @@ describe("3D appearance selection", () => {
     }
   });
 
+  it("gathers fitted ceremonial sleeves only with hand equipment", () => {
+    const wrap = profile("ceremonial-wrap");
+    const sword = profile("sword");
+    const profiles = new Map([wrap, sword].map((p) => [p.profile, p]));
+    const appearance: SpriteAppearance = {
+      version: 1,
+      body: "female",
+      layers: [{ slot: "CHEST", profile: wrap.profile, color: "gray" }],
+    };
+    const sleeves = (fitted: boolean) =>
+      characterModelAppearancePlan(appearance, profiles, "idle", fitted).find(
+        (piece) => piece.variant === wrap.variants.female.main[0],
+      )?.ceremonialSleeves;
+    expect(sleeves(true)).toBeUndefined();
+    appearance.layers.push({ slot: "HAND_1", profile: sword.profile, color: "gray" });
+    expect(sleeves(true)).toBe("female");
+    expect(sleeves(false)).toBeUndefined();
+  });
+
   it("keeps the patrol spear clear with or without a cloak", () => {
     const spear = "patrol-leaf-spear";
     const cloak = "ragged-serpent-cloak";
@@ -2289,6 +2308,45 @@ it.each([
     expect(geometry.groups).toEqual([
       { start: 0, count: indices * 17, materialIndex: 1 },
     ]);
+  },
+);
+
+it.each(["female", "male"] as const)(
+  "gathers both %s bell sleeves without pulling the skirt or upper arm",
+  (ceremonialSleeves) => {
+    const geometry = new BufferGeometry();
+    const position = new BufferAttribute(
+      new Float32Array([
+        0.32, 0.78, -0.17, -0.32, 0.78, -0.17, 0.32, 0.78, -0.17, 0.21, 1.1, 0,
+      ]),
+      3,
+    );
+    geometry.setAttribute("position", position);
+    geometry.setAttribute(
+      "skinIndex",
+      new BufferAttribute(
+        new Uint16Array([0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0]),
+        4,
+      ),
+    );
+    geometry.setAttribute(
+      "skinWeight",
+      new BufferAttribute(
+        new Float32Array([0.1, 0.9, 0, 0, 0.1, 0.9, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]),
+        4,
+      ),
+    );
+    fitCharacterSeparates(geometry, { ceremonialSleeves }, [
+      { name: "base" },
+      { name: "elbow1" },
+      { name: "elbow-1" },
+    ]);
+    expect(position.getY(0)).toBeGreaterThan(0.94);
+    expect(position.getY(1)).toEqual(position.getY(0));
+    expect(position.getX(0)).toBeCloseTo(-position.getX(1));
+    expect(position.getX(0)).toBeLessThan(0.32);
+    expect(position.getY(2)).toBeCloseTo(0.78);
+    expect(position.getY(3)).toBeCloseTo(1.1);
   },
 );
 
