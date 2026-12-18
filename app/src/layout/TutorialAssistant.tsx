@@ -1745,14 +1745,14 @@ const PlayerTutorialAssistant: React.FC<
           progress={isQuestOverlay ? undefined : chapterProgress}
           stepId={currentTutorialStep.id}
           // A fight's instructions are short and change with every action, so they stay
-          // open; a rematch's advice and the post-battle Continue step can fold to clear
+          // open; a rematch's advice and the post-battle result step can fold to clear
           // the page. Fold state is scoped by route and dialog layer so folding or
           // opening a multi-page step (such as post-battle Continue to /profile) or a
           // modal dialog does not carry across to another page or layer.
           foldKey={
             pathname === "/combat" &&
             currentTutorialStep.title !== TUTORIAL_REMATCH_TITLE &&
-            !currentTutorialStep.elementIds?.includes(COMBAT_RETURN_ID)
+            !currentTutorialStep.elementIds?.some((id) => COMBAT_RESULT_IDS.has(id))
               ? undefined
               : `${currentTutorialStep.id}:${pathname}:${isModalDialogOpen ? "dialog" : "page"}`
           }
