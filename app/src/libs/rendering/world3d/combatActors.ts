@@ -58,6 +58,38 @@ const REACTIONS = {
 /** Enlarge combat silhouettes and held equipment within their logical hexes for readable targeting. */
 const CHARACTER_SCALE = 1.5;
 
+// Attackers can approach along any of the six hex edges. Measure only the
+// central strip of each approach so a spread wing cannot stop a frontal hit.
+// Each axis covers a pair of opposing sides. Sample once in the combat pose.
+const meleeDirections = Array.from({ length: 3 }, (_, index) => {
+  const angle = (index * Math.PI) / 3;
+  return { x: Math.sin(angle), z: Math.cos(angle) };
+});
+
+const measureMeleeTarget = (root: Object3D, bounds: Box3) => {
+  const depths = new Float32Array(6);
+  const point = new Vector3();
+  root.updateMatrixWorld(true);
+  root.traverseVisible((mesh) => {
+    if (!(mesh instanceof Mesh)) return;
+    const count = mesh.geometry.getAttribute("position").count;
+    for (let vertex = 0; vertex < count; vertex++) {
+      mesh.getVertexPosition(vertex, point).applyMatrix4(mesh.matrixWorld);
+      bounds.expandByPoint(point);
+      if (point.y < 0.25 || point.y > 1.6) continue;
+      for (let i = 0; i < meleeDirections.length; i++) {
+        const axis = meleeDirections[i];
+        if (!axis) continue;
+        if (Math.abs(point.x * axis.z - point.z * axis.x) > 0.22) continue;
+        const projection = point.x * axis.x + point.z * axis.z;
+        const side = projection >= 0 ? i : i + 3;
+        depths[side] = Math.max(depths[side] ?? 0, Math.abs(projection));
+      }
+    }
+  });
+  return depths;
+};
+
 const initialYaw = (user: ReturnedUserState) =>
   user.direction === "left" ? -Math.PI / 2 : Math.PI / 2;
 
@@ -227,7 +259,11 @@ export const createWorldCombatActors = (options: {
           record.visual = visual;
           const art = visual.motion?.root ?? visual.fallback?.sprite;
           if (art) {
-            const bounds = new Box3().setFromObject(art);
+            const bounds = new Box3();
+            record.meleeDepths = visual.motion?.meleeReach
+              ? measureMeleeTarget(art, bounds)
+              : undefined;
+            if (!record.meleeDepths) bounds.setFromObject(art);
             record.modelHeight = bounds.isEmpty() ? 2 : Math.max(1.7, bounds.max.y);
             record.modelRadius = bounds.isEmpty()
               ? 0
@@ -629,7 +665,25 @@ export const createWorldCombatActors = (options: {
               distance <= WORLD_HEX_RADIUS * 2.01 &&
               Math.abs(direction.y) < 0.1
             ) {
-              const separation = reach ? reach[attack] * scale : CHARACTER_SCALE;
+              let separation = reach ? reach[attack] * scale : CHARACTER_SCALE;
+              for (const other of records.values()) {
+                if (
+                  other === record ||
+                  other.target !== target ||
+                  !other.meleeDepths ||
+                  other.walk ||
+                  other.user.leftBattle ||
+                  !stillInBattle(other.user)
+                )
+                  continue;
+                const angle = record.yaw + Math.PI - other.yaw;
+                const side = (Math.round((angle * 3) / Math.PI) + 6) % 6;
+                const depth = other.meleeDepths[side] ?? 0;
+                // The authored lunge already includes room for a human target.
+                separation +=
+                  Math.max(0, depth - (reach ? 0.3 : 0.62)) * CHARACTER_SCALE;
+                break;
+              }
               if (distance > separation)
                 record.approach = direction.multiplyScalar(
                   Math.min(WORLD_HEX_RADIUS, distance - separation) / distance,
@@ -875,6 +929,7 @@ type Fighter = {
   hud: CombatMeterFighter;
   modelHeight: number;
   modelRadius: number;
+  meleeDepths?: Float32Array;
   detail?: CharacterModelDetail;
   phase: number;
   pose: ReturnType<typeof createTravelPose>;
