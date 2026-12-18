@@ -20,6 +20,7 @@ import type { CharacterModelColors } from "@/libs/rendering/world3d/characterCol
 import {
   characterDrapes,
   fittedCloakDrop,
+  type HairDrop,
 } from "@/libs/rendering/world3d/characterDrape";
 import {
   fittedHandBones,
@@ -681,6 +682,12 @@ export const characterModelAppearancePlan = (
         visible.some((layer) => foxEarNape(layer.profile) === "high"))
     )
       return;
+    if (
+      profile === "long-field-scarf" &&
+      hairLayer?.profile === "hair-long" &&
+      visible.includes(hairLayer)
+    )
+      return "scarfUnderHair";
     if (isFittedFoxTail(profile)) return "foxTail";
     if (settleCloak && profile === "hooded-cloak")
       return cloakCut === "cloak" || cloakCut === "cape" ? "jacketCloak" : "cloak";
@@ -752,11 +759,15 @@ export const characterModelAppearancePlan = (
   // The long cut sits farther behind the female rig. Keep room under the
   // ends for the hood or armour when the character lands face down.
   const raisedHair = outerLayer || has("leather");
+  const highCollar =
+    fitted &&
+    hairLayer?.profile === "hair-long" &&
+    (has("ragged-serpent-cloak") || has("long-field-scarf"));
   // Armour can mask the base shirt without changing the cut of the hair.
   const longHair =
     hairLayer?.profile === "hair-long" &&
     appearance.layers.some(({ slot }) => slot === "shirt");
-  const hairDrop = longHair
+  const standardHairDrop = longHair
     ? {
         distance:
           appearance.body === "female"
@@ -798,6 +809,9 @@ export const characterModelAppearancePlan = (
               drape: cloak ? 0 : outerLayer ? 0.035 : 0.075,
             }
           : undefined;
+  const hairDrop: HairDrop | undefined = highCollar
+    ? { distance: 0.018, braided: false, tipDrop: 0.008, shortTips: true }
+    : standardHairDrop;
   const highJacket =
     (hairLayer?.profile === "hair-flowing" ||
       (hairLayer?.profile === "hair-long" &&
@@ -819,8 +833,11 @@ export const characterModelAppearancePlan = (
         : visibleHoodFold === "low"
           ? undefined
           : visibleHoodFold;
-  const scarfHair =
-    shapeHair && hasScarf ? scarfHairFor(hairLayer.profile, highScarf) : undefined;
+  const scarfHair = highCollar
+    ? ("field" as const)
+    : shapeHair && hasScarf
+      ? scarfHairFor(hairLayer.profile, highScarf)
+      : undefined;
   const shoulderFit =
     shapeHair && hairLayer.profile === "hair-braid"
       ? ("singleBraid" as const)
@@ -845,6 +862,7 @@ export const characterModelAppearancePlan = (
       : covering.some(({ profile }) => profile === "glasses")
         ? ("glasses" as const)
         : raisedBob ||
+            highCollar ||
             collarTuck ||
             covering.some(({ profile }) => profile === "mask" || profile === "piercing")
           ? ("ear" as const)

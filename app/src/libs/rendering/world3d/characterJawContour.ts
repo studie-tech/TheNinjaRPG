@@ -207,11 +207,11 @@ export const tuckCharacterHair = (
   collarTuck = false,
   sweepHair = false,
   shoulderFit?: "shaggy" | "braids" | "singleBraid" | "jacket",
-  scarfHair?: "low" | "short" | "long" | "brim",
+  scarfHair?: "field" | "low" | "short" | "long" | "brim",
   raisedNape?: "standard" | "braided" | "high" | "gathered",
 ) => {
   const position = geometry.getAttribute("position");
-  const height = fit === "ear" ? 1.602 : 1.638;
+  const height = scarfHair === "field" ? 1.655 : fit === "ear" ? 1.602 : 1.638;
   // Some locks reach behind the ear, across the glasses arm or mask strap.
   const tucked = crownFit === "tuckedWrap" || crownFit === "ponytailWrap";
   const rear = fit === "wrap" ? -0.128 : -0.07;
@@ -240,6 +240,19 @@ export const tuckCharacterHair = (
         MathUtils.smoothstep(y, 1.39, 1.51) *
         (1 - MathUtils.smoothstep(y, 1.56, 1.66));
       position.setY(i, y + lift * (scarfHair === "low" ? 0.045 : 0.048));
+      if (scarfHair === "field") {
+        // Curve the lengths over the high collar while leaving the crown fixed.
+        const fall =
+          MathUtils.smoothstep(-z, 0.045, 0.14) *
+          (1 - MathUtils.smoothstep(y, 1.47, 1.62));
+        const shoulder = MathUtils.smoothstep(x, 0.055, 0.15);
+        position.setZ(
+          i,
+          position.getZ(i) -
+            (0.035 + 0.025 * MathUtils.smoothstep(y, 1.12, 1.3) + 0.026 * shoulder) *
+              fall,
+        );
+      }
       if (scarfHair === "long") {
         const drape =
           MathUtils.smoothstep(-z, 0.06, 0.18) *

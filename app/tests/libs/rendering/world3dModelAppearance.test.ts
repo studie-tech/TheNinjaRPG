@@ -1231,6 +1231,55 @@ describe("3D appearance selection", () => {
     geometry.dispose();
   });
 
+  it.each(["ragged-serpent-cloak", "long-field-scarf"])(
+    "curves long hair over %s and lets the ends settle on landing",
+    (collar) => {
+      const hair = "hair-long";
+      const [piece, garment] = characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "male",
+          layers: [
+            { slot: "hair", profile: hair, color: "black" },
+            { slot: "ITEM_1", profile: collar, color: "gray" },
+          ],
+        },
+        new Map([
+          [hair, profile(hair, { category: "hair" })],
+          [collar, profile(collar)],
+        ]),
+        "die",
+        true,
+      );
+      expect(piece?.scarfHair).toBe("field");
+      expect(piece?.hairDrop?.distance).toBeGreaterThan(0);
+      expect(garment?.scarfHair).toBeUndefined();
+      expect(garment?.cloakDrop).toBe(
+        collar === "long-field-scarf" ? "scarfUnderHair" : "longCloak",
+      );
+      const geometry = new BufferGeometry();
+      const vertices = new BufferAttribute(
+        new Float32Array([0, 1.35, -0.18, 0.15, 1.35, -0.18, 0, 1.75, -0.12]),
+        3,
+      );
+      geometry.setAttribute("position", vertices);
+      tuckCharacterHair(
+        geometry,
+        piece?.templeFit,
+        undefined,
+        false,
+        false,
+        undefined,
+        piece?.scarfHair,
+      );
+      expect(vertices.getZ(0)).toBeLessThan(-0.22);
+      expect(vertices.getZ(1)).toBeLessThan(vertices.getZ(0));
+      expect(vertices.getZ(2)).toBeCloseTo(-0.12);
+      expect(vertices.getY(2)).toBeCloseTo(1.75);
+      geometry.dispose();
+    },
+  );
+
   it.each([
     ["hairstyle-17b4801af2", "low"],
     ["hair-flowing", "short"],
