@@ -3,8 +3,10 @@ import {
   BoxGeometry,
   Group,
   LinearSRGBColorSpace,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
+  PlaneGeometry,
   Raycaster,
   RepeatWrapping,
   SRGBColorSpace,
@@ -15,6 +17,7 @@ import { WORLD_MODEL_SHADOW_LAYER } from "@/libs/rendering/world3d/modelInstance
 import * as media from "@/libs/rendering/world3d/modelMedia";
 import * as images from "@/libs/rendering/world3d/modelTextures";
 import { createWorldStructures } from "@/libs/rendering/world3d/structures";
+import { createWindowGeometry } from "@/libs/rendering/world3d/structureWindows";
 import { deferred } from "../../setup/deferred";
 
 const reference = {
@@ -295,6 +298,96 @@ it("switches only the distant index set and keeps full foundations across zoom",
     expect(parts[0]?.material).toBe(material);
   } finally {
     result.dispose();
+    simplified.dispose();
+    source.geometry.dispose();
+    source.texture.dispose();
+    source.material.dispose();
+  }
+});
+
+it("fits one grid across a split pane and leaves the thin edges of the glass clear", () => {
+  const panel = new PlaneGeometry(0.5, 0.4, 2).rotateY(Math.PI / 2);
+  const transform = new Matrix4().makeScale(2, 2, 2);
+  const glass = createWindowGeometry(panel, transform);
+  const uv = glass.getAttribute("windowGrid");
+  expect(panel.hasAttribute("windowGrid")).toBeFalse();
+  expect(uv.getX(1)).toBeCloseTo(0.5, 2);
+  expect(Math.abs(uv.getX(2) - uv.getX(0))).toBeCloseTo(1);
+  expect(Math.abs(uv.getY(3) - uv.getY(0))).toBeCloseTo(1);
+  expect(uv.getZ(0)).toBeCloseTo(4 * 0.035, 2);
+  expect(uv.getW(0)).toBeCloseTo((2 * 0.045) / 0.8, 2);
+  const edge = createWindowGeometry(panel.scale(1, 1, 0.04), transform);
+  expect(
+    edge.getAttribute("windowGrid").array.every((value) => value === 0),
+  ).toBeTrue();
+  edge.dispose();
+  glass.dispose();
+  panel.dispose();
+});
+
+it("switches each window grid with its timber detail and shares the fitted glass across sites", async () => {
+  const source = model();
+  const material = new MeshStandardMaterial({ map: source.texture });
+  material.name = "warm-window-glass";
+  const glass = new BoxGeometry(0.82, 0.76, 0.04);
+  const pane = new Mesh(glass, material);
+  source.scene.add(pane);
+  const far = source.scene.clone();
+  far.name = "Distant";
+  const simplified = source.geometry.clone();
+  simplified.setAttribute("position", source.geometry.getAttribute("position"));
+  simplified.setIndex([0, 1, 2]);
+  const walls = far.children[0];
+  if (!(walls instanceof Mesh)) throw new Error("Missing test wall");
+  walls.geometry = simplified;
+  vi.spyOn(media, "acquireModelMedia").mockReturnValue({
+    resource: Promise.resolve({
+      scene: source.scene,
+      scenes: [source.scene, far],
+    }) as ReturnType<typeof media.acquireModelMedia>["resource"],
+    release: vi.fn(),
+  });
+  const result = await createWorldStructures(
+    [site(false), { ...site(false), point: { x: 22, y: 3, z: 4 }, yaw: Math.PI / 2 }],
+    new AbortController().signal,
+  );
+  try {
+    result.container.updateMatrixWorld(true);
+    const panes: Mesh[] = [];
+    const toggle: { value: boolean }[] = [];
+    result.container.traverse((part) => {
+      if (!(part instanceof Mesh) || part.material.name !== material.name) return;
+      panes.push(part);
+      const paint = part.material as MeshStandardMaterial;
+      const shader = {
+        uniforms: {} as Record<string, { value: boolean }>,
+        vertexShader: "#include <project_vertex>",
+        fragmentShader: "#include <lights_physical_fragment>",
+      };
+      paint.onBeforeCompile(
+        shader as Parameters<typeof paint.onBeforeCompile>[0],
+        {} as Parameters<typeof paint.onBeforeCompile>[1],
+      );
+      const flag = shader.uniforms.distantWindows;
+      if (!flag) throw new Error("Missing window detail uniform");
+      toggle.push(flag);
+    });
+    expect(panes).toHaveLength(2);
+    const fitted = panes[0]?.geometry;
+    expect(fitted).toBe(panes[1]?.geometry);
+    expect(fitted?.index?.count).toBe(glass.index?.count);
+    expect(glass.hasAttribute("windowGrid")).toBeFalse();
+    expect(toggle.map((t) => t.value)).toEqual([false, false]);
+    result.updateDetail((p) => (p.x < 12 ? 10 : 200), 1);
+    expect(toggle.map((t) => t.value)).toEqual([true, false]);
+    result.updateDetail(() => 165);
+    expect(toggle.map((t) => t.value)).toEqual([true, false]);
+    result.updateDetail(() => 200);
+    expect(toggle.map((t) => t.value)).toEqual([false, false]);
+  } finally {
+    result.dispose();
+    glass.dispose();
+    material.dispose();
     simplified.dispose();
     source.geometry.dispose();
     source.texture.dispose();
