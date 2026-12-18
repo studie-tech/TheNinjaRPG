@@ -411,6 +411,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["guard-body", "body", true],
       ["guard-head", "head", true],
       ["probe-dummy", "body", true],
+      ["kinmokuzai", "body", true],
       ["terriator-siege-mode", "body", true],
       ["rock-golem", "body", true],
       ["ava-unmelting-terror", "body", true],
@@ -548,6 +549,7 @@ describeWithDatabase("native character catalog migration", () => {
     await db.insert(gameAsset).values([
       { ...asset, id: "training-dummy", name: "Custom dummy" },
       { ...asset, id: "probe-dummy", name: "Custom target figure" },
+      { ...asset, id: "kinmokuzai", name: "Custom kinmokuzai" },
       { ...asset, id: "terriator-siege-mode", name: "Custom terriator-siege-mode" },
       { ...asset, id: "rock-golem", name: "Custom rock-golem" },
       { ...asset, id: "ava-unmelting-terror", name: "Custom ava-unmelting-terror" },
