@@ -109,6 +109,7 @@ type OutfitMotionSources = {
     | "roundshield"
     | "fan";
   rightCarry?:
+    | "shuriken"
     | "heavy"
     | "paired"
     | "dagger"
@@ -675,7 +676,12 @@ const rightCarryFits: CarryFits<"rightCarry"> = {
   spear: { walk: "rightCarryClearance" },
   shield: { idle: "rightShield", walk: "rightShield" },
   cloakedBlade: { idle: "rightCloak", walk: "rightCloakWalk", hurt: "rightClearance" },
-  blade: { idle: "rightBlade", walk: "rightCarryClearance", hurt: "rightClearance" },
+  shuriken: { idle: "rightCloak", walk: "rightClearance" },
+  blade: {
+    idle: "rightCarryClearance",
+    walk: "rightCarryClearance",
+    hurt: "rightClearance",
+  },
   fan: { idle: "restingFan", walk: "rightWideCarry", hurt: "rightClearance" },
 };
 
@@ -774,6 +780,7 @@ const releaseClips = new WeakMap<AnimationClip, AnimationClip>();
 
 const raisedWeaponClips = new WeakMap<AnimationClip, AnimationClip>();
 
+const starWrist = new Vector3(5, -10, 0);
 const starThrows = new WeakMap<AnimationClip, AnimationClip>();
 
 // Independent weapons need room between the blades when the hands converge.
@@ -812,7 +819,7 @@ const clearRaisedWeapon = (
   const throwingStar = clearance === "throw" && clip.name === "throw";
   return turnForearms(
     clip,
-    turns,
+    throwingStar ? { ...turns, rightHand: starWrist } : turns,
     throwingStar ? starThrows : raisedWeaponClips,
     throwingStar,
   );
@@ -861,7 +868,9 @@ const turnForearms = (
             ? MathUtils.smoothstep(phase, 0, 0.1) *
               (turns === caseDraw ? 1 - MathUtils.smoothstep(phase, 0.65, 0.82) : 1)
             : 1;
-      turn.setFromAxisAngle(direction, weight * angle * clearance);
+      // Roll the star past the hair while the elbow straightens for release.
+      const reach = axis === starWrist ? 1 - weight : weight;
+      turn.setFromAxisAngle(direction, reach * angle * clearance);
       if (clip.name === "thrust" && axis === turns.left) {
         const windup =
           MathUtils.smoothstep(phase, 0, 0.08) *

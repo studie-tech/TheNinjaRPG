@@ -550,6 +550,9 @@ it.each([
   ["spellcast", "cloakedDagger", "cloakedDagger", ["arm1", "arm-1"]],
   ["spellcast", undefined, "staff", ["arm-1"]],
   ["punch", undefined, "staff", ["hand-1"]],
+  ["idle", undefined, "shuriken", ["arm-1"]],
+  ["walk", undefined, "shuriken", ["arm-1"]],
+  ["hurt", undefined, "shuriken", []],
   ["block", undefined, "fan", ["arm-1"]],
   ["block", undefined, "heavy", ["arm-1"]],
   ["block", "paired", "paired", ["arm1"]],
@@ -971,7 +974,7 @@ it("opens independent grips at rest and restores both elbows after release", () 
 
 it("restores shuriken release reach without sharing the long-weapon throwing pose", () => {
   const values = Array.from({ length: 5 }, () => [0, 0, 0, 1]).flat();
-  const tracks = ["elbow1", "elbow-1"].map(
+  const tracks = ["elbow1", "elbow-1", "hand-1"].map(
     (bone) =>
       new QuaternionKeyframeTrack(`${bone}.quaternion`, [0, 0.2, 0.5, 0.82, 1], values),
   );
@@ -980,12 +983,21 @@ it("restores shuriken release reach without sharing the long-weapon throwing pos
   const star = composeCharacterOutfitMotion(clip, { ...base, armClearance: "throw" });
   const blade = composeCharacterOutfitMotion(clip, { ...base, armClearance: "weapon" });
   expect(star).not.toBe(blade);
-  for (const [i, track] of star.tracks.entries()) {
+  for (const [i, track] of star.tracks.slice(0, 2).entries()) {
     expect(track.values.slice(8, 12)).toEqual(new Float32Array([0, 0, 0, 1]));
     expect(track.values[3]).toBeLessThan(1);
     expect(track.values[19]).toBeLessThan(1);
     expect(blade.tracks[i]?.values[11]).toBeLessThan(1);
   }
+  const wrist = star.tracks[2]?.values;
+  for (const i of [0, 1, 3, 4]) {
+    expect(wrist?.[4 * i]).toBeCloseTo(0);
+    expect(wrist?.[4 * i + 1]).toBeCloseTo(0);
+    expect(wrist?.[4 * i + 3]).toBeCloseTo(1);
+  }
+  expect(wrist?.[8]).toBeGreaterThan(0);
+  expect(wrist?.[9]).toBeLessThan(0);
+  expect(blade.tracks[2]).toBe(tracks[2]);
   expect(composeCharacterOutfitMotion(clip, { ...base, armClearance: "throw" })).toBe(
     star,
   );

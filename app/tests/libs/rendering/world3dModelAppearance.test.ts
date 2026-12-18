@@ -1774,6 +1774,7 @@ describe("3D appearance selection", () => {
 
   it.each([
     ["notched-field-blade", "blade", undefined],
+    ["shuriken", "shuriken", undefined],
     ["whip", "whip", "whip"],
     ["club", undefined, "club"],
     ["katana", "blade", "katana"],
