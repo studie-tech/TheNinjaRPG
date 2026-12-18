@@ -6441,3 +6441,53 @@ it.each(["Male", "Female"])(
     ).toBeUndefined();
   },
 );
+
+it("keeps the wrap and beads with long ears on kitsune armor", () => {
+  const base = resolveSpriteAppearance({ gender: "Female", attributes: ["Long Hair"] });
+  const worn = withSpriteEquipment(base, [
+    { slot: "bandana", profile: "bandana", color: "black" },
+    { slot: "HEAD", profile: "ce0mFLGVHWramfRoOzc-g", color: "black" },
+    { slot: "CHEST", profile: "kitsune-armor", color: "black" },
+    { slot: "LEGS", profile: "legarmour", color: "gray" },
+    { slot: "FEET", profile: "footarmour", color: "gray" },
+    { slot: "HAND_2", profile: "armarmour", color: "gray", mirror: true },
+    { slot: "WAIST", profile: "belt", color: "black" },
+    { slot: "ITEM_1", profile: "beads", color: "white" },
+  ]);
+  const refs = fittedModelReferences(worn, lookup);
+  expect(refs?.has("bandana")).toBe(true);
+  expect(refs?.has("ce0mFLGVHWramfRoOzc-g")).toBe(true);
+  expect(refs?.get("beads")?.sha256).toBe(fitted.beads.overKitsuneArmor.sha256);
+});
+
+it("fits chest-slot fox shorts over trousers only with the matching boots and belt", () => {
+  const base = resolveSpriteAppearance({ gender: "Female", attributes: ["Long Hair"] });
+  const shorts = { slot: "CHEST", profile: "AOIDPvY_Ko3lPbdUxofKL", color: "green" };
+  const layers = [
+    { slot: "LEGS", profile: "pants", color: "black" },
+    { slot: "WAIST", profile: "belt", color: "black" },
+    { slot: "FEET", profile: "boots", color: "black" },
+  ];
+  const fit = (pieces: typeof layers) =>
+    fittedModelReferences(withSpriteEquipment(base, [shorts, ...pieces]), lookup);
+  expect(fit(layers)?.has(shorts.profile)).toBe(true);
+  for (const piece of layers)
+    expect(fit(layers.filter((l) => l !== piece))).toBeUndefined();
+});
+
+it("keeps the boxed goatee inside a horned helmet over plate", () => {
+  const base = resolveSpriteAppearance({
+    gender: "Male",
+    attributes: ["Sharp features", "Long Hair", "Boxed Goatee"],
+  });
+  const worn = withSpriteEquipment(base, [
+    { slot: "HEAD", profile: "helmet-horned", color: "gold" },
+    { slot: "CHEST", profile: "plate", color: "gold" },
+    { slot: "LEGS", profile: "pants", color: "black" },
+    { slot: "FEET", profile: "footarmour", color: "gold" },
+    { slot: "WAIST", profile: "skirt", color: "brown" },
+  ]);
+  expect(
+    fittedModelReferences(worn, lookup)?.has(facialHairStyleProfiles["Boxed Goatee"]),
+  ).toBe(true);
+});
