@@ -452,6 +452,257 @@ describe("the result screen of a tutorial fight", () => {
     expect(view.container.querySelector(`#${TUTORIAL_FIGHT_CLAIM_ID}`)).toBeNull();
     expect(view.getByRole("link", { name: "Continue" })).toBeTruthy();
   });
+
+  it("reuses a settled non-BATTLE profile on Continue after claiming without refetching", async () => {
+    const push = vi.fn();
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
+    const fetchUser = vi.fn();
+    Object.assign(vi.spyOn(client, "api" as never), {
+      useUtils: () => ({ profile: { getUser: { fetch: fetchUser } } }),
+    });
+    const double = STARTER_QUEST_OBJECTIVES.double;
+    const starterQuest = {
+      questId: TUTORIAL_STARTER_QUEST_ID,
+      endAt: null,
+      quest: {
+        content: {
+          objectives: [{ id: double, task: "defeat_opponents", reward_exp: 100 }],
+          reward: {},
+        },
+        consecutiveObjectives: true,
+      },
+    };
+    const claimStepIndex = TUTORIAL_STEPS.findIndex(
+      (step) => step.id === "combat-claim-reward",
+    );
+    const assignStepIndex = TUTORIAL_STEPS.findIndex(
+      (step) => step.id === "combat-assign-notice",
+    );
+    mockUserContextValue({
+      prepareUserUpdate: () => 1,
+      data: {
+        isOutlaw: false,
+        status: "AWAKE",
+        battleId: null,
+        tutorialOn: true,
+        tutorialStep: claimStepIndex,
+        userQuests: [starterQuest],
+        questData: [
+          { id: TUTORIAL_STARTER_QUEST_ID, goals: [{ id: double, done: true }] },
+        ],
+      },
+    });
+    let rerenderScreen: (step: (typeof TUTORIAL_STEPS)[number] | undefined) => void =
+      () => {};
+    vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+      checkRewards: vi.fn(() => {
+        mockUserContextValue({
+          prepareUserUpdate: () => 2,
+          data: {
+            isOutlaw: false,
+            status: "AWAKE",
+            battleId: null,
+            tutorialOn: true,
+            tutorialStep: assignStepIndex,
+            userQuests: [starterQuest],
+            questData: [
+              {
+                id: TUTORIAL_STARTER_QUEST_ID,
+                goals: [{ id: double, done: true, collected: true }],
+              },
+            ],
+          },
+        });
+        rerenderScreen(TUTORIAL_STEPS[assignStepIndex]);
+      }),
+      isCheckingRewards: false,
+    } as never);
+    const view = render(
+      <CombatResultScreen
+        result={wonResult}
+        battleRef={{ current: guidedBattle }}
+        userId="u1"
+        currentStep={TUTORIAL_STEPS[claimStepIndex]}
+        setBattleState={vi.fn()}
+      />,
+    );
+    rerenderScreen = (step) =>
+      view.rerender(
+        <CombatResultScreen
+          result={wonResult}
+          battleRef={{ current: guidedBattle }}
+          userId="u1"
+          currentStep={step}
+          setBattleState={vi.fn()}
+        />,
+      );
+
+    fireEvent.click(view.getByRole("button", { name: "Claim 100 XP" }));
+    fireEvent.click(view.getByRole("link", { name: "Continue" }));
+    expect(fetchUser).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith("/profile");
+  });
+
+  it("reuses a settled non-BATTLE profile on non-claim tutorial fights without refetching", () => {
+    const push = vi.fn();
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
+    const fetchUser = vi.fn();
+    Object.assign(vi.spyOn(client, "api" as never), {
+      useUtils: () => ({ profile: { getUser: { fetch: fetchUser } } }),
+    });
+    const arenaStepIndex = TUTORIAL_STEPS.findIndex(
+      (step) => step.id === "arena-fight",
+    );
+    mockUserContextValue({
+      prepareUserUpdate: () => 3,
+      data: {
+        isOutlaw: false,
+        status: "AWAKE",
+        battleId: null,
+        tutorialOn: true,
+        tutorialStep: arenaStepIndex,
+        userQuests: [],
+      },
+    });
+    const arenaBattle = {
+      battleType: "ARENA",
+      extraState: { tutorialGuided: true },
+    } as unknown as ReturnedBattle;
+    const view = render(
+      <CombatResultScreen
+        result={wonResult}
+        battleRef={{ current: arenaBattle }}
+        userId="u1"
+        currentStep={TUTORIAL_STEPS[arenaStepIndex]}
+        setBattleState={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(view.getByRole("link", { name: "Continue" }));
+    expect(fetchUser).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith("/battlearena");
+  });
+
+  it("still refetches when a settled cache still reports BATTLE or a lingering battleId", async () => {
+    const push = vi.fn();
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
+    const claimStepIndex = TUTORIAL_STEPS.findIndex(
+      (step) => step.id === "combat-claim-reward",
+    );
+    const fetchUser = vi.fn(async () => ({
+      userData: {
+        tutorialOn: true,
+        tutorialStep: claimStepIndex,
+        status: "AWAKE",
+      },
+    }));
+    Object.assign(vi.spyOn(client, "api" as never), {
+      useUtils: () => ({ profile: { getUser: { fetch: fetchUser } } }),
+    });
+    mockUserContextValue({
+      prepareUserUpdate: () => 4,
+      data: {
+        isOutlaw: false,
+        status: "BATTLE",
+        battleId: "b1",
+        tutorialOn: true,
+        tutorialStep: claimStepIndex,
+        userQuests: [],
+      },
+    });
+    const view = render(
+      <CombatResultScreen
+        result={wonResult}
+        battleRef={{ current: guidedBattle }}
+        userId="u1"
+        currentStep={TUTORIAL_STEPS[claimStepIndex]}
+        setBattleState={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(view.getByRole("link", { name: "Continue" }));
+    await waitFor(() => expect(fetchUser).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/profile"));
+  });
+
+  it("refetches when a hospitalizing loss still shows AWAKE, and reuses settled HOSPITALIZED", async () => {
+    const push = vi.fn();
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
+    const rematchStepIndex = TUTORIAL_STEPS.findIndex(
+      (step) => step.id === "combat-rematch",
+    );
+    const fetchUser = vi.fn(async () => ({
+      userData: {
+        tutorialOn: true,
+        tutorialStep: rematchStepIndex,
+        status: "HOSPITALIZED",
+      },
+    }));
+    Object.assign(vi.spyOn(client, "api" as never), {
+      useUtils: () => ({ profile: { getUser: { fetch: fetchUser } } }),
+    });
+    const lostResult: CombatResult = {
+      ...wonResult,
+      outcome: "Lost",
+      didWin: 0,
+      curHealth: 0,
+    };
+    const hospitalBattle = {
+      battleType: "QUEST",
+      forceKeepPools: false,
+      extraState: { tutorialGuided: true },
+    } as unknown as ReturnedBattle;
+
+    mockUserContextValue({
+      prepareUserUpdate: () => 5,
+      data: {
+        isOutlaw: false,
+        status: "AWAKE",
+        battleId: null,
+        tutorialOn: true,
+        tutorialStep: rematchStepIndex,
+        userQuests: [],
+      },
+    });
+    const view = render(
+      <CombatResultScreen
+        result={lostResult}
+        battleRef={{ current: hospitalBattle }}
+        userId="u1"
+        currentStep={TUTORIAL_STEPS[rematchStepIndex]}
+        setBattleState={vi.fn()}
+      />,
+    );
+    fireEvent.click(view.getByRole("link", { name: "Continue" }));
+    await waitFor(() => expect(fetchUser).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/hospital"));
+
+    fetchUser.mockClear();
+    push.mockClear();
+    mockUserContextValue({
+      prepareUserUpdate: () => 6,
+      data: {
+        isOutlaw: false,
+        status: "HOSPITALIZED",
+        battleId: null,
+        tutorialOn: true,
+        tutorialStep: rematchStepIndex,
+        userQuests: [],
+      },
+    });
+    view.rerender(
+      <CombatResultScreen
+        result={lostResult}
+        battleRef={{ current: hospitalBattle }}
+        userId="u1"
+        currentStep={TUTORIAL_STEPS[rematchStepIndex]}
+        setBattleState={vi.fn()}
+      />,
+    );
+    fireEvent.click(view.getByRole("link", { name: "Continue" }));
+    expect(fetchUser).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith("/hospital");
+  });
 });
 
 const guidedBattle = {

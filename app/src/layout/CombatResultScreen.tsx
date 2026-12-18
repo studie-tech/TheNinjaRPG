@@ -51,9 +51,12 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
   const hadFightClaimRef = useRef(false);
   const battleType = battleRef.current?.battleType;
   const setBattleAtom = useSetAtom(userBattleAtom);
-  const { data: userData } = useRequiredUserDataSelector((u) => ({
+  const { data: userData, prepareUserUpdate } = useRequiredUserDataSelector((u) => ({
     isOutlaw: u.isOutlaw,
+    status: u.status,
+    battleId: u.battleId,
     tutorialOn: u.tutorialOn,
+    tutorialStep: u.tutorialStep,
     userQuests: u.userQuests,
     questData: u.questData,
   }));
@@ -104,27 +107,49 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
       return;
     event.preventDefault();
     if (tutorialReturnLockRef.current || isClaiming) return;
+    const resolveReturnPage = (
+      profile:
+        | { tutorialOn?: boolean | null; tutorialStep?: number | null; status?: string }
+        | null
+        | undefined,
+    ) => {
+      const page =
+        isTutorialFight &&
+        profile &&
+        getTutorialBattleReturnPage(
+          profile,
+          battleType,
+          fightClaim || hadFightClaimRef.current
+            ? "/profile"
+            : getTutorialNextLessonPage(
+                TUTORIAL_STEPS,
+                profile.tutorialStep,
+                result.outcome,
+              ),
+        );
+      return page || destination;
+    };
+    // Reuse a settled non-BATTLE profile when combat and any on-screen claim have
+    // already updated it, avoiding a redundant read that can race an in-flight
+    // tutorial-step write. Fall back to a fresh read when the cache is unsettled, still
+    // in battle, or has not reflected a hospitalizing loss.
+    if (
+      prepareUserUpdate() !== undefined &&
+      userData.status &&
+      userData.status !== "BATTLE" &&
+      !userData.battleId &&
+      (!toHospital || userData.status === "HOSPITALIZED")
+    ) {
+      router.push(resolveReturnPage(userData));
+      return;
+    }
     tutorialReturnLockRef.current = true;
     setIsReturningFromTutorial(true);
     try {
       // Navigation must wait for the confirmed profile: a cached BATTLE status
       // otherwise makes the tutorial redirect back to the fight that just ended.
       const profile = await utils.profile.getUser.fetch(undefined, { staleTime: 0 });
-      const page =
-        isTutorialFight &&
-        profile.userData &&
-        getTutorialBattleReturnPage(
-          profile.userData,
-          battleType,
-          fightClaim || hadFightClaimRef.current
-            ? "/profile"
-            : getTutorialNextLessonPage(
-                TUTORIAL_STEPS,
-                profile.userData.tutorialStep,
-                result.outcome,
-              ),
-        );
-      router.push(page || destination);
+      router.push(resolveReturnPage(profile.userData));
     } catch {
       showMutationToast({
         success: false,
