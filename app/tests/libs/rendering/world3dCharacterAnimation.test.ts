@@ -403,7 +403,7 @@ it.each([
   ["shoot", "hand-1", { rightCarry: "polearm" }],
   ["slash", "hand-1", { rightCarry: "polearm" }],
   ["slash", "hand-1", { rightCarry: "staff" }],
-  ["die", "hand1", { leftCarry: "spear" }],
+  ["block", "hand1", { leftCarry: "spear" }],
   ["block", "hand1", { leftCarry: "polearm" }],
   ["punch", "hand-1", { rightCarry: "shield", shieldArm: -1 }],
   ["crossbow", "hand-1", { rightCarry: "shield", shieldArm: -1 }],
@@ -431,8 +431,7 @@ it.each([
     const values = adjusted.tracks[index]?.values;
     expect(values).not.toEqual(track.values);
     if (name === "shoot") expect(values?.slice(0, 8)).toEqual(track.values.slice(0, 8));
-    if (name === "slash" || name === "die")
-      expect(values?.slice(8)).toEqual(track.values.slice(8));
+    if (name === "slash") expect(values?.slice(8)).toEqual(track.values.slice(8));
   }
   expect(composeCharacterOutfitMotion(clip, base)).toBe(clip);
 });
@@ -452,8 +451,9 @@ it("keeps a carried fan clear on its own side through swing recovery", () => {
     const left = composeCharacterOutfitMotion(clip, { ...sources, leftCarry: "fan" });
     const right = composeCharacterOutfitMotion(clip, { ...sources, rightCarry: "fan" });
     if (name === "slash" || name === "die") {
-      expect(left).toBe(clip);
       if (name === "die") {
+        expect(left.tracks[2]?.values[1]).toBeGreaterThan(0);
+        expect(left.tracks[2]?.values.slice(8)).toEqual(tracks[2]?.values.slice(8));
         expect(right.tracks[1]?.values[2]).toBeLessThan(0);
         expect(right.tracks[0]).toBe(tracks[0]);
         expect(
@@ -466,6 +466,7 @@ it("keeps a carried fan clear on its own side through swing recovery", () => {
           composeCharacterOutfitMotion(clip, { ...sources, armClearance: "paired" }),
         );
       } else {
+        expect(left).toBe(clip);
         expect(right.tracks[1]?.values.slice(0, 8)).toEqual(
           tracks[1]?.values.slice(0, 8),
         );
@@ -598,8 +599,15 @@ it.each([
   ["spellcast", undefined, "shield", ["arm-1", "hand-1"]],
   ["die", undefined, "shield", ["hand-1"]],
   ["die", "axe", undefined, ["hand1"]],
-  ["die", "sickle", undefined, []],
-  ["block", "sickle", "short", []],
+  ["die", "spear", undefined, ["arm1", "elbow1", "hand1"]],
+  ["die", "polearm", undefined, ["arm1", "elbow1", "hand1"]],
+  ["die", "sickle", undefined, ["elbow1", "hand1"]],
+  ["die", "fan", undefined, ["elbow1", "hand1"]],
+  ["die", "saber", undefined, ["elbow1", "hand1"]],
+  ["die", "flail", undefined, ["elbow1", "hand1"]],
+  ["block", "sickle", "short", ["hand1"]],
+  ["block", "flail", undefined, ["hand1"]],
+  ["block", "saber", undefined, []],
   ["thrust", "sickle", "short", ["hand1"]],
 ] as const)(
   "fits %s with %s and %s without changing the other joints",
