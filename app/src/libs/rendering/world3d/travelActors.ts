@@ -1,3 +1,4 @@
+import alea from "alea";
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, type Object3D } from "three";
 import {
   IMG_AVATAR_DEFAULT,
@@ -236,6 +237,7 @@ export const createWorldTravelActors = (options: {
           signature,
           moving: false,
           gait: 0,
+          idlePhase: alea(placement.key)(),
           pose: createTravelPose(),
           turn: createTravelTurn(),
           lastNear: 0,
@@ -461,7 +463,7 @@ export const createWorldTravelActors = (options: {
                   ? 0
                   : walking
                     ? record.gait * model.duration("walk")
-                    : now / 1000,
+                    : now / 1000 + record.idlePhase * model.duration("idle"),
               ),
             // Show a full stride pose before a short player edge ends.
             step && walking && !script && !wander ? SECTOR_WALK_STEP_MS / 2 : undefined,
@@ -515,6 +517,7 @@ type Actor = {
   fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
   moving: boolean;
   gait: number;
+  idlePhase: number;
   pose: ReturnType<typeof createTravelPose>;
   turn: ReturnType<typeof createTravelTurn>;
   lastNear: number;

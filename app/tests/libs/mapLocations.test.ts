@@ -14,11 +14,11 @@ import {
 import { getBoundObjectiveCandidates, getNewTrackers } from "@/libs/quest";
 import { getPublicQuestUser } from "@/libs/quest/projection";
 import { verifyQuestContentForSave } from "@/libs/quest/validation";
-import { travelActorRecipes } from "@/libs/rendering/scenes/travelActors";
 import {
   sectorSpriteDescriptions,
   type WorldSpriteDescription,
 } from "@/libs/rendering/sectorSprites";
+import { travelActorPlacements } from "@/libs/rendering/travelPlacements";
 import type { UserWithRelations } from "@/routers/profile";
 import { updateUserCache } from "@/utils/userCache";
 import {
@@ -1124,7 +1124,7 @@ const renderThenMove = async (
     });
   group.children = project(locations);
   const sprites = [...group.children];
-  const recipes = travelActorRecipes({
+  const recipes = travelActorPlacements({
     grid,
     viewer: actor,
     users: [],

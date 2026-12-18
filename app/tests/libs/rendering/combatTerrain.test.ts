@@ -5,14 +5,13 @@ import type { ReturnedBattle } from "@/libs/combat/types";
 import { getProceduralTerrain } from "@/libs/rendering/proceduralBiomes";
 import {
   isCombatTile,
-  prepareCombatTerrain,
+  prepareCombatField,
 } from "@/libs/rendering/scenes/combatTerrain";
-import { hexTerrainAt } from "@/libs/rendering/terrainData";
 
 const battle = (background: ReturnedBattle["background"] = "ground") =>
   ({ id: "battle", width: 12, height: 10, background }) as ReturnedBattle;
 const prepare = (background: ReturnedBattle["background"], light = false) =>
-  prepareCombatTerrain(1024, battle(background), alea("arena"), light);
+  prepareCombatField(1024, battle(background), alea("arena"), light);
 
 describe("procedural terrain bands", () => {
   const bands: Record<string, [level: number, key: string, variant: number][]> = {
@@ -111,17 +110,12 @@ describe("combat terrain preparation", () => {
       const first = prepare(background),
         second = prepare(background);
       expect(first.scenery).toEqual(second.scenery);
-      expect(first.terrain.segments).toEqual(second.terrain.segments);
       expect(first.grid.size).toBe(120);
       expect(first.grid.toArray().map((tile) => tile.cost)).toEqual(
         second.grid.toArray().map((tile) => tile.cost),
       );
       for (const tile of first.grid) {
         expect([2, 6]).toContain(tile.cost);
-        const offset = first.terrain.faceOffsets.get(`${tile.col},${tile.row}`) ?? 0;
-        expect(
-          hexTerrainAt(first.grid, first.terrain.faceOffsets, tile.x, tile.y + offset),
-        ).toBe(tile);
       }
       for (const sprite of first.scenery) {
         expect(sprite.nearest).toBe(true);
@@ -144,6 +138,5 @@ describe("combat terrain preparation", () => {
       full.grid.toArray().map((tile) => tile.cost),
     );
     expect(light.scenery).toEqual([]);
-    expect(light.terrain.animatedTiles).toBe(0);
   });
 });

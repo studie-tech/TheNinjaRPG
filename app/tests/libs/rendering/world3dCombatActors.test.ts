@@ -737,6 +737,14 @@ it("closes a neighbouring melee gap at impact, keeps picking on the visible figh
   f.actors.sync(f.snapshot);
   f.update(1000);
   expect(record.art.position.length()).toBe(0);
+  f.update(990);
+  expect(record.art.position.length()).toBe(0);
+  expect(record.proxy.position.x).toBe(0);
+  f.update(1200);
+  expect(record.art.position.length()).toBeCloseTo(
+    record.approach!.length() * 0.3817,
+    2,
+  );
   f.update(1400);
   expect(origin.clone().add(record.art.position).distanceTo(target)).toBeLessThan(1.6);
   expect(record.proxy.position.x).toBe(record.art.position.x);
@@ -747,6 +755,33 @@ it("closes a neighbouring melee gap at impact, keeps picking on the visible figh
   expect(record.art.position.length()).toBe(0);
   expect(record.proxy.position.x).toBe(0);
   expect(record.proxy.position.z).toBe(0);
+});
+
+it("settles an interrupted lunge before the fallen body lands", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const attacker = f.user("a", {
+    spriteAction: { id: "windup", animation: "slash", longitude: 2, latitude: 2 },
+  });
+  const target = f.user("b", { longitude: 2 });
+  f.snapshot.battle.usersState = [attacker, target];
+  f.actors.sync(f.snapshot);
+  f.update(0);
+  f.update(250);
+  const record = f.actors.records.get("a")!;
+  const offset = record.art.position.length();
+  expect(offset).toBeGreaterThan(0);
+  f.snapshot.battle.usersState = [{ ...attacker, curHealth: 0 }, target];
+  f.actors.sync(f.snapshot);
+  await f.actors.ready();
+  f.update(260);
+  expect(record.cue).toBeUndefined();
+  expect(record.art.position.length()).toBeCloseTo(offset);
+  f.update(350);
+  expect(record.art.position.length()).toBeCloseTo(offset / 4);
+  f.update(460);
+  expect(record.art.position.length()).toBe(0);
+  expect(record.proxy.position.x).toBe(0);
 });
 
 it("uses the custom rig's reach for each melee cue and leaves stationary actors in place", async () => {
@@ -793,6 +828,14 @@ it("uses the custom rig's reach for each melee cue and leaves stationary actors 
         origin.clone().add(record.art.position).distanceTo(f.actors.position("b")!),
       ).toBeCloseTo(1.5 * reach[animation]);
   }
+  f.update(7500);
+  f.actors.react("a", { x: 1, z: 0 }, "crushing");
+  f.update(7550);
+  expect(record.art.position.length()).toBe(0);
+  expect(motion.render).toHaveBeenLastCalledWith("hurt", 0.05, false);
+  motion.meleeReach = reach;
+  f.update(7560);
+  expect(record.art.position.x).toBeGreaterThan(0);
 });
 
 it("stops a melee lunge at a creature's near face without counting its wings", async () => {

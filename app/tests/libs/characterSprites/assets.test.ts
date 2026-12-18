@@ -5,7 +5,6 @@ import { characterAtlasResources } from "@/libs/characterSprites/atlases";
 import { characterFrame, spriteLayerSheets } from "@/libs/characterSprites/catalog";
 import { characterAtlasFrame } from "@/libs/characterSprites/frames";
 import { characterArtworkFingerprint } from "@/libs/characterSprites/media";
-import { CHARACTER_PIXELS_PER_UNIT } from "@/libs/rendering/characterFrame";
 import { isBunnyCdnUrl } from "@/utils/image";
 import { characterAnimationNames } from "@/validators/characterSprites";
 import { characterAssets, characterCatalog } from "../../setup/characterSprites";
@@ -84,7 +83,7 @@ describe("published character artwork", () => {
   it("keeps cropped frames inside bounded atlases and aligned to one scale and foot point", () => {
     for (const layout of characterCatalog.layouts) {
       expect([256, 320]).toContain(layout.cell);
-      expect(layout.pixelsPerUnit).toBe(CHARACTER_PIXELS_PER_UNIT);
+      expect(layout.pixelsPerUnit).toBe(500 / 3);
       expect(layout.ground).toEqual({
         x: layout.cell / 2,
         y: layout.cell / 2 + (41 * 5) / 3,

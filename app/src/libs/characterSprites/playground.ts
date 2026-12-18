@@ -3,12 +3,6 @@ import {
   resolveSpriteAppearance,
 } from "@/libs/characterSprites/appearance";
 import {
-  type CharacterCatalog,
-  characterFrameDuration,
-  spriteLayerSheets,
-  visibleSpriteLayers,
-} from "@/libs/characterSprites/catalog";
-import {
   type CharacterDesignConfig,
   characterDesignColors,
   characterDesignEyes,
@@ -229,72 +223,4 @@ export const parseCharacterPlaygroundRecipe = (
       throw new Error(`This build or palette is unavailable for ${layer.profile}.`);
   }
   return parsed.data;
-};
-
-/** Report actual authored coverage and replacement rules instead of presenting neutral fallbacks as animations. */
-export const characterPlaygroundCoverage = (
-  catalog: CharacterCatalog,
-  recipe: CharacterPlaygroundRecipe,
-) => {
-  if (!Object.keys(catalog.designs).length)
-    return {
-      frames: 1,
-      frameMs: 80,
-      missingDesigns: [],
-      missingAnimations: [],
-      coveredSlots: [],
-    };
-  const appearance = characterPlaygroundAppearance(recipe);
-  const visible = visibleSpriteLayers(catalog, appearance);
-  const selected = visible.map((layer) => {
-    try {
-      return {
-        profile: layer.profile,
-        sheets: spriteLayerSheets(catalog, appearance, layer),
-      };
-    } catch {
-      return { profile: layer.profile, sheets: [] };
-    }
-  });
-  const warnings = selected
-    .filter(({ sheets }) => {
-      const components = [...new Set(sheets.map((sheet) => sheet.component))];
-      return components.some(
-        (component) =>
-          !sheets.some(
-            (sheet) =>
-              sheet.component === component &&
-              catalog.layouts[sheet.layout]?.clips[recipe.animation],
-          ),
-      );
-    })
-    .map(({ profile }) => profile);
-  const layouts = selected.flatMap((selection) =>
-    selection.sheets.flatMap((sheet) => {
-      const layout = catalog.layouts[sheet.layout];
-      return layout?.clips[recipe.animation] ? [layout] : [];
-    }),
-  );
-  const frames = Math.max(
-    1,
-    ...layouts.flatMap((layout) =>
-      layout.clips[recipe.animation]!.map((row) => row.length),
-    ),
-  );
-  const frameMs = layouts.length
-    ? Math.min(
-        ...layouts.map((layout) => characterFrameDuration(recipe.animation, layout)),
-      )
-    : characterFrameDuration(recipe.animation);
-  return {
-    frames,
-    frameMs,
-    missingDesigns: selected
-      .filter((selection) => !selection.sheets.length)
-      .map(({ profile }) => profile),
-    missingAnimations: [...new Set(warnings)],
-    coveredSlots: appearance.layers
-      .filter((layer) => !visible.includes(layer))
-      .map((layer) => layer.slot!),
-  };
 };

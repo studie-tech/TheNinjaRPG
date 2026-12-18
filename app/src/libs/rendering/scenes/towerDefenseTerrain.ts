@@ -8,7 +8,6 @@ import {
   proceduralDecoration,
 } from "@/libs/rendering/proceduralBiomes";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
-import { buildHexTerrainData, terrainFrost } from "@/libs/rendering/terrainData";
 
 /** What a simulation fixes on its battlefield, in arena units. */
 export interface ArenaField {
@@ -143,39 +142,5 @@ export const prepareTowerDefenseField = (
       x: solid(Math.min(centerPx.x - Math.min(...xs), Math.max(...xs) - centerPx.x)),
       y: solid(Math.min(centerPx.y - Math.min(...ys), Math.max(...ys) - centerPx.y)),
     },
-  };
-};
-
-/** Build the painted terrain representation from the same seeded field used by physical arenas. */
-export const prepareTowerDefenseTerrain = (
-  ...args: Parameters<typeof prepareTowerDefenseField>
-) => {
-  const field = prepareTowerDefenseField(...args);
-  const terrain = buildHexTerrainData(
-    field.grid,
-    (tile) => {
-      const look = field.looks.get(`${tile.col},${tile.row}`);
-      if (!look) throw new Error("Tower defense terrain look is missing");
-      // The same water shelf, seabed and frozen coasts as combat and sector maps.
-      return {
-        color: look.spec.colors[look.variant] ?? look.spec.colors[0],
-        texture: look.spec.textureUrl,
-        depression: look.spec.depression,
-        isWater: look.spec.isWater,
-        waterDepth: look.spec.key === "ocean",
-        frost: terrainFrost(look.spec.key),
-        waveOffset: look.spec.isWater
-          ? (Math.floor(field.prng() * 4) * Math.PI) / 2
-          : -1,
-      };
-    },
-    false,
-  );
-  return {
-    terrain,
-    scenery: field.scenery,
-    unitPx: field.unitPx,
-    center: field.center,
-    reach: field.reach,
   };
 };

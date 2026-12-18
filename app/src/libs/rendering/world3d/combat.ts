@@ -26,8 +26,8 @@ import {
 import type {
   CombatHover,
   CombatPresented,
+  CombatSceneOptions,
   CombatSceneSnapshot,
-  createCombatScene,
 } from "@/libs/rendering/scenes/combat";
 import { createCombatPlayback } from "@/libs/rendering/scenes/combatPlayback";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
@@ -40,7 +40,6 @@ import {
   prepareWorldCombatTerrain,
 } from "@/libs/rendering/world3d/combatTerrain";
 import { createWorldCombatTransformation } from "@/libs/rendering/world3d/combatTransformation";
-import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createWorldScenery } from "@/libs/rendering/world3d/scenery";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
@@ -49,7 +48,7 @@ import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import { getWorldWeather } from "@/libs/rendering/worldWeatherState";
 
 /** Present battle snapshots on physical terrain; the shared playback queue remains authoritative for visual action timing. */
-export const createWorldCombatScene = async (options: WorldCombatOptions) => {
+export const createWorldCombatScene = async (options: CombatSceneOptions) => {
   options.signal.throwIfAborted();
   const owner = new AbortController();
   const initial = options.getSnapshot();
@@ -1027,7 +1026,3 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
 };
 
 const SEVERITY: Record<HitSeverity, number> = { light: 0, heavy: 1, crushing: 2 };
-type WorldCombatOptions = Omit<
-  Parameters<typeof createCombatScene>[0],
-  "characterCatalog"
-> & { sources?: CharacterModelSources };

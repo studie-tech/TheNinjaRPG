@@ -498,7 +498,7 @@ type DyeAtlas = {
 };
 
 /** Authored pose duration shared by sampling and retained actor updates. */
-export const characterFrameDuration = (
+const characterFrameDuration = (
   state: CharacterAnimationName,
   layout?: CharacterLayout,
 ) =>
@@ -543,28 +543,3 @@ export const characterFrame = (
     ...(facing?.mirror ? { mirror: true } : {}),
   };
 };
-
-/** Reflect a facing when sampling the opposite hand's mirrored equipment. */
-export const characterOppositeFacing = (
-  direction: CharacterDirection,
-): CharacterDirection => ([0, 3, 2, 1, 5, 4] as const)[direction];
-
-/** World coordinates use Y-up; six equal sectors align movement with the hex neighbours. */
-export const characterFacing = (
-  dx: number,
-  dy: number,
-  fallback: CharacterDirection = 2,
-): CharacterDirection =>
-  Math.hypot(dx, dy) < 0.001
-    ? fallback
-    : Math.abs(dx) <= Math.abs(dy) / Math.sqrt(3)
-      ? dy > 0
-        ? 0
-        : 2
-      : dy > 0
-        ? dx < 0
-          ? 4
-          : 5
-        : dx < 0
-          ? 1
-          : 3;
