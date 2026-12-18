@@ -794,6 +794,56 @@ it("stops a melee lunge at a creature's near face without counting its wings", a
   }
 });
 
+it.each([1, 2])(
+  "aims at the same boss surface from its centre and edge hexes at radius %i",
+  async (radius) => {
+    const f = fixture();
+    await f.actors.ready();
+    const attacker = f.user("a", { longitude: 2, latitude: 1 });
+    const boss = f.user("b", {
+      isAi: true,
+      battleFootprintRadius: radius,
+      direction: "right",
+      longitude: 2,
+      latitude: radius + 2,
+    });
+    f.snapshot.battle.usersState = [attacker, boss];
+    f.actors.sync(f.snapshot);
+    f.actors.snap(true);
+    f.update(0);
+    const fighter = f.actors.records.get("a")!;
+    const origin = fighter.root.position.clone();
+    const strike = (time: number, latitude: number) => {
+      f.snapshot.battle.usersState = [
+        {
+          ...attacker,
+          spriteAction: {
+            id: String(time),
+            animation: "punch",
+            longitude: 2,
+            latitude,
+          },
+        },
+        boss,
+      ];
+      f.actors.sync(f.snapshot);
+      f.update(time);
+      f.update(time + 500);
+      const offset = fighter.art.position.clone();
+      expect(fighter.root.position.equals(origin)).toBe(true);
+      expect(fighter.proxy.position.z).toBeCloseTo(offset.z);
+      f.update(time + 1050);
+      expect(fighter.art.position.length()).toBe(0);
+      return offset;
+    };
+    const edge = strike(2000, 2);
+    expect(edge.length()).toBeGreaterThan(2);
+    expect(strike(4000, boss.latitude).distanceTo(edge)).toBeCloseTo(0);
+    expect(strike(6000, boss.latitude + radius).distanceTo(edge)).toBeCloseTo(0);
+    expect(strike(8000, boss.latitude + radius + 1).length()).toBe(0);
+  },
+);
+
 it("keeps ranged, distant and reduced-motion attacks at their authoritative ground positions", async () => {
   const f = fixture();
   await f.actors.ready();
