@@ -209,6 +209,8 @@ const splitGuard = {
 const axeGuard = { rightHand: new Vector3(0, 0, 35) };
 const axeGuards = new WeakMap<AnimationClip, AnimationClip>();
 const splitGuards = new WeakMap<AnimationClip, AnimationClip>();
+const staffGuard = { right: new Vector3(0, 15, -15) };
+const staffCarryTurn = { right: new Vector3(0, 0, -10) };
 const staffRecovery = { rightHand: new Vector3(-10, 20, -20) };
 const staffPunch = { rightHand: new Vector3(21, 0, 0) };
 const staffGuards = new WeakMap<AnimationClip, AnimationClip>();
@@ -237,6 +239,12 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   }
   if (sources.rightCarry === "staff" && clip.name === "shoot")
     arms = turnForearms(arms, staffRecovery, staffGuards);
+  // With the off hand free, sweep the shaft outside the hair during the lift.
+  if (sources.rightCarry === "staff" && !sources.leftCarry) {
+    if (clip.name === "block") arms = turnForearms(arms, staffGuard, staffGuards);
+    if (clip.name === "walk" || clip.name === "hurt" || clip.name === "die")
+      arms = turnForearms(arms, staffCarryTurn, staffGuards);
+  }
   if (sources.leftCarry === "crucible" && sources.rightCarry === "staff") {
     if (clip.name === "block") arms = turnUpperArms(arms, "crucibleGuard");
     if (clip.name === "punch") arms = turnForearms(arms, staffPunch, staffGuards);
