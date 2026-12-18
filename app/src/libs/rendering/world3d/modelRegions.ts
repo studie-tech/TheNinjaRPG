@@ -234,6 +234,7 @@ export const fitCharacterSeparates = (
     underPlate,
     coverForearms,
     sleeveFit,
+    ceremonialSleeves,
     braceletSleeve,
     jacketCuff,
     pinToLeather,
@@ -246,6 +247,7 @@ export const fitCharacterSeparates = (
   }: Pick<
     CharacterModelPiece,
     | "sleeveFit"
+    | "ceremonialSleeves"
     | "braceletSleeve"
     | "jacketCuff"
     | "pinToLeather"
@@ -260,6 +262,8 @@ export const fitCharacterSeparates = (
   >,
   bones?: readonly { name: string }[],
 ) => {
+  if (ceremonialSleeves && bones)
+    fitCeremonialSleeves(geometry, ceremonialSleeves, bones);
   if (braceletSleeve && bones) fitBraceletSleeve(geometry, braceletSleeve, bones);
   const mantle = pinToLeather === "mantle";
   if (pinToLeather === "cloak" || pinToLeather === "cape" || mantle) {
@@ -698,6 +702,40 @@ export const fitCharacterSeparates = (
       const taper = 1 - 0.26 * Math.min(1, (0.445 - y) / 0.045);
       position.setXYZ(i, center + (x - center) * taper, y, z * taper);
     }
+  }
+};
+
+// Gather the long bell sleeves above the grip. The trailing edge hangs lower
+// than the palm, so preserve the slant while shortening the forearm section.
+const fitCeremonialSleeves = (
+  geometry: BufferGeometry,
+  body: "male" | "female",
+  bones: readonly { name: string }[],
+) => {
+  const position = geometry.getAttribute("position");
+  const joints = geometry.getAttribute("skinIndex");
+  const weights = geometry.getAttribute("skinWeight");
+  if (!joints || !weights) return;
+  const elbows = bones.map(({ name }) => name === "elbow1" || name === "elbow-1");
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (y >= 1.09) continue;
+    let sleeve = 0;
+    for (let j = 0; j < 4; j++)
+      if (elbows[joints.getComponent(i, j)]) sleeve += weights.getComponent(i, j);
+    if (sleeve < 0.5) continue;
+    const x = position.getX(i),
+      z = position.getZ(i);
+    const lift = (1.09 - y) * 0.61;
+    const cx = Math.sign(x) * ((body === "female" ? 0.236 : 0.255) - 0.14 * (y - 0.94));
+    const cz = 0.014 - 0.135 * (y - 0.94);
+    const scale = 1 - 0.39 * Math.min(1, (1.09 - y) / 0.17);
+    position.setXYZ(
+      i,
+      cx + (x - cx) * scale - Math.sign(x) * 0.14 * lift,
+      y + lift,
+      cz + (z - cz) * scale - 0.135 * lift,
+    );
   }
 };
 
