@@ -771,6 +771,14 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
     [
+      "kori-no-seirei",
+      "ai-sprite-20261019-v3-H9Ozvg5YEwdaLTBKaF7aP-main-7005b755358f.webp",
+    ],
+    [
+      "kori-no-seirei",
+      "ai-sprite-20261019-v3-H9Ozvg5YEwdaLTBKaF7aP-thumbnail-92fdc866b6ff.png",
+    ],
+    [
       "sabaku-no-yurei",
       "ai-sprite-20261018-adfgg3B6xMCtw5mf2FTxA-main-3de71b7d6efb.webp",
     ],
