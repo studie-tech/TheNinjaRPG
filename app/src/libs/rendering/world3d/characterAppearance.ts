@@ -1185,6 +1185,8 @@ const rightCarryFor = (layer: SpriteLayer, drapedBack: boolean) => {
     case "spear":
     case "trident":
     case "tide-trident":
+    case "weapon-c3921731e5": // Halberd
+    case "cinder-sabre":
     case "sword-arming":
     case "studded-war-club":
     case "resonance-fork":

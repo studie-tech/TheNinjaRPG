@@ -1783,6 +1783,8 @@ describe("3D appearance selection", () => {
     ["axe", "axe", "axe"],
     ["frost-crescent-cleaver", "axe", "cleaver"],
     ["trident", "polearm", "polearm"],
+    ["weapon-c3921731e5", "polearm", undefined],
+    ["cinder-sabre", "polearm", undefined],
     ["spear", "polearm", "spear"],
     ["foundry-crucible", undefined, "crucible"],
     ["inspection-canister", "short", undefined],
