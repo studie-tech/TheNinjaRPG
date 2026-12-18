@@ -181,3 +181,18 @@ it("accelerates into a sprint and settles after the last input without losing th
   walker.update(snapshot, 640, 0.016, 0);
   expect(walker.point()).toEqual(stop);
 });
+
+it("orbits with the turn keys and clears held input on focus loss", () => {
+  const chase = createChaseCamera(document.createElement("canvas"), 0, vi.fn());
+  const walker = createSectorWalker({}, vi.fn());
+  walker.key("e");
+  chase.rotate(walker.turn(), 0.05);
+  expect(chase.yaw()).toBeCloseTo(-0.11);
+  walker.key("q");
+  expect(walker.turn()).toBe(0);
+  walker.release(new KeyboardEvent("keyup", { key: "E" }));
+  expect(walker.turn()).toBe(-1);
+  walker.stop();
+  expect(walker.turn()).toBe(0);
+  chase.dispose();
+});

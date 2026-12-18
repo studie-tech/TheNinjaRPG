@@ -36,9 +36,12 @@ export const createTravelTurn = () => {
   return (root: Object3D, yaw: number, now: number, snap: boolean) => {
     if (snap || target === undefined) {
       arc = 0;
-    } else if (target !== yaw) {
-      // Advance the unfinished turn before retargeting. A continuously rotating
-      // camera can supply a new heading every frame.
+    } else if (
+      target !== yaw &&
+      Math.abs(Math.atan2(Math.sin(yaw - target), Math.cos(yaw - target))) > 0.18
+    ) {
+      // Small steering changes follow the camera without restarting an ease
+      // on every frame. Larger changes begin at the pose currently displayed.
       if (arc)
         root.rotation.y = target - arc * (1 - MathUtils.smoothstep(now - start, 0, 80));
       const delta = yaw - root.rotation.y;
