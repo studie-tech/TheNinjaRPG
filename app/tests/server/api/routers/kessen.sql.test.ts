@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, setSystemTime } from "bun:test";
 import { eq } from "drizzle-orm";
 import { GET as expireMatches } from "@/app/api/kessen-match-expiry/route";
 import {
@@ -90,8 +90,10 @@ const PACKS = [
   KESSEN_PACK_IDS.village("AKASUMI"),
   KESSEN_PACK_IDS.village("AKIKAZE"),
 ];
-/** Seeds tried, in order, until the test player wins against Lemu. */
-const SEEDS = ["seed-a", "seed-b", "seed-c", "seed-d", "seed-e", "seed-f", "seed-g"];
+/** Fixed UTC clock so daily-rotating loaner decks and seeded outcomes stay deterministic. */
+const TEST_NOW = new Date("2026-12-17T15:00:00.000Z");
+/** Seeds tried, in order, until the test player wins against Lemu (fastest winning seeds for TEST_NOW first). */
+const SEEDS = ["seed-f", "seed-e", "seed-c", "seed-g", "seed-d", "seed-a", "seed-b"];
 
 const api = () => callerFor(kessenRouter, PLAYER);
 const db = () => getTestDatabase();
@@ -360,8 +362,10 @@ const playLesson = async (lessonKey: KessenAcademyLessonKey) => {
 
 describeWithDatabase("kessen router", () => {
   restoreEnvAfterEach("CRON_SECRET");
+  afterEach(() => setSystemTime());
 
   beforeEach(async () => {
+    setSystemTime(TEST_NOW);
     process.env.CRON_SECRET = "kessen-cron";
     await resetTables(
       kessenMatch,
