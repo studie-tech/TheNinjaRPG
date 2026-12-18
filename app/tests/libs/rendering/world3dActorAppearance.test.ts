@@ -770,6 +770,16 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    [
+      "jelly-chakra-beast",
+      "ai-sprite-20261018-msKodzIJSH2J_BO-1FCIN-main-e70949e38b48.webp",
+    ],
+    [
+      "jelly-chakra-beast",
+      "ai-sprite-20261018-msKodzIJSH2J_BO-1FCIN-thumbnail-20c93744c8ea.png",
+    ],
+    ["ashen-wisp", "fzjKW_Cmyx1Jg4StJYuoe.png"],
+    ["ashen-wisp", "thumbnail-E4oow8_Goh5iwZskuFQzT.png"],
     ["thalmyr", "ai-sprite-20261018-0EnSqDfISrmyrSLM7HgLW-main-535331f82dec.webp"],
     ["thalmyr", "ai-sprite-20261018-0EnSqDfISrmyrSLM7HgLW-thumbnail-768919b16688.png"],
     ["veylan", "ai-sprite-20261018-3TsBQVWHGoIjvduoYNQlD-main-704c5e1aeee8.webp"],
