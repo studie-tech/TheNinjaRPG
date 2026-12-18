@@ -511,6 +511,8 @@ it("moves the sword and shield around the cloak without altering combat or relea
 });
 
 it.each([
+  ["block", undefined, "staff", ["elbow-1"]],
+  ["die", undefined, "staff", ["elbow-1"]],
   ["block", "crucible", "staff", ["arm1"]],
   ["punch", "crucible", "staff", ["hand-1"]],
   ["block", "cleaver", "axe", ["hand1", "hand-1"]],
@@ -912,6 +914,14 @@ it("keeps the shield facing forward through the block on either arm", () => {
         );
         if (!track) throw new Error("Missing guard joint");
         facing.multiply(new Quaternion().fromArray(track.values, frame * 4));
+      }
+      if (frame === 1 && shieldArm === 1) {
+        const elbow = guard.tracks[1];
+        if (!elbow) throw new Error("Missing shield elbow");
+        const direction = new Vector3(0, -1, 0).applyQuaternion(
+          new Quaternion().fromArray(elbow.values, frame * 4),
+        );
+        expect(-direction.y).toBeGreaterThan(0.79);
       }
       facing.multiply(shieldTilt(shieldArm));
       expect(new Vector3(shieldArm, 0, 0).applyQuaternion(facing).z).toBeCloseTo(1, 5);

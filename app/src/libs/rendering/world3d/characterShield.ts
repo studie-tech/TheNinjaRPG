@@ -34,6 +34,9 @@ const guardMotion = (clip: AnimationClip, side: 1 | -1, round: boolean) => {
       round ? new Quaternion().setFromAxisAngle(roll, 0.26) : shieldTilt(side).invert(),
     );
   const shoulderYaw = round ? 0.48 : side === 1 ? 0.4 : 0.93;
+  // Reduce the off-hand bend to clear the forearm plate. The wrist still
+  // compensates for both arm joints to keep the shield facing forward.
+  const elbowPitch = side === 1 ? -0.27 : -0.57;
   const tracks = clip.tracks.map((track) => {
     if (!(track instanceof QuaternionKeyframeTrack)) return track;
     const match = /^(arm|elbow|hand)(-?1)\.quaternion$/.exec(track.name);
@@ -68,7 +71,7 @@ const guardMotion = (clip: AnimationClip, side: 1 | -1, round: boolean) => {
         lower
           .setFromAxisAngle(yaw, side === 1 ? -0.25 : 0.59)
           .multiply(
-            rotation.setFromAxisAngle(pitch, round ? -0.26 : -0.57 - 0.37 * lift),
+            rotation.setFromAxisAngle(pitch, round ? -0.26 : elbowPitch - 0.37 * lift),
           );
         if (joint === "arm") rotation.copy(upper);
         else if (joint === "elbow") rotation.copy(lower);
