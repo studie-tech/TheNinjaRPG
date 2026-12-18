@@ -274,6 +274,16 @@ export const loadCharacterModelAppearance = async (
         ({ piece }) => piece.gatherWaist === "narrowLow" || piece.gatherWaist === "low",
       );
     const robeBracelet = freeArms && fitted.has("robe") && fitted.has("bracelet");
+    // An idle staff must stay outside the sash. Only spread empty arms
+    // around the guard plates and leave the authored fall untouched.
+    const wideIdle =
+      appearance.body === "male" &&
+      (wideWaist ||
+        (fitted?.has("wrapped-forearm-plates") &&
+          fitted.has("ragged-guard-sash") &&
+          !plan.some(({ variant }) =>
+            variant.attachments.some(({ bone }) => isCharacterHandJoint(bone)),
+          )));
     const walkClearance =
       appearance.body !== "female"
         ? undefined
@@ -323,7 +333,10 @@ export const loadCharacterModelAppearance = async (
       ...(rightCarry ? { rightCarry } : {}),
       ...(carriedLoad ? { carriedLoad } : {}),
       ...(walkClearance ? { walkClearance } : {}),
-      ...(gloveClearance ? { gloveClearance, jacketGloves, sash, wideWaist } : {}),
+      ...(wideIdle ? { wideIdle } : {}),
+      ...(gloveClearance
+        ? { gloveClearance, jacketGloves, sash: sash || wideWaist }
+        : {}),
     };
     const composed = clips.map((clip) => composeCharacterOutfitMotion(clip, outfit));
     const animationSources: CharacterModelMotionSources | undefined =
@@ -336,6 +349,7 @@ export const loadCharacterModelAppearance = async (
       leftCarry ||
       rightCarry ||
       shieldArm ||
+      wideIdle ||
       walkClearance ||
       gloveClearance
         ? outfit
@@ -1049,7 +1063,10 @@ export const characterModelAppearancePlan = (
         // when the shield is lowered between blocks.
         shieldArm:
           fitted &&
-          (plate || has("armarmour") || animation === "block") &&
+          (plate ||
+            has("armarmour") ||
+            has("wrapped-forearm-plates") ||
+            animation === "block") &&
           held.includes(layer) &&
           isHeldShield(layer)
             ? layer.mirror
