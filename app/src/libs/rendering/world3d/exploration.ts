@@ -59,6 +59,7 @@ export const createSectorWalker = (
       keys.add(key);
       wake();
     },
+    turn: () => Number(keys.has("e")) - Number(keys.has("q")),
     steer: (input: Footing) => {
       stick = input;
       wake();
@@ -223,6 +224,8 @@ export const createChaseCamera = (
     camera,
     target: orbit.target,
     yaw: () => orbit.getAzimuthalAngle(),
+    rotate: (direction: number, seconds: number) =>
+      orbit.rotateLeft(direction * seconds * 2.2),
     reset: (heading: number) => {
       home(heading).add(orbit.target);
       checked = -Infinity;

@@ -965,6 +965,12 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
                   await updateUsersList(data, true, true);
                   break;
                 }
+                if (
+                  path.length > 1 &&
+                  tile.col === before.longitude &&
+                  tile.row === before.latitude
+                )
+                  continue;
                 const motion = publishMotionStep(
                   data.userId,
                   { sector: data.sector, x: before.longitude, y: before.latitude },
@@ -1145,10 +1151,18 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const animateWalk = async (
     path: NonNullable<ReturnType<PathCalculator["getShortestPath"]>>,
     location: string,
+    enteredOnFoot = false,
   ) => {
     const first = path[0],
       last = path.at(-1);
     if (!userData || !first || !last) return;
+    // The local walker already covered the distance to the edge. Hand off
+    // the tile immediately and let steering consume the remaining stride.
+    if (enteredOnFoot && path.length === 2) {
+      if (mountedRef.current && canAttemptAwakeAction(userRef.current))
+        placeOwnMarker(last, sectorRef.current, location);
+      return;
+    }
     walkAnimatingRef.current = true;
     const heading = worldMotionHeading(first, last);
     for (const tile of path) {
@@ -1157,6 +1171,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         x: userData.longitude,
         y: userData.latitude,
       };
+      if (before.x === tile.col && before.y === tile.row) continue;
       const motion = publishMotionStep(
         userData.userId,
         { sector: sectorRef.current, ...before },
@@ -1709,7 +1724,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       // Returning the promise inside the context lets the request start now.
       // Awaiting it here would put the animation in front of the network call.
       const walk = path
-        ? animateWalk(path, userRef.current?.location ?? "")
+        ? animateWalk(path, userRef.current?.location ?? "", !!input.arrival)
         : Promise.resolve();
       void walk.catch(() => undefined);
       return {

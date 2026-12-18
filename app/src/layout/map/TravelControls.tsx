@@ -61,7 +61,7 @@ export const TravelStick = ({ steer }: { steer: (input: Footing) => void }) => {
         </span>
       </button>
       <span className="hidden rounded-md bg-black/60 px-3 py-1 text-xs text-white md:block">
-        WASD to move · Shift to sprint · Drag to look · Scroll to zoom
+        WASD to move · Shift to sprint · Drag or Q/E to turn · Scroll to zoom
       </span>
     </div>
   );
