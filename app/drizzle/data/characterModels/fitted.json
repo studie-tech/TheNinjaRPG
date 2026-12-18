@@ -4529,6 +4529,13 @@
       "bytes": 3551,
       "category": "equipment",
       "format": "model"
+    },
+    "withFrayedMantle": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgL1MgdcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
+      "sha256": "072d67b65f7a95f2298027680c8ebc973975bd64679667ff251a0679994e34ac",
+      "bytes": 3573,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "back-polearm": {
