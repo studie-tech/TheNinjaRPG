@@ -39,26 +39,31 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
   const [isAutoCombat] = useAutoCombatSetting();
   const loadoutNames = useLoadoutNames();
   // Reads that do not depend on the settled profile start beside getUser.
-  const { data: opponents } = api.profile.getAllAiNames.useQuery(
-    { arenaOnly: true },
-    { enabled: canReadAccount },
-  );
-  const { data: challenges } = api.sparring.getUserChallenges.useQuery(undefined, {
-    staleTime: 5000,
-    enabled: canReadAccount,
-  });
-  const { data: towers } = api.quests.specificQuests.useQuery(
+  const { data: opponents, isError: opponentsError } =
+    api.profile.getAllAiNames.useQuery(
+      { arenaOnly: true },
+      { enabled: canReadAccount },
+    );
+  const { data: challenges, isError: challengesError } =
+    api.sparring.getUserChallenges.useQuery(undefined, {
+      staleTime: 5000,
+      enabled: canReadAccount,
+    });
+  const { data: towers, isError: towersError } = api.quests.specificQuests.useQuery(
     { level: userData?.level ?? 0, questType: "battlepyramid" },
     { enabled: !!userData },
   );
-  const { data: season } = api.pvpRank.getCurrentSeason.useQuery(undefined, {
-    enabled: canReadAccount,
-  });
+  const { data: season, isError: seasonError } = api.pvpRank.getCurrentSeason.useQuery(
+    undefined,
+    {
+      enabled: canReadAccount,
+    },
+  );
   const { data: topPlayersLP } = api.pvpRank.getCurrentTopPlayers.useQuery(undefined, {
     enabled: !!userData && userData.rankedLp >= RANKED_LEGEND_LP_REQUIREMENT,
     staleTime: 300_000,
   });
-  const { data: quick } = api.quickPvp.status.useQuery(undefined, {
+  const { data: quick, isError: quickError } = api.quickPvp.status.useQuery(undefined, {
     enabled: canReadAccount,
     staleTime: 15000,
   });
@@ -103,7 +108,9 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
         ? bestMatch
           ? `Best match: ${bestMatch.username} · Lv ${bestMatch.level}`
           : "No opponents listed"
-        : undefined,
+        : opponentsError
+          ? null
+          : undefined,
       detail: `Fights today: ${userData.dailyArenaFights}`,
       action: "Choose opponent",
       wide: true,
@@ -117,7 +124,9 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
         ? waiting > 0
           ? `${waiting} ${waiting === 1 ? "challenge" : "challenges"} waiting`
           : "No challenges waiting"
-        : undefined,
+        : challengesError
+          ? null
+          : undefined,
       detail: exam
         ? `${exam.questName}: ${exam.done} / ${exam.target} spars won`
         : null,
@@ -132,7 +141,9 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
         ? `Climbing ${climbing.quest.name}`
         : towers
           ? `${towers.length} ${towers.length === 1 ? "tower" : "towers"} open to you`
-          : undefined,
+          : towersError
+            ? null
+            : undefined,
       detail: null,
       action: "See towers",
     },
@@ -143,7 +154,9 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
       description: "Equal stats and a ranked loadout. Climb the divisions.",
       status:
         season === undefined
-          ? undefined
+          ? seasonError
+            ? null
+            : undefined
           : !season
             ? "No season running"
             : season.paused
@@ -164,7 +177,9 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
         ? quick.enabled
           ? `${quick.count} in queue`
           : "Queue closed"
-        : undefined,
+        : quickError
+          ? null
+          : undefined,
       detail: "Chunin and above",
       action: "Open Quick PvP",
     },
@@ -261,10 +276,12 @@ function ModeCard({
           <p
             className={cn(
               STATUS_CLASS,
-              card.quiet ? "text-muted-foreground" : "text-primary",
+              card.quiet || card.status === null
+                ? "text-muted-foreground"
+                : "text-primary",
             )}
           >
-            {card.status}
+            {card.status ?? "Status unavailable"}
           </p>
         )}
         {card.detail && <p className="text-muted-foreground text-xs">{card.detail}</p>}
@@ -293,8 +310,8 @@ type OverviewCard = {
   title: string;
   image: string;
   description: string;
-  /** Undefined while the read behind it loads. */
-  status: string | undefined;
+  /** Undefined while the read behind it loads; null when that read fails. */
+  status: string | null | undefined;
   detail: string | null;
   action: string;
   wide?: boolean;

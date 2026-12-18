@@ -202,3 +202,22 @@ it("keeps the sparring line when no challenge waits", () => {
   render(<ArenaOverview onOpen={vi.fn()} />);
   expect(screen.getByText("No challenges waiting")).toBeDefined();
 });
+
+it("resolves status placeholders when overview reads fail", () => {
+  const failed = { useQuery: () => ({ data: undefined, isError: true }) };
+  Object.assign(vi.spyOn(client, "api" as never), {
+    profile: { getAllAiNames: failed },
+    sparring: { getUserChallenges: failed },
+    quests: { specificQuests: failed },
+    quickPvp: { status: failed },
+    pvpRank: {
+      getCurrentTopPlayers: failed,
+      getCurrentSeason: failed,
+      getRankedQueueCount: failed,
+    },
+  });
+  const { container } = render(<ArenaOverview onOpen={vi.fn()} />);
+  expect(container.querySelectorAll('article p[aria-hidden="true"]')).toHaveLength(0);
+  expect(screen.getAllByText("Status unavailable")).toHaveLength(5);
+  expect(screen.getByText("Practice, no rewards")).toBeDefined();
+});

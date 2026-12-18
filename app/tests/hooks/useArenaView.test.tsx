@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { useArenaView } from "@/hooks/useArenaView";
+import * as battleArena from "@/libs/battleArena";
 
 const eventDescriptor = Object.getOwnPropertyDescriptor(globalThis, "PopStateEvent");
 const navigationDescriptor = Object.getOwnPropertyDescriptor(window, "navigation");
@@ -16,6 +17,7 @@ describe("useArenaView", () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     if (navigationDescriptor)
       Object.defineProperty(window, "navigation", navigationDescriptor);
     else Reflect.deleteProperty(window, "navigation");
@@ -84,5 +86,21 @@ describe("useArenaView", () => {
     navigation.dispatchEvent(new Event("currententrychange"));
     await Promise.resolve();
     expect(result.current.mode).toBe("PVP Rank");
+  });
+
+  it("drops a queued currententrychange microtask if unmounted before it runs", async () => {
+    const navigation = new EventTarget();
+    Object.defineProperty(window, "navigation", {
+      configurable: true,
+      value: navigation,
+    });
+    const { unmount } = renderHook(() => useArenaView());
+    const parseSpy = vi.spyOn(battleArena, "arenaModeFromHash");
+    window.history.pushState({}, "", "/battlearena#Training");
+    navigation.dispatchEvent(new Event("currententrychange"));
+    unmount();
+    parseSpy.mockClear();
+    await Promise.resolve();
+    expect(parseSpy).not.toHaveBeenCalled();
   });
 });
