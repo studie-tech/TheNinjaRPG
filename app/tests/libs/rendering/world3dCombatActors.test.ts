@@ -750,6 +750,50 @@ it("uses the custom rig's reach for each melee cue and leaves stationary actors 
   }
 });
 
+it("stops a melee lunge at a creature's near face without counting its wings", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.load.mockImplementationOnce(async ({ signal }) => {
+    const motion = makeMotion(signal);
+    const snout = new Mesh(new BoxGeometry(0.2, 0.3, 0.2), new MeshStandardMaterial());
+    snout.position.set(0, 1, 0.9);
+    const wing = snout.clone();
+    wing.position.set(1, 1, 1.6);
+    motion.root.add(snout, wing);
+    signal.addEventListener("abort", () => {
+      snout.geometry.dispose();
+      snout.material.dispose();
+    });
+    return { ...motion, meleeReach: "stationary" as const };
+  });
+  const target = f.user("creature", { longitude: 2, direction: "right" });
+  f.snapshot.battle.usersState = [f.user("a"), target];
+  f.actors.sync(f.snapshot);
+  await f.actors.ready();
+  f.actors.snap(true);
+  f.update(0);
+  const attacker = f.actors.records.get("a")!;
+  const creature = f.actors.records.get("creature")!;
+  const origin = attacker.root.position.clone();
+  const attack = { animation: "punch" as const, longitude: 2, latitude: 2 };
+  for (const [i, expected] of [2.07, 1.5].entries()) {
+    f.snapshot.battle.usersState = [
+      f.user("a", { spriteAction: { ...attack, id: String(i) } }),
+      target,
+    ];
+    f.actors.sync(f.snapshot);
+    if (i === 1) creature.yaw += Math.PI;
+    f.update(2000 * i);
+    f.update(2000 * i + 500);
+    expect(
+      origin.clone().add(attacker.art.position).distanceTo(creature.root.position),
+    ).toBeCloseTo(expected);
+    expect(attacker.root.position.equals(origin)).toBe(true);
+    f.update(2000 * i + 1100);
+    expect(attacker.art.position.length()).toBe(0);
+  }
+});
+
 it("keeps ranged, distant and reduced-motion attacks at their authoritative ground positions", async () => {
   const f = fixture();
   await f.actors.ready();
