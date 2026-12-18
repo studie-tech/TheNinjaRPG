@@ -385,7 +385,9 @@ it.each([
       const castingArm =
         name === "spellcast" &&
         track.name === (left ? "arm-1.quaternion" : "arm1.quaternion");
-      if (changed || castingArm) {
+      const guardingBlade =
+        name === "block" && !left && track.name === "arm1.quaternion";
+      if (changed || castingArm || guardingBlade) {
         const values = adjusted.tracks[index]?.values;
         expect(values?.slice(4, 8)).not.toEqual(track.values.slice(4, 8));
         if (name === "slash") expect(values?.slice(8)).toEqual(track.values.slice(8));
@@ -553,7 +555,16 @@ it.each([
   ["die", "paired", "paired", ["arm1"]],
   ["die", "cloakedBlade", "cloakedBlade", ["arm1"]],
   ["die", "axe", "axe", ["arm1", "hand1"]],
-  ["block", "blade", "fan", []],
+  ["block", "blade", "fan", ["arm1"]],
+  ["block", "club", undefined, ["arm1"]],
+  ["block", "whip", undefined, []],
+  ["walk", "blade", undefined, ["arm1"]],
+  ["die", "blade", undefined, ["arm1"]],
+  ["die", "katana", undefined, ["arm1"]],
+  ["block", "katana", undefined, ["arm1"]],
+  ["spellcast", "katana", undefined, ["arm1"]],
+  ["die", "club", undefined, ["arm1"]],
+  ["die", "whip", undefined, ["arm1"]],
   ["thrust", undefined, "polearm", ["arm-1"]],
   ["block", undefined, "staff", ["elbow-1"]],
   ["die", undefined, "staff", ["elbow-1"]],
