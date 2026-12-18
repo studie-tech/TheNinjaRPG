@@ -5,6 +5,7 @@ import {
   Float32BufferAttribute,
   Group,
   InstancedMesh,
+  MathUtils,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -263,6 +264,7 @@ export const createWorldTravelActors = (options: {
           signature,
           moving: false,
           gait: 0,
+          speed: 0,
           stride: "walk",
           idlePhase: alea(placement.key)(),
           pose: createTravelPose(),
@@ -298,19 +300,21 @@ export const createWorldTravelActors = (options: {
         const step =
           (motionSteps ?? snapshot.motionSteps)?.get(user?.userId ?? "") ??
           (motionSteps ?? snapshot.motionSteps)?.get(placement.key);
-        const base = options.point(
-          snapshot.sector,
-          placement.tile.col,
-          placement.tile.row,
-        );
-        if (!base) continue;
         const own = !!user && user.userId === snapshot.viewer?.userId;
-        const sample = user && !user.isNpc ? options.footing?.(user.userId) : undefined;
+        // A tile change and a presence refresh can land on adjacent frames.
+        // Read both the centre and the offset from the same local sample.
+        const local = own && !step ? viewer : undefined;
+        const cell = local ?? placement.tile;
+        const sector = local?.sector ?? snapshot.sector;
+        const base = options.point(sector, cell.col, cell.row);
+        if (!base) continue;
+        const sample =
+          local ?? (user && !user.isNpc ? options.footing?.(user.userId) : undefined);
         const precise =
           sample &&
-          sample.sector === (step?.to.sector ?? snapshot.sector) &&
-          sample.col === (step?.to.x ?? placement.tile.col) &&
-          sample.row === (step?.to.y ?? placement.tile.row);
+          sample.sector === (step?.to.sector ?? sector) &&
+          sample.col === (step?.to.x ?? cell.col) &&
+          sample.row === (step?.to.y ?? cell.row);
         let offset = precise
           ? sample
           : worldGroundPoint(placement.offset, placement.tile.width);
@@ -507,17 +511,22 @@ export const createWorldTravelActors = (options: {
         }
         if (walking) record.turnAt = now + 3000;
         y = options.surface?.(x, z, y) ?? y;
-        if (!walking) record.stride = "walk";
+        if (!walking) {
+          record.stride = "walk";
+          record.speed = 0;
+        }
         if (walking && record.moving) {
           const previous = record.root.position;
           const distance = Math.hypot(x - previous.x, z - previous.z);
           // Limit cadence on fast pursuits and clock corrections without delaying arrival.
           const body = record.model?.humanBody;
-          if (body && delta > 0)
-            record.stride = travelGait(
-              distance / (record.root.scale.y * delta),
-              record.stride,
-            );
+          if (body && delta > 0) {
+            // A boundary can split a stride unevenly over two frames. Filter
+            // the gait choice only, keeping each foot plant tied to distance.
+            const speed = distance / (record.root.scale.y * delta);
+            record.speed = MathUtils.damp(record.speed, speed, 24, delta);
+            record.stride = travelGait(record.speed, record.stride);
+          }
           record.gait += characterWalkCycles(
             distance,
             record.root.scale.y,
@@ -727,6 +736,7 @@ type Actor = {
   fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
   moving: boolean;
   gait: number;
+  speed: number;
   stride: TravelGait;
   idlePhase: number;
   pose: ReturnType<typeof createTravelPose>;

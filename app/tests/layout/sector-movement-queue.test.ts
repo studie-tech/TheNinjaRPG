@@ -636,3 +636,35 @@ it.each(["none", "before animation", "during animation", "during refresh"])(
     }
   },
 );
+
+it("hands local steering across the boundary immediately and animates only real path edges", async () => {
+  const { scope } = setup();
+  const placeOwnMarker = vi.fn();
+  const publishMotionStep = vi.fn();
+  const sleep = vi.fn(async () => {});
+  const walk = evaluate(
+    block("  const animateWalk = async (", "  const reAnchorToSector =") +
+      "\nreturn animateWalk;",
+    {
+      ...scope,
+      placeOwnMarker,
+      publishMotionStep,
+      sleep,
+      worldMotionHeading: vi.fn(),
+      animatedPositionRef: { current: { x: 2, y: 3 } },
+      motionStepsRef: { current: new Map() },
+      SECTOR_WALK_STEP_MS: 100,
+    },
+  ) as Handler;
+  const from = { col: 2, row: 3 },
+    to = { col: 2, row: 4 };
+  await walk([from, to], "street", true);
+  expect(placeOwnMarker).toHaveBeenCalledTimes(1);
+  expect(placeOwnMarker).toHaveBeenCalledWith(to, 1, "street");
+  expect(publishMotionStep).not.toHaveBeenCalled();
+  expect(sleep).not.toHaveBeenCalled();
+  await walk([from, to], "street");
+  expect(placeOwnMarker).toHaveBeenCalledTimes(2);
+  expect(publishMotionStep).toHaveBeenCalledTimes(1);
+  expect(sleep).toHaveBeenCalledTimes(1);
+});

@@ -816,3 +816,32 @@ it("moves a tile-only bystander aside without moving either reported footing", a
   expect(other.root.position.x).toBeCloseTo(6.25);
   expect(other.root.position.z).toBeCloseTo(-6 + viewer.z);
 });
+
+it("uses the local cell and offset together while the presence list changes tiles", async () => {
+  const viewer = { sector: 724, col: 2, row: 2, x: 0, z: -1.45 };
+  const f = fixture(true, undefined, () => viewer);
+  f.actors.sync({ ...f.snapshot, thirdPerson: true });
+  f.visible("near");
+  f.update(0);
+  await settle();
+  const actor = f.actors.records.get("user:viewer")!;
+  expect(actor.root.position.z).toBeCloseTo(-7.45);
+  viewer.row = 3;
+  viewer.z = 1.49;
+  f.update(16);
+  expect(actor.root.position.z).toBeCloseTo(-7.51);
+  expect(actor.moving).toBe(true);
+  f.snapshot.users[0]!.latitude = 3;
+  f.actors.sync({ ...f.snapshot, thirdPerson: true });
+  viewer.z = 1.43;
+  f.update(32);
+  expect(actor.root.position.z).toBeCloseTo(-7.57);
+});
+
+it.each([30, 60, 144])("keeps up with a continuous camera turn at %i Hz", (rate) => {
+  const root = new Group();
+  const turn = createTravelTurn();
+  for (let i = 0; i <= rate; i++)
+    turn(root, (2.2 * i) / rate, (1000 * i) / rate, false);
+  expect(root.rotation.y).toBeCloseTo(2.2, 3);
+});
