@@ -26,7 +26,9 @@ import {
 import { createCharacterClothContacts } from "@/libs/rendering/world3d/characterClothContacts";
 import {
   addDrapeJoint,
+  characterDrapes,
   drapeFall,
+  fittedCloakDrop,
   weightDrape,
 } from "@/libs/rendering/world3d/characterDrape";
 import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
@@ -34,50 +36,74 @@ import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
 import { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characterPoseAtlas";
 import { poseMatrix } from "./characterPoseFixture";
 
-it("settles the fox tail after impact without moving its waistband or shrinking its curl", () => {
-  const base = new Bone();
-  base.name = "base";
-  const bones = [base];
-  const rig = addDrapeJoint(bones, "foxTail");
-  const geometry = new BufferGeometry();
-  geometry.setAttribute(
-    "position",
-    new BufferAttribute(new Float32Array([0, 0.9, -0.1, 0.2, 1, -0.5]), 3),
-  );
-  geometry.setAttribute("skinIndex", new BufferAttribute(new Uint16Array(8), 4));
-  geometry.setAttribute(
-    "skinWeight",
-    new BufferAttribute(new Float32Array([1, 0, 0, 0, 1, 0, 0, 0]), 4),
-  );
-  weightDrape(geometry, rig, "foxTail");
-  const skin = new SkinnedMesh(geometry, new MeshStandardMaterial());
-  skin.add(base);
-  skin.bind(new Skeleton(bones));
-  const mixer = new AnimationMixer(skin);
-  const clip = drapeFall(new AnimationClip("die", 2, []), "foxTail");
-  const fall = mixer.clipAction(clip).setLoop(LoopOnce, 1);
-  fall.clampWhenFinished = true;
-  fall.play();
-  const pose = (i: number) =>
-    skin.applyBoneTransform(
-      i,
-      new Vector3().fromBufferAttribute(geometry.getAttribute("position"), i),
-    );
-  const waist = pose(0),
-    tip = pose(1);
-  mixer.update(1.5);
-  skin.updateMatrixWorld(true);
-  expect(pose(1).distanceTo(tip)).toBeCloseTo(0);
-  mixer.update(0.5);
-  skin.updateMatrixWorld(true);
-  expect(pose(0).distanceTo(waist)).toBeCloseTo(0);
-  expect(pose(1).z).toBeGreaterThan(tip.z + 0.2);
-  const pivot = base.children[0]?.position ?? new Vector3();
-  expect(pose(1).distanceTo(pivot)).toBeCloseTo(tip.distanceTo(pivot));
-  fall.stop();
-  skin.updateMatrixWorld(true);
-  expect(pose(1).distanceTo(tip)).toBeCloseTo(0);
+it("shares drape joints across garments and keeps joint order independent of equipment order", () => {
+  const outfits = [
+    "bandana",
+    "thread-streamers",
+    "frayed-shoulder-mantle",
+    "long-field-scarf",
+  ].map((profile) => ({ cloakDrop: fittedCloakDrop(profile) }));
+  expect(characterDrapes(outfits)).toEqual(["cloak", "mantle", "ties"]);
+  expect(characterDrapes(outfits.reverse())).toEqual(["cloak", "mantle", "ties"]);
 });
+
+it.each(["ties", "foxTail"] as const)(
+  "settles %s after impact without moving the root or shrinking the curl",
+  (part) => {
+    const base = new Bone();
+    base.name = part === "ties" ? "head" : "base";
+    const bones = [base];
+    const rig = addDrapeJoint(bones, part);
+    const geometry = new BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new BufferAttribute(
+        new Float32Array(
+          part === "ties"
+            ? [0.13, 0.15, -0.11, 0.29, 0.097, -0.23]
+            : [0, 0.9, -0.1, 0.2, 1, -0.5],
+        ),
+        3,
+      ),
+    );
+    geometry.setAttribute("skinIndex", new BufferAttribute(new Uint16Array(8), 4));
+    geometry.setAttribute(
+      "skinWeight",
+      new BufferAttribute(new Float32Array([1, 0, 0, 0, 1, 0, 0, 0]), 4),
+    );
+    weightDrape(geometry, rig, part);
+    const skin = new SkinnedMesh(geometry, new MeshStandardMaterial());
+    skin.add(base);
+    skin.bind(new Skeleton(bones));
+    const mixer = new AnimationMixer(skin);
+    const clip = drapeFall(new AnimationClip("die", 2, []), part);
+    const fall = mixer.clipAction(clip).setLoop(LoopOnce, 1);
+    fall.clampWhenFinished = true;
+    fall.play();
+    const pose = (i: number) =>
+      skin.applyBoneTransform(
+        i,
+        new Vector3().fromBufferAttribute(geometry.getAttribute("position"), i),
+      );
+    const root = pose(0),
+      tip = pose(1);
+    mixer.update(1.5);
+    skin.updateMatrixWorld(true);
+    expect(pose(1).distanceTo(tip)).toBeCloseTo(0);
+    mixer.update(0.5);
+    skin.updateMatrixWorld(true);
+    expect(pose(0).distanceTo(root)).toBeCloseTo(0);
+    if (part === "ties") {
+      expect(pose(1).x).toBeLessThan(root.x);
+      expect(pose(1).z).toBeLessThan(tip.z);
+    } else expect(pose(1).z).toBeGreaterThan(tip.z + 0.2);
+    const pivot = base.children[0]?.position ?? new Vector3();
+    expect(pose(1).distanceTo(pivot)).toBeCloseTo(tip.distanceTo(pivot));
+    fall.stop();
+    skin.updateMatrixWorld(true);
+    expect(pose(1).distanceTo(tip)).toBeCloseTo(0);
+  },
+);
 
 it.each([93, 127, 255])(
   "bounds garment hierarchies separately from the skin palette from %s base joints",

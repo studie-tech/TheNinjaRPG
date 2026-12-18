@@ -10,6 +10,7 @@ import {
 } from "three";
 
 const joints = {
+  ties: "bandana_ends",
   foxTail: "fox_tail",
   hair: "flowing_hair_ends",
   cloak: "cloak_hem",
@@ -17,6 +18,7 @@ const joints = {
 } as const;
 export type Drape = keyof typeof joints;
 const falls = {
+  ties: new WeakMap<AnimationClip, AnimationClip>(),
   foxTail: new WeakMap<AnimationClip, AnimationClip>(),
   hair: new WeakMap<AnimationClip, AnimationClip>(),
   mantle: new WeakMap<AnimationClip, AnimationClip>(),
@@ -34,19 +36,19 @@ export const drapeFall = (body: AnimationClip, part: Drape) => {
   const phases = [0, 0.76, 0.8, 0.85, 0.9, 0.95, 0.975, 1];
   const times = phases.map((t) => t * body.duration);
   const amount = phases.map((t) => MathUtils.smoothstep(t, start, 0.975));
-  // Roll the tail to the side as a unit so the curl keeps its volume.
-  const track =
-    part === "foxTail"
-      ? new QuaternionKeyframeTrack(
-          `${joint}.quaternion`,
-          times,
-          amount.flatMap((t) =>
-            new Quaternion()
-              .setFromAxisAngle(new Vector3(0, 1, 0), MathUtils.degToRad(-52) * t)
-              .toArray(),
-          ),
-        )
-      : new NumberKeyframeTrack(`${joint}.position[z]`, times, amount);
+  // Pivot the loose ends around the knot and the tail around the waist.
+  const roll = part === "ties" ? 72 : part === "foxTail" ? -52 : 0;
+  const track = roll
+    ? new QuaternionKeyframeTrack(
+        `${joint}.quaternion`,
+        times,
+        amount.flatMap((t) =>
+          new Quaternion()
+            .setFromAxisAngle(new Vector3(0, 1, 0), MathUtils.degToRad(roll) * t)
+            .toArray(),
+        ),
+      )
+    : new NumberKeyframeTrack(`${joint}.position[z]`, times, amount);
   const motion = new AnimationClip("cloth:die", body.duration, [track]);
   falls[part].set(body, motion);
   return motion;
@@ -54,13 +56,19 @@ export const drapeFall = (body: AnimationClip, part: Drape) => {
 
 /** Keep the wind control independent because it can also drive the cloak. */
 export const addDrapeJoint = (bones: Bone[], part: Drape) => {
-  const anchor = part === "cloak" || part === "foxTail" ? "base" : "chest";
+  const anchor =
+    part === "ties"
+      ? "head"
+      : part === "cloak" || part === "foxTail"
+        ? "base"
+        : "chest";
   const index = bones.findIndex((b) => b.name === anchor);
   const parent = bones[index];
   if (!parent) throw new Error("Missing drape anchor");
   const ends = new Bone();
   ends.name = joints[part];
   if (part === "foxTail") ends.position.z = -0.17;
+  if (part === "ties") ends.position.set(0.145, 0.15, -0.111);
   parent.add(ends);
   ends.updateMatrixWorld(true);
   return { index, ends: bones.push(ends) - 1 };
@@ -80,7 +88,10 @@ export const weightDrape = (
     const y = position.getY(i),
       z = position.getZ(i);
     let distance: number;
-    if (shape === "foxTail") {
+    if (shape === "ties") {
+      // The knot and headband share the same skin as the two free ends.
+      distance = MathUtils.smoothstep(position.getX(i), 0.132, 0.164);
+    } else if (shape === "foxTail") {
       // The trousers share this mesh. Keep the waistband and tail root pinned.
       distance = MathUtils.smoothstep(-z, 0.17, 0.27);
     } else if (shape === "streamers") {
@@ -190,6 +201,7 @@ export const weightDrape = (
 };
 
 export type CloakDrop =
+  | "ties"
   | "foxTail"
   | "cloak"
   | "jacketCloak"
@@ -201,17 +213,27 @@ export type CloakDrop =
   | "mantle"
   | "scarf";
 
-export const cloakJoint = (shape?: CloakDrop) =>
-  !shape
-    ? undefined
-    : shape === "foxTail"
-      ? "foxTail"
-      : shape === "mantle" || shape === "scarf"
-        ? "mantle"
-        : "cloak";
+export const cloakJoint = (shape: CloakDrop): Drape => {
+  if (shape === "foxTail" || shape === "ties") return shape;
+  return shape === "mantle" || shape === "scarf" ? "mantle" : "cloak";
+};
+
+/** Keep animation tracks and fitted joints in the same order across outfit changes. */
+export const characterDrapes = (
+  pieces: readonly { hairDrop?: HairDrop; cloakDrop?: CloakDrop }[],
+) => {
+  const active = new Set<Drape>();
+  for (const piece of pieces) {
+    if (piece.hairDrop) active.add("hair");
+    if (piece.cloakDrop) active.add(cloakJoint(piece.cloakDrop));
+  }
+  return [...active].sort();
+};
 
 export const fittedCloakDrop = (profile: string): CloakDrop | undefined => {
   switch (profile) {
+    case "bandana":
+      return "ties";
     case "thread-streamers":
       return "streamers";
     case "ragged-guard-sash":
