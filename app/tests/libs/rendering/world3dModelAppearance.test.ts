@@ -732,6 +732,48 @@ describe("3D appearance selection", () => {
     },
   );
 
+  it.each(["male", "female"] as const)(
+    "leaves room for outer layers under fallen long hair on the %s rig",
+    (body) => {
+      const hair = "hair-long";
+      const choose = (outer?: string, fitted = true) => {
+        const equipment = outer ? [profile(outer)] : [];
+        const definitions = [
+          profile(hair, { category: "hair" }),
+          profile("shirt"),
+          ...equipment,
+        ];
+        return characterModelAppearancePlan(
+          {
+            version: 1,
+            body,
+            layers: [
+              { slot: "hair", profile: hair, color: "black" },
+              { slot: "shirt", profile: "shirt", color: "blue" },
+              ...equipment.map((item) => ({
+                slot: "CHEST" as const,
+                profile: item.profile,
+                color: "gray",
+              })),
+            ],
+          },
+          new Map(definitions.map((p) => [p.profile, p])),
+          "die",
+          fitted,
+        )[0]?.hairDrop;
+      };
+      const plain = choose();
+      const armoured = choose("plate");
+      const hood = choose("hooded-cloak");
+      expect(plain?.shortTips).toBe(true);
+      expect(plain?.tipDrop).toBeGreaterThan(0);
+      expect(plain?.distance).toBeGreaterThan(armoured?.distance ?? Infinity);
+      expect(armoured?.distance).toBeGreaterThan(hood?.distance ?? Infinity);
+      expect(hood?.distance).toBeGreaterThan(0);
+      expect(choose("plate", false)).toBeUndefined();
+    },
+  );
+
   it("drapes flowing hair behind the jacket while leaving the fringe and roots fixed", () => {
     const jacket = "rugged-flak-jacket";
     const hair = "hair-flowing";

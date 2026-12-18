@@ -111,7 +111,10 @@ export const weightDrape = (
       );
     }
     if (typeof shape !== "string" && shape.tipDrop) {
-      distance += shape.tipDrop * MathUtils.smoothstep(1.19 - y, 0, 0.4);
+      const tip = shape.shortTips
+        ? MathUtils.smoothstep(1.36 - y, 0, 0.25)
+        : MathUtils.smoothstep(1.19 - y, 0, 0.4);
+      distance += shape.tipDrop * tip;
     }
     if (drape && typeof shape !== "string" && !shape.braided) {
       // Draw the swept lengths closer to the back while standing. Reserve
@@ -164,4 +167,5 @@ export type HairDrop = {
   braided: boolean;
   drape?: number;
   tipDrop?: number;
+  shortTips?: boolean;
 };
