@@ -770,6 +770,14 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["the-silence", "che_pl5-gAh1TVUwE3g7w.webp"],
+    ["the-silence", "thumbnail-eDc9Qb4YJDhNqPSPAgUQM.png"],
+    ["the-silence", "thumbnail-mjQHTlNNMeIOjyNeMfEgD.png"],
+    ["glasshade", "ai-sprite-20261018-8q6pd_yZyYVcVPHUHVkoF-main-014a341b5ebd.webp"],
+    [
+      "glasshade",
+      "ai-sprite-20261018-8q6pd_yZyYVcVPHUHVkoF-thumbnail-b1061290c833.png",
+    ],
     [
       "jelly-chakra-beast",
       "ai-sprite-20261018-msKodzIJSH2J_BO-1FCIN-main-e70949e38b48.webp",
