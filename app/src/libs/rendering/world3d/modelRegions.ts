@@ -1,4 +1,4 @@
-import { BufferAttribute, type BufferGeometry, type SkinnedMesh } from "three";
+import { BufferAttribute, type BufferGeometry, type SkinnedMesh, Vector3 } from "three";
 import type { CharacterModelPiece } from "@/libs/rendering/world3d/characterModel";
 import { retainSkinBounds } from "@/libs/rendering/world3d/shadowBounds";
 import { characterBodyParts } from "@/validators/characterAsset";
@@ -241,7 +241,7 @@ export const fitCharacterSeparates = (
     tuckJacket,
     tuckWaist,
     tuckCuffs,
-    waistAccessory,
+    accessoryFit,
     gatherWaist,
     beltFit,
   }: Pick<
@@ -256,7 +256,7 @@ export const fitCharacterSeparates = (
     | "tuckJacket"
     | "tuckWaist"
     | "tuckCuffs"
-    | "waistAccessory"
+    | "accessoryFit"
     | "gatherWaist"
     | "beltFit"
   >,
@@ -444,7 +444,7 @@ export const fitCharacterSeparates = (
     geometry.computeVertexNormals();
     return;
   }
-  if (waistAccessory === "beads") {
+  if (accessoryFit === "beads") {
     // Lift only the low end of the strand, keeping the pins on the collar.
     const position = geometry.getAttribute("position");
     for (let i = 0; i < position.count; i++) {
@@ -454,13 +454,25 @@ export const fitCharacterSeparates = (
     geometry.computeVertexNormals();
     return;
   }
+  if (accessoryFit === "handGem") {
+    // Scale around the authored gem centre so both rigs keep their wrist spacing.
+    geometry.computeBoundingBox();
+    if (!geometry.boundingBox) return;
+    const center = geometry.boundingBox.getCenter(new Vector3());
+    const scale = 0.36;
+    const offset = center.multiplyScalar(1 - scale);
+    geometry
+      .scale(scale, scale, scale)
+      .translate(offset.x - 0.019, offset.y + 0.039, offset.z - 0.04);
+    return;
+  }
   // Keep the floating gem outside the flared hem and clear the trouser
   // fastening with the lower edge of the sash.
-  if (waistAccessory === "gem") {
+  if (accessoryFit === "gem") {
     geometry.translate(-0.048, 0, 0);
     return;
   }
-  if (waistAccessory === "sash") {
+  if (accessoryFit === "sash") {
     geometry.translate(0, 0.022, 0);
     return;
   }

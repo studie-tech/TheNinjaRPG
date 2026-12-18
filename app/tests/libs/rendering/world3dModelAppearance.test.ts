@@ -78,6 +78,62 @@ const profile = (
 };
 
 describe("3D appearance selection", () => {
+  it("keeps the gem clear of a main grip through stowing and hand changes", () => {
+    const base = profile("body", { category: "body" });
+    const gem = profile("gem");
+    const weapon = profile("sword");
+    const definitions = new Map([base, gem, weapon].map((p) => [p.profile, p]));
+    for (const body of ["male", "female"] as const) {
+      const variants = weapon.variants[body];
+      variants.stowed = {
+        animations: ["walk"],
+        main: [{ ...variants.main[0]!, attachments: [] }],
+      };
+      const mounted = (mirror: boolean, animation: "idle" | "walk") =>
+        characterModelAppearancePlan(
+          {
+            version: 1,
+            body,
+            layers: [
+              { profile: "body", slot: "body", color: "light" },
+              { profile: "gem", slot: "ITEM_1", color: "blue" },
+              {
+                profile: "sword",
+                slot: mirror ? "HAND_2" : "HAND_1",
+                mirror,
+                color: "gray",
+              },
+            ],
+          },
+          definitions,
+          animation,
+          true,
+        ).some((piece) => piece.accessoryFit === "handGem");
+      expect(mounted(false, "idle")).toBe(true);
+      expect(mounted(false, "walk")).toBe(true);
+      expect(mounted(true, "idle")).toBe(false);
+    }
+  });
+
+  it("fits the stone around each rig's own hand centre", () => {
+    for (const x of [-0.2705, -0.252]) {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute(
+        "position",
+        new BufferAttribute(
+          new Float32Array([x - 0.04, 0.74, 0.02, x + 0.04, 0.84, 0.1]),
+          3,
+        ),
+      );
+      fitCharacterSeparates(geometry, { accessoryFit: "handGem" });
+      const points = geometry.getAttribute("position");
+      expect(points.getX(1) - points.getX(0)).toBeCloseTo(0.0288, 5);
+      expect((points.getX(0) + points.getX(1)) / 2).toBeCloseTo(x - 0.019, 5);
+      expect((points.getY(0) + points.getY(1)) / 2).toBeCloseTo(0.829, 5);
+      expect((points.getZ(0) + points.getZ(1)) / 2).toBeCloseTo(0.02, 5);
+    }
+  });
+
   it("selects the physical hand for equipment authored on fitted joints", () => {
     const base = nativeCharacterModel("body");
     base.metadata.category = "body";
