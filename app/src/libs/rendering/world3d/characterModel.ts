@@ -120,6 +120,9 @@ export const createCharacterModel = (
   const hair = pieces.some((piece) => piece.hairDrop)
     ? addDrapeJoint(bones, "hair")
     : undefined;
+  const foxTail = pieces.some((piece) => piece.cloakDrop === "foxTail")
+    ? addDrapeJoint(bones, "foxTail")
+    : undefined;
   const mantle = pieces.some((piece) => cloakJoint(piece.cloakDrop) === "mantle")
     ? addDrapeJoint(bones, "mantle")
     : undefined;
@@ -255,7 +258,12 @@ export const createCharacterModel = (
           weightDrape(geometry, hair, piece.hairDrop);
           skinJoints.add(hair.ends);
         }
-        const hem = cloakJoint(piece.cloakDrop) === "mantle" ? mantle : cloak;
+        const hem =
+          piece.cloakDrop === "foxTail"
+            ? foxTail
+            : cloakJoint(piece.cloakDrop) === "mantle"
+              ? mantle
+              : cloak;
         if (hem && piece.cloakDrop) {
           weightDrape(geometry, hem, piece.cloakDrop);
           skinJoints.add(hem.ends);
