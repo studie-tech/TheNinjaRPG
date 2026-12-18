@@ -77,6 +77,13 @@ const loadHandle = new Vector3(0.02, -0.08, 0);
 const loadGrip = new Vector3(-0.008, -0.092, 0.006);
 const cardGrip = new Vector3(-0.017, -0.086, -0.016);
 
+// Slide the shaft down the back and angle the blade past the helmet and raised axes.
+const polearmTilt = new Quaternion().setFromAxisAngle(
+  new Vector3(0, 0, 1),
+  (-10 * Math.PI) / 180,
+);
+const polearmOffset = new Vector3(-0.107, -0.187, -0.013);
+
 // Pivot the open cards around the knuckles to clear the inside of the cuff.
 const cardFanTilt = new Quaternion().setFromAxisAngle(
   new Vector3(1, 0, 5).normalize(),
@@ -356,6 +363,11 @@ export const createCharacterModel = (
         if (!bone) throw new Error("Equipment attachment joint is unavailable");
         attachmentBones.add(bone);
         const socket = attachment.node.clone(true);
+        if (piece.backPolearm && bone.name === "chest") {
+          socket.position.applyQuaternion(polearmTilt).add(polearmOffset);
+          socket.quaternion.premultiply(polearmTilt);
+          socket.updateMatrix();
+        }
         if (piece.canonicalHands && alias && bone.name === alias) {
           const palm = attachment.bone === "hand_r" ? rightPalm : leftPalm;
           socket.position.applyQuaternion(palm);
@@ -538,6 +550,7 @@ export type CharacterModelPiece = {
   canisterGrip?: boolean;
   handleGrip?: boolean;
   cardFanGrip?: boolean;
+  backPolearm?: boolean;
   axeGrip?: boolean;
   shieldArm?: 1 | -1;
   /** Each node's transform is expressed relative to its named attachment bone. */
