@@ -1,4 +1,10 @@
-import { AnimationClip, type KeyframeTrack } from "three";
+import {
+  AnimationClip,
+  type KeyframeTrack,
+  MathUtils,
+  Quaternion,
+  Vector3,
+} from "three";
 import { humanPelvisHeight } from "@/libs/rendering/world3d/humanRig";
 import type { CharacterBody } from "@/validators/characterSprites";
 
@@ -7,6 +13,7 @@ export type HumanMovement = {
   clips: readonly AnimationClip[];
   left: boolean;
   right: boolean;
+  clearance?: "pouch" | "apron" | "kimono";
 };
 export type TravelGait = "walk" | "jog" | "sprint";
 
@@ -22,9 +29,13 @@ export const retargetHumanMotion = (
 ) => {
   const name = gait ?? source.name;
   const primary = movement.clips.find((clip) => clip.name === name);
-  const key = [movement.body, name, Number(movement.left), Number(movement.right)].join(
-    "/",
-  );
+  const key = [
+    movement.body,
+    name,
+    Number(movement.left),
+    Number(movement.right),
+    movement.clearance,
+  ].join("/");
   let choices = fitted.get(source);
   if (!choices) {
     choices = new Map();
@@ -40,8 +51,13 @@ export const retargetHumanMotion = (
     };
     const authored = new Map(source.tracks.map((t) => [t.name, t]));
     tracks = primary.tracks.map((t) => {
-      const held = keep(t) && authored.get(t.name);
-      return held || t.clone().scale(source.duration / primary.duration);
+      const occupied = keep(t);
+      const held = occupied && authored.get(t.name);
+      if (held) return held;
+      const copy = t.clone().scale(source.duration / primary.duration);
+      if (!occupied && movement.clearance)
+        clearHem(copy, name, movement.clearance, movement.body);
+      return copy;
     });
     const names = new Set(tracks.map((track) => track.name));
     for (const track of source.tracks) if (!names.has(track.name)) tracks.push(track);
@@ -65,4 +81,55 @@ export const retargetHumanMotion = (
   );
   choices.set(key, result);
   return result;
+};
+
+// Degrees of outward swing for free hands. A flared hem needs more room
+// near rest than when the hands rise above the waist on a run.
+const swing = {
+  male: { idle: 5, walk: 4, jog: 2, sprint: 4, combat: 0 },
+  female: { idle: 5.6, walk: 4.7, jog: 2, sprint: 5, combat: 0 },
+  apron: { idle: 13.8, walk: 12.5, jog: 11, sprint: 12, combat: 10 },
+  kimono: { idle: 18.5, walk: 16, jog: 12, sprint: 15, combat: 14.5 },
+};
+
+const clearHem = (
+  track: KeyframeTrack,
+  name: string,
+  clearance: NonNullable<HumanMovement["clearance"]>,
+  body: CharacterBody,
+) => {
+  if (
+    name !== "idle" &&
+    name !== "walk" &&
+    name !== "jog" &&
+    name !== "sprint" &&
+    name !== "combat"
+  )
+    return;
+  const match = /^(arm|elbow|hand)(-?1)\.quaternion$/.exec(track.name);
+  if (!match) return;
+  const side = Number(match[2]);
+  const degrees = swing[clearance === "pouch" ? body : clearance][name];
+  if (!degrees) return;
+  const upper = match[1] === "arm",
+    elbow = match[1] === "elbow";
+  // Share the adjustment across the arm and return the wrist toward the
+  // thigh. During a sprint the bent forearm passes in front of the hip.
+  const roll = degrees * (upper ? 0.94 : elbow ? 0.26 : -0.68);
+  const yaw =
+    upper && (name === "jog" || name === "sprint")
+      ? roll * 0.75
+      : elbow && name === "sprint"
+        ? 11
+        : 0;
+  const axis = new Vector3(0, yaw, roll);
+  const angle = MathUtils.degToRad(side * axis.length());
+  const turn = new Quaternion().setFromAxisAngle(axis.normalize(), angle);
+  const rotation = new Quaternion();
+  for (let i = 0; i < track.values.length; i += 4)
+    rotation
+      .fromArray(track.values, i)
+      .premultiply(turn)
+      .normalize()
+      .toArray(track.values, i);
 };
