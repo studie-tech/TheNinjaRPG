@@ -14,7 +14,7 @@ import {
   composeCharacterGroundMotion,
 } from "@/libs/rendering/world3d/characterGroundContact";
 import {
-  fitRoundShieldWrist,
+  fitRoundShieldMotion,
   shieldGuard,
 } from "@/libs/rendering/world3d/characterShield";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
@@ -116,7 +116,7 @@ const fanGuards = new WeakMap<AnimationClip, AnimationClip>();
 
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   let arms = fitWeaponMotion(clip, sources);
-  if (sources.leftCarry === "roundshield") arms = fitRoundShieldWrist(arms);
+  if (sources.leftCarry === "roundshield") arms = fitRoundShieldMotion(arms);
   if (sources.leftCarry === "fan" && (clip.name === "punch" || clip.name === "throw"))
     return turnElbows(arms, fanGuard, fanGuards);
   if (clip.name === "die") {
