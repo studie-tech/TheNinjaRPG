@@ -698,6 +698,9 @@ export const characterModelAppearancePlan = (
     if (isFittedFoxTail(profile)) return "foxTail";
     if (settleCloak && profile === "hooded-cloak")
       return cloakCut === "cloak" || cloakCut === "cape" ? "jacketCloak" : "cloak";
+    // A long wrap extends under the mantle and supports its lower points.
+    if (profile === "frayed-shoulder-mantle" && has("long-sleeved-field-wrap"))
+      return "raisedMantle";
     if (freeHem && profile === "ragged-serpent-cloak") return "freeHem";
     if (profile === "open-travel-kimono" && appearance.body === "male") return "kimono";
     return fittedCloakDrop(profile);
@@ -795,7 +798,7 @@ export const characterModelAppearancePlan = (
       ? {
           distance: jacketCloak ? 0.135 : cloak || belted ? 0.21 : 0.27,
           ...(sweepHair ? { drape: 0.18 } : {}),
-          ...(overCape ? { tipDrop: 0.16 } : {}),
+          ...(overCape ? { tipDrop: 0.16 } : !playerCut ? { looseTips: true } : {}),
           braided: false,
         }
       : overCape &&
