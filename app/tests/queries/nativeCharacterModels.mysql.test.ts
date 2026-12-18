@@ -411,6 +411,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["guard-body", "body", true],
       ["guard-head", "head", true],
       ["probe-dummy", "body", true],
+      ["kori-no-seirei", "body", true],
       ["sabaku-no-yurei", "body", true],
       ["sayo", "body", true],
       ["ethereal-spirit", "body", true],
@@ -535,6 +536,7 @@ describeWithDatabase("native character catalog migration", () => {
     await db.insert(gameAsset).values([
       { ...asset, id: "training-dummy", name: "Custom dummy" },
       { ...asset, id: "probe-dummy", name: "Custom target figure" },
+      { ...asset, id: "kori-no-seirei", name: "Custom kori-no-seirei" },
       { ...asset, id: "sabaku-no-yurei", name: "Custom sabaku-no-yurei" },
       { ...asset, id: "sayo", name: "Custom sayo" },
       { ...asset, id: "ethereal-spirit", name: "Custom ethereal-spirit" },
