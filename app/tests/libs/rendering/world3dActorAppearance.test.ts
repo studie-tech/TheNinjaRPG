@@ -770,6 +770,33 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["thalmyr", "ai-sprite-20261018-0EnSqDfISrmyrSLM7HgLW-main-535331f82dec.webp"],
+    ["thalmyr", "ai-sprite-20261018-0EnSqDfISrmyrSLM7HgLW-thumbnail-768919b16688.png"],
+    ["veylan", "ai-sprite-20261018-3TsBQVWHGoIjvduoYNQlD-main-704c5e1aeee8.webp"],
+    ["veylan", "ai-sprite-20261018-3TsBQVWHGoIjvduoYNQlD-thumbnail-56c8b7a56b75.png"],
+    ["blazdrift", "ai-sprite-20261019-v3-QkeO3FM0wjewDRCcWzUFP-main-1f83d89a38be.webp"],
+    [
+      "blazdrift",
+      "ai-sprite-20261019-v3-QkeO3FM0wjewDRCcWzUFP-thumbnail-45fa4db76d77.png",
+    ],
+    ["spintret", "ai-sprite-20261018-T4iLiYblNMxBHmyCfVp3K-main-9a0021fec3b2.webp"],
+    ["spintret", "ai-sprite-20261018-T4iLiYblNMxBHmyCfVp3K-thumbnail-2e07ee811103.png"],
+    ["warped-taka", "ai-sprite-20261018-kPCr_dLz14u5Ky1WhjRAb-main-e54c32933f91.webp"],
+    [
+      "warped-taka",
+      "ai-sprite-20261018-kPCr_dLz14u5Ky1WhjRAb-thumbnail-23c0303d0739.png",
+    ],
+    [
+      "vinny-drumstick",
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz9qP7GWEt6zkoaRDLdSZETu5XYg9icKxsqHCr",
+    ],
+    ["jellyfish", "ai-sprite-20261018-1WAgDucRwcwGZ_yQ9r0uN-main-d65185a35b24.webp"],
+    [
+      "jellyfish",
+      "ai-sprite-20261018-1WAgDucRwcwGZ_yQ9r0uN-thumbnail-a17ad2667b43.png",
+    ],
+    ["undyne", "ai-sprite-20261018-8KnFxOna86ig2ierNDRvN-main-fe8e96c7eaa3.webp"],
+    ["undyne", "ai-sprite-20261018-8KnFxOna86ig2ierNDRvN-thumbnail-c88e33dc1cc7.png"],
     ["brassel", "ai-sprite-20261018-Fuu-PW-W30kuQOOlN_YEP-main-85dd08f728aa.webp"],
     ["brassel", "ai-sprite-20261018-Fuu-PW-W30kuQOOlN_YEP-thumbnail-db7c60c0675a.png"],
     ["byakuho", "ai-sprite-20261018-KB4S6xvKDDhv4wDvMuQuJ-main-8ed0034cf55f.webp"],
