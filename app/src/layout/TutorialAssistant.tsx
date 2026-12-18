@@ -1663,6 +1663,8 @@ const PlayerTutorialAssistant: React.FC<
     </div>
   );
 
+  const hasFooter = (isShortcutShown && hasShortcut) || isHighlightNext || isSkipShown;
+
   // Render the tutorial overlay with highlight and assistant panel
   return (
     <>
@@ -1683,6 +1685,36 @@ const PlayerTutorialAssistant: React.FC<
           <TutorialScreen
             kind={currentStep.screen}
             onContinue={() => handleNextStep()}
+          />,
+          document.body,
+        )}
+      {!showOrderingDialog &&
+        !showCancelConfirmDialog &&
+        dialogOptions &&
+        isVillageChoice &&
+        !isVillageChooserHidden &&
+        createPortal(
+          <VillageChooser
+            options={dialogOptions.options}
+            isPending={isCheckingRewards}
+            onHide={() => setIsVillageChooserHidden(true)}
+            guide={
+              typeof currentTutorialStep.description === "string"
+                ? parseHtml(currentTutorialStep.description)
+                : currentTutorialStep.description
+            }
+            onChoose={(option, onRejected) =>
+              checkRewards(
+                {
+                  questId: dialogOptions.questId,
+                  nextObjectiveId: dialogChoiceContentId(
+                    option.nextObjectiveId ?? undefined,
+                    dialogOptions.objectiveId,
+                  ),
+                },
+                { onSuccess: (data) => data.success || onRejected() },
+              )
+            }
           />,
           document.body,
         )}
@@ -1713,14 +1745,16 @@ const PlayerTutorialAssistant: React.FC<
           progress={isQuestOverlay ? undefined : chapterProgress}
           stepId={currentTutorialStep.id}
           // A fight's instructions are short and change with every action, so they stay
-          // open; a rematch's advice is longer, and folds once the player turns to the fight.
-          // A dialog moves what the lesson could stand in front of, so the text folds for
-          // the page and for a dialog separately, each on a tap made there.
+          // open; a rematch's advice and the post-battle result step can fold to clear
+          // the page. Fold state is scoped by route and dialog layer so folding or
+          // opening a multi-page step (such as post-battle Continue to /profile) or a
+          // modal dialog does not carry across to another page or layer.
           foldKey={
             pathname === "/combat" &&
-            currentTutorialStep.title !== TUTORIAL_REMATCH_TITLE
+            currentTutorialStep.title !== TUTORIAL_REMATCH_TITLE &&
+            !currentTutorialStep.elementIds?.some((id) => COMBAT_RESULT_IDS.has(id))
               ? undefined
-              : `${currentTutorialStep.id}:${isModalDialogOpen ? "dialog" : "page"}`
+              : `${currentTutorialStep.id}:${pathname}:${isModalDialogOpen ? "dialog" : "page"}`
           }
           action={isQuestOverlay ? undefined : (sceneLead?.action ?? stepAction)}
           nudge={isQuestOverlay ? undefined : fightNudge}
@@ -1743,38 +1777,12 @@ const PlayerTutorialAssistant: React.FC<
           onOpenOrderingDialog={() => setShowOrderingDialog(true)}
           showOrderingButton={showPostTutorialQuest}
           footer={
-            <>
-              {isShortcutShown && hasShortcut && renderShortcuts(false)}
-              {dialogOptions &&
-                isVillageChoice &&
-                !isVillageChooserHidden &&
-                createPortal(
-                  <VillageChooser
-                    options={dialogOptions.options}
-                    isPending={isCheckingRewards}
-                    onHide={() => setIsVillageChooserHidden(true)}
-                    guide={
-                      typeof currentTutorialStep.description === "string"
-                        ? parseHtml(currentTutorialStep.description)
-                        : currentTutorialStep.description
-                    }
-                    onChoose={(option, onRejected) =>
-                      checkRewards(
-                        {
-                          questId: dialogOptions.questId,
-                          nextObjectiveId: dialogChoiceContentId(
-                            option.nextObjectiveId ?? undefined,
-                            dialogOptions.objectiveId,
-                          ),
-                        },
-                        { onSuccess: (data) => data.success || onRejected() },
-                      )
-                    }
-                  />,
-                  document.body,
-                )}
-              {(isHighlightNext || isSkipShown) && renderNextRow(isSkipShown)}
-            </>
+            hasFooter ? (
+              <>
+                {isShortcutShown && hasShortcut && renderShortcuts(false)}
+                {(isHighlightNext || isSkipShown) && renderNextRow(isSkipShown)}
+              </>
+            ) : undefined
           }
           pendingFooter={
             (!isShortcutShown && hasShortcut) || (canOfferSkip && !isSkipShown) ? (
@@ -2650,7 +2658,10 @@ const useHighlightPlacement = <Step extends { id: string }>({
         pathname === "/combat" && COMBAT_RESULT_IDS.has(highlightInfo.element.id);
       const isCombat = pathname === "/combat" && !isCombatResult;
       const isRevealOnly = (!isCombatResult && revealOnly) || !!highlightInfo.isInScene;
-      if (isCombatResult) {
+      if (
+        isCombatResult &&
+        document.documentElement.style.getPropertyValue(ACTIVITY_DOCK_WIDTH_PROPERTY)
+      ) {
         document.documentElement.style.removeProperty(ACTIVITY_DOCK_WIDTH_PROPERTY);
       }
       // A fight is placed once its field has laid out, since the dock's width and the

@@ -34,7 +34,13 @@ import * as combatScene from "@/libs/rendering/scenes/combat";
 import * as toast from "@/libs/toast";
 import * as tutorialLib from "@/libs/tutorial";
 import * as tutorialSteps from "@/libs/tutorialSteps";
-import { combatActionIdAtom, combatHeldResultAtom } from "@/utils/UserContext";
+import {
+  combatActionIdAtom,
+  combatHeldResultAtom,
+  combatPendingActionAtom,
+  combatPresentedBattleAtom,
+  combatPresentedLogVersionAtom,
+} from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import {
   makeCombatAction,
@@ -989,6 +995,40 @@ describe("combat action notifications", () => {
     expect(view.queryByText("Quest update chain-2")).toBeNull();
     expect(state.nextStep).not.toHaveBeenCalled();
   });
+
+  it("clears replay presentation atoms when the result screen replaces a mid-replay scene", () => {
+    const preImpactBattle = makeBattle({ version: 3 });
+    const finalBattle = makeBattle({ version: 4 });
+    const outcome = result();
+    const store = getDefaultStore();
+    store.set(combatHeldResultAtom, 4);
+    store.set(combatPresentedBattleAtom, preImpactBattle);
+    store.set(combatPresentedLogVersionAtom, 3);
+    store.set(combatPendingActionAtom, {
+      battleId: finalBattle.id,
+      version: 3,
+      userId: "player",
+      name: "Basic Attack",
+      image: "",
+      cost: 20,
+    });
+    const { view } = mount({
+      battle: finalBattle,
+      result: outcome,
+      isPending: false,
+    });
+    expect(view.queryByText("You Won")).toBeNull();
+    expect(store.get(combatPresentedBattleAtom)).toBe(preImpactBattle);
+    expect(store.get(combatPresentedLogVersionAtom)).toBe(3);
+    expect(store.get(combatPendingActionAtom)?.battleId).toBe(finalBattle.id);
+
+    // Skipping the hold hides the scene for the same battle without waiting for onPresent.
+    act(() => store.set(combatHeldResultAtom, undefined));
+    expect(view.getByText("You Won")).toBeTruthy();
+    expect(store.get(combatPresentedBattleAtom)).toBeNull();
+    expect(store.get(combatPresentedLogVersionAtom)).toBeUndefined();
+    expect(store.get(combatPendingActionAtom)).toBeUndefined();
+  });
 });
 
 describe("action selection after an action", () => {
@@ -1049,9 +1089,15 @@ describe("battlefield details", () => {
   const opponent = { tileKey: "3,2", userId: "opponent", position: { x: 40, y: 40 } };
 
   it("keeps the winner standing during the final hit without reopening the battle", async () => {
-    const scene = startScene();
+    const refresh = vi.fn();
+    const scene = startScene({ refresh });
     const battle = makeBattle();
+    const selectedAction = makeCombatAction({
+      id: "basicAttack",
+      name: "Basic Attack",
+    });
     const { rerender } = mount({ battle, result: null, isPending: false });
+    rerender({ battle, result: null, isPending: false }, selectedAction);
     await act(async () => {
       await scene.factory()?.(
         document.createElement("div"),
@@ -1059,8 +1105,11 @@ describe("battlefield details", () => {
         () => {},
       );
     });
-    const field = () => scene.options()?.getSnapshot().battle;
-    expect(field()).toBe(battle);
+    const snapshot = () => scene.options()?.getSnapshot();
+    expect(snapshot()?.battle).toBe(battle);
+    expect(snapshot()?.action).toBe(selectedAction);
+    expect(snapshot()?.settled).toBe(false);
+    refresh.mockClear();
     const settled = {
       ...battle,
       version: battle.version + 1,
@@ -1070,13 +1119,19 @@ describe("battlefield details", () => {
         curHealth: user.userId === "player" ? 50 : 0,
       })),
     };
-    rerender({ battle: settled, result: result(), isPending: false });
-    expect(field()?.usersState.find((user) => user.userId === "player")).toMatchObject({
+    rerender({ battle: settled, result: result(), isPending: false }, selectedAction);
+    expect(snapshot()?.settled).toBe(true);
+    expect(snapshot()?.action).toBeUndefined();
+    expect(refresh).toHaveBeenCalled();
+    expect(
+      snapshot()?.battle.usersState.find((user) => user.userId === "player"),
+    ).toMatchObject({
       leftBattle: false,
       curHealth: 50,
     });
     expect(
-      field()?.usersState.find((user) => user.userId === "opponent")?.curHealth,
+      snapshot()?.battle.usersState.find((user) => user.userId === "opponent")
+        ?.curHealth,
     ).toBe(0);
     expect(
       settled.usersState.find((user) => user.userId === "player")?.leftBattle,
@@ -1234,5 +1289,50 @@ describe("battlefield details", () => {
     expect(tooltip).toContain("ground effects");
     expect(tooltip.match(/poison/g)).toHaveLength(1);
     expect(tooltip).not.toContain("visual");
+  });
+
+  it("clears hover tooltips and pinned aggro cards immediately while a settled result is held", async () => {
+    const store = getDefaultStore();
+    const poison = {
+      ...makeEffect("poison", { power: 5, rounds: 2 }),
+      id: "poison-1",
+      longitude: 3,
+      latitude: 2,
+    } as never;
+    const base = makeBattle({ groundEffects: [poison] });
+    const battle = {
+      ...base,
+      usersState: base.usersState.map((user) =>
+        user.userId === "minion" ? { ...user, direction: "left" as const } : user,
+      ),
+    };
+    const scene = startScene();
+    const { view, rerender } = mount(
+      { battle, result: null, isPending: false },
+      { showAggro: true },
+    );
+    await act(async () => {
+      await scene.factory()?.(
+        document.createElement("div"),
+        new AbortController().signal,
+        () => {},
+      );
+    });
+    act(() => scene.options()?.onTap({ col: 3, row: 2 } as never, opponent));
+    act(() => scene.options()?.onHover(opponent as never));
+    expect(view.getByRole("tooltip").textContent).toContain("Aggro");
+
+    const settled = { ...battle, version: battle.version + 1 };
+    try {
+      store.set(combatHeldResultAtom, settled.version);
+      rerender({ battle: settled, result: result(), isPending: false });
+      expect(view.queryByText("You Won")).toBeNull();
+      expect(view.queryByRole("tooltip")).toBeNull();
+      // Even a late hover event cannot reopen details while settled.
+      act(() => scene.options()?.onHover(opponent as never));
+      expect(view.queryByRole("tooltip")).toBeNull();
+    } finally {
+      store.set(combatHeldResultAtom, undefined);
+    }
   });
 });

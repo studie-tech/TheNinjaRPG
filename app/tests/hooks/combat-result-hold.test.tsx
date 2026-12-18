@@ -41,6 +41,21 @@ it("keeps results hidden for one second after the final replay catches up", () =
   expect(result.current.heldResultVersion).toBeUndefined();
 });
 
+it("shows the result at once when the player taps past the replay", () => {
+  const { result } = mount();
+  // Nothing is held outside a replay, so a tap there changes nothing.
+  act(() => result.current.skipResultHold());
+  expect(result.current.heldResultVersion).toBeUndefined();
+  act(() => result.current.setHeldResultVersion(4));
+  act(() => vi.advanceTimersByTime(300));
+  act(() => result.current.skipResultHold());
+  expect(result.current.heldResultVersion).toBeUndefined();
+  // The replay's own pause, reported after the skip, cannot hold the result again.
+  act(() => result.current.onResultPresented(4));
+  act(() => vi.advanceTimersByTime(12000));
+  expect(result.current.heldResultVersion).toBeUndefined();
+});
+
 it("releases results if the renderer never finishes", () => {
   const { result } = mount();
   act(() => result.current.setHeldResultVersion(4));
@@ -71,4 +86,75 @@ it("clears the shared hold and its timers when the battlefield unmounts", () => 
   store.set(combatHeldResultAtom, 7);
   act(() => vi.advanceTimersByTime(12000));
   expect(store.get(combatHeldResultAtom)).toBe(7);
+});
+
+const fireButtonClick = (button: HTMLButtonElement) => {
+  const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+  button.dispatchEvent(event);
+  return event;
+};
+
+it("swallows only the single trailing click after skipping a held result", () => {
+  const { result } = mount();
+  const button = document.createElement("button");
+  document.body.appendChild(button);
+  let clicks = 0;
+  button.addEventListener("click", () => {
+    clicks++;
+  });
+  try {
+    // Calling skip when nothing is held must not swallow later clicks.
+    act(() => result.current.skipResultHold());
+    expect(fireButtonClick(button).defaultPrevented).toBe(false);
+    expect(clicks).toBe(1);
+
+    // Skipping a held result drops the tap's trailing click, then lets the next click act.
+    act(() => result.current.setHeldResultVersion(4));
+    act(() => result.current.skipResultHold());
+    expect(fireButtonClick(button).defaultPrevented).toBe(true);
+    expect(clicks).toBe(1);
+    expect(fireButtonClick(button).defaultPrevented).toBe(false);
+    expect(clicks).toBe(2);
+  } finally {
+    button.remove();
+  }
+});
+
+it("disarms the trailing-click guard on a new gesture, timeout, or unmount", () => {
+  const button = document.createElement("button");
+  document.body.appendChild(button);
+  let clicks = 0;
+  button.addEventListener("click", () => {
+    clicks++;
+  });
+  try {
+    const first = mount();
+    act(() => first.result.current.setHeldResultVersion(4));
+    act(() => first.result.current.skipResultHold());
+    button.dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
+    fireButtonClick(button);
+    expect(clicks).toBe(1);
+
+    act(() => first.result.current.setHeldResultVersion(4));
+    act(() => first.result.current.skipResultHold());
+    document.dispatchEvent(
+      new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    fireButtonClick(button);
+    expect(clicks).toBe(2);
+
+    act(() => first.result.current.setHeldResultVersion(4));
+    act(() => first.result.current.skipResultHold());
+    act(() => vi.advanceTimersByTime(500));
+    fireButtonClick(button);
+    expect(clicks).toBe(3);
+
+    act(() => first.result.current.setHeldResultVersion(4));
+    act(() => first.result.current.skipResultHold());
+    first.unmount();
+    fireButtonClick(button);
+    expect(clicks).toBe(4);
+  } finally {
+    button.remove();
+  }
 });

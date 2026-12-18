@@ -140,6 +140,7 @@ beforeEach(() => {
   getDefaultStore().set(chatPanelAtom, { owner: null, tab: "tavern" });
   getDefaultStore().set(sceneCharactersAtom, []);
   getDefaultStore().set(confirmedTravelHrefAtom, null);
+  getDefaultStore().set(UserContext.combatHeldResultAtom, undefined);
   for (const fn of [
     state.push,
     state.replace,
@@ -1191,6 +1192,92 @@ describe("fight placement", () => {
         .getByText("you held your ground on your very first day", { exact: false })
         .className.includes("max-md:hidden"),
     ).toBe(false);
+  });
+
+  it("omits the coach footer fieldset while a held battle result hides the action callout", () => {
+    const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
+    getDefaultStore().set(UserContext.combatHeldResultAtom, 7);
+    const view = show(claim, {}, "/combat");
+    const panel = document.getElementById("tutorial-assistant-panel")!;
+    expect(panel.querySelectorAll("fieldset")).toHaveLength(1);
+    expect(view.queryByText("Tap Continue to collect your reward.")).toBeNull();
+    act(() => {
+      getDefaultStore().set(UserContext.combatHeldResultAtom, undefined);
+    });
+    expect(panel.querySelectorAll("fieldset")).toHaveLength(2);
+    expect(view.getByText("Tap Continue to collect your reward.")).toBeTruthy();
+    expect(panel.querySelector("[data-lead-folded]")).toBeNull();
+  });
+
+  it("resets outside-tap fold state when combat-claim-reward moves from /combat to /profile", () => {
+    const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
+    const view = show(
+      claim,
+      {},
+      "/combat",
+      <Target id="return" box={new DOMRect(80, 40, 180, 48)} />,
+    );
+    const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
+    // Taller than half the viewport so outside taps fold the lead, while staying clear
+    // of the target at y=40..88 so startFolded stays false.
+    dock.getBoundingClientRect = () => new DOMRect(0, 350, 343, 418);
+    for (const lead of dock.querySelectorAll("fieldset > div")) {
+      Object.defineProperty(lead, "scrollHeight", { configurable: true, value: 200 });
+    }
+    fireEvent.pointerDown(document.body);
+    expect(dock.querySelector("[data-lead-folded]")).toBeTruthy();
+
+    state.pathname = "/profile";
+    view.rerender(
+      <>
+        <Target id="tutorial-objective-claim" box={new DOMRect(80, 40, 180, 48)} />
+        {assistant()}
+      </>,
+    );
+    expect(view.getByText("Tap Claim to collect your reward.")).toBeTruthy();
+    expect(dock.querySelector("[data-lead-folded]")).toBeNull();
+  });
+
+  it("folds the post-battle Continue lesson on a crowded short screen and resets Show all on /profile", async () => {
+    const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
+    const originalInnerHeight = window.innerHeight;
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 480 });
+    try {
+      const view = show(
+        claim,
+        {},
+        "/combat",
+        <Target id="return" box={new DOMRect(80, 120, 180, 140)} />,
+      );
+      const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
+      // On a short screen the dock at y=150..460 overlaps #return (y=120..260)
+      // with less room above it than the target's height plus clearance.
+      dock.getBoundingClientRect = () => new DOMRect(0, 150, 360, 310);
+      await waitFor(
+        () => expect(dock.querySelector("[data-lead-folded]")).toBeTruthy(),
+        { timeout: 3000 },
+      );
+      fireEvent.click(view.getByRole("button", { name: "Show all" }));
+      expect(dock.querySelector("[data-lead-folded]")).toBeNull();
+
+      state.pathname = "/profile";
+      view.rerender(
+        <>
+          <Target id="tutorial-objective-claim" box={new DOMRect(80, 120, 180, 140)} />
+          {assistant()}
+        </>,
+      );
+      expect(view.getByText("Tap Claim to collect your reward.")).toBeTruthy();
+      await waitFor(
+        () => expect(dock.querySelector("[data-lead-folded]")).toBeTruthy(),
+        { timeout: 3000 },
+      );
+    } finally {
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: originalInnerHeight,
+      });
+    }
   });
 
   it.each([0, 1])(

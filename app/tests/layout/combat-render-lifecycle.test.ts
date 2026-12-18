@@ -10,7 +10,12 @@ import { createFrameLoop } from "@/libs/rendering/frameLoop";
 import { userBattleAtom } from "@/utils/UserContext";
 import { makeCompleteBattle } from "../setup/combat";
 import { deferred } from "../setup/deferred";
-import { readSource, runInScope, sliceCall } from "../setup/sourceSlice";
+import {
+  readSource,
+  runInScope,
+  sliceCall,
+  sliceExpressionAfter,
+} from "../setup/sourceSlice";
 
 afterEach(cleanup);
 const source = readSource("layout/Combat.tsx");
@@ -29,6 +34,7 @@ it("keeps shared battle state when the battlefield scene unmounts", () => {
       useEffect,
       combat: { scene: { current: null }, isReady: true },
       battleState: { battle },
+      settledResult: null,
       props: {},
       gameAssets: [],
       userData: undefined,
@@ -510,4 +516,64 @@ it("retains a peer's terminal result when an earlier action response arrives", a
     result: null,
   });
   expect(state).toEqual({ battle, result, isPending: false });
+});
+
+it("goes on to a decided battle's result when its field is tapped", () => {
+  const body = sliceExpressionAfter(
+    source,
+    /const onTap = \(target: TerrainHex \| undefined, character\?: CombatHover\) => /,
+  );
+  let skips = 0;
+  let actions = 0;
+  const scope = {
+    onTap: (_target: object | undefined, _character?: object) => {},
+    resultRef: { current: { outcome: "Won" } as object | null },
+    skipResultHold: () => {
+      skips++;
+    },
+    touchDetailsOpenRef: { current: false },
+    suppressClickUntilRef: { current: 0 },
+    battleRef: { current: null },
+    actionRef: { current: undefined },
+    gridRef: { current: null },
+    userIdRef: { current: "player" },
+    precomputedActionsRef: { current: [] },
+    timeDiff: 0,
+    suid: "player",
+    config: { showAggro: false },
+    aggro: new Map(),
+    setReachMiss() {},
+    setAggroTarget() {},
+    inspectsBattlefieldTap: () => false,
+    validateActionTarget: () => ({ isValid: false }),
+    performAction: () => {
+      actions++;
+    },
+  };
+  runInScope(`onTap = (target, character) => ${body};`, scope);
+  // Dismissing a long-press inspection tooltip does not skip the final replay.
+  scope.touchDetailsOpenRef.current = true;
+  scope.onTap({ col: 1, row: 1 }, { userId: "enemy" });
+  expect(skips).toBe(0);
+  scope.touchDetailsOpenRef.current = false;
+  scope.suppressClickUntilRef.current = Date.now() + 600;
+  scope.onTap({ col: 1, row: 1 }, { userId: "enemy" });
+  expect(skips).toBe(0);
+  scope.suppressClickUntilRef.current = 0;
+  // The deciding blow's replay is skipped even if cursor is still wait, and acts on nothing else.
+  document.body.style.cursor = "wait";
+  scope.onTap({ col: 1, row: 1 }, { userId: "enemy" });
+  expect(skips).toBe(1);
+  expect(actions).toBe(0);
+  // Tapping non-hex canvas space (sky, rim, margins) also skips the held replay.
+  scope.onTap(undefined);
+  expect(skips).toBe(2);
+  expect(actions).toBe(0);
+  document.body.style.cursor = "default";
+  // In a live battle, a hex tap is the player's move and an off-hex tap is a no-op.
+  scope.resultRef.current = null;
+  scope.onTap(undefined);
+  scope.onTap({ col: 1, row: 1 });
+  expect(skips).toBe(2);
+  expect(actions).toBe(0);
 });

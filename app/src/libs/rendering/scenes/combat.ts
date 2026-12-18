@@ -104,7 +104,7 @@ export const createCombatScene = async (options: {
   signal: AbortSignal;
   onError: (error: unknown) => void;
   getSnapshot: () => CombatSceneSnapshot;
-  onTap: (tile: TerrainHex, character?: CombatHover) => void;
+  onTap: (tile: TerrainHex | undefined, character?: CombatHover) => void;
   onHover: (hover: CombatHover | null) => void;
   onZoom: (zoom: number) => void;
   /** Immediate view state for camera controls; saved zoom keeps its existing debounce and bounds. */
@@ -469,16 +469,16 @@ export const createCombatScene = async (options: {
       game.invalidate();
     };
     publishCamera();
+    const canPan = () => !options.focus && zoom > frameBounds.minimumZoom;
     const controls = createMapControls(game, {
       enabled: () => options.interactive !== false,
       tap: (x, y) => {
-        const tile = tileAt(x, y);
-        if (!tile) return;
-        const actor = actors.hit(x, y);
-        const bounds = game.canvas.getBoundingClientRect();
+        const tile = tileAt(x, y) ?? undefined;
+        const actor = tile ? actors.hit(x, y) : null;
+        const bounds = actor ? game.canvas.getBoundingClientRect() : null;
         options.onTap(
           tile,
-          actor
+          actor && bounds
             ? {
                 tileKey: `${actor.tile.col},${actor.tile.row}`,
                 userId: actor.userId,
@@ -491,7 +491,7 @@ export const createCombatScene = async (options: {
         );
       },
       pan: (dx, dy) => {
-        if (zoom <= frameBounds.minimumZoom || options.focus) return;
+        if (!canPan()) return;
         hasManualCamera = true;
         camera = { x: camera.x - dx / scale(), y: camera.y + dy / scale() };
         transform();
@@ -674,21 +674,26 @@ export const createCombatScene = async (options: {
       snapshot: CombatSceneSnapshot,
       hovered: TerrainHex | null,
     ) => {
+      const settled = !!snapshot.settled;
+      const hoveredTile = settled ? null : hovered;
+      const action = settled ? undefined : snapshot.action;
       // The active actor only changes with the battle or once its round deadline passes.
       const expired =
+        !settled &&
         Date.now() -
           snapshot.timeDiff -
           new Date(snapshot.battle.roundStartAt).getTime() >=
-        COMBAT_SECONDS * 1000;
+          COMBAT_SECONDS * 1000;
       const inputs = [
         snapshot.battle,
         snapshot.userId,
-        snapshot.action?.id,
+        action?.id,
         snapshot.actions,
         snapshot.timeDiff,
         snapshot.revision,
+        settled,
         expired,
-        hovered?.name,
+        hoveredTile?.name,
         scale(),
       ];
       if (
@@ -700,15 +705,16 @@ export const createCombatScene = async (options: {
       const user = snapshot.battle.usersState.find(
         (user) => user.userId === snapshot.userId,
       );
-      const action = snapshot.action;
       const active =
-        user &&
-        calcActiveUser(snapshot.battle, user.userId, snapshot.timeDiff, {
-          precomputedUserId: user.userId,
-          precomputedActions: snapshot.actions,
-        }).actor;
+        !settled && user
+          ? calcActiveUser(snapshot.battle, user.userId, snapshot.timeDiff, {
+              precomputedUserId: user.userId,
+              precomputedActions: snapshot.actions,
+            }).actor
+          : undefined;
       const sessionUserId = snapshot.viewer?.userId;
       const canUse =
+        !settled &&
         !!user &&
         active?.userId === user.userId &&
         (!sessionUserId ||
@@ -722,8 +728,8 @@ export const createCombatScene = async (options: {
           longitude: user?.longitude ?? 0,
           latitude: user?.latitude ?? 0,
           canUseTile: canUse,
-          hoverTileName: hovered?.name ?? "",
-        }) + JSON.stringify([snapshot.revision ?? 0, scale()]);
+          hoverTileName: hoveredTile?.name ?? "",
+        }) + JSON.stringify([snapshot.revision ?? 0, scale(), settled]);
       if (key === highlightKey) return;
       highlightKey = key;
       for (const graphics of outlineLayers.values()) graphics.clear();
@@ -733,7 +739,7 @@ export const createCombatScene = async (options: {
         user,
         action,
         actions: snapshot.actions,
-        hovered,
+        hovered: hoveredTile,
         canUse,
         timeDiff: snapshot.timeDiff,
         targetTiles: snapshot.targetTiles,
@@ -977,12 +983,11 @@ export const createCombatScene = async (options: {
       }
       drawHighlights(snapshot, tile);
       let cursor = nextCombatHoverCursor(desiredCursor, document.body.style.cursor);
-      if (
-        options.interactive !== false &&
-        !options.focus &&
-        zoom > frameBounds.minimumZoom &&
-        document.body.style.cursor !== "wait"
-      ) {
+      const isInteractive = options.interactive !== false;
+      const isPannable = isInteractive && canPan();
+      if (snapshot.settled && isInteractive) {
+        cursor = isPannable && controls.dragging() ? "grabbing" : "pointer";
+      } else if (isPannable && document.body.style.cursor !== "wait") {
         if (controls.dragging()) cursor = "grabbing";
         else if (desiredCursor === "default") cursor = "grab";
       }
@@ -990,13 +995,18 @@ export const createCombatScene = async (options: {
       if (game.canvas.style.cursor !== cursor) game.canvas.style.cursor = cursor;
       const hoverTile = actor?.tile ?? tile;
       const hasGround =
+        !snapshot.settled &&
         hoverTile &&
         view.battle.groundEffects.some(
           (effect) =>
             effect.longitude === hoverTile.col && effect.latitude === hoverTile.row,
         );
       const hover =
-        pointer && hoverTile && snapshot.inspect && (actor || hoverUser || hasGround)
+        !snapshot.settled &&
+        pointer &&
+        hoverTile &&
+        snapshot.inspect &&
+        (actor || hoverUser || hasGround)
           ? {
               tileKey: `${hoverTile.col},${hoverTile.row}`,
               userId: actor?.userId ?? hoverUser,
@@ -1110,6 +1120,8 @@ export type CombatSceneSnapshot = {
   userId: string;
   viewer?: Pick<UserData, "userId" | "avatar" | "avatarLight" | "username">;
   action?: CombatAction;
+  /** The battle is decided and holding its result on the field; a tap skips the replay. */
+  settled?: boolean;
   /** Public performed-action details, bound to the exact cue the scene presents. */
   presentationAction?: CombatPresentationAction;
   /** Saved action version for recordings without live playback steps. */

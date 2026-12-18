@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { Assets, Container, Texture, UniformGroup } from "pixi.js";
 import type { GameAsset } from "@/drizzle/schema";
+import * as combatActions from "@/libs/combat/actions";
 import type { GroundEffect } from "@/libs/combat/types";
 import { hexGridHeightRatio } from "@/libs/hexgrid";
+import * as combatHighlights from "@/libs/rendering/combatHighlights";
 import { AMBIENT_FRAME_RATE } from "@/libs/rendering/frameLoop";
+import * as hexTerrain from "@/libs/rendering/primitives/terrain";
 import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
 import * as runtime from "@/libs/rendering/runtime";
 import {
@@ -37,6 +40,7 @@ const setup = async (
     groundEffects?: GroundEffect[];
     assets?: GameAsset[];
     footprintRadius?: number;
+    focus?: { x: number; y: number };
   } = {},
   initialFrames = true,
 ) => {
@@ -108,6 +112,7 @@ const setup = async (
   } as unknown as GameRenderer;
   vi.spyOn(runtime, "createGameRenderer").mockResolvedValue(game);
   const onTap = vi.fn(),
+    onHover = vi.fn(),
     onZoom = vi.fn(),
     onCameraChange = vi.fn(),
     scene = await createCombatScene({
@@ -116,12 +121,13 @@ const setup = async (
       onError: vi.fn(),
       getSnapshot: () => snapshot,
       onTap,
-      onHover: vi.fn(),
+      onHover,
       onZoom,
       onCameraChange,
       play() {},
       initialZoom: zoom,
       lightLayout,
+      focus: extra.focus,
       seed: "dANJxSd487DEuvNbNVZOK",
     });
   cleanups.push(scene.dispose);
@@ -173,6 +179,7 @@ const setup = async (
     drag,
     refresh,
     onTap,
+    onHover,
     onZoom,
     onCameraChange,
     resize: () => resize(390, height),
@@ -536,5 +543,190 @@ describe("combat camera gestures", () => {
       tick(600);
       expect(pace).toHaveBeenLastCalledWith(true, AMBIENT_FRAME_RATE);
     }
+  });
+
+  it("reports taps on non-hex canvas space with an undefined tile", async () => {
+    const { event, onTap } = await setup(1, true, { footprintRadius: 2 });
+    // Top corner lies in the sky/margin outside hex terrain.
+    event("pointerdown", 2, 2);
+    event("pointerup", 2, 2);
+    expect(onTap).toHaveBeenCalledTimes(1);
+    expect(onTap).toHaveBeenCalledWith(undefined, undefined);
+  });
+
+  it("clears targeting outlines and shows a pointer cursor while settled on the field", async () => {
+    const { game, world, scene, getSnapshot, patchSnapshot, event, tick } =
+      await setup(2);
+    const action = {
+      id: "move",
+      name: "Move",
+      range: 2,
+      actionCostPerc: 25,
+      target: "EMPTY_GROUND",
+      method: "SINGLE",
+      effects: [{ type: "move" }],
+    } as unknown as CombatSceneSnapshot["action"];
+    const terrain = world.children[0] as Container;
+    const outlinePaths = () =>
+      terrain.children
+        .filter((child) => child.label === "combat-grid-outlines")
+        .reduce(
+          (sum, child) =>
+            sum +
+            ((child as { context?: { instructions?: unknown[] } }).context?.instructions
+              ?.length ?? 0),
+          0,
+        );
+
+    patchSnapshot({ action, actions: [action!] });
+    scene.refresh();
+    tick();
+    expect(outlinePaths()).toBeGreaterThan(0);
+    // Zoomed idle canvas uses grab on non-targetable areas before settlement.
+    event("pointermove", 2, 2);
+    tick();
+    expect(game.canvas.style.cursor).toBe("grab");
+
+    // Once settled, targeting highlights clear and cursor prompts clicking to skip.
+    patchSnapshot({
+      battle: { ...getSnapshot().battle },
+      action,
+      actions: [action!],
+      settled: true,
+    });
+    scene.refresh();
+    tick();
+    expect(outlinePaths()).toBe(0);
+    expect(game.canvas.style.cursor).toBe("pointer");
+
+    // Dragging a zoomed settled field shows grabbing, then returns to pointer.
+    event("pointerdown", 195, game.renderer.height / 2);
+    event("pointermove", 225, game.renderer.height / 2 + 15);
+    tick();
+    expect(game.canvas.style.cursor).toBe("grabbing");
+    event("pointerup", 225, game.renderer.height / 2 + 15);
+    tick();
+    expect(game.canvas.style.cursor).toBe("pointer");
+
+    // When panning is disabled at minimum zoom, dragging a settled field keeps pointer.
+    scene.resetCamera();
+    tick();
+    event("pointerdown", 195, game.renderer.height / 2);
+    event("pointermove", 225, game.renderer.height / 2 + 15);
+    tick();
+    expect(game.canvas.style.cursor).toBe("pointer");
+    event("pointerup", 225, game.renderer.height / 2 + 15);
+    tick();
+    expect(game.canvas.style.cursor).toBe("pointer");
+  });
+
+  it("keeps the pointer cursor while dragging a settled field in focus mode", async () => {
+    const { game, scene, getSnapshot, patchSnapshot, event, tick } = await setup(
+      2,
+      true,
+      { focus: { x: 0.5, y: 0.5 } },
+    );
+    patchSnapshot({ battle: { ...getSnapshot().battle }, settled: true });
+    scene.refresh();
+    tick();
+    expect(game.canvas.style.cursor).toBe("pointer");
+    event("pointerdown", 195, game.renderer.height / 2);
+    event("pointermove", 225, game.renderer.height / 2 + 15);
+    tick();
+    expect(game.canvas.style.cursor).toBe("pointer");
+    event("pointerup", 225, game.renderer.height / 2 + 15);
+    tick();
+    expect(game.canvas.style.cursor).toBe("pointer");
+  });
+
+  it("clears and suppresses hover inspection once the battlefield is settled", async () => {
+    const { world, scene, user, getSnapshot, patchSnapshot, event, tick, onHover } =
+      await setup(1);
+    const tile = scene.grid.getHex({ col: user.longitude, row: user.latitude })!;
+    const tileX = world.position.x + tile.x * world.scale.x;
+    const tileY = world.position.y - tile.y * world.scale.x;
+
+    event("pointermove", tileX, tileY);
+    tick();
+    expect(onHover).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        tileKey: `${user.longitude},${user.latitude}`,
+        userId: user.userId,
+      }),
+    );
+
+    onHover.mockClear();
+    patchSnapshot({ battle: { ...getSnapshot().battle }, settled: true });
+    scene.refresh();
+    tick();
+    expect(onHover).toHaveBeenCalledTimes(1);
+    expect(onHover).toHaveBeenLastCalledWith(null);
+
+    onHover.mockClear();
+    event("pointermove", tileX + 1, tileY + 1);
+    tick();
+    expect(onHover).not.toHaveBeenCalled();
+  });
+
+  it("skips highlight recomputation and terrain tint uploads while hovering a settled field", async () => {
+    const originalCreateHexTerrain = hexTerrain.createHexTerrain;
+    const setTintsSpy = vi.fn();
+    vi.spyOn(hexTerrain, "createHexTerrain").mockImplementation(async (...args) => {
+      const terrain = await originalCreateHexTerrain(...args);
+      const originalSetTints = terrain.setTints;
+      terrain.setTints = (tints) => {
+        setTintsSpy(tints);
+        return originalSetTints(tints);
+      };
+      return terrain;
+    });
+    const highlightPlanSpy = vi.spyOn(combatHighlights, "combatHighlightPlan");
+    const calcActiveUserSpy = vi.spyOn(combatActions, "calcActiveUser");
+
+    const { world, scene, user, getSnapshot, patchSnapshot, event, tick } =
+      await setup(1);
+    const tileA = scene.grid.getHex({ col: user.longitude, row: user.latitude })!;
+    const tileB = scene.grid.getHex({ col: user.longitude + 1, row: user.latitude })!;
+    const toClient = (hex: typeof tileA) => ({
+      x: world.position.x + hex.x * world.scale.x,
+      y: world.position.y - hex.y * world.scale.x,
+    });
+
+    patchSnapshot({ battle: { ...getSnapshot().battle }, settled: true });
+    scene.refresh();
+    tick();
+
+    expect(setTintsSpy).toHaveBeenCalled();
+    expect(highlightPlanSpy).toHaveBeenCalled();
+    setTintsSpy.mockClear();
+    highlightPlanSpy.mockClear();
+    calcActiveUserSpy.mockClear();
+
+    const posA = toClient(tileA);
+    const posB = toClient(tileB);
+    event("pointermove", posA.x, posA.y);
+    tick();
+    event("pointermove", posB.x, posB.y);
+    tick();
+
+    expect(setTintsSpy).not.toHaveBeenCalled();
+    expect(highlightPlanSpy).not.toHaveBeenCalled();
+    expect(calcActiveUserSpy).not.toHaveBeenCalled();
+
+    // Action or clock changes while settled still keep highlights cached and skip active-user checks.
+    patchSnapshot({
+      action: { id: "move" } as unknown as CombatSceneSnapshot["action"],
+      timeDiff: -120_000,
+      settled: true,
+    });
+    tick();
+    expect(calcActiveUserSpy).not.toHaveBeenCalled();
+    expect(highlightPlanSpy).not.toHaveBeenCalled();
+    expect(setTintsSpy).not.toHaveBeenCalled();
+
+    // Even when a new battle reference forces sync() while settled, active-user calculation stays skipped.
+    patchSnapshot({ battle: { ...getSnapshot().battle }, settled: true });
+    tick();
+    expect(calcActiveUserSpy).not.toHaveBeenCalled();
   });
 });

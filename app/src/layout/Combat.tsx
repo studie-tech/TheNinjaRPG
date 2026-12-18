@@ -114,12 +114,13 @@ interface CombatProps {
 const Combat: React.FC<CombatProps> = (props) => {
   // Destructure props
   const { ref, battleState, setBattleState, config } = props;
-  const { heldResultVersion, setHeldResultVersion, onResultPresented } =
+  const { heldResultVersion, setHeldResultVersion, onResultPresented, skipResultHold } =
     useCombatResultHold(battleState.battle?.id);
   /** Settled outcome; everything that acts on the battle reads this, not the display. */
   const settledResult = battleState.result;
   /** The result screen, once the field has replayed the action that decided the battle. */
   const result = heldResultVersion === undefined ? settledResult : null;
+  const hasScene = !!battleState.battle && !result;
   const utils = api.useUtils();
 
   // State
@@ -199,8 +200,9 @@ const Combat: React.FC<CombatProps> = (props) => {
     () => () => {
       setPresentedBattle(null);
       setPresentedLogVersion(undefined);
+      setPendingAction(undefined);
     },
-    [battleState.battle?.id, setPresentedBattle, setPresentedLogVersion],
+    [battleId, hasScene, setPresentedBattle, setPresentedLogVersion, setPendingAction],
   );
   const {
     data: userData,
@@ -368,7 +370,7 @@ const Combat: React.FC<CombatProps> = (props) => {
   // Scene callbacks and its snapshot follow each committed render through these refs.
   const sceneSnapshot = useRef<CombatSceneSnapshot | null>(null);
   const combatCallbacks = useRef({
-    onTap: (_tile: TerrainHex, _character?: CombatHover) => {},
+    onTap: (_tile: TerrainHex | undefined, _character?: CombatHover) => {},
     onPresent: (_presented: CombatPresented) => {},
   });
   const combat = useGameScene(
@@ -410,7 +412,7 @@ const Combat: React.FC<CombatProps> = (props) => {
         },
       }),
     `${battleId}:${lightLayout}`,
-    !!battleState.battle && !result,
+    hasScene,
   );
   const webglError = combat.error;
 
@@ -873,14 +875,12 @@ const Combat: React.FC<CombatProps> = (props) => {
     if (caughtUp && !actionInFlightRef.current) setPendingAction(undefined);
     if (caughtUp) onResultPresented(battle.version);
   };
-  const onTap = (target: TerrainHex, character?: CombatHover) => {
-    if (
-      touchDetailsOpenRef.current ||
-      Date.now() < suppressClickUntilRef.current ||
-      document.body.style.cursor === "wait" ||
-      resultRef.current
-    )
+  const onTap = (target: TerrainHex | undefined, character?: CombatHover) => {
+    if (touchDetailsOpenRef.current || Date.now() < suppressClickUntilRef.current)
       return;
+    // Once the battle is decided, a tap on the field goes on to its result.
+    if (resultRef.current) return skipResultHold();
+    if (!target || document.body.style.cursor === "wait") return;
     const battle = battleRef.current,
       action = actionRef.current,
       grid = gridRef.current;
@@ -953,7 +953,8 @@ const Combat: React.FC<CombatProps> = (props) => {
     sceneSnapshot.current = fieldBattle
       ? {
           battle: fieldBattle,
-          action: props.action,
+          action: settledResult ? undefined : props.action,
+          settled: !!settledResult,
           actions: precomputedActions,
           userId: props.userId,
           viewer: userData,
@@ -1045,6 +1046,7 @@ const Combat: React.FC<CombatProps> = (props) => {
     combat.scene.current?.refresh();
   }, [
     battleState.battle,
+    settledResult,
     props.action,
     props.userId,
     gameAssets,
@@ -1061,7 +1063,7 @@ const Combat: React.FC<CombatProps> = (props) => {
     dismissHoverDetails();
     setAggroTarget(null);
     setReachMiss(undefined);
-  }, [battleId, result, config.showAggro, selectedActionId]);
+  }, [battleId, settledResult, config.showAggro, selectedActionId]);
   // The answer to a tap out of reach fades once read, and when the field moves on.
   useEffect(() => {
     if (!reachMiss) return;
@@ -1114,7 +1116,9 @@ const Combat: React.FC<CombatProps> = (props) => {
           id={TUTORIAL_COMBAT_TILE_ID}
           onPlaced={announceTutorialLayout}
         />
-        {!result && <CombatReachNotice anchors={fieldAnchors} notice={reachMiss} />}
+        {!settledResult && (
+          <CombatReachNotice anchors={fieldAnchors} notice={reachMiss} />
+        )}
       </div>
 
       {!result &&
@@ -1144,7 +1148,7 @@ const Combat: React.FC<CombatProps> = (props) => {
       )}
 
       {/* Character clicks reveal aggro; hover and long-press reveal effects. */}
-      {!result && detailsTarget && detailsEffects && (
+      {!settledResult && detailsTarget && detailsEffects && (
         <div
           role="tooltip"
           ref={hoverTooltipRef}
