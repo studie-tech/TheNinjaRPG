@@ -673,7 +673,17 @@ it.each([
 it.each([
   ["shoot", undefined, "shuriken", ["hand-1"]],
   ["crossbow", undefined, "shuriken", ["hand-1"]],
-  ["die", "dagger", "shuriken", ["elbow1", "hand-1"]],
+  ["die", "dagger", "shuriken", ["elbow1", "elbow-1", "hand-1"]],
+  ["die", "whip", "bow", ["elbow1", "hand-1"]],
+  ["block", "bow", undefined, ["elbow1"]],
+  ["punch", "spear", "bow", ["arm1"]],
+  ["spellcast", "axe", "sickle", ["hand1"]],
+  ["thrust", "spear", "bow", ["elbow1"]],
+  ["hurt", "spear", "axe", ["elbow1"]],
+  ["hurt", "fan", "bow", ["elbow1"]],
+  ["slash", "blade", undefined, ["elbow1"]],
+  ["slash", "cloakedBlade", "fan", ["elbow1"]],
+  ["thrust", "spear", "axe", []],
   ["die", "katana", undefined, ["elbow1"]],
   ["die", "blade", undefined, ["hand1"]],
   ["block", "blade", "axe", ["hand-1"]],
@@ -682,7 +692,7 @@ it.each([
 ] as const)(
   "fits plate during %s with %s and %s",
   (name, leftCarry, rightCarry, joints) => {
-    const tracks = ["elbow1", "hand1", "hand-1"].map(
+    const tracks = ["arm1", "elbow1", "elbow-1", "hand1", "hand-1"].map(
       (bone) =>
         new QuaternionKeyframeTrack(
           `${bone}.quaternion`,
@@ -698,6 +708,15 @@ it.each([
     expect(composeCharacterOutfitMotion(clip, outfit)).toBe(plated);
     for (const [i, track] of tracks.entries()) {
       if (joints.some((joint) => track.name === `${joint}.quaternion`)) {
+        if (name === "slash") {
+          const values = plated.tracks[i]?.values;
+          expect(values?.slice(0, 8)).toEqual(plain.tracks[i]?.values.slice(0, 8));
+          expect(values?.slice(8, 12)).not.toEqual(
+            plain.tracks[i]?.values.slice(8, 12),
+          );
+          expect(values?.slice(12)).toEqual(plain.tracks[i]?.values.slice(12));
+          continue;
+        }
         expect(plated.tracks[i]?.values.slice(4, 8)).not.toEqual(
           plain.tracks[i]?.values.slice(4, 8),
         );
@@ -705,7 +724,12 @@ it.each([
           expect(plated.tracks[i]?.values.slice(8)).toEqual(
             plain.tracks[i]?.values.slice(8),
           );
-      } else expect(plated.tracks[i]).toBe(plain.tracks[i]);
+      } else if (plain.tracks[i] === track) {
+        expect(plated.tracks[i]).toBe(track);
+      } else {
+        // Bow adjustments run on both clips and clone the grip track for each.
+        expect(plated.tracks[i]).toEqual(plain.tracks[i]);
+      }
     }
   },
 );
