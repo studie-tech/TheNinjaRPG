@@ -6491,6 +6491,17 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "unkei-no-kami", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261019-v3-6NVIZ4OQm9WFgHgXKqVIW-main-2d9263002e18.webp",
+        "ai-sprite-20261019-v3-6NVIZ4OQm9WFgHgXKqVIW-thumbnail-56e7f95e9fe4.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "thornelure", color: "brown" }],
       },
       files: [

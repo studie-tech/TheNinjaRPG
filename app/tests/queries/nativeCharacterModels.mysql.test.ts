@@ -411,6 +411,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["guard-body", "body", true],
       ["guard-head", "head", true],
       ["probe-dummy", "body", true],
+      ["unkei-no-kami", "body", true],
       ["thornelure", "body", true],
       ["drowned-gatekeeper", "body", true],
       ["shuten-doji", "body", true],
@@ -558,6 +559,7 @@ describeWithDatabase("native character catalog migration", () => {
     await db.insert(gameAsset).values([
       { ...asset, id: "training-dummy", name: "Custom dummy" },
       { ...asset, id: "probe-dummy", name: "Custom target figure" },
+      { ...asset, id: "unkei-no-kami", name: "Custom unkei-no-kami" },
       { ...asset, id: "thornelure", name: "Custom thornelure" },
       { ...asset, id: "drowned-gatekeeper", name: "Custom drowned-gatekeeper" },
       { ...asset, id: "shuten-doji", name: "Custom shuten-doji" },
