@@ -422,8 +422,8 @@ it.each([
     (bone) =>
       new QuaternionKeyframeTrack(
         `${bone}.quaternion`,
-        [0, 0.2, 1],
-        [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+        [0, 0.2, 0.7, 1],
+        Array.from({ length: 4 }, () => [0, 0, 0, 1]).flat(),
       ),
   );
   const clip = new AnimationClip(name, 1, tracks);
@@ -455,6 +455,11 @@ it.each([
         const values = adjusted.tracks[index]?.values;
         expect(values?.slice(0, 4)).not.toEqual(track.values.slice(0, 4));
         if (!left) expect(values?.slice(8)).toEqual(track.values.slice(8));
+      } else if (name === "slash" && !left && track.name === "arm1.quaternion") {
+        const values = adjusted.tracks[index]?.values;
+        expect(values?.slice(0, 8)).toEqual(track.values.slice(0, 8));
+        expect(values?.[10]).toBeGreaterThan(0);
+        expect(values?.slice(12)).toEqual(track.values.slice(12));
       } else if (changed || castingArm || guardingBlade) {
         const values = adjusted.tracks[index]?.values;
         expect(values?.slice(4, 8)).not.toEqual(track.values.slice(4, 8));
@@ -653,6 +658,8 @@ it.each([
   ["block", "cloakedDagger", "cloakedDagger", ["arm1"]],
   ["die", "cloakedDagger", "cloakedDagger", ["arm1"]],
   ["die", "dagger", "dagger", ["hand1"]],
+  ["die", undefined, "bow", ["hand-1"]],
+  ["hurt", "blade", undefined, ["arm1", "hand1"]],
   ["die", "dagger", undefined, []],
   ["die", "cleaver", "axe", ["arm1", "hand1"]],
   ["die", undefined, "broadsword", ["hand-1"]],
@@ -734,7 +741,7 @@ it.each([
   ["shoot", undefined, "shuriken", ["hand-1"]],
   ["crossbow", undefined, "shuriken", ["hand-1"]],
   ["die", "dagger", "shuriken", ["elbow1", "elbow-1", "hand-1"]],
-  ["die", "whip", "bow", ["elbow1", "hand-1"]],
+  ["die", "whip", "bow", ["elbow1"]],
   ["block", "bow", undefined, ["elbow1"]],
   ["punch", "spear", "bow", ["arm1"]],
   ["spellcast", "axe", "sickle", ["hand1"]],
@@ -794,28 +801,39 @@ it.each([
   },
 );
 
-it("keeps the trailing sword clear of the cloak only during recovery", () => {
-  const tracks = ["arm1", "arm-1", "hand1", "hand-1"].map(
-    (bone) =>
-      new QuaternionKeyframeTrack(
-        `${bone}.quaternion`,
-        [0, 0.5, 0.7, 1],
-        Array.from({ length: 4 }, () => [0, 0, 0, 1]).flat(),
-      ),
-  );
-  const clip = new AnimationClip("slash", 1, tracks);
-  const fitted = composeCharacterOutfitMotion(clip, {
-    motions: references.male,
-    cloth: [],
-    leftCarry: "cloakedBlade",
-    rightCarry: "cloakedBlade",
-  });
-  const values = fitted.tracks[0]?.values;
-  expect(values?.slice(0, 8)).toEqual(tracks[0]?.values.slice(0, 8));
-  expect(values?.[10]).toBeGreaterThan(0);
-  expect(values?.slice(12)).toEqual(tracks[0]?.values.slice(12));
-  expect(fitted.tracks.slice(1)).toEqual(tracks.slice(1));
-});
+it.each([
+  ["cloakedBlade", "cloakedBlade"],
+  ["blade", "bow"],
+] as const)(
+  "clears the trailing %s during recovery with %s",
+  (leftCarry, rightCarry) => {
+    const tracks = ["arm1", "arm-1", "hand1", "hand-1"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 0.5, 0.7, 1],
+          Array.from({ length: 4 }, () => [0, 0, 0, 1]).flat(),
+        ),
+    );
+    const clip = new AnimationClip("slash", 1, tracks);
+    const fitted = composeCharacterOutfitMotion(clip, {
+      motions: references.male,
+      cloth: [],
+      leftCarry,
+      rightCarry,
+    });
+    const values = fitted.tracks[0]?.values;
+    expect(values?.slice(0, 8)).toEqual(tracks[0]?.values.slice(0, 8));
+    expect(values?.[10]).toBeGreaterThan(0);
+    expect(values?.slice(12)).toEqual(tracks[0]?.values.slice(12));
+    const ordinary = composeCharacterOutfitMotion(clip, {
+      motions: references.male,
+      cloth: [],
+      rightCarry,
+    });
+    expect(fitted.tracks.slice(1)).toEqual(ordinary.tracks.slice(1));
+  },
+);
 
 it.each(["longStaff", "polearm"] as const)(
   "lifts the %s clear of the robe only during the backswing",

@@ -420,15 +420,19 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   }
   if (sources.rightCarry === "dagger" && clip.name === "walk")
     arms = turnForearms(arms, knifeStride, knifeStrides);
-  // Separate the trailing sword from the cloak as the striking arm returns.
-  if (
-    clip.name === "slash" &&
-    sources.leftCarry === "cloakedBlade" &&
-    sources.rightCarry === "cloakedBlade" &&
-    !sources.plateArmor
-  )
-    arms = turnUpperArms(arms, "cloakRecovery");
+  // Turn the lower limb of the bow past the knee before the hand opens.
+  if (clip.name === "die" && sources.rightCarry === "bow")
+    arms = turnForearms(arms, bowDrop, bowDrops);
+  // Rigid plate needs a separate elbow path as the trailing sword returns.
   if (sources.plateArmor) arms = fitPlateArms(arms, sources);
+  else if (
+    clip.name === "slash" &&
+    ((sources.leftCarry === "cloakedBlade" && sources.rightCarry === "cloakedBlade") ||
+      (sources.leftCarry === "blade" && sources.rightCarry === "bow"))
+  )
+    arms = turnUpperArms(arms, "swordRecovery");
+  else if (clip.name === "hurt" && sources.leftCarry === "blade")
+    arms = turnForearms(arms, edgeClearance, edgeClearances);
   if (sources.rightCarry === "axe" && clip.name === "block") {
     if (sources.leftCarry === "cleaver")
       arms = turnForearms(arms, splitGuard, splitGuards);
@@ -550,8 +554,8 @@ const plateStarDrop = { ...wristPitch, right: new Vector3(0, -10, 0) };
 const plateStarDrops = new WeakMap<AnimationClip, AnimationClip>();
 const plateAxeCast = { leftHand: new Vector3(-7, 8, -8) };
 const plateAxeCasts = new WeakMap<AnimationClip, AnimationClip>();
-const plateBowDrop = { rightHand: new Vector3(0, 5, 0) };
-const plateBowDrops = new WeakMap<AnimationClip, AnimationClip>();
+const bowDrop = { rightHand: new Vector3(0, 5, 0) };
+const bowDrops = new WeakMap<AnimationClip, AnimationClip>();
 const plateClearance = { left: new Vector3(0, 10, 0) };
 const plateClearances = new WeakMap<AnimationClip, AnimationClip>();
 const plateRelease = { left: new Vector3(0, 15, 0) };
@@ -569,8 +573,6 @@ const fitPlateArms = (
   let arms = clip;
   if (clip.name === "die" && rightCarry === "shuriken")
     arms = turnForearms(arms, plateStarDrop, plateStarDrops);
-  else if (clip.name === "die" && rightCarry === "bow")
-    arms = turnForearms(arms, plateBowDrop, plateBowDrops);
   else if (
     (rightCarry === "shuriken" &&
       (clip.name === "shoot" || clip.name === "crossbow")) ||
@@ -746,7 +748,7 @@ const upperArmClips = {
   rimRelease: upperArmFit(1, Math.hypot(20, 10), new Vector3(0, 2, 1)),
   shaftRelease: upperArmFit(1, Math.hypot(15, 10), new Vector3(0, 3, 2)),
   swordRelease: upperArmFit(1, Math.hypot(28, 13), new Vector3(0, 28, -13)),
-  cloakRecovery: upperArmFit(1, 3),
+  swordRecovery: upperArmFit(1, 3),
   leftGuard: upperArmFit(1, 10, new Vector3(0, 1, 0)),
   lanternGuard: upperArmFit(1, 7, new Vector3(0, 1, 0)),
   lanternRelease: upperArmFit(1, 3, new Vector3(-1, 0, 0)),
@@ -833,7 +835,7 @@ const upperArmWeight = (
   phase: number,
 ) => {
   if (fit === "bowWindup") return 1 - MathUtils.smoothstep(phase, 0.12, 0.28);
-  if (fit === "cloakRecovery") return weaponTurnWeight(name, phase, false, false, true);
+  if (fit === "swordRecovery") return weaponTurnWeight(name, phase, false, false, true);
   if (fit === "staffSwing") return weaponTurnWeight(name, phase, false, true);
   if (fit === "fanRecovery") return MathUtils.smoothstep(phase, 0.55, 0.7);
   if (fit === "poleRecovery" || fit === "shaftRecovery")
