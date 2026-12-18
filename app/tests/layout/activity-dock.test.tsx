@@ -875,7 +875,7 @@ it("reserves room beside the sector chat launcher for a collapsed lesson on phon
     "utf8",
   );
   const block = css.match(
-    /@media\s*\(max-width:\s*767px\)\s*\{[\s\S]*?body:has\(\.sector-chat-launcher button\)\s*\[data-lesson-launcher\]\s*\{([^}]*)\}/,
+    /@media\s*\(max-width:\s*767px\)\s*\{[\s\S]*?body:has\(\.sector-chat-launcher \.sector-tool\)\s*\[data-lesson-launcher\]\s*\{([^}]*)\}/,
   );
   expect(block?.[1]).toContain("max-width: min(30rem, calc(100vw - 44px - 3rem));");
 });

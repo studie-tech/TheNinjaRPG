@@ -1138,6 +1138,70 @@ describe("TutorialAssistant collapsed lesson", () => {
     await waitFor(() => expect(dodges()).toBe(true));
   });
 
+  it("caches resting launcher geometry across target moves and invalidates on mobile bar changes", async () => {
+    try {
+      mocks.step = {
+        ...mocks.step,
+        action: "Tap the control.",
+        elementIds: ["lesson-control"],
+      };
+      collapse();
+      let targetTop = 120;
+      let launcherTop = 500;
+      const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
+      const view = render(
+        <>
+          <button
+            type="button"
+            id="lesson-control"
+            ref={(element) => {
+              if (element)
+                element.getBoundingClientRect = () =>
+                  new DOMRect(200, targetTop, 160, 48);
+            }}
+          >
+            Control
+          </button>
+          {assistantElement()}
+        </>,
+      );
+      const launcher = view.getByRole("button", { name: /^Open lesson/ });
+      const measureLauncher = vi.fn(() => new DOMRect(16, launcherTop, 300, 44));
+      launcher.getBoundingClientRect = measureLauncher;
+      // First movement populates the resting geometry cache once.
+      targetTop = 140;
+      await waitFor(() => expect(measureLauncher).toHaveBeenCalledTimes(1));
+      // Subsequent target movements reuse the cached rect without re-measuring the launcher.
+      targetTop = 160;
+      await waitFor(() =>
+        expect(
+          spotlightLayer()?.querySelector<HTMLElement>("[data-spotlight-keep]")?.style
+            .transform,
+        ).toBe("translate(192px, 152px)"),
+      );
+      targetTop = 180;
+      await waitFor(() =>
+        expect(
+          spotlightLayer()?.querySelector<HTMLElement>("[data-spotlight-keep]")?.style
+            .transform,
+        ).toBe("translate(192px, 172px)"),
+      );
+      expect(measureLauncher).toHaveBeenCalledTimes(1);
+      expect(dodges()).toBe(false);
+      // Mounting the mobile bottom bar lifts the resting launcher into overlap and invalidates the cache.
+      launcherTop = 260;
+      act(() => {
+        document.documentElement.style.setProperty("--game-bottom-nav-h", "80px");
+        document.documentElement.setAttribute("data-mobile-activity-nav", "true");
+      });
+      await waitFor(() => expect(dodges()).toBe(true));
+      expect(measureLauncher).toHaveBeenCalledTimes(2);
+    } finally {
+      document.documentElement.style.removeProperty("--game-bottom-nav-h");
+      document.documentElement.removeAttribute("data-mobile-activity-nav");
+    }
+  });
+
   it("keeps the launcher at the foot and the scroll-down pointer above it for targets below the viewport", async () => {
     const restoreHeight = swapProperty(window, "innerHeight", 667);
     try {

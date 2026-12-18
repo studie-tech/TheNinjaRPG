@@ -74,6 +74,7 @@ import {
   guidedLessonAtom,
 } from "@/layout/tutorial/guidedLesson";
 import {
+  BOTTOM_NAV_INSET_PROPERTY,
   clipToHostedPage,
   getDodgedPanelTop,
   getPanelPlaceOverDialog,
@@ -457,7 +458,10 @@ const CollapsedLesson: React.FC<
   // the hand pointing at it, judged from where it rests, provided the control stays
   // clear of where the launcher lands.
   const dodgeRef = useRef<HTMLSpanElement>(null);
-  const restRef = useRef<DOMRect | null>(null);
+  const restRef = useRef<{ rect: DOMRect; dodgeTop: number; insetKey: string } | null>(
+    null,
+  );
+  const hasTargetRef = useRef(false);
   const [dodge, setDodge] = useState({ active: false, generation: 0 });
   const isOffscreen =
     !!target && !!getHighlightScrollDirection(target.box, window.innerHeight);
@@ -472,7 +476,11 @@ const CollapsedLesson: React.FC<
     };
     const remeasure = () => {
       restRef.current = null;
-      setDodge((prev) => ({ active: false, generation: prev.generation + 1 }));
+      setDodge((prev) =>
+        hasTargetRef.current || prev.active
+          ? { active: false, generation: prev.generation + 1 }
+          : prev,
+      );
     };
     window.addEventListener("resize", remeasure, { passive: true });
     let lastSize = readSize();
@@ -491,37 +499,59 @@ const CollapsedLesson: React.FC<
             remeasure();
           })
         : null;
-    const sideObserver =
-      dock && typeof MutationObserver !== "undefined"
-        ? new MutationObserver(remeasure)
-        : null;
+    const attrObserver =
+      typeof MutationObserver !== "undefined" ? new MutationObserver(remeasure) : null;
     if (dock) {
       observer?.observe(dock);
-      sideObserver?.observe(dock, {
+      attrObserver?.observe(dock, {
         attributes: true,
         attributeFilter: ["data-dock-side"],
       });
     }
+    attrObserver?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-mobile-activity-nav"],
+    });
     return () => {
       window.removeEventListener("resize", remeasure);
       observer?.disconnect();
-      sideObserver?.disconnect();
+      attrObserver?.disconnect();
     };
   }, []);
   React.useLayoutEffect(() => {
-    const launcher = dodgeRef.current
-      ?.closest("[data-activity-dock]")
-      ?.querySelector("[data-lesson-launcher]");
-    if (!dodges && launcher) restRef.current = launcher.getBoundingClientRect();
-    const rest = restRef.current;
-    const dodgeTop =
-      DODGED_PANEL_TOP_REM *
-      (Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+    hasTargetRef.current = !!action && !!target;
+    if (!action || !target || isOffscreen) {
+      if (dodge.active) setDodge((prev) => ({ ...prev, active: false }));
+      return;
+    }
+    const root = document.documentElement;
+    const insetKey = `${root.dataset.mobileActivityNav ?? ""}|${root.style.getPropertyValue(BOTTOM_NAV_INSET_PROPERTY)}|${root.style.getPropertyValue("--font-scale")}`;
+    let cached = restRef.current;
+    if (cached && cached.insetKey !== insetKey) {
+      restRef.current = null;
+      cached = null;
+      if (dodges) {
+        setDodge((prev) => ({ active: false, generation: prev.generation + 1 }));
+        return;
+      }
+    }
+    if (!dodges && !cached) {
+      const launcher = dodgeRef.current
+        ?.closest("[data-activity-dock]")
+        ?.querySelector("[data-lesson-launcher]");
+      if (launcher) {
+        const rect = launcher.getBoundingClientRect();
+        const dodgeTop =
+          DODGED_PANEL_TOP_REM *
+          (Number.parseFloat(getComputedStyle(root).fontSize) || 16);
+        cached = { rect, dodgeTop, insetKey };
+        if (rect.height > 0) restRef.current = cached;
+      }
+    }
+    const rest = cached?.rect;
+    const dodgeTop = cached?.dodgeTop ?? 0;
     const next =
-      !!action &&
-      !!target &&
       !!rest &&
-      !isOffscreen &&
       target.box.top > dodgeTop + rest.height &&
       rest.left < target.box.left + target.box.width &&
       rest.right > target.box.left &&

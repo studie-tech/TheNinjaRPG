@@ -510,6 +510,78 @@ describe("edge pointer", () => {
     );
     expect(pill.style.bottom).toBe("92px");
   });
+
+  it("batches layout reads before style writes and skips unchanged style writes", () => {
+    viewport(375, 812);
+    document.documentElement.style.setProperty("--game-bottom-nav-h", "80px");
+    const ops: string[] = [];
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      get() {
+        if (this instanceof HTMLButtonElement) {
+          ops.push("read:offsetWidth");
+          return 140;
+        }
+        return 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get() {
+        if (this instanceof HTMLButtonElement) {
+          ops.push("read:offsetHeight");
+          return 52;
+        }
+        return 0;
+      },
+    });
+    const dock = document.body.appendChild(document.createElement("aside"));
+    dock.setAttribute("data-activity-dock", "");
+    dock.getBoundingClientRect = () => {
+      ops.push("read:dockRect");
+      return rect(672, 16, 160, 44);
+    };
+
+    const view = render(
+      <SpotlightPointer box={{ top: 1100, left: 206, width: 60, height: 40 }} />,
+    );
+    const pill = view.getByRole("button", {
+      name: "Scroll down to the highlighted control",
+    });
+    const trackStyleWrite = (prop: "left" | "bottom") => {
+      let current = pill.style[prop];
+      Object.defineProperty(pill.style, prop, {
+        configurable: true,
+        get: () => current,
+        set: (value: string) => {
+          ops.push(`write:${prop}:${value}`);
+          current = value;
+        },
+      });
+    };
+    trackStyleWrite("left");
+    trackStyleWrite("bottom");
+
+    // Moving horizontally updates left and bottom only after all layout reads finish.
+    ops.length = 0;
+    view.rerender(
+      <SpotlightPointer box={{ top: 1100, left: 260, width: 60, height: 40 }} />,
+    );
+    const firstWrite = ops.findIndex((op) => op.startsWith("write:"));
+    const lastRead = ops.reduce(
+      (last, op, index) => (op.startsWith("read:") ? index : last),
+      -1,
+    );
+    expect(firstWrite).toBeGreaterThan(-1);
+    expect(lastRead).toBeLessThan(firstWrite);
+
+    // Moving only vertically off-screen keeps left and bottom unchanged with zero style writes.
+    ops.length = 0;
+    view.rerender(
+      <SpotlightPointer box={{ top: 1200, left: 260, width: 60, height: 40 }} />,
+    );
+    expect(ops.filter((op) => op.startsWith("write:"))).toEqual([]);
+  });
 });
 
 describe("toast clearance", () => {

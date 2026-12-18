@@ -422,14 +422,12 @@ const SpotlightEdgePointer = ({
       EDGE_GAP_PX,
       Math.min(pageWidth - EDGE_GAP_PX - width, x - width / 2),
     );
-    pill.style.left = `${pillLeft}px`;
+    let nextBottom = "";
     if (direction === "down") {
       const navInset = Math.max(
         0,
         Number.parseFloat(
-          getComputedStyle(document.documentElement).getPropertyValue(
-            BOTTOM_NAV_INSET_PROPERTY,
-          ),
+          document.documentElement.style.getPropertyValue(BOTTOM_NAV_INSET_PROPERTY),
         ) || 0,
       );
       const pillSpanLeft = width > 0 ? pillLeft : pillLeft - EDGE_PILL_FALLBACK_HALF_PX;
@@ -447,10 +445,11 @@ const SpotlightEdgePointer = ({
         dock.bottom > window.innerHeight - navInset - 12 - pillHeight;
       const bottom =
         Math.max(dockBelow ? window.innerHeight - dock.top : 0, navInset) + 12;
-      pill.style.bottom = `${bottom}px`;
-    } else {
-      pill.style.bottom = "";
+      nextBottom = `${bottom}px`;
     }
+    const nextLeft = `${pillLeft}px`;
+    if (pill.style.left !== nextLeft) pill.style.left = nextLeft;
+    if (pill.style.bottom !== nextBottom) pill.style.bottom = nextBottom;
   });
   return (
     <button
@@ -1023,7 +1022,7 @@ const TOAST_GAP_PX = 12;
 /** Space the edge pointer keeps from the sides of the page. */
 const EDGE_GAP_PX = 8;
 /** Root CSS variable published by `MobileGameNav` for the bottom bar height. */
-const BOTTOM_NAV_INSET_PROPERTY = "--game-bottom-nav-h";
+export const BOTTOM_NAV_INSET_PROPERTY = "--game-bottom-nav-h";
 /** Fallback edge-pointer half-width and height when layout boxes are unmeasured. */
 const EDGE_PILL_FALLBACK_HALF_PX = 48;
 const EDGE_PILL_FALLBACK_HEIGHT_PX = 52;
