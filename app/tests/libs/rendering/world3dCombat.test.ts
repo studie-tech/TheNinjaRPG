@@ -686,6 +686,41 @@ it("targets and inspects a large AI from an occupied outer hex", async () => {
   expect(f.options.onHover).toHaveBeenLastCalledWith(null);
 });
 
+it("clears inspection and lets a tap anywhere skip the final replay", async () => {
+  const f = fixture();
+  const field = await createWorldCombatScene(f.options);
+  const tile = field.grid.getHex({ col: 4, row: 2 })!;
+  const ground = worldGroundPoint(tile, tile.width);
+  f.game.rayAt.mockReturnValue(
+    new Raycaster(
+      new Vector3(ground.x, worldGroundHeight(tile) + 10, ground.z),
+      new Vector3(0, -1, 0),
+    ),
+  );
+  const send = (type: string, clientX = 5) =>
+    f.game.canvas.dispatchEvent(
+      new MouseEvent(type, { button: 0, clientX, clientY: 5 }),
+    );
+  send("pointermove");
+  f.advance(100);
+  expect(f.options.onHover).toHaveBeenLastCalledWith(
+    expect.objectContaining({ userId: "target" }),
+  );
+  f.state.settled = true;
+  field.refresh();
+  f.advance(200);
+  expect(f.options.onHover).toHaveBeenLastCalledWith(null);
+  expect(f.game.canvas.style.cursor).toBe("pointer");
+  f.game.rayAt.mockClear();
+  send("pointerdown");
+  send("pointerup", 30);
+  expect(f.options.onTap).not.toHaveBeenCalled();
+  send("pointerdown");
+  send("pointerup");
+  expect(f.options.onTap).toHaveBeenCalledWith(undefined);
+  expect(f.game.rayAt).not.toHaveBeenCalled();
+});
+
 it("does not pick fighters through a nearer physical obstacle", async () => {
   const f = fixture();
   const field = await createWorldCombatScene(f.options);
