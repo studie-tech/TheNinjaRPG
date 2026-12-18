@@ -341,7 +341,18 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       dirty = false;
       highlightInputs = [];
     };
+    const noTargets: ReturnType<typeof combatHighlightPlan> = {
+      tints: new Map(),
+      edges: [],
+      valid: false,
+    };
     const highlights = (snapshot: CombatSceneSnapshot, tile: TerrainHex | null) => {
+      if (snapshot.settled) {
+        highlightInputs.length = 0;
+        terrain.highlight(noTargets);
+        desiredCursor = options.interactive === false ? "default" : "pointer";
+        return;
+      }
       const expired =
         Date.now() -
           snapshot.timeDiff -
@@ -524,7 +535,8 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       game.camera.position.sub(shake);
       game.controls.target.sub(shake);
       shake.set(0, 0, 0);
-      const picked = pointer && !dragging ? pick(pointer) : undefined;
+      const picked =
+        pointer && !dragging && !snapshot.settled ? pick(pointer) : undefined;
       const tile = picked?.actor?.tile ?? picked?.tile ?? null;
       const hoveredId = picked?.actor?.userId;
       const scale = Math.max(
@@ -796,19 +808,23 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         options.interactive !== false &&
         options.getSnapshot().active
       ) {
-        const hit = pick(event),
-          tile = hit.actor?.tile ?? hit.tile;
-        if (tile)
-          options.onTap(
-            tile,
-            hit.actor
-              ? {
-                  tileKey: `${tile.col},${tile.row}`,
-                  userId: hit.actor.userId,
-                  position: { x: event.clientX, y: event.clientY },
-                }
-              : undefined,
-          );
+        if (options.getSnapshot().settled) {
+          options.onTap(undefined);
+        } else {
+          const hit = pick(event),
+            tile = hit.actor?.tile ?? hit.tile;
+          if (tile)
+            options.onTap(
+              tile,
+              hit.actor
+                ? {
+                    tileKey: `${tile.col},${tile.row}`,
+                    userId: hit.actor.userId,
+                    position: { x: event.clientX, y: event.clientY },
+                  }
+                : undefined,
+            );
+        }
       }
       if (!pointers.size) multi = dragging = false;
       wake();
