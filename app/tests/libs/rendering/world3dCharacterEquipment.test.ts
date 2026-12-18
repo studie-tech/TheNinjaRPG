@@ -595,6 +595,19 @@ it.each([-1, 1])(
   },
 );
 
+it.each([-1, 1])("lands an offset staff outside a custom joint on side %i", (side) => {
+  const f = fixture("staff", false, 0.4, "bone_13");
+  f.clip.tracks[0]?.values.fill(side * 0.6);
+  f.sample(1);
+  const points = f.mesh.geometry.getAttribute("position");
+  const point = new Vector3();
+  for (let i = 0; i < points.count; i++) {
+    point.fromBufferAttribute(points, i).applyMatrix4(f.mesh.matrixWorld);
+    expect(side * point.x).toBeGreaterThanOrEqual(0.8499);
+  }
+  expect(f.floor()).toBeCloseTo(0.01, 5);
+});
+
 it.each(["hand1", "hand-1"])(
   "clears the fitted cuff on a short drop from %s",
   (hand) => {
