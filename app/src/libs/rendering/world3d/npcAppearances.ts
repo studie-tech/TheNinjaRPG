@@ -6491,6 +6491,47 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "thornelure", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-eag7ofEvBUiO9nDfhuY1x-main-8c900bc0ebd4.webp",
+        "ai-sprite-20261018-eag7ofEvBUiO9nDfhuY1x-thumbnail-abdf2cedb2da.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "drowned-gatekeeper", color: "brown" }],
+      },
+      files: ["YyxuQxc-OahHuIjbv7Iti.webp", "thumbnail-F52YANI5Bw_KSKqWrkimQ.png"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "shuten-doji", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-JWdRhAsPRDODnXy0pfWVM-main-c3e3318d3aa5.webp",
+        "ai-sprite-20261018-JWdRhAsPRDODnXy0pfWVM-thumbnail-27c59b216873.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "garden-sentinel", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261019-v3-_OluNOjftyWpMim3pKLrn-main-9890c06171f4.webp",
+        "ai-sprite-20261019-v3-_OluNOjftyWpMim3pKLrn-thumbnail-4dcab3b9fc33.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "sand-golem", color: "brown" }],
       },
       files: [
