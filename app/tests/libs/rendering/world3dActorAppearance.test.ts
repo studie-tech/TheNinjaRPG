@@ -770,6 +770,24 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    [
+      "sabaku-no-yurei",
+      "ai-sprite-20261018-adfgg3B6xMCtw5mf2FTxA-main-3de71b7d6efb.webp",
+    ],
+    [
+      "sabaku-no-yurei",
+      "ai-sprite-20261018-adfgg3B6xMCtw5mf2FTxA-thumbnail-f22e36c95168.png",
+    ],
+    ["sayo", "OLKd4WHp6L6sfKryD87dU.webp"],
+    ["sayo", "thumbnail-hz7JaKRMtOtxMPQm7G0zs.png"],
+    [
+      "ethereal-spirit",
+      "ai-sprite-20261018-mMdDmmbqF3FPC4GsM_b4n-main-ebf381be4318.webp",
+    ],
+    [
+      "ethereal-spirit",
+      "ai-sprite-20261018-mMdDmmbqF3FPC4GsM_b4n-thumbnail-46ec90a45115.png",
+    ],
     ["the-silence", "che_pl5-gAh1TVUwE3g7w.webp"],
     ["the-silence", "thumbnail-eDc9Qb4YJDhNqPSPAgUQM.png"],
     ["the-silence", "thumbnail-mjQHTlNNMeIOjyNeMfEgD.png"],
