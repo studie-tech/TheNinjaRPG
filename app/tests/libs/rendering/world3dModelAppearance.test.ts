@@ -1779,7 +1779,7 @@ describe("3D appearance selection", () => {
     ["axe", "axe", "axe"],
     ["frost-crescent-cleaver", "axe", "axe"],
     ["trident", "polearm", "polearm"],
-    ["spear", "polearm", undefined],
+    ["spear", "polearm", "spear"],
     ["foundry-crucible", undefined, "crucible"],
     ["inspection-canister", "short", undefined],
     ["caged-crystal-staff", "staff", undefined],
@@ -1814,7 +1814,7 @@ describe("3D appearance selection", () => {
     }
   });
 
-  it("allows clearance for a fitted spear backswing only with a cloak", () => {
+  it("keeps the patrol spear clear with or without a cloak", () => {
     const spear = "patrol-leaf-spear";
     const cloak = "ragged-serpent-cloak";
     const profiles = new Map(
@@ -1829,7 +1829,7 @@ describe("3D appearance selection", () => {
       characterModelAppearancePlan(appearance, profiles, "walk", fitted).find(
         (piece) => piece.rightCarry,
       )?.rightCarry;
-    expect(carry(true)).toBeUndefined();
+    expect(carry(true)).toBe("spear");
     appearance.layers.push({ profile: cloak, slot: "BACK", color: "black" });
     expect(carry(false)).toBeUndefined();
     expect(carry(true)).toBe("spear");
@@ -2033,11 +2033,12 @@ describe("3D appearance selection", () => {
   });
 
   it.each(["shield", "weapon-f08fab6aa1"])(
-    "reserves the angled %s grip for guards and plate sleeves",
+    "reserves the angled %s grip for blocks and armored sleeves",
     (id) => {
       const definitions = new Map([
         [id, { ...profile("sword"), profile: id }],
         ["plate", profile("plate")],
+        ["armarmour", profile("armarmour")],
       ]);
       for (const mirror of [false, true]) {
         const appearance: SpriteAppearance = {
@@ -2052,9 +2053,16 @@ describe("3D appearance selection", () => {
         expect(plan("block", false)[0]?.shieldArm).toBeUndefined();
         expect(plan("block")[0]?.shieldArm).toBe(side);
         expect(characterModelLayoutsMatch(plan("idle"), plan("block"))).toBe(false);
-        appearance.layers.push({ slot: "CHEST", profile: "plate", color: "gray" });
-        expect(plan("idle").find((piece) => piece.shieldArm)?.shieldArm).toBe(side);
-        expect(characterModelLayoutsMatch(plan("idle"), plan("block"))).toBe(true);
+        for (const [slot, profile] of [
+          ["CHEST", "plate"],
+          ["HAND_2", "armarmour"],
+        ] as const) {
+          appearance.layers.push({ slot, profile, color: "gray" });
+          expect(plan("idle", false).some((piece) => piece.shieldArm)).toBe(false);
+          expect(plan("idle").find((piece) => piece.shieldArm)?.shieldArm).toBe(side);
+          expect(characterModelLayoutsMatch(plan("idle"), plan("block"))).toBe(true);
+          appearance.layers.pop();
+        }
       }
     },
   );

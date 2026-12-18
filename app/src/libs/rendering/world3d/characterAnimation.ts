@@ -90,6 +90,7 @@ type OutfitMotionSources = {
     | "dagger"
     | "cloakedDagger"
     | "crucible"
+    | "spear"
     | "polearm"
     | "axe"
     | "blade"
@@ -199,6 +200,25 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   }
   if (sources.raisedGrip === "shield" && clip.name === "shoot")
     return turnUpperArms(arms, "shield");
+  if (
+    (sources.rightCarry === "polearm" || sources.rightCarry === "spear") &&
+    (clip.name === "slash" || clip.name === "shoot")
+  )
+    arms = turnForearms(arms, poleSweep, poleSweeps);
+  if (
+    (sources.leftCarry === "polearm" || sources.leftCarry === "spear") &&
+    (clip.name === "block" || clip.name === "die")
+  )
+    arms = turnForearms(arms, poleGuard, poleGuards);
+  if (sources.shieldArm === -1 && sources.rightCarry === "shield") {
+    if (clip.name === "punch") arms = turnForearms(arms, shieldPunch, shieldTurns);
+    if (clip.name === "hurt" || clip.name === "crossbow")
+      arms = turnForearms(arms, shieldReach, shieldTurns);
+  }
+  if (sources.shieldArm === 1 && sources.leftCarry === "cloakedShield") {
+    const turn = cloakedGuard.get(clip.name);
+    if (turn) arms = turnForearms(arms, turn, cloakTurns);
+  }
   const leftTurn = sources.leftCarry === "bow" && leftBow.get(clip.name);
   const rightTurn = sources.rightCarry === "bow" && rightBow.get(clip.name);
   if (leftTurn) arms = turnForearms(arms, leftTurn, leftBows);
@@ -263,6 +283,24 @@ const fitWeaponMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     return turnForearms(arms, releaseTurns, releaseClips);
   return clearRaisedWeapon(arms, sources.armClearance, sources.raisedGrip);
 };
+
+// Keep the shaft outside the legs during a backswing and lower its tip
+// away from the head as the drawing hand returns from a shot.
+const poleSweep = { rightHand: new Vector3(-15, 15, -15) };
+const poleGuard = { leftHand: new Vector3(0, -15, 15) };
+const poleSweeps = new WeakMap<AnimationClip, AnimationClip>();
+const poleGuards = new WeakMap<AnimationClip, AnimationClip>();
+
+// Angle an armored grip away from the opposite weapon and the shin.
+const shieldTurns = new WeakMap<AnimationClip, AnimationClip>();
+const shieldReach = { rightHand: new Vector3(0, 15, 0) };
+const shieldPunch = { rightHand: new Vector3(-15, 15, 0) };
+const cloakTurns = new WeakMap<AnimationClip, AnimationClip>();
+const cloakedGuard = new Map([
+  ["punch", { leftHand: new Vector3(0, 15, 15) }],
+  ["spellcast", { leftHand: new Vector3(0, 0, -15) }],
+  ["thrust", { leftHand: new Vector3(0, 15, -30) }],
+]);
 
 // Rotate the bow string away from the thigh while keeping the grip in the palm.
 const leftBows = new WeakMap<AnimationClip, AnimationClip>();
@@ -524,12 +562,10 @@ const turnForearms = (
     const angle = MathUtils.degToRad(axis.length());
     for (const [i, time] of track.times.entries()) {
       const phase = time / clip.duration;
-      const weight = weaponTurnWeight(
-        clip.name,
-        phase,
-        throwingStar,
-        axis === turns.right,
-      );
+      const weight =
+        turns === poleSweep && clip.name === "shoot"
+          ? MathUtils.smoothstep(phase, 0.58, 0.76)
+          : weaponTurnWeight(clip.name, phase, throwingStar, axis === turns.right);
       turn.setFromAxisAngle(direction, weight * angle);
       if (clip.name === "thrust" && axis === turns.left) {
         const windup =
