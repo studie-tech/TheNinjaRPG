@@ -137,10 +137,13 @@ function createFit(female: boolean) {
       const inset = ease(6, 19, a) * t;
       x -= s * 0.86 * inset;
       const cap = ease(m.shoulder - 9, m.shoulder + 1, y) * ease(7.5, 15, a);
+      // Carry the slope of the clavicle into the sleeve without a dip
+      // between the collar and the top of the deltoid.
+      const crest = ease(132, 147, y) * ease(9, 14, a) * ease(20, 14, a);
+      y += 0.77 * crest;
       if (suit && a < 28 && y < m.shoulder + 7 && Math.abs(z) < 12) {
-        // Ease the trapezius into a rounded shoulder cap in all three views.
-        y -= cap * (1.36 - 1.08 * Math.exp(-(((a - 17.35) / 4.3) ** 2)));
-        const side = ease(12.3, 18.3, a),
+        y -= cap * (0.25 + 0.96 * ease(14.5, 20.5, a));
+        const side = ease(13, 19, a),
           rim =
             side *
             ease(130, 142, y) *
@@ -148,10 +151,10 @@ function createFit(female: boolean) {
             ease(11, 6, Math.abs(z)) *
             ease(153, 147, y);
         const dx = Math.abs(x) - 16.9,
-          dy = y - 139.65,
+          dy = y - 139.12,
           dz = z + 2.35;
         const radius = Math.hypot(dx / 6.1, dy / 7.67, dz / 6.17);
-        const amount = rim * (0.86 / Math.max(0.67, radius) - 0.86);
+        const amount = rim * (0.68 / Math.max(0.67, radius) - 0.68);
         x += s * dx * amount;
         y += dy * amount;
         z += dz * amount + 0.47 * rim;
@@ -164,7 +167,8 @@ function createFit(female: boolean) {
       const blend = ease(m.shoulder - 2, m.elbow, y);
       const fore = ease(m.elbow, m.wrist, y);
       x -= s * arm * blend * ((f ? 0.58 : 0.76) + (f ? 0.36 : 1.08) * fore);
-      z += arm * (-1.85 * blend + 4.15 * fore);
+      x += s * arm * (f ? 0.35 : 0.48) * ease(m.shoulder, m.elbow, y) * (1 - fore);
+      z += arm * (-2.95 * blend + 7.07 * fore);
     }
     return [x, y, z];
   }

@@ -330,6 +330,17 @@ export const loadCharacterModelAppearance = async (
       ? {
           body: appearance.body,
           clips: locomotor.animations,
+          clearance: fitted?.has("open-travel-kimono")
+            ? ("kimono" as const)
+            : fitted?.has("leather-work-apron")
+              ? ("apron" as const)
+              : fitted?.has("pants") &&
+                  !pieces.some(({ piece }) => piece.hidePouch === "pants") &&
+                  !walkClearance &&
+                  !wideIdle &&
+                  !gloveClearance
+                ? ("pouch" as const)
+                : undefined,
           left: fittedLeftGrip || !!leftCarry || !!shieldArm || grips.length > 0,
           right: fittedRightGrip || !!rightCarry || grips.length > 0,
         }
@@ -1036,8 +1047,12 @@ export const characterModelAppearancePlan = (
               : undefined,
         tuckMask: maskedHood && layer.profile === "mask",
         hideHands: closedGloves && layer.profile === "body",
+        thighPouch: fitted && layer.profile === "pants",
         hidePouch:
-          (tuckedJacket || cut === "skirt" || cut === "robe") &&
+          (tuckedJacket ||
+            cut === "skirt" ||
+            cut === "robe" ||
+            (fitted && (has("leather-work-apron") || has("open-travel-kimono")))) &&
           layer.profile === "pants"
             ? ("pants" as const)
             : narrowBelt && layer.profile === "belt"
@@ -1417,6 +1432,7 @@ export const characterModelLayoutsMatch = (
       part.frameFit === other.frameFit &&
       part.tuckMask === other.tuckMask &&
       part.hideHands === other.hideHands &&
+      part.thighPouch === other.thighPouch &&
       part.hidePouch === other.hidePouch &&
       part.hideBuckle === other.hideBuckle &&
       part.tuckJacket === other.tuckJacket &&
@@ -1558,6 +1574,7 @@ const characterModelPiece = (
     frameFit: plan.frameFit,
     tuckMask: plan.tuckMask,
     hideHands: plan.hideHands,
+    thighPouch: plan.thighPouch,
     hidePouch: plan.hidePouch,
     hideBuckle: plan.hideBuckle,
     tuckJacket: plan.tuckJacket,

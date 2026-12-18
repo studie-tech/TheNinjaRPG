@@ -68,7 +68,7 @@ export const maskCharacterRegions = (
     : [{ start: 0, count, materialIndex: 0 }];
   const pouch = hidePouch
     ? connectedPartsInside(geometry, (x, y) =>
-        hidePouch === "belt" ? x > 0.095 : x > 0.01 && y >= 0.68 && y <= 0.82,
+        hidePouch === "belt" ? x > 0.095 : inTrouserPouch(x, y),
       )
     : undefined;
   // The tucked ends are separate panels on either side of the centre seam.
@@ -134,6 +134,57 @@ export const maskCharacterRegions = (
     geometry.addGroup(start, indices.length - start, group.materialIndex);
   }
   geometry.setIndex(indices);
+};
+
+const inTrouserPouch = (x: number, y: number) => x > 0.01 && y >= 0.68 && y <= 0.82;
+
+/** Bind the lid, stitching and clasp to the same thigh. Pelvis influence
+ * pulls the upper seam away from the leather when the knee rises. */
+export const pinTrouserPouch = (
+  geometry: BufferGeometry,
+  bones: readonly { name: string }[],
+) => {
+  const thigh = bones.findIndex((bone) => bone.name === "leg1");
+  if (thigh < 0) return;
+  // The straps wrap around the leg. Only the raised pocket has two open
+  // ends, bounded by the bevels at 69 and 81.25 cm in the source rig.
+  const pouch = connectedPartsInside(
+    geometry,
+    (x, y, z) => inTrouserPouch(x, y) && x > 0.1 && z > 0.029,
+  );
+  if (!pouch || !geometry.index) return;
+  const joints = geometry.getAttribute("skinIndex"),
+    weights = geometry.getAttribute("skinWeight"),
+    extra = geometry.getAttribute("skinWeight1");
+  const p = geometry.getAttribute("position");
+  const bottom = new Map<number, number>(),
+    top = new Map<number, number>();
+  for (let i = 0; i < pouch.length; i++)
+    if (pouch[i]) {
+      joints.setXYZW(i, thigh, 0, 0, 0);
+      weights.setXYZW(i, 1, 0, 0, 0);
+      extra?.setXYZW(i, 0, 0, 0, 0);
+      const y = p.getY(i);
+      const rim = y < 0.69 ? bottom : y > 0.8125 ? top : undefined;
+      // The texture seam duplicates the first point on each convex rim.
+      if (rim) rim.set(Math.atan2(p.getZ(i) - 0.075, p.getX(i) - 0.165), i);
+    }
+  const ends: number[] = [];
+  for (const rim of [bottom, top]) {
+    const loop = [...rim].sort(([a], [b]) => a - b).map(([, index]) => index);
+    if (rim === top) loop.reverse();
+    const first = loop[0];
+    if (first === undefined) continue;
+    for (let i = 2; i < loop.length; i++) {
+      const a = loop[i - 1],
+        b = loop[i];
+      if (a !== undefined && b !== undefined) ends.push(first, a, b);
+    }
+  }
+  if (!ends.length) return;
+  const last = geometry.groups.at(-1);
+  if (last) last.count += ends.length;
+  geometry.setIndex([...geometry.index.array, ...ends]);
 };
 
 // Work on whole connected panels so a shared material never causes a hole

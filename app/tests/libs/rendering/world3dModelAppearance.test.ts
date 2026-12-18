@@ -24,6 +24,7 @@ import {
 import {
   fitCharacterSeparates,
   maskCharacterRegions,
+  pinTrouserPouch,
 } from "@/libs/rendering/world3d/modelRegions";
 import { characterBodyParts } from "@/validators/characterAsset";
 import type { CharacterModelProfile } from "@/validators/characterModel";
@@ -3065,4 +3066,29 @@ it("fits the player headband to the scalp and tucks the hair without changing au
   expect(
     plan([shirt, hair, band], false).some((p) => p.crownFit || p.headbandFit),
   ).toBe(false);
+});
+
+it("closes both ends of a thigh pouch and keeps the lid on the leg through a high step", () => {
+  const g = new BufferGeometry();
+  const ring = [0.12, 0.04, 0.205, 0.04, 0.205, 0.109, 0.12, 0.109, 0.12, 0.04];
+  const p: number[] = [],
+    indices: number[] = [];
+  for (const y of [0.685, 0.815]) {
+    for (let i = 0; i < ring.length; i += 2) p.push(ring[i] ?? 0, y, ring[i + 1] ?? 0);
+  }
+  for (let i = 0; i < 4; i++) indices.push(i, i + 1, i + 5, i + 5, i + 1, i + 6);
+  p.push(0.06, 0.73, 0.04, 0.08, 0.74, 0.05, 0.08, 0.76, 0.04);
+  indices.push(10, 11, 12);
+  g.setAttribute("position", new BufferAttribute(new Float32Array(p), 3));
+  g.setIndex(indices);
+  g.addGroup(0, indices.length, 0);
+  g.setAttribute("skinIndex", new BufferAttribute(new Uint16Array(52), 4));
+  g.setAttribute("skinWeight", new BufferAttribute(new Float32Array(52), 4));
+  pinTrouserPouch(g, [{ name: "base" }, { name: "leg1" }]);
+  expect(g.index?.count).toBe(indices.length + 12);
+  expect(g.groups[0]?.count).toBe(g.index?.count);
+  expect(g.getAttribute("skinIndex").getX(8)).toBe(1);
+  expect(g.getAttribute("skinWeight").getX(8)).toBe(1);
+  expect(g.getAttribute("skinIndex").getX(12)).toBe(0);
+  g.dispose();
 });
