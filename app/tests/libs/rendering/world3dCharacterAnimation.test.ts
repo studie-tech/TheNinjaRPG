@@ -328,7 +328,6 @@ it("turns only the fitted round shield wrist and preserves shared clips", () => 
     "crossbow",
     "hurt",
     "walk",
-    "block",
     "die",
   ]) {
     const tracks = ["hand1", "hand-1"].map(
@@ -350,7 +349,7 @@ it("turns only the fitted round shield wrist and preserves shared clips", () => 
       carriedLoad: true,
     });
     expect(ordinary.tracks[0]).toBe(tracks[0]);
-    if (["hurt", "walk", "block", "die"].includes(name)) {
+    if (["hurt", "walk", "die"].includes(name)) {
       expect(fitted.tracks[0]).toBe(tracks[0]);
     } else {
       const values = fitted.tracks[0]?.values;
@@ -607,6 +606,34 @@ it("keeps the shield facing forward through the block on either arm", () => {
       }
       facing.multiply(shieldTilt(shieldArm));
       expect(new Vector3(shieldArm, 0, 0).applyQuaternion(facing).z).toBeCloseTo(1, 5);
+    }
+  }
+  const round = {
+    motions: references.male,
+    cloth: [],
+    leftCarry: "roundshield" as const,
+  };
+  for (const clip of [block, new AnimationClip("spellcast", 1, tracks)]) {
+    const guard = composeCharacterOutfitMotion(clip, round);
+    expect(composeCharacterOutfitMotion(clip, round)).toBe(guard);
+    expect(guard.tracks[6]).toBe(tracks[6]);
+    expect(guard.tracks[7]).toBe(tracks[7]);
+    if (clip.name === "spellcast") {
+      for (const i of [3, 4, 5]) expect(guard.tracks[i]).toBe(tracks[i]);
+      const lift = guard.tracks[0]?.values;
+      expect(lift?.slice(0, 4)).toEqual(lift?.slice(-4));
+      expect(lift?.slice(0, 4)).not.toEqual(lift?.slice(4, 8));
+    } else {
+      expect(guard.tracks[3]).not.toBe(tracks[3]);
+    }
+    for (let frame = 0; frame < 4; frame++) {
+      const facing = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -0.75);
+      for (const track of guard.tracks.slice(0, 3)) {
+        facing.multiply(new Quaternion().fromArray(track.values, frame * 4));
+      }
+      const normal = new Vector3(1, 0, 0).applyQuaternion(facing);
+      expect(normal.z).toBeGreaterThan(0.96);
+      expect(normal.y).toBeGreaterThan(0.24);
     }
   }
   for (const track of tracks) expect(Array.from(track.values)).toEqual(values);
