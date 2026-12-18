@@ -10,6 +10,7 @@ import {
 } from "three";
 
 const joints = {
+  ponytail: "ponytail_ends",
   ties: "bandana_ends",
   foxTail: "fox_tail",
   hair: "flowing_hair_ends",
@@ -18,6 +19,7 @@ const joints = {
 } as const;
 export type Drape = keyof typeof joints;
 const falls = {
+  ponytail: new WeakMap<AnimationClip, AnimationClip>(),
   ties: new WeakMap<AnimationClip, AnimationClip>(),
   foxTail: new WeakMap<AnimationClip, AnimationClip>(),
   hair: new WeakMap<AnimationClip, AnimationClip>(),
@@ -32,19 +34,23 @@ export const drapeFall = (body: AnimationClip, part: Drape) => {
   if (prior) return prior;
   // The chest rolls face down at impact. Local Z then points towards the ground.
   // Let the cape clear the falling strands before the hair settles onto the back.
-  const start = part === "hair" ? 0.84 : 0.76;
+  const start = part === "hair" || part === "ponytail" ? 0.84 : 0.76;
   const phases = [0, 0.76, 0.8, 0.85, 0.9, 0.95, 0.975, 1];
   const times = phases.map((t) => t * body.duration);
   const amount = phases.map((t) => MathUtils.smoothstep(t, start, 0.975));
-  // Pivot the loose ends around the knot and the tail around the waist.
-  const roll = part === "ties" ? 72 : part === "foxTail" ? -52 : 0;
+  // The head rolls onto one cheek. Sweep the tied hair past the shoulder
+  // before lowering it so the tips stay outside the mantle.
+  const axis =
+    part === "ponytail" ? new Vector3(0, 1, -0.28).normalize() : new Vector3(0, 1, 0);
+  const roll =
+    part === "ponytail" ? -96 : part === "ties" ? 72 : part === "foxTail" ? -52 : 0;
   const track = roll
     ? new QuaternionKeyframeTrack(
         `${joint}.quaternion`,
         times,
         amount.flatMap((t) =>
           new Quaternion()
-            .setFromAxisAngle(new Vector3(0, 1, 0), MathUtils.degToRad(roll) * t)
+            .setFromAxisAngle(axis, MathUtils.degToRad(roll) * t)
             .toArray(),
         ),
       )
@@ -57,11 +63,13 @@ export const drapeFall = (body: AnimationClip, part: Drape) => {
 /** Keep the wind control independent because it can also drive the cloak. */
 export const addDrapeJoint = (bones: Bone[], part: Drape) => {
   const anchor =
-    part === "ties"
-      ? "head"
-      : part === "cloak" || part === "foxTail"
-        ? "base"
-        : "chest";
+    part === "ponytail"
+      ? "tail"
+      : part === "ties"
+        ? "head"
+        : part === "cloak" || part === "foxTail"
+          ? "base"
+          : "chest";
   const index = bones.findIndex((b) => b.name === anchor);
   const parent = bones[index];
   if (!parent) throw new Error("Missing drape anchor");
@@ -84,6 +92,16 @@ export const weightDrape = (
   const position = geometry.getAttribute("position"),
     indices = geometry.getAttribute("skinIndex"),
     weights = geometry.getAttribute("skinWeight");
+  if (shape === "ponytail") {
+    // Preserve the authored blend at the knot, including fully weighted tips.
+    for (let i = 0; i < indices.count; i++) {
+      for (let j = 0; j < 4; j++) {
+        if (indices.getComponent(i, j) === rig.index)
+          indices.setComponent(i, j, rig.ends);
+      }
+    }
+    return;
+  }
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i),
       z = position.getZ(i);
@@ -213,6 +231,7 @@ export const weightDrape = (
 };
 
 export type CloakDrop =
+  | "ponytail"
   | "ties"
   | "foxTail"
   | "cloak"
@@ -227,7 +246,7 @@ export type CloakDrop =
   | "scarfUnderHair";
 
 export const cloakJoint = (shape: CloakDrop): Drape => {
-  if (shape === "foxTail" || shape === "ties") return shape;
+  if (shape === "foxTail" || shape === "ties" || shape === "ponytail") return shape;
   return shape === "mantle" || shape === "scarf" || shape === "scarfUnderHair"
     ? "mantle"
     : "cloak";

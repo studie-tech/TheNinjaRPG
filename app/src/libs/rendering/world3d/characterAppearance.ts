@@ -673,8 +673,15 @@ export const characterModelAppearancePlan = (
       ({ profile }) =>
         isFittedFoxTail(profile) || profile === "robe" || profile === "skirt",
     );
+  // The fitted player cut follows the chest. Complete costumes keep the
+  // ponytail on its own joint under the head.
+  const playerCut = appearance.layers.some(({ slot }) => slot === "shirt");
+  const tiedHair =
+    hairLayer?.profile === "hairstyle-17b4801af2" ||
+    hairLayer?.profile === "hairstyle-fc1d81d2e1";
   const cloakDropFor = (profile: string) => {
     if (!fitted) return;
+    if (tiedHair && !playerCut && profile === hairLayer.profile) return "ponytail";
     // Tucked and pinned wraps have no free ends to animate.
     if (
       profile === "bandana" &&
@@ -764,9 +771,7 @@ export const characterModelAppearancePlan = (
     hairLayer?.profile === "hair-long" &&
     (has("ragged-serpent-cloak") || has("long-field-scarf"));
   // Armour can mask the base shirt without changing the cut of the hair.
-  const longHair =
-    hairLayer?.profile === "hair-long" &&
-    appearance.layers.some(({ slot }) => slot === "shirt");
+  const longHair = hairLayer?.profile === "hair-long" && playerCut;
   const standardHairDrop = longHair
     ? {
         distance:
@@ -811,7 +816,9 @@ export const characterModelAppearancePlan = (
           : undefined;
   const hairDrop: HairDrop | undefined = highCollar
     ? { distance: 0.018, braided: false, tipDrop: 0.008, shortTips: true }
-    : standardHairDrop;
+    : tiedHair && playerCut
+      ? { distance: 0.175, braided: false }
+      : standardHairDrop;
   const highJacket =
     (hairLayer?.profile === "hair-flowing" ||
       (hairLayer?.profile === "hair-long" &&
