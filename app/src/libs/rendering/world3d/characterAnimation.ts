@@ -110,6 +110,7 @@ type OutfitMotionSources = {
     | "roundshield"
     | "fan";
   rightCarry?:
+    | "broadsword"
     | "shuriken"
     | "heavy"
     | "paired"
@@ -198,6 +199,13 @@ const cloakedPaperFanTurn = {
 };
 const cloakedPaperFanClips = new WeakMap<AnimationClip, AnimationClip>();
 const paperFanClips = new WeakMap<AnimationClip, AnimationClip>();
+const sicklePunch = { right: new Vector3(0, 0, 12) };
+const sickleStride = { rightHand: new Vector3(0, -3, 0) };
+const cuffRelease = { leftHand: new Vector3(3, 0, 0) };
+const broadswordRelease = { rightHand: new Vector3(0, 0, -7) };
+const sickleClips = new WeakMap<AnimationClip, AnimationClip>();
+const cuffReleaseClips = new WeakMap<AnimationClip, AnimationClip>();
+const broadswordReleaseClips = new WeakMap<AnimationClip, AnimationClip>();
 const knifeStride = { rightHand: new Vector3(-7, 0, 0) };
 const knifeStrides = new WeakMap<AnimationClip, AnimationClip>();
 const lanternTurn = { leftHand: new Vector3(-15, 0, 0) };
@@ -240,7 +248,7 @@ const caseGuard = {
   right: new Vector3(0, -15, 0),
   rightHand: new Vector3(-10, -10, 28),
 };
-const caseDraw = { rightHand: new Vector3(20, 0, -20) };
+const caseDraw = { rightHand: new Vector3(23, 0, -20) };
 const caseCast = { rightHand: new Vector3(20, 0, 0) };
 const caseDrop = { leftHand: new Vector3(0, 0, 20) };
 const shieldLift = { rightHand: new Vector3(0, 0, 30) };
@@ -405,6 +413,11 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     (clip.name === "hurt" || clip.name === "punch" || clip.name === "thrust")
   )
     arms = turnUpperArms(arms, "lanternGuard");
+  // Lead with the elbow past headwear, but keep the wrist near the hip on a stride.
+  if (sources.rightCarry === "sickle") {
+    if (clip.name === "punch") arms = turnForearms(arms, sicklePunch, sickleClips);
+    if (clip.name === "walk") arms = turnForearms(arms, sickleStride, sickleClips);
+  }
   if (sources.rightCarry === "dagger" && clip.name === "walk")
     arms = turnForearms(arms, knifeStride, knifeStrides);
   // Separate the trailing sword from the cloak as the striking arm returns.
@@ -430,9 +443,18 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   if (sources.leftCarry === "fan" && (clip.name === "punch" || clip.name === "throw"))
     return turnForearms(arms, fanGuard, fanGuards);
   if (clip.name === "die") {
-    if (sources.leftCarry === "case") arms = turnForearms(arms, caseDrop, caseGuards);
-    if (sources.leftCarry === "case" || pairedDaggers)
+    if (
+      sources.leftCarry === "cleaver" ||
+      (sources.leftCarry === "dagger" && sources.rightCarry === "dagger")
+    )
+      arms = turnForearms(arms, cuffRelease, cuffReleaseClips);
+    if (sources.rightCarry === "broadsword")
+      arms = turnForearms(arms, broadswordRelease, broadswordReleaseClips);
+    if (pairedDaggers) arms = turnUpperArms(arms, "daggerRelease");
+    if (sources.leftCarry === "case") {
+      arms = turnForearms(arms, caseDrop, caseGuards);
       arms = turnUpperArms(arms, "caseRelease");
+    }
     if (sources.leftCarry === "lantern") return turnUpperArms(arms, "lanternRelease");
     if (sources.leftCarry === "bow") return turnUpperArms(arms, "bow");
     if (
@@ -614,7 +636,7 @@ const fitWeaponMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
 
 // Keep the shaft outside the legs during a backswing and lower its tip
 // away from the head as the drawing hand returns from a shot.
-const shaftDraw = { rightHand: new Vector3(-20, 35, -35) };
+const shaftDraw = { rightHand: new Vector3(-21, 36, -35) };
 const shaftDraws = new WeakMap<AnimationClip, AnimationClip>();
 const poleDraw = { rightHand: new Vector3(-20, 21, -21) };
 const poleDraws = new WeakMap<AnimationClip, AnimationClip>();
@@ -634,7 +656,7 @@ const shieldPunch = { rightHand: new Vector3(-15, 15, 0) };
 const cloakTurns = new WeakMap<AnimationClip, AnimationClip>();
 const cloakedGuard = new Map([
   ["punch", { leftHand: new Vector3(0, 15, 15) }],
-  ["spellcast", { leftHand: new Vector3(0, 0, -15) }],
+  ["spellcast", { leftHand: new Vector3(0, 0, -18) }],
   ["thrust", { leftHand: new Vector3(0, 15, -30) }],
 ]);
 
@@ -719,6 +741,7 @@ const upperArmClips = {
   shield: upperArmFit(-1, -41, new Vector3(-5, 0, 1)),
   carry: upperArmFit(1, 14, new Vector3(0, -0.5, 1)),
   bow: upperArmFit(1, Math.hypot(35, 40), new Vector3(0, 35, 40)),
+  daggerRelease: upperArmFit(1, Math.hypot(18, 12, 6), new Vector3(-3, 2, -1)),
   caseRelease: upperArmFit(1, 18, new Vector3(-2, 2, -1)),
   rimRelease: upperArmFit(1, Math.hypot(20, 10), new Vector3(0, 2, 1)),
   shaftRelease: upperArmFit(1, Math.hypot(15, 10), new Vector3(0, 3, 2)),
@@ -828,6 +851,7 @@ const upperArmWeight = (
     fit === "lanternRelease" ||
     fit === "bladeRelease" ||
     fit === "axeRelease" ||
+    fit === "daggerRelease" ||
     fit === "caseRelease"
   )
     return 1 - MathUtils.smoothstep(phase, 0.25, 0.55);
