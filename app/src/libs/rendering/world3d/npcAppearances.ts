@@ -6491,6 +6491,36 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "terriator-siege-mode", color: "brown" }],
+      },
+      files: [
+        "Hzww9EQvYURJHX0sxpQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+        "Hzww9EQvYURJvxjr0HEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "rock-golem", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-TVKloRX_SAakD6WBcQd1S-main-087f928c2f99.webp",
+        "ai-sprite-20261018-TVKloRX_SAakD6WBcQd1S-thumbnail-33686e476e0a.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "ava-unmelting-terror", color: "brown" }],
+      },
+      files: ["YBzjUg34bvDAUCP6W7zX5.webp", "thumbnail-zPscbGCfOOh6jqoCVUcCX.png"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "ava-jolly-terror", color: "brown" }],
       },
       files: ["jq1lL9CqYjogDEUtUX3FC.webp", "thumbnail-_TAyOhNJdbXerBNhECDec.png"],

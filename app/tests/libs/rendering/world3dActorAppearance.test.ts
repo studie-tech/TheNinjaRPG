@@ -770,6 +770,15 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["terriator-siege-mode", "Hzww9EQvYURJHX0sxpQvYURJhgs76VZtf9wxpMa13Cq0iOnr"],
+    ["terriator-siege-mode", "Hzww9EQvYURJvxjr0HEmSnXwslYEpV1yOeNL8gMtqhjPdf36"],
+    ["rock-golem", "ai-sprite-20261018-TVKloRX_SAakD6WBcQd1S-main-087f928c2f99.webp"],
+    [
+      "rock-golem",
+      "ai-sprite-20261018-TVKloRX_SAakD6WBcQd1S-thumbnail-33686e476e0a.png",
+    ],
+    ["ava-unmelting-terror", "YBzjUg34bvDAUCP6W7zX5.webp"],
+    ["ava-unmelting-terror", "thumbnail-zPscbGCfOOh6jqoCVUcCX.png"],
     ["ava-jolly-terror", "jq1lL9CqYjogDEUtUX3FC.webp"],
     ["ava-jolly-terror", "thumbnail-_TAyOhNJdbXerBNhECDec.png"],
     ["terriator-god-mode", "Hzww9EQvYURJ7ywI7cXKPBOUWGyFuM4DlL1v5HNTZhkte0z6"],
