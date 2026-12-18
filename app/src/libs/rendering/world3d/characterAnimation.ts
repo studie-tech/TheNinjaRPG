@@ -13,7 +13,10 @@ import {
   type CharacterGroundContact,
   composeCharacterGroundMotion,
 } from "@/libs/rendering/world3d/characterGroundContact";
-import { shieldGuard } from "@/libs/rendering/world3d/characterShield";
+import {
+  fitRoundShieldWrist,
+  shieldGuard,
+} from "@/libs/rendering/world3d/characterShield";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type {
   CharacterModelAnimations,
@@ -78,7 +81,7 @@ type OutfitMotionSources = {
   armClearance?: "punch" | "weapon" | "paired" | "throw";
   shieldArm?: 1 | -1;
   raisedGrip?: "staff" | "wide" | "lantern" | "shield";
-  leftCarry?: "blade" | "bow" | "shield" | "fan";
+  leftCarry?: "blade" | "bow" | "shield" | "roundshield" | "fan";
   rightCarry?: "blade" | "bow";
   releaseLeft?: boolean;
   carriedLoad?: boolean;
@@ -113,11 +116,13 @@ const fanGuards = new WeakMap<AnimationClip, AnimationClip>();
 
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   let arms = fitWeaponMotion(clip, sources);
+  if (sources.leftCarry === "roundshield") arms = fitRoundShieldWrist(arms);
   if (sources.leftCarry === "fan" && (clip.name === "punch" || clip.name === "throw"))
     return turnElbows(arms, fanGuard, fanGuards);
   if (clip.name === "die") {
     if (sources.leftCarry === "bow") return turnUpperArms(arms, "bow");
-    if (sources.leftCarry === "shield") return turnUpperArms(arms, "shieldRelease");
+    if (sources.leftCarry === "shield" || sources.leftCarry === "roundshield")
+      return turnUpperArms(arms, "shieldRelease");
   }
   if (sources.raisedGrip === "shield" && clip.name === "shoot")
     return turnUpperArms(arms, "shield");
