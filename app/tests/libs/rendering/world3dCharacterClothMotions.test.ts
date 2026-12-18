@@ -506,6 +506,49 @@ it("settles the shorter ends without moving their roots or changing the standing
   geometry.dispose();
 });
 
+it.each(["thread-streamers", "ragged-guard-sash", "court-coat"])(
+  "settles loose ends of %s without moving the waist or removing wind",
+  (profile) => {
+    const shape = fittedCloakDrop(profile);
+    if (!shape) throw Error("Missing cloth shape");
+    expect(cloakJoint(shape)).toBe("cloak");
+    const base = new Bone();
+    base.name = "base";
+    const rig = addDrapeJoint([base], "cloak");
+    const geometry = new BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new Float32BufferAttribute(
+        [0, 1.04, -0.15, -0.5, 0.4, -0.23, 0.5, 0.4, -0.23],
+        3,
+      ),
+    );
+    geometry.setAttribute(
+      "skinIndex",
+      new Uint16BufferAttribute(
+        Array.from({ length: 3 }, () => [0, 2, 0, 0]).flat(),
+        4,
+      ),
+    );
+    geometry.setAttribute(
+      "skinWeight",
+      new Float32BufferAttribute(
+        Array.from({ length: 3 }, () => [0.65, 0.35, 0, 0]).flat(),
+        4,
+      ),
+    );
+    weightDrape(geometry, rig, shape);
+    const weights = geometry.getAttribute("skinWeight");
+    expect(weights.getW(0)).toBe(0);
+    expect(weights.getW(1)).toBeGreaterThan(weights.getW(2));
+    for (let i = 0; i < 3; i++) {
+      expect(weights.getY(i)).toBeCloseTo(0.35);
+      expect(weights.getX(i) + weights.getW(i)).toBeCloseTo(0.65);
+    }
+    geometry.dispose();
+  },
+);
+
 it("settles the rear kimono panel while leaving the belt, front and wind weights in place", () => {
   const base = new Bone();
   base.name = "base";
