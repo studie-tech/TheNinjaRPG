@@ -9,10 +9,26 @@ import { mockUserContextValue } from "../../setup/userContext";
 
 let towers: unknown[] = [];
 let userQuests: unknown[] = [];
+let season: { name: string; paused: boolean } | null = null;
 let rankedLp = 180;
 let tutorialOn = false;
 let tutorialStep = 0;
 const quickStatusQuery = vi.fn(() => ({ data: { enabled: true, count: 3 } }));
+
+const mockAllQueries = (result: { data: unknown; isError?: boolean }) => {
+  const query = { useQuery: () => result };
+  Object.assign(vi.spyOn(client, "api" as never), {
+    profile: { getAllAiNames: query },
+    sparring: { getUserChallenges: query },
+    quests: { specificQuests: query },
+    quickPvp: { status: query },
+    pvpRank: {
+      getCurrentTopPlayers: query,
+      getCurrentSeason: query,
+      getRankedQueueCount: query,
+    },
+  });
+};
 
 beforeEach(() => {
   quickStatusQuery.mockClear();
@@ -21,6 +37,7 @@ beforeEach(() => {
   rankedLp = 180;
   towers = [{ id: "t-1" }, { id: "t-2" }];
   userQuests = [];
+  season = { name: "Season 4", paused: false };
   Object.assign(vi.spyOn(client, "api" as never), {
     profile: {
       getAllAiNames: {
@@ -53,7 +70,7 @@ beforeEach(() => {
         }),
       },
       getCurrentSeason: {
-        useQuery: () => ({ data: { name: "Season 4", paused: false } }),
+        useQuery: () => ({ data: season }),
       },
       getRankedQueueCount: { useQuery: () => ({ data: 4 }) },
     },
@@ -186,18 +203,7 @@ it("distinguishes manual guided fights from the saved auto combat preference", (
 });
 
 it("holds each status line while its read loads", () => {
-  const loading = { useQuery: () => ({ data: undefined }) };
-  Object.assign(vi.spyOn(client, "api" as never), {
-    profile: { getAllAiNames: loading },
-    sparring: { getUserChallenges: loading },
-    quests: { specificQuests: loading },
-    quickPvp: { status: loading },
-    pvpRank: {
-      getCurrentTopPlayers: loading,
-      getCurrentSeason: loading,
-      getRankedQueueCount: loading,
-    },
-  });
+  mockAllQueries({ data: undefined });
   const { container } = render(<ArenaOverview onOpen={vi.fn()} />);
   // Arena, Sparring, Battle Pyramid, Ranked PvP and Quick PvP wait for their reads.
   const placeholders = container.querySelectorAll('article p[aria-hidden="true"]');
@@ -214,6 +220,7 @@ it("holds each status line while its read loads", () => {
 
 it("mutes empty and inactive mode statuses", () => {
   towers = [];
+  season = null;
   Object.assign(vi.spyOn(client, "api" as never), {
     profile: { getAllAiNames: { useQuery: () => ({ data: [] }) } },
     sparring: { getUserChallenges: { useQuery: () => ({ data: [] }) } },
@@ -222,7 +229,7 @@ it("mutes empty and inactive mode statuses", () => {
     },
     pvpRank: {
       getCurrentTopPlayers: { useQuery: () => ({ data: [] }) },
-      getCurrentSeason: { useQuery: () => ({ data: null }) },
+      getCurrentSeason: { useQuery: () => ({ data: season }) },
       getRankedQueueCount: { useQuery: () => ({ data: 0 }) },
     },
   });
@@ -237,30 +244,14 @@ it("mutes empty and inactive mode statuses", () => {
     expect(screen.getByText(text).className).toContain("text-muted-foreground");
   }
 
-  Object.assign(vi.spyOn(client, "api" as never), {
-    pvpRank: {
-      getCurrentTopPlayers: { useQuery: () => ({ data: [] }) },
-      getCurrentSeason: {
-        useQuery: () => ({ data: { name: "Season 4", paused: true } }),
-      },
-      getRankedQueueCount: { useQuery: () => ({ data: 0 }) },
-    },
-  });
+  season = { name: "Season 4", paused: true };
   rerender(<ArenaOverview onOpen={vi.fn()} />);
   expect(screen.getByText("Season paused").className).toContain(
     "text-muted-foreground",
   );
 
   rankedLp = 0;
-  Object.assign(vi.spyOn(client, "api" as never), {
-    pvpRank: {
-      getCurrentTopPlayers: { useQuery: () => ({ data: [] }) },
-      getCurrentSeason: {
-        useQuery: () => ({ data: { name: "Season 4", paused: false } }),
-      },
-      getRankedQueueCount: { useQuery: () => ({ data: 0 }) },
-    },
-  });
+  season = { name: "Season 4", paused: false };
   rerender(<ArenaOverview onOpen={vi.fn()} />);
   expect(screen.getByText("Not entered this season").className).toContain(
     "text-muted-foreground",
@@ -268,18 +259,7 @@ it("mutes empty and inactive mode statuses", () => {
 });
 
 it("resolves status placeholders when overview reads fail", () => {
-  const failed = { useQuery: () => ({ data: undefined, isError: true }) };
-  Object.assign(vi.spyOn(client, "api" as never), {
-    profile: { getAllAiNames: failed },
-    sparring: { getUserChallenges: failed },
-    quests: { specificQuests: failed },
-    quickPvp: { status: failed },
-    pvpRank: {
-      getCurrentTopPlayers: failed,
-      getCurrentSeason: failed,
-      getRankedQueueCount: failed,
-    },
-  });
+  mockAllQueries({ data: undefined, isError: true });
   const { container } = render(<ArenaOverview onOpen={vi.fn()} />);
   expect(container.querySelectorAll('article p[aria-hidden="true"]')).toHaveLength(0);
   expect(screen.getAllByText("Status unavailable")).toHaveLength(5);

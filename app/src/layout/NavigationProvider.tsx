@@ -9,9 +9,7 @@ import { NavigationProgress } from "@/layout/NavigationProgress";
 export const NavigationProvider = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [settled, setSettled] = useState<{ id: number; originHref: string } | null>(
-    null,
-  );
+  const [settled, setSettled] = useState<{ originHref: string } | null>(null);
 
   const navigationRouter = useMemo(() => {
     const start = (run: () => void) => {
@@ -19,10 +17,7 @@ export const NavigationProvider = ({ children }: { children: ReactNode }) => {
       startTransition(() => {
         run();
         if (originHref !== null) {
-          setSettled((previous) => ({
-            id: (previous?.id ?? 0) + 1,
-            originHref,
-          }));
+          setSettled({ originHref });
         }
       });
     };
@@ -37,7 +32,7 @@ export const NavigationProvider = ({ children }: { children: ReactNode }) => {
 
   // Next.js commits same-document hash navigations via history.pushState/replaceState
   // in an insertion effect, which fires no hashchange event. Notify hash listeners once
-  // the transition commits so browsers without the Navigation API still follow the hash.
+  // the transition commits so same-page hash links update hash-driven views.
   useEffect(() => {
     if (!settled) return;
     const previous = new URL(settled.originHref);
@@ -54,7 +49,7 @@ export const NavigationProvider = ({ children }: { children: ReactNode }) => {
               oldURL: previous.href,
               newURL: current.href,
             })
-          : new Event("hashchange");
+          : new window.Event("hashchange");
       window.dispatchEvent(event);
     }
   }, [settled]);
