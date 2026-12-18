@@ -6491,6 +6491,17 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "kinmokuzai", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261019-v3-LIbrBQ9KR3AeHiIwZnGId-main-a025fce1a38b.webp",
+        "ai-sprite-20261019-v3-LIbrBQ9KR3AeHiIwZnGId-thumbnail-35c79ef9b693.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "terriator-siege-mode", color: "brown" }],
       },
       files: [

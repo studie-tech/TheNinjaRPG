@@ -770,6 +770,14 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    [
+      "kinmokuzai",
+      "ai-sprite-20261019-v3-LIbrBQ9KR3AeHiIwZnGId-main-a025fce1a38b.webp",
+    ],
+    [
+      "kinmokuzai",
+      "ai-sprite-20261019-v3-LIbrBQ9KR3AeHiIwZnGId-thumbnail-35c79ef9b693.png",
+    ],
     ["terriator-siege-mode", "Hzww9EQvYURJHX0sxpQvYURJhgs76VZtf9wxpMa13Cq0iOnr"],
     ["terriator-siege-mode", "Hzww9EQvYURJvxjr0HEmSnXwslYEpV1yOeNL8gMtqhjPdf36"],
     ["rock-golem", "ai-sprite-20261018-TVKloRX_SAakD6WBcQd1S-main-087f928c2f99.webp"],
