@@ -95,6 +95,22 @@ it("wraps only the occupied main hand and preserves release and wrist motion", (
   for (const name of ["punch", "shoot", "crossbow", "spellcast", "throw", "die"]) {
     const clip = new AnimationClip(name, 1, tracks);
     expect(composeCharacterOutfitMotion(clip, held)).toBe(clip);
+    if (name === "crossbow" || name === "throw") {
+      const sickle = composeCharacterOutfitMotion(clip, {
+        ...held,
+        rightCarry: "sickle",
+      });
+      expect(
+        sickle.tracks.find((track) => track.name === "tip-13.quaternion")?.values[2],
+      ).toBeGreaterThan(0.7);
+      expect(sickle.tracks.find((track) => track.name === "hand-1.quaternion")).toBe(
+        tracks[0],
+      );
+      expect(sickle.tracks.find((track) => track.name === "digit10.quaternion")).toBe(
+        tracks[4],
+      );
+      expect(composeCharacterOutfitMotion(clip, held)).toBe(clip);
+    }
   }
 });
 
