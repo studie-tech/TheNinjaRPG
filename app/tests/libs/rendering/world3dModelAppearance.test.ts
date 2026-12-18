@@ -1280,6 +1280,29 @@ describe("3D appearance selection", () => {
     },
   );
 
+  it.each(["hairstyle-17b4801af2", "hairstyle-fc1d81d2e1"])(
+    "settles %s on its fitted anchor",
+    (hair) => {
+      const layer = { slot: "hair", profile: hair, color: "black" };
+      const shirt = { slot: "shirt", profile: "shirt", color: "black" };
+      const models = new Map([
+        [hair, profile(hair, { category: "hair" })],
+        ["shirt", profile("shirt")],
+      ]);
+      const plan = (player: boolean) =>
+        characterModelAppearancePlan(
+          { version: 1, body: "male", layers: player ? [layer, shirt] : [layer] },
+          models,
+          "die",
+          true,
+        )[0];
+      expect(plan(false)?.cloakDrop).toBe("ponytail");
+      expect(plan(false)?.hairDrop).toBeUndefined();
+      expect(plan(true)?.hairDrop?.distance).toBeGreaterThan(0);
+      expect(plan(true)?.cloakDrop).toBeUndefined();
+    },
+  );
+
   it.each([
     ["hairstyle-17b4801af2", "low"],
     ["hair-flowing", "short"],

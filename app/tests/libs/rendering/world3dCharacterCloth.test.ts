@@ -47,11 +47,11 @@ it("shares drape joints across garments and keeps joint order independent of equ
   expect(characterDrapes(outfits.reverse())).toEqual(["cloak", "mantle", "ties"]);
 });
 
-it.each(["ties", "foxTail"] as const)(
+it.each(["ties", "foxTail", "ponytail"] as const)(
   "settles %s after impact without moving the root or shrinking the curl",
   (part) => {
     const base = new Bone();
-    base.name = part === "ties" ? "head" : "base";
+    base.name = part === "ponytail" ? "tail" : part === "ties" ? "head" : "base";
     const bones = [base];
     const rig = addDrapeJoint(bones, part);
     const geometry = new BufferGeometry();
@@ -59,9 +59,11 @@ it.each(["ties", "foxTail"] as const)(
       "position",
       new BufferAttribute(
         new Float32Array(
-          part === "ties"
-            ? [0.13, 0.15, -0.11, 0.29, 0.097, -0.23]
-            : [0, 0.9, -0.1, 0.2, 1, -0.5],
+          part === "ponytail"
+            ? [0, 0, 0, 0.4, -0.36, -0.32]
+            : part === "ties"
+              ? [0.13, 0.15, -0.11, 0.29, 0.097, -0.23]
+              : [0, 0.9, -0.1, 0.2, 1, -0.5],
         ),
         3,
       ),
