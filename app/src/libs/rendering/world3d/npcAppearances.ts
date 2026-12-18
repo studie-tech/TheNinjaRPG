@@ -6491,6 +6491,36 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "sabaku-no-yurei", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-adfgg3B6xMCtw5mf2FTxA-main-3de71b7d6efb.webp",
+        "ai-sprite-20261018-adfgg3B6xMCtw5mf2FTxA-thumbnail-f22e36c95168.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "sayo", color: "brown" }],
+      },
+      files: ["OLKd4WHp6L6sfKryD87dU.webp", "thumbnail-hz7JaKRMtOtxMPQm7G0zs.png"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "ethereal-spirit", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-mMdDmmbqF3FPC4GsM_b4n-main-ebf381be4318.webp",
+        "ai-sprite-20261018-mMdDmmbqF3FPC4GsM_b4n-thumbnail-46ec90a45115.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "the-silence", color: "brown" }],
       },
       files: [
