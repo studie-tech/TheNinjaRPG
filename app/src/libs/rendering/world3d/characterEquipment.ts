@@ -293,9 +293,14 @@ const sampleHeldEquipment = (
           velocity.x =
             side * Math.max(side * velocity.x, Math.min(fitted ? 2.8 : 2, outward));
         } else {
-          const width = bounds.max.x - bounds.min.x;
-          const target = (landingJoints?.[index]?.x ?? position.x) + width / 2 + 0.25;
-          velocity.x = Math.max(velocity.x, (target - position.x) / duration);
+          // Custom rigs can release from either side. Clear the landing joint
+          // with the nearest edge even when the grip is off centre.
+          const joint = landingJoints?.[index]?.x ?? position.x;
+          const side = joint < 0 ? -1 : 1;
+          const edge = side < 0 ? -bounds.max.x : bounds.min.x;
+          const outward =
+            (Math.abs(joint) + 0.25 - edge - side * position.x) / duration;
+          velocity.x = side * Math.max(side * velocity.x, outward);
         }
         return {
           position,
