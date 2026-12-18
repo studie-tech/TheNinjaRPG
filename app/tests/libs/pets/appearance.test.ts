@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/nextjs";
 import { Moderations } from "openai/resources/moderations";
 import sharp from "sharp";
 import { PET_RANKS } from "@/drizzle/constants";
+import * as sceneCharacter from "@/libs/contentReview/sceneCharacter";
 import { PIXEL_ART_RENDERING } from "@/libs/imagePrompts";
 import * as moderator from "@/libs/moderator";
 import {
@@ -17,6 +18,7 @@ import {
   PET_RANK_APPEARANCES,
 } from "@/libs/pets/catalogue";
 import * as quality from "@/libs/pets/quality";
+import * as sprite from "@/libs/pets/sprite";
 import * as replicate from "@/libs/replicate";
 import { initialPetSpecies } from "./helpers/species";
 
@@ -94,6 +96,15 @@ describe("companion provider pipeline", () => {
       Buffer.from(await upload.mock.calls[0]![1].arrayBuffer()).equals(reviewed),
     ).toBe(true);
     expect(owned).toEqual([avatarUrl]);
+  });
+
+  it("validates transparency and haze only once for a clean native GPT cutout", async () => {
+    vi.spyOn(replicate, "generateSpriteGPT").mockResolvedValue(await cutout());
+    const validate = vi.spyOn(sceneCharacter, "validateSceneCharacterImage");
+    const haze = vi.spyOn(sprite, "hasBackgroundHaze");
+    await generatePetAppearance(pet, "GPT", async () => {});
+    expect(validate).toHaveBeenCalledTimes(1);
+    expect(haze).toHaveBeenCalledTimes(1);
   });
 
   it("draws with Nano Banana and its 851-labs cutout when that provider is selected", async () => {

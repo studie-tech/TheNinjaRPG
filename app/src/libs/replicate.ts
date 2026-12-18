@@ -90,11 +90,17 @@ export const toReplicateFile = (
  * Get the prompt for the avatar
  * @param client The database client
  * @param user The user to get the prompt for
+ * @param preloadedAttributes Optional already-loaded user attributes to avoid an extra read
  * @returns The prompt for the avatar
  */
-export const getAvatarPrompt = async (client: DrizzleClient, user: UserData) => {
-  const userAttributes = await fetchAttributes(client, user.userId);
-  const attributes = userAttributes
+export const getAvatarPrompt = async (
+  client: DrizzleClient,
+  user: Pick<UserData, "userId" | "rank" | "gender">,
+  preloadedAttributes?: { attribute: string }[],
+) => {
+  const userAttributes =
+    preloadedAttributes ?? (await fetchAttributes(client, user.userId));
+  const attributes = [...userAttributes]
     .sort((a) => (a.attribute.includes("skin") ? -1 : 1))
     .map((attribute) => attribute.attribute)
     .join(", ");
@@ -122,22 +128,22 @@ const getPhenotype = (rank: UserRank, gender: string) => {
   return gender === "Male" ? male : gender === "Female" ? female : other;
 };
 
-/**
- * Create a fast image from text using Replicate
- * Uses server-to-server transfer - UploadThing fetches directly from Replicate URL
- * Attempts flux-schnell first, falls back to prunaai/p-image on failure
- * Cancellation covers generation and upload, and must not start a fallback prediction.
- * @param config - Prompt, model options and optional caller deadline
- * @returns UploadThing's upload result; the caller owns review and publication
- */
-export const fastTxt2imgReplicate = async (config: {
+type FastTxt2imgConfig = {
   prompt: string;
   aspect_ratio?: "1:1" | "16:9" | "9:16";
   disable_safety_checker?: boolean;
   output_quality?: number;
   mega_pixels?: "0.25" | "1";
   signal?: AbortSignal;
-}) => {
+};
+
+/**
+ * Run fast text-to-image generation on Replicate (flux-schnell with prunaai/p-image fallback)
+ * and return the provider's output file handle without uploading it.
+ */
+const runFastTxt2imgReplicate = async (
+  config: FastTxt2imgConfig,
+): Promise<ReplicateFile> => {
   const {
     prompt,
     aspect_ratio = "1:1",
@@ -203,6 +209,33 @@ export const fastTxt2imgReplicate = async (config: {
   }
 
   if (!output) throw new Error("No output from AI model");
+  return output;
+};
+
+/**
+ * Generate a fast image from text using Replicate and return its bytes without uploading,
+ * so callers can optimize and derive variants locally before a single storage upload.
+ * Cancellation covers generation and download, and must not start a fallback prediction.
+ */
+export const generateFastImageReplicate = async (config: FastTxt2imgConfig) => {
+  const output = await runFastTxt2imgReplicate(config);
+  const blob = await runAbortable(() => output.blob(), config.signal);
+  const bytes = Buffer.from(await blob.arrayBuffer());
+  if (!bytes.length) throw new Error("No output from AI model");
+  return bytes;
+};
+
+/**
+ * Create a fast image from text using Replicate
+ * Uses server-to-server transfer - UploadThing fetches directly from Replicate URL
+ * Attempts flux-schnell first, falls back to prunaai/p-image on failure
+ * Cancellation covers generation and upload, and must not start a fallback prediction.
+ * @param config - Prompt, model options and optional caller deadline
+ * @returns UploadThing's upload result; the caller owns review and publication
+ */
+export const fastTxt2imgReplicate = async (config: FastTxt2imgConfig) => {
+  const { signal } = config;
+  const output = await runFastTxt2imgReplicate(config);
 
   // Use URL-based upload - UploadThing fetches directly from Replicate
   // Use a URL object so UploadThing accepts data URI outputs.
@@ -564,6 +597,22 @@ export const uploadImageFromOpenAI = async (config: {
   return uploadedFiles;
 };
 
+/** Resize raw image bytes into a 64px PNG thumbnail buffer. */
+export const renderThumbnailBuffer = async (
+  input: Buffer | ArrayBuffer | Uint8Array,
+  fit: "cover" | "contain" = "cover",
+) => {
+  const { default: sharp } = await import("sharp");
+  return sharp(input)
+    .resize(64, 64, {
+      fit,
+      background: "#00000000",
+      ...(fit === "contain" ? { kernel: "nearest" as const } : {}),
+    })
+    .png()
+    .toBuffer();
+};
+
 /**
  * Creates a 64px PNG thumbnail; contained sprites retain their complete silhouette and pixel sampling.
  * Only the game's own uploads are downloaded; any other URL is returned unchanged.
@@ -578,18 +627,10 @@ export const createThumbnail = async (
     const res = await fetch(url, { redirect: "error" });
     if (!res.ok) return url;
     const blob = await res.arrayBuffer();
-    const [{ default: sharp }, { UTApi, UTFile }] = await Promise.all([
-      import("sharp"),
+    const [{ UTApi, UTFile }, resultBuffer] = await Promise.all([
       import("uploadthing/server"),
+      renderThumbnailBuffer(blob, fit),
     ]);
-    const resultBuffer = await sharp(blob)
-      .resize(64, 64, {
-        fit,
-        background: "#00000000",
-        ...(fit === "contain" ? { kernel: "nearest" as const } : {}),
-      })
-      .png()
-      .toBuffer();
     const thumbName = `thumbnail-${nanoid()}.png`;
     const thumbnail = new UTFile([resultBuffer as BlobPart], thumbName, {
       customId: thumbName,

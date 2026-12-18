@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq, sql } from "drizzle-orm";
-import { historicalAvatar, userData } from "@/drizzle/schema";
+import { historicalAvatar, userAttribute, userData } from "@/drizzle/schema";
 import * as replicate from "@/libs/replicate";
 import { avatarRouter } from "@/server/api/routers/avatar";
 import * as avatarImages from "@/server/utils/avatarImages";
 import { insertUsers } from "../../../setup/factories";
-import { beforeStatements, holdReads } from "../../../setup/statements";
+import { beforeStatements, holdReads, overrideQuery } from "../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -18,10 +18,11 @@ import { countUserReads } from "../../../setup/userReads";
 const userId = "avatar-cache-user";
 const avatar = "https://example.com/cache-avatar.png";
 const avatarLight = "https://example.com/cache-avatar-thumb.png";
+const generatedBytes = Buffer.from("generated-avatar-bytes");
 
 describeWithDatabase("Avatar cache reconciliation", () => {
   beforeEach(async () => {
-    await resetTables(historicalAvatar, userData);
+    await resetTables(historicalAvatar, userAttribute, userData);
     await insertUsers([{ userId, username: "AvatarCache" } as never]);
   });
 
@@ -29,12 +30,11 @@ describeWithDatabase("Avatar cache reconciliation", () => {
 
   const stubGeneration = () => {
     vi.spyOn(replicate, "getAvatarPrompt").mockResolvedValue("A ninja");
-    vi.spyOn(replicate, "fastTxt2imgReplicate").mockResolvedValue({
-      data: { ufsUrl: avatar },
-      error: null,
-    } as Awaited<ReturnType<typeof replicate.fastTxt2imgReplicate>>);
-    vi.spyOn(replicate, "createThumbnail").mockResolvedValue(avatarLight);
-    vi.spyOn(avatarImages, "optimizeAvatarImage").mockResolvedValue(avatar);
+    vi.spyOn(replicate, "generateFastImageReplicate").mockResolvedValue(generatedBytes);
+    vi.spyOn(avatarImages, "publishAvatarWithThumbnail").mockResolvedValue({
+      avatarUrl: avatar,
+      thumbnailUrl: avatarLight,
+    });
   };
 
   it("returns generated URLs and the confirmed debit without rereading the user", async () => {
@@ -59,8 +59,9 @@ describeWithDatabase("Avatar cache reconciliation", () => {
       counted.client,
     ).createAvatar();
     expect(result.success).toBe(true);
-    expect(avatarImages.optimizeAvatarImage).toHaveBeenCalledWith({ ufsUrl: avatar });
-    expect(replicate.createThumbnail).toHaveBeenCalledWith(avatar);
+    expect(avatarImages.publishAvatarWithThumbnail).toHaveBeenCalledWith(
+      generatedBytes,
+    );
     expect(result.userPatch).toEqual({ avatar, avatarLight });
     expect(result.userDelta).toEqual({ reputationPoints: -1 });
     expect(counted.getReads()).toBe(1);
@@ -78,6 +79,53 @@ describeWithDatabase("Avatar cache reconciliation", () => {
     ).toEqual<typeof result.userPatch>(result.userPatch);
   });
 
+  it("preloads prompt attributes alongside the debit and skips them when a guard rejects", async () => {
+    const database = await getTestDatabase();
+    await database.insert(userAttribute).values({
+      id: "attr-1",
+      userId,
+      attribute: "blue eyes",
+    });
+    let attributeReads = 0;
+    const observed = overrideQuery(database, "userAttribute", {
+      findMany: (read, ...args) => {
+        attributeReads += 1;
+        return read(...args);
+      },
+    });
+    vi.spyOn(replicate, "generateFastImageReplicate").mockResolvedValue(generatedBytes);
+    vi.spyOn(avatarImages, "publishAvatarWithThumbnail").mockResolvedValue({
+      avatarUrl: avatar,
+      thumbnailUrl: avatarLight,
+    });
+    const caller = callerForDatabase(avatarRouter, userId, observed);
+
+    // Insufficient reputation fails before the debit/attributes wave.
+    await database
+      .update(userData)
+      .set({ reputationPoints: 0 })
+      .where(eq(userData.userId, userId));
+    const rejected = await caller.createAvatar();
+    expect(rejected.success).toBe(false);
+    expect(attributeReads).toBe(0);
+
+    await database
+      .update(userData)
+      .set({ reputationPoints: 1 })
+      .where(eq(userData.userId, userId));
+    const result = await caller.createAvatar();
+    expect(result.success).toBe(true);
+    // Attributes are read once alongside the debit, never reread inside getAvatarPrompt.
+    expect(attributeReads).toBe(1);
+    expect(replicate.generateFastImageReplicate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        prompt: expect.stringContaining("blue eyes"),
+        disable_safety_checker: true,
+        aspect_ratio: "1:1",
+      }),
+    );
+  });
+
   it("returns the saved null thumbnail when generation has no thumbnail", async () => {
     const database = await getTestDatabase();
     await database
@@ -85,7 +133,10 @@ describeWithDatabase("Avatar cache reconciliation", () => {
       .set({ reputationPoints: 1 })
       .where(eq(userData.userId, userId));
     stubGeneration();
-    vi.spyOn(replicate, "createThumbnail").mockResolvedValue(null);
+    vi.spyOn(avatarImages, "publishAvatarWithThumbnail").mockResolvedValue({
+      avatarUrl: avatar,
+      thumbnailUrl: null,
+    });
     const result = await callerForDatabase(
       avatarRouter,
       userId,
@@ -104,15 +155,16 @@ describeWithDatabase("Avatar cache reconciliation", () => {
       .where(eq(userData.userId, userId));
     stubGeneration();
     const optimized = "https://ui0arpl8sm.ufs.sh/f/generated-optimized.webp";
-    vi.spyOn(avatarImages, "optimizeAvatarImage").mockResolvedValue(optimized);
+    vi.spyOn(avatarImages, "publishAvatarWithThumbnail").mockResolvedValue({
+      avatarUrl: optimized,
+      thumbnailUrl: avatarLight,
+    });
     const result = await callerForDatabase(
       avatarRouter,
       userId,
       database,
     ).createAvatar();
     expect(result.userPatch).toEqual({ avatar: optimized, avatarLight });
-    // The thumbnail is drawn from the generated original, not the optimized copy.
-    expect(replicate.createThumbnail).toHaveBeenCalledWith(avatar);
     expect(
       (await database.query.userData.findFirst({ where: eq(userData.userId, userId) }))
         ?.avatar,
@@ -126,25 +178,6 @@ describeWithDatabase("Avatar cache reconciliation", () => {
     ).toBe(optimized);
   });
 
-  it("draws the thumbnail while the optimized copy is still publishing", async () => {
-    const database = await getTestDatabase();
-    await database
-      .update(userData)
-      .set({ reputationPoints: 1 })
-      .where(eq(userData.userId, userId));
-    stubGeneration();
-    let publish = (_url: string) => {};
-    const optimize = vi
-      .spyOn(avatarImages, "optimizeAvatarImage")
-      .mockImplementation(() => new Promise<string>((resolve) => (publish = resolve)));
-    const request = callerForDatabase(avatarRouter, userId, database).createAvatar();
-    while (!optimize.mock.calls.length)
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(replicate.createThumbnail).toHaveBeenCalledWith(avatar);
-    publish(avatar);
-    expect((await request).userPatch).toEqual({ avatar, avatarLight });
-  });
-
   it("confirms no profile change or history write when the generated file upload fails", async () => {
     const database = await getTestDatabase();
     await database
@@ -155,11 +188,10 @@ describeWithDatabase("Avatar cache reconciliation", () => {
       where: eq(userData.userId, userId),
     });
     stubGeneration();
-    vi.spyOn(replicate, "fastTxt2imgReplicate").mockResolvedValue({
-      data: null,
-      error: { code: "UPLOAD_FAILED", message: "Upload failed" },
-    } as Awaited<ReturnType<typeof replicate.fastTxt2imgReplicate>>);
-    vi.spyOn(replicate, "createThumbnail").mockResolvedValue(null);
+    vi.spyOn(avatarImages, "publishAvatarWithThumbnail").mockResolvedValue({
+      avatarUrl: undefined,
+      thumbnailUrl: null,
+    });
     const writeHistory = vi.fn(async () => undefined);
     const counted = countUserReads(
       beforeStatements(database, historicalAvatar, [writeHistory]),
@@ -214,7 +246,7 @@ describeWithDatabase("Avatar cache reconciliation", () => {
     expect(result.userPatch).toBeUndefined();
     expect(result.userDelta).toBeUndefined();
     expect(counted.getReads()).toBe(1);
-    expect(replicate.fastTxt2imgReplicate).not.toHaveBeenCalled();
+    expect(replicate.generateFastImageReplicate).not.toHaveBeenCalled();
     // A refused reservation does not generate or enter selectable history.
     expect(
       await database.query.historicalAvatar.findMany({
@@ -237,8 +269,8 @@ describeWithDatabase("Avatar cache reconciliation", () => {
     );
     const results = await Promise.all([caller.createAvatar(), caller.createAvatar()]);
     expect(results.filter((result) => result.success)).toHaveLength(1);
-    expect(replicate.fastTxt2imgReplicate).toHaveBeenCalledTimes(1);
-    expect(replicate.createThumbnail).toHaveBeenCalledTimes(1);
+    expect(replicate.generateFastImageReplicate).toHaveBeenCalledTimes(1);
+    expect(avatarImages.publishAvatarWithThumbnail).toHaveBeenCalledTimes(1);
     expect(
       (await database.query.userData.findFirst({ where: eq(userData.userId, userId) }))
         ?.reputationPoints,
@@ -257,7 +289,7 @@ describeWithDatabase("Avatar cache reconciliation", () => {
       .set({ reputationPoints: 1 })
       .where(eq(userData.userId, userId));
     stubGeneration();
-    vi.spyOn(replicate, "fastTxt2imgReplicate").mockImplementation(async () => {
+    vi.spyOn(replicate, "generateFastImageReplicate").mockImplementation(async () => {
       await database
         .update(userData)
         .set({ reputationPoints: sql`${userData.reputationPoints} + 5` })

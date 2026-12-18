@@ -10,13 +10,13 @@ import { COST_GENERATE_AVATAR, ContentTypes } from "@/drizzle/constants";
 import type { UserData } from "@/drizzle/schema";
 import {
   createThumbnail,
-  fastTxt2imgReplicate,
+  generateFastImageReplicate,
   getAvatarPrompt,
 } from "@/libs/replicate";
-import { servedUfsUrl } from "@/libs/uploadthing";
 import {
   deleteHistoricalAvatarForDeleteAvatar,
   fetchAvatar,
+  findUserForCreateAvatar,
   insertHistoricalAvatarForCreateAvatar,
   listHistoricalAvatarForGetHistoricalAvatars,
   updateHistoricalAvatarForUpdateAvatar,
@@ -24,8 +24,8 @@ import {
   updateUserDataForCreateAvatar,
 } from "@/queries/avatar";
 import {
+  fetchAttributes,
   fetchUser,
-  findUserById,
   findUserRoleById,
   refundUserReputationPoints,
 } from "@/queries/profile";
@@ -37,7 +37,7 @@ import {
   serverError,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
-import { optimizeAvatarImage } from "@/server/utils/avatarImages";
+import { publishAvatarWithThumbnail } from "@/server/utils/avatarImages";
 import { missingUserMessage } from "@/server/utils/sentry";
 import { canChangeContent } from "@/utils/permissions";
 import { mediaHistoryQuerySchema } from "@/validators/mediaHistory";
@@ -51,7 +51,7 @@ export const avatarRouter = createTRPCRouter({
       // Fetch user directly with a query that returns null if not found
       // This handles the case where the user was just created and the record
       // may not be immediately available due to database replication lag
-      const user = await findUserById(ctx.drizzle, ctx.userId);
+      const user = await findUserForCreateAvatar(ctx.drizzle, ctx.userId);
       // Guard
       if (!user) {
         return errorResponse("User not found. Please try again in a moment.");
@@ -61,8 +61,12 @@ export const avatarRouter = createTRPCRouter({
         return errorResponse("Not enough reputation points");
       }
       if (user.isBanned) return errorResponse("You are banned");
-      // Only a successful reservation may spend generation and upload credits.
-      const debit = await updateUserDataForCreateAvatar(ctx.drizzle, ctx);
+      // Only a successful reservation may spend generation and upload credits;
+      // load prompt attributes alongside the debit to avoid an extra sequential read.
+      const [debit, attributes] = await Promise.all([
+        updateUserDataForCreateAvatar(ctx.drizzle, ctx),
+        fetchAttributes(ctx.drizzle, ctx.userId),
+      ]);
       if (debit.rowsAffected !== 1) {
         return errorResponse("Not enough reputation points");
       }
@@ -70,6 +74,7 @@ export const avatarRouter = createTRPCRouter({
         ctx.drizzle,
         user,
         true,
+        attributes,
       ).catch(async (error: unknown) => {
         await refundUserReputationPoints(ctx.drizzle, COST_GENERATE_AVATAR, ctx.userId);
         throw error;
@@ -201,27 +206,21 @@ const isHistoricalAvatarOffLimits = (
  * Create a user avatar
  * @param client - The DrizzleClient instance used to query the database.
  * @param user - The user to create the avatar for.
+ * @param disable_safety_checker - Whether to disable Replicate's safety checker.
+ * @param preloadedAttributes - Optional already-loaded user attributes for the prompt.
  * @returns The avatar URL and thumbnail URL.
  */
 export const createUserAvatar = async (
   client: DrizzleClient,
-  user: UserData,
+  user: Pick<UserData, "userId" | "rank" | "gender">,
   disable_safety_checker = false,
+  preloadedAttributes?: { attribute: string }[],
 ) => {
-  // Create avatar
-  const prompt = await getAvatarPrompt(client, user);
-  const avatar = await fastTxt2imgReplicate({
+  const prompt = await getAvatarPrompt(client, user, preloadedAttributes);
+  const imageBytes = await generateFastImageReplicate({
     prompt,
     disable_safety_checker,
     aspect_ratio: "1:1",
   });
-  // The thumbnail is drawn from the generated original while its smaller WebP copy is
-  // published, so neither waits for the other's download and upload.
-  const [avatarUrl, thumbnailUrl] = avatar.data
-    ? await Promise.all([
-        optimizeAvatarImage(avatar.data),
-        createThumbnail(servedUfsUrl(avatar.data)),
-      ])
-    : [undefined, null];
-  return { avatarUrl, thumbnailUrl };
+  return publishAvatarWithThumbnail(imageBytes);
 };

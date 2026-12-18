@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, vi } from "bun:test";
 import type { UserData } from "@/drizzle/schema";
 import { getAvatarPrompt } from "@/libs/replicate";
 import type { DrizzleClient } from "@/server/db";
@@ -34,5 +34,21 @@ describe("getAvatarPrompt", () => {
   ])("describes a %s %s as %s", async (rank, gender, phenotype) => {
     const user = { userId: "user", rank, gender } as UserData;
     expect(await getAvatarPrompt(client, user)).toBe(`${phenotype}${SUFFIX}`);
+  });
+
+  it("uses preloaded attributes without querying the database or mutating the input", async () => {
+    const findMany = vi.fn(async () => [{ attribute: "should not be read" }]);
+    const strictClient = {
+      query: { userAttribute: { findMany } },
+    } as unknown as DrizzleClient;
+    const preloaded = [{ attribute: "red hair" }, { attribute: "tan skin" }];
+    const prompt = await getAvatarPrompt(
+      strictClient,
+      { userId: "user", rank: "CHUNIN", gender: "Female" },
+      preloaded,
+    );
+    expect(findMany).not.toHaveBeenCalled();
+    expect(prompt).toContain("woman, tan skin, red hair,");
+    expect(preloaded).toEqual([{ attribute: "red hair" }, { attribute: "tan skin" }]);
   });
 });

@@ -6,6 +6,7 @@ import { UTApi } from "uploadthing/server";
 import {
   createThumbnail,
   fastTxt2imgReplicate,
+  generateFastImageReplicate,
   generateSpriteGPT,
   removeBackgroundReplicate,
   removeBackgroundToBuffer,
@@ -506,5 +507,33 @@ describe("Replicate outputs that are not FileOutputs", () => {
     const { url } = uploading.mock.calls[0]![0] as unknown as { url: unknown };
     expect(url).toBeInstanceOf(URL);
     expect(String(url)).toBe(dataUri);
+  });
+
+  it("downloads fast image bytes directly without uploading to UploadThing", async () => {
+    const expected = Buffer.from("webp-bytes");
+    const run = vi.spyOn(Replicate.prototype, "run").mockResolvedValue([
+      {
+        url: () => new URL("https://replicate.delivery/avatar.webp"),
+        blob: async () => new Blob([expected]),
+      },
+    ] as never);
+    const uploading = vi.spyOn(UTApi.prototype, "uploadFilesFromUrl");
+    const bytes = await generateFastImageReplicate({ prompt: "A ninja" });
+    expect(bytes.equals(expected)).toBe(true);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(uploading).not.toHaveBeenCalled();
+  });
+
+  it("falls back to prunaai/p-image when downloading fast image bytes", async () => {
+    const expected = Buffer.from("fallback-bytes");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(expected));
+    const run = vi
+      .spyOn(Replicate.prototype, "run")
+      .mockRejectedValueOnce(new Error("Flux unavailable"))
+      .mockResolvedValueOnce("https://replicate.delivery/p-image.png" as never);
+    const bytes = await generateFastImageReplicate({ prompt: "A ninja" });
+    expect(bytes.equals(expected)).toBe(true);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(run.mock.calls[1]![0]).toBe("prunaai/p-image");
   });
 });

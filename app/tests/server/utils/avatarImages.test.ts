@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import sharp from "sharp";
 import { UTApi } from "uploadthing/server";
-import { optimizeAvatarImage } from "@/server/utils/avatarImages";
+import {
+  optimizeAvatarImage,
+  publishAvatarWithThumbnail,
+} from "@/server/utils/avatarImages";
 import { restoreEnvAfterEach } from "../../setup/env";
 
 const source = { ufsUrl: "https://ui0arpl8sm.ufs.sh/f/original.png" };
@@ -178,5 +181,120 @@ describe("avatar image optimization", () => {
     expect(await optimizeAvatarImage(source)).toBe(source.ufsUrl);
     expect(cancel).toHaveBeenCalled();
     expect(uploading).not.toHaveBeenCalled();
+  });
+});
+
+describe("publishAvatarWithThumbnail", () => {
+  const uploadedPair = [
+    {
+      data: {
+        ufsUrl: "https://ui0arpl8sm.ufs.sh/f/avatar-key",
+        customId: "avatar.webp",
+      },
+      error: null,
+    },
+    {
+      data: {
+        ufsUrl: "https://ui0arpl8sm.ufs.sh/f/thumb-key",
+        customId: "thumbnail-123.png",
+      },
+      error: null,
+    },
+  ];
+
+  it("optimizes a PNG to WebP and uploads avatar and 64px thumbnail concurrently without fetching", async () => {
+    const bytes = await makePortrait();
+    const fetching = vi.spyOn(globalThis, "fetch");
+    const uploading = vi
+      .spyOn(UTApi.prototype, "uploadFiles")
+      .mockResolvedValue(uploadedPair as never);
+    expect(await publishAvatarWithThumbnail(bytes)).toEqual({
+      avatarUrl: "https://ui0arpl8sm.ufs.sh/f/avatar.webp",
+      thumbnailUrl: "https://ui0arpl8sm.ufs.sh/f/thumbnail-123.png",
+    });
+    expect(fetching).not.toHaveBeenCalled();
+    expect(uploading).toHaveBeenCalledTimes(1);
+    const [files, opts] = uploading.mock.calls[0] as unknown as [
+      Array<File & { customId: string }>,
+      { concurrency?: number; signal?: AbortSignal },
+    ];
+    expect(files).toHaveLength(2);
+    expect(opts.concurrency).toBe(2);
+    const [avatarFile, thumbFile] = files;
+    expect(avatarFile!.type).toBe("image/webp");
+    expect(avatarFile!.customId).toMatch(/\.webp$/);
+    const avatarBytes = Buffer.from(await avatarFile!.arrayBuffer());
+    expect(avatarBytes.length).toBeLessThan(bytes.length);
+    expect(await sharp(avatarBytes).metadata()).toMatchObject({
+      width: 64,
+      height: 64,
+      format: "webp",
+      hasAlpha: true,
+    });
+    expect(thumbFile!.type).toBe("image/png");
+    expect(thumbFile!.customId).toMatch(/^thumbnail-.*\.png$/);
+    const thumbBytes = Buffer.from(await thumbFile!.arrayBuffer());
+    expect(await sharp(thumbBytes).metadata()).toMatchObject({
+      width: 64,
+      height: 64,
+      format: "png",
+    });
+  });
+
+  it("keeps an already smaller original format with matching extension and MIME", async () => {
+    const bytes = await sharp({
+      create: { width: 1, height: 1, channels: 3, background: "red" },
+    })
+      .jpeg({ quality: 20 })
+      .toBuffer();
+    // EXIF orientation 6 guarantees optimization preserves the original JPEG bytes.
+    const oriented = await sharp(bytes).withMetadata({ orientation: 6 }).toBuffer();
+    const uploading = vi.spyOn(UTApi.prototype, "uploadFiles").mockResolvedValue([
+      {
+        data: { ufsUrl: "https://ui0arpl8sm.ufs.sh/f/raw", customId: "kept.jpg" },
+        error: null,
+      },
+      uploadedPair[1],
+    ] as never);
+    expect(await publishAvatarWithThumbnail(oriented)).toEqual({
+      avatarUrl: "https://ui0arpl8sm.ufs.sh/f/kept.jpg",
+      thumbnailUrl: "https://ui0arpl8sm.ufs.sh/f/thumbnail-123.png",
+    });
+    const [files] = uploading.mock.calls[0] as unknown as [
+      Array<File & { customId: string }>,
+    ];
+    expect(files[0]!.type).toBe("image/jpeg");
+    expect(files[0]!.customId).toMatch(/\.jpg$/);
+    expect(Buffer.from(await files[0]!.arrayBuffer()).equals(oriented)).toBe(true);
+  });
+
+  it("falls back thumbnailUrl to avatarUrl when the thumbnail upload fails", async () => {
+    const bytes = await makePortrait();
+    vi.spyOn(UTApi.prototype, "uploadFiles").mockResolvedValue([
+      uploadedPair[0],
+      { data: null, error: { code: "UPLOAD_FAILED", message: "Thumb failed" } },
+    ] as never);
+    expect(await publishAvatarWithThumbnail(bytes)).toEqual({
+      avatarUrl: "https://ui0arpl8sm.ufs.sh/f/avatar.webp",
+      thumbnailUrl: "https://ui0arpl8sm.ufs.sh/f/avatar.webp",
+    });
+  });
+
+  it("returns undefined avatarUrl and null thumbnailUrl when the avatar upload fails or input is empty", async () => {
+    const uploading = vi.spyOn(UTApi.prototype, "uploadFiles");
+    expect(await publishAvatarWithThumbnail(Buffer.alloc(0))).toEqual({
+      avatarUrl: undefined,
+      thumbnailUrl: null,
+    });
+    expect(uploading).not.toHaveBeenCalled();
+
+    uploading.mockResolvedValue([
+      { data: null, error: { code: "UPLOAD_FAILED", message: "Avatar failed" } },
+      uploadedPair[1],
+    ] as never);
+    expect(await publishAvatarWithThumbnail(await makePortrait())).toEqual({
+      avatarUrl: undefined,
+      thumbnailUrl: null,
+    });
   });
 });

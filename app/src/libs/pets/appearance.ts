@@ -221,6 +221,7 @@ const renderPetSprite = async (config: {
     : undefined;
   signal.throwIfAborted();
   let cutout: Buffer;
+  let validated = false;
   if (provider === "NANO_BANANA") {
     // Inline bytes reuse the downloaded image without another upload or provider request.
     cutout = await generateNanoBananaImage({
@@ -237,14 +238,17 @@ const renderPetSprite = async (config: {
     });
   } else {
     cutout = await generateSpriteGPT({ prompt, reference, userId, signal });
-    if (!(await isCleanCutout(cutout))) {
+    validated = await isCleanCutout(cutout);
+    if (!validated) {
       cutout = await removeBackgroundToBuffer(await flattenOnBackdrop(cutout), signal);
     }
   }
   signal.throwIfAborted();
-  await validateSceneCharacterImage(cutout);
-  if (await hasBackgroundHaze(cutout))
-    throw new Error("Scene character background was not removed cleanly");
+  if (!validated) {
+    await validateSceneCharacterImage(cutout);
+    if (await hasBackgroundHaze(cutout))
+      throw new Error("Scene character background was not removed cleanly");
+  }
   const image = await normalizePetSprite(cutout);
   signal.throwIfAborted();
   return image;
