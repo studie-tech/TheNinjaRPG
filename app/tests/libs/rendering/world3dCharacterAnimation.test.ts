@@ -391,6 +391,38 @@ it("moves the sword and shield around the cloak without altering combat or relea
   }
 });
 
+it("keeps a staff clear of the carried crucible without moving the fingers or attack", () => {
+  for (const name of ["idle", "walk", "hurt", "thrust", "block", "die"]) {
+    const tracks = ["arm1", "arm-1", "hand1", "hand-1"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 1],
+          [0, 0, 0, 1, 0, 0, 0, 1],
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const sources = {
+      motions: references.male,
+      cloth: [],
+      leftCarry: "crucible" as const,
+      rightCarry: "staff" as const,
+    };
+    const paired = composeCharacterOutfitMotion(clip, sources);
+    if (name === "thrust" || name === "block" || name === "die") {
+      expect(paired).toBe(clip);
+      continue;
+    }
+    expect(paired.tracks[0]?.values[2]).toBeGreaterThan(0);
+    expect(paired.tracks[1]?.values[2]).toBeLessThan(0);
+    expect(paired.tracks[2]).toBe(tracks[2]);
+    expect(paired.tracks[3]).toBe(tracks[3]);
+    expect(composeCharacterOutfitMotion(clip, sources)).toBe(paired);
+    expect(tracks[0]?.values[2]).toBe(0);
+    expect(tracks[1]?.values[2]).toBe(0);
+  }
+});
+
 it("turns only the fitted round shield wrist and preserves shared clips", () => {
   const sources = {
     motions: references.male,
