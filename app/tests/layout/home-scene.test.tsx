@@ -196,7 +196,7 @@ describe("Home scene", () => {
     vi.clearAllMocks();
   });
 
-  it("keeps controls available while loading without starting legacy home artwork", () => {
+  it("keeps controls available while the scene loads", () => {
     vi.spyOn(NativeHome, "HomeCanvas").mockImplementation(() => (
       <div data-native-loading />
     ));

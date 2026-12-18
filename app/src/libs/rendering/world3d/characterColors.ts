@@ -151,9 +151,34 @@ export const colorCharacterPixels = (
     pixels[at + 1] = (shaded >> 8) & 255;
     pixels[at + 2] = shaded & 255;
   }
+  if (
+    skinScale &&
+    metadata.identityChannels?.includes("eyes") &&
+    metadata.height >= 256
+  )
+    reinforceFaceInk(pixels, metadata.width, metadata.height);
   if (selection.scar && metadata.surface === 1)
     paintCheekScar(pixels, metadata.width, metadata.height);
   return pixels;
+};
+
+// The lip line is only one or two texels high. Extend its coverage into
+// adjacent rows before mip generation so it survives at portrait scale.
+const reinforceFaceInk = (pixels: Uint8Array, width: number, height: number) => {
+  const stride = width * 4;
+  for (let x = Math.floor(width * 0.45); x < width * 0.55; x++) {
+    for (let c = 0; c < 3; c++) {
+      let i = (Math.floor(height * 0.79) * width + x) * 4 + c;
+      let above = pixels[i - stride] ?? 0;
+      const end = Math.ceil(height * 0.84) * stride;
+      for (; i < end; i += stride) {
+        const current = pixels[i] ?? 0;
+        const ink = Math.min(above, current, pixels[i + stride] ?? current);
+        pixels[i] = Math.round(current - (current - ink) * 0.75);
+        above = current;
+      }
+    }
+  }
 };
 
 // The eye atlas is shared across face shapes and detail levels. A tapered

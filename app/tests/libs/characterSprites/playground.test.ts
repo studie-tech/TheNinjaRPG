@@ -1,9 +1,7 @@
 import { expect, it } from "bun:test";
-import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
 import {
   changePlaygroundBody,
   characterPlaygroundAppearance,
-  characterPlaygroundCoverage,
   characterWardrobeCategory,
   defaultCharacterPlaygroundRecipe,
   parseCharacterPlaygroundRecipe,
@@ -11,7 +9,6 @@ import {
 } from "@/libs/characterSprites/playground";
 import { characterAssets } from "../../setup/characterSprites";
 
-const catalog = buildCharacterCatalog(characterAssets);
 it("pairs starter faces with both bodies and preserves custom face selections", () => {
   const recipe = defaultCharacterPlaygroundRecipe();
   const head = recipe.layers.find((layer) => layer.slot === "head")!;
@@ -95,33 +92,12 @@ it("rejects unknown references, duplicate slots and oversized imported recipes",
     "64 KB",
   );
 });
-it("reports exact frame counts and layers replaced by equipment", () => {
-  const recipe = defaultCharacterPlaygroundRecipe();
-  recipe.layers.push({
-    slot: "outfit",
-    profile: "outfit-shinobi",
-    color: "black",
-    enabled: true,
-  });
-  const coverage = characterPlaygroundCoverage(catalog, recipe);
-  expect(coverage.frames).toBe(8);
-  expect(coverage.coveredSlots).toContain("shirt");
-  expect(coverage.missingAnimations).toEqual([]);
-});
-
-it("rejects unavailable palettes and reports unsupported builds without crashing the workbench", () => {
+it("rejects unavailable palettes", () => {
   const recipe = defaultCharacterPlaygroundRecipe();
   recipe.layers[0]!.color = "missing-palette";
   expect(() => parseCharacterPlaygroundRecipe(JSON.stringify(recipe), configs)).toThrow(
     "palette is unavailable",
   );
-  const partial = buildCharacterCatalog(
-    characterAssets.filter((asset) => asset.id !== "body"),
-  );
-  expect(
-    characterPlaygroundCoverage(partial, defaultCharacterPlaygroundRecipe())
-      .missingDesigns,
-  ).toContain("body");
 });
 
 const configs = new Map(
@@ -153,7 +129,6 @@ it("replaces a garment in one click, preserves base clothing and clears a confli
   expect(recipe.layers.some((layer) => layer.slot === "shirt")).toBe(true);
   recipe = wear(recipe, "outfit-shinobi");
   expect(recipe.layers.some((layer) => layer.slot === "wardrobe-tops")).toBe(false);
-  expect(characterPlaygroundCoverage(catalog, recipe).coveredSlots).toContain("shirt");
   recipe = wear(recipe, tops[0]!.id);
   expect(recipe.layers.some((layer) => layer.profile === "outfit-shinobi")).toBe(false);
   expect(parseCharacterPlaygroundRecipe(JSON.stringify(recipe), configs)).toEqual(

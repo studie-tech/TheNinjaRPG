@@ -23,8 +23,8 @@ import {
   renderingFrames,
 } from "@/libs/rendering/frameLoop";
 import type {
-  createTravelScene,
   TravelPick,
+  TravelSceneOptions,
   TravelSnapshot,
 } from "@/libs/rendering/scenes/travel";
 import { travelSectorKey } from "@/libs/rendering/scenes/travelData";
@@ -34,7 +34,6 @@ import {
 } from "@/libs/rendering/scenes/travelViewport";
 import { createSectorGenerator } from "@/libs/rendering/sectorGenerationClient";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
-import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createWorldSector } from "@/libs/rendering/world3d/sector";
 import { worldStructureLayout } from "@/libs/rendering/world3d/structureLayout";
@@ -53,12 +52,7 @@ import { getBiomeFromTileType } from "@/libs/travel";
 import { villageDutyNavigationMap } from "@/libs/villageDuty";
 
 /** Render the live travel window with physical terrain, authored models and independently animated occupants. */
-export const createWorldTravelScene = async (
-  options: Omit<Parameters<typeof createTravelScene>[0], "characterCatalog"> & {
-    sources?: CharacterModelSources;
-    onActorHover: (key: string | null, pointerType: string | null) => void;
-  },
-) => {
+export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   const game = createWorldScene({
     ...options,
     stencil: true,

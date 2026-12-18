@@ -6,7 +6,7 @@ import {
   BLACKSTEEL_PROCTOR_AI_ID,
 } from "@/drizzle/constants";
 import { oddQHexDistance } from "@/libs/hexgrid";
-import { travelActorKey } from "@/libs/rendering/scenes/travelActors";
+import { travelActorKey } from "@/libs/rendering/travelPlacements";
 import { reservedContentDeletionError } from "@/libs/reservedContent";
 import { getNeighborCoordinates } from "@/libs/sector-map/validation";
 import { isStoryPlacementId } from "@/libs/storyActors";

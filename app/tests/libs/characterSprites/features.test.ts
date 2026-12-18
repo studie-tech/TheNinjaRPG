@@ -2,7 +2,6 @@ import { expect, it } from "bun:test";
 import {
   characterFeatureOptions,
   characterFeatureProfiles,
-  missingCharacterFeatureFallback,
 } from "@/libs/characterSprites/features";
 
 it("offers core defaults while discovery loads and only published natural artwork afterwards", () => {
@@ -29,12 +28,10 @@ it("offers core defaults while discovery loads and only published natural artwor
     "Flowing Hair",
     "Bald",
   ]);
-  expect(missingCharacterFeatureFallback("hair-flowing")).toBe("hair-short");
   expect(characterFeatureOptions(["hair-windswept"]).hairstyle).toEqual([
     "Windswept Hair",
     "Bald",
   ]);
-  expect(missingCharacterFeatureFallback("hair-windswept")).toBe("hair-short");
   expect(characterFeatureOptions(characterFeatureProfiles).facialHair).toContain(
     "Pointed Beard",
   );

@@ -133,6 +133,29 @@ const fixture = (
 };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+it("staggered idle phases follow placement identity across scene loads", async () => {
+  const phases = async () => {
+    const f = fixture();
+    f.snapshot.users.push({ ...f.snapshot.users[0]!, userId: "second", longitude: 3 });
+    f.actors.sync(f.snapshot);
+    f.visible("near");
+    f.update(1000);
+    await settle();
+    const renders = [...f.actors.records.values()].map((record) =>
+      vi.spyOn(record.model!, "render"),
+    );
+    f.update(1500);
+    const times = renders.map((render) => render.mock.calls.at(-1)?.[1]);
+    f.actors.update(1510, 1 / 60, true);
+    for (const render of renders) expect(render).toHaveBeenLastCalledWith("idle", 0);
+    return times;
+  };
+  const first = await phases();
+  expect(first).toHaveLength(2);
+  expect(first[0]).not.toBe(first[1]);
+  expect(await phases()).toEqual(first);
+});
+
 it("loads the authored NPC outfit and shared walk clip instead of its image", async () => {
   const f = fixture();
   const user = f.snapshot.users[0]!;

@@ -2,12 +2,10 @@ import { afterEach, expect, it, vi } from "bun:test";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
-import {
-  loadCharacterSceneSources,
-  readCharacterManifest,
-} from "@/libs/characterSprites/manifest";
+import { readCharacterManifest } from "@/libs/characterSprites/manifest";
 import { packCharacterCatalog } from "@/libs/characterSprites/transport";
 import type { CharacterManifestReference } from "@/validators/characterManifest";
+import { loadCharacterSceneSources } from "../../setup/characterSceneSources";
 import { customCharacterConfig } from "../../setup/customCharacters";
 import { deferred } from "../../setup/deferred";
 

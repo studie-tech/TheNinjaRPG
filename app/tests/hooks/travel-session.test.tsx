@@ -4,7 +4,6 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import * as client from "@/app/_trpc/client";
 import { MAP_WAKE_ISLAND_SECTOR } from "@/drizzle/constants";
-import * as character from "@/hooks/characterSprites";
 import * as map from "@/hooks/map";
 import * as navigation from "@/hooks/navigation";
 import * as tutorial from "@/hooks/tutorial";
@@ -68,7 +67,6 @@ beforeEach(() => {
   }));
   vi.spyOn(userContext, "useUserDataRef").mockImplementation(() => ({ current: user }));
   vi.spyOn(map, "useMap").mockReturnValue({ globe, mapError: false });
-  vi.spyOn(character, "useCharacterCatalogLoader").mockReturnValue(vi.fn());
   vi.spyOn(tutorial, "useTutorialStep").mockImplementation(
     () => ({ currentStep, completeTutorialAction }) as never,
   );
