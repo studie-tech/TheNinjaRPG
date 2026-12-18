@@ -475,6 +475,37 @@ it("settles only the free hair length on impact and restores it on rewind", () =
   geometry.dispose();
 });
 
+it("settles the shorter ends without moving their roots or changing the standing silhouette", () => {
+  const chest = new Bone();
+  chest.name = "chest";
+  const rig = addDrapeJoint([chest], "hair");
+  const geometry = new BufferGeometry();
+  const positions = new Float32BufferAttribute(
+    [0, 1.58, -0.12, 0, 1.36, -0.35, 0, 1.11, -0.35],
+    3,
+  );
+  const rest = positions.array.slice();
+  geometry.setAttribute("position", positions);
+  geometry.setAttribute("skinIndex", new Uint16BufferAttribute(new Uint16Array(12), 4));
+  geometry.setAttribute(
+    "skinWeight",
+    new Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4),
+  );
+  weightDrape(geometry, rig, {
+    distance: 0.08,
+    braided: false,
+    shortTips: true,
+    tipDrop: 0.03,
+  });
+  const weights = geometry.getAttribute("skinWeight");
+  expect(positions.array).toEqual(rest);
+  expect(weights.getX(0)).toBe(1);
+  expect(weights.getW(1)).toBeCloseTo(0.08);
+  expect(weights.getW(2)).toBeCloseTo(0.11);
+  expect(weights.getX(2) + weights.getW(2)).toBeCloseTo(1);
+  geometry.dispose();
+});
+
 it("draws swept hair toward the back without adding travel on landing", () => {
   const chest = new Bone();
   chest.name = "chest";
