@@ -16,6 +16,7 @@ import {
   configureWorldTerrainSurface,
   createWorldTerrainSurface,
 } from "@/libs/rendering/world3d/terrainSurface";
+import { configureWorldWaterMaterial } from "@/libs/rendering/world3d/water";
 import { deferred } from "../../setup/deferred";
 
 const cleanups: (() => void)[] = [];
@@ -47,12 +48,13 @@ const fixture = () => {
   return { scene, owner, source, release, invalidate, onError, load, surface };
 };
 
-const receiver = () => {
+const receiver = (water = false) => {
   const source = new MeshStandardMaterial(),
     geometry = new BoxGeometry(),
     root = new Group(),
     mesh = new Mesh(geometry, source);
-  configureWorldTerrainSurface(source);
+  if (water) cleanups.push(configureWorldWaterMaterial(mesh));
+  else configureWorldTerrainSurface(source);
   root.add(mesh);
   const release = configureWorldCloudMaterials(root);
   cleanups.push(() => {
@@ -74,7 +76,7 @@ const receiver = () => {
   return { source, mesh, shader, render };
 };
 
-it("loads only for land draws and shares one numerical sampler across a scene's sectors", async () => {
+it("loads on demand and shares one numerical sampler across a scene's sectors", async () => {
   const f = fixture(),
     first = receiver(),
     second = receiver();
@@ -108,6 +110,24 @@ it("loads only for land draws and shares one numerical sampler across a scene's 
   expect(dispose).toHaveBeenCalledTimes(1);
   expect(sourceDispose).not.toHaveBeenCalled();
   expect(f.release).toHaveBeenCalledTimes(1);
+});
+
+it("shares the ground grain with the waterline and unbinds it on disposal", async () => {
+  const f = fixture(),
+    land = receiver(),
+    water = receiver(true);
+  land.render(f.scene);
+  await f.surface.ready();
+  land.render(f.scene);
+  water.render(f.scene);
+  expect(f.load).toHaveBeenCalledTimes(1);
+  expect(water.shader.uniforms.worldTerrainDetail!.value).toBe(1);
+  expect(water.shader.uniforms.worldTerrainSurface!.value).toBe(
+    land.shader.uniforms.worldTerrainSurface!.value,
+  );
+  f.owner.abort();
+  water.render(f.scene);
+  expect(water.shader.uniforms.worldTerrainSurface!.value).toBeNull();
 });
 
 it("keeps plain terrain available after failure and retries the immutable source on a later draw", async () => {
@@ -158,5 +178,5 @@ it("composes surface and cloud shaders on the same terrain material", () => {
   expect(r.shader.fragmentShader).toContain("texture2D(worldTerrainSurface");
   expect(r.shader.uniforms.worldCloudMask).toBeDefined();
   expect(r.shader.uniforms.worldTerrainSurface!.value).toBeNull();
-  expect(r.mesh.material.customProgramCacheKey()).toContain("world-terrain-surface-v1");
+  expect(r.mesh.material.customProgramCacheKey()).toContain("world-terrain-surface-v2");
 });

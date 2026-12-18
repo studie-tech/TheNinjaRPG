@@ -21,6 +21,11 @@ export const createWorldTerrainMesh = (
   const container = new Group();
   const solid = terrainMesh(data.solid, false),
     water = terrainMesh(data.water, true);
+  solid.geometry.setAttribute("bank", new BufferAttribute(data.solid.shore, 1, true));
+  solid.geometry.setAttribute(
+    "transition",
+    new BufferAttribute(data.solid.transition, 4, true),
+  );
   const shade = createFoundationShade(sites);
   configureWorldTerrainSurface(solid.material, { shade });
   container.add(solid, water);
@@ -68,7 +73,7 @@ export const createWorldTerrainMesh = (
   };
 };
 
-const terrainMesh = (data: WorldTerrainData["solid"], water: boolean) => {
+const terrainMesh = (data: WorldTerrainData["solid" | "water"], water: boolean) => {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(data.positions, 3));
   geometry.setAttribute("color", new BufferAttribute(data.colours, 3));
@@ -78,7 +83,7 @@ const terrainMesh = (data: WorldTerrainData["solid"], water: boolean) => {
     roughness: water ? 0.22 : 0.95,
     metalness: water ? 0.12 : 0,
     transparent: water,
-    opacity: water ? 0.74 : 1,
+    opacity: water ? 0.958 : 1,
     depthWrite: !water,
   });
   const mesh = new Mesh(geometry, material);

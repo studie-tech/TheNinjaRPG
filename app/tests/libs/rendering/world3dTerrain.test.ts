@@ -98,6 +98,66 @@ describe("physical hex terrain", () => {
     expect(data.tiles.length).toBe(0);
   });
 
+  it("insets the bank within the shore hex while keeping a flat, dry centre", () => {
+    const grid = terrain(3, 3);
+    const island = grid.getHex({ col: 1, row: 1 })!;
+    for (const tile of grid.toArray()) {
+      if (tile === island) continue;
+      tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ocean")!;
+      tile.terrace = -2;
+    }
+    const { tiles, solid, water } = buildWorldTerrain(grid);
+    expect(solid.shore.length * 3).toBe(solid.positions.length);
+    const center = worldGroundPoint(island, island.width);
+    const waterHeight = water.positions[1]!;
+    const corners = new Set<string>(),
+      lips = new Set<string>();
+    for (const [vertex, shore] of solid.shore.entries()) {
+      const owner = tiles[solid.tileIndices[Math.floor(vertex / 3)]!];
+      if (owner !== island) {
+        expect(shore).toBe(255);
+        continue;
+      }
+      const x = solid.positions[vertex * 3]!,
+        y = solid.positions[vertex * 3 + 1]!,
+        z = solid.positions[vertex * 3 + 2]!;
+      const radius = Math.hypot(x - center.x, z - center.z);
+      if (y < waterHeight) continue;
+      if (shore === 0) {
+        expect(radius).toBeCloseTo(WORLD_HEX_RADIUS, 5);
+        expect(y).toBeLessThan(0);
+        expect(y).toBeGreaterThan(waterHeight);
+        corners.add(`${x},${z}`);
+      } else {
+        expect(y).toBe(0);
+        expect(radius).toBeLessThan(WORLD_HEX_RADIUS);
+        if (shore === 255) expect(radius).toBeCloseTo(0, 5);
+        else lips.add(`${x},${z}`);
+      }
+    }
+    expect(corners.size).toBe(6);
+    expect(lips.size).toBe(6);
+  });
+
+  it("agrees on the tint at a three-way join and keeps inland edges dry", () => {
+    const grid = terrain(3, 3);
+    grid.getHex({ col: 1, row: 1 })!.spec = BUILTIN_TERRAINS_BY_KEY.get("snow")!;
+    const { solid } = buildWorldTerrain(grid);
+    expect(solid.shore.every((value) => value === 255)).toBe(true);
+    expect(solid.transition.length).toBe(solid.shore.length * 4);
+    const corners = new Map<string, number[]>();
+    for (const [vertex] of solid.shore.entries()) {
+      if (!solid.transition[4 * vertex + 3]) continue;
+      const key = [...solid.positions.slice(vertex * 3, vertex * 3 + 3)]
+        .map((v) => v.toFixed(4))
+        .join(",");
+      const tint = [...solid.transition.slice(vertex * 4, vertex * 4 + 3)];
+      if (corners.has(key)) expect(tint).toEqual(corners.get(key)!);
+      corners.set(key, tint);
+    }
+    expect(corners.size).toBe(6);
+  });
+
   it("keeps shoreline samples continuous across water tiles and leaves the open ocean unchanged", () => {
     const grid = terrain(6, 4).map((tile) => {
       if (tile.col > 0) {
