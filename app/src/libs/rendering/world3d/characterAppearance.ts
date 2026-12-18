@@ -1075,7 +1075,9 @@ export const characterModelAppearancePlan = (
                   : undefined,
               rightCarry:
                 fitted && !layer.mirror && !twoHanded(layer)
-                  ? carryFor(layer, drapedBack)
+                  ? drapedBack && layer.profile === "patrol-leaf-spear"
+                    ? ("spear" as const)
+                    : carryFor(layer, drapedBack)
                   : undefined,
               raisedGrip: fitted ? raisedGripFor(layer) : undefined,
               carriedLoad:

@@ -38,6 +38,7 @@ const profile = (
   id: string,
   metadata: Partial<CharacterModelProfile["metadata"]> = {},
 ): CharacterModelProfile => {
+  const handheld = ["sword", "bow", "patrol-leaf-spear"].includes(id);
   const variant = (body: string, hand: string) => ({
     media: {
       url: `https://uploadthing.b-cdn.net/f/${id}-${body}-${hand}`,
@@ -45,8 +46,8 @@ const profile = (
       bytes: 100,
       decodedBytes: 100,
     },
-    parts: [{ node: `${body}-${hand}`, skinned: id !== "sword" && id !== "bow" }],
-    attachments: ["sword", "bow"].includes(id)
+    parts: [{ node: `${body}-${hand}`, skinned: !handheld }],
+    attachments: handheld
       ? [{ node: hand, bone: hand === "right" ? "hand_r" : "hand_l" }]
       : [],
   });
@@ -1708,6 +1709,27 @@ describe("3D appearance selection", () => {
     const armored = characterModelAppearancePlan(appearance, profiles, "walk");
     expect(armored).toHaveLength(4);
     expect(armored.some((part) => part.colors.materials?.metal)).toBe(false);
+  });
+
+  it("allows clearance for a fitted spear backswing only with a cloak", () => {
+    const spear = "patrol-leaf-spear";
+    const cloak = "ragged-serpent-cloak";
+    const profiles = new Map(
+      [profile(spear), profile(cloak)].map((p) => [p.profile, p]),
+    );
+    const appearance: SpriteAppearance = {
+      version: 1,
+      body: "male",
+      layers: [{ profile: spear, slot: "HAND_1", color: "gray" }],
+    };
+    const carry = (fitted: boolean) =>
+      characterModelAppearancePlan(appearance, profiles, "walk", fitted).find(
+        (piece) => piece.rightCarry,
+      )?.rightCarry;
+    expect(carry(true)).toBeUndefined();
+    appearance.layers.push({ profile: cloak, slot: "BACK", color: "black" });
+    expect(carry(false)).toBeUndefined();
+    expect(carry(true)).toBe("spear");
   });
 
   it("selects physical off-hand meshes and reserves both hands for a ranged pose", () => {
