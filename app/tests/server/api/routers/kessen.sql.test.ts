@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, setSystemTime } from "bun:test";
+import { afterEach, beforeEach, expect, it, setSystemTime } from "bun:test";
 import { eq } from "drizzle-orm";
 import { GET as expireMatches } from "@/app/api/kessen-match-expiry/route";
 import {
@@ -90,6 +90,8 @@ const PACKS = [
   KESSEN_PACK_IDS.village("AKASUMI"),
   KESSEN_PACK_IDS.village("AKIKAZE"),
 ];
+/** Fixed UTC clock so daily-rotating loaner decks and seeded outcomes stay deterministic. */
+const TEST_NOW = new Date("2026-12-17T15:00:00.000Z");
 /** Seeds tried, in order, until the test player wins against Lemu. */
 const SEEDS = ["seed-a", "seed-b", "seed-c", "seed-d", "seed-e", "seed-f", "seed-g"];
 
@@ -360,8 +362,10 @@ const playLesson = async (lessonKey: KessenAcademyLessonKey) => {
 
 describeWithDatabase("kessen router", () => {
   restoreEnvAfterEach("CRON_SECRET");
+  afterEach(() => setSystemTime());
 
   beforeEach(async () => {
+    setSystemTime(TEST_NOW);
     process.env.CRON_SECRET = "kessen-cron";
     await resetTables(
       kessenMatch,
@@ -1746,75 +1750,66 @@ describeWithDatabase("kessen router", () => {
   });
 
   it("lets one round complete a quest duel after the day's lost matches", async () => {
-    // The loaner deck rotates with the UTC day, so the seeded match below only plays out
-    // the same way on a fixed day.
-    setSystemTime(new Date("2026-12-17T15:00:00.000Z"));
-    try {
-      await assignTableChallenge({
-        npcKey: "lemu",
-        tier: "GENIN",
-        deckShare: 0,
-        mercyLosses: 2,
-      });
-      await moveTo(TABLE_SPOT);
-      const caller = await api();
-      const losses = () =>
-        caller.getQuestDuelLosses({ ...TABLE_REQUEST, npcKey: "lemu" });
-      expect(await losses()).toEqual({ losses: 0 });
+    await assignTableChallenge({
+      npcKey: "lemu",
+      tier: "GENIN",
+      deckShare: 0,
+      mercyLosses: 2,
+    });
+    await moveTo(TABLE_SPOT);
+    const caller = await api();
+    const losses = () =>
+      caller.getQuestDuelLosses({ ...TABLE_REQUEST, npcKey: "lemu" });
+    expect(await losses()).toEqual({ losses: 0 });
 
-      const first = await startTableDuel(caller);
-      expect(first.mercy).toBe(false);
-      const lost = await passOut(caller, first.id);
-      expect(lost.message).toBe("You lost. Take your seat again when you are ready.");
-      expect(await losses()).toEqual({ losses: 1 });
+    const first = await startTableDuel(caller);
+    expect(first.mercy).toBe(false);
+    const lost = await passOut(caller, first.id);
+    expect(lost.message).toBe("You lost. Take your seat again when you are ready.");
+    expect(await losses()).toEqual({ losses: 1 });
 
-      // A conceded match is not a lost one.
-      const conceded = await startTableDuel(caller);
-      await caller.concede({ matchId: conceded.id, version: conceded.version });
-      expect(await losses()).toEqual({ losses: 1 });
+    // A conceded match is not a lost one.
+    const conceded = await startTableDuel(caller);
+    await caller.concede({ matchId: conceded.id, version: conceded.version });
+    expect(await losses()).toEqual({ losses: 1 });
 
-      await passOut(caller, (await startTableDuel(caller)).id);
-      expect(await losses()).toEqual({ losses: 2 });
-      expect((await tableGoal())?.done).toBeFalsy();
+    await passOut(caller, (await startTableDuel(caller)).id);
+    expect(await losses()).toEqual({ losses: 2 });
+    expect((await tableGoal())?.done).toBeFalsy();
 
-      // Losses on another day do not count towards today's.
-      await (await db())
-        .update(kessenMatch)
-        .set({ finishedAt: new Date(periodStart("daily", new Date()).getTime() - 1) })
-        .where(eq(kessenMatch.id, first.id));
-      expect(await losses()).toEqual({ losses: 1 });
-      expect((await startTableDuel(caller)).mercy).toBe(false);
-      await passOut(caller, (await startTableDuel(caller)).id);
+    // Losses on another day do not count towards today's.
+    await (await db())
+      .update(kessenMatch)
+      .set({ finishedAt: new Date(periodStart("daily", new Date()).getTime() - 1) })
+      .where(eq(kessenMatch.id, first.id));
+    expect(await losses()).toEqual({ losses: 1 });
+    expect((await startTableDuel(caller)).mercy).toBe(false);
+    await passOut(caller, (await startTableDuel(caller)).id);
 
-      // Mercy activates for the objective's opponent even if the request names another.
-      const mismatched = await caller.startMatch({
-        npcKey: "kazehiko",
-        mode: "standard",
-        deck: { source: "loaner", faction: "AKASUMI" },
-        challenge: TABLE_REQUEST,
-        replaceActive: true,
-      });
-      expect(mismatched).toMatchObject({
-        success: true,
-        match: { npcKey: "lemu", mercy: true },
-      });
+    // Mercy activates for the objective's opponent even if the request names another.
+    const mismatched = await caller.startMatch({
+      npcKey: "kazehiko",
+      mode: "standard",
+      deck: { source: "loaner", faction: "AKASUMI" },
+      challenge: TABLE_REQUEST,
+      replaceActive: true,
+    });
+    expect(mismatched).toMatchObject({
+      success: true,
+      match: { npcKey: "lemu", mercy: true },
+    });
 
-      // Under the mercy rule a lost match completes the duel once the player took a round:
-      // on this seed the player takes Round 1 and loses the next two.
-      const merciful = await startTableDuel(caller);
-      expect(merciful.mercy).toBe(true);
-      await reseed(merciful.id, "seed-a");
-      const played = await playOut(merciful.id, { caller });
-      expect(played.match?.result?.winner).toBe(1);
-      expect(played.match?.view.history.map((round) => round.winner)).toEqual([
-        0, 1, 1,
-      ]);
-      expect(played.responses.at(-1)?.message).toBe(
-        "You lost. You took a round, and that counts today. Continue the quest in your logbook.",
-      );
-      expect((await tableGoal())?.done).toBe(true);
-    } finally {
-      setSystemTime();
-    }
+    // Under the mercy rule a lost match completes the duel once the player took a round:
+    // on this seed the player takes Round 1 and loses the next two.
+    const merciful = await startTableDuel(caller);
+    expect(merciful.mercy).toBe(true);
+    await reseed(merciful.id, "seed-a");
+    const played = await playOut(merciful.id, { caller });
+    expect(played.match?.result?.winner).toBe(1);
+    expect(played.match?.view.history.map((round) => round.winner)).toEqual([0, 1, 1]);
+    expect(played.responses.at(-1)?.message).toBe(
+      "You lost. You took a round, and that counts today. Continue the quest in your logbook.",
+    );
+    expect((await tableGoal())?.done).toBe(true);
   });
 });
