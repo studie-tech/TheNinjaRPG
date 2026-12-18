@@ -307,6 +307,13 @@ export const loadCharacterModelAppearance = async (
         : undefined;
     const shieldArm = plan.find(({ shieldArm }) => shieldArm)?.shieldArm;
     const raisedGrip = plan.find((piece) => piece.raisedGrip)?.raisedGrip;
+    const fittedLeftGrip = plan.some(
+      ({ useRigFingers, variant }) =>
+        useRigFingers &&
+        variant.attachments.some(
+          ({ bone }) => bone === "hand_l" || bone === fittedHandBones.get("hand_l"),
+        ),
+    );
     const releaseLeft = plan.some((piece) => piece.releaseLeft);
     const leftCarry = plan.find((piece) => piece.leftCarry)?.leftCarry;
     const rightCarry = plan.find((piece) => piece.rightCarry)?.rightCarry;
@@ -328,6 +335,7 @@ export const loadCharacterModelAppearance = async (
       ...(shieldArm ? { shieldArm } : {}),
       ...(armClearance ? { armClearance } : {}),
       ...(raisedGrip ? { raisedGrip } : {}),
+      ...(fittedLeftGrip ? { fittedLeftGrip } : {}),
       ...(releaseLeft ? { releaseLeft } : {}),
       ...(leftCarry ? { leftCarry } : {}),
       ...(rightCarry ? { rightCarry } : {}),
@@ -346,6 +354,7 @@ export const loadCharacterModelAppearance = async (
       drapes.length ||
       raisedJewelry ||
       armClearance ||
+      fittedLeftGrip ||
       leftCarry ||
       rightCarry ||
       shieldArm ||
