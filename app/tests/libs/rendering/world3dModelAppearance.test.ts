@@ -2039,6 +2039,7 @@ describe("3D appearance selection", () => {
         [id, { ...profile("sword"), profile: id }],
         ["plate", profile("plate")],
         ["armarmour", profile("armarmour")],
+        ["wrapped-forearm-plates", profile("wrapped-forearm-plates")],
       ]);
       for (const mirror of [false, true]) {
         const appearance: SpriteAppearance = {
@@ -2056,6 +2057,7 @@ describe("3D appearance selection", () => {
         for (const [slot, profile] of [
           ["CHEST", "plate"],
           ["HAND_2", "armarmour"],
+          ["FOREARMS", "wrapped-forearm-plates"],
         ] as const) {
           appearance.layers.push({ slot, profile, color: "gray" });
           expect(plan("idle", false).some((piece) => piece.shieldArm)).toBe(false);
