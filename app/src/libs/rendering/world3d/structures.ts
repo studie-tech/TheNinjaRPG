@@ -1,5 +1,6 @@
 import {
   Box3,
+  type BufferGeometry,
   Group,
   LinearSRGBColorSpace,
   type Material,
@@ -19,6 +20,11 @@ import {
   worldStructureMatrix,
 } from "@/libs/rendering/world3d/structureLayout";
 import { configureStructureSurface } from "@/libs/rendering/world3d/structureSurface";
+import {
+  configureWindowGrid,
+  createWindowGeometry,
+  windowMaterial,
+} from "@/libs/rendering/world3d/structureWindows";
 import { clipFooting, type Footing } from "@/libs/sector-map/footing";
 
 /** Load shared buildings, regional palettes and fitted details in parallel without duplicating base geometry. */
@@ -32,6 +38,7 @@ export const createWorldStructures = async (
   const foundations: { instance: Group; bounds: Box3; cutaway: boolean }[] = [];
   const leases: ReturnType<typeof acquireModelMedia>[] = [];
   const palettes: ReturnType<typeof acquireModelTexture>[] = [];
+  const windows = new Map<BufferGeometry, BufferGeometry>();
   const materials = new Set<Material>();
   const textures = new Set<Texture>();
   const windowLight = { value: 0 };
@@ -43,6 +50,7 @@ export const createWorldStructures = async (
     for (const release of lighting) release();
     container.removeFromParent();
     container.clear();
+    for (const geometry of windows.values()) geometry.dispose();
     for (const material of materials) material.dispose();
     for (const texture of textures) texture.dispose();
     for (const lease of leases) lease.release();
@@ -116,6 +124,19 @@ export const createWorldStructures = async (
           }
           // Preserve the published road footprint and scale about the doorstep.
           const bounds = new Box3().setFromObject(instance);
+          const distantWindows = { value: false };
+          // Work in building coordinates before the site rotates or scales the walls.
+          for (const mesh of surfaces) {
+            if (Array.isArray(mesh.material) || mesh.material.name !== windowMaterial)
+              continue;
+            const glass = mesh.geometry;
+            let grid = windows.get(glass);
+            if (!grid) {
+              grid = createWindowGeometry(glass, mesh.matrixWorld);
+              windows.set(glass, grid);
+            }
+            mesh.geometry = grid;
+          }
           const rise = bounds.max.y - definition.entrance.y;
           const storeyScale = rise > 0 ? Math.min(1.37, Math.max(1.12, 6.6 / rise)) : 1;
           const height = (bounds.max.y - bounds.min.y) * storeyScale;
@@ -149,14 +170,17 @@ export const createWorldStructures = async (
               const next = !Number.isFinite(pixels) || pixels >= (detailed ? 208 : 248);
               if (detailed === next) return;
               detailed = next;
+              distantWindows.value = !detailed && pairs.length > 0;
               for (const { mesh, near, far } of pairs)
                 mesh.geometry = detailed ? near : far;
             });
           }
           lighting.push(
-            configureWorldCloudMaterials(instance, (material) =>
-              configureStructureSurface(material, site.point.y, windowLight),
-            ),
+            configureWorldCloudMaterials(instance, (material) => {
+              configureStructureSurface(material, site.point.y, windowLight);
+              if (distant && material.name === windowMaterial)
+                configureWindowGrid(material, distantWindows);
+            }),
           );
           foundations.push({ instance, bounds, cutaway: false });
           container.add(instance);
