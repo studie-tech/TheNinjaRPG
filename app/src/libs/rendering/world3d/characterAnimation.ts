@@ -293,6 +293,19 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     arms = turnUpperArms(arms, "raisedGrip");
   const pairedDaggers =
     sources.leftCarry === "cloakedDagger" && sources.rightCarry === "cloakedDagger";
+  if (pairedDaggers && clip.name === "spellcast")
+    arms = turnUpperArms(arms, "daggerCast");
+  if (
+    sources.rightCarry === "fan" &&
+    !sources.leftCarry &&
+    sources.armClearance !== "paired" &&
+    (clip.name === "block" || clip.name === "spellcast")
+  )
+    arms = turnUpperArms(arms, "rightShort");
+  if (sources.rightCarry === "fan" && clip.name === "slash")
+    arms = turnUpperArms(arms, "fanRecovery");
+  if (sources.rightCarry === "staff" && clip.name === "spellcast")
+    arms = turnUpperArms(arms, "rightShort");
   // Guide the off-hand blade around the hem without changing the striking arm.
   if (
     pairedDaggers &&
@@ -300,7 +313,10 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   )
     arms = turnUpperArms(arms, "leftPole");
   // Let the point clear the tabard on recovery without redirecting the strike.
-  if (sources.rightCarry === "spear" || sources.rightCarry === "longStaff") {
+  if (longStaff || sources.rightCarry === "polearm") {
+    if (clip.name === "thrust") arms = turnUpperArms(arms, "shaftRecovery");
+    if (clip.name === "shoot") arms = turnForearms(arms, shaftDraw, shaftDraws);
+  } else if (sources.rightCarry === "spear") {
     if (clip.name === "thrust") arms = turnUpperArms(arms, "poleRecovery");
     if (clip.name === "shoot") arms = turnForearms(arms, poleDraw, poleDraws);
   }
@@ -308,6 +324,7 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     arms = turnForearms(arms, staffRecovery, staffGuards);
   // With the off hand free, sweep the shaft outside the hair during the lift.
   if (sources.rightCarry === "staff" && !sources.leftCarry) {
+    if (clip.name === "punch") arms = turnForearms(arms, staffPunch, staffGuards);
     if (clip.name === "block") arms = turnForearms(arms, staffGuard, staffGuards);
     if (clip.name === "walk" || clip.name === "hurt" || clip.name === "die")
       arms = turnForearms(arms, staffCarryTurn, staffGuards);
@@ -355,12 +372,11 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   if (sources.raisedGrip === "shield" && clip.name === "shoot")
     return turnUpperArms(arms, "shield");
   if (
-    (sources.rightCarry === "polearm" &&
-      (clip.name === "slash" || clip.name === "shoot")) ||
-    ((sources.rightCarry === "spear" ||
-      sources.rightCarry === "longStaff" ||
-      sources.rightCarry === "staff") &&
-      clip.name === "slash")
+    clip.name === "slash" &&
+    (sources.rightCarry === "polearm" ||
+      sources.rightCarry === "spear" ||
+      longStaff ||
+      sources.rightCarry === "staff")
   )
     arms = turnForearms(arms, poleSweep, poleSweeps);
   if (
@@ -440,6 +456,8 @@ const fitWeaponMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
 
 // Keep the shaft outside the legs during a backswing and lower its tip
 // away from the head as the drawing hand returns from a shot.
+const shaftDraw = { rightHand: new Vector3(-20, 35, -35) };
+const shaftDraws = new WeakMap<AnimationClip, AnimationClip>();
 const poleDraw = { rightHand: new Vector3(-20, 20, -20) };
 const poleDraws = new WeakMap<AnimationClip, AnimationClip>();
 const poleSweep = { rightHand: new Vector3(-15, 15, -15) };
@@ -507,6 +525,9 @@ const upperArmClips = {
   rightSwing: tiltedArmFit(-1, 8, -6),
   rightWhip: upperArmFit(-1, Math.hypot(8, 8, 5), new Vector3(8, 8, 5)),
   rightStaff: tiltedArmFit(-1, 16, 6),
+  fanRecovery: upperArmFit(-1, 7),
+  daggerCast: upperArmFit(0, 12),
+  shaftRecovery: upperArmFit(-1, 16),
   poleRecovery: upperArmFit(-1, 8),
   rightShort: upperArmFit(-1, 7),
   leftCloak: tiltedArmFit(1, 5),
@@ -590,7 +611,9 @@ const upperArmWeight = (
   phase: number,
 ) => {
   if (fit === "staffSwing") return weaponTurnWeight(name, phase, false, true);
-  if (fit === "poleRecovery") return MathUtils.smoothstep(phase, 0.49, 0.63);
+  if (fit === "fanRecovery") return MathUtils.smoothstep(phase, 0.55, 0.7);
+  if (fit === "poleRecovery" || fit === "shaftRecovery")
+    return MathUtils.smoothstep(phase, 0.49, 0.63);
   if (fit === "shield" || fit === "raisedGrip")
     return MathUtils.smoothstep(phase, 0.58, 0.76);
   // Clear the thigh until the off-hand item drops.
@@ -746,7 +769,7 @@ const turnForearms = (
     for (const [i, time] of track.times.entries()) {
       const phase = time / clip.duration;
       const weight =
-        (turns === poleSweep || turns === poleDraw || turns === staffRecovery) &&
+        (turns === shaftDraw || turns === poleDraw || turns === staffRecovery) &&
         clip.name === "shoot"
           ? MathUtils.smoothstep(phase, 0.58, 0.76)
           : weaponTurnWeight(clip.name, phase, throwingStar, axis === turns.right);

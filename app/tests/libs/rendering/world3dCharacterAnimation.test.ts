@@ -398,6 +398,7 @@ it.each([
 it.each([
   ["shoot", "hand-1", { rightCarry: "spear" }],
   ["shoot", "hand-1", { rightCarry: "longStaff" }],
+  ["shoot", "hand-1", { rightCarry: "polearm" }],
   ["slash", "hand-1", { rightCarry: "polearm" }],
   ["slash", "hand-1", { rightCarry: "staff" }],
   ["die", "hand1", { leftCarry: "spear" }],
@@ -434,14 +435,14 @@ it.each([
   expect(composeCharacterOutfitMotion(clip, base)).toBe(clip);
 });
 
-it("keeps a carried fan clear on its own side without changing the swing", () => {
+it("keeps a carried fan clear on its own side through swing recovery", () => {
   for (const name of ["idle", "walk", "hurt", "slash", "die"]) {
     const tracks = ["arm1", "arm-1", "elbow1", "elbow-1"].map(
       (bone) =>
         new QuaternionKeyframeTrack(
           `${bone}.quaternion`,
-          [0, 1],
-          [0, 0, 0, 1, 0, 0, 0, 1],
+          [0, 0.5, 1],
+          [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
         ),
     );
     const clip = new AnimationClip(name, 1, tracks);
@@ -450,7 +451,14 @@ it("keeps a carried fan clear on its own side without changing the swing", () =>
     const right = composeCharacterOutfitMotion(clip, { ...sources, rightCarry: "fan" });
     if (name === "slash" || name === "die") {
       expect(left).toBe(clip);
-      expect(right).toBe(clip);
+      if (name === "die") expect(right).toBe(clip);
+      else {
+        expect(right.tracks[1]?.values.slice(0, 8)).toEqual(
+          tracks[1]?.values.slice(0, 8),
+        );
+        expect(right.tracks[1]?.values[10]).toBeLessThan(0);
+        expect(right.tracks[0]).toBe(tracks[0]);
+      }
       continue;
     }
     expect(left.tracks[0]?.values[2]).toBeGreaterThan(0);
@@ -510,6 +518,12 @@ it("moves the sword and shield around the cloak without altering combat or relea
 });
 
 it.each([
+  ["spellcast", "cloakedDagger", "cloakedDagger", ["arm1", "arm-1"]],
+  ["spellcast", undefined, "staff", ["arm-1"]],
+  ["punch", undefined, "staff", ["hand-1"]],
+  ["block", undefined, "fan", ["arm-1"]],
+  ["block", "blade", "fan", []],
+  ["thrust", undefined, "polearm", ["arm-1"]],
   ["block", undefined, "staff", ["elbow-1"]],
   ["die", undefined, "staff", ["elbow-1"]],
   ["block", "crucible", "staff", ["arm1"]],
