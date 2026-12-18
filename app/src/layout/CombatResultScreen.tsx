@@ -1,12 +1,14 @@
 import { useSetAtom } from "jotai";
+import { Gift, Loader2 } from "lucide-react";
 import type React from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { CombatNotices, CombatRewards } from "@/layout/CombatRewards";
 import { HuntingBoard } from "@/layout/HuntingBoard";
 import Link from "@/layout/Link";
+import { useCheckRewards } from "@/layout/Logbook";
 import { curriculum, lessonRecaps } from "@/libs/combat/curriculum";
 import {
   isPvpEnergyRewardBattle,
@@ -19,7 +21,9 @@ import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import {
   getTutorialBattleReturnPage,
+  getTutorialFightClaim,
   getTutorialNextLessonPage,
+  TUTORIAL_FIGHT_CLAIM_ID,
 } from "@/libs/tutorial";
 import { TUTORIAL_STEPS, type TutorialStepConfig } from "@/libs/tutorialSteps";
 import { useRequiredUserDataSelector, userBattleAtom } from "@/utils/UserContext";
@@ -39,13 +43,22 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
   const router = useRouter();
   const utils = api.useUtils();
   const [isReturningFromTutorial, setIsReturningFromTutorial] = useState(false);
+  const [isClaiming, setIsClaiming] = useState(false);
+  const isReturnDisabled = isReturningFromTutorial || isClaiming;
   const tutorialReturnLockRef = useRef(false);
+  // A result screen that offered a claim still returns to the profile after it is claimed,
+  // even once the tutorial moves on to a lesson with no page of its own.
+  const hadFightClaimRef = useRef(false);
   const battleType = battleRef.current?.battleType;
   const setBattleAtom = useSetAtom(userBattleAtom);
-  const { data: userData } = useRequiredUserDataSelector((u) => ({
+  const { data: userData, prepareUserUpdate } = useRequiredUserDataSelector((u) => ({
     isOutlaw: u.isOutlaw,
+    status: u.status,
+    battleId: u.battleId,
     tutorialOn: u.tutorialOn,
+    tutorialStep: u.tutorialStep,
     userQuests: u.userQuests,
+    questData: u.questData,
   }));
 
   // A fight the tutorial teaches ends with one way forward to its next lesson.
@@ -55,6 +68,17 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     !!currentStep &&
     !!userData?.tutorialOn &&
     !!battleRef.current?.extraState?.tutorialGuided;
+  // The reward the win earned, handed out here rather than behind Continue.
+  const fightClaim =
+    isTutorialFight && result.outcome === "Won"
+      ? getTutorialFightClaim(
+          TUTORIAL_STEPS.find((step) => step.id === currentStep.id),
+          userData,
+        )
+      : undefined;
+  useEffect(() => {
+    if (fightClaim) hadFightClaimRef.current = true;
+  }, [fightClaim]);
   const showShrineAgain =
     !isTutorialFight && result?.outcome === "Won" && battleType === "SHRINE_WAR";
   const lesson = battleRef.current?.extraState.combatLesson;
@@ -82,26 +106,50 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     )
       return;
     event.preventDefault();
-    if (tutorialReturnLockRef.current) return;
+    if (tutorialReturnLockRef.current || isClaiming) return;
+    const resolveReturnPage = (
+      profile:
+        | { tutorialOn?: boolean | null; tutorialStep?: number | null; status?: string }
+        | null
+        | undefined,
+    ) => {
+      const page =
+        isTutorialFight &&
+        profile &&
+        getTutorialBattleReturnPage(
+          profile,
+          battleType,
+          fightClaim || hadFightClaimRef.current
+            ? "/profile"
+            : getTutorialNextLessonPage(
+                TUTORIAL_STEPS,
+                profile.tutorialStep,
+                result.outcome,
+              ),
+        );
+      return page || destination;
+    };
+    // Reuse a settled non-BATTLE profile when combat and any on-screen claim have
+    // already updated it, avoiding a redundant read that can race an in-flight
+    // tutorial-step write. Fall back to a fresh read when the cache is unsettled, still
+    // in battle, or has not reflected a hospitalizing loss.
+    if (
+      prepareUserUpdate() !== undefined &&
+      userData.status &&
+      userData.status !== "BATTLE" &&
+      !userData.battleId &&
+      (!toHospital || userData.status === "HOSPITALIZED")
+    ) {
+      router.push(resolveReturnPage(userData));
+      return;
+    }
     tutorialReturnLockRef.current = true;
     setIsReturningFromTutorial(true);
     try {
       // Navigation must wait for the confirmed profile: a cached BATTLE status
       // otherwise makes the tutorial redirect back to the fight that just ended.
       const profile = await utils.profile.getUser.fetch(undefined, { staleTime: 0 });
-      const page =
-        isTutorialFight &&
-        profile.userData &&
-        getTutorialBattleReturnPage(
-          profile.userData,
-          battleType,
-          getTutorialNextLessonPage(
-            TUTORIAL_STEPS,
-            profile.userData.tutorialStep,
-            result.outcome,
-          ),
-        );
-      router.push(page || destination);
+      router.push(resolveReturnPage(profile.userData));
     } catch {
       showMutationToast({
         success: false,
@@ -148,12 +196,26 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
           )}
         </div>
         <div className="grid gap-2 pt-3 sm:grid-cols-2 [&>:only-child]:sm:col-span-2">
+          {fightClaim && (
+            <TutorialFightClaim
+              {...fightClaim}
+              disabled={isReturningFromTutorial}
+              onPendingChange={setIsClaiming}
+            />
+          )}
           <Button
             asChild
             id="return"
+            // Beside a reward to claim, Continue steps back; it is the call to action
+            // once the reward is in hand.
+            variant={fightClaim ? "outline" : undefined}
             size={isTutorialFight ? "xl" : undefined}
-            decoration={isTutorialFight ? "gold" : undefined}
-            className={cn("w-full", isReturningFromTutorial && returningClassName)}
+            decoration={isTutorialFight && !fightClaim ? "gold" : undefined}
+            className={cn(
+              "w-full",
+              isTutorialFight && "h-auto min-h-14",
+              isReturnDisabled && returningClassName,
+            )}
           >
             <Link
               href={
@@ -165,9 +227,14 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
                       ? "/hospital"
                       : "/profile"
               }
-              aria-disabled={isReturningFromTutorial || undefined}
+              aria-disabled={isReturnDisabled || undefined}
               aria-busy={isReturningFromTutorial || undefined}
+              tabIndex={isReturnDisabled ? -1 : undefined}
               onClick={(event) => {
+                if (isReturnDisabled) {
+                  event.preventDefault();
+                  return;
+                }
                 if (getIsolatedPyramid(userData)) setBattleState(undefined);
                 void handleTutorialBattleReturn(
                   event,
@@ -218,5 +285,39 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
   );
 };
 
-/** A return link stays inert while the tutorial confirms the profile it navigates with. */
+/** Claims the reward a guided fight's win earned, through the logbook's own claim. */
+const TutorialFightClaim: React.FC<{
+  questId: string;
+  label: string;
+  disabled?: boolean;
+  onPendingChange: (pending: boolean) => void;
+}> = ({ questId, label, disabled, onPendingChange }) => {
+  const { checkRewards, isCheckingRewards } = useCheckRewards();
+  useEffect(() => {
+    onPendingChange(isCheckingRewards);
+    return () => onPendingChange(false);
+  }, [isCheckingRewards, onPendingChange]);
+  return (
+    <Button
+      type="button"
+      id={TUTORIAL_FIGHT_CLAIM_ID}
+      size="xl"
+      decoration="gold"
+      // A claim names every reward, so a long one wraps rather than overflowing.
+      className="h-auto min-h-14 w-full py-2 text-balance whitespace-normal"
+      disabled={disabled || isCheckingRewards}
+      aria-busy={isCheckingRewards || undefined}
+      onClick={() => checkRewards({ questId })}
+    >
+      {isCheckingRewards ? (
+        <Loader2 className="mr-2 h-5 w-5 shrink-0 animate-spin" aria-hidden="true" />
+      ) : (
+        <Gift className="mr-2 h-5 w-5 shrink-0" aria-hidden="true" />
+      )}
+      {isCheckingRewards ? "Claiming" : label}
+    </Button>
+  );
+};
+
+/** A return link stays inert while a claim or tutorial profile refresh is in flight. */
 const returningClassName = "pointer-events-none opacity-50";

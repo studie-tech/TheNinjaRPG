@@ -29,6 +29,7 @@ import * as toast from "@/libs/toast";
 import {
   GENIN_QUEST_OBJECTIVES,
   getTutorialChapterProgress,
+  TUTORIAL_FIGHT_CLAIM_ID,
   TUTORIAL_QUEUE_CHECK_STEP_ID,
   TUTORIAL_VILLAGE_CHOICE_STEP_ID,
   TUTORIAL_WAKE_SECTOR,
@@ -1091,6 +1092,75 @@ describe("fight placement", () => {
     // ...which a taller fight does not leave, so the dock keeps its own width.
     await expectWidth(new DOMRect(210, 92, 348, window.innerHeight), "420px");
     await expectWidth(new DOMRect(10, 92, 740, window.innerHeight), "420px");
+  });
+
+  it.each([TUTORIAL_FIGHT_CLAIM_ID, "return"])(
+    "moves the lesson aside and clears the fight dock width for result-screen #%s while the field is hidden",
+    async (controlId) => {
+      const claim = TUTORIAL_STEPS.findIndex(
+        (step) => step.id === "combat-claim-reward",
+      );
+      const root = document.documentElement;
+      root.style.setProperty("--activity-dock-width", "737px");
+      const view = show(
+        claim,
+        {},
+        "/combat",
+        <>
+          <Target id="tutorial-combat-field" box={new DOMRect(0, 0, 0, 0)} />
+          <Target id={controlId} box={new DOMRect(40, 600, 160, 48)} />
+        </>,
+      );
+      const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
+      dock.getBoundingClientRect = () => new DOMRect(0, 500, 420, 300);
+      await waitFor(
+        () =>
+          expect(
+            lesson(view, TUTORIAL_STEPS[claim]!.title).getAttribute(
+              "data-dodge-highlight",
+            ),
+          ).toBe("true"),
+        { timeout: 3000 },
+      );
+      expect(root.style.getPropertyValue("--activity-dock-width")).toBe("");
+    },
+  );
+
+  it("ignores inert combat action tiles and the AP timer when placing the result-screen claim button", async () => {
+    const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
+    const scrollBy = vi.fn();
+    Object.defineProperty(document, "scrollingElement", {
+      configurable: true,
+      value: { scrollBy },
+    });
+    try {
+      const view = show(
+        claim,
+        {},
+        "/combat",
+        <>
+          <Target
+            id="tutorial-combat-action-timer"
+            box={new DOMRect(40, -30, 600, 48)}
+          />
+          <Target id="tutorial-combat-field" box={new DOMRect(0, 0, 0, 0)} />
+          <Target id={TUTORIAL_FIGHT_CLAIM_ID} box={new DOMRect(40, 340, 160, 48)} />
+          <Target
+            id="tutorial-combat-action-basicAttack"
+            box={new DOMRect(40, 560, 90, 300)}
+          />
+        </>,
+      );
+      const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
+      dock.getBoundingClientRect = () => new DOMRect(0, 500, 420, 300);
+      await new Promise((done) => setTimeout(done, 600));
+      expect(scrollBy).not.toHaveBeenCalled();
+      expect(
+        lesson(view, TUTORIAL_STEPS[claim]!.title).getAttribute("data-dodge-highlight"),
+      ).toBeNull();
+    } finally {
+      Reflect.deleteProperty(document, "scrollingElement");
+    }
   });
 
   it("keeps the lesson text on a phone unless the step has an instruction to show", () => {

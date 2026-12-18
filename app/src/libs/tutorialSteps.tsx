@@ -135,9 +135,11 @@ export interface TutorialStepConfig {
   wayLead?: string;
   /**
    * What Lemu says on the result screen of the fight that moved the tutorial on to this
-   * step, where the fight's Continue is the way there: what waits for the player.
+   * step, where the fight's Continue is the way there: what waits for the player. With
+   * `claimAction`, a step that claims a quest reward offers that claim on the result
+   * screen itself, and `claimAction` is what Lemu says while it is there to tap.
    */
-  afterFight?: { description: string; action: string };
+  afterFight?: { description: string; action: string; claimAction?: string };
   /** Set on the way to a step: where the next move leads, for a player who cannot find it. */
   wayHref?: string;
   requiresGameMenu?: boolean;
@@ -403,10 +405,12 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     title: "Only smoke",
     wayLead:
       "Only smoke... and the masked one is long gone, after the pup. Still, you held your ground on your very first day. That earns a reward: it waits in the logbook on your <b>profile</b>.",
-    // The win's result screen tells of the reward before its Continue opens the profile.
+    // The win's result screen hands out the reward itself; Continue to the profile stays
+    // the way to it should the claim not be ready there yet.
     afterFight: {
       description:
-        "Only smoke... and the masked one is long gone, after the pup. Still, you held your ground on your very first day, and that earns a <b>reward</b>. It waits in your logbook.",
+        "Only smoke... and the masked one is long gone, after the pup. Still, you held your ground on your very first day, and that earns a <b>reward</b>.",
+      claimAction: "Tap Claim to collect your reward.",
       action: "Tap Continue to collect your reward.",
     },
     // The profile tells the beat again beside the Claim.
@@ -431,6 +435,10 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     id: "combat-assign-notice",
     chapter: "academy",
     title: "Unassigned experience",
+    afterFight: {
+      description: "Your new experience is ready to put into your stats.",
+      action: "Tap Continue.",
+    },
     description:
       "That fight taught you something. Experience goes into the stats you choose, and new experience always shows up here.",
     action: "Tap Assign XP.",

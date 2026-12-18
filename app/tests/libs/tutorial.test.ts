@@ -22,6 +22,7 @@ import {
   getTutorialChapterProgress,
   getTutorialCombatCoaching,
   getTutorialCombatGuidance,
+  getTutorialFightClaim,
   getTutorialFightNudge,
   getTutorialHighlightedQuestId,
   getTutorialNextLessonPage,
@@ -204,6 +205,53 @@ describe("getTutorialBattleReturnPage", () => {
         "QUEST",
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("getTutorialFightClaim", () => {
+  const O = STARTER_QUEST_OBJECTIVES;
+  const claimStep = TUTORIAL_STEPS.find((step) => step.id === "combat-claim-reward");
+  const starter = {
+    content: {
+      objectives: [
+        { id: O.double, task: "defeat_opponents", reward_money: 50, reward_exp: 100 },
+      ],
+      reward: {},
+    },
+    consecutiveObjectives: true,
+  } as never;
+  const userWith = (goal: { done?: boolean; collected?: boolean }, endAt?: Date) => ({
+    userQuests: [{ questId: TUTORIAL_STARTER_QUEST_ID, endAt, quest: starter }],
+    questData: [{ id: TUTORIAL_STARTER_QUEST_ID, goals: [{ id: O.double, ...goal }] }],
+  });
+
+  it("offers the first win's reward on the result screen until it is claimed", () => {
+    expect(getTutorialFightClaim(claimStep, userWith({ done: true }) as never)).toEqual(
+      {
+        questId: TUTORIAL_STARTER_QUEST_ID,
+        label: "Claim 100 XP + 50 ryo",
+      },
+    );
+    expect(
+      getTutorialFightClaim(
+        claimStep,
+        userWith({ done: true, collected: true }) as never,
+      ),
+    ).toBeUndefined();
+    // A win the quest does not show yet leaves the claim to the profile.
+    expect(getTutorialFightClaim(claimStep, userWith({}) as never)).toBeUndefined();
+    expect(
+      getTutorialFightClaim(claimStep, userWith({ done: true }, new Date()) as never),
+    ).toBeUndefined();
+  });
+
+  it("offers nothing for a lesson whose words after the fight hold no claim", () => {
+    const user = userWith({ done: true }) as never;
+    const { afterFight: _, ...withoutClaim } = claimStep!;
+    expect(getTutorialFightClaim(withoutClaim, user)).toBeUndefined();
+    for (const step of TUTORIAL_STEPS.filter((entry) => entry.id !== claimStep!.id)) {
+      expect(getTutorialFightClaim(step, user)).toBeUndefined();
+    }
   });
 });
 

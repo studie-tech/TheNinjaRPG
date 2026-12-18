@@ -219,7 +219,7 @@ describe("useTutorialStep combat subscriptions", () => {
     const { result } = renderHook(() => useTutorialStep());
     expect(result.current.currentStep?.title).toBe("Battle over");
     expect(result.current.currentStep?.elementIds).toEqual(["return"]);
-    expect(result.current.currentStep?.isInScene).toBe(false);
+    expect(result.current.currentStep?.isInScene).toBeUndefined();
   });
 
   it("ignores battle updates and action selection outside a guided combat lesson", () => {
@@ -303,7 +303,7 @@ describe("useTutorialStep after a fight", () => {
     expect(result.current.currentStep?.page).toBe("/combat");
   });
 
-  it("names the reward that waits behind the first win's Continue", () => {
+  it("names the first win's reward and points at its claim on the result screen", () => {
     tutorialStep = TUTORIAL_STEPS.findIndex(
       (step) => step.id === "combat-claim-reward",
     );
@@ -314,13 +314,60 @@ describe("useTutorialStep after a fight", () => {
     expect(result.current.currentStep?.action).toBe(
       "Tap Continue to collect your reward.",
     );
-    expect(result.current.currentStep?.elementIds).toEqual(["return"]);
+    // The result screen's own claim comes first; Continue is the way while it is not there.
+    expect(result.current.currentStep?.elementIds).toEqual([
+      "tutorial-fight-claim",
+      "return",
+    ]);
+    expect(result.current.currentStep?.elementActions).toEqual({
+      "tutorial-fight-claim": "Tap Claim to collect your reward.",
+    });
     expect(result.current.currentStep?.page).toBe("/combat");
     // On the profile the lesson goes back to its own words and points at the Claim.
     pathname = "/profile";
     const profile = renderHook(() => useTutorialStep()).result.current.currentStep;
     expect(profile?.action).toBe("Tap Claim to collect your reward.");
     expect(profile?.elementIds?.[0]).toBe("tutorial-objective-claim");
+  });
+
+  it("guides the player to Continue on the result screen after claiming the first win's reward", () => {
+    tutorialStep = TUTORIAL_STEPS.findIndex(
+      (step) => step.id === "combat-assign-notice",
+    );
+    pathname = "/combat";
+    const { result } = renderHook(() => useTutorialStep());
+    expect(result.current.currentStep?.title).toBe("Unassigned experience");
+    expect(result.current.currentStep?.description).toBe(
+      "Your new experience is ready to put into your stats.",
+    );
+    expect(result.current.currentStep?.action).toBe("Tap Continue.");
+    expect(result.current.currentStep?.elementIds).toEqual(["return"]);
+    expect(result.current.currentStep?.elementActions).toBeUndefined();
+    expect(result.current.currentStep?.page).toBe("/combat");
+    // Off the result screen the step uses its own Assign XP copy.
+    pathname = "/profile";
+    const profile = renderHook(() => useTutorialStep()).result.current.currentStep;
+    expect(profile?.action).toBe("Tap Assign XP.");
+    expect(profile?.elementIds).toEqual(["tutorial-unassigned-stats"]);
+  });
+
+  it("clears game-menu and sidebar guidance on the result screen", () => {
+    pathname = "/combat";
+    for (const [id, title] of [
+      ["combat-assign-notice", "Unassigned experience"],
+      ["tools-assign", "Battle over"],
+    ] as const) {
+      tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === id);
+      const { result, unmount } = renderHook(() => useTutorialStep());
+      expect(result.current.currentStep?.title).toBe(title);
+      expect(result.current.currentStep?.elementIds).toEqual(["return"]);
+      expect(result.current.currentStep?.requiresGameMenu).toBeUndefined();
+      expect(result.current.currentStep?.gameMenuLead).toBeUndefined();
+      expect(result.current.currentStep?.gameMenuEntryPage).toBeUndefined();
+      expect(result.current.currentStep?.onEntryPage).toBeUndefined();
+      expect(result.current.currentStep?.sidebarDescription).toBeUndefined();
+      unmount();
+    }
   });
 
   it("keeps the step itself while the player is still in a fight", () => {

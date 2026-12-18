@@ -28,6 +28,7 @@ import {
   hasStruckThisRound,
   TUTORIAL_ANY_PAGE,
   TUTORIAL_COMBAT_TILE_ID,
+  TUTORIAL_FIGHT_CLAIM_ID,
   type TutorialCombatCoaching,
   type TutorialCombatGuidance,
   type TutorialCombatOption,
@@ -290,24 +291,25 @@ export const useTutorialStep = () => {
     if (pathname !== "/combat") return way ? getWayStep(staticStep, way) : staticStep;
     const isBattleStep = !!staticStep.onCombatWin || !!staticStep.onCombatLoss;
     // After a guided fight the step has already moved on; point at the way back, with
-    // the step's own words for what waits there.
+    // the step's own words for what waits there. A reward the result screen hands out
+    // itself is pointed at first, while it is there to claim.
     const { afterFight } = staticStep;
-    const battleOver = {
-      ...staticStep,
+    const claimAction = afterFight?.claimAction;
+    const battleOver: TutorialStepConfig = {
+      id: staticStep.id,
+      chapter: staticStep.chapter,
       title: afterFight ? staticStep.title : "Battle over",
       description:
         afterFight?.description ??
         "That's the fight done. Let's carry on where we left off.",
       action: afterFight?.action ?? "Tap the highlighted button.",
-      elementIds: ["return"],
-      isInScene: false,
-      marks: undefined,
-      revealId: undefined,
+      elementIds: claimAction ? [TUTORIAL_FIGHT_CLAIM_ID, "return"] : ["return"],
+      elementActions: claimAction
+        ? { [TUTORIAL_FIGHT_CLAIM_ID]: claimAction }
+        : undefined,
       page: "/combat",
-      // One call to action on the result screen; the next step does the rest.
-      advanceOn: undefined,
-      relatedValue: undefined,
-      showNextButton: false,
+      onCombatWin: staticStep.onCombatWin,
+      onCombatLoss: staticStep.onCombatLoss,
     };
     if (!isBattleStep) return inBattle && !hasLeftBattle ? staticStep : battleOver;
     if (!GUIDED_COMBAT_STEP_IDS.includes(staticStep.id)) {

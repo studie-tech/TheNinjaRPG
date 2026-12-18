@@ -123,6 +123,7 @@ import {
   isTutorialJutsuPickStep,
   isTutorialPageMatch,
   isUsableHighlightRect,
+  TUTORIAL_FIGHT_CLAIM_ID,
   TUTORIAL_LAYOUT_EVENT,
   TUTORIAL_QUEUE_CHECK_STEP_ID,
   TUTORIAL_VILLAGE_CHOICE_LEAD_STEP_IDS,
@@ -170,8 +171,8 @@ const ACTIVITY_DOCK_FULL_WIDTH_PX = 420;
 /** Widest strip the dock becomes under a fight, and the height its lessons take there. */
 const ACTIVITY_DOCK_STRIP_WIDTH_PX = 760;
 const ACTIVITY_DOCK_STRIP_HEIGHT_PX = 190;
-/** The button that leaves a finished fight, after which its action tiles do nothing. */
-const COMBAT_RETURN_ID = "return";
+/** Controls on a finished fight's result screen, where the field is hidden and action tiles are inert. */
+const COMBAT_RESULT_IDS = new Set(["return", TUTORIAL_FIGHT_CLAIM_ID]);
 /** Space kept between the battlefield's highlight ring and the dock. */
 const ACTIVITY_DOCK_FIELD_GAP_PX = 16;
 
@@ -468,11 +469,12 @@ const LessonRouteWatch: React.FC<{
   setWatch: LessonWatchState[1];
 }> = ({ setWatch }) => {
   const { data: userData } = useUserDataSelector(selectUserId);
-  const { currentStep } = useTutorialStep();
+  const { lessonStep, currentStep } = useTutorialStep();
   const pathname = usePublicPathname();
   const userId = userData?.userId;
-  const stepId = userId && currentStep?.fadedPointers ? currentStep.id : undefined;
-  const pages = currentStep?.fadedPointers?.pages;
+  const watchedStep = lessonStep ?? currentStep;
+  const stepId = userId && watchedStep?.fadedPointers ? watchedStep.id : undefined;
+  const pages = watchedStep?.fadedPointers?.pages;
   useEffect(() => {
     setWatch((current) => {
       if (!userId || !stepId) return undefined;
@@ -2644,8 +2646,13 @@ const useHighlightPlacement = <Step extends { id: string }>({
       const placement = placementRef.current;
       const hasHeightChanged = placement.viewportHeight !== window.innerHeight;
       placement.viewportHeight = window.innerHeight;
-      const isCombat = pathname === "/combat";
-      const isRevealOnly = revealOnly || !!highlightInfo.isInScene;
+      const isCombatResult =
+        pathname === "/combat" && COMBAT_RESULT_IDS.has(highlightInfo.element.id);
+      const isCombat = pathname === "/combat" && !isCombatResult;
+      const isRevealOnly = (!isCombatResult && revealOnly) || !!highlightInfo.isInScene;
+      if (isCombatResult) {
+        document.documentElement.style.removeProperty(ACTIVITY_DOCK_WIDTH_PROPERTY);
+      }
       // A fight is placed once its field has laid out, since the dock's width and the
       // scroll both follow it.
       const isFieldPending = isCombat && !fitActivityDockBesideField();
@@ -2656,10 +2663,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
       const isGliding = !!placement.glide?.isActive;
       // In a fight the action tiles under the field have to stay in view and clear of
       // the panel together with the target.
-      const clear =
-        isCombat && highlightInfo.element.id !== COMBAT_RETURN_ID
-          ? withCombatActions(before)
-          : before;
+      const clear = isCombat ? withCombatActions(before) : before;
       const panel = getAssistantPanelRect();
       // In a fight the AP bar must stay in view with the target.
       const timerTop = isCombat

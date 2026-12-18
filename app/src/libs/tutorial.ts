@@ -7,7 +7,7 @@ import {
   TUTORIAL_STARTER_QUEST_ID,
 } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
-import { getActiveObjective } from "@/libs/objectives";
+import { getActiveObjective, getQuestClaim } from "@/libs/objectives";
 import { WORLD_LANDMARKS } from "@/libs/sector-map/landmarks";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { QuestTrackerType } from "@/validators/objectives";
@@ -215,6 +215,61 @@ export const getTutorialNextLessonPage = (
   if (!step) return undefined;
   const nextId = outcome === "Won" ? step.onCombatWin : step.onCombatLoss;
   return (steps.find((candidate) => candidate.id === nextId) ?? step).page;
+};
+
+/** The reward claim a guided fight's result screen offers, which its lesson points at. */
+export const TUTORIAL_FIGHT_CLAIM_ID = "tutorial-fight-claim";
+
+/**
+ * The reward a won guided fight leaves ready on its result screen: the lesson's, when the
+ * fight moved the tutorial on to a lesson that claims a quest reward and whose words after
+ * the fight offer that claim there (`afterFight.claimAction`). Undefined once it is
+ * claimed, or while the quest does not yet show it ready.
+ */
+export const getTutorialFightClaim = (
+  step:
+    | {
+        advanceOn?: TutorialTrigger;
+        objectiveId?: TutorialObjectiveRef;
+        relatedValue?: number | string;
+        afterFight?: { claimAction?: string };
+      }
+    | null
+    | undefined,
+  user:
+    | {
+        userQuests?:
+          | {
+              questId: string;
+              endAt?: Date | string | null;
+              quest: Pick<Quest, "content" | "consecutiveObjectives">;
+            }[]
+          | null;
+        questData?: QuestTrackerType[] | null;
+      }
+    | null
+    | undefined,
+) => {
+  if (
+    !step?.afterFight?.claimAction ||
+    step.advanceOn !== "questReward" ||
+    !step.objectiveId ||
+    typeof step.relatedValue !== "string"
+  )
+    return undefined;
+  const userQuest = user?.userQuests?.find(
+    (entry) => entry.questId === step.relatedValue && !entry.endAt,
+  );
+  const tracker = user?.questData?.find((entry) => entry.id === step.relatedValue);
+  if (!userQuest || !tracker) return undefined;
+  const claim = getQuestClaim(
+    userQuest.quest,
+    tracker,
+    toObjectiveIds(step.objectiveId)[0],
+  );
+  return claim?.isReady
+    ? { questId: userQuest.questId, label: claim.label }
+    : undefined;
 };
 
 /**
