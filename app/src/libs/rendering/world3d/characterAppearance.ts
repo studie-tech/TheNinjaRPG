@@ -53,7 +53,7 @@ import {
   needsCollarTuck,
   raisedHoodFit,
   resolveFittedDesignPreview,
-  resolveFittedOutfit,
+  resolveWornOutfit,
   rollsCloakRim,
   scarfHairFor,
   tuckedClaspFor,
@@ -139,7 +139,7 @@ export const loadCharacterModelAppearance = async (
           publishedReference,
           options.profiles,
         )
-      : await resolveFittedOutfit(appearance, publishedReference);
+      : await resolveWornOutfit(appearance, publishedReference);
     const fitted = outfitFit?.references;
     const rendered = outfitFit?.appearance ?? appearance;
     const modelIds = fitted ? [...fitted.keys()] : ids;

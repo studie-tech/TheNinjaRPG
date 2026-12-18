@@ -4921,6 +4921,49 @@ export const resolveFittedOutfit = async (
   if (references) return { appearance: worn, references };
 };
 
+const identitySlots = new Set([
+  "body",
+  "head",
+  "shirt",
+  "legs",
+  "feet",
+  "hair",
+  "beard",
+]);
+
+/** A conflicting accessory must not replace the player's body or locomotion.
+ * Resolve complete sets first, then retain compatible layers in dressing order.
+ * Only the rendered view changes. Design previews need the authored rig. */
+export const resolveWornOutfit = async (
+  appearance: SpriteAppearance,
+  reference: Lookup,
+) => {
+  const full = await resolveFittedOutfit(appearance, reference);
+  if (full || appearance.layers.some(({ slot }) => slot === "preview")) return full;
+  const base = appearance.layers.filter(({ slot }) => slot && identitySlots.has(slot));
+  if (
+    base.length === appearance.layers.length ||
+    !base.some(({ slot, profile }) => slot === "body" && profile === "body") ||
+    !base.some(({ slot, profile }) => slot === "shirt" && profile === "shirt") ||
+    !base.some(({ slot }) => slot === "head")
+  )
+    return;
+  let worn = await resolveFittedOutfit({ ...appearance, layers: base }, reference);
+  if (!worn) return;
+  for (const layer of appearance.layers) {
+    if (layer.slot && identitySlots.has(layer.slot)) continue;
+    const candidate = await resolveFittedOutfit(
+      {
+        ...appearance,
+        layers: [...worn.appearance.layers, layer],
+      },
+      reference,
+    );
+    if (candidate) worn = candidate;
+  }
+  return worn;
+};
+
 /** Keep the whole outfit on one skeleton, including when a staff publication changes only a poster or an unused default dye. */
 export const resolveFittedModelReferences = async (
   appearance: SpriteAppearance,
