@@ -159,6 +159,8 @@ export const sampleCharacterCloth = (
   root: Object3D,
   clip: AnimationClip,
   seconds: number,
+  secondary?: AnimationClip,
+  weight = 0,
 ) => {
   const state = cloth.get(root);
   if (!state) return;
@@ -216,7 +218,7 @@ export const sampleCharacterCloth = (
       bone.updateMatrixWorld(true);
     }
   }
-  state.simulation?.sample(clip, seconds);
+  state.simulation?.sample(clip, seconds, secondary, weight);
 };
 
 /** Use the same reserved names and uniform link scale during publication and actor assembly. */

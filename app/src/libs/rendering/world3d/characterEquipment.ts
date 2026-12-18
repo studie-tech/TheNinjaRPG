@@ -183,9 +183,11 @@ export const sampleCharacterEquipment = (
   mixer: AnimationMixer,
   clip: AnimationClip,
   seconds: number,
+  secondary?: AnimationClip,
+  weight = 0,
 ) => {
   sampleHeldEquipment(root, mixer, clip, seconds);
-  sampleCharacterCloth(root, clip, seconds);
+  sampleCharacterCloth(root, clip, seconds, secondary, weight);
 };
 
 /** Retain authored joint momentum and a solid landing without advancing the caller's clip clock. */

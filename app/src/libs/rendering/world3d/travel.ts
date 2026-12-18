@@ -208,6 +208,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       detailDensity(point) * (game.quality === "low" ? 0.56 : 1),
     blocked,
     footing: (id) => (id === viewerId ? walker.point() : remote.get(id)),
+    turnTarget: walker.turnTarget,
     signal: options.signal,
     invalidate: () => {
       game.invalidate();

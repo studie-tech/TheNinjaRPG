@@ -21,6 +21,7 @@ import {
   configureCharacterGroundContact,
 } from "@/libs/rendering/world3d/characterGroundContact";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
+import { travelStride } from "@/libs/rendering/world3d/characterWalk";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import type { CharacterAnimationName } from "@/validators/characterSprites";
 import { deferred } from "../../setup/deferred";
@@ -438,4 +439,51 @@ it("disposes superseded detail and bounds retained geometry across tier changes"
   actor.dispose();
   expect(medium.dispose).toHaveBeenCalledTimes(1);
   expect(distant.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("blends aligned footfalls through a change in speed, including a held phase and a return to a single gait", async () => {
+  const f = fixture();
+  const movement = {
+    body: "male" as const,
+    left: false,
+    right: false,
+    clips: ["jog", "sprint"].map(
+      (name, i) =>
+        new AnimationClip(name, 0.5, [
+          new NumberKeyframeTrack(".position[x]", [0, 0.5], [0, 4 + i * 2]),
+        ]),
+    ),
+  };
+  f.load.mockResolvedValueOnce({
+    ...model("walk"),
+    animationSources: {
+      motions: nativeCharacterAnimations(),
+      cloth: [],
+      contacts: [],
+      movement,
+    },
+  });
+  const actor = await createCharacterModelMotion({
+    ...f.options,
+    travel: true,
+    animation: "walk",
+  });
+  const sample = (speed: number, phase = 0.5) => {
+    expect(actor.render("walk", phase, true, travelStride(speed))).toBe(true);
+    return actor.root.children[0]?.position.x;
+  };
+  expect(sample(1)).toBeCloseTo(1);
+  expect(sample(2.25)).toBeCloseTo(1.5);
+  expect(actor.root.children[0]?.position.y).toBeCloseTo(0.017, 5);
+  sample(2.25, 0.15);
+  expect(actor.root.children[0]?.position.y).toBe(0);
+  sample(2.25);
+  expect(sample(2.9)).toBeGreaterThan(1.9);
+  expect(sample(3.6)).toBeCloseTo(2);
+  expect(actor.root.children[0]?.position.y).toBe(0);
+  expect(sample(4.425)).toBeCloseTo(2.5);
+  expect(sample(5.15)).toBeCloseTo(3);
+  expect(sample(2.25, 1.25)).toBeCloseTo(0.75);
+  expect(sample(1)).toBeCloseTo(1);
+  actor.dispose();
 });

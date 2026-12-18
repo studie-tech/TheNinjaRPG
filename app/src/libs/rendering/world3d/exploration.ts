@@ -50,7 +50,9 @@ export const createSectorWalker = (
   let dirtySince: number | undefined;
   let nextShare = 0;
   let enteredOnFoot = false;
+  let turnTarget: number | undefined;
   const stop = () => {
+    turnTarget = undefined;
     keys.clear();
     velocity.x = velocity.z = 0;
     stick = { x: 0, z: 0 };
@@ -76,6 +78,7 @@ export const createSectorWalker = (
       wake();
     },
     point: () => current,
+    turnTarget: () => turnTarget,
     arrival: (sector: number, col: number, row: number) =>
       crossing && sameTravelCell(crossing.landing, { sector, col, row })
         ? { x: crossing.landing.x, z: crossing.landing.z }
@@ -96,6 +99,7 @@ export const createSectorWalker = (
       delta: number,
       yaw: number,
     ) => {
+      turnTarget = undefined;
       const { sector, col, row, travelling, nav } = snapshot;
       const marker = { sector, col, row };
       if (!snapshot.thirdPerson || !snapshot.enabled) stop();
@@ -156,9 +160,23 @@ export const createSectorWalker = (
       const scale = length
         ? Math.min(1, stride / (goal ? length : Math.max(1, length)))
         : 0;
-      // Smooth analog steering and key reversals. Tap destinations stop exactly.
-      const ease =
-        goal || delta >= 0.1 ? 1 : -Math.expm1(-(steering ? 21 : 30) * delta);
+      // Lose momentum before pushing off in the opposite direction. A tap still
+      // lands exactly on its destination, including after a long frame.
+      const reversing = velocity.x * dx + velocity.z * dz < 0;
+      // Start the pivot during braking, while displacement still points backwards.
+      if (reversing) turnTarget = Math.atan2(dx, dz);
+      let ease = 1;
+      if (!goal && delta < 0.1) {
+        if (steering) ease = -Math.expm1(-(reversing ? 11 : 15) * delta);
+        else {
+          // A minimum braking force brings the trailing foot to rest in finite time.
+          const magnitude = Math.max(0.03, Math.hypot(velocity.x, velocity.z));
+          ease = Math.min(
+            1,
+            Math.max(-Math.expm1(-21 * delta), (14 * delta) / magnitude),
+          );
+        }
+      }
       const rate = delta > 0 ? scale / delta : 0;
       velocity.x += (dx * rate - velocity.x) * ease;
       velocity.z += (dz * rate - velocity.z) * ease;

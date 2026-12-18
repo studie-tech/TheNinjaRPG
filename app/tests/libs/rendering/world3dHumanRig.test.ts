@@ -13,7 +13,8 @@ import {
 } from "three";
 import {
   characterWalkCycles,
-  travelGait,
+  createTravelSteering,
+  travelStride,
 } from "@/libs/rendering/world3d/characterWalk";
 import { retargetHumanMotion } from "@/libs/rendering/world3d/humanMotion";
 import { fitHumanRig, humanPelvisHeight } from "@/libs/rendering/world3d/humanRig";
@@ -109,13 +110,22 @@ it("keeps the equipped wrist, cloth timing and independent cached gait tracks", 
   );
 });
 
-it("paces each gait by planted distance with hysteresis around transitions", () => {
-  expect(travelGait(1.8, "walk")).toBe("walk");
-  expect(travelGait(1.8, "jog")).toBe("jog");
-  expect(travelGait(4.5, "jog")).toBe("jog");
-  expect(travelGait(4.5, "sprint")).toBe("sprint");
-  expect(characterWalkCycles(2.32011, 1, 1, "male", "jog")).toBeCloseTo(1);
-  expect(characterWalkCycles(3.25083, 1, 1, "female", "sprint")).toBeCloseTo(1);
+it("keeps the stride clock in phase with each adjacent pair of gaits", () => {
+  for (const [speed, length] of [
+    [1, 1.31006],
+    [2.25, (1.31006 + 2.48011) / 2],
+    [3.6, 2.48011],
+    [4.425, (2.48011 + 3.34015) / 2],
+    [5.15, 3.34015],
+  ] as const) {
+    expect(characterWalkCycles(length, 1, 1, "male", travelStride(speed))).toBeCloseTo(
+      1,
+      5,
+    );
+  }
+  expect(characterWalkCycles(3.19346, 1, 1, "female", travelStride(5.15))).toBeCloseTo(
+    1,
+  );
 });
 
 it("allows a free wrist to clear the hem without disturbing a grip or sharing its clearance with another outfit", () => {
@@ -153,4 +163,37 @@ it("allows a free wrist to clear the hem without disturbing a grip or sharing it
   expect(skirt.tracks[3]?.values[2]).toBeLessThan(0);
   expect(left.values[2]).toBe(0);
   expect(retargetHumanMotion(source, movement, "sprint").tracks[1]?.values[2]).toBe(0);
+});
+
+it("banks into a reversal without snapping the hips or accumulating a head tilt", () => {
+  const steering = createTravelSteering();
+  const root = new Group(),
+    rig = new Group(),
+    spine = new Bone(),
+    head = new Bone();
+  root.add(rig);
+  rig.add(spine);
+  spine.add(head);
+  spine.name = "spine";
+  head.name = "head";
+  const dt = 1 / 60;
+  expect(steering.apply(root, Math.PI, 3.6, dt)).toBe(true);
+  expect(root.rotation.y).toBeCloseTo(0.25);
+  expect(head.rotation.y).toBeGreaterThan(0);
+  expect(spine.rotation.z).toBeLessThan(0);
+  for (let i = 0; i < 60; i++) {
+    steering.restore();
+    expect(head.quaternion.w).toBe(1);
+    expect(spine.quaternion.w).toBe(1);
+    steering.apply(root, Math.PI, 3.6, dt);
+  }
+  expect(root.rotation.y).toBeCloseTo(Math.PI);
+  expect(head.quaternion.w).toBe(1);
+  expect(spine.quaternion.w).toBe(1);
+  steering.restore();
+  steering.apply(root, -Math.PI + 0.12, 3.6, dt);
+  expect(root.rotation.y).toBeGreaterThan(Math.PI);
+  steering.restore();
+  steering.apply(root, -Math.PI + 0.12, 0, dt);
+  expect(spine.rotation.x).toBeLessThan(0);
 });

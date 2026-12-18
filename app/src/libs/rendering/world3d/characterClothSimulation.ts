@@ -452,6 +452,36 @@ export const createCharacterClothSimulation = (
       throw job.error;
     }
   };
+  const blendPoint = new Vector3(),
+    blendTurn = new Quaternion();
+  const applyFrames = (
+    table: ClothFrames,
+    clip: AnimationClip,
+    seconds: number,
+    influence: number,
+  ) => {
+    const time = Number.isFinite(seconds) ? Math.max(0, seconds) : 0,
+      at =
+        time > clip.duration && clip.name !== "die"
+          ? time % clip.duration
+          : Math.min(time, clip.duration),
+      row = (at / clip.duration) * (table.count - 1),
+      a = Math.floor(row),
+      b = Math.min(a + 1, table.count - 1),
+      alpha = row - a;
+    for (const [index, particle] of particles.entries()) {
+      const offsetA = (a * particles.length + index) * 7,
+        offsetB = (b * particles.length + index) * 7;
+      point
+        .fromArray(table.data, offsetA)
+        .lerp(blendPoint.fromArray(table.data, offsetB), alpha);
+      turn
+        .fromArray(table.data, offsetA + 3)
+        .slerp(blendTurn.fromArray(table.data, offsetB + 3), alpha);
+      particle.output.position.lerp(point, influence);
+      particle.output.quaternion.slerp(turn, influence);
+    }
+  };
   return {
     /** Prepare sequential clips in bounded tasks without changing the displayed actor. */
     prepare: async (clips: readonly AnimationClip[]) => {
@@ -491,7 +521,12 @@ export const createCharacterClothSimulation = (
       controller.abort();
       for (const skin of skins) skin.dispose();
     },
-    sample: (clip: AnimationClip, seconds: number) => {
+    sample: (
+      clip: AnimationClip,
+      seconds: number,
+      secondary?: AnimationClip,
+      weight = 0,
+    ) => {
       let table = frames.get(clip);
       if (!table) {
         // Direct CPU consumers may sample without preloading. Finish the current
@@ -503,25 +538,9 @@ export const createCharacterClothSimulation = (
         }
         table = frames.get(clip)!;
       }
-      const time = Number.isFinite(seconds) ? Math.max(0, seconds) : 0,
-        at =
-          time > clip.duration && clip.name !== "die"
-            ? time % clip.duration
-            : Math.min(time, clip.duration),
-        row = (at / clip.duration) * (table.count - 1),
-        a = Math.floor(row),
-        b = Math.min(a + 1, table.count - 1),
-        alpha = row - a;
-      for (const [index, particle] of particles.entries()) {
-        const offsetA = (a * particles.length + index) * 7,
-          offsetB = (b * particles.length + index) * 7;
-        particle.output.position
-          .fromArray(table.data, offsetA)
-          .lerp(point.fromArray(table.data, offsetB), alpha);
-        particle.output.quaternion
-          .fromArray(table.data, offsetA + 3)
-          .slerp(turn.fromArray(table.data, offsetB + 3), alpha);
-      }
+      applyFrames(table, clip, seconds, 1);
+      const next = secondary && frames.get(secondary);
+      if (next) applyFrames(next, secondary, seconds, weight);
       actor.updateMatrixWorld(true);
     },
   };
