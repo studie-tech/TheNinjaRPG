@@ -17,7 +17,10 @@ import {
   validateCharacterClothMotionSources,
 } from "@/libs/rendering/world3d/characterClothMotions";
 import type { CharacterModelColors } from "@/libs/rendering/world3d/characterColors";
-import { cloakJoint, fittedCloakDrop } from "@/libs/rendering/world3d/characterDrape";
+import {
+  characterDrapes,
+  fittedCloakDrop,
+} from "@/libs/rendering/world3d/characterDrape";
 import {
   fittedHandBones,
   isCharacterHandJoint,
@@ -230,18 +233,7 @@ export const loadCharacterModelAppearance = async (
           throw new Error("Equipment grip needs its attachment hand's joints.");
       }
     const additions = pieces.flatMap(({ clothClips }) => clothClips);
-    const drapes = [
-      ...(pieces.some(({ piece }) => piece.cloakDrop === "foxTail")
-        ? ["foxTail" as const]
-        : []),
-      ...(pieces.some(({ piece }) => piece.hairDrop) ? ["hair" as const] : []),
-      ...(pieces.some(({ piece }) => cloakJoint(piece.cloakDrop) === "mantle")
-        ? ["mantle" as const]
-        : []),
-      ...(pieces.some(({ piece }) => cloakJoint(piece.cloakDrop) === "cloak")
-        ? ["cloak" as const]
-        : []),
-    ];
+    const drapes = characterDrapes(pieces.map(({ piece }) => piece));
     const contacts = pieces.flatMap(({ contact }) => (contact ? [contact] : []));
     const freeArms = fitted !== undefined && !grips.length && fitted.has("shirt");
     const shortSkirt = pieces.some(({ piece }) => piece.gatherWaist === "short");
@@ -682,6 +674,13 @@ export const characterModelAppearancePlan = (
     );
   const cloakDropFor = (profile: string) => {
     if (!fitted) return;
+    // Tucked and pinned wraps have no free ends to animate.
+    if (
+      profile === "bandana" &&
+      ((hairstyle && wrapHairFit(hairstyle.profile) !== "wrap") ||
+        visible.some((layer) => foxEarNape(layer.profile) === "high"))
+    )
+      return;
     if (isFittedFoxTail(profile)) return "foxTail";
     if (settleCloak && profile === "hooded-cloak")
       return cloakCut === "cloak" || cloakCut === "cape" ? "jacketCloak" : "cloak";
