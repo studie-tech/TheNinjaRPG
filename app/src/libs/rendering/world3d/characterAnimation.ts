@@ -447,6 +447,19 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     const turn = cloakedGuard.get(clip.name);
     if (turn) arms = turnForearms(arms, turn, cloakTurns);
   }
+  // Keep the carried bow outside the trailing hem as the striking arm crosses the body.
+  if (sources.leftCarry === "bow") {
+    if (clip.name === "slash") arms = turnUpperArms(arms, "bowSwing");
+    if (clip.name === "punch") arms = turnUpperArms(arms, "bowPunch");
+  }
+  if (sources.rightCarry === "bow") {
+    if (clip.name === "slash") arms = turnUpperArms(arms, "bowWindup");
+    if (clip.name === "thrust") arms = turnUpperArms(arms, "poleRecovery");
+  }
+  if (sources.leftCarry === "whip" && clip.name === "thrust")
+    arms = turnForearms(arms, whipThrust, whipThrusts);
+  if (sources.rightCarry === "whip" && (clip.name === "punch" || clip.name === "shoot"))
+    arms = turnForearms(arms, whipLift, whipLifts);
   const leftTurn = sources.leftCarry === "bow" && leftBow.get(clip.name);
   const rightTurn = sources.rightCarry === "bow" && rightBow.get(clip.name);
   if (leftTurn) arms = turnForearms(arms, leftTurn, leftBows);
@@ -534,6 +547,12 @@ const cloakedGuard = new Map([
   ["thrust", { leftHand: new Vector3(0, 15, -30) }],
 ]);
 
+// A small wrist turn keeps the lash clear of pendants and headwear.
+const whipThrust = { leftHand: new Vector3(0, -5, 0) };
+const whipLift = { rightHand: new Vector3(0, -5, 0) };
+const whipThrusts = new WeakMap<AnimationClip, AnimationClip>();
+const whipLifts = new WeakMap<AnimationClip, AnimationClip>();
+
 // Rotate the bow string away from the thigh while keeping the grip in the palm.
 const leftBows = new WeakMap<AnimationClip, AnimationClip>();
 const rightBows = new WeakMap<AnimationClip, AnimationClip>();
@@ -588,6 +607,9 @@ const upperArmClips = {
   shaftRecovery: upperArmFit(-1, 16),
   poleRecovery: upperArmFit(-1, 8),
   rightShort: upperArmFit(-1, 7),
+  bowWindup: tiltedArmFit(-1, 15, 15),
+  bowPunch: upperArmFit(1, 20, new Vector3(0, 1, 0)),
+  bowSwing: tiltedArmFit(1, 10, 10),
   leftCloak: tiltedArmFit(1, 5),
   rightCloak: tiltedArmFit(-1, 5),
   leftCloakWalk: tiltedArmFit(1, 9),
@@ -634,7 +656,8 @@ const leftBladeCarry = {
   hurt: "leftClearance",
 } as const;
 const leftCarryFits: CarryFits<"leftCarry"> = {
-  dagger: { walk: "leftBlade" },
+  dagger: { walk: "leftCloakWalk" },
+  bow: { walk: "leftCloak", hurt: "leftCloak" },
   paired: { idle: "leftClearance", walk: "leftBlade", hurt: "leftClearance" },
   cloakedDagger: { walk: "leftPole", hurt: "leftCloakRecoil" },
   lantern: { walk: "leftClearance", hurt: "leftCloakRecoil" },
@@ -659,6 +682,7 @@ const staffCarry = {
 } as const;
 const rightCarryFits: CarryFits<"rightCarry"> = {
   dagger: { walk: "rightCloak" },
+  bow: { walk: "rightShort", hurt: "rightClearance" },
   paired: { walk: "rightShort" },
   cloakedDagger: { walk: "rightCloakWalk", hurt: "rightBlade" },
   heavy: { idle: "rightClearance", walk: "rightWideCarry", hurt: "rightClearance" },
@@ -691,6 +715,7 @@ const upperArmWeight = (
   name: string,
   phase: number,
 ) => {
+  if (fit === "bowWindup") return 1 - MathUtils.smoothstep(phase, 0.12, 0.28);
   if (fit === "staffSwing") return weaponTurnWeight(name, phase, false, true);
   if (fit === "fanRecovery") return MathUtils.smoothstep(phase, 0.55, 0.7);
   if (fit === "poleRecovery" || fit === "shaftRecovery")
@@ -862,12 +887,15 @@ const turnForearms = (
           : weaponTurnWeight(clip.name, phase, throwingStar, axis === turns.right);
       // Lead with the elbow as the canister rises, then relax the wrist after firing.
       const clearance =
-        turns === staffRecovery
-          ? 1 - MathUtils.smoothstep(phase, 0.88, 1)
-          : turns === caseDraw || turns === caseGuard
-            ? MathUtils.smoothstep(phase, 0, 0.1) *
-              (turns === caseDraw ? 1 - MathUtils.smoothstep(phase, 0.65, 0.82) : 1)
-            : 1;
+        turns === whipLift && clip.name === "shoot"
+          ? MathUtils.smoothstep(phase, 0.26, 0.44) *
+            (1 - MathUtils.smoothstep(phase, 0.68, 0.86))
+          : turns === staffRecovery
+            ? 1 - MathUtils.smoothstep(phase, 0.88, 1)
+            : turns === caseDraw || turns === caseGuard
+              ? MathUtils.smoothstep(phase, 0, 0.1) *
+                (turns === caseDraw ? 1 - MathUtils.smoothstep(phase, 0.65, 0.82) : 1)
+              : 1;
       // Roll the star past the hair while the elbow straightens for release.
       const reach = axis === starWrist ? 1 - weight : weight;
       turn.setFromAxisAngle(direction, reach * angle * clearance);

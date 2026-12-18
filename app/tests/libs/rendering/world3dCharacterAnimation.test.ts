@@ -340,9 +340,14 @@ it("keeps the bow and blade independently clear without changing the draw", () =
       expect(swapped).toBe(clip);
       continue;
     }
-    expect(adjusted.tracks[0]).toBe(tracks[0]);
+    if (name === "idle") {
+      expect(adjusted.tracks[0]).toBe(tracks[0]);
+      expect(swapped.tracks[1]).toBe(tracks[1]);
+    } else {
+      expect(adjusted.tracks[0]?.values[2]).toBeGreaterThan(0);
+      expect(swapped.tracks[1]?.values[2]).toBeLessThan(0);
+    }
     expect(adjusted.tracks[3]).toBe(tracks[3]);
-    expect(swapped.tracks[1]).toBe(tracks[1]);
     expect(swapped.tracks[2]).toBe(tracks[2]);
     expect(swapped.tracks[3]).not.toBe(tracks[3]);
     expect(adjusted.tracks[1]?.values[2]).toBeLessThan(0);
@@ -387,7 +392,17 @@ it.each([
         track.name === (left ? "arm-1.quaternion" : "arm1.quaternion");
       const guardingBlade =
         name === "block" && !left && track.name === "arm1.quaternion";
-      if (changed || castingArm || guardingBlade) {
+      const bowArm = track.name === (left ? "arm1.quaternion" : "arm-1.quaternion");
+      if (bowArm && name === "thrust" && !left) {
+        expect(adjusted.tracks[index]?.values.slice(0, 8)).toEqual(
+          track.values.slice(0, 8),
+        );
+        expect(adjusted.tracks[index]?.values[10]).toBeLessThan(0);
+      } else if (bowArm && (name === "slash" || (left && name === "punch"))) {
+        const values = adjusted.tracks[index]?.values;
+        expect(values?.slice(0, 4)).not.toEqual(track.values.slice(0, 4));
+        if (!left) expect(values?.slice(8)).toEqual(track.values.slice(8));
+      } else if (changed || castingArm || guardingBlade) {
         const values = adjusted.tracks[index]?.values;
         expect(values?.slice(4, 8)).not.toEqual(track.values.slice(4, 8));
         if (name === "slash") expect(values?.slice(8)).toEqual(track.values.slice(8));
@@ -562,6 +577,10 @@ it.each([
   ["block", "blade", "fan", ["arm1"]],
   ["block", "club", undefined, ["arm1"]],
   ["block", "whip", undefined, []],
+  ["thrust", "whip", undefined, ["hand1"]],
+  ["punch", undefined, "whip", ["hand-1"]],
+  ["shoot", undefined, "whip", ["hand-1"]],
+  ["walk", "dagger", undefined, ["arm1"]],
   ["walk", "blade", undefined, ["arm1"]],
   ["die", "blade", undefined, ["arm1"]],
   ["die", "katana", undefined, ["arm1"]],
