@@ -1184,22 +1184,6 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
       "feathered-enforcer",
       "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIze7ZeAL9S8VReqhaitN7XMmEsl9YOz6rxW2kD",
     ],
-    [
-      "gobblefather",
-      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzUKZm0L4tgG54rhZmyW79QeA2jMJuavVRloUz",
-    ],
-    [
-      "don-giblet",
-      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz6g1tEQaB7NEUrDZFf5xPoqvmVXlzdJtb13hS",
-    ],
-    [
-      "feathered-accountant",
-      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz4XahL3ZAqlIcWXTdkU8Gpz39eEjMFSVxv7r6",
-    ],
-    [
-      "corn-collector",
-      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzMGhvHacLXcweuU7CfBRq2T3S1iWhVAz8GlbQ",
-    ],
     ["baby-wocky", "ai-sprite-20261018-lrkoOwoDW2utSOeO_poNG-main-fc27ef0546ab.webp"],
     [
       "baby-wocky",
@@ -1218,10 +1202,6 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
     [
       "shaman-knight",
       "ai-sprite-20261018-jQQD9CqybpYq_XKRGblGe-thumbnail-526529f1daf7.png",
-    ],
-    [
-      "tony-drumstick",
-      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzzPJaULqGCwEMtdvPNhSpnWyFZT4jsBmHgYIl",
     ],
     [
       "mr-waddles",
@@ -1362,6 +1342,31 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
 });
 
 it.each([
+  [
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzMGhvHacLXcweuU7CfBRq2T3S1iWhVAz8GlbQ",
+    "corn-collector",
+    "harvest-cob",
+  ],
+  [
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzUKZm0L4tgG54rhZmyW79QeA2jMJuavVRloUz",
+    "gobblefather",
+    "sunlit-corn",
+  ],
+  [
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz6g1tEQaB7NEUrDZFf5xPoqvmVXlzdJtb13hS",
+    "don-giblet",
+    "gilded-ledger",
+  ],
+  [
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz4XahL3ZAqlIcWXTdkU8Gpz39eEjMFSVxv7r6",
+    "feathered-accountant",
+    "counting-kit",
+  ],
+  [
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzzPJaULqGCwEMtdvPNhSpnWyFZT4jsBmHgYIl",
+    "tony-drumstick",
+    "crisp-drumstick",
+  ],
   [
     "ai-sprite-20261019-v3-H9Ozvg5YEwdaLTBKaF7aP-main-7005b755358f.webp",
     "kori-no-seirei",

@@ -7522,7 +7522,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "gobblefather", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "gobblefather", color: "brown" },
+          { slot: "HAND_1", profile: "sunlit-corn", color: "brown" },
+        ],
       },
       files: [
         "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzUKZm0L4tgG54rhZmyW79QeA2jMJuavVRloUz",
@@ -7532,7 +7535,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "don-giblet", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "don-giblet", color: "brown" },
+          { slot: "HAND_1", profile: "gilded-ledger", color: "brown" },
+        ],
       },
       files: [
         "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz6g1tEQaB7NEUrDZFf5xPoqvmVXlzdJtb13hS",
@@ -7542,7 +7548,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "feathered-accountant", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "feathered-accountant", color: "brown" },
+          { slot: "HAND_1", profile: "counting-kit", color: "brown" },
+        ],
       },
       files: [
         "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz4XahL3ZAqlIcWXTdkU8Gpz39eEjMFSVxv7r6",
@@ -7552,7 +7561,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "corn-collector", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "corn-collector", color: "brown" },
+          { slot: "HAND_1", profile: "harvest-cob", color: "brown" },
+        ],
       },
       files: [
         "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzMGhvHacLXcweuU7CfBRq2T3S1iWhVAz8GlbQ",
@@ -7603,7 +7615,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "tony-drumstick", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "tony-drumstick", color: "brown" },
+          { slot: "HAND_1", profile: "crisp-drumstick", color: "brown" },
+        ],
       },
       files: [
         "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzzPJaULqGCwEMtdvPNhSpnWyFZT4jsBmHgYIl",
