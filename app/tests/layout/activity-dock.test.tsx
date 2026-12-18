@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, expect, it, mock, vi } from "bun:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { getDefaultStore } from "jotai";
+import { getDefaultStore, useSetAtom } from "jotai";
+import { useEffect } from "react";
 import { MobileGameNav } from "@/components/layout/shared/MobileGameNav";
 import { ROOMY_FIGHT_QUERY } from "@/hooks/useActivityDock";
 import * as storyGuidanceHook from "@/hooks/useStoryGuidance";
 import { ActivityDock } from "@/layout/ActivityDock";
 import { ActivityDockButton } from "@/layout/ActivityDockButton";
 import * as logbook from "@/layout/Logbook";
+import { collapsedLessonWordsAtom } from "@/libs/activityDock";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
 import { calcLevelRequirements } from "@/libs/profile";
@@ -736,4 +740,142 @@ it("leaves a dock collapsed after the tutorial closed", () => {
   user.tutorialStep = TUTORIAL_STEPS.length;
   const view = render(<ActivityDock>Story so far</ActivityDock>);
   expect(view.getByRole("button", { name: "Open Activity" })).toBeTruthy();
+});
+
+/** A collapsed lesson that names what to do, as the tutorial assistant's does. */
+const LessonWords = ({ words }: { words: string }) => {
+  const setWords = useSetAtom(collapsedLessonWordsAtom);
+  useEffect(() => {
+    setWords(words);
+    return () => setWords(undefined);
+  }, [words, setWords]);
+  return null;
+};
+
+it("keeps a collapsed lesson's words on its launcher beside a phone's bottom bar", () => {
+  document.documentElement.setAttribute("data-mobile-activity-nav", "true");
+  collapseOn(TUTORIAL_STEPS[0]!.id);
+  const dock = () => (
+    <ActivityDock
+      collapsedLessonPointer={<LessonWords words="Tap the marked ground." />}
+    >
+      Map lesson
+    </ActivityDock>
+  );
+  const view = render(dock());
+  const launcher = view.getByRole("button", {
+    name: "Open lesson: Tap the marked ground.",
+  });
+  // Unlike the plain launcher, it stays in view where the bottom bar has its own control.
+  expect(launcher.className).not.toContain("data-mobile-activity-nav");
+  fireEvent.click(launcher);
+  expect(view.getByText("Map lesson")).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Collapse Activity" }));
+  expect(
+    view.getByRole("button", { name: "Open lesson: Tap the marked ground." }),
+  ).toBeTruthy();
+  // Chat taking the dock's place is not the player collapsing the lesson.
+  act(() => getDefaultStore().set(chatPanelAtom, { owner: "chat", tab: "inbox" }));
+  expect(view.queryByRole("button", { name: /^Open lesson/ })).toBeNull();
+  expect(view.getByRole("button", { name: "Open Activity" }).className).toContain(
+    "data-mobile-activity-nav",
+  );
+});
+
+it("gives a guided lesson and a finished tutorial the plain launcher", () => {
+  collapseOn(TUTORIAL_STEPS.at(-1)!.id);
+  user.tutorialStep = TUTORIAL_STEPS.length;
+  const pointer = <LessonWords words="Tap the marked ground." />;
+  const view = render(
+    <ActivityDock collapsedLessonPointer={pointer}>Story</ActivityDock>,
+  );
+  expect(view.getByRole("button", { name: "Open Activity" })).toBeTruthy();
+  view.unmount();
+  user.tutorialStep = 0;
+  const guided = render(
+    <ActivityDock
+      collapsedLessonPointer={pointer}
+      guidedLesson={{ id: "table", awaitsAnswer: false }}
+    >
+      Table lesson
+    </ActivityDock>,
+  );
+  fireEvent.click(guided.getByRole("button", { name: "Collapse Activity" }));
+  expect(guided.getByRole("button", { name: "Open Activity" })).toBeTruthy();
+});
+
+it("keeps a collapsed lesson raised over battle focus and taught modals, and below untaught modals", async () => {
+  const target = TUTORIAL_STEPS.findIndex((step) => !!step.elementIds?.length);
+  user.tutorialStep = target;
+  collapseOn(TUTORIAL_STEPS[target]!.id);
+  const offsetHeight = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    "offsetHeight",
+  );
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+    configurable: true,
+    get: () => 330,
+  });
+  try {
+    const view = render(
+      <ActivityDock collapsedLessonPointer={<LessonWords words="Tap the control." />}>
+        Lesson
+      </ActivityDock>,
+    );
+    const dock = view.getByRole("complementary", { name: "Activity" });
+    expect(dock.hasAttribute("data-battle-focus-layer")).toBe(true);
+    expect(dock.className).toContain("z-[61]");
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("data-state", "open");
+    await act(async () => {
+      document.body.append(dialog);
+      view.container.setAttribute("aria-hidden", "true");
+    });
+    expect(dock.className).not.toContain("z-[61]");
+    const taught = document.createElement("button");
+    taught.id = TUTORIAL_STEPS[target]!.elementIds![0]!;
+    await act(async () => {
+      dialog.append(taught);
+    });
+    expect(dock.className).toContain("z-[61]");
+    await act(async () => {
+      dialog.remove();
+      view.container.removeAttribute("aria-hidden");
+    });
+    expect(dock.className).toContain("z-[61]");
+    // Opening from a collapsed lesson still measures the lesson height for Quests on phones.
+    fireEvent.click(
+      view.getByRole("button", { name: "Open lesson: Tap the control." }),
+    );
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Quests" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    expect(
+      view
+        .getByRole("tabpanel")
+        .style.getPropertyValue("--activity-dock-lesson-height"),
+    ).toBe("330px");
+    fireEvent.click(view.getByRole("button", { name: "Collapse Activity" }));
+    expect(dock.hasAttribute("data-battle-focus-layer")).toBe(true);
+    expect(dock.className).toContain("z-[61]");
+    act(() => getDefaultStore().set(chatPanelAtom, { owner: "chat", tab: "inbox" }));
+    expect(dock.hasAttribute("data-battle-focus-layer")).toBe(false);
+    expect(dock.className).not.toContain("z-[61]");
+  } finally {
+    if (offsetHeight)
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeight);
+  }
+});
+
+it("reserves room beside the sector chat launcher for a collapsed lesson on phones", () => {
+  const css = readFileSync(
+    path.resolve(import.meta.dirname, "../../src/styles/layout-sector.css"),
+    "utf8",
+  );
+  const block = css.match(
+    /@media\s*\(max-width:\s*767px\)\s*\{[\s\S]*?body:has\(\.sector-chat-launcher \.sector-tool\)\s*\[data-lesson-launcher\]\s*\{([^}]*)\}/,
+  );
+  expect(block?.[1]).toContain("max-width: min(30rem, calc(100vw - 44px - 3rem));");
 });

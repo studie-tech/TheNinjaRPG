@@ -9,6 +9,7 @@ import {
   useRef,
 } from "react";
 import { createPortal } from "react-dom";
+import { BOTTOM_NAV_INSET_VARIABLE } from "@/components/layout/shared/MobileGameNav";
 import { IMG_URL_HANDPOINTER } from "@/drizzle/constants";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
 import Image from "@/layout/Image";
@@ -400,7 +401,9 @@ export const SpotlightPointer = ({ box }: { box: SpotlightBox }) => {
 /**
  * The hand at the screen's edge for a highlight scrolled out of view, on a pill labelled
  * with the way to scroll. The pill is as wide as its one-line label and centred under the
- * highlight as far as the page's width (without its scrollbar) allows.
+ * highlight as far as the page's width (without its scrollbar) allows. A `"down"` pill
+ * clears both the mobile bottom bar and any overlapping bottom-docked Activity dock,
+ * batching all layout reads before writing its inline position styles.
  */
 const SpotlightEdgePointer = ({
   box,
@@ -411,19 +414,46 @@ const SpotlightEdgePointer = ({
 }) => {
   const pillRef = useRef<HTMLButtonElement>(null);
   const x = box.left + box.width / 2;
-  // After every render: the label's width depends on the font scale.
+  // After every render: the label's width depends on the font scale, and the dock's
+  // committed position can change in the same render (for example when leaving dodge).
   useLayoutEffect(() => {
     const pill = pillRef.current;
     if (!pill) return;
     const width = pill.offsetWidth;
     const pageWidth = document.documentElement.clientWidth || window.innerWidth;
-    const left = Math.min(pageWidth - EDGE_GAP_PX - width, x - width / 2);
-    pill.style.left = `${Math.max(EDGE_GAP_PX, left)}px`;
+    const pillLeft = Math.max(
+      EDGE_GAP_PX,
+      Math.min(pageWidth - EDGE_GAP_PX - width, x - width / 2),
+    );
+    let nextBottom = "";
+    if (direction === "down") {
+      const navInset = Math.max(
+        0,
+        Number.parseFloat(
+          document.documentElement.style.getPropertyValue(BOTTOM_NAV_INSET_VARIABLE),
+        ) || 0,
+      );
+      const pillSpanLeft = width > 0 ? pillLeft : pillLeft - EDGE_PILL_FALLBACK_HALF_PX;
+      const pillSpanRight =
+        width > 0 ? pillLeft + width : pillLeft + EDGE_PILL_FALLBACK_HALF_PX;
+      const pillHeight = pill.offsetHeight || EDGE_PILL_FALLBACK_HEIGHT_PX;
+      const dock = document
+        .querySelector("[data-activity-dock]")
+        ?.getBoundingClientRect();
+      const dockBelow =
+        dock &&
+        dock.height > 0 &&
+        dock.left <= pillSpanRight &&
+        dock.right >= pillSpanLeft &&
+        dock.bottom > window.innerHeight - navInset - 12 - pillHeight;
+      const bottom =
+        Math.max(dockBelow ? window.innerHeight - dock.top : 0, navInset) + 12;
+      nextBottom = `${bottom}px`;
+    }
+    const nextLeft = `${pillLeft}px`;
+    if (pill.style.left !== nextLeft) pill.style.left = nextLeft;
+    if (pill.style.bottom !== nextBottom) pill.style.bottom = nextBottom;
   });
-  const dock = document.querySelector("[data-activity-dock]")?.getBoundingClientRect();
-  const dockBelow =
-    dock && dock.left <= x + 48 && dock.right >= x - 48 && dock.height > 0;
-  const bottom = window.innerHeight - (dockBelow ? dock.top : window.innerHeight) + 12;
   return (
     <button
       ref={pillRef}
@@ -432,7 +462,7 @@ const SpotlightEdgePointer = ({
       aria-label={`Scroll ${direction} to the highlighted control`}
       // The page glides to a new highlight by itself; the pill is for one left off screen.
       className="animate-in fade-in-0 fill-mode-backwards delay-700 bg-card pointer-events-auto fixed z-[62] flex w-max items-center gap-1.5 rounded-xl border-2 border-amber-400 px-3 py-1.5 text-sm font-semibold whitespace-nowrap shadow-[0_0_18px_rgba(245,158,11,0.8)]"
-      style={direction === "up" ? { top: 12 } : { bottom }}
+      style={direction === "up" ? { top: 12 } : undefined}
       onClick={() =>
         (document.querySelector(HOSTED_PAGE_SELECTOR) ?? window).scrollBy({
           top: box.top - window.innerHeight * 0.35,
@@ -994,6 +1024,9 @@ const TOAST_BAND_SHARE = 1 / 3;
 const TOAST_GAP_PX = 12;
 /** Space the edge pointer keeps from the sides of the page. */
 const EDGE_GAP_PX = 8;
+/** Fallback edge-pointer half-width and height when layout boxes are unmeasured. */
+const EDGE_PILL_FALLBACK_HALF_PX = 48;
+const EDGE_PILL_FALLBACK_HEIGHT_PX = 52;
 
 /** Polls (250 ms each) a measured element must hold still before the poll stops. */
 const TRACK_LAYOUT_SETTLED_RUNS = 4;

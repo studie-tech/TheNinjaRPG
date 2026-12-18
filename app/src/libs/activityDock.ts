@@ -15,3 +15,9 @@ export const activityDockRequestAtom = atom({
   sequence: 0,
   open: false,
 });
+
+/**
+ * What the lesson the player collapsed the dock on asks of them, for the collapsed
+ * launcher's label. The collapsed lesson sets it while mounted.
+ */
+export const collapsedLessonWordsAtom = atom<string | undefined>(undefined);

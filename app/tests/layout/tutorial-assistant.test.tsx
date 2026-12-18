@@ -797,6 +797,521 @@ describe("TutorialAssistant completion sync", () => {
   });
 });
 
+describe("TutorialAssistant collapsed lesson", () => {
+  /** The player collapsed the dock on the current lesson. */
+  const collapse = () => {
+    localStorage.setItem("activityDockOpen:actor", "false");
+    localStorage.setItem(
+      "activityDockCollapsedLesson:actor",
+      JSON.stringify("welcome"),
+    );
+  };
+  /** A control on the page at a fixed place, as the lesson's target. */
+  const control = (
+    id: string,
+    getRect: () => DOMRect = () => new DOMRect(400, 120, 160, 48),
+  ) => (
+    <button
+      type="button"
+      id={id}
+      ref={(element) => {
+        if (element) element.getBoundingClientRect = getRect;
+      }}
+    >
+      Control
+    </button>
+  );
+  /** Whether the collapsed launcher is currently dodging the highlighted control. */
+  const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
+  /** Stub `ResizeObserver` to capture callbacks observing the Activity dock. */
+  const stubDockResizeObserver = () => {
+    const callbacks = new Set<() => void>();
+    const restore = swapProperty(
+      globalThis,
+      "ResizeObserver",
+      class {
+        private callback: () => void;
+        constructor(callback: () => void) {
+          this.callback = callback;
+        }
+        observe(target: Element) {
+          if (target.hasAttribute("data-activity-dock")) callbacks.add(this.callback);
+        }
+        unobserve() {}
+        disconnect() {
+          callbacks.delete(this.callback);
+        }
+      },
+    );
+    return {
+      trigger: () => {
+        for (const callback of callbacks) callback();
+      },
+      restore,
+    };
+  };
+  const spotlightLayer = () =>
+    document.body.querySelector("body > div[data-battle-focus-layer].inset-0");
+  /** Where the ring's hole stands, padded around its control. */
+  const ringedAt = () =>
+    spotlightLayer()?.querySelector<HTMLElement>("[data-spotlight-keep]")?.style
+      .transform;
+  const CONTROL_RING = "translate(392px, 112px)";
+
+  it("keeps the lesson's ring on its control, undimmed, and names what to do on the launcher", () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap the control.",
+      elementIds: ["lesson-control"],
+    };
+    collapse();
+    const view = render(
+      <>
+        {control("lesson-control")}
+        {assistantElement()}
+      </>,
+    );
+    const launcher = view.getByRole("button", {
+      name: "Open lesson: Tap the control.",
+    });
+    expect(launcher.textContent).toBe("Tap the control.");
+    const layer = spotlightLayer();
+    expect(ringedAt()).toBe(CONTROL_RING);
+    // The player closed the panel to see the page: nothing dims it.
+    expect(layer?.querySelector("svg mask")).toBeNull();
+    expect(view.queryByRole("button", { name: "Collapse Activity" })).toBeNull();
+    fireEvent.click(launcher);
+    expect(view.getByRole("button", { name: "Collapse Activity" })).toBeTruthy();
+    expect(
+      view.getByRole("tab", { name: "Tutorial" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(view.queryByRole("button", { name: /^Open lesson/ })).toBeNull();
+  });
+
+  it("points a lesson waiting in the closed game menu at the menu button", () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap Assign XP.",
+      elementIds: ["tutorial-unassigned-stats"],
+      requiresGameMenu: true,
+    };
+    collapse();
+    const view = render(
+      <>
+        {control("tutorial-gameBtn")}
+        <TutorialAssistant
+          sidebarBreakpoint={null}
+          rightSideBarOpen={false}
+          setRightSideBarOpen={() => {}}
+          rightSideBarRef={{ current: null }}
+        />
+      </>,
+    );
+    expect(
+      view.getByRole("button", {
+        name: "Open lesson: Tap the highlighted menu button.",
+      }),
+    ).toBeTruthy();
+    expect(ringedAt()).toBe(CONTROL_RING);
+  });
+
+  it("steps its launcher aside while it would cover the control or the hand", async () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap the control.",
+      elementIds: ["lesson-control"],
+    };
+    collapse();
+    const view = render(
+      <>
+        {control("lesson-control")}
+        {assistantElement()}
+      </>,
+    );
+    const launcher = view.getByRole("button", { name: /^Open lesson/ });
+    launcher.getBoundingClientRect = () => new DOMRect(16, 300, 300, 44);
+    const target = document.getElementById("lesson-control")!;
+    expect(dodges()).toBe(false);
+    // The hand points from below the control, over where the launcher rests.
+    target.getBoundingClientRect = () => new DOMRect(200, 220, 160, 48);
+    await waitFor(() => expect(dodges()).toBe(true));
+    // Judged from its resting place, it returns once the control is clear of it.
+    target.getBoundingClientRect = () => new DOMRect(200, 600, 160, 48);
+    await waitFor(() => expect(dodges()).toBe(false));
+  });
+
+  it("leaves the launcher at the foot when dodging would land on the target", async () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap the control.",
+      elementIds: ["lesson-control"],
+    };
+    collapse();
+    const view = render(
+      <>
+        {control("lesson-control")}
+        {assistantElement()}
+      </>,
+    );
+    const launcher = view.getByRole("button", { name: /^Open lesson/ });
+    launcher.getBoundingClientRect = () => new DOMRect(16, 300, 300, 44);
+    const target = document.getElementById("lesson-control")!;
+    // Tall control reaching into the dodged landing zone (5rem = 80px, + 44px = 124px).
+    target.getBoundingClientRect = () => new DOMRect(120, 90, 200, 260);
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(dodges()).toBe(false);
+    // Once its top clears the dodged landing zone, the launcher steps aside.
+    target.getBoundingClientRect = () => new DOMRect(120, 140, 200, 210);
+    await waitFor(() => expect(dodges()).toBe(true));
+    // Scrolling the control back into the dodged landing zone returns the launcher to the foot.
+    target.getBoundingClientRect = () => new DOMRect(120, 120, 200, 230);
+    await waitFor(() => expect(dodges()).toBe(false));
+  });
+
+  it("names a lesson that waits for Next without pointing at anything", () => {
+    mocks.step = {
+      ...mocks.step,
+      elementIds: ["lesson-control"],
+      showNextButton: true,
+    };
+    collapse();
+    const view = render(
+      <>
+        {control("lesson-control")}
+        {assistantElement()}
+      </>,
+    );
+    expect(view.getByRole("button", { name: "Open lesson: Welcome" })).toBeTruthy();
+    expect(spotlightLayer()).toBeNull();
+  });
+
+  it("waits for Next on the ramen lesson while stamina and chakra are full", () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Buy a bowl of ramen.",
+      elementIds: ["tutorial-ramen-menu"],
+      advanceOn: "buyRamen",
+    };
+    const full = profile();
+    full.userData.curStamina = 100;
+    full.userData.maxStamina = 100;
+    full.userData.curChakra = 100;
+    full.userData.maxChakra = 100;
+    mocks.client.setQueryData(key, full);
+    collapse();
+    const renderLesson = () => (
+      <>
+        {control("tutorial-ramen-menu")}
+        {assistantElement()}
+      </>
+    );
+    const view = render(renderLesson());
+    expect(view.getByRole("button", { name: "Open lesson: Welcome" })).toBeTruthy();
+    expect(spotlightLayer()).toBeNull();
+    // Once a pool drops below full, bowls can be bought and the lesson points at them.
+    mocks.client.setQueryData(key, {
+      userData: { ...full.userData, curStamina: 80 },
+    });
+    view.rerender(renderLesson());
+    expect(
+      view.getByRole("button", { name: "Open lesson: Buy a bowl of ramen." }),
+    ).toBeTruthy();
+    expect(ringedAt()).toBe(CONTROL_RING);
+  });
+
+  it("re-measures launcher dodge geometry on viewport resize and launcher size change", async () => {
+    const dockResize = stubDockResizeObserver();
+    try {
+      mocks.step = {
+        ...mocks.step,
+        action: "Tap the control.",
+        elementIds: ["lesson-control"],
+      };
+      collapse();
+      let viewportHeight = 800;
+      let launcherHeight = 44;
+      const view = render(
+        <>
+          {control("lesson-control", () => new DOMRect(200, 220, 160, 48))}
+          {assistantElement()}
+        </>,
+      );
+      const launcher = view.getByRole("button", { name: /^Open lesson/ });
+      launcher.getBoundingClientRect = () =>
+        new DOMRect(
+          16,
+          dodges() ? 80 : viewportHeight - 20 - launcherHeight,
+          300,
+          launcherHeight,
+        );
+      expect(dodges()).toBe(false);
+      // Shrinking the viewport lifts the bottom-fixed launcher into the pointer's reach.
+      viewportHeight = 364;
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(dodges()).toBe(true);
+      // Growing the viewport clears the resting position even though the launcher dodged.
+      viewportHeight = 800;
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(dodges()).toBe(false);
+      // Growing the launcher in place (e.g. wrapping to two lines) re-measures overlap.
+      viewportHeight = 414;
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(dodges()).toBe(false);
+      launcherHeight = 84;
+      act(() => {
+        dockResize.trigger();
+      });
+      expect(dodges()).toBe(true);
+      // Shrinking back to one line while dodged re-measures and returns to the foot.
+      launcherHeight = 44;
+      act(() => {
+        dockResize.trigger();
+      });
+      expect(dodges()).toBe(false);
+    } finally {
+      dockResize.restore();
+    }
+  });
+
+  it("re-measures launcher dodge geometry when the dock switches sides", async () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap the control.",
+      elementIds: ["lesson-control"],
+    };
+    collapse();
+    const view = render(
+      <>
+        {control("lesson-control", () => new DOMRect(200, 220, 160, 48))}
+        {assistantElement()}
+      </>,
+    );
+    const dock = view.getByRole("complementary", { name: "Activity" });
+    const launcher = view.getByRole("button", { name: /^Open lesson/ });
+    launcher.getBoundingClientRect = () =>
+      new DOMRect(
+        dock.getAttribute("data-dock-side") === "right" ? 600 : 16,
+        dodges() ? 80 : 280,
+        300,
+        44,
+      );
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(dock.getAttribute("data-dock-side")).toBe("left");
+    expect(dodges()).toBe(true);
+    // Moving the dock to the right clears the target without a window or launcher resize.
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("localStorageSync", {
+          detail: { key: "swapChatAndActivity", value: "true" },
+        }),
+      );
+    });
+    expect(dock.getAttribute("data-dock-side")).toBe("right");
+    await waitFor(() => expect(dodges()).toBe(false));
+    // Moving back to the left overlaps the target again and dodges.
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("localStorageSync", {
+          detail: { key: "swapChatAndActivity", value: "false" },
+        }),
+      );
+    });
+    expect(dock.getAttribute("data-dock-side")).toBe("left");
+    await waitFor(() => expect(dodges()).toBe(true));
+  });
+
+  it("caches resting launcher geometry across target moves and invalidates on mobile bar changes", async () => {
+    try {
+      mocks.step = {
+        ...mocks.step,
+        action: "Tap the control.",
+        elementIds: ["lesson-control"],
+      };
+      collapse();
+      let targetTop = 120;
+      let launcherTop = 500;
+      const view = render(
+        <>
+          {control("lesson-control", () => new DOMRect(200, targetTop, 160, 48))}
+          {assistantElement()}
+        </>,
+      );
+      const launcher = view.getByRole("button", { name: /^Open lesson/ });
+      const measureLauncher = vi.fn(() => new DOMRect(16, launcherTop, 300, 44));
+      launcher.getBoundingClientRect = measureLauncher;
+      // First movement populates the resting geometry cache once.
+      targetTop = 140;
+      await waitFor(() => expect(measureLauncher).toHaveBeenCalledTimes(1));
+      // Subsequent target movements reuse the cached rect without re-measuring the launcher.
+      targetTop = 160;
+      await waitFor(() =>
+        expect(
+          spotlightLayer()?.querySelector<HTMLElement>("[data-spotlight-keep]")?.style
+            .transform,
+        ).toBe("translate(192px, 152px)"),
+      );
+      targetTop = 180;
+      await waitFor(() =>
+        expect(
+          spotlightLayer()?.querySelector<HTMLElement>("[data-spotlight-keep]")?.style
+            .transform,
+        ).toBe("translate(192px, 172px)"),
+      );
+      expect(measureLauncher).toHaveBeenCalledTimes(1);
+      expect(dodges()).toBe(false);
+      // Mounting the mobile bottom bar lifts the resting launcher into overlap and invalidates the cache.
+      launcherTop = 260;
+      act(() => {
+        document.documentElement.style.setProperty("--game-bottom-nav-h", "80px");
+        document.documentElement.setAttribute("data-mobile-activity-nav", "true");
+      });
+      await waitFor(() => expect(dodges()).toBe(true));
+      expect(measureLauncher).toHaveBeenCalledTimes(2);
+    } finally {
+      document.documentElement.style.removeProperty("--game-bottom-nav-h");
+      document.documentElement.removeAttribute("data-mobile-activity-nav");
+    }
+  });
+
+  it("ignores unmeasured launcher rects without looping and dodges once laid out", () => {
+    const dockResize = stubDockResizeObserver();
+    try {
+      mocks.step = {
+        ...mocks.step,
+        action: "Tap the control.",
+        elementIds: ["lesson-control"],
+      };
+      collapse();
+      let launcherRect = new DOMRect(16, 260, 300, 0);
+      const view = render(
+        <>
+          {control("lesson-control", () => new DOMRect(200, 220, 160, 48))}
+          {assistantElement()}
+        </>,
+      );
+      const launcher = view.getByRole("button", { name: /^Open lesson/ });
+      launcher.getBoundingClientRect = () => launcherRect;
+      // Zero-height rect overlapping the target must neither dodge nor enter a layout loop.
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(dodges()).toBe(false);
+      // Zero-width rect must likewise stay uncached and not dodge.
+      launcherRect = new DOMRect(220, 260, 0, 44);
+      act(() => {
+        dockResize.trigger();
+      });
+      expect(dodges()).toBe(false);
+      // Once laid out with non-zero dimensions, the launcher measures and dodges.
+      launcherRect = new DOMRect(16, 260, 300, 44);
+      act(() => {
+        dockResize.trigger();
+      });
+      expect(dodges()).toBe(true);
+    } finally {
+      dockResize.restore();
+    }
+  });
+
+  it("keeps the launcher at the foot and the scroll-down pointer above it for targets below the viewport", async () => {
+    const restoreHeight = swapProperty(window, "innerHeight", 667);
+    try {
+      mocks.step = {
+        ...mocks.step,
+        action: "Tap the control.",
+        elementIds: ["lesson-control"],
+      };
+      collapse();
+      let targetTop = 650;
+      const view = render(
+        <>
+          {control("lesson-control", () => new DOMRect(120, targetTop, 160, 48))}
+          {assistantElement()}
+        </>,
+      );
+      const dock = view.getByRole("complementary", { name: "Activity" });
+      const launcher = view.getByRole("button", { name: /^Open lesson/ });
+      const dockRect = () => new DOMRect(16, dodges() ? 80 : 595, 300, 44);
+      dock.getBoundingClientRect = dockRect;
+      launcher.getBoundingClientRect = dockRect;
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(dodges()).toBe(false);
+      const scrollDown = view.getByRole("button", {
+        name: "Scroll down to the highlighted control",
+      });
+      expect(scrollDown.style.bottom).toBe(`${667 - 595 + 12}px`);
+      // Scrolling the target into view near the foot still dodges; scrolling it back off-screen restores the foot.
+      targetTop = 580;
+      await waitFor(() => expect(dodges()).toBe(true));
+      targetTop = 650;
+      await waitFor(() => expect(dodges()).toBe(false));
+      expect(
+        view.getByRole("button", {
+          name: "Scroll down to the highlighted control",
+        }).style.bottom,
+      ).toBe(`${667 - 595 + 12}px`);
+    } finally {
+      restoreHeight();
+    }
+  });
+
+  it("clips the collapsed spotlight ring to a hosted sector page", () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap the control.",
+      elementIds: ["lesson-control"],
+    };
+    collapse();
+    render(
+      <>
+        <div
+          className="sector-screen-dialog"
+          ref={(element) => {
+            if (element)
+              element.getBoundingClientRect = () => new DOMRect(100, 160, 400, 300);
+          }}
+        >
+          {control("lesson-control", () => new DOMRect(200, 120, 160, 80))}
+        </div>
+        {assistantElement()}
+      </>,
+    );
+    const hole = spotlightLayer()?.querySelector<HTMLElement>("[data-spotlight-keep]");
+    expect(hole?.style.transform).toBe("translate(192px, 152px)");
+    expect(hole?.style.height).toBe("56px");
+  });
+
+  it("leaves a collapsed dock beside an open chat as it was", () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap the control.",
+      elementIds: ["lesson-control"],
+    };
+    localStorage.setItem("activityDockOpen:actor", "true");
+    getDefaultStore().set(chatPanelAtom, { owner: "chat", tab: "tavern" });
+    const view = render(
+      <>
+        {control("lesson-control")}
+        {assistantElement()}
+      </>,
+    );
+    expect(view.getByRole("button", { name: "Open Activity" })).toBeTruthy();
+    expect(spotlightLayer()).toBeNull();
+  });
+});
+
 it("shows a completed tutorial state and still presents available quest guidance", async () => {
   mocks.stepNumber = 100;
   mocks.step = undefined as never;
