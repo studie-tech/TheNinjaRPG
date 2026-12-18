@@ -1,13 +1,23 @@
 import type { BufferGeometry } from "three";
-import { AnimationClip, Bone, MathUtils, NumberKeyframeTrack } from "three";
+import {
+  AnimationClip,
+  Bone,
+  MathUtils,
+  NumberKeyframeTrack,
+  Quaternion,
+  QuaternionKeyframeTrack,
+  Vector3,
+} from "three";
 
 const joints = {
+  foxTail: "fox_tail",
   hair: "flowing_hair_ends",
   cloak: "cloak_hem",
   mantle: "mantle_hem",
 } as const;
 export type Drape = keyof typeof joints;
 const falls = {
+  foxTail: new WeakMap<AnimationClip, AnimationClip>(),
   hair: new WeakMap<AnimationClip, AnimationClip>(),
   mantle: new WeakMap<AnimationClip, AnimationClip>(),
   cloak: new WeakMap<AnimationClip, AnimationClip>(),
@@ -22,11 +32,21 @@ export const drapeFall = (body: AnimationClip, part: Drape) => {
   // Let the cape clear the falling strands before the hair settles onto the back.
   const start = part === "hair" ? 0.84 : 0.76;
   const phases = [0, 0.76, 0.8, 0.85, 0.9, 0.95, 0.975, 1];
-  const track = new NumberKeyframeTrack(
-    `${joint}.position[z]`,
-    phases.map((t) => t * body.duration),
-    phases.map((t) => MathUtils.smoothstep(t, start, 0.975)),
-  );
+  const times = phases.map((t) => t * body.duration);
+  const amount = phases.map((t) => MathUtils.smoothstep(t, start, 0.975));
+  // Roll the tail to the side as a unit so the curl keeps its volume.
+  const track =
+    part === "foxTail"
+      ? new QuaternionKeyframeTrack(
+          `${joint}.quaternion`,
+          times,
+          amount.flatMap((t) =>
+            new Quaternion()
+              .setFromAxisAngle(new Vector3(0, 1, 0), MathUtils.degToRad(-52) * t)
+              .toArray(),
+          ),
+        )
+      : new NumberKeyframeTrack(`${joint}.position[z]`, times, amount);
   const motion = new AnimationClip("cloth:die", body.duration, [track]);
   falls[part].set(body, motion);
   return motion;
@@ -34,12 +54,13 @@ export const drapeFall = (body: AnimationClip, part: Drape) => {
 
 /** Keep the wind control independent because it can also drive the cloak. */
 export const addDrapeJoint = (bones: Bone[], part: Drape) => {
-  const anchor = part === "cloak" ? "base" : "chest";
+  const anchor = part === "cloak" || part === "foxTail" ? "base" : "chest";
   const index = bones.findIndex((b) => b.name === anchor);
   const parent = bones[index];
   if (!parent) throw new Error("Missing drape anchor");
   const ends = new Bone();
   ends.name = joints[part];
+  if (part === "foxTail") ends.position.z = -0.17;
   parent.add(ends);
   ends.updateMatrixWorld(true);
   return { index, ends: bones.push(ends) - 1 };
@@ -59,7 +80,10 @@ export const weightDrape = (
     const y = position.getY(i),
       z = position.getZ(i);
     let distance: number;
-    if (shape === "streamers") {
+    if (shape === "foxTail") {
+      // The trousers share this mesh. Keep the waistband and tail root pinned.
+      distance = MathUtils.smoothstep(-z, 0.17, 0.27);
+    } else if (shape === "streamers") {
       // The loops above the knot stay tied. Only the wide outer ribbons fall.
       const x = position.getX(i);
       const loose = MathUtils.smoothstep(Math.abs(x), 0.22, 0.53);
@@ -166,6 +190,7 @@ export const weightDrape = (
 };
 
 export type CloakDrop =
+  | "foxTail"
   | "cloak"
   | "jacketCloak"
   | "streamers"
@@ -177,7 +202,13 @@ export type CloakDrop =
   | "scarf";
 
 export const cloakJoint = (shape?: CloakDrop) =>
-  !shape ? undefined : shape === "mantle" || shape === "scarf" ? "mantle" : "cloak";
+  !shape
+    ? undefined
+    : shape === "foxTail"
+      ? "foxTail"
+      : shape === "mantle" || shape === "scarf"
+        ? "mantle"
+        : "cloak";
 
 export const fittedCloakDrop = (profile: string): CloakDrop | undefined => {
   switch (profile) {
