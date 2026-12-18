@@ -514,16 +514,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           chase.follow(
             own,
             now,
-            () =>
-              [...sectors.values()].flatMap(({ model }) => [
-                model.terrain.container,
-                model.structures.container,
-                model.walls.container,
-                model.scenery.trunks.obstacle,
-                ...model.scenery.container.children.filter(
-                  (child) => child.userData.locationId,
-                ),
-              ]),
+            () => [...sectors.values()].map(({ model }) => model.terrain.container),
             reduced,
           ) || switchedView;
         if (switchedView && viewer) viewer.yaw = chase.yaw() + Math.PI;
@@ -686,8 +677,14 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   game.setBeforeRender((camera, shadow) => {
     const coverRange = game.quality === "low" ? 20 : game.quality === "high" ? 58 : 34;
     for (const { model } of sectors.values()) {
-      model.structures.updateDetail(structureDensity, windowLight);
+      model.structures.updateDetail(
+        structureDensity,
+        windowLight,
+        camera.position,
+        chase?.target,
+      );
       model.scenery.updateCulling(camera, shadow, coverRange);
+      model.walls.updateCulling(camera, shadow);
     }
   });
   const updateWindow = async (initial = false) => {

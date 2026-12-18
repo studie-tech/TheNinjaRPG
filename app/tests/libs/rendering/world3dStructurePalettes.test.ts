@@ -5,10 +5,13 @@ import {
   LinearSRGBColorSpace,
   Mesh,
   MeshStandardMaterial,
+  Raycaster,
   RepeatWrapping,
   SRGBColorSpace,
   Texture,
+  Vector3,
 } from "three";
+import { WORLD_MODEL_SHADOW_LAYER } from "@/libs/rendering/world3d/modelInstances";
 import * as media from "@/libs/rendering/world3d/modelMedia";
 import * as images from "@/libs/rendering/world3d/modelTextures";
 import { createWorldStructures } from "@/libs/rendering/world3d/structures";
@@ -297,4 +300,40 @@ it("switches only the distant index set and keeps full foundations across zoom",
     source.texture.dispose();
     source.material.dispose();
   }
+});
+
+it("cuts away a rotated roof and all fitted parts at any zoom, preserving shadows and collision", async () => {
+  const source = model();
+  vi.spyOn(media, "acquireModelMedia").mockReturnValue({
+    resource: fakeModel(source.scene),
+    release: vi.fn(),
+  });
+  const result = await createWorldStructures(
+    [{ ...site(false), yaw: Math.PI / 2 }],
+    new AbortController().signal,
+  );
+  result.container.position.x = 12;
+  result.container.updateMatrixWorld(true);
+  const target = new Vector3(15, 3, 4);
+  const ray = new Raycaster(new Vector3(10, 3, 4), new Vector3(1, 0, 0));
+  const picks = () => ray.intersectObject(result.container, true);
+  expect(picks().length).toBeGreaterThan(0);
+  for (const x of [13, 10, -10]) {
+    result.updateDetail(() => 100, 0, new Vector3(x, 3, 4), target);
+    expect(picks()).toHaveLength(0);
+    result.container.traverse((part) => {
+      if (part instanceof Mesh)
+        expect(part.layers.isEnabled(WORLD_MODEL_SHADOW_LAYER)).toBeTrue();
+    });
+    expect(result.blocksStep({ x: 14, z: 4 }, { x: 13.75, z: 4 })).toBeTrue();
+  }
+  result.updateDetail(() => 100, 0, new Vector3(20, 3, 4), target);
+  expect(picks().length).toBeGreaterThan(0);
+  result.updateDetail(() => 100, 0, ray.ray.origin, target);
+  result.updateDetail(() => 100);
+  expect(picks().length).toBeGreaterThan(0);
+  result.dispose();
+  source.geometry.dispose();
+  source.material.dispose();
+  source.texture.dispose();
 });

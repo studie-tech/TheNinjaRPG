@@ -9,7 +9,9 @@ import {
   type Texture,
   Vector3,
 } from "three";
+import { createCameraSightLine } from "@/libs/rendering/world3d/cameraSightLine";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
+import { WORLD_MODEL_SHADOW_LAYER } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { acquireModelTexture } from "@/libs/rendering/world3d/modelTextures";
 import {
@@ -27,7 +29,7 @@ export const createWorldStructures = async (
   signal.throwIfAborted();
   const container = new Group();
   const details: ((density: (point: Vector3) => number) => void)[] = [];
-  const foundations: { instance: Group; bounds: Box3 }[] = [];
+  const foundations: { instance: Group; bounds: Box3; cutaway: boolean }[] = [];
   const leases: ReturnType<typeof acquireModelMedia>[] = [];
   const palettes: ReturnType<typeof acquireModelTexture>[] = [];
   const materials = new Set<Material>();
@@ -156,7 +158,7 @@ export const createWorldStructures = async (
               configureStructureSurface(material, site.point.y, windowLight),
             ),
           );
-          foundations.push({ instance, bounds });
+          foundations.push({ instance, bounds, cutaway: false });
           container.add(instance);
           return (
             overlaysLoaded.length - available.length + (palette && !colours ? 1 : 0)
@@ -168,6 +170,7 @@ export const createWorldStructures = async (
       }),
     );
     const local = new Vector3();
+    const sight = createCameraSightLine();
     const clearance = (point: Footing) => {
       for (const { instance, bounds } of foundations) {
         instance.worldToLocal(local.set(point.x, 0, point.z));
@@ -192,7 +195,28 @@ export const createWorldStructures = async (
 
     return {
       container,
-      updateDetail: (pixelsPerMetre: (point: Vector3) => number, interiorLight = 0) => {
+      updateDetail: (
+        pixelsPerMetre: (point: Vector3) => number,
+        interiorLight = 0,
+        eye?: Vector3,
+        target?: Vector3,
+      ) => {
+        for (const site of foundations) {
+          const hidden =
+            !!eye &&
+            !!target &&
+            sight
+              .set(eye, target, site.instance.matrixWorld)
+              .crosses(site.bounds, site.cutaway, 0.18);
+          if (hidden === site.cutaway) continue;
+          site.cutaway = hidden;
+          // All fitted parts leave colour and picking together. Physical
+          // foundations and sun shadows are independent of the viewing angle.
+          site.instance.traverse((part) => {
+            if (part instanceof Mesh)
+              part.layers.set(hidden ? WORLD_MODEL_SHADOW_LAYER : 0);
+          });
+        }
         windowLight.value = interiorLight;
         for (const update of details) update(pixelsPerMetre);
       },

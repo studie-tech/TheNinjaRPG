@@ -220,3 +220,26 @@ it("limits ground cover for both passes as the viewer moves under a fixed sun", 
     f.dispose();
   }
 });
+
+it("cuts only the intervening panel from a shared cell and keeps its collision and shadow", () => {
+  const f = fixture();
+  try {
+    const camera = f.camera(-0.25),
+      shadow = f.camera(0);
+    camera.userData.travelTarget = new Vector3(-0.25, 0, -2);
+    f.owner.updateCulling(camera, shadow);
+    expect(f.colour.count).toBe(1);
+    expect(f.colour.instanceMatrix.array[12]).toBe(1);
+    expect(f.shadow.count).toBe(2);
+    const ray = new Raycaster(camera.position, new Vector3(0, 0, -1));
+    expect(ray.intersectObject(f.owner.container, true).length).toBeGreaterThan(0);
+    ray.camera = camera;
+    expect(ray.intersectObject(f.owner.container, true)).toHaveLength(0);
+    delete camera.userData.travelTarget;
+    f.owner.updateCulling(camera, shadow);
+    expect(f.colour.count).toBe(2);
+    expect(ray.intersectObject(f.owner.container, true).length).toBeGreaterThan(0);
+  } finally {
+    f.dispose();
+  }
+});

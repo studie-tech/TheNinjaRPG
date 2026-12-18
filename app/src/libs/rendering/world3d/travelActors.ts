@@ -226,8 +226,9 @@ export const createWorldTravelActors = (options: {
           appearance,
           placement.user?.userId,
           !!placement.user?.isMasked,
-          placement.user?.avatar,
-          placement.user?.avatarLight,
+          // A profile and its presence packet can supply different portrait URLs
+          // for the same rig. Only a billboard uses the portrait as its visual.
+          !appearance && placement.user ? travelAvatar(placement.user) : undefined,
           placement.objective?.image,
           placement.battleId,
         ]);
@@ -391,6 +392,7 @@ export const createWorldTravelActors = (options: {
             record.yaw = Math.atan2(dx, dz);
           }
         }
+        const walkingOnFoot = local && record.placed && record.precise;
         record.placed = true;
         record.precise = !!precise;
         const wander = user?.npcWander;
@@ -511,6 +513,19 @@ export const createWorldTravelActors = (options: {
         }
         if (walking) record.turnAt = now + 3000;
         y = options.surface?.(x, z, y) ?? y;
+        // Smooth a single terrace or shoreline step without easing teleports.
+        if (walkingOnFoot && !reducedMotion && delta > 0) {
+          const previous = record.root.position;
+          const rise = Math.abs(y - previous.y);
+          if (
+            rise > 0.001 &&
+            rise <= 0.45 &&
+            Math.hypot(x - previous.x, z - previous.z) < 0.6
+          ) {
+            y = MathUtils.damp(previous.y, y, 24, delta);
+            moving = true;
+          }
+        }
         if (!walking) {
           record.stride = "walk";
           record.speed = 0;
@@ -521,8 +536,7 @@ export const createWorldTravelActors = (options: {
           // Limit cadence on fast pursuits and clock corrections without delaying arrival.
           const body = record.model?.humanBody;
           if (body && delta > 0) {
-            // A boundary can split a stride unevenly over two frames. Filter
-            // the gait choice only, keeping each foot plant tied to distance.
+            // Filter gait changes while keeping foot plants tied to distance.
             const speed = distance / (record.root.scale.y * delta);
             record.speed = MathUtils.damp(record.speed, speed, 24, delta);
             record.stride = travelGait(record.speed, record.stride);

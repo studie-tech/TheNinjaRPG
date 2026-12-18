@@ -1,9 +1,9 @@
 import type { Material, Object3D, Scene } from "three";
 import {
-  Box3,
+  type Box3,
   type InstancedMesh,
   Matrix4,
-  Mesh,
+  type Mesh,
   MeshDepthMaterial,
   MeshDistanceMaterial,
   RGBADepthPacking,
@@ -71,26 +71,11 @@ export const createWorldWind3d = (options: {
  * Own bend materials per source part, shared across its cells. Ground pivots account for
  * source decode transforms; immutable vertex/index buffers and image maps remain leased.
  */
-export const createWorldWindMaterials = (
-  template: Object3D,
-  inverse: Matrix4,
-  ratio: number,
-) => {
+export const createWorldWindMaterials = (bounds: Box3, ratio: number) => {
   if (!Number.isFinite(ratio) || ratio <= 0 || ratio > 0.25)
     throw new Error(
       "Foliage bend must be positive and at most one quarter of its height",
     );
-  const bounds = new Box3(),
-    local = new Matrix4(),
-    box = new Box3();
-  template.traverseVisible((object) => {
-    if (!(object instanceof Mesh)) return;
-    if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
-    if (object.geometry.boundingBox) {
-      local.multiplyMatrices(inverse, object.matrixWorld);
-      bounds.union(box.copy(object.geometry.boundingBox).applyMatrix4(local));
-    }
-  });
   const parts = new Map<Mesh, ReturnType<typeof prepare>>();
   const bindings: { mesh: InstancedMesh; state?: WindState }[] = [];
   const prepare = (source: Mesh, transform: Matrix4) => {
@@ -238,10 +223,11 @@ const clearSightLine = `
     vec3 stem = (modelMatrix * instanceMatrix * vec4(worldWindBase,1.)).xyz;
     float height = (modelMatrix * instanceMatrix * vec4(worldWindTop,1.)).y - stem.y;
     vec3 arm = cameraPosition - worldViewTarget.xyz;
-    if (height > 1.25 && dot(arm,arm) < 400.) {
-      float t = clamp(dot(stem.xz-worldViewTarget.xz, arm.xz)/max(dot(arm.xz,arm.xz),.001),0.,1.);
+    if (height > 1.25) {
+      float top = clamp((stem.y + height - worldViewTarget.y) / max(arm.y,.001),0.,1.);
+      float t = clamp(dot(stem.xz-worldViewTarget.xz, arm.xz)/max(dot(arm.xz,arm.xz),.001),0.,top);
       vec3 eyeLine = worldViewTarget.xyz + t*arm;
-      float radius = height*.32+.14;
+      float radius = height*.32+.32;
       if (distance(stem.xz,eyeLine.xz) < radius && eyeLine.y < stem.y+height+.2
         && eyeLine.y > stem.y-.15 && (t > 0. || distance(stem.xz,eyeLine.xz)<.48))
         gl_Position = vec4(0.,0.,2.,1.);

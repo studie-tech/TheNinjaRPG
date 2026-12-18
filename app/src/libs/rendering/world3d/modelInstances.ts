@@ -12,6 +12,7 @@ import {
   Sphere,
   Vector3,
 } from "three";
+import { createCameraSightLine } from "@/libs/rendering/world3d/cameraSightLine";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 import { createWorldWindMaterials } from "@/libs/rendering/world3d/wind";
 
@@ -50,9 +51,34 @@ export const instanceWorldModel = (
   }
   template.updateWorldMatrix(true, true);
   const inverse = template.matrixWorld.clone().invert();
+  // Rigid panels and props retain their full source instances for collision.
+  // Filter only the camera buffer, with one shared decision across model parts.
+  const sight =
+    compact && !groundCover && !windBend ? createCameraSightLine() : undefined;
+  const volume = new Box3();
+  if (sight || windBend) {
+    const local = new Matrix4(),
+      box = new Box3();
+    template.traverseVisible((source) => {
+      if (!(source instanceof Mesh)) return;
+      if (!source.geometry.boundingBox) source.geometry.computeBoundingBox();
+      local.multiplyMatrices(inverse, source.matrixWorld);
+      if (source.geometry.boundingBox)
+        volume.union(box.copy(source.geometry.boundingBox).applyMatrix4(local));
+    });
+  }
+  const obstacles =
+    sight && !volume.isEmpty()
+      ? [...cells.values()].map((cell) =>
+          cell.map((matrix) => ({
+            bounds: volume.clone().applyMatrix4(matrix),
+            hidden: false,
+          })),
+        )
+      : undefined;
   const wind =
     windBend !== undefined && windBend !== 0
-      ? createWorldWindMaterials(template, inverse, windBend)
+      ? createWorldWindMaterials(volume, windBend)
       : undefined;
   try {
     if (placements.length)
@@ -78,12 +104,25 @@ export const instanceWorldModel = (
         }
         if (
           compact &&
-          parts.length > 1 &&
+          (parts.length > 1 || obstacles) &&
           !Array.isArray(source.material) &&
           !source.material.transparent
         ) {
           // Hidden cells retain exact CPU picking and culling bounds; each GPU pass owns its compact buffer.
-          for (const part of parts) part.visible = false;
+          for (const [i, part] of parts.entries()) {
+            part.visible = false;
+            const mask = obstacles?.[i];
+            if (mask) {
+              const raycast = part.raycast;
+              part.raycast = (ray, hits) => {
+                const start = hits.length;
+                raycast.call(part, ray, hits);
+                if (!ray.camera?.userData.travelTarget) return;
+                for (let j = hits.length - 1; j >= start; j--)
+                  if (mask[hits[j]?.instanceId ?? -1]?.hidden) hits.splice(j, 1);
+              };
+            }
+          }
           for (const shadow of [false, true]) {
             const mesh = new InstancedMesh(
               source.geometry,
@@ -149,6 +188,21 @@ export const instanceWorldModel = (
           shadowCamera.matrixWorldInverse,
         )
         .multiply(container.matrixWorld);
+      let firstCut = Infinity;
+      if (obstacles && sight) {
+        const target = camera.userData.travelTarget;
+        const line =
+          target instanceof Vector3
+            ? sight.set(camera.position, target, container.matrixWorld)
+            : undefined;
+        for (const [index, cell] of obstacles.entries()) {
+          for (const item of cell) {
+            const hidden = !!line && line.crosses(item.bounds, item.hidden);
+            if (hidden !== item.hidden) firstCut = Math.min(firstCut, index);
+            item.hidden = hidden;
+          }
+        }
+      }
       for (const pool of pools) {
         const projection = pool.shadow ? shadowProjection : colourProjection;
         // Tiny leaves stop casting costly shadows before they stop drawing.
@@ -157,6 +211,7 @@ export const instanceWorldModel = (
             ? coverRange * (pool.shadow ? 0.72 : 1)
             : Infinity;
         if (
+          (pool.shadow || firstCut === Infinity) &&
           pool.projection.equals(projection) &&
           horizon === pool.horizon &&
           !(pool.shadow && Number.isFinite(horizon))
@@ -165,7 +220,9 @@ export const instanceWorldModel = (
         pool.horizon = horizon;
         pool.projection.copy(projection);
         pool.frustum.setFromProjectionMatrix(projection);
-        let firstChanged = pool.cells.length;
+        let firstChanged = pool.shadow
+          ? pool.cells.length
+          : Math.min(pool.cells.length, firstCut);
         for (const [index, cell] of pool.cells.entries()) {
           const visible =
             !!cell.boundingSphere &&
@@ -188,9 +245,22 @@ export const instanceWorldModel = (
         for (const [index, cell] of pool.cells.entries()) {
           if (index === firstChanged) start = count;
           if (!pool.selected[index]) continue;
-          if (index >= firstChanged)
-            pool.mesh.instanceMatrix.array.set(cell.instanceMatrix.array, count * 16);
-          count += cell.count;
+          const mask = pool.shadow ? undefined : obstacles?.[index];
+          if (mask?.some((entry) => entry.hidden)) {
+            for (const [i, entry] of mask.entries()) {
+              if (entry.hidden) continue;
+              if (index >= firstChanged)
+                pool.mesh.instanceMatrix.array.set(
+                  cell.instanceMatrix.array.subarray(i * 16, (i + 1) * 16),
+                  count * 16,
+                );
+              count++;
+            }
+          } else {
+            if (index >= firstChanged)
+              pool.mesh.instanceMatrix.array.set(cell.instanceMatrix.array, count * 16);
+            count += cell.count;
+          }
         }
         pool.mesh.count = count;
         if (count > start) {

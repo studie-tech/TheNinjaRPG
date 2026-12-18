@@ -1,5 +1,5 @@
 import type { Grid } from "honeycomb-grid";
-import { Group } from "three";
+import { type Camera, Group } from "three";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
@@ -46,6 +46,9 @@ export const createWorldVillageWalls = async (
           const batch = instanceWorldModel(
             model.scene,
             placements.map((placement) => worldWallMatrix(placement, definition.span)),
+            12,
+            undefined,
+            true,
           );
           instances.push(batch);
           container.add(batch.container);
@@ -58,6 +61,9 @@ export const createWorldVillageWalls = async (
     );
     return {
       container,
+      updateCulling: (camera: Camera, shadow: Camera) => {
+        for (const batch of instances) batch.updateCulling(camera, shadow);
+      },
       dispose,
       missingAssets: missing.reduce<number>((total, count) => total + count, 0),
     };
