@@ -770,6 +770,16 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["brassel", "ai-sprite-20261018-Fuu-PW-W30kuQOOlN_YEP-main-85dd08f728aa.webp"],
+    ["brassel", "ai-sprite-20261018-Fuu-PW-W30kuQOOlN_YEP-thumbnail-db7c60c0675a.png"],
+    ["byakuho", "ai-sprite-20261018-KB4S6xvKDDhv4wDvMuQuJ-main-8ed0034cf55f.webp"],
+    ["byakuho", "ai-sprite-20261018-KB4S6xvKDDhv4wDvMuQuJ-thumbnail-68b8a19ddb9e.png"],
+    ["nyxara", "rOMXD5Vz5M6u7wWalTdDT.png"],
+    ["nyxara", "thumbnail-3LbqumbhDTnnsEAZYIolN.png"],
+    ["aery", "ai-sprite-20261018-dpp9mShY4DbLT5Ae58SCf-main-a14c4122985c.webp"],
+    ["aery", "ai-sprite-20261018-dpp9mShY4DbLT5Ae58SCf-thumbnail-1a59211e89f3.png"],
+    ["azir", "ai-sprite-20261018-oPeKAnZh2Gd57yX1IR9aM-main-23ada361e4ad.webp"],
+    ["azir", "ai-sprite-20261018-oPeKAnZh2Gd57yX1IR9aM-thumbnail-ab1576429dd4.png"],
     ["kaeruun", "ai-sprite-20261018--DHFxpBupYMiCUxTOekGf-main-90889d0e393a.webp"],
     ["kaeruun", "ai-sprite-20261018--DHFxpBupYMiCUxTOekGf-thumbnail-14e062983c2f.png"],
     ["pyrrakai", "ai-sprite-20261018-S18oJw3ucXF3UaE4RWpIH-main-acb8b1fd80fc.webp"],
