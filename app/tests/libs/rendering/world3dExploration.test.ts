@@ -63,10 +63,12 @@ it("respects the window boundary and hands off a crossing only once", () => {
   expect(next).toMatchObject({ col: 4, row: 5 });
   expect(walker.arrival(1, 4, 5)).toEqual({ x: next.x, z: next.z });
   expect(walker.arrival(1, 4, 6)).toBeUndefined();
+  const stopped = walker.point()!;
+  expect(stopped.z).toBeCloseTo(next.z - 0.72);
   walker.stop();
   walker.update({ ...snapshot, travelling: true }, 900, 0.1, 0);
   walker.update({ ...snapshot, row: 5 }, 1000, 0.1, 0);
-  expect(walker.point()).toEqual(next);
+  expect(walker.point()).toEqual(stopped);
   walker.update({ ...snapshot, row: 1 }, 1100, 0.1, 0);
   expect(walker.point()).toMatchObject({ row: 1, x: 0, z: 0 });
 });
@@ -103,7 +105,7 @@ it("slides along a wall and releases movement when control is lost", () => {
   expect(walker.point()).toEqual(before);
 });
 
-it("lifts the view over a low wall and restores the preferred angle on clear ground", () => {
+it("lifts the view over a low terrain step and restores the preferred angle on clear ground", () => {
   const chase = createChaseCamera(document.createElement("canvas"), 0, vi.fn());
   const wall = new Mesh(new BoxGeometry(4, 2.4, 0.25), new MeshBasicMaterial());
   wall.position.set(0, 1.2, 1.4);
@@ -195,4 +197,77 @@ it("orbits with the turn keys and clears held input on focus loss", () => {
   walker.stop();
   expect(walker.turn()).toBe(0);
   chase.dispose();
+});
+
+it("preserves each stride through a second edge while the first move is pending", () => {
+  const onStep = vi.fn(),
+    onFooting = vi.fn();
+  const walker = createSectorWalker({ onStep, onFooting }, vi.fn());
+  walker.key("w");
+  const pending = {
+    ...snapshot,
+    row: 5,
+    routeTarget: { sector: 1, x: 4, y: 5 },
+    travelling: true,
+  };
+  for (let frame = 1; frame <= 17; frame++) {
+    walker.update(frame <= 5 ? snapshot : pending, frame * 100, 0.1, 0);
+    if (frame === 5) onFooting.mockClear();
+    const foot = walker.point()!;
+    expect(foot.z - (foot.row - 4) * Math.sqrt(12)).toBeCloseTo(-frame * 0.36, 5);
+  }
+  expect(onStep).toHaveBeenCalledTimes(1);
+  expect(onFooting).not.toHaveBeenCalled();
+  walker.stop();
+  const stopped = walker.point()!;
+  walker.update({ ...pending, travelling: false }, 1800, 0.1, 0);
+  expect(onStep).toHaveBeenCalledTimes(2);
+  expect(onStep.mock.calls[1]![0]).toMatchObject({ col: 4, row: 6 });
+  expect(walker.arrival(1, 4, 6)?.z).toBeGreaterThan(stopped.z);
+  walker.update({ ...snapshot, row: 6, travelling: true }, 1900, 0.1, 0);
+  expect(onFooting).not.toHaveBeenCalled();
+  walker.update({ ...snapshot, row: 6 }, 2000, 0.1, 0);
+  expect(onFooting).toHaveBeenCalledWith(stopped);
+  expect(walker.point()).toEqual(stopped);
+});
+
+it("discards a predicted second tile on correction without requesting it", () => {
+  const onStep = vi.fn();
+  const walker = createSectorWalker({ onStep }, vi.fn());
+  walker.key("w");
+  for (let i = 0; i < 16; i++)
+    walker.update(
+      i < 5
+        ? snapshot
+        : {
+            ...snapshot,
+            row: 5,
+            travelling: true,
+            routeTarget: { sector: 1, x: 4, y: 5 },
+          },
+      i * 100,
+      0.1,
+      0,
+    );
+  expect(walker.point()?.row).toBe(6);
+  walker.stop();
+  walker.update(snapshot, 1600, 0.1, 0);
+  expect(walker.point()).toEqual({ sector: 1, col: 4, row: 4, x: 0, z: 0 });
+  expect(onStep).toHaveBeenCalledTimes(1);
+  expect(walker.arrival(1, 4, 6)).toBeUndefined();
+});
+
+it("does not predict a tile during an unrelated journey to the same marker", () => {
+  const onStep = vi.fn();
+  const walker = createSectorWalker({ onStep }, vi.fn());
+  walker.key("w");
+  for (let i = 0; i < 8; i++)
+    walker.update(
+      { ...snapshot, travelling: true, routeTarget: { sector: 1, x: 4, y: 4 } },
+      i * 100,
+      0.1,
+      0,
+    );
+  expect(walker.point()?.row).toBe(4);
+  expect(onStep).not.toHaveBeenCalled();
 });

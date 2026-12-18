@@ -40,10 +40,16 @@ export const createSectorWalker = (
   let stick = { x: 0, z: 0 };
   let current: SectorFooting | undefined;
   let destination: SectorFooting | undefined;
-  let crossing: SectorFooting | undefined;
+  let crossing:
+    | {
+        from: SectorFooting;
+        landing: SectorFooting;
+        requestedAt?: number;
+      }
+    | undefined;
   let dirtySince: number | undefined;
-  let nextShare = 0,
-    requestedAt = 0;
+  let nextShare = 0;
+  let enteredOnFoot = false;
   const stop = () => {
     keys.clear();
     velocity.x = velocity.z = 0;
@@ -71,8 +77,8 @@ export const createSectorWalker = (
     },
     point: () => current,
     arrival: (sector: number, col: number, row: number) =>
-      crossing && sameTravelCell(crossing, { sector, col, row })
-        ? { x: crossing.x, z: crossing.z }
+      crossing && sameTravelCell(crossing.landing, { sector, col, row })
+        ? { x: crossing.landing.x, z: crossing.landing.z }
         : undefined,
     update: (
       snapshot: Pick<
@@ -91,25 +97,46 @@ export const createSectorWalker = (
       yaw: number,
     ) => {
       const { sector, col, row, travelling, nav } = snapshot;
-      const cell = { sector, col, row };
+      const marker = { sector, col, row };
       if (!snapshot.thirdPerson || !snapshot.enabled) stop();
-      if (!current || !sameTravelCell(current, cell)) {
-        const previousSector = current?.sector;
-        current =
-          crossing && sameTravelCell(crossing, cell)
-            ? crossing
-            : { ...cell, x: 0, z: 0, ...standingOffset?.(cell) };
-        // An ordinary edge carries its landing on the confirmed travel event.
-        dirtySince =
-          current === crossing && current.sector !== previousSector ? now : undefined;
+      if (!travelling) enteredOnFoot = false;
+      if (crossing && sameTravelCell(crossing.landing, marker)) {
+        // The local marker caught up. Keep any distance already walked past the edge.
+        enteredOnFoot = travelling === true && crossing.from.sector === sector;
+        if (crossing.from.sector !== sector) {
+          current = crossing.landing;
+          dirtySince = now;
+        }
         crossing = undefined;
+      }
+      const target = snapshot.routeTarget;
+      const followingMarker =
+        target?.sector === sector && target.x === col && target.y === row;
+      if (crossing) {
+        const { from, landing, requestedAt } = crossing;
+        if (
+          !sameTravelCell(from, marker) ||
+          (requestedAt === undefined &&
+            (!followingMarker || !snapshot.enabled || !snapshot.thirdPerson)) ||
+          (requestedAt !== undefined && !travelling && now - requestedAt >= 300)
+        ) {
+          // A correction, cancelled route or refused step invalidates its prediction.
+          current = sameTravelCell(from, marker) ? from : undefined;
+          crossing = undefined;
+          dirtySince = undefined;
+        } else if (requestedAt === undefined && !travelling) {
+          crossing.requestedAt = now;
+          options.onStep?.(landing);
+        }
+      }
+      if (!current || (!crossing && !sameTravelCell(current, marker))) {
+        enteredOnFoot = false;
+        current = { ...marker, x: 0, z: 0, ...standingOffset?.(marker) };
+        dirtySince = undefined;
       }
       if (!snapshot.enabled) return false;
-      if (crossing) {
-        // The travel queue is scheduled by React and may start on a later frame.
-        if (travelling || now - requestedAt < 300) return true;
-        crossing = undefined;
-      }
+      if (crossing && crossing.landing.sector !== sector) return true;
+      const cell = current;
       const right = Number(keys.has("d")) - Number(keys.has("a")) + stick.x;
       const back = Number(keys.has("s")) - Number(keys.has("w")) + stick.z;
       const steering = !!(right || back);
@@ -143,7 +170,7 @@ export const createSectorWalker = (
           z: current.z + velocity.z * delta,
         };
         if (blocked?.(current, point)) {
-          // Slide along a facade instead of letting the camera enter the building.
+          // Slide along a facade while keeping the player outside it.
           const alongX = { x: point.x, z: current.z };
           const alongZ = { x: current.x, z: point.z };
           if (goal) destination = undefined;
@@ -151,17 +178,32 @@ export const createSectorWalker = (
           else if (dz && !blocked(current, alongZ)) point = alongZ;
           else point = current;
         }
-        if (!insideTravelCell(point) && nav && !travelling && options.onStep) {
-          crossing = adjacentFooting(nav, cell, point);
-          if (crossing) {
-            requestedAt = now;
-            options.onStep(crossing);
+        const outside = !insideTravelCell(point);
+        // A short diagonal can reach the next edge before the previous mutation
+        // settles. Predict at most one adjacent cell and serialize its request.
+        const landing =
+          outside &&
+          !crossing &&
+          nav &&
+          options.onStep &&
+          (!travelling || (enteredOnFoot && followingMarker))
+            ? adjacentFooting(nav, cell, point)
+            : undefined;
+        if (landing && (!travelling || landing.sector === sector)) {
+          crossing = {
+            from: current,
+            landing,
+            requestedAt: travelling ? undefined : now,
+          };
+          if (landing.sector === sector) current = landing;
+          dirtySince = undefined;
+          if (!travelling) options.onStep?.(landing);
+        } else {
+          const next = outside ? clipFooting(point) : point;
+          if (Math.hypot(next.x - current.x, next.z - current.z) > 0.00001) {
+            current = { ...cell, ...next };
+            dirtySince ??= now;
           }
-        }
-        const next = clipFooting(point);
-        if (Math.hypot(next.x - current.x, next.z - current.z) > 0.00001) {
-          current = { ...cell, ...next };
-          dirtySince ??= now;
         }
       }
       if (goal && (length <= stride || !moving || !destination)) {
@@ -180,7 +222,7 @@ export const createSectorWalker = (
         nextShare = now + 1050;
         dirtySince = undefined;
       }
-      return moving || dirtySince !== undefined;
+      return moving || !!crossing || dirtySince !== undefined;
     },
   };
 };
@@ -282,8 +324,8 @@ export const createChaseCamera = (
         Math.PI / 2 - pitch,
         orbit.getAzimuthalAngle(),
       );
-      const clearRoofs = MathUtils.smoothstep(reach, 7, 17);
-      if (clearRoofs === 1) {
+      const overlook = MathUtils.smoothstep(reach, 7, 17);
+      if (overlook === 1) {
         clearance = Infinity;
         desiredLift = 0;
         checked = -Infinity;
@@ -332,9 +374,7 @@ export const createChaseCamera = (
           }
         }
         lastBoom.copy(direction);
-        // Look over near walls before squeezing the camera against the character.
-        // A close facade should shorten the arm instead of pitching
-        // the view straight down. Low obstacles can be seen over.
+        // Lift above low terrain steps before shortening the camera arm.
         for (const extra of [0.32, 0.65, 0.86]) {
           if (clearance >= Math.min(3, length)) break;
           const angle = Math.min(1.52, pitch + extra);
@@ -353,16 +393,16 @@ export const createChaseCamera = (
       const available = MathUtils.lerp(
         Math.min(length, Math.max(0.85, clearance)),
         length,
-        clearRoofs,
+        overlook,
       );
       distance =
-        reducedMotion || reach !== requested || clearRoofs > 0
+        reducedMotion || reach !== requested || overlook > 0
           ? available
           : Math.min(available, distance + elapsed * 9);
       previous = now;
       direction.setFromSphericalCoords(
         distance,
-        Math.PI / 2 - pitch - lift * (1 - clearRoofs),
+        Math.PI / 2 - pitch - lift * (1 - overlook),
         orbit.getAzimuthalAngle(),
       );
       camera.position.copy(orbit.target).add(direction);
