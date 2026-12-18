@@ -5,6 +5,7 @@ import {
   BoxGeometry,
   GreaterDepth,
   Group,
+  InstancedMesh,
   Mesh,
   MeshBasicMaterial,
   NotEqualStencilFunc,
@@ -767,4 +768,25 @@ it("does not retry a successful portrait-only travel actor", async () => {
   f.update(62000);
   expect(image).toHaveBeenCalledTimes(1);
   expect(f.load).not.toHaveBeenCalled();
+});
+
+it("batches foot shadows for nearby models and clears them when they leave the view", async () => {
+  const f = fixture(true);
+  f.snapshot.users.push({ ...f.snapshot.users[0]!, userId: "other" });
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  f.update(1100);
+  const contacts = f.actors.container.children.find(
+    (child): child is InstancedMesh => child instanceof InstancedMesh,
+  )!;
+  expect(contacts.count).toBe(2);
+  expect(contacts.visible).toBeTrue();
+  f.visible("outside");
+  f.update(1200);
+  expect(contacts.visible).toBeFalse();
+  expect(contacts.count).toBe(0);
+  f.actors.dispose();
+  expect(contacts.parent).toBeNull();
 });

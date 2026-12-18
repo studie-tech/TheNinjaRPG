@@ -9,11 +9,11 @@ import {
 import { type Grid, ring } from "honeycomb-grid";
 import type { MultiPolygon, Pair, Polygon } from "polygon-clipping";
 import { ShapeUtils, Triangle, Vector2, Vector3 } from "three";
-import { HEX_ASPECT_RATIO } from "@/drizzle/constants";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { type LinearColor, linearRenderColor } from "@/libs/rendering/color";
 import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
 import {
+  sectorGroundPoint,
   WORLD_HEX_RADIUS,
   worldGroundHeight,
   worldGroundPoint,
@@ -101,6 +101,32 @@ export const buildWorldRoadLayout = async (
       node.bridge,
     );
   }
+  // Three adjoining lanes form a single paved junction. The segment order
+  // gives each triangle a unique first corner, including on a dense grid.
+  type Node = (typeof layout.nodes)[number];
+  const exits = new Map<Node, Set<Node>>();
+  for (const { a, b, bridge } of layout.segments) {
+    if (bridge || a.bridge || b.bridge) continue;
+    const outgoing = exits.get(a) ?? new Set<Node>();
+    outgoing.add(b);
+    exits.set(a, outgoing);
+  }
+  for (const [a, neighbours] of exits) {
+    await yieldWork();
+    for (const b of neighbours)
+      for (const c of exits.get(b) ?? []) {
+        if (neighbours.has(c))
+          add(
+            [
+              [a.x, a.y],
+              [b.x, b.y],
+              [c.x, c.y],
+            ],
+            [a.tile, b.tile, c.tile],
+            false,
+          );
+      }
+  }
   for (const { a, b, bridge, halfWidth } of layout.segments) {
     await yieldWork();
     const dx = b.x - a.x,
@@ -126,10 +152,7 @@ export const buildWorldRoadLayout = async (
   // Native door anchors are physical stair feet; the shared projected forecourt can land farther along the lane.
   for (const entrance of entrances) {
     await yieldWork();
-    const point = {
-      x: (entrance.x * width) / (2 * WORLD_HEX_RADIUS),
-      y: (-entrance.z * width * HEX_ASPECT_RATIO) / (Math.sqrt(3) * WORLD_HEX_RADIUS),
-    };
+    const point = sectorGroundPoint(entrance, width);
     const tile = grid.pointToHex(point, { allowOutside: false });
     if (!tile) continue;
     const radius = width * 0.26;
@@ -316,13 +339,9 @@ export const buildWorldRoadLayout = async (
     /** Resolve only the deck below the exact foot point; adjacent water keeps its own surface. */
     heightAt: (x: number, z: number) => {
       if (!decks.size) return undefined;
-      const tile = grid.pointToHex(
-        {
-          x: (x * width) / (2 * WORLD_HEX_RADIUS),
-          y: (-z * width * HEX_ASPECT_RATIO) / (Math.sqrt(3) * WORLD_HEX_RADIUS),
-        },
-        { allowOutside: false },
-      );
+      const tile = grid.pointToHex(sectorGroundPoint({ x, z }, width), {
+        allowOutside: false,
+      });
       const deck = tile && decks.get(tile);
       if (!deck) return undefined;
       foot.set(x, 0, z);

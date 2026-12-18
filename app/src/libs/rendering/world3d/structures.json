@@ -2,6 +2,7 @@
   "version": 1,
   "structures": {
     "akikaze/academy": {
+      "footprint": {"x": 0, "z": 0.48, "width": 7.5, "depth": 7.23},
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-academy-c5bc2de727c4d6043bae3801.webp",
       "model": {
@@ -33,6 +34,7 @@
       }
     },
     "akikaze/hospital": {
+      "footprint": {"x": 0, "z": 0.48, "width": 7.5, "depth": 7.23},
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-hospital-747de8d63cbdd7b9309b5855.webp",
       "model": {
@@ -64,6 +66,7 @@
       }
     },
     "akikaze/home": {
+      "footprint": {"x": 0, "z": 0.44, "width": 5.9, "depth": 6.07},
       "route": "/home",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-home-1c8ca7f46112add6f610f1b6.webp",
       "entrance": {
@@ -95,6 +98,7 @@
       }
     },
     "akikaze/ramenshop": {
+      "footprint": {"x": 0.2, "z": 0.44, "width": 7.1, "depth": 6.47},
       "route": "/ramenshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-ramenshop-cf6deb1a068cd5ab3837e52b.webp",
       "entrance": {
@@ -126,6 +130,7 @@
       }
     },
     "akikaze/itemshop": {
+      "footprint": {"x": 0.1, "z": 0.44, "width": 7.11, "depth": 6.67},
       "route": "/itemshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-itemshop-f9fcdd4cf0477b1a3155d5b4.webp",
       "entrance": {
@@ -157,6 +162,7 @@
       }
     },
     "akikaze/bank": {
+      "footprint": {"x": 0, "z": 0.5, "width": 7.55, "depth": 7.29},
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-bank-5d4bbfeeccb8a3532a53b8fa.webp",
       "model": {
@@ -188,6 +194,7 @@
       }
     },
     "akikaze/missionhall": {
+      "footprint": {"x": 0.45, "z": 0.4, "width": 8.85, "depth": 7.26},
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-missionhall-562f4820c3c1c8feb97182ac.webp",
       "model": {
@@ -219,6 +226,7 @@
       }
     },
     "akikaze/traininggrounds": {
+      "footprint": {"x": 0.05, "z": 0.43, "width": 6.09, "depth": 6.41},
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-traininggrounds-b9e4388e442d1ec07b5ad424.webp",
       "model": {
@@ -250,6 +258,7 @@
       }
     },
     "akikaze/battlearena": {
+      "footprint": {"x": 0, "z": 0.67, "width": 7.3, "depth": 7.2},
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-battlearena-792ea43be789c5c473f4aa8c.webp",
       "model": {
@@ -281,6 +290,7 @@
       }
     },
     "akikaze/clanhall": {
+      "footprint": {"x": 0, "z": 0.44, "width": 7.6, "depth": 7.48},
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-clanhall-7db23a45d7276e8218d0b38e.webp",
       "model": {
@@ -312,6 +322,7 @@
       }
     },
     "akikaze/anbu": {
+      "footprint": {"x": 0.53, "z": 0, "width": 8.97, "depth": 7.29},
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-anbu-0109de7f135ace195571b3b8.webp",
       "model": {
@@ -343,6 +354,7 @@
       }
     },
     "akikaze/blackmarket": {
+      "footprint": {"x": 0, "z": 0.44, "width": 6.8, "depth": 6.88},
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-blackmarket-802795aafe1982f27a66b4fa.webp",
       "model": {
@@ -374,6 +386,7 @@
       }
     },
     "akikaze/science": {
+      "footprint": {"x": 0, "z": 0.45, "width": 7.6, "depth": 7.69},
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-science-0bdf2e51f69ab8619f4e99f4.webp",
       "model": {
@@ -405,6 +418,7 @@
       }
     },
     "akikaze/townhall": {
+      "footprint": {"x": 0, "z": 0.43, "width": 11.55, "depth": 8.02},
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-townhall-329a15fe1f944ab148f2d0f2.webp",
       "model": {
@@ -436,6 +450,7 @@
       }
     },
     "akikaze/auctionhouse": {
+      "footprint": {"x": 0.58, "z": 0.42, "width": 9.27, "depth": 7.54},
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-auctionhouse-c2277aae7aa41ff01c074681.webp",
       "model": {
@@ -467,6 +482,7 @@
       }
     },
     "akikaze/shrine": {
+      "footprint": {"x": 0, "z": 0.41, "width": 8.05, "depth": 7.77},
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-akikaze-c1602b7764686d7d1bdf028f.webp",
       "model": {
@@ -498,6 +514,7 @@
       }
     },
     "akikaze/scout-post": {
+      "footprint": {"x": 0.27, "z": 0.45, "width": 7.34, "depth": 6.49},
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-scout-post-9e62abc161dc04d7c29a52b9.webp",
       "model": {
@@ -529,6 +546,7 @@
       }
     },
     "akikaze/guard-hall": {
+      "footprint": {"x": 0.13, "z": 0.43, "width": 7.46, "depth": 7.16},
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-dojo-9dc84c5336b2873c0cbbff94.webp",
       "model": {
@@ -560,6 +578,7 @@
       }
     },
     "akikaze/shadow-den": {
+      "footprint": {"x": 0.62, "z": 0.32, "width": 6.73, "depth": 6.7},
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-shadow-den-abb73057e94491fc11daff8c.webp",
       "model": {
@@ -591,6 +610,7 @@
       }
     },
     "akasumi/academy": {
+      "footprint": {"x": 0, "z": 0.48, "width": 7.5, "depth": 7.23},
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-academy-c6531beeb397b2d6bb4b346a.webp",
       "model": {
@@ -622,6 +642,7 @@
       }
     },
     "akasumi/hospital": {
+      "footprint": {"x": 0, "z": 0.48, "width": 7.5, "depth": 7.23},
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-hospital-dd0fbe8c8bf35eab60db4de9.webp",
       "model": {
@@ -653,6 +674,7 @@
       }
     },
     "akasumi/missionhall": {
+      "footprint": {"x": 0.45, "z": 0.4, "width": 8.85, "depth": 7.26},
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-missionhall-fa03388369efdb39392245f1.webp",
       "model": {
@@ -684,6 +706,7 @@
       }
     },
     "akasumi/ramenshop": {
+      "footprint": {"x": 0.2, "z": 0.44, "width": 7.1, "depth": 6.47},
       "route": "/ramenshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-ramenshop-547e7febb06abd12a769f95f.webp",
       "entrance": {
@@ -715,6 +738,7 @@
       }
     },
     "akasumi/anbu": {
+      "footprint": {"x": 0.53, "z": 0, "width": 8.97, "depth": 7.29},
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-anbu-026a4eef2042df2bc3de23b1.webp",
       "model": {
@@ -746,6 +770,7 @@
       }
     },
     "akasumi/battlearena": {
+      "footprint": {"x": 0, "z": 0.67, "width": 7.3, "depth": 7.2},
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-battlearena-1f79dcda9d4bafbb5b3904be.webp",
       "model": {
@@ -777,6 +802,7 @@
       }
     },
     "akasumi/itemshop": {
+      "footprint": {"x": 0.1, "z": 0.44, "width": 7.11, "depth": 6.67},
       "route": "/itemshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-itemshop-de5f49bec119acc6b42e940b.webp",
       "entrance": {
@@ -808,6 +834,7 @@
       }
     },
     "akasumi/blackmarket": {
+      "footprint": {"x": 0, "z": 0.44, "width": 6.8, "depth": 6.88},
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-blackmarket-737651a782a7750da891f4a1.webp",
       "model": {
@@ -839,6 +866,7 @@
       }
     },
     "akasumi/townhall": {
+      "footprint": {"x": 0, "z": 0.43, "width": 11.55, "depth": 8.02},
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-townhall-18415ea9b6cb30453601c2c6.webp",
       "model": {
@@ -870,6 +898,7 @@
       }
     },
     "akasumi/traininggrounds": {
+      "footprint": {"x": 0.05, "z": 0.43, "width": 6.09, "depth": 6.41},
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-traininggrounds-006d852efc2eafecdfb5bd92.webp",
       "model": {
@@ -901,6 +930,7 @@
       }
     },
     "akasumi/home": {
+      "footprint": {"x": 0, "z": 0.44, "width": 5.9, "depth": 6.07},
       "route": "/home",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-home-e6a0609c8e8b2e2a0283718a.webp",
       "entrance": {
@@ -932,6 +962,7 @@
       }
     },
     "akasumi/bank": {
+      "footprint": {"x": 0, "z": 0.5, "width": 7.55, "depth": 7.29},
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-bank-dae389aa8940b633a86e4d98.webp",
       "model": {
@@ -963,6 +994,7 @@
       }
     },
     "akasumi/auctionhouse": {
+      "footprint": {"x": 0.58, "z": 0.42, "width": 9.27, "depth": 7.54},
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-auctionhouse-a20cd2c471d3962a15d11fed.webp",
       "model": {
@@ -994,6 +1026,7 @@
       }
     },
     "akasumi/shrine": {
+      "footprint": {"x": 0, "z": 0.41, "width": 8.05, "depth": 7.77},
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-akasumi-46d4975e78e30a47e01e1eb2.webp",
       "model": {
@@ -1025,6 +1058,7 @@
       }
     },
     "horizon/academy": {
+      "footprint": {"x": 0, "z": 0.48, "width": 7.5, "depth": 7.23},
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-academy-eee9b2954338400d3d234e2a.webp",
       "model": {
@@ -1056,6 +1090,7 @@
       }
     },
     "horizon/hospital": {
+      "footprint": {"x": 0, "z": 0.48, "width": 7.5, "depth": 7.23},
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-hospital-6231b27ead116a420f97a468.webp",
       "model": {
@@ -1087,6 +1122,7 @@
       }
     },
     "horizon/ramenshop": {
+      "footprint": {"x": 0.2, "z": 0.44, "width": 7.1, "depth": 6.47},
       "route": "/ramenshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-ramenshop-abbf0bbf2a03e203833c4de2.webp",
       "entrance": {
@@ -1118,6 +1154,7 @@
       }
     },
     "horizon/anbu": {
+      "footprint": {"x": 0.53, "z": 0, "width": 8.97, "depth": 7.29},
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-anbu-6077cc94d917f80614226faa.webp",
       "model": {
@@ -1149,6 +1186,7 @@
       }
     },
     "horizon/battlearena": {
+      "footprint": {"x": 0, "z": 0.67, "width": 7.3, "depth": 7.2},
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-battlearena-7321bd88807ea7597dad377f.webp",
       "model": {
@@ -1180,6 +1218,7 @@
       }
     },
     "horizon/itemshop": {
+      "footprint": {"x": 0.1, "z": 0.44, "width": 7.11, "depth": 6.67},
       "route": "/itemshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-itemshop-987144159e0058448ad30250.webp",
       "entrance": {
@@ -1211,6 +1250,7 @@
       }
     },
     "horizon/blackmarket": {
+      "footprint": {"x": 0, "z": 0.44, "width": 6.8, "depth": 6.88},
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-blackmarket-24cfdd5a182fe4d9b515f2df.webp",
       "model": {
@@ -1242,6 +1282,7 @@
       }
     },
     "horizon/science": {
+      "footprint": {"x": 0, "z": 0.45, "width": 7.6, "depth": 7.69},
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-science-e2aac91f2e67e665505517ff.webp",
       "model": {
@@ -1273,6 +1314,7 @@
       }
     },
     "horizon/townhall": {
+      "footprint": {"x": 0, "z": 0.43, "width": 11.55, "depth": 8.02},
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-townhall-0aaa807c3e294b126a6e51fa.webp",
       "model": {
@@ -1304,6 +1346,7 @@
       }
     },
     "horizon/traininggrounds": {
+      "footprint": {"x": 0.05, "z": 0.43, "width": 6.09, "depth": 6.41},
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-traininggrounds-5f9743add604d7ef38eb74d7.webp",
       "model": {
@@ -1335,6 +1378,7 @@
       }
     },
     "horizon/home": {
+      "footprint": {"x": 0, "z": 0.44, "width": 5.9, "depth": 6.07},
       "route": "/home",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-home-b79c8cb7f1c90ca551f45150.webp",
       "entrance": {
@@ -1366,6 +1410,7 @@
       }
     },
     "horizon/clanhall": {
+      "footprint": {"x": 0, "z": 0.44, "width": 7.6, "depth": 7.48},
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-clanhall-4ad7ec9904cd51b35b488038.webp",
       "model": {
@@ -1397,6 +1442,7 @@
       }
     },
     "horizon/bank": {
+      "footprint": {"x": 0, "z": 0.5, "width": 7.55, "depth": 7.29},
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-bank-9ca20a2cbdf86cd97dd2302f.webp",
       "model": {
@@ -1428,6 +1474,7 @@
       }
     },
     "horizon/auctionhouse": {
+      "footprint": {"x": 0.58, "z": 0.42, "width": 9.27, "depth": 7.54},
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-auctionhouse-8b6461d05a337fb012d2692a.webp",
       "model": {
@@ -1459,6 +1506,7 @@
       }
     },
     "horizon/shrine": {
+      "footprint": {"x": 0, "z": 0.41, "width": 8.05, "depth": 7.77},
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-horizon-e0f90ae3ed79479bc27838e4.webp",
       "model": {
@@ -1490,6 +1538,7 @@
       }
     },
     "syndicate/academy": {
+      "footprint": {"x": 0, "z": 0.48, "width": 7.5, "depth": 7.23},
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-academy-259dad3784b30367dc4a971f.webp",
       "model": {
@@ -1521,6 +1570,7 @@
       }
     },
     "syndicate/missionhall": {
+      "footprint": {"x": 0.45, "z": 0.4, "width": 8.85, "depth": 7.26},
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-missionhall-d9d87ff0b6ddb733effb4ef0.webp",
       "model": {
@@ -1552,6 +1602,7 @@
       }
     },
     "syndicate/hospital": {
+      "footprint": {"x": 0, "z": 0.48, "width": 7.5, "depth": 7.23},
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-hospital-9989f699d188da54fbd6cc89.webp",
       "model": {
@@ -1583,6 +1634,7 @@
       }
     },
     "syndicate/ramenshop": {
+      "footprint": {"x": 0.2, "z": 0.44, "width": 7.1, "depth": 6.47},
       "route": "/ramenshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-ramenshop-c221c843608442133cbf277d.webp",
       "entrance": {
@@ -1614,6 +1666,7 @@
       }
     },
     "syndicate/anbu": {
+      "footprint": {"x": 0.53, "z": 0, "width": 8.97, "depth": 7.29},
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-anbu-bc7999706dc7fe7a2405e503.webp",
       "model": {
@@ -1645,6 +1698,7 @@
       }
     },
     "syndicate/battlearena": {
+      "footprint": {"x": 0, "z": 0.67, "width": 7.3, "depth": 7.2},
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-battlearena-64414c962cb362b3c563311e.webp",
       "model": {
@@ -1676,6 +1730,7 @@
       }
     },
     "syndicate/itemshop": {
+      "footprint": {"x": 0.1, "z": 0.44, "width": 7.11, "depth": 6.67},
       "route": "/itemshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-itemshop-0f0121a9ff67635a291c9aaa.webp",
       "entrance": {
@@ -1707,6 +1762,7 @@
       }
     },
     "syndicate/blackmarket": {
+      "footprint": {"x": 0, "z": 0.44, "width": 6.8, "depth": 6.88},
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-blackmarket-7ca086e9d8f40baeb75253f1.webp",
       "model": {
@@ -1738,6 +1794,7 @@
       }
     },
     "syndicate/science": {
+      "footprint": {"x": 0, "z": 0.45, "width": 7.6, "depth": 7.69},
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-science-40514f1fea3119fdde8269ad.webp",
       "model": {
@@ -1769,6 +1826,7 @@
       }
     },
     "syndicate/townhall": {
+      "footprint": {"x": 0, "z": 0.43, "width": 11.55, "depth": 8.02},
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-townhall-079365b74c60fec2b6b3960f.webp",
       "model": {
@@ -1800,6 +1858,7 @@
       }
     },
     "syndicate/traininggrounds": {
+      "footprint": {"x": 0.05, "z": 0.43, "width": 6.09, "depth": 6.41},
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-traininggrounds-280406d4373c06d5f0211339.webp",
       "model": {
@@ -1831,6 +1890,7 @@
       }
     },
     "syndicate/home": {
+      "footprint": {"x": 0, "z": 0.44, "width": 5.9, "depth": 6.07},
       "route": "/home",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-home-e359d623ee5ad908bb79162b.webp",
       "entrance": {
@@ -1862,6 +1922,7 @@
       }
     },
     "syndicate/clanhall": {
+      "footprint": {"x": 0, "z": 0.44, "width": 7.6, "depth": 7.48},
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-clanhall-0bbe1b11e0dc973488754b5c.webp",
       "model": {
@@ -1893,6 +1954,7 @@
       }
     },
     "syndicate/bank": {
+      "footprint": {"x": 0, "z": 0.5, "width": 7.55, "depth": 7.29},
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-bank-91d919b96d87056a5826372d.webp",
       "model": {
@@ -1924,6 +1986,7 @@
       }
     },
     "syndicate/auctionhouse": {
+      "footprint": {"x": 0.58, "z": 0.42, "width": 9.27, "depth": 7.54},
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-auctionhouse-11d167eb7f55ca7921e421bc.webp",
       "model": {
@@ -1955,6 +2018,7 @@
       }
     },
     "syndicate/shrine": {
+      "footprint": {"x": 0, "z": 0.41, "width": 8.05, "depth": 7.77},
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-syndicate-472a9145824c8dbc74b3b280.webp",
       "model": {
@@ -1986,6 +2050,7 @@
       }
     },
     "freedom-state/academy": {
+      "footprint": {"x": 0, "z": 0.48, "width": 7.5, "depth": 7.23},
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-academy-2eefb47a89c068fe0e6d1db9.webp",
       "model": {
@@ -2017,6 +2082,7 @@
       }
     },
     "freedom-state/missionhall": {
+      "footprint": {"x": 0.45, "z": 0.4, "width": 8.85, "depth": 7.26},
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-missionhall-3dbbf915c6de94c20f08992d.webp",
       "model": {
@@ -2048,6 +2114,7 @@
       }
     },
     "freedom-state/hospital": {
+      "footprint": {"x": 0, "z": 0.48, "width": 7.5, "depth": 7.23},
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-hospital-2ded79da9f341717ed20e93a.webp",
       "model": {
@@ -2079,6 +2146,7 @@
       }
     },
     "freedom-state/ramenshop": {
+      "footprint": {"x": 0.2, "z": 0.44, "width": 7.1, "depth": 6.47},
       "route": "/ramenshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-ramenshop-6baacaaeae0d412c7a3f9b5f.webp",
       "entrance": {
@@ -2110,6 +2178,7 @@
       }
     },
     "freedom-state/anbu": {
+      "footprint": {"x": 0.53, "z": 0, "width": 8.97, "depth": 7.29},
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-anbu-8815b001d1683541e6214471.webp",
       "model": {
@@ -2141,6 +2210,7 @@
       }
     },
     "freedom-state/battlearena": {
+      "footprint": {"x": 0, "z": 0.67, "width": 7.3, "depth": 7.2},
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-battlearena-87877fbb2d84408a34d8c3fb.webp",
       "model": {
@@ -2172,6 +2242,7 @@
       }
     },
     "freedom-state/itemshop": {
+      "footprint": {"x": 0.1, "z": 0.44, "width": 7.11, "depth": 6.67},
       "route": "/itemshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-itemshop-b929c108e170c50b52f6aec0.webp",
       "entrance": {
@@ -2203,6 +2274,7 @@
       }
     },
     "freedom-state/blackmarket": {
+      "footprint": {"x": 0, "z": 0.44, "width": 6.8, "depth": 6.88},
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-blackmarket-fb41fc105f0698db9625aa2b.webp",
       "model": {
@@ -2234,6 +2306,7 @@
       }
     },
     "freedom-state/traininggrounds": {
+      "footprint": {"x": 0.05, "z": 0.43, "width": 6.09, "depth": 6.41},
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-traininggrounds-b3a83dfa85cf77ea6b632ab2.webp",
       "model": {
@@ -2265,6 +2338,7 @@
       }
     },
     "freedom-state/home": {
+      "footprint": {"x": 0, "z": 0.44, "width": 5.9, "depth": 6.07},
       "route": "/home",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-home-de00159ba857fa65abdf2815.webp",
       "entrance": {
@@ -2296,6 +2370,7 @@
       }
     },
     "freedom-state/clanhall": {
+      "footprint": {"x": 0, "z": 0.44, "width": 7.6, "depth": 7.48},
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-clanhall-4d50d7ea8007c32e7bcfa232.webp",
       "model": {
@@ -2327,6 +2402,7 @@
       }
     },
     "freedom-state/bank": {
+      "footprint": {"x": 0, "z": 0.5, "width": 7.55, "depth": 7.29},
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-bank-c71f7817fd93b4bedd62c8a5.webp",
       "model": {
@@ -2358,6 +2434,7 @@
       }
     },
     "freedom-state/shrine": {
+      "footprint": {"x": 0, "z": 0.41, "width": 8.05, "depth": 7.77},
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-freedom-state-bcfa7db489fd7954df4b350c.webp",
       "model": {
@@ -2389,6 +2466,7 @@
       }
     },
     "hyorin/academy": {
+      "footprint": {"x": 0, "z": 0.48, "width": 7.5, "depth": 7.23},
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-academy-b635ea644ab19d2aab017b24.webp",
       "model": {
@@ -2428,6 +2506,7 @@
       ]
     },
     "hyorin/missionhall": {
+      "footprint": {"x": 0.45, "z": 0.4, "width": 8.85, "depth": 7.26},
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-missionhall-8c560be3b65119b57bb00bc4.webp",
       "model": {
@@ -2467,6 +2546,7 @@
       ]
     },
     "hyorin/hospital": {
+      "footprint": {"x": 0, "z": 0.48, "width": 7.5, "depth": 7.23},
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-hospital-c541eb12976712371b3778e2.webp",
       "model": {
@@ -2506,6 +2586,7 @@
       ]
     },
     "hyorin/ramenshop": {
+      "footprint": {"x": 0.2, "z": 0.44, "width": 7.1, "depth": 6.47},
       "route": "/ramenshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-ramenshop-6aa8dd220e0cfb346606ba6c.webp",
       "entrance": {
@@ -2545,6 +2626,7 @@
       ]
     },
     "hyorin/anbu": {
+      "footprint": {"x": 0.53, "z": 0, "width": 8.97, "depth": 7.29},
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-anbu-163b9526bf20e450aae96e0a.webp",
       "model": {
@@ -2584,6 +2666,7 @@
       ]
     },
     "hyorin/battlearena": {
+      "footprint": {"x": 0, "z": 0.67, "width": 7.3, "depth": 7.2},
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-battlearena-56d76f05ca78a0c650de45f1.webp",
       "model": {
@@ -2623,6 +2706,7 @@
       ]
     },
     "hyorin/itemshop": {
+      "footprint": {"x": 0.1, "z": 0.44, "width": 7.11, "depth": 6.67},
       "route": "/itemshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-itemshop-d470caa238095dee184088b4.webp",
       "entrance": {
@@ -2662,6 +2746,7 @@
       ]
     },
     "hyorin/blackmarket": {
+      "footprint": {"x": 0, "z": 0.44, "width": 6.8, "depth": 6.88},
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-blackmarket-b0553f396d2361bc3187afa9.webp",
       "model": {
@@ -2701,6 +2786,7 @@
       ]
     },
     "hyorin/science": {
+      "footprint": {"x": 0, "z": 0.45, "width": 7.6, "depth": 7.69},
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-science-44a81db28aa3dd9a557624fe.webp",
       "model": {
@@ -2740,6 +2826,7 @@
       ]
     },
     "hyorin/traininggrounds": {
+      "footprint": {"x": 0.05, "z": 0.43, "width": 6.09, "depth": 6.41},
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-traininggrounds-ff7c56710dce4feb7a59b946.webp",
       "model": {
@@ -2779,6 +2866,7 @@
       ]
     },
     "hyorin/home": {
+      "footprint": {"x": 0, "z": 0.44, "width": 5.9, "depth": 6.07},
       "route": "/home",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-home-b255a3e914a28fd72bb3a03a.webp",
       "entrance": {
@@ -2818,6 +2906,7 @@
       ]
     },
     "hyorin/clanhall": {
+      "footprint": {"x": 0, "z": 0.44, "width": 7.6, "depth": 7.48},
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-clanhall-bbf35008f40615ec1ce20dfe.webp",
       "model": {
@@ -2857,6 +2946,7 @@
       ]
     },
     "hyorin/bank": {
+      "footprint": {"x": 0, "z": 0.5, "width": 7.55, "depth": 7.29},
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-bank-dccc51ff5f8e119be2464e48.webp",
       "model": {
@@ -2896,6 +2986,7 @@
       ]
     },
     "hyorin/auctionhouse": {
+      "footprint": {"x": 0.58, "z": 0.42, "width": 9.27, "depth": 7.54},
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-auctionhouse-5a11a97ca39ad3727461dc86.webp",
       "model": {
@@ -2935,6 +3026,7 @@
       ]
     },
     "hyorin/shrine": {
+      "footprint": {"x": 0, "z": 0.41, "width": 8.05, "depth": 7.77},
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-hyorin-577db546f0abfb28385b835d.webp",
       "model": {
@@ -2974,6 +3066,7 @@
       ]
     },
     "hyorin/shadow-den": {
+      "footprint": {"x": 0.62, "z": 0.32, "width": 6.73, "depth": 6.7},
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-shadow-den-f6ea6515b0c94fd4588637c7.webp",
       "model": {
@@ -3013,6 +3106,7 @@
       ]
     },
     "hyorin/guard-hall": {
+      "footprint": {"x": 0.13, "z": 0.43, "width": 7.46, "depth": 7.16},
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-dojo-cc2fc7349adfbfa8f6ad87d4.webp",
       "model": {
@@ -3052,6 +3146,7 @@
       ]
     },
     "wake-island/adminbuilding": {
+      "footprint": {"x": 0, "z": 0.44, "width": 9.25, "depth": 7.93},
       "route": "/adminbuilding",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-adminbuilding-e783d037b31c0c9e615f5fac.webp",
       "model": {
@@ -3083,6 +3178,7 @@
       }
     },
     "wake-island/souvenirs": {
+      "footprint": {"x": 0.36, "z": 0.42, "width": 8.71, "depth": 7.54},
       "route": "/souvenirs",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-souvenirs-522705053ad3f0f5ef39e8fb.webp",
       "model": {
@@ -3098,6 +3194,7 @@
       }
     },
     "wake-island/historybuilding": {
+      "footprint": {"x": 0.18, "z": 0.42, "width": 8.46, "depth": 7.64},
       "route": "/historybuilding",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-historybuilding-5f8a5df5cc3ee71bd76dc85d.webp",
       "model": {
@@ -3113,6 +3210,7 @@
       }
     },
     "wake-island/minigames": {
+      "footprint": {"x": 0.7, "z": 0.41, "width": 9.3, "depth": 7.47},
       "route": "/minigames",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-minigames-48e7324e0a6358a77eacc7ee.webp",
       "model": {
@@ -3128,6 +3226,7 @@
       }
     },
     "wake-island/pets": {
+      "footprint": {"x": 0.86, "z": 0.42, "width": 8.42, "depth": 7.14},
       "route": "/pets",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-pets-51f2d944ac82291ab2643a24.webp",
       "model": {
@@ -3143,6 +3242,7 @@
       }
     },
     "wake-island/globalanbuhq": {
+      "footprint": {"x": 0, "z": 0.02, "width": 9.55, "depth": 7.89},
       "route": "/globalanbuhq",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-globalanbuhq-8c461166c5e8b7702d9f8e4f.webp",
       "model": {
@@ -3158,6 +3258,7 @@
       }
     },
     "wake-island/colosseum": {
+      "footprint": {"x": 0, "z": 0.44, "width": 13.1, "depth": 13.98},
       "route": "/colosseum",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-colosseum-ad635da80f38b43858d76fce.webp",
       "model": {
@@ -3173,6 +3274,7 @@
       }
     },
     "wake-island/science": {
+      "footprint": {"x": 0.14, "z": 0.45, "width": 8.08, "depth": 7.89},
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-science-c2cbb470eed7b1841449cd44.webp",
       "model": {
@@ -3188,6 +3290,7 @@
       }
     },
     "wake-island/auctionhouse": {
+      "footprint": {"x": 0, "z": 0.96, "width": 8.9, "depth": 8.97},
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-auctionhouse-c91806b5f176e1f375782d65.webp",
       "model": {
@@ -3203,6 +3306,7 @@
       }
     },
     "wake-island/shrine": {
+      "footprint": {"x": 0, "z": 0.41, "width": 8.05, "depth": 7.77},
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-wake-island-fdb5c896a41cfefde67077be.webp",
       "model": {
@@ -3218,6 +3322,7 @@
       }
     },
     "freedom-state/adminbuilding": {
+      "footprint": {"x": 0, "z": 0.44, "width": 9.25, "depth": 7.93},
       "route": "/adminbuilding",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-extras-adminbuilding-f82c48b9e67970c3cda4a3d0.webp",
       "model": {
@@ -3249,6 +3354,7 @@
       }
     },
     "freedom-state/souvenirs": {
+      "footprint": {"x": 0.36, "z": 0.42, "width": 8.71, "depth": 7.54},
       "route": "/souvenirs",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-extras-souvenirs-8158ad83dca4633834c7d895.webp",
       "model": {
@@ -3264,6 +3370,7 @@
       }
     },
     "freedom-state/science": {
+      "footprint": {"x": 0.01, "z": 0.45, "width": 7.22, "depth": 7.29},
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-extras-science-1832461fa82f6175a9750527.webp",
       "model": {
@@ -3279,6 +3386,7 @@
       }
     },
     "freedom-state/auctionhouse": {
+      "footprint": {"x": 0, "z": 0.43, "width": 8.65, "depth": 7.42},
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-extras-auctionhouse-a05f576dac6b3857e93c4b8b.webp",
       "model": {
@@ -3294,6 +3402,7 @@
       }
     },
     "freedom-state/townhall": {
+      "footprint": {"x": 0, "z": 0.43, "width": 11.55, "depth": 8.02},
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-townhall-65559db540b1378702bab4c9.webp",
       "model": {
@@ -3333,6 +3442,7 @@
       ]
     },
     "hyorin/townhall": {
+      "footprint": {"x": 0, "z": 0.43, "width": 11.55, "depth": 8.02},
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-townhall-c896f2c039ded41dcae36469.webp",
       "model": {
@@ -3378,6 +3488,7 @@
       ]
     },
     "tsukimori/academy": {
+      "footprint": {"x": 0, "z": 0.33, "width": 8.04, "depth": 7.63},
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-academy-6df80c32857bf8f789ee2060.webp",
       "model": {
@@ -3393,6 +3504,7 @@
       }
     },
     "tsukimori/missionhall": {
+      "footprint": {"x": 0.44, "z": 0.31, "width": 8.87, "depth": 7.44},
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-missionhall-29c71e22e2da3442c3ae3699.webp",
       "model": {
@@ -3408,6 +3520,7 @@
       }
     },
     "tsukimori/hospital": {
+      "footprint": {"x": 0, "z": 0.33, "width": 7.84, "depth": 7.83},
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-hospital-e46bcbb67a99a8d97b6253a5.webp",
       "model": {
@@ -3423,6 +3536,7 @@
       }
     },
     "tsukimori/ramenshop": {
+      "footprint": {"x": 0.19, "z": 0.32, "width": 7.12, "depth": 6.71},
       "route": "/ramenshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-ramenshop-ea97cf2fda6f60e13130ac29.webp",
       "model": {
@@ -3438,6 +3552,7 @@
       }
     },
     "tsukimori/anbu": {
+      "footprint": {"x": 0.2, "z": -0.4, "width": 10.23, "depth": 8.08},
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-anbu-0054ca35f905b09814a85f63.webp",
       "model": {
@@ -3453,6 +3568,7 @@
       }
     },
     "tsukimori/battlearena": {
+      "footprint": {"x": 0, "z": 0.56, "width": 7.34, "depth": 7.43},
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-battlearena-14b598c15c42cfda10b63b8a.webp",
       "model": {
@@ -3468,6 +3584,7 @@
       }
     },
     "tsukimori/itemshop": {
+      "footprint": {"x": 0.09, "z": 0.32, "width": 7.13, "depth": 6.91},
       "route": "/itemshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-itemshop-1f4b36e143cef3dc6d28c23b.webp",
       "model": {
@@ -3483,6 +3600,7 @@
       }
     },
     "tsukimori/blackmarket": {
+      "footprint": {"x": 0, "z": 0.32, "width": 6.84, "depth": 7.11},
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-blackmarket-c51e9a10c42b8914627dae25.webp",
       "model": {
@@ -3498,6 +3616,7 @@
       }
     },
     "tsukimori/science": {
+      "footprint": {"x": 0, "z": 0.37, "width": 7.64, "depth": 8.01},
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-science-a9b06d829d5789413b0bb197.webp",
       "model": {
@@ -3513,6 +3632,7 @@
       }
     },
     "tsukimori/townhall": {
+      "footprint": {"x": 0, "z": 0.43, "width": 11.55, "depth": 8.02},
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-townhall-0da028ef78a34fca2585b880.webp",
       "model": {
@@ -3528,6 +3648,7 @@
       }
     },
     "tsukimori/traininggrounds": {
+      "footprint": {"x": 0.45, "z": 0.33, "width": 7.64, "depth": 7.03},
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-traininggrounds-1c96ad886161fad72ca18e2c.webp",
       "model": {
@@ -3543,6 +3664,7 @@
       }
     },
     "tsukimori/home": {
+      "footprint": {"x": 0, "z": 0.32, "width": 5.94, "depth": 6.31},
       "route": "/home",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-home-ab3b014e71b2f7547456edc2.webp",
       "model": {
@@ -3558,6 +3680,7 @@
       }
     },
     "tsukimori/clanhall": {
+      "footprint": {"x": 0, "z": 0.32, "width": 7.64, "depth": 7.72},
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-clanhall-2af4450bd2afba90062776b3.webp",
       "model": {
@@ -3573,6 +3696,7 @@
       }
     },
     "tsukimori/bank": {
+      "footprint": {"x": 0, "z": 0.38, "width": 7.59, "depth": 7.53},
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-bank-5ff7c48a547af9c17ac27ad9.webp",
       "model": {
@@ -3588,6 +3712,7 @@
       }
     },
     "tsukimori/auctionhouse": {
+      "footprint": {"x": 0.57, "z": 0.3, "width": 9.29, "depth": 7.78},
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-auctionhouse-2c228f3ae7124fe34deb4829.webp",
       "model": {
@@ -3603,6 +3728,7 @@
       }
     },
     "tsukimori/shrine": {
+      "footprint": {"x": 0, "z": 0.41, "width": 8.05, "depth": 7.77},
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-tsukimori-2457265182d1cb44b94a4da0.webp",
       "model": {
@@ -3618,6 +3744,7 @@
       }
     },
     "shirohana/academy": {
+      "footprint": {"x": 0, "z": -0.44, "width": 8.04, "depth": 9.16},
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-academy-5cd2ba5da3c85724be30ba5a.webp",
       "model": {
@@ -3633,6 +3760,7 @@
       }
     },
     "shirohana/missionhall": {
+      "footprint": {"x": 0.44, "z": 0.31, "width": 8.87, "depth": 7.44},
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-missionhall-fe2d4b36020abf16fa564523.webp",
       "model": {
@@ -3648,6 +3776,7 @@
       }
     },
     "shirohana/hospital": {
+      "footprint": {"x": 0, "z": -0.44, "width": 7.84, "depth": 9.36},
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-hospital-405a49f46984e13f19002715.webp",
       "model": {
@@ -3663,6 +3792,7 @@
       }
     },
     "shirohana/ramenshop": {
+      "footprint": {"x": 0.19, "z": -0.45, "width": 7.12, "depth": 8.24},
       "route": "/ramenshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-ramenshop-42fbbc08f9f6a92c3b820842.webp",
       "model": {
@@ -3678,6 +3808,7 @@
       }
     },
     "shirohana/anbu": {
+      "footprint": {"x": 0.53, "z": 0, "width": 8.97, "depth": 7.29},
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-anbu-e857953ef5a24aae25f2d386.webp",
       "model": {
@@ -3693,6 +3824,7 @@
       }
     },
     "shirohana/battlearena": {
+      "footprint": {"x": 0, "z": 0.56, "width": 7.34, "depth": 7.43},
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-battlearena-86b81b67a864ff7d87004358.webp",
       "model": {
@@ -3708,6 +3840,7 @@
       }
     },
     "shirohana/itemshop": {
+      "footprint": {"x": 0.09, "z": -0.45, "width": 7.13, "depth": 8.44},
       "route": "/itemshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-itemshop-6de2d5b1a842f5c1108bc0b3.webp",
       "model": {
@@ -3723,6 +3856,7 @@
       }
     },
     "shirohana/blackmarket": {
+      "footprint": {"x": 0, "z": 0.32, "width": 6.84, "depth": 7.11},
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-blackmarket-b3a66b2e5e103379ec163d37.webp",
       "model": {
@@ -3738,6 +3872,7 @@
       }
     },
     "shirohana/science": {
+      "footprint": {"x": 0, "z": -0.4, "width": 7.64, "depth": 9.53},
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-science-e52eec44b466fb132b5d975a.webp",
       "model": {
@@ -3753,6 +3888,7 @@
       }
     },
     "shirohana/townhall": {
+      "footprint": {"x": 0, "z": -0.35, "width": 11.55, "depth": 9.59},
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-townhall-51659009eca1a0d0f61867c5.webp",
       "model": {
@@ -3768,6 +3904,7 @@
       }
     },
     "shirohana/traininggrounds": {
+      "footprint": {"x": 0.03, "z": -0.44, "width": 6.8, "depth": 8.56},
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-traininggrounds-82beafff86dab27c72591338.webp",
       "model": {
@@ -3783,6 +3920,7 @@
       }
     },
     "shirohana/home": {
+      "footprint": {"x": 0, "z": 0.32, "width": 5.94, "depth": 6.31},
       "route": "/home",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-home-df550096679691fc140832d2.webp",
       "model": {
@@ -3798,6 +3936,7 @@
       }
     },
     "shirohana/clanhall": {
+      "footprint": {"x": 0, "z": 0.32, "width": 7.64, "depth": 7.72},
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-clanhall-e9093f4fe2e5bc0aaa0e91a2.webp",
       "model": {
@@ -3813,6 +3952,7 @@
       }
     },
     "shirohana/bank": {
+      "footprint": {"x": 0, "z": 0.38, "width": 7.59, "depth": 7.53},
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-bank-ac826331aeb1cab8cc96e974.webp",
       "model": {
@@ -3828,6 +3968,7 @@
       }
     },
     "shirohana/auctionhouse": {
+      "footprint": {"x": 0.57, "z": 0.3, "width": 9.29, "depth": 7.78},
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-auctionhouse-56e10dab2800ed88e46c9e47.webp",
       "model": {
@@ -3843,6 +3984,7 @@
       }
     },
     "shirohana/shrine": {
+      "footprint": {"x": 0, "z": 0.41, "width": 8.05, "depth": 7.77},
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-shirohana-6f2547d00c466af2aa8d400c.webp",
       "model": {
@@ -3858,6 +4000,7 @@
       }
     },
     "akasumi/science": {
+      "footprint": {"x": 0, "z": 0.49, "width": 7.6, "depth": 7.78},
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-science-64c52eeed7454eef35781c2d.webp",
       "model": {
@@ -3889,6 +4032,7 @@
       }
     },
     "akasumi/clanhall": {
+      "footprint": {"x": 0, "z": 0.44, "width": 7.6, "depth": 7.48},
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-clanhall-8d71fff9faa77429b52e64f5.webp",
       "model": {
@@ -3920,6 +4064,7 @@
       }
     },
     "horizon/missionhall": {
+      "footprint": {"x": 0.45, "z": 0.4, "width": 8.85, "depth": 7.26},
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-missionhall-2dbd1e4088c3d4d977dc275e.webp",
       "model": {
@@ -3951,6 +4096,7 @@
       }
     },
     "akasumi/scout-post": {
+      "footprint": {"x": 0.27, "z": 0.45, "width": 7.34, "depth": 6.49},
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-scout-post-dc2a453aead920f0f21a4cc7.webp",
       "model": {
@@ -3982,6 +4128,7 @@
       }
     },
     "akasumi/shadow-den": {
+      "footprint": {"x": 0.62, "z": 0.32, "width": 6.73, "depth": 6.7},
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-shadow-den-701ea7c62d7b805dc4c27f36.webp",
       "model": {
@@ -4013,6 +4160,7 @@
       }
     },
     "akasumi/guard-hall": {
+      "footprint": {"x": 0.13, "z": 0.43, "width": 7.46, "depth": 7.16},
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-dojo-0590e3c2c11c2771f9ec07a6.webp",
       "model": {
@@ -4044,6 +4192,7 @@
       }
     },
     "freedom-state/scout-post": {
+      "footprint": {"x": 0.27, "z": 0.45, "width": 7.34, "depth": 6.49},
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-scout-post-fa900429918ca76e7968ffe7.webp",
       "model": {
@@ -4075,6 +4224,7 @@
       }
     },
     "freedom-state/shadow-den": {
+      "footprint": {"x": 0.62, "z": 0.32, "width": 6.73, "depth": 6.7},
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-shadow-den-013c51352b9ec07efe173db1.webp",
       "model": {
@@ -4106,6 +4256,7 @@
       }
     },
     "freedom-state/guard-hall": {
+      "footprint": {"x": 0.13, "z": 0.43, "width": 7.46, "depth": 7.16},
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-dojo-8809583e571497a18504509f.webp",
       "model": {
@@ -4137,6 +4288,7 @@
       }
     },
     "horizon/scout-post": {
+      "footprint": {"x": 0.27, "z": 0.45, "width": 7.34, "depth": 6.49},
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-scout-post-40b19d13db23d16b2e35c511.webp",
       "model": {
@@ -4168,6 +4320,7 @@
       }
     },
     "horizon/shadow-den": {
+      "footprint": {"x": 0.62, "z": 0.32, "width": 6.73, "depth": 6.7},
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-shadow-den-4c24745291339e4ee6d4bec9.webp",
       "model": {
@@ -4199,6 +4352,7 @@
       }
     },
     "horizon/guard-hall": {
+      "footprint": {"x": 0.13, "z": 0.43, "width": 7.46, "depth": 7.16},
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-dojo-8888a5da6c9c4b90d832eb2b.webp",
       "model": {
@@ -4230,6 +4384,7 @@
       }
     },
     "hyorin/scout-post": {
+      "footprint": {"x": 0.27, "z": 0.45, "width": 7.34, "depth": 6.49},
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-scout-post-5f94a689f0b6364ab76551d8.webp",
       "model": {
@@ -4269,6 +4424,7 @@
       ]
     },
     "shirohana/scout-post": {
+      "footprint": {"x": 0.27, "z": 0.45, "width": 7.34, "depth": 6.49},
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-scout-post-49987863afe6c75e60e043be.webp",
       "model": {
@@ -4300,6 +4456,7 @@
       }
     },
     "shirohana/shadow-den": {
+      "footprint": {"x": 0.62, "z": 0.32, "width": 6.73, "depth": 6.7},
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-shadow-den-c21500eba8b1d6d002dc1669.webp",
       "model": {
@@ -4331,6 +4488,7 @@
       }
     },
     "shirohana/guard-hall": {
+      "footprint": {"x": 0.13, "z": 0.43, "width": 7.46, "depth": 7.16},
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-dojo-682386bc6673af7dd9378f9d.webp",
       "model": {
@@ -4362,6 +4520,7 @@
       }
     },
     "syndicate/scout-post": {
+      "footprint": {"x": 0.27, "z": 0.45, "width": 7.34, "depth": 6.49},
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-scout-post-3eba7ce76877f50fb9ccf1ff.webp",
       "model": {
@@ -4393,6 +4552,7 @@
       }
     },
     "syndicate/shadow-den": {
+      "footprint": {"x": 0.62, "z": 0.32, "width": 6.73, "depth": 6.7},
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-shadow-den-73928032d937b8385e01e55f.webp",
       "model": {
@@ -4424,6 +4584,7 @@
       }
     },
     "syndicate/guard-hall": {
+      "footprint": {"x": 0.13, "z": 0.43, "width": 7.46, "depth": 7.16},
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-dojo-7f66ff133a27ad5b4f8a290f.webp",
       "model": {
@@ -4455,6 +4616,7 @@
       }
     },
     "tsukimori/scout-post": {
+      "footprint": {"x": 0.27, "z": 0.45, "width": 7.34, "depth": 6.49},
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-scout-post-03b162a61dacb9f870c8c504.webp",
       "model": {
@@ -4486,6 +4648,7 @@
       }
     },
     "tsukimori/shadow-den": {
+      "footprint": {"x": 0.62, "z": 0.32, "width": 6.73, "depth": 6.7},
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-shadow-den-19a3c7e664f3862fdb0c72ba.webp",
       "model": {
@@ -4517,6 +4680,7 @@
       }
     },
     "tsukimori/guard-hall": {
+      "footprint": {"x": 0.13, "z": 0.42, "width": 7.46, "depth": 7.14},
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-dojo-0c884316fdebeaceeac9d7ed.webp",
       "model": {
@@ -4548,6 +4712,7 @@
       }
     },
     "syndicate/warehouse": {
+      "footprint": {"x": -0.18, "z": 0.3, "width": 9.54, "depth": 8.68},
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-syndicate-e798771eac9107e772a94735.webp",
       "model": {
@@ -4563,6 +4728,7 @@
       }
     },
     "akasumi/warehouse": {
+      "footprint": {"x": -0.18, "z": 0.73, "width": 9.54, "depth": 9.52},
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-akasumi-16aed1fd0a35ef4d5b767fd9.webp",
       "model": {
@@ -4578,6 +4744,7 @@
       }
     },
     "akikaze/warehouse": {
+      "footprint": {"x": -0.13, "z": 0.3, "width": 9.63, "depth": 8.68},
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-akikaze-6f417e5740f134213fda0142.webp",
       "model": {
@@ -4593,6 +4760,7 @@
       }
     },
     "freedom-state/warehouse": {
+      "footprint": {"x": -0.13, "z": 0.3, "width": 9.63, "depth": 8.68},
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-freedom-state-7a5d5d252f66151d8e56d573.webp",
       "model": {
@@ -4608,6 +4776,7 @@
       }
     },
     "horizon/warehouse": {
+      "footprint": {"x": -0.18, "z": 0.73, "width": 9.54, "depth": 9.52},
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-horizon-62da57fab71ebdf0959f517d.webp",
       "model": {
@@ -4623,6 +4792,7 @@
       }
     },
     "hyorin/warehouse": {
+      "footprint": {"x": -0.18, "z": 0.73, "width": 9.54, "depth": 9.52},
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-hyorin-fdbc0c59327f740e77703eeb.webp",
       "model": {
@@ -4646,6 +4816,7 @@
       ]
     },
     "shirohana/warehouse": {
+      "footprint": {"x": -0.18, "z": 0.3, "width": 9.54, "depth": 8.68},
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-shirohana-a0d57e27e724bc70393774e8.webp",
       "model": {
@@ -4661,6 +4832,7 @@
       }
     },
     "tsukimori/warehouse": {
+      "footprint": {"x": -0.13, "z": 0.73, "width": 9.63, "depth": 9.52},
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-tsukimori-bb63169e6711ae391fc53ad2.webp",
       "model": {
