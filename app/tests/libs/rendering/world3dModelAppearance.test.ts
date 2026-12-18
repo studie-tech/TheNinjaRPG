@@ -766,6 +766,8 @@ describe("3D appearance selection", () => {
       const armoured = choose("plate");
       const hood = choose("hooded-cloak");
       expect(plain?.shortTips).toBe(true);
+      expect(armoured?.sweptEnds).toBe(body === "male");
+      expect(choose("leather")?.distance).toBe(armoured?.distance);
       expect(plain?.tipDrop).toBeGreaterThan(0);
       expect(plain?.distance).toBeGreaterThan(armoured?.distance ?? Infinity);
       expect(armoured?.distance).toBeGreaterThan(hood?.distance ?? Infinity);

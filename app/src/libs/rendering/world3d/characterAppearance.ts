@@ -748,24 +748,29 @@ export const characterModelAppearancePlan = (
   const overCape = jacketCloak && settleCloak;
   // The long cut sits farther behind the female rig. Keep room under the
   // ends for the hood or armour when the character lands face down.
-  const longHair = hairLayer?.profile === "hair-long" && has("shirt");
+  const raisedHair = outerLayer || has("leather");
+  // Armour can mask the base shirt without changing the cut of the hair.
+  const longHair =
+    hairLayer?.profile === "hair-long" &&
+    appearance.layers.some(({ slot }) => slot === "shirt");
   const hairDrop = longHair
     ? {
         distance:
           appearance.body === "female"
             ? cloak
               ? 0.055
-              : outerLayer
-                ? 0.08
+              : raisedHair
+                ? 0.065
                 : 0.13
             : cloak
               ? 0.025
-              : outerLayer
+              : raisedHair
                 ? 0.045
                 : 0.075,
         braided: false,
         tipDrop: appearance.body === "female" ? 0.03 : 0.018,
         shortTips: true,
+        sweptEnds: appearance.body === "male" && raisedHair && !cloak,
       }
     : hairLayer?.profile === "hair-flowing"
       ? {
