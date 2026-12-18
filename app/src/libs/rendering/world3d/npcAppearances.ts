@@ -6491,6 +6491,40 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "somen-shoko", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261019-v3-VvStGchROaGF7RBpdhIKP-main-65f52c97494c.webp",
+        "ai-sprite-20261019-v3-VvStGchROaGF7RBpdhIKP-thumbnail-ce4e9b4ac743.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "yasei-no-seirei", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-PABaty97w16YWPOW65iT0-main-815013fbde9f.webp",
+        "ai-sprite-20261018-PABaty97w16YWPOW65iT0-thumbnail-fdc87d63c36a.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "blackgate-reaver", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-EUi24F5GDK-8sY4WWQP2u-main-1c3d0400bfc6.webp",
+        "ai-sprite-20261018-EUi24F5GDK-8sY4WWQP2u-thumbnail-c3709acfa516.png",
+        "thumbnail-s02vq8dmbeZRLWVB_sFHv.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "tsukihana", color: "brown" }],
       },
       files: [

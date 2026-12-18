@@ -770,6 +770,31 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    [
+      "somen-shoko",
+      "ai-sprite-20261019-v3-VvStGchROaGF7RBpdhIKP-main-65f52c97494c.webp",
+    ],
+    [
+      "somen-shoko",
+      "ai-sprite-20261019-v3-VvStGchROaGF7RBpdhIKP-thumbnail-ce4e9b4ac743.png",
+    ],
+    [
+      "yasei-no-seirei",
+      "ai-sprite-20261018-PABaty97w16YWPOW65iT0-main-815013fbde9f.webp",
+    ],
+    [
+      "yasei-no-seirei",
+      "ai-sprite-20261018-PABaty97w16YWPOW65iT0-thumbnail-fdc87d63c36a.png",
+    ],
+    [
+      "blackgate-reaver",
+      "ai-sprite-20261018-EUi24F5GDK-8sY4WWQP2u-main-1c3d0400bfc6.webp",
+    ],
+    [
+      "blackgate-reaver",
+      "ai-sprite-20261018-EUi24F5GDK-8sY4WWQP2u-thumbnail-c3709acfa516.png",
+    ],
+    ["blackgate-reaver", "thumbnail-s02vq8dmbeZRLWVB_sFHv.png"],
     ["tsukihana", "ai-sprite-20261018-0AWnoVjMebJo1-QzkaaOA-main-f0016bc3fe3d.webp"],
     [
       "tsukihana",
