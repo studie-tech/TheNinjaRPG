@@ -771,6 +771,14 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
     [
+      "blacksteel-medic",
+      "ai-sprite-20261018-zBwc727cY8a8tggHngCRz-main-d4b6dd0270ff.webp",
+    ],
+    [
+      "blacksteel-medic",
+      "ai-sprite-20261018-zBwc727cY8a8tggHngCRz-thumbnail-16113055eb74.png",
+    ],
+    [
       "unkei-no-kami",
       "ai-sprite-20261019-v3-6NVIZ4OQm9WFgHgXKqVIW-main-2d9263002e18.webp",
     ],
