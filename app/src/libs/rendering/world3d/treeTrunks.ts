@@ -1,47 +1,16 @@
-import { type Matrix4, Object3D, type Vector3 } from "three";
+import type { Matrix4, Vector3 } from "three";
 import { clipFooting, type Footing } from "@/libs/sector-map/footing";
 
-/** Sector roots translate without rotating. Use the same trunk cylinders for
- * footing and camera clearance without visiting foliage triangles. */
+/** Sector roots translate without rotating. Keep feet clear of trunks without visiting foliage triangles. */
 export const createTreeTrunks = (offset: Vector3) => {
-  const trunks: { x: number; z: number; radius: number; base: number; top: number }[] =
-    [];
-  const obstacle = new Object3D();
-  obstacle.raycast = (raycaster, hits) => {
-    const { origin, direction } = raycaster.ray;
-    const a = direction.x ** 2 + direction.z ** 2;
-    if (a < 1e-8) return;
-    let nearest = Infinity;
-    for (const tree of trunks) {
-      const x = origin.x - offset.x - tree.x,
-        z = origin.z - offset.z - tree.z;
-      const b = x * direction.x + z * direction.z;
-      if (b >= 0) continue;
-      const discriminant = b * b - a * (x * x + z * z - tree.radius ** 2);
-      if (discriminant < 0) continue;
-      const distance = (-b - Math.sqrt(discriminant)) / a;
-      if (distance < raycaster.near || distance > raycaster.far || distance >= nearest)
-        continue;
-      const y = origin.y - offset.y + direction.y * distance;
-      if (y >= tree.base && y <= tree.top) nearest = distance;
-    }
-    if (Number.isFinite(nearest))
-      hits.push({
-        distance: nearest,
-        point: direction.clone().multiplyScalar(nearest).add(origin),
-        object: obstacle,
-      });
-  };
+  const trunks: { x: number; z: number; radius: number }[] = [];
   return {
-    obstacle,
     add: (poses: Matrix4[], displayHeight: number) => {
       for (const { elements: m } of poses) {
         const height = displayHeight * Math.hypot(m[0], m[2]);
         trunks.push({
           x: m[12],
           z: m[14],
-          base: m[13],
-          top: m[13] + height * 0.78,
           radius: height * 0.04,
         });
       }

@@ -22,9 +22,10 @@ export const createWorldSectorPreview = async (options: {
     sector = await createWorldSector({ ...options, compactScenery: true });
     options.signal.throwIfAborted();
     game.scene.add(sector.container);
-    game.setBeforeRender((camera, shadow) =>
-      sector?.scenery.updateCulling(camera, shadow),
-    );
+    game.setBeforeRender((camera, shadow) => {
+      sector?.scenery.updateCulling(camera, shadow);
+      sector?.walls.updateCulling(camera, shadow);
+    });
     game.fit(new Box3().setFromObject(sector.container));
     return { dispose, missingAssets: sector.missingAssets };
   } catch (error) {

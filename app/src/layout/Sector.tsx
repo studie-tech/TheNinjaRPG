@@ -1712,7 +1712,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     onMutate: (input) => {
       movePendingRef.current = true;
       publishMovementStatus(true);
-      document.body.style.cursor = "wait";
+      if (!input.arrival) document.body.style.cursor = "wait";
       const targetHex = gridRef.current?.getHex({
         col: input.longitude,
         row: input.latitude,
@@ -1811,7 +1811,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     },
     // React Query stays pending until animation, reconciliation and any
     // crossing finish, preserving the ANBU auto-attack and movement gates.
-    onSettled: async (_data, _error, _input, context) => {
+    onSettled: async (_data, _error, input, context) => {
       walkAnimatingRef.current = false;
       movePendingRef.current = false;
       if (mountedRef.current) {
@@ -1829,7 +1829,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         setWalkingToBuilding(false);
         if (!buildingEntryRef.current) setOpeningServiceId(null);
         publishMovementStatus(false);
-        document.body.style.cursor = "default";
+        if (!input?.arrival) document.body.style.cursor = "default";
         continueMovement();
         if (!isEntryAtDestination) autoAttackRef.current();
         if (!movePendingRef.current) void completeTutorialAction("sectorWalk");
@@ -2429,8 +2429,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       return;
     }
     if (healTargetUser) setHealTargetUser(null);
-    movePendingRef.current = true;
-    document.body.style.cursor = "wait";
     move(
       buildStepPayload(
         { x: originRef.current.col, y: originRef.current.row },

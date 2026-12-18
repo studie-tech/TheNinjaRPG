@@ -845,3 +845,42 @@ it.each([30, 60, 144])("keeps up with a continuous camera turn at %i Hz", (rate)
     turn(root, (2.2 * i) / rate, (1000 * i) / rate, false);
   expect(root.rotation.y).toBeCloseTo(2.2, 3);
 });
+
+it("reuses the viewer's rig through alternating profile and presence portraits", async () => {
+  const f = fixture(true);
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const original = f.actors.records.get("user:viewer")!.model;
+  const viewer = f.snapshot.users[0]!;
+  for (let i = 1; i <= 4; i++) {
+    viewer.latitude++;
+    viewer.avatar = viewer.avatarLight =
+      i % 2 ? "https://example.org/avatar.png" : null;
+    f.actors.sync(f.snapshot);
+    f.update(1000 + i * 100);
+    await settle();
+    expect(f.actors.records.get("user:viewer")?.model).toBe(original);
+  }
+  expect(f.load).toHaveBeenCalledTimes(1);
+  expect(f.loaded[0]?.dispose).not.toHaveBeenCalled();
+});
+
+it("eases the local shoreline step and settles at the new support height", () => {
+  const foot = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
+  const f = fixture(
+    true,
+    (x) => (x > 6 ? -0.18 : 0),
+    () => foot,
+  );
+  f.actors.sync({ ...f.snapshot, thirdPerson: true });
+  f.update(1000);
+  const position = f.actors.records.get("user:viewer")!.root.position;
+  foot.x = 0.08;
+  f.update(1017);
+  expect(position.x).toBeCloseTo(6.08);
+  expect(position.y).toBeLessThan(0);
+  expect(position.y).toBeGreaterThan(-0.1);
+  for (let i = 2; i <= 20; i++) f.update(1000 + i * 17);
+  expect(position.y).toBe(-0.18);
+});
