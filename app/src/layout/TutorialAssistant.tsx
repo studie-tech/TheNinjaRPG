@@ -389,7 +389,8 @@ const CollapsedLesson: React.FC<
     isTutorialPageMatch(lesson.page, pathname);
   const waitsForNext =
     !!lesson?.showNextButton ||
-    (lesson?.advanceOn === "petAdopt" && (userData?.petAcquisitions ?? 0) > 0);
+    (lesson?.advanceOn === "petAdopt" && (userData?.petAcquisitions ?? 0) > 0) ||
+    (lesson?.advanceOn === "buyRamen" && !!userData?.hasFullPools);
   const pointsAt = isOnLessonPage && !waitsForNext ? lesson : undefined;
   const isInGameMenu =
     !!pointsAt?.requiresGameMenu &&
@@ -415,7 +416,10 @@ const CollapsedLesson: React.FC<
           rightSideBarOpen,
           undefined,
         )?.element ?? null;
-      const rect = element?.getBoundingClientRect();
+      const whole = element?.getBoundingClientRect();
+      const shown = element && whole ? clipToHostedPage(element, whole) : null;
+      // A target scrolled out of its page keeps its place, for the way back to it.
+      const rect = shown && shown.height > 0 ? shown : whole;
       const box = rect
         ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height }
         : null;
@@ -444,20 +448,56 @@ const CollapsedLesson: React.FC<
       (target ? pointsAt?.elementActions?.[target.id] : undefined) ??
       pointsAt?.action);
   const words = action ?? lesson?.title;
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     setWords(words);
   }, [words, setWords]);
-  useEffect(() => () => setWords(undefined), [setWords]);
+  React.useLayoutEffect(() => () => setWords(undefined), [setWords]);
   // The launcher steps up to the top of the screen while it would cover the control or
   // the hand pointing at it, judged from where it rests.
   const dodgeRef = useRef<HTMLSpanElement>(null);
   const restRef = useRef<DOMRect | null>(null);
-  const [dodges, setDodges] = useState(false);
+  const [dodge, setDodge] = useState({ active: false, generation: 0 });
+  const dodges = dodge.active;
+  useEffect(() => {
+    const dock = dodgeRef.current?.closest("[data-activity-dock]");
+    const readSize = () => {
+      const rect = (
+        dock?.querySelector("[data-lesson-launcher]") ?? dock
+      )?.getBoundingClientRect();
+      return rect ? { width: rect.width, height: rect.height } : null;
+    };
+    const remeasure = () => {
+      restRef.current = null;
+      setDodge((prev) => ({ active: false, generation: prev.generation + 1 }));
+    };
+    window.addEventListener("resize", remeasure, { passive: true });
+    let lastSize = readSize();
+    const observer =
+      dock && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            const size = readSize();
+            if (
+              !size ||
+              (lastSize &&
+                lastSize.width === size.width &&
+                lastSize.height === size.height)
+            )
+              return;
+            lastSize = size;
+            remeasure();
+          })
+        : null;
+    if (dock) observer?.observe(dock);
+    return () => {
+      window.removeEventListener("resize", remeasure);
+      observer?.disconnect();
+    };
+  }, []);
   React.useLayoutEffect(() => {
     const launcher = dodgeRef.current
       ?.closest("[data-activity-dock]")
       ?.querySelector("[data-lesson-launcher]");
-    if (!dodges && launcher) restRef.current = launcher.getBoundingClientRect();
+    if (!dodge.active && launcher) restRef.current = launcher.getBoundingClientRect();
     const rest = restRef.current;
     const next =
       !!action &&
@@ -467,8 +507,8 @@ const CollapsedLesson: React.FC<
       rest.right > target.box.left &&
       rest.top < target.box.top + target.box.height + POINTER_REACH_PX &&
       rest.bottom > target.box.top - POINTER_REACH_PX;
-    if (next !== dodges) setDodges(next);
-  });
+    if (next !== dodge.active) setDodge((prev) => ({ ...prev, active: next }));
+  }, [action, target, dodge]);
   return (
     <>
       <span ref={dodgeRef} hidden data-dodge-highlight={dodges || undefined} />
@@ -3551,6 +3591,7 @@ const selectCollapsedLessonUser = (user: NonNullable<UserWithRelations>) => ({
   sector: user.sector,
   earnedExperience: user.earnedExperience,
   petAcquisitions: user.petAcquisitions,
+  hasFullPools: user.curStamina >= user.maxStamina && user.curChakra >= user.maxChakra,
   playedBefore: user.playedBefore,
   userQuests: user.userQuests,
   questData: user.questData,

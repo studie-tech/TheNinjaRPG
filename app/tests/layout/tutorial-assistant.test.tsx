@@ -927,6 +927,162 @@ describe("TutorialAssistant collapsed lesson", () => {
     expect(spotlightLayer()).toBeNull();
   });
 
+  it("waits for Next on the ramen lesson while stamina and chakra are full", () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Buy a bowl of ramen.",
+      elementIds: ["tutorial-ramen-menu"],
+      advanceOn: "buyRamen",
+    };
+    const full = profile();
+    full.userData.curStamina = 100;
+    full.userData.maxStamina = 100;
+    full.userData.curChakra = 100;
+    full.userData.maxChakra = 100;
+    mocks.client.setQueryData(key, full);
+    collapse();
+    const renderLesson = () => (
+      <>
+        {control("tutorial-ramen-menu")}
+        {assistantElement()}
+      </>
+    );
+    const view = render(renderLesson());
+    expect(view.getByRole("button", { name: "Open lesson: Welcome" })).toBeTruthy();
+    expect(spotlightLayer()).toBeNull();
+    // Once a pool drops below full, bowls can be bought and the lesson points at them.
+    mocks.client.setQueryData(key, {
+      userData: { ...full.userData, curStamina: 80 },
+    });
+    view.rerender(renderLesson());
+    expect(
+      view.getByRole("button", { name: "Open lesson: Buy a bowl of ramen." }),
+    ).toBeTruthy();
+    expect(ringedAt()).toBe(CONTROL_RING);
+  });
+
+  it("re-measures launcher dodge geometry on viewport resize and launcher size change", async () => {
+    const callbacks = new Set<() => void>();
+    const restoreResizeObserver = swapProperty(
+      globalThis,
+      "ResizeObserver",
+      class {
+        private callback: () => void;
+        constructor(callback: () => void) {
+          this.callback = callback;
+        }
+        observe(target: Element) {
+          if (target.hasAttribute("data-activity-dock")) callbacks.add(this.callback);
+        }
+        unobserve() {}
+        disconnect() {
+          callbacks.delete(this.callback);
+        }
+      },
+    );
+    try {
+      mocks.step = {
+        ...mocks.step,
+        action: "Tap the control.",
+        elementIds: ["lesson-control"],
+      };
+      collapse();
+      let viewportHeight = 800;
+      let launcherHeight = 44;
+      const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
+      const view = render(
+        <>
+          <button
+            type="button"
+            id="lesson-control"
+            ref={(element) => {
+              if (element)
+                element.getBoundingClientRect = () => new DOMRect(200, 220, 160, 48);
+            }}
+          >
+            Control
+          </button>
+          {assistantElement()}
+        </>,
+      );
+      const launcher = view.getByRole("button", { name: /^Open lesson/ });
+      launcher.getBoundingClientRect = () =>
+        new DOMRect(
+          16,
+          dodges() ? 80 : viewportHeight - 20 - launcherHeight,
+          300,
+          launcherHeight,
+        );
+      expect(dodges()).toBe(false);
+      // Shrinking the viewport lifts the bottom-fixed launcher into the pointer's reach.
+      viewportHeight = 364;
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(dodges()).toBe(true);
+      // Growing the viewport clears the resting position even though the launcher dodged.
+      viewportHeight = 800;
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(dodges()).toBe(false);
+      // Growing the launcher in place (e.g. wrapping to two lines) re-measures overlap.
+      viewportHeight = 414;
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(dodges()).toBe(false);
+      launcherHeight = 84;
+      act(() => {
+        for (const callback of callbacks) callback();
+      });
+      expect(dodges()).toBe(true);
+      // Shrinking back to one line while dodged re-measures and returns to the foot.
+      launcherHeight = 44;
+      act(() => {
+        for (const callback of callbacks) callback();
+      });
+      expect(dodges()).toBe(false);
+    } finally {
+      restoreResizeObserver();
+    }
+  });
+
+  it("clips the collapsed spotlight ring to a hosted sector page", () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap the control.",
+      elementIds: ["lesson-control"],
+    };
+    collapse();
+    render(
+      <>
+        <div
+          className="sector-screen-dialog"
+          ref={(element) => {
+            if (element)
+              element.getBoundingClientRect = () => new DOMRect(100, 160, 400, 300);
+          }}
+        >
+          <button
+            type="button"
+            id="lesson-control"
+            ref={(element) => {
+              if (element)
+                element.getBoundingClientRect = () => new DOMRect(200, 120, 160, 80);
+            }}
+          >
+            Control
+          </button>
+        </div>
+        {assistantElement()}
+      </>,
+    );
+    const hole = spotlightLayer()?.querySelector<HTMLElement>("[data-spotlight-keep]");
+    expect(hole?.style.transform).toBe("translate(192px, 152px)");
+    expect(hole?.style.height).toBe("56px");
+  });
+
   it("leaves a collapsed dock beside an open chat as it was", () => {
     mocks.step = {
       ...mocks.step,
