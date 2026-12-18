@@ -27,6 +27,7 @@ import {
 import { createSilentBladeCones } from "@/libs/rendering/world3d/silentBladeCones";
 import { createSilentBladeEffects } from "@/libs/rendering/world3d/silentBladeEffects";
 import { worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 import { SB_CONTRACTS, SB_REGIONS, sbNoTraining } from "@/libs/silentBlade/content";
 import { sbLevel } from "@/libs/silentBlade/level";
 import { SB_DIRECTIONS, type SbBlock } from "@/libs/silentBlade/nav";
@@ -113,6 +114,7 @@ describe("Silent Blade physical camp", () => {
     vi.spyOn(scenery, "createWorldScenery").mockResolvedValue({
       container: new Group(),
       lanterns: [],
+      trunks: createTreeTrunks(new Vector3()),
       updateCulling: vi.fn(),
       dispose: clearScenery,
       missingAssets: 1,

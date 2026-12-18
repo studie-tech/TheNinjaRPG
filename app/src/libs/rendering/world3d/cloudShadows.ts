@@ -97,7 +97,10 @@ export const createWorldCloudShadows3d = (options: {
  * Extend final instance materials after batching/skinning. Templates stay untouched, and
  * each draw reads its scene's sky so shared geometry cannot leak weather into a portrait.
  */
-export const configureWorldCloudMaterials = (root: Object3D) => {
+export const configureWorldCloudMaterials = (
+  root: Object3D,
+  configure?: (material: MeshStandardMaterial) => void,
+) => {
   const materials = new Map<Material, Material>();
   const prepare = (source: Material) => {
     if (!(source instanceof MeshStandardMaterial)) return source;
@@ -145,6 +148,7 @@ export const configureWorldCloudMaterials = (root: Object3D) => {
       );
     };
     material.customProgramCacheKey = () => `${key}/world-cloud-lighting-v1`;
+    configure?.(material);
     materials.set(source, material);
     return material;
   };

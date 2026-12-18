@@ -49,6 +49,7 @@ export const buildWorldRoadLayout = async (
       { paths: Polygon[]; bridges: Polygon[]; angle: number }
     >(),
     positions: number[] = [],
+    pavedRanges: [number, number][] = [],
     colours: number[] = [],
     decks = new Map<TerrainHex, { triangles: Triangle[]; height: number }>(),
     foot = new Vector3(),
@@ -206,6 +207,7 @@ export const buildWorldRoadLayout = async (
     if (cell.paths.length && !tile.spec?.isWater) {
       const joined = join(cell.paths),
         paths = bridges.length ? clip(ClipType.Difference, joined, bridges) : joined;
+      const start = positions.length / 3;
       for (const polygon of paths)
         appendSurface(
           physical(polygon),
@@ -214,6 +216,7 @@ export const buildWorldRoadLayout = async (
           positions,
           colours,
         );
+      pavedRanges.push([start, positions.length / 3]);
     }
     if (!bridges.length) continue;
     const polygons = bridges.map(physical),
@@ -333,7 +336,10 @@ export const buildWorldRoadLayout = async (
     }
   }
   signal?.throwIfAborted();
+  const paving = new Uint8Array(positions.length / 3);
+  for (const [start, end] of pavedRanges) paving.fill(1, start, end);
   return {
+    paving,
     positions: new Float32Array(positions),
     colours: new Float32Array(colours),
     /** Resolve only the deck below the exact foot point; adjacent water keeps its own surface. */

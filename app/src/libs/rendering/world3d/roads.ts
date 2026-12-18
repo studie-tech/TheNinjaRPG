@@ -25,9 +25,10 @@ export const createWorldRoads = async (
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(data.positions, 3));
   geometry.setAttribute("color", new BufferAttribute(data.colours, 3));
+  geometry.setAttribute("paving", new BufferAttribute(data.paving, 1));
   geometry.computeVertexNormals();
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-  configureWorldTerrainSurface(material);
+  configureWorldTerrainSurface(material, { roads: true });
   const mesh = new Mesh(geometry, material);
   mesh.name = "world-roads";
   mesh.receiveShadow = mesh.castShadow = true;

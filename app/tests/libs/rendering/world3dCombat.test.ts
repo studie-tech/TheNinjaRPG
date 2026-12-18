@@ -23,6 +23,7 @@ import * as feedback from "@/libs/rendering/world3d/combatFeedback";
 import * as scenes from "@/libs/rendering/world3d/scene";
 import * as scenery from "@/libs/rendering/world3d/scenery";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 import { readVisualEffects } from "@/libs/visualEffects";
 import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
 import { deferred } from "../../setup/deferred";
@@ -162,6 +163,7 @@ const fixture = () => {
   vi.spyOn(scenery, "createWorldScenery").mockImplementation(async () => ({
     container: new Group(),
     lanterns: [],
+    trunks: createTreeTrunks(new Vector3()),
     updateCulling() {},
     dispose() {},
     missingAssets: 0,

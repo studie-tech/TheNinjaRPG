@@ -118,14 +118,18 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
       const a = points[i],
         b = points[(i + 1) % points.length];
       if (!a || !b) continue;
-      triangle(
-        solid,
-        { ...center, y: top },
-        { ...a, y: top },
-        { ...b, y: top },
-        colour,
-        index,
-      );
+      // Flat hexes need four triangles. Only the shoreline gradient needs
+      // samples at the cell centre and at the midpoints of the six edges.
+      const root = i < points.length - 2 ? points[points.length - 1] : undefined;
+      if (root)
+        triangle(
+          solid,
+          { ...root, y: top },
+          { ...a, y: top },
+          { ...b, y: top },
+          colour,
+          index,
+        );
       const neighbour = edges.get(edgeKey(a, b))?.find((owner) => owner !== index);
       const bottom = neighbour === undefined ? -2.2 : (heights[neighbour] ?? -2.2);
       if (top > bottom + 1e-5) {
@@ -163,8 +167,8 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
             middleSample,
             shoreSamples?.[(i + 1) % points.length] ?? 255,
           );
-        } else {
-          triangle(water, { ...center, y }, { ...a, y }, { ...b, y }, tint, index);
+        } else if (root) {
+          triangle(water, { ...root, y }, { ...a, y }, { ...b, y }, tint, index);
           shore.push(255, 255, 255);
         }
       }

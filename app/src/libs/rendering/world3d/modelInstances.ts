@@ -151,7 +151,11 @@ export const instanceWorldModel = (
         .multiply(container.matrixWorld);
       for (const pool of pools) {
         const projection = pool.shadow ? shadowProjection : colourProjection;
-        const horizon = groundCover && "fov" in camera ? coverRange : Infinity;
+        // Tiny leaves stop casting costly shadows before they stop drawing.
+        const horizon =
+          groundCover && "fov" in camera
+            ? coverRange * (pool.shadow ? 0.72 : 1)
+            : Infinity;
         if (
           pool.projection.equals(projection) &&
           horizon === pool.horizon &&
@@ -166,6 +170,7 @@ export const instanceWorldModel = (
           const visible =
             !!cell.boundingSphere &&
             pool.frustum.intersectsSphere(cell.boundingSphere) &&
+            (!cell.boundingBox || pool.frustum.intersectsBox(cell.boundingBox)) &&
             (!Number.isFinite(horizon) ||
               camera.position.distanceToSquared(
                 worldCentre

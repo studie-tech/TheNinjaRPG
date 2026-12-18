@@ -70,7 +70,7 @@ export const worldSceneryLayout = (
     const litter =
       !locationId &&
       /^ground-detail\.(moss|leaves|roots|twigs|snow-needles|dry-twigs)-/.test(profile);
-    const tree = !locationId && /^(?:tree\.|woodland\.(?:oak|cedar))/.test(profile);
+    const tree = !locationId && isWorldTree(profile);
     const size = litter
       ? scale * 0.45
       : tree
@@ -98,6 +98,9 @@ export const worldSceneryLayout = (
   if (dressing) dressSector(grid, dressing, groups, catalog);
   return { groups, missingAssets };
 };
+
+export const isWorldTree = (profile: string) =>
+  /^(?:tree\.|woodland\.(?:oak|cedar))/.test(profile);
 
 const sourceKey = (image: string, frame?: WorldSpriteDescription["frame"]) =>
   JSON.stringify([

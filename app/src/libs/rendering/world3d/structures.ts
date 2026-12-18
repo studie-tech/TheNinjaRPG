@@ -16,6 +16,7 @@ import {
   type StructureSite,
   worldStructureMatrix,
 } from "@/libs/rendering/world3d/structureLayout";
+import { configureStructureSurface } from "@/libs/rendering/world3d/structureSurface";
 import { clipFooting, type Footing } from "@/libs/sector-map/footing";
 
 /** Load shared buildings, regional palettes and fitted details in parallel without duplicating base geometry. */
@@ -31,6 +32,7 @@ export const createWorldStructures = async (
   const palettes: ReturnType<typeof acquireModelTexture>[] = [];
   const materials = new Set<Material>();
   const textures = new Set<Texture>();
+  const windowLight = { value: 0 };
   const lighting: (() => void)[] = [];
   let disposed = false;
   const dispose = () => {
@@ -149,6 +151,11 @@ export const createWorldStructures = async (
                 mesh.geometry = detailed ? near : far;
             });
           }
+          lighting.push(
+            configureWorldCloudMaterials(instance, (material) =>
+              configureStructureSurface(material, site.point.y, windowLight),
+            ),
+          );
           foundations.push({ instance, bounds });
           container.add(instance);
           return (
@@ -182,10 +189,11 @@ export const createWorldStructures = async (
         return { x: moved.x - point.x, z: moved.z - point.z };
       }
     };
-    lighting.push(configureWorldCloudMaterials(container));
+
     return {
       container,
-      updateDetail: (pixelsPerMetre: (point: Vector3) => number) => {
+      updateDetail: (pixelsPerMetre: (point: Vector3) => number, interiorLight = 0) => {
+        windowLight.value = interiorLight;
         for (const update of details) update(pixelsPerMetre);
       },
       /** On tile-only arrivals, stand clear of the closest side of a rotated foundation. */

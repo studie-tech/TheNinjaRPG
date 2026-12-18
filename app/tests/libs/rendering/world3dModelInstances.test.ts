@@ -204,6 +204,8 @@ it("limits ground cover for both passes as the viewer moves under a fixed sun", 
     expect(f.shadow.count).toBe(0);
     f.owner.updateCulling(view, sun, 120);
     expect(f.colour.count).toBe(3);
+    expect(f.shadow.count).toBe(0);
+    f.owner.updateCulling(view, sun, 160);
     expect(f.shadow.count).toBe(1);
     f.owner.updateCulling(view, sun, 20);
     view.position.x = 90;

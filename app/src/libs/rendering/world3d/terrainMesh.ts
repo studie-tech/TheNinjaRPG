@@ -7,15 +7,22 @@ import {
   type Raycaster,
 } from "three";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
+import { createFoundationShade } from "@/libs/rendering/world3d/foundationShade";
+import type { StructureSite } from "@/libs/rendering/world3d/structureLayout";
 import type { WorldTerrainData } from "@/libs/rendering/world3d/terrain";
 import { configureWorldTerrainSurface } from "@/libs/rendering/world3d/terrainSurface";
 import { configureWorldWaterMaterial } from "@/libs/rendering/world3d/water";
 
 /** Own the solid/water GPU passes and resolve hits through their elevated triangle ownership. */
-export const createWorldTerrainMesh = (data: WorldTerrainData) => {
+export const createWorldTerrainMesh = (
+  data: WorldTerrainData,
+  sites: readonly StructureSite[] = [],
+) => {
   const container = new Group();
   const solid = terrainMesh(data.solid, false),
     water = terrainMesh(data.water, true);
+  const shade = createFoundationShade(sites);
+  configureWorldTerrainSurface(solid.material, { shade });
   container.add(solid, water);
   // One normalized byte per water vertex distinguishes ice without another GPU pass.
   const live = new Uint8Array(data.water.positions.length / 3);
@@ -49,6 +56,7 @@ export const createWorldTerrainMesh = (data: WorldTerrainData) => {
     dispose: () => {
       if (disposed) return;
       disposed = true;
+      shade?.texture.dispose();
       releaseWater?.();
       releaseLighting();
       for (const material of originals) material.dispose();
@@ -74,7 +82,6 @@ const terrainMesh = (data: WorldTerrainData["solid"], water: boolean) => {
     depthWrite: !water,
   });
   const mesh = new Mesh(geometry, material);
-  if (!water) configureWorldTerrainSurface(material);
   mesh.receiveShadow = true;
   mesh.castShadow = !water;
   mesh.name = water ? "world-water" : "world-terrain";

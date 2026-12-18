@@ -33,6 +33,7 @@ import {
 } from "@/libs/rendering/world3d/terrain";
 import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 import { createWorldTravelScene } from "@/libs/rendering/world3d/travel";
+import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import { readVisualEffects } from "@/libs/visualEffects";
 import { deferred } from "../../setup/deferred";
@@ -145,6 +146,7 @@ const fixture = () => {
       container,
       missingAssets: 0,
       lanterns: [],
+      trunks: createTreeTrunks(container.position),
       updateCulling: vi.fn(),
       dispose: () => {
         container.removeFromParent();

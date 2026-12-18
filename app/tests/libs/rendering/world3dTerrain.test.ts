@@ -58,7 +58,7 @@ describe("physical hex terrain", () => {
 
   it("omits hidden faces between neighbours and keeps triangle owners for picking", () => {
     const data = buildWorldTerrain(terrain());
-    expect(data.solid.tileIndices.length).toBe(12 + 10 * 2);
+    expect(data.solid.tileIndices.length).toBe(2 * 4 + 10 * 2);
     expect(data.solid.positions.length).toBe(data.solid.tileIndices.length * 9);
     expect(data.solid.colours.length).toBe(data.solid.positions.length);
     expect(new Set(data.solid.tileIndices)).toEqual(new Set([0, 1]));
@@ -75,7 +75,7 @@ describe("physical hex terrain", () => {
       (p[5]! - p[2]!) * (p[6]! - p[0]!) - (p[3]! - p[0]!) * (p[8]! - p[2]!);
     expect(normalY).toBeGreaterThan(0);
     expect(p[1]).toBeCloseTo(worldGroundHeight(first), 6);
-    expect(data.solid.tileIndices.length).toBe(12 + 10 * 2 + 2);
+    expect(data.solid.tileIndices.length).toBe(2 * 4 + 10 * 2 + 2);
   });
 
   it("keeps water above a separately coloured seabed and anchors actors at its surface", () => {
@@ -84,7 +84,7 @@ describe("physical hex terrain", () => {
     tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ocean")!;
     tile.terrace = -3;
     const data = buildWorldTerrain(grid);
-    expect(data.water.tileIndices.length).toBe(6);
+    expect(data.water.tileIndices.length).toBe(4);
     expect(data.water.positions[1]).toBeCloseTo(worldGroundHeight(tile), 6);
     expect(data.solid.positions[1]).toBeLessThan(data.water.positions[1]!);
     expect(data.solid.positions.every(Number.isFinite)).toBe(true);
@@ -156,6 +156,6 @@ describe("physical hex terrain", () => {
     first.frozen = second.frozen = true;
     const ice = buildWorldTerrain(grid);
     expect(ice.water.shore.every((sample) => sample === 255)).toBe(true);
-    expect(ice.water.tileIndices.length).toBe(12);
+    expect(ice.water.tileIndices.length).toBe(8);
   });
 });
