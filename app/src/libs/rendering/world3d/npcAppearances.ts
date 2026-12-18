@@ -6491,6 +6491,28 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "tetsuboku-no-mamori", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-e02hsRkt4zE-RsxhPrSJ8-main-a58d5e761d4f.webp",
+        "ai-sprite-20261018-e02hsRkt4zE-RsxhPrSJ8-thumbnail-7d7fb0332253.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "seichin-no-mamori", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-OyR05D8xKtgJ99WJx905t-main-9dfd0e8e047a.webp",
+        "ai-sprite-20261018-OyR05D8xKtgJ99WJx905t-thumbnail-88e1b8167454.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "kori-no-seirei", color: "brown" }],
       },
       files: [
