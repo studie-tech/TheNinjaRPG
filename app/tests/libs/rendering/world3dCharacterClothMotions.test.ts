@@ -506,6 +506,42 @@ it("settles the shorter ends without moving their roots or changing the standing
   geometry.dispose();
 });
 
+it("settles the rear kimono panel while leaving the belt, front and wind weights in place", () => {
+  const base = new Bone();
+  base.name = "base";
+  const rig = addDrapeJoint([base], "cloak");
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new Float32BufferAttribute(
+      [0, 1.05, -0.25, 0, 0.25, 0.16, -0.2, 0.25, -0.36, 0.2, 0.25, -0.36],
+      3,
+    ),
+  );
+  geometry.setAttribute(
+    "skinIndex",
+    new Uint16BufferAttribute(Array.from({ length: 4 }, () => [0, 2, 0, 0]).flat(), 4),
+  );
+  geometry.setAttribute(
+    "skinWeight",
+    new Float32BufferAttribute(
+      Array.from({ length: 4 }, () => [0.65, 0.35, 0, 0]).flat(),
+      4,
+    ),
+  );
+  weightDrape(geometry, rig, "kimono");
+  const weights = geometry.getAttribute("skinWeight");
+  expect(weights.getW(0)).toBe(0);
+  expect(weights.getW(1)).toBe(0);
+  expect(weights.getW(2)).toBeGreaterThan(weights.getW(3));
+  expect(weights.getW(3)).toBeGreaterThan(0);
+  for (let i = 0; i < 4; i++) {
+    expect(weights.getY(i)).toBeCloseTo(0.35);
+    expect(weights.getX(i) + weights.getW(i)).toBeCloseTo(0.65);
+  }
+  geometry.dispose();
+});
+
 it("draws swept hair toward the back without adding travel on landing", () => {
   const chest = new Bone();
   chest.name = "chest";
