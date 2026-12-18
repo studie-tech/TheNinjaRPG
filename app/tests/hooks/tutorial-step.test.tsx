@@ -330,6 +330,22 @@ describe("useTutorialStep after a fight", () => {
     expect(profile?.elementIds?.[0]).toBe("tutorial-objective-claim");
   });
 
+  it("clears game-menu and sidebar guidance on the result screen", () => {
+    pathname = "/combat";
+    for (const id of ["combat-assign-notice", "tools-assign"]) {
+      tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === id);
+      const { result, unmount } = renderHook(() => useTutorialStep());
+      expect(result.current.currentStep?.title).toBe("Battle over");
+      expect(result.current.currentStep?.elementIds).toEqual(["return"]);
+      expect(result.current.currentStep?.requiresGameMenu).toBe(false);
+      expect(result.current.currentStep?.gameMenuLead).toBeUndefined();
+      expect(result.current.currentStep?.gameMenuEntryPage).toBeUndefined();
+      expect(result.current.currentStep?.onEntryPage).toBeUndefined();
+      expect(result.current.currentStep?.sidebarDescription).toBeUndefined();
+      unmount();
+    }
+  });
+
   it("keeps the step itself while the player is still in a fight", () => {
     tutorialStep = examTour();
     pathname = "/combat";

@@ -1,7 +1,7 @@
 import { useSetAtom } from "jotai";
 import { Gift, Loader2 } from "lucide-react";
 import type React from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
@@ -44,8 +44,9 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
   const utils = api.useUtils();
   const [isReturningFromTutorial, setIsReturningFromTutorial] = useState(false);
   const tutorialReturnLockRef = useRef(false);
-  // A reward claimed here leaves the next lesson on the profile, as a claim there would.
-  const claimedHereRef = useRef(false);
+  // A result screen that offered a claim still returns to the profile after it is claimed,
+  // even once the tutorial moves on to a lesson with no page of its own.
+  const hadFightClaimRef = useRef(false);
   const battleType = battleRef.current?.battleType;
   const setBattleAtom = useSetAtom(userBattleAtom);
   const { data: userData } = useRequiredUserDataSelector((u) => ({
@@ -70,6 +71,9 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
           userData,
         )
       : undefined;
+  useEffect(() => {
+    if (fightClaim) hadFightClaimRef.current = true;
+  }, [fightClaim]);
   const showShrineAgain =
     !isTutorialFight && result?.outcome === "Won" && battleType === "SHRINE_WAR";
   const lesson = battleRef.current?.extraState.combatLesson;
@@ -105,18 +109,19 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
       // otherwise makes the tutorial redirect back to the fight that just ended.
       const profile = await utils.profile.getUser.fetch(undefined, { staleTime: 0 });
       const page =
-        (claimedHereRef.current && "/profile") ||
-        (isTutorialFight &&
-          profile.userData &&
-          getTutorialBattleReturnPage(
-            profile.userData,
-            battleType,
-            getTutorialNextLessonPage(
-              TUTORIAL_STEPS,
-              profile.userData.tutorialStep,
-              result.outcome,
-            ),
-          ));
+        isTutorialFight &&
+        profile.userData &&
+        getTutorialBattleReturnPage(
+          profile.userData,
+          battleType,
+          fightClaim || hadFightClaimRef.current
+            ? "/profile"
+            : getTutorialNextLessonPage(
+                TUTORIAL_STEPS,
+                profile.userData.tutorialStep,
+                result.outcome,
+              ),
+        );
       router.push(page || destination);
     } catch {
       showMutationToast({
@@ -164,14 +169,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
           )}
         </div>
         <div className="grid gap-2 pt-3 sm:grid-cols-2 [&>:only-child]:sm:col-span-2">
-          {fightClaim && (
-            <TutorialFightClaim
-              {...fightClaim}
-              onClaimed={() => {
-                claimedHereRef.current = true;
-              }}
-            />
-          )}
+          {fightClaim && <TutorialFightClaim {...fightClaim} />}
           <Button
             asChild
             id="return"
@@ -249,8 +247,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
 const TutorialFightClaim: React.FC<{
   questId: string;
   label: string;
-  onClaimed: () => void;
-}> = ({ questId, label, onClaimed }) => {
+}> = ({ questId, label }) => {
   const { checkRewards, isCheckingRewards } = useCheckRewards();
   return (
     <Button
@@ -260,9 +257,7 @@ const TutorialFightClaim: React.FC<{
       // A claim names every reward, so a long one wraps rather than overflowing.
       className="h-auto min-h-14 w-full py-2 text-balance whitespace-normal"
       disabled={isCheckingRewards}
-      onClick={() =>
-        checkRewards({ questId }, { onSuccess: (data) => data.success && onClaimed() })
-      }
+      onClick={() => checkRewards({ questId })}
     >
       {isCheckingRewards ? (
         <Loader2 className="mr-2 h-5 w-5 shrink-0 animate-spin" aria-hidden="true" />

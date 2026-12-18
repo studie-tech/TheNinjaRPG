@@ -309,6 +309,11 @@ export const useTutorialStep = () => {
       isInScene: false,
       marks: undefined,
       revealId: undefined,
+      requiresGameMenu: false,
+      gameMenuLead: undefined,
+      gameMenuEntryPage: undefined,
+      onEntryPage: undefined,
+      sidebarDescription: undefined,
       page: "/combat",
       // One call to action on the result screen; the next step does the rest.
       advanceOn: undefined,

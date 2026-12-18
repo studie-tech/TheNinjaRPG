@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import { TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
 import * as navigation from "@/hooks/navigation";
@@ -114,10 +114,151 @@ describe("the result screen of a tutorial fight", () => {
     expect(isGold(claim)).toBe(true);
     expect(isGold(view.getByRole("link", { name: "Continue" }))).toBe(false);
     fireEvent.click(claim);
-    expect(checkRewards).toHaveBeenCalledWith(
-      { questId: TUTORIAL_STARTER_QUEST_ID },
-      expect.anything(),
+    expect(checkRewards).toHaveBeenCalledWith({ questId: TUTORIAL_STARTER_QUEST_ID });
+  });
+
+  it("returns to the profile after claiming on the result screen unmounts the claim button", async () => {
+    const push = vi.fn();
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
+    const assignStepIndex = TUTORIAL_STEPS.findIndex(
+      (step) => step.id === "combat-assign-notice",
     );
+    const fetchUser = vi.fn(async () => ({
+      userData: {
+        tutorialOn: true,
+        tutorialStep: assignStepIndex,
+        status: "AWAKE",
+      },
+    }));
+    Object.assign(vi.spyOn(client, "api" as never), {
+      useUtils: () => ({ profile: { getUser: { fetch: fetchUser } } }),
+    });
+    const double = STARTER_QUEST_OBJECTIVES.double;
+    const starterQuest = {
+      questId: TUTORIAL_STARTER_QUEST_ID,
+      endAt: null,
+      quest: {
+        content: {
+          objectives: [{ id: double, task: "defeat_opponents", reward_exp: 100 }],
+          reward: {},
+        },
+        consecutiveObjectives: true,
+      },
+    };
+    const claimStep = TUTORIAL_STEPS.find((step) => step.id === "combat-claim-reward");
+    const assignStep = TUTORIAL_STEPS[assignStepIndex];
+    mockUserContextValue({
+      data: {
+        isOutlaw: false,
+        tutorialOn: true,
+        userQuests: [starterQuest],
+        questData: [
+          { id: TUTORIAL_STARTER_QUEST_ID, goals: [{ id: double, done: true }] },
+        ],
+      },
+    });
+    // Simulate useCheckRewards updating the profile cache before any per-call callback runs,
+    // which unmounts TutorialFightClaim and advances the tutorial to combat-assign-notice.
+    let rerenderScreen: (step: typeof claimStep) => void = () => {};
+    vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+      checkRewards: vi.fn(() => {
+        mockUserContextValue({
+          data: {
+            isOutlaw: false,
+            tutorialOn: true,
+            userQuests: [starterQuest],
+            questData: [
+              {
+                id: TUTORIAL_STARTER_QUEST_ID,
+                goals: [{ id: double, done: true, collected: true }],
+              },
+            ],
+          },
+        });
+        rerenderScreen(assignStep);
+      }),
+      isCheckingRewards: false,
+    } as never);
+    const view = render(
+      <CombatResultScreen
+        result={wonResult}
+        battleRef={{ current: guidedBattle }}
+        userId="u1"
+        currentStep={claimStep}
+        setBattleState={vi.fn()}
+      />,
+    );
+    rerenderScreen = (step) =>
+      view.rerender(
+        <CombatResultScreen
+          result={wonResult}
+          battleRef={{ current: guidedBattle }}
+          userId="u1"
+          currentStep={step}
+          setBattleState={vi.fn()}
+        />,
+      );
+
+    fireEvent.click(view.getByRole("button", { name: "Claim 100 XP" }));
+    expect(view.container.querySelector(`#${TUTORIAL_FIGHT_CLAIM_ID}`)).toBeNull();
+    fireEvent.click(view.getByRole("link", { name: "Continue" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/profile"));
+  });
+
+  it("still routes to the hospital when the confirmed profile is hospitalized after a claim", async () => {
+    const push = vi.fn();
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
+    const assignStepIndex = TUTORIAL_STEPS.findIndex(
+      (step) => step.id === "combat-assign-notice",
+    );
+    const fetchUser = vi.fn(async () => ({
+      userData: {
+        tutorialOn: true,
+        tutorialStep: assignStepIndex,
+        status: "HOSPITALIZED",
+      },
+    }));
+    Object.assign(vi.spyOn(client, "api" as never), {
+      useUtils: () => ({ profile: { getUser: { fetch: fetchUser } } }),
+    });
+    const double = STARTER_QUEST_OBJECTIVES.double;
+    mockUserContextValue({
+      data: {
+        isOutlaw: false,
+        tutorialOn: true,
+        userQuests: [
+          {
+            questId: TUTORIAL_STARTER_QUEST_ID,
+            endAt: null,
+            quest: {
+              content: {
+                objectives: [{ id: double, task: "defeat_opponents", reward_exp: 100 }],
+                reward: {},
+              },
+              consecutiveObjectives: true,
+            },
+          },
+        ],
+        questData: [
+          { id: TUTORIAL_STARTER_QUEST_ID, goals: [{ id: double, done: true }] },
+        ],
+      },
+    });
+    vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+      checkRewards: vi.fn(),
+      isCheckingRewards: false,
+    } as never);
+    const view = render(
+      <CombatResultScreen
+        result={wonResult}
+        battleRef={{ current: guidedBattle }}
+        userId="u1"
+        currentStep={TUTORIAL_STEPS.find((step) => step.id === "combat-claim-reward")}
+        setBattleState={vi.fn()}
+      />,
+    );
+    fireEvent.click(view.getByRole("link", { name: "Continue" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/hospital"));
   });
 
   it("leaves Continue as the only way on once the reward is claimed", () => {
