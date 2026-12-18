@@ -623,7 +623,7 @@ export type CharacterModelPiece = {
   wrapFit?: "bare" | "hair" | "close";
   hoodFold?: "shoulders" | "tail" | "scarf" | "helmet";
   crownFit?: CharacterHairFit;
-  scarfHair?: "low" | "short" | "long" | "brim";
+  scarfHair?: "field" | "low" | "short" | "long" | "brim";
   raisedNape?: "standard" | "braided" | "high" | "gathered";
   shoulderFit?: "shaggy" | "braids" | "singleBraid" | "jacket";
   sweepHair?: boolean;

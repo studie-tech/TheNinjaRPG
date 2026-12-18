@@ -110,9 +110,21 @@ export const weightDrape = (
       const fall = MathUtils.smoothstep(1.02 - y, 0, 0.68);
       const side = MathUtils.smoothstep(-z, 0.06, 0.12);
       distance = fall * side * Math.max(0, -z * 0.8 - position.getX(i) * 0.29 - 0.05);
-    } else if (shape === "scarf") {
+    } else if (shape === "scarf" || shape === "scarfUnderHair") {
       // The trailing end swings over the shoulder while the knot stays pinned.
       const trail = MathUtils.smoothstep(-z, 0.18, 0.32);
+      // Route the trailing strip outside the loose locks. Lower only the back
+      // of the collar so the knot and chest panel retain their fit.
+      if (shape === "scarfUnderHair") {
+        const x = position.getX(i);
+        const shoulder = MathUtils.smoothstep(-x, 0.07, 0.25);
+        const collar =
+          MathUtils.smoothstep(-z, 0.09, 0.145) *
+          (1 - trail) *
+          MathUtils.smoothstep(y, 1.395, 1.46);
+        position.setX(i, x - 0.075 * shoulder * trail);
+        position.setY(i, y - 0.016 * collar);
+      }
       distance = trail * (position.getX(i) < 0 ? 0.26 : 0.065);
     } else if (shape === "freeHem" || shape === "longCloak" || shape === "mantle") {
       // As the body rolls onto its front, the free panels lose the support of
@@ -193,7 +205,7 @@ export const weightDrape = (
     weights.setComponent(i, anchor, weight - transfer);
     weights.setComponent(i, empty, transfer);
   }
-  if (drape) {
+  if (drape || shape === "scarfUnderHair") {
     geometry.computeVertexNormals();
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
@@ -211,11 +223,14 @@ export type CloakDrop =
   | "freeHem"
   | "longCloak"
   | "mantle"
-  | "scarf";
+  | "scarf"
+  | "scarfUnderHair";
 
 export const cloakJoint = (shape: CloakDrop): Drape => {
   if (shape === "foxTail" || shape === "ties") return shape;
-  return shape === "mantle" || shape === "scarf" ? "mantle" : "cloak";
+  return shape === "mantle" || shape === "scarf" || shape === "scarfUnderHair"
+    ? "mantle"
+    : "cloak";
 };
 
 /** Keep animation tracks and fitted joints in the same order across outfit changes. */
