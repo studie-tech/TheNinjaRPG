@@ -1044,7 +1044,7 @@ export const characterModelAppearancePlan = (
           fitted &&
           (plate || animation === "block") &&
           held.includes(layer) &&
-          (layer.profile === "weapon-f08fab6aa1" || layer.profile === "shield")
+          isHeldShield(layer)
             ? layer.mirror
               ? (1 as const)
               : (-1 as const)
@@ -1121,17 +1121,21 @@ const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) 
     layer.profile === "gem-rim-roundshield"
   )
     return fitted ? ("roundshield" as const) : ("shield" as const);
-  if (layer.profile === "shield" || layer.profile === "weapon-f08fab6aa1")
-    return "shield" as const;
+  if (isHeldShield(layer))
+    return fitted && drapedBack ? ("cloakedShield" as const) : ("shield" as const);
   if (!fitted) return undefined;
   return carryFor(layer, drapedBack);
 };
 
+const isHeldShield = (layer: SpriteLayer) =>
+  layer.profile === "shield" || layer.profile === "weapon-f08fab6aa1";
+
 const carryFor = (layer: SpriteLayer, drapedBack: boolean) => {
+  if (isHeldShield(layer)) return "shield" as const;
   if (layer.profile === "fan") return "fan" as const;
   if (layer.profile === "bow") return "bow" as const;
-  if (!drapedBack && (layer.profile === "sword" || layer.profile === "katana"))
-    return "blade" as const;
+  if (layer.profile === "sword" || layer.profile === "katana")
+    return drapedBack ? ("cloakedBlade" as const) : ("blade" as const);
   return undefined;
 };
 
@@ -1140,8 +1144,7 @@ const carryFor = (layer: SpriteLayer, drapedBack: boolean) => {
 const raisedGripFor = (layer: SpriteLayer) => {
   if (layer.profile === "oathkeeper-lantern-kit") return "lantern" as const;
   if (layer.mirror) return undefined;
-  if (layer.profile === "shield" || layer.profile === "weapon-f08fab6aa1")
-    return "shield" as const;
+  if (isHeldShield(layer)) return "shield" as const;
   if (layer.profile === "caged-crystal-staff") return "staff" as const;
   if (layer.profile === "fan" || layer.profile === "sickle") return "wide" as const;
   return undefined;

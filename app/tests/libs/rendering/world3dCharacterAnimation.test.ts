@@ -348,6 +348,49 @@ it("keeps a carried fan clear on its own side without changing the swing", () =>
   }
 });
 
+it("moves the sword and shield around the cloak without altering combat or release", () => {
+  for (const name of ["idle", "walk", "hurt", "block", "slash", "die"]) {
+    const tracks = ["arm1", "arm-1", "elbow1", "elbow-1"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 1],
+          [0, 0, 0, 1, 0, 0, 0, 1],
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const sources = { motions: references.male, cloth: [] };
+    const paired = composeCharacterOutfitMotion(clip, {
+      ...sources,
+      leftCarry: "cloakedShield",
+      rightCarry: "cloakedBlade",
+    });
+    const reverse = composeCharacterOutfitMotion(clip, {
+      ...sources,
+      leftCarry: "cloakedBlade",
+      rightCarry: "shield",
+    });
+    if (name === "block" || name === "slash" || name === "die") {
+      expect(paired).toBe(
+        composeCharacterOutfitMotion(clip, { ...sources, leftCarry: "shield" }),
+      );
+      expect(reverse).toBe(clip);
+      continue;
+    }
+    expect(paired.tracks[0]?.values[2]).toBeGreaterThan(0);
+    expect(paired.tracks[1]?.values[2]).toBeLessThan(0);
+    expect(reverse.tracks[0]?.values[2]).toBeGreaterThan(0);
+    if (name === "hurt") {
+      expect(reverse.tracks[1]).toBe(tracks[1]);
+      expect(reverse.tracks[3]?.values[0]).toBeGreaterThan(0);
+    } else {
+      expect(reverse.tracks[1]?.values[2]).toBeLessThan(0);
+      expect(reverse.tracks[3]).toBe(tracks[3]);
+    }
+    expect(tracks[1]?.values[2]).toBe(0);
+  }
+});
+
 it("turns only the fitted round shield wrist and preserves shared clips", () => {
   const sources = {
     motions: references.male,
