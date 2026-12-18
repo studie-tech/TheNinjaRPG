@@ -261,6 +261,32 @@ it.each(["punch", "throw", "shoot"])(
   },
 );
 
+it.each(["punch", "thrust", "hurt"])(
+  "keeps the paired lantern outside the blade during %s",
+  (name) => {
+    const tracks = ["arm1", "arm-1", "hand1"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 1],
+          [0, 0, 0, 1, 0, 0, 0, 1],
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const base = {
+      motions: references.male,
+      cloth: [],
+      armClearance: "paired" as const,
+    };
+    const ordinary = composeCharacterOutfitMotion(clip, base);
+    const lamp = composeCharacterOutfitMotion(clip, { ...base, raisedGrip: "lantern" });
+    expect(lamp.tracks[0]?.values[1]).toBeGreaterThan(0);
+    expect(lamp.tracks[1]).toBe(ordinary.tracks[1]);
+    expect(lamp.tracks[2]).toBe(ordinary.tracks[2]);
+    expect(composeCharacterOutfitMotion(clip, base)).toBe(ordinary);
+  },
+);
+
 it("keeps the lamp guard and raised grips separate when sharing a motion", () => {
   for (const name of ["block", "shoot", "throw"]) {
     const tracks = ["elbow1", "elbow-1"].map(
@@ -640,7 +666,9 @@ it.each([
   ["spellcast", undefined, "longStaff", ["arm-1"]],
   ["walk", undefined, "longStaff", ["arm-1", "elbow-1"]],
   ["hurt", undefined, "spear", ["arm-1"]],
-  ["shoot", undefined, "staff", ["hand-1"]],
+  ["shoot", undefined, "staff", ["elbow-1", "hand-1"]],
+  ["walk", undefined, "dagger", ["arm-1", "hand-1"]],
+  ["die", "lantern", undefined, ["arm1"]],
   ["combat", "lantern", undefined, ["arm1"]],
   ["slash", "lantern", undefined, ["arm1"]],
   ["thrust", "axe", "axe", ["hand1"]],
