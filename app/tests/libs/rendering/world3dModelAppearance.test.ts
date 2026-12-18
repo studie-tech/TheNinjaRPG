@@ -1738,6 +1738,40 @@ describe("3D appearance selection", () => {
     expect(armored.some((part) => part.colors.materials?.metal)).toBe(false);
   });
 
+  it.each(["hooded-cloak", "plain-travel-cloak", "ragged-serpent-cloak"])(
+    "keeps the physical blade and shield hands clear of %s",
+    (cloak) => {
+      const profiles = new Map(
+        [
+          profile("sword"),
+          { ...profile("sword"), profile: "shield" },
+          profile(cloak),
+        ].map((p) => [p.profile, p]),
+      );
+      for (const mirror of [false, true]) {
+        const appearance: SpriteAppearance = {
+          version: 1,
+          body: "female",
+          layers: [
+            { profile: "sword", slot: "HAND_1", color: "gray", mirror },
+            { profile: "shield", slot: "HAND_2", color: "gray", mirror: !mirror },
+          ],
+        };
+        const fit = (fitted: boolean) =>
+          characterModelAppearancePlan(appearance, profiles, "walk", fitted)
+            .map((piece) => piece.leftCarry ?? piece.rightCarry)
+            .filter(Boolean);
+        expect(fit(true)).toEqual(["blade", "shield"]);
+        appearance.layers.push({ profile: cloak, slot: "BACK", color: "black" });
+        expect(fit(true)).toEqual([
+          "cloakedBlade",
+          mirror ? "shield" : "cloakedShield",
+        ]);
+        expect(fit(false)).toEqual(mirror ? [] : ["shield"]);
+      }
+    },
+  );
+
   it("allows clearance for a fitted spear backswing only with a cloak", () => {
     const spear = "patrol-leaf-spear";
     const cloak = "ragged-serpent-cloak";
