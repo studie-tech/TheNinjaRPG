@@ -206,7 +206,7 @@ export const tuckCharacterHair = (
   crownFit?: CharacterHairFit,
   collarTuck = false,
   sweepHair = false,
-  shoulderFit?: "shaggy" | "braids" | "jacket",
+  shoulderFit?: "shaggy" | "braids" | "singleBraid" | "jacket",
   scarfHair?: "low" | "short" | "long" | "brim",
   raisedNape?: "standard" | "braided" | "high" | "gathered",
 ) => {
@@ -310,13 +310,17 @@ export const tuckCharacterHair = (
             ? MathUtils.smoothstep(y, 1.54, 1.635)
             : MathUtils.smoothstep(y, 1.39, 1.55)));
       position.setZ(i, position.getZ(i) - 0.075 * drape);
-      // The first braid segment must remain inside the tie as the hair moves up.
-      if (raisedNape === "braided") {
-        const tie =
-          MathUtils.smoothstep(-z, 0.17, 0.205) * MathUtils.smoothstep(y, 1.45, 1.56);
-        position.setZ(i, position.getZ(i) + 0.042 * tie);
-        position.setY(i, position.getY(i) + 0.028 * tie);
-      }
+    }
+    // Keep the first segment inside the tie as the head turns. The
+    // raised hood also lifts the tie above the collar.
+    if (y < 1.68 && (raisedNape === "braided" || shoulderFit === "singleBraid")) {
+      const tie =
+        MathUtils.smoothstep(-z, 0.17, 0.205) * MathUtils.smoothstep(y, 1.45, 1.56);
+      position.setZ(i, position.getZ(i) + 0.042 * tie);
+      position.setY(
+        i,
+        position.getY(i) + (raisedNape === "braided" ? 0.028 : 0.009) * tie,
+      );
     }
     // Gather the low ponytail behind the open band as the head tips back.
     if (raisedNape === "gathered" && z < -0.13) {
