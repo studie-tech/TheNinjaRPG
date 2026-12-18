@@ -1,5 +1,15 @@
 import alea from "alea";
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, type Object3D } from "three";
+import {
+  BoxGeometry,
+  CircleGeometry,
+  Float32BufferAttribute,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  type Object3D,
+} from "three";
 import {
   IMG_AVATAR_DEFAULT,
   IMG_SECTOR_VS_ICON,
@@ -63,6 +73,7 @@ export const createWorldTravelActors = (options: {
   options.signal.throwIfAborted();
   const container = new Group();
   const records = new Map<string, Actor>();
+  const contacts = createGroundContacts(container);
   const geometry = new BoxGeometry(0.65, 1.9, 0.65);
   const material = new MeshBasicMaterial({ visible: false });
   let snapshot: TravelActorsSnapshot | undefined;
@@ -99,6 +110,7 @@ export const createWorldTravelActors = (options: {
     disposed = true;
     for (const record of records.values()) release(record);
     records.clear();
+    contacts.dispose();
     geometry.dispose();
     material.dispose();
     container.removeFromParent();
@@ -261,6 +273,7 @@ export const createWorldTravelActors = (options: {
     ) => {
       if (!snapshot) return false;
       let moving = false;
+      contacts.begin(records.size);
 
       for (const record of records.values()) {
         const placement = record.placement;
@@ -488,6 +501,7 @@ export const createWorldTravelActors = (options: {
         if (record.occlusion) record.occlusion.container.visible = own && near;
         if (near && record.model) {
           const model = record.model;
+          contacts.add(x, y, z, record.root.scale.y);
           model.setDetail(record.detail);
           const blending = record.pose(
             model.root,
@@ -519,6 +533,7 @@ export const createWorldTravelActors = (options: {
         record.moving = walking;
         moving ||= walking && near;
       }
+      contacts.finish();
       return moving;
     },
     /** Cheap fixed-volume picks avoid testing every skinned triangle on pointer movement. */
@@ -538,6 +553,56 @@ export const createWorldTravelActors = (options: {
         longitude: p.tile.col,
         latitude: p.tile.row,
       };
+    },
+  };
+};
+
+/** One batched falloff under the feet keeps actors grounded in shade and at night. */
+const createGroundContacts = (container: Group) => {
+  const shape = new CircleGeometry(1, 16).rotateX(-Math.PI / 2);
+  const colours = new Float32BufferAttribute(
+    new Float32Array(shape.getAttribute("position").count * 4),
+    4,
+  );
+  colours.setXYZW(0, 0.014, 0.01, 0.024, 0.46);
+  shape.setAttribute("color", colours);
+  const material = new MeshBasicMaterial({
+    transparent: true,
+    vertexColors: true,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const transform = new Matrix4();
+  const batch = (size: number) => {
+    const mesh = new InstancedMesh(shape, material, size);
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    container.add(mesh);
+    return mesh;
+  };
+  let mesh = batch(8);
+  return {
+    begin: (size: number) => {
+      if (size > mesh.instanceMatrix.count) {
+        mesh.removeFromParent();
+        mesh.dispose();
+        mesh = batch(2 ** Math.ceil(Math.log2(size)));
+      }
+      mesh.count = 0;
+    },
+    add: (x: number, y: number, z: number, scale: number) => {
+      transform.makeScale(0.55 * scale, 1, 0.5 * scale).setPosition(x, y + 0.016, z);
+      mesh.setMatrixAt(mesh.count++, transform);
+    },
+    finish: () => {
+      mesh.visible = mesh.count > 0;
+      if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
+    },
+    dispose: () => {
+      mesh.removeFromParent();
+      mesh.dispose();
+      shape.dispose();
+      material.dispose();
     },
   };
 };

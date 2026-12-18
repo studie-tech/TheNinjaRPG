@@ -38,6 +38,7 @@ import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import {
   createChaseCamera,
   createSectorWalker,
+  createTravelCompass,
 } from "@/libs/rendering/world3d/exploration";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createWorldSector } from "@/libs/rendering/world3d/sector";
@@ -109,7 +110,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   const markerMaterial = new MeshStandardMaterial({ color: "#b49851", roughness: 0.8 });
   const lineMaterial = new LineBasicMaterial({ color: "#67ead4", depthWrite: false });
   const route = new Line(new BufferGeometry(), lineMaterial);
-  game.scene.add(route);
+  const compass = createTravelCompass();
+  game.scene.add(route, compass.group);
   let disposed = false,
     paused = false,
     generation = 0,
@@ -410,13 +412,13 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       viewerId = snapshot.viewer?.userId;
       viewportHeight =
         game.canvas.clientHeight || game.canvas.getBoundingClientRect().height;
-      const switchedView = !!snapshot.thirdPerson !== !!chase;
-      if (snapshot.thirdPerson && !chase) {
+      const switchedView = !!entry && !!snapshot.thirdPerson !== !!chase;
+      if (snapshot.thirdPerson && !chase && entry) {
         chase = createChaseCamera(game.canvas, game.controls.getAzimuthalAngle(), wake);
         game.setPerspective(chase.camera);
         game.canvas.setAttribute(
           "aria-label",
-          "Third-person travel. Drag to look around, scroll to change distance, use WASD or tap to walk.",
+          "Third-person travel. Drag to look around, scroll or pinch for an overhead view, use WASD or tap to walk.",
         );
         manualCamera = false;
       } else if (!snapshot.thirdPerson && chase) {
@@ -477,25 +479,28 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         snapshot.motionSteps,
         snapshot.weatherTime,
       );
+      const viewer = actors.records.get(`user:${viewerId}`);
       const own =
-        actors.records.get(`user:${snapshot.viewer?.userId}`)?.root.position ??
-        point(snapshot.sector, snapshot.col, snapshot.row);
+        viewer?.root.position ?? point(snapshot.sector, snapshot.col, snapshot.row);
       const focus = snapshot.cameraFocus && anchorPose(snapshot.cameraFocus);
       let cameraMoving = switchedView;
       if (own && chase) {
         cameraMoving =
-          chase.follow(own, now, () =>
-            [...sectors.values()].flatMap(({ model }) => [
-              model.terrain.container,
-              model.structures.container,
-              model.walls.container,
-              model.scenery.container,
-            ]),
+          chase.follow(
+            own,
+            now,
+            () =>
+              [...sectors.values()].flatMap(({ model }) => [
+                model.terrain.container,
+                model.structures.container,
+                model.walls.container,
+                ...model.scenery.container.children.filter(
+                  (child) => child.userData.locationId,
+                ),
+              ]),
+            reduced,
           ) || switchedView;
-        if (switchedView) {
-          const viewer = actors.records.get(`user:${viewerId}`);
-          if (viewer) viewer.yaw = chase.yaw() + Math.PI;
-        }
+        if (switchedView && viewer) viewer.yaw = chase.yaw() + Math.PI;
       } else if (own && !manualCamera) {
         const target = focus
           ? new Vector3(
@@ -512,6 +517,13 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         game.controls.target.add(shift);
         game.controls.update();
       }
+      if (viewer && chase)
+        compass.update(
+          viewer.root.position,
+          viewer.yaw,
+          pixelsPerMetre(viewer.root.position),
+        );
+      else compass.group.visible = false;
       game.camera.updateMatrixWorld(true);
       let targetZoom = preferredZoom;
       if (!chase && own && focus && !manualCamera) {
@@ -981,6 +993,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     document.removeEventListener("visibilitychange", walker.stop);
     document.removeEventListener("focusin", walker.stop);
     chase?.dispose();
+    compass.dispose();
     actors.dispose();
     weather.dispose();
     markerGeometry.dispose();
@@ -1042,6 +1055,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     setBackground: (_map: NormalizedSectorMap) => {
       actorSignature = [];
       wake();
+    },
+    resetCamera: () => {
+      const viewer = actors.records.get(`user:${viewerId}`);
+      chase?.reset((viewer?.yaw ?? Math.PI) + Math.PI);
     },
     recenter: () => {
       manualCamera = false;

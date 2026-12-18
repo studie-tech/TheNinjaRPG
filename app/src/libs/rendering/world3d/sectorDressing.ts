@@ -7,8 +7,17 @@ import {
   isOnVillageRoad,
 } from "@/libs/rendering/villageLandscape";
 import type { WorldSceneryCatalog } from "@/libs/rendering/world3d/sceneryLayout";
-import type { StructureSite } from "@/libs/rendering/world3d/structureLayout";
-import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import {
+  insideStructure,
+  type StructureSite,
+  structureFootprint,
+} from "@/libs/rendering/world3d/structureLayout";
+import {
+  sectorGroundPoint,
+  WORLD_HEX_RADIUS,
+  worldGroundHeight,
+  worldGroundPoint,
+} from "@/libs/rendering/world3d/terrain";
 import { getSectorTileKey } from "@/libs/sector-map/validation";
 
 export type SectorDressing = {
@@ -83,24 +92,19 @@ export const dressSector = (
   };
   const occupied: { x: number; z: number }[] = [];
   const clear = new Set(plan.anchors.map((a) => getSectorTileKey(a.x, a.y)));
-  const doors = plan.sites.map(({ point, yaw, definition }) => {
-    const dx = Math.sin(yaw),
-      dz = Math.cos(yaw);
-    const { x, z } = definition?.entrance ?? { x: 0, z: 0 };
-    return {
-      point,
-      dx,
-      dz,
-      x: point.x - z * dx - x * dz,
-      z: point.z - z * dz + x * dx,
-    };
-  });
-  // Tall trees and props may have been placed before the building's orientation was known.
+  const doors = plan.sites;
+  const buildings = doors.flatMap(({ point, yaw, definition }) =>
+    definition ? [structureFootprint(point, definition, yaw)] : [],
+  );
   const insideBuilding = (x: number, z: number, padding: number) =>
-    doors.some(
-      (d) =>
-        Math.abs((x - d.x) * d.dz - (z - d.z) * d.dx) < 4.1 + padding &&
-        Math.abs((x - d.x) * d.dx + (z - d.z) * d.dz) < 3.55 + padding,
+    buildings.some((box) => insideStructure(box, x, z, padding));
+  const width = plan.roads.nodes[0]?.tile.width;
+  const onPath = (x: number, z: number, margin: number) =>
+    width !== undefined &&
+    isOnVillageRoad(
+      sectorGroundPoint({ x, z }, width),
+      plan.roads,
+      (width * margin) / (2 * WORLD_HEX_RADIUS),
     );
   for (const [id, group] of groups) {
     group.matrices = group.matrices.filter(({ elements: m }) => {
@@ -109,8 +113,10 @@ export const dressSector = (
       const height = Math.hypot(m[0], m[2]) * group.definition.displayHeight;
       if (
         !group.locationId &&
-        height > 1.3 &&
-        insideBuilding(x, z, Math.min(1.5, height * 0.22))
+        (insideBuilding(x, z, Math.min(1.6, height * 0.28)) ||
+          (height > 1.3 &&
+            (onPath(x, z, 0.28) ||
+              doors.some((d) => Math.hypot(d.point.x - x, d.point.z - z) < 1.9))))
       )
         return false;
       if (group.locationId || height > 1.3) occupied.push({ x, z });
@@ -150,14 +156,19 @@ export const dressSector = (
       z = p.z + dz * 1.14;
     const tree = random() < (village ? 0.44 : 0.22);
     if (
-      insideBuilding(x, z, tree ? 1.7 : 0.55) ||
+      insideBuilding(x, z, tree ? 1.7 : 0.9) ||
+      onPath(x, z, 0.45) ||
       doors.some((d) => Math.hypot(d.point.x - x, d.point.z - z) < 3.25) ||
       !awayFromProps(x, z, tree ? 3.25 : 2.1)
     )
       continue;
     if (tree || village) {
       add(
-        tree ? set.tree : set.bush,
+        tree
+          ? set === regional.ground && village && random() < 0.45
+            ? "woodland.oak"
+            : set.tree
+          : set.bush,
         x,
         y,
         z,
@@ -176,6 +187,21 @@ export const dressSector = (
       0.39 + random() * 0.24,
       yaw + 1.6,
     );
+  }
+  // Stagger a narrower inner crown in the same instance batch so daylight
+  // cannot show between the conifer's wide outer tiers at walking height.
+  const crown = new Matrix4()
+    .makeRotationY(Math.PI / 7)
+    .multiply(new Matrix4().makeScale(0.79, 0.835, 0.79));
+  for (const tree of [regional.ice.tree, regional.ground.tree]) {
+    const id = names.get(tree);
+    const group = id && groups.get(id);
+    if (!group) continue;
+    const count = group.matrices.length;
+    for (let i = 0; i < count; i++) {
+      const trunk = group.matrices[i];
+      if (trunk) group.matrices.push(trunk.clone().multiply(crown));
+    }
   }
   if (doors.length < 2) return;
   // Place intermittent pairs along the road verge, leaving junctions and bridges open.
@@ -225,9 +251,14 @@ export const dressSector = (
     const place = (name: string, lateral: number, forward: number, scale: number) => {
       const x = point.x + lateral * Math.cos(yaw) + forward * Math.sin(yaw);
       const z = point.z - lateral * Math.sin(yaw) + forward * Math.cos(yaw);
-      add(name, x, point.y, z, scale, yaw);
+      if (onPath(x, z, 0.28) || !awayFromProps(x, z, 1.8) || insideBuilding(x, z, 0.1))
+        return false;
+      add(name, x, point.y, z, scale, yaw + (lateral < 0 ? Math.PI : 0));
+      occupied.push({ x, z });
+      return true;
     };
-    place("camp.lantern-post", side * 1.43, 0.42, 0.94);
+    if (!place("camp.lantern-post", side * 1.43, 0.42, 0.91))
+      place("camp.lantern-post", -side * 1.43, 0.42, 0.91);
     if (["/itemshop", "/blackmarket", "/ramenshop", "/bank"].includes(definition.route))
       place("camp.crates-wide", -side * 1.33, 0.13, 0.62);
   }

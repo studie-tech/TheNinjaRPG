@@ -20,6 +20,7 @@ import {
 } from "@/libs/rendering/world3d/sceneryLayout";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { WORLD_ASSET_SOURCES } from "@/libs/rendering/worldAssetSources";
+import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import { deferred } from "../../setup/deferred";
 
 const ground = () =>
@@ -65,6 +66,9 @@ describe("physical scenery layout", () => {
     const tile = grid.toArray()[0]!;
     const catalog: WorldSceneryCatalog = published;
     for (const source of catalog.sources) {
+      tile.spec = BUILTIN_TERRAINS_BY_KEY.get(
+        source.profile.startsWith("ice.floe-") ? "ocean" : "ground",
+      );
       const sprite = description({
         image: source.image,
         frame: source.frame,
@@ -77,6 +81,24 @@ describe("physical scenery layout", () => {
       expect(group?.definition).toBe(catalog.models[source.profile]);
       expect(group?.matrices).toHaveLength(1);
     }
+  });
+
+  it("keeps ice floes off solid ground", () => {
+    const grid = ground(),
+      tile = grid.toArray()[0]!;
+    tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ground");
+    const source = published.sources.find((entry) =>
+      entry.profile.startsWith("ice.floe-"),
+    )!;
+    const sprite = description({
+      image: source.image,
+      frame: source.frame,
+      x: tile.x,
+      groundY: tile.y,
+    });
+    const result = worldSceneryLayout([sprite], grid, published);
+    expect(result.missingAssets).toBe(0);
+    expect(result.groups.size).toBe(0);
   });
 
   it("resolves every static camp prop through its exact artwork identity", () => {

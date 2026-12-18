@@ -65,16 +65,21 @@ export const worldSceneryLayout = (
       missingAssets++;
       continue;
     }
+    if (!locationId && profile.startsWith("ice.floe-") && !tile.spec?.isWater) continue;
+    // Ground litter shares a projected sprite size with clumps of grass, but lies flat.
+    const litter =
+      !locationId &&
+      /^ground-detail\.(moss|leaves|roots|twigs|snow-needles|dry-twigs)-/.test(profile);
+    const size = litter ? scale * 0.45 : scale;
     const point = worldGroundPoint(contact, tile.width);
     const yaw =
-      description.rotation ||
-      (!locationId && definition.randomRotation
+      litter || (!locationId && definition.randomRotation && !description.rotation)
         ? alea(description.id)() * Math.PI * 2
-        : 0);
+        : (description.rotation ?? 0);
     const matrix = new Matrix4().compose(
-      new Vector3(point.x, worldGroundHeight(tile), point.z),
+      new Vector3(point.x, worldGroundHeight(tile) - (litter ? 0.012 : 0), point.z),
       new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw),
-      new Vector3(scale, scale, scale),
+      new Vector3(size, size, size),
     );
     // Sparse destinations retain their own click owner, as village campuses do; spatial cells cannot mix their identities.
     const key = locationId ? JSON.stringify([profile, locationId]) : profile;

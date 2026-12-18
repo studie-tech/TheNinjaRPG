@@ -177,7 +177,10 @@ export const createWorldWeather3d = (options: {
         camera,
       );
       moving = strength > 0 && (!cloudy || (shadows && sun.day > 0));
-      if (strength > 0) {
+      // An elevated overview sees the same haze as the street below.
+      const heightFade =
+        "fov" in camera ? Math.max(1, (camera.position.y - target.y) / 38) : 1;
+      if (strength > 0 || (heightFade > 1 && originalFog instanceof FogExp2)) {
         stormColour
           .set(weather.kind === "sandstorm" ? "#b59d79" : "#a4b7c8")
           .multiplyScalar(
@@ -192,6 +195,7 @@ export const createWorldWeather3d = (options: {
               : weather.kind === "clouds"
                 ? 0.002
                 : 0.005);
+        fog.density /= heightFade;
         options.scene.fog = fog;
       } else if (options.scene.fog === fog) options.scene.fog = originalFog;
       falling = strength > 0 && weather.kind !== "clouds";

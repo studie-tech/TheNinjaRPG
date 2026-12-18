@@ -30,6 +30,10 @@ describe("3D structure placement", () => {
   it("resolves every settlement service to its own model through the CDN alias", () => {
     const ground = grid();
     for (const [id, definition] of Object.entries(published.structures)) {
+      const { x, z, width, depth } = definition.footprint;
+      expect([x, z, width, depth].every(Number.isFinite)).toBeTrue();
+      expect(width).toBeGreaterThan(0);
+      expect(depth).toBeGreaterThan(0);
       const art = WORLD_STRUCTURE_ART[id] ?? definition;
       const [site] = worldStructureLayout(
         [

@@ -3,6 +3,7 @@ import { BoxGeometry, Mesh, MeshBasicMaterial } from "three";
 import {
   createChaseCamera,
   createSectorWalker,
+  createTravelCompass,
 } from "@/libs/rendering/world3d/exploration";
 import { worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import {
@@ -117,4 +118,48 @@ it("lifts the view over a low wall and restores the preferred angle on clear gro
   chase.dispose();
   wall.geometry.dispose();
   wall.material.dispose();
+});
+
+it("zooms from behind the player into the sector overview and resets at the new footing", () => {
+  const canvas = document.createElement("canvas");
+  const chase = createChaseCamera(canvas, 0, vi.fn());
+  const foot = { x: 1, y: 0, z: 2 };
+  const range = () => chase.camera.position.distanceTo(chase.target);
+  chase.follow(foot, 0, () => []);
+  const initial = range();
+  expect(chase.camera.position.z).toBeCloseTo(foot.z + 5);
+  for (let i = 0; i < 5; i++)
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 850, cancelable: true }));
+  expect(chase.follow(foot, 50, () => [])).toBeTrue();
+  expect(range()).toBeGreaterThan(initial);
+  const halfway = range();
+  foot.x += 8;
+  chase.follow(foot, 500, () => [], true);
+  expect(range()).toBeGreaterThan(halfway);
+  expect(range()).toBeGreaterThan(100);
+  expect(chase.camera.fov).toBe(32);
+  expect(chase.camera.position.y).toBeGreaterThan(chase.camera.position.z - foot.z);
+  expect(chase.target.clone().project(chase.camera).y).toBeCloseTo(0);
+  chase.reset(Math.PI / 2);
+  chase.follow(foot, 700, () => [], true);
+  expect(chase.camera.position.x).toBeCloseTo(foot.x + 5);
+  expect(chase.camera.position.z).toBeCloseTo(foot.z);
+  expect(range()).toBeCloseTo(initial);
+  expect(chase.camera.fov).toBe(49);
+  chase.dispose();
+});
+
+it("keeps the overhead heading marker at a fixed screen size and hides it on the street", () => {
+  const compass = createTravelCompass();
+  const foot = { x: 4, y: 0, z: 3 };
+  compass.update(foot, 0, 110);
+  expect(compass.group.visible).toBeFalse();
+  for (const density of [6, 12]) {
+    compass.update(foot, Math.PI / 2, density);
+    expect(compass.group.visible).toBeTrue();
+    expect(compass.group.rotation.y).toBeCloseTo(Math.PI / 2);
+    expect(compass.group.scale.x * density).toBeCloseTo(1);
+    expect(compass.group.position.x).toBe(4);
+  }
+  compass.dispose();
 });

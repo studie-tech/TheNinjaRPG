@@ -1,4 +1,16 @@
-import { type Object3D, PerspectiveCamera, Raycaster, Vector3 } from "three";
+import {
+  Group,
+  MathUtils,
+  Mesh,
+  MeshBasicMaterial,
+  type Object3D,
+  Path,
+  PerspectiveCamera,
+  Raycaster,
+  Shape,
+  ShapeGeometry,
+  Vector3,
+} from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type {
   TravelSceneOptions,
@@ -161,13 +173,17 @@ export const createChaseCamera = (
   yaw: number,
   wake: () => void,
 ) => {
-  const camera = new PerspectiveCamera(49, 1, 0.06, 180);
+  const camera = new PerspectiveCamera(49, 1, 0.06, 380);
   const boom = new PerspectiveCamera();
-  boom.position.set(5 * Math.sin(yaw), 2.15, 5 * Math.cos(yaw));
+  const home = (heading: number) =>
+    boom.position.set(5 * Math.sin(heading), 2.15, 5 * Math.cos(heading));
+  home(yaw);
   const orbit = new OrbitControls(boom, canvas);
+  camera.userData.travelTarget = orbit.target;
   orbit.enablePan = false;
   orbit.minDistance = 2.4;
-  orbit.maxDistance = 10;
+  orbit.maxDistance = 116;
+  orbit.zoomSpeed = 1.8;
   orbit.minPolarAngle = 0.36;
   orbit.maxPolarAngle = Math.PI * 0.49;
   orbit.rotateSpeed = 0.68;
@@ -181,6 +197,7 @@ export const createChaseCamera = (
     sight = new Vector3();
   let clearance = Infinity,
     lift = 0,
+    reach = orbit.getDistance(),
     distance = Infinity,
     previous = 0,
     checked = -Infinity;
@@ -188,21 +205,56 @@ export const createChaseCamera = (
     camera,
     target: orbit.target,
     yaw: () => orbit.getAzimuthalAngle(),
+    reset: (heading: number) => {
+      home(heading).add(orbit.target);
+      checked = -Infinity;
+      orbit.update();
+      wake();
+    },
     follow: (
       foot: { x: number; y: number; z: number },
       now: number,
       obstacles: () => Object3D[],
+      reducedMotion = false,
     ) => {
-      const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-      if (aspect && aspect !== camera.aspect) {
-        camera.aspect = aspect;
-        camera.updateProjectionMatrix();
-      }
+      const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
       direction.subVectors(boom.position, orbit.target);
       orbit.target.set(foot.x, foot.y + 1.17, foot.z);
       boom.position.copy(orbit.target).add(direction);
-      const length = direction.length();
-      if (
+      const requested = direction.length();
+      const elapsed = Math.max(0, now - previous) / 1000;
+      reach =
+        reducedMotion || Math.abs(requested - reach) < 0.01
+          ? requested
+          : MathUtils.damp(reach, requested, 15, elapsed);
+      // The same orbit opens into a high, flatter view. Keep the player at the
+      // centre and use the same heading for picking and walking at every scale.
+      const overhead = MathUtils.smoothstep(reach, 6, 32);
+      const fov = 49 - 17 * overhead;
+      const length = reach * (1 + 0.35 * overhead);
+      const near = 0.06 + overhead;
+      if (camera.aspect !== aspect || camera.fov !== fov) {
+        camera.aspect = aspect;
+        camera.fov = fov;
+        camera.near = near;
+        camera.updateProjectionMatrix();
+      }
+      const pitch = MathUtils.lerp(
+        Math.PI / 2 - orbit.getPolarAngle(),
+        Math.atan2(40, 35),
+        overhead,
+      );
+      direction.setFromSphericalCoords(
+        length,
+        Math.PI / 2 - pitch,
+        orbit.getAzimuthalAngle(),
+      );
+      const clearRoofs = MathUtils.smoothstep(reach, 7, 17);
+      if (clearRoofs === 1) {
+        clearance = Infinity;
+        lift = 0;
+        checked = -Infinity;
+      } else if (
         now - checked > 400 ||
         lastTarget.distanceToSquared(orbit.target) > 0.008 ||
         lastBoom.distanceToSquared(direction) > 0.008
@@ -211,7 +263,6 @@ export const createChaseCamera = (
         checked = now;
         lastTarget.copy(orbit.target);
         const meshes = obstacles();
-        const pitch = Math.asin(direction.y / length);
         let yaw = orbit.getAzimuthalAngle();
         ray.far = length + 0.2;
         const freeDistance = (angle: number, heading: number) => {
@@ -234,7 +285,7 @@ export const createChaseCamera = (
         clearance = freeDistance(pitch, yaw);
         lift = 0;
         // Start on an open side of the street. After entry only the player turns the view.
-        if (firstView && clearance < 3) {
+        if (firstView && previous === 0 && clearance < 3) {
           for (const turn of [1, -1, 2, -2, 3]) {
             const heading = yaw + (turn * Math.PI) / 3;
             const free = freeDistance(pitch, heading);
@@ -260,22 +311,88 @@ export const createChaseCamera = (
           if (angle >= 1.52) break;
         }
       }
-      const available = Math.min(length, clearance);
-      distance = Math.min(available, distance + Math.max(0, now - previous) * 0.009);
+      const available = MathUtils.lerp(
+        Math.min(length, Math.max(2.4, clearance)),
+        length,
+        clearRoofs,
+      );
+      distance =
+        reducedMotion || reach !== requested || clearRoofs > 0
+          ? available
+          : Math.min(available, distance + elapsed * 9);
       previous = now;
       direction.setFromSphericalCoords(
         distance,
-        orbit.getPolarAngle() - lift,
+        Math.PI / 2 - pitch - lift * (1 - clearRoofs),
         orbit.getAzimuthalAngle(),
       );
       camera.position.copy(orbit.target).add(direction);
       camera.lookAt(orbit.target);
       camera.updateMatrixWorld(true);
-      return distance < available;
+      return distance < available || reach !== requested;
     },
     dispose: () => {
       orbit.removeEventListener("change", wake);
       orbit.dispose();
+    },
+  };
+};
+
+/** A small floor compass keeps the player and their heading readable above the rooftops. */
+export const createTravelCompass = () => {
+  const group = new Group();
+  const ring = (
+    radius: number,
+    hole: number,
+    tip: number,
+    angle: number,
+    color: string,
+    order: number,
+  ) => {
+    const shape = new Shape();
+    const front = Math.PI * 1.5;
+    shape.absarc(0, 0, radius, front + angle, front + 2 * Math.PI - angle, false);
+    shape.lineTo(0, -tip);
+    shape.closePath();
+    const centre = new Path();
+    centre.absarc(0, 0, hole, 0, Math.PI * 2, true);
+    shape.holes.push(centre);
+    const mesh = new Mesh(
+      new ShapeGeometry(shape, 24),
+      new MeshBasicMaterial({
+        color,
+        transparent: true,
+        depthWrite: false,
+        depthTest: false,
+        fog: false,
+        toneMapped: false,
+      }),
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.renderOrder = order;
+    group.add(mesh);
+    return mesh;
+  };
+  const border = ring(13, 8, 21, 0.44, "#30241d", 10);
+  const gold = ring(12, 9, 19, 0.36, "#ffda79", 11);
+  group.visible = false;
+  return {
+    group,
+    update: (foot: { x: number; y: number; z: number }, yaw: number, scale: number) => {
+      const opacity = 1 - MathUtils.smoothstep(scale, 14, 26);
+      group.visible = opacity > 0 && scale > 0;
+      if (!group.visible) return;
+      border.material.opacity = gold.material.opacity = opacity;
+      group.position.set(foot.x, foot.y + 0.05, foot.z);
+      group.rotation.y = yaw;
+      group.scale.setScalar(1 / scale);
+    },
+    dispose: () => {
+      group.removeFromParent();
+      for (const mesh of [border, gold]) {
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
     },
   };
 };

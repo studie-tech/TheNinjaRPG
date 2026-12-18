@@ -1,33 +1,22 @@
-import { Footprints, Map as MapIcon, Navigation } from "lucide-react";
+import { LocateFixed, Navigation } from "lucide-react";
 import type { PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import type { Footing } from "@/libs/sector-map/footing";
 
-export const TravelViewButton = ({
-  thirdPerson,
-  toggle,
-}: {
-  thirdPerson: boolean;
-  toggle: () => void;
-}) => {
-  const label = thirdPerson ? "Return to overhead map" : "Walk in third person";
-  const Icon = thirdPerson ? MapIcon : Footprints;
-  return (
-    <Button
-      data-map-hud=""
-      type="button"
-      size="icon"
-      variant="outline"
-      aria-pressed={thirdPerson}
-      aria-label={label}
-      title={label}
-      onClick={toggle}
-      className="bg-background/90 shadow-md"
-    >
-      <Icon className="h-5 w-5" />
-    </Button>
-  );
-};
+export const TravelCameraReset = ({ reset }: { reset: () => void }) => (
+  <Button
+    data-map-hud=""
+    type="button"
+    size="icon"
+    variant="outline"
+    aria-label="Reset camera behind character"
+    title="Reset camera behind character"
+    onClick={reset}
+    className="bg-background/90 shadow-md"
+  >
+    <LocateFixed className="h-5 w-5" />
+  </Button>
+);
 
 export const TravelStick = ({ steer }: { steer: (input: Footing) => void }) => {
   const update = (event: PointerEvent<HTMLButtonElement>) => {
@@ -72,7 +61,7 @@ export const TravelStick = ({ steer }: { steer: (input: Footing) => void }) => {
         </span>
       </button>
       <span className="hidden rounded-md bg-black/60 px-3 py-1 text-xs text-white md:block">
-        WASD to walk · Drag to look
+        WASD to walk · Drag to look · Scroll to zoom
       </span>
     </div>
   );

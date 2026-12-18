@@ -25,6 +25,7 @@ const definition = (palette = true) => ({
   sourceImage: "https://uploadthing.b-cdn.net/f/test-art",
   model: reference,
   entrance: { x: 0, y: 0, z: 1 },
+  footprint: { x: 0, z: 0, width: 1, depth: 1 },
   ...(palette ? { palette: { ...reference, width: 64, height: 1 } } : {}),
 });
 const site = (palette = true) => ({

@@ -127,13 +127,15 @@ export const createWorldSector = async (options: {
           options.signal,
           16,
           options.compactScenery,
-          {
-            sector: data.sector,
-            sites,
-            roads: roadLayout,
-            walls: wallsToClear,
-            anchors: data.map.anchors,
-          },
+          options.lightLayout
+            ? undefined
+            : {
+                sector: data.sector,
+                sites,
+                roads: roadLayout,
+                walls: wallsToClear,
+                anchors: data.map.anchors,
+              },
         ),
         createWorldRoads(grid, roads, data.sector, {
           entrances: sites.map((site) => site.point),

@@ -211,3 +211,26 @@ describe("physical village lanes", async () => {
     expect(material).toHaveBeenCalledTimes(1);
   });
 });
+
+it("paves the centre of three adjoining ground lanes", async () => {
+  const grid = createHexGrid(40, 3, 3, { x: 0, y: 0 }).map((tile) => {
+    tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ground");
+    tile.terrace = 0;
+    return tile;
+  });
+  const roads = new Set(["0,1", "1,0", "1,1"]);
+  const layout = getVillageRoadLayout(grid, roads);
+  expect(layout.segments).toHaveLength(3);
+  const centres = layout.nodes.map((node) => worldGroundPoint(node, node.tile.width));
+  const view = probe(await buildWorldRoadLayout(grid, roads, 724, { layout }));
+  try {
+    expect(
+      view.hit(
+        centres.reduce((n, p) => n + p.x, 0) / 3,
+        centres.reduce((n, p) => n + p.z, 0) / 3,
+      ),
+    ).toBeDefined();
+  } finally {
+    view.dispose();
+  }
+});
