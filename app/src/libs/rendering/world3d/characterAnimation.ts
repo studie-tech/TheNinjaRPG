@@ -77,7 +77,7 @@ type OutfitMotionSources = {
   gloveClearance?: CharacterBody;
   jacketGloves?: boolean;
   sash?: boolean;
-  wideWaist?: boolean;
+  wideIdle?: boolean;
   armClearance?: "punch" | "weapon" | "paired" | "throw";
   shieldArm?: 1 | -1;
   raisedGrip?: "staff" | "wide" | "lantern" | "shield";
@@ -261,7 +261,7 @@ const fitWeaponMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     return shieldGuard(clip, sources.shieldArm);
   if (
     (sources.walkClearance && clip.name === "walk") ||
-    (sources.wideWaist && sources.gloveClearance === "male" && clip.name === "idle")
+    (sources.wideIdle && clip.name === "idle")
   )
     return turnUpperArms(
       clip,
@@ -271,7 +271,7 @@ const fitWeaponMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     clip,
     sources.gloveClearance,
     sources.jacketGloves,
-    sources.sash || sources.wideWaist,
+    sources.sash,
     sources.raisedJewelry && clip.name === "die",
   );
   if (

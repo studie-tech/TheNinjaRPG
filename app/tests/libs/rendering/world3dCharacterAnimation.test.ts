@@ -857,7 +857,7 @@ it("keeps both sleeves clear of the belt without changing the walking loop", () 
     expect(track.values.slice(0, 4)).toEqual(track.values.slice(-4));
   const male = { motions: references.male, cloth: [], gloveClearance: "male" as const };
   expect(composeCharacterOutfitMotion(idle, male)).toBe(idle);
-  expect(composeCharacterOutfitMotion(idle, { ...male, wideWaist: true })).not.toBe(
+  expect(composeCharacterOutfitMotion(idle, { ...male, wideIdle: true })).not.toBe(
     idle,
   );
   expect(fitted.tracks[0]?.values[2]).toBeGreaterThan(0);
@@ -920,13 +920,13 @@ it("settles the jacket cuff after the palm clears the ground during a fall", () 
   );
   const fall = new AnimationClip("die", 1, [elbow]);
   for (const body of ["male", "female"] as const) {
-    for (const wideWaist of [false, true]) {
+    for (const sash of [false, true]) {
       const fitted = composeCharacterOutfitMotion(fall, {
         motions: references[body],
         cloth: [],
         gloveClearance: body,
         jacketGloves: true,
-        wideWaist,
+        sash,
       });
       const values = fitted.tracks[0]?.values ?? [];
       expect([...values.slice(4, 12)]).toEqual([...rest, ...rest]);
