@@ -6513,7 +6513,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "drowned-gatekeeper", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "drowned-gatekeeper", color: "brown" },
+          { slot: "HAND_1", profile: "tide-anchor", color: "brown" },
+        ],
       },
       files: ["YyxuQxc-OahHuIjbv7Iti.webp", "thumbnail-F52YANI5Bw_KSKqWrkimQ.png"],
     },
@@ -6535,7 +6538,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "garden-sentinel", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "garden-sentinel", color: "brown" },
+          { slot: "HAND_1", profile: "sentinel-leaves", color: "brown" },
+        ],
       },
       files: [
         "ai-sprite-20261019-v3-_OluNOjftyWpMim3pKLrn-main-9890c06171f4.webp",
@@ -6590,7 +6596,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "titanic-destruction", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "titanic-destruction", color: "brown" },
+          { slot: "HAND_1", profile: "inferno-edge", color: "brown" },
+        ],
       },
       files: [
         "ai-sprite-20261018-Mzl0Xd5NeBqjsDYV__YVx-main-3f9e84e85d51.webp",
@@ -6706,7 +6715,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "shimo-no-seirei", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "shimo-no-seirei", color: "brown" },
+          { slot: "HAND_1", profile: "starfall-scepter", color: "brown" },
+        ],
       },
       files: [
         "ai-sprite-20261018-nwdAs6QF4NG4huwhh5vmz-main-390f497021d8.webp",
@@ -6739,7 +6751,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "kori-no-seirei", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "kori-no-seirei", color: "brown" },
+          { slot: "HAND_1", profile: "frost-chime", color: "brown" },
+        ],
       },
       files: [
         "ai-sprite-20261019-v3-H9Ozvg5YEwdaLTBKaF7aP-main-7005b755358f.webp",
