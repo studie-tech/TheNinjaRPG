@@ -198,6 +198,8 @@ const cloakedPaperFanTurn = {
 };
 const cloakedPaperFanClips = new WeakMap<AnimationClip, AnimationClip>();
 const paperFanClips = new WeakMap<AnimationClip, AnimationClip>();
+const knifeStride = { rightHand: new Vector3(-7, 0, 0) };
+const knifeStrides = new WeakMap<AnimationClip, AnimationClip>();
 const lanternTurn = { leftHand: new Vector3(-15, 0, 0) };
 const lanternClips = new WeakMap<AnimationClip, AnimationClip>();
 const restingDaggers = {
@@ -228,7 +230,10 @@ const axeGuards = new WeakMap<AnimationClip, AnimationClip>();
 const splitGuards = new WeakMap<AnimationClip, AnimationClip>();
 const staffGuard = { right: new Vector3(0, 15, -15) };
 const staffCarryTurn = { right: new Vector3(0, 0, -10) };
-const staffRecovery = { rightHand: new Vector3(-10, 20, -20) };
+const staffRecovery = {
+  right: new Vector3(-3, 0, 0),
+  rightHand: new Vector3(-10, 20, -20),
+};
 const staffPunch = { rightHand: new Vector3(21, 0, 0) };
 const staffGuards = new WeakMap<AnimationClip, AnimationClip>();
 const caseGuard = {
@@ -393,6 +398,14 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   // Guide the off-hand blade outside the ponytail during the windup.
   if (sources.leftCarry === "cleaver" && clip.name === "thrust")
     arms = turnUpperArms(arms, "leftWideCarry");
+  // Keep the paired lantern outside the blade and the hood as the arms cross.
+  if (
+    sources.raisedGrip === "lantern" &&
+    (clip.name === "hurt" || clip.name === "punch" || clip.name === "thrust")
+  )
+    arms = turnUpperArms(arms, "lanternGuard");
+  if (sources.rightCarry === "dagger" && clip.name === "walk")
+    arms = turnForearms(arms, knifeStride, knifeStrides);
   if (sources.plateArmor) arms = fitPlateArms(arms, sources);
   if (sources.rightCarry === "axe" && clip.name === "block") {
     if (sources.leftCarry === "cleaver")
@@ -411,6 +424,7 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     if (sources.leftCarry === "case") arms = turnForearms(arms, caseDrop, caseGuards);
     if (sources.leftCarry === "case" || pairedDaggers)
       arms = turnUpperArms(arms, "caseRelease");
+    if (sources.leftCarry === "lantern") return turnUpperArms(arms, "lanternRelease");
     if (sources.leftCarry === "bow") return turnUpperArms(arms, "bow");
     if (
       sources.leftCarry === "shield" ||
@@ -701,6 +715,8 @@ const upperArmClips = {
   shaftRelease: upperArmFit(1, Math.hypot(15, 10), new Vector3(0, 3, 2)),
   swordRelease: upperArmFit(1, Math.hypot(28, 13), new Vector3(0, 28, -13)),
   leftGuard: upperArmFit(1, 10, new Vector3(0, 1, 0)),
+  lanternGuard: upperArmFit(1, 7, new Vector3(0, 1, 0)),
+  lanternRelease: upperArmFit(1, 3, new Vector3(-1, 0, 0)),
   leftRelease: upperArmFit(1, 25, new Vector3(0, 1, 0)),
   leftStride: upperArmFit(1, 17),
   bladeRelease: upperArmFit(1, Math.hypot(14, 14), new Vector3(0, 1, 1)),
@@ -798,6 +814,7 @@ const upperArmWeight = (
     fit === "shaftRelease" ||
     fit === "swordRelease" ||
     fit === "leftRelease" ||
+    fit === "lanternRelease" ||
     fit === "bladeRelease" ||
     fit === "axeRelease" ||
     fit === "caseRelease"
