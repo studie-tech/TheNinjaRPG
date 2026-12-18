@@ -1202,6 +1202,73 @@ describe("TutorialAssistant collapsed lesson", () => {
     }
   });
 
+  it("ignores unmeasured launcher rects without looping and dodges once laid out", () => {
+    const callbacks = new Set<() => void>();
+    const restoreResizeObserver = swapProperty(
+      globalThis,
+      "ResizeObserver",
+      class {
+        private callback: () => void;
+        constructor(callback: () => void) {
+          this.callback = callback;
+        }
+        observe(target: Element) {
+          if (target.hasAttribute("data-activity-dock")) callbacks.add(this.callback);
+        }
+        unobserve() {}
+        disconnect() {
+          callbacks.delete(this.callback);
+        }
+      },
+    );
+    try {
+      mocks.step = {
+        ...mocks.step,
+        action: "Tap the control.",
+        elementIds: ["lesson-control"],
+      };
+      collapse();
+      let launcherRect = new DOMRect(16, 260, 300, 0);
+      const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
+      const view = render(
+        <>
+          <button
+            type="button"
+            id="lesson-control"
+            ref={(element) => {
+              if (element)
+                element.getBoundingClientRect = () => new DOMRect(200, 220, 160, 48);
+            }}
+          >
+            Control
+          </button>
+          {assistantElement()}
+        </>,
+      );
+      const launcher = view.getByRole("button", { name: /^Open lesson/ });
+      launcher.getBoundingClientRect = () => launcherRect;
+      // Zero-height rect overlapping the target must neither dodge nor enter a layout loop.
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(dodges()).toBe(false);
+      // Zero-width rect must likewise stay uncached and not dodge.
+      launcherRect = new DOMRect(220, 260, 0, 44);
+      act(() => {
+        for (const callback of callbacks) callback();
+      });
+      expect(dodges()).toBe(false);
+      // Once laid out with non-zero dimensions, the launcher measures and dodges.
+      launcherRect = new DOMRect(16, 260, 300, 44);
+      act(() => {
+        for (const callback of callbacks) callback();
+      });
+      expect(dodges()).toBe(true);
+    } finally {
+      restoreResizeObserver();
+    }
+  });
+
   it("keeps the launcher at the foot and the scroll-down pointer above it for targets below the viewport", async () => {
     const restoreHeight = swapProperty(window, "innerHeight", 667);
     try {

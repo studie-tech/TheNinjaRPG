@@ -541,11 +541,13 @@ const CollapsedLesson: React.FC<
         ?.querySelector("[data-lesson-launcher]");
       if (launcher) {
         const rect = launcher.getBoundingClientRect();
-        const dodgeTop =
-          DODGED_PANEL_TOP_REM *
-          (Number.parseFloat(getComputedStyle(root).fontSize) || 16);
-        cached = { rect, dodgeTop, insetKey };
-        if (rect.height > 0) restRef.current = cached;
+        if (rect.width > 0 && rect.height > 0) {
+          const dodgeTop =
+            DODGED_PANEL_TOP_REM *
+            (Number.parseFloat(getComputedStyle(root).fontSize) || 16);
+          cached = { rect, dodgeTop, insetKey };
+          restRef.current = cached;
+        }
       }
     }
     const rest = cached?.rect;
