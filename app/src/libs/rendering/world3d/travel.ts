@@ -109,6 +109,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   const sectors = new Map<number, Sector>();
   const daylight = new Color("#c5deeb"),
     moonlight = new Color("#8fa6e4");
+  let windowLight = 0;
   const streetLights = lightVillage(game.scene, options.signal);
   const pending = new Set<AbortController>();
   const effects = game.visualEffects;
@@ -180,6 +181,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     for (const { model } of sectors.values()) {
       if (
         model.structures.blocksStep(stepRay.ray.origin, target) ||
+        model.scenery.trunks.blocksStep(stepRay.ray.origin, target) ||
         stepRay.intersectObject(model.walls.container, true).length
       )
         return true;
@@ -188,7 +190,12 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   };
   const walker = createSectorWalker(options, wake, blocked, ({ sector, col, row }) => {
     const ground = groundPoint(sector, col, row);
-    if (ground) return sectors.get(sector)?.model.structures.standingOffset(ground);
+    const model = sectors.get(sector)?.model;
+    if (ground && model)
+      return model.scenery.trunks.standingOffset(
+        ground,
+        model.structures.standingOffset(ground),
+      );
   });
   const detailDensity = (point: { x: number; y: number; z: number }) =>
     pixelsPerMetre(point) * (game.quality === "high" ? 1.24 : 1);
@@ -444,6 +451,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         game.canvas.setAttribute("aria-label", mapLabel);
         manualCamera = false;
       }
+      const turn = snapshot.enabled && chase ? walker.turn() : 0;
+      if (turn) chase?.rotate(turn, delta);
       const driving = entry && walker.update(snapshot, now, delta, chase?.yaw() ?? 0);
       const camera = screenCamera();
       camera.updateMatrixWorld(true);
@@ -510,6 +519,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
                 model.terrain.container,
                 model.structures.container,
                 model.walls.container,
+                model.scenery.trunks.obstacle,
                 ...model.scenery.container.children.filter(
                   (child) => child.userData.locationId,
                 ),
@@ -616,6 +626,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       game.lighting.ambient.color.copy(daylight).lerp(moonlight, dark);
       game.lighting.ambient.intensity =
         (0.65 + ambient * 1.35) * weather.light.ambient * (1 - 0.36 * dark);
+      windowLight = effects.localLights ? dark : 0;
       streetLights(
         sectors,
         target,
@@ -642,7 +653,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           ));
       // Interaction stays full-rate; slow ambient poses and weather share the decorative cadence.
       rate =
-        driving || moving || cameraMoving
+        driving || turn || moving || cameraMoving
           ? MAX_FRAME_RATE
           : ambientMotion
             ? AMBIENT_FRAME_RATE
@@ -675,7 +686,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   game.setBeforeRender((camera, shadow) => {
     const coverRange = game.quality === "low" ? 20 : game.quality === "high" ? 58 : 34;
     for (const { model } of sectors.values()) {
-      model.structures.updateDetail(structureDensity);
+      model.structures.updateDetail(structureDensity, windowLight);
       model.scenery.updateCulling(camera, shadow, coverRange);
     }
   });
@@ -965,7 +976,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     }
     if (!["w", "a", "s", "d", "q", "e"].includes(key)) return;
     event.preventDefault();
-    if (key !== "q" && key !== "e") walker.key(key);
+    walker.key(key);
   };
   document.addEventListener("keydown", drive, true);
   window.addEventListener("keyup", walker.release);

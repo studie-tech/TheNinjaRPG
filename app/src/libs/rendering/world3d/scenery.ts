@@ -6,8 +6,12 @@ import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import published from "@/libs/rendering/world3d/scenery.json";
-import { worldSceneryLayout } from "@/libs/rendering/world3d/sceneryLayout";
+import {
+  isWorldTree,
+  worldSceneryLayout,
+} from "@/libs/rendering/world3d/sceneryLayout";
 import type { SectorDressing } from "@/libs/rendering/world3d/sectorDressing";
+import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 
 /** Instance only scenery used by the sector; immutable geometry/materials remain with their bounded media leases. */
 export const createWorldScenery = async (
@@ -18,9 +22,11 @@ export const createWorldScenery = async (
   cellSize = 16,
   compact = false,
   dressing?: SectorDressing,
+  sectorPosition?: Vector3,
 ) => {
   signal.throwIfAborted();
   const container = new Group();
+  const trunks = createTreeTrunks(sectorPosition ?? container.position);
   const lanterns: Vector3[] = [];
   const leases: ReturnType<typeof acquireModelMedia>[] = [];
   const instances: ReturnType<typeof instanceWorldModel>[] = [];
@@ -51,6 +57,8 @@ export const createWorldScenery = async (
             compact,
             !locationId && definition.displayHeight < 2.1,
           );
+          if (sectorPosition && !locationId && isWorldTree(id))
+            trunks.add(matrices, definition.displayHeight);
           if (id === "camp.lantern-post")
             for (const matrix of matrices)
               lanterns.push(new Vector3(0, 1.61, 0).applyMatrix4(matrix));
@@ -67,6 +75,7 @@ export const createWorldScenery = async (
     return {
       container,
       lanterns,
+      trunks,
       dispose,
       /** Prepare separate colour and shadow instance buffers before either pass uploads them. */
       updateCulling: (camera: Camera, shadowCamera: Camera, coverRange?: number) => {

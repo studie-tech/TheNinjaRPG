@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { Vector3 } from "three";
 import { WAR_SHRINE_IMAGE_BY_BIOME } from "@/drizzle/constants";
 import { createHexGrid } from "@/libs/hexgrid";
+import { createFoundationShade } from "@/libs/rendering/world3d/foundationShade";
 import {
   worldStructureLayout,
   worldStructureMatrix,
@@ -160,4 +161,30 @@ it("varies village facades while keeping off-axis doors on their service tiles",
       .applyMatrix4(worldStructureMatrix(point, door, yaw));
     expect(doorstep.distanceTo(point)).toBeLessThan(0.00001);
   }
+});
+
+it("projects contact shade from the turned foundation and leaves the outer border clear", () => {
+  const template = Object.values(published.structures)[0];
+  if (!template) throw new Error("Missing structure");
+  const origin = { x: 22, z: -11, y: 0 };
+  const definition = {
+    ...template,
+    footprint: { x: template.entrance.x, z: template.entrance.z, width: 10, depth: 2 },
+  };
+  const site = { definition, yaw: Math.PI / 2, structureIds: ["home"], point: origin };
+  expect(createFoundationShade([])).toBeUndefined();
+  const shade = createFoundationShade([site]);
+  if (!shade) throw new Error("Missing shade");
+  const { data, width, height } = shade.texture.image;
+  if (!data) throw new Error("Missing contact shade pixels");
+  const at = (x: number, z: number) => {
+    const i = Math.floor((origin.x + x - shade.bounds.x) * shade.bounds.z * width);
+    const j = Math.floor((origin.z + z - shade.bounds.y) * shade.bounds.w * height);
+    return data[j * width + i];
+  };
+  expect(at(0, 4)).toBeGreaterThan(90);
+  expect(at(4, 0)).toBe(0);
+  expect(at(1, 0)).toBeGreaterThan(0);
+  expect(data[0]).toBe(0);
+  shade.texture.dispose();
 });

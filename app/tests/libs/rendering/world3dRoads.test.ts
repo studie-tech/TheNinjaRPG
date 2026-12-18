@@ -81,6 +81,8 @@ describe("physical village lanes", async () => {
     }
     expect(data.positions.every(Number.isFinite)).toBe(true);
     expect(data.colours.length).toBe(data.positions.length);
+    expect(data.paving.length * 3).toBe(data.positions.length);
+    expect(data.paving.every((value) => value === 1)).toBe(true);
     view.dispose();
   });
 
