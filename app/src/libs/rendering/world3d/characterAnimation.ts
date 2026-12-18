@@ -18,6 +18,10 @@ import {
   fitRoundShieldMotion,
   shieldGuard,
 } from "@/libs/rendering/world3d/characterShield";
+import {
+  type HumanMovement,
+  retargetHumanMotion,
+} from "@/libs/rendering/world3d/humanMotion";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type {
   CharacterModelAnimations,
@@ -73,6 +77,7 @@ export type CharacterModelMotionSources =
   | OutfitMotionSources;
 
 type OutfitMotionSources = {
+  movement?: HumanMovement;
   motions: CharacterModelAnimations;
   cloth: readonly AnimationClip[];
   gloveClearance?: CharacterBody;
@@ -179,7 +184,10 @@ export const composeCharacterOutfitMotion = (
   composeCharacterGroundMotion(
     composeCharacterGripMotion(
       composeCharacterClothMotion(
-        fitArmMotion(clip, sources),
+        fitArmMotion(
+          sources.movement ? retargetHumanMotion(clip, sources.movement) : clip,
+          sources,
+        ),
         sources.cloth,
         sources.drapes,
       ),

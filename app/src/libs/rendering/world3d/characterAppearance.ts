@@ -1,6 +1,7 @@
 import { SkinnedMesh } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import motionReferences from "@/drizzle/data/characterModels/animations.json";
+import locomotion from "@/drizzle/data/characterModels/locomotion.json";
 import offhandReferences from "@/drizzle/data/characterModels/offhandAnimations.json";
 import {
   spriteBodyPartMasks,
@@ -195,8 +196,9 @@ export const loadCharacterModelAppearance = async (
     const variants = [rig, ...plan.map((piece) => piece.variant)];
     const media = (variant: typeof rig, level: CharacterModelDetail) =>
       (level === "full" ? undefined : variant.detail?.[level]) ?? variant.media;
-    const [base, clips, pieces] = await Promise.all([
+    const [base, locomotor, clips, pieces] = await Promise.all([
       load(media(rig, detail)),
+      fitted ? load(locomotion[appearance.body]) : undefined,
       Promise.all(animations.values()),
       Promise.all(
         plan.map(async (piece) => {
@@ -324,7 +326,16 @@ export const loadCharacterModelAppearance = async (
     const raisedJewelry =
       (fitted?.has("plate") || fitted?.has("hooded-cloak")) &&
       (fitted.has("necklace") || fitted.has("beads"));
+    const movement = locomotor
+      ? {
+          body: appearance.body,
+          clips: locomotor.animations,
+          left: fittedLeftGrip || !!leftCarry || !!shieldArm || grips.length > 0,
+          right: fittedRightGrip || !!rightCarry || grips.length > 0,
+        }
+      : undefined;
     const outfit = {
+      movement,
       motions: motions ?? motionReferences[appearance.body],
       cloth: additions,
       ...(drapes.length ? { drapes } : {}),
@@ -349,6 +360,7 @@ export const loadCharacterModelAppearance = async (
     };
     const composed = clips.map((clip) => composeCharacterOutfitMotion(clip, outfit));
     const animationSources: CharacterModelMotionSources | undefined =
+      movement ||
       additions.length ||
       grips.length ||
       contacts.length ||
@@ -370,6 +382,7 @@ export const loadCharacterModelAppearance = async (
       pieces.map(({ piece }) => piece),
       undefined,
       Boolean(fitted),
+      movement?.body,
     );
     if (usesWorkshopProportions(fitted?.get("court-coat"))) {
       // Size the private rig after binding so every layout shares the same proportions.

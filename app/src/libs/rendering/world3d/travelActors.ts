@@ -42,7 +42,9 @@ import {
   characterWalkCycles,
   createTravelPose,
   createTravelTurn,
+  travelGait,
 } from "@/libs/rendering/world3d/characterWalk";
+import type { TravelGait } from "@/libs/rendering/world3d/humanMotion";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import {
   sectorGroundPoint,
@@ -149,6 +151,7 @@ export const createWorldTravelActors = (options: {
       if (appearance) {
         const model = await createCharacterModelMotion({
           appearance,
+          travel: true,
           animation: "idle",
           detail: record.detail,
           signal,
@@ -260,6 +263,7 @@ export const createWorldTravelActors = (options: {
           signature,
           moving: false,
           gait: 0,
+          stride: "walk",
           idlePhase: alea(placement.key)(),
           pose: createTravelPose(),
           turn: createTravelTurn(),
@@ -503,11 +507,24 @@ export const createWorldTravelActors = (options: {
         }
         if (walking) record.turnAt = now + 3000;
         y = options.surface?.(x, z, y) ?? y;
+        if (!walking) record.stride = "walk";
         if (walking && record.moving) {
           const previous = record.root.position;
           const distance = Math.hypot(x - previous.x, z - previous.z);
           // Limit cadence on fast pursuits and clock corrections without delaying arrival.
-          record.gait += characterWalkCycles(distance, record.root.scale.y, delta);
+          const body = record.model?.humanBody;
+          if (body && delta > 0)
+            record.stride = travelGait(
+              distance / (record.root.scale.y * delta),
+              record.stride,
+            );
+          record.gait += characterWalkCycles(
+            distance,
+            record.root.scale.y,
+            delta,
+            body,
+            record.stride,
+          );
         }
         record.root.position.set(x, y, z);
         const centre = { x, y: y + 1, z };
@@ -548,18 +565,25 @@ export const createWorldTravelActors = (options: {
           model.setDetail(record.detail);
           const blending = record.pose(
             model.root,
-            walking,
+            walking && record.stride,
             now,
             reducedMotion,
             () =>
-              model.render(
-                walking ? "walk" : "idle",
-                reducedMotion
-                  ? 0
-                  : walking
-                    ? record.gait * model.duration("walk")
-                    : now / 1000 + record.idlePhase * model.duration("idle"),
-              ),
+              walking && record.stride !== "walk"
+                ? model.render(
+                    "walk",
+                    record.gait * model.duration("walk"),
+                    true,
+                    record.stride,
+                  )
+                : model.render(
+                    walking ? "walk" : "idle",
+                    reducedMotion
+                      ? 0
+                      : walking
+                        ? record.gait * model.duration("walk")
+                        : now / 1000 + record.idlePhase * model.duration("idle"),
+                  ),
             // Show a full stride pose before a short player edge ends.
             step && walking && !script && !wander ? SECTOR_WALK_STEP_MS / 2 : undefined,
           );
@@ -703,6 +727,7 @@ type Actor = {
   fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
   moving: boolean;
   gait: number;
+  stride: TravelGait;
   idlePhase: number;
   pose: ReturnType<typeof createTravelPose>;
   turn: ReturnType<typeof createTravelTurn>;

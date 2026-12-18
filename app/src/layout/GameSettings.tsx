@@ -690,9 +690,12 @@ const RENDER_QUALITY_OPTIONS: Record<
   },
   high: {
     name: "High",
-    description: "Full display resolution; effects follow the switches below",
+    description: "Full resolution, detailed skies and denser precipitation",
   },
-  low: { name: "Low", description: "Standard resolution for slower devices" },
+  low: {
+    name: "Low",
+    description: "Standard resolution, simpler skies and lighter weather",
+  },
 };
 
 const QUALITY_EFFECT_NAMES: Partial<Record<VisualEffect, string>> = {

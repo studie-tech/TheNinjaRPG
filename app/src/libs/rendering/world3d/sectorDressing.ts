@@ -145,7 +145,7 @@ export const dressSector = (
     )
       continue;
     const village = tile.zone === "village" && doors.length > 1;
-    if (random() > (village ? 0.47 : 0.105)) continue;
+    if (random() > (village ? 0.62 : 0.215)) continue;
     const set = plants(tile);
     const p = worldGroundPoint(tile, tile.width),
       y = worldGroundHeight(tile);
@@ -154,7 +154,7 @@ export const dressSector = (
       dz = Math.cos(yaw);
     const x = p.x + dx * 1.14,
       z = p.z + dz * 1.14;
-    const tree = random() < (village ? 0.44 : 0.22);
+    const tree = random() < (village ? 0.49 : 0.29);
     if (
       insideBuilding(x, z, tree ? 1.7 : 0.9) ||
       onPath(x, z, 0.45) ||
@@ -172,12 +172,16 @@ export const dressSector = (
         x,
         y,
         z,
-        tree ? 0.52 + random() * 0.32 : 0.6 + random() * 0.3,
+        tree ? 0.86 + random() * 0.47 : 0.64 + random() * 0.31,
         yaw,
       );
       occupied.push({ x, z });
     }
-    if (tree && village) add(set.bush, x + dz * 0.9, y, z - dx * 0.9, 0.62, yaw + 0.54);
+    if (tree) add(set.bush, x + dz * 0.9, y, z - dx * 0.9, 0.62, yaw + 0.54);
+    if (set === regional.ground && (tree || village)) {
+      add("ground-detail.flowers", x - 0.69 * dz, y, z + 0.69 * dx, 0.71, yaw);
+      add("ground-detail.grass", x - 0.36 * dz, y, z + 0.42 * dx, 0.64, yaw + 1.6);
+    }
     add(set.cover, x + 0.57 * dz, y, z - 0.57 * dx, 0.42 + random() * 0.3, yaw);
     add(
       random() < 0.45 ? set.stone : set.cover,
@@ -187,21 +191,6 @@ export const dressSector = (
       0.39 + random() * 0.24,
       yaw + 1.6,
     );
-  }
-  // Stagger a narrower inner crown in the same instance batch so daylight
-  // cannot show between the conifer's wide outer tiers at walking height.
-  const crown = new Matrix4()
-    .makeRotationY(Math.PI / 7)
-    .multiply(new Matrix4().makeScale(0.79, 0.835, 0.79));
-  for (const tree of [regional.ice.tree, regional.ground.tree]) {
-    const id = names.get(tree);
-    const group = id && groups.get(id);
-    if (!group) continue;
-    const count = group.matrices.length;
-    for (let i = 0; i < count; i++) {
-      const trunk = group.matrices[i];
-      if (trunk) group.matrices.push(trunk.clone().multiply(crown));
-    }
   }
   if (doors.length < 2) return;
   // Place intermittent pairs along the road verge, leaving junctions and bridges open.

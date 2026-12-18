@@ -181,6 +181,9 @@ export const createRendererQuality = (options: {
   );
   return {
     visualEffects,
+    get mode() {
+      return quality;
+    },
     update: updateQuality,
     /** Only continuous presentation intervals measure whether a quality step bought speed. */
     sample: (interval: number, expected: number, fullRate: boolean) => {

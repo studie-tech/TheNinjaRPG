@@ -12,6 +12,10 @@ import {
 import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { sampleCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import { sampleCharacterEyes } from "@/libs/rendering/world3d/characterShading";
+import {
+  retargetHumanMotion,
+  type TravelGait,
+} from "@/libs/rendering/world3d/humanMotion";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import type {
@@ -25,6 +29,7 @@ import type {
  */
 export const createCharacterModelMotion = async (options: {
   sources?: CharacterModelSources;
+  travel?: boolean;
   appearance: SpriteAppearance;
   animation: CharacterAnimationName;
   detail?: CharacterModelDetail;
@@ -41,10 +46,18 @@ export const createCharacterModelMotion = async (options: {
   );
   const root = new Group();
   type Model = Awaited<ReturnType<typeof loadCharacterModelAppearance>>;
+  const movementOf = (model: Model) =>
+    model.animationSources && "movement" in model.animationSources
+      ? model.animationSources.movement
+      : undefined;
+  const movement = movementOf(initial);
   const entry = (model: Model) => ({
     model,
     mixer: new AnimationMixer(model.root),
     clips: new Map<CharacterAnimationName, AnimationClip>(),
+    strides: new Map<TravelGait, AnimationClip>(),
+    idleDuration: movementOf(model)?.clips.find((clip) => clip.name === "idle")
+      ?.duration,
   });
   const bindClip = (
     layout: ReturnType<typeof entry>,
@@ -52,14 +65,27 @@ export const createCharacterModelMotion = async (options: {
     clip: AnimationClip,
   ) => {
     if (layout.model.matchesAnimationLayout(animation)) {
-      layout.clips.set(
-        animation,
-        fitCharacterGroundMotion(
-          clip,
-          options.appearance.body,
-          layout.model.animationSources,
-        ),
+      const grounded = fitCharacterGroundMotion(
+        clip,
+        options.appearance.body,
+        layout.model.animationSources,
       );
+      layout.clips.set(animation, grounded);
+      const sources = layout.model.animationSources;
+      if (
+        options.travel &&
+        animation === "walk" &&
+        sources &&
+        "movement" in sources &&
+        sources.movement
+      ) {
+        for (const gait of ["jog", "sprint"] as const) {
+          layout.strides.set(
+            gait,
+            retargetHumanMotion(grounded, sources.movement, gait),
+          );
+        }
+      }
     }
   };
   const readyClip = (
@@ -88,6 +114,7 @@ export const createCharacterModelMotion = async (options: {
   let active:
     | {
         model: (typeof models)[number];
+        clip: AnimationClip;
         animation: CharacterAnimationName;
         loop: boolean;
         time?: number;
@@ -228,7 +255,13 @@ export const createCharacterModelMotion = async (options: {
       await Promise.all(
         models.map((record) => {
           const clip = record.clips.get(animation);
-          return clip && prepareCharacterCloth(record.model.root, [clip]);
+          return (
+            clip &&
+            prepareCharacterCloth(
+              record.model.root,
+              animation === "walk" ? [clip, ...record.strides.values()] : [clip],
+            )
+          );
         }),
       );
       if (!disposed) options.invalidate();
@@ -242,6 +275,7 @@ export const createCharacterModelMotion = async (options: {
     options.signal.throwIfAborted();
     return {
       root,
+      ...(movement ? { humanBody: movement.body } : {}),
       ...(initial.meleeReach ? { meleeReach: initial.meleeReach } : {}),
       prepare,
       dispose,
@@ -264,7 +298,12 @@ export const createCharacterModelMotion = async (options: {
       hasMissingAnimations: () =>
         [...failures.values()].some((retryAt) => retryAt > performance.now()),
       /** Sample an explicit scene time, including backwards seeks after a clamped death pose. */
-      render: (animation: CharacterAnimationName, seconds: number, loop = true) => {
+      render: (
+        animation: CharacterAnimationName,
+        seconds: number,
+        loop = true,
+        gait: TravelGait = "walk",
+      ) => {
         if (disposed || failed(animation)) return false;
         const compatible = (record: (typeof models)[number]) =>
           readyClip(record, animation);
@@ -276,7 +315,11 @@ export const createCharacterModelMotion = async (options: {
         // The visible pose can keep playing while a queued action loads its grip.
         // An optional detail change for that pose must not cancel the action.
         if (!preferred && !loading) void loadLayout(animation);
-        const clip = selected?.clips.get(animation);
+        const stride = animation === "walk" && selected?.strides.get(gait);
+        const clip =
+          stride && selected && isCharacterClothReady(selected.model.root, stride)
+            ? stride
+            : selected?.clips.get(animation);
         if (!clip || !selected) {
           void prepare(animation);
           return false;
@@ -288,6 +331,7 @@ export const createCharacterModelMotion = async (options: {
         }
         if (
           active?.model !== shown ||
+          active.clip !== clip ||
           active.animation !== animation ||
           active.loop !== loop
         ) {
@@ -296,16 +340,20 @@ export const createCharacterModelMotion = async (options: {
           action.reset().setLoop(loop ? LoopRepeat : LoopOnce, loop ? Infinity : 1);
           action.clampWhenFinished = !loop;
           action.play();
-          active = { model: shown, animation, loop };
+          active = { model: shown, clip, animation, loop };
         }
         const action = shown.mixer.clipAction(clip),
           elapsed = Number.isFinite(seconds) ? Math.max(0, seconds) : 0,
-          time = loop ? elapsed % clip.duration : Math.min(elapsed, clip.duration);
+          playback =
+            animation === "idle" && loop && selected.idleDuration
+              ? (elapsed * clip.duration) / selected.idleDuration
+              : elapsed,
+          time = loop ? playback % clip.duration : Math.min(playback, clip.duration);
         // Reduced-motion scenes and completed falls retain their pose while other actors and effects advance.
         if (active.time !== time) {
           action.enabled = true;
           action.paused = false;
-          shown.mixer.setTime(elapsed);
+          shown.mixer.setTime(playback);
           sampleCharacterEquipment(shown.model.root, shown.mixer, clip, action.time);
           active.time = time;
         }

@@ -50,6 +50,7 @@ import {
 import { shieldTilt } from "@/libs/rendering/world3d/characterShield";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
+import { fitHumanRig } from "@/libs/rendering/world3d/humanRig";
 import {
   blendCharacterHem,
   characterPartGeometry,
@@ -61,6 +62,7 @@ import {
   fitCharacterSeparates,
   maskCharacterRegions,
 } from "@/libs/rendering/world3d/modelRegions";
+import type { CharacterBody } from "@/validators/characterSprites";
 
 // Canonical hands extend along signed X with the index finger toward -Z.
 // Fitted hands extend down Y with the index finger toward +Z. Both changes
@@ -101,6 +103,7 @@ export const createCharacterModel = (
   pieces: readonly CharacterModelPiece[],
   resolveMaterial: (material: Material) => Material = characterMaterialResolver(),
   fitted = false,
+  human?: CharacterBody,
 ) => {
   const root = clone(template);
   root.updateMatrixWorld(true);
@@ -449,17 +452,14 @@ export const createCharacterModel = (
           dropSockets.push(socket);
       }
     }
-    compactCharacterSkin(
-      skeleton,
-      [
-        ...outfit.children.flatMap((mesh) =>
-          mesh instanceof SkinnedMesh ? [mesh.geometry] : [],
-        ),
-        ...contactGeometry,
-      ],
-      skinJoints,
-      attachmentBones,
-    );
+    const skins = [
+      ...outfit.children.flatMap((mesh) =>
+        mesh instanceof SkinnedMesh ? [mesh.geometry] : [],
+      ),
+      ...contactGeometry,
+    ];
+    if (human) fitHumanRig(skeleton, skins, human, skinJoints);
+    compactCharacterSkin(skeleton, skins, skinJoints, attachmentBones);
     batch = batchCharacterMeshes(outfit);
     // Cloth contacts read the individual parts once, before the sampling rig retains the merged outfit.
     for (const { geometry } of batch.detachSources(fabricMeshes)) {
