@@ -469,9 +469,11 @@ export const characterModelAppearancePlan = (
     return profile && hasHandAttachment(pose(profile));
   });
   // Keep the gathered cuffs in place when an action temporarily stows the weapon.
+  const hasBellSleeves = (layer: SpriteLayer) =>
+    layer.profile === "ceremonial-wrap" || layer.profile === "tide-robe";
   const gatherSleeves =
     fitted &&
-    visible.some((layer) => layer.profile === "ceremonial-wrap") &&
+    visible.some(hasBellSleeves) &&
     visible.some(({ profile }) => {
       const variants = definitions.get(profile)?.variants[appearance.body];
       return variants && hasHandAttachment(variants);
@@ -885,9 +887,7 @@ export const characterModelAppearancePlan = (
             ? appearance.body
             : undefined,
         ceremonialSleeves:
-          gatherSleeves && layer.profile === "ceremonial-wrap"
-            ? appearance.body
-            : undefined,
+          gatherSleeves && hasBellSleeves(layer) ? appearance.body : undefined,
         braceletSleeve:
           fitted &&
           has("bracelet") &&
