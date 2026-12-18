@@ -95,6 +95,7 @@ import {
   trackLayout,
 } from "@/layout/tutorial/Spotlight";
 import { VillageChooser } from "@/layout/VillageChooser";
+import { collapsedLessonWordsAtom } from "@/libs/activityDock";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { isBrowserAuthPath } from "@/libs/native/deepLink";
 import {
@@ -147,6 +148,12 @@ import { getTravelHref } from "@/validators/travel";
 
 /** Marks the assistant panel so the highlight logic can measure what it covers. */
 const TUTORIAL_ASSISTANT_PANEL_ID = "tutorial-assistant-panel";
+/** The button that opens the game menu on a phone, where the main and location menus wait. */
+const GAME_MENU_BUTTON_ID = "tutorial-gameBtn";
+/** What a lesson pointing into the closed game menu asks first. */
+const GAME_MENU_ACTION = "Tap the highlighted menu button.";
+/** How far the hand reaches above or below the control it points at. */
+const POINTER_REACH_PX = 72;
 
 /** Where the Activity dock lands when it dodges a highlight (its `top-20`), in rem. */
 const DODGED_PANEL_TOP_REM = 5;
@@ -233,6 +240,14 @@ const TutorialAssistant: React.FC<TutorialAssistantProps> = (props) => {
       <ActivityDock
         key={userData.userId}
         hiddenLesson={<TutorialCompletionSync />}
+        collapsedLessonPointer={
+          <CollapsedLesson
+            sidebarBreakpoint={props.sidebarBreakpoint}
+            rightSideBarOpen={props.rightSideBarOpen}
+            rightSideBarRef={props.rightSideBarRef}
+            lessonWatch={lessonWatch}
+          />
+        }
         guidedLesson={
           guidedLesson
             ? { id: guidedLesson.id, awaitsAnswer: guidedLesson.step.blocking === true }
@@ -336,6 +351,135 @@ const TutorialCompletionSync: React.FC = () => {
 };
 
 /**
+ * The lesson a player collapsed the dock on, kept in sight without reopening it: what it
+ * asks labels the collapsed launcher, and its ring and hand stay on the game's own control.
+ * The page they chose to see is not dimmed, and nothing is pressed or moved for them; the
+ * next lesson opens the dock again. A lesson that waits for Next, or for the player to
+ * reach its page, names itself instead and points at nothing.
+ */
+const CollapsedLesson: React.FC<
+  Omit<TutorialAssistantProps, "setRightSideBarOpen"> & {
+    lessonWatch: LessonWatchState;
+  }
+> = ({ lessonWatch, rightSideBarOpen, rightSideBarRef, sidebarBreakpoint }) => {
+  const { data: userData } = useUserDataSelector(selectCollapsedLessonUser);
+  const pathname = usePublicPathname();
+  const { stepNumber, currentStep: savedStep } = useTutorialStep();
+  const usesGameMenuDrawer = useUsesGameMenuDrawer(sidebarBreakpoint);
+  const { currentStep } = usePlacedLesson(savedStep, userData, lessonWatch, {
+    pathname,
+    isSidebarShown: !usesGameMenuDrawer,
+  });
+  const isScenePlaying = useAtomValue(storyScenePlayingAtom);
+  const setWords = useSetAtom(collapsedLessonWordsAtom);
+  // The hospital's lesson stands in for every other, as in the open dock.
+  const lesson =
+    userData?.status === "HOSPITALIZED" ? TUTORIAL_HOSPITALIZED_STEP : currentStep;
+  // A lesson about a fight the player has stepped away from waits for the fight.
+  const isHeldForBattle =
+    userData?.status === "BATTLE" &&
+    !!userData.battleId &&
+    pathname !== "/combat" &&
+    (lesson?.page === "/combat" || !!lesson?.onCombatWin || !!lesson?.onCombatLoss);
+  const isOnLessonPage =
+    !!lesson &&
+    stepNumber < TUTORIAL_STEPS.length &&
+    !lesson.screen &&
+    !isHeldForBattle &&
+    isTutorialPageMatch(lesson.page, pathname);
+  const waitsForNext =
+    !!lesson?.showNextButton ||
+    (lesson?.advanceOn === "petAdopt" && (userData?.petAcquisitions ?? 0) > 0);
+  const pointsAt = isOnLessonPage && !waitsForNext ? lesson : undefined;
+  const isInGameMenu =
+    !!pointsAt?.requiresGameMenu &&
+    usesGameMenuDrawer &&
+    pathname !== pointsAt.gameMenuEntryPage &&
+    !rightSideBarOpen;
+  const requiresGameMenu = !!pointsAt?.requiresGameMenu;
+  const targetIds = isInGameMenu
+    ? GAME_MENU_BUTTON_ID
+    : (pointsAt?.elementIds?.join(" ") ?? "");
+  const [target, setTarget] = useState<CollapsedLessonTarget | null>(null);
+  useEffect(() => {
+    if (!targetIds) {
+      setTarget(null);
+      return;
+    }
+    const elementIds = targetIds.split(" ");
+    const stop = trackLayout(() => {
+      const element =
+        findElementToHighlight(
+          { elementIds, requiresGameMenu },
+          rightSideBarRef,
+          rightSideBarOpen,
+          undefined,
+        )?.element ?? null;
+      const rect = element?.getBoundingClientRect();
+      const box = rect
+        ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height }
+        : null;
+      setTarget((prev) =>
+        !element || !box
+          ? null
+          : prev?.id === element.id && isSameBox(prev.box, box)
+            ? prev
+            : {
+                id: element.id,
+                box,
+                shape: getSpotlightShape(element),
+                pin: getSpotlightPin(element),
+              },
+      );
+      return element;
+    });
+    return () => {
+      stop();
+      setTarget(null);
+    };
+  }, [targetIds, requiresGameMenu, rightSideBarRef, rightSideBarOpen]);
+  const action = isInGameMenu
+    ? GAME_MENU_ACTION
+    : ((isScenePlaying ? pointsAt?.sceneLead?.action : undefined) ??
+      (target ? pointsAt?.elementActions?.[target.id] : undefined) ??
+      pointsAt?.action);
+  const words = action ?? lesson?.title;
+  useEffect(() => {
+    setWords(words);
+  }, [words, setWords]);
+  useEffect(() => () => setWords(undefined), [setWords]);
+  // The launcher steps up to the top of the screen while it would cover the control or
+  // the hand pointing at it, judged from where it rests.
+  const dodgeRef = useRef<HTMLSpanElement>(null);
+  const restRef = useRef<DOMRect | null>(null);
+  const [dodges, setDodges] = useState(false);
+  React.useLayoutEffect(() => {
+    const launcher = dodgeRef.current
+      ?.closest("[data-activity-dock]")
+      ?.querySelector("[data-lesson-launcher]");
+    if (!dodges && launcher) restRef.current = launcher.getBoundingClientRect();
+    const rest = restRef.current;
+    const next =
+      !!action &&
+      !!target &&
+      !!rest &&
+      rest.left < target.box.left + target.box.width &&
+      rest.right > target.box.left &&
+      rest.top < target.box.top + target.box.height + POINTER_REACH_PX &&
+      rest.bottom > target.box.top - POINTER_REACH_PX;
+    if (next !== dodges) setDodges(next);
+  });
+  return (
+    <>
+      <span ref={dodgeRef} hidden data-dodge-highlight={dodges || undefined} />
+      {action && target && (
+        <Spotlight box={target.box} dim={false} shape={target.shape} pin={target.pin} />
+      )}
+    </>
+  );
+};
+
+/**
  * Follows the pages the player opens during a round that faded its pointers out, for
  * `useIsLostInLesson`. It stays mounted beside the dock, whose lesson unmounts while the
  * dock is collapsed or on another tab, so a detour taken meanwhile still counts. A page
@@ -421,24 +565,7 @@ const PlayerTutorialAssistant: React.FC<
     SpotlightBox | "covered" | null
   >(null);
 
-  // Check if we're on mobile
-  const [usesGameMenuDrawer, setUsesGameMenuDrawer] = useState<boolean>(
-    sidebarBreakpoint === null ||
-      (typeof window !== "undefined" && window.innerWidth < sidebarBreakpoint),
-  );
-
-  // Drawer-only frames keep their menu guidance at every viewport width.
-  useEffect(() => {
-    const handleResize = () => {
-      setUsesGameMenuDrawer(
-        sidebarBreakpoint === null || window.innerWidth < sidebarBreakpoint,
-      );
-    };
-
-    window.addEventListener("resize", handleResize);
-    handleResize();
-    return () => window.removeEventListener("resize", handleResize);
-  }, [sidebarBreakpoint]);
+  const usesGameMenuDrawer = useUsesGameMenuDrawer(sidebarBreakpoint);
 
   // The village choice opens in a wide dialog; the player may close it to look around.
   const [isVillageChooserHidden, setIsVillageChooserHidden] = useAtom(
@@ -473,15 +600,6 @@ const PlayerTutorialAssistant: React.FC<
     handleNextStepAsync,
   } = useTutorialStep();
 
-  // The Dashboard lesson closes once the streak shows no day left to claim today: the
-  // claim was made, possibly before a reload, or there was nothing to claim.
-  const awaitsStreakClaim = savedStep?.advanceOn === "claimStreak";
-  const { data: streaks } = api.activityStreak.getUserStreaks.useQuery(undefined, {
-    enabled: awaitsStreakClaim,
-    staleTime: 60_000,
-  });
-  const isStreakClaimDone =
-    awaitsStreakClaim && !!streaks && !streakDaysAhead(streaks).today;
   // Reaching the page a step led to completes it.
   useEffect(() => {
     if (arrivedStep !== undefined)
@@ -491,33 +609,10 @@ const PlayerTutorialAssistant: React.FC<
       });
   }, [arrivedStep, updateTutorialStep]);
 
-  // Where the player is on the trip the lesson sends them on, which changes its words.
-  const tripPhase = getTutorialTripPhase(savedStep, userData);
-  const isLostInLesson = useIsLostInLesson(lessonWatch, userData?.userId, savedStep, {
-    isWatching:
-      userData?.tutorialOn !== false &&
-      userData?.status === "AWAKE" &&
-      pathname !== "/combat",
+  const { currentStep, tripPhase } = usePlacedLesson(savedStep, userData, lessonWatch, {
+    pathname,
+    isSidebarShown: !usesGameMenuDrawer,
   });
-  const currentStep = placeLesson(
-    isStreakClaimDone && savedStep?.afterAction
-      ? {
-          ...savedStep,
-          ...savedStep.afterAction,
-          elementIds: [],
-          advanceOn: undefined,
-          showNextButton: true,
-        }
-      : savedStep,
-    {
-      tripPhase,
-      pathname,
-      isSidebarShown: !usesGameMenuDrawer,
-      needsPointers: hasSkippedTrials(userData) || isLostInLesson,
-      hasUnassignedExperience: (userData?.earnedExperience ?? 0) > 0,
-      level: userData?.level ?? 1,
-    },
-  );
 
   const { checkRewards, isCheckingRewards } = useCheckRewards();
 
@@ -719,7 +814,7 @@ const PlayerTutorialAssistant: React.FC<
     }
 
     return trackLayout(() => {
-      const element = getUsableHighlightElement("tutorial-gameBtn");
+      const element = getUsableHighlightElement(GAME_MENU_BUTTON_ID);
       const rect = element?.getBoundingClientRect();
       if (rect) {
         const next = {
@@ -737,7 +832,7 @@ const PlayerTutorialAssistant: React.FC<
         // offer the fallback, whose own modal would then keep the button hidden; the poll
         // that runs while nothing is returned finds it again.
         setGameMenuHighlight(
-          isHighlightElementCovered("tutorial-gameBtn") ? "covered" : null,
+          isHighlightElementCovered(GAME_MENU_BUTTON_ID) ? "covered" : null,
         );
       }
       return element;
@@ -1195,7 +1290,7 @@ const PlayerTutorialAssistant: React.FC<
             eyebrow={chapterEyebrow}
             progress={chapterProgress}
             stepId={`menu-${currentStep?.id}`}
-            action="Tap the highlighted menu button."
+            action={GAME_MENU_ACTION}
             isBusy={isDisablingTutorial}
             errorMessage={disableTutorialError}
             onOpenDisableModal={openDisableModal}
@@ -2841,6 +2936,75 @@ const getPostTutorialQuest = (
 };
 
 /**
+ * Whether the game menu opens as a drawer rather than standing beside the page; a frame
+ * without a breakpoint always uses the drawer.
+ */
+const useUsesGameMenuDrawer = (sidebarBreakpoint: number | null) => {
+  const [usesDrawer, setUsesDrawer] = useState<boolean>(
+    sidebarBreakpoint === null ||
+      (typeof window !== "undefined" && window.innerWidth < sidebarBreakpoint),
+  );
+  useEffect(() => {
+    const handleResize = () => {
+      setUsesDrawer(
+        sidebarBreakpoint === null || window.innerWidth < sidebarBreakpoint,
+      );
+    };
+    window.addEventListener("resize", handleResize);
+    handleResize();
+    return () => window.removeEventListener("resize", handleResize);
+  }, [sidebarBreakpoint]);
+  return usesDrawer;
+};
+
+/**
+ * The saved lesson as the player meets it here (see `placeLesson`), shared by the open
+ * dock and the collapsed one so both point at the same control. The Dashboard lesson
+ * closes once the streak shows no day left to claim today: the claim was made, possibly
+ * before a reload, or there was nothing to claim.
+ */
+const usePlacedLesson = (
+  savedStep: TutorialStepConfig | undefined,
+  user: PlacedLessonUser | undefined,
+  lessonWatch: LessonWatchState,
+  { pathname, isSidebarShown }: { pathname: string; isSidebarShown: boolean },
+) => {
+  const awaitsStreakClaim = savedStep?.advanceOn === "claimStreak";
+  const { data: streaks } = api.activityStreak.getUserStreaks.useQuery(undefined, {
+    enabled: awaitsStreakClaim,
+    staleTime: 60_000,
+  });
+  const isStreakClaimDone =
+    awaitsStreakClaim && !!streaks && !streakDaysAhead(streaks).today;
+  // Where the player is on the trip the lesson sends them on, which changes its words.
+  const tripPhase = getTutorialTripPhase(savedStep, user);
+  const isLostInLesson = useIsLostInLesson(lessonWatch, user?.userId, savedStep, {
+    isWatching:
+      user?.tutorialOn !== false && user?.status === "AWAKE" && pathname !== "/combat",
+  });
+  const currentStep = placeLesson(
+    isStreakClaimDone && savedStep?.afterAction
+      ? {
+          ...savedStep,
+          ...savedStep.afterAction,
+          elementIds: [],
+          advanceOn: undefined,
+          showNextButton: true,
+        }
+      : savedStep,
+    {
+      tripPhase,
+      pathname,
+      isSidebarShown,
+      needsPointers: hasSkippedTrials(user) || isLostInLesson,
+      hasUnassignedExperience: (user?.earnedExperience ?? 0) > 0,
+      level: user?.level ?? 1,
+    },
+  );
+  return { currentStep, tripPhase };
+};
+
+/**
  * A lesson in the words for where the player is: following their character while a trip
  * is under way, only the walk left once they stand in the step's sector, and no call to
  * open the page its game-menu entry leads to while they are on it. Outside combat, a
@@ -3320,7 +3484,7 @@ const findGuidedTarget = (selector: string): HighlightTarget | null => {
  * `revealId` is brought into view.
  */
 const findElementToHighlight = (
-  step: TutorialStepConfig,
+  step: Pick<TutorialStepConfig, "elementIds" | "requiresGameMenu" | "isInScene">,
   rightSideBarRef: React.RefObject<HTMLDivElement | null>,
   rightSideBarOpen: boolean,
   revealId: string | undefined,
@@ -3377,6 +3541,21 @@ const findElementToHighlight = (
 /** Subscribe to account identity without observing unrelated profile fields. */
 const selectUserId = (user: { userId: string }) => ({ userId: user.userId });
 
+/** What the collapsed lesson reads to place itself, without the rest of the profile. */
+const selectCollapsedLessonUser = (user: NonNullable<UserWithRelations>) => ({
+  userId: user.userId,
+  tutorialOn: user.tutorialOn,
+  status: user.status,
+  battleId: user.battleId,
+  level: user.level,
+  sector: user.sector,
+  earnedExperience: user.earnedExperience,
+  petAcquisitions: user.petAcquisitions,
+  playedBefore: user.playedBefore,
+  userQuests: user.userQuests,
+  questData: user.questData,
+});
+
 /**
  * Tutorial assistant component props
  * @param rightSideBarOpen - Whether the right side bar is open
@@ -3410,6 +3589,23 @@ type HighlightTarget = {
   isInScene?: boolean;
   /** The panel around it is lit and comes into view with it. */
   isInPanel?: boolean;
+};
+
+/** The profile fields `usePlacedLesson` reads. */
+type PlacedLessonUser = NonNullable<Parameters<typeof getTutorialTripPhase>[1]> &
+  NonNullable<Parameters<typeof hasSkippedTrials>[0]> & {
+    userId: string;
+    tutorialOn?: boolean | null;
+    earnedExperience?: number | null;
+    level?: number | null;
+  };
+
+/** The control a collapsed lesson points at, and how its ring is drawn. */
+type CollapsedLessonTarget = {
+  id: string;
+  box: SpotlightBox;
+  shape: SpotlightShape;
+  pin?: string;
 };
 
 /** A quest the assistant guides after the tutorial, with its live tracker. */

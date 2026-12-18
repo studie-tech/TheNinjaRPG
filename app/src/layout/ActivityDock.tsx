@@ -6,6 +6,7 @@ import {
   BookOpen,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   ListChecks,
   MousePointerClick,
   Pin,
@@ -40,7 +41,11 @@ import {
   type SpotlightMark,
   trackLayout,
 } from "@/layout/tutorial/Spotlight";
-import { activityDockRequestAtom, activityDockStateAtom } from "@/libs/activityDock";
+import {
+  activityDockRequestAtom,
+  activityDockStateAtom,
+  collapsedLessonWordsAtom,
+} from "@/libs/activityDock";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { getQuestsTabLesson, type QuestsTabLesson } from "@/libs/questsTabLesson";
 import { cn } from "@/libs/shadui";
@@ -66,11 +71,18 @@ import type { QuestTrackerType } from "@/validators/objectives";
 export function ActivityDock({
   children,
   hiddenLesson,
+  collapsedLessonPointer,
   guidedLesson,
 }: {
   children: ReactNode;
   /** Rendered while the main tutorial's lesson is out of view. */
   hiddenLesson?: ReactNode;
+  /**
+   * Rendered while the player keeps the main tutorial's running lesson collapsed: its
+   * pointer stays on the page, and the words it sets in `collapsedLessonWordsAtom` label
+   * the launcher, which then also shows beside a phone's bottom bar.
+   */
+  collapsedLessonPointer?: ReactNode;
   /**
    * A guided lesson (see `guidedLessonAtom`) is in `children`. It opens on the tutorial
    * tab, even with the main tutorial off, and the player's collapse or tab choice holds
@@ -128,6 +140,15 @@ export function ActivityDock({
     ((guided ? guided.open : storedOpen === true) && chat.owner === null);
   const tutorialStep = user?.tutorialStep ?? 0;
   const isTutorialRunning = isTutorialActive(user);
+  // The player collapsed the dock on a running lesson, rather than chat taking its place.
+  const isLessonCollapsed =
+    !open &&
+    !guided &&
+    isTutorialRunning &&
+    chat.owner === null &&
+    !!collapsedLessonPointer;
+  const storedLessonWords = useAtomValue(collapsedLessonWordsAtom);
+  const lessonWords = isLessonCollapsed ? storedLessonWords : undefined;
   const lessonStep = isTutorialRunning ? TUTORIAL_STEPS[tutorialStep] : undefined;
   const mainLessonId = guided ? undefined : lessonStep?.id;
   const changeOpen = (next: boolean) => {
@@ -139,8 +160,8 @@ export function ActivityDock({
     if (!next) setCollapsedLesson(mainLessonId ?? null);
   };
   // The player's collapse holds for the lesson it was made on, through its fight and
-  // across reloads; the next lesson opens the dock on the tutorial tab. Phones too: a
-  // lesson always shows in the open dock there, and its pointer and spotlight with it.
+  // across reloads, with its pointer and words kept in sight (`collapsedLessonPointer`);
+  // the next lesson opens the dock on the tutorial tab, on phones too.
   useEffect(() => {
     if (!mainLessonId || storedOpen === true || collapsedLesson === mainLessonId)
       return;
@@ -447,31 +468,44 @@ export function ActivityDock({
       ) : (
         <Button
           variant="outline"
+          data-lesson-launcher={lessonWords ? "" : undefined}
           className={cn(
             "bg-card pointer-events-auto h-11 gap-2 rounded-full shadow-lg",
             (isPulsing || hasStoryNews) && ATTENTION_PULSE,
-            // Guests and compact frames without a visible mobile bar keep a launcher.
-            user && "[[data-mobile-activity-nav=true]_&]:hidden",
+            // A collapsed lesson keeps its words in sight, up to two lines, on a phone too;
+            // otherwise guests and compact frames without a visible mobile bar keep a launcher.
+            lessonWords
+              ? "border-primary/60 h-auto min-h-11 max-w-[min(30rem,calc(100vw-2rem))] justify-start rounded-xl border-2 py-1.5 pr-3 text-left text-base whitespace-normal"
+              : user && "[[data-mobile-activity-nav=true]_&]:hidden",
           )}
           aria-expanded={false}
           aria-controls={panelId}
-          aria-label="Open Activity"
+          aria-label={lessonWords ? `Open lesson: ${lessonWords}` : "Open Activity"}
           onClick={() => {
             setChat((current) => ({ ...current, owner: null, openRequested: false }));
-            if (hasStoryNews && attentionKey) {
-              setSeenAttention(attentionKey);
-              changeTab("tutorial");
-            }
+            if (lessonWords || (hasStoryNews && attentionKey)) changeTab("tutorial");
+            if (hasStoryNews && attentionKey) setSeenAttention(attentionKey);
             changeOpen(true);
           }}
         >
-          <ListChecks className="h-4 w-4" />
-          {hasStoryNews ? "Story news" : "Activity"}
-          {hasStoryNews && (
-            <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+          {lessonWords ? (
+            <>
+              <BookOpen className="h-4 w-4 shrink-0" />
+              <span className="line-clamp-2 min-w-0 font-semibold">{lessonWords}</span>
+              <ChevronUp className="text-muted-foreground h-4 w-4 shrink-0" />
+            </>
+          ) : (
+            <>
+              <ListChecks className="h-4 w-4" />
+              {hasStoryNews ? "Story news" : "Activity"}
+              {hasStoryNews && (
+                <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+              )}
+            </>
           )}
         </Button>
       )}
+      {isLessonCollapsed && collapsedLessonPointer}
       {!(open && tab === "tutorial" && !guided) && hiddenLesson}
     </aside>
   );

@@ -1620,8 +1620,8 @@ describe("a round without pointers", () => {
     navigate(view, "/inbox");
     await waitFor(() => expect(hole()).toBeTruthy());
     fireEvent.click(view.getByRole("button", { name: "Collapse Activity" }));
-    expect(hole()).toBeFalsy();
-    fireEvent.click(view.getByRole("button", { name: "Open Activity" }));
+    await waitFor(() => expect(hole()).toBeTruthy());
+    fireEvent.click(view.getByRole("button", { name: /^Open lesson: / }));
     await waitFor(() => lesson(view, step.title));
     expect(hole()).toBeTruthy();
   });
@@ -1630,9 +1630,13 @@ describe("a round without pointers", () => {
     const view = show(index, { earnedExperience: 2000 }, "/profile", assignXp);
     await waitFor(() => lesson(view, step.title));
     fireEvent.click(view.getByRole("button", { name: "Collapse Activity" }));
+    await act(async () => {});
+    expect(hole()).toBeFalsy();
     navigate(view, "/users");
+    // The detour brings the pointers back on the collapsed lesson too.
+    await waitFor(() => expect(hole()).toBeTruthy());
     navigate(view, "/profile");
-    fireEvent.click(view.getByRole("button", { name: "Open Activity" }));
+    fireEvent.click(view.getByRole("button", { name: /^Open lesson: / }));
     await waitFor(() => lesson(view, step.title));
     await waitFor(() => expect(hole()).toBeTruthy());
   });

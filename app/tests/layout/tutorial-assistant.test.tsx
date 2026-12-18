@@ -797,6 +797,155 @@ describe("TutorialAssistant completion sync", () => {
   });
 });
 
+describe("TutorialAssistant collapsed lesson", () => {
+  /** The player collapsed the dock on the current lesson. */
+  const collapse = () => {
+    localStorage.setItem("activityDockOpen:actor", "false");
+    localStorage.setItem(
+      "activityDockCollapsedLesson:actor",
+      JSON.stringify("welcome"),
+    );
+  };
+  /** A control on the page at a fixed place, as the lesson's target. */
+  const control = (id: string) => (
+    <button
+      type="button"
+      id={id}
+      ref={(element) => {
+        if (element)
+          element.getBoundingClientRect = () => new DOMRect(400, 120, 160, 48);
+      }}
+    >
+      Control
+    </button>
+  );
+  const spotlightLayer = () =>
+    document.body.querySelector("body > div[data-battle-focus-layer].inset-0");
+  /** Where the ring's hole stands, padded around its control. */
+  const ringedAt = () =>
+    spotlightLayer()?.querySelector<HTMLElement>("[data-spotlight-keep]")?.style
+      .transform;
+  const CONTROL_RING = "translate(392px, 112px)";
+
+  it("keeps the lesson's ring on its control, undimmed, and names what to do on the launcher", () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap the control.",
+      elementIds: ["lesson-control"],
+    };
+    collapse();
+    const view = render(
+      <>
+        {control("lesson-control")}
+        {assistantElement()}
+      </>,
+    );
+    const launcher = view.getByRole("button", {
+      name: "Open lesson: Tap the control.",
+    });
+    expect(launcher.textContent).toBe("Tap the control.");
+    const layer = spotlightLayer();
+    expect(ringedAt()).toBe(CONTROL_RING);
+    // The player closed the panel to see the page: nothing dims it.
+    expect(layer?.querySelector("svg mask")).toBeNull();
+    expect(view.queryByRole("button", { name: "Collapse Activity" })).toBeNull();
+    fireEvent.click(launcher);
+    expect(view.getByRole("button", { name: "Collapse Activity" })).toBeTruthy();
+    expect(
+      view.getByRole("tab", { name: "Tutorial" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(view.queryByRole("button", { name: /^Open lesson/ })).toBeNull();
+  });
+
+  it("points a lesson waiting in the closed game menu at the menu button", () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap Assign XP.",
+      elementIds: ["tutorial-unassigned-stats"],
+      requiresGameMenu: true,
+    };
+    collapse();
+    const view = render(
+      <>
+        {control("tutorial-gameBtn")}
+        <TutorialAssistant
+          sidebarBreakpoint={null}
+          rightSideBarOpen={false}
+          setRightSideBarOpen={() => {}}
+          rightSideBarRef={{ current: null }}
+        />
+      </>,
+    );
+    expect(
+      view.getByRole("button", {
+        name: "Open lesson: Tap the highlighted menu button.",
+      }),
+    ).toBeTruthy();
+    expect(ringedAt()).toBe(CONTROL_RING);
+  });
+
+  it("steps its launcher aside while it would cover the control or the hand", async () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap the control.",
+      elementIds: ["lesson-control"],
+    };
+    collapse();
+    const view = render(
+      <>
+        {control("lesson-control")}
+        {assistantElement()}
+      </>,
+    );
+    const launcher = view.getByRole("button", { name: /^Open lesson/ });
+    launcher.getBoundingClientRect = () => new DOMRect(16, 300, 300, 44);
+    const target = document.getElementById("lesson-control")!;
+    const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
+    expect(dodges()).toBe(false);
+    // The hand points from below the control, over where the launcher rests.
+    target.getBoundingClientRect = () => new DOMRect(200, 220, 160, 48);
+    await waitFor(() => expect(dodges()).toBe(true));
+    // Judged from its resting place, it returns once the control is clear of it.
+    target.getBoundingClientRect = () => new DOMRect(200, 600, 160, 48);
+    await waitFor(() => expect(dodges()).toBe(false));
+  });
+
+  it("names a lesson that waits for Next without pointing at anything", () => {
+    mocks.step = {
+      ...mocks.step,
+      elementIds: ["lesson-control"],
+      showNextButton: true,
+    };
+    collapse();
+    const view = render(
+      <>
+        {control("lesson-control")}
+        {assistantElement()}
+      </>,
+    );
+    expect(view.getByRole("button", { name: "Open lesson: Welcome" })).toBeTruthy();
+    expect(spotlightLayer()).toBeNull();
+  });
+
+  it("leaves a collapsed dock beside an open chat as it was", () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap the control.",
+      elementIds: ["lesson-control"],
+    };
+    localStorage.setItem("activityDockOpen:actor", "true");
+    getDefaultStore().set(chatPanelAtom, { owner: "chat", tab: "tavern" });
+    const view = render(
+      <>
+        {control("lesson-control")}
+        {assistantElement()}
+      </>,
+    );
+    expect(view.getByRole("button", { name: "Open Activity" })).toBeTruthy();
+    expect(spotlightLayer()).toBeNull();
+  });
+});
+
 it("shows a completed tutorial state and still presents available quest guidance", async () => {
   mocks.stepNumber = 100;
   mocks.step = undefined as never;
