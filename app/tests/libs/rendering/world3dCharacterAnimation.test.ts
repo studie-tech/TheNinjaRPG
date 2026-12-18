@@ -290,7 +290,7 @@ it("keeps the bow and blade independently clear without changing the draw", () =
     if (name === "walk") {
       expect(spear.tracks[1]?.values[2]).toBeLessThan(0);
       expect(spear.tracks[0]).toBe(tracks[0]);
-    } else expect(spear).toBe(clip);
+    } else expect(spear.tracks).toEqual(clip.tracks);
     const adjusted = composeCharacterOutfitMotion(clip, mixed);
     const swapped = composeCharacterOutfitMotion(clip, {
       ...sources,
@@ -358,6 +358,43 @@ it.each([
     expect(composeCharacterOutfitMotion(clip, sources)).toBe(clip);
   },
 );
+
+it.each([
+  ["shoot", "hand-1", { rightCarry: "spear" }],
+  ["slash", "hand-1", { rightCarry: "polearm" }],
+  ["die", "hand1", { leftCarry: "spear" }],
+  ["block", "hand1", { leftCarry: "polearm" }],
+  ["punch", "hand-1", { rightCarry: "shield", shieldArm: -1 }],
+  ["crossbow", "hand-1", { rightCarry: "shield", shieldArm: -1 }],
+  ["thrust", "hand1", { leftCarry: "cloakedShield", shieldArm: 1 }],
+  ["spellcast", "hand1", { leftCarry: "cloakedShield", shieldArm: 1 }],
+] as const)("turns only the carrying wrist during %s on %s", (name, joint, carry) => {
+  const tracks = ["hand1", "hand-1", "arm1", "arm-1"].map(
+    (bone) =>
+      new QuaternionKeyframeTrack(
+        `${bone}.quaternion`,
+        [0, 0.2, 0.8, 1],
+        [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+      ),
+  );
+  const clip = new AnimationClip(name, 1, tracks);
+  const base = { motions: references.male, cloth: [] };
+  const fit = () => composeCharacterOutfitMotion(clip, { ...base, ...carry });
+  const adjusted = fit();
+  expect(fit()).toBe(adjusted);
+  for (const [index, track] of tracks.entries()) {
+    if (track.name !== `${joint}.quaternion`) {
+      expect(adjusted.tracks[index]).toBe(track);
+      continue;
+    }
+    const values = adjusted.tracks[index]?.values;
+    expect(values).not.toEqual(track.values);
+    if (name === "shoot") expect(values?.slice(0, 8)).toEqual(track.values.slice(0, 8));
+    if (name === "slash" || name === "die")
+      expect(values?.slice(8)).toEqual(track.values.slice(8));
+  }
+  expect(composeCharacterOutfitMotion(clip, base)).toBe(clip);
+});
 
 it("keeps a carried fan clear on its own side without changing the swing", () => {
   for (const name of ["idle", "walk", "hurt", "slash", "die"]) {
