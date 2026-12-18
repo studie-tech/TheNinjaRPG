@@ -227,11 +227,6 @@ it("mutes empty and inactive mode statuses", () => {
     quickPvp: {
       status: { useQuery: () => ({ data: { enabled: false, count: 0 } }) },
     },
-    pvpRank: {
-      getCurrentTopPlayers: { useQuery: () => ({ data: [] }) },
-      getCurrentSeason: { useQuery: () => ({ data: season }) },
-      getRankedQueueCount: { useQuery: () => ({ data: 0 }) },
-    },
   });
   const { rerender } = render(<ArenaOverview onOpen={vi.fn()} />);
   for (const text of [
