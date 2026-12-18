@@ -9,10 +9,8 @@ import {
   SRGBColorSpace,
   Texture,
 } from "three";
-import { createHexGrid } from "@/libs/hexgrid";
 import * as media from "@/libs/rendering/world3d/modelMedia";
 import * as images from "@/libs/rendering/world3d/modelTextures";
-import * as layout from "@/libs/rendering/world3d/structureLayout";
 import { createWorldStructures } from "@/libs/rendering/world3d/structures";
 import { deferred } from "../../setup/deferred";
 
@@ -30,6 +28,7 @@ const definition = (palette = true) => ({
   ...(palette ? { palette: { ...reference, width: 64, height: 1 } } : {}),
 });
 const site = (palette = true) => ({
+  yaw: 0,
   point: { x: 2, y: 3, z: 4 },
   structureIds: ["academy"],
   definition: definition(palette),
@@ -55,7 +54,7 @@ it("keeps regional palette clones local while sharing source geometry and verifi
   const palette = new Texture<HTMLImageElement>();
   const modelRelease = vi.fn();
   const imageRelease = vi.fn();
-  vi.spyOn(layout, "worldStructureLayout").mockReturnValue([site()]);
+  const sites = [site()];
   vi.spyOn(media, "acquireModelMedia").mockReturnValue({
     resource: fakeModel(source.scene),
     release: modelRelease,
@@ -64,11 +63,7 @@ it("keeps regional palette clones local while sharing source geometry and verifi
     resource: Promise.resolve(palette),
     release: imageRelease,
   });
-  const result = await createWorldStructures(
-    [],
-    createHexGrid(40, 2, 2),
-    new AbortController().signal,
-  );
+  const result = await createWorldStructures(sites, new AbortController().signal);
   const meshes: Mesh[] = [];
   result.container.traverse((object) => {
     if (object instanceof Mesh) meshes.push(object);
@@ -103,17 +98,13 @@ it("keeps regional palette clones local while sharing source geometry and verifi
 
 it("keeps leased source pixels while owning the building's lighting materials", async () => {
   const source = model();
-  vi.spyOn(layout, "worldStructureLayout").mockReturnValue([site(false)]);
+  const sites = [{ ...site(false), yaw: Math.PI / 2 }];
   vi.spyOn(media, "acquireModelMedia").mockReturnValue({
     resource: fakeModel(source.scene),
     release: vi.fn(),
   });
   const acquireImage = vi.spyOn(images, "acquireModelTexture");
-  const result = await createWorldStructures(
-    [],
-    createHexGrid(40, 2, 2),
-    new AbortController().signal,
-  );
+  const result = await createWorldStructures(sites, new AbortController().signal);
   result.container.traverse((object) => {
     if (object instanceof Mesh) {
       const material = object.material as MeshStandardMaterial;
@@ -123,6 +114,11 @@ it("keeps leased source pixels while owning the building's lighting materials", 
       expect(object.geometry).toBe(source.geometry);
     }
   });
+  // The door is at (2,4). The building extends west from it after a quarter turn.
+  expect(result.standingOffset({ x: 1.4, z: 4 }).x).toBeCloseTo(0.45);
+  expect(result.standingOffset({ x: 2, z: 4 })).toEqual({ x: 0, z: 0 });
+  expect(result.blocksStep({ x: 2, z: 4 }, { x: 1.75, z: 4 })).toBeTrue();
+  expect(result.blocksStep({ x: 1.4, z: 4 }, { x: 1.65, z: 4 })).toBeFalse();
   expect(acquireImage).not.toHaveBeenCalled();
   result.dispose();
 });
@@ -131,7 +127,7 @@ it("keeps the default building colours visible when its regional palette fails",
   const source = model();
   const modelRelease = vi.fn();
   const imageRelease = vi.fn();
-  vi.spyOn(layout, "worldStructureLayout").mockReturnValue([site()]);
+  const sites = [site()];
   vi.spyOn(media, "acquireModelMedia").mockReturnValue({
     resource: fakeModel(source.scene),
     release: modelRelease,
@@ -140,11 +136,7 @@ it("keeps the default building colours visible when its regional palette fails",
     resource: Promise.reject(new Error("Regional palette unavailable")),
     release: imageRelease,
   });
-  const result = await createWorldStructures(
-    [],
-    createHexGrid(40, 2, 2),
-    new AbortController().signal,
-  );
+  const result = await createWorldStructures(sites, new AbortController().signal);
   expect(result.missingAssets).toBe(1);
   expect(result.container.children).toHaveLength(1);
   const material = (result.container.children[0]!.children[0]!.children[0] as Mesh)
@@ -170,9 +162,9 @@ it("keeps fitted details aligned with the building without applying its cloth pa
   detail.scene.position.set(0, 2, 0);
   const releases = [vi.fn(), vi.fn()];
   const sample = site();
-  vi.spyOn(layout, "worldStructureLayout").mockReturnValue([
+  const sites = [
     { ...sample, definition: { ...sample.definition, overlays: [reference] } },
-  ]);
+  ];
   vi.spyOn(media, "acquireModelMedia")
     .mockReturnValueOnce({ resource: fakeModel(source.scene), release: releases[0]! })
     .mockReturnValueOnce({ resource: fakeModel(detail.scene), release: releases[1]! });
@@ -180,11 +172,7 @@ it("keeps fitted details aligned with the building without applying its cloth pa
     resource: Promise.resolve(new Texture<HTMLImageElement>()),
     release: vi.fn(),
   });
-  const result = await createWorldStructures(
-    [],
-    createHexGrid(40, 2, 2),
-    new AbortController().signal,
-  );
+  const result = await createWorldStructures(sites, new AbortController().signal);
   const building = result.container.children[0]!;
   expect(result.missingAssets).toBe(0);
   expect(building.children).toHaveLength(2);
@@ -210,9 +198,9 @@ it("keeps fitted details aligned with the building without applying its cloth pa
 
 it("retains an available building when its optional detail is unavailable", async () => {
   const sample = site(false);
-  vi.spyOn(layout, "worldStructureLayout").mockReturnValue([
+  const sites = [
     { ...sample, definition: { ...sample.definition, overlays: [reference] } },
-  ]);
+  ];
   const release = vi.fn();
   vi.spyOn(media, "acquireModelMedia")
     .mockReturnValueOnce({ resource: fakeModel(model().scene), release: vi.fn() })
@@ -220,11 +208,7 @@ it("retains an available building when its optional detail is unavailable", asyn
       resource: Promise.reject(new Error("Missing fitted detail")),
       release,
     });
-  const result = await createWorldStructures(
-    [],
-    createHexGrid(40, 2, 2),
-    new AbortController().signal,
-  );
+  const result = await createWorldStructures(sites, new AbortController().signal);
   expect(result.missingAssets).toBe(1);
   expect(result.container.children[0]!.children).toHaveLength(1);
   result.dispose();
@@ -238,9 +222,9 @@ it("releases pending palette and model leases once when the sector is cancelled"
   const modelRelease = vi.fn();
   const imageRelease = vi.fn();
   const sample = site();
-  vi.spyOn(layout, "worldStructureLayout").mockReturnValue([
+  const sites = [
     { ...sample, definition: { ...sample.definition, overlays: [reference] } },
-  ]);
+  ];
   vi.spyOn(media, "acquireModelMedia").mockReturnValue({
     resource: pendingModel.promise,
     release: modelRelease,
@@ -250,7 +234,7 @@ it("releases pending palette and model leases once when the sector is cancelled"
     release: imageRelease,
   });
   const controller = new AbortController();
-  const loading = createWorldStructures([], createHexGrid(40, 2, 2), controller.signal);
+  const loading = createWorldStructures(sites, controller.signal);
   controller.abort();
   pendingModel.resolve(await fakeModel(model().scene));
   pendingImage.resolve(new Texture<HTMLImageElement>());

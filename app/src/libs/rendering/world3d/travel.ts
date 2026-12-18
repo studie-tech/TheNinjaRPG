@@ -27,6 +27,7 @@ import type {
   TravelSceneOptions,
   TravelSnapshot,
 } from "@/libs/rendering/scenes/travel";
+import { TRAVEL_MAX_ZOOM } from "@/libs/rendering/scenes/travel";
 import { travelSectorKey } from "@/libs/rendering/scenes/travelData";
 import {
   travelViewportHeight,
@@ -34,9 +35,12 @@ import {
 } from "@/libs/rendering/scenes/travelViewport";
 import { createSectorGenerator } from "@/libs/rendering/sectorGenerationClient";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
+import {
+  createChaseCamera,
+  createSectorWalker,
+} from "@/libs/rendering/world3d/exploration";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createWorldSector } from "@/libs/rendering/world3d/sector";
-import { worldStructureLayout } from "@/libs/rendering/world3d/structureLayout";
 import {
   WORLD_HEX_RADIUS,
   worldGroundHeight,
@@ -46,9 +50,10 @@ import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import { getWorldWeather } from "@/libs/rendering/worldWeatherState";
+import { clipFooting, type FootingEvent } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { planVillageWallWindow } from "@/libs/sector-map/village-walls";
-import { getBiomeFromTileType } from "@/libs/travel";
+import { getBiomeFromTileType, isTravelKeyBlocked } from "@/libs/travel";
 import { villageDutyNavigationMap } from "@/libs/villageDuty";
 
 /** Render the live travel window with physical terrain, authored models and independently animated occupants. */
@@ -63,6 +68,24 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         ? window.innerHeight
         : travelViewportHeight(options.mount, 300, 640, { hasRowBelow: true })),
   });
+  let viewportHeight = 1;
+  const remote = new Map<string, FootingEvent>();
+  let chase: ReturnType<typeof createChaseCamera> | undefined;
+  const screenCamera = () => chase?.camera ?? game.camera;
+  const pixelsPerMetre = (point: { x: number; y: number; z: number }) => {
+    const height = viewportHeight;
+    if (!chase)
+      return (height * game.camera.zoom) / (game.camera.top - game.camera.bottom);
+    const camera = chase.camera;
+    const distance = Math.hypot(
+      camera.position.x - point.x,
+      camera.position.y - point.y,
+      camera.position.z - point.z,
+    );
+    return (
+      height / (2 * Math.max(distance, 1) * Math.tan((camera.fov * Math.PI) / 360))
+    );
+  };
   const generator = createSectorGenerator();
   const weather = createWorldWeather3d({
     scene: game.scene,
@@ -96,6 +119,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     presentedAt = -Infinity,
     rate = MAX_FRAME_RATE,
     dirty = true;
+  let viewerId: string | undefined;
+  let syncedCol: number | undefined, syncedRow: number | undefined;
   let manualCamera = false,
     actorSignature: unknown[] = [],
     hovered: TravelPick | undefined;
@@ -126,11 +151,38 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     const foot = groundPoint(sector, x, y);
     return foot ? { ...foot, y: surface(foot.x, foot.z, foot.y) } : null;
   };
+  const stepRay = new Raycaster();
+  const walker = createSectorWalker(
+    options,
+    wake,
+    (from, to) => {
+      const base = groundPoint(from.sector, from.col, from.row);
+      if (!base) return true;
+      const x = base.x + from.x,
+        z = base.z + from.z;
+      stepRay.ray.origin.set(x, surface(x, z, base.y) + 0.9, z);
+      stepRay.ray.direction.set(to.x - from.x, 0, to.z - from.z);
+      stepRay.far = stepRay.ray.direction.length() + 0.25;
+      stepRay.ray.direction.normalize();
+      const target = { x: base.x + to.x, z: base.z + to.z };
+      for (const { model } of sectors.values()) {
+        if (
+          model.structures.blocksStep(stepRay.ray.origin, target) ||
+          stepRay.intersectObject(model.walls.container, true).length
+        )
+          return true;
+      }
+      return false;
+    },
+    ({ sector, col, row }) => {
+      const ground = groundPoint(sector, col, row);
+      if (ground) return sectors.get(sector)?.model.structures.standingOffset(ground);
+    },
+  );
   const actors = createWorldTravelActors({
     sources: options.sources,
-    pixelsPerMetre: () =>
-      (game.canvas.getBoundingClientRect().height * game.camera.zoom) /
-      (game.camera.top - game.camera.bottom),
+    pixelsPerMetre,
+    footing: (id) => (id === viewerId ? walker.point() : remote.get(id)),
     signal: options.signal,
     invalidate: () => {
       game.invalidate();
@@ -161,7 +213,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     for (const x of [bounds.min.x, bounds.max.x])
       for (const y of [bounds.min.y, bounds.max.y])
         for (const z of [bounds.min.z, bounds.max.z]) {
-          const p = projectionPoint.set(x, y, z).project(game.camera);
+          const p = projectionPoint.set(x, y, z).project(screenCamera());
           if (p.z < -1 || p.z > 1) continue;
           const sx = rect.left + ((p.x + 1) * rect.width) / 2,
             sy = rect.top + ((1 - p.y) * rect.height) / 2;
@@ -204,7 +256,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     if (!anchors) return;
     const { width, height } = game.canvas.getBoundingClientRect();
     const project = (at: { x: number; y: number; z: number }) => {
-      const p = new Vector3(at.x, at.y, at.z).project(game.camera);
+      const p = new Vector3(at.x, at.y, at.z).project(screenCamera());
       return { x: ((p.x + 1) * width) / 2, y: ((1 - p.y) * height) / 2 };
     };
     for (const [id, { anchor }] of anchors.wanted()) {
@@ -265,7 +317,16 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const sector = node.userData.sector as number | undefined;
       if (sector === undefined) continue;
       const hex = sectors.get(sector)?.model.terrain.pick(ray);
-      if (hex) tile = { sector, hex };
+      const centre = hex && groundPoint(sector, hex.col, hex.row);
+      if (hex && centre && terrainHit)
+        tile = {
+          sector,
+          hex,
+          offset: clipFooting({
+            x: terrainHit.point.x - centre.x,
+            z: terrainHit.point.z - centre.z,
+          }),
+        };
       break;
     }
     const first = hits[0]?.object;
@@ -346,15 +407,41 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const delta = last ? Math.min(0.1, Math.max(0, (now - last) / 1000)) : 0;
       last = now;
       const reduced = motion.matches || !effects.spriteAnimations;
-      game.camera.updateMatrixWorld(true);
+      viewerId = snapshot.viewer?.userId;
+      viewportHeight =
+        game.canvas.clientHeight || game.canvas.getBoundingClientRect().height;
+      const switchedView = !!snapshot.thirdPerson !== !!chase;
+      if (snapshot.thirdPerson && !chase) {
+        chase = createChaseCamera(game.canvas, game.controls.getAzimuthalAngle(), wake);
+        game.setPerspective(chase.camera);
+        game.canvas.setAttribute(
+          "aria-label",
+          "Third-person travel. Drag to look around, scroll to change distance, use WASD or tap to walk.",
+        );
+        manualCamera = false;
+      } else if (!snapshot.thirdPerson && chase) {
+        chase.dispose();
+        chase = undefined;
+        game.setPerspective();
+        game.canvas.setAttribute("aria-label", mapLabel);
+        manualCamera = false;
+      }
+      const driving = entry && walker.update(snapshot, now, delta, chase?.yaw() ?? 0);
+      const camera = screenCamera();
+      camera.updateMatrixWorld(true);
       view.setFromProjectionMatrix(
-        viewMatrix.multiplyMatrices(
-          game.camera.projectionMatrix,
-          game.camera.matrixWorldInverse,
-        ),
+        viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
       );
-      if (entry && now - lastSync >= 100) {
+      if (
+        entry &&
+        (now - lastSync >= 100 ||
+          snapshot.col !== syncedCol ||
+          snapshot.row !== syncedRow ||
+          switchedView)
+      ) {
         lastSync = now;
+        syncedCol = snapshot.col;
+        syncedRow = snapshot.row;
         const next = [
           snapshot.actorRevision,
           snapshot.sector,
@@ -364,16 +451,23 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           snapshot.unmarkedObjectiveIds,
           effects.wildlife,
           entry.model.grid,
+          snapshot.col,
+          snapshot.row,
         ];
         if (next.some((value, index) => value !== actorSignature[index])) {
           actorSignature = next;
+          if (remote.size) {
+            const visible = new Set(snapshot.users.map((user) => user.userId));
+            for (const id of remote.keys()) if (!visible.has(id)) remote.delete(id);
+          }
           actors.sync({
             ...snapshot,
             grid: entry.model.grid,
             showAmbient: effects.wildlife,
           });
         }
-        updateHover();
+        if (chase && driving && pointer) pointerLeave();
+        else updateHover();
         setRoute(snapshot);
       }
       const moving = actors.update(
@@ -387,8 +481,22 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         actors.records.get(`user:${snapshot.viewer?.userId}`)?.root.position ??
         point(snapshot.sector, snapshot.col, snapshot.row);
       const focus = snapshot.cameraFocus && anchorPose(snapshot.cameraFocus);
-      let cameraMoving = false;
-      if (own && !manualCamera) {
+      let cameraMoving = switchedView;
+      if (own && chase) {
+        cameraMoving =
+          chase.follow(own, now, () =>
+            [...sectors.values()].flatMap(({ model }) => [
+              model.terrain.container,
+              model.structures.container,
+              model.walls.container,
+              model.scenery.container,
+            ]),
+          ) || switchedView;
+        if (switchedView) {
+          const viewer = actors.records.get(`user:${viewerId}`);
+          if (viewer) viewer.yaw = chase.yaw() + Math.PI;
+        }
+      } else if (own && !manualCamera) {
         const target = focus
           ? new Vector3(
               (own.x + focus.foot.x) / 2,
@@ -406,7 +514,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       }
       game.camera.updateMatrixWorld(true);
       let targetZoom = preferredZoom;
-      if (own && focus && !manualCamera) {
+      if (!chase && own && focus && !manualCamera) {
         const bounds = focusBounds
           .makeEmpty()
           .expandByPoint(focusPoint.set(own.x, own.y, own.z))
@@ -443,7 +551,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         game.camera.updateProjectionMatrix();
       }
       reportAnchors();
-      const rect = game.canvas.getBoundingClientRect();
+      const target = chase?.target ?? game.controls.target;
       const sun = worldSunlight(snapshot.lightDate);
       weather.update({
         frame: { now, delta, reducedMotion: motion.matches },
@@ -456,14 +564,13 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
             ),
             snapshot.weatherTime ?? Number.NaN,
           ),
-        camera: game.camera,
-        target: game.controls.target,
+        camera,
+        target,
         enabled: effects.weather,
         brightness: snapshot.brightness,
         sun,
         shadows: effects.shadows && effects.sunlight,
-        pixelsPerMetre:
-          (rect.height * game.camera.zoom) / (game.camera.top - game.camera.bottom),
+        pixelsPerMetre: pixelsPerMetre(target),
       });
       const ambient = effects.dayNight ? snapshot.brightness : 1;
       // Sky fill keeps dark clothing readable when the directional light is below the horizon.
@@ -471,9 +578,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       game.lighting.sun.intensity = effects.sunlight
         ? (0.1 + sun.day * 2.9) * weather.light.sun
         : 0;
-      game.lighting.sun.target.position.copy(game.controls.target);
+      game.lighting.sun.target.position.copy(target);
       game.lighting.sun.position
-        .copy(game.controls.target)
+        .copy(target)
         // Logical north is -Z on the physical ground plane; elevation is Three's Y axis.
         .add(new Vector3(sun.x * 45, sun.z * 45, -sun.y * 45));
       game.setShadows(effects.shadows && effects.sunlight && sun.day > 0.02);
@@ -489,7 +596,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           ));
       // Interaction stays full-rate; slow ambient poses and weather share the decorative cadence.
       rate =
-        moving || cameraMoving
+        driving || moving || cameraMoving
           ? MAX_FRAME_RATE
           : ambientMotion
             ? AMBIENT_FRAME_RATE
@@ -647,7 +754,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         model.container.userData.sector = data.sector;
         const markers = new Group();
         markers.position.copy(position);
-        for (const site of worldStructureLayout(data.structures, model.grid))
+        for (const site of model.sites)
           if (!site.definition) {
             const marker = new Mesh(markerGeometry, markerMaterial);
             marker.position.set(site.point.x, site.point.y + 0.5, site.point.z);
@@ -789,11 +896,29 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   game.controls.touches.TWO = TOUCH.DOLLY_PAN;
   game.controls.screenSpacePanning = false;
   game.controls.minZoom = 0.8;
-  game.controls.maxZoom = 5;
-  game.canvas.setAttribute(
-    "aria-label",
-    "Three-dimensional world map. Drag to pan, right-drag to rotate; scroll or pinch to zoom.",
-  );
+  game.controls.maxZoom = TRAVEL_MAX_ZOOM;
+  const mapLabel =
+    "Three-dimensional world map. Drag to pan, right-drag to rotate; scroll or pinch to zoom.";
+  game.canvas.setAttribute("aria-label", mapLabel);
+  const drive = (event: KeyboardEvent) => {
+    if (
+      !chase ||
+      paused ||
+      !game.isActive() ||
+      isTravelKeyBlocked(event) ||
+      !options.getSnapshot().enabled
+    )
+      return;
+    const key = event.key.toLowerCase();
+    if (!["w", "a", "s", "d", "q", "e"].includes(key)) return;
+    event.preventDefault();
+    if (key !== "q" && key !== "e") walker.key(key);
+  };
+  document.addEventListener("keydown", drive, true);
+  window.addEventListener("keyup", walker.release);
+  window.addEventListener("blur", walker.stop);
+  document.addEventListener("visibilitychange", walker.stop);
+  document.addEventListener("focusin", walker.stop);
   game.controls.addEventListener("change", changed);
   game.canvas.addEventListener("pointerdown", pointerDown);
   game.canvas.addEventListener("pointerup", pointerUp);
@@ -818,6 +943,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       snapshot.col,
       snapshot.row,
       snapshot.enabled,
+      snapshot.thirdPerson,
+      snapshot.travelling,
       snapshot.showUsers,
       snapshot.bracketFilter,
       snapshot.motionSteps,
@@ -848,6 +975,12 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       entry.markers.removeFromParent();
     }
     sectors.clear();
+    document.removeEventListener("keydown", drive, true);
+    window.removeEventListener("keyup", walker.release);
+    window.removeEventListener("blur", walker.stop);
+    document.removeEventListener("visibilitychange", walker.stop);
+    document.removeEventListener("focusin", walker.stop);
+    chase?.dispose();
     actors.dispose();
     weather.dispose();
     markerGeometry.dispose();
@@ -881,11 +1014,26 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   return {
     dispose,
     sectors,
+    walker,
+    receiveFooting: (event: FootingEvent) => {
+      if ((remote.get(event.userId)?.at ?? -Infinity) >= event.at) return;
+      remote.set(event.userId, event);
+      wake();
+    },
+    forgetFooting: (id: string, sector: number, col: number, row: number) => {
+      const current = remote.get(id);
+      if (
+        current &&
+        (sector !== current.sector || col !== current.col || row !== current.row)
+      )
+        remote.delete(id);
+    },
     updateWindow: requestWindowUpdate,
     setPaused: (value: boolean) => {
       paused = value;
       game.setPaused(value);
       if (paused) {
+        walker.stop();
         unsubscribeFrame?.();
         unsubscribeFrame = undefined;
       } else wake();
@@ -929,8 +1077,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       // A low roof edge can hide the feet while leaving the torso clear, or the reverse.
       return [0.1, 0.9, 1.7].some((height) => {
         const target = new Vector3(foot.x, foot.y + height, foot.z);
-        const projected = target.clone().project(game.camera);
-        ray.setFromCamera(new Vector2(projected.x, projected.y), game.camera);
+        const projected = target.clone().project(screenCamera());
+        ray.setFromCamera(new Vector2(projected.x, projected.y), screenCamera());
         ray.far = Math.max(
           0,
           target.clone().sub(ray.ray.origin).dot(ray.ray.direction) - 0.1,

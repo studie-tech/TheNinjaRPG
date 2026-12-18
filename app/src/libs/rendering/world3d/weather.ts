@@ -1,5 +1,5 @@
 import alea from "alea";
-import type { OrthographicCamera, Scene } from "three";
+import type { OrthographicCamera, PerspectiveCamera, Scene } from "three";
 import {
   BufferAttribute,
   Color,
@@ -147,7 +147,7 @@ export const createWorldWeather3d = (options: {
     }: {
       frame: GameFrame;
       weather: WorldWeather;
-      camera: OrthographicCamera;
+      camera: OrthographicCamera | PerspectiveCamera;
       target: Vector3;
       enabled: boolean;
       brightness?: number;
@@ -198,8 +198,16 @@ export const createWorldWeather3d = (options: {
       container.visible = falling;
       if (!falling) return;
       const particles = ensureParticles();
-      const width = (camera.right - camera.left) / camera.zoom,
-        height = (camera.top - camera.bottom) / camera.zoom,
+      const height =
+          "fov" in camera
+            ? 2 *
+              camera.position.distanceTo(target) *
+              Math.tan((camera.fov * Math.PI) / 360)
+            : (camera.top - camera.bottom) / camera.zoom,
+        width =
+          "aspect" in camera
+            ? height * camera.aspect
+            : (camera.right - camera.left) / camera.zoom,
         vertical = Math.abs(camera.matrixWorld.elements[6] ?? 1),
         reach = Math.min(
           1024,

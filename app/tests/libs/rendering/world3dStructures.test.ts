@@ -131,3 +131,29 @@ describe("3D structure placement", () => {
     expect(cdn?.definition?.route).toBe("/academy");
   });
 });
+
+it("varies village facades while keeping off-axis doors on their service tiles", () => {
+  const ground = createHexGrid(40, 18, 18, { x: 0, y: 0 });
+  const houses = [
+    [3, 3],
+    [3, 12],
+    [12, 3],
+    [12, 12],
+  ].map(([x, y], i) => ({ ...structure(String(i)), longitude: x!, latitude: y! }));
+  const streets = {
+    roads: new Set(["4,3", "11,3", "4,12", "11,12"]),
+    walls: new Set<string>(),
+  };
+  const sites = worldStructureLayout(houses, ground, streets);
+  expect(new Set(sites.map((s) => s.yaw)).size).toBeGreaterThan(1);
+  expect(
+    worldStructureLayout([...houses].reverse(), ground, streets).reverse(),
+  ).toEqual(sites);
+  for (const { point, yaw } of sites) {
+    const door = { x: 0.72, y: 0.14, z: 3.4 };
+    const doorstep = new Vector3()
+      .copy(door)
+      .applyMatrix4(worldStructureMatrix(point, door, yaw));
+    expect(doorstep.distanceTo(point)).toBeLessThan(0.00001);
+  }
+});

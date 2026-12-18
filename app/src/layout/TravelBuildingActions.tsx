@@ -42,15 +42,13 @@ export const TravelBuildingActions = ({
           const bounds = getBounds();
           const clip = boundary?.getBoundingClientRect();
           if (!bounds) return DOMRect.fromRect({ x: -10000, y: -10000 });
-          // Scale the hit target too: a fixed-size button would still cover nearby map actors.
-          contentRef.current?.style.setProperty(
-            "--building-action-size",
-            `${bounds.width * 0.18}px`,
-          );
+          // A close facade can project well beyond the viewport in perspective.
+          const size = Math.min(44, bounds.width * 0.18);
+          contentRef.current?.style.setProperty("--building-action-size", `${size}px`);
           // On touch screens use up to half the roof, keeping nearby actors tappable.
           contentRef.current?.style.setProperty(
             "--building-touch-size",
-            `${Math.max(bounds.width * 0.18, Math.min(44, bounds.width / 2, bounds.height / 2))}px`,
+            `${Math.max(size, Math.min(44, bounds.width / 2, bounds.height / 2))}px`,
           );
           const right = Math.min(bounds.right, clip ? clip.right - 8 : bounds.right);
           const left = Math.max(bounds.left, clip ? clip.left + 8 : bounds.left);

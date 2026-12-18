@@ -1,9 +1,9 @@
 import {
   Box3,
+  type Camera,
   type DirectionalLight,
   Frustum,
   Matrix4,
-  type OrthographicCamera,
   Ray,
   Vector3,
 } from "three";
@@ -36,7 +36,7 @@ export const createWorldShadowCamera = () => {
     visible.expandByPoint(
       local.copy(point).applyMatrix4(light.shadow.camera.matrixWorldInverse),
     );
-  return (camera: OrthographicCamera, light: DirectionalLight, bounds: Box3) => {
+  return (camera: Camera, light: DirectionalLight, bounds: Box3) => {
     if (bounds.isEmpty()) return false;
     camera.updateMatrixWorld(true);
     frustum.setFromProjectionMatrix(

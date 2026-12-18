@@ -25,7 +25,10 @@ import { buildWorldTerrain } from "@/libs/rendering/world3d/terrain";
 import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 import { createWorldVillageWalls } from "@/libs/rendering/world3d/walls";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
-import type { VillageWallPlan } from "@/libs/sector-map/village-walls";
+import {
+  getVillageWallDecorationClearanceKeys,
+  type VillageWallPlan,
+} from "@/libs/sector-map/village-walls";
 
 /** Build one shared physical sector; worker-derived tile values retain seamless window elevations. */
 export const createWorldSector = async (options: {
@@ -90,6 +93,13 @@ export const createWorldSector = async (options: {
       applyTerrainField(grid, field, (tile) => !!tile.spec?.isWater);
     }
     const roads = planVillageLandscape(grid, data.structures ?? [], villageWallPlan);
+    const wallsToClear = villageWallPlan
+      ? getVillageWallDecorationClearanceKeys(villageWallPlan)
+      : new Set<string>();
+    const sites = worldStructureLayout(data.structures ?? [], grid, {
+      roads,
+      walls: wallsToClear,
+    });
     const roadLayout = getVillageRoadLayout(grid, roads);
     const terrain = buildWorldTerrain(grid);
     world = createWorldTerrainMesh(terrain);
@@ -109,7 +119,7 @@ export const createWorldSector = async (options: {
     });
     const [structureResult, wallResult, sceneryResult, roadResult] =
       await Promise.allSettled([
-        createWorldStructures(data.structures ?? [], grid, options.signal),
+        createWorldStructures(sites, options.signal),
         createWorldVillageWalls(grid, villageWallPlan, options.signal),
         createWorldScenery(
           descriptions,
@@ -117,11 +127,16 @@ export const createWorldSector = async (options: {
           options.signal,
           16,
           options.compactScenery,
+          {
+            sector: data.sector,
+            sites,
+            roads: roadLayout,
+            walls: wallsToClear,
+            anchors: data.map.anchors,
+          },
         ),
         createWorldRoads(grid, roads, data.sector, {
-          entrances: worldStructureLayout(data.structures ?? [], grid).map(
-            (site) => site.point,
-          ),
+          entrances: sites.map((site) => site.point),
           signal: options.signal,
           layout: roadLayout,
         }),
@@ -153,6 +168,7 @@ export const createWorldSector = async (options: {
     return {
       container,
       grid,
+      sites,
       terrain: world,
       roads: roadResult.value,
       structures,

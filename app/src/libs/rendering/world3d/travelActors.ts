@@ -35,6 +35,7 @@ import {
 } from "@/libs/rendering/world3d/characterWalk";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import type { SectorFooting } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { npcWalkPose } from "@/libs/storyScene";
 import { villageDutyPursuitPosition } from "@/libs/villageDuty";
@@ -45,7 +46,8 @@ import type { CharacterModelDetail } from "@/validators/characterModel";
 export const createWorldTravelActors = (options: {
   sources?: CharacterModelSources;
   signal: AbortSignal;
-  pixelsPerMetre?: () => number;
+  pixelsPerMetre?: (point: { x: number; y: number; z: number }) => number;
+  footing?: (id: string) => SectorFooting | undefined;
   invalidate: () => void;
   point: (
     sector: number,
@@ -259,7 +261,7 @@ export const createWorldTravelActors = (options: {
     ) => {
       if (!snapshot) return false;
       let moving = false;
-      const pixelsPerMetre = options.pixelsPerMetre?.() ?? Infinity;
+
       for (const record of records.values()) {
         const placement = record.placement;
         const user = placement.user;
@@ -272,7 +274,16 @@ export const createWorldTravelActors = (options: {
           placement.tile.row,
         );
         if (!base) continue;
-        const offset = worldGroundPoint(placement.offset, placement.tile.width);
+        const own = !!user && user.userId === snapshot.viewer?.userId;
+        const sample = user && !user.isNpc ? options.footing?.(user.userId) : undefined;
+        const precise =
+          sample &&
+          sample.sector === (step?.to.sector ?? snapshot.sector) &&
+          sample.col === (step?.to.x ?? placement.tile.col) &&
+          sample.row === (step?.to.y ?? placement.tile.row);
+        const offset = precise
+          ? sample
+          : worldGroundPoint(placement.offset, placement.tile.width);
         let x = base.x + offset.x,
           y = base.y,
           z = base.z + offset.z;
@@ -284,13 +295,40 @@ export const createWorldTravelActors = (options: {
             const progress = reducedMotion
               ? 1
               : Math.max(0, Math.min(1, (now - step.startedAt) / SECTOR_WALK_STEP_MS));
-            x = from.x + (to.x - from.x) * progress + offset.x;
+            if (record.edge?.startedAt !== step.startedAt) {
+              const continueOffset = record.placed && (precise || record.precise);
+              record.edge = {
+                startedAt: step.startedAt,
+                x: continueOffset ? record.root.position.x : from.x + offset.x,
+                z: continueOffset ? record.root.position.z : from.z + offset.z,
+              };
+            }
+            const dx = to.x + offset.x - record.edge.x,
+              dz = to.z + offset.z - record.edge.z;
+            x = record.edge.x + dx * progress;
             y = from.y + (to.y - from.y) * progress;
-            z = from.z + (to.z - from.z) * progress + offset.z;
+            z = record.edge.z + dz * progress;
             walking = progress < 1;
-            if (walking) record.yaw = Math.atan2(to.x - from.x, to.z - from.z);
+            if (walking && Math.hypot(dx, dz) > 0.001) record.yaw = Math.atan2(dx, dz);
           }
         }
+        if (!step && precise && record.placed) {
+          const previous = record.root.position;
+          const dx = x - previous.x,
+            dz = z - previous.z;
+          const distance = Math.hypot(dx, dz);
+          if (distance > 0.0001 && distance <= 4) {
+            // Remote packets are sparse. Walk to each new sample without delaying local input.
+            const share =
+              own || reducedMotion ? 1 : Math.min(1, (delta * 5) / distance);
+            x = previous.x + dx * share;
+            z = previous.z + dz * share;
+            walking = !reducedMotion;
+            record.yaw = Math.atan2(dx, dz);
+          }
+        }
+        record.placed = true;
+        record.precise = !!precise;
         const wander = user?.npcWander;
         if (wander) {
           const map = options.map(!!user.isVillageDuty);
@@ -403,7 +441,7 @@ export const createWorldTravelActors = (options: {
               : characterModelYaw(script.facing ?? 2);
           }
         }
-        if (!script && !walking && !reducedMotion && now >= record.turnAt) {
+        if (!precise && !script && !walking && !reducedMotion && now >= record.turnAt) {
           record.yaw += ((Math.random() < 0.5 ? -1 : 1) * Math.PI) / 3;
           record.turnAt = now + 3000 + Math.random() * 4000;
         }
@@ -417,14 +455,14 @@ export const createWorldTravelActors = (options: {
         }
         record.root.position.set(x, y, z);
         const centre = { x, y: y + 1, z };
-        const own = user?.userId === snapshot.viewer?.userId;
+
         const near = options.near(centre, 4);
         const retained = own || options.near(centre, 10);
         record.root.visible = near;
         if (retained) record.lastNear = now;
         if (!retained && now - record.lastNear > 5000) unload(record);
         record.detail = characterModelDetail(
-          1.8 * record.root.scale.y * pixelsPerMetre,
+          1.8 * record.root.scale.y * (options.pixelsPerMetre?.(centre) ?? Infinity),
           record.detail,
         );
         if (
@@ -509,6 +547,9 @@ type Actor = {
   proxy: Mesh;
   placement: TravelActorPlacement;
   signature: string;
+  placed?: boolean;
+  precise?: boolean;
+  edge?: { startedAt: number; x: number; z: number };
   pending?: AbortController;
   modelSignature?: string;
   model?: Awaited<ReturnType<typeof createCharacterModelMotion>>;

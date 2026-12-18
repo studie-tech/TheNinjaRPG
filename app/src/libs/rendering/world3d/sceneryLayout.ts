@@ -5,6 +5,10 @@ import type { TerrainHex } from "@/libs/hexgrid";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import type { ModelMediaReference } from "@/libs/rendering/world3d/modelMedia";
 import {
+  dressSector,
+  type SectorDressing,
+} from "@/libs/rendering/world3d/sectorDressing";
+import {
   WORLD_HEX_RADIUS,
   worldGroundHeight,
   worldGroundPoint,
@@ -17,6 +21,7 @@ export const worldSceneryLayout = (
   descriptions: readonly WorldSpriteDescription[],
   grid: Grid<TerrainHex>,
   catalog: WorldSceneryCatalog,
+  dressing?: SectorDressing,
 ) => {
   const sources = new Map(
     catalog.sources.map((entry) => [
@@ -80,6 +85,7 @@ export const worldSceneryLayout = (
     }
     group.matrices.push(matrix);
   }
+  if (dressing) dressSector(grid, dressing, groups, catalog);
   return { groups, missingAssets };
 };
 
