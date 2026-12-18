@@ -43,6 +43,8 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
   const router = useRouter();
   const utils = api.useUtils();
   const [isReturningFromTutorial, setIsReturningFromTutorial] = useState(false);
+  const [isClaiming, setIsClaiming] = useState(false);
+  const isReturnDisabled = isReturningFromTutorial || isClaiming;
   const tutorialReturnLockRef = useRef(false);
   // A result screen that offered a claim still returns to the profile after it is claimed,
   // even once the tutorial moves on to a lesson with no page of its own.
@@ -101,7 +103,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     )
       return;
     event.preventDefault();
-    if (tutorialReturnLockRef.current) return;
+    if (tutorialReturnLockRef.current || isClaiming) return;
     tutorialReturnLockRef.current = true;
     setIsReturningFromTutorial(true);
     try {
@@ -169,7 +171,13 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
           )}
         </div>
         <div className="grid gap-2 pt-3 sm:grid-cols-2 [&>:only-child]:sm:col-span-2">
-          {fightClaim && <TutorialFightClaim {...fightClaim} />}
+          {fightClaim && (
+            <TutorialFightClaim
+              {...fightClaim}
+              disabled={isReturningFromTutorial}
+              onPendingChange={setIsClaiming}
+            />
+          )}
           <Button
             asChild
             id="return"
@@ -178,7 +186,11 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             variant={fightClaim ? "outline" : undefined}
             size={isTutorialFight ? "xl" : undefined}
             decoration={isTutorialFight && !fightClaim ? "gold" : undefined}
-            className={cn("w-full", isReturningFromTutorial && returningClassName)}
+            className={cn(
+              "w-full",
+              isTutorialFight && "h-auto min-h-14",
+              isReturnDisabled && returningClassName,
+            )}
           >
             <Link
               href={
@@ -190,9 +202,14 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
                       ? "/hospital"
                       : "/profile"
               }
-              aria-disabled={isReturningFromTutorial || undefined}
+              aria-disabled={isReturnDisabled || undefined}
               aria-busy={isReturningFromTutorial || undefined}
+              tabIndex={isReturnDisabled ? -1 : undefined}
               onClick={(event) => {
+                if (isReturnDisabled) {
+                  event.preventDefault();
+                  return;
+                }
                 if (getIsolatedPyramid(userData)) setBattleState(undefined);
                 void handleTutorialBattleReturn(
                   event,
@@ -247,16 +264,24 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
 const TutorialFightClaim: React.FC<{
   questId: string;
   label: string;
-}> = ({ questId, label }) => {
+  disabled?: boolean;
+  onPendingChange: (pending: boolean) => void;
+}> = ({ questId, label, disabled, onPendingChange }) => {
   const { checkRewards, isCheckingRewards } = useCheckRewards();
+  useEffect(() => {
+    onPendingChange(isCheckingRewards);
+    return () => onPendingChange(false);
+  }, [isCheckingRewards, onPendingChange]);
   return (
     <Button
+      type="button"
       id={TUTORIAL_FIGHT_CLAIM_ID}
       size="xl"
       decoration="gold"
       // A claim names every reward, so a long one wraps rather than overflowing.
       className="h-auto min-h-14 w-full py-2 text-balance whitespace-normal"
-      disabled={isCheckingRewards}
+      disabled={disabled || isCheckingRewards}
+      aria-busy={isCheckingRewards || undefined}
       onClick={() => checkRewards({ questId })}
     >
       {isCheckingRewards ? (
@@ -269,5 +294,5 @@ const TutorialFightClaim: React.FC<{
   );
 };
 
-/** A return link stays inert while the tutorial confirms the profile it navigates with. */
+/** A return link stays inert while a claim or tutorial profile refresh is in flight. */
 const returningClassName = "pointer-events-none opacity-50";

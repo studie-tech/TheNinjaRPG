@@ -110,9 +110,16 @@ describe("the result screen of a tutorial fight", () => {
     );
     const claim = view.getByRole("button", { name: "Claim 100 XP" });
     expect(claim.id).toBe(TUTORIAL_FIGHT_CLAIM_ID);
-    // The claim is the gold call to action; Continue stays beside it.
+    expect(claim.getAttribute("type")).toBe("button");
+    expect(claim.getAttribute("aria-busy")).toBeNull();
+    // The claim is the gold call to action; Continue stays beside it and stretches to match.
+    const proceed = view.getByRole("link", { name: "Continue" });
     expect(isGold(claim)).toBe(true);
-    expect(isGold(view.getByRole("link", { name: "Continue" }))).toBe(false);
+    expect(isGold(proceed)).toBe(false);
+    expect(proceed.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-14"]),
+    );
+    expect(proceed.className.split(/\s+/)).not.toContain("h-14");
     fireEvent.click(claim);
     expect(checkRewards).toHaveBeenCalledWith({ questId: TUTORIAL_STARTER_QUEST_ID });
   });
@@ -259,6 +266,177 @@ describe("the result screen of a tutorial fight", () => {
     );
     fireEvent.click(view.getByRole("link", { name: "Continue" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/hospital"));
+  });
+
+  it("disables Continue while Claim is pending and re-enables it when Claim unmounts", async () => {
+    const push = vi.fn();
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
+    const assignStepIndex = TUTORIAL_STEPS.findIndex(
+      (step) => step.id === "combat-assign-notice",
+    );
+    const fetchUser = vi.fn(async () => ({
+      userData: {
+        tutorialOn: true,
+        tutorialStep: assignStepIndex,
+        status: "AWAKE",
+      },
+    }));
+    Object.assign(vi.spyOn(client, "api" as never), {
+      useUtils: () => ({ profile: { getUser: { fetch: fetchUser } } }),
+    });
+    const double = STARTER_QUEST_OBJECTIVES.double;
+    const starterQuest = {
+      questId: TUTORIAL_STARTER_QUEST_ID,
+      endAt: null,
+      quest: {
+        content: {
+          objectives: [{ id: double, task: "defeat_opponents", reward_exp: 100 }],
+          reward: {},
+        },
+        consecutiveObjectives: true,
+      },
+    };
+    mockUserContextValue({
+      data: {
+        isOutlaw: false,
+        tutorialOn: true,
+        userQuests: [starterQuest],
+        questData: [
+          { id: TUTORIAL_STARTER_QUEST_ID, goals: [{ id: double, done: true }] },
+        ],
+      },
+    });
+    vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+      checkRewards: vi.fn(),
+      isCheckingRewards: true,
+    } as never);
+    const claimStep = TUTORIAL_STEPS.find((step) => step.id === "combat-claim-reward");
+    const assignStep = TUTORIAL_STEPS[assignStepIndex];
+    const view = render(
+      <CombatResultScreen
+        result={wonResult}
+        battleRef={{ current: guidedBattle }}
+        userId="u1"
+        currentStep={claimStep}
+        setBattleState={vi.fn()}
+      />,
+    );
+
+    const claim = view.getByRole("button", { name: "Claiming" });
+    expect((claim as HTMLButtonElement).disabled).toBe(true);
+    expect(claim.getAttribute("aria-busy")).toBe("true");
+    const proceed = view.getByRole("link", { name: "Continue" });
+    await waitFor(() => expect(proceed.getAttribute("aria-disabled")).toBe("true"));
+    expect(proceed.getAttribute("aria-busy")).toBeNull();
+    expect(proceed.getAttribute("tabindex")).toBe("-1");
+    fireEvent.click(proceed);
+    expect(fetchUser).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+
+    // Unmounting TutorialFightClaim while still marked pending must clear Continue's lock.
+    mockUserContextValue({
+      data: {
+        isOutlaw: false,
+        tutorialOn: true,
+        userQuests: [starterQuest],
+        questData: [
+          {
+            id: TUTORIAL_STARTER_QUEST_ID,
+            goals: [{ id: double, done: true, collected: true }],
+          },
+        ],
+      },
+    });
+    view.rerender(
+      <CombatResultScreen
+        result={wonResult}
+        battleRef={{ current: guidedBattle }}
+        userId="u1"
+        currentStep={assignStep}
+        setBattleState={vi.fn()}
+      />,
+    );
+    await waitFor(() =>
+      expect(
+        view.getByRole("link", { name: "Continue" }).getAttribute("aria-disabled"),
+      ).toBeNull(),
+    );
+    fireEvent.click(view.getByRole("link", { name: "Continue" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/profile"));
+  });
+
+  it("disables Claim while Continue is refreshing the tutorial profile", async () => {
+    const push = vi.fn();
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
+    let resolveFetch!: (value: unknown) => void;
+    const fetchUser = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    Object.assign(vi.spyOn(client, "api" as never), {
+      useUtils: () => ({ profile: { getUser: { fetch: fetchUser } } }),
+    });
+    const checkRewards = vi.fn();
+    vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+      checkRewards,
+      isCheckingRewards: false,
+    } as never);
+    const double = STARTER_QUEST_OBJECTIVES.double;
+    mockUserContextValue({
+      data: {
+        isOutlaw: false,
+        tutorialOn: true,
+        userQuests: [
+          {
+            questId: TUTORIAL_STARTER_QUEST_ID,
+            endAt: null,
+            quest: {
+              content: {
+                objectives: [{ id: double, task: "defeat_opponents", reward_exp: 100 }],
+                reward: {},
+              },
+              consecutiveObjectives: true,
+            },
+          },
+        ],
+        questData: [
+          { id: TUTORIAL_STARTER_QUEST_ID, goals: [{ id: double, done: true }] },
+        ],
+      },
+    });
+    const claimStep = TUTORIAL_STEPS.find((step) => step.id === "combat-claim-reward");
+    const view = render(
+      <CombatResultScreen
+        result={wonResult}
+        battleRef={{ current: guidedBattle }}
+        userId="u1"
+        currentStep={claimStep}
+        setBattleState={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(view.getByRole("link", { name: "Continue" }));
+    const returning = await view.findByRole("link", { name: "Returning..." });
+    expect(returning.getAttribute("aria-disabled")).toBe("true");
+    expect(returning.getAttribute("aria-busy")).toBe("true");
+    const claim = view.getByRole("button", { name: "Claim 100 XP" });
+    expect((claim as HTMLButtonElement).disabled).toBe(true);
+    expect(claim.getAttribute("aria-busy")).toBeNull();
+    fireEvent.click(claim);
+    expect(checkRewards).not.toHaveBeenCalled();
+
+    resolveFetch({
+      userData: {
+        tutorialOn: true,
+        tutorialStep: TUTORIAL_STEPS.findIndex(
+          (step) => step.id === "combat-claim-reward",
+        ),
+        status: "AWAKE",
+      },
+    });
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/profile"));
   });
 
   it("leaves Continue as the only way on once the reward is claimed", () => {

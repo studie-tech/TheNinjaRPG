@@ -330,12 +330,36 @@ describe("useTutorialStep after a fight", () => {
     expect(profile?.elementIds?.[0]).toBe("tutorial-objective-claim");
   });
 
+  it("guides the player to Continue on the result screen after claiming the first win's reward", () => {
+    tutorialStep = TUTORIAL_STEPS.findIndex(
+      (step) => step.id === "combat-assign-notice",
+    );
+    pathname = "/combat";
+    const { result } = renderHook(() => useTutorialStep());
+    expect(result.current.currentStep?.title).toBe("Unassigned experience");
+    expect(result.current.currentStep?.description).toBe(
+      "Your new experience is ready to put into your stats.",
+    );
+    expect(result.current.currentStep?.action).toBe("Tap Continue.");
+    expect(result.current.currentStep?.elementIds).toEqual(["return"]);
+    expect(result.current.currentStep?.elementActions).toBeUndefined();
+    expect(result.current.currentStep?.page).toBe("/combat");
+    // Off the result screen the step uses its own Assign XP copy.
+    pathname = "/profile";
+    const profile = renderHook(() => useTutorialStep()).result.current.currentStep;
+    expect(profile?.action).toBe("Tap Assign XP.");
+    expect(profile?.elementIds).toEqual(["tutorial-unassigned-stats"]);
+  });
+
   it("clears game-menu and sidebar guidance on the result screen", () => {
     pathname = "/combat";
-    for (const id of ["combat-assign-notice", "tools-assign"]) {
+    for (const [id, title] of [
+      ["combat-assign-notice", "Unassigned experience"],
+      ["tools-assign", "Battle over"],
+    ] as const) {
       tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === id);
       const { result, unmount } = renderHook(() => useTutorialStep());
-      expect(result.current.currentStep?.title).toBe("Battle over");
+      expect(result.current.currentStep?.title).toBe(title);
       expect(result.current.currentStep?.elementIds).toEqual(["return"]);
       expect(result.current.currentStep?.requiresGameMenu).toBe(false);
       expect(result.current.currentStep?.gameMenuLead).toBeUndefined();

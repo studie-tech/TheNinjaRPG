@@ -435,6 +435,10 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     id: "combat-assign-notice",
     chapter: "academy",
     title: "Unassigned experience",
+    afterFight: {
+      description: "Your new experience is ready to put into your stats.",
+      action: "Tap Continue.",
+    },
     description:
       "That fight taught you something. Experience goes into the stats you choose, and new experience always shows up here.",
     action: "Tap Assign XP.",
