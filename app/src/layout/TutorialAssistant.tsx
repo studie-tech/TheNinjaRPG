@@ -348,11 +348,12 @@ const LessonRouteWatch: React.FC<{
   setWatch: LessonWatchState[1];
 }> = ({ setWatch }) => {
   const { data: userData } = useUserDataSelector(selectUserId);
-  const { currentStep } = useTutorialStep();
+  const { lessonStep, currentStep } = useTutorialStep();
   const pathname = usePublicPathname();
   const userId = userData?.userId;
-  const stepId = userId && currentStep?.fadedPointers ? currentStep.id : undefined;
-  const pages = currentStep?.fadedPointers?.pages;
+  const watchedStep = lessonStep ?? currentStep;
+  const stepId = userId && watchedStep?.fadedPointers ? watchedStep.id : undefined;
+  const pages = watchedStep?.fadedPointers?.pages;
   useEffect(() => {
     setWatch((current) => {
       if (!userId || !stepId) return undefined;

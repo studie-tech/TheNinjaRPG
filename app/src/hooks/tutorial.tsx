@@ -295,8 +295,9 @@ export const useTutorialStep = () => {
     // itself is pointed at first, while it is there to claim.
     const { afterFight } = staticStep;
     const claimAction = afterFight?.claimAction;
-    const battleOver = {
-      ...staticStep,
+    const battleOver: TutorialStepConfig = {
+      id: staticStep.id,
+      chapter: staticStep.chapter,
       title: afterFight ? staticStep.title : "Battle over",
       description:
         afterFight?.description ??
@@ -306,19 +307,9 @@ export const useTutorialStep = () => {
       elementActions: claimAction
         ? { [TUTORIAL_FIGHT_CLAIM_ID]: claimAction }
         : undefined,
-      isInScene: false,
-      marks: undefined,
-      revealId: undefined,
-      requiresGameMenu: false,
-      gameMenuLead: undefined,
-      gameMenuEntryPage: undefined,
-      onEntryPage: undefined,
-      sidebarDescription: undefined,
       page: "/combat",
-      // One call to action on the result screen; the next step does the rest.
-      advanceOn: undefined,
-      relatedValue: undefined,
-      showNextButton: false,
+      onCombatWin: staticStep.onCombatWin,
+      onCombatLoss: staticStep.onCombatLoss,
     };
     if (!isBattleStep) return inBattle && !hasLeftBattle ? staticStep : battleOver;
     if (!GUIDED_COMBAT_STEP_IDS.includes(staticStep.id)) {

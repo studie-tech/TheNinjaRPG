@@ -219,7 +219,7 @@ describe("useTutorialStep combat subscriptions", () => {
     const { result } = renderHook(() => useTutorialStep());
     expect(result.current.currentStep?.title).toBe("Battle over");
     expect(result.current.currentStep?.elementIds).toEqual(["return"]);
-    expect(result.current.currentStep?.isInScene).toBe(false);
+    expect(result.current.currentStep?.isInScene).toBeUndefined();
   });
 
   it("ignores battle updates and action selection outside a guided combat lesson", () => {
@@ -361,7 +361,7 @@ describe("useTutorialStep after a fight", () => {
       const { result, unmount } = renderHook(() => useTutorialStep());
       expect(result.current.currentStep?.title).toBe(title);
       expect(result.current.currentStep?.elementIds).toEqual(["return"]);
-      expect(result.current.currentStep?.requiresGameMenu).toBe(false);
+      expect(result.current.currentStep?.requiresGameMenu).toBeUndefined();
       expect(result.current.currentStep?.gameMenuLead).toBeUndefined();
       expect(result.current.currentStep?.gameMenuEntryPage).toBeUndefined();
       expect(result.current.currentStep?.onEntryPage).toBeUndefined();
