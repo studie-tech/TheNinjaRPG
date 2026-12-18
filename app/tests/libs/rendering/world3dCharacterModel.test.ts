@@ -617,6 +617,45 @@ describe("3D character assembly", () => {
     expect(geometry.getAttribute("color").getX(0)).toBe(0.5);
   });
 
+  it("angles the back polearm past the helmet without scaling it or changing other chest mounts", () => {
+    const rig = template();
+    rig.hand.name = "chest";
+    const socket = new Group();
+    socket.name = "shaft";
+    const rest = new Vector3(-0.012, 0.148, -0.263);
+    socket.position.copy(rest);
+    socket.add(new Mesh(new BoxGeometry(), rig.mesh.material));
+    for (const backPolearm of [true, false]) {
+      const actor = createCharacterModel(
+        rig.root,
+        [
+          {
+            root: rig.root,
+            meshes: [rig.mesh],
+            backPolearm,
+            attachments: [{ node: socket, bone: "chest" }],
+          },
+        ],
+        undefined,
+        true,
+      );
+      const mount = actor.root.getObjectByName("shaft");
+      if (!mount) throw Error("Missing mounted shaft");
+      expect(mount.parent?.name).toBe("chest");
+      expect(mount.scale.equals(socket.scale)).toBe(true);
+      expect(characterEquipmentSockets(actor.root)).toHaveLength(0);
+      if (backPolearm) {
+        expect(mount.position.y).toBeLessThan(0);
+        expect(new Vector3(0, 1, 0).applyQuaternion(mount.quaternion).x).toBeCloseTo(
+          Math.sin(Math.PI / 18),
+        );
+      } else expect(mount.position.equals(rest)).toBe(true);
+      expect(socket.position.equals(rest)).toBe(true);
+      expect(socket.quaternion.w).toBe(1);
+      actor.dispose();
+    }
+  });
+
   it("seats the card fan between the curled fingers without moving the template", () => {
     const rig = template();
     rig.hand.name = "hand1";
