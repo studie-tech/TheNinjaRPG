@@ -1773,6 +1773,7 @@ describe("3D appearance selection", () => {
   );
 
   it.each([
+    ["notched-field-blade", "blade", undefined],
     ["whip", "whip", undefined],
     ["elemental-staff", "longStaff", undefined],
     ["jewel-staff", "longStaff", undefined],
