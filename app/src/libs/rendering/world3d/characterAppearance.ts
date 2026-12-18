@@ -1078,7 +1078,7 @@ export const characterModelAppearancePlan = (
                 fitted && !layer.mirror && !twoHanded(layer)
                   ? drapedBack && layer.profile === "patrol-leaf-spear"
                     ? ("spear" as const)
-                    : carryFor(layer, drapedBack)
+                    : rightCarryFor(layer, drapedBack)
                   : undefined,
               raisedGrip: fitted ? raisedGripFor(layer) : undefined,
               carriedLoad:
@@ -1124,7 +1124,46 @@ const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) 
   if (isHeldShield(layer))
     return fitted && drapedBack ? ("cloakedShield" as const) : ("shield" as const);
   if (!fitted) return undefined;
+  if (layer.profile === "foundry-crucible") return "crucible" as const;
+  if (layer.profile === "trident") return "polearm" as const;
+  if (
+    layer.profile === "sickle" ||
+    layer.profile === "axe" ||
+    layer.profile === "frost-crescent-cleaver"
+  )
+    return "axe" as const;
   return carryFor(layer, drapedBack);
+};
+
+const rightCarryFor = (layer: SpriteLayer, drapedBack: boolean) => {
+  switch (layer.profile) {
+    case "whip":
+      return "whip" as const;
+    case "spear":
+    case "trident":
+    case "tide-trident":
+    case "sword-arming":
+    case "studded-war-club":
+    case "resonance-fork":
+      return "polearm" as const;
+    case "sickle":
+      return "sickle" as const;
+    case "axe":
+    case "frost-crescent-cleaver":
+      return "axe" as const;
+    case "flail":
+    case "inspection-canister":
+    case "bell-hammer":
+    case "weapon-c8b41947d7":
+      return "short" as const;
+    case "jewel-staff":
+    case "elemental-staff":
+      return "longStaff" as const;
+    case "caged-crystal-staff":
+      return "staff" as const;
+    default:
+      return carryFor(layer, drapedBack);
+  }
 };
 
 const isHeldShield = (layer: SpriteLayer) =>
