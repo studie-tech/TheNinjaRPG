@@ -6491,6 +6491,50 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "sand-golem", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261019-v3-yMWZ4urBoDnGmztJ6lCnH-main-89712109729d.webp",
+        "ai-sprite-20261019-v3-yMWZ4urBoDnGmztJ6lCnH-thumbnail-37a739ac1d03.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "enrai-no-oni", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261019-v3-vfwx4WWKh6oIx_C_cN85D-main-a5e95521d796.webp",
+        "ai-sprite-20261019-v3-vfwx4WWKh6oIx_C_cN85D-thumbnail-fef24e92adbd.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "shigekai", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261019-v3-PBuzkf3DOag-MxWqQ2d9H-main-8a5106812fde.webp",
+        "ai-sprite-20261019-v3-PBuzkf3DOag-MxWqQ2d9H-thumbnail-b8e1df7b5e9b.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "demon-of-tsuki", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261019-v3-kGvLf2fOt7AVSPumJGscA-main-f0547a4a7b14.webp",
+        "ai-sprite-20261019-v3-kGvLf2fOt7AVSPumJGscA-thumbnail-c245cfe83161.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "titanic-destruction", color: "brown" }],
       },
       files: [
