@@ -104,6 +104,7 @@ type OutfitMotionSources = {
     | "roundshield"
     | "fan";
   rightCarry?:
+    | "heavy"
     | "paired"
     | "dagger"
     | "cloakedDagger"
@@ -239,6 +240,35 @@ const caseGuards = new WeakMap<AnimationClip, AnimationClip>();
 
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   let arms = fitWeaponMotion(clip, sources);
+  if (
+    sources.rightCarry === "blade" &&
+    !sources.leftCarry &&
+    sources.armClearance !== "paired" &&
+    clip.name === "walk"
+  )
+    arms = turnUpperArms(arms, "rightClearance");
+  const polearm = sources.rightCarry === "polearm" || sources.rightCarry === "heavy";
+  if (sources.rightCarry === "heavy" && clip.name === "block")
+    arms = turnUpperArms(arms, "rightCarryClearance");
+  if (sources.leftCarry === "paired" && clip.name === "block")
+    arms = turnUpperArms(arms, "leftClearance");
+  if (clip.name === "die") {
+    // Open the off hand before release so the falling edge misses the sleeve and thigh.
+    if (
+      sources.leftCarry === "cloakedShield" ||
+      sources.leftCarry === "paired" ||
+      (sources.leftCarry === "cloakedBlade" && sources.rightCarry === "cloakedBlade")
+    )
+      arms = turnUpperArms(arms, "bladeRelease");
+    if (sources.leftCarry === "axe" && sources.rightCarry === "axe")
+      arms = turnUpperArms(arms, "axeRelease");
+    if (
+      sources.rightCarry === "fan" &&
+      !sources.leftCarry &&
+      sources.armClearance !== "paired"
+    )
+      arms = turnUpperArms(arms, "rightClearance");
+  }
   // The sickle shares the carry pose but its hooked blade only needs the thrust turn.
   const offHandAxe = sources.leftCarry === "axe" || sources.leftCarry === "sickle";
   if (
@@ -313,7 +343,7 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   )
     arms = turnUpperArms(arms, "leftPole");
   // Let the point clear the tabard on recovery without redirecting the strike.
-  if (longStaff || sources.rightCarry === "polearm") {
+  if (longStaff || polearm) {
     if (clip.name === "thrust") arms = turnUpperArms(arms, "shaftRecovery");
     if (clip.name === "shoot") arms = turnForearms(arms, shaftDraw, shaftDraws);
   } else if (sources.rightCarry === "spear") {
@@ -373,7 +403,7 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     return turnUpperArms(arms, "shield");
   if (
     clip.name === "slash" &&
-    (sources.rightCarry === "polearm" ||
+    (polearm ||
       sources.rightCarry === "spear" ||
       longStaff ||
       sources.rightCarry === "staff")
@@ -539,9 +569,9 @@ const upperArmClips = {
   rightShield: upperArmFit(-1, 13),
   leftClearance: upperArmFit(1, 5),
   rightClearance: upperArmFit(-1, 5),
-  walkingBlade: upperArmFit(-1, 12),
+  rightCarryClearance: upperArmFit(-1, 12),
   leftWideCarry: upperArmFit(1, 14),
-  rightFan: upperArmFit(-1, 16),
+  rightWideCarry: upperArmFit(-1, 16),
   restingFan: upperArmFit(-1, Math.hypot(15, 8, 8), new Vector3(15, 8, 8)),
   leftBlade: upperArmFit(1, 7),
   rightBlade: upperArmFit(-1, 9),
@@ -550,6 +580,8 @@ const upperArmClips = {
   bow: upperArmFit(1, Math.hypot(35, 40), new Vector3(0, 35, 40)),
   caseRelease: upperArmFit(1, 18, new Vector3(-2, 2, -1)),
   rimRelease: upperArmFit(1, Math.hypot(20, 10), new Vector3(0, 2, 1)),
+  bladeRelease: upperArmFit(1, Math.hypot(14, 14), new Vector3(0, 1, 1)),
+  axeRelease: upperArmFit(1, Math.hypot(7, 7, 7), new Vector3(-1, 1, -1)),
   shieldRelease: upperArmFit(1, 40, new Vector3(-3, 4, 0)),
   belt: upperArmFit(0, 5),
   wide: upperArmFit(0, 7),
@@ -590,18 +622,23 @@ const rightCarryFits: CarryFits<"rightCarry"> = {
   dagger: { walk: "rightCloak" },
   paired: { walk: "rightShort" },
   cloakedDagger: { walk: "rightCloakWalk", hurt: "rightBlade" },
-  polearm: { idle: "rightClearance", walk: "walkingBlade", hurt: "rightClearance" },
+  heavy: { idle: "rightClearance", walk: "rightWideCarry", hurt: "rightClearance" },
+  polearm: {
+    idle: "rightClearance",
+    walk: "rightCarryClearance",
+    hurt: "rightClearance",
+  },
   short: { idle: "rightClearance", walk: "rightShort" },
   axe: { idle: "rightCloak", walk: "rightShort", hurt: "rightShort" },
   sickle: { idle: "rightCloak", walk: "rightCloak", hurt: "rightShort" },
-  whip: { idle: "rightWhip", walk: "walkingBlade", hurt: "rightWhip" },
+  whip: { idle: "rightWhip", walk: "rightCarryClearance", hurt: "rightWhip" },
   longStaff: staffCarry,
   staff: staffCarry,
-  spear: { walk: "walkingBlade" },
+  spear: { walk: "rightCarryClearance" },
   shield: { idle: "rightShield", walk: "rightShield" },
   cloakedBlade: { idle: "rightCloak", walk: "rightCloakWalk", hurt: "rightClearance" },
-  blade: { idle: "rightBlade", walk: "walkingBlade", hurt: "rightClearance" },
-  fan: { idle: "restingFan", walk: "rightFan", hurt: "rightClearance" },
+  blade: { idle: "rightBlade", walk: "rightCarryClearance", hurt: "rightClearance" },
+  fan: { idle: "restingFan", walk: "rightWideCarry", hurt: "rightClearance" },
 };
 
 // Limit the lift to the backswing or recovery so the hand still meets its target.
@@ -621,6 +658,8 @@ const upperArmWeight = (
     fit === "bow" ||
     fit === "rimRelease" ||
     fit === "shieldRelease" ||
+    fit === "bladeRelease" ||
+    fit === "axeRelease" ||
     fit === "caseRelease"
   )
     return 1 - MathUtils.smoothstep(phase, 0.25, 0.55);

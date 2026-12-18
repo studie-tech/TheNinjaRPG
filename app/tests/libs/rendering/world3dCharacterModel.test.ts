@@ -726,7 +726,11 @@ describe("3D character assembly", () => {
       socket.name = "grip";
       socket.position.set(-side * 0.1, 0.022, -0.01);
       socket.add(new Mesh(new BoxGeometry(), rig.mesh.material));
-      for (const canonicalHands of [true, false]) {
+      for (const [canonicalHands, broadswordGrip] of [
+        [true, false],
+        [true, true],
+        [false, false],
+      ] as const) {
         const actor = createCharacterModel(
           rig.root,
           [
@@ -734,6 +738,7 @@ describe("3D character assembly", () => {
               root: rig.root,
               meshes: [rig.mesh],
               canonicalHands,
+              broadswordGrip,
               attachments: [{ node: socket, bone }],
             },
           ],
@@ -744,7 +749,11 @@ describe("3D character assembly", () => {
         if (!grip) throw new Error("Missing grip");
         expect(grip.parent?.name).toBe(alias);
         const target = canonicalHands
-          ? new Vector3(side * 0.022, -0.084, 0.01)
+          ? new Vector3(
+              side * 0.022,
+              broadswordGrip ? -0.086 : -0.084,
+              broadswordGrip ? 0.014 : 0.01,
+            )
           : socket.position;
         expect(grip.position.distanceTo(target)).toBeLessThan(1e-6);
         const forward = new Vector3(0, 0, 1).applyQuaternion(grip.quaternion);

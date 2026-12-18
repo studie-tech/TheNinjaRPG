@@ -1095,6 +1095,8 @@ export const characterModelAppearancePlan = (
             : undefined,
         canisterGrip:
           fitted && held.includes(layer) && layer.profile === "inspection-canister",
+        broadswordGrip:
+          fitted && held.includes(layer) && layer.profile === "serpent-broadsword",
         axeGrip: plate && held.includes(layer) && layer.profile === "axe",
         // Fitted clips animate the fingers for every piece of a held layer.
         // Only the first piece selects the motion for the entire layer.
@@ -1177,6 +1179,9 @@ const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) 
 
 const rightCarryFor = (layer: SpriteLayer, drapedBack: boolean) => {
   switch (layer.profile) {
+    case "cinder-sabre":
+    case "studded-war-club":
+      return "heavy" as const;
     case "notched-field-blade":
       return "blade" as const;
     case "streamered-leaf-spear":
@@ -1189,9 +1194,7 @@ const rightCarryFor = (layer: SpriteLayer, drapedBack: boolean) => {
     case "trident":
     case "tide-trident":
     case "weapon-c3921731e5": // Halberd
-    case "cinder-sabre":
     case "sword-arming":
-    case "studded-war-club":
     case "resonance-fork":
       return "polearm" as const;
     case "sickle":
@@ -1316,6 +1319,7 @@ export const characterModelLayoutsMatch = (
       part.shieldArm === other.shieldArm &&
       part.canisterGrip === other?.canisterGrip &&
       part.axeGrip === other.axeGrip &&
+      part.broadswordGrip === other.broadswordGrip &&
       part.canonicalHands === other.canonicalHands &&
       part.useRigFingers === other?.useRigFingers &&
       part.equipmentMotion === other?.equipmentMotion &&
@@ -1421,6 +1425,7 @@ const characterModelPiece = (
     handleGrip: plan.leftCarry === "case" || plan.leftCarry === "lantern",
     cardFanGrip: plan.leftCarry === "paperFan" || plan.leftCarry === "cloakedPaperFan",
     axeGrip: plan.axeGrip,
+    broadswordGrip: plan.broadswordGrip,
     shieldArm: plan.shieldArm,
     attachments: plan.variant.attachments.map((entry) => ({
       node: node(entry.node),
