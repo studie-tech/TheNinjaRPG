@@ -104,7 +104,7 @@ export const createCombatScene = async (options: {
   signal: AbortSignal;
   onError: (error: unknown) => void;
   getSnapshot: () => CombatSceneSnapshot;
-  onTap: (tile: TerrainHex, character?: CombatHover) => void;
+  onTap: (tile: TerrainHex | undefined, character?: CombatHover) => void;
   onHover: (hover: CombatHover | null) => void;
   onZoom: (zoom: number) => void;
   /** Immediate view state for camera controls; saved zoom keeps its existing debounce and bounds. */
@@ -472,13 +472,12 @@ export const createCombatScene = async (options: {
     const controls = createMapControls(game, {
       enabled: () => options.interactive !== false,
       tap: (x, y) => {
-        const tile = tileAt(x, y);
-        if (!tile) return;
-        const actor = actors.hit(x, y);
-        const bounds = game.canvas.getBoundingClientRect();
+        const tile = tileAt(x, y) ?? undefined;
+        const actor = tile ? actors.hit(x, y) : null;
+        const bounds = actor ? game.canvas.getBoundingClientRect() : null;
         options.onTap(
           tile,
-          actor
+          actor && bounds
             ? {
                 tileKey: `${actor.tile.col},${actor.tile.row}`,
                 userId: actor.userId,
@@ -680,6 +679,7 @@ export const createCombatScene = async (options: {
           snapshot.timeDiff -
           new Date(snapshot.battle.roundStartAt).getTime() >=
         COMBAT_SECONDS * 1000;
+      const settled = !!snapshot.settled;
       const inputs = [
         snapshot.battle,
         snapshot.userId,
@@ -687,6 +687,7 @@ export const createCombatScene = async (options: {
         snapshot.actions,
         snapshot.timeDiff,
         snapshot.revision,
+        settled,
         expired,
         hovered?.name,
         scale(),
@@ -700,7 +701,7 @@ export const createCombatScene = async (options: {
       const user = snapshot.battle.usersState.find(
         (user) => user.userId === snapshot.userId,
       );
-      const action = snapshot.action;
+      const action = settled ? undefined : snapshot.action;
       const active =
         user &&
         calcActiveUser(snapshot.battle, user.userId, snapshot.timeDiff, {
@@ -709,6 +710,7 @@ export const createCombatScene = async (options: {
         }).actor;
       const sessionUserId = snapshot.viewer?.userId;
       const canUse =
+        !settled &&
         !!user &&
         active?.userId === user.userId &&
         (!sessionUserId ||
@@ -723,7 +725,7 @@ export const createCombatScene = async (options: {
           latitude: user?.latitude ?? 0,
           canUseTile: canUse,
           hoverTileName: hovered?.name ?? "",
-        }) + JSON.stringify([snapshot.revision ?? 0, scale()]);
+        }) + JSON.stringify([snapshot.revision ?? 0, scale(), settled]);
       if (key === highlightKey) return;
       highlightKey = key;
       for (const graphics of outlineLayers.values()) graphics.clear();
@@ -733,7 +735,7 @@ export const createCombatScene = async (options: {
         user,
         action,
         actions: snapshot.actions,
-        hovered,
+        hovered: settled ? null : hovered,
         canUse,
         timeDiff: snapshot.timeDiff,
         targetTiles: snapshot.targetTiles,
@@ -977,7 +979,9 @@ export const createCombatScene = async (options: {
       }
       drawHighlights(snapshot, tile);
       let cursor = nextCombatHoverCursor(desiredCursor, document.body.style.cursor);
-      if (
+      if (snapshot.settled && options.interactive !== false) {
+        cursor = controls.dragging() ? "grabbing" : "pointer";
+      } else if (
         options.interactive !== false &&
         !options.focus &&
         zoom > frameBounds.minimumZoom &&
@@ -1110,6 +1114,8 @@ export type CombatSceneSnapshot = {
   userId: string;
   viewer?: Pick<UserData, "userId" | "avatar" | "avatarLight" | "username">;
   action?: CombatAction;
+  /** The battle is decided and holding its result on the field; a tap skips the replay. */
+  settled?: boolean;
   /** Public performed-action details, bound to the exact cue the scene presents. */
   presentationAction?: CombatPresentationAction;
   /** Saved action version for recordings without live playback steps. */

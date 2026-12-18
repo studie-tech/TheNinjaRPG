@@ -370,7 +370,7 @@ const Combat: React.FC<CombatProps> = (props) => {
   // Scene callbacks and its snapshot follow each committed render through these refs.
   const sceneSnapshot = useRef<CombatSceneSnapshot | null>(null);
   const combatCallbacks = useRef({
-    onTap: (_tile: TerrainHex, _character?: CombatHover) => {},
+    onTap: (_tile: TerrainHex | undefined, _character?: CombatHover) => {},
     onPresent: (_presented: CombatPresented) => {},
   });
   const combat = useGameScene(
@@ -875,12 +875,12 @@ const Combat: React.FC<CombatProps> = (props) => {
     if (caughtUp && !actionInFlightRef.current) setPendingAction(undefined);
     if (caughtUp) onResultPresented(battle.version);
   };
-  const onTap = (target: TerrainHex, character?: CombatHover) => {
+  const onTap = (target: TerrainHex | undefined, character?: CombatHover) => {
     if (touchDetailsOpenRef.current || Date.now() < suppressClickUntilRef.current)
       return;
     // Once the battle is decided, a tap on the field goes on to its result.
     if (resultRef.current) return skipResultHold();
-    if (document.body.style.cursor === "wait") return;
+    if (!target || document.body.style.cursor === "wait") return;
     const battle = battleRef.current,
       action = actionRef.current,
       grid = gridRef.current;
@@ -953,7 +953,8 @@ const Combat: React.FC<CombatProps> = (props) => {
     sceneSnapshot.current = fieldBattle
       ? {
           battle: fieldBattle,
-          action: props.action,
+          action: settledResult ? undefined : props.action,
+          settled: !!settledResult,
           actions: precomputedActions,
           userId: props.userId,
           viewer: userData,
@@ -1045,6 +1046,7 @@ const Combat: React.FC<CombatProps> = (props) => {
     combat.scene.current?.refresh();
   }, [
     battleState.battle,
+    settledResult,
     props.action,
     props.userId,
     gameAssets,

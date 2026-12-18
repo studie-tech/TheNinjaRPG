@@ -1089,9 +1089,15 @@ describe("battlefield details", () => {
   const opponent = { tileKey: "3,2", userId: "opponent", position: { x: 40, y: 40 } };
 
   it("keeps the winner standing during the final hit without reopening the battle", async () => {
-    const scene = startScene();
+    const refresh = vi.fn();
+    const scene = startScene({ refresh });
     const battle = makeBattle();
+    const selectedAction = makeCombatAction({
+      id: "basicAttack",
+      name: "Basic Attack",
+    });
     const { rerender } = mount({ battle, result: null, isPending: false });
+    rerender({ battle, result: null, isPending: false }, selectedAction);
     await act(async () => {
       await scene.factory()?.(
         document.createElement("div"),
@@ -1099,8 +1105,11 @@ describe("battlefield details", () => {
         () => {},
       );
     });
-    const field = () => scene.options()?.getSnapshot().battle;
-    expect(field()).toBe(battle);
+    const snapshot = () => scene.options()?.getSnapshot();
+    expect(snapshot()?.battle).toBe(battle);
+    expect(snapshot()?.action).toBe(selectedAction);
+    expect(snapshot()?.settled).toBe(false);
+    refresh.mockClear();
     const settled = {
       ...battle,
       version: battle.version + 1,
@@ -1110,13 +1119,19 @@ describe("battlefield details", () => {
         curHealth: user.userId === "player" ? 50 : 0,
       })),
     };
-    rerender({ battle: settled, result: result(), isPending: false });
-    expect(field()?.usersState.find((user) => user.userId === "player")).toMatchObject({
+    rerender({ battle: settled, result: result(), isPending: false }, selectedAction);
+    expect(snapshot()?.settled).toBe(true);
+    expect(snapshot()?.action).toBeUndefined();
+    expect(refresh).toHaveBeenCalled();
+    expect(
+      snapshot()?.battle.usersState.find((user) => user.userId === "player"),
+    ).toMatchObject({
       leftBattle: false,
       curHealth: 50,
     });
     expect(
-      field()?.usersState.find((user) => user.userId === "opponent")?.curHealth,
+      snapshot()?.battle.usersState.find((user) => user.userId === "opponent")
+        ?.curHealth,
     ).toBe(0);
     expect(
       settled.usersState.find((user) => user.userId === "player")?.leftBattle,

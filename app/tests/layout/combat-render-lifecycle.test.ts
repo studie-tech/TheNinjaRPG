@@ -34,6 +34,7 @@ it("keeps shared battle state when the battlefield scene unmounts", () => {
       useEffect,
       combat: { scene: { current: null }, isReady: true },
       battleState: { battle },
+      settledResult: null,
       props: {},
       gameAssets: [],
       userData: undefined,
@@ -520,12 +521,12 @@ it("retains a peer's terminal result when an earlier action response arrives", a
 it("goes on to a decided battle's result when its field is tapped", () => {
   const body = sliceExpressionAfter(
     source,
-    /const onTap = \(target: TerrainHex, character\?: CombatHover\) => /,
+    /const onTap = \(target: TerrainHex \| undefined, character\?: CombatHover\) => /,
   );
   let skips = 0;
   let actions = 0;
   const scope = {
-    onTap: (_target: object, _character?: object) => {},
+    onTap: (_target: object | undefined, _character?: object) => {},
     resultRef: { current: { outcome: "Won" } as object | null },
     skipResultHold: () => {
       skips++;
@@ -564,9 +565,15 @@ it("goes on to a decided battle's result when its field is tapped", () => {
   scope.onTap({ col: 1, row: 1 }, { userId: "enemy" });
   expect(skips).toBe(1);
   expect(actions).toBe(0);
+  // Tapping non-hex canvas space (sky, rim, margins) also skips the held replay.
+  scope.onTap(undefined);
+  expect(skips).toBe(2);
+  expect(actions).toBe(0);
   document.body.style.cursor = "default";
-  // In a live battle a tap is the player's move, never a skip.
+  // In a live battle, a hex tap is the player's move and an off-hex tap is a no-op.
   scope.resultRef.current = null;
+  scope.onTap(undefined);
   scope.onTap({ col: 1, row: 1 });
-  expect(skips).toBe(1);
+  expect(skips).toBe(2);
+  expect(actions).toBe(0);
 });

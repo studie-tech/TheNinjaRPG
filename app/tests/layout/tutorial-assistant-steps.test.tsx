@@ -140,6 +140,7 @@ beforeEach(() => {
   getDefaultStore().set(chatPanelAtom, { owner: null, tab: "tavern" });
   getDefaultStore().set(sceneCharactersAtom, []);
   getDefaultStore().set(confirmedTravelHrefAtom, null);
+  getDefaultStore().set(UserContext.combatHeldResultAtom, undefined);
   for (const fn of [
     state.push,
     state.replace,
@@ -1191,6 +1192,63 @@ describe("fight placement", () => {
         .getByText("you held your ground on your very first day", { exact: false })
         .className.includes("max-md:hidden"),
     ).toBe(false);
+  });
+
+  it("uncovers Continue on the result screen once the battlefield hides", async () => {
+    const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
+    const root = document.documentElement;
+    root.style.setProperty("--activity-dock-width", "737px");
+    const scrollBy = vi.fn();
+    Object.defineProperty(document, "scrollingElement", {
+      configurable: true,
+      value: {
+        scrollTop: 0,
+        scrollHeight: 2000,
+        clientHeight: window.innerHeight,
+        scrollBy,
+      },
+    });
+    try {
+      const view = show(
+        claim,
+        {},
+        "/combat",
+        <>
+          <Target
+            id="tutorial-combat-action-timer"
+            box={new DOMRect(40, 20, 600, 48)}
+          />
+          <Target id="tutorial-combat-field" box={new DOMRect(0, 0, 0, 0)} />
+          <Target id="return" box={new DOMRect(120, 600, 140, 40)} />
+        </>,
+      );
+      const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
+      // The dock covers #return at y=500..780; scrolling clears #return by 640 + 16 - 500 = 156px
+      // without being capped by the dimmed AP bar at y=20.
+      dock.getBoundingClientRect = () => new DOMRect(0, 500, 420, 280);
+      await waitFor(
+        () => expect(scrollBy).toHaveBeenCalledWith({ top: 156, behavior: "auto" }),
+        { timeout: 3000 },
+      );
+      expect(root.style.getPropertyValue("--activity-dock-width")).toBe("");
+    } finally {
+      root.style.removeProperty("--activity-dock-width");
+      Reflect.deleteProperty(document, "scrollingElement");
+    }
+  });
+
+  it("omits the coach footer fieldset while a held battle result hides the action callout", () => {
+    const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
+    getDefaultStore().set(UserContext.combatHeldResultAtom, 7);
+    const view = show(claim, {}, "/combat");
+    const panel = document.getElementById("tutorial-assistant-panel")!;
+    expect(panel.querySelectorAll("fieldset")).toHaveLength(1);
+    expect(view.queryByText("Tap Continue to collect your reward.")).toBeNull();
+    act(() => {
+      getDefaultStore().set(UserContext.combatHeldResultAtom, undefined);
+    });
+    expect(panel.querySelectorAll("fieldset")).toHaveLength(2);
+    expect(view.getByText("Tap Continue to collect your reward.")).toBeTruthy();
   });
 
   it.each([0, 1])(

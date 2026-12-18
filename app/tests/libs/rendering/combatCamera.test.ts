@@ -537,4 +537,68 @@ describe("combat camera gestures", () => {
       expect(pace).toHaveBeenLastCalledWith(true, AMBIENT_FRAME_RATE);
     }
   });
+
+  it("reports taps on non-hex canvas space with an undefined tile", async () => {
+    const { event, onTap } = await setup(1, true, { footprintRadius: 2 });
+    // Top corner lies in the sky/margin outside hex terrain.
+    event("pointerdown", 2, 2);
+    event("pointerup", 2, 2);
+    expect(onTap).toHaveBeenCalledTimes(1);
+    expect(onTap).toHaveBeenCalledWith(undefined, undefined);
+  });
+
+  it("clears targeting outlines and shows a pointer cursor while settled on the field", async () => {
+    const { game, world, scene, getSnapshot, patchSnapshot, event, tick } =
+      await setup(2);
+    const action = {
+      id: "move",
+      name: "Move",
+      range: 2,
+      actionCostPerc: 25,
+      target: "EMPTY_GROUND",
+      method: "SINGLE",
+      effects: [{ type: "move" }],
+    } as unknown as CombatSceneSnapshot["action"];
+    const terrain = world.children[0] as Container;
+    const outlinePaths = () =>
+      terrain.children
+        .filter((child) => child.label === "combat-grid-outlines")
+        .reduce(
+          (sum, child) =>
+            sum +
+            ((child as { context?: { instructions?: unknown[] } }).context?.instructions
+              ?.length ?? 0),
+          0,
+        );
+
+    patchSnapshot({ action, actions: [action!] });
+    scene.refresh();
+    tick();
+    expect(outlinePaths()).toBeGreaterThan(0);
+    // Zoomed idle canvas uses grab on non-targetable areas before settlement.
+    event("pointermove", 2, 2);
+    tick();
+    expect(game.canvas.style.cursor).toBe("grab");
+
+    // Once settled, targeting highlights clear and cursor prompts clicking to skip.
+    patchSnapshot({
+      battle: { ...getSnapshot().battle },
+      action,
+      actions: [action!],
+      settled: true,
+    });
+    scene.refresh();
+    tick();
+    expect(outlinePaths()).toBe(0);
+    expect(game.canvas.style.cursor).toBe("pointer");
+
+    // Dragging a zoomed settled field shows grabbing, then returns to pointer.
+    event("pointerdown", 195, game.renderer.height / 2);
+    event("pointermove", 225, game.renderer.height / 2 + 15);
+    tick();
+    expect(game.canvas.style.cursor).toBe("grabbing");
+    event("pointerup", 225, game.renderer.height / 2 + 15);
+    tick();
+    expect(game.canvas.style.cursor).toBe("pointer");
+  });
 });
