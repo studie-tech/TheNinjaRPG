@@ -1,9 +1,11 @@
 import { nanoid } from "nanoid";
-import { renderThumbnailBuffer } from "@/libs/replicate";
+import {
+  MAX_IMAGE_DECODED_PIXELS,
+  MAX_IMAGE_SOURCE_BYTES,
+  readBoundedResponseBody,
+  renderThumbnailBuffer,
+} from "@/libs/replicate";
 import { extensionCustomId, servedUfsUrl, UPLOADTHING_HOST } from "@/libs/uploadthing";
-
-const MAX_SOURCE_BYTES = 8 * 1024 * 1024;
-const MAX_DECODED_PIXELS = 32 * 1024 * 1024;
 
 const FORMAT_META = {
   png: { extension: "png", type: "image/png" },
@@ -25,7 +27,7 @@ const tryOptimizeAvatarBuffer = async (
   const { default: sharp } = await import("sharp");
   const image = sharp(bytes, {
     animated: true,
-    limitInputPixels: MAX_DECODED_PIXELS,
+    limitInputPixels: MAX_IMAGE_DECODED_PIXELS,
   });
   const metadata = await image.metadata();
   const format =
@@ -67,7 +69,9 @@ const tryOptimizeAvatarBuffer = async (
 export const publishAvatarWithThumbnail = async (
   bytes: Buffer,
 ): Promise<{ avatarUrl: string | undefined; thumbnailUrl: string | null }> => {
-  if (!bytes.length) return { avatarUrl: undefined, thumbnailUrl: null };
+  if (!bytes.length || bytes.length > MAX_IMAGE_SOURCE_BYTES) {
+    return { avatarUrl: undefined, thumbnailUrl: null };
+  }
   const [{ optimized, format }, thumbnailBytes, { UTApi, UTFile }] = await Promise.all([
     tryOptimizeAvatarBuffer(bytes).catch(() => ({
       optimized: null,
@@ -96,16 +100,21 @@ export const publishAvatarWithThumbnail = async (
       }),
     );
   }
-  const uploads = await new UTApi().uploadFiles(files, {
+  const utapi = new UTApi();
+  const uploads = await utapi.uploadFiles(files, {
     concurrency: files.length,
     signal: AbortSignal.timeout(15_000),
   });
   const avatarUpload = uploads[0];
+  const thumbnailUpload = uploads[1];
   if (!avatarUpload?.data) {
+    const orphanKey = thumbnailUpload?.data?.key;
+    if (orphanKey) {
+      await utapi.deleteFiles(orphanKey).catch(() => undefined);
+    }
     return { avatarUrl: undefined, thumbnailUrl: null };
   }
   const avatarUrl = servedUfsUrl(avatarUpload.data);
-  const thumbnailUpload = uploads[1];
   const thumbnailUrl = thumbnailUpload?.data
     ? servedUfsUrl(thumbnailUpload.data)
     : avatarUrl;
@@ -138,26 +147,8 @@ export const optimizeAvatarImage = async (file: {
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok || !response.body) return original;
-    if (Number(response.headers.get("content-length")) > MAX_SOURCE_BYTES) {
-      await response.body.cancel();
-      return original;
-    }
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let length = 0;
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        length += value.length;
-        if (length > MAX_SOURCE_BYTES) return original;
-        chunks.push(value);
-      }
-    } finally {
-      await reader.cancel();
-    }
-    if (!length) return original;
-    const bytes = Buffer.concat(chunks);
+    const bytes = await readBoundedResponseBody(response, MAX_IMAGE_SOURCE_BYTES);
+    if (!bytes.length) return original;
     const { optimized } = await tryOptimizeAvatarBuffer(bytes);
     if (!optimized) return original;
     const { UTApi, UTFile } = await import("uploadthing/server");

@@ -79,7 +79,7 @@ describeWithDatabase("Avatar cache reconciliation", () => {
     ).toEqual<typeof result.userPatch>(result.userPatch);
   });
 
-  it("preloads prompt attributes alongside the debit and skips them when a guard rejects", async () => {
+  it("preloads prompt attributes upfront and forwards a bounded generation signal", async () => {
     const database = await getTestDatabase();
     await database.insert(userAttribute).values({
       id: "attr-1",
@@ -100,30 +100,47 @@ describeWithDatabase("Avatar cache reconciliation", () => {
     });
     const caller = callerForDatabase(avatarRouter, userId, observed);
 
-    // Insufficient reputation fails before the debit/attributes wave.
-    await database
-      .update(userData)
-      .set({ reputationPoints: 0 })
-      .where(eq(userData.userId, userId));
-    const rejected = await caller.createAvatar();
-    expect(rejected.success).toBe(false);
-    expect(attributeReads).toBe(0);
-
     await database
       .update(userData)
       .set({ reputationPoints: 1 })
       .where(eq(userData.userId, userId));
     const result = await caller.createAvatar();
     expect(result.success).toBe(true);
-    // Attributes are read once alongside the debit, never reread inside getAvatarPrompt.
+    // Attributes are read once upfront, never reread inside getAvatarPrompt.
     expect(attributeReads).toBe(1);
     expect(replicate.generateFastImageReplicate).toHaveBeenCalledWith(
       expect.objectContaining({
         prompt: expect.stringContaining("blue eyes"),
         disable_safety_checker: true,
         aspect_ratio: "1:1",
+        signal: expect.any(AbortSignal),
       }),
     );
+  });
+
+  it("does not charge reputation when loading prompt attributes fails", async () => {
+    const database = await getTestDatabase();
+    await database
+      .update(userData)
+      .set({ reputationPoints: 2 })
+      .where(eq(userData.userId, userId));
+    const observed = overrideQuery(database, "userAttribute", {
+      findMany: () => Promise.reject(new Error("Attribute read failed")),
+    });
+    stubGeneration();
+    const caller = callerForDatabase(avatarRouter, userId, observed);
+
+    await expect(caller.createAvatar()).rejects.toThrow("Attribute read failed");
+    expect(replicate.generateFastImageReplicate).not.toHaveBeenCalled();
+    expect(
+      (await database.query.userData.findFirst({ where: eq(userData.userId, userId) }))
+        ?.reputationPoints,
+    ).toBe(2);
+    expect(
+      await database.query.historicalAvatar.findMany({
+        where: eq(historicalAvatar.userId, userId),
+      }),
+    ).toEqual([]);
   });
 
   it("returns the saved null thumbnail when generation has no thumbnail", async () => {

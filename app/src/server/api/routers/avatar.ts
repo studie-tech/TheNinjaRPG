@@ -51,7 +51,10 @@ export const avatarRouter = createTRPCRouter({
       // Fetch user directly with a query that returns null if not found
       // This handles the case where the user was just created and the record
       // may not be immediately available due to database replication lag
-      const user = await findUserForCreateAvatar(ctx.drizzle, ctx.userId);
+      const [user, attributes] = await Promise.all([
+        findUserForCreateAvatar(ctx.drizzle, ctx.userId),
+        fetchAttributes(ctx.drizzle, ctx.userId),
+      ]);
       // Guard
       if (!user) {
         return errorResponse("User not found. Please try again in a moment.");
@@ -61,12 +64,8 @@ export const avatarRouter = createTRPCRouter({
         return errorResponse("Not enough reputation points");
       }
       if (user.isBanned) return errorResponse("You are banned");
-      // Only a successful reservation may spend generation and upload credits;
-      // load prompt attributes alongside the debit to avoid an extra sequential read.
-      const [debit, attributes] = await Promise.all([
-        updateUserDataForCreateAvatar(ctx.drizzle, ctx),
-        fetchAttributes(ctx.drizzle, ctx.userId),
-      ]);
+      // Only a successful reservation may spend generation and upload credits.
+      const debit = await updateUserDataForCreateAvatar(ctx.drizzle, ctx);
       if (debit.rowsAffected !== 1) {
         return errorResponse("Not enough reputation points");
       }
@@ -202,6 +201,8 @@ const isHistoricalAvatarOffLimits = (
   (avatar.userId !== userId && avatar.status !== "content-success") ||
   (!canChangeContent(role) && avatar.status === "content-success");
 
+const AVATAR_GENERATION_TIMEOUT_MS = 60_000;
+
 /**
  * Create a user avatar
  * @param client - The DrizzleClient instance used to query the database.
@@ -221,6 +222,7 @@ export const createUserAvatar = async (
     prompt,
     disable_safety_checker,
     aspect_ratio: "1:1",
+    signal: AbortSignal.timeout(AVATAR_GENERATION_TIMEOUT_MS),
   });
   return publishAvatarWithThumbnail(imageBytes);
 };

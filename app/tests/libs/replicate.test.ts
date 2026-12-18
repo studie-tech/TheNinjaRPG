@@ -8,8 +8,10 @@ import {
   fastTxt2imgReplicate,
   generateFastImageReplicate,
   generateSpriteGPT,
+  MAX_IMAGE_SOURCE_BYTES,
   removeBackgroundReplicate,
   removeBackgroundToBuffer,
+  renderThumbnailBuffer,
   toReplicateFile,
   txt2imgGPT,
   txt2imgNanoBanana,
@@ -535,5 +537,56 @@ describe("Replicate outputs that are not FileOutputs", () => {
     expect(bytes.equals(expected)).toBe(true);
     expect(run).toHaveBeenCalledTimes(2);
     expect(run.mock.calls[1]![0]).toBe("prunaai/p-image");
+  });
+
+  it("propagates the caller signal to the Replicate output download and cancels oversized streams", async () => {
+    const controller = new AbortController();
+    const expected = Buffer.from("bounded-bytes");
+    const fetching = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(expected));
+    vi.spyOn(Replicate.prototype, "run").mockResolvedValue(
+      "https://replicate.delivery/avatar.webp" as never,
+    );
+    expect(
+      (
+        await generateFastImageReplicate({
+          prompt: "A ninja",
+          signal: controller.signal,
+        })
+      ).equals(expected),
+    ).toBe(true);
+    expect(fetching).toHaveBeenCalledWith("https://replicate.delivery/avatar.webp", {
+      signal: controller.signal,
+    });
+
+    const cancel = vi.fn();
+    const oversizedStream = new ReadableStream({
+      start(streamController) {
+        streamController.enqueue(new Uint8Array(MAX_IMAGE_SOURCE_BYTES + 1));
+      },
+      cancel,
+    });
+    fetching.mockResolvedValueOnce(new Response(oversizedStream));
+    await expect(
+      generateFastImageReplicate({ prompt: "A ninja", signal: controller.signal }),
+    ).rejects.toThrow(`Response body exceeds ${MAX_IMAGE_SOURCE_BYTES} bytes`);
+    expect(cancel).toHaveBeenCalled();
+
+    fetching.mockResolvedValueOnce(
+      new Response(new Uint8Array(4), {
+        headers: { "content-length": String(MAX_IMAGE_SOURCE_BYTES + 1) },
+      }),
+    );
+    await expect(generateFastImageReplicate({ prompt: "A ninja" })).rejects.toThrow(
+      `Response body exceeds ${MAX_IMAGE_SOURCE_BYTES} bytes`,
+    );
+  });
+
+  it("rejects thumbnail rendering inputs that exceed the pixel budget", async () => {
+    const hugeSvg = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="6000" height="6000"></svg>',
+    );
+    await expect(renderThumbnailBuffer(hugeSvg)).rejects.toThrow(/pixel limit/i);
   });
 });

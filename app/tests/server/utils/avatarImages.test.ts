@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import sharp from "sharp";
+import * as uploadthing from "uploadthing/server";
 import { UTApi } from "uploadthing/server";
+import { MAX_IMAGE_SOURCE_BYTES } from "@/libs/replicate";
 import {
   optimizeAvatarImage,
   publishAvatarWithThumbnail,
@@ -188,6 +190,7 @@ describe("publishAvatarWithThumbnail", () => {
   const uploadedPair = [
     {
       data: {
+        key: "avatar-key",
         ufsUrl: "https://ui0arpl8sm.ufs.sh/f/avatar-key",
         customId: "avatar.webp",
       },
@@ -195,6 +198,7 @@ describe("publishAvatarWithThumbnail", () => {
     },
     {
       data: {
+        key: "thumb-key",
         ufsUrl: "https://ui0arpl8sm.ufs.sh/f/thumb-key",
         customId: "thumbnail-123.png",
       },
@@ -280,18 +284,44 @@ describe("publishAvatarWithThumbnail", () => {
     });
   });
 
-  it("returns undefined avatarUrl and null thumbnailUrl when the avatar upload fails or input is empty", async () => {
-    const uploading = vi.spyOn(UTApi.prototype, "uploadFiles");
+  it("cleans up an orphaned thumbnail on avatar upload failure and rejects empty or oversized input", async () => {
+    const uploading = vi.fn();
+    const deleting = vi.fn().mockResolvedValue({ success: true, deletedCount: 1 });
+    vi.spyOn(
+      uploadthing as unknown as { UTApi: () => uploadthing.UTApi },
+      "UTApi",
+    ).mockImplementation(
+      () =>
+        ({
+          uploadFiles: uploading,
+          deleteFiles: deleting,
+        }) as unknown as uploadthing.UTApi,
+    );
     expect(await publishAvatarWithThumbnail(Buffer.alloc(0))).toEqual({
       avatarUrl: undefined,
       thumbnailUrl: null,
     });
+    expect(
+      await publishAvatarWithThumbnail(Buffer.alloc(MAX_IMAGE_SOURCE_BYTES + 1)),
+    ).toEqual({
+      avatarUrl: undefined,
+      thumbnailUrl: null,
+    });
     expect(uploading).not.toHaveBeenCalled();
+    expect(deleting).not.toHaveBeenCalled();
 
     uploading.mockResolvedValue([
       { data: null, error: { code: "UPLOAD_FAILED", message: "Avatar failed" } },
       uploadedPair[1],
     ] as never);
+    expect(await publishAvatarWithThumbnail(await makePortrait())).toEqual({
+      avatarUrl: undefined,
+      thumbnailUrl: null,
+    });
+    expect(deleting).toHaveBeenCalledWith("thumb-key");
+
+    // Best-effort cleanup failure must not mask the failed publish return.
+    deleting.mockRejectedValueOnce(new Error("Delete unavailable"));
     expect(await publishAvatarWithThumbnail(await makePortrait())).toEqual({
       avatarUrl: undefined,
       thumbnailUrl: null,
