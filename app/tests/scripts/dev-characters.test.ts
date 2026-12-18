@@ -109,11 +109,30 @@ it("checks native references without loading model geometry or textures", async 
     expectedDesigns: bundledAssets.length,
     missing: [],
     invalid: [],
+    differingManifests: [],
   });
   expect(db.read).toHaveBeenCalledTimes(1);
   expect(db.write).not.toHaveBeenCalled();
   expect(download).not.toHaveBeenCalled();
 }, 30_000);
+
+it("identifies local artwork differences without blocking startup or replacing edits", async () => {
+  const rows = structuredClone(bundledAssets);
+  rows.find((asset) => asset.id === "body")!.characterManifest.sha256 = "a".repeat(64);
+  const db = clientFor(rows);
+  const report = await prepareDevCharacter({
+    databaseUrl: local,
+    readOnly: true,
+    client: db.client,
+  });
+  expect(report).toMatchObject({
+    status: "ready",
+    differingManifests: ["body"],
+    invalid: [],
+  });
+  expect(report.message).toContain("differ");
+  expect(db.write).not.toHaveBeenCalled();
+});
 
 it("reports missing designs and the preparation command without seeding in doctor mode", async () => {
   const db = clientFor(bundledAssets.filter((asset) => asset.id !== "body"));
@@ -126,6 +145,7 @@ it("reports missing designs and the preparation command without seeding in docto
     status: "incomplete",
     designs: bundledAssets.length - 1,
     missing: ["body"],
+    differingManifests: [],
   });
   expect(report.message).toContain("make dev-prepare");
   expect(db.write).not.toHaveBeenCalled();
@@ -153,6 +173,7 @@ it("reports invalid existing artwork rather than replacing it", async () => {
 it("reports malformed manifest references without downloading their source", async () => {
   const rows = structuredClone(bundledAssets);
   rows.find((asset) => asset.id === "body")!.characterManifest.bytes = 0;
+  rows.find((asset) => asset.id === "body")!.characterManifest.sha256 = "invalid";
   const db = clientFor(rows);
   const download = vi
     .spyOn(globalThis, "fetch")
