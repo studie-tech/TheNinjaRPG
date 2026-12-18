@@ -1836,6 +1836,20 @@ describe("3D appearance selection", () => {
     expect(armored.some((part) => part.colors.materials?.metal)).toBe(false);
   });
 
+  it("settles only the fitted kimono with the long rear panel", () => {
+    const id = "open-travel-kimono";
+    const fit = (body: "male" | "female", fitted: boolean) =>
+      characterModelAppearancePlan(
+        { version: 1, body, layers: [{ slot: "CHEST", profile: id, color: "gray" }] },
+        new Map([[id, profile(id)]]),
+        "die",
+        fitted,
+      )[0]?.cloakDrop;
+    expect(fit("male", true)).toBe("kimono");
+    expect(fit("male", false)).toBeUndefined();
+    expect(fit("female", true)).toBeUndefined();
+  });
+
   it("lowers torn cloak ends only where the legs leave room", () => {
     const fit = (chest: string, legs: string, cloak = "ragged-serpent-cloak") =>
       characterModelAppearancePlan(

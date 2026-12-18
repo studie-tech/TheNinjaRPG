@@ -59,7 +59,13 @@ export const weightDrape = (
     const y = position.getY(i),
       z = position.getZ(i);
     let distance: number;
-    if (shape === "scarf") {
+    if (shape === "kimono") {
+      // The long rear panel rolls high on the left with the wind joint.
+      // Ease that edge down while keeping the open front clear of the legs.
+      const fall = MathUtils.smoothstep(1.02 - y, 0, 0.68);
+      const side = MathUtils.smoothstep(-z, 0.06, 0.12);
+      distance = fall * side * Math.max(0, -z * 0.8 - position.getX(i) * 0.29 - 0.05);
+    } else if (shape === "scarf") {
       // The trailing end swings over the shoulder while the knot stays pinned.
       const trail = MathUtils.smoothstep(-z, 0.18, 0.32);
       distance = trail * (position.getX(i) < 0 ? 0.26 : 0.065);
@@ -150,6 +156,7 @@ export const weightDrape = (
 export type CloakDrop =
   | "cloak"
   | "jacketCloak"
+  | "kimono"
   | "freeHem"
   | "longCloak"
   | "mantle"
