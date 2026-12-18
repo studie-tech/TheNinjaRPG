@@ -6491,6 +6491,14 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "ava-jolly-terror", color: "brown" }],
+      },
+      files: ["jq1lL9CqYjogDEUtUX3FC.webp", "thumbnail-_TAyOhNJdbXerBNhECDec.png"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "terriator-god-mode", color: "brown" }],
       },
       files: [
