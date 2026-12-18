@@ -75,6 +75,7 @@ afterEach(() => {
   act(() => {
     store.set(UserContext.userBattleAtom, undefined);
     store.set(UserContext.combatActionIdAtom, undefined);
+    store.set(UserContext.combatHeldResultAtom, undefined);
   });
   vi.restoreAllMocks();
 });
@@ -368,6 +369,51 @@ describe("useTutorialStep after a fight", () => {
       expect(result.current.currentStep?.sidebarDescription).toBeUndefined();
       unmount();
     }
+  });
+
+  it("names the first win's result buttons only once the result screen shows them", () => {
+    tutorialStep = TUTORIAL_STEPS.findIndex(
+      (step) => step.id === "combat-claim-reward",
+    );
+    pathname = "/combat";
+    status = "BATTLE";
+    act(() => store.set(UserContext.userBattleAtom, examBattle(true)));
+    // The field still replays the winning blow; the result and its buttons wait.
+    act(() => store.set(UserContext.combatHeldResultAtom, 7));
+    const { result } = renderHook(() => useTutorialStep());
+    expect(result.current.currentStep?.title).toBe(TUTORIAL_STEPS[tutorialStep]?.title);
+    expect(result.current.currentStep?.description).toContain("<b>reward</b>");
+    expect(result.current.currentStep?.action).toBeUndefined();
+    expect(result.current.currentStep?.elementIds).toEqual([]);
+    expect(result.current.currentStep?.elementActions).toBeUndefined();
+    act(() => store.set(UserContext.combatHeldResultAtom, undefined));
+    expect(result.current.currentStep?.action).toBe(
+      "Tap Continue to collect your reward.",
+    );
+    expect(result.current.currentStep?.elementIds).toEqual([
+      "tutorial-fight-claim",
+      "return",
+    ]);
+    expect(result.current.currentStep?.elementActions).toEqual({
+      "tutorial-fight-claim": "Tap Claim to collect your reward.",
+    });
+  });
+
+  it("points at no missing button while any fight's result is held", () => {
+    tutorialStep = examTour();
+    pathname = "/combat";
+    status = "BATTLE";
+    act(() => {
+      store.set(UserContext.userBattleAtom, examBattle(true));
+      store.set(UserContext.combatHeldResultAtom, 3);
+    });
+    const { result } = renderHook(() => useTutorialStep());
+    expect(result.current.currentStep?.title).toBe("Battle over");
+    expect(result.current.currentStep?.action).toBeUndefined();
+    expect(result.current.currentStep?.elementIds).toEqual([]);
+    act(() => store.set(UserContext.combatHeldResultAtom, undefined));
+    expect(result.current.currentStep?.action).toBe("Tap the highlighted button.");
+    expect(result.current.currentStep?.elementIds).toEqual(["return"]);
   });
 
   it("keeps the step itself while the player is still in a fight", () => {

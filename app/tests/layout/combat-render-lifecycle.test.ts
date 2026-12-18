@@ -10,7 +10,12 @@ import { createFrameLoop } from "@/libs/rendering/frameLoop";
 import { userBattleAtom } from "@/utils/UserContext";
 import { makeCompleteBattle } from "../setup/combat";
 import { deferred } from "../setup/deferred";
-import { readSource, runInScope, sliceCall } from "../setup/sourceSlice";
+import {
+  readSource,
+  runInScope,
+  sliceCall,
+  sliceExpressionAfter,
+} from "../setup/sourceSlice";
 
 afterEach(cleanup);
 const source = readSource("layout/Combat.tsx");
@@ -510,4 +515,47 @@ it("retains a peer's terminal result when an earlier action response arrives", a
     result: null,
   });
   expect(state).toEqual({ battle, result, isPending: false });
+});
+
+it("goes on to a decided battle's result when its field is tapped", () => {
+  const body = sliceExpressionAfter(
+    source,
+    /const onTap = \(target: TerrainHex, character\?: CombatHover\) => /,
+  );
+  let skips = 0;
+  let actions = 0;
+  const scope = {
+    onTap: (_target: object, _character?: object) => {},
+    resultRef: { current: { outcome: "Won" } as object | null },
+    skipResultHold: () => {
+      skips++;
+    },
+    touchDetailsOpenRef: { current: false },
+    suppressClickUntilRef: { current: 0 },
+    battleRef: { current: null },
+    actionRef: { current: undefined },
+    gridRef: { current: null },
+    userIdRef: { current: "player" },
+    precomputedActionsRef: { current: [] },
+    timeDiff: 0,
+    suid: "player",
+    config: { showAggro: false },
+    aggro: new Map(),
+    setReachMiss() {},
+    setAggroTarget() {},
+    inspectsBattlefieldTap: () => false,
+    validateActionTarget: () => ({ isValid: false }),
+    performAction: () => {
+      actions++;
+    },
+  };
+  runInScope(`onTap = (target, character) => ${body};`, scope);
+  // The deciding blow's replay is skipped, and the tap acts on nothing else.
+  scope.onTap({ col: 1, row: 1 }, { userId: "enemy" });
+  expect(skips).toBe(1);
+  expect(actions).toBe(0);
+  // In a live battle a tap is the player's move, never a skip.
+  scope.resultRef.current = null;
+  scope.onTap({ col: 1, row: 1 });
+  expect(skips).toBe(1);
 });

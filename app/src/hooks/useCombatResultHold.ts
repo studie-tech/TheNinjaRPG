@@ -7,7 +7,10 @@ const RESULT_PAUSE_MS = 1000;
 /** A stalled renderer must not prevent access to the result controls. */
 const RESULT_HOLD_MS = 12000;
 
-/** Keep result controls hidden through the replay and its final pause. */
+/**
+ * Keep result controls hidden through the replay and its final pause, unless the player
+ * taps on past them.
+ */
 export const useCombatResultHold = (battleId: string | undefined) => {
   const [heldResultVersion, setHeldResultVersion] = useAtom(combatHeldResultAtom);
   const pauseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -36,5 +39,10 @@ export const useCombatResultHold = (battleId: string | undefined) => {
     );
   };
 
-  return { heldResultVersion, setHeldResultVersion, onResultPresented };
+  /** The player taps on past the replay: the result shows at once. */
+  const skipResultHold = () => {
+    if (heldResultVersion !== undefined) setHeldResultVersion(undefined);
+  };
+
+  return { heldResultVersion, setHeldResultVersion, onResultPresented, skipResultHold };
 };

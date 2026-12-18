@@ -40,6 +40,7 @@ import { getTutorialWay, type TutorialWay } from "@/libs/tutorialWay";
 import { usePublicPathname } from "@/utils/routing";
 import {
   combatActionIdAtom,
+  combatHeldResultAtom,
   userBattleAtom,
   useUserDataSelector,
 } from "@/utils/UserContext";
@@ -60,6 +61,7 @@ const FIGHT_INTRO_STEP_IDS = ["combat-battlefield", "combat-turns"];
 export const TUTORIAL_REMATCH_TITLE = "Rematch";
 const noBattleAtom = atom<ReturnedBattle | undefined>(undefined);
 const noSelectedActionAtom = atom<string | undefined>(undefined);
+const noHeldResultAtom = atom<number | undefined>(undefined);
 
 /**
  * Hook to get the current tutorial step
@@ -134,6 +136,11 @@ export const useTutorialStep = () => {
   const selectedActionId = useAtomValue(
     followsFight ? combatActionIdAtom : noSelectedActionAtom,
   );
+  // The field still replays the action that ended the battle, and its result, with the
+  // way on, is not on screen yet.
+  const isResultHeld =
+    useAtomValue(pathname === "/combat" ? combatHeldResultAtom : noHeldResultAtom) !==
+    undefined;
 
   // Whose turn it is in the guided battle; a snapshot without an acting combatant
   // (between rounds) has no answer rather than breaking the battle page.
@@ -302,11 +309,19 @@ export const useTutorialStep = () => {
       description:
         afterFight?.description ??
         "That's the fight done. Let's carry on where we left off.",
-      action: afterFight?.action ?? "Tap the highlighted button.",
-      elementIds: claimAction ? [TUTORIAL_FIGHT_CLAIM_ID, "return"] : ["return"],
-      elementActions: claimAction
-        ? { [TUTORIAL_FIGHT_CLAIM_ID]: claimAction }
-        : undefined,
+      // Until the result is on screen, the lesson tells of the fight and names no button.
+      action: isResultHeld
+        ? undefined
+        : (afterFight?.action ?? "Tap the highlighted button."),
+      elementIds: isResultHeld
+        ? []
+        : claimAction
+          ? [TUTORIAL_FIGHT_CLAIM_ID, "return"]
+          : ["return"],
+      elementActions:
+        !isResultHeld && claimAction
+          ? { [TUTORIAL_FIGHT_CLAIM_ID]: claimAction }
+          : undefined,
       page: "/combat",
       onCombatWin: staticStep.onCombatWin,
       onCombatLoss: staticStep.onCombatLoss,
@@ -367,6 +382,7 @@ export const useTutorialStep = () => {
     pathname,
     inBattle,
     hasLeftBattle,
+    isResultHeld,
     guidanceKind,
     guidanceActionId,
     guidanceActionName,

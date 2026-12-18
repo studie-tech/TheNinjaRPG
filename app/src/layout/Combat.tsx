@@ -114,7 +114,7 @@ interface CombatProps {
 const Combat: React.FC<CombatProps> = (props) => {
   // Destructure props
   const { ref, battleState, setBattleState, config } = props;
-  const { heldResultVersion, setHeldResultVersion, onResultPresented } =
+  const { heldResultVersion, setHeldResultVersion, onResultPresented, skipResultHold } =
     useCombatResultHold(battleState.battle?.id);
   /** Settled outcome; everything that acts on the battle reads this, not the display. */
   const settledResult = battleState.result;
@@ -874,11 +874,12 @@ const Combat: React.FC<CombatProps> = (props) => {
     if (caughtUp) onResultPresented(battle.version);
   };
   const onTap = (target: TerrainHex, character?: CombatHover) => {
+    // Once the battle is decided, a tap on the field goes on to its result.
+    if (resultRef.current) return skipResultHold();
     if (
       touchDetailsOpenRef.current ||
       Date.now() < suppressClickUntilRef.current ||
-      document.body.style.cursor === "wait" ||
-      resultRef.current
+      document.body.style.cursor === "wait"
     )
       return;
     const battle = battleRef.current,

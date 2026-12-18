@@ -41,6 +41,21 @@ it("keeps results hidden for one second after the final replay catches up", () =
   expect(result.current.heldResultVersion).toBeUndefined();
 });
 
+it("shows the result at once when the player taps past the replay", () => {
+  const { result } = mount();
+  // Nothing is held outside a replay, so a tap there changes nothing.
+  act(() => result.current.skipResultHold());
+  expect(result.current.heldResultVersion).toBeUndefined();
+  act(() => result.current.setHeldResultVersion(4));
+  act(() => vi.advanceTimersByTime(300));
+  act(() => result.current.skipResultHold());
+  expect(result.current.heldResultVersion).toBeUndefined();
+  // The replay's own pause, reported after the skip, cannot hold the result again.
+  act(() => result.current.onResultPresented(4));
+  act(() => vi.advanceTimersByTime(12000));
+  expect(result.current.heldResultVersion).toBeUndefined();
+});
+
 it("releases results if the renderer never finishes", () => {
   const { result } = mount();
   act(() => result.current.setHeldResultVersion(4));
