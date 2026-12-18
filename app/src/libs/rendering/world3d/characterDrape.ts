@@ -63,7 +63,7 @@ export const weightDrape = (
       // The trailing end swings over the shoulder while the knot stays pinned.
       const trail = MathUtils.smoothstep(-z, 0.18, 0.32);
       distance = trail * (position.getX(i) < 0 ? 0.26 : 0.065);
-    } else if (shape === "longCloak" || shape === "mantle") {
+    } else if (shape === "freeHem" || shape === "longCloak" || shape === "mantle") {
       // As the body rolls onto its front, the free panels lose the support of
       // the shoulders. Preserve the folds and leave room over the legs.
       const mantle = shape === "mantle";
@@ -80,6 +80,9 @@ export const weightDrape = (
         ? 0.1 + 0.33 * x - 0.042 * MathUtils.smoothstep(0.96 - y, 0, 0.27)
         : 0.14 + 0.06 * x - 0.11 * tip;
       distance = fall * Math.max(0, -z * 0.8 - support);
+      // Without a skirt under the torn panels, let the hem lie along the shins.
+      if (shape === "freeHem")
+        distance += 0.075 * MathUtils.smoothstep(1.08 - y, 0, 0.61);
     } else if (typeof shape === "string") {
       // The centre trails further behind the waist than the two side panels.
       distance =
@@ -144,7 +147,13 @@ export const weightDrape = (
   }
 };
 
-export type CloakDrop = "cloak" | "jacketCloak" | "longCloak" | "mantle" | "scarf";
+export type CloakDrop =
+  | "cloak"
+  | "jacketCloak"
+  | "freeHem"
+  | "longCloak"
+  | "mantle"
+  | "scarf";
 
 export const cloakJoint = (shape?: CloakDrop) =>
   !shape ? undefined : shape === "mantle" || shape === "scarf" ? "mantle" : "cloak";

@@ -664,6 +664,11 @@ export const characterModelAppearancePlan = (
   const outerLayer = covering.some(({ profile }) =>
     ["plate", "kitsune-armor", "rugged-flak-jacket", "robe", "scarf"].includes(profile),
   );
+  const freeHem =
+    fitted &&
+    (has("plate") || has("sleeved-segmented-cuirass")) &&
+    !has("skirt") &&
+    !has("bound-shin-guards");
   const settleCloak =
     fitted &&
     cloak &&
@@ -1046,7 +1051,9 @@ export const characterModelAppearancePlan = (
               ? ("jacketCloak" as const)
               : ("cloak" as const)
             : fitted
-              ? fittedCloakDrop(layer.profile)
+              ? freeHem && layer.profile === "ragged-serpent-cloak"
+                ? ("freeHem" as const)
+                : fittedCloakDrop(layer.profile)
               : undefined,
         hairDrop: fitted && layer === hairLayer ? hairDrop : undefined,
         templeFit: layer === hairLayer ? templeFit : undefined,

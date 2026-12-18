@@ -1836,6 +1836,30 @@ describe("3D appearance selection", () => {
     expect(armored.some((part) => part.colors.materials?.metal)).toBe(false);
   });
 
+  it("lowers torn cloak ends only where the legs leave room", () => {
+    const fit = (chest: string, legs: string, cloak = "ragged-serpent-cloak") =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "male",
+          layers: [
+            { slot: "BACK", profile: cloak, color: "black" },
+            { slot: "CHEST", profile: chest, color: "gray" },
+            { slot: "LEGS", profile: legs, color: "black" },
+          ],
+        },
+        new Map([cloak, chest, legs].map((id) => [id, profile(id)])),
+        "die",
+        true,
+      )[0]?.cloakDrop;
+    expect(fit("plate", "pants")).toBe("freeHem");
+    expect(fit("sleeved-segmented-cuirass", "pants")).toBe("freeHem");
+    expect(fit("plate", "skirt")).toBe("longCloak");
+    expect(fit("sleeved-segmented-cuirass", "bound-shin-guards")).toBe("longCloak");
+    expect(fit("open-travel-kimono", "pants")).toBe("longCloak");
+    expect(fit("plate", "pants", "plain-travel-cloak")).toBe("longCloak");
+  });
+
   it.each(["hooded-cloak", "plain-travel-cloak", "ragged-serpent-cloak"])(
     "keeps the physical blade and shield hands clear of %s",
     (cloak) => {
