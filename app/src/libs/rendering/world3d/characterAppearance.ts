@@ -1413,6 +1413,7 @@ const characterModelPiece = (
     meshes: [...meshes],
     canonicalHands: plan.canonicalHands,
     canisterGrip: plan.canisterGrip,
+    handleGrip: plan.leftCarry === "case" || plan.leftCarry === "lantern",
     cardFanGrip: plan.leftCarry === "paperFan" || plan.leftCarry === "cloakedPaperFan",
     axeGrip: plan.axeGrip,
     shieldArm: plan.shieldArm,

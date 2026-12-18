@@ -246,6 +246,7 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   if (sources.leftCarry === "fan" && (clip.name === "punch" || clip.name === "throw"))
     return turnForearms(arms, fanGuard, fanGuards);
   if (clip.name === "die") {
+    if (sources.leftCarry === "case") arms = turnUpperArms(arms, "caseRelease");
     if (sources.leftCarry === "bow") return turnUpperArms(arms, "bow");
     if (
       sources.leftCarry === "shield" ||
@@ -424,6 +425,7 @@ const upperArmClips = {
   shield: upperArmFit(-1, -41, new Vector3(-5, 0, 1)),
   carry: upperArmFit(1, 14, new Vector3(0, -0.5, 1)),
   bow: upperArmFit(1, Math.hypot(35, 40), new Vector3(0, 35, 40)),
+  caseRelease: upperArmFit(1, 18, new Vector3(-2, 2, -1)),
   shieldRelease: upperArmFit(1, 40, new Vector3(-3, 4, 0)),
   belt: upperArmFit(0, 5),
   wide: upperArmFit(0, 7),
@@ -504,7 +506,7 @@ const turnUpperArms = (clip: AnimationClip, fit: keyof typeof upperArmClips) => 
       const weight =
         fit === "shield"
           ? MathUtils.smoothstep(phase, 0.58, 0.76)
-          : fit === "bow" || fit === "shieldRelease"
+          : fit === "bow" || fit === "shieldRelease" || fit === "caseRelease"
             ? 1 - MathUtils.smoothstep(phase, 0.25, 0.55)
             : 1;
       const lead = fallback ? MathUtils.smoothstep(phase, 0, 0.095) : 1;
