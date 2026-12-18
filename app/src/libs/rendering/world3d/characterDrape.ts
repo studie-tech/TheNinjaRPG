@@ -59,7 +59,17 @@ export const weightDrape = (
     const y = position.getY(i),
       z = position.getZ(i);
     let distance: number;
-    if (shape === "kimono") {
+    if (shape === "streamers") {
+      // The loops above the knot stay tied. Only the wide outer ribbons fall.
+      const x = position.getX(i);
+      const loose = MathUtils.smoothstep(Math.abs(x), 0.22, 0.53);
+      distance = loose * Math.max(0, -z + 0.09 - x * 0.055);
+    } else if (shape === "guardSash") {
+      // Ease the windward strip farther down, keeping the waistband pinned.
+      const x = position.getX(i);
+      const loose = MathUtils.smoothstep(0.94 - y, 0, 0.39);
+      distance = loose * Math.max(0, -z * 0.86 - x * 0.34 - 0.055);
+    } else if (shape === "kimono") {
       // The long rear panel rolls high on the left with the wind joint.
       // Ease that edge down while keeping the open front clear of the legs.
       const fall = MathUtils.smoothstep(1.02 - y, 0, 0.68);
@@ -124,6 +134,8 @@ export const weightDrape = (
         ? MathUtils.smoothstep(1.36 - y, 0, 0.25)
         : MathUtils.smoothstep(1.19 - y, 0, 0.4);
       distance += shape.tipDrop * tip;
+      // The swept male cut extends farther out over a high collar.
+      if (shape.sweptEnds) distance += 0.74 * Math.max(0, -z - 0.25);
     }
     if (drape && typeof shape !== "string" && !shape.braided) {
       // Draw the swept lengths closer to the back while standing. Reserve
@@ -156,6 +168,8 @@ export const weightDrape = (
 export type CloakDrop =
   | "cloak"
   | "jacketCloak"
+  | "streamers"
+  | "guardSash"
   | "kimono"
   | "freeHem"
   | "longCloak"
@@ -167,6 +181,12 @@ export const cloakJoint = (shape?: CloakDrop) =>
 
 export const fittedCloakDrop = (profile: string): CloakDrop | undefined => {
   switch (profile) {
+    case "thread-streamers":
+      return "streamers";
+    case "ragged-guard-sash":
+      return "guardSash";
+    case "court-coat":
+      return "kimono";
     case "long-field-scarf":
       return "scarf";
     case "frayed-shoulder-mantle":
@@ -184,4 +204,5 @@ export type HairDrop = {
   drape?: number;
   tipDrop?: number;
   shortTips?: boolean;
+  sweptEnds?: boolean;
 };
