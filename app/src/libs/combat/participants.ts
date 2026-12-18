@@ -25,17 +25,27 @@ export const supportsNpcAllies = (battleType: BattleType): boolean =>
 /**
  * Whether PvE-only or PvP-only jutsu and items may be used in a battle type.
  * Quest fights exclude PvP-only content. Battle Arena fights (ARENA, TRAINING)
- * are against NPCs, so they also allow PvE-only content next to PvP-only
- * content. Every other fight excludes PvE-only content.
+ * and Territory War guardian fights are against NPCs, so they also allow PvE-only
+ * content next to PvP-only content. `aiEncounter` marks a fight whose battle type
+ * is shared with PvP but whose opponent is a strategic AI (a War Camp's War
+ * Commander in SHRINE_WAR); it only widens content, never rewards or war scoring.
+ * Every other fight excludes PvE-only content.
  */
 export const fitsBattleUsage = (
   battleType: BattleType,
   usage: BattleUsageType,
+  aiEncounter = false,
 ): boolean => {
   const isQuestBattle = QuestBattleTypes.includes(battleType);
   if (usage === "PVP") return !isQuestBattle;
   if (usage === "PVE") {
-    return isQuestBattle || battleType === "ARENA" || battleType === "TRAINING";
+    return (
+      isQuestBattle ||
+      aiEncounter ||
+      battleType === "ARENA" ||
+      battleType === "TRAINING" ||
+      battleType === "TERRITORY_WAR"
+    );
   }
   return true;
 };

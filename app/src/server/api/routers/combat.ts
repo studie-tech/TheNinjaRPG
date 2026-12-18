@@ -1695,6 +1695,7 @@ export const combatRouter = createTRPCRouter({
         villages: data.villages,
         defaultProfile: data.defaultProfile,
         battleType: userBattle.battleType,
+        aiEncounter: !!userBattle.extraState.aiEncounter,
         questIds: userBattle.extraState.questBattleSource
           ? [userBattle.extraState.questBattleSource.questId]
           : [],
@@ -3467,6 +3468,7 @@ export const initiateBattle = async (
     villages,
     defaultProfile,
     battleType,
+    aiEncounter: !!info.warCamp,
     width: gridSize.width,
     height: gridSize.height,
     hide: false,
@@ -3528,6 +3530,7 @@ export const initiateBattle = async (
           villages,
           defaultProfile,
           battleType,
+          aiEncounter: !!info.warCamp,
           width: gridSize.width,
           height: gridSize.height,
           hide: false,
@@ -3982,6 +3985,7 @@ export const initiateBattle = async (
           hunting: info.hunting,
           questBattleSource: info.questBattleSource,
           warCamp: info.warCamp,
+          aiEncounter: info.warCamp ? true : undefined,
           territoryWar: territoryWarEvent
             ? { id: territoryWarEvent.id, competitors: territoryCompetitors }
             : undefined,
@@ -4436,6 +4440,8 @@ export const processUsersForBattle = async (
     villages: Pick<Village, "id" | "sector">[];
     defaultProfile: AiProfile;
     battleType: BattleType;
+    /** PvE-only content is allowed: a War Camp commander fight (content filter only). */
+    aiEncounter?: boolean;
     hide: boolean;
     leftSideUserIds?: string[];
     /** Ordered team boundary, allowing the same AI template on opposing teams. */
@@ -4725,7 +4731,8 @@ export const processUsersForBattle = async (
     // For ally village check later
     const ownSector = user.sector === user.village?.sector;
 
-    const fitsBattle = (usage: BattleUsageType) => fitsBattleUsage(battleType, usage);
+    const fitsBattle = (usage: BattleUsageType) =>
+      fitsBattleUsage(battleType, usage, info.aiEncounter);
 
     const requirementSkills = user.userSkills;
     user.activeSkillIds = usesPlayerLoadout
@@ -5167,6 +5174,7 @@ export const processUsersForBattle = async (
           villages: info.villages,
           defaultProfile: info.defaultProfile,
           battleType: info.battleType,
+          aiEncounter: info.aiEncounter,
           width: info.width,
           height: info.height,
           hide: true,

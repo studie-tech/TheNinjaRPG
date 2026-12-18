@@ -545,6 +545,11 @@ export type ExtraState = {
   dungeon?: DungeonBattleState;
   /** Encounter snapshot for strategic settlement without an intermediate combat read. */
   warCamp?: WarCamp;
+  /**
+   * A strategic AI fight in a PvP battle type (War Camp): PvE-only jutsu and items
+   * are allowed. Content filtering only; rewards and war scoring ignore it.
+   */
+  aiEncounter?: true;
   /** Private event/competitor snapshot frozen at initiation for write-only strategic settlement. */
   territoryWar?: TerritoryBattleState;
   /** Caravan or trade route marker fight, settled once from this snapshot. */
