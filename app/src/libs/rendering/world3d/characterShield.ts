@@ -101,6 +101,7 @@ const ready = wristTurn(0, 0, -15);
 const roundShieldTurns = new Map([
   ["idle", wristTurn(-20, -15, -10)],
   ["combat", ready],
+  ["hurt", wristTurn(-10, -10, -10)],
   ["slash", ready],
   ["thrust", wristTurn(20, 30, -50)],
   ["shoot", wristTurn(0, -15, -15)],
