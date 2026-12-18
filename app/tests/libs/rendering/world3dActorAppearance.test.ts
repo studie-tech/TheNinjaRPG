@@ -770,6 +770,8 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["ava-jolly-terror", "jq1lL9CqYjogDEUtUX3FC.webp"],
+    ["ava-jolly-terror", "thumbnail-_TAyOhNJdbXerBNhECDec.png"],
     ["terriator-god-mode", "Hzww9EQvYURJ7ywI7cXKPBOUWGyFuM4DlL1v5HNTZhkte0z6"],
     ["terriator-god-mode", "Hzww9EQvYURJITwHCjxfOewksxBoS1HQCihpL7c42Ky9uUFv"],
     [

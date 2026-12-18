@@ -411,6 +411,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["guard-body", "body", true],
       ["guard-head", "head", true],
       ["probe-dummy", "body", true],
+      ["ava-jolly-terror", "body", true],
       ["terriator-god-mode", "body", true],
       ["somen-shoko", "body", true],
       ["yasei-no-seirei", "body", true],
@@ -544,6 +545,7 @@ describeWithDatabase("native character catalog migration", () => {
     await db.insert(gameAsset).values([
       { ...asset, id: "training-dummy", name: "Custom dummy" },
       { ...asset, id: "probe-dummy", name: "Custom target figure" },
+      { ...asset, id: "ava-jolly-terror", name: "Custom ava-jolly-terror" },
       { ...asset, id: "terriator-god-mode", name: "Custom terriator-god-mode" },
       { ...asset, id: "somen-shoko", name: "Custom somen-shoko" },
       { ...asset, id: "yasei-no-seirei", name: "Custom yasei-no-seirei" },
