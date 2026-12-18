@@ -22,6 +22,7 @@ import {
 import type { CloakDrop, HairDrop } from "@/libs/rendering/world3d/characterDrape";
 import {
   addDrapeJoint,
+  characterDrapes,
   cloakJoint,
   weightDrape,
 } from "@/libs/rendering/world3d/characterDrape";
@@ -117,18 +118,10 @@ export const createCharacterModel = (
   if (!base) throw new Error("Character model needs a canonical skeleton");
   const bones = [...base.skeleton.bones];
   const cloth = extendCharacterClothRig(root, bones, pieces);
-  const hair = pieces.some((piece) => piece.hairDrop)
-    ? addDrapeJoint(bones, "hair")
-    : undefined;
-  const foxTail = pieces.some((piece) => piece.cloakDrop === "foxTail")
-    ? addDrapeJoint(bones, "foxTail")
-    : undefined;
-  const mantle = pieces.some((piece) => cloakJoint(piece.cloakDrop) === "mantle")
-    ? addDrapeJoint(bones, "mantle")
-    : undefined;
-  const cloak = pieces.some((piece) => cloakJoint(piece.cloakDrop) === "cloak")
-    ? addDrapeJoint(bones, "cloak")
-    : undefined;
+  const drapes = new Map(
+    characterDrapes(pieces).map((part) => [part, addDrapeJoint(bones, part)]),
+  );
+  const hair = drapes.get("hair");
   const byName = new Map(bones.map((bone) => [bone.name, bone]));
   if (byName.size !== bones.length)
     throw new Error("Character joint names must be unique");
@@ -258,12 +251,11 @@ export const createCharacterModel = (
           weightDrape(geometry, hair, piece.hairDrop);
           skinJoints.add(hair.ends);
         }
-        const hem =
-          piece.cloakDrop === "foxTail"
-            ? foxTail
-            : cloakJoint(piece.cloakDrop) === "mantle"
-              ? mantle
-              : cloak;
+        // Weight the ribbon ends after fitting their knot against the hair.
+        if (piece.wrapFit) fitCharacterBandana(geometry, piece.wrapFit);
+        const hem = piece.cloakDrop
+          ? drapes.get(cloakJoint(piece.cloakDrop))
+          : undefined;
         if (hem && piece.cloakDrop) {
           weightDrape(geometry, hem, piece.cloakDrop);
           skinJoints.add(hem.ends);
@@ -284,7 +276,6 @@ export const createCharacterModel = (
           piece.beltFit
         )
           fitCharacterSeparates(geometry, piece, skeleton.bones);
-        if (piece.wrapFit) fitCharacterBandana(geometry, piece.wrapFit);
         // Match the narrower bare scalp and its slightly farther-back centre.
         if (piece.headbandFit === "bare")
           geometry.scale(0.75, 1, 0.76).translate(0, -0.024, -0.008);
