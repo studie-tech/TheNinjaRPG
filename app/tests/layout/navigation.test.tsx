@@ -6,13 +6,17 @@ import * as nextLink from "next/link";
 import * as nextNavigation from "next/navigation";
 import {
   type ComponentProps,
+  type ReactNode,
   StrictMode,
   Suspense,
   use,
   useContext,
+  useEffect,
+  useInsertionEffect,
   useState,
 } from "react";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { useArenaView } from "@/hooks/useArenaView";
 import { NavigationProvider } from "@/layout/NavigationProvider";
 import { deferred } from "../setup/deferred";
 import { actualLink as Link } from "../setup/preload";
@@ -46,6 +50,96 @@ const TestNextLink = ({
     </a>
   );
 };
+const ArenaHeading = () => {
+  const { mode } = useArenaView();
+  return <p data-testid="arena-mode">{mode ?? "Overview"}</p>;
+};
+
+// Mirror Next.js's HistoryUpdater, which writes the new URL in an insertion effect.
+const HistoryWriter = ({
+  href,
+  replace,
+  suspendOn,
+}: {
+  href: string;
+  replace: boolean;
+  suspendOn?: { match: string; gate: Promise<void> };
+}) => {
+  if (suspendOn && href.includes(suspendOn.match)) use(suspendOn.gate);
+  useInsertionEffect(() => {
+    if (replace) window.history.replaceState({}, "", href);
+    else window.history.pushState({}, "", href);
+  }, [href, replace]);
+  return null;
+};
+
+const FollowUpRedirect = ({ href }: { href: string | null }) => {
+  const navigationRouter = useNavigationRouter();
+  useEffect(() => {
+    if (href?.endsWith("#Training")) {
+      navigationRouter.replace("/battlearena#PVP%20Rank");
+    }
+  }, [href, navigationRouter]);
+  return null;
+};
+
+const HashNavigationFrame = ({
+  suspendOn,
+  children,
+}: {
+  suspendOn?: { match: string; gate: Promise<void> };
+  children: (pendingHref: string | null) => ReactNode;
+}) => {
+  const [nav, setNav] = useState<{ href: string; replace: boolean } | null>(null);
+  const router = {
+    push: (href: string) => setNav({ href, replace: false }),
+    replace: (href: string) => setNav({ href, replace: true }),
+  };
+  return (
+    <AppRouterContext.Provider value={router as never}>
+      <NavigationProvider>
+        {children(nav?.href ?? null)}
+        <ArenaHeading />
+        <Suspense fallback={null}>
+          {nav && (
+            <HistoryWriter
+              href={nav.href}
+              replace={nav.replace}
+              suspendOn={suspendOn}
+            />
+          )}
+        </Suspense>
+      </NavigationProvider>
+    </AppRouterContext.Provider>
+  );
+};
+
+const teardown: Array<() => void> = [];
+
+const renderHashNavigation = (
+  children: (pendingHref: string | null) => ReactNode,
+  suspendOn?: { match: string; gate: Promise<void> },
+) => {
+  window.history.replaceState({}, "", "/battlearena");
+  const hashEvents: Array<{ hash: string; oldURL: string; newURL: string }> = [];
+  const onHashChange = (event: Event) => {
+    const hashEvent = event as HashChangeEvent;
+    hashEvents.push({
+      hash: window.location.hash,
+      oldURL: hashEvent.oldURL ?? "",
+      newURL: hashEvent.newURL ?? window.location.href,
+    });
+  };
+  window.addEventListener("hashchange", onHashChange);
+  teardown.push(() => window.removeEventListener("hashchange", onHashChange));
+  const view = render(
+    <Provider>
+      <HashNavigationFrame suspendOn={suspendOn}>{children}</HashNavigationFrame>
+    </Provider>,
+  );
+  return { view, hashEvents };
+};
+
 beforeEach(() => {
   vi.spyOn(nextLink, "default").mockImplementation(
     TestNextLink as typeof nextLink.default,
@@ -56,7 +150,9 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  while (teardown.length) teardown.pop()?.();
   cleanup();
+  window.history.replaceState({}, "", "/");
   vi.restoreAllMocks();
 });
 
@@ -175,6 +271,82 @@ describe("navigation feedback", () => {
       expect(view.queryByRole("status")).toBeNull();
     },
   );
+
+  it("dispatches hashchange for same-document hash links", async () => {
+    const { promise: gate, resolve: finish } = deferred<void>();
+    const { view, hashEvents } = renderHashNavigation(
+      () => (
+        <>
+          <Link href="/battlearena#PVP%20Rank">Ranked</Link>
+          <Link href="/battlearena#Training" replace>
+            Training
+          </Link>
+          <Link href="/battlearena">Overview</Link>
+          <Link href="/village#top">Village</Link>
+        </>
+      ),
+      { match: "PVP%20Rank", gate },
+    );
+    expect(view.getByTestId("arena-mode").textContent).toBe("Overview");
+
+    await act(async () => fireEvent.click(view.getByRole("link", { name: "Ranked" })));
+    expect(hashEvents).toEqual([]);
+    expect(view.getByTestId("arena-mode").textContent).toBe("Overview");
+
+    await act(async () => {
+      finish();
+      await gate;
+    });
+    expect(view.getByTestId("arena-mode").textContent).toBe("PVP Rank");
+    expect(hashEvents.map((e) => e.hash)).toEqual(["#PVP%20Rank"]);
+
+    // Returning via browser history keeps the same origin URL; the next link still notifies.
+    await act(async () => {
+      window.history.replaceState({}, "", "/battlearena");
+      window.dispatchEvent(new window.PopStateEvent("popstate"));
+    });
+    expect(view.getByTestId("arena-mode").textContent).toBe("Overview");
+
+    await act(async () =>
+      fireEvent.click(view.getByRole("link", { name: "Training" })),
+    );
+    expect(view.getByTestId("arena-mode").textContent).toBe("Training");
+    expect(hashEvents.map((e) => e.hash)).toEqual(["#PVP%20Rank", "#Training"]);
+
+    await act(async () =>
+      fireEvent.click(view.getByRole("link", { name: "Overview" })),
+    );
+    expect(view.getByTestId("arena-mode").textContent).toBe("Overview");
+    expect(hashEvents.map((e) => e.hash)).toEqual(["#PVP%20Rank", "#Training", ""]);
+
+    // Different pathname must not dispatch hashchange.
+    await act(async () => fireEvent.click(view.getByRole("link", { name: "Village" })));
+    expect(hashEvents.map((e) => e.hash)).toEqual(["#PVP%20Rank", "#Training", ""]);
+  });
+
+  it("dispatches hashchange for a follow-up navigation started from a descendant effect", async () => {
+    const { view, hashEvents } = renderHashNavigation((pendingHref) => (
+      <>
+        <Link href="/battlearena#Training">Training</Link>
+        <FollowUpRedirect href={pendingHref} />
+      </>
+    ));
+
+    await act(async () =>
+      fireEvent.click(view.getByRole("link", { name: "Training" })),
+    );
+    expect(view.getByTestId("arena-mode").textContent).toBe("PVP Rank");
+    expect(hashEvents.map(({ oldURL, newURL }) => ({ oldURL, newURL }))).toEqual([
+      {
+        oldURL: "http://localhost/battlearena",
+        newURL: "http://localhost/battlearena#Training",
+      },
+      {
+        oldURL: "http://localhost/battlearena#Training",
+        newURL: "http://localhost/battlearena#PVP%20Rank",
+      },
+    ]);
+  });
 });
 
 describe("intent prefetch", () => {

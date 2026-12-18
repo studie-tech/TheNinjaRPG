@@ -9,16 +9,35 @@ import { mockUserContextValue } from "../../setup/userContext";
 
 let towers: unknown[] = [];
 let userQuests: unknown[] = [];
+let season: { name: string; paused: boolean } | null = null;
+let rankedLp = 180;
 let tutorialOn = false;
 let tutorialStep = 0;
 const quickStatusQuery = vi.fn(() => ({ data: { enabled: true, count: 3 } }));
+
+const mockAllQueries = (result: { data: unknown; isError?: boolean }) => {
+  const query = { useQuery: () => result };
+  Object.assign(vi.spyOn(client, "api" as never), {
+    profile: { getAllAiNames: query },
+    sparring: { getUserChallenges: query },
+    quests: { specificQuests: query },
+    quickPvp: { status: query },
+    pvpRank: {
+      getCurrentTopPlayers: query,
+      getCurrentSeason: query,
+      getRankedQueueCount: query,
+    },
+  });
+};
 
 beforeEach(() => {
   quickStatusQuery.mockClear();
   tutorialOn = false;
   tutorialStep = 0;
+  rankedLp = 180;
   towers = [{ id: "t-1" }, { id: "t-2" }];
   userQuests = [];
+  season = { name: "Season 4", paused: false };
   Object.assign(vi.spyOn(client, "api" as never), {
     profile: {
       getAllAiNames: {
@@ -51,7 +70,7 @@ beforeEach(() => {
         }),
       },
       getCurrentSeason: {
-        useQuery: () => ({ data: { name: "Season 4", paused: false } }),
+        useQuery: () => ({ data: season }),
       },
       getRankedQueueCount: { useQuery: () => ({ data: 4 }) },
     },
@@ -64,7 +83,7 @@ beforeEach(() => {
           tutorialOn,
           tutorialStep,
           level: 25,
-          rankedLp: 180,
+          rankedLp,
           dailyArenaFights: 3,
           userQuests,
           questData: [],
@@ -99,11 +118,19 @@ it("lists the six modes with their status", () => {
     "Quick PvP",
     "Training dummy",
   ]);
-  expect(screen.getByText("Best match: Yama · Lv 20")).toBeDefined();
+  expect(screen.getByText("Best match: Yama · Lv 20").className).toContain(
+    "text-primary",
+  );
   expect(screen.getByText("Fights today: 3")).toBeDefined();
-  expect(screen.getByText("2 challenges waiting")).toBeDefined();
-  expect(screen.getByText("2 towers open to you")).toBeDefined();
-  expect(screen.getByText("Wood · 180 LP · 4 in queue")).toBeDefined();
+  expect(screen.getByText("2 challenges waiting").className).toContain("text-primary");
+  expect(screen.getByText("2 towers open to you").className).toContain("text-primary");
+  expect(screen.getByText("Wood · 180 LP · 4 in queue").className).toContain(
+    "text-primary",
+  );
+  expect(screen.getByText("3 in queue").className).toContain("text-primary");
+  expect(screen.getByText("Practice, no rewards").className).toContain(
+    "text-muted-foreground",
+  );
 });
 
 it("names the tower being climbed", () => {
@@ -173,4 +200,63 @@ it("distinguishes manual guided fights from the saved auto combat preference", (
   expect(
     screen.getByText(/Tutorial fights: manual · Other fights: auto on/),
   ).toBeDefined();
+});
+
+it("holds each status line while its read loads", () => {
+  mockAllQueries({ data: undefined });
+  const { container } = render(<ArenaOverview onOpen={vi.fn()} />);
+  // Arena, Sparring, Battle Pyramid, Ranked PvP and Quick PvP wait for their reads.
+  const placeholders = container.querySelectorAll('article p[aria-hidden="true"]');
+  expect(placeholders).toHaveLength(5);
+  for (const placeholder of placeholders) {
+    expect(placeholder.className).toContain("select-none");
+    const bar = placeholder.querySelector("span");
+    expect(bar?.className).toContain("bg-foreground/15");
+    expect(bar?.className).toContain("motion-reduce:animate-none");
+  }
+  expect(screen.queryByText("No season running")).toBeNull();
+  expect(screen.getByText("Practice, no rewards")).toBeDefined();
+});
+
+it("mutes empty and inactive mode statuses", () => {
+  towers = [];
+  season = null;
+  Object.assign(vi.spyOn(client, "api" as never), {
+    profile: { getAllAiNames: { useQuery: () => ({ data: [] }) } },
+    sparring: { getUserChallenges: { useQuery: () => ({ data: [] }) } },
+    quickPvp: {
+      status: { useQuery: () => ({ data: { enabled: false, count: 0 } }) },
+    },
+  });
+  const { rerender } = render(<ArenaOverview onOpen={vi.fn()} />);
+  for (const text of [
+    "No opponents listed",
+    "No challenges waiting",
+    "0 towers open to you",
+    "No season running",
+    "Queue closed",
+  ]) {
+    expect(screen.getByText(text).className).toContain("text-muted-foreground");
+  }
+
+  season = { name: "Season 4", paused: true };
+  rerender(<ArenaOverview onOpen={vi.fn()} />);
+  expect(screen.getByText("Season paused").className).toContain(
+    "text-muted-foreground",
+  );
+
+  rankedLp = 0;
+  season = { name: "Season 4", paused: false };
+  rerender(<ArenaOverview onOpen={vi.fn()} />);
+  expect(screen.getByText("Not entered this season").className).toContain(
+    "text-muted-foreground",
+  );
+});
+
+it("resolves status placeholders when overview reads fail", () => {
+  mockAllQueries({ data: undefined, isError: true });
+  const { container } = render(<ArenaOverview onOpen={vi.fn()} />);
+  expect(container.querySelectorAll('article p[aria-hidden="true"]')).toHaveLength(0);
+  expect(screen.getAllByText("Status unavailable")).toHaveLength(5);
+  expect(screen.getByText("Practice, no rewards")).toBeDefined();
 });

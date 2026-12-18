@@ -39,26 +39,31 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
   const [isAutoCombat] = useAutoCombatSetting();
   const loadoutNames = useLoadoutNames();
   // Reads that do not depend on the settled profile start beside getUser.
-  const { data: opponents } = api.profile.getAllAiNames.useQuery(
-    { arenaOnly: true },
-    { enabled: canReadAccount },
-  );
-  const { data: challenges } = api.sparring.getUserChallenges.useQuery(undefined, {
-    staleTime: 5000,
-    enabled: canReadAccount,
-  });
-  const { data: towers } = api.quests.specificQuests.useQuery(
+  const { data: opponents, isError: opponentsError } =
+    api.profile.getAllAiNames.useQuery(
+      { arenaOnly: true },
+      { enabled: canReadAccount },
+    );
+  const { data: challenges, isError: challengesError } =
+    api.sparring.getUserChallenges.useQuery(undefined, {
+      staleTime: 5000,
+      enabled: canReadAccount,
+    });
+  const { data: towers, isError: towersError } = api.quests.specificQuests.useQuery(
     { level: userData?.level ?? 0, questType: "battlepyramid" },
     { enabled: !!userData },
   );
-  const { data: season } = api.pvpRank.getCurrentSeason.useQuery(undefined, {
-    enabled: canReadAccount,
-  });
+  const { data: season, isError: seasonError } = api.pvpRank.getCurrentSeason.useQuery(
+    undefined,
+    {
+      enabled: canReadAccount,
+    },
+  );
   const { data: topPlayersLP } = api.pvpRank.getCurrentTopPlayers.useQuery(undefined, {
     enabled: !!userData && userData.rankedLp >= RANKED_LEGEND_LP_REQUIREMENT,
     staleTime: 300_000,
   });
-  const { data: quick } = api.quickPvp.status.useQuery(undefined, {
+  const { data: quick, isError: quickError } = api.quickPvp.status.useQuery(undefined, {
     enabled: canReadAccount,
     staleTime: 15000,
   });
@@ -99,9 +104,14 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
       title: "Arena",
       image: IMG_ARENA_MODE_ARENA,
       description: "Fight creatures picked for your level.",
-      status: bestMatch
-        ? `Best match: ${bestMatch.username} · Lv ${bestMatch.level}`
-        : null,
+      status: opponents
+        ? bestMatch
+          ? `Best match: ${bestMatch.username} · Lv ${bestMatch.level}`
+          : "No opponents listed"
+        : opponentsError
+          ? null
+          : undefined,
+      statusMuted: !bestMatch,
       detail: `Fights today: ${userData.dailyArenaFights}`,
       action: "Choose opponent",
       wide: true,
@@ -111,10 +121,14 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
       title: "Sparring",
       image: IMG_ARENA_MODE_SPARRING,
       description: "Challenge other ninja. Wins count for exams and badges.",
-      status:
-        waiting > 0
+      status: challenges
+        ? waiting > 0
           ? `${waiting} ${waiting === 1 ? "challenge" : "challenges"} waiting`
-          : null,
+          : "No challenges waiting"
+        : challengesError
+          ? null
+          : undefined,
+      statusMuted: waiting === 0,
       detail: exam
         ? `${exam.questName}: ${exam.done} / ${exam.target} spars won`
         : null,
@@ -129,7 +143,10 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
         ? `Climbing ${climbing.quest.name}`
         : towers
           ? `${towers.length} ${towers.length === 1 ? "tower" : "towers"} open to you`
-          : null,
+          : towersError
+            ? null
+            : undefined,
+      statusMuted: !climbing && towers?.length === 0,
       detail: null,
       action: "See towers",
     },
@@ -138,13 +155,19 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
       title: "Ranked PvP",
       image: IMG_ARENA_MODE_RANKED,
       description: "Equal stats and a ranked loadout. Climb the divisions.",
-      status: !season
-        ? "No season running"
-        : season.paused
-          ? "Season paused"
-          : userData.rankedLp === 0
-            ? "Not entered this season"
-            : `${ranked.division} · ${userData.rankedLp} LP · ${queueCount ?? 0} in queue`,
+      status:
+        season === undefined
+          ? seasonError
+            ? null
+            : undefined
+          : !season
+            ? "No season running"
+            : season.paused
+              ? "Season paused"
+              : userData.rankedLp === 0
+                ? "Not entered this season"
+                : `${ranked.division} · ${userData.rankedLp} LP · ${queueCount ?? 0} in queue`,
+      statusMuted: !season || season.paused || userData.rankedLp === 0,
       detail: null,
       action: "Open ranked",
     },
@@ -158,7 +181,10 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
         ? quick.enabled
           ? `${quick.count} in queue`
           : "Queue closed"
-        : null,
+        : quickError
+          ? null
+          : undefined,
+      statusMuted: !quick?.enabled,
       detail: "Chunin and above",
       action: "Open Quick PvP",
     },
@@ -244,14 +270,23 @@ function ModeCard({
         <p className="text-muted-foreground @min-[600px]:text-foreground text-xs @min-[600px]:text-sm">
           {card.description}
         </p>
-        {card.status && (
+        {card.status === undefined ? (
+          // Holds the line its read fills, so the cards below stay put under a finger.
+          <p aria-hidden className={cn(STATUS_CLASS, "text-transparent select-none")}>
+            <span className="bg-foreground/15 animate-pulse rounded-md motion-reduce:animate-none">
+              Loading status
+            </span>
+          </p>
+        ) : (
           <p
             className={cn(
-              "text-xs font-semibold @min-[600px]:text-sm",
-              card.quiet ? "text-muted-foreground" : "text-primary",
+              STATUS_CLASS,
+              card.quiet || card.statusMuted || card.status === null
+                ? "text-muted-foreground"
+                : "text-primary",
             )}
           >
-            {card.status}
+            {card.status ?? "Status unavailable"}
           </p>
         )}
         {card.detail && <p className="text-muted-foreground text-xs">{card.detail}</p>}
@@ -273,12 +308,17 @@ function ModeCard({
   );
 }
 
+const STATUS_CLASS = "text-xs font-semibold @min-[600px]:text-sm";
+
 type OverviewCard = {
   mode: ArenaMode;
   title: string;
   image: string;
   description: string;
-  status: string | null;
+  /** Undefined while the read behind it loads; null when that read fails. */
+  status: string | null | undefined;
+  /** Mutes empty or inactive status text without dimming the card's action button. */
+  statusMuted?: boolean;
   detail: string | null;
   action: string;
   wide?: boolean;

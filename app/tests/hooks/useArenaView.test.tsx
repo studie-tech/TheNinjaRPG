@@ -58,4 +58,13 @@ describe("useArenaView", () => {
     });
     expect(result.current.mode).toBe("Training");
   });
+
+  it("follows hashchange events", () => {
+    const { result } = renderHook(() => useArenaView());
+    act(() => {
+      window.history.replaceState({}, "", "/battlearena#PVP%20Rank");
+      window.dispatchEvent(new window.Event("hashchange"));
+    });
+    expect(result.current.mode).toBe("PVP Rank");
+  });
 });
