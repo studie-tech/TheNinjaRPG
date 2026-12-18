@@ -1045,11 +1045,11 @@ export const characterModelAppearancePlan = (
               meleeReach: variants.meleeReach,
             }
           : {}),
-        // Blocking presents the shield face to the attacker. Plate sleeves
-        // also need the angled grip while the shield is lowered.
+        // Keep the rim clear of armored sleeves and forearm guards even
+        // when the shield is lowered between blocks.
         shieldArm:
           fitted &&
-          (plate || animation === "block") &&
+          (plate || has("armarmour") || animation === "block") &&
           held.includes(layer) &&
           isHeldShield(layer)
             ? layer.mirror
@@ -1087,9 +1087,7 @@ export const characterModelAppearancePlan = (
                 fitted && twoHanded(layer) && independentPair(layer)
                   ? ("paired" as const)
                   : fitted && !layer.mirror && !twoHanded(layer)
-                    ? drapedBack && layer.profile === "patrol-leaf-spear"
-                      ? ("spear" as const)
-                      : rightCarryFor(layer, drapedBack)
+                    ? rightCarryFor(layer, drapedBack)
                     : undefined,
               raisedGrip: fitted ? raisedGripFor(layer) : undefined,
               carriedLoad:
@@ -1132,6 +1130,7 @@ const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) 
   if (layer.profile === "ceremonial-lantern") return "lantern" as const;
   if (layer.profile === "ampoule-toolcase") return "case" as const;
   if (layer.profile === "foundry-crucible") return "crucible" as const;
+  if (layer.profile === "spear") return "spear" as const;
   if (layer.profile === "trident") return "polearm" as const;
   if (
     layer.profile === "sickle" ||
@@ -1144,6 +1143,8 @@ const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) 
 
 const rightCarryFor = (layer: SpriteLayer, drapedBack: boolean) => {
   switch (layer.profile) {
+    case "patrol-leaf-spear":
+      return "spear" as const;
     case "whip":
       return "whip" as const;
     case "spear":
