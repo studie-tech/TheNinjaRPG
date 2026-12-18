@@ -341,7 +341,8 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     (sources.rightCarry === "spear" && (clip.name === "walk" || clip.name === "hurt"))
   )
     arms = turnUpperArms(arms, "shaftClearance");
-  if (longStaff && clip.name === "slash") arms = turnUpperArms(arms, "staffSwing");
+  if ((longStaff || sources.rightCarry === "polearm") && clip.name === "slash")
+    arms = turnUpperArms(arms, "staffSwing");
   if (clip.name === "shoot" && blade && sources.leftCarry !== "bow")
     arms = turnUpperArms(arms, "raisedGrip");
   const pairedDaggers =
@@ -406,6 +407,14 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     arms = turnUpperArms(arms, "lanternGuard");
   if (sources.rightCarry === "dagger" && clip.name === "walk")
     arms = turnForearms(arms, knifeStride, knifeStrides);
+  // Separate the trailing sword from the cloak as the striking arm returns.
+  if (
+    clip.name === "slash" &&
+    sources.leftCarry === "cloakedBlade" &&
+    sources.rightCarry === "cloakedBlade" &&
+    !sources.plateArmor
+  )
+    arms = turnUpperArms(arms, "cloakRecovery");
   if (sources.plateArmor) arms = fitPlateArms(arms, sources);
   if (sources.rightCarry === "axe" && clip.name === "block") {
     if (sources.leftCarry === "cleaver")
@@ -714,6 +723,7 @@ const upperArmClips = {
   rimRelease: upperArmFit(1, Math.hypot(20, 10), new Vector3(0, 2, 1)),
   shaftRelease: upperArmFit(1, Math.hypot(15, 10), new Vector3(0, 3, 2)),
   swordRelease: upperArmFit(1, Math.hypot(28, 13), new Vector3(0, 28, -13)),
+  cloakRecovery: upperArmFit(1, 3),
   leftGuard: upperArmFit(1, 10, new Vector3(0, 1, 0)),
   lanternGuard: upperArmFit(1, 7, new Vector3(0, 1, 0)),
   lanternRelease: upperArmFit(1, 3, new Vector3(-1, 0, 0)),
@@ -800,6 +810,7 @@ const upperArmWeight = (
   phase: number,
 ) => {
   if (fit === "bowWindup") return 1 - MathUtils.smoothstep(phase, 0.12, 0.28);
+  if (fit === "cloakRecovery") return weaponTurnWeight(name, phase, false, false, true);
   if (fit === "staffSwing") return weaponTurnWeight(name, phase, false, true);
   if (fit === "fanRecovery") return MathUtils.smoothstep(phase, 0.55, 0.7);
   if (fit === "poleRecovery" || fit === "shaftRecovery")
@@ -1018,10 +1029,10 @@ const weaponTurnWeight = (
   phase: number,
   throwingStar: boolean,
   right: boolean,
-  plateRecovery = false,
+  bladeRecovery = false,
 ) => {
   // The supporting sword passes the hip on recovery, after the attacking swing.
-  if (name === "slash" && plateRecovery)
+  if (name === "slash" && bladeRecovery)
     return (
       MathUtils.smoothstep(phase, 0.53, 0.65) *
       (1 - MathUtils.smoothstep(phase, 0.75, 0.9))

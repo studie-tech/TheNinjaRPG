@@ -469,7 +469,6 @@ it.each([
   ["shoot", "hand-1", { rightCarry: "spear" }],
   ["shoot", "hand-1", { rightCarry: "longStaff" }],
   ["shoot", "hand-1", { rightCarry: "polearm" }],
-  ["slash", "hand-1", { rightCarry: "polearm" }],
   ["slash", "hand-1", { rightCarry: "staff" }],
   ["block", "hand1", { leftCarry: "spear" }],
   ["block", "hand1", { leftCarry: "polearm" }],
@@ -789,12 +788,12 @@ it.each([
   },
 );
 
-it("lifts the long staff clear of the robe only during the backswing", () => {
-  const tracks = ["arm-1", "hand-1", "elbow-1", "arm1"].map(
+it("keeps the trailing sword clear of the cloak only during recovery", () => {
+  const tracks = ["arm1", "arm-1", "hand1", "hand-1"].map(
     (bone) =>
       new QuaternionKeyframeTrack(
         `${bone}.quaternion`,
-        [0, 0.2, 0.5, 1],
+        [0, 0.5, 0.7, 1],
         Array.from({ length: 4 }, () => [0, 0, 0, 1]).flat(),
       ),
   );
@@ -802,19 +801,45 @@ it("lifts the long staff clear of the robe only during the backswing", () => {
   const fitted = composeCharacterOutfitMotion(clip, {
     motions: references.male,
     cloth: [],
-    rightCarry: "longStaff",
+    leftCarry: "cloakedBlade",
+    rightCarry: "cloakedBlade",
   });
-  for (const [i, track] of tracks.entries()) {
-    if (i >= 2) {
-      expect(fitted.tracks[i]).toBe(track);
-      continue;
-    }
-    const values = fitted.tracks[i]?.values;
-    expect(values?.slice(0, 4)).toEqual(track.values.slice(0, 4));
-    expect(values?.slice(4, 8)).not.toEqual(track.values.slice(4, 8));
-    expect(values?.slice(8)).toEqual(track.values.slice(8));
-  }
+  const values = fitted.tracks[0]?.values;
+  expect(values?.slice(0, 8)).toEqual(tracks[0]?.values.slice(0, 8));
+  expect(values?.[10]).toBeGreaterThan(0);
+  expect(values?.slice(12)).toEqual(tracks[0]?.values.slice(12));
+  expect(fitted.tracks.slice(1)).toEqual(tracks.slice(1));
 });
+
+it.each(["longStaff", "polearm"] as const)(
+  "lifts the %s clear of the robe only during the backswing",
+  (rightCarry) => {
+    const tracks = ["arm-1", "hand-1", "elbow-1", "arm1"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 0.2, 0.5, 1],
+          Array.from({ length: 4 }, () => [0, 0, 0, 1]).flat(),
+        ),
+    );
+    const clip = new AnimationClip("slash", 1, tracks);
+    const fitted = composeCharacterOutfitMotion(clip, {
+      motions: references.male,
+      cloth: [],
+      rightCarry,
+    });
+    for (const [i, track] of tracks.entries()) {
+      if (i >= 2) {
+        expect(fitted.tracks[i]).toBe(track);
+        continue;
+      }
+      const values = fitted.tracks[i]?.values;
+      expect(values?.slice(0, 4)).toEqual(track.values.slice(0, 4));
+      expect(values?.slice(4, 8)).not.toEqual(track.values.slice(4, 8));
+      expect(values?.slice(8)).toEqual(track.values.slice(8));
+    }
+  },
+);
 
 it("keeps a staff clear of the carried crucible without moving the fingers or attack", () => {
   for (const name of ["idle", "walk", "hurt", "thrust", "block", "die"]) {
