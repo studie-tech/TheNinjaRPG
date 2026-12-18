@@ -317,6 +317,24 @@ it("shows the new character's portrait once it is painted, without its reputatio
   expect(updateUser).toHaveBeenCalledTimes(1);
 });
 
+it("marks the background portrait request as handling transport errors", async () => {
+  const { form, globalOnError } = mount(
+    async () => ({ success: true, message: "Character created" }),
+    3,
+    {
+      createAvatar: async () => {
+        throw new TypeError("Failed to fetch");
+      },
+    },
+  );
+
+  fireEvent.submit(form);
+  await waitFor(() => expect(globalOnError).toHaveBeenCalledTimes(1));
+  expect(globalOnError.mock.calls[0]?.[3]?.meta).toEqual({
+    handlesTransportError: true,
+  });
+});
+
 it("sends the device's ad click and consent, and marks the click linked", async () => {
   const createCharacter = vi.fn(async (_input: object) => ({
     success: true,

@@ -175,6 +175,8 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
   // It starts before the new profile is loaded, and that read may or may not include the
   // portrait's reputation charge, so only the confirmed portrait URLs are applied.
   const createAvatar = api.avatar.createAvatar.useMutation({
+    // Background generation: a transport failure keeps the default silhouette without an unsolicited toast.
+    meta: { handlesTransportError: true },
     onSuccess: async (data) => {
       if (data.success && data.userPatch) await updateUser(data.userPatch);
     },
