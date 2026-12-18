@@ -174,3 +174,31 @@ it("distinguishes manual guided fights from the saved auto combat preference", (
     screen.getByText(/Tutorial fights: manual · Other fights: auto on/),
   ).toBeDefined();
 });
+
+it("holds each status line while its read loads", () => {
+  const loading = { useQuery: () => ({ data: undefined }) };
+  Object.assign(vi.spyOn(client, "api" as never), {
+    profile: { getAllAiNames: loading },
+    sparring: { getUserChallenges: loading },
+    quests: { specificQuests: loading },
+    quickPvp: { status: loading },
+    pvpRank: {
+      getCurrentTopPlayers: loading,
+      getCurrentSeason: loading,
+      getRankedQueueCount: loading,
+    },
+  });
+  const { container } = render(<ArenaOverview onOpen={vi.fn()} />);
+  // Arena, Sparring, Battle Pyramid, Ranked PvP and Quick PvP wait for their reads.
+  expect(container.querySelectorAll('article p[aria-hidden="true"]')).toHaveLength(5);
+  expect(screen.queryByText("No season running")).toBeNull();
+  expect(screen.getByText("Practice, no rewards")).toBeDefined();
+});
+
+it("keeps the sparring line when no challenge waits", () => {
+  Object.assign(vi.spyOn(client, "api" as never), {
+    sparring: { getUserChallenges: { useQuery: () => ({ data: [] }) } },
+  });
+  render(<ArenaOverview onOpen={vi.fn()} />);
+  expect(screen.getByText("No challenges waiting")).toBeDefined();
+});

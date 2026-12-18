@@ -99,9 +99,11 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
       title: "Arena",
       image: IMG_ARENA_MODE_ARENA,
       description: "Fight creatures picked for your level.",
-      status: bestMatch
-        ? `Best match: ${bestMatch.username} · Lv ${bestMatch.level}`
-        : null,
+      status: opponents
+        ? bestMatch
+          ? `Best match: ${bestMatch.username} · Lv ${bestMatch.level}`
+          : "No opponents listed"
+        : undefined,
       detail: `Fights today: ${userData.dailyArenaFights}`,
       action: "Choose opponent",
       wide: true,
@@ -111,10 +113,11 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
       title: "Sparring",
       image: IMG_ARENA_MODE_SPARRING,
       description: "Challenge other ninja. Wins count for exams and badges.",
-      status:
-        waiting > 0
+      status: challenges
+        ? waiting > 0
           ? `${waiting} ${waiting === 1 ? "challenge" : "challenges"} waiting`
-          : null,
+          : "No challenges waiting"
+        : undefined,
       detail: exam
         ? `${exam.questName}: ${exam.done} / ${exam.target} spars won`
         : null,
@@ -129,7 +132,7 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
         ? `Climbing ${climbing.quest.name}`
         : towers
           ? `${towers.length} ${towers.length === 1 ? "tower" : "towers"} open to you`
-          : null,
+          : undefined,
       detail: null,
       action: "See towers",
     },
@@ -138,13 +141,16 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
       title: "Ranked PvP",
       image: IMG_ARENA_MODE_RANKED,
       description: "Equal stats and a ranked loadout. Climb the divisions.",
-      status: !season
-        ? "No season running"
-        : season.paused
-          ? "Season paused"
-          : userData.rankedLp === 0
-            ? "Not entered this season"
-            : `${ranked.division} · ${userData.rankedLp} LP · ${queueCount ?? 0} in queue`,
+      status:
+        season === undefined
+          ? undefined
+          : !season
+            ? "No season running"
+            : season.paused
+              ? "Season paused"
+              : userData.rankedLp === 0
+                ? "Not entered this season"
+                : `${ranked.division} · ${userData.rankedLp} LP · ${queueCount ?? 0} in queue`,
       detail: null,
       action: "Open ranked",
     },
@@ -158,7 +164,7 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
         ? quick.enabled
           ? `${quick.count} in queue`
           : "Queue closed"
-        : null,
+        : undefined,
       detail: "Chunin and above",
       action: "Open Quick PvP",
     },
@@ -244,10 +250,17 @@ function ModeCard({
         <p className="text-muted-foreground @min-[600px]:text-foreground text-xs @min-[600px]:text-sm">
           {card.description}
         </p>
-        {card.status && (
+        {card.status === undefined ? (
+          // Holds the line its read fills, so the cards below stay put under a finger.
+          <p aria-hidden className={cn(STATUS_CLASS, "text-transparent")}>
+            <span className="bg-primary/10 animate-pulse rounded-md">
+              Loading status
+            </span>
+          </p>
+        ) : (
           <p
             className={cn(
-              "text-xs font-semibold @min-[600px]:text-sm",
+              STATUS_CLASS,
               card.quiet ? "text-muted-foreground" : "text-primary",
             )}
           >
@@ -273,12 +286,15 @@ function ModeCard({
   );
 }
 
+const STATUS_CLASS = "text-xs font-semibold @min-[600px]:text-sm";
+
 type OverviewCard = {
   mode: ArenaMode;
   title: string;
   image: string;
   description: string;
-  status: string | null;
+  /** Undefined while the read behind it loads. */
+  status: string | undefined;
   detail: string | null;
   action: string;
   wide?: boolean;

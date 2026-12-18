@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { useArenaView } from "@/hooks/useArenaView";
 
 const eventDescriptor = Object.getOwnPropertyDescriptor(globalThis, "PopStateEvent");
+const navigationDescriptor = Object.getOwnPropertyDescriptor(window, "navigation");
 
 describe("useArenaView", () => {
   beforeEach(() => {
@@ -15,6 +16,9 @@ describe("useArenaView", () => {
 
   afterEach(() => {
     cleanup();
+    if (navigationDescriptor)
+      Object.defineProperty(window, "navigation", navigationDescriptor);
+    else Reflect.deleteProperty(window, "navigation");
     window.history.replaceState({}, "", "/");
     if (eventDescriptor)
       Object.defineProperty(globalThis, "PopStateEvent", eventDescriptor);
@@ -57,5 +61,28 @@ describe("useArenaView", () => {
       window.dispatchEvent(new window.PopStateEvent("popstate"));
     });
     expect(result.current.mode).toBe("Training");
+  });
+
+  it("follows a link elsewhere on the page that opens another mode", async () => {
+    // A Next.js link writes the URL with a history push, which fires no window event.
+    const navigation = new EventTarget();
+    Object.defineProperty(window, "navigation", {
+      configurable: true,
+      value: navigation,
+    });
+    const { result, unmount } = renderHook(() => useArenaView());
+    expect(result.current.mode).toBeNull();
+    await act(async () => {
+      window.history.pushState({}, "", "/battlearena#PVP%20Rank");
+      navigation.dispatchEvent(new Event("currententrychange"));
+      await Promise.resolve();
+    });
+    expect(result.current.mode).toBe("PVP Rank");
+    unmount();
+    // Unmounted views no longer listen.
+    window.history.replaceState({}, "", "/battlearena#Training");
+    navigation.dispatchEvent(new Event("currententrychange"));
+    await Promise.resolve();
+    expect(result.current.mode).toBe("PVP Rank");
   });
 });
