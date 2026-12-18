@@ -199,11 +199,11 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   }
   if (sources.raisedGrip === "shield" && clip.name === "shoot")
     return turnUpperArms(arms, "shield");
+  const leftTurn = sources.leftCarry === "bow" && leftBow.get(clip.name);
+  const rightTurn = sources.rightCarry === "bow" && rightBow.get(clip.name);
+  if (leftTurn) arms = turnForearms(arms, leftTurn, leftBows);
+  if (rightTurn) arms = turnForearms(arms, rightTurn, rightBows);
   if (clip.name === "idle" || clip.name === "walk" || clip.name === "hurt") {
-    if (sources.leftCarry === "bow" && clip.name !== "hurt")
-      arms = turnForearms(arms, leftBow[clip.name], leftBows);
-    if (sources.rightCarry === "bow")
-      arms = turnForearms(arms, rightBow[clip.name], rightBows);
     if (sources.rightCarry === "longStaff")
       arms = turnForearms(arms, staffElbows[clip.name], staffElbowClips);
     if (sources.rightCarry === "shield" && clip.name === "hurt")
@@ -267,15 +267,22 @@ const fitWeaponMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
 // Rotate the bow string away from the thigh while keeping the grip in the palm.
 const leftBows = new WeakMap<AnimationClip, AnimationClip>();
 const rightBows = new WeakMap<AnimationClip, AnimationClip>();
-const leftBow = {
-  idle: { left: new Vector3(0, 15, 30) },
-  walk: { left: new Vector3(-15, -15, 30) },
-};
-const rightBow = {
-  idle: { right: new Vector3(-15, -30, -15) },
-  walk: { right: new Vector3(0, 0, -30) },
-  hurt: { right: new Vector3(0, 0, -30) },
-};
+const leftBow = new Map<string, { left?: Vector3; leftHand?: Vector3 }>([
+  ["idle", { left: new Vector3(0, 15, 30) }],
+  ["walk", { left: new Vector3(-15, -15, 30) }],
+  ["block", { leftHand: new Vector3(24, 0, 21) }],
+]);
+const bowClearance = { right: new Vector3(0, 15, -15) };
+const rightBow = new Map<string, { right?: Vector3; rightHand?: Vector3 }>([
+  ["idle", { right: new Vector3(-15, -30, -15) }],
+  ["walk", { right: new Vector3(0, 0, -30) }],
+  ["hurt", { right: new Vector3(0, 0, -30) }],
+  ["spellcast", bowClearance],
+  ["thrust", bowClearance],
+  ["punch", { rightHand: new Vector3(0, 15, 30) }],
+  ["throw", { rightHand: new Vector3(0, 0, 15) }],
+  ["slash", { rightHand: new Vector3(0, 15, -15) }],
+]);
 
 const upperArmFit = (side: -1 | 0 | 1, angle: number, axis = new Vector3(0, 0, 1)) => ({
   side,

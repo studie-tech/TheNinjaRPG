@@ -266,8 +266,8 @@ it("keeps the lamp guard and raised grips separate when sharing a motion", () =>
   }
 });
 
-it("keeps the bow and blade independently clear without changing the attack", () => {
-  for (const name of ["idle", "walk", "hurt", "shoot", "slash"]) {
+it("keeps the bow and blade independently clear without changing the draw", () => {
+  for (const name of ["idle", "walk", "hurt", "shoot"]) {
     const tracks = ["arm1", "arm-1", "elbow1", "elbow-1"].map(
       (bone) =>
         new QuaternionKeyframeTrack(
@@ -299,7 +299,7 @@ it("keeps the bow and blade independently clear without changing the attack", ()
     });
     expect(composeCharacterOutfitMotion(clip, mixed)).toBe(adjusted);
     expect(composeCharacterOutfitMotion(clip, sources)).toBe(clip);
-    if (name === "shoot" || name === "slash") {
+    if (name === "shoot") {
       expect(adjusted).toBe(clip);
       expect(swapped).toBe(clip);
       continue;
@@ -315,6 +315,49 @@ it("keeps the bow and blade independently clear without changing the attack", ()
     else expect(adjusted.tracks[2]).not.toBe(tracks[2]);
   }
 });
+
+it.each([
+  ["block", "hand1"],
+  ["spellcast", "elbow-1"],
+  ["thrust", "elbow-1"],
+  ["punch", "hand-1"],
+  ["throw", "hand-1"],
+  ["slash", "hand-1"],
+])(
+  "clears the carried bow during %s without moving the other weapon",
+  (name, joint) => {
+    const tracks = ["arm1", "arm-1", "elbow1", "elbow-1", "hand1", "hand-1"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 0.2, 1],
+          [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const sources = { motions: references.male, cloth: [] };
+    for (const left of [true, false]) {
+      const fit = () =>
+        composeCharacterOutfitMotion(clip, {
+          ...sources,
+          leftCarry: left ? "bow" : "blade",
+          rightCarry: left ? "blade" : "bow",
+        });
+      const adjusted = fit();
+      expect(fit()).toBe(adjusted);
+      for (const [index, track] of tracks.entries()) {
+        const changed =
+          left === (joint === "hand1") && track.name === `${joint}.quaternion`;
+        if (changed) {
+          const values = adjusted.tracks[index]?.values;
+          expect(values?.slice(4, 8)).not.toEqual(track.values.slice(4, 8));
+          if (name === "slash") expect(values?.slice(8)).toEqual(track.values.slice(8));
+        } else expect(adjusted.tracks[index]).toBe(track);
+      }
+    }
+    expect(composeCharacterOutfitMotion(clip, sources)).toBe(clip);
+  },
+);
 
 it("keeps a carried fan clear on its own side without changing the swing", () => {
   for (const name of ["idle", "walk", "hurt", "slash", "die"]) {
