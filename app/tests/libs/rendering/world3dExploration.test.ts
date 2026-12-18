@@ -163,3 +163,21 @@ it("keeps the overhead heading marker at a fixed screen size and hides it on the
   }
   compass.dispose();
 });
+
+it("accelerates into a sprint and settles after the last input without losing the stop", () => {
+  const walker = createSectorWalker({}, vi.fn());
+  walker.key("w");
+  walker.key("shift");
+  const frames = Array.from({ length: 14 }, (_, index) => {
+    walker.update(snapshot, index * 16, 0.016, 0);
+    return walker.point()?.z ?? 0;
+  });
+  expect(Math.abs(frames[0] ?? 0)).toBeLessThan(0.04);
+  expect((frames[12] ?? 0) - (frames[13] ?? 0)).toBeGreaterThan(0.078);
+  walker.release(new KeyboardEvent("keyup", { key: "w" }));
+  for (let i = 14; i < 40; i++) walker.update(snapshot, i * 16, 0.016, 0);
+  const stop = walker.point();
+  expect(stop?.z).toBeLessThan(frames[13] ?? 0);
+  walker.update(snapshot, 640, 0.016, 0);
+  expect(walker.point()).toEqual(stop);
+});

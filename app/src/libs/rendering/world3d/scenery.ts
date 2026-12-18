@@ -1,6 +1,6 @@
 import type { Grid } from "honeycomb-grid";
 import type { Camera } from "three";
-import { Group } from "three";
+import { Group, Vector3 } from "three";
 import type { TerrainHex } from "@/libs/hexgrid";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
@@ -21,6 +21,7 @@ export const createWorldScenery = async (
 ) => {
   signal.throwIfAborted();
   const container = new Group();
+  const lanterns: Vector3[] = [];
   const leases: ReturnType<typeof acquireModelMedia>[] = [];
   const instances: ReturnType<typeof instanceWorldModel>[] = [];
   let disposed = false;
@@ -36,7 +37,7 @@ export const createWorldScenery = async (
   try {
     const layout = worldSceneryLayout(descriptions, grid, published, dressing);
     const missing = await Promise.all(
-      [...layout.groups.values()].map(async ({ definition, matrices, locationId }) => {
+      [...layout.groups].map(async ([id, { definition, matrices, locationId }]) => {
         const lease = acquireModelMedia(definition.media);
         leases.push(lease);
         try {
@@ -48,7 +49,11 @@ export const createWorldScenery = async (
             cellSize,
             definition.wind,
             compact,
+            !locationId && definition.displayHeight < 2.1,
           );
+          if (id === "camp.lantern-post")
+            for (const matrix of matrices)
+              lanterns.push(new Vector3(0, 1.61, 0).applyMatrix4(matrix));
           if (locationId) batch.container.userData.locationId = locationId;
           instances.push(batch);
           container.add(batch.container);
@@ -61,10 +66,12 @@ export const createWorldScenery = async (
     );
     return {
       container,
+      lanterns,
       dispose,
       /** Prepare separate colour and shadow instance buffers before either pass uploads them. */
-      updateCulling: (camera: Camera, shadowCamera: Camera) => {
-        for (const batch of instances) batch.updateCulling(camera, shadowCamera);
+      updateCulling: (camera: Camera, shadowCamera: Camera, coverRange?: number) => {
+        for (const batch of instances)
+          batch.updateCulling(camera, shadowCamera, coverRange);
       },
       missingAssets:
         layout.missingAssets + missing.reduce((sum, value) => sum + value, 0),

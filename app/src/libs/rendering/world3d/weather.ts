@@ -18,6 +18,7 @@ import { createWorldWater3d } from "@/libs/rendering/world3d/water";
 import { createWorldWind3d } from "@/libs/rendering/world3d/wind";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
+import type { RenderQuality } from "@/libs/visualEffects";
 import { clamp } from "@/utils/math";
 
 /** Physical, depth-tested precipitation uses a single bounded GPU batch; clear skies submit no draw. */
@@ -45,7 +46,7 @@ export const createWorldWeather3d = (options: {
   container.name = "world-weather";
   container.visible = false;
   options.scene.add(container);
-  const capacity = options.lightLayout ? 96 : 384,
+  const capacity = options.lightLayout ? 96 : 1152,
     originalFog = options.scene.fog,
     clearColour =
       originalFog instanceof FogExp2
@@ -140,6 +141,8 @@ export const createWorldWeather3d = (options: {
       camera,
       target,
       enabled,
+      quality = "auto",
+      breezy = enabled,
       brightness = 1,
       pixelsPerMetre,
       sun = worldSunlight(),
@@ -150,6 +153,8 @@ export const createWorldWeather3d = (options: {
       camera: OrthographicCamera | PerspectiveCamera;
       target: Vector3;
       enabled: boolean;
+      quality?: RenderQuality;
+      breezy?: boolean;
       brightness?: number;
       pixelsPerMetre: number;
       sun?: ReturnType<typeof worldSunlight>;
@@ -168,7 +173,7 @@ export const createWorldWeather3d = (options: {
         1 - strength * (cloudy ? 0.12 : weather.kind === "sandstorm" ? 0.72 : 0.55);
       light.ambient = 1 - strength * (cloudy ? 0.05 : 0.18);
       clouds.update(frame, cloudy && shadows ? strength : 0, sun);
-      wind.update(frame, enabled, strength);
+      wind.update(frame, breezy, strength);
       water.update(
         frame,
         enabled,
@@ -220,7 +225,15 @@ export const createWorldWeather3d = (options: {
               Math.log2(Math.max(32, width, height / Math.max(0.15, vertical))),
             ),
         );
-      particles.geometry.instanceCount = Math.max(1, Math.ceil(capacity * strength));
+      particles.geometry.instanceCount = Math.max(
+        1,
+        Math.ceil(
+          Math.min(
+            capacity,
+            quality === "high" ? 1152 : quality === "low" ? 128 : 384,
+          ) * strength,
+        ),
+      );
       uniforms.time.value = (((frame.now % 4096000) + 4096000) % 4096000) / 1000;
       uniforms.mode.value =
         weather.kind === "rain" ? 1 : weather.kind === "snow" ? 2 : 3;
@@ -230,8 +243,12 @@ export const createWorldWeather3d = (options: {
         1,
       );
       uniforms.centre.value.copy(target);
-      uniforms.centre.value.y += 12;
-      uniforms.extent.value.set(reach, 32, reach);
+      // Keep local precipitation dense around the line of sight. A close
+      // perspective view only sees a sliver of the overhead weather volume.
+      const close = "fov" in camera && height < 13;
+      const extent = close ? 18 : reach;
+      uniforms.centre.value.y += close ? 3 : 12;
+      uniforms.extent.value.set(extent, close ? 12 : 32, extent);
       uniforms.right.value.setFromMatrixColumn(camera.matrixWorld, 0);
       uniforms.up.value.setFromMatrixColumn(camera.matrixWorld, 1);
       uniforms.pixelSize.value = 1 / Math.max(0.001, pixelsPerMetre);
@@ -251,11 +268,14 @@ const vertex = `
     vec3 at=seed.xyz*extent+speed*time;
     if(snow){at.x+=sin(time*.392699+seed.w*6.28318)*.4;at.z+=cos(time*.392699+seed.x*6.28318)*.4;}
     at=mod(at-centre+extent*.5,extent)+centre-extent*.5;
-    float width=rain?max(.018,pixelSize*.65):snow?max(.06,pixelSize*1.1):max(.1,pixelSize*1.5);
-    float height=rain?.55:width;
+    bool street=extent.y<20.;
+    float width=rain?max(street?.012:.018,pixelSize*.65):snow?max(street?.038:.06,pixelSize*1.1):max(.1,pixelSize*1.5);
+    float height=rain?(street?.34:.55):width;
     vec3 rise=rain?vec3(.12,1.,0.):up;
     vec3 point=at+right*position.x*width+rise*position.y*height;
-    gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
+    vec4 view=viewMatrix*vec4(point,1.);
+    gl_Position=projectionMatrix*view;
+    if(street && view.z>-.95)gl_Position=vec4(2.,2.,2.,1.);
   }
 `;
 const fragment = `

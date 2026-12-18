@@ -1,12 +1,32 @@
 import { Bone, MathUtils, type Object3D, Quaternion, Vector3 } from "three";
 import { characterGroundNode } from "@/libs/rendering/world3d/characterGroundContact";
+import type { TravelGait } from "@/libs/rendering/world3d/humanMotion";
+import type { CharacterBody } from "@/validators/characterSprites";
 
-// The planted sole travels 1.54 world units per loop on the shared walk clip at unit scale.
+// Ground travel per cycle, measured between consecutive plants of the same foot.
+const strides = {
+  male: { walk: 1.31006, jog: 2.32011, sprint: 3.40015 },
+  female: { walk: 1.25252, jog: 2.21821, sprint: 3.25083 },
+};
+export const travelGait = (speed: number, previous: TravelGait): TravelGait => {
+  if (speed > (previous === "sprint" ? 4.08 : 4.55)) return "sprint";
+  if (speed > (previous === "walk" ? 1.94 : 1.62)) return "jog";
+  return "walk";
+};
+
 export const characterWalkCycles = (
   distance: number,
   scale: number,
   seconds = Infinity,
-) => (scale > 0 ? Math.min(distance / (1.54 * scale), 2.4 * Math.max(0, seconds)) : 0);
+  body?: CharacterBody,
+  gait: TravelGait = "walk",
+) =>
+  scale > 0
+    ? Math.min(
+        distance / ((body ? strides[body][gait] : 1.54) * scale),
+        2.4 * Math.max(0, seconds),
+      )
+    : 0;
 
 /** Follow the shortest arc, including turns across the ±π seam and interrupted turns. */
 export const createTravelTurn = () => {
@@ -17,6 +37,10 @@ export const createTravelTurn = () => {
     if (snap || target === undefined) {
       arc = 0;
     } else if (target !== yaw) {
+      // Advance the unfinished turn before retargeting. A continuously rotating
+      // camera can supply a new heading every frame.
+      if (arc)
+        root.rotation.y = target - arc * (1 - MathUtils.smoothstep(now - start, 0, 80));
       const delta = yaw - root.rotation.y;
       arc = Math.atan2(Math.sin(delta), Math.cos(delta));
       start = now;
@@ -34,11 +58,11 @@ export const createTravelTurn = () => {
 
 /** Blend the displayed skeleton, including secondary cloth joints, across short travel starts and stops. */
 export const createTravelPose = () => {
-  let walking: boolean | undefined;
+  let walking: boolean | TravelGait | undefined;
   let transition: ReturnType<typeof capturePose> | undefined;
   return (
     root: Object3D,
-    walk: boolean,
+    walk: boolean | TravelGait,
     now: number,
     reduced: boolean,
     sample: () => boolean,
@@ -125,10 +149,10 @@ const capturePose = (root: Object3D, start: number, duration: number) => {
   };
 };
 
-// In the fitted rig the ankle pivot sits 9 cm above the sole. Clamp the pitch
-// before the knee lifts, then clear the low corner of the shoe on tilted feet.
+// During a blend, clear the lower corner of the shoe using its bind height.
 const clearTravelSole = (root: Object3D, bone: Object3D, point: Vector3) => {
-  const ankle = 0.09,
+  const ankle =
+      typeof bone.userData.soleHeight === "number" ? bone.userData.soleHeight : 0.09,
     toe = 0.19,
     heel = 0.08,
     halfWidth = 0.07;

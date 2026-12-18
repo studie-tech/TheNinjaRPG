@@ -70,7 +70,12 @@ export const worldSceneryLayout = (
     const litter =
       !locationId &&
       /^ground-detail\.(moss|leaves|roots|twigs|snow-needles|dry-twigs)-/.test(profile);
-    const size = litter ? scale * 0.45 : scale;
+    const tree = !locationId && /^(?:tree\.|woodland\.(?:oak|cedar))/.test(profile);
+    const size = litter
+      ? scale * 0.45
+      : tree
+        ? Math.min(1.55, Math.max(0.91, scale * 1.25))
+        : scale;
     const point = worldGroundPoint(contact, tile.width);
     const yaw =
       litter || (!locationId && definition.randomRotation && !description.rotation)

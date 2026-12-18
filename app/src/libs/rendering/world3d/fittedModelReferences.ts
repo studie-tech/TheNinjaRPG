@@ -1329,7 +1329,7 @@ const fittedSlots: ReadonlyMap<string, readonly string[]> = new Map([
   ],
   ["shirt", ["shirt"]],
   ["legs", ["pants"]],
-  ["feet", ["sandals"]],
+  ["feet", ["sandals", "boots", "tabi", "footarmour"]],
   ["beard", [...openCollarBeards.keys()]],
   ["glasses", ["glasses"]],
   ["piercing", ["piercing"]],

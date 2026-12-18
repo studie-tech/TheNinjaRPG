@@ -84,7 +84,9 @@ export const worldWallLayout = (
       z: (a.z + b.z) / 2,
       angle: -Math.atan2(b.z - a.z, b.x - a.x),
       span: Math.hypot(b.x - a.x, b.z - a.z),
-      scaleY: 1,
+      // A 2.27 m panel reaches the parapet at 4.65 m. Gates keep headroom
+      // beneath the lintel without stretching their roof to tower height.
+      scaleY: gate ? 1.52 : 2.05,
     };
     layout[gate ? "gate" : "panel"].push(placement);
     const bottom = Math.min(a.y, b.y, ground[index] ?? a.y);
@@ -97,7 +99,7 @@ export const worldWallLayout = (
       ...point,
       angle: 0,
       span: 1,
-      scaleY: 1,
+      scaleY: towers.has(id) ? 1.78 : 2.05,
     });
   }
   return layout;

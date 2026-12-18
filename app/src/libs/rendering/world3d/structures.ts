@@ -3,6 +3,7 @@ import {
   Group,
   LinearSRGBColorSpace,
   type Material,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   type Texture,
@@ -101,9 +102,16 @@ export const createWorldStructures = async (
             });
             instance.add(object);
           }
-          const bounds = new Box3().setFromObject(instance).expandByScalar(0.35);
+          // Preserve the published road footprint and scale about the doorstep.
+          const bounds = new Box3().setFromObject(instance);
+          const rise = bounds.max.y - definition.entrance.y;
+          const storeyScale = rise > 0 ? Math.min(1.37, Math.max(1.12, 6.6 / rise)) : 1;
+          bounds.expandByScalar(0.35);
           instance.applyMatrix4(
-            worldStructureMatrix(site.point, definition.entrance, site.yaw),
+            worldStructureMatrix(site.point, definition.entrance, site.yaw)
+              .multiply(new Matrix4().makeTranslation(0, definition.entrance.y, 0))
+              .multiply(new Matrix4().makeScale(1, storeyScale, 1))
+              .multiply(new Matrix4().makeTranslation(0, -definition.entrance.y, 0)),
           );
           foundations.push({ instance, bounds });
           container.add(instance);

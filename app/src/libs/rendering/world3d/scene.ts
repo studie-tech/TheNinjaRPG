@@ -1,6 +1,6 @@
 import {
   ACESFilmicToneMapping,
-  type Box3,
+  Box3,
   Color,
   DirectionalLight,
   FogExp2,
@@ -115,6 +115,8 @@ export const createWorldScene = (options: {
   sun.shadow.bias = -0.0002;
   const ambient = new HemisphereLight("#c5deeb", "#6e7353", 2);
   scene.add(sun, sun.target, ambient);
+  const lightRegion = new Box3(),
+    lightSize = new Vector3();
   const shadowBounds = createWorldShadowBounds(),
     fitShadows = createWorldShadowCamera();
   const ray = new Raycaster(),
@@ -173,7 +175,28 @@ export const createWorldScene = (options: {
       const updatesWorld = scene.matrixWorldAutoUpdate;
       if (updatesWorld) scene.updateMatrixWorld();
       const bounds = shadowBounds(scene);
-      if (sun.castShadow) sun.shadow.autoUpdate = fitShadows(viewCamera, sun, bounds);
+      if (sun.castShadow) {
+        const target = viewCamera.userData.travelTarget;
+        let receivers = bounds;
+        if (target instanceof Vector3) {
+          // A street view needs crisp nearby contacts. Expand coverage with zoom
+          // so the tactical view retains the whole visible landscape.
+          const span = Math.max(
+            quality.mode === "high" ? 100 : quality.mode === "low" ? 40 : 62,
+            viewCamera.position.distanceTo(target) * 3,
+          );
+          receivers = lightRegion
+            .setFromCenterAndSize(target, lightSize.set(span, span, span))
+            .intersect(bounds);
+          const size = quality.mode === "low" ? 1024 : 2048;
+          if (sun.shadow.mapSize.x !== size) {
+            sun.shadow.map?.dispose();
+            sun.shadow.map = null;
+            sun.shadow.mapSize.set(size, size);
+          }
+        }
+        sun.shadow.autoUpdate = fitShadows(viewCamera, sun, receivers);
+      }
       // Bounds and shadow fitting already updated world matrices; avoid a second graph traversal.
       scene.matrixWorldAutoUpdate = false;
       try {
@@ -325,6 +348,9 @@ export const createWorldScene = (options: {
     },
     lighting: { sun, ambient },
     visualEffects: quality.visualEffects,
+    get quality() {
+      return quality.mode;
+    },
     isActive,
     /** Scene controllers resample lighting and motion when quality or visibility changes. */
     setOnChange: (callback: () => void) => {
