@@ -169,6 +169,38 @@ describe("combat replay director", () => {
     expect(playback.isPlaying()).toBe(false);
   });
 
+  it("holds the windup when a target is still walking from a separate update", () => {
+    const target = (longitude: number, curHealth = 100) =>
+      ({ userId: "target", longitude, latitude: 0, curHealth }) as never;
+    const playback = createCombatPlayback(
+      battle(1, { usersState: [fighter(), target(4)] }),
+    );
+    const walk = battle(2, { usersState: [fighter(), target(1)] });
+    playback.receive(walk);
+    expect(playback.tick({ ...idle, now: 0 })).toBe(walk);
+    const strike = battle(3, { usersState: [fighter(100, cue("a")), target(1, 60)] });
+    const hits = [{ userId: "target", amount: -40 }];
+    playback.receive(strike, hits);
+    expect(playback.tick({ ...idle, now: 96, moving: true })).toBe(walk);
+    expect(playback.tick({ ...idle, now: 700, moving: true })).toBe(walk);
+    expect(playback.takeHits()).toBeUndefined();
+    const windup = playback.tick({ ...idle, now: 736 });
+    expect(windup.usersState[0]?.spriteAction?.id).toBe("a");
+    expect(windup.usersState[1]?.curHealth).toBe(100);
+    expect(playback.tick({ ...idle, now: 1072, cue: () => 0.4 })).toBe(strike);
+    expect(playback.takeHits()).toEqual(hits);
+    expect(playback.actorId("target")).toBe("foe");
+  });
+
+  it("recovers if the field never signals the end of movement", () => {
+    const playback = createCombatPlayback(battle(1));
+    const strike = battle(2, { usersState: [fighter(40, cue("a"))] });
+    playback.receive(strike);
+    playback.tick({ ...idle, now: 0, moving: true });
+    expect(playback.tick({ ...idle, now: 4000, moving: true })).toBe(strike);
+    expect(playback.isPlaying()).toBe(false);
+  });
+
   it("waits for the walk, then the strike frame, before revealing the hit", () => {
     const playback = createCombatPlayback(battle(1));
     const next = battle(3, { usersState: [fighter(40, cue("a"))] });
