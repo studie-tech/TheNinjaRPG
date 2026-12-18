@@ -309,15 +309,42 @@ it("keeps the bow and blade independently clear without changing the attack", ()
     expect(swapped.tracks[1]).toBe(tracks[1]);
     expect(swapped.tracks[2]).toBe(tracks[2]);
     expect(swapped.tracks[3]).not.toBe(tracks[3]);
-    if (name === "hurt") {
-      expect(adjusted.tracks[2]).toBe(tracks[2]);
-      expect(adjusted.tracks[1]).toBe(tracks[1]);
-      expect(swapped.tracks[0]).toBe(tracks[0]);
-    } else {
-      expect(adjusted.tracks[2]).not.toBe(tracks[2]);
-      expect(adjusted.tracks[1]?.values[2]).toBeLessThan(0);
-      expect(swapped.tracks[0]?.values[2]).toBeGreaterThan(0);
+    expect(adjusted.tracks[1]?.values[2]).toBeLessThan(0);
+    expect(swapped.tracks[0]?.values[2]).toBeGreaterThan(0);
+    if (name === "hurt") expect(adjusted.tracks[2]).toBe(tracks[2]);
+    else expect(adjusted.tracks[2]).not.toBe(tracks[2]);
+  }
+});
+
+it("keeps a carried fan clear on its own side without changing the swing", () => {
+  for (const name of ["idle", "walk", "hurt", "slash", "die"]) {
+    const tracks = ["arm1", "arm-1", "elbow1", "elbow-1"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 1],
+          [0, 0, 0, 1, 0, 0, 0, 1],
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const sources = { motions: references.male, cloth: [] };
+    const left = composeCharacterOutfitMotion(clip, { ...sources, leftCarry: "fan" });
+    const right = composeCharacterOutfitMotion(clip, { ...sources, rightCarry: "fan" });
+    if (name === "slash" || name === "die") {
+      expect(left).toBe(clip);
+      expect(right).toBe(clip);
+      continue;
     }
+    expect(left.tracks[0]?.values[2]).toBeGreaterThan(0);
+    expect(right.tracks[1]?.values[2]).toBeLessThan(0);
+    expect(left.tracks[1]).toBe(tracks[1]);
+    expect(right.tracks[0]).toBe(tracks[0]);
+    expect(right.tracks.slice(2)).toEqual(tracks.slice(2));
+    expect(composeCharacterOutfitMotion(clip, { ...sources, rightCarry: "fan" })).toBe(
+      right,
+    );
+    expect(tracks[0]?.values[2]).toBe(0);
+    expect(tracks[1]?.values[2]).toBe(0);
   }
 });
 

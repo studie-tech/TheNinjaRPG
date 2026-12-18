@@ -82,7 +82,7 @@ type OutfitMotionSources = {
   shieldArm?: 1 | -1;
   raisedGrip?: "staff" | "wide" | "lantern" | "shield";
   leftCarry?: "blade" | "bow" | "shield" | "roundshield" | "fan";
-  rightCarry?: "blade" | "bow" | "spear";
+  rightCarry?: "blade" | "bow" | "spear" | "fan";
   releaseLeft?: boolean;
   carriedLoad?: boolean;
   raisedJewelry?: boolean;
@@ -131,16 +131,16 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
       arms = turnElbows(arms, leftBow[clip.name], leftBows);
     if (sources.rightCarry === "bow")
       arms = turnElbows(arms, rightBow[clip.name], rightBows);
-    if (clip.name !== "hurt") {
-      if (sources.leftCarry === "blade") arms = turnUpperArms(arms, "leftBlade");
-      // Keep the trailing shaft outside the cloak during the backswing.
-      if (
-        sources.rightCarry === "blade" ||
-        (sources.rightCarry === "spear" && clip.name === "walk")
-      )
-        arms = turnUpperArms(arms, "rightBlade");
-      if (sources.carriedLoad) arms = turnUpperArms(arms, "carry");
-    }
+    // Keep the entire grip outside the thigh. Fans need extra room during
+    // the stride, while a trailing spear only needs clearance on the backswing.
+    if (sources.leftCarry === "fan" || sources.leftCarry === "blade")
+      arms = turnUpperArms(arms, leftCarryFits[sources.leftCarry][clip.name]);
+    if (sources.rightCarry === "fan" || sources.rightCarry === "blade")
+      arms = turnUpperArms(arms, rightCarryFits[sources.rightCarry][clip.name]);
+    if (sources.rightCarry === "spear" && clip.name === "walk")
+      arms = turnUpperArms(arms, "walkingBlade");
+    if (sources.carriedLoad && clip.name !== "hurt")
+      arms = turnUpperArms(arms, "carry");
   }
   return arms;
 };
@@ -198,6 +198,12 @@ const fallbackShieldTurn = new Vector3(0, -40, 58);
 const fallbackShieldAngle = fallbackShieldTurn.length();
 const fallbackShieldAxis = fallbackShieldTurn.normalize();
 const upperArmClips = {
+  leftClearance: upperArmFit(1, 5),
+  rightClearance: upperArmFit(-1, 5),
+  walkingBlade: upperArmFit(-1, 12),
+  leftFan: upperArmFit(1, 14),
+  rightFan: upperArmFit(-1, 16),
+  restingFan: upperArmFit(-1, Math.hypot(15, 8, 8), new Vector3(15, 8, 8)),
   leftBlade: upperArmFit(1, 7),
   rightBlade: upperArmFit(-1, 9),
   shield: upperArmFit(-1, -41, new Vector3(-5, 0, 1)),
@@ -208,12 +214,20 @@ const upperArmClips = {
   wide: upperArmFit(0, 7),
 };
 
+const leftCarryFits = {
+  blade: { idle: "leftBlade", walk: "leftBlade", hurt: "leftClearance" },
+  fan: { idle: "leftClearance", walk: "leftFan", hurt: "leftClearance" },
+} as const;
+const rightCarryFits = {
+  blade: { idle: "rightBlade", walk: "walkingBlade", hurt: "rightClearance" },
+  fan: { idle: "restingFan", walk: "rightFan", hurt: "rightClearance" },
+} as const;
+
 // Move the arm and its equipment together so the handle stays in the palm.
 const turnUpperArms = (clip: AnimationClip, fit: keyof typeof upperArmClips) => {
   const { cache, side: singleArm, angle } = upperArmClips[fit];
   const cached = cache.get(clip);
   if (cached) return cached;
-  const spread = fit === "rightBlade" && clip.name === "walk" ? 12 : angle;
   const tracks = clip.tracks.map((track) => {
     if (!(track instanceof QuaternionKeyframeTrack)) return track;
     const fallback = fit === "shieldRelease" && track.name === "upperarm_l.quaternion";
@@ -225,7 +239,7 @@ const turnUpperArms = (clip: AnimationClip, fit: keyof typeof upperArmClips) => 
           : 0;
     if (!side || (singleArm && singleArm !== side)) return track;
     const axis = fallback ? fallbackShieldAxis : upperArmClips[fit].axis;
-    const degrees = fallback ? fallbackShieldAngle : spread;
+    const degrees = fallback ? fallbackShieldAngle : angle;
     const adjusted = track.clone();
     const turn = new Quaternion(),
       rotation = new Quaternion();

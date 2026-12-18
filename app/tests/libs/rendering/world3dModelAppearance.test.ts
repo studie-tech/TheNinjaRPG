@@ -1865,6 +1865,8 @@ describe("3D appearance selection", () => {
       expect(fit(true)[0]?.raisedGrip).toBe(mirror ? undefined : grip);
       if (id === "fan") {
         expect(fit(true)[0]?.leftCarry).toBe(mirror ? "fan" : undefined);
+        expect(fit(true)[0]?.rightCarry).toBe(mirror ? undefined : "fan");
+        expect(fit(false)[0]?.rightCarry).toBeUndefined();
         expect(fit(false)[0]?.leftCarry).toBeUndefined();
       }
       expect(fit(false)[0]?.raisedGrip).toBeUndefined();

@@ -1124,11 +1124,11 @@ const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) 
   if (layer.profile === "shield" || layer.profile === "weapon-f08fab6aa1")
     return "shield" as const;
   if (!fitted) return undefined;
-  if (layer.profile === "fan") return "fan" as const;
   return carryFor(layer, drapedBack);
 };
 
 const carryFor = (layer: SpriteLayer, drapedBack: boolean) => {
+  if (layer.profile === "fan") return "fan" as const;
   if (layer.profile === "bow") return "bow" as const;
   if (!drapedBack && (layer.profile === "sword" || layer.profile === "katana"))
     return "blade" as const;
