@@ -59,6 +59,7 @@ import {
   isOnSectorMapEdge,
   type SectorMapEdge,
 } from "@/libs/sector-map/crossing";
+import { insideTravelCell } from "@/libs/sector-map/footing";
 import {
   findNearestWalkableCoordinate,
   isReachableCoordinate,
@@ -91,6 +92,7 @@ import { questRevisionRelation } from "@/queries/questRevisions";
 import { fetchIsolatedPyramid } from "@/queries/quests";
 import {
   fetchSectorWindowData,
+  findFootingOwner,
   findSectorVillage,
   findSectorVillageRevisions,
   findUserDataForGetSectorData,
@@ -175,6 +177,26 @@ import { userDeltaResponseSchema } from "@/validators/userCache";
 const pusher = getServerPusher();
 
 export const travelRouter = createTRPCRouter({
+  /** Cosmetic movement has no persistent state and cannot advance travel or quests. */
+  shareFooting: protectedProcedure
+    .use(ratelimitMiddleware)
+    .input(
+      z
+        .object({
+          sector: sectorIdSchema,
+          col: z.int().nonnegative(),
+          row: z.int().nonnegative(),
+          x: z.number(),
+          z: z.number(),
+        })
+        .refine(insideTravelCell),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const user = await findFootingOwner(ctx.drizzle, ctx.userId, input);
+      if (!user || isUserCurrentlyStealthed(user)) return;
+      const event = { ...input, userId: ctx.userId, at: Date.now() };
+      after(() => pusher.trigger(input.sector.toString(), "footing", event));
+    }),
   // Map artwork of the figures in the Academy Trials' opening scene
   getStoryCast: cdnCachedProcedure
     .meta({ mcp: { description: "Get artwork of the Academy Trials' map scenes" } })
@@ -1016,6 +1038,10 @@ export const travelRouter = createTRPCRouter({
       z.object({
         curLongitude: z.int(),
         curLatitude: z.int(),
+        arrival: z
+          .object({ x: z.number(), z: z.number() })
+          .refine(insideTravelCell)
+          .optional(),
         longitude: z.int().min(-1),
         latitude: z.int().min(-1),
         destLongitude: z.int().min(0).nullish(),
@@ -1299,6 +1325,7 @@ export const travelRouter = createTRPCRouter({
         if (!isUserCurrentlyStealthed(user)) {
           const broadcast = {
             ...output,
+            arrival: input.arrival && { ...input.arrival, at: Date.now() },
             experience: user.experience,
             rank: user.rank,
             isElder: user.isElder,

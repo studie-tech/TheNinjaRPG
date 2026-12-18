@@ -55,6 +55,7 @@ import { MapLocationActions } from "@/layout/MapLocationActions";
 import Modal from "@/layout/Modal";
 import { MapAnchored } from "@/layout/map/MapAnchored";
 import { MapSpeech, type SpeechAvoid } from "@/layout/map/MapSpeech";
+import { TravelStick, TravelViewButton } from "@/layout/map/TravelControls";
 import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import RaidBrowser from "@/layout/RaidBrowser";
 import { useOpenRewardChoice } from "@/layout/RewardChoice";
@@ -96,7 +97,7 @@ import {
 } from "@/libs/quest";
 import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
-  TRAVEL_MAX_ZOOM,
+  TRAVEL_GUIDED_ZOOM,
   type TravelPick,
   type TravelSnapshot,
   travelDefaultZoom,
@@ -117,6 +118,11 @@ import {
   sectorMapEdgeOffset,
 } from "@/libs/sector-map/crossing";
 import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
+import {
+  type FootingEvent,
+  insideTravelCell,
+  type SectorFooting,
+} from "@/libs/sector-map/footing";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
 import type { WithUnpackedMap } from "@/libs/sector-map/packing";
 import { createGenericStructure, withSectorShrine } from "@/libs/sector-map/structures";
@@ -260,6 +266,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     "sectorZoom",
     null,
   );
+  const [following, setFollowing] = useState(false);
   const liveZoomRef = useRef<number | null>(null);
   const cameraFocusRef = useRef<MapAnchor | null>(null);
   // Global travel lands a tutorial player within a few tiles of the capture
@@ -448,6 +455,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     prepareUserUpdate,
   } = useRequiredUserDataSelector(selectUserWithoutPosition);
   const userData = profile ? userRef.current : undefined;
+  const thirdPerson = following && !isTutorialActive(profile);
+  const shareFooting = useSceneMutation({
+    mutationKey: getMutationKey(api.travel.shareFooting),
+    mutationFn: (point: SectorFooting) =>
+      utils.client.travel.shareFooting.mutate(point),
+    meta: { handlesTransportError: true },
+    retry: false,
+  });
   const { prepareSectorUpdate, updateSector, isSectorFetching, addArrivals } =
     useSectorCacheUpdate(props.sector);
   const { prepareInventoryUpdate, updateInventory, invalidateInventory } =
@@ -1339,6 +1354,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   ) => ({
     curLongitude: from.x,
     curLatitude: from.y,
+    arrival: travel.scene.current?.walker.arrival(sectorId, dest.x, dest.y),
     longitude: dest.x,
     latitude: dest.y,
     sector: sectorId,
@@ -2065,8 +2081,35 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   useEffect(() => {
     if (pusher) {
       return subscribeSharedChannel(pusher, props.sector.toString(), {
-        event: (data: UserData) => {
+        footing: (data: FootingEvent) => {
+          if (
+            data.sector !== props.sector ||
+            data.userId === userRef.current?.userId ||
+            !insideTravelCell(data)
+          )
+            return;
+          // Only refine an existing player's marker. A position packet cannot reveal or create an actor.
+          const player = usersRef.current.find(
+            (u) => !u.isNpc && u.userId === data.userId,
+          );
+          if (
+            player?.status === "AWAKE" &&
+            (remoteWalksRef.current.has(data.userId) ||
+              (player.longitude === data.col && player.latitude === data.row))
+          )
+            travel.scene.current?.receiveFooting(data);
+        },
+        event: ({
+          arrival,
+          ...data
+        }: UserData & { arrival?: Pick<FootingEvent, "x" | "z" | "at"> }) => {
           if (data.userId && data.userId !== userRef.current?.userId) {
+            travel.scene.current?.forgetFooting(
+              data.userId,
+              data.sector,
+              data.longitude,
+              data.latitude,
+            );
             // A broadcast with another sector means the user left this one
             if (data.sector !== props.sector) {
               cancelArrival(data.userId);
@@ -2078,6 +2121,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
               }
               return;
             }
+            if (arrival && data.status === "AWAKE" && insideTravelCell(arrival))
+              travel.scene.current?.receiveFooting({
+                ...arrival,
+                sector: data.sector,
+                col: data.longitude,
+                row: data.latitude,
+                userId: data.userId,
+              });
             void updateUsersList(data, !isActiveRef.current);
           }
         },
@@ -2544,6 +2595,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           hitLocation.latitude === target.row
         )
           return true;
+        const offset = hit.tile?.offset;
+        if (!isTutorialActive(profile) && offset && !target.blocked)
+          travel.scene.current?.walker.aim({
+            sector: clickedSector,
+            col: target.col,
+            row: target.row,
+            ...offset,
+          });
         selectTravelTile(clickedSector, target.col, target.row);
         return false;
       } else if (showUsersRef.current && i.type === "avatar" && i.npcPlacementId) {
@@ -2622,8 +2681,15 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       setHoveredLocationId(locationId);
     }
   };
-  const travelCallbacks = useRef({ onTap: onTravelTap, onReady: () => {} });
+  const takeStep = (next: SectorFooting) =>
+    selectTravelTile(next.sector, next.col, next.row);
+  const travelCallbacks = useRef({
+    onStep: takeStep,
+    onTap: onTravelTap,
+    onReady: () => {},
+  });
   travelCallbacks.current = {
+    onStep: takeStep,
     onTap: onTravelTap,
     onReady: () => {
       const entry = travel.scene.current?.sectors.get(sectorRef.current);
@@ -2659,6 +2725,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   );
   const travelSnapshot = useRef<TravelSnapshot | null>(null);
   travelSnapshot.current = {
+    thirdPerson,
     actorRevision: actorRevisionRef.current,
     sector: sectorRef.current,
     viewer: userData,
@@ -2701,7 +2768,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         initialZoom:
           liveZoomRef.current ??
           (openSectorZoomedIn
-            ? TRAVEL_MAX_ZOOM
+            ? TRAVEL_GUIDED_ZOOM
             : (storedZoom ?? travelDefaultZoom(mount.clientWidth))),
         onZoom: (zoom) => {
           liveZoomRef.current = zoom;
@@ -2716,6 +2783,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             new Date(Date.now() - timeDiffRef.current - (skyRef.current?.shiftMs ?? 0));
           return {
             ...snapshot,
+            travelling: movePendingRef.current || walkAnimatingRef.current,
             actorRevision: actorRevisionRef.current,
             motionSteps: motionStepsRef.current,
             routeTarget: pendingWorldTargetRef.current ?? routeTargetRef.current,
@@ -2736,6 +2804,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             weatherTime: Date.now() - timeDiffRef.current,
             brightness: getWorldCycleBrightness(lightDate),
           };
+        },
+        onStep: (next) => travelCallbacks.current.onStep(next),
+        onFooting: (point) => {
+          // A dropped cosmetic sample is superseded by the next step or presence refresh.
+          void shareFooting(point).catch(() => undefined);
         },
         onTap: (hit, client) => travelCallbacks.current.onTap(hit, client),
         onReady: () => travelCallbacks.current.onReady(),
@@ -2838,7 +2911,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   // Invalidate the paused destination on arrival so character tracking can resume.
   useEffect(() => {
     if (travel.isReady) travel.scene.current?.recenter();
-  }, [travel.isReady, props.cameraFocusRevision, profile?.status]);
+  }, [travel.isReady, props.cameraFocusRevision, profile?.status, thirdPerson]);
   useEffect(() => {
     if (!props.isActive || !travel.isReady || !canAttemptAwakeAction(profile)) return;
     travelCallbacks.current.onReady();
@@ -2888,6 +2961,12 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           onPreviewDateChange={setLightingPreviewDate}
           previewWeather={weatherPreview}
           onPreviewWeatherChange={setWeatherPreview}
+        />
+      )}
+      {!isTutorialActive(profile) && travel.isReady && (
+        <TravelViewButton
+          thirdPerson={thirdPerson}
+          toggle={() => setFollowing((value) => !value)}
         />
       )}
       {isWorldExpanded && (
@@ -3018,6 +3097,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           </aside>
         )}
         {weatherControls}
+        {thirdPerson && travel.isReady && !props.showSorrounding && (
+          <TravelStick steer={(input) => travel.scene.current?.walker.steer(input)} />
+        )}
       </div>
       {travel.error && <WebGlError />}
       {inspectedLocations && (

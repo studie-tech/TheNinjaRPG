@@ -4,9 +4,10 @@ import type { TerrainHex } from "@/libs/hexgrid";
 import { type LinearColor, linearRenderColor } from "@/libs/rendering/color";
 import { LAND_STEP, SEABED_STEP } from "@/libs/rendering/terrainElevation";
 import { resolveWorldTerrain } from "@/libs/rendering/worldArt";
+import { WORLD_HEX_RADIUS } from "@/libs/sector-map/footing";
 
 /** Metres from a hex centre to its corner; a cell leaves room for human-scale structures. */
-export const WORLD_HEX_RADIUS = 2;
+export { WORLD_HEX_RADIUS };
 
 /** Recover equilateral ground coordinates: east is +X, north is -Z and height is +Y. */
 export const worldGroundPoint = (
