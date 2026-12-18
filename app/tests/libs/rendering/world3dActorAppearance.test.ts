@@ -771,6 +771,14 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
     [
+      "titanic-destruction",
+      "ai-sprite-20261018-Mzl0Xd5NeBqjsDYV__YVx-main-3f9e84e85d51.webp",
+    ],
+    [
+      "titanic-destruction",
+      "ai-sprite-20261018-Mzl0Xd5NeBqjsDYV__YVx-thumbnail-21b4c7b1bd58.png",
+    ],
+    [
       "kinmokuzai",
       "ai-sprite-20261019-v3-LIbrBQ9KR3AeHiIwZnGId-main-a025fce1a38b.webp",
     ],
