@@ -1151,6 +1151,7 @@ export const characterModelAppearancePlan = (
           fitted && held.includes(layer) && layer.profile === "inspection-canister",
         broadswordGrip:
           fitted && held.includes(layer) && layer.profile === "serpent-broadsword",
+        backPolearm: fitted && layer.profile === "back-polearm",
         axeGrip: plate && held.includes(layer) && layer.profile === "axe",
         // Fitted clips animate the fingers for every piece of a held layer.
         // Only the first piece selects the motion for the entire layer.
@@ -1382,6 +1383,7 @@ export const characterModelLayoutsMatch = (
       part.headbandFit === other.headbandFit &&
       part.shieldArm === other.shieldArm &&
       part.canisterGrip === other?.canisterGrip &&
+      part.backPolearm === other.backPolearm &&
       part.axeGrip === other.axeGrip &&
       part.broadswordGrip === other.broadswordGrip &&
       part.canonicalHands === other.canonicalHands &&
@@ -1488,6 +1490,7 @@ const characterModelPiece = (
     canisterGrip: plan.canisterGrip,
     handleGrip: plan.leftCarry === "case" || plan.leftCarry === "lantern",
     cardFanGrip: plan.leftCarry === "paperFan" || plan.leftCarry === "cloakedPaperFan",
+    backPolearm: plan.backPolearm,
     axeGrip: plan.axeGrip,
     broadswordGrip: plan.broadswordGrip,
     shieldArm: plan.shieldArm,
