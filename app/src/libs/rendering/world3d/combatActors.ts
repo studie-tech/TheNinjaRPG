@@ -824,6 +824,10 @@ export const createWorldCombatActors = (options: {
             record.detail,
           );
           motion.setDetail(record.detail);
+          // A zoom or hit can supersede the grip requested at sync. Keep the
+          // windup queued until its layout is ready at the current detail.
+          if (standing && cue && !record.walk && record.cueAt === undefined)
+            void motion.prepare(cue.animation);
           const arriving = record.arrival?.startedAt !== undefined,
             animation = arriving
               ? "spellcast"
