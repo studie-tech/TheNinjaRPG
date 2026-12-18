@@ -4576,6 +4576,18 @@ const openEyeHood = new Map([
   ],
 ]);
 const outfitFits = new Map([
+  // The flared mantle needs a steeper bow angle against the quiver.
+  [
+    borealOutfit,
+    new Map([
+      [
+        "field-archer-bow",
+        characterManifestReferenceValidator.parse(
+          fitted["field-archer-bow"].withFrayedMantle,
+        ),
+      ],
+    ]),
+  ],
   [
     workshopOutfit,
     new Map([

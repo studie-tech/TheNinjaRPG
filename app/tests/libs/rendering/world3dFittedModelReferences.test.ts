@@ -501,6 +501,14 @@ it.each([
     const fit = fittedModelReferences(look, lookup);
     expect(fit?.size).toBe(new Set(look.layers.map((layer) => layer.profile)).size);
     for (const [id, manifest] of uniform ?? []) expect(fit?.get(id)).toEqual(manifest);
+    if (profile === "archer-quiver") {
+      const bow = fitted["field-archer-bow"];
+      expect(fit?.get("field-archer-bow")).toEqual(
+        characterManifestReferenceValidator.parse(
+          garment === "icebranch-crown" ? bow.withFrayedMantle : bow.manifest,
+        ),
+      );
+    }
     expect(fit?.get(profile)?.sha256).toBe(fitted[profile].manifest.sha256);
     expect(
       await resolveFittedModelReferences(
