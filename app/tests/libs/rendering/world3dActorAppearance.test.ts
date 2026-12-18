@@ -783,16 +783,6 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
       "thornelure",
       "ai-sprite-20261018-eag7ofEvBUiO9nDfhuY1x-thumbnail-abdf2cedb2da.png",
     ],
-    ["drowned-gatekeeper", "YyxuQxc-OahHuIjbv7Iti.webp"],
-    ["drowned-gatekeeper", "thumbnail-F52YANI5Bw_KSKqWrkimQ.png"],
-    [
-      "garden-sentinel",
-      "ai-sprite-20261019-v3-_OluNOjftyWpMim3pKLrn-main-9890c06171f4.webp",
-    ],
-    [
-      "garden-sentinel",
-      "ai-sprite-20261019-v3-_OluNOjftyWpMim3pKLrn-thumbnail-4dcab3b9fc33.png",
-    ],
     [
       "sand-golem",
       "ai-sprite-20261019-v3-yMWZ4urBoDnGmztJ6lCnH-main-89712109729d.webp",
@@ -821,14 +811,6 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
     [
       "demon-of-tsuki",
       "ai-sprite-20261019-v3-kGvLf2fOt7AVSPumJGscA-thumbnail-c245cfe83161.png",
-    ],
-    [
-      "titanic-destruction",
-      "ai-sprite-20261018-Mzl0Xd5NeBqjsDYV__YVx-main-3f9e84e85d51.webp",
-    ],
-    [
-      "titanic-destruction",
-      "ai-sprite-20261018-Mzl0Xd5NeBqjsDYV__YVx-thumbnail-21b4c7b1bd58.png",
     ],
     [
       "kinmokuzai",
@@ -882,14 +864,6 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
       "ai-sprite-20261018-0AWnoVjMebJo1-QzkaaOA-thumbnail-3181c4aba39e.png",
     ],
     [
-      "shimo-no-seirei",
-      "ai-sprite-20261018-nwdAs6QF4NG4huwhh5vmz-main-390f497021d8.webp",
-    ],
-    [
-      "shimo-no-seirei",
-      "ai-sprite-20261018-nwdAs6QF4NG4huwhh5vmz-thumbnail-d1d18d9e18aa.png",
-    ],
-    [
       "tetsuboku-no-mamori",
       "ai-sprite-20261018-e02hsRkt4zE-RsxhPrSJ8-main-a58d5e761d4f.webp",
     ],
@@ -904,14 +878,6 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
     [
       "seichin-no-mamori",
       "ai-sprite-20261018-OyR05D8xKtgJ99WJx905t-thumbnail-88e1b8167454.png",
-    ],
-    [
-      "kori-no-seirei",
-      "ai-sprite-20261019-v3-H9Ozvg5YEwdaLTBKaF7aP-main-7005b755358f.webp",
-    ],
-    [
-      "kori-no-seirei",
-      "ai-sprite-20261019-v3-H9Ozvg5YEwdaLTBKaF7aP-thumbnail-92fdc866b6ff.png",
     ],
     [
       "sabaku-no-yurei",
@@ -1396,6 +1362,48 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
 });
 
 it.each([
+  [
+    "ai-sprite-20261019-v3-H9Ozvg5YEwdaLTBKaF7aP-main-7005b755358f.webp",
+    "kori-no-seirei",
+    "frost-chime",
+  ],
+  [
+    "ai-sprite-20261019-v3-H9Ozvg5YEwdaLTBKaF7aP-thumbnail-92fdc866b6ff.png",
+    "kori-no-seirei",
+    "frost-chime",
+  ],
+  [
+    "ai-sprite-20261018-nwdAs6QF4NG4huwhh5vmz-main-390f497021d8.webp",
+    "shimo-no-seirei",
+    "starfall-scepter",
+  ],
+  [
+    "ai-sprite-20261018-nwdAs6QF4NG4huwhh5vmz-thumbnail-d1d18d9e18aa.png",
+    "shimo-no-seirei",
+    "starfall-scepter",
+  ],
+  [
+    "ai-sprite-20261019-v3-_OluNOjftyWpMim3pKLrn-main-9890c06171f4.webp",
+    "garden-sentinel",
+    "sentinel-leaves",
+  ],
+  [
+    "ai-sprite-20261019-v3-_OluNOjftyWpMim3pKLrn-thumbnail-4dcab3b9fc33.png",
+    "garden-sentinel",
+    "sentinel-leaves",
+  ],
+  [
+    "ai-sprite-20261018-Mzl0Xd5NeBqjsDYV__YVx-main-3f9e84e85d51.webp",
+    "titanic-destruction",
+    "inferno-edge",
+  ],
+  [
+    "ai-sprite-20261018-Mzl0Xd5NeBqjsDYV__YVx-thumbnail-21b4c7b1bd58.png",
+    "titanic-destruction",
+    "inferno-edge",
+  ],
+  ["YyxuQxc-OahHuIjbv7Iti.webp", "drowned-gatekeeper", "tide-anchor"],
+  ["thumbnail-F52YANI5Bw_KSKqWrkimQ.png", "drowned-gatekeeper", "tide-anchor"],
   [
     "ai-sprite-20261018-mMdDmmbqF3FPC4GsM_b4n-main-ebf381be4318.webp",
     "ethereal-spirit",
