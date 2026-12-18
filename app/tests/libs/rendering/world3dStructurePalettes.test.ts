@@ -243,3 +243,58 @@ it("releases pending palette and model leases once when the sector is cancelled"
   expect(modelRelease).toHaveBeenCalledTimes(2);
   expect(imageRelease).toHaveBeenCalledTimes(1);
 });
+
+it("switches only the distant index set and keeps full foundations across zoom", async () => {
+  const source = model();
+  const far = new Group();
+  far.name = "Distant";
+  const simplified = source.geometry.clone();
+  simplified.setAttribute("position", source.geometry.getAttribute("position"));
+  simplified.setIndex([0, 1, 2]);
+  far.add(
+    new Mesh(simplified, source.material),
+    new Mesh(source.geometry, source.material),
+  );
+  vi.spyOn(media, "acquireModelMedia").mockReturnValue({
+    resource: Promise.resolve({
+      scene: source.scene,
+      scenes: [source.scene, far],
+    }) as ReturnType<typeof media.acquireModelMedia>["resource"],
+    release: vi.fn(),
+  });
+  const result = await createWorldStructures(
+    [site(false)],
+    new AbortController().signal,
+  );
+  try {
+    result.container.position.x = 30;
+    result.container.updateMatrixWorld(true);
+    const parts: Mesh[] = [];
+    result.container.traverse((node) => {
+      if (node instanceof Mesh) parts.push(node);
+    });
+    expect(parts).toHaveLength(2);
+    const material = parts[0]?.material;
+    const footprint = result.standingOffset({ x: 32, z: 3 });
+    result.updateDetail((centre) => {
+      expect(centre.x).toBeCloseTo(32);
+      return 10;
+    });
+    expect(parts[0]?.geometry).toBe(simplified);
+    expect(parts[1]?.geometry).toBe(source.geometry);
+    expect(result.standingOffset({ x: 32, z: 3 })).toEqual(footprint);
+    result.updateDetail(() => 165);
+    expect(parts[0]?.geometry).toBe(simplified);
+    result.updateDetail(() => 200);
+    expect(parts[0]?.geometry).toBe(source.geometry);
+    result.updateDetail(() => 165);
+    expect(parts[0]?.geometry).toBe(source.geometry);
+    expect(parts[0]?.material).toBe(material);
+  } finally {
+    result.dispose();
+    simplified.dispose();
+    source.geometry.dispose();
+    source.texture.dispose();
+    source.material.dispose();
+  }
+});
