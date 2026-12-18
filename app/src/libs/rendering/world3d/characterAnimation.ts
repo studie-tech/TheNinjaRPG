@@ -82,7 +82,7 @@ type OutfitMotionSources = {
   shieldArm?: 1 | -1;
   raisedGrip?: "staff" | "wide" | "lantern" | "shield";
   leftCarry?: "blade" | "bow" | "shield" | "roundshield" | "fan";
-  rightCarry?: "blade" | "bow";
+  rightCarry?: "blade" | "bow" | "spear";
   releaseLeft?: boolean;
   carriedLoad?: boolean;
   raisedJewelry?: boolean;
@@ -133,7 +133,12 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
       arms = turnElbows(arms, rightBow[clip.name], rightBows);
     if (clip.name !== "hurt") {
       if (sources.leftCarry === "blade") arms = turnUpperArms(arms, "leftBlade");
-      if (sources.rightCarry === "blade") arms = turnUpperArms(arms, "rightBlade");
+      // Keep the trailing shaft outside the cloak during the backswing.
+      if (
+        sources.rightCarry === "blade" ||
+        (sources.rightCarry === "spear" && clip.name === "walk")
+      )
+        arms = turnUpperArms(arms, "rightBlade");
       if (sources.carriedLoad) arms = turnUpperArms(arms, "carry");
     }
   }

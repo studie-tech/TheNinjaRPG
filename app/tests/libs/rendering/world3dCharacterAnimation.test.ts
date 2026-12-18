@@ -283,6 +283,14 @@ it("keeps the bow and blade independently clear without changing the attack", ()
       leftCarry: "bow" as const,
       rightCarry: "blade" as const,
     };
+    const spear = composeCharacterOutfitMotion(clip, {
+      ...sources,
+      rightCarry: "spear",
+    });
+    if (name === "walk") {
+      expect(spear.tracks[1]?.values[2]).toBeLessThan(0);
+      expect(spear.tracks[0]).toBe(tracks[0]);
+    } else expect(spear).toBe(clip);
     const adjusted = composeCharacterOutfitMotion(clip, mixed);
     const swapped = composeCharacterOutfitMotion(clip, {
       ...sources,
@@ -349,7 +357,7 @@ it("turns only the fitted round shield wrist and preserves shared clips", () => 
       carriedLoad: true,
     });
     expect(ordinary.tracks[0]).toBe(tracks[0]);
-    if (["hurt", "walk", "die"].includes(name)) {
+    if (["walk", "die"].includes(name)) {
       expect(fitted.tracks[0]).toBe(tracks[0]);
     } else {
       const values = fitted.tracks[0]?.values;
