@@ -807,18 +807,49 @@ describe("TutorialAssistant collapsed lesson", () => {
     );
   };
   /** A control on the page at a fixed place, as the lesson's target. */
-  const control = (id: string) => (
+  const control = (
+    id: string,
+    getRect: () => DOMRect = () => new DOMRect(400, 120, 160, 48),
+  ) => (
     <button
       type="button"
       id={id}
       ref={(element) => {
-        if (element)
-          element.getBoundingClientRect = () => new DOMRect(400, 120, 160, 48);
+        if (element) element.getBoundingClientRect = getRect;
       }}
     >
       Control
     </button>
   );
+  /** Whether the collapsed launcher is currently dodging the highlighted control. */
+  const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
+  /** Stub `ResizeObserver` to capture callbacks observing the Activity dock. */
+  const stubDockResizeObserver = () => {
+    const callbacks = new Set<() => void>();
+    const restore = swapProperty(
+      globalThis,
+      "ResizeObserver",
+      class {
+        private callback: () => void;
+        constructor(callback: () => void) {
+          this.callback = callback;
+        }
+        observe(target: Element) {
+          if (target.hasAttribute("data-activity-dock")) callbacks.add(this.callback);
+        }
+        unobserve() {}
+        disconnect() {
+          callbacks.delete(this.callback);
+        }
+      },
+    );
+    return {
+      trigger: () => {
+        for (const callback of callbacks) callback();
+      },
+      restore,
+    };
+  };
   const spotlightLayer = () =>
     document.body.querySelector("body > div[data-battle-focus-layer].inset-0");
   /** Where the ring's hole stands, padded around its control. */
@@ -900,7 +931,6 @@ describe("TutorialAssistant collapsed lesson", () => {
     const launcher = view.getByRole("button", { name: /^Open lesson/ });
     launcher.getBoundingClientRect = () => new DOMRect(16, 300, 300, 44);
     const target = document.getElementById("lesson-control")!;
-    const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
     expect(dodges()).toBe(false);
     // The hand points from below the control, over where the launcher rests.
     target.getBoundingClientRect = () => new DOMRect(200, 220, 160, 48);
@@ -926,7 +956,6 @@ describe("TutorialAssistant collapsed lesson", () => {
     const launcher = view.getByRole("button", { name: /^Open lesson/ });
     launcher.getBoundingClientRect = () => new DOMRect(16, 300, 300, 44);
     const target = document.getElementById("lesson-control")!;
-    const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
     // Tall control reaching into the dodged landing zone (5rem = 80px, + 44px = 124px).
     target.getBoundingClientRect = () => new DOMRect(120, 90, 200, 260);
     act(() => {
@@ -993,24 +1022,7 @@ describe("TutorialAssistant collapsed lesson", () => {
   });
 
   it("re-measures launcher dodge geometry on viewport resize and launcher size change", async () => {
-    const callbacks = new Set<() => void>();
-    const restoreResizeObserver = swapProperty(
-      globalThis,
-      "ResizeObserver",
-      class {
-        private callback: () => void;
-        constructor(callback: () => void) {
-          this.callback = callback;
-        }
-        observe(target: Element) {
-          if (target.hasAttribute("data-activity-dock")) callbacks.add(this.callback);
-        }
-        unobserve() {}
-        disconnect() {
-          callbacks.delete(this.callback);
-        }
-      },
-    );
+    const dockResize = stubDockResizeObserver();
     try {
       mocks.step = {
         ...mocks.step,
@@ -1020,19 +1032,9 @@ describe("TutorialAssistant collapsed lesson", () => {
       collapse();
       let viewportHeight = 800;
       let launcherHeight = 44;
-      const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
       const view = render(
         <>
-          <button
-            type="button"
-            id="lesson-control"
-            ref={(element) => {
-              if (element)
-                element.getBoundingClientRect = () => new DOMRect(200, 220, 160, 48);
-            }}
-          >
-            Control
-          </button>
+          {control("lesson-control", () => new DOMRect(200, 220, 160, 48))}
           {assistantElement()}
         </>,
       );
@@ -1065,17 +1067,17 @@ describe("TutorialAssistant collapsed lesson", () => {
       expect(dodges()).toBe(false);
       launcherHeight = 84;
       act(() => {
-        for (const callback of callbacks) callback();
+        dockResize.trigger();
       });
       expect(dodges()).toBe(true);
       // Shrinking back to one line while dodged re-measures and returns to the foot.
       launcherHeight = 44;
       act(() => {
-        for (const callback of callbacks) callback();
+        dockResize.trigger();
       });
       expect(dodges()).toBe(false);
     } finally {
-      restoreResizeObserver();
+      dockResize.restore();
     }
   });
 
@@ -1086,19 +1088,9 @@ describe("TutorialAssistant collapsed lesson", () => {
       elementIds: ["lesson-control"],
     };
     collapse();
-    const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
     const view = render(
       <>
-        <button
-          type="button"
-          id="lesson-control"
-          ref={(element) => {
-            if (element)
-              element.getBoundingClientRect = () => new DOMRect(200, 220, 160, 48);
-          }}
-        >
-          Control
-        </button>
+        {control("lesson-control", () => new DOMRect(200, 220, 160, 48))}
         {assistantElement()}
       </>,
     );
@@ -1148,20 +1140,9 @@ describe("TutorialAssistant collapsed lesson", () => {
       collapse();
       let targetTop = 120;
       let launcherTop = 500;
-      const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
       const view = render(
         <>
-          <button
-            type="button"
-            id="lesson-control"
-            ref={(element) => {
-              if (element)
-                element.getBoundingClientRect = () =>
-                  new DOMRect(200, targetTop, 160, 48);
-            }}
-          >
-            Control
-          </button>
+          {control("lesson-control", () => new DOMRect(200, targetTop, 160, 48))}
           {assistantElement()}
         </>,
       );
@@ -1203,24 +1184,7 @@ describe("TutorialAssistant collapsed lesson", () => {
   });
 
   it("ignores unmeasured launcher rects without looping and dodges once laid out", () => {
-    const callbacks = new Set<() => void>();
-    const restoreResizeObserver = swapProperty(
-      globalThis,
-      "ResizeObserver",
-      class {
-        private callback: () => void;
-        constructor(callback: () => void) {
-          this.callback = callback;
-        }
-        observe(target: Element) {
-          if (target.hasAttribute("data-activity-dock")) callbacks.add(this.callback);
-        }
-        unobserve() {}
-        disconnect() {
-          callbacks.delete(this.callback);
-        }
-      },
-    );
+    const dockResize = stubDockResizeObserver();
     try {
       mocks.step = {
         ...mocks.step,
@@ -1229,19 +1193,9 @@ describe("TutorialAssistant collapsed lesson", () => {
       };
       collapse();
       let launcherRect = new DOMRect(16, 260, 300, 0);
-      const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
       const view = render(
         <>
-          <button
-            type="button"
-            id="lesson-control"
-            ref={(element) => {
-              if (element)
-                element.getBoundingClientRect = () => new DOMRect(200, 220, 160, 48);
-            }}
-          >
-            Control
-          </button>
+          {control("lesson-control", () => new DOMRect(200, 220, 160, 48))}
           {assistantElement()}
         </>,
       );
@@ -1255,17 +1209,17 @@ describe("TutorialAssistant collapsed lesson", () => {
       // Zero-width rect must likewise stay uncached and not dodge.
       launcherRect = new DOMRect(220, 260, 0, 44);
       act(() => {
-        for (const callback of callbacks) callback();
+        dockResize.trigger();
       });
       expect(dodges()).toBe(false);
       // Once laid out with non-zero dimensions, the launcher measures and dodges.
       launcherRect = new DOMRect(16, 260, 300, 44);
       act(() => {
-        for (const callback of callbacks) callback();
+        dockResize.trigger();
       });
       expect(dodges()).toBe(true);
     } finally {
-      restoreResizeObserver();
+      dockResize.restore();
     }
   });
 
@@ -1279,20 +1233,9 @@ describe("TutorialAssistant collapsed lesson", () => {
       };
       collapse();
       let targetTop = 650;
-      const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
       const view = render(
         <>
-          <button
-            type="button"
-            id="lesson-control"
-            ref={(element) => {
-              if (element)
-                element.getBoundingClientRect = () =>
-                  new DOMRect(120, targetTop, 160, 48);
-            }}
-          >
-            Control
-          </button>
+          {control("lesson-control", () => new DOMRect(120, targetTop, 160, 48))}
           {assistantElement()}
         </>,
       );
@@ -1340,16 +1283,7 @@ describe("TutorialAssistant collapsed lesson", () => {
               element.getBoundingClientRect = () => new DOMRect(100, 160, 400, 300);
           }}
         >
-          <button
-            type="button"
-            id="lesson-control"
-            ref={(element) => {
-              if (element)
-                element.getBoundingClientRect = () => new DOMRect(200, 120, 160, 80);
-            }}
-          >
-            Control
-          </button>
+          {control("lesson-control", () => new DOMRect(200, 120, 160, 80))}
         </div>
         {assistantElement()}
       </>,

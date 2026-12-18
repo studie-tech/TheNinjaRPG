@@ -9,6 +9,7 @@ import {
   useRef,
 } from "react";
 import { createPortal } from "react-dom";
+import { BOTTOM_NAV_INSET_VARIABLE } from "@/components/layout/shared/MobileGameNav";
 import { IMG_URL_HANDPOINTER } from "@/drizzle/constants";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
 import Image from "@/layout/Image";
@@ -400,7 +401,9 @@ export const SpotlightPointer = ({ box }: { box: SpotlightBox }) => {
 /**
  * The hand at the screen's edge for a highlight scrolled out of view, on a pill labelled
  * with the way to scroll. The pill is as wide as its one-line label and centred under the
- * highlight as far as the page's width (without its scrollbar) allows.
+ * highlight as far as the page's width (without its scrollbar) allows. A `"down"` pill
+ * clears both the mobile bottom bar and any overlapping bottom-docked Activity dock,
+ * batching all layout reads before writing its inline position styles.
  */
 const SpotlightEdgePointer = ({
   box,
@@ -427,7 +430,7 @@ const SpotlightEdgePointer = ({
       const navInset = Math.max(
         0,
         Number.parseFloat(
-          document.documentElement.style.getPropertyValue(BOTTOM_NAV_INSET_PROPERTY),
+          document.documentElement.style.getPropertyValue(BOTTOM_NAV_INSET_VARIABLE),
         ) || 0,
       );
       const pillSpanLeft = width > 0 ? pillLeft : pillLeft - EDGE_PILL_FALLBACK_HALF_PX;
@@ -1021,8 +1024,6 @@ const TOAST_BAND_SHARE = 1 / 3;
 const TOAST_GAP_PX = 12;
 /** Space the edge pointer keeps from the sides of the page. */
 const EDGE_GAP_PX = 8;
-/** Root CSS variable published by `MobileGameNav` for the bottom bar height. */
-export const BOTTOM_NAV_INSET_PROPERTY = "--game-bottom-nav-h";
 /** Fallback edge-pointer half-width and height when layout boxes are unmeasured. */
 const EDGE_PILL_FALLBACK_HALF_PX = 48;
 const EDGE_PILL_FALLBACK_HEIGHT_PX = 52;

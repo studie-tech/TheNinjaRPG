@@ -14,6 +14,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "@/app/_trpc/client";
 import { SIDEBAR_COLUMNS_SHOWN_QUERY } from "@/components/layout/shared/layoutUtils";
+import { BOTTOM_NAV_INSET_VARIABLE } from "@/components/layout/shared/MobileGameNav";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -74,7 +75,6 @@ import {
   guidedLessonAtom,
 } from "@/layout/tutorial/guidedLesson";
 import {
-  BOTTOM_NAV_INSET_PROPERTY,
   clipToHostedPage,
   getDodgedPanelTop,
   getPanelPlaceOverDialog,
@@ -378,11 +378,7 @@ const CollapsedLesson: React.FC<
   const lesson =
     userData?.status === "HOSPITALIZED" ? TUTORIAL_HOSPITALIZED_STEP : currentStep;
   // A lesson about a fight the player has stepped away from waits for the fight.
-  const isHeldForBattle =
-    userData?.status === "BATTLE" &&
-    !!userData.battleId &&
-    pathname !== "/combat" &&
-    (lesson?.page === "/combat" || !!lesson?.onCombatWin || !!lesson?.onCombatLoss);
+  const isHeldForBattle = isLessonHeldForBattle(userData, lesson, pathname);
   const isOnLessonPage =
     !!lesson &&
     stepNumber < TUTORIAL_STEPS.length &&
@@ -418,13 +414,7 @@ const CollapsedLesson: React.FC<
           rightSideBarOpen,
           undefined,
         )?.element ?? null;
-      const whole = element?.getBoundingClientRect();
-      const shown = element && whole ? clipToHostedPage(element, whole) : null;
-      // A target scrolled out of its page keeps its place, for the way back to it.
-      const rect = shown && shown.height > 0 ? shown : whole;
-      const box = rect
-        ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height }
-        : null;
+      const box = element ? getVisibleTargetBox(element) : null;
       setTarget((prev) =>
         !element || !box
           ? null
@@ -454,113 +444,8 @@ const CollapsedLesson: React.FC<
     setWords(words);
   }, [words, setWords]);
   React.useLayoutEffect(() => () => setWords(undefined), [setWords]);
-  // The launcher steps up to the top of the screen while it would cover the control or
-  // the hand pointing at it, judged from where it rests, provided the control stays
-  // clear of where the launcher lands.
   const dodgeRef = useRef<HTMLSpanElement>(null);
-  const restRef = useRef<{ rect: DOMRect; dodgeTop: number; insetKey: string } | null>(
-    null,
-  );
-  const hasTargetRef = useRef(false);
-  const [dodge, setDodge] = useState({ active: false, generation: 0 });
-  const isOffscreen =
-    !!target && !!getHighlightScrollDirection(target.box, window.innerHeight);
-  const dodges = dodge.active && !isOffscreen;
-  useEffect(() => {
-    const dock = dodgeRef.current?.closest("[data-activity-dock]");
-    const readSize = () => {
-      const rect = (
-        dock?.querySelector("[data-lesson-launcher]") ?? dock
-      )?.getBoundingClientRect();
-      return rect ? { width: rect.width, height: rect.height } : null;
-    };
-    const remeasure = () => {
-      restRef.current = null;
-      setDodge((prev) =>
-        hasTargetRef.current || prev.active
-          ? { active: false, generation: prev.generation + 1 }
-          : prev,
-      );
-    };
-    window.addEventListener("resize", remeasure, { passive: true });
-    let lastSize = readSize();
-    const observer =
-      dock && typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(() => {
-            const size = readSize();
-            if (
-              !size ||
-              (lastSize &&
-                lastSize.width === size.width &&
-                lastSize.height === size.height)
-            )
-              return;
-            lastSize = size;
-            remeasure();
-          })
-        : null;
-    const attrObserver =
-      typeof MutationObserver !== "undefined" ? new MutationObserver(remeasure) : null;
-    if (dock) {
-      observer?.observe(dock);
-      attrObserver?.observe(dock, {
-        attributes: true,
-        attributeFilter: ["data-dock-side"],
-      });
-    }
-    attrObserver?.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-mobile-activity-nav"],
-    });
-    return () => {
-      window.removeEventListener("resize", remeasure);
-      observer?.disconnect();
-      attrObserver?.disconnect();
-    };
-  }, []);
-  React.useLayoutEffect(() => {
-    hasTargetRef.current = !!action && !!target;
-    if (!action || !target || isOffscreen) {
-      if (dodge.active) setDodge((prev) => ({ ...prev, active: false }));
-      return;
-    }
-    const root = document.documentElement;
-    const insetKey = `${root.dataset.mobileActivityNav ?? ""}|${root.style.getPropertyValue(BOTTOM_NAV_INSET_PROPERTY)}|${root.style.getPropertyValue("--font-scale")}`;
-    let cached = restRef.current;
-    if (cached && cached.insetKey !== insetKey) {
-      restRef.current = null;
-      cached = null;
-      if (dodges) {
-        setDodge((prev) => ({ active: false, generation: prev.generation + 1 }));
-        return;
-      }
-    }
-    if (!dodges && !cached) {
-      const launcher = dodgeRef.current
-        ?.closest("[data-activity-dock]")
-        ?.querySelector("[data-lesson-launcher]");
-      if (launcher) {
-        const rect = launcher.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          const dodgeTop =
-            DODGED_PANEL_TOP_REM *
-            (Number.parseFloat(getComputedStyle(root).fontSize) || 16);
-          cached = { rect, dodgeTop, insetKey };
-          restRef.current = cached;
-        }
-      }
-    }
-    const rest = cached?.rect;
-    const dodgeTop = cached?.dodgeTop ?? 0;
-    const next =
-      !!rest &&
-      target.box.top > dodgeTop + rest.height &&
-      rest.left < target.box.left + target.box.width &&
-      rest.right > target.box.left &&
-      rest.top < target.box.top + target.box.height + POINTER_REACH_PX &&
-      rest.bottom > target.box.top - POINTER_REACH_PX;
-    if (next !== dodge.active) setDodge((prev) => ({ ...prev, active: next }));
-  }, [action, target, dodge, dodges, isOffscreen]);
+  const dodges = useCollapsedLauncherDodge(dodgeRef, target, !!action);
   return (
     <>
       <span ref={dodgeRef} hidden data-dodge-highlight={dodges || undefined} />
@@ -720,13 +605,7 @@ const PlayerTutorialAssistant: React.FC<
   // players past the tutorial (or on an unrelated step) stay free to browse while a
   // battle runs, and a stale BATTLE status with no battle row must not pin them there.
   const isHeldForBattle =
-    userData?.status === "BATTLE" &&
-    !!userData.battleId &&
-    pathname !== "/combat" &&
-    isActiveStep &&
-    (visibilityStep?.page === "/combat" ||
-      !!visibilityStep?.onCombatWin ||
-      !!visibilityStep?.onCombatLoss);
+    isActiveStep && isLessonHeldForBattle(userData, visibilityStep, pathname);
   // Phones need the game menu for a step that points inside it, unless the player is
   // already on the page its entry opens.
   const needsGameMenu =
@@ -2490,6 +2369,133 @@ const useDisableTutorial = (
 };
 
 /**
+ * Whether the collapsed lesson launcher should step up to the top of the viewport to clear
+ * `target` and its pointing hand, judged from where the launcher rests and provided the
+ * target stays clear of where the launcher lands. Caches the resting launcher geometry
+ * (`rect`, `dodgeTop`, `insetKey`) so target movements do not re-measure it; invalidates on
+ * viewport resize, launcher size changes, dock side switches, and mobile bottom-bar or
+ * font-scale changes.
+ */
+const useCollapsedLauncherDodge = (
+  dodgeRef: React.RefObject<HTMLSpanElement | null>,
+  target: CollapsedLessonTarget | null,
+  hasAction: boolean,
+) => {
+  // Caches `{ rect, dodgeTop, insetKey }` while the launcher is at rest so moving targets
+  // do not re-read its layout box.
+  const restRef = useRef<{ rect: DOMRect; dodgeTop: number; insetKey: string } | null>(
+    null,
+  );
+  const hasTargetRef = useRef(false);
+  // Bumping `generation` forces `useLayoutEffect` to re-measure even when `active` was
+  // already `false`.
+  const [dodge, setDodge] = useState({ active: false, generation: 0 });
+  const isOffscreen =
+    !!target && !!getHighlightScrollDirection(target.box, window.innerHeight);
+  const dodges = dodge.active && !isOffscreen;
+
+  useEffect(() => {
+    const dock = dodgeRef.current?.closest("[data-activity-dock]");
+    const readSize = () => {
+      const rect = (
+        dock?.querySelector("[data-lesson-launcher]") ?? dock
+      )?.getBoundingClientRect();
+      return rect ? { width: rect.width, height: rect.height } : null;
+    };
+    const remeasure = () => {
+      restRef.current = null;
+      setDodge((prev) =>
+        hasTargetRef.current || prev.active
+          ? { active: false, generation: prev.generation + 1 }
+          : prev,
+      );
+    };
+    window.addEventListener("resize", remeasure, { passive: true });
+    let lastSize = readSize();
+    const observer =
+      dock && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            const size = readSize();
+            if (
+              !size ||
+              (lastSize &&
+                lastSize.width === size.width &&
+                lastSize.height === size.height)
+            )
+              return;
+            lastSize = size;
+            remeasure();
+          })
+        : null;
+    // Observe only `data-dock-side` and `data-mobile-activity-nav` (avoiding
+    // `documentElement` `style` churn); `insetKey` catches `--game-bottom-nav-h` and
+    // `--font-scale` changes on the next layout pass.
+    const attrObserver =
+      typeof MutationObserver !== "undefined" ? new MutationObserver(remeasure) : null;
+    if (dock) {
+      observer?.observe(dock);
+      attrObserver?.observe(dock, {
+        attributes: true,
+        attributeFilter: ["data-dock-side"],
+      });
+    }
+    attrObserver?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-mobile-activity-nav"],
+    });
+    return () => {
+      window.removeEventListener("resize", remeasure);
+      observer?.disconnect();
+      attrObserver?.disconnect();
+    };
+  }, [dodgeRef]);
+
+  React.useLayoutEffect(() => {
+    hasTargetRef.current = hasAction && !!target;
+    if (!hasAction || !target || isOffscreen) {
+      if (dodge.active) setDodge((prev) => ({ ...prev, active: false }));
+      return;
+    }
+    const root = document.documentElement;
+    const insetKey = `${root.dataset.mobileActivityNav ?? ""}|${root.style.getPropertyValue(BOTTOM_NAV_INSET_VARIABLE)}|${root.style.getPropertyValue("--font-scale")}`;
+    let cached = restRef.current;
+    if (cached && cached.insetKey !== insetKey) {
+      restRef.current = null;
+      cached = null;
+      if (dodges) {
+        setDodge((prev) => ({ active: false, generation: prev.generation + 1 }));
+        return;
+      }
+    }
+    if (!dodges && !cached) {
+      const launcher = dodgeRef.current
+        ?.closest("[data-activity-dock]")
+        ?.querySelector("[data-lesson-launcher]");
+      if (launcher) {
+        const rect = launcher.getBoundingClientRect();
+        // Zero-sized rects (hidden or unmeasured) are skipped without caching or dodging.
+        if (rect.width > 0 && rect.height > 0) {
+          cached = { rect, dodgeTop: getDodgedPanelMinTop(), insetKey };
+          restRef.current = cached;
+        }
+      }
+    }
+    const rest = cached?.rect;
+    const dodgeTop = cached?.dodgeTop ?? 0;
+    const next =
+      !!rest &&
+      target.box.top > dodgeTop + rest.height &&
+      rest.left < target.box.left + target.box.width &&
+      rest.right > target.box.left &&
+      rest.top < target.box.top + target.box.height + POINTER_REACH_PX &&
+      rest.bottom > target.box.top - POINTER_REACH_PX;
+    if (next !== dodge.active) setDodge((prev) => ({ ...prev, active: next }));
+  }, [dodgeRef, hasAction, target, dodge, dodges, isOffscreen]);
+
+  return dodges;
+};
+
+/**
  * Measures the current step's highlight and keeps it placed: scrolled into view clear of
  * the lesson, or with the lesson moved aside when scrolling cannot uncover it. The main
  * tutorial and guided lessons share it; `find` locates a step's target on the page.
@@ -2563,9 +2569,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
     const after = element.getBoundingClientRect();
     const panel = getAssistantPanelRect();
     if (!panel || !rectsOverlap(after, panel)) return;
-    const minTop =
-      DODGED_PANEL_TOP_REM *
-      Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const minTop = getDodgedPanelMinTop();
     const root = document.documentElement;
     const dialogTop = getDodgedPanelTop(element, panel, minTop);
     if (dialogTop !== null) {
@@ -2590,9 +2594,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
   const giveWayToDialog = (element: HTMLElement, dialog: HTMLElement) => {
     const panel = getAssistantPanelRect();
     if (!panel || !rectsOverlap(dialog.getBoundingClientRect(), panel)) return;
-    const minTop =
-      DODGED_PANEL_TOP_REM *
-      Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const minTop = getDodgedPanelMinTop();
     const place = getPanelPlaceOverDialog(element, panel, minTop);
     if (!place) return;
     document.documentElement.style.setProperty(DODGE_TOP_PROPERTY, `${place.top}px`);
@@ -2765,14 +2767,12 @@ const useHighlightPlacement = <Step extends { id: string }>({
             ? Math.min(panel.top, view.bottom)
             : view.bottom;
         const isLitInView = !!lit && lit.height + 32 <= litFloor - view.top;
-        // Room under the target for the pointer.
-        const pointerRoom = 72;
         // A panel taller than the room above the lesson shows from its top down, as far
         // as the target allows, so the scene leading to the control stays readable.
         const isLitTall =
           !!lit &&
           !isLitInView &&
-          before.height + pointerRoom + 32 <= litFloor - view.top;
+          before.height + POINTER_REACH_PX + 32 <= litFloor - view.top;
         const aim = isLitInView ? lit : before;
         const preferredCentre = isLitInView
           ? (view.top + litFloor) / 2
@@ -2782,7 +2782,10 @@ const useHighlightPlacement = <Step extends { id: string }>({
         if (isLitInView && !isOffscreen) {
           // A panel partly in view moves no further than it needs, with room below it for
           // the pointer where there is any.
-          const room = Math.min(pointerRoom, litFloor - view.top - lit.height - 16);
+          const room = Math.min(
+            POINTER_REACH_PX,
+            litFloor - view.top - lit.height - 16,
+          );
           const below = lit.top + lit.height - (litFloor - room);
           aimOffset = below > 0 ? below : Math.min(0, lit.top - view.top - 16);
           isAimMisplaced = Math.abs(aimOffset) > 1;
@@ -2790,7 +2793,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
           aimOffset = Math.min(
             Math.max(
               lit.top - view.top - 16,
-              before.top + before.height + pointerRoom - litFloor,
+              before.top + before.height + POINTER_REACH_PX - litFloor,
             ),
             before.top - view.top - 16,
           );
@@ -2836,10 +2839,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
               );
           // A scene the page cannot scroll clear of the dock keeps its place, moving back
           // down only as far as the target needs to clear the dock's other place.
-          const dodgedPanelBottom =
-            DODGED_PANEL_TOP_REM *
-              Number.parseFloat(getComputedStyle(document.documentElement).fontSize) +
-            (panel?.height ?? 0);
+          const dodgedPanelBottom = getDodgedPanelMinTop() + (panel?.height ?? 0);
           const backOffset = Math.min(0, before.top - dodgedPanelBottom - 16);
           const dodgesInPlace =
             isRevealOnly &&
@@ -2872,10 +2872,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
             giveWay(highlightInfo.element);
         }
       }
-      const whole = highlightInfo.element.getBoundingClientRect();
-      const shown = clipToHostedPage(highlightInfo.element, whole);
-      // A target scrolled out of its page keeps its place, for the way back to it.
-      const rect = shown.height > 0 ? shown : whole;
+      const rect = getVisibleTargetBox(highlightInfo.element);
       const scene =
         getSpotlightScene(highlightInfo.element) ??
         (highlightInfo.isInPanel ? getSpotlightPanel(highlightInfo.element) : null);
@@ -3350,6 +3347,38 @@ const revealTutorialTarget = (elementId: string) => {
   });
   element.focus({ preventScroll: true });
 };
+
+/**
+ * Whether a combat lesson must wait for the player's active battle: players who step away
+ * from a tutorial fight are held until they return to `/combat`, while a stale `BATTLE`
+ * status without a battle row or an unrelated lesson does not hold them.
+ */
+const isLessonHeldForBattle = (
+  user: { status?: string | null; battleId?: string | null } | undefined,
+  step: Pick<TutorialStepConfig, "page" | "onCombatWin" | "onCombatLoss"> | undefined,
+  pathname: string,
+) =>
+  user?.status === "BATTLE" &&
+  !!user.battleId &&
+  pathname !== "/combat" &&
+  (step?.page === "/combat" || !!step?.onCombatWin || !!step?.onCombatLoss);
+
+/**
+ * Viewport box of a highlighted element, clipped to its hosted sector page while any part
+ * of it is visible there; a target scrolled out of its page keeps its full box so the
+ * edge pointer can still lead back to it.
+ */
+const getVisibleTargetBox = (element: Element): SpotlightBox => {
+  const whole = element.getBoundingClientRect();
+  const shown = clipToHostedPage(element, whole);
+  const rect = shown.height > 0 ? shown : whole;
+  return { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+};
+
+/** Minimum viewport top (in pixels) where the Activity dock lands when dodging a highlight. */
+const getDodgedPanelMinTop = () =>
+  DODGED_PANEL_TOP_REM *
+  (Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
 
 /** Height of the controls the lesson will offer later (see `pendingFooter`). */
 const getPendingFooterHeight = (dock: Element) =>
