@@ -515,27 +515,36 @@ it.each([
   ["block", "crucible", "staff", ["arm1"]],
   ["punch", "crucible", "staff", ["hand-1"]],
   ["block", "cleaver", "axe", ["hand1", "hand-1"]],
-  ["block", "axe", "axe", ["hand-1"]],
-  ["block", "axe", "short", []],
+  ["block", "axe", "axe", ["hand1", "hand-1"]],
+  ["block", "axe", "short", ["hand1"]],
   ["combat", "cloakedDagger", "cloakedDagger", ["arm1"]],
   ["slash", "cloakedDagger", "cloakedDagger", ["arm1"]],
   ["block", "cloakedDagger", "cloakedDagger", ["arm1"]],
   ["die", "cloakedDagger", "cloakedDagger", ["arm1"]],
   ["slash", "cloakedDagger", "blade", []],
-  ["die", "case", "short", ["arm1"]],
+  ["die", "case", "short", ["arm1", "hand1"]],
   ["block", "case", "short", ["elbow-1", "hand-1"]],
   ["spellcast", "case", "short", ["hand-1"]],
   ["shoot", "case", "short", ["arm-1", "hand-1"]],
   ["shoot", undefined, "blade", ["arm-1"]],
   ["block", undefined, "blade", ["arm-1"]],
   ["block", "fan", "blade", []],
-  ["block", "axe", "blade", ["arm-1"]],
+  ["block", "axe", "blade", ["arm-1", "hand1"]],
   ["spellcast", "blade", "blade", ["arm1", "arm-1"]],
   ["spellcast", undefined, "longStaff", ["arm-1"]],
   ["walk", undefined, "longStaff", ["arm-1", "elbow-1"]],
   ["hurt", undefined, "spear", ["arm-1"]],
   ["shoot", undefined, "staff", ["hand-1"]],
   ["combat", "lantern", undefined, ["arm1"]],
+  ["slash", "lantern", undefined, ["arm1"]],
+  ["thrust", "axe", "axe", ["hand1"]],
+  ["spellcast", "axe", "short", ["hand1"]],
+  ["spellcast", undefined, "shield", ["arm-1", "hand-1"]],
+  ["die", undefined, "shield", ["hand-1"]],
+  ["die", "axe", undefined, ["hand1"]],
+  ["die", "sickle", undefined, []],
+  ["block", "sickle", "short", []],
+  ["thrust", "sickle", "short", ["hand1"]],
 ] as const)(
   "fits %s with %s and %s without changing the other joints",
   (name, leftCarry, rightCarry, joints) => {
@@ -675,7 +684,10 @@ it("turns only the fitted round shield wrist and preserves shared clips", () => 
       carriedLoad: true,
     });
     expect(ordinary.tracks[0]).toBe(tracks[0]);
-    if (["walk", "die"].includes(name)) {
+    if (name === "die") {
+      expect(fitted.tracks[0]?.values[2]).toBeLessThan(-0.05);
+      expect(fitted.tracks[0]?.values.slice(4)).toEqual(tracks[0]?.values.slice(4));
+    } else if (name === "walk") {
       expect(fitted.tracks[0]).toBe(tracks[0]);
     } else {
       const values = fitted.tracks[0]?.values;

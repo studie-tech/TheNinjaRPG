@@ -94,6 +94,7 @@ type OutfitMotionSources = {
     | "spear"
     | "polearm"
     | "cleaver"
+    | "sickle"
     | "axe"
     | "blade"
     | "cloakedBlade"
@@ -207,6 +208,14 @@ const splitGuard = {
   rightHand: new Vector3(0, 0, 28),
 };
 const axeGuard = { rightHand: new Vector3(0, 0, 35) };
+// Pivot the short haft around the palm to clear the cuff and belt.
+const offHandAxeTurns = new Map([
+  ["block", { leftHand: new Vector3(0, -15, -15) }],
+  ["thrust", { leftHand: new Vector3(20, 0, 0) }],
+  ["spellcast", { leftHand: new Vector3(0, 10, 15) }],
+  ["die", { leftHand: new Vector3(0, 0, 35) }],
+]);
+const offHandAxeClips = new WeakMap<AnimationClip, AnimationClip>();
 const axeGuards = new WeakMap<AnimationClip, AnimationClip>();
 const splitGuards = new WeakMap<AnimationClip, AnimationClip>();
 const staffGuard = { right: new Vector3(0, 15, -15) };
@@ -220,10 +229,41 @@ const caseGuard = {
 };
 const caseDraw = { rightHand: new Vector3(20, 0, -20) };
 const caseCast = { rightHand: new Vector3(20, 0, 0) };
+const caseDrop = { leftHand: new Vector3(0, 0, 20) };
+const shieldLift = { rightHand: new Vector3(0, 0, 30) };
+const shieldRim = { leftHand: new Vector3(0, 0, -10) };
+const roundRim = { leftHand: new Vector3(0, 0, -25) };
+const rimClips = new WeakMap<AnimationClip, AnimationClip>();
+const roundRimClips = new WeakMap<AnimationClip, AnimationClip>();
 const caseGuards = new WeakMap<AnimationClip, AnimationClip>();
 
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   let arms = fitWeaponMotion(clip, sources);
+  // The sickle shares the carry pose but its hooked blade only needs the thrust turn.
+  const offHandAxe = sources.leftCarry === "axe" || sources.leftCarry === "sickle";
+  if (
+    sources.leftCarry === "axe" ||
+    (sources.leftCarry === "sickle" && clip.name === "thrust")
+  ) {
+    const turn = offHandAxeTurns.get(clip.name);
+    if (turn) arms = turnForearms(arms, turn, offHandAxeClips);
+  }
+  // Roll the rim away from the torso before release. Leave the striking arm free.
+  if (
+    sources.rightCarry === "shield" &&
+    (clip.name === "spellcast" || clip.name === "die")
+  ) {
+    if (clip.name === "spellcast") arms = turnUpperArms(arms, "rightShort");
+    arms = turnForearms(arms, shieldLift, shieldTurns);
+  }
+  if (sources.leftCarry === "roundshield" && clip.name === "thrust")
+    arms = turnForearms(arms, roundRim, roundRimClips);
+  if (sources.leftCarry === "cloakedShield" && clip.name === "thrust")
+    arms = turnForearms(arms, shieldRim, rimClips);
+  if (sources.leftCarry === "roundshield" && clip.name === "die") {
+    arms = turnUpperArms(arms, "rimRelease");
+    arms = turnForearms(arms, shieldRim, rimClips);
+  }
   const blade = sources.rightCarry === "blade" || sources.rightCarry === "cloakedBlade";
   const longStaff = sources.rightCarry === "longStaff";
   // A wide guard clears the mantle but would cross a second weapon.
@@ -233,7 +273,7 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     blade &&
     !sources.shieldArm &&
     ((!sources.leftCarry && sources.armClearance !== "paired") ||
-      sources.leftCarry === "axe" ||
+      offHandAxe ||
       sources.leftCarry === "cloakedBlade")
   )
     arms = turnUpperArms(arms, "highGuard");
@@ -287,17 +327,18 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   if (sources.rightCarry === "axe" && clip.name === "block") {
     if (sources.leftCarry === "cleaver")
       arms = turnForearms(arms, splitGuard, splitGuards);
-    if (sources.leftCarry === "axe") arms = turnForearms(arms, axeGuard, axeGuards);
+    if (offHandAxe) arms = turnForearms(arms, axeGuard, axeGuards);
   }
   if (
     sources.leftCarry === "lantern" &&
-    (clip.name === "combat" || clip.name === "spellcast")
+    (clip.name === "combat" || clip.name === "spellcast" || clip.name === "slash")
   )
     arms = turnUpperArms(arms, "leftLoad");
   if (sources.leftCarry === "roundshield") arms = fitRoundShieldMotion(arms);
   if (sources.leftCarry === "fan" && (clip.name === "punch" || clip.name === "throw"))
     return turnForearms(arms, fanGuard, fanGuards);
   if (clip.name === "die") {
+    if (sources.leftCarry === "case") arms = turnForearms(arms, caseDrop, caseGuards);
     if (sources.leftCarry === "case" || pairedDaggers)
       arms = turnUpperArms(arms, "caseRelease");
     if (sources.leftCarry === "bow") return turnUpperArms(arms, "bow");
@@ -461,7 +502,7 @@ const upperArmClips = {
   crucibleGuard: upperArmFit(1, -20, new Vector3(1, 0, 0)),
   leftPole: upperArmFit(1, 12),
   leftLoad: upperArmFit(1, 10),
-  leftLoadRecoil: tiltedArmFit(1, 8, 6),
+  leftLoadRecoil: tiltedArmFit(1, 18, 6),
   leftSwing: tiltedArmFit(1, 7, -6),
   rightSwing: tiltedArmFit(-1, 8, -6),
   rightWhip: upperArmFit(-1, Math.hypot(8, 8, 5), new Vector3(8, 8, 5)),
@@ -487,6 +528,7 @@ const upperArmClips = {
   carry: upperArmFit(1, 14, new Vector3(0, -0.5, 1)),
   bow: upperArmFit(1, Math.hypot(35, 40), new Vector3(0, 35, 40)),
   caseRelease: upperArmFit(1, 18, new Vector3(-2, 2, -1)),
+  rimRelease: upperArmFit(1, Math.hypot(20, 10), new Vector3(0, 2, 1)),
   shieldRelease: upperArmFit(1, 40, new Vector3(-3, 4, 0)),
   belt: upperArmFit(0, 5),
   wide: upperArmFit(0, 7),
@@ -511,6 +553,7 @@ const leftCarryFits: CarryFits<"leftCarry"> = {
   crucible: { idle: "leftLoad", walk: "leftLoad", hurt: "leftLoadRecoil" },
   polearm: { idle: "leftPole", walk: "leftBlade" },
   axe: leftAxeCarry,
+  sickle: leftAxeCarry,
   cleaver: leftAxeCarry,
   cloakedShield: { idle: "leftShield", walk: "leftWideCarry", hurt: "leftCloakRecoil" },
   cloakedBlade: { idle: "leftCloak", walk: "leftCloakWalk", hurt: "leftCloakRecoil" },
@@ -551,7 +594,12 @@ const upperArmWeight = (
   if (fit === "shield" || fit === "raisedGrip")
     return MathUtils.smoothstep(phase, 0.58, 0.76);
   // Clear the thigh until the off-hand item drops.
-  if (fit === "bow" || fit === "shieldRelease" || fit === "caseRelease")
+  if (
+    fit === "bow" ||
+    fit === "rimRelease" ||
+    fit === "shieldRelease" ||
+    fit === "caseRelease"
+  )
     return 1 - MathUtils.smoothstep(phase, 0.25, 0.55);
   return 1;
 };
@@ -675,6 +723,7 @@ const turnForearms = (
 ) => {
   const cached = cache.get(clip);
   if (cached) return cached;
+  let changed = false;
   const tracks = clip.tracks.map((track) => {
     if (!(track instanceof QuaternionKeyframeTrack)) return track;
     const axis =
@@ -688,6 +737,7 @@ const turnForearms = (
               ? turns.rightHand
               : undefined;
     if (!axis) return track;
+    changed = true;
     const adjusted = track.clone();
     const turn = new Quaternion();
     const rotation = new Quaternion();
@@ -723,7 +773,9 @@ const turnForearms = (
     }
     return adjusted;
   });
-  const result = new AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
+  const result = changed
+    ? new AnimationClip(clip.name, clip.duration, tracks, clip.blendMode)
+    : clip;
   cache.set(clip, result);
   return result;
 };
