@@ -166,13 +166,21 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
   const utils = api.useUtils();
 
   // Clerk user id, stored as the new character's userId (for GTM event)
-  const { userId } = useUserInfo();
+  const { userId, updateUser } = useUserInfo();
 
   // Read when a character is created, to tell a first-time player from another account
   const clerk = useClerk();
 
-  // Create avatar mutation
-  const createAvatar = api.avatar.createAvatar.useMutation();
+  // The new character's portrait is painted in the background and shown when it lands.
+  // It starts before the new profile is loaded, and that read may or may not include the
+  // portrait's reputation charge, so only the confirmed portrait URLs are applied.
+  const createAvatar = api.avatar.createAvatar.useMutation({
+    // Background generation: a transport failure keeps the default silhouette without an unsolicited toast.
+    meta: { handlesTransportError: true },
+    onSuccess: async (data) => {
+      if (data.success && data.userPatch) await updateUser(data.userPatch);
+    },
+  });
 
   // Why the last submission failed, kept on the final step after the toast has gone
   const [failureMessage, setFailureMessage] = useState<string>();
@@ -195,8 +203,9 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
           });
           if (data.isAdClickLinked) markAdClickLinked();
           if (userId) resetCharacterPresentation(userId);
-          await utils.profile.getUser.invalidate();
+          // Started beside the profile read rather than after it.
           createAvatar.mutate();
+          await utils.profile.getUser.invalidate();
         } else {
           showMutationToast(data, { hideSuccess: true, hideError: true });
         }

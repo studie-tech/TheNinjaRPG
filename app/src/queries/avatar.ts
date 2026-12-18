@@ -19,6 +19,22 @@ export const fetchAvatar = async (client: DrizzleClient, id: number) => {
   });
 };
 
+/** Load the user fields needed to authorize and prompt avatar generation. */
+export const findUserForCreateAvatar = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  client.query.userData.findFirst({
+    columns: {
+      userId: true,
+      rank: true,
+      gender: true,
+      reputationPoints: true,
+      isBanned: true,
+    },
+    where: eq(userData.userId, userId),
+  });
+
 /**
  * Reserve the generation cost before provider work; the caller checks rowsAffected
  * and refunds failed generation.

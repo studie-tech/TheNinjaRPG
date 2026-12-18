@@ -10,12 +10,13 @@ import { COST_GENERATE_AVATAR, ContentTypes } from "@/drizzle/constants";
 import type { UserData } from "@/drizzle/schema";
 import {
   createThumbnail,
-  fastTxt2imgReplicate,
+  generateFastImageReplicate,
   getAvatarPrompt,
 } from "@/libs/replicate";
 import {
   deleteHistoricalAvatarForDeleteAvatar,
   fetchAvatar,
+  findUserForCreateAvatar,
   insertHistoricalAvatarForCreateAvatar,
   listHistoricalAvatarForGetHistoricalAvatars,
   updateHistoricalAvatarForUpdateAvatar,
@@ -23,8 +24,8 @@ import {
   updateUserDataForCreateAvatar,
 } from "@/queries/avatar";
 import {
+  fetchAttributes,
   fetchUser,
-  findUserById,
   findUserRoleById,
   refundUserReputationPoints,
 } from "@/queries/profile";
@@ -36,7 +37,7 @@ import {
   serverError,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
-import { optimizeAvatarImage } from "@/server/utils/avatarImages";
+import { publishAvatarWithThumbnail } from "@/server/utils/avatarImages";
 import { missingUserMessage } from "@/server/utils/sentry";
 import { canChangeContent } from "@/utils/permissions";
 import { mediaHistoryQuerySchema } from "@/validators/mediaHistory";
@@ -50,7 +51,10 @@ export const avatarRouter = createTRPCRouter({
       // Fetch user directly with a query that returns null if not found
       // This handles the case where the user was just created and the record
       // may not be immediately available due to database replication lag
-      const user = await findUserById(ctx.drizzle, ctx.userId);
+      const [user, attributes] = await Promise.all([
+        findUserForCreateAvatar(ctx.drizzle, ctx.userId),
+        fetchAttributes(ctx.drizzle, ctx.userId),
+      ]);
       // Guard
       if (!user) {
         return errorResponse("User not found. Please try again in a moment.");
@@ -69,6 +73,7 @@ export const avatarRouter = createTRPCRouter({
         ctx.drizzle,
         user,
         true,
+        attributes,
       ).catch(async (error: unknown) => {
         await refundUserReputationPoints(ctx.drizzle, COST_GENERATE_AVATAR, ctx.userId);
         throw error;
@@ -196,26 +201,28 @@ const isHistoricalAvatarOffLimits = (
   (avatar.userId !== userId && avatar.status !== "content-success") ||
   (!canChangeContent(role) && avatar.status === "content-success");
 
+const AVATAR_GENERATION_TIMEOUT_MS = 60_000;
+
 /**
  * Create a user avatar
  * @param client - The DrizzleClient instance used to query the database.
  * @param user - The user to create the avatar for.
+ * @param disable_safety_checker - Whether to disable Replicate's safety checker.
+ * @param preloadedAttributes - Optional already-loaded user attributes for the prompt.
  * @returns The avatar URL and thumbnail URL.
  */
 export const createUserAvatar = async (
   client: DrizzleClient,
-  user: UserData,
+  user: Pick<UserData, "userId" | "rank" | "gender">,
   disable_safety_checker = false,
+  preloadedAttributes?: { attribute: string }[],
 ) => {
-  // Create avatar
-  const prompt = await getAvatarPrompt(client, user);
-  const avatar = await fastTxt2imgReplicate({
+  const prompt = await getAvatarPrompt(client, user, preloadedAttributes);
+  const imageBytes = await generateFastImageReplicate({
     prompt,
     disable_safety_checker,
     aspect_ratio: "1:1",
+    signal: AbortSignal.timeout(AVATAR_GENERATION_TIMEOUT_MS),
   });
-  const avatarUrl = avatar.data ? await optimizeAvatarImage(avatar.data) : undefined;
-  // Create thumbnail
-  const thumbnailUrl = await createThumbnail(avatarUrl);
-  return { avatarUrl, thumbnailUrl };
+  return publishAvatarWithThumbnail(imageBytes);
 };

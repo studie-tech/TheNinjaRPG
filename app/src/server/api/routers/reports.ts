@@ -37,7 +37,7 @@ import {
   markForumPostReported,
 } from "@/queries/moderator";
 import { fetchCommunicationPolicies } from "@/queries/parentalControls";
-import { deleteUserNindo, fetchUser } from "@/queries/profile";
+import { deleteUserNindo, fetchAttributes, fetchUser } from "@/queries/profile";
 import {
   clearUserBanWithoutActiveReport,
   clearUserSilenceWithoutActiveReport,
@@ -725,9 +725,10 @@ export const reportsRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Query
-      const [user, target] = await Promise.all([
+      const [user, target, attributes] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchUser(ctx.drizzle, input.userId),
+        fetchAttributes(ctx.drizzle, input.userId),
       ]);
       // Guard
       if (user.isBanned)
@@ -739,6 +740,7 @@ export const reportsRouter = createTRPCRouter({
         ctx.drizzle,
         target,
         false,
+        attributes,
       );
       if (!avatarUrl) return errorResponse("Failed to create avatar");
       // Mutate

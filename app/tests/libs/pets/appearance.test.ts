@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/nextjs";
 import { Moderations } from "openai/resources/moderations";
 import sharp from "sharp";
 import { PET_RANKS } from "@/drizzle/constants";
+import * as sceneCharacter from "@/libs/contentReview/sceneCharacter";
 import { PIXEL_ART_RENDERING } from "@/libs/imagePrompts";
 import * as moderator from "@/libs/moderator";
 import {
@@ -17,7 +18,9 @@ import {
   PET_RANK_APPEARANCES,
 } from "@/libs/pets/catalogue";
 import * as quality from "@/libs/pets/quality";
+import * as sprite from "@/libs/pets/sprite";
 import * as replicate from "@/libs/replicate";
+import { sleep } from "@/utils/time";
 import { initialPetSpecies } from "./helpers/species";
 
 const sourceUrl = "https://example.com/source-pet.webp";
@@ -94,6 +97,15 @@ describe("companion provider pipeline", () => {
       Buffer.from(await upload.mock.calls[0]![1].arrayBuffer()).equals(reviewed),
     ).toBe(true);
     expect(owned).toEqual([avatarUrl]);
+  });
+
+  it("validates transparency and haze only once for a clean native GPT cutout", async () => {
+    vi.spyOn(replicate, "generateSpriteGPT").mockResolvedValue(await cutout());
+    const validate = vi.spyOn(sceneCharacter, "validateSceneCharacterImage");
+    const haze = vi.spyOn(sprite, "hasBackgroundHaze");
+    await generatePetAppearance(pet, "GPT", async () => {});
+    expect(validate).toHaveBeenCalledTimes(1);
+    expect(haze).toHaveBeenCalledTimes(1);
   });
 
   it("draws with Nano Banana and its 851-labs cutout when that provider is selected", async () => {
@@ -275,7 +287,43 @@ describe("companion provider pipeline", () => {
       "content review",
     );
     expect(provider).toHaveBeenCalledTimes(1);
-    expect(quality.classifyPetAppearanceImage).not.toHaveBeenCalled();
+    // The review started beside moderation is cancelled once the candidate is unsafe.
+    expect(review.mock.calls[0]![1].aborted).toBe(true);
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("reviews a candidate while it is being moderated", async () => {
+    vi.spyOn(replicate, "generateSpriteGPT").mockResolvedValue(await cutout());
+    let moderated = () => {};
+    let notifyModerationStarted = () => {};
+    const moderationStarted = new Promise<void>((resolve) => {
+      notifyModerationStarted = resolve;
+    });
+    moderation.mockImplementation(() => {
+      notifyModerationStarted();
+      return new Promise((resolve) => {
+        moderated = () => resolve({ isNsfw: false, reason: "Safe" });
+      });
+    });
+    const generation = generatePetAppearance(pet, "GPT", async () => {});
+    await moderationStarted;
+    expect(review).toHaveBeenCalledTimes(1);
+    expect(upload).not.toHaveBeenCalled();
+    moderated();
+    expect(await generation).toEqual({ avatar: avatarUrl, avatarFacing: "left" });
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an unsafe candidate with the moderation error even when its review failed first", async () => {
+    vi.spyOn(replicate, "generateSpriteGPT").mockResolvedValue(await cutout());
+    review.mockRejectedValue(new Error("vision unavailable"));
+    moderation.mockImplementation(async () => {
+      await sleep(5);
+      return { isNsfw: true, reason: "Unsafe source" };
+    });
+    await expect(generatePetAppearance(pet, "GPT", async () => {})).rejects.toThrow(
+      "content review",
+    );
     expect(upload).not.toHaveBeenCalled();
   });
 
@@ -384,7 +432,11 @@ describe("companion provider pipeline", () => {
       hasAlpha: false,
     });
     expect(review).toHaveBeenCalledTimes(2);
-    expect(review.mock.calls[1]![1]).toBe(controller.signal);
+    // The correction's review follows the job deadline.
+    const correctionReview = review.mock.calls[1]![1];
+    expect(correctionReview.aborted).toBe(false);
+    controller.abort();
+    expect(correctionReview.aborted).toBe(true);
     expect(moderator.classifyNsfwImage).toHaveBeenCalledTimes(2);
     expect(upload).toHaveBeenCalledTimes(1);
     expect(owned).toEqual([avatarUrl]);
@@ -433,7 +485,11 @@ describe("companion provider pipeline", () => {
         failure === "unsafe" ? "content review" : "transparent background",
       );
       expect(edit).toHaveBeenCalledTimes(2);
-      expect(quality.classifyPetAppearanceImage).toHaveBeenCalledTimes(1);
+      // An unsafe correction is reviewed alongside its moderation; an opaque one never
+      // reaches either check.
+      expect(quality.classifyPetAppearanceImage).toHaveBeenCalledTimes(
+        failure === "unsafe" ? 2 : 1,
+      );
       expect(upload).not.toHaveBeenCalled();
     },
   );
@@ -633,15 +689,14 @@ describe("companion provider pipeline", () => {
     expect(moderation.mock.calls.every((call) => call[2] === controller.signal)).toBe(
       true,
     );
-    expect(quality.classifyPetAppearanceImage).toHaveBeenCalledWith(
-      expect.any(Object),
-      controller.signal,
-    );
+    const reviewSignal = review.mock.calls[0]![1];
     const downloadSignal = download.mock.calls[0]![1]?.signal;
     expect(downloadSignal).not.toBe(controller.signal);
     expect(downloadSignal?.aborted).toBe(false);
+    expect(reviewSignal.aborted).toBe(false);
     controller.abort();
     expect(downloadSignal?.aborted).toBe(true);
+    expect(reviewSignal.aborted).toBe(true);
   });
 
   it.each(["GPT", "NANO_BANANA"] as const)(

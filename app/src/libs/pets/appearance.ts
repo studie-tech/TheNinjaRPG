@@ -127,8 +127,25 @@ export const generatePetAppearance = async (
       userId: pet.userId,
       signal,
     });
-    await checkModeration(image, signal);
-    const verdict = await reviewVisualQuality(image, previousImage, pet, signal);
+    // Moderation and the visual review read the same bytes independently, so they run
+    // side by side. Moderation still decides first: an unsafe candidate fails with its
+    // own error, whatever the review says, and its review is cancelled.
+    const reviewCancel = new AbortController();
+    const review = reviewVisualQuality(
+      image,
+      previousImage,
+      pet,
+      AbortSignal.any([signal, reviewCancel.signal]),
+    );
+    // Observed here so a review failing while moderation runs is not reported as unhandled.
+    review.catch(() => undefined);
+    try {
+      await checkModeration(image, signal);
+    } catch (error) {
+      reviewCancel.abort(error);
+      throw error;
+    }
+    const verdict = await review;
     return { image, verdict };
   };
   let candidate = await generateCandidate(prompt, previousImage);
@@ -204,6 +221,7 @@ const renderPetSprite = async (config: {
     : undefined;
   signal.throwIfAborted();
   let cutout: Buffer;
+  let validated = false;
   if (provider === "NANO_BANANA") {
     // Inline bytes reuse the downloaded image without another upload or provider request.
     cutout = await generateNanoBananaImage({
@@ -220,14 +238,17 @@ const renderPetSprite = async (config: {
     });
   } else {
     cutout = await generateSpriteGPT({ prompt, reference, userId, signal });
-    if (!(await isCleanCutout(cutout))) {
+    validated = await isCleanCutout(cutout);
+    if (!validated) {
       cutout = await removeBackgroundToBuffer(await flattenOnBackdrop(cutout), signal);
     }
   }
   signal.throwIfAborted();
-  await validateSceneCharacterImage(cutout);
-  if (await hasBackgroundHaze(cutout))
-    throw new Error("Scene character background was not removed cleanly");
+  if (!validated) {
+    await validateSceneCharacterImage(cutout);
+    if (await hasBackgroundHaze(cutout))
+      throw new Error("Scene character background was not removed cleanly");
+  }
   const image = await normalizePetSprite(cutout);
   signal.throwIfAborted();
   return image;

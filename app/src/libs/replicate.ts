@@ -9,14 +9,68 @@ import { fetchAttributes } from "@/queries/profile";
 import type { DrizzleClient } from "@/server/db";
 import type { GenerateAudioInput } from "@/validators/audio";
 
+export const MAX_IMAGE_SOURCE_BYTES = 8 * 1024 * 1024;
+export const MAX_IMAGE_DECODED_PIXELS = 32 * 1024 * 1024;
+
 // Singleton Replicate instance to avoid connection pool exhaustion
 let replicateInstance: Replicate | null = null;
 const getReplicateInstance = async () => {
   if (!replicateInstance) {
     const { default: Replicate } = await import("replicate");
-    replicateInstance ??= new Replicate({ auth: env.REPLICATE_API_TOKEN });
+    replicateInstance ??= new Replicate({
+      auth: env.REPLICATE_API_TOKEN,
+      // Keep delivery URLs as strings so downloads run under caller AbortSignal and byte limits
+      // rather than FileOutput's eager, unbounded fetch.
+      useFileOutput: false,
+    });
   }
   return replicateInstance;
+};
+
+/**
+ * Read a fetch response body into a Buffer up to `maxBytes`, cancelling the stream
+ * immediately if `Content-Length` or streamed chunks exceed the cap.
+ */
+export const readBoundedResponseBody = async (
+  response: Response,
+  maxBytes: number,
+): Promise<Buffer> => {
+  const contentLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error(`Response body exceeds ${maxBytes} bytes`);
+  }
+  if (!response.body) {
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > maxBytes) {
+      throw new Error(`Response body exceeds ${maxBytes} bytes`);
+    }
+    return bytes;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  let finished = false;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        finished = true;
+        break;
+      }
+      length += value.length;
+      if (length > maxBytes) {
+        throw new Error(`Response body exceeds ${maxBytes} bytes`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    if (!finished) {
+      await reader.cancel().catch(() => undefined);
+    }
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, length);
 };
 
 /** A single file produced by a Replicate model, whatever shape the SDK returned it in. */
@@ -29,10 +83,15 @@ export type ReplicateFile = {
 
 const isFileUrl = (value: string) => /^(https?:|data:)/.test(value);
 
-const fetchBlob = async (url: string, signal?: AbortSignal) => {
+const fetchBlob = async (url: string, signal?: AbortSignal, maxBytes?: number) => {
   const response = await fetch(url, signal ? { signal } : undefined);
   if (!response.ok) {
     throw new Error(`Failed to download Replicate output (${response.status})`);
+  }
+  if (maxBytes !== undefined) {
+    const bytes = await readBoundedResponseBody(response, maxBytes);
+    const type = response.headers.get("content-type") ?? undefined;
+    return new Blob([new Uint8Array(bytes)], type ? { type } : undefined);
   }
   return response.blob();
 };
@@ -44,16 +103,18 @@ const fetchBlob = async (url: string, signal?: AbortSignal) => {
  * object of these, so callers must not assume `FileOutput`.
  * @param output - The value `replicate.run` resolved with
  * @param signal - Bounds downloading a plain URL output
+ * @param maxBytes - Optional byte cap when downloading a plain URL output
  * @returns The first file found, or undefined when the output holds none
  */
 export const toReplicateFile = (
   output: unknown,
   signal?: AbortSignal,
+  maxBytes?: number,
 ): ReplicateFile | undefined => {
   if (output === null || output === undefined) return undefined;
   if (Array.isArray(output)) {
     for (const item of output) {
-      const file = toReplicateFile(item, signal);
+      const file = toReplicateFile(item, signal, maxBytes);
       if (file) return file;
     }
     return undefined;
@@ -61,10 +122,10 @@ export const toReplicateFile = (
   if (typeof output === "string") {
     const url = output.trim();
     return isFileUrl(url)
-      ? { url: () => url, blob: () => fetchBlob(url, signal) }
+      ? { url: () => url, blob: () => fetchBlob(url, signal, maxBytes) }
       : undefined;
   }
-  if (output instanceof URL) return toReplicateFile(output.href, signal);
+  if (output instanceof URL) return toReplicateFile(output.href, signal, maxBytes);
   if (typeof output !== "object") return undefined;
   const candidate = output as { blob?: unknown; url?: unknown };
   if (typeof candidate.blob === "function" || typeof candidate.url === "function") {
@@ -77,11 +138,11 @@ export const toReplicateFile = (
       blob: () =>
         typeof candidate.blob === "function"
           ? (candidate.blob() as Promise<Blob>)
-          : fetchBlob(readUrl(), signal),
+          : fetchBlob(readUrl(), signal, maxBytes),
     };
   }
   if (Object.getPrototypeOf(output) === Object.prototype) {
-    return toReplicateFile(Object.values(output), signal);
+    return toReplicateFile(Object.values(output), signal, maxBytes);
   }
   return undefined;
 };
@@ -90,11 +151,17 @@ export const toReplicateFile = (
  * Get the prompt for the avatar
  * @param client The database client
  * @param user The user to get the prompt for
+ * @param preloadedAttributes Optional already-loaded user attributes to avoid an extra read
  * @returns The prompt for the avatar
  */
-export const getAvatarPrompt = async (client: DrizzleClient, user: UserData) => {
-  const userAttributes = await fetchAttributes(client, user.userId);
-  const attributes = userAttributes
+export const getAvatarPrompt = async (
+  client: DrizzleClient,
+  user: Pick<UserData, "userId" | "rank" | "gender">,
+  preloadedAttributes?: { attribute: string }[],
+) => {
+  const userAttributes =
+    preloadedAttributes ?? (await fetchAttributes(client, user.userId));
+  const attributes = [...userAttributes]
     .sort((a) => (a.attribute.includes("skin") ? -1 : 1))
     .map((attribute) => attribute.attribute)
     .join(", ");
@@ -122,22 +189,23 @@ const getPhenotype = (rank: UserRank, gender: string) => {
   return gender === "Male" ? male : gender === "Female" ? female : other;
 };
 
-/**
- * Create a fast image from text using Replicate
- * Uses server-to-server transfer - UploadThing fetches directly from Replicate URL
- * Attempts flux-schnell first, falls back to prunaai/p-image on failure
- * Cancellation covers generation and upload, and must not start a fallback prediction.
- * @param config - Prompt, model options and optional caller deadline
- * @returns UploadThing's upload result; the caller owns review and publication
- */
-export const fastTxt2imgReplicate = async (config: {
+type FastTxt2imgConfig = {
   prompt: string;
   aspect_ratio?: "1:1" | "16:9" | "9:16";
   disable_safety_checker?: boolean;
   output_quality?: number;
   mega_pixels?: "0.25" | "1";
   signal?: AbortSignal;
-}) => {
+};
+
+/**
+ * Run fast text-to-image generation on Replicate (flux-schnell with prunaai/p-image fallback)
+ * and return the provider's output file handle without uploading it.
+ */
+const runFastTxt2imgReplicate = async (
+  config: FastTxt2imgConfig,
+  maxBytes?: number,
+): Promise<ReplicateFile> => {
   const {
     prompt,
     aspect_ratio = "1:1",
@@ -170,7 +238,7 @@ export const fastTxt2imgReplicate = async (config: {
         }),
       signal,
     );
-    output = toReplicateFile(outputs, signal);
+    output = toReplicateFile(outputs, signal, maxBytes);
   } catch (fluxError) {
     signal?.throwIfAborted();
     if (
@@ -199,10 +267,44 @@ export const fastTxt2imgReplicate = async (config: {
         signal,
       ),
       signal,
+      maxBytes,
     );
   }
 
   if (!output) throw new Error("No output from AI model");
+  return output;
+};
+
+/**
+ * Generate a fast image from text using Replicate and return its bytes without uploading,
+ * so callers can optimize and derive variants locally before a single storage upload.
+ * Cancellation covers generation and download, and must not start a fallback prediction.
+ */
+export const generateFastImageReplicate = async (config: FastTxt2imgConfig) => {
+  const output = await runFastTxt2imgReplicate(config, MAX_IMAGE_SOURCE_BYTES);
+  const blob = await runAbortable(() => output.blob(), config.signal);
+  if (blob.size > MAX_IMAGE_SOURCE_BYTES) {
+    throw new Error(`Replicate output exceeds ${MAX_IMAGE_SOURCE_BYTES} bytes`);
+  }
+  const bytes = Buffer.from(await blob.arrayBuffer());
+  if (!bytes.length) throw new Error("No output from AI model");
+  if (bytes.length > MAX_IMAGE_SOURCE_BYTES) {
+    throw new Error(`Replicate output exceeds ${MAX_IMAGE_SOURCE_BYTES} bytes`);
+  }
+  return bytes;
+};
+
+/**
+ * Create a fast image from text using Replicate
+ * Uses server-to-server transfer - UploadThing fetches directly from Replicate URL
+ * Attempts flux-schnell first, falls back to prunaai/p-image on failure
+ * Cancellation covers generation and upload, and must not start a fallback prediction.
+ * @param config - Prompt, model options and optional caller deadline
+ * @returns UploadThing's upload result; the caller owns review and publication
+ */
+export const fastTxt2imgReplicate = async (config: FastTxt2imgConfig) => {
+  const { signal } = config;
+  const output = await runFastTxt2imgReplicate(config);
 
   // Use URL-based upload - UploadThing fetches directly from Replicate
   // Use a URL object so UploadThing accepts data URI outputs.
@@ -564,6 +666,23 @@ export const uploadImageFromOpenAI = async (config: {
   return uploadedFiles;
 };
 
+/** Resize raw image bytes into a 64px PNG thumbnail buffer. */
+export const renderThumbnailBuffer = async (
+  input: Buffer | ArrayBuffer | Uint8Array,
+  fit: "cover" | "contain" = "cover",
+) => {
+  const { default: sharp } = await import("sharp");
+  return sharp(input, { limitInputPixels: MAX_IMAGE_DECODED_PIXELS })
+    .resize(64, 64, {
+      fit,
+      background: "#00000000",
+      ...(fit === "contain" ? { kernel: "nearest" as const } : {}),
+    })
+    .png()
+    .timeout({ seconds: 5 })
+    .toBuffer();
+};
+
 /**
  * Creates a 64px PNG thumbnail; contained sprites retain their complete silhouette and pixel sampling.
  * Only the game's own uploads are downloaded; any other URL is returned unchanged.
@@ -578,18 +697,10 @@ export const createThumbnail = async (
     const res = await fetch(url, { redirect: "error" });
     if (!res.ok) return url;
     const blob = await res.arrayBuffer();
-    const [{ default: sharp }, { UTApi, UTFile }] = await Promise.all([
-      import("sharp"),
+    const [{ UTApi, UTFile }, resultBuffer] = await Promise.all([
       import("uploadthing/server"),
+      renderThumbnailBuffer(blob, fit),
     ]);
-    const resultBuffer = await sharp(blob)
-      .resize(64, 64, {
-        fit,
-        background: "#00000000",
-        ...(fit === "contain" ? { kernel: "nearest" as const } : {}),
-      })
-      .png()
-      .toBuffer();
     const thumbName = `thumbnail-${nanoid()}.png`;
     const thumbnail = new UTFile([resultBuffer as BlobPart], thumbName, {
       customId: thumbName,

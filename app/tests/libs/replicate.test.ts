@@ -6,9 +6,12 @@ import { UTApi } from "uploadthing/server";
 import {
   createThumbnail,
   fastTxt2imgReplicate,
+  generateFastImageReplicate,
   generateSpriteGPT,
+  MAX_IMAGE_SOURCE_BYTES,
   removeBackgroundReplicate,
   removeBackgroundToBuffer,
+  renderThumbnailBuffer,
   toReplicateFile,
   txt2imgGPT,
   txt2imgNanoBanana,
@@ -87,6 +90,13 @@ describe("createThumbnail", () => {
       expect(await createThumbnail(url)).toBe(url);
     }
     expect(download).not.toHaveBeenCalled();
+  });
+
+  it("rejects thumbnail rendering inputs that exceed the pixel budget", async () => {
+    const hugeSvg = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="6000" height="6000"></svg>',
+    );
+    await expect(renderThumbnailBuffer(hugeSvg)).rejects.toThrow(/pixel limit/i);
   });
 });
 
@@ -506,5 +516,77 @@ describe("Replicate outputs that are not FileOutputs", () => {
     const { url } = uploading.mock.calls[0]![0] as unknown as { url: unknown };
     expect(url).toBeInstanceOf(URL);
     expect(String(url)).toBe(dataUri);
+  });
+
+  it("downloads fast image bytes directly without uploading to UploadThing", async () => {
+    const expected = Buffer.from("webp-bytes");
+    const run = vi.spyOn(Replicate.prototype, "run").mockResolvedValue([
+      {
+        url: () => new URL("https://replicate.delivery/avatar.webp"),
+        blob: async () => new Blob([expected]),
+      },
+    ] as never);
+    const uploading = vi.spyOn(UTApi.prototype, "uploadFilesFromUrl");
+    const bytes = await generateFastImageReplicate({ prompt: "A ninja" });
+    expect(bytes.equals(expected)).toBe(true);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(uploading).not.toHaveBeenCalled();
+  });
+
+  it("falls back to prunaai/p-image when downloading fast image bytes", async () => {
+    const expected = Buffer.from("fallback-bytes");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(expected));
+    const run = vi
+      .spyOn(Replicate.prototype, "run")
+      .mockRejectedValueOnce(new Error("Flux unavailable"))
+      .mockResolvedValueOnce("https://replicate.delivery/p-image.png" as never);
+    const bytes = await generateFastImageReplicate({ prompt: "A ninja" });
+    expect(bytes.equals(expected)).toBe(true);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(run.mock.calls[1]![0]).toBe("prunaai/p-image");
+  });
+
+  it("propagates the caller signal to the Replicate output download and cancels oversized streams", async () => {
+    const controller = new AbortController();
+    const expected = Buffer.from("bounded-bytes");
+    const fetching = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(expected));
+    vi.spyOn(Replicate.prototype, "run").mockResolvedValue(
+      "https://replicate.delivery/avatar.webp" as never,
+    );
+    expect(
+      (
+        await generateFastImageReplicate({
+          prompt: "A ninja",
+          signal: controller.signal,
+        })
+      ).equals(expected),
+    ).toBe(true);
+    expect(fetching).toHaveBeenCalledWith("https://replicate.delivery/avatar.webp", {
+      signal: controller.signal,
+    });
+
+    const cancel = vi.fn();
+    const oversizedStream = new ReadableStream({
+      start(streamController) {
+        streamController.enqueue(new Uint8Array(MAX_IMAGE_SOURCE_BYTES + 1));
+      },
+      cancel,
+    });
+    fetching.mockResolvedValueOnce(new Response(oversizedStream));
+    await expect(
+      generateFastImageReplicate({ prompt: "A ninja", signal: controller.signal }),
+    ).rejects.toThrow(`Response body exceeds ${MAX_IMAGE_SOURCE_BYTES} bytes`);
+    expect(cancel).toHaveBeenCalled();
+
+    fetching.mockResolvedValueOnce(
+      new Response(new Uint8Array(4), {
+        headers: { "content-length": String(MAX_IMAGE_SOURCE_BYTES + 1) },
+      }),
+    );
+    await expect(generateFastImageReplicate({ prompt: "A ninja" })).rejects.toThrow(
+      `Response body exceeds ${MAX_IMAGE_SOURCE_BYTES} bytes`,
+    );
   });
 });
