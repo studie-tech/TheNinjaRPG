@@ -64,10 +64,13 @@ export const createWorldTravelActors = (options: {
   const material = new MeshBasicMaterial({ visible: false });
   let snapshot: TravelActorsSnapshot | undefined;
   let disposed = false;
-  const unload = (record: Actor) => {
+  const cancelLoad = (record: Actor) => {
     record.retry?.cancel();
     record.retry = undefined;
-    record.controller.abort();
+    record.pending?.abort();
+    record.pending = undefined;
+  };
+  const clearVisual = (record: Actor) => {
     record.occlusion?.dispose();
     record.occlusion = undefined;
     if (record.model) {
@@ -78,7 +81,11 @@ export const createWorldTravelActors = (options: {
     record.fallback?.dispose();
     record.model = undefined;
     record.fallback = undefined;
-    record.loading = false;
+    record.modelSignature = undefined;
+  };
+  const unload = (record: Actor) => {
+    cancelLoad(record);
+    clearVisual(record);
   };
   const release = (record: Actor) => {
     unload(record);
@@ -96,7 +103,9 @@ export const createWorldTravelActors = (options: {
   };
   options.signal.addEventListener("abort", dispose, { once: true });
   const load = async (record: Actor) => {
-    const signal = record.controller.signal;
+    const controller = new AbortController();
+    record.pending = controller;
+    const { signal } = controller;
     const user = record.placement.user;
     const portrait = user ? travelAvatar(user) : IMG_AVATAR_DEFAULT;
     const showImage = async (url: string) => {
@@ -124,15 +133,20 @@ export const createWorldTravelActors = (options: {
           onError: (error) =>
             reportRendererFailure(error, { surface: "travel", phase: "init" }),
         });
+        // Avoid exposing a bind pose when an outfit changes mid-stride.
+        if (record.model && record.moving && !signal.aborted)
+          await model.prepare("walk");
         if (signal.aborted) {
           model.dispose();
           return;
         }
-        record.fallback?.dispose();
-        record.fallback = undefined;
+        // The idle pose also covers a missing optional walk clip.
+        model.render("idle", 0);
+        clearVisual(record);
         record.model = model;
+        record.modelSignature = record.signature;
         record.root.add(model.root);
-        void model.prepare("walk");
+        if (!model.readyFor("walk")) void model.prepare("walk");
         options.invalidate();
         return;
       }
@@ -145,7 +159,7 @@ export const createWorldTravelActors = (options: {
       if (signal.aborted) return;
       reportRendererFailure(error, { surface: "travel", phase: "init" });
       // Keep the substitute while a model or objective marker is retried.
-      if (!triedPortrait && !record.fallback) {
+      if (!triedPortrait && !record.fallback && !record.model) {
         try {
           await showImage(portrait);
         } catch (error) {
@@ -155,7 +169,7 @@ export const createWorldTravelActors = (options: {
       }
       if (!signal.aborted) record.retry = scheduleActorRetry(options.invalidate);
     } finally {
-      if (record.controller.signal === signal) record.loading = false;
+      if (record.pending === controller) record.pending = undefined;
     }
   };
   return {
@@ -178,15 +192,33 @@ export const createWorldTravelActors = (options: {
         }
       for (const placement of placements) {
         const scale = Math.max(0.25, Math.min(4, placement.user?.npcScale ?? 1));
+        const appearance =
+          placement.user && resolveWorldActorAppearance(placement.user);
         const signature = canonicalJson([
-          placement.user && resolveWorldActorAppearance(placement.user),
+          appearance,
+          placement.user?.userId,
+          !!placement.user?.isMasked,
           placement.user?.avatar,
           placement.user?.avatarLight,
           placement.objective?.image,
           placement.battleId,
         ]);
         let record = records.get(placement.key);
-        if (record?.signature === signature) {
+        // Keep the walk clock and visible rig only for the same unmasked traveller.
+        // NPC placement keys can be reassigned to another character.
+        if (
+          record &&
+          (record.signature === signature ||
+            (record.model &&
+              appearance &&
+              placement.user &&
+              !placement.user.isMasked &&
+              record.placement.user?.userId === placement.user.userId))
+        ) {
+          if (record.signature !== signature) {
+            cancelLoad(record);
+            record.signature = signature;
+          }
           record.placement = placement;
           record.root.scale.setScalar(scale);
           continue;
@@ -202,12 +234,10 @@ export const createWorldTravelActors = (options: {
           proxy,
           placement,
           signature,
-          controller: new AbortController(),
           moving: false,
           gait: 0,
           pose: createTravelPose(),
           turn: createTravelTurn(),
-          loading: false,
           lastNear: 0,
           yaw: 0,
           turnAt: performance.now() + 3000 + Math.random() * 4000,
@@ -398,15 +428,12 @@ export const createWorldTravelActors = (options: {
         if (
           (own || near) &&
           now >= (record.retry?.at ?? 0) &&
-          !record.loading &&
-          !record.model &&
+          !record.pending &&
+          record.modelSignature !== record.signature &&
           (!record.fallback || record.retry)
         ) {
           record.retry?.cancel();
           record.retry = undefined;
-          if (record.controller.signal.aborted)
-            record.controller = new AbortController();
-          record.loading = true;
           void load(record);
         }
         if (record.model) {
@@ -480,7 +507,8 @@ type Actor = {
   proxy: Mesh;
   placement: TravelActorPlacement;
   signature: string;
-  controller: AbortController;
+  pending?: AbortController;
+  modelSignature?: string;
   model?: Awaited<ReturnType<typeof createCharacterModelMotion>>;
   occlusion?: ReturnType<typeof createCharacterOcclusion>;
   detail?: CharacterModelDetail;
@@ -489,7 +517,6 @@ type Actor = {
   gait: number;
   pose: ReturnType<typeof createTravelPose>;
   turn: ReturnType<typeof createTravelTurn>;
-  loading: boolean;
   lastNear: number;
   retry?: ReturnType<typeof scheduleActorRetry>;
   yaw: number;
