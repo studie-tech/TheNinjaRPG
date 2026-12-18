@@ -6491,6 +6491,17 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "terriator-god-mode", color: "brown" }],
+      },
+      files: [
+        "Hzww9EQvYURJ7ywI7cXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "Hzww9EQvYURJITwHCjxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "somen-shoko", color: "brown" }],
       },
       files: [
