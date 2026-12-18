@@ -674,11 +674,13 @@ export const characterModelAppearancePlan = (
         ? ("female-cuffs" as const)
         : appearance.body
       : undefined);
+  const sweepHair = tail && hairLayer?.profile === "hair-flowing";
   const overCape = jacketCloak && settleCloak;
   const hairDrop =
     hairLayer?.profile === "hair-flowing"
       ? {
           distance: jacketCloak ? 0.135 : cloak || belted ? 0.21 : 0.27,
+          ...(sweepHair ? { drape: 0.18 } : {}),
           ...(overCape ? { tipDrop: 0.16 } : {}),
           braided: false,
         }
@@ -692,7 +694,8 @@ export const characterModelAppearancePlan = (
         ? { distance: 0, braided: false, tipDrop: 0.26 }
         : hairLayer?.profile === "hairstyle-88aa5bb834"
           ? {
-              distance: cloak ? 0.055 : outerLayer ? 0.1 : 0.145,
+              // The split cloak stands farther out over a tail on landing.
+              distance: cloak ? (tail ? 0.03 : 0.055) : outerLayer ? 0.1 : 0.145,
               braided: true,
               drape: cloak ? 0 : outerLayer ? 0.035 : 0.075,
             }
@@ -721,19 +724,17 @@ export const characterModelAppearancePlan = (
   const scarfHair =
     shapeHair && hasScarf ? scarfHairFor(hairLayer.profile, highScarf) : undefined;
   const shoulderFit =
-    shapeHair && highJacket && hairLayer.profile === "hair-flowing"
-      ? ("jacket" as const)
-      : shapeHair && covering.some(({ profile }) => profile === "hooded-cloak")
-        ? hairLayer.profile === "hairstyle-f445bebee2"
-          ? ("shaggy" as const)
-          : hairLayer.profile === "hairstyle-500b97d6dc"
-            ? ("braids" as const)
-            : undefined
-        : undefined;
-  const sweepHair =
-    fitted &&
-    hairLayer?.profile === "hair-flowing" &&
-    covering.some(({ profile }) => isFittedFoxTail(profile));
+    shapeHair && hairLayer.profile === "hair-braid"
+      ? ("singleBraid" as const)
+      : shapeHair && highJacket && hairLayer.profile === "hair-flowing"
+        ? ("jacket" as const)
+        : shapeHair && covering.some(({ profile }) => profile === "hooded-cloak")
+          ? hairLayer.profile === "hairstyle-f445bebee2"
+            ? ("shaggy" as const)
+            : hairLayer.profile === "hairstyle-500b97d6dc"
+              ? ("braids" as const)
+              : undefined
+          : undefined;
   const raisedBob =
     hairLayer?.profile === "hair-bob" &&
     covering.some(({ profile }) => profile === "plate" || profile === "kitsune-armor");

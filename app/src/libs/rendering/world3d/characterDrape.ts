@@ -113,6 +113,13 @@ export const weightDrape = (
     if (typeof shape !== "string" && shape.tipDrop) {
       distance += shape.tipDrop * MathUtils.smoothstep(1.19 - y, 0, 0.4);
     }
+    if (drape && typeof shape !== "string" && !shape.braided) {
+      // Draw the swept lengths closer to the back while standing. Reserve
+      // only the remaining travel for the fall so they clear the cape.
+      const offset = Math.min(distance, drape * MathUtils.smoothstep(-z, 0.22, 0.55));
+      position.setZ(i, z + offset);
+      distance -= offset;
+    }
     if (!distance) continue;
     let anchor = -1,
       empty = -1;

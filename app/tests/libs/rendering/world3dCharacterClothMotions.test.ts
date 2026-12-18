@@ -475,6 +475,40 @@ it("settles only the free hair length on impact and restores it on rewind", () =
   geometry.dispose();
 });
 
+it("draws swept hair toward the back without adding travel on landing", () => {
+  const chest = new Bone();
+  chest.name = "chest";
+  const rig = addDrapeJoint([chest], "hair");
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new Float32BufferAttribute([0, 1.6, -0.15, 0, 1.25, -0.55, 0, 1.2, -0.38], 3),
+  );
+  geometry.setAttribute("skinIndex", new Uint16BufferAttribute(new Uint16Array(12), 4));
+  geometry.setAttribute(
+    "skinWeight",
+    new Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4),
+  );
+  const straight = geometry.clone();
+  const shape = { distance: 0.21, braided: false };
+  weightDrape(straight, rig, shape);
+  weightDrape(geometry, rig, { ...shape, drape: 0.18 });
+  const position = geometry.getAttribute("position");
+  const weights = geometry.getAttribute("skinWeight");
+  expect(position.getZ(0)).toBeCloseTo(-0.15);
+  expect(position.getZ(1)).toBeCloseTo(-0.37);
+  expect(position.getZ(2)).toBeGreaterThan(-0.38);
+  for (let i = 0; i < position.count; i++) {
+    expect(weights.getX(i) + weights.getW(i)).toBeCloseTo(1);
+    expect(position.getZ(i) + weights.getW(i)).toBeCloseTo(
+      straight.getAttribute("position").getZ(i) +
+        straight.getAttribute("skinWeight").getW(i),
+    );
+  }
+  straight.dispose();
+  geometry.dispose();
+});
+
 it("curves braid tips at rest and reserves the remaining travel for landing", () => {
   const chest = new Bone();
   chest.name = "chest";
