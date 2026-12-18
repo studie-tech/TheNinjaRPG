@@ -776,9 +776,16 @@ const echoFits = new Map([
   ["sash", characterManifestReferenceValidator.parse(fitted.sash.withEchoFan)],
 ]);
 
-// Some fitted sets replace only the stowed piece and retain the original
-// hand sockets. Custom hand meshes are already in the fitted frame.
-const retainedHandSockets = new Set(["serpent-broadsword", "patrol-leaf-spear"]);
+// These fitted handles and stowed variants retain the canonical hand axes.
+// Other custom hand meshes are already in the fitted frame.
+const retainedHandSockets = new Set([
+  "serpent-broadsword",
+  "patrol-leaf-spear",
+  "sword",
+  "katana",
+  "whip",
+  "sickle",
+]);
 export const usesCanonicalHands = (profile: string) => {
   const fit = fittings.get(profile);
   return (
@@ -3346,7 +3353,7 @@ const starterClothes = (head: "head-hard" | "head-soft") =>
 // skinned panels or replacement masks. Slot aliases keep the same attachment.
 const rigidSlots = new Map<string, readonly string[]>([["katana", ["HAND_1"]]]);
 for (const [id, entry] of Object.entries(fitted)) {
-  if ("starterSlots" in entry && entry.manifest.sha256 === entry.source)
+  if ("starterSlots" in entry && usesCanonicalHands(id))
     rigidSlots.set(id, entry.starterSlots);
 }
 
@@ -5089,7 +5096,7 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
       !allowed.includes(group) ||
       Boolean(mirror) !== (slot === "HAND_2") ||
       !fit ||
-      fit.source !== fit.manifest.sha256
+      !usesCanonicalHands(profile)
     )
       return;
     sockets.set(profile, fit.manifest);
