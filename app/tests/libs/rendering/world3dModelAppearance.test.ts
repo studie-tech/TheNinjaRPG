@@ -799,7 +799,7 @@ describe("3D appearance selection", () => {
     const pieces = choose(true);
     expect(pieces.map((piece) => piece.shoulderFit)).toEqual(["jacket", undefined]);
     expect(pieces.map((piece) => piece.hairDrop)).toEqual([
-      { distance: 0.27, braided: false },
+      { distance: 0.27, braided: false, looseTips: true },
       undefined,
     ]);
     expect(choose(false)[0]?.hairDrop).toBeUndefined();
@@ -1279,6 +1279,24 @@ describe("3D appearance selection", () => {
       geometry.dispose();
     },
   );
+
+  it("lowers the free ends of flowing hair on the costume rig", () => {
+    const hair = { slot: "hair", profile: "hair-flowing", color: "black" };
+    const shirt = { slot: "shirt", profile: "shirt", color: "black" };
+    const models = new Map([
+      [hair.profile, profile(hair.profile, { category: "hair" })],
+      ["shirt", profile("shirt")],
+    ]);
+    const drop = (layers: (typeof hair)[]) =>
+      characterModelAppearancePlan(
+        { version: 1, body: "male", layers },
+        models,
+        "die",
+        true,
+      )[0]?.hairDrop;
+    expect(drop([hair])?.looseTips).toBe(true);
+    expect(drop([hair, shirt])?.looseTips).toBeUndefined();
+  });
 
   it.each(["hairstyle-17b4801af2", "hairstyle-fc1d81d2e1"])(
     "settles %s on its fitted anchor",
@@ -1945,7 +1963,11 @@ describe("3D appearance selection", () => {
     expect(fit("plate", "skirt")).toBe("longCloak");
     expect(fit("sleeved-segmented-cuirass", "bound-shin-guards")).toBe("longCloak");
     expect(fit("open-travel-kimono", "pants")).toBe("longCloak");
-    expect(fit("plate", "pants", "plain-travel-cloak")).toBe("longCloak");
+    expect(fit("plate", "pants", "plain-travel-cloak")).toBe("travelCloak");
+    expect(fit("plate", "pants", "frayed-shoulder-mantle")).toBe("mantle");
+    expect(fit("long-sleeved-field-wrap", "pants", "frayed-shoulder-mantle")).toBe(
+      "raisedMantle",
+    );
   });
 
   it.each(["hooded-cloak", "plain-travel-cloak", "ragged-serpent-cloak"])(
