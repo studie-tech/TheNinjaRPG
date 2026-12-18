@@ -56,6 +56,48 @@ it.each(["idle", "crossbow"] as const)(
   },
 );
 
+it("wraps only the occupied main hand and preserves release and wrist motion", () => {
+  const tracks = ["hand-1", "digit-10", "tip-13", "thumb-1", "digit10"].map(
+    (bone) =>
+      new QuaternionKeyframeTrack(
+        `${bone}.quaternion`,
+        [0, 1],
+        [0, 0, 0, 1, 0, 0, 0, 1],
+      ),
+  );
+  const empty = { motions: references.male, cloth: [] };
+  const held = { ...empty, fittedRightGrip: true };
+  for (const name of ["idle", "walk", "combat", "block", "hurt", "slash", "thrust"]) {
+    const clip = new AnimationClip(name, 1, tracks);
+    const fitted = composeCharacterOutfitMotion(clip, held);
+    expect(composeCharacterOutfitMotion(clip, held)).toBe(fitted);
+    expect(composeCharacterOutfitMotion(clip, empty)).toBe(clip);
+    const joint = (bone: string) =>
+      fitted.tracks.find((track) => track.name === `${bone}.quaternion`);
+    expect(joint("hand-1")).toBe(tracks[0]);
+    expect(joint("digit10")).toBe(tracks[4]);
+    expect(joint("digit-10")?.values[2]).toBeGreaterThan(0);
+    expect(joint("tip-13")?.values[2]).toBeGreaterThan(0.7);
+    expect(joint("thumb-1")?.values[2]).toBeGreaterThan(0);
+    expect(fitted.tracks).toHaveLength(11);
+    if (name === "idle") {
+      const both = composeCharacterOutfitMotion(clip, {
+        ...held,
+        fittedLeftGrip: true,
+      });
+      expect(both.tracks).toHaveLength(19);
+      expect(
+        both.tracks.find((t) => t.name === "digit10.quaternion")?.values[2],
+      ).toBeLessThan(0);
+      expect(composeCharacterOutfitMotion(clip, held)).toBe(fitted);
+    }
+  }
+  for (const name of ["punch", "shoot", "crossbow", "spellcast", "throw", "die"]) {
+    const clip = new AnimationClip(name, 1, tracks);
+    expect(composeCharacterOutfitMotion(clip, held)).toBe(clip);
+  }
+});
+
 it("clears raised jewelry before kneeling and restores palm clearance before landing", () => {
   const values = Array.from({ length: 6 }, () => [0, 0, 0, 1]).flat();
   const elbow = new QuaternionKeyframeTrack(
