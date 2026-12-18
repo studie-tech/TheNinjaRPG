@@ -1252,7 +1252,36 @@ describe("fight placement", () => {
     expect(panel.querySelector("[data-lead-folded]")).toBeNull();
   });
 
-  it("folds the post-battle Continue lesson when the dock crowds it on a short screen", async () => {
+  it("resets outside-tap fold state when combat-claim-reward moves from /combat to /profile", () => {
+    const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
+    const view = show(
+      claim,
+      {},
+      "/combat",
+      <Target id="return" box={new DOMRect(80, 40, 180, 48)} />,
+    );
+    const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
+    // Taller than half the viewport so outside taps fold the lead, while staying clear
+    // of the target at y=40..88 so startFolded stays false.
+    dock.getBoundingClientRect = () => new DOMRect(0, 350, 343, 418);
+    for (const lead of dock.querySelectorAll("fieldset > div")) {
+      Object.defineProperty(lead, "scrollHeight", { configurable: true, value: 200 });
+    }
+    fireEvent.pointerDown(document.body);
+    expect(dock.querySelector("[data-lead-folded]")).toBeTruthy();
+
+    state.pathname = "/profile";
+    view.rerender(
+      <>
+        <Target id="tutorial-objective-claim" box={new DOMRect(80, 40, 180, 48)} />
+        {assistant()}
+      </>,
+    );
+    expect(view.getByText("Tap Claim to collect your reward.")).toBeTruthy();
+    expect(dock.querySelector("[data-lead-folded]")).toBeNull();
+  });
+
+  it("folds the post-battle Continue lesson on a crowded short screen and resets Show all on /profile", async () => {
     const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
     const originalInnerHeight = window.innerHeight;
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 480 });
@@ -1273,72 +1302,19 @@ describe("fight placement", () => {
       );
       fireEvent.click(view.getByRole("button", { name: "Show all" }));
       expect(dock.querySelector("[data-lead-folded]")).toBeNull();
-    } finally {
-      Object.defineProperty(window, "innerHeight", {
-        configurable: true,
-        value: originalInnerHeight,
-      });
-    }
-  });
-
-  it("resets combat-claim-reward fold and Show all state when moving from /combat to /profile", async () => {
-    const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
-    // 1. Folding via an outside tap on /combat does not pre-fold the lesson on /profile.
-    const foldView = show(
-      claim,
-      {},
-      "/combat",
-      <Target id="return" box={new DOMRect(80, 40, 180, 48)} />,
-    );
-    const foldDock =
-      foldView.container.querySelector<HTMLElement>("[data-activity-dock]")!;
-    // Taller than half the viewport so outside taps fold the lead, while staying clear
-    // of the target at y=40..88 so startFolded stays false.
-    foldDock.getBoundingClientRect = () => new DOMRect(0, 350, 343, 418);
-    for (const lead of foldDock.querySelectorAll("fieldset > div")) {
-      Object.defineProperty(lead, "scrollHeight", { configurable: true, value: 200 });
-    }
-    const isFolded = (dock: HTMLElement) => !!dock.querySelector("[data-lead-folded]");
-    fireEvent.pointerDown(document.body);
-    expect(isFolded(foldDock)).toBe(true);
-
-    state.pathname = "/profile";
-    foldView.rerender(
-      <>
-        <Target id="tutorial-objective-claim" box={new DOMRect(80, 40, 180, 48)} />
-        {assistant()}
-      </>,
-    );
-    expect(foldView.getByText("Tap Claim to collect your reward.")).toBeTruthy();
-    expect(isFolded(foldDock)).toBe(false);
-    cleanup();
-
-    // 2. Unfolding via "Show all" on /combat does not suppress startFolded on /profile.
-    const originalInnerHeight = window.innerHeight;
-    Object.defineProperty(window, "innerHeight", { configurable: true, value: 480 });
-    try {
-      const openView = show(
-        claim,
-        {},
-        "/combat",
-        <Target id="return" box={new DOMRect(80, 120, 180, 140)} />,
-      );
-      const openDock =
-        openView.container.querySelector<HTMLElement>("[data-activity-dock]")!;
-      openDock.getBoundingClientRect = () => new DOMRect(0, 150, 360, 310);
-      await waitFor(() => expect(isFolded(openDock)).toBe(true), { timeout: 3000 });
-      fireEvent.click(openView.getByRole("button", { name: "Show all" }));
-      expect(isFolded(openDock)).toBe(false);
 
       state.pathname = "/profile";
-      openView.rerender(
+      view.rerender(
         <>
           <Target id="tutorial-objective-claim" box={new DOMRect(80, 120, 180, 140)} />
           {assistant()}
         </>,
       );
-      expect(openView.getByText("Tap Claim to collect your reward.")).toBeTruthy();
-      await waitFor(() => expect(isFolded(openDock)).toBe(true), { timeout: 3000 });
+      expect(view.getByText("Tap Claim to collect your reward.")).toBeTruthy();
+      await waitFor(
+        () => expect(dock.querySelector("[data-lead-folded]")).toBeTruthy(),
+        { timeout: 3000 },
+      );
     } finally {
       Object.defineProperty(window, "innerHeight", {
         configurable: true,
