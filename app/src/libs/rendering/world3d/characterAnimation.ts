@@ -366,6 +366,7 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     if (clip.name === "shoot") arms = turnForearms(arms, shaftDraw, shaftDraws);
   } else if (sources.rightCarry === "spear") {
     if (clip.name === "thrust") arms = turnUpperArms(arms, "poleRecovery");
+    if (clip.name === "slash") arms = turnUpperArms(arms, "rightClearance");
     if (clip.name === "shoot") arms = turnForearms(arms, poleDraw, poleDraws);
   }
   if (sources.rightCarry === "staff" && clip.name === "shoot")
@@ -389,6 +390,9 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
       arms = turnForearms(arms, caseDraw, caseGuards);
     }
   }
+  // Guide the off-hand blade outside the ponytail during the windup.
+  if (sources.leftCarry === "cleaver" && clip.name === "thrust")
+    arms = turnUpperArms(arms, "leftWideCarry");
   if (sources.plateArmor) arms = fitPlateArms(arms, sources);
   if (sources.rightCarry === "axe" && clip.name === "block") {
     if (sources.leftCarry === "cleaver")
@@ -589,7 +593,7 @@ const fitWeaponMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
 // away from the head as the drawing hand returns from a shot.
 const shaftDraw = { rightHand: new Vector3(-20, 35, -35) };
 const shaftDraws = new WeakMap<AnimationClip, AnimationClip>();
-const poleDraw = { rightHand: new Vector3(-20, 20, -20) };
+const poleDraw = { rightHand: new Vector3(-20, 21, -21) };
 const poleDraws = new WeakMap<AnimationClip, AnimationClip>();
 const poleSweep = { rightHand: new Vector3(-15, 15, -15) };
 const poleGuard = { leftHand: new Vector3(0, -15, 15) };

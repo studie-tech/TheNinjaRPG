@@ -302,6 +302,33 @@ it("keeps the lamp guard and raised grips separate when sharing a motion", () =>
   }
 });
 
+it("guides the supporting cleaver and the striking spear independently", () => {
+  for (const name of ["slash", "thrust"]) {
+    const tracks = ["arm1", "arm-1"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 1],
+          [0, 0, 0, 1, 0, 0, 0, 1],
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const sources = { motions: references.male, cloth: [] };
+    const spear = composeCharacterOutfitMotion(clip, {
+      ...sources,
+      rightCarry: "spear",
+    });
+    const cleaver = composeCharacterOutfitMotion(clip, {
+      ...sources,
+      leftCarry: "cleaver",
+    });
+    expect(spear.tracks[0]).toBe(tracks[0]);
+    expect(cleaver.tracks[1]).toBe(tracks[1]);
+    if (name === "slash") expect(spear.tracks[1]?.values[2]).toBeLessThan(0);
+    if (name === "thrust") expect(cleaver.tracks[0]?.values[2]).toBeGreaterThan(0);
+  }
+});
+
 it("keeps the bow and blade independently clear without changing the draw", () => {
   for (const name of ["idle", "walk", "hurt", "shoot"]) {
     const tracks = ["arm1", "arm-1", "elbow1", "elbow-1"].map(
