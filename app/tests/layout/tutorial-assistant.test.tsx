@@ -1107,6 +1107,61 @@ describe("TutorialAssistant collapsed lesson", () => {
     await waitFor(() => expect(dodges()).toBe(true));
   });
 
+  it("keeps the launcher at the foot and the scroll-down pointer above it for targets below the viewport", async () => {
+    const restoreHeight = swapProperty(window, "innerHeight", 667);
+    try {
+      mocks.step = {
+        ...mocks.step,
+        action: "Tap the control.",
+        elementIds: ["lesson-control"],
+      };
+      collapse();
+      let targetTop = 650;
+      const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
+      const view = render(
+        <>
+          <button
+            type="button"
+            id="lesson-control"
+            ref={(element) => {
+              if (element)
+                element.getBoundingClientRect = () =>
+                  new DOMRect(120, targetTop, 160, 48);
+            }}
+          >
+            Control
+          </button>
+          {assistantElement()}
+        </>,
+      );
+      const dock = view.getByRole("complementary", { name: "Activity" });
+      const launcher = view.getByRole("button", { name: /^Open lesson/ });
+      const dockRect = () => new DOMRect(16, dodges() ? 80 : 595, 300, 44);
+      dock.getBoundingClientRect = dockRect;
+      launcher.getBoundingClientRect = dockRect;
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(dodges()).toBe(false);
+      const scrollDown = view.getByRole("button", {
+        name: "Scroll down to the highlighted control",
+      });
+      expect(scrollDown.style.bottom).toBe(`${667 - 595 + 12}px`);
+      // Scrolling the target into view near the foot still dodges; scrolling it back off-screen restores the foot.
+      targetTop = 580;
+      await waitFor(() => expect(dodges()).toBe(true));
+      targetTop = 650;
+      await waitFor(() => expect(dodges()).toBe(false));
+      expect(
+        view.getByRole("button", {
+          name: "Scroll down to the highlighted control",
+        }).style.bottom,
+      ).toBe(`${667 - 595 + 12}px`);
+    } finally {
+      restoreHeight();
+    }
+  });
+
   it("clips the collapsed spotlight ring to a hosted sector page", () => {
     mocks.step = {
       ...mocks.step,

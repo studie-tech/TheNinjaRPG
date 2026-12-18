@@ -101,7 +101,7 @@ html[data-game-layout="sector"] {
     z-index: 30;
   }
   body:has(.sector-chat-launcher button) [data-lesson-launcher] {
-    max-width: min(30rem, calc(100vw - 5.5rem));
+    max-width: min(30rem, calc(100vw - 44px - 3rem));
   }
 }
 .sector-map-main {

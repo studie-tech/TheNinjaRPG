@@ -113,6 +113,7 @@ import { cn } from "@/libs/shadui";
 import { getChapterForQuest, getNavigationLevel } from "@/libs/storyGuidance";
 import {
   canPositionTutorialHighlight,
+  getHighlightScrollDirection,
   getTutorialChapterProgress,
   getTutorialStrandedBattleStepId,
   getTutorialTopicsAhead,
@@ -457,7 +458,9 @@ const CollapsedLesson: React.FC<
   const dodgeRef = useRef<HTMLSpanElement>(null);
   const restRef = useRef<DOMRect | null>(null);
   const [dodge, setDodge] = useState({ active: false, generation: 0 });
-  const dodges = dodge.active;
+  const isOffscreen =
+    !!target && !!getHighlightScrollDirection(target.box, window.innerHeight);
+  const dodges = dodge.active && !isOffscreen;
   useEffect(() => {
     const dock = dodgeRef.current?.closest("[data-activity-dock]");
     const readSize = () => {
@@ -508,18 +511,19 @@ const CollapsedLesson: React.FC<
     const launcher = dodgeRef.current
       ?.closest("[data-activity-dock]")
       ?.querySelector("[data-lesson-launcher]");
-    if (!dodge.active && launcher) restRef.current = launcher.getBoundingClientRect();
+    if (!dodges && launcher) restRef.current = launcher.getBoundingClientRect();
     const rest = restRef.current;
     const next =
       !!action &&
       !!target &&
       !!rest &&
+      !isOffscreen &&
       rest.left < target.box.left + target.box.width &&
       rest.right > target.box.left &&
       rest.top < target.box.top + target.box.height + POINTER_REACH_PX &&
       rest.bottom > target.box.top - POINTER_REACH_PX;
     if (next !== dodge.active) setDodge((prev) => ({ ...prev, active: next }));
-  }, [action, target, dodge]);
+  }, [action, target, dodge, dodges, isOffscreen]);
   return (
     <>
       <span ref={dodgeRef} hidden data-dodge-highlight={dodges || undefined} />

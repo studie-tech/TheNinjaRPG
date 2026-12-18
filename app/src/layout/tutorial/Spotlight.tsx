@@ -411,7 +411,8 @@ const SpotlightEdgePointer = ({
 }) => {
   const pillRef = useRef<HTMLButtonElement>(null);
   const x = box.left + box.width / 2;
-  // After every render: the label's width depends on the font scale.
+  // After every render: the label's width depends on the font scale, and the dock's
+  // committed position can change in the same render (for example when leaving dodge).
   useLayoutEffect(() => {
     const pill = pillRef.current;
     if (!pill) return;
@@ -419,11 +420,19 @@ const SpotlightEdgePointer = ({
     const pageWidth = document.documentElement.clientWidth || window.innerWidth;
     const left = Math.min(pageWidth - EDGE_GAP_PX - width, x - width / 2);
     pill.style.left = `${Math.max(EDGE_GAP_PX, left)}px`;
+    if (direction === "down") {
+      const dock = document
+        .querySelector("[data-activity-dock]")
+        ?.getBoundingClientRect();
+      const dockBelow =
+        dock && dock.left <= x + 48 && dock.right >= x - 48 && dock.height > 0;
+      const bottom =
+        window.innerHeight - (dockBelow ? dock.top : window.innerHeight) + 12;
+      pill.style.bottom = `${bottom}px`;
+    } else {
+      pill.style.bottom = "";
+    }
   });
-  const dock = document.querySelector("[data-activity-dock]")?.getBoundingClientRect();
-  const dockBelow =
-    dock && dock.left <= x + 48 && dock.right >= x - 48 && dock.height > 0;
-  const bottom = window.innerHeight - (dockBelow ? dock.top : window.innerHeight) + 12;
   return (
     <button
       ref={pillRef}
@@ -432,7 +441,7 @@ const SpotlightEdgePointer = ({
       aria-label={`Scroll ${direction} to the highlighted control`}
       // The page glides to a new highlight by itself; the pill is for one left off screen.
       className="animate-in fade-in-0 fill-mode-backwards delay-700 bg-card pointer-events-auto fixed z-[62] flex w-max items-center gap-1.5 rounded-xl border-2 border-amber-400 px-3 py-1.5 text-sm font-semibold whitespace-nowrap shadow-[0_0_18px_rgba(245,158,11,0.8)]"
-      style={direction === "up" ? { top: 12 } : { bottom }}
+      style={direction === "up" ? { top: 12 } : undefined}
       onClick={() =>
         (document.querySelector(HOSTED_PAGE_SELECTOR) ?? window).scrollBy({
           top: box.top - window.innerHeight * 0.35,
