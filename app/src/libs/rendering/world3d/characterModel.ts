@@ -264,7 +264,7 @@ export const createCharacterModel = (
           piece.tuckJacket ||
           piece.tuckWaist ||
           piece.tuckCuffs ||
-          piece.waistAccessory ||
+          piece.accessoryFit ||
           piece.gatherWaist ||
           piece.beltFit
         )
@@ -589,7 +589,7 @@ export type CharacterModelPiece = {
   tuckJacket?: boolean | "sash";
   tuckWaist?: boolean;
   tuckCuffs?: boolean | "shaft";
-  waistAccessory?: "gem" | "sash" | "beads";
+  accessoryFit?: "handGem" | "gem" | "sash" | "beads";
   gatherWaist?:
     | "shortRobe"
     | "narrowLow"

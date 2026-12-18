@@ -682,6 +682,18 @@ export const characterModelAppearancePlan = (
   const flak =
     fitted && covering.some(({ profile }) => profile === "rugged-flak-jacket");
   const waistAccessory = fitted ? waistAccessoryFor(covering) : undefined;
+  // Keep the gem on the back of the hand even while the weapon is stowed.
+  const mountGem =
+    fitted &&
+    has("gem") &&
+    visible.some(({ profile, mirror }) => {
+      const equipment = definitions.get(profile);
+      return (
+        equipment &&
+        (!mirror || equipment.metadata.twoHandedAnimations?.length) &&
+        hasHandAttachment(equipment.variants[appearance.body])
+      );
+    });
   // A long top supports the belt or sash above the skirt. The cropped
   // chest piece leaves the waistband exposed when worn with a belt.
   const stackedSkirt =
@@ -954,7 +966,12 @@ export const characterModelAppearancePlan = (
           shortBoots && layer.profile === "boots"
             ? ("shaft" as const)
             : boots && layer.profile === "pants",
-        waistAccessory: layer.profile === waistAccessory ? waistAccessory : undefined,
+        accessoryFit:
+          mountGem && layer.profile === "gem"
+            ? ("handGem" as const)
+            : layer.profile === waistAccessory
+              ? waistAccessory
+              : undefined,
         gatherWaist:
           tailSkirt && layer.profile === foxTailSkirt
             ? ("tailSkirt" as const)
@@ -1320,7 +1337,7 @@ export const characterModelLayoutsMatch = (
       part.tuckJacket === other.tuckJacket &&
       part.tuckWaist === other.tuckWaist &&
       part.tuckCuffs === other.tuckCuffs &&
-      part.waistAccessory === other.waistAccessory &&
+      part.accessoryFit === other.accessoryFit &&
       part.gatherWaist === other.gatherWaist &&
       part.beltFit === other.beltFit &&
       part.crownOverBand === other.crownOverBand &&
@@ -1459,7 +1476,7 @@ const characterModelPiece = (
     tuckJacket: plan.tuckJacket,
     tuckWaist: plan.tuckWaist,
     tuckCuffs: plan.tuckCuffs,
-    waistAccessory: plan.waistAccessory,
+    accessoryFit: plan.accessoryFit,
     gatherWaist: plan.gatherWaist,
     beltFit: plan.beltFit,
     hideFringe: plan.hideFringe,
