@@ -125,7 +125,7 @@ export const createWorldSector = async (options: {
           descriptions,
           grid,
           options.signal,
-          16,
+          options.compactScenery ? 8 : 16,
           options.compactScenery,
           options.lightLayout
             ? undefined

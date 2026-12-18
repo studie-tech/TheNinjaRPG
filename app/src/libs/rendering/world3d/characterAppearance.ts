@@ -359,6 +359,8 @@ export const loadCharacterModelAppearance = async (
         : {}),
     };
     const composed = clips.map((clip) => composeCharacterOutfitMotion(clip, outfit));
+    const [primary] = composed;
+    if (!primary) throw new Error("Missing requested character motion");
     const animationSources: CharacterModelMotionSources | undefined =
       movement ||
       additions.length ||
@@ -405,7 +407,7 @@ export const loadCharacterModelAppearance = async (
     ]);
     return {
       ...actor,
-      clip: composed[0]!,
+      clip: primary,
       ...(meleeReach ? { meleeReach } : {}),
       ...(animationSources ? { animationSources } : {}),
       dispose,
