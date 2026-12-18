@@ -220,6 +220,11 @@ const caseGuards = new WeakMap<AnimationClip, AnimationClip>();
 
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   let arms = fitWeaponMotion(clip, sources);
+  // Let the point clear the tabard on recovery without redirecting the strike.
+  if (sources.rightCarry === "spear" || sources.rightCarry === "longStaff") {
+    if (clip.name === "thrust") arms = turnUpperArms(arms, "poleRecovery");
+    if (clip.name === "shoot") arms = turnForearms(arms, poleDraw, poleDraws);
+  }
   if (sources.rightCarry === "staff" && clip.name === "shoot")
     arms = turnForearms(arms, staffRecovery, staffGuards);
   if (sources.leftCarry === "crucible" && sources.rightCarry === "staff") {
@@ -251,16 +256,21 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     if (
       sources.leftCarry === "shield" ||
       sources.leftCarry === "cloakedShield" ||
-      sources.leftCarry === "roundshield"
+      sources.leftCarry === "roundshield" ||
+      sources.leftCarry === "crucible" ||
+      sources.leftCarry === "cleaver" ||
+      sources.raisedGrip === "lantern"
     )
       return turnUpperArms(arms, "shieldRelease");
   }
   if (sources.raisedGrip === "shield" && clip.name === "shoot")
     return turnUpperArms(arms, "shield");
   if (
-    ((sources.rightCarry === "polearm" || sources.rightCarry === "spear") &&
+    (sources.rightCarry === "polearm" &&
       (clip.name === "slash" || clip.name === "shoot")) ||
-    ((sources.rightCarry === "longStaff" || sources.rightCarry === "staff") &&
+    ((sources.rightCarry === "spear" ||
+      sources.rightCarry === "longStaff" ||
+      sources.rightCarry === "staff") &&
       clip.name === "slash")
   )
     arms = turnForearms(arms, poleSweep, poleSweeps);
@@ -345,6 +355,8 @@ const fitWeaponMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
 
 // Keep the shaft outside the legs during a backswing and lower its tip
 // away from the head as the drawing hand returns from a shot.
+const poleDraw = { rightHand: new Vector3(-20, 20, -20) };
+const poleDraws = new WeakMap<AnimationClip, AnimationClip>();
 const poleSweep = { rightHand: new Vector3(-15, 15, -15) };
 const poleGuard = { leftHand: new Vector3(0, -15, 15) };
 const poleSweeps = new WeakMap<AnimationClip, AnimationClip>();
@@ -406,6 +418,7 @@ const upperArmClips = {
   rightSwing: tiltedArmFit(-1, 8, -6),
   rightWhip: upperArmFit(-1, Math.hypot(8, 8, 5), new Vector3(8, 8, 5)),
   rightStaff: tiltedArmFit(-1, 16, 6),
+  poleRecovery: upperArmFit(-1, 8),
   rightShort: upperArmFit(-1, 7),
   leftCloak: tiltedArmFit(1, 5),
   rightCloak: tiltedArmFit(-1, 5),
@@ -504,11 +517,13 @@ const turnUpperArms = (clip: AnimationClip, fit: keyof typeof upperArmClips) => 
       // needs clearance only during recovery from a shot.
       const phase = t / clip.duration;
       const weight =
-        fit === "shield"
-          ? MathUtils.smoothstep(phase, 0.58, 0.76)
-          : fit === "bow" || fit === "shieldRelease" || fit === "caseRelease"
-            ? 1 - MathUtils.smoothstep(phase, 0.25, 0.55)
-            : 1;
+        fit === "poleRecovery"
+          ? MathUtils.smoothstep(phase, 0.49, 0.63)
+          : fit === "shield"
+            ? MathUtils.smoothstep(phase, 0.58, 0.76)
+            : fit === "bow" || fit === "shieldRelease" || fit === "caseRelease"
+              ? 1 - MathUtils.smoothstep(phase, 0.25, 0.55)
+              : 1;
       const lead = fallback ? MathUtils.smoothstep(phase, 0, 0.095) : 1;
       turn.setFromAxisAngle(axis, MathUtils.degToRad(side * degrees * weight * lead));
       rotation
@@ -626,7 +641,8 @@ const turnForearms = (
     for (const [i, time] of track.times.entries()) {
       const phase = time / clip.duration;
       const weight =
-        (turns === poleSweep || turns === staffRecovery) && clip.name === "shoot"
+        (turns === poleSweep || turns === poleDraw || turns === staffRecovery) &&
+        clip.name === "shoot"
           ? MathUtils.smoothstep(phase, 0.58, 0.76)
           : weaponTurnWeight(clip.name, phase, throwingStar, axis === turns.right);
       // Lead with the elbow as the canister rises, then relax the wrist after firing.
