@@ -1205,6 +1205,8 @@ const rightCarryFor = (layer: SpriteLayer, drapedBack: boolean) => {
   switch (layer.profile) {
     case "shuriken":
       return "shuriken" as const;
+    case "serpent-broadsword":
+      return "broadsword" as const;
     case "cinder-sabre":
     case "studded-war-club":
       return "heavy" as const;

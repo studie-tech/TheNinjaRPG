@@ -1846,7 +1846,7 @@ describe("3D appearance selection", () => {
     ["weapon-c3921731e5", "polearm", undefined],
     ["cinder-sabre", "heavy", undefined],
     ["studded-war-club", "heavy", undefined],
-    ["serpent-broadsword", undefined, undefined],
+    ["serpent-broadsword", "broadsword", undefined],
     ["spear", "polearm", "spear"],
     ["weapon-a40f5c2bc7", undefined, "spear"],
     ["flail", "short", "flail"],
