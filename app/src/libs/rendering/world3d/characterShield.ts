@@ -71,3 +71,43 @@ export const shieldGuard = (clip: AnimationClip, side: 1 | -1) => {
   cache.set(clip, result);
   return result;
 };
+
+// Local wrist turns keep the fingers on the handle while the rim clears the cuff.
+const wristTurn = (x: number, y: number, z: number) => {
+  const axis = new Vector3(x, y, z);
+  const angle = MathUtils.degToRad(axis.length());
+  return new Quaternion().setFromAxisAngle(axis.normalize(), angle);
+};
+const ready = wristTurn(0, 0, -15);
+const roundShieldTurns = new Map([
+  ["idle", wristTurn(-20, -15, -10)],
+  ["combat", ready],
+  ["slash", ready],
+  ["thrust", wristTurn(20, 30, -50)],
+  ["shoot", wristTurn(0, -15, -15)],
+  ["crossbow", wristTurn(0, 0, -40)],
+]);
+const roundShieldClips = new WeakMap<AnimationClip, AnimationClip>();
+
+/** Fit the off-hand round shield without changing the shared hand animation. */
+export const fitRoundShieldWrist = (clip: AnimationClip) => {
+  const turn = roundShieldTurns.get(clip.name);
+  if (!turn) return clip;
+  const cached = roundShieldClips.get(clip);
+  if (cached) return cached;
+  const wrist = clip.tracks.find((track) => track.name === "hand1.quaternion");
+  if (!(wrist instanceof QuaternionKeyframeTrack)) return clip;
+  const adjusted = wrist.clone();
+  const rotation = new Quaternion();
+  for (let i = 0; i < wrist.values.length; i += 4) {
+    rotation
+      .fromArray(wrist.values, i)
+      .multiply(turn)
+      .normalize()
+      .toArray(adjusted.values, i);
+  }
+  const tracks = clip.tracks.map((track) => (track === wrist ? adjusted : track));
+  const result = new AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
+  roundShieldClips.set(clip, result);
+  return result;
+};

@@ -313,6 +313,57 @@ it("keeps the bow and blade independently clear without changing the attack", ()
   }
 });
 
+it("turns only the fitted round shield wrist and preserves shared clips", () => {
+  const sources = {
+    motions: references.male,
+    cloth: [],
+    leftCarry: "roundshield" as const,
+  };
+  for (const name of [
+    "idle",
+    "combat",
+    "slash",
+    "thrust",
+    "shoot",
+    "crossbow",
+    "hurt",
+    "walk",
+    "block",
+    "die",
+  ]) {
+    const tracks = ["hand1", "hand-1"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 1],
+          [0, 0, 0, 1, 0, 0, 0, 1],
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const fitted = composeCharacterOutfitMotion(clip, sources);
+    expect(composeCharacterOutfitMotion(clip, sources)).toBe(fitted);
+    expect(fitted.tracks[1]).toBe(tracks[1]);
+    expect(Array.from(tracks[0]?.values ?? [])).toEqual([0, 0, 0, 1, 0, 0, 0, 1]);
+    const ordinary = composeCharacterOutfitMotion(clip, {
+      ...sources,
+      leftCarry: "shield",
+      carriedLoad: true,
+    });
+    expect(ordinary.tracks[0]).toBe(tracks[0]);
+    if (["hurt", "walk", "block", "die"].includes(name)) {
+      expect(fitted.tracks[0]).toBe(tracks[0]);
+    } else {
+      const values = fitted.tracks[0]?.values;
+      if (!values) throw new Error("Missing round shield wrist track");
+      for (const offset of [0, 4]) {
+        const wrist = new Quaternion().fromArray(values, offset);
+        expect(wrist.length()).toBeCloseTo(1, 6);
+        expect(wrist.z).toBeLessThan(-0.05);
+      }
+    }
+  }
+});
+
 it("lifts the shield on recovery and keeps the carrying arm clear during locomotion", () => {
   for (const name of ["idle", "walk", "shoot", "slash"]) {
     const tracks = ["arm1", "arm-1"].map(
