@@ -19,8 +19,8 @@ import {
 import {
   buildWorldTerrain,
   WORLD_HEX_RADIUS,
+  worldGroundCorners,
   worldGroundHeight,
-  worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
 import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 
@@ -131,7 +131,7 @@ const outlineGeometry = (selections: { tile: TerrainHex; color: number }[]) => {
   const edges = new Map<string, { points: number[]; color: number }>();
   for (const { tile, color } of selections) {
     const height = worldGroundHeight(tile) + 0.045;
-    const points = tile.corners.map((point) => worldGroundPoint(point, tile.width));
+    const points = worldGroundCorners(tile);
     for (let i = 0; i < points.length; i++) {
       const a = points[i],
         b = points[(i + 1) % points.length];
@@ -167,31 +167,21 @@ const highlightGeometry = (
   const positions: number[] = [],
     colours: number[] = [];
   const color = new Color();
-  const selected = terrain.tiles.map((tile) => tints.get(`${tile.col},${tile.row}`));
-  for (const pass of [terrain.solid, terrain.water]) {
-    for (let triangle = 0; triangle < pass.tileIndices.length; triangle++) {
-      const owner = pass.tileIndices[triangle],
-        tint = owner === undefined ? undefined : selected[owner],
-        tile = owner === undefined ? undefined : terrain.tiles[owner];
-      if (!tint || !tile) continue;
-      const height = worldGroundHeight(tile),
-        start = triangle * 9;
-      // Reuse visible top triangles, excluding cliffs and the solid seabed under water.
-      if (
-        [1, 4, 7].some(
-          (offset) =>
-            Math.abs((pass.positions[start + offset] ?? Infinity) - height) > 1e-5,
-        )
-      )
-        continue;
-      color.set(tint.color);
-      for (let vertex = 0; vertex < 3; vertex++) {
-        const offset = start + vertex * 3;
-        positions.push(
-          pass.positions[offset] ?? 0,
-          height + 0.04,
-          pass.positions[offset + 2] ?? 0,
-        );
+  // Fill the complete outlined footprint at combat height, including sloping banks.
+  for (const tile of terrain.tiles) {
+    const tint = tints.get(`${tile.col},${tile.row}`);
+    if (!tint) continue;
+    const points = worldGroundCorners(tile),
+      height = worldGroundHeight(tile) + 0.04;
+    const root = points[0];
+    if (!root) continue;
+    color.set(tint.color);
+    for (let i = 1; i < points.length - 1; i++) {
+      const a = points[i],
+        b = points[i + 1];
+      if (!a || !b) continue;
+      for (const point of [root, a, b]) {
+        positions.push(point.x, height, point.z);
         colours.push(color.r, color.g, color.b, tint.strength);
       }
     }

@@ -8,11 +8,12 @@ import {
   Vector4,
 } from "three";
 import type { GameFrame } from "@/libs/rendering/runtime";
+import { bindWorldGrain } from "@/libs/rendering/world3d/terrainSurface";
 
 const waters = new WeakMap<Scene, WaterState>();
 const still = new Vector4(0, 0, 0, 0);
 
-/** Water shares the scene weather clock; no texture, extra draw or independent timer is needed. */
+/** Water shares the scene weather clock and terrain grain in a single draw. */
 export const createWorldWater3d = (options: {
   scene: Scene;
   signal: AbortSignal;
@@ -89,9 +90,12 @@ export const configureWorldWaterMaterial = (
 ) => {
   const material = mesh.material,
     before = material.onBeforeCompile,
-    render = material.onBeforeRender,
     key = material.customProgramCacheKey();
-  const uniforms = { worldWaterMotion: { value: new Vector4(0, 0, 0, 0) } };
+  const uniforms = {
+    ...bindWorldGrain(material),
+    worldWaterMotion: { value: new Vector4(0, 0, 0, 0) },
+  };
+  const render = material.onBeforeRender;
   let bound: WaterState | undefined,
     disposed = false;
   material.onBeforeRender = (renderer, scene, camera, geometry, object, group) => {
@@ -126,15 +130,35 @@ export const configureWorldWaterMaterial = (
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-       if (vWaterLive > 0.0 && vWaterShore < 0.9) {
-         float shallow = 1.0 - smoothstep(0.0, 0.9, vWaterShore);
-         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.38, 0.31), shallow * 0.55);
+       if (vWaterLive < 0.5) {
+         float frost = worldTerrainDetail > 0.0 ? texture2D(worldTerrainSurface, vWaterPosition.xz / 3.75).r : 0.5;
+         float edge = vWaterShore + (frost - 0.5) * 0.41;
+         float melt = 1.0 - smoothstep(0.0, 0.46, edge);
+         float rim = 1.0 - smoothstep(0.01, 0.07, abs(edge - 0.12));
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.106, 0.317, 0.38), melt * 0.85);
+         diffuseColor.rgb *= 0.77 + frost * 0.46;
+         diffuseColor.rgb += vec3(0.22, 0.23, 0.20) * rim;
+       } else if (vWaterShore < 0.9) {
          float phase = worldWaterMotion.x * 0.0981747704 * worldWaterMotion.w;
-         float breakup = sin(dot(vWaterPosition.xz, vec2(5.1, 3.7)) + sin(dot(vWaterPosition.xz, vec2(-2.3, 4.9))) - phase * 4.0);
-         float foam = (1.0 - smoothstep(0.01, 0.08 + breakup * 0.025, vWaterShore))
-           * (0.35 + 0.65 * smoothstep(-0.7, 0.6, breakup)) * vWaterLive;
-         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.76, 0.70), foam * 0.45);
-         diffuseColor.a = mix(diffuseColor.a, 0.88, foam);
+         vec2 p = vWaterPosition.xz;
+         float wave = sin(dot(p, vec2(3.1, 2.4)) + sin(dot(p, vec2(-2.3, 4.9))) - phase * 4.0);
+         float grain = 0.5, ripple = 0.5;
+         if (worldTerrainDetail > 0.0) {
+           grain = texture2D(worldTerrainSurface, p / 3.4).r;
+           ripple = texture2D(worldTerrainSurface, p / 1.26 + sin(phase * 3.0) * 0.03).r;
+         }
+         float d = vWaterShore + (grain - 0.5) * 0.13 + (ripple - 0.5) * 0.058;
+         float shallow = 1.0 - smoothstep(0.0, 0.83, d);
+         float contact = 1.0 - smoothstep(0.0, 0.14, vWaterShore);
+         vec3 colour = mix(vec3(0.054, 0.325, 0.32), vec3(0.26, 0.56, 0.422), grain);
+         diffuseColor.rgb = mix(diffuseColor.rgb, colour, shallow * 0.91);
+         diffuseColor.rgb *= 1.0 - contact * 0.37;
+         float crest = d - 0.069 - wave * 0.028;
+         float foam = (1.0 - smoothstep(0.004, 0.027, abs(crest))) * smoothstep(0.35, 0.66, ripple);
+         foam += (1.0 - smoothstep(0.003, 0.016, abs(crest - 0.076))) * smoothstep(0.47, 0.7, grain) * 0.62;
+         foam += (1.0 - smoothstep(0.01, 0.033, vWaterShore)) * (0.06 + 0.44 * ripple);
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.69, 0.8, 0.71), min(1.0, foam) * 0.86);
+         diffuseColor.a = mix(diffuseColor.a, 0.985, max(shallow * 0.89, contact));
        }`,
       )
       .replace(
@@ -159,7 +183,7 @@ export const configureWorldWaterMaterial = (
        }`,
       );
   };
-  material.customProgramCacheKey = () => `${key}/world-water-v2`;
+  material.customProgramCacheKey = () => `${key}/world-water-v3`;
   return () => {
     disposed = true;
     bound?.users.delete(mesh);
@@ -168,6 +192,8 @@ export const configureWorldWaterMaterial = (
 };
 
 const fragment = `
+  uniform sampler2D worldTerrainSurface;
+  uniform float worldTerrainDetail;
   uniform vec4 worldWaterMotion;
   varying vec3 vWaterPosition;
   varying float vWaterLive;

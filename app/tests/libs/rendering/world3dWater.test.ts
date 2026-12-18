@@ -88,10 +88,15 @@ it("keeps water and ice in one pass with a one-byte motion mask and unchanged pi
   expect(shore.array).toBeInstanceOf(Uint8Array);
   expect(shore.array.byteLength).toBe(vertices.count);
   // Open oceans, including unloaded sector boundaries, must not invent a foam rim.
-  expect([...shore.array].every((value) => value === 255)).toBe(true);
+  let iceRim = 0;
   for (const [i, owner] of f.data.water.tileIndices.entries())
-    for (let vertex = i * 3; vertex < i * 3 + 3; vertex++)
-      expect(mask.getX(vertex)).toBe(f.data.tiles[owner]!.frozen ? 0 : 1);
+    for (let vertex = i * 3; vertex < i * 3 + 3; vertex++) {
+      const frozen = f.data.tiles[owner]!.frozen;
+      expect(mask.getX(vertex)).toBe(frozen ? 0 : 1);
+      if (!frozen) expect(shore.getX(vertex)).toBe(1);
+      else if (shore.getX(vertex) === 0) iceRim++;
+    }
+  expect(iceRim).toBeGreaterThan(0);
   for (const now of [0, 1000, 64000, 64001]) {
     f.update(now, true, false, 1, 1);
     f.draw();

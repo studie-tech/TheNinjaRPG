@@ -29,6 +29,23 @@ describe("3D terrain ownership", () => {
     world.dispose();
   });
 
+  it("picks the raised bank and the water on opposite sides of the hex edge", () => {
+    const data = buildWorldTerrain(grid()),
+      world = createWorldTerrainMesh(data);
+    const land = data.tiles[0]!,
+      water = data.tiles[1]!;
+    const a = worldGroundPoint(land, land.width),
+      b = worldGroundPoint(water, water.width);
+    for (const t of [0.49, 0.51]) {
+      const ray = new Raycaster(
+        new Vector3(a.x + (b.x - a.x) * t, 10, a.z + (b.z - a.z) * t),
+        new Vector3(0, -1, 0),
+      );
+      expect(world.pick(ray)).toBe(t < 0.5 ? land : water);
+    }
+    world.dispose();
+  });
+
   it("returns no tile beyond the mesh without snapping to a boundary cell", () => {
     const world = createWorldTerrainMesh(buildWorldTerrain(grid()));
     expect(
