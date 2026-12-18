@@ -514,6 +514,7 @@ it.each([
   ["punch", "crucible", "staff", ["hand-1"]],
   ["block", "cleaver", "axe", ["hand1", "hand-1"]],
   ["block", "axe", "axe", []],
+  ["die", "case", "short", ["arm1"]],
   ["block", "case", "short", ["elbow-1", "hand-1"]],
   ["spellcast", "case", "short", ["hand-1"]],
   ["shoot", "case", "short", ["hand-1"]],
@@ -547,6 +548,7 @@ it.each([
         tracks[i]?.values.slice(offset, offset + 4),
       );
       if (recovery) expect(values?.slice(0, 8)).toEqual(tracks[i]?.values.slice(0, 8));
+      if (name === "die") expect(values?.slice(8)).toEqual(tracks[i]?.values.slice(8));
       if (name === "shoot") {
         expect(values?.slice(0, 4)).toEqual(tracks[i]?.values.slice(0, 4));
         expect(values?.slice(12)).toEqual(tracks[i]?.values.slice(12));

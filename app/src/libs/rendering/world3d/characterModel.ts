@@ -67,6 +67,16 @@ import {
 const rightPalm = new Quaternion(Math.SQRT1_2, Math.SQRT1_2, 0, 0);
 const leftPalm = new Quaternion(Math.SQRT1_2, -Math.SQRT1_2, 0, 0);
 
+// The case and lantern share a horizontal handle. Tilt the load away
+// from the body while keeping the handle inside the closed fingers.
+const loadTilt = new Quaternion().setFromAxisAngle(
+  new Vector3(0, 0, 1),
+  (21 * Math.PI) / 180,
+);
+const loadHandle = new Vector3(0.02, -0.08, 0);
+const loadGrip = new Vector3(-0.008, -0.092, 0.006);
+const cardGrip = new Vector3(-0.017, -0.086, -0.016);
+
 // Pivot the open cards around the knuckles to clear the inside of the cuff.
 const cardFanTilt = new Quaternion().setFromAxisAngle(
   new Vector3(1, 0, 5).normalize(),
@@ -354,7 +364,11 @@ export const createCharacterModel = (
           socket.position.y += 0.016;
           socket.updateMatrix();
         }
-        if (
+        if (piece.handleGrip && bone.name === "hand1") {
+          socket.position.sub(loadHandle).applyQuaternion(loadTilt).add(loadGrip);
+          socket.quaternion.premultiply(loadTilt);
+          socket.updateMatrix();
+        } else if (
           (piece.axeGrip ||
             piece.shieldArm ||
             piece.canisterGrip ||
@@ -376,7 +390,10 @@ export const createCharacterModel = (
                   new Vector3(1, 0, 0),
                   piece.canisterGrip ? Math.PI / 2 : -Math.PI / 18,
                 );
-          socket.position.sub(handle).applyQuaternion(turn).add(pivot);
+          socket.position
+            .sub(handle)
+            .applyQuaternion(turn)
+            .add(piece.cardFanGrip ? cardGrip : pivot);
           // The axe haft needs to sit deeper in the palm to clear the cuff.
           if (piece.axeGrip) socket.position.y -= left ? 0.022 : 0.008;
           socket.quaternion.premultiply(turn);
@@ -516,6 +533,7 @@ export type CharacterModelPiece = {
   meshes: readonly SkinnedMesh[];
   canonicalHands?: boolean;
   canisterGrip?: boolean;
+  handleGrip?: boolean;
   cardFanGrip?: boolean;
   axeGrip?: boolean;
   shieldArm?: 1 | -1;
