@@ -1104,6 +1104,33 @@ describe("3D appearance selection", () => {
     expect(vertices.array.slice(6)).toEqual(original.slice(6));
   });
 
+  it("keeps the single braid seated in its tie without a raised hood", () => {
+    const hair = "hair-braid";
+    const [piece] = characterModelAppearancePlan(
+      {
+        version: 1,
+        body: "female",
+        layers: [{ slot: "hair", profile: hair, color: "black" }],
+      },
+      new Map([[hair, profile(hair, { category: "hair" })]]),
+      "walk",
+      true,
+    );
+    expect(piece?.shoulderFit).toBe("singleBraid");
+    const geometry = new BufferGeometry();
+    const vertices = new BufferAttribute(
+      new Float32Array([0, 1.56, -0.23, 0, 1.3, -0.25, 0, 1.6, -0.1]),
+      3,
+    );
+    const original = vertices.array.slice();
+    geometry.setAttribute("position", vertices);
+    tuckCharacterHair(geometry, undefined, undefined, false, false, piece?.shoulderFit);
+    expect(vertices.getZ(0)).toBeCloseTo(-0.188, 3);
+    expect(vertices.getY(0)).toBeCloseTo(1.569, 3);
+    expect(vertices.array.slice(3)).toEqual(original.slice(3));
+    geometry.dispose();
+  });
+
   it.each([
     ["hairstyle-17b4801af2", "low"],
     ["hair-flowing", "short"],

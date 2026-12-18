@@ -578,7 +578,7 @@ export type CharacterModelPiece = {
   crownFit?: CharacterHairFit;
   scarfHair?: "low" | "short" | "long" | "brim";
   raisedNape?: "standard" | "braided" | "high" | "gathered";
-  shoulderFit?: "shaggy" | "braids" | "jacket";
+  shoulderFit?: "shaggy" | "braids" | "singleBraid" | "jacket";
   sweepHair?: boolean;
   collarTuck?: boolean;
   hairDrop?: HairDrop;
