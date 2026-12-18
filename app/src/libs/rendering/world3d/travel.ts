@@ -51,7 +51,12 @@ import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import { getWorldWeather } from "@/libs/rendering/worldWeatherState";
-import { clipFooting, type FootingEvent } from "@/libs/sector-map/footing";
+import {
+  clipFooting,
+  type Footing,
+  type FootingEvent,
+  type SectorFooting,
+} from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { planVillageWallWindow } from "@/libs/sector-map/village-walls";
 import { getBiomeFromTileType, isTravelKeyBlocked } from "@/libs/travel";
@@ -154,36 +159,33 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     return foot ? { ...foot, y: surface(foot.x, foot.z, foot.y) } : null;
   };
   const stepRay = new Raycaster();
-  const walker = createSectorWalker(
-    options,
-    wake,
-    (from, to) => {
-      const base = groundPoint(from.sector, from.col, from.row);
-      if (!base) return true;
-      const x = base.x + from.x,
-        z = base.z + from.z;
-      stepRay.ray.origin.set(x, surface(x, z, base.y) + 0.9, z);
-      stepRay.ray.direction.set(to.x - from.x, 0, to.z - from.z);
-      stepRay.far = stepRay.ray.direction.length() + 0.25;
-      stepRay.ray.direction.normalize();
-      const target = { x: base.x + to.x, z: base.z + to.z };
-      for (const { model } of sectors.values()) {
-        if (
-          model.structures.blocksStep(stepRay.ray.origin, target) ||
-          stepRay.intersectObject(model.walls.container, true).length
-        )
-          return true;
-      }
-      return false;
-    },
-    ({ sector, col, row }) => {
-      const ground = groundPoint(sector, col, row);
-      if (ground) return sectors.get(sector)?.model.structures.standingOffset(ground);
-    },
-  );
+  const blocked = (from: SectorFooting, to: Footing) => {
+    const base = groundPoint(from.sector, from.col, from.row);
+    if (!base) return true;
+    const x = base.x + from.x,
+      z = base.z + from.z;
+    stepRay.ray.origin.set(x, surface(x, z, base.y) + 0.9, z);
+    stepRay.ray.direction.set(to.x - from.x, 0, to.z - from.z);
+    stepRay.far = stepRay.ray.direction.length() + 0.25;
+    stepRay.ray.direction.normalize();
+    const target = { x: base.x + to.x, z: base.z + to.z };
+    for (const { model } of sectors.values()) {
+      if (
+        model.structures.blocksStep(stepRay.ray.origin, target) ||
+        stepRay.intersectObject(model.walls.container, true).length
+      )
+        return true;
+    }
+    return false;
+  };
+  const walker = createSectorWalker(options, wake, blocked, ({ sector, col, row }) => {
+    const ground = groundPoint(sector, col, row);
+    if (ground) return sectors.get(sector)?.model.structures.standingOffset(ground);
+  });
   const actors = createWorldTravelActors({
     sources: options.sources,
     pixelsPerMetre,
+    blocked,
     footing: (id) => (id === viewerId ? walker.point() : remote.get(id)),
     signal: options.signal,
     invalidate: () => {

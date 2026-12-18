@@ -54,6 +54,7 @@ const model = (detail?: CharacterModelDetail) => {
 const fixture = (
   own = false,
   surface?: Parameters<typeof createWorldTravelActors>[0]["surface"],
+  footing?: Parameters<typeof createWorldTravelActors>[0]["footing"],
 ) => {
   const controller = new AbortController();
   cleanups.push(() => controller.abort());
@@ -81,6 +82,7 @@ const fixture = (
     invalidate: vi.fn(),
     pixelsPerMetre: () => pixelsPerMetre,
     surface,
+    footing,
     point: (_sector, x, y) => ({ x: x * 3, y: 0, z: -y * 3 }),
     map: () => undefined,
     near: (_point, radius) =>
@@ -789,4 +791,28 @@ it("batches foot shadows for nearby models and clears them when they leave the v
   expect(contacts.count).toBe(0);
   f.actors.dispose();
   expect(contacts.parent).toBeNull();
+});
+
+it("moves a tile-only bystander aside without moving either reported footing", async () => {
+  const viewer = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
+  let precise = false;
+  const f = fixture(true, undefined, (id) =>
+    id === "viewer" ? viewer : precise ? { ...viewer, x: 0.25 } : undefined,
+  );
+  f.snapshot.users.push({ ...f.snapshot.users[0]!, userId: "other" });
+  f.actors.sync({ ...f.snapshot, thirdPerson: true });
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const own = f.actors.records.get("user:viewer")!,
+    other = f.actors.records.get("user:other")!;
+  viewer.x = other.root.position.x - 6;
+  viewer.z = other.root.position.z + 6;
+  for (let i = 1; i <= 30; i++) f.update(1000 + i * 20);
+  expect(own.root.position.x).toBeCloseTo(6 + viewer.x);
+  expect(own.root.position.distanceTo(other.root.position)).toBeGreaterThan(0.7);
+  precise = true;
+  for (let i = 31; i <= 60; i++) f.update(1000 + i * 20);
+  expect(other.root.position.x).toBeCloseTo(6.25);
+  expect(other.root.position.z).toBeCloseTo(-6 + viewer.z);
 });

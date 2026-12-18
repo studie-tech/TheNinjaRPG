@@ -44,8 +44,16 @@ import {
   createTravelTurn,
 } from "@/libs/rendering/world3d/characterWalk";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
-import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
-import type { SectorFooting } from "@/libs/sector-map/footing";
+import {
+  sectorGroundPoint,
+  worldGroundHeight,
+  worldGroundPoint,
+} from "@/libs/rendering/world3d/terrain";
+import {
+  type Footing,
+  insideTravelCell,
+  type SectorFooting,
+} from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { npcWalkPose } from "@/libs/storyScene";
 import { villageDutyPursuitPosition } from "@/libs/villageDuty";
@@ -58,6 +66,7 @@ export const createWorldTravelActors = (options: {
   signal: AbortSignal;
   pixelsPerMetre?: (point: { x: number; y: number; z: number }) => number;
   footing?: (id: string) => SectorFooting | undefined;
+  blocked?: (from: SectorFooting, to: Footing) => boolean;
   invalidate: () => void;
   point: (
     sector: number,
@@ -76,7 +85,7 @@ export const createWorldTravelActors = (options: {
   const contacts = createGroundContacts(container);
   const geometry = new BoxGeometry(0.65, 1.9, 0.65);
   const material = new MeshBasicMaterial({ visible: false });
-  let snapshot: TravelActorsSnapshot | undefined;
+  let snapshot: (TravelActorsSnapshot & { thirdPerson?: boolean }) | undefined;
   let disposed = false;
   const cancelLoad = (record: Actor) => {
     record.retry?.cancel();
@@ -192,7 +201,7 @@ export const createWorldTravelActors = (options: {
     dispose,
     records,
     /** Reconcile filtered identities and retain stable scatter offsets while geometry is loading. */
-    sync: (next: TravelActorsSnapshot) => {
+    sync: (next: TravelActorsSnapshot & { thirdPerson?: boolean }) => {
       if (disposed) return;
       snapshot = next;
       const placements = travelActorPlacements(
@@ -274,6 +283,10 @@ export const createWorldTravelActors = (options: {
       if (!snapshot) return false;
       let moving = false;
       contacts.begin(records.size);
+      const viewer =
+        snapshot.thirdPerson && snapshot.viewer
+          ? options.footing?.(snapshot.viewer.userId)
+          : undefined;
 
       for (const record of records.values()) {
         const placement = record.placement;
@@ -294,9 +307,36 @@ export const createWorldTravelActors = (options: {
           sample.sector === (step?.to.sector ?? snapshot.sector) &&
           sample.col === (step?.to.x ?? placement.tile.col) &&
           sample.row === (step?.to.y ?? placement.tile.row);
-        const offset = precise
+        let offset = precise
           ? sample
           : worldGroundPoint(placement.offset, placement.tile.width);
+        if (precise || step) record.steppingAside = false;
+        if (
+          viewer &&
+          viewer.sector === snapshot.sector &&
+          viewer.col === placement.tile.col &&
+          viewer.row === placement.tile.row &&
+          !own &&
+          !precise &&
+          !step &&
+          user &&
+          !user.npcWander &&
+          !user.npcWalk &&
+          Math.hypot(viewer.x - offset.x, viewer.z - offset.z) < 0.72
+        ) {
+          const next = spaceBesideViewer(
+            viewer,
+            offset,
+            record,
+            records,
+            options.blocked,
+          );
+          if (next) {
+            offset = next;
+            placement.offset = sectorGroundPoint(next, placement.tile.width);
+            record.steppingAside = record.placed;
+          }
+        }
         let x = base.x + offset.x,
           y = base.y,
           z = base.z + offset.z;
@@ -325,15 +365,18 @@ export const createWorldTravelActors = (options: {
             if (walking && Math.hypot(dx, dz) > 0.001) record.yaw = Math.atan2(dx, dz);
           }
         }
-        if (!step && precise && record.placed) {
+        if (!step && (precise || record.steppingAside) && record.placed) {
           const previous = record.root.position;
           const dx = x - previous.x,
             dz = z - previous.z;
           const distance = Math.hypot(dx, dz);
+          if (record.steppingAside && (distance < 0.0001 || distance > 4))
+            record.steppingAside = false;
           if (distance > 0.0001 && distance <= 4) {
             // Remote packets are sparse. Walk to each new sample without delaying local input.
             const share =
               own || reducedMotion ? 1 : Math.min(1, (delta * 5) / distance);
+            if (share === 1) record.steppingAside = false;
             x = previous.x + dx * share;
             z = previous.z + dz * share;
             walking = !reducedMotion;
@@ -557,6 +600,42 @@ export const createWorldTravelActors = (options: {
   };
 };
 
+/** Only occupants without a reported position can give the viewer walking room. */
+const spaceBesideViewer = (
+  viewer: SectorFooting,
+  offset: Footing,
+  actor: Actor,
+  records: Map<string, Actor>,
+  blocked?: (from: SectorFooting, to: Footing) => boolean,
+) => {
+  const tile = actor.placement.tile;
+  const from = { ...viewer, ...offset };
+  const angle = Math.atan2(offset.z - viewer.z, offset.x - viewer.x);
+  for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
+    const yaw = angle + (turn * Math.PI) / 4;
+    const target = {
+      x: viewer.x + Math.cos(yaw) * 0.94,
+      z: viewer.z + Math.sin(yaw) * 0.94,
+    };
+    if (!insideTravelCell(target) || blocked?.(from, target)) continue;
+    let occupied = false;
+    for (const other of records.values()) {
+      if (
+        other === actor ||
+        other.placement.tile !== tile ||
+        other.placement.user?.userId === undefined
+      )
+        continue;
+      const at = worldGroundPoint(other.placement.offset, tile.width);
+      if (Math.hypot(at.x - target.x, at.z - target.z) < 0.68) {
+        occupied = true;
+        break;
+      }
+    }
+    if (!occupied) return target;
+  }
+};
+
 /** One batched falloff under the feet keeps actors grounded in shade and at night. */
 const createGroundContacts = (container: Group) => {
   const shape = new CircleGeometry(1, 16).rotateX(-Math.PI / 2);
@@ -614,6 +693,7 @@ type Actor = {
   signature: string;
   placed?: boolean;
   precise?: boolean;
+  steppingAside?: boolean;
   edge?: { startedAt: number; x: number; z: number };
   pending?: AbortController;
   modelSignature?: string;
