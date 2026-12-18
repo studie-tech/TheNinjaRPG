@@ -770,6 +770,19 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["tsukihana", "ai-sprite-20261018-0AWnoVjMebJo1-QzkaaOA-main-f0016bc3fe3d.webp"],
+    [
+      "tsukihana",
+      "ai-sprite-20261018-0AWnoVjMebJo1-QzkaaOA-thumbnail-3181c4aba39e.png",
+    ],
+    [
+      "shimo-no-seirei",
+      "ai-sprite-20261018-nwdAs6QF4NG4huwhh5vmz-main-390f497021d8.webp",
+    ],
+    [
+      "shimo-no-seirei",
+      "ai-sprite-20261018-nwdAs6QF4NG4huwhh5vmz-thumbnail-d1d18d9e18aa.png",
+    ],
     [
       "tetsuboku-no-mamori",
       "ai-sprite-20261018-e02hsRkt4zE-RsxhPrSJ8-main-a58d5e761d4f.webp",
