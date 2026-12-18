@@ -80,11 +80,7 @@ export const publishAvatarWithThumbnail = async (
     renderThumbnailBuffer(bytes).catch(() => null),
     import("uploadthing/server"),
   ]);
-  const meta = optimized
-    ? FORMAT_META.webp
-    : format
-      ? FORMAT_META[format]
-      : FORMAT_META.webp;
+  const meta = optimized || !format ? FORMAT_META.webp : FORMAT_META[format];
   const avatarName = `avatar.${meta.extension}`;
   const avatarFile = new UTFile([new Uint8Array(optimized ?? bytes)], avatarName, {
     type: meta.type,

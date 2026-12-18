@@ -287,6 +287,7 @@ describe("publishAvatarWithThumbnail", () => {
   it("cleans up an orphaned thumbnail on avatar upload failure and rejects empty or oversized input", async () => {
     const uploading = vi.fn();
     const deleting = vi.fn().mockResolvedValue({ success: true, deletedCount: 1 });
+    // UTApi.deleteFiles is an own instance field rather than a prototype method.
     vi.spyOn(
       uploadthing as unknown as { UTApi: () => uploadthing.UTApi },
       "UTApi",

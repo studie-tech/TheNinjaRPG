@@ -91,6 +91,13 @@ describe("createThumbnail", () => {
     }
     expect(download).not.toHaveBeenCalled();
   });
+
+  it("rejects thumbnail rendering inputs that exceed the pixel budget", async () => {
+    const hugeSvg = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="6000" height="6000"></svg>',
+    );
+    await expect(renderThumbnailBuffer(hugeSvg)).rejects.toThrow(/pixel limit/i);
+  });
 });
 
 describe("image provider abort propagation", () => {
@@ -581,12 +588,5 @@ describe("Replicate outputs that are not FileOutputs", () => {
     await expect(generateFastImageReplicate({ prompt: "A ninja" })).rejects.toThrow(
       `Response body exceeds ${MAX_IMAGE_SOURCE_BYTES} bytes`,
     );
-  });
-
-  it("rejects thumbnail rendering inputs that exceed the pixel budget", async () => {
-    const hugeSvg = Buffer.from(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="6000" height="6000"></svg>',
-    );
-    await expect(renderThumbnailBuffer(hugeSvg)).rejects.toThrow(/pixel limit/i);
   });
 });

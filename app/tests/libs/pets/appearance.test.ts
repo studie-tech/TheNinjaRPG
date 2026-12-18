@@ -20,6 +20,7 @@ import {
 import * as quality from "@/libs/pets/quality";
 import * as sprite from "@/libs/pets/sprite";
 import * as replicate from "@/libs/replicate";
+import { sleep } from "@/utils/time";
 import { initialPetSpecies } from "./helpers/species";
 
 const sourceUrl = "https://example.com/source-pet.webp";
@@ -294,15 +295,18 @@ describe("companion provider pipeline", () => {
   it("reviews a candidate while it is being moderated", async () => {
     vi.spyOn(replicate, "generateSpriteGPT").mockResolvedValue(await cutout());
     let moderated = () => {};
-    moderation.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          moderated = () => resolve({ isNsfw: false, reason: "Safe" });
-        }),
-    );
+    let notifyModerationStarted = () => {};
+    const moderationStarted = new Promise<void>((resolve) => {
+      notifyModerationStarted = resolve;
+    });
+    moderation.mockImplementation(() => {
+      notifyModerationStarted();
+      return new Promise((resolve) => {
+        moderated = () => resolve({ isNsfw: false, reason: "Safe" });
+      });
+    });
     const generation = generatePetAppearance(pet, "GPT", async () => {});
-    while (!moderation.mock.calls.length) await sleep(1);
-    await sleep(5);
+    await moderationStarted;
     expect(review).toHaveBeenCalledTimes(1);
     expect(upload).not.toHaveBeenCalled();
     moderated();
@@ -751,8 +755,6 @@ describe("companion provider pipeline", () => {
     expect(cancelled).toBe(true);
   });
 });
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A square, fully opaque white image: a sprite whose background was never removed. */
 const opaqueImage = (size: number, format: "png" | "webp") =>
