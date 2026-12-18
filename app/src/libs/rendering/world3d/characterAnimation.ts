@@ -130,6 +130,7 @@ type OutfitMotionSources = {
     | "fan"
     | "shield";
   fittedLeftGrip?: boolean;
+  fittedRightGrip?: boolean;
   releaseLeft?: boolean;
   carriedLoad?: boolean;
   raisedJewelry?: boolean;
@@ -139,17 +140,35 @@ type OutfitMotionSources = {
   contacts?: readonly CharacterGroundContact[];
 };
 
-// Match the fitted combat grip while the idle and crossbow clips relax the
-// empty left hand. Keep each finger's lateral spread and curl both joints.
-const leftFingerRotation = (spread: number) =>
-  new Quaternion().setFromEuler(new Euler(spread, 0, -1.18)).toArray();
-const fittedLeftGrip: CharacterModelGrip = [
-  ...[-0.088, -0.033, 0.022, 0.077].flatMap((spread, i) => [
-    { bone: `digit1${i}`, rotation: leftFingerRotation(spread) },
-    { bone: `tip1${i}`, rotation: leftFingerRotation(0) },
-  ]),
-  { bone: "thumb1", rotation: [-0.10542, 0.06439, -0.05674, 0.99072] },
-];
+// The main hand wraps the fingertips farther around the handle to leave room at the knuckles.
+const fittedGrip = (side: -1 | 1, knuckle: number, tip: number): CharacterModelGrip => {
+  const rotation = (spread: number, curl: number) =>
+    new Quaternion().setFromEuler(new Euler(spread, 0, -side * curl)).toArray();
+  return [
+    ...[-0.088, -0.033, 0.022, 0.077].flatMap((spread, i) => [
+      { bone: `digit${side}${i}`, rotation: rotation(spread, knuckle) },
+      { bone: `tip${side}${i}`, rotation: rotation(0, tip) },
+    ]),
+    {
+      bone: `thumb${side}`,
+      rotation: [-0.10542, side * 0.06439, -side * 0.05674, 0.99072],
+    },
+  ];
+};
+const fittedLeftGrip = fittedGrip(1, 1.18, 1.18);
+const fittedRightGrip = fittedGrip(-1, 0.13, 1.72);
+
+const outfitGrips = (name: string, sources: OutfitMotionSources) => {
+  const grips = sources.grips ?? [];
+  const left = sources.fittedLeftGrip && (name === "idle" || name === "crossbow");
+  const right =
+    sources.fittedRightGrip &&
+    ["idle", "walk", "combat", "block", "hurt", "slash", "thrust"].includes(name);
+  if (left && right) return [...grips, fittedLeftGrip, fittedRightGrip];
+  if (left) return [...grips, fittedLeftGrip];
+  if (right) return [...grips, fittedRightGrip];
+  return grips;
+};
 
 /** Apply the same outfit corrections to preloaded clips and later animation leases. */
 export const composeCharacterOutfitMotion = (
@@ -163,9 +182,7 @@ export const composeCharacterOutfitMotion = (
         sources.cloth,
         sources.drapes,
       ),
-      sources.fittedLeftGrip && (clip.name === "idle" || clip.name === "crossbow")
-        ? [...(sources.grips ?? []), fittedLeftGrip]
-        : (sources.grips ?? []),
+      outfitGrips(clip.name, sources),
     ),
     sources.motions[clip.name as keyof CharacterModelAnimations].sha256,
     sources.contacts,
