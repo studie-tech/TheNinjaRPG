@@ -1,5 +1,6 @@
 import {
   AnimationClip,
+  Euler,
   InterpolateLinear,
   MathUtils,
   Quaternion,
@@ -118,6 +119,7 @@ type OutfitMotionSources = {
     | "spear"
     | "fan"
     | "shield";
+  fittedLeftGrip?: boolean;
   releaseLeft?: boolean;
   carriedLoad?: boolean;
   raisedJewelry?: boolean;
@@ -126,6 +128,18 @@ type OutfitMotionSources = {
   grips?: readonly CharacterModelGrip[];
   contacts?: readonly CharacterGroundContact[];
 };
+
+// Match the fitted combat grip while the idle and crossbow clips relax the
+// empty left hand. Keep each finger's lateral spread and curl both joints.
+const leftFingerRotation = (spread: number) =>
+  new Quaternion().setFromEuler(new Euler(spread, 0, -1.18)).toArray();
+const fittedLeftGrip: CharacterModelGrip = [
+  ...[-0.088, -0.033, 0.022, 0.077].flatMap((spread, i) => [
+    { bone: `digit1${i}`, rotation: leftFingerRotation(spread) },
+    { bone: `tip1${i}`, rotation: leftFingerRotation(0) },
+  ]),
+  { bone: "thumb1", rotation: [-0.10542, 0.06439, -0.05674, 0.99072] },
+];
 
 /** Apply the same outfit corrections to preloaded clips and later animation leases. */
 export const composeCharacterOutfitMotion = (
@@ -139,7 +153,9 @@ export const composeCharacterOutfitMotion = (
         sources.cloth,
         sources.drapes,
       ),
-      sources.grips ?? [],
+      sources.fittedLeftGrip && (clip.name === "idle" || clip.name === "crossbow")
+        ? [...(sources.grips ?? []), fittedLeftGrip]
+        : (sources.grips ?? []),
     ),
     sources.motions[clip.name as keyof CharacterModelAnimations].sha256,
     sources.contacts,
