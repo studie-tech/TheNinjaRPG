@@ -322,6 +322,28 @@ it("keeps animation time and a visible fallback while a new geometry tier loads"
   expect(original.dispose).toHaveBeenCalledTimes(1);
 });
 
+it("keeps the queued grip ahead of a detail upgrade for the waiting pose", async () => {
+  const f = fixture();
+  f.load.mockResolvedValueOnce(model("combat", "full"));
+  const actor = await createCharacterModelMotion(f.options);
+  const waiting = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => waiting.promise);
+  actor.setDetail("distant");
+  const pending = actor.prepare("shoot");
+  for (let frame = 0; frame < 5; frame++)
+    expect(actor.render("combat", frame / 10)).toBe(true);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(actor.readyFor("shoot")).toBe(false);
+  const bow = model("shoot", "distant");
+  waiting.resolve(bow);
+  await pending;
+  expect(actor.readyFor("shoot")).toBe(true);
+  expect(actor.render("shoot", 0.25, false)).toBe(true);
+  expect(actor.root.children).toEqual([bow.root]);
+  expect(bow.root.position.x).toBeCloseTo(0.5);
+  actor.dispose();
+});
+
 it("keeps a shared fall aligned with the visible outfit when zooming and seeking", async () => {
   const f = fixture();
   const motions = nativeCharacterAnimations();

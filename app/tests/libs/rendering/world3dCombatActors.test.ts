@@ -43,10 +43,10 @@ const makeMotion = (signal: AbortSignal) => {
   signal.addEventListener("abort", dispose, { once: true });
   return {
     root,
-    prepare: vi.fn(async () => {}),
+    prepare: vi.fn(async (_name: string) => {}),
     dispose,
     setDetail: vi.fn(),
-    readyFor: vi.fn(() => true),
+    readyFor: vi.fn((_name: string) => true),
     duration: vi.fn(() => 1),
     hasMissingAnimations: () => false,
     render: vi.fn(() => true),
@@ -407,6 +407,51 @@ it("keeps fighters on physical path heights and settles movement without mutatin
   expect(before.usersState[0]!.longitude).toBe(1);
   expect(f.load).toHaveBeenCalledTimes(2);
   expect(f.actors.missingAssets).toBe(0);
+});
+
+it("resumes a pending shot when zoom cancels its grip request", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  const motion = f.loaded[0]!;
+  let ready = false;
+  motion.readyFor.mockImplementation((name: string) => name !== "shoot" || ready);
+  motion.prepare.mockImplementation(async (name: string) => {
+    if (name === "shoot") ready = true;
+  });
+  const attack = { id: "shot", animation: "shoot" as const, longitude: 5, latitude: 2 };
+  f.actors.sync({
+    battle: {
+      ...f.snapshot.battle,
+      usersState: [
+        { ...f.snapshot.battle.usersState[0]!, spriteAction: attack },
+        f.snapshot.battle.usersState[1]!,
+      ],
+    },
+  });
+  ready = false;
+  motion.prepare.mockClear();
+  f.actors.update(
+    { now: 100, delta: 0.016, reducedMotion: false },
+    "a",
+    undefined,
+    f.camera,
+    100,
+  );
+  expect(motion.setDetail).toHaveBeenLastCalledWith("full");
+  expect(motion.prepare).toHaveBeenCalledWith("shoot");
+  expect(f.actors.cue("a", "shot")).toBe(0);
+  for (const now of [200, 450, 1250]) {
+    f.actors.update(
+      { now, delta: 0.016, reducedMotion: false },
+      "a",
+      undefined,
+      f.camera,
+      100,
+    );
+    if (now === 450) expect(f.actors.cue("a", "shot")).toBeCloseTo(0.25);
+  }
+  expect(f.actors.cue("a", "shot")).toBe(1);
 });
 
 it("waits for a strike's art, reports its real cue progress and retriggers a new cue ID", async () => {
