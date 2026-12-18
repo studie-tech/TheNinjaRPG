@@ -157,6 +157,8 @@ export const availableUserActions = (
   // UI and the server-side action lookup in the combat router both lose it.
   const isPilotedSummon = !!user?.isSummon && !!user?.isPiloted;
   const isPuppeted = !!battle && !!userId && isActorPuppeted(battle, userId);
+  // War Camp commanders are AI: PvE-only content is allowed there (content filter only).
+  const aiEncounter = !!battle?.extraState.aiEncounter;
 
   // Keep granted records for cooldown bookkeeping; only enabled grants expose actions.
   if (battle && user) {
@@ -243,7 +245,7 @@ export const availableUserActions = (
             )
               return false;
 
-            if (!fitsBattleUsage(battle.battleType, jutsu.battleUsageType))
+            if (!fitsBattleUsage(battle.battleType, jutsu.battleUsageType, aiEncounter))
               return false;
             // Stealth prevents all jutsu, including defensive and support actions.
             if (isStealth) return false;
@@ -313,7 +315,8 @@ export const availableUserActions = (
             if (!item) return false;
             if (item.preventBattleUsage) return false;
             if (isPuppeted && item.destroyOnUse) return false;
-            if (!fitsBattleUsage(battle.battleType, item.battleUsageType)) return false;
+            if (!fitsBattleUsage(battle.battleType, item.battleUsageType, aiEncounter))
+              return false;
             if (NonActionItemTypes.includes(item.itemType)) return false;
             if (ui.equipped === "NONE") return false;
             if (!skipsMasteryGates && !hasMasteryRequirements(user, item)) {
