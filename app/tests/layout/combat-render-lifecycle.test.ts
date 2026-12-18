@@ -550,10 +550,21 @@ it("goes on to a decided battle's result when its field is tapped", () => {
     },
   };
   runInScope(`onTap = (target, character) => ${body};`, scope);
-  // The deciding blow's replay is skipped, and the tap acts on nothing else.
+  // Dismissing a long-press inspection tooltip does not skip the final replay.
+  scope.touchDetailsOpenRef.current = true;
+  scope.onTap({ col: 1, row: 1 }, { userId: "enemy" });
+  expect(skips).toBe(0);
+  scope.touchDetailsOpenRef.current = false;
+  scope.suppressClickUntilRef.current = Date.now() + 600;
+  scope.onTap({ col: 1, row: 1 }, { userId: "enemy" });
+  expect(skips).toBe(0);
+  scope.suppressClickUntilRef.current = 0;
+  // The deciding blow's replay is skipped even if cursor is still wait, and acts on nothing else.
+  document.body.style.cursor = "wait";
   scope.onTap({ col: 1, row: 1 }, { userId: "enemy" });
   expect(skips).toBe(1);
   expect(actions).toBe(0);
+  document.body.style.cursor = "default";
   // In a live battle a tap is the player's move, never a skip.
   scope.resultRef.current = null;
   scope.onTap({ col: 1, row: 1 });

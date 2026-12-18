@@ -120,6 +120,7 @@ const Combat: React.FC<CombatProps> = (props) => {
   const settledResult = battleState.result;
   /** The result screen, once the field has replayed the action that decided the battle. */
   const result = heldResultVersion === undefined ? settledResult : null;
+  const hasScene = !!battleState.battle && !result;
   const utils = api.useUtils();
 
   // State
@@ -199,8 +200,9 @@ const Combat: React.FC<CombatProps> = (props) => {
     () => () => {
       setPresentedBattle(null);
       setPresentedLogVersion(undefined);
+      setPendingAction(undefined);
     },
-    [battleState.battle?.id, setPresentedBattle, setPresentedLogVersion],
+    [battleId, hasScene, setPresentedBattle, setPresentedLogVersion, setPendingAction],
   );
   const {
     data: userData,
@@ -410,7 +412,7 @@ const Combat: React.FC<CombatProps> = (props) => {
         },
       }),
     `${battleId}:${lightLayout}`,
-    !!battleState.battle && !result,
+    hasScene,
   );
   const webglError = combat.error;
 
@@ -874,14 +876,11 @@ const Combat: React.FC<CombatProps> = (props) => {
     if (caughtUp) onResultPresented(battle.version);
   };
   const onTap = (target: TerrainHex, character?: CombatHover) => {
+    if (touchDetailsOpenRef.current || Date.now() < suppressClickUntilRef.current)
+      return;
     // Once the battle is decided, a tap on the field goes on to its result.
     if (resultRef.current) return skipResultHold();
-    if (
-      touchDetailsOpenRef.current ||
-      Date.now() < suppressClickUntilRef.current ||
-      document.body.style.cursor === "wait"
-    )
-      return;
+    if (document.body.style.cursor === "wait") return;
     const battle = battleRef.current,
       action = actionRef.current,
       grid = gridRef.current;

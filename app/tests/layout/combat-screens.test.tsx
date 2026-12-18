@@ -34,7 +34,13 @@ import * as combatScene from "@/libs/rendering/scenes/combat";
 import * as toast from "@/libs/toast";
 import * as tutorialLib from "@/libs/tutorial";
 import * as tutorialSteps from "@/libs/tutorialSteps";
-import { combatActionIdAtom, combatHeldResultAtom } from "@/utils/UserContext";
+import {
+  combatActionIdAtom,
+  combatHeldResultAtom,
+  combatPendingActionAtom,
+  combatPresentedBattleAtom,
+  combatPresentedLogVersionAtom,
+} from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import {
   makeCombatAction,
@@ -988,6 +994,40 @@ describe("combat action notifications", () => {
     rerender({ ...finished, battle: { ...finalBattle, id: "another-battle" } });
     expect(view.queryByText("Quest update chain-2")).toBeNull();
     expect(state.nextStep).not.toHaveBeenCalled();
+  });
+
+  it("clears replay presentation atoms when the result screen replaces a mid-replay scene", () => {
+    const preImpactBattle = makeBattle({ version: 3 });
+    const finalBattle = makeBattle({ version: 4 });
+    const outcome = result();
+    const store = getDefaultStore();
+    store.set(combatHeldResultAtom, 4);
+    store.set(combatPresentedBattleAtom, preImpactBattle);
+    store.set(combatPresentedLogVersionAtom, 3);
+    store.set(combatPendingActionAtom, {
+      battleId: finalBattle.id,
+      version: 3,
+      userId: "player",
+      name: "Basic Attack",
+      image: "",
+      cost: 20,
+    });
+    const { view } = mount({
+      battle: finalBattle,
+      result: outcome,
+      isPending: false,
+    });
+    expect(view.queryByText("You Won")).toBeNull();
+    expect(store.get(combatPresentedBattleAtom)).toBe(preImpactBattle);
+    expect(store.get(combatPresentedLogVersionAtom)).toBe(3);
+    expect(store.get(combatPendingActionAtom)?.battleId).toBe(finalBattle.id);
+
+    // Skipping the hold hides the scene for the same battle without waiting for onPresent.
+    act(() => store.set(combatHeldResultAtom, undefined));
+    expect(view.getByText("You Won")).toBeTruthy();
+    expect(store.get(combatPresentedBattleAtom)).toBeNull();
+    expect(store.get(combatPresentedLogVersionAtom)).toBeUndefined();
+    expect(store.get(combatPendingActionAtom)).toBeUndefined();
   });
 });
 
