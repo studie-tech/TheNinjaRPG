@@ -42,10 +42,11 @@ import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOccl
 import {
   characterWalkCycles,
   createTravelPose,
+  createTravelSteering,
   createTravelTurn,
-  travelGait,
+  type TravelStride,
+  travelStride,
 } from "@/libs/rendering/world3d/characterWalk";
-import type { TravelGait } from "@/libs/rendering/world3d/humanMotion";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import {
   sectorGroundPoint,
@@ -68,6 +69,7 @@ export const createWorldTravelActors = (options: {
   sources?: CharacterModelSources;
   signal: AbortSignal;
   pixelsPerMetre?: (point: { x: number; y: number; z: number }) => number;
+  turnTarget?: () => number | undefined;
   footing?: (id: string) => SectorFooting | undefined;
   blocked?: (from: SectorFooting, to: Footing) => boolean;
   invalidate: () => void;
@@ -103,6 +105,7 @@ export const createWorldTravelActors = (options: {
       record.model.dispose();
       record.pose = createTravelPose();
       record.turn = createTravelTurn();
+      record.steering = undefined;
     }
     record.fallback?.dispose();
     record.model = undefined;
@@ -266,7 +269,7 @@ export const createWorldTravelActors = (options: {
           moving: false,
           gait: 0,
           speed: 0,
-          stride: "walk",
+          stride: travelStride(0),
           idlePhase: alea(placement.key)(),
           pose: createTravelPose(),
           turn: createTravelTurn(),
@@ -389,7 +392,8 @@ export const createWorldTravelActors = (options: {
             x = previous.x + dx * share;
             z = previous.z + dz * share;
             walking = !reducedMotion;
-            record.yaw = Math.atan2(dx, dz);
+            const pivot = local ? options.turnTarget?.() : undefined;
+            record.yaw = pivot ?? Math.atan2(dx, dz);
           }
         }
         const walkingOnFoot = local && record.placed && record.precise;
@@ -526,20 +530,31 @@ export const createWorldTravelActors = (options: {
             moving = true;
           }
         }
+        const body = record.model?.humanBody;
+        const controlled = walkingOnFoot && !!body && !reducedMotion;
         if (!walking) {
-          record.stride = "walk";
+          record.stride = travelStride(0);
           record.speed = 0;
         }
-        if (walking && record.moving) {
+        if (walking && (record.moving || controlled)) {
           const previous = record.root.position;
           const distance = Math.hypot(x - previous.x, z - previous.z);
           // Limit cadence on fast pursuits and clock corrections without delaying arrival.
-          const body = record.model?.humanBody;
           if (body && delta > 0) {
             // Filter gait changes while keeping foot plants tied to distance.
             const speed = distance / (record.root.scale.y * delta);
-            record.speed = MathUtils.damp(record.speed, speed, 24, delta);
-            record.stride = travelGait(record.speed, record.stride);
+            // Carry the run through the low-speed instant of a pivot.
+            const pivot =
+              controlled &&
+              record.model &&
+              Math.cos(record.yaw - record.model.root.rotation.y) < 0.6;
+            record.speed = MathUtils.damp(
+              record.speed,
+              speed,
+              pivot && speed < record.speed ? 6 : 24,
+              delta,
+            );
+            record.stride = travelStride(record.speed);
           }
           record.gait += characterWalkCycles(
             distance,
@@ -572,13 +587,17 @@ export const createWorldTravelActors = (options: {
           record.retry = undefined;
           void load(record);
         }
-        if (record.model) {
+        record.steering?.restore();
+        if (controlled && near) {
+          record.steering ??= createTravelSteering();
+        } else if (record.model) {
           const turning = record.turn(
             record.model.root,
             record.yaw,
             now,
-            reducedMotion || !near,
+            reducedMotion || !near || !!record.steering,
           );
+          record.steering = undefined;
           moving ||= turning;
         }
         if (record.occlusion) record.occlusion.container.visible = own && near;
@@ -588,28 +607,34 @@ export const createWorldTravelActors = (options: {
           model.setDetail(record.detail);
           const blending = record.pose(
             model.root,
-            walking && record.stride,
+            walking,
             now,
             reducedMotion,
             () =>
-              walking && record.stride !== "walk"
+              walking
                 ? model.render(
                     "walk",
-                    record.gait * model.duration("walk"),
+                    reducedMotion ? 0 : record.gait * model.duration("walk"),
                     true,
                     record.stride,
                   )
                 : model.render(
-                    walking ? "walk" : "idle",
+                    "idle",
                     reducedMotion
                       ? 0
-                      : walking
-                        ? record.gait * model.duration("walk")
-                        : now / 1000 + record.idlePhase * model.duration("idle"),
+                      : now / 1000 + record.idlePhase * model.duration("idle"),
                   ),
             // Show a full stride pose before a short player edge ends.
-            step && walking && !script && !wander ? SECTOR_WALK_STEP_MS / 2 : undefined,
+            step && walking && !script && !wander
+              ? SECTOR_WALK_STEP_MS / 2
+              : controlled
+                ? walking
+                  ? 115
+                  : 170
+                : undefined,
           );
+          if (record.steering?.apply(model.root, record.yaw, record.speed, delta))
+            moving = true;
           moving ||= blending;
           // Only the viewer gets a depth-tested silhouette, reusing its posed meshes and rig.
           if (own) {
@@ -751,7 +776,8 @@ type Actor = {
   moving: boolean;
   gait: number;
   speed: number;
-  stride: TravelGait;
+  stride: TravelStride;
+  steering?: ReturnType<typeof createTravelSteering>;
   idlePhase: number;
   pose: ReturnType<typeof createTravelPose>;
   turn: ReturnType<typeof createTravelTurn>;

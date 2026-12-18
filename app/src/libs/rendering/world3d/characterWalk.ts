@@ -5,13 +5,42 @@ import type { CharacterBody } from "@/validators/characterSprites";
 
 // Ground travel per cycle, measured between consecutive plants of the same foot.
 const strides = {
-  male: { walk: 1.31006, jog: 2.32011, sprint: 3.40015 },
-  female: { walk: 1.25252, jog: 2.21821, sprint: 3.25083 },
+  male: { walk: 1.31006, jog: 2.48011, sprint: 3.34015 },
+  female: { walk: 1.25252, jog: 2.37119, sprint: 3.19346 },
 };
-export const travelGait = (speed: number, previous: TravelGait): TravelGait => {
-  if (speed > (previous === "sprint" ? 4.08 : 4.55)) return "sprint";
-  if (speed > (previous === "walk" ? 1.94 : 1.62)) return "jog";
-  return "walk";
+export type TravelStride = {
+  gait: TravelGait;
+  blend?: { gait: TravelGait; weight: number };
+};
+
+const walk: TravelStride = { gait: "walk" };
+const jog: TravelStride = { gait: "jog" };
+const sprint: TravelStride = { gait: "sprint" };
+
+/** Adjacent clips share a footfall phase. Use the same weights for the pose and its ground distance. */
+export const travelStride = (speed: number): TravelStride => {
+  if (speed <= 1.4) return walk;
+  if (speed < 3.1)
+    return {
+      gait: "walk",
+      blend: { gait: "jog", weight: MathUtils.smoothstep(speed, 1.4, 3.1) },
+    };
+  if (speed <= 3.85) return jog;
+  if (speed < 5)
+    return {
+      gait: "jog",
+      blend: { gait: "sprint", weight: MathUtils.smoothstep(speed, 3.85, 5) },
+    };
+  return sprint;
+};
+
+/** Interpolating bent knees lengthens the supporting leg by up to 17 mm
+ * between walking and jogging. Ease it off the ground through toe-off. */
+export const walkBlendLift = (phase: number, weight: number) => {
+  const step = (phase * 2) % 1;
+  const support =
+    1 - MathUtils.smoothstep(step, 0.04, 0.17) + MathUtils.smoothstep(step, 0.38, 1);
+  return 0.017 * support * 4 * weight * (1 - weight);
 };
 
 export const characterWalkCycles = (
@@ -19,14 +48,14 @@ export const characterWalkCycles = (
   scale: number,
   seconds = Infinity,
   body?: CharacterBody,
-  gait: TravelGait = "walk",
-) =>
-  scale > 0
-    ? Math.min(
-        distance / ((body ? strides[body][gait] : 1.54) * scale),
-        2.4 * Math.max(0, seconds),
-      )
-    : 0;
+  { gait, blend }: TravelStride = walk,
+) => {
+  if (scale <= 0) return 0;
+  let length = body ? strides[body][gait] : 1.54;
+  if (body && blend)
+    length = MathUtils.lerp(length, strides[body][blend.gait], blend.weight);
+  return Math.min(distance / (length * scale), 2.4 * Math.max(0, seconds));
+};
 
 /** Follow the shortest arc, including turns across the ±π seam and interrupted turns. */
 export const createTravelTurn = () => {
@@ -59,13 +88,82 @@ export const createTravelTurn = () => {
   };
 };
 
+/** Steer the local rig from displayed velocity. Keep the feet on the ground while
+ * the upper body banks and looks into the turn. Additive angles never enter the mixer. */
+export const createTravelSteering = () => {
+  let layout: Object3D | undefined,
+    spine: Object3D | undefined,
+    head: Object3D | undefined;
+  const back = new Quaternion(),
+    gaze = new Quaternion();
+  let bank = 0,
+    lead = 0,
+    pitch = 0,
+    speed = 0;
+  return {
+    restore: () => {
+      if (spine) spine.quaternion.copy(back);
+      if (head) head.quaternion.copy(gaze);
+    },
+    apply: (root: Object3D, yaw: number, pace: number, delta: number) => {
+      if (layout !== root.children[0]) {
+        layout = root.children[0];
+        spine = layout?.getObjectByName("spine");
+        head = layout?.getObjectByName("head");
+      }
+      const difference = yaw - root.rotation.y;
+      const arc = Math.atan2(Math.sin(difference), Math.cos(difference));
+      const step = MathUtils.clamp(
+        arc * -Math.expm1(-24 * delta),
+        -15 * delta,
+        15 * delta,
+      );
+      const turning = Math.abs(arc - step) > 0.003;
+      root.rotation.y = turning ? root.rotation.y + step : yaw;
+      const rate = delta > 0 ? step / delta : 0;
+      const acceleration = delta > 0 ? (pace - speed) / delta : 0;
+      speed = pace;
+      bank = MathUtils.damp(
+        bank,
+        -MathUtils.clamp(rate * pace * 0.006, -0.18, 0.18),
+        14,
+        delta,
+      );
+      lead = MathUtils.damp(lead, MathUtils.clamp(arc * 0.52, -0.42, 0.42), 22, delta);
+      pitch = MathUtils.damp(
+        pitch,
+        MathUtils.clamp(acceleration * 0.005, -0.09, 0.13),
+        14,
+        delta,
+      );
+      const leaning = Math.abs(bank) + Math.abs(lead) + Math.abs(pitch) > 0.001;
+      if (!leaning) bank = lead = pitch = 0;
+      if (spine) {
+        back.copy(spine.quaternion);
+        spine
+          .rotateX(pitch)
+          .rotateZ(bank)
+          .rotateY(lead * 0.32);
+      }
+      if (head) {
+        gaze.copy(head.quaternion);
+        head
+          .rotateY(lead * 0.68)
+          .rotateZ(-bank * 0.7)
+          .rotateX(-pitch * 0.66);
+      }
+      return turning || leaning;
+    },
+  };
+};
+
 /** Blend the displayed skeleton, including secondary cloth joints, across short travel starts and stops. */
 export const createTravelPose = () => {
-  let walking: boolean | TravelGait | undefined;
+  let walking: boolean | undefined;
   let transition: ReturnType<typeof capturePose> | undefined;
   return (
     root: Object3D,
-    walk: boolean | TravelGait,
+    walk: boolean,
     now: number,
     reduced: boolean,
     sample: () => boolean,

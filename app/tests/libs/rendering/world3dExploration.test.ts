@@ -177,10 +177,10 @@ it("accelerates into a sprint and settles after the last input without losing th
   expect(Math.abs(frames[0] ?? 0)).toBeLessThan(0.04);
   expect((frames[12] ?? 0) - (frames[13] ?? 0)).toBeGreaterThan(0.078);
   walker.release(new KeyboardEvent("keyup", { key: "w" }));
-  for (let i = 14; i < 40; i++) walker.update(snapshot, i * 16, 0.016, 0);
+  for (let i = 14; i < 24; i++) walker.update(snapshot, i * 16, 0.016, 0);
   const stop = walker.point();
   expect(stop?.z).toBeLessThan(frames[13] ?? 0);
-  walker.update(snapshot, 640, 0.016, 0);
+  walker.update(snapshot, 384, 0.016, 0);
   expect(walker.point()).toEqual(stop);
 });
 
@@ -270,4 +270,19 @@ it("does not predict a tile during an unrelated journey to the same marker", () 
     );
   expect(walker.point()?.row).toBe(4);
   expect(onStep).not.toHaveBeenCalled();
+});
+
+it("starts a reversal during braking and clears the target once the new stride takes over", () => {
+  const walker = createSectorWalker({}, vi.fn());
+  walker.key("w");
+  for (let i = 0; i < 12; i++) walker.update(snapshot, i * 16, 0.016, 0);
+  const from = walker.point()?.z ?? 0;
+  walker.release(new KeyboardEvent("keyup", { key: "w" }));
+  walker.key("s");
+  walker.update(snapshot, 192, 0.016, 0);
+  expect(walker.point()?.z).toBeLessThan(from);
+  expect(walker.turnTarget()).toBeCloseTo(0);
+  for (let i = 13; i < 25; i++) walker.update(snapshot, i * 16, 0.016, 0);
+  expect(walker.point()?.z).toBeGreaterThan(from);
+  expect(walker.turnTarget()).toBeUndefined();
 });
