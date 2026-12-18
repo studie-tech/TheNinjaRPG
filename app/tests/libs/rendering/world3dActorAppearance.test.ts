@@ -770,6 +770,26 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    ["thornelure", "ai-sprite-20261018-eag7ofEvBUiO9nDfhuY1x-main-8c900bc0ebd4.webp"],
+    [
+      "thornelure",
+      "ai-sprite-20261018-eag7ofEvBUiO9nDfhuY1x-thumbnail-abdf2cedb2da.png",
+    ],
+    ["drowned-gatekeeper", "YyxuQxc-OahHuIjbv7Iti.webp"],
+    ["drowned-gatekeeper", "thumbnail-F52YANI5Bw_KSKqWrkimQ.png"],
+    ["shuten-doji", "ai-sprite-20261018-JWdRhAsPRDODnXy0pfWVM-main-c3e3318d3aa5.webp"],
+    [
+      "shuten-doji",
+      "ai-sprite-20261018-JWdRhAsPRDODnXy0pfWVM-thumbnail-27c59b216873.png",
+    ],
+    [
+      "garden-sentinel",
+      "ai-sprite-20261019-v3-_OluNOjftyWpMim3pKLrn-main-9890c06171f4.webp",
+    ],
+    [
+      "garden-sentinel",
+      "ai-sprite-20261019-v3-_OluNOjftyWpMim3pKLrn-thumbnail-4dcab3b9fc33.png",
+    ],
     [
       "sand-golem",
       "ai-sprite-20261019-v3-yMWZ4urBoDnGmztJ6lCnH-main-89712109729d.webp",
