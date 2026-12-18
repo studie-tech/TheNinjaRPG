@@ -94,10 +94,14 @@ html[data-game-layout="sector"] {
   position: fixed;
   bottom: calc(var(--game-bottom-nav-h, 0px) + 1rem);
 }
-/* A phone's open lesson spans the screen, over the launcher rather than under it. */
+/* A phone's open lesson spans the screen, over the launcher rather than under it;
+   a collapsed lesson leaves room beside the launcher on either side. */
 @media (max-width: 767px) {
   body:has(#tutorial-assistant-panel) .sector-chat-launcher {
     z-index: 30;
+  }
+  body:has(.sector-chat-launcher button) [data-lesson-launcher] {
+    max-width: min(30rem, calc(100vw - 5.5rem));
   }
 }
 .sector-map-main {

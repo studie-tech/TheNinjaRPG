@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, it, mock, vi } from "bun:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { getDefaultStore, useSetAtom } from "jotai";
 import { useEffect } from "react";
@@ -800,4 +802,80 @@ it("gives a guided lesson and a finished tutorial the plain launcher", () => {
   );
   fireEvent.click(guided.getByRole("button", { name: "Collapse Activity" }));
   expect(guided.getByRole("button", { name: "Open Activity" })).toBeTruthy();
+});
+
+it("keeps a collapsed lesson raised over battle focus and taught modals, and below untaught modals", async () => {
+  const target = TUTORIAL_STEPS.findIndex((step) => !!step.elementIds?.length);
+  user.tutorialStep = target;
+  collapseOn(TUTORIAL_STEPS[target]!.id);
+  const offsetHeight = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    "offsetHeight",
+  );
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+    configurable: true,
+    get: () => 330,
+  });
+  try {
+    const view = render(
+      <ActivityDock collapsedLessonPointer={<LessonWords words="Tap the control." />}>
+        Lesson
+      </ActivityDock>,
+    );
+    const dock = view.getByRole("complementary", { name: "Activity" });
+    expect(dock.hasAttribute("data-battle-focus-layer")).toBe(true);
+    expect(dock.className).toContain("z-[61]");
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("data-state", "open");
+    await act(async () => {
+      document.body.append(dialog);
+      view.container.setAttribute("aria-hidden", "true");
+    });
+    expect(dock.className).not.toContain("z-[61]");
+    const taught = document.createElement("button");
+    taught.id = TUTORIAL_STEPS[target]!.elementIds![0]!;
+    await act(async () => {
+      dialog.append(taught);
+    });
+    expect(dock.className).toContain("z-[61]");
+    await act(async () => {
+      dialog.remove();
+      view.container.removeAttribute("aria-hidden");
+    });
+    expect(dock.className).toContain("z-[61]");
+    // Opening from a collapsed lesson still measures the lesson height for Quests on phones.
+    fireEvent.click(
+      view.getByRole("button", { name: "Open lesson: Tap the control." }),
+    );
+    fireEvent.mouseDown(view.getByRole("tab", { name: "Quests" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    expect(
+      view
+        .getByRole("tabpanel")
+        .style.getPropertyValue("--activity-dock-lesson-height"),
+    ).toBe("330px");
+    fireEvent.click(view.getByRole("button", { name: "Collapse Activity" }));
+    expect(dock.hasAttribute("data-battle-focus-layer")).toBe(true);
+    expect(dock.className).toContain("z-[61]");
+    act(() => getDefaultStore().set(chatPanelAtom, { owner: "chat", tab: "inbox" }));
+    expect(dock.hasAttribute("data-battle-focus-layer")).toBe(false);
+    expect(dock.className).not.toContain("z-[61]");
+  } finally {
+    if (offsetHeight)
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeight);
+  }
+});
+
+it("reserves room beside the sector chat launcher for a collapsed lesson on phones", () => {
+  const css = readFileSync(
+    path.resolve(import.meta.dirname, "../../src/styles/layout-sector.css"),
+    "utf8",
+  );
+  const block = css.match(
+    /@media\s*\(max-width:\s*767px\)\s*\{[\s\S]*?body:has\(\.sector-chat-launcher button\)\s*\[data-lesson-launcher\]\s*\{([^}]*)\}/,
+  );
+  expect(block?.[1]).toContain("max-width: min(30rem, calc(100vw - 5.5rem));");
 });

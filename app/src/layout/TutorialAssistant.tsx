@@ -487,10 +487,21 @@ const CollapsedLesson: React.FC<
             remeasure();
           })
         : null;
-    if (dock) observer?.observe(dock);
+    const sideObserver =
+      dock && typeof MutationObserver !== "undefined"
+        ? new MutationObserver(remeasure)
+        : null;
+    if (dock) {
+      observer?.observe(dock);
+      sideObserver?.observe(dock, {
+        attributes: true,
+        attributeFilter: ["data-dock-side"],
+      });
+    }
     return () => {
       window.removeEventListener("resize", remeasure);
       observer?.disconnect();
+      sideObserver?.disconnect();
     };
   }, []);
   React.useLayoutEffect(() => {

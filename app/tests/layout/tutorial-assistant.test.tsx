@@ -1048,6 +1048,65 @@ describe("TutorialAssistant collapsed lesson", () => {
     }
   });
 
+  it("re-measures launcher dodge geometry when the dock switches sides", async () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap the control.",
+      elementIds: ["lesson-control"],
+    };
+    collapse();
+    const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
+    const view = render(
+      <>
+        <button
+          type="button"
+          id="lesson-control"
+          ref={(element) => {
+            if (element)
+              element.getBoundingClientRect = () => new DOMRect(200, 220, 160, 48);
+          }}
+        >
+          Control
+        </button>
+        {assistantElement()}
+      </>,
+    );
+    const dock = view.getByRole("complementary", { name: "Activity" });
+    const launcher = view.getByRole("button", { name: /^Open lesson/ });
+    launcher.getBoundingClientRect = () =>
+      new DOMRect(
+        dock.getAttribute("data-dock-side") === "right" ? 600 : 16,
+        dodges() ? 80 : 280,
+        300,
+        44,
+      );
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(dock.getAttribute("data-dock-side")).toBe("left");
+    expect(dodges()).toBe(true);
+    // Moving the dock to the right clears the target without a window or launcher resize.
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("localStorageSync", {
+          detail: { key: "swapChatAndActivity", value: "true" },
+        }),
+      );
+    });
+    expect(dock.getAttribute("data-dock-side")).toBe("right");
+    await waitFor(() => expect(dodges()).toBe(false));
+    // Moving back to the left overlaps the target again and dodges.
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("localStorageSync", {
+          detail: { key: "swapChatAndActivity", value: "false" },
+        }),
+      );
+    });
+    expect(dock.getAttribute("data-dock-side")).toBe("left");
+    await waitFor(() => expect(dodges()).toBe(true));
+  });
+
   it("clips the collapsed spotlight ring to a hosted sector page", () => {
     mocks.step = {
       ...mocks.step,

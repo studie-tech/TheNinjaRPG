@@ -291,11 +291,12 @@ export function ActivityDock({
     isTutorialRunning,
     setTab,
   ]);
-  // A lesson sits above the page's dim and the dialogs it teaches, but below any other
-  // modal; the Story tab after the tutorial stays with the page.
+  // A lesson sits above the page's dim, the battle focus view and the dialogs it teaches,
+  // but below any other modal; the Story tab after the tutorial stays with the page.
   const dockRef = useRef<HTMLElement>(null);
   const pathname = usePublicPathname();
-  const isLessonRaised = lessonShown && (!!guided || isTutorialRunning);
+  const isOpenLessonRaised = lessonShown && (!!guided || isTutorialRunning);
+  const isLessonRaised = isOpenLessonRaised || !!lessonWords;
   // A lesson on the Quests tab leads there from its own page: a fight's close, the
   // hospital and the way to that page each point at controls of their own.
   const leadsToQuests =
@@ -319,7 +320,7 @@ export function ActivityDock({
   const [lessonHeight, setLessonHeight] = useState<number | null>(null);
   useEffect(() => {
     const panel = lessonPanelRef.current;
-    if (!isLessonRaised || !panel) return;
+    if (!isOpenLessonRaised || !panel) return;
     const measure = () => {
       if (panel.offsetHeight > 0) setLessonHeight(panel.offsetHeight);
     };
@@ -328,7 +329,7 @@ export function ActivityDock({
     const observer = new ResizeObserver(measure);
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [isLessonRaised]);
+  }, [isOpenLessonRaised]);
   if (!user && !guided) return null;
 
   return (
@@ -336,7 +337,7 @@ export function ActivityDock({
       ref={dockRef}
       data-activity-dock
       data-dock-side={swapSides ? "right" : "left"}
-      data-battle-focus-layer={lessonShown ? "" : undefined}
+      data-battle-focus-layer={lessonShown || lessonWords ? "" : undefined}
       aria-label="Activity"
       className={cn(
         // The lesson's scroll height leaves room for the portrait above the dock. A dock
