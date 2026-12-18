@@ -677,6 +677,14 @@ export const characterModelAppearancePlan = (
       ({ profile }) =>
         isFittedFoxTail(profile) || profile === "robe" || profile === "skirt",
     );
+  const cloakDropFor = (profile: string) => {
+    if (!fitted) return;
+    if (settleCloak && profile === "hooded-cloak")
+      return cloakCut === "cloak" || cloakCut === "cape" ? "jacketCloak" : "cloak";
+    if (freeHem && profile === "ragged-serpent-cloak") return "freeHem";
+    if (profile === "open-travel-kimono" && appearance.body === "male") return "kimono";
+    return fittedCloakDrop(profile);
+  };
   const hoodFrames = fitted && has("hood-horned") && has("glasses");
   const maskedHood =
     fitted &&
@@ -1045,16 +1053,7 @@ export const characterModelAppearancePlan = (
         shoulderFit: layer === hairLayer ? shoulderFit : undefined,
         sweepHair: layer === hairLayer && sweepHair,
         collarTuck: layer === hairLayer && collarTuck,
-        cloakDrop:
-          settleCloak && layer.profile === "hooded-cloak"
-            ? cloakCut === "cloak" || cloakCut === "cape"
-              ? ("jacketCloak" as const)
-              : ("cloak" as const)
-            : fitted
-              ? freeHem && layer.profile === "ragged-serpent-cloak"
-                ? ("freeHem" as const)
-                : fittedCloakDrop(layer.profile)
-              : undefined,
+        cloakDrop: cloakDropFor(layer.profile),
         hairDrop: fitted && layer === hairLayer ? hairDrop : undefined,
         templeFit: layer === hairLayer ? templeFit : undefined,
         hoodFold: layer.profile === "hooded-cloak" ? cloakFold : undefined,
