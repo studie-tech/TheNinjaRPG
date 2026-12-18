@@ -261,7 +261,7 @@ const sampleHeldEquipment = (
           .setFromUnitVectors(normal, up)
           .multiply(rotation);
         held.matrix.makeRotationFromQuaternion(resting).scale(scale);
-        const floor = 0.01 - minimumEquipmentY(points, held.matrix),
+        const floor = 0.01 - minimumEquipmentProjection(points, held.matrix, 1),
           fallTime =
             (velocity.y +
               Math.sqrt(
@@ -277,10 +277,11 @@ const sampleHeldEquipment = (
             0.001,
             (2 * (position.y + velocity.y * duration - floor)) / (duration * duration),
           );
-        const bounds = new Box3()
-          .setFromBufferAttribute(new BufferAttribute(points, 3))
-          .applyMatrix4(held.matrix);
         if (isCharacterHandJoint(state.parent.name)) {
+          const bounds = new Box3()
+            .setFromBufferAttribute(new BufferAttribute(points, 3))
+            .applyMatrix4(held.matrix);
+
           // Keep the near edge of a released weapon outside the fallen shoulders.
           // Bound the lateral impulse for long blades and short drops.
           const side = position.x < 0 ? -1 : 1;
@@ -297,7 +298,8 @@ const sampleHeldEquipment = (
           // with the nearest edge even when the grip is off centre.
           const joint = landingJoints?.[index]?.x ?? position.x;
           const side = joint < 0 ? -1 : 1;
-          const edge = side < 0 ? -bounds.max.x : bounds.min.x;
+          // Empty corners of a rotated grip box can push a long prop into the next tile.
+          const edge = minimumEquipmentProjection(points, held.matrix, 0, side);
           const outward =
             (Math.abs(joint) + 0.25 - edge - side * position.x) / duration;
           velocity.x = side * Math.max(side * velocity.x, outward);
@@ -348,7 +350,8 @@ const sampleHeldEquipment = (
       floor =
         progress === 1 && !support
           ? frame.floor
-          : 0.01 - minimumEquipmentY(support?.points ?? state.points, held.matrix);
+          : 0.01 -
+            minimumEquipmentProjection(support?.points ?? state.points, held.matrix, 1);
     held.position.y =
       progress === 1 && support
         ? floor
@@ -377,14 +380,19 @@ const sampleHeldEquipment = (
 };
 
 /** The support height uses actual solid vertices; oversized or diagonal gear must not float above a loose box. */
-const minimumEquipmentY = (points: Float32Array, matrix: Matrix4) => {
+const minimumEquipmentProjection = (
+  points: Float32Array,
+  matrix: Matrix4,
+  axis: 0 | 1,
+  sign = 1,
+) => {
   const m = matrix.elements;
+  const x = sign * m[axis],
+    y = sign * (axis === 0 ? m[4] : m[5]),
+    z = sign * (axis === 0 ? m[8] : m[9]);
   let min = Infinity;
   for (let i = 0; i < points.length; i += 3)
-    min = Math.min(
-      min,
-      points[i]! * m[1]! + points[i + 1]! * m[5]! + points[i + 2]! * m[9]!,
-    );
+    min = Math.min(min, points[i]! * x + points[i + 1]! * y + points[i + 2]! * z);
   return min;
 };
 
