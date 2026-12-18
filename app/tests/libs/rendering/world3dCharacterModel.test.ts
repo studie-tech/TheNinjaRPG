@@ -617,7 +617,7 @@ describe("3D character assembly", () => {
     expect(geometry.getAttribute("color").getX(0)).toBe(0.5);
   });
 
-  it("turns the card fan around the fitted knuckles without shifting its grip", () => {
+  it("seats the card fan between the curled fingers without moving the template", () => {
     const rig = template();
     rig.hand.name = "hand1";
     const socket = new Group();
@@ -640,10 +640,46 @@ describe("3D character assembly", () => {
     );
     const grip = actor.root.getObjectByName("cards");
     if (!grip) throw new Error("Missing card fan");
-    expect(grip.position.distanceTo(pivot)).toBeLessThan(1e-6);
+    expect(grip.position.distanceTo(new Vector3(-0.017, -0.086, -0.016))).toBeLessThan(
+      1e-6,
+    );
+    expect(socket.position.equals(pivot)).toBe(true);
     expect(new Vector3(0, -1, 0).applyQuaternion(grip.quaternion).x).toBeGreaterThan(
       0.5,
     );
+    expect(socket.quaternion.w).toBe(1);
+    actor.dispose();
+  });
+
+  it("centres a tilted carrying handle in the fitted left palm", () => {
+    const rig = template();
+    rig.hand.name = "hand1";
+    const socket = new Group();
+    socket.name = "load";
+    socket.add(new Mesh(new BoxGeometry(), rig.mesh.material));
+    const actor = createCharacterModel(
+      rig.root,
+      [
+        {
+          root: rig.root,
+          meshes: [rig.mesh],
+          handleGrip: true,
+          attachments: [{ node: socket, bone: "hand_l" }],
+        },
+      ],
+      undefined,
+      true,
+    );
+    const grip = actor.root.getObjectByName("load");
+    if (!grip) throw new Error("Missing load");
+    const centre = new Vector3(0.02, -0.08, 0)
+      .applyQuaternion(grip.quaternion)
+      .add(grip.position);
+    expect(centre.distanceTo(new Vector3(-0.008, -0.092, 0.006))).toBeLessThan(1e-6);
+    expect(new Vector3(0, -1, 0).applyQuaternion(grip.quaternion).x).toBeGreaterThan(
+      0.3,
+    );
+    expect(socket.position.length()).toBe(0);
     expect(socket.quaternion.w).toBe(1);
     actor.dispose();
   });
