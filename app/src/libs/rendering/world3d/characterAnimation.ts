@@ -92,6 +92,7 @@ type OutfitMotionSources = {
     | "crucible"
     | "spear"
     | "polearm"
+    | "cleaver"
     | "axe"
     | "blade"
     | "cloakedBlade"
@@ -184,8 +185,47 @@ const leftDaggerClips = new WeakMap<AnimationClip, AnimationClip>();
 const rightDaggerTurn = { rightHand: new Vector3(-15, 0, -15) };
 const rightDaggerClips = new WeakMap<AnimationClip, AnimationClip>();
 
+// Separate paired tools as the guard closes in front of the chest.
+const splitGuard = {
+  leftHand: new Vector3(20, 0, 20),
+  rightHand: new Vector3(0, 0, 20),
+};
+const splitGuards = new WeakMap<AnimationClip, AnimationClip>();
+const staffRecovery = { rightHand: new Vector3(-10, 20, -20) };
+const staffPunch = { rightHand: new Vector3(21, 0, 0) };
+const staffGuards = new WeakMap<AnimationClip, AnimationClip>();
+const caseGuard = {
+  right: new Vector3(0, -15, 0),
+  rightHand: new Vector3(-10, -10, 20),
+};
+const caseDraw = { rightHand: new Vector3(20, 0, -20) };
+const caseCast = { rightHand: new Vector3(20, 0, 0) };
+const caseGuards = new WeakMap<AnimationClip, AnimationClip>();
+
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   let arms = fitWeaponMotion(clip, sources);
+  if (sources.rightCarry === "staff" && clip.name === "shoot")
+    arms = turnForearms(arms, staffRecovery, staffGuards);
+  if (sources.leftCarry === "crucible" && sources.rightCarry === "staff") {
+    if (clip.name === "block") arms = turnUpperArms(arms, "crucibleGuard");
+    if (clip.name === "punch") arms = turnForearms(arms, staffPunch, staffGuards);
+  }
+  if (sources.leftCarry === "case" && sources.rightCarry === "short") {
+    if (clip.name === "block") arms = turnForearms(arms, caseGuard, caseGuards);
+    if (clip.name === "spellcast") arms = turnForearms(arms, caseCast, caseGuards);
+    if (clip.name === "shoot") arms = turnForearms(arms, caseDraw, caseGuards);
+  }
+  if (
+    sources.leftCarry === "cleaver" &&
+    sources.rightCarry === "axe" &&
+    clip.name === "block"
+  )
+    arms = turnForearms(arms, splitGuard, splitGuards);
+  if (
+    sources.leftCarry === "lantern" &&
+    (clip.name === "combat" || clip.name === "spellcast")
+  )
+    arms = turnUpperArms(arms, "leftLoad");
   if (sources.leftCarry === "roundshield") arms = fitRoundShieldMotion(arms);
   if (sources.leftCarry === "fan" && (clip.name === "punch" || clip.name === "throw"))
     return turnForearms(arms, fanGuard, fanGuards);
@@ -341,6 +381,7 @@ const tiltedArmFit = (side: -1 | 1, spread: number, tilt = 8) =>
   upperArmFit(side, Math.hypot(tilt, spread), new Vector3(-tilt * side, 0, spread));
 
 const upperArmClips = {
+  crucibleGuard: upperArmFit(1, -20, new Vector3(1, 0, 0)),
   leftPole: upperArmFit(1, 12),
   leftLoad: upperArmFit(1, 10),
   leftLoadRecoil: tiltedArmFit(1, 8, 6),
@@ -379,6 +420,7 @@ type CarryFits<Hand extends "leftCarry" | "rightCarry"> = Partial<
     Partial<Record<"idle" | "walk" | "hurt", keyof typeof upperArmClips>>
   >
 >;
+const leftAxeCarry = { walk: "leftCloakRecoil", hurt: "leftSwing" } as const;
 const leftCarryFits: CarryFits<"leftCarry"> = {
   dagger: { walk: "leftBlade" },
   paired: { idle: "leftClearance", walk: "leftBlade", hurt: "leftClearance" },
@@ -389,7 +431,8 @@ const leftCarryFits: CarryFits<"leftCarry"> = {
   paperFan: { walk: "leftWideCarry", hurt: "leftCloakRecoil" },
   crucible: { idle: "leftLoad", walk: "leftLoad", hurt: "leftLoadRecoil" },
   polearm: { idle: "leftPole", walk: "leftBlade" },
-  axe: { walk: "leftCloakRecoil", hurt: "leftSwing" },
+  axe: leftAxeCarry,
+  cleaver: leftAxeCarry,
   cloakedShield: { idle: "leftShield", walk: "leftWideCarry", hurt: "leftCloakRecoil" },
   cloakedBlade: { idle: "leftCloak", walk: "leftCloakWalk", hurt: "leftCloakRecoil" },
   blade: { idle: "leftBlade", walk: "leftBlade", hurt: "leftClearance" },
@@ -565,10 +608,18 @@ const turnForearms = (
     for (const [i, time] of track.times.entries()) {
       const phase = time / clip.duration;
       const weight =
-        turns === poleSweep && clip.name === "shoot"
+        (turns === poleSweep || turns === staffRecovery) && clip.name === "shoot"
           ? MathUtils.smoothstep(phase, 0.58, 0.76)
           : weaponTurnWeight(clip.name, phase, throwingStar, axis === turns.right);
-      turn.setFromAxisAngle(direction, weight * angle);
+      // Lead with the elbow as the canister rises, then relax the wrist after firing.
+      const clearance =
+        turns === staffRecovery
+          ? 1 - MathUtils.smoothstep(phase, 0.88, 1)
+          : turns === caseDraw || turns === caseGuard
+            ? MathUtils.smoothstep(phase, 0, 0.1) *
+              (turns === caseDraw ? 1 - MathUtils.smoothstep(phase, 0.65, 0.82) : 1)
+            : 1;
+      turn.setFromAxisAngle(direction, weight * angle * clearance);
       if (clip.name === "thrust" && axis === turns.left) {
         const windup =
           MathUtils.smoothstep(phase, 0, 0.08) *
