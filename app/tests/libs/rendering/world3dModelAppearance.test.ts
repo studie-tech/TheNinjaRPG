@@ -1785,7 +1785,9 @@ describe("3D appearance selection", () => {
     ["frost-crescent-cleaver", "axe", "cleaver"],
     ["trident", "polearm", "polearm"],
     ["weapon-c3921731e5", "polearm", undefined],
-    ["cinder-sabre", "polearm", undefined],
+    ["cinder-sabre", "heavy", undefined],
+    ["studded-war-club", "heavy", undefined],
+    ["serpent-broadsword", undefined, undefined],
     ["spear", "polearm", "spear"],
     ["foundry-crucible", undefined, "crucible"],
     ["inspection-canister", "short", undefined],
@@ -1811,6 +1813,7 @@ describe("3D appearance selection", () => {
           action,
           fitted,
         );
+        expect(piece?.broadswordGrip).toBe(fitted && id === "serpent-broadsword");
         return [piece?.rightCarry, piece?.leftCarry];
       };
       expect(fit(true, "idle")).toEqual(
