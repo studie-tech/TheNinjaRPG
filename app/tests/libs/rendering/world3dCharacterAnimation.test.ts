@@ -362,6 +362,8 @@ it.each([
 it.each([
   ["shoot", "hand-1", { rightCarry: "spear" }],
   ["slash", "hand-1", { rightCarry: "polearm" }],
+  ["slash", "hand-1", { rightCarry: "staff" }],
+  ["slash", "hand-1", { rightCarry: "longStaff" }],
   ["die", "hand1", { leftCarry: "spear" }],
   ["block", "hand1", { leftCarry: "polearm" }],
   ["punch", "hand-1", { rightCarry: "shield", shieldArm: -1 }],
