@@ -1111,7 +1111,10 @@ export const fitsWardrobeBandana = (layers: readonly Layer[]) =>
         slot === "beard" ||
         slot === "bandana" ||
         rigidSlots.has(profile) ||
-        (profile === longFoxEars && layers.some((l) => l.profile === foxTailSkirt)) ||
+        (profile === longFoxEars &&
+          layers.some(
+            (l) => l.profile === foxTailSkirt || l.profile === "kitsune-armor",
+          )) ||
         wrapGarments.has(profile),
   );
 
@@ -1196,7 +1199,7 @@ const beardClearance = new Map<string, ReadonlySet<string>>([
   ],
   ["rugged-flak-jacket", narrowMoustaches],
   ["beads", moustaches],
-  ["plate", bareChin],
+  ["plate", new Set([...bareChin, facialHair["Boxed Goatee"]])],
   ["necklace", closeCuts],
   ["kitsune-armor", shortCuts],
   [
@@ -3473,9 +3476,8 @@ const guardedLayers = new Set([
   "hood",
   "robe",
   "tabi",
-  foxTailPants,
+  ...foxTails,
   ...foxEars,
-  foxTailSkirt,
   ...starterLayers,
   "wide-hat",
   "hooded-cloak",
@@ -3506,9 +3508,8 @@ const guardClearance = new Set([
   "hood",
   "robe",
   "tabi",
-  foxTailPants,
+  ...foxTails,
   ...foxEars,
-  foxTailSkirt,
   "wide-hat",
   "ring",
   "sash",
@@ -3600,8 +3601,13 @@ const fitsGuardedOutfit = (layers: readonly Layer[]) => {
         l.slot === "CHEST" || l.profile === "scarf" || headwear.includes(l.profile),
     ) &&
     layers.some((l) => l.profile === "necklace");
-  // The tail skirt supplies the legs and has its own boot and belt fit.
-  // Some saved chest items carry this design over ordinary trousers.
+  // Some chest items supply a tail and lower garment over ordinary trousers.
+  if (
+    layers.some((l) => l.profile === foxTailShorts) &&
+    !(pants && has("CHEST", foxTailShorts) && belted && has("FEET", "boots"))
+  )
+    return false;
+  const armoredEars = kitsune && guardedLegs && has("HEAD", longFoxEars);
   const tailSkirt = has("LEGS", foxTailSkirt) || (pants && has("CHEST", foxTailSkirt));
   if (tailSkirt) {
     if (!belted || !has("FEET", "boots")) return false;
@@ -3619,7 +3625,9 @@ const fitsGuardedOutfit = (layers: readonly Layer[]) => {
     layers.some(
       (l) =>
         l.profile === foxTailSkirt ||
-        (foxEars.includes(l.profile) && !has("LEGS", foxTailPants)),
+        (foxEars.includes(l.profile) &&
+          !has("LEGS", foxTailPants) &&
+          !(armoredEars && l.profile === longFoxEars)),
     )
   )
     return false;
@@ -5191,7 +5199,11 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
       head = profile;
     } else if (
       !fitsSlot(slot, profile) &&
-      !(guarded && slot === "CHEST" && profile === foxTailSkirt) &&
+      !(
+        guarded &&
+        slot === "CHEST" &&
+        (profile === foxTailSkirt || profile === foxTailShorts)
+      ) &&
       !(separates && leatherSeparates.get(slot) === profile)
     )
       return;
