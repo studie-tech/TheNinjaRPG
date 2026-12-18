@@ -77,6 +77,7 @@ type OutfitMotionSources = {
   cloth: readonly AnimationClip[];
   gloveClearance?: CharacterBody;
   jacketGloves?: boolean;
+  plateArmor?: boolean;
   sash?: boolean;
   wideIdle?: boolean;
   armClearance?: "punch" | "weapon" | "paired" | "throw";
@@ -388,6 +389,7 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
       arms = turnForearms(arms, caseDraw, caseGuards);
     }
   }
+  if (sources.plateArmor) arms = fitPlateArms(arms, sources);
   if (sources.rightCarry === "axe" && clip.name === "block") {
     if (sources.leftCarry === "cleaver")
       arms = turnForearms(arms, splitGuard, splitGuards);
@@ -490,6 +492,42 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     if (sources.carriedLoad && clip.name !== "hurt")
       arms = turnUpperArms(arms, "carry");
   }
+  return arms;
+};
+
+const wristPitch = { rightHand: new Vector3(20, 0, 0) };
+const wristPitches = new WeakMap<AnimationClip, AnimationClip>();
+const plateRelease = { left: new Vector3(0, 15, 0) };
+const plateReleases = new WeakMap<AnimationClip, AnimationClip>();
+const edgeClearance = { leftHand: new Vector3(0, 0, 15) };
+const edgeClearances = new WeakMap<AnimationClip, AnimationClip>();
+
+// Keep the edge outside the rigid cuffs until the hand opens in a fall.
+const fitPlateArms = (
+  clip: AnimationClip,
+  { leftCarry, rightCarry }: OutfitMotionSources,
+) => {
+  const sword = leftCarry === "blade" || leftCarry === "cloakedBlade";
+  let arms = clip;
+  if (
+    (rightCarry === "shuriken" &&
+      (clip.name === "shoot" || clip.name === "crossbow" || clip.name === "die")) ||
+    (rightCarry === "axe" && sword && clip.name === "block")
+  )
+    arms = turnForearms(arms, wristPitch, wristPitches);
+  if (
+    clip.name === "die" &&
+    (leftCarry === "katana" ||
+      leftCarry === "axe" ||
+      leftCarry === "dagger" ||
+      leftCarry === "cloakedDagger")
+  )
+    return turnForearms(arms, plateRelease, plateReleases);
+  if (
+    (clip.name === "hurt" && (sword || leftCarry === "axe")) ||
+    (clip.name === "die" && sword)
+  )
+    return turnForearms(arms, edgeClearance, edgeClearances);
   return arms;
 };
 

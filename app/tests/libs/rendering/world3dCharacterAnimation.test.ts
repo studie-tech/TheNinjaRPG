@@ -670,6 +670,46 @@ it.each([
   },
 );
 
+it.each([
+  ["shoot", undefined, "shuriken", ["hand-1"]],
+  ["crossbow", undefined, "shuriken", ["hand-1"]],
+  ["die", "dagger", "shuriken", ["elbow1", "hand-1"]],
+  ["die", "katana", undefined, ["elbow1"]],
+  ["die", "blade", undefined, ["hand1"]],
+  ["block", "blade", "axe", ["hand-1"]],
+  ["hurt", "axe", "sickle", ["hand1"]],
+  ["throw", undefined, "shuriken", []],
+] as const)(
+  "fits plate during %s with %s and %s",
+  (name, leftCarry, rightCarry, joints) => {
+    const tracks = ["elbow1", "hand1", "hand-1"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 0.25, 0.6, 1],
+          Array.from({ length: 4 }, () => [0, 0, 0, 1]).flat(),
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const base = { motions: references.male, cloth: [], leftCarry, rightCarry };
+    const plain = composeCharacterOutfitMotion(clip, base);
+    const outfit = { ...base, plateArmor: true };
+    const plated = composeCharacterOutfitMotion(clip, outfit);
+    expect(composeCharacterOutfitMotion(clip, outfit)).toBe(plated);
+    for (const [i, track] of tracks.entries()) {
+      if (joints.some((joint) => track.name === `${joint}.quaternion`)) {
+        expect(plated.tracks[i]?.values.slice(4, 8)).not.toEqual(
+          plain.tracks[i]?.values.slice(4, 8),
+        );
+        if (name === "die")
+          expect(plated.tracks[i]?.values.slice(8)).toEqual(
+            plain.tracks[i]?.values.slice(8),
+          );
+      } else expect(plated.tracks[i]).toBe(plain.tracks[i]);
+    }
+  },
+);
+
 it("lifts the long staff clear of the robe only during the backswing", () => {
   const tracks = ["arm-1", "hand-1", "elbow-1", "arm1"].map(
     (bone) =>
