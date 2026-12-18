@@ -1818,24 +1818,27 @@ describe("3D appearance selection", () => {
     }
   });
 
-  it("gathers fitted ceremonial sleeves only with hand equipment", () => {
-    const wrap = profile("ceremonial-wrap");
-    const sword = profile("sword");
-    const profiles = new Map([wrap, sword].map((p) => [p.profile, p]));
-    const appearance: SpriteAppearance = {
-      version: 1,
-      body: "female",
-      layers: [{ slot: "CHEST", profile: wrap.profile, color: "gray" }],
-    };
-    const sleeves = (fitted: boolean) =>
-      characterModelAppearancePlan(appearance, profiles, "idle", fitted).find(
-        (piece) => piece.variant === wrap.variants.female.main[0],
-      )?.ceremonialSleeves;
-    expect(sleeves(true)).toBeUndefined();
-    appearance.layers.push({ slot: "HAND_1", profile: sword.profile, color: "gray" });
-    expect(sleeves(true)).toBe("female");
-    expect(sleeves(false)).toBeUndefined();
-  });
+  it.each(["ceremonial-wrap", "tide-robe"])(
+    "gathers fitted %s sleeves only with hand equipment",
+    (id) => {
+      const wrap = profile(id);
+      const sword = profile("sword");
+      const profiles = new Map([wrap, sword].map((p) => [p.profile, p]));
+      const appearance: SpriteAppearance = {
+        version: 1,
+        body: "female",
+        layers: [{ slot: "CHEST", profile: wrap.profile, color: "gray" }],
+      };
+      const sleeves = (fitted: boolean) =>
+        characterModelAppearancePlan(appearance, profiles, "idle", fitted).find(
+          (piece) => piece.variant === wrap.variants.female.main[0],
+        )?.ceremonialSleeves;
+      expect(sleeves(true)).toBeUndefined();
+      appearance.layers.push({ slot: "HAND_1", profile: sword.profile, color: "gray" });
+      expect(sleeves(true)).toBe("female");
+      expect(sleeves(false)).toBeUndefined();
+    },
+  );
 
   it("keeps the patrol spear clear with or without a cloak", () => {
     const spear = "patrol-leaf-spear";

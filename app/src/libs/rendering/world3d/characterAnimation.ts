@@ -206,6 +206,8 @@ const splitGuard = {
   leftHand: new Vector3(20, 0, 20),
   rightHand: new Vector3(0, 0, 20),
 };
+const axeGuard = { rightHand: new Vector3(0, 0, 35) };
+const axeGuards = new WeakMap<AnimationClip, AnimationClip>();
 const splitGuards = new WeakMap<AnimationClip, AnimationClip>();
 const staffRecovery = { rightHand: new Vector3(-10, 20, -20) };
 const staffPunch = { rightHand: new Vector3(21, 0, 0) };
@@ -220,6 +222,14 @@ const caseGuards = new WeakMap<AnimationClip, AnimationClip>();
 
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   let arms = fitWeaponMotion(clip, sources);
+  const pairedDaggers =
+    sources.leftCarry === "cloakedDagger" && sources.rightCarry === "cloakedDagger";
+  // Guide the off-hand blade around the hem without changing the striking arm.
+  if (
+    pairedDaggers &&
+    (clip.name === "combat" || clip.name === "slash" || clip.name === "block")
+  )
+    arms = turnUpperArms(arms, "leftPole");
   // Let the point clear the tabard on recovery without redirecting the strike.
   if (sources.rightCarry === "spear" || sources.rightCarry === "longStaff") {
     if (clip.name === "thrust") arms = turnUpperArms(arms, "poleRecovery");
@@ -236,12 +246,11 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     if (clip.name === "spellcast") arms = turnForearms(arms, caseCast, caseGuards);
     if (clip.name === "shoot") arms = turnForearms(arms, caseDraw, caseGuards);
   }
-  if (
-    sources.leftCarry === "cleaver" &&
-    sources.rightCarry === "axe" &&
-    clip.name === "block"
-  )
-    arms = turnForearms(arms, splitGuard, splitGuards);
+  if (sources.rightCarry === "axe" && clip.name === "block") {
+    if (sources.leftCarry === "cleaver")
+      arms = turnForearms(arms, splitGuard, splitGuards);
+    if (sources.leftCarry === "axe") arms = turnForearms(arms, axeGuard, axeGuards);
+  }
   if (
     sources.leftCarry === "lantern" &&
     (clip.name === "combat" || clip.name === "spellcast")
@@ -251,7 +260,8 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   if (sources.leftCarry === "fan" && (clip.name === "punch" || clip.name === "throw"))
     return turnForearms(arms, fanGuard, fanGuards);
   if (clip.name === "die") {
-    if (sources.leftCarry === "case") arms = turnUpperArms(arms, "caseRelease");
+    if (sources.leftCarry === "case" || pairedDaggers)
+      arms = turnUpperArms(arms, "caseRelease");
     if (sources.leftCarry === "bow") return turnUpperArms(arms, "bow");
     if (
       sources.leftCarry === "shield" ||
@@ -303,11 +313,7 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
       arms = turnForearms(arms, paperFanTurn[clip.name], paperFanClips);
     if (sources.leftCarry === "lantern")
       arms = turnForearms(arms, lanternTurn, lanternClips);
-    if (
-      clip.name === "idle" &&
-      sources.leftCarry === "cloakedDagger" &&
-      sources.rightCarry === "cloakedDagger"
-    ) {
+    if (clip.name === "idle" && pairedDaggers) {
       arms = turnForearms(arms, restingDaggers, restingDaggerClips);
     } else {
       if (sources.leftCarry === "cloakedDagger" && clip.name !== "idle")
