@@ -497,24 +497,50 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
 
 const wristPitch = { rightHand: new Vector3(20, 0, 0) };
 const wristPitches = new WeakMap<AnimationClip, AnimationClip>();
+const plateStarDrop = { ...wristPitch, right: new Vector3(0, -10, 0) };
+const plateStarDrops = new WeakMap<AnimationClip, AnimationClip>();
+const plateAxeCast = { leftHand: new Vector3(-7, 8, -8) };
+const plateAxeCasts = new WeakMap<AnimationClip, AnimationClip>();
+const plateBowDrop = { rightHand: new Vector3(0, 5, 0) };
+const plateBowDrops = new WeakMap<AnimationClip, AnimationClip>();
+const plateClearance = { left: new Vector3(0, 10, 0) };
+const plateClearances = new WeakMap<AnimationClip, AnimationClip>();
 const plateRelease = { left: new Vector3(0, 15, 0) };
 const plateReleases = new WeakMap<AnimationClip, AnimationClip>();
 const edgeClearance = { leftHand: new Vector3(0, 0, 15) };
 const edgeClearances = new WeakMap<AnimationClip, AnimationClip>();
 
-// Keep the edge outside the rigid cuffs until the hand opens in a fall.
+// Rigid cuffs and hip plates leave less room for the wrist and the off-hand tip.
+// Apply each side independently so paired weapons retain both adjustments.
 const fitPlateArms = (
   clip: AnimationClip,
   { leftCarry, rightCarry }: OutfitMotionSources,
 ) => {
   const sword = leftCarry === "blade" || leftCarry === "cloakedBlade";
   let arms = clip;
-  if (
+  if (clip.name === "die" && rightCarry === "shuriken")
+    arms = turnForearms(arms, plateStarDrop, plateStarDrops);
+  else if (clip.name === "die" && rightCarry === "bow")
+    arms = turnForearms(arms, plateBowDrop, plateBowDrops);
+  else if (
     (rightCarry === "shuriken" &&
-      (clip.name === "shoot" || clip.name === "crossbow" || clip.name === "die")) ||
+      (clip.name === "shoot" || clip.name === "crossbow")) ||
     (rightCarry === "axe" && sword && clip.name === "block")
   )
     arms = turnForearms(arms, wristPitch, wristPitches);
+  if (clip.name === "punch" && leftCarry === "spear" && rightCarry === "bow")
+    return turnUpperArms(arms, "bowPunch");
+  if (clip.name === "spellcast" && leftCarry === "axe")
+    return turnForearms(arms, plateAxeCast, plateAxeCasts);
+  if (
+    (clip.name === "slash" && sword) ||
+    (clip.name === "hurt" &&
+      (leftCarry === "fan" || (leftCarry === "spear" && rightCarry === "axe"))) ||
+    (clip.name === "block" && leftCarry === "bow") ||
+    (clip.name === "thrust" && leftCarry === "spear" && rightCarry === "bow") ||
+    (clip.name === "die" && leftCarry === "whip")
+  )
+    return turnForearms(arms, plateClearance, plateClearances);
   if (
     clip.name === "die" &&
     (leftCarry === "katana" ||
@@ -922,7 +948,13 @@ const turnForearms = (
         (turns === shaftDraw || turns === poleDraw || turns === staffRecovery) &&
         clip.name === "shoot"
           ? MathUtils.smoothstep(phase, 0.58, 0.76)
-          : weaponTurnWeight(clip.name, phase, throwingStar, axis === turns.right);
+          : weaponTurnWeight(
+              clip.name,
+              phase,
+              throwingStar,
+              axis === turns.right,
+              turns === plateClearance,
+            );
       // Lead with the elbow as the canister rises, then relax the wrist after firing.
       const clearance =
         turns === whipLift && clip.name === "shoot"
@@ -937,7 +969,8 @@ const turnForearms = (
       // Roll the star past the hair while the elbow straightens for release.
       const reach = axis === starWrist ? 1 - weight : weight;
       turn.setFromAxisAngle(direction, reach * angle * clearance);
-      if (clip.name === "thrust" && axis === turns.left) {
+      // The supporting spear already follows the thrust windup on the base clip.
+      if (clip.name === "thrust" && axis === turns.left && turns !== plateClearance) {
         const windup =
           MathUtils.smoothstep(phase, 0, 0.08) *
           (1 - MathUtils.smoothstep(phase, 0.36, 0.52));
@@ -964,7 +997,14 @@ const weaponTurnWeight = (
   phase: number,
   throwingStar: boolean,
   right: boolean,
+  plateRecovery = false,
 ) => {
+  // The supporting sword passes the hip on recovery, after the attacking swing.
+  if (name === "slash" && plateRecovery)
+    return (
+      MathUtils.smoothstep(phase, 0.53, 0.65) *
+      (1 - MathUtils.smoothstep(phase, 0.75, 0.9))
+    );
   if (name === "slash")
     return (
       MathUtils.smoothstep(phase, 0, 0.12) *
