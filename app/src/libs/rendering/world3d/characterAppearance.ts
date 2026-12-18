@@ -1160,6 +1160,8 @@ const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) 
 
 const rightCarryFor = (layer: SpriteLayer, drapedBack: boolean) => {
   switch (layer.profile) {
+    case "streamered-leaf-spear":
+    case "leaf-spear":
     case "patrol-leaf-spear":
       return "spear" as const;
     case "whip":
@@ -1394,6 +1396,7 @@ const characterModelPiece = (
     meshes: [...meshes],
     canonicalHands: plan.canonicalHands,
     canisterGrip: plan.canisterGrip,
+    cardFanGrip: plan.leftCarry === "paperFan" || plan.leftCarry === "cloakedPaperFan",
     axeGrip: plan.axeGrip,
     shieldArm: plan.shieldArm,
     attachments: plan.variant.attachments.map((entry) => ({

@@ -1775,6 +1775,10 @@ describe("3D appearance selection", () => {
   it.each([
     ["whip", "whip", undefined],
     ["elemental-staff", "longStaff", undefined],
+    ["jewel-staff", "longStaff", undefined],
+    ["leaf-spear", "spear", undefined],
+    ["streamered-leaf-spear", "spear", undefined],
+    ["seal-card-fan", undefined, "paperFan"],
     ["sickle", "sickle", "axe"],
     ["axe", "axe", "axe"],
     ["frost-crescent-cleaver", "axe", "axe"],
