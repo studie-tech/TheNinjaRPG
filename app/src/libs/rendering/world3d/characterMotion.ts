@@ -13,6 +13,10 @@ import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEqui
 import { sampleCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import { sampleCharacterEyes } from "@/libs/rendering/world3d/characterShading";
 import {
+  type TravelStride,
+  walkBlendLift,
+} from "@/libs/rendering/world3d/characterWalk";
+import {
   retargetHumanMotion,
   type TravelGait,
 } from "@/libs/rendering/world3d/humanMotion";
@@ -53,6 +57,7 @@ export const createCharacterModelMotion = async (options: {
   const movement = movementOf(initial);
   const entry = (model: Model) => ({
     model,
+    ground: model.root.position.y,
     mixer: new AnimationMixer(model.root),
     clips: new Map<CharacterAnimationName, AnimationClip>(),
     strides: new Map<TravelGait, AnimationClip>(),
@@ -91,8 +96,10 @@ export const createCharacterModelMotion = async (options: {
   const readyClip = (
     layout: ReturnType<typeof entry>,
     animation: CharacterAnimationName,
+    gait?: TravelGait,
   ) => {
-    const clip = layout.clips.get(animation);
+    const clip =
+      gait && gait !== "walk" ? layout.strides.get(gait) : layout.clips.get(animation);
     return clip && isCharacterClothReady(layout.model.root, clip) ? clip : undefined;
   };
   let shown = entry(initial);
@@ -117,7 +124,9 @@ export const createCharacterModelMotion = async (options: {
         clip: AnimationClip;
         animation: CharacterAnimationName;
         loop: boolean;
+        secondary?: AnimationClip;
         time?: number;
+        weight?: number;
       }
     | undefined;
   const releaseModel = (record: (typeof models)[number]) => {
@@ -302,7 +311,7 @@ export const createCharacterModelMotion = async (options: {
         animation: CharacterAnimationName,
         seconds: number,
         loop = true,
-        gait: TravelGait = "walk",
+        stride?: TravelStride,
       ) => {
         if (disposed || failed(animation)) return false;
         const compatible = (record: (typeof models)[number]) =>
@@ -315,15 +324,17 @@ export const createCharacterModelMotion = async (options: {
         // The visible pose can keep playing while a queued action loads its grip.
         // An optional detail change for that pose must not cancel the action.
         if (!preferred && !loading) void loadLayout(animation);
-        const stride = animation === "walk" && selected?.strides.get(gait);
-        const clip =
-          stride && selected && isCharacterClothReady(selected.model.root, stride)
-            ? stride
-            : selected?.clips.get(animation);
-        if (!clip || !selected) {
+        if (!selected) {
           void prepare(animation);
           return false;
         }
+        const travel = animation === "walk" ? stride : undefined;
+        const primary = travel && readyClip(selected, animation, travel.gait);
+        const clip = primary ?? selected.clips.get(animation);
+        if (!clip) return false;
+        const blend = primary && travel?.blend;
+        const secondary = blend && readyClip(selected, animation, blend.gait);
+        const weight = secondary && blend ? blend.weight : 0;
         if (selected !== shown) {
           shown.model.root.removeFromParent();
           shown = selected;
@@ -332,6 +343,7 @@ export const createCharacterModelMotion = async (options: {
         if (
           active?.model !== shown ||
           active.clip !== clip ||
+          active.secondary !== secondary ||
           active.animation !== animation ||
           active.loop !== loop
         ) {
@@ -340,7 +352,8 @@ export const createCharacterModelMotion = async (options: {
           action.reset().setLoop(loop ? LoopRepeat : LoopOnce, loop ? Infinity : 1);
           action.clampWhenFinished = !loop;
           action.play();
-          active = { model: shown, clip, animation, loop };
+          if (secondary) shown.mixer.clipAction(secondary).reset().play();
+          active = { model: shown, clip, secondary, animation, loop };
         }
         const action = shown.mixer.clipAction(clip),
           elapsed = Number.isFinite(seconds) ? Math.max(0, seconds) : 0,
@@ -350,11 +363,29 @@ export const createCharacterModelMotion = async (options: {
               : elapsed,
           time = loop ? playback % clip.duration : Math.min(playback, clip.duration);
         // Reduced-motion scenes and completed falls retain their pose while other actors and effects advance.
-        if (active.time !== time) {
+        if (active.time !== time || active.weight !== weight) {
           action.enabled = true;
           action.paused = false;
+          if (active.weight !== weight) {
+            action.setEffectiveWeight(1 - weight);
+            if (secondary) shown.mixer.clipAction(secondary).setEffectiveWeight(weight);
+            active.weight = weight;
+          }
           shown.mixer.setTime(playback);
-          sampleCharacterEquipment(shown.model.root, shown.mixer, clip, action.time);
+          if (shown.strides.size)
+            shown.model.root.position.y =
+              shown.ground +
+              (travel?.gait === "walk" && secondary
+                ? walkBlendLift(time / clip.duration, weight)
+                : 0);
+          sampleCharacterEquipment(
+            shown.model.root,
+            shown.mixer,
+            clip,
+            action.time,
+            secondary,
+            weight,
+          );
           active.time = time;
         }
         sampleCharacterEyes(shown.model.root, animation, elapsed);

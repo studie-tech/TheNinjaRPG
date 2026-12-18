@@ -529,7 +529,7 @@ it.each([true, false])(
     const frame = (elapsed: number, delta: number, reduced = false) =>
       f.actors.update(1000 + elapsed, delta, reduced, steps);
     frame(0, 0);
-    expect(render).toHaveBeenLastCalledWith("walk", 0);
+    expect(render).toHaveBeenLastCalledWith("walk", 0, true, { gait: "walk" });
     expect(record.model!.root.rotation.y).toBeCloseTo(0);
     frame(40, 0.04);
     expect(record.model!.root.rotation.y).toBeCloseTo(Math.PI / 4);
