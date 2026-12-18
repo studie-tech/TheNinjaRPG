@@ -97,6 +97,7 @@ export const createWorldWindMaterials = (
     const toLocal = transform.clone().invert();
     const uniforms = {
       worldWind: { value: new Vector4() },
+      worldViewTarget: { value: new Vector4(0, 0, 0, 0) },
       worldWindBase: { value: new Vector3(0, bounds.min.y, 0).applyMatrix4(toLocal) },
       worldWindTop: { value: new Vector3(0, bounds.max.y, 0).applyMatrix4(toLocal) },
     };
@@ -105,12 +106,13 @@ export const createWorldWindMaterials = (
       material: T,
       before = material.onBeforeCompile,
       key = material.customProgramCacheKey(),
+      colourPass = false,
     ) => {
       material.onBeforeCompile = (shader, renderer) => {
         before.call(material, shader, renderer);
         Object.assign(shader.uniforms, uniforms);
         shader.vertexShader =
-          `uniform vec4 worldWind;\nuniform vec3 worldWindBase, worldWindTop;\n${shader.vertexShader}`
+          `uniform vec4 worldWind, worldViewTarget;\nuniform vec3 worldWindBase, worldWindTop;\n${shader.vertexShader}`
             .replace(/void main\(\)\s*\{/, `$&\n${windSample(ratio)}`)
             .replace(
               "#include <begin_vertex>",
@@ -127,15 +129,25 @@ export const createWorldWindMaterials = (
              transformedNormal = normalMatrix * transformedNormal;`,
               ),
             );
+        if (colourPass)
+          shader.vertexShader = shader.vertexShader.replace(
+            "#include <project_vertex>",
+            `#include <project_vertex>\n${clearSightLine}`,
+          );
       };
-      material.customProgramCacheKey = () => `${key}/world-wind-${ratio}-v1`;
+      material.customProgramCacheKey = () => `${key}/world-wind-${ratio}-${colourPass}`;
       owned.push(material);
       return material;
     };
     const colour = (material: Material) => {
       const derived = material.clone();
       derived.onBeforeRender = material.onBeforeRender;
-      return patch(derived, material.onBeforeCompile, material.customProgramCacheKey());
+      return patch(
+        derived,
+        material.onBeforeCompile,
+        material.customProgramCacheKey(),
+        true,
+      );
     };
     return {
       uniforms,
@@ -182,6 +194,10 @@ export const createWorldWindMaterials = (
         shadow = mesh.onBeforeShadow;
       mesh.onBeforeRender = function (...args) {
         render.apply(this, args);
+        const target = args[2]?.userData?.travelTarget;
+        const eye = part.uniforms.worldViewTarget.value;
+        if (target instanceof Vector3) eye.set(target.x, target.y, target.z, 1);
+        else eye.w = 0;
         bind();
       };
       mesh.onBeforeShadow = function (...args) {
@@ -214,6 +230,23 @@ export const createWorldWindMaterials = (
     },
   };
 };
+
+// Hide only the intervening plant in the colour pass. Its shadow and the
+// rest of the batch keep their original transforms, even in a dense grove.
+const clearSightLine = `
+  if (worldViewTarget.w > 0.) {
+    vec3 stem = (modelMatrix * instanceMatrix * vec4(worldWindBase,1.)).xyz;
+    float height = (modelMatrix * instanceMatrix * vec4(worldWindTop,1.)).y - stem.y;
+    vec3 arm = cameraPosition - worldViewTarget.xyz;
+    if (height > 1.25 && dot(arm,arm) < 400.) {
+      float t = clamp(dot(stem.xz-worldViewTarget.xz, arm.xz)/max(dot(arm.xz,arm.xz),.001),0.,1.);
+      vec3 eyeLine = worldViewTarget.xyz + t*arm;
+      float radius = height*.32+.14;
+      if (distance(stem.xz,eyeLine.xz) < radius && eyeLine.y < stem.y+height+.2
+        && eyeLine.y > stem.y-.15 && (t > 0. || distance(stem.xz,eyeLine.xz)<.48))
+        gl_Position = vec4(0.,0.,2.,1.);
+    }
+  }`;
 
 const windSample = (ratio: number) => `
   vec3 worldWindLocalOffset = vec3(0.);

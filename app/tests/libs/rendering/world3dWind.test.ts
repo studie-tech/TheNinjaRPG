@@ -22,7 +22,7 @@ import { createWorldWind3d } from "@/libs/rendering/world3d/wind";
 const compile = (material: Material) => {
   const shader = {
     vertexShader:
-      "void main() {\n#include <beginnormal_vertex>\n#include <defaultnormal_vertex>\n#include <begin_vertex>\n#include <worldpos_vertex>\n}",
+      "void main() {\n#include <beginnormal_vertex>\n#include <defaultnormal_vertex>\n#include <begin_vertex>\n#include <project_vertex>\n#include <worldpos_vertex>\n}",
     fragmentShader: "#include <lights_fragment_end>",
     uniforms: {} as Record<string, { value: unknown }>,
   };
@@ -92,6 +92,7 @@ const fixture = (compact = false) => {
   };
   return {
     sourceRender,
+    camera,
     template,
     geometry,
     texture,
@@ -300,4 +301,23 @@ it("leaves rigid scenery without bend programs or enlarged bounds and rejects un
   rigid.dispose();
   geometry.dispose();
   material.dispose();
+});
+
+it("clears the camera sightline in the foliage colour pass without cutting holes in shadows", () => {
+  const f = fixture();
+  try {
+    const mesh = f.meshes[0]!;
+    const paint = compile(mesh.material as Material);
+    f.camera.userData.travelTarget = new Vector3(1, 2, 3);
+    f.beforeColour(mesh);
+    const target = paint.uniforms.worldViewTarget!.value as Vector4;
+    expect(target.toArray()).toEqual([1, 2, 3, 1]);
+    expect(paint.vertexShader).toContain("eyeLine");
+    expect(compile(mesh.customDepthMaterial!).vertexShader).not.toContain("eyeLine");
+    delete f.camera.userData.travelTarget;
+    f.beforeColour(mesh);
+    expect(target.w).toBe(0);
+  } finally {
+    f.dispose();
+  }
 });

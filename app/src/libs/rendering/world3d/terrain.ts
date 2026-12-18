@@ -18,6 +18,12 @@ export const worldGroundPoint = (
   z: (-point.y * Math.sqrt(3) * WORLD_HEX_RADIUS) / (hexWidth * HEX_ASPECT_RATIO),
 });
 
+/** Map a physical ground contact back into the authored sector grid. */
+export const sectorGroundPoint = (point: { x: number; z: number }, width: number) => ({
+  x: (point.x * width) / (2 * WORLD_HEX_RADIUS),
+  y: (-point.z * width * HEX_ASPECT_RATIO) / (Math.sqrt(3) * WORLD_HEX_RADIUS),
+});
+
 /** Terrain and actors share this physical height, including the recessed water surface. */
 export const worldGroundHeight = (tile: TerrainHex) =>
   tile.spec?.isWater

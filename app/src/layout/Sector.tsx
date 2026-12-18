@@ -55,7 +55,7 @@ import { MapLocationActions } from "@/layout/MapLocationActions";
 import Modal from "@/layout/Modal";
 import { MapAnchored } from "@/layout/map/MapAnchored";
 import { MapSpeech, type SpeechAvoid } from "@/layout/map/MapSpeech";
-import { TravelStick, TravelViewButton } from "@/layout/map/TravelControls";
+import { TravelCameraReset, TravelStick } from "@/layout/map/TravelControls";
 import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import RaidBrowser from "@/layout/RaidBrowser";
 import { useOpenRewardChoice } from "@/layout/RewardChoice";
@@ -266,7 +266,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     "sectorZoom",
     null,
   );
-  const [following, setFollowing] = useState(false);
   const liveZoomRef = useRef<number | null>(null);
   const cameraFocusRef = useRef<MapAnchor | null>(null);
   // Global travel lands a tutorial player within a few tiles of the capture
@@ -455,7 +454,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     prepareUserUpdate,
   } = useRequiredUserDataSelector(selectUserWithoutPosition);
   const userData = profile ? userRef.current : undefined;
-  const thirdPerson = following && !isTutorialActive(profile);
+  // Guided lessons frame the speaker and the next required tile together.
+  const thirdPerson = !isTutorialActive(profile);
   const shareFooting = useSceneMutation({
     mutationKey: getMutationKey(api.travel.shareFooting),
     mutationFn: (point: SectorFooting) =>
@@ -2963,11 +2963,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           onPreviewWeatherChange={setWeatherPreview}
         />
       )}
-      {!isTutorialActive(profile) && travel.isReady && (
-        <TravelViewButton
-          thirdPerson={thirdPerson}
-          toggle={() => setFollowing((value) => !value)}
-        />
+      {thirdPerson && travel.isReady && (
+        <TravelCameraReset reset={() => travel.scene.current?.resetCamera()} />
       )}
       {isWorldExpanded && (
         <Button
