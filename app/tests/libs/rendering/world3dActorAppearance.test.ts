@@ -770,6 +770,14 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
   for (const [profile, file] of [
+    [
+      "unkei-no-kami",
+      "ai-sprite-20261019-v3-6NVIZ4OQm9WFgHgXKqVIW-main-2d9263002e18.webp",
+    ],
+    [
+      "unkei-no-kami",
+      "ai-sprite-20261019-v3-6NVIZ4OQm9WFgHgXKqVIW-thumbnail-56e7f95e9fe4.png",
+    ],
     ["thornelure", "ai-sprite-20261018-eag7ofEvBUiO9nDfhuY1x-main-8c900bc0ebd4.webp"],
     [
       "thornelure",
