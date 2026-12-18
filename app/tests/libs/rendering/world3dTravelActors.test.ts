@@ -180,6 +180,121 @@ it("retains a moving actor through reordered appearance fields and scale changes
   expect(f.loaded[0]?.dispose).toHaveBeenCalledTimes(1);
 });
 
+it("continues a stride in the visible outfit until its replacement is ready", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const record = f.actors.records.get("user:other")!;
+  const original = record.model!;
+  const steps = new Map([
+    [
+      "other",
+      {
+        from: { sector: 724, x: 2, y: 2 },
+        to: { sector: 724, x: 3, y: 2 },
+        startedAt: 1000,
+        direction: "horizontal" as const,
+        facing: 1 as const,
+      },
+    ],
+  ]);
+  const walk = (phase: number) =>
+    f.actors.update(1000 + SECTOR_WALK_STEP_MS * phase, 1 / 60, false, steps);
+  walk(0);
+  walk(0.2);
+  const gait = record.gait;
+  expect(gait).toBeGreaterThan(0);
+  const held = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => held.promise);
+  f.snapshot.users[0]!.spriteAppearance = resolveSpriteAppearance({
+    attributes: ["Bald"],
+  });
+  f.actors.sync(f.snapshot);
+  walk(0.4);
+  expect(original.root.parent).toBe(record.root);
+  expect(record.root.parent).toBe(f.actors.container);
+  expect(record.gait).toBeGreaterThan(gait);
+  expect(f.loaded[0]?.dispose).not.toHaveBeenCalled();
+  const next = model();
+  held.resolve(next);
+  await settle();
+  walk(0.6);
+  expect(f.actors.records.get("user:other")).toBe(record);
+  expect(record.model?.root.parent).toBe(record.root);
+  expect(record.model?.root.children).toContain(next.root);
+  expect(record.gait).toBeGreaterThan(gait);
+  expect(original.root.parent).toBeNull();
+  expect(f.loaded[0]?.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("cancels a superseded outfit and reuses the visible rig on a quick revert", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const user = f.snapshot.users[0]!;
+  const appearance = user.spriteAppearance;
+  const original = f.actors.records.get("user:other")!.model;
+  const held = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => held.promise);
+  user.spriteAppearance = resolveSpriteAppearance({ attributes: ["Bald"] });
+  f.actors.sync(f.snapshot);
+  f.update(1050);
+  user.spriteAppearance = appearance;
+  f.actors.sync(f.snapshot);
+  f.update(1100);
+  expect(f.load.mock.calls[1]![2].aborted).toBe(true);
+  const stale = model();
+  held.resolve(stale);
+  await settle();
+  expect(stale.dispose).toHaveBeenCalledTimes(1);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(f.actors.records.get("user:other")?.model).toBe(original);
+});
+
+it("keeps the previous outfit through a failed replacement and retries once due", async () => {
+  vi.spyOn(performance, "now").mockReturnValue(1000);
+  const f = fixture();
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const record = f.actors.records.get("user:other")!;
+  const original = record.model!;
+  const image = vi.spyOn(billboards, "loadWorldBillboard");
+  f.load.mockRejectedValueOnce(new Error("Missing outfit"));
+  f.snapshot.users[0]!.spriteAppearance = resolveSpriteAppearance({
+    attributes: ["Bald"],
+  });
+  f.actors.sync(f.snapshot);
+  f.update(1100);
+  await settle();
+  f.update(30999);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(image).not.toHaveBeenCalled();
+  expect(record.model).toBe(original);
+  expect(original.root.parent).toBe(record.root);
+  f.update(31000);
+  await settle();
+  expect(f.load).toHaveBeenCalledTimes(3);
+  expect(record.model).not.toBe(original);
+  expect(record.model?.root.parent).toBe(record.root);
+  expect(record.retry).toBeUndefined();
+  expect(f.loaded[0]?.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("drops the previous look immediately when the traveller becomes masked", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const user = f.snapshot.users[0]!;
+  user.isMasked = true;
+  f.actors.sync(f.snapshot);
+  expect(f.loaded[0]?.dispose).toHaveBeenCalledTimes(1);
+  expect(f.actors.records.get("user:other")?.model).toBeUndefined();
+});
+
 it("defers off-screen downloads, pauses retained poses and releases distant rigs after a grace period", async () => {
   const f = fixture();
   f.update(1000);
