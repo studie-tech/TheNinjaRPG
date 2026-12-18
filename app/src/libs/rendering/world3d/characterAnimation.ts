@@ -83,6 +83,8 @@ type OutfitMotionSources = {
   shieldArm?: 1 | -1;
   raisedGrip?: "staff" | "wide" | "lantern" | "shield";
   leftCarry?:
+    | "flail"
+    | "saber"
     | "katana"
     | "whip"
     | "club"
@@ -283,7 +285,7 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     )
       arms = turnUpperArms(arms, "rightClearance");
   }
-  // The sickle shares the carry pose but its hooked blade only needs the thrust turn.
+  // The sickle shares the axe wrist turn only during a thrust.
   const offHandAxe = sources.leftCarry === "axe" || sources.leftCarry === "sickle";
   if (
     sources.leftCarry === "axe" ||
@@ -423,11 +425,18 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
       sources.rightCarry === "staff")
   )
     arms = turnForearms(arms, poleSweep, poleSweeps);
-  if (
-    (sources.leftCarry === "polearm" || sources.leftCarry === "spear") &&
-    (clip.name === "block" || clip.name === "die")
-  )
+  const shaft = sources.leftCarry === "polearm" || sources.leftCarry === "spear";
+  const hooked = sources.leftCarry === "sickle" || sources.leftCarry === "flail";
+  if (clip.name === "block" && (shaft || hooked))
     arms = turnForearms(arms, poleGuard, poleGuards);
+  if (clip.name === "die") {
+    // Lift the butt of a long shaft clear of the thigh before the hand opens.
+    if (shaft) {
+      arms = turnUpperArms(arms, "shaftRelease");
+      arms = turnForearms(arms, poleDrop, poleDrops);
+    } else if (hooked || sources.leftCarry === "fan" || sources.leftCarry === "saber")
+      arms = turnForearms(arms, wideDrop, wideDrops);
+  }
   if (sources.shieldArm === -1 && sources.rightCarry === "shield") {
     if (clip.name === "punch") arms = turnForearms(arms, shieldPunch, shieldTurns);
     if (clip.name === "hurt" || clip.name === "crossbow")
@@ -507,6 +516,10 @@ const poleDraws = new WeakMap<AnimationClip, AnimationClip>();
 const poleSweep = { rightHand: new Vector3(-15, 15, -15) };
 const poleGuard = { leftHand: new Vector3(0, -15, 15) };
 const poleSweeps = new WeakMap<AnimationClip, AnimationClip>();
+const poleDrop = { left: new Vector3(0, 30, 0), leftHand: new Vector3(0, -25, 15) };
+const wideDrop = { left: new Vector3(0, 40, 0), leftHand: new Vector3(0, 0, 15) };
+const poleDrops = new WeakMap<AnimationClip, AnimationClip>();
+const wideDrops = new WeakMap<AnimationClip, AnimationClip>();
 const poleGuards = new WeakMap<AnimationClip, AnimationClip>();
 
 // Angle an armored grip away from the opposite weapon and the shin.
@@ -594,6 +607,7 @@ const upperArmClips = {
   bow: upperArmFit(1, Math.hypot(35, 40), new Vector3(0, 35, 40)),
   caseRelease: upperArmFit(1, 18, new Vector3(-2, 2, -1)),
   rimRelease: upperArmFit(1, Math.hypot(20, 10), new Vector3(0, 2, 1)),
+  shaftRelease: upperArmFit(1, Math.hypot(15, 10), new Vector3(0, 3, 2)),
   swordRelease: upperArmFit(1, Math.hypot(28, 13), new Vector3(0, 28, -13)),
   leftGuard: upperArmFit(1, 10, new Vector3(0, 1, 0)),
   leftRelease: upperArmFit(1, 25, new Vector3(0, 1, 0)),
@@ -682,6 +696,7 @@ const upperArmWeight = (
     fit === "bow" ||
     fit === "rimRelease" ||
     fit === "shieldRelease" ||
+    fit === "shaftRelease" ||
     fit === "swordRelease" ||
     fit === "leftRelease" ||
     fit === "bladeRelease" ||

@@ -1172,7 +1172,10 @@ const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) 
   if (layer.profile === "whip") return "whip" as const;
   if (layer.profile === "ampoule-toolcase") return "case" as const;
   if (layer.profile === "foundry-crucible") return "crucible" as const;
-  if (layer.profile === "spear") return "spear" as const;
+  if (layer.profile === "saber") return "saber" as const;
+  if (layer.profile === "flail") return "flail" as const;
+  if (layer.profile === "spear" || layer.profile === "weapon-a40f5c2bc7")
+    return "spear" as const;
   if (layer.profile === "trident") return "polearm" as const;
   if (layer.profile === "frost-crescent-cleaver") return "cleaver" as const;
   if (layer.profile === "sickle") return "sickle" as const;
