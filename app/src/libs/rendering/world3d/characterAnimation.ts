@@ -83,6 +83,9 @@ type OutfitMotionSources = {
   shieldArm?: 1 | -1;
   raisedGrip?: "staff" | "wide" | "lantern" | "shield";
   leftCarry?:
+    | "katana"
+    | "whip"
+    | "club"
     | "paired"
     | "paperFan"
     | "cloakedPaperFan"
@@ -240,6 +243,7 @@ const caseGuards = new WeakMap<AnimationClip, AnimationClip>();
 
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   let arms = fitWeaponMotion(clip, sources);
+  const offHandBlade = sources.leftCarry === "blade" || sources.leftCarry === "katana";
   if (
     sources.rightCarry === "blade" &&
     !sources.leftCarry &&
@@ -250,9 +254,19 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   const polearm = sources.rightCarry === "polearm" || sources.rightCarry === "heavy";
   if (sources.rightCarry === "heavy" && clip.name === "block")
     arms = turnUpperArms(arms, "rightCarryClearance");
+  if (clip.name === "block" && (offHandBlade || sources.leftCarry === "club"))
+    arms = turnUpperArms(arms, "leftGuard");
   if (sources.leftCarry === "paired" && clip.name === "block")
     arms = turnUpperArms(arms, "leftClearance");
   if (clip.name === "die") {
+    // Angle the blade away from the sleeve as the hand lets go.
+    if (sources.leftCarry === "blade") arms = turnUpperArms(arms, "swordRelease");
+    if (
+      sources.leftCarry === "katana" ||
+      sources.leftCarry === "whip" ||
+      sources.leftCarry === "club"
+    )
+      arms = turnUpperArms(arms, "leftRelease");
     // Open the off hand before release so the falling edge misses the sleeve and thigh.
     if (
       sources.leftCarry === "cloakedShield" ||
@@ -309,7 +323,7 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     arms = turnUpperArms(arms, "highGuard");
   if (clip.name === "spellcast") {
     if (blade || longStaff) arms = turnUpperArms(arms, "highGuard");
-    if (sources.leftCarry === "blade" || sources.leftCarry === "cloakedBlade")
+    if (offHandBlade || sources.leftCarry === "cloakedBlade")
       arms = turnUpperArms(arms, "leftBlade");
   }
   // Keep the trailing shaft outside the hip while stepping or recoiling.
@@ -580,6 +594,10 @@ const upperArmClips = {
   bow: upperArmFit(1, Math.hypot(35, 40), new Vector3(0, 35, 40)),
   caseRelease: upperArmFit(1, 18, new Vector3(-2, 2, -1)),
   rimRelease: upperArmFit(1, Math.hypot(20, 10), new Vector3(0, 2, 1)),
+  swordRelease: upperArmFit(1, Math.hypot(28, 13), new Vector3(0, 28, -13)),
+  leftGuard: upperArmFit(1, 10, new Vector3(0, 1, 0)),
+  leftRelease: upperArmFit(1, 25, new Vector3(0, 1, 0)),
+  leftStride: upperArmFit(1, 17),
   bladeRelease: upperArmFit(1, Math.hypot(14, 14), new Vector3(0, 1, 1)),
   axeRelease: upperArmFit(1, Math.hypot(7, 7, 7), new Vector3(-1, 1, -1)),
   shieldRelease: upperArmFit(1, 40, new Vector3(-3, 4, 0)),
@@ -595,6 +613,11 @@ type CarryFits<Hand extends "leftCarry" | "rightCarry"> = Partial<
   >
 >;
 const leftAxeCarry = { walk: "leftCloakRecoil", hurt: "leftSwing" } as const;
+const leftBladeCarry = {
+  idle: "leftBlade",
+  walk: "leftStride",
+  hurt: "leftClearance",
+} as const;
 const leftCarryFits: CarryFits<"leftCarry"> = {
   dagger: { walk: "leftBlade" },
   paired: { idle: "leftClearance", walk: "leftBlade", hurt: "leftClearance" },
@@ -610,7 +633,8 @@ const leftCarryFits: CarryFits<"leftCarry"> = {
   cleaver: leftAxeCarry,
   cloakedShield: { idle: "leftShield", walk: "leftWideCarry", hurt: "leftCloakRecoil" },
   cloakedBlade: { idle: "leftCloak", walk: "leftCloakWalk", hurt: "leftCloakRecoil" },
-  blade: { idle: "leftBlade", walk: "leftBlade", hurt: "leftClearance" },
+  blade: leftBladeCarry,
+  katana: leftBladeCarry,
   fan: { idle: "leftClearance", walk: "leftWideCarry", hurt: "leftClearance" },
 };
 const staffCarry = {
@@ -658,6 +682,8 @@ const upperArmWeight = (
     fit === "bow" ||
     fit === "rimRelease" ||
     fit === "shieldRelease" ||
+    fit === "swordRelease" ||
+    fit === "leftRelease" ||
     fit === "bladeRelease" ||
     fit === "axeRelease" ||
     fit === "caseRelease"

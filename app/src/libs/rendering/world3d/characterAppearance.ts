@@ -1167,6 +1167,9 @@ const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) 
   if (layer.profile === "seal-card-fan")
     return drapedBack ? ("cloakedPaperFan" as const) : ("paperFan" as const);
   if (layer.profile === "ceremonial-lantern") return "lantern" as const;
+  if (!drapedBack && layer.profile === "katana") return "katana" as const;
+  if (layer.profile === "club") return "club" as const;
+  if (layer.profile === "whip") return "whip" as const;
   if (layer.profile === "ampoule-toolcase") return "case" as const;
   if (layer.profile === "foundry-crucible") return "crucible" as const;
   if (layer.profile === "spear") return "spear" as const;
