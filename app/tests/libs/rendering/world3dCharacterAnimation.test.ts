@@ -20,6 +20,42 @@ import { shieldTilt } from "@/libs/rendering/world3d/characterShield";
 import type { CharacterModelGrip } from "@/validators/characterModel";
 import { characterModelProfileValidator } from "@/validators/characterModel";
 
+it.each(["idle", "crossbow"] as const)(
+  "closes only the occupied fitted left hand during %s",
+  (name) => {
+    const tracks = ["hand1", "digit10", "tip13", "thumb1", "digit-10"].map(
+      (bone) =>
+        new QuaternionKeyframeTrack(
+          `${bone}.quaternion`,
+          [0, 1],
+          [0, 0, 0, 1, 0, 0, 0, 1],
+        ),
+    );
+    const clip = new AnimationClip(name, 1, tracks);
+    const empty = { motions: references.female, cloth: [] };
+    const held = { ...empty, fittedLeftGrip: true };
+    const fitted = composeCharacterOutfitMotion(clip, held);
+    expect(composeCharacterOutfitMotion(clip, held)).toBe(fitted);
+    expect(composeCharacterOutfitMotion(clip, empty)).toBe(clip);
+    expect(fitted.tracks.find((track) => track.name === tracks[0]?.name)).toBe(
+      tracks[0],
+    );
+    expect(fitted.tracks.find((track) => track.name === tracks[4]?.name)).toBe(
+      tracks[4],
+    );
+    for (const bone of ["digit10", "tip13", "thumb1"]) {
+      const track = fitted.tracks.find((track) => track.name === `${bone}.quaternion`);
+      expect(track?.values.slice(0, 4)).toEqual(track?.values.slice(4));
+      expect(track?.values[2]).toBeLessThan(bone === "thumb1" ? -0.05 : -0.55);
+    }
+    expect(fitted.tracks).toHaveLength(11);
+    for (const action of ["combat", "shoot", "die"]) {
+      const authored = new AnimationClip(action, 1, tracks);
+      expect(composeCharacterOutfitMotion(authored, held)).toBe(authored);
+    }
+  },
+);
+
 it("clears raised jewelry before kneeling and restores palm clearance before landing", () => {
   const values = Array.from({ length: 6 }, () => [0, 0, 0, 1]).flat();
   const elbow = new QuaternionKeyframeTrack(
