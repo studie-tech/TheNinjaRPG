@@ -43,7 +43,7 @@ export const createCombatPlayback = (
         landedAt: number;
         cueAt?: number;
         travelling: boolean;
-        /** The announcement plays first; the windup starts at this scene time. */
+        /** Earliest windup time after the announcement and any pending walk. */
         leadUntil?: number;
       }
     | undefined;
@@ -64,7 +64,11 @@ export const createCombatPlayback = (
 
   /** Overtaken actions play their strike without the announcement or the clip's tail. */
   const behind = (frameBatch: number) => frameBatch < batch;
-  const start = (next: { frame: CombatPlaybackFrame; batch: number }, now: number) => {
+  const start = (
+    next: { frame: CombatPlaybackFrame; batch: number },
+    now: number,
+    moving: boolean,
+  ) => {
     const { frame } = next;
     const lead = behind(next.batch)
       ? 0
@@ -76,22 +80,12 @@ export const createCombatPlayback = (
       startedAt: now,
       landedAt: now,
       travelling: !frame.windup && !!frame.travel,
-      ...(lead > 0 && frame.windup ? { leadUntil: now + lead } : {}),
+      ...((moving || lead > 0) && frame.windup ? { leadUntil: now + lead } : {}),
     };
     logVersion = current.landed ? frame.version : frame.version - 1;
     if (current.leadUntil !== undefined) return;
     presented = frame.windup ?? frame.travel ?? frame.battle;
     if (current.landed) record(frame);
-  };
-  /** The announcement has resolved; the actor now winds up from the timing origin. */
-  const release = (now: number) => {
-    if (!current || current.leadUntil === undefined || now < current.leadUntil)
-      return false;
-    current.leadUntil = undefined;
-    current.startedAt = now;
-    current.landedAt = now;
-    presented = current.frame.windup ?? current.frame.battle;
-    return true;
   };
   const land = (now: number) => {
     if (!current) return;
@@ -167,10 +161,21 @@ export const createCombatPlayback = (
         if (current || queue.length) finish();
         return presented;
       }
-      // The renderer reads the windup's cue only after this tick presents it.
-      if (release(now) || current?.leadUntil !== undefined) return presented;
       const timeout =
         current && behind(current.batch) ? CATCH_UP_TIMEOUT_MS : FRAME_TIMEOUT_MS;
+      // A walk from a separate update can still be in progress when the strike arrives.
+      if (current?.leadUntil !== undefined) {
+        if (now < current.leadUntil) return presented;
+        if (!moving) {
+          current.leadUntil = undefined;
+          current.startedAt = now;
+          current.landedAt = now;
+          presented = current.frame.windup ?? current.frame.battle;
+          // The renderer can only report cue progress after seeing this windup.
+          return presented;
+        }
+        if (now - current.startedAt < timeout) return presented;
+      }
       if (current && now - current.startedAt >= timeout) {
         land(now);
         current = undefined;
@@ -198,7 +203,7 @@ export const createCombatPlayback = (
       }
       if (!current) {
         const next = queue.shift();
-        if (next) start(next, now);
+        if (next) start(next, now, moving);
         else if (presented !== latest || logVersion !== undefined) finish();
       }
       return presented;
