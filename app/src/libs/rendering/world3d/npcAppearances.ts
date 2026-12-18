@@ -6491,6 +6491,17 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "titanic-destruction", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-Mzl0Xd5NeBqjsDYV__YVx-main-3f9e84e85d51.webp",
+        "ai-sprite-20261018-Mzl0Xd5NeBqjsDYV__YVx-thumbnail-21b4c7b1bd58.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "kinmokuzai", color: "brown" }],
       },
       files: [
