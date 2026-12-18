@@ -275,7 +275,40 @@ describe("companion provider pipeline", () => {
       "content review",
     );
     expect(provider).toHaveBeenCalledTimes(1);
-    expect(quality.classifyPetAppearanceImage).not.toHaveBeenCalled();
+    // The review started beside moderation is cancelled once the candidate is unsafe.
+    expect(review.mock.calls[0]![1].aborted).toBe(true);
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("reviews a candidate while it is being moderated", async () => {
+    vi.spyOn(replicate, "generateSpriteGPT").mockResolvedValue(await cutout());
+    let moderated = () => {};
+    moderation.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          moderated = () => resolve({ isNsfw: false, reason: "Safe" });
+        }),
+    );
+    const generation = generatePetAppearance(pet, "GPT", async () => {});
+    while (!moderation.mock.calls.length) await sleep(1);
+    await sleep(5);
+    expect(review).toHaveBeenCalledTimes(1);
+    expect(upload).not.toHaveBeenCalled();
+    moderated();
+    expect(await generation).toEqual({ avatar: avatarUrl, avatarFacing: "left" });
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an unsafe candidate with the moderation error even when its review failed first", async () => {
+    vi.spyOn(replicate, "generateSpriteGPT").mockResolvedValue(await cutout());
+    review.mockRejectedValue(new Error("vision unavailable"));
+    moderation.mockImplementation(async () => {
+      await sleep(5);
+      return { isNsfw: true, reason: "Unsafe source" };
+    });
+    await expect(generatePetAppearance(pet, "GPT", async () => {})).rejects.toThrow(
+      "content review",
+    );
     expect(upload).not.toHaveBeenCalled();
   });
 
@@ -384,7 +417,11 @@ describe("companion provider pipeline", () => {
       hasAlpha: false,
     });
     expect(review).toHaveBeenCalledTimes(2);
-    expect(review.mock.calls[1]![1]).toBe(controller.signal);
+    // The correction's review follows the job deadline.
+    const correctionReview = review.mock.calls[1]![1];
+    expect(correctionReview.aborted).toBe(false);
+    controller.abort();
+    expect(correctionReview.aborted).toBe(true);
     expect(moderator.classifyNsfwImage).toHaveBeenCalledTimes(2);
     expect(upload).toHaveBeenCalledTimes(1);
     expect(owned).toEqual([avatarUrl]);
@@ -433,7 +470,11 @@ describe("companion provider pipeline", () => {
         failure === "unsafe" ? "content review" : "transparent background",
       );
       expect(edit).toHaveBeenCalledTimes(2);
-      expect(quality.classifyPetAppearanceImage).toHaveBeenCalledTimes(1);
+      // An unsafe correction is reviewed alongside its moderation; an opaque one never
+      // reaches either check.
+      expect(quality.classifyPetAppearanceImage).toHaveBeenCalledTimes(
+        failure === "unsafe" ? 2 : 1,
+      );
       expect(upload).not.toHaveBeenCalled();
     },
   );
@@ -633,15 +674,14 @@ describe("companion provider pipeline", () => {
     expect(moderation.mock.calls.every((call) => call[2] === controller.signal)).toBe(
       true,
     );
-    expect(quality.classifyPetAppearanceImage).toHaveBeenCalledWith(
-      expect.any(Object),
-      controller.signal,
-    );
+    const reviewSignal = review.mock.calls[0]![1];
     const downloadSignal = download.mock.calls[0]![1]?.signal;
     expect(downloadSignal).not.toBe(controller.signal);
     expect(downloadSignal?.aborted).toBe(false);
+    expect(reviewSignal.aborted).toBe(false);
     controller.abort();
     expect(downloadSignal?.aborted).toBe(true);
+    expect(reviewSignal.aborted).toBe(true);
   });
 
   it.each(["GPT", "NANO_BANANA"] as const)(
@@ -700,6 +740,8 @@ describe("companion provider pipeline", () => {
     expect(cancelled).toBe(true);
   });
 });
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A square, fully opaque white image: a sprite whose background was never removed. */
 const opaqueImage = (size: number, format: "png" | "webp") =>

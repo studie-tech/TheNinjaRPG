@@ -13,6 +13,7 @@ import {
   fastTxt2imgReplicate,
   getAvatarPrompt,
 } from "@/libs/replicate";
+import { servedUfsUrl } from "@/libs/uploadthing";
 import {
   deleteHistoricalAvatarForDeleteAvatar,
   fetchAvatar,
@@ -214,8 +215,13 @@ export const createUserAvatar = async (
     disable_safety_checker,
     aspect_ratio: "1:1",
   });
-  const avatarUrl = avatar.data ? await optimizeAvatarImage(avatar.data) : undefined;
-  // Create thumbnail
-  const thumbnailUrl = await createThumbnail(avatarUrl);
+  // The thumbnail is drawn from the generated original while its smaller WebP copy is
+  // published, so neither waits for the other's download and upload.
+  const [avatarUrl, thumbnailUrl] = avatar.data
+    ? await Promise.all([
+        optimizeAvatarImage(avatar.data),
+        createThumbnail(servedUfsUrl(avatar.data)),
+      ])
+    : [undefined, null];
   return { avatarUrl, thumbnailUrl };
 };

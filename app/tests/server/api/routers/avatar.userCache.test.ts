@@ -111,7 +111,8 @@ describeWithDatabase("Avatar cache reconciliation", () => {
       database,
     ).createAvatar();
     expect(result.userPatch).toEqual({ avatar: optimized, avatarLight });
-    expect(replicate.createThumbnail).toHaveBeenCalledWith(optimized);
+    // The thumbnail is drawn from the generated original, not the optimized copy.
+    expect(replicate.createThumbnail).toHaveBeenCalledWith(avatar);
     expect(
       (await database.query.userData.findFirst({ where: eq(userData.userId, userId) }))
         ?.avatar,
@@ -123,6 +124,25 @@ describeWithDatabase("Avatar cache reconciliation", () => {
         })
       )?.avatar,
     ).toBe(optimized);
+  });
+
+  it("draws the thumbnail while the optimized copy is still publishing", async () => {
+    const database = await getTestDatabase();
+    await database
+      .update(userData)
+      .set({ reputationPoints: 1 })
+      .where(eq(userData.userId, userId));
+    stubGeneration();
+    let publish = (_url: string) => {};
+    const optimize = vi
+      .spyOn(avatarImages, "optimizeAvatarImage")
+      .mockImplementation(() => new Promise<string>((resolve) => (publish = resolve)));
+    const request = callerForDatabase(avatarRouter, userId, database).createAvatar();
+    while (!optimize.mock.calls.length)
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(replicate.createThumbnail).toHaveBeenCalledWith(avatar);
+    publish(avatar);
+    expect((await request).userPatch).toEqual({ avatar, avatarLight });
   });
 
   it("confirms no profile change or history write when the generated file upload fails", async () => {

@@ -127,8 +127,25 @@ export const generatePetAppearance = async (
       userId: pet.userId,
       signal,
     });
-    await checkModeration(image, signal);
-    const verdict = await reviewVisualQuality(image, previousImage, pet, signal);
+    // Moderation and the visual review read the same bytes independently, so they run
+    // side by side. Moderation still decides first: an unsafe candidate fails with its
+    // own error, whatever the review says, and its review is cancelled.
+    const reviewCancel = new AbortController();
+    const review = reviewVisualQuality(
+      image,
+      previousImage,
+      pet,
+      AbortSignal.any([signal, reviewCancel.signal]),
+    );
+    // Observed here so a review failing while moderation runs is not reported as unhandled.
+    review.catch(() => undefined);
+    try {
+      await checkModeration(image, signal);
+    } catch (error) {
+      reviewCancel.abort(error);
+      throw error;
+    }
+    const verdict = await review;
     return { image, verdict };
   };
   let candidate = await generateCandidate(prompt, previousImage);

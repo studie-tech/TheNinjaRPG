@@ -55,8 +55,19 @@ afterEach(() => {
 const mount = (
   createCharacter: (input: object) => Promise<Outcome>,
   initialStep = 3,
+  {
+    invalidateUser = async () => undefined,
+    createAvatar = vi.fn(async () => ({
+      success: false,
+      message: "Not enough reputation",
+    })),
+  }: {
+    invalidateUser?: () => Promise<void>;
+    createAvatar?: () => Promise<object>;
+  } = {},
 ) => {
   const globalOnError = vi.fn();
+  const updateUser = vi.fn(async () => true);
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { onError: globalOnError } },
   });
@@ -110,12 +121,18 @@ const mount = (
     isClerkLoaded: true,
     isSignedIn: true,
     userId: "new-player",
+    updateUser,
   });
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
-      profile: { getUser: { invalidate: vi.fn(async () => undefined) } },
+      profile: { getUser: { invalidate: invalidateUser } },
     }),
-    avatar: { createAvatar: { useMutation: () => ({ mutate: vi.fn() }) } },
+    avatar: {
+      createAvatar: {
+        useMutation: (options: object) =>
+          useMutation({ ...options, mutationFn: createAvatar }),
+      },
+    },
     profile: { getUsername: { useQuery: () => ({ data: undefined }) } },
     gameAsset: {
       getCharacterLibrary: {
@@ -146,6 +163,8 @@ const mount = (
     globalOnError,
     mutationToast,
     carouselApi,
+    createAvatar,
+    updateUser,
   };
 };
 
@@ -255,6 +274,47 @@ it("clears the reason once a retry succeeds", async () => {
 
   fireEvent.submit(form);
   await waitFor(() => expect(view.queryByRole("alert")).toBeNull());
+});
+
+it("starts the new character's portrait while its profile is still loading", async () => {
+  let finishProfile = () => {};
+  const invalidateUser = vi.fn(
+    () => new Promise<void>((resolve) => (finishProfile = resolve)),
+  );
+  const { form, createAvatar } = mount(
+    async () => ({ success: true, message: "Character created" }),
+    3,
+    { invalidateUser },
+  );
+
+  fireEvent.submit(form);
+  await waitFor(() => expect(invalidateUser).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(createAvatar).toHaveBeenCalledTimes(1));
+  await act(async () => finishProfile());
+  expect(createAvatar).toHaveBeenCalledTimes(1);
+});
+
+it("shows the new character's portrait once it is painted, without its reputation charge", async () => {
+  const userPatch = {
+    avatar: "https://ui0arpl8sm.ufs.sh/f/portrait.webp",
+    avatarLight: "https://ui0arpl8sm.ufs.sh/f/portrait-thumb.png",
+  };
+  const { form, updateUser } = mount(
+    async () => ({ success: true, message: "Character created" }),
+    3,
+    {
+      createAvatar: async () => ({
+        success: true,
+        message: "Avatar created",
+        userPatch,
+        userDelta: { reputationPoints: -1 },
+      }),
+    },
+  );
+
+  fireEvent.submit(form);
+  await waitFor(() => expect(updateUser).toHaveBeenCalledWith(userPatch));
+  expect(updateUser).toHaveBeenCalledTimes(1);
 });
 
 it("sends the device's ad click and consent, and marks the click linked", async () => {
