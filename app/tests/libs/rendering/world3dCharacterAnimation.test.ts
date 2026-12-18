@@ -451,8 +451,19 @@ it("keeps a carried fan clear on its own side through swing recovery", () => {
     const right = composeCharacterOutfitMotion(clip, { ...sources, rightCarry: "fan" });
     if (name === "slash" || name === "die") {
       expect(left).toBe(clip);
-      if (name === "die") expect(right).toBe(clip);
-      else {
+      if (name === "die") {
+        expect(right.tracks[1]?.values[2]).toBeLessThan(0);
+        expect(right.tracks[0]).toBe(tracks[0]);
+        expect(
+          composeCharacterOutfitMotion(clip, {
+            ...sources,
+            armClearance: "paired",
+            rightCarry: "fan",
+          }),
+        ).toBe(
+          composeCharacterOutfitMotion(clip, { ...sources, armClearance: "paired" }),
+        );
+      } else {
         expect(right.tracks[1]?.values.slice(0, 8)).toEqual(
           tracks[1]?.values.slice(0, 8),
         );
@@ -474,7 +485,7 @@ it("keeps a carried fan clear on its own side through swing recovery", () => {
   }
 });
 
-it("moves the sword and shield around the cloak without altering combat or release", () => {
+it("clears a cloaked shield on release without redirecting the sword", () => {
   for (const name of ["idle", "walk", "hurt", "block", "slash", "die"]) {
     const tracks = ["arm1", "arm-1", "elbow1", "elbow-1"].map(
       (bone) =>
@@ -496,7 +507,22 @@ it("moves the sword and shield around the cloak without altering combat or relea
       leftCarry: "cloakedBlade",
       rightCarry: "shield",
     });
-    if (name === "block" || name === "slash" || name === "die") {
+    if (name === "die") {
+      const plain = composeCharacterOutfitMotion(clip, {
+        ...sources,
+        leftCarry: "shield",
+      });
+      expect(paired.tracks[0]?.values.slice(0, 4)).not.toEqual(
+        plain.tracks[0]?.values.slice(0, 4),
+      );
+      expect(paired.tracks[0]?.values.slice(4)).toEqual(
+        plain.tracks[0]?.values.slice(4),
+      );
+      expect(paired.tracks.slice(1)).toEqual(plain.tracks.slice(1));
+      expect(reverse).toBe(clip);
+      continue;
+    }
+    if (name === "block" || name === "slash") {
       expect(paired).toBe(
         composeCharacterOutfitMotion(clip, { ...sources, leftCarry: "shield" }),
       );
@@ -522,6 +548,11 @@ it.each([
   ["spellcast", undefined, "staff", ["arm-1"]],
   ["punch", undefined, "staff", ["hand-1"]],
   ["block", undefined, "fan", ["arm-1"]],
+  ["block", undefined, "heavy", ["arm-1"]],
+  ["block", "paired", "paired", ["arm1"]],
+  ["die", "paired", "paired", ["arm1"]],
+  ["die", "cloakedBlade", "cloakedBlade", ["arm1"]],
+  ["die", "axe", "axe", ["arm1", "hand1"]],
   ["block", "blade", "fan", []],
   ["thrust", undefined, "polearm", ["arm-1"]],
   ["block", undefined, "staff", ["elbow-1"]],

@@ -361,7 +361,9 @@ export const createCharacterModel = (
           socket.position.applyQuaternion(palm);
           socket.quaternion.premultiply(palm);
           // The fitted knuckle line is closer to the wrist.
-          socket.position.y += 0.016;
+          socket.position.y += piece.broadswordGrip ? 0.014 : 0.016;
+          // Keep the hooked guard just beyond the armored cuff as the wrist turns.
+          if (piece.broadswordGrip) socket.position.z += 0.004;
           socket.updateMatrix();
         }
         if (piece.handleGrip && bone.name === "hand1") {
@@ -532,6 +534,7 @@ export type CharacterModelPiece = {
   /** Body coverage and equipment selection are resolved before assembly. */
   meshes: readonly SkinnedMesh[];
   canonicalHands?: boolean;
+  broadswordGrip?: boolean;
   canisterGrip?: boolean;
   handleGrip?: boolean;
   cardFanGrip?: boolean;
