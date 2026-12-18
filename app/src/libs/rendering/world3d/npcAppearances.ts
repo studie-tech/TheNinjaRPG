@@ -6521,7 +6521,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "shuten-doji", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "shuten-doji", color: "brown" },
+          { slot: "HAND_1", profile: "crimson-sake-cup", color: "brown" },
+        ],
       },
       files: [
         "ai-sprite-20261018-JWdRhAsPRDODnXy0pfWVM-main-c3e3318d3aa5.webp",
@@ -6766,7 +6769,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "ethereal-spirit", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "ethereal-spirit", color: "brown" },
+          { slot: "HAND_1", profile: "spirit-wisps", color: "brown" },
+        ],
       },
       files: [
         "ai-sprite-20261018-mMdDmmbqF3FPC4GsM_b4n-main-ebf381be4318.webp",

@@ -785,11 +785,6 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
     ],
     ["drowned-gatekeeper", "YyxuQxc-OahHuIjbv7Iti.webp"],
     ["drowned-gatekeeper", "thumbnail-F52YANI5Bw_KSKqWrkimQ.png"],
-    ["shuten-doji", "ai-sprite-20261018-JWdRhAsPRDODnXy0pfWVM-main-c3e3318d3aa5.webp"],
-    [
-      "shuten-doji",
-      "ai-sprite-20261018-JWdRhAsPRDODnXy0pfWVM-thumbnail-27c59b216873.png",
-    ],
     [
       "garden-sentinel",
       "ai-sprite-20261019-v3-_OluNOjftyWpMim3pKLrn-main-9890c06171f4.webp",
@@ -928,14 +923,6 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
     ],
     ["sayo", "OLKd4WHp6L6sfKryD87dU.webp"],
     ["sayo", "thumbnail-hz7JaKRMtOtxMPQm7G0zs.png"],
-    [
-      "ethereal-spirit",
-      "ai-sprite-20261018-mMdDmmbqF3FPC4GsM_b4n-main-ebf381be4318.webp",
-    ],
-    [
-      "ethereal-spirit",
-      "ai-sprite-20261018-mMdDmmbqF3FPC4GsM_b4n-thumbnail-46ec90a45115.png",
-    ],
     ["the-silence", "che_pl5-gAh1TVUwE3g7w.webp"],
     ["the-silence", "thumbnail-eDc9Qb4YJDhNqPSPAgUQM.png"],
     ["the-silence", "thumbnail-mjQHTlNNMeIOjyNeMfEgD.png"],
@@ -1409,21 +1396,51 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
 });
 
 it.each([
-  ["ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-main-9fb6fda3abcf.webp", "sotek-staff"],
   [
-    "ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-thumbnail-cef0333bc431.png",
+    "ai-sprite-20261018-mMdDmmbqF3FPC4GsM_b4n-main-ebf381be4318.webp",
+    "ethereal-spirit",
+    "spirit-wisps",
+  ],
+  [
+    "ai-sprite-20261018-mMdDmmbqF3FPC4GsM_b4n-thumbnail-46ec90a45115.png",
+    "ethereal-spirit",
+    "spirit-wisps",
+  ],
+  [
+    "ai-sprite-20261018-JWdRhAsPRDODnXy0pfWVM-main-c3e3318d3aa5.webp",
+    "shuten-doji",
+    "crimson-sake-cup",
+  ],
+  [
+    "ai-sprite-20261018-JWdRhAsPRDODnXy0pfWVM-thumbnail-27c59b216873.png",
+    "shuten-doji",
+    "crimson-sake-cup",
+  ],
+  [
+    "ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-main-9fb6fda3abcf.webp",
+    "shaper",
     "sotek-staff",
   ],
-  ["ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-main-2d9d7402c73f.webp", "shaper-staff"],
   [
-    "ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-thumbnail-a6e940413610.png",
+    "ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-thumbnail-cef0333bc431.png",
+    "shaper",
+    "sotek-staff",
+  ],
+  [
+    "ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-main-2d9d7402c73f.webp",
+    "shaper",
     "shaper-staff",
   ],
-])("pairs the Shaper rig with its staff for %s", (file, staff) => {
+  [
+    "ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-thumbnail-a6e940413610.png",
+    "shaper",
+    "shaper-staff",
+  ],
+])("equips the matching encounter prop for %s", (file, body, equipment) => {
   const avatar = new URL(file, "https://ui0arpl8sm.ufs.sh/f/").href;
   expect(resolveWorldActorAppearance({ isAi: true, avatar })?.layers).toEqual([
-    { slot: "body", profile: "shaper", color: "brown" },
-    { slot: "HAND_1", profile: staff, color: "brown" },
+    { slot: "body", profile: body, color: "brown" },
+    { slot: "HAND_1", profile: equipment, color: "brown" },
   ]);
   expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
 });
