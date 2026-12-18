@@ -6491,6 +6491,29 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "the-silence", color: "brown" }],
+      },
+      files: [
+        "che_pl5-gAh1TVUwE3g7w.webp",
+        "thumbnail-eDc9Qb4YJDhNqPSPAgUQM.png",
+        "thumbnail-mjQHTlNNMeIOjyNeMfEgD.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "glasshade", color: "brown" }],
+      },
+      files: [
+        "ai-sprite-20261018-8q6pd_yZyYVcVPHUHVkoF-main-014a341b5ebd.webp",
+        "ai-sprite-20261018-8q6pd_yZyYVcVPHUHVkoF-thumbnail-b1061290c833.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "jelly-chakra-beast", color: "brown" }],
       },
       files: [
