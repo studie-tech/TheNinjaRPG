@@ -1,5 +1,6 @@
 import animationReferences from "@/drizzle/data/characterModels/animations.json";
 import indexReference from "@/drizzle/data/characterModels/index.json";
+import locomotion from "@/drizzle/data/characterModels/locomotion.json";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { readCharacterMediaJson } from "@/libs/characterSprites/media";
 import {
@@ -59,6 +60,7 @@ export const collectShurikenSiegeMedia = async (read = readCharacterMediaJson) =
   };
   await Promise.all(
     appearances.map(async (appearance) => {
+      add(locomotion[appearance.body]);
       const fitted = fittedModelReferences(appearance, lookup);
       const ids = new Set(["body", ...appearance.layers.map((layer) => layer.profile)]);
       const profiles = new Map(
