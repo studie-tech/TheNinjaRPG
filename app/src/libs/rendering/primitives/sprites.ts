@@ -1,7 +1,5 @@
-import type { Grid } from "honeycomb-grid";
 import { Color, Container, type RenderLayer, Sprite, Texture } from "pixi.js";
 import type { AvatarFacing } from "@/drizzle/constants";
-import { type TerrainHex, tileKeysNear } from "@/libs/hexgrid";
 import { sampleAnimationClip } from "@/libs/rendering/animation";
 import {
   createSceneAssets,
@@ -13,10 +11,6 @@ import {
 import { worldLighting } from "@/libs/rendering/color";
 import { acquireMaskedTexture } from "@/libs/rendering/maskedTextures";
 import { createClipTextures } from "@/libs/rendering/primitives/animation";
-import {
-  createLayeredCharacter,
-  type LayeredCharacter,
-} from "@/libs/rendering/primitives/character";
 import {
   acquirePixelLightTexture,
   acquireSoftShadowTexture,
@@ -98,10 +92,7 @@ export const createWorldSprites = async (
   const preparedMaterials =
     worldShadows?.kind === "physical"
       ? descriptions
-          .filter(
-            (description) =>
-              !description.character && !description.mask && !description.unlit,
-          )
+          .filter((description) => !description.mask && !description.unlit)
           .flatMap((description) => {
             const surfaces = acquireCasterSurfaces(description);
             const leases = acquireCasterMaterials(description);
@@ -116,8 +107,7 @@ export const createWorldSprites = async (
     shadowLease: ReturnType<typeof acquireSoftShadowTexture> | null = null;
   const container = new Container();
   const entries: {
-    sprite: Sprite | LayeredCharacter["sprite"];
-    character?: LayeredCharacter;
+    sprite: Sprite;
     shadow?: Sprite;
     light?: Sprite;
     description: WorldSpriteDescription;
@@ -158,27 +148,6 @@ export const createWorldSprites = async (
   game.own(dispose);
   const settled = await Promise.allSettled(
     descriptions.map(async (description) => {
-      if (description.character) {
-        try {
-          const character = await createLayeredCharacter(
-            game,
-            description.character,
-            description.characterMode,
-            description.characterDetail,
-          );
-          return {
-            texture: null,
-            description,
-            character,
-            motion: null,
-            loop: null,
-            walk: null,
-          };
-        } catch (error) {
-          if (game.signal.aborted) throw error;
-          console.warn("Character artwork unavailable; showing portrait", error);
-        }
-      }
       const lease = description.mask
         ? acquireMaskedTexture(
             description.image,
@@ -247,7 +216,6 @@ export const createWorldSprites = async (
         motion,
         loop: loop ?? null,
         walk: walk ?? null,
-        character: undefined,
       };
     }),
   );
@@ -307,49 +275,41 @@ export const createWorldSprites = async (
   for (const result of settled) {
     if (result.status === "fulfilled" && result.value) {
       const { description } = result.value;
-      const { character } = result.value;
       let { texture } = result.value;
       if (texture && description.frame)
         texture = sharedFrameTexture(texture.source, description.frame);
       const sprite =
-        character?.sprite ??
-        (description.mask || description.unlit || description.motion
-          ? new Sprite(texture ?? Texture.EMPTY)
+        description.mask || description.unlit || description.motion
+          ? new Sprite(texture)
           : createWindSprite(
               game.renderer,
-              texture ?? Texture.EMPTY,
+              texture,
               description.wind == null
                 ? 0
                 : worldWindGroup(description.wind, description.small) + 1,
-            ));
+            );
       sprite.label = description.id;
-      if (sprite instanceof Sprite)
-        sprite.anchor.set(description.anchorX ?? 0.5, description.anchorY ?? 0.5);
+      sprite.anchor.set(description.anchorX ?? 0.5, description.anchorY ?? 0.5);
       sprite.position.set(description.x, description.y);
-      if (character) sprite.scale.set(description.size, -description.size);
-      else {
-        sprite.width =
-          description.width ??
-          (description.preserveAspect
-            ? (description.size * (texture?.width ?? 1)) / (texture?.height ?? 1)
-            : description.size);
-        sprite.height = description.size;
-        sprite.scale.y *= -1;
-        if (description.shearY) {
-          sprite.skew.y = Math.atan(description.shearY);
-          sprite.scale.x /= Math.cos(sprite.skew.y);
-        }
+      sprite.width =
+        description.width ??
+        (description.preserveAspect
+          ? (description.size * texture.width) / texture.height
+          : description.size);
+      sprite.height = description.size;
+      sprite.scale.y *= -1;
+      if (description.shearY) {
+        sprite.skew.y = Math.atan(description.shearY);
+        sprite.scale.x /= Math.cos(sprite.skew.y);
       }
       sprite.tint = description.tint ?? 0xffffff;
       sprite.alpha = description.opacity ?? 1;
       sprite.rotation = description.rotation ?? 0;
       const isCharacterCutout =
-        sprite instanceof Sprite &&
         texture &&
         description.shadowCaster === "character" &&
         !description.worldMaterial &&
         !worldAssetSource(description.image) &&
-        !description.character &&
         !description.mask &&
         !description.motion &&
         !description.loop &&
@@ -384,14 +344,12 @@ export const createWorldSprites = async (
               y: characterContact.y - sprite.anchor.y * sprite.texture.orig.height,
             })
           : undefined;
-      const footY = character
-        ? description.y - (description.size * 28) / 64
-        : (characterFoot?.y ??
-          description.entrance?.y ??
-          description.y - description.size * (1 - (description.anchorY ?? 0.5)));
-      let groundY = character ? footY : (characterFoot?.y ?? description.groundY);
+      const footY =
+        characterFoot?.y ??
+        description.entrance?.y ??
+        description.y - description.size * (1 - (description.anchorY ?? 0.5));
+      let groundY = characterFoot?.y ?? description.groundY;
       if (
-        sprite instanceof Sprite &&
         !description.small &&
         !description.mask &&
         !description.unlit &&
@@ -409,36 +367,8 @@ export const createWorldSprites = async (
         groundY = foot.y;
       }
       let shadow: Sprite | undefined;
-      // Map players use one shared ground mask; combat's physical lighting retains its material layers.
-      if (worldShadows?.kind === "physical" && character) {
-        let active: ReturnType<WorldShadows["register"]>[] = [];
-        const unsubscribe = character.subscribeLayers(() => {
-          for (const release of active) {
-            release();
-            const index = materials.indexOf(release);
-            if (index >= 0) materials.splice(index, 1);
-          }
-          active = character.layers.map((layer, index) =>
-            worldShadows.register(
-              layer.sprite,
-              {
-                ...description,
-                id: `${description.id}:${index}`,
-                image: layer.image,
-                shadowCaster: "character",
-              },
-              [],
-              character.sprite,
-              undefined,
-              layer.texture,
-            ),
-          );
-          materials.push(...active);
-        });
-        game.own(unsubscribe);
-      } else if (
+      if (
         worldShadows &&
-        sprite instanceof Sprite &&
         !description.mask &&
         !description.unlit &&
         (!description.contactShadowOnly || worldShadows.kind === "physical")
@@ -453,10 +383,7 @@ export const createWorldSprites = async (
           ),
         );
       if (
-        needsContactShadow(
-          description,
-          sprite instanceof Sprite ? sprite : undefined,
-        ) &&
+        needsContactShadow(description, sprite) &&
         description.shadow &&
         shadowTexture
       ) {
@@ -471,12 +398,12 @@ export const createWorldSprites = async (
         shadow = new Sprite(shadowTexture);
         shadow.anchor.set(0.5);
         shadow.position.set(characterFoot?.x ?? description.x, footY);
-        shadow.width = character ? description.size * 0.4 : sprite.width * 0.7;
+        shadow.width = sprite.width * 0.7;
         shadow.height = Math.min(
           description.size * description.shadow,
           shadow.width * 0.3,
         );
-        shadow.alpha = character || description.contactShadowOnly ? 0.55 : 0.6;
+        shadow.alpha = description.contactShadowOnly ? 0.55 : 0.6;
         shadow.label = `shadow:${description.id}`;
         shadows.addChild(shadow);
       }
@@ -508,20 +435,18 @@ export const createWorldSprites = async (
       }
       const entry: (typeof entries)[number] = {
         sprite,
-        character,
         shadow,
         light,
         description,
         containsPoint:
-          sprite instanceof Sprite &&
-          (description.structureId || description.locationId)
+          description.structureId || description.locationId
             ? createSpriteHitTest(sprite, () => readSourcePixels(sprite.texture))
             : undefined,
         groundY,
         motion: result.value.motion,
         loop: result.value.loop,
         walk: result.value.walk,
-        idleTexture: texture ?? Texture.EMPTY,
+        idleTexture: texture,
         motionFrame: -1,
         bounds: worldSpriteBounds({
           x: sprite.x,
@@ -530,7 +455,7 @@ export const createWorldSprites = async (
             ? sprite.width
             : (description.width ??
               (description.preserveAspect
-                ? (description.size * (texture?.width ?? 1)) / (texture?.height ?? 1)
+                ? (description.size * texture.width) / texture.height
                 : description.size)),
           height: isCharacterCutout ? sprite.height : description.size,
           anchorX: isCharacterCutout ? sprite.anchor.x : (description.anchorX ?? 0.5),
@@ -540,13 +465,7 @@ export const createWorldSprites = async (
         }),
       };
       entries.push(entry);
-      if (
-        shadow &&
-        contactReplacement(
-          description,
-          sprite instanceof Sprite ? sprite : undefined,
-        ) === "pending"
-      )
+      if (shadow && contactReplacement(description, sprite) === "pending")
         pendingContacts.add(entry);
       container.addChild(sprite);
     } else if (result.status === "rejected") {
@@ -567,7 +486,7 @@ export const createWorldSprites = async (
         entry.description.wind !== null && entry.description.wind !== undefined,
     )
     .flatMap((entry) => {
-      if (!(entry.sprite instanceof Sprite) || isWindSprite(entry.sprite)) return [];
+      if (isWindSprite(entry.sprite)) return [];
       const sprite = entry.sprite;
       entry.sprite.updateLocalTransform();
       return [
@@ -583,9 +502,7 @@ export const createWorldSprites = async (
       ];
     });
   const animated = entries.flatMap((entry) =>
-    entry.motion && entry.sprite instanceof Sprite
-      ? [{ ...entry, sprite: entry.sprite }]
-      : [],
+    entry.motion ? [{ ...entry, sprite: entry.sprite }] : [],
   );
   const hasGpuWind = entries.some(
     (entry) => isWindSprite(entry.sprite) && entry.description.wind != null,
@@ -604,9 +521,7 @@ export const createWorldSprites = async (
   } | null = null;
   const softEffects = entries.filter((entry) => entry.shadow || entry.light);
   const looping = entries.flatMap((entry) =>
-    (entry.loop || entry.walk) && entry.sprite instanceof Sprite
-      ? [{ ...entry, sprite: entry.sprite }]
-      : [],
+    entry.loop || entry.walk ? [{ ...entry, sprite: entry.sprite }] : [],
   );
   return {
     container,
@@ -762,7 +677,7 @@ export const createWorldSprites = async (
             .toNumber();
         if (entry.shadow)
           entry.shadow.alpha =
-            (entry.character || entry.description.contactShadowOnly ? 0.55 : 0.6) *
+            (entry.description.contactShadowOnly ? 0.55 : 0.6) *
             (1 - contactNight * 0.75);
       }
     },
@@ -840,10 +755,7 @@ export const createWorldSprites = async (
       // Bakes settle after art is visible; retire replacement contacts once without frame-time decoding.
       if (pendingContacts.size) {
         for (const entry of pendingContacts) {
-          const replacement = contactReplacement(
-            entry.description,
-            entry.sprite instanceof Sprite ? entry.sprite : undefined,
-          );
+          const replacement = contactReplacement(entry.description, entry.sprite);
           if (replacement === "pending") continue;
           pendingContacts.delete(entry);
           if (replacement === "replace") {
@@ -954,22 +866,4 @@ export const createWorldSprites = async (
       }
     },
   };
-};
-
-/** Scenery on or next to `positions` turns translucent so it cannot hide what stands there. */
-export const fadeSceneryNearPositions = (
-  entries: {
-    description: { id: string; small?: boolean };
-    sprite: { alpha: number };
-  }[],
-  grid: Grid<TerrainHex>,
-  positions: { col: number; row: number }[],
-) => {
-  const affected = tileKeysNear(grid, positions);
-  for (const entry of entries) {
-    if (entry.description.small) continue;
-    entry.sprite.alpha = affected.has(entry.description.id.replace("scenery:", ""))
-      ? 0.5
-      : 1;
-  }
 };

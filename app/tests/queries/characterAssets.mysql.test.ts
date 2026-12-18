@@ -13,10 +13,7 @@ import {
   spriteLayerSheets,
 } from "@/libs/characterSprites/catalog";
 import { CHARACTER_CORE_PROFILES } from "@/libs/characterSprites/library";
-import {
-  loadCharacterSceneSources,
-  resolveCharacterAsset,
-} from "@/libs/characterSprites/manifest";
+import { resolveCharacterAsset } from "@/libs/characterSprites/manifest";
 import { unpackCharacterDesigns } from "@/libs/characterSprites/transport";
 import { UPLOADTHING_HOST } from "@/libs/uploadthing";
 import {
@@ -34,6 +31,7 @@ import { characterManifestReferenceValidator } from "@/validators/characterManif
 import { characterModelSeedAssets } from "../../drizzle/data/characterModels/seed";
 import { seedCharacterAssets } from "../../drizzle/seeds/characterModels";
 import { prepareDevCharacter } from "../../scripts/dev-characters";
+import { loadCharacterSceneSources } from "../setup/characterSceneSources";
 import { characterAssets } from "../setup/characterSprites";
 import { customCharacterConfig } from "../setup/customCharacters";
 import { deferred } from "../setup/deferred";

@@ -75,6 +75,3 @@ export const STILL_EFFECT_MARKER = {
 /** Scale factor that brings an overlay authored at animationScale hexes down to the badge. */
 export const stillEffectMarkerScale = (animationScale = 1) =>
   Math.min(1, STILL_EFFECT_MARKER.size / Math.max(animationScale, 0.01));
-
-/** Square combat effect frames fit one hex height at every battlefield scale. */
-export const EFFECT_ANIMATION_HEX_RATIO = 1;

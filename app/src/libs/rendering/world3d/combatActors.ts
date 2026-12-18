@@ -27,7 +27,7 @@ import { PathCalculator, type TerrainHex } from "@/libs/hexgrid";
 import { walkDuration, walkProgress } from "@/libs/rendering/animation";
 import { createCombatMaxPoolCache } from "@/libs/rendering/combatMaxPools";
 import type { GameFrame } from "@/libs/rendering/runtime";
-import type { CombatActorSnapshot } from "@/libs/rendering/scenes/combatActors";
+import type { CombatActorSnapshot } from "@/libs/rendering/scenes/combat";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import { scheduleActorRetry } from "@/libs/rendering/world3d/actorRetry";
 import markers from "@/libs/rendering/world3d/battlefieldMarkers.json";
@@ -159,7 +159,8 @@ export const createWorldCombatActors = (options: {
     screenUp = new Vector3(),
     proxyGeometry = new BoxGeometry(0.75, 2, 0.75),
     proxyMaterial = new MeshBasicMaterial({ visible: false }),
-    ringGeometry = new RingGeometry(0.38, 0.42, 32);
+    ringGeometry = new RingGeometry(0.38, 0.42, 32),
+    distantRingGeometry = new RingGeometry(0.34, 0.42, 32);
   container.add(meters.container);
   let snapshot: CombatActorSnapshot | undefined,
     disposed = false,
@@ -206,6 +207,7 @@ export const createWorldCombatActors = (options: {
     proxyGeometry.dispose();
     proxyMaterial.dispose();
     ringGeometry.dispose();
+    distantRingGeometry.dispose();
     container.removeFromParent();
     options.signal.removeEventListener("abort", dispose);
   };
@@ -681,6 +683,13 @@ export const createWorldCombatActors = (options: {
         }
         moving ||= !!record.walk;
         if (frame.reducedMotion) settleAction(record);
+        // A fatal counter interrupts the attack at its current displacement.
+        // Return to the tile during the fall, before the body reaches the ground.
+        if (!standing && record.cue) {
+          if (record.approach) record.approach.copy(art.position);
+          record.cue = undefined;
+          record.cueAt = undefined;
+        }
         const motion = visual?.motion,
           cue = record.cue;
         if (
@@ -794,11 +803,22 @@ export const createWorldCombatActors = (options: {
           ((!!visual && (art.visible || grave)) || record.missing) &&
           (!record.arrival || record.arrival.startedAt !== undefined);
         art.position.set(0, 0, 0);
-        if (acting && cue && record.approach && !frame.reducedMotion) {
-          const progress = (frame.now - (record.cueAt ?? frame.now)) / duration,
+        if (!standing && record.approach && !frame.reducedMotion) {
+          const elapsed = frame.now - (record.deathAt ?? frame.now);
+          const remaining = Math.max(0, 1 - Math.max(0, elapsed) / 180);
+          art.position.copy(record.approach).multiplyScalar(remaining * remaining);
+          if (!remaining) record.approach = undefined;
+        } else if (acting && cue && record.approach && !frame.reducedMotion) {
+          const progress = Math.max(
+              0,
+              (frame.now - (record.cueAt ?? frame.now)) / duration,
+            ),
             impact = CUE_IMPACT[cue.animation] ?? 0.5,
+            // Reserve the initial windup for the weapon and pull clear of the target after contact.
             phase =
-              progress < impact ? progress / impact : (1 - progress) / (1 - impact),
+              progress < impact
+                ? (progress / impact) ** 1.25
+                : ((1 - progress) / (1 - impact)) ** 1.25,
             share = phase * phase * (3 - 2 * phase);
           art.position.copy(record.approach).multiplyScalar(share);
         }
@@ -809,7 +829,13 @@ export const createWorldCombatActors = (options: {
             !!hit &&
             reactionElapsed <
               Math.max(reaction?.ms ?? 0, (motion?.duration("hurt") ?? 0) * 1000);
-        if (hit && reaction && reacting && !frame.reducedMotion) {
+        if (
+          hit &&
+          reaction &&
+          reacting &&
+          motion?.meleeReach !== "stationary" &&
+          !frame.reducedMotion
+        ) {
           const progress = reactionElapsed / reaction.ms,
             share =
               progress < 0.2 ? progress / 0.2 : Math.max(0, (1 - progress) / 0.8) ** 2;
@@ -879,13 +905,15 @@ export const createWorldCombatActors = (options: {
         const clone = isClone(user),
           selected = selectedId === user.userId,
           hovered = hoveredId === user.userId;
+        record.ring.geometry =
+          record.detail === "distant" ? distantRingGeometry : ringGeometry;
         record.ring.visible =
           root.visible &&
           art.visible &&
           alive &&
           (selected || hovered || clone || record.missing);
         record.ring.material.color.setHex(
-          record.missing ? 0xd97706 : clone ? 0xd1d5db : selected ? 0xf0c56b : 0x9ae0e9,
+          record.missing ? 0xd97706 : clone ? 0xd1d5db : selected ? 0xf5ab37 : 0x73dee9,
         );
         record.ring.material.opacity =
           selected && !frame.reducedMotion

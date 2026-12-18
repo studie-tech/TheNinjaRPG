@@ -14,9 +14,6 @@ const featureProfiles: Record<string, string> = {
   Scar: "scar",
   Tattoo: "tattoo",
 };
-const hairProfiles = new Set<string>(Object.values(hairStyleProfiles));
-const headProfiles = new Set<string>(Object.values(faceShapeProfiles));
-const beardProfiles = new Set<string>(Object.values(facialHairStyleProfiles));
 
 /** Natural traits are selectable only when their authored design is published. */
 export const characterFeatureProfiles = Object.values(featureProfiles);
@@ -40,12 +37,4 @@ export const characterFeatureOptions = (
     scar: published.has("scar"),
     tattoo: published.has("tattoo"),
   };
-};
-
-/** Missing optional natural artwork in saved recipes must not prevent the rest of a character rendering. */
-export const missingCharacterFeatureFallback = (profile: string) => {
-  if (profile !== "hair-short" && hairProfiles.has(profile)) return "hair-short";
-  if (profile !== "head-hard" && headProfiles.has(profile)) return "head-hard";
-  if (beardProfiles.has(profile) || ["scar", "tattoo"].includes(profile)) return null;
-  return undefined;
 };

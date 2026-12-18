@@ -3,7 +3,7 @@ import alea from "alea";
 import { LineSegments, Mesh, Raycaster, Vector3 } from "three";
 import { COMBAT_BIOMES } from "@/drizzle/constants";
 import type { ReturnedBattle } from "@/libs/combat/types";
-import { prepareCombatTerrain } from "@/libs/rendering/scenes/combatTerrain";
+import { prepareCombatField } from "@/libs/rendering/scenes/combatTerrain";
 import {
   createWorldCombatTerrain,
   prepareWorldCombatTerrain,
@@ -21,12 +21,7 @@ describe("physical combat terrain", () => {
   it.each(COMBAT_BIOMES)(
     "preserves the seeded %s navigation and scenery choices at physical scale",
     (background) => {
-      const before = prepareCombatTerrain(
-          1024,
-          battle(background),
-          alea("arena"),
-          false,
-        ),
+      const before = prepareCombatField(1024, battle(background), alea("arena"), false),
         after = prepareWorldCombatTerrain(battle(background), alea("arena"), false);
       const navigation = (data: typeof before | typeof after) =>
         [...data.grid].map((tile) => [

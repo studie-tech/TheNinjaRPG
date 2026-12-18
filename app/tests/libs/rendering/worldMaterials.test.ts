@@ -29,10 +29,7 @@ import {
   type WorldMaterial,
   worldMaterialFrame,
 } from "@/libs/rendering/worldMaterials";
-import {
-  resolveWorldStructure,
-  WORLD_STRUCTURE_ART,
-} from "@/libs/rendering/worldStructures";
+import { WORLD_STRUCTURE_ART } from "@/libs/rendering/worldStructures";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import { createSunShadows } from "@/libs/rendering/worldSunShadows";
 import { DECORATION_ASSETS } from "@/libs/sector-map/decorations";

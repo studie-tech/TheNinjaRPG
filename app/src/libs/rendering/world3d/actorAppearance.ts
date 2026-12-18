@@ -78,7 +78,7 @@ const byImage = new Map<string, WorldNpcOutfit>(
     ...worldNpcAppearances,
   ].flatMap((outfit) =>
     outfit.files.map(
-      // Full origins identify artwork outside the legacy CDN without rewriting its delivery host.
+      // Full origins identify artwork outside the game CDN without rewriting its delivery host.
       (file) =>
         [new URL(file, "https://uploadthing.b-cdn.net/f/").href, outfit] as const,
     ),

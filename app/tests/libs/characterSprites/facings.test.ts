@@ -2,9 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   buildCharacterCatalog,
   type CharacterCatalog,
-  characterFacing,
   characterFrame,
-  characterOppositeFacing,
 } from "@/libs/characterSprites/catalog";
 import {
   characterConfigValidator,
@@ -116,31 +114,12 @@ describe("mirrored hex character poses", () => {
     }
   });
 
-  it("selects all six neighbour directions in Y-up coordinates and retains a stationary facing", () => {
-    const diagonal = Math.sqrt(3) / 2;
-    expect([
-      characterFacing(0, 1),
-      characterFacing(-diagonal, -0.5),
-      characterFacing(0, -1),
-      characterFacing(diagonal, -0.5),
-      characterFacing(-diagonal, 0.5),
-      characterFacing(diagonal, 0.5),
-    ]).toEqual([0, 1, 2, 3, 4, 5]);
-    expect(characterFacing(0, 0, 5)).toBe(5);
-    expect(characterFacing(0.1, 1)).toBe(0);
-    expect(characterFacing(-0.1, -1)).toBe(2);
-  });
-
   it("shares source texels across left/right views while retaining the mirror instruction", () => {
     for (const direction of [0, 1, 2, 3, 4, 5] as const) {
       const sampled = characterFrame(catalog, sheet, "stand", direction, 0)!;
       expect(sampled.y).toBe(([0, 256, 384, 256, 128, 128] as const)[direction]);
       expect(!!sampled.mirror).toBe(direction === 1 || direction === 4);
-      expect(characterOppositeFacing(characterOppositeFacing(direction))).toBe(
-        direction,
-      );
     }
-    expect(characterOppositeFacing(4)).toBe(5);
   });
 
   it("retains source clip duration, loops walking and clamps attacks and reduced motion", () => {

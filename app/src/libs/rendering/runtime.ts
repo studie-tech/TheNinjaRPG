@@ -5,19 +5,8 @@ import {
   UniformGroup,
   WebGLRenderer,
 } from "pixi.js";
-import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import { setGameSceneVisible } from "@/libs/gameSceneVisibility";
 import { createSceneAssets } from "@/libs/rendering/assets";
-import { createCharacterComposites } from "@/libs/rendering/characterComposites";
-import {
-  CHARACTER_COMPOSITE_CELL,
-  CHARACTER_COMPOSITE_PAGE_SIZE,
-  CHARACTER_COMPOSITE_SOFT_PAGES,
-  CHARACTER_PIXELS_PER_UNIT,
-  CHARACTER_PREVIEW_COMPOSITE_CELL,
-  CHARACTER_PREVIEW_COMPOSITE_MAX_PAGES,
-  CHARACTER_PREVIEW_PIXELS_PER_UNIT,
-} from "@/libs/rendering/characterFrame";
 import { premultipliedClearColor } from "@/libs/rendering/color";
 import {
   renderingFrames as frames,
@@ -41,14 +30,6 @@ GlProgram.defaultOptions.preferredFragmentPrecision = "highp";
  * Scenes request at most MAX_FRAME_RATE; whole-refresh pacing can present above that target.
  */
 export const createGameRenderer = async (options: {
-  characterCatalog?: CharacterCatalog;
-  /** Detailed character portraits own their compositor; gameplay keeps its native density. */
-  characterResolution?: "gameplay" | "preview";
-  /**
-   * Crowded scenes (travel) grow their composite atlas to its full page limit before recycling
-   * idle frames; others recycle after CHARACTER_COMPOSITE_SOFT_PAGES.
-   */
-  characterCrowd?: boolean;
   /** Labels this renderer in failure reports and frame metrics. */
   surface: RendererSurface;
   mount: HTMLElement;
@@ -147,21 +128,6 @@ export const createGameRenderer = async (options: {
   );
   stage.eventMode = "none";
   const assets = createSceneAssets();
-  const characterComposites = createCharacterComposites(renderer, {
-    cellSize:
-      options.characterResolution === "preview"
-        ? CHARACTER_PREVIEW_COMPOSITE_CELL
-        : CHARACTER_COMPOSITE_CELL,
-    pixelsPerUnit:
-      options.characterResolution === "preview"
-        ? CHARACTER_PREVIEW_PIXELS_PER_UNIT
-        : CHARACTER_PIXELS_PER_UNIT,
-    pageSize: CHARACTER_COMPOSITE_PAGE_SIZE,
-    ...(options.characterResolution === "preview"
-      ? { maxPages: CHARACTER_PREVIEW_COMPOSITE_MAX_PAGES }
-      : {}),
-    ...(options.characterCrowd ? {} : { softPages: CHARACTER_COMPOSITE_SOFT_PAGES }),
-  });
   const canvas = renderer.canvas as HTMLCanvasElement;
   canvas.style.display = "block";
   canvas.style.width = "100%";
@@ -251,8 +217,6 @@ export const createGameRenderer = async (options: {
         measuredAt = pacedAt = null;
         return;
       }
-      // Poses beyond this frame's compositing budget are drawn on the next one.
-      if (characterComposites.flush()) dirty = true;
       renderer.render({ container: stage });
       presentedAt = now;
       // Slower and on-demand frames follow their own cadence; only full-rate intervals are pacing.
@@ -374,7 +338,6 @@ export const createGameRenderer = async (options: {
     "webglcontextrestored",
     () => {
       contextLost = false;
-      characterComposites.reset();
       telemetry.contextRestored();
       invalidate();
     },
@@ -398,22 +361,18 @@ export const createGameRenderer = async (options: {
     for (const resume of frameWaiters) resume();
     frameWaiters.clear();
     assets.dispose();
-    characterComposites.destroy();
     release(isReusable && !contextLost);
   };
   signal.addEventListener("abort", dispose, { once: true });
   updateQuality();
   updateSubscription();
   return {
-    characterCatalog: options.characterCatalog,
     stage,
     animation,
     visualEffects,
     renderer,
     canvas,
     assets,
-    /** Travel characters share composited frames; the runtime draws new ones before each render. */
-    characterComposites,
     signal,
     listen,
     invalidate,

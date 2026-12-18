@@ -1,7 +1,6 @@
 import {
   type CharacterCatalog,
   expandCharacterDesignVariants,
-  mergeCharacterCatalogs,
 } from "@/libs/characterSprites/catalog";
 import { readCharacterMediaJson } from "@/libs/characterSprites/media";
 import {
@@ -106,25 +105,6 @@ export const decodeCharacterManifest = (
     ...(parsed.metadata.map ? { map: parsed.metadata.map } : {}),
   };
   return { metadata: parsed.metadata, catalog };
-};
-
-/** Resolve only published designs referenced by a scene; artwork bytes stay on the media CDN. */
-const scenes = new WeakMap<CharacterSceneSources, Promise<CharacterCatalog>>();
-export const loadCharacterSceneSources = (
-  sources: CharacterSceneSources,
-): Promise<CharacterCatalog> => {
-  const previous = scenes.get(sources);
-  if (previous) return previous;
-  const value = Promise.all(
-    sources.manifests.map(
-      async ({ id, manifest }) => (await readCharacterManifest(id, manifest)).catalog,
-    ),
-  ).then((manifests) =>
-    mergeCharacterCatalogs([unpackCharacterCatalog(sources.catalog), ...manifests]),
-  );
-  scenes.set(sources, value);
-  void value.catch(() => scenes.delete(sources));
-  return value;
 };
 
 /** Expand one selected design only when an editor or validation flow needs editable variants. */

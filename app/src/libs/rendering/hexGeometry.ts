@@ -80,25 +80,3 @@ export const calculateTileOffset = (
     offsetLayer,
   };
 };
-
-/**
- * Creates the 8 corners for the ground geometry below a tile
- */
-export const createGroundCorners = (
-  corners: Array<{ x: number; y: number }>,
-  offsetLength: number,
-  length?: number,
-) => {
-  const tileLength =
-    length ?? Math.abs((corners?.[5]?.x || 0) - (corners?.[0]?.x || 0)) / 3;
-  return [
-    { x: corners?.[0]?.x ?? 0, y: (corners?.[0]?.y ?? 0) - tileLength },
-    { x: corners?.[1]?.x ?? 0, y: (corners?.[1]?.y ?? 0) - tileLength },
-    { x: corners?.[1]?.x ?? 0, y: (corners?.[1]?.y ?? 0) + offsetLength },
-    { x: corners?.[0]?.x ?? 0, y: (corners?.[0]?.y ?? 0) + offsetLength },
-    { x: corners?.[5]?.x ?? 0, y: (corners?.[5]?.y ?? 0) + offsetLength },
-    { x: corners?.[4]?.x ?? 0, y: (corners?.[4]?.y ?? 0) + offsetLength },
-    { x: corners?.[4]?.x ?? 0, y: (corners?.[4]?.y ?? 0) - tileLength },
-    { x: corners?.[5]?.x ?? 0, y: (corners?.[5]?.y ?? 0) - tileLength },
-  ] as const;
-};

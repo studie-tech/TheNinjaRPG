@@ -27,7 +27,6 @@ import {
   resolveSpriteAppearance,
 } from "@/libs/characterSprites/appearance";
 import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
-import { isCreator } from "@/libs/combat/creatorTrial";
 import { getQuestMapLocations } from "@/libs/mapLocations";
 import { isQuestComplete } from "@/libs/objectives";
 import {

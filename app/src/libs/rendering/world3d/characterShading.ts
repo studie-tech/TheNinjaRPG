@@ -166,7 +166,7 @@ const faceLight = `
   tint = mix(vec3(.81,.645,.67),vec3(1.045,1.,.98),plane);
   tint *= mix(vec3(.84,.72,.76),vec3(1.),max(visibility,1.-smoothstep(159.,162.5,p.y)));
   float skin = smoothstep(.16,.42,pigment.r)*(1.-smoothstep(.01,.08,pigment.b-pigment.r));
-  pigment *= mix(vec3(1.),vec3(1.,.90,.84),skin);
+  pigment *= mix(vec3(1.),vec3(.96,.865,.81),skin);
   pigment = (pigment + vec3(.028,.004,.002)*cheek)*tint;
   float jaw = smoothstep(.42,.68,-n.y) * (1.-smoothstep(.22,.49,abs(n.z)));
   pigment *= mix(vec3(1.),vec3(.082,.045,.089),jaw*(1.-smoothstep(153.,155.,p.y)));
@@ -213,7 +213,7 @@ const garmentLight = `
     // Taper the grade at both ends of the dye range to retain dark folds and pale trim.
     float value = max(pigment.r,max(pigment.g,pigment.b));
     float depth = smoothstep(.004,.033,value);
-    vec3 grade = mix(vec3(.91,.82,.99),vec3(1.24,1.14,1.19),shoulder)*(1.-.33*recess);
+    vec3 grade = mix(vec3(.91,.82,.99),vec3(1.24,1.14,1.19),shoulder)*(1.-mix(.16,.33,depth)*recess);
     pigment *= 1.+garment*(min(grade-1.,vec3(0.))*depth
       + max(grade-1.,vec3(0.))*(1.-smoothstep(.42,.82,value)));
     pigment += vec3(.037,.043,.068)*mix(1.,.28,trouser)*sheen*visibility*(1.-smoothstep(.05,.28,pigment.r));

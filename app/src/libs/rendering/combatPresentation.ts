@@ -92,7 +92,7 @@ export type CombatPresentationAction = {
   target?: string;
 };
 
-/** Public cue content shared by physical and legacy battlefield presentations. */
+/** Public cue content for battle playback and announcements. */
 export type CombatAnnouncement = {
   kind: "strike" | "knockout";
   name: string;

@@ -134,6 +134,34 @@ describe("3D character colours", () => {
     expect(result.slice(12)).toEqual(source.slice(12));
   });
 
+  it("keeps thin lip paint visible without spreading it through the face atlas", () => {
+    const width = 64,
+      height = 400;
+    const source = new Uint8Array(width * height * 4).fill(255);
+    const line = (325 * width + 32) * 4;
+    source.fill(0, line, line + 3);
+    const result = colorCharacterPixels(
+      source,
+      {
+        ...mask,
+        width,
+        height,
+        surface: 1,
+        original: true,
+        identityChannels: ["skin", "eyes"],
+        channels: ["1".repeat(width * height)],
+      },
+      { skin: [0.6, 0.4, 0.3] },
+    );
+    for (const direction of [-1, 1]) {
+      const next = line + direction * width * 4;
+      expect(result[next]).toBeLessThan(result[0]!);
+      expect(result[next + 3]).toBe(255);
+      expect(result[next + direction * width * 4]).toBe(result[0]);
+      expect(source[next]).toBe(255);
+    }
+  });
+
   it("matches painted palette intensity and preserves texture alpha", () => {
     const source = new Uint8Array([128, 96, 64, 32, 240, 180, 90, 128]);
     const target = [0.2, 0.4, 0.6] as const;

@@ -140,8 +140,6 @@ export const createSceneAssets = () => {
   };
 };
 
-export type SceneAssets = ReturnType<typeof createSceneAssets>;
-
 /** Reads decoded RGBA data for material sampling and sprite contact bounds. */
 export const readTexturePixels = (texture: Texture, width: number, height: number) => {
   const resource = texture.source.resource;
@@ -157,19 +155,9 @@ export const readTexturePixels = (texture: Texture, width: number, height: numbe
 };
 
 const occupiedFrames = new WeakMap<Texture["source"], Map<string, OccupiedFrame>>();
-const spriteContacts = new WeakMap<Sprite, { x: number; y: number }>();
-
-/** Animated cells share one authored rest contact, so jumps keep their vertical motion. */
-export const setSpriteGroundContact = (
-  sprite: Sprite,
-  contact?: { x: number; y: number },
-) => {
-  if (contact) spriteContacts.set(sprite, contact);
-  else spriteContacts.delete(sprite);
-};
 
 export const spriteGroundContact = (sprite: Sprite) =>
-  spriteContacts.get(sprite) ?? textureGroundContact(sprite.texture);
+  textureGroundContact(sprite.texture);
 
 /** Read only the current cell; shadow preparation never decodes a full atlas per frame. */
 export const readTextureFramePixels = (

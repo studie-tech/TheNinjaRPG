@@ -3,7 +3,6 @@ import {
   MAX_SMALL_WORLD_WIND,
   MAX_WORLD_WIND,
   STILL_WORLD_WIND,
-  sampleShadowWind,
   sampleWorldWind,
   worldWindGroup,
 } from "@/libs/rendering/worldWind";
@@ -71,27 +70,5 @@ describe("shared world wind", () => {
     expect([...STILL_WORLD_WIND.large, ...STILL_WORLD_WIND.small]).toEqual(
       Array(8).fill(0),
     );
-  });
-});
-
-describe("sampleShadowWind", () => {
-  const frame = { now: 12_345, delta: 1 / 60, reducedMotion: false };
-
-  it("holds one sample across a lighting step", () => {
-    const start = Math.floor(frame.now / 66) * 66;
-    expect(sampleShadowWind({ ...frame, now: start }, 1)).toEqual(
-      sampleShadowWind({ ...frame, now: start + 65 }, 1),
-    );
-  });
-
-  it("samples the shared wind at the step start", () => {
-    const start = Math.floor(frame.now / 66) * 66;
-    expect(sampleShadowWind(frame, 1)).toEqual(
-      sampleWorldWind({ ...frame, now: start }, 1),
-    );
-  });
-
-  it("stays still when wind is disabled", () => {
-    expect(sampleShadowWind(frame, 1, false)).toEqual(sampleWorldWind(frame, 1, false));
   });
 });

@@ -15,7 +15,6 @@ import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/routers/profile";
 import { canShowMapAttack } from "@/utils/alliance";
 import { aleaUint32 } from "@/utils/math";
-import type { CharacterDirection } from "@/validators/characterSprites";
 
 /** Characters walk on water; frozen lakes, bridges and foundations remain dry. */
 const isOpenWater = (tile: TerrainHex) =>
@@ -286,18 +285,6 @@ export type TravelActorPlacement = {
   fighters?: SectorUser[];
   questId?: string;
   objective?: { image: string; task: string };
-};
-
-/** Interpolated sector-local feet use the same path clock as the camera. */
-export type TravelActorMovement = {
-  x: number;
-  y: number;
-  /** Where a published step ends; the actor stays there once the step expires. */
-  to?: { x: number; y: number };
-  direction: WorldMotionDirection | null;
-  facing: number;
-  /** Requested idle direction after a story actor stops walking. */
-  standing?: CharacterDirection;
 };
 
 export type TravelMotionStep = {
