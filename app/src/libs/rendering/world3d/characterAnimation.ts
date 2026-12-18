@@ -204,7 +204,7 @@ const rightDaggerClips = new WeakMap<AnimationClip, AnimationClip>();
 // Separate paired tools as the guard closes in front of the chest.
 const splitGuard = {
   leftHand: new Vector3(20, 0, 20),
-  rightHand: new Vector3(0, 0, 20),
+  rightHand: new Vector3(0, 0, 28),
 };
 const axeGuard = { rightHand: new Vector3(0, 0, 35) };
 const axeGuards = new WeakMap<AnimationClip, AnimationClip>();
@@ -216,7 +216,7 @@ const staffPunch = { rightHand: new Vector3(21, 0, 0) };
 const staffGuards = new WeakMap<AnimationClip, AnimationClip>();
 const caseGuard = {
   right: new Vector3(0, -15, 0),
-  rightHand: new Vector3(-10, -10, 20),
+  rightHand: new Vector3(-10, -10, 28),
 };
 const caseDraw = { rightHand: new Vector3(20, 0, -20) };
 const caseCast = { rightHand: new Vector3(20, 0, 0) };
@@ -224,6 +224,33 @@ const caseGuards = new WeakMap<AnimationClip, AnimationClip>();
 
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   let arms = fitWeaponMotion(clip, sources);
+  const blade = sources.rightCarry === "blade" || sources.rightCarry === "cloakedBlade";
+  const longStaff = sources.rightCarry === "longStaff";
+  // A wide guard clears the mantle but would cross a second weapon.
+  // Axes and cloaked pairs have a lower off-hand grip.
+  if (
+    clip.name === "block" &&
+    blade &&
+    !sources.shieldArm &&
+    ((!sources.leftCarry && sources.armClearance !== "paired") ||
+      sources.leftCarry === "axe" ||
+      sources.leftCarry === "cloakedBlade")
+  )
+    arms = turnUpperArms(arms, "highGuard");
+  if (clip.name === "spellcast") {
+    if (blade || longStaff) arms = turnUpperArms(arms, "highGuard");
+    if (sources.leftCarry === "blade" || sources.leftCarry === "cloakedBlade")
+      arms = turnUpperArms(arms, "leftBlade");
+  }
+  // Keep the trailing shaft outside the hip while stepping or recoiling.
+  if (
+    (longStaff && clip.name === "walk") ||
+    (sources.rightCarry === "spear" && (clip.name === "walk" || clip.name === "hurt"))
+  )
+    arms = turnUpperArms(arms, "shaftClearance");
+  if (longStaff && clip.name === "slash") arms = turnUpperArms(arms, "staffSwing");
+  if (clip.name === "shoot" && blade && sources.leftCarry !== "bow")
+    arms = turnUpperArms(arms, "raisedGrip");
   const pairedDaggers =
     sources.leftCarry === "cloakedDagger" && sources.rightCarry === "cloakedDagger";
   // Guide the off-hand blade around the hem without changing the striking arm.
@@ -252,7 +279,10 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   if (sources.leftCarry === "case" && sources.rightCarry === "short") {
     if (clip.name === "block") arms = turnForearms(arms, caseGuard, caseGuards);
     if (clip.name === "spellcast") arms = turnForearms(arms, caseCast, caseGuards);
-    if (clip.name === "shoot") arms = turnForearms(arms, caseDraw, caseGuards);
+    if (clip.name === "shoot") {
+      arms = turnUpperArms(arms, "raisedGrip");
+      arms = turnForearms(arms, caseDraw, caseGuards);
+    }
   }
   if (sources.rightCarry === "axe" && clip.name === "block") {
     if (sources.leftCarry === "cleaver")
@@ -424,6 +454,10 @@ const tiltedArmFit = (side: -1 | 1, spread: number, tilt = 8) =>
   upperArmFit(side, Math.hypot(tilt, spread), new Vector3(-tilt * side, 0, spread));
 
 const upperArmClips = {
+  highGuard: upperArmFit(-1, Math.hypot(8, 8, 8), new Vector3(-1, 1, 1)),
+  shaftClearance: upperArmFit(-1, Math.hypot(8, 8, 8), new Vector3(-1, -1, 1)),
+  staffSwing: upperArmFit(-1, 10, new Vector3(1, 0, 0)),
+  raisedGrip: upperArmFit(-1, 8, new Vector3(1, 0, 0)),
   crucibleGuard: upperArmFit(1, -20, new Vector3(1, 0, 0)),
   leftPole: upperArmFit(1, 12),
   leftLoad: upperArmFit(1, 10),
@@ -506,6 +540,22 @@ const rightCarryFits: CarryFits<"rightCarry"> = {
   fan: { idle: "restingFan", walk: "rightFan", hurt: "rightClearance" },
 };
 
+// Limit the lift to the backswing or recovery so the hand still meets its target.
+const upperArmWeight = (
+  fit: keyof typeof upperArmClips,
+  name: string,
+  phase: number,
+) => {
+  if (fit === "staffSwing") return weaponTurnWeight(name, phase, false, true);
+  if (fit === "poleRecovery") return MathUtils.smoothstep(phase, 0.49, 0.63);
+  if (fit === "shield" || fit === "raisedGrip")
+    return MathUtils.smoothstep(phase, 0.58, 0.76);
+  // Clear the thigh until the off-hand item drops.
+  if (fit === "bow" || fit === "shieldRelease" || fit === "caseRelease")
+    return 1 - MathUtils.smoothstep(phase, 0.25, 0.55);
+  return 1;
+};
+
 // Move the arm and its equipment together so the handle stays in the palm.
 const turnUpperArms = (clip: AnimationClip, fit: keyof typeof upperArmClips) => {
   const { cache, side: singleArm, angle } = upperArmClips[fit];
@@ -527,17 +577,8 @@ const turnUpperArms = (clip: AnimationClip, fit: keyof typeof upperArmClips) => 
     const turn = new Quaternion(),
       rotation = new Quaternion();
     for (const [i, t] of track.times.entries()) {
-      // Clear the thigh until the off-hand item drops. The drawing arm
-      // needs clearance only during recovery from a shot.
       const phase = t / clip.duration;
-      const weight =
-        fit === "poleRecovery"
-          ? MathUtils.smoothstep(phase, 0.49, 0.63)
-          : fit === "shield"
-            ? MathUtils.smoothstep(phase, 0.58, 0.76)
-            : fit === "bow" || fit === "shieldRelease" || fit === "caseRelease"
-              ? 1 - MathUtils.smoothstep(phase, 0.25, 0.55)
-              : 1;
+      const weight = upperArmWeight(fit, clip.name, phase);
       const lead = fallback ? MathUtils.smoothstep(phase, 0, 0.095) : 1;
       turn.setFromAxisAngle(axis, MathUtils.degToRad(side * degrees * weight * lead));
       rotation
