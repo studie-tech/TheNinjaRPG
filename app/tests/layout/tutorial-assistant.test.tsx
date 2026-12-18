@@ -910,6 +910,37 @@ describe("TutorialAssistant collapsed lesson", () => {
     await waitFor(() => expect(dodges()).toBe(false));
   });
 
+  it("leaves the launcher at the foot when dodging would land on the target", async () => {
+    mocks.step = {
+      ...mocks.step,
+      action: "Tap the control.",
+      elementIds: ["lesson-control"],
+    };
+    collapse();
+    const view = render(
+      <>
+        {control("lesson-control")}
+        {assistantElement()}
+      </>,
+    );
+    const launcher = view.getByRole("button", { name: /^Open lesson/ });
+    launcher.getBoundingClientRect = () => new DOMRect(16, 300, 300, 44);
+    const target = document.getElementById("lesson-control")!;
+    const dodges = () => !!document.querySelector('[data-dodge-highlight="true"]');
+    // Tall control reaching into the dodged landing zone (5rem = 80px, + 44px = 124px).
+    target.getBoundingClientRect = () => new DOMRect(120, 90, 200, 260);
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(dodges()).toBe(false);
+    // Once its top clears the dodged landing zone, the launcher steps aside.
+    target.getBoundingClientRect = () => new DOMRect(120, 140, 200, 210);
+    await waitFor(() => expect(dodges()).toBe(true));
+    // Scrolling the control back into the dodged landing zone returns the launcher to the foot.
+    target.getBoundingClientRect = () => new DOMRect(120, 120, 200, 230);
+    await waitFor(() => expect(dodges()).toBe(false));
+  });
+
   it("names a lesson that waits for Next without pointing at anything", () => {
     mocks.step = {
       ...mocks.step,

@@ -454,7 +454,8 @@ const CollapsedLesson: React.FC<
   }, [words, setWords]);
   React.useLayoutEffect(() => () => setWords(undefined), [setWords]);
   // The launcher steps up to the top of the screen while it would cover the control or
-  // the hand pointing at it, judged from where it rests.
+  // the hand pointing at it, judged from where it rests, provided the control stays
+  // clear of where the launcher lands.
   const dodgeRef = useRef<HTMLSpanElement>(null);
   const restRef = useRef<DOMRect | null>(null);
   const [dodge, setDodge] = useState({ active: false, generation: 0 });
@@ -513,11 +514,15 @@ const CollapsedLesson: React.FC<
       ?.querySelector("[data-lesson-launcher]");
     if (!dodges && launcher) restRef.current = launcher.getBoundingClientRect();
     const rest = restRef.current;
+    const dodgeTop =
+      DODGED_PANEL_TOP_REM *
+      (Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
     const next =
       !!action &&
       !!target &&
       !!rest &&
       !isOffscreen &&
+      target.box.top > dodgeTop + rest.height &&
       rest.left < target.box.left + target.box.width &&
       rest.right > target.box.left &&
       rest.top < target.box.top + target.box.height + POINTER_REACH_PX &&

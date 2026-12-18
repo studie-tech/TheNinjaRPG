@@ -418,16 +418,35 @@ const SpotlightEdgePointer = ({
     if (!pill) return;
     const width = pill.offsetWidth;
     const pageWidth = document.documentElement.clientWidth || window.innerWidth;
-    const left = Math.min(pageWidth - EDGE_GAP_PX - width, x - width / 2);
-    pill.style.left = `${Math.max(EDGE_GAP_PX, left)}px`;
+    const pillLeft = Math.max(
+      EDGE_GAP_PX,
+      Math.min(pageWidth - EDGE_GAP_PX - width, x - width / 2),
+    );
+    pill.style.left = `${pillLeft}px`;
     if (direction === "down") {
+      const navInset = Math.max(
+        0,
+        Number.parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue(
+            BOTTOM_NAV_INSET_PROPERTY,
+          ),
+        ) || 0,
+      );
+      const pillSpanLeft = width > 0 ? pillLeft : pillLeft - EDGE_PILL_FALLBACK_HALF_PX;
+      const pillSpanRight =
+        width > 0 ? pillLeft + width : pillLeft + EDGE_PILL_FALLBACK_HALF_PX;
+      const pillHeight = pill.offsetHeight || EDGE_PILL_FALLBACK_HEIGHT_PX;
       const dock = document
         .querySelector("[data-activity-dock]")
         ?.getBoundingClientRect();
       const dockBelow =
-        dock && dock.left <= x + 48 && dock.right >= x - 48 && dock.height > 0;
+        dock &&
+        dock.height > 0 &&
+        dock.left <= pillSpanRight &&
+        dock.right >= pillSpanLeft &&
+        dock.bottom > window.innerHeight - navInset - 12 - pillHeight;
       const bottom =
-        window.innerHeight - (dockBelow ? dock.top : window.innerHeight) + 12;
+        Math.max(dockBelow ? window.innerHeight - dock.top : 0, navInset) + 12;
       pill.style.bottom = `${bottom}px`;
     } else {
       pill.style.bottom = "";
@@ -1003,6 +1022,11 @@ const TOAST_BAND_SHARE = 1 / 3;
 const TOAST_GAP_PX = 12;
 /** Space the edge pointer keeps from the sides of the page. */
 const EDGE_GAP_PX = 8;
+/** Root CSS variable published by `MobileGameNav` for the bottom bar height. */
+const BOTTOM_NAV_INSET_PROPERTY = "--game-bottom-nav-h";
+/** Fallback edge-pointer half-width and height when layout boxes are unmeasured. */
+const EDGE_PILL_FALLBACK_HALF_PX = 48;
+const EDGE_PILL_FALLBACK_HEIGHT_PX = 52;
 
 /** Polls (250 ms each) a measured element must hold still before the poll stops. */
 const TRACK_LAYOUT_SETTLED_RUNS = 4;

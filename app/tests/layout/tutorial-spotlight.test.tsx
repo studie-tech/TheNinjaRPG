@@ -24,6 +24,10 @@ const originalOffsetWidth = Object.getOwnPropertyDescriptor(
   HTMLElement.prototype,
   "offsetWidth",
 );
+const originalOffsetHeight = Object.getOwnPropertyDescriptor(
+  HTMLElement.prototype,
+  "offsetHeight",
+);
 
 beforeEach(() => {
   installBrowserGlobals();
@@ -49,7 +53,11 @@ afterEach(() => {
   if (originalOffsetWidth) {
     Object.defineProperty(HTMLElement.prototype, "offsetWidth", originalOffsetWidth);
   }
+  if (originalOffsetHeight) {
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", originalOffsetHeight);
+  }
   document.documentElement.style.removeProperty("--tutorial-toast-top");
+  document.documentElement.style.removeProperty("--game-bottom-nav-h");
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
@@ -455,6 +463,52 @@ describe("edge pointer", () => {
     // Centred under the highlight (x 350) it would cross the right edge: 375 - 8 - 120.
     expect(pill.style.left).toBe("247px");
     expect(pill.style.top).toBe("12px");
+  });
+
+  it("clears the mobile bottom bar, actual pill overlap with the dock, and ignores a top-dodged dock", () => {
+    viewport(375, 812);
+    document.documentElement.style.setProperty("--game-bottom-nav-h", "80px");
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      get() {
+        return this instanceof HTMLButtonElement ? 140 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get() {
+        return this instanceof HTMLButtonElement ? 52 : 0;
+      },
+    });
+    const dock = place(document.body.appendChild(document.createElement("aside")), {
+      top: 672,
+      left: 16,
+      width: 160,
+      height: 44,
+    });
+    dock.setAttribute("data-activity-dock", "");
+
+    // Horizontally clear of the narrow dock (pill 220..360 vs dock 16..176): still clears the bottom bar.
+    const view = render(
+      <SpotlightPointer box={{ top: 1100, left: 260, width: 60, height: 40 }} />,
+    );
+    const pill = view.getByRole("button", {
+      name: "Scroll down to the highlighted control",
+    });
+    expect(pill.style.bottom).toBe("92px");
+
+    // Highlight centre is 60 px past the dock's right edge, so the 140 px pill (166..306) overlaps it.
+    view.rerender(
+      <SpotlightPointer box={{ top: 1100, left: 206, width: 60, height: 40 }} />,
+    );
+    expect(pill.style.bottom).toBe("152px");
+
+    // A dock dodged to the top of the screen does not lift the bottom edge pointer.
+    place(dock, { top: 80, left: 16, width: 343, height: 190 });
+    view.rerender(
+      <SpotlightPointer box={{ top: 1100, left: 150, width: 60, height: 40 }} />,
+    );
+    expect(pill.style.bottom).toBe("92px");
   });
 });
 
