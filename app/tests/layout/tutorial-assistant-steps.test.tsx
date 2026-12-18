@@ -1249,6 +1249,36 @@ describe("fight placement", () => {
     });
     expect(panel.querySelectorAll("fieldset")).toHaveLength(2);
     expect(view.getByText("Tap Continue to collect your reward.")).toBeTruthy();
+    expect(panel.querySelector("[data-lead-folded]")).toBeNull();
+  });
+
+  it("folds the post-battle Continue lesson when the dock crowds it on a short screen", async () => {
+    const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
+    const originalInnerHeight = window.innerHeight;
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 480 });
+    try {
+      const view = show(
+        claim,
+        {},
+        "/combat",
+        <Target id="return" box={new DOMRect(80, 120, 180, 140)} />,
+      );
+      const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]")!;
+      // On a short screen the dock at y=150..460 overlaps #return (y=120..260)
+      // with less room above it than the target's height plus clearance.
+      dock.getBoundingClientRect = () => new DOMRect(0, 150, 360, 310);
+      await waitFor(
+        () => expect(dock.querySelector("[data-lead-folded]")).toBeTruthy(),
+        { timeout: 3000 },
+      );
+      fireEvent.click(view.getByRole("button", { name: "Show all" }));
+      expect(dock.querySelector("[data-lead-folded]")).toBeNull();
+    } finally {
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: originalInnerHeight,
+      });
+    }
   });
 
   it.each([0, 1])(

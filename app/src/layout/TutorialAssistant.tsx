@@ -1745,12 +1745,13 @@ const PlayerTutorialAssistant: React.FC<
           progress={isQuestOverlay ? undefined : chapterProgress}
           stepId={currentTutorialStep.id}
           // A fight's instructions are short and change with every action, so they stay
-          // open; a rematch's advice is longer, and folds once the player turns to the fight.
-          // A dialog moves what the lesson could stand in front of, so the text folds for
-          // the page and for a dialog separately, each on a tap made there.
+          // open; a rematch's advice and the post-battle Continue step can fold to clear
+          // the page. A dialog moves what the lesson could stand in front of, so the text
+          // folds for the page and for a dialog separately, each on a tap made there.
           foldKey={
             pathname === "/combat" &&
-            currentTutorialStep.title !== TUTORIAL_REMATCH_TITLE
+            currentTutorialStep.title !== TUTORIAL_REMATCH_TITLE &&
+            !currentTutorialStep.elementIds?.includes(COMBAT_RETURN_ID)
               ? undefined
               : `${currentTutorialStep.id}:${isModalDialogOpen ? "dialog" : "page"}`
           }

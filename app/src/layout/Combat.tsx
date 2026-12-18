@@ -1063,7 +1063,7 @@ const Combat: React.FC<CombatProps> = (props) => {
     dismissHoverDetails();
     setAggroTarget(null);
     setReachMiss(undefined);
-  }, [battleId, result, config.showAggro, selectedActionId]);
+  }, [battleId, settledResult, config.showAggro, selectedActionId]);
   // The answer to a tap out of reach fades once read, and when the field moves on.
   useEffect(() => {
     if (!reachMiss) return;
@@ -1116,7 +1116,9 @@ const Combat: React.FC<CombatProps> = (props) => {
           id={TUTORIAL_COMBAT_TILE_ID}
           onPlaced={announceTutorialLayout}
         />
-        {!result && <CombatReachNotice anchors={fieldAnchors} notice={reachMiss} />}
+        {!settledResult && (
+          <CombatReachNotice anchors={fieldAnchors} notice={reachMiss} />
+        )}
       </div>
 
       {!result &&
@@ -1146,7 +1148,7 @@ const Combat: React.FC<CombatProps> = (props) => {
       )}
 
       {/* Character clicks reveal aggro; hover and long-press reveal effects. */}
-      {!result && detailsTarget && detailsEffects && (
+      {!settledResult && detailsTarget && detailsEffects && (
         <div
           role="tooltip"
           ref={hoverTooltipRef}

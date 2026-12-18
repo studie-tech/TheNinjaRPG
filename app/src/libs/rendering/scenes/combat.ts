@@ -469,6 +469,7 @@ export const createCombatScene = async (options: {
       game.invalidate();
     };
     publishCamera();
+    const canPan = () => !options.focus && zoom > frameBounds.minimumZoom;
     const controls = createMapControls(game, {
       enabled: () => options.interactive !== false,
       tap: (x, y) => {
@@ -490,7 +491,7 @@ export const createCombatScene = async (options: {
         );
       },
       pan: (dx, dy) => {
-        if (zoom <= frameBounds.minimumZoom || options.focus) return;
+        if (!canPan()) return;
         hasManualCamera = true;
         camera = { x: camera.x - dx / scale(), y: camera.y + dy / scale() };
         transform();
@@ -979,14 +980,11 @@ export const createCombatScene = async (options: {
       }
       drawHighlights(snapshot, tile);
       let cursor = nextCombatHoverCursor(desiredCursor, document.body.style.cursor);
-      if (snapshot.settled && options.interactive !== false) {
-        cursor = controls.dragging() ? "grabbing" : "pointer";
-      } else if (
-        options.interactive !== false &&
-        !options.focus &&
-        zoom > frameBounds.minimumZoom &&
-        document.body.style.cursor !== "wait"
-      ) {
+      const isInteractive = options.interactive !== false;
+      const isPannable = isInteractive && canPan();
+      if (snapshot.settled && isInteractive) {
+        cursor = isPannable && controls.dragging() ? "grabbing" : "pointer";
+      } else if (isPannable && document.body.style.cursor !== "wait") {
         if (controls.dragging()) cursor = "grabbing";
         else if (desiredCursor === "default") cursor = "grab";
       }
@@ -994,13 +992,18 @@ export const createCombatScene = async (options: {
       if (game.canvas.style.cursor !== cursor) game.canvas.style.cursor = cursor;
       const hoverTile = actor?.tile ?? tile;
       const hasGround =
+        !snapshot.settled &&
         hoverTile &&
         view.battle.groundEffects.some(
           (effect) =>
             effect.longitude === hoverTile.col && effect.latitude === hoverTile.row,
         );
       const hover =
-        pointer && hoverTile && snapshot.inspect && (actor || hoverUser || hasGround)
+        !snapshot.settled &&
+        pointer &&
+        hoverTile &&
+        snapshot.inspect &&
+        (actor || hoverUser || hasGround)
           ? {
               tileKey: `${hoverTile.col},${hoverTile.row}`,
               userId: actor?.userId ?? hoverUser,

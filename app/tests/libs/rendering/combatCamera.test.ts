@@ -37,6 +37,7 @@ const setup = async (
     groundEffects?: GroundEffect[];
     assets?: GameAsset[];
     footprintRadius?: number;
+    focus?: { x: number; y: number };
   } = {},
   initialFrames = true,
 ) => {
@@ -108,6 +109,7 @@ const setup = async (
   } as unknown as GameRenderer;
   vi.spyOn(runtime, "createGameRenderer").mockResolvedValue(game);
   const onTap = vi.fn(),
+    onHover = vi.fn(),
     onZoom = vi.fn(),
     onCameraChange = vi.fn(),
     scene = await createCombatScene({
@@ -116,12 +118,13 @@ const setup = async (
       onError: vi.fn(),
       getSnapshot: () => snapshot,
       onTap,
-      onHover: vi.fn(),
+      onHover,
       onZoom,
       onCameraChange,
       play() {},
       initialZoom: zoom,
       lightLayout,
+      focus: extra.focus,
       seed: "dANJxSd487DEuvNbNVZOK",
     });
   cleanups.push(scene.dispose);
@@ -173,6 +176,7 @@ const setup = async (
     drag,
     refresh,
     onTap,
+    onHover,
     onZoom,
     onCameraChange,
     resize: () => resize(390, height),
@@ -600,5 +604,64 @@ describe("combat camera gestures", () => {
     event("pointerup", 225, game.renderer.height / 2 + 15);
     tick();
     expect(game.canvas.style.cursor).toBe("pointer");
+
+    // When panning is disabled at minimum zoom, dragging a settled field keeps pointer.
+    scene.resetCamera();
+    tick();
+    event("pointerdown", 195, game.renderer.height / 2);
+    event("pointermove", 225, game.renderer.height / 2 + 15);
+    tick();
+    expect(game.canvas.style.cursor).toBe("pointer");
+    event("pointerup", 225, game.renderer.height / 2 + 15);
+    tick();
+    expect(game.canvas.style.cursor).toBe("pointer");
+  });
+
+  it("keeps the pointer cursor while dragging a settled field in focus mode", async () => {
+    const { game, scene, getSnapshot, patchSnapshot, event, tick } = await setup(
+      2,
+      true,
+      { focus: { x: 0.5, y: 0.5 } },
+    );
+    patchSnapshot({ battle: { ...getSnapshot().battle }, settled: true });
+    scene.refresh();
+    tick();
+    expect(game.canvas.style.cursor).toBe("pointer");
+    event("pointerdown", 195, game.renderer.height / 2);
+    event("pointermove", 225, game.renderer.height / 2 + 15);
+    tick();
+    expect(game.canvas.style.cursor).toBe("pointer");
+    event("pointerup", 225, game.renderer.height / 2 + 15);
+    tick();
+    expect(game.canvas.style.cursor).toBe("pointer");
+  });
+
+  it("clears and suppresses hover inspection once the battlefield is settled", async () => {
+    const { world, scene, user, getSnapshot, patchSnapshot, event, tick, onHover } =
+      await setup(1);
+    const tile = scene.grid.getHex({ col: user.longitude, row: user.latitude })!;
+    const tileX = world.position.x + tile.x * world.scale.x;
+    const tileY = world.position.y - tile.y * world.scale.x;
+
+    event("pointermove", tileX, tileY);
+    tick();
+    expect(onHover).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        tileKey: `${user.longitude},${user.latitude}`,
+        userId: user.userId,
+      }),
+    );
+
+    onHover.mockClear();
+    patchSnapshot({ battle: { ...getSnapshot().battle }, settled: true });
+    scene.refresh();
+    tick();
+    expect(onHover).toHaveBeenCalledTimes(1);
+    expect(onHover).toHaveBeenLastCalledWith(null);
+
+    onHover.mockClear();
+    event("pointermove", tileX + 1, tileY + 1);
+    tick();
+    expect(onHover).not.toHaveBeenCalled();
   });
 });

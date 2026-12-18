@@ -1290,4 +1290,49 @@ describe("battlefield details", () => {
     expect(tooltip.match(/poison/g)).toHaveLength(1);
     expect(tooltip).not.toContain("visual");
   });
+
+  it("clears hover tooltips and pinned aggro cards immediately while a settled result is held", async () => {
+    const store = getDefaultStore();
+    const poison = {
+      ...makeEffect("poison", { power: 5, rounds: 2 }),
+      id: "poison-1",
+      longitude: 3,
+      latitude: 2,
+    } as never;
+    const base = makeBattle({ groundEffects: [poison] });
+    const battle = {
+      ...base,
+      usersState: base.usersState.map((user) =>
+        user.userId === "minion" ? { ...user, direction: "left" as const } : user,
+      ),
+    };
+    const scene = startScene();
+    const { view, rerender } = mount(
+      { battle, result: null, isPending: false },
+      { showAggro: true },
+    );
+    await act(async () => {
+      await scene.factory()?.(
+        document.createElement("div"),
+        new AbortController().signal,
+        () => {},
+      );
+    });
+    act(() => scene.options()?.onTap({ col: 3, row: 2 } as never, opponent));
+    act(() => scene.options()?.onHover(opponent as never));
+    expect(view.getByRole("tooltip").textContent).toContain("Aggro");
+
+    const settled = { ...battle, version: battle.version + 1 };
+    try {
+      store.set(combatHeldResultAtom, settled.version);
+      rerender({ battle: settled, result: result(), isPending: false });
+      expect(view.queryByText("You Won")).toBeNull();
+      expect(view.queryByRole("tooltip")).toBeNull();
+      // Even a late hover event cannot reopen details while settled.
+      act(() => scene.options()?.onHover(opponent as never));
+      expect(view.queryByRole("tooltip")).toBeNull();
+    } finally {
+      store.set(combatHeldResultAtom, undefined);
+    }
+  });
 });
