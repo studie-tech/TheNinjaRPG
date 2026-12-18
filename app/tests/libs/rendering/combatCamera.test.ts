@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { Assets, Container, Texture, UniformGroup } from "pixi.js";
 import type { GameAsset } from "@/drizzle/schema";
+import * as combatActions from "@/libs/combat/actions";
 import type { GroundEffect } from "@/libs/combat/types";
 import { hexGridHeightRatio } from "@/libs/hexgrid";
+import * as combatHighlights from "@/libs/rendering/combatHighlights";
 import { AMBIENT_FRAME_RATE } from "@/libs/rendering/frameLoop";
+import * as hexTerrain from "@/libs/rendering/primitives/terrain";
 import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
 import * as runtime from "@/libs/rendering/runtime";
 import {
@@ -663,5 +666,67 @@ describe("combat camera gestures", () => {
     event("pointermove", tileX + 1, tileY + 1);
     tick();
     expect(onHover).not.toHaveBeenCalled();
+  });
+
+  it("skips highlight recomputation and terrain tint uploads while hovering a settled field", async () => {
+    const originalCreateHexTerrain = hexTerrain.createHexTerrain;
+    const setTintsSpy = vi.fn();
+    vi.spyOn(hexTerrain, "createHexTerrain").mockImplementation(async (...args) => {
+      const terrain = await originalCreateHexTerrain(...args);
+      const originalSetTints = terrain.setTints;
+      terrain.setTints = (tints) => {
+        setTintsSpy(tints);
+        return originalSetTints(tints);
+      };
+      return terrain;
+    });
+    const highlightPlanSpy = vi.spyOn(combatHighlights, "combatHighlightPlan");
+    const calcActiveUserSpy = vi.spyOn(combatActions, "calcActiveUser");
+
+    const { world, scene, user, getSnapshot, patchSnapshot, event, tick } =
+      await setup(1);
+    const tileA = scene.grid.getHex({ col: user.longitude, row: user.latitude })!;
+    const tileB = scene.grid.getHex({ col: user.longitude + 1, row: user.latitude })!;
+    const toClient = (hex: typeof tileA) => ({
+      x: world.position.x + hex.x * world.scale.x,
+      y: world.position.y - hex.y * world.scale.x,
+    });
+
+    patchSnapshot({ battle: { ...getSnapshot().battle }, settled: true });
+    scene.refresh();
+    tick();
+
+    expect(setTintsSpy).toHaveBeenCalled();
+    expect(highlightPlanSpy).toHaveBeenCalled();
+    setTintsSpy.mockClear();
+    highlightPlanSpy.mockClear();
+    calcActiveUserSpy.mockClear();
+
+    const posA = toClient(tileA);
+    const posB = toClient(tileB);
+    event("pointermove", posA.x, posA.y);
+    tick();
+    event("pointermove", posB.x, posB.y);
+    tick();
+
+    expect(setTintsSpy).not.toHaveBeenCalled();
+    expect(highlightPlanSpy).not.toHaveBeenCalled();
+    expect(calcActiveUserSpy).not.toHaveBeenCalled();
+
+    // Action or clock changes while settled still keep highlights cached and skip active-user checks.
+    patchSnapshot({
+      action: { id: "move" } as unknown as CombatSceneSnapshot["action"],
+      timeDiff: -120_000,
+      settled: true,
+    });
+    tick();
+    expect(calcActiveUserSpy).not.toHaveBeenCalled();
+    expect(highlightPlanSpy).not.toHaveBeenCalled();
+    expect(setTintsSpy).not.toHaveBeenCalled();
+
+    // Even when a new battle reference forces sync() while settled, active-user calculation stays skipped.
+    patchSnapshot({ battle: { ...getSnapshot().battle }, settled: true });
+    tick();
+    expect(calcActiveUserSpy).not.toHaveBeenCalled();
   });
 });

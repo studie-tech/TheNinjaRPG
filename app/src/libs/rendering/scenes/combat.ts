@@ -674,23 +674,26 @@ export const createCombatScene = async (options: {
       snapshot: CombatSceneSnapshot,
       hovered: TerrainHex | null,
     ) => {
+      const settled = !!snapshot.settled;
+      const hoveredTile = settled ? null : hovered;
+      const action = settled ? undefined : snapshot.action;
       // The active actor only changes with the battle or once its round deadline passes.
       const expired =
+        !settled &&
         Date.now() -
           snapshot.timeDiff -
           new Date(snapshot.battle.roundStartAt).getTime() >=
-        COMBAT_SECONDS * 1000;
-      const settled = !!snapshot.settled;
+          COMBAT_SECONDS * 1000;
       const inputs = [
         snapshot.battle,
         snapshot.userId,
-        snapshot.action?.id,
+        action?.id,
         snapshot.actions,
         snapshot.timeDiff,
         snapshot.revision,
         settled,
         expired,
-        hovered?.name,
+        hoveredTile?.name,
         scale(),
       ];
       if (
@@ -702,13 +705,13 @@ export const createCombatScene = async (options: {
       const user = snapshot.battle.usersState.find(
         (user) => user.userId === snapshot.userId,
       );
-      const action = settled ? undefined : snapshot.action;
       const active =
-        user &&
-        calcActiveUser(snapshot.battle, user.userId, snapshot.timeDiff, {
-          precomputedUserId: user.userId,
-          precomputedActions: snapshot.actions,
-        }).actor;
+        !settled && user
+          ? calcActiveUser(snapshot.battle, user.userId, snapshot.timeDiff, {
+              precomputedUserId: user.userId,
+              precomputedActions: snapshot.actions,
+            }).actor
+          : undefined;
       const sessionUserId = snapshot.viewer?.userId;
       const canUse =
         !settled &&
@@ -725,7 +728,7 @@ export const createCombatScene = async (options: {
           longitude: user?.longitude ?? 0,
           latitude: user?.latitude ?? 0,
           canUseTile: canUse,
-          hoverTileName: hovered?.name ?? "",
+          hoverTileName: hoveredTile?.name ?? "",
         }) + JSON.stringify([snapshot.revision ?? 0, scale(), settled]);
       if (key === highlightKey) return;
       highlightKey = key;
@@ -736,7 +739,7 @@ export const createCombatScene = async (options: {
         user,
         action,
         actions: snapshot.actions,
-        hovered: settled ? null : hovered,
+        hovered: hoveredTile,
         canUse,
         timeDiff: snapshot.timeDiff,
         targetTiles: snapshot.targetTiles,

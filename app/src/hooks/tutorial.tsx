@@ -139,8 +139,9 @@ export const useTutorialStep = () => {
   // The field still replays the action that ended the battle, and its result, with the
   // way on, is not on screen yet.
   const isResultHeld =
-    useAtomValue(pathname === "/combat" ? combatHeldResultAtom : noHeldResultAtom) !==
-    undefined;
+    useAtomValue(
+      pathname === "/combat" && staticStep ? combatHeldResultAtom : noHeldResultAtom,
+    ) !== undefined;
 
   // Whose turn it is in the guided battle; a snapshot without an acting combatant
   // (between rounds) has no answer rather than breaking the battle page.

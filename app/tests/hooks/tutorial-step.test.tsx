@@ -233,6 +233,19 @@ describe("useTutorialStep combat subscriptions", () => {
     expect(renders()).toBe(before);
   });
 
+  it("ignores held-result updates on /combat once the tutorial has no active step", () => {
+    tutorialStep = TUTORIAL_STEPS.length;
+    pathname = "/combat";
+    status = "BATTLE";
+    const renders = renderCounted();
+    const before = renders();
+    act(() => {
+      store.set(UserContext.combatHeldResultAtom, 7);
+      store.set(UserContext.combatHeldResultAtom, undefined);
+    });
+    expect(renders()).toBe(before);
+  });
+
   it("follows the battle during a guided combat lesson", () => {
     tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-fight");
     pathname = "/combat";
