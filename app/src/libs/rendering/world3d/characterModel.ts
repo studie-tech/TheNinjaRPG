@@ -61,6 +61,7 @@ import {
   discardCharacterLabels,
   fitCharacterSeparates,
   maskCharacterRegions,
+  pinTrouserPouch,
 } from "@/libs/rendering/world3d/modelRegions";
 import type { CharacterBody } from "@/validators/characterSprites";
 
@@ -322,6 +323,8 @@ export const createCharacterModel = (
           piece.hiddenBeads
         )
           maskCharacterRegions(geometry, piece, skeleton.bones);
+        if (piece.thighPouch && !piece.hidePouch)
+          pinTrouserPouch(geometry, skeleton.bones);
         if (piece.colors) colorCharacterGeometry(geometry, piece.colors);
         if (fitted) discardCharacterLabels(geometry);
         if (
@@ -573,6 +576,7 @@ export type CharacterModelPiece = {
   hoodOverJewelry?: boolean;
   hiddenBeads?: number | "scarf";
   hideHands?: boolean;
+  thighPouch?: boolean;
   hidePouch?: "pants" | "belt";
   hideBuckle?: boolean;
   beadsOverPendant?: boolean;

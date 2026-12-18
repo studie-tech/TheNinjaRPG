@@ -117,3 +117,40 @@ it("paces each gait by planted distance with hysteresis around transitions", () 
   expect(characterWalkCycles(2.32011, 1, 1, "male", "jog")).toBeCloseTo(1);
   expect(characterWalkCycles(3.25083, 1, 1, "female", "sprint")).toBeCloseTo(1);
 });
+
+it("allows a free wrist to clear the hem without disturbing a grip or sharing its clearance with another outfit", () => {
+  const joint = (name: string) =>
+    new QuaternionKeyframeTrack(name, [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]);
+  const held = joint("arm-1.quaternion");
+  const source = new AnimationClip("walk", 1, [held]);
+  const right = joint("arm-1.quaternion"),
+    left = joint("arm1.quaternion");
+  const sprint = new AnimationClip("sprint", 1, [
+    right,
+    left,
+    joint("elbow1.quaternion"),
+    joint("hand1.quaternion"),
+  ]);
+  const movement = {
+    body: "female" as const,
+    left: false,
+    right: true,
+    clips: [sprint],
+  };
+  const pouch = retargetHumanMotion(
+    source,
+    { ...movement, clearance: "pouch" },
+    "sprint",
+  );
+  const skirt = retargetHumanMotion(
+    source,
+    { ...movement, clearance: "kimono" },
+    "sprint",
+  );
+  expect(skirt.tracks[0]).toBe(held);
+  expect(skirt.tracks[1]?.values[2]).toBeGreaterThan(pouch.tracks[1]?.values[2] ?? 1);
+  expect(skirt.tracks[2]?.values[1]).toBeGreaterThan(0);
+  expect(skirt.tracks[3]?.values[2]).toBeLessThan(0);
+  expect(left.values[2]).toBe(0);
+  expect(retargetHumanMotion(source, movement, "sprint").tracks[1]?.values[2]).toBe(0);
+});
