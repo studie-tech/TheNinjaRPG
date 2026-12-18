@@ -81,8 +81,15 @@ type OutfitMotionSources = {
   armClearance?: "punch" | "weapon" | "paired" | "throw";
   shieldArm?: 1 | -1;
   raisedGrip?: "staff" | "wide" | "lantern" | "shield";
-  leftCarry?: "blade" | "bow" | "shield" | "roundshield" | "fan";
-  rightCarry?: "blade" | "bow" | "spear" | "fan";
+  leftCarry?:
+    | "blade"
+    | "cloakedBlade"
+    | "bow"
+    | "shield"
+    | "cloakedShield"
+    | "roundshield"
+    | "fan";
+  rightCarry?: "blade" | "cloakedBlade" | "bow" | "spear" | "fan" | "shield";
   releaseLeft?: boolean;
   carriedLoad?: boolean;
   raisedJewelry?: boolean;
@@ -114,6 +121,10 @@ export const composeCharacterOutfitMotion = (
 const fanGuard = { left: new Vector3(0, 5, 0) };
 const fanGuards = new WeakMap<AnimationClip, AnimationClip>();
 
+// Flex at the elbow to keep the near shield rim off the upper sleeve on impact.
+const shieldRecoil = { right: new Vector3(10, 0, 0) };
+const shieldRecoils = new WeakMap<AnimationClip, AnimationClip>();
+
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   let arms = fitWeaponMotion(clip, sources);
   if (sources.leftCarry === "roundshield") arms = fitRoundShieldMotion(arms);
@@ -121,7 +132,11 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     return turnElbows(arms, fanGuard, fanGuards);
   if (clip.name === "die") {
     if (sources.leftCarry === "bow") return turnUpperArms(arms, "bow");
-    if (sources.leftCarry === "shield" || sources.leftCarry === "roundshield")
+    if (
+      sources.leftCarry === "shield" ||
+      sources.leftCarry === "cloakedShield" ||
+      sources.leftCarry === "roundshield"
+    )
       return turnUpperArms(arms, "shieldRelease");
   }
   if (sources.raisedGrip === "shield" && clip.name === "shoot")
@@ -131,14 +146,12 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
       arms = turnElbows(arms, leftBow[clip.name], leftBows);
     if (sources.rightCarry === "bow")
       arms = turnElbows(arms, rightBow[clip.name], rightBows);
-    // Keep the entire grip outside the thigh. Fans need extra room during
-    // the stride, while a trailing spear only needs clearance on the backswing.
-    if (sources.leftCarry === "fan" || sources.leftCarry === "blade")
-      arms = turnUpperArms(arms, leftCarryFits[sources.leftCarry][clip.name]);
-    if (sources.rightCarry === "fan" || sources.rightCarry === "blade")
-      arms = turnUpperArms(arms, rightCarryFits[sources.rightCarry][clip.name]);
-    if (sources.rightCarry === "spear" && clip.name === "walk")
-      arms = turnUpperArms(arms, "walkingBlade");
+    if (sources.rightCarry === "shield" && clip.name === "hurt")
+      arms = turnElbows(arms, shieldRecoil, shieldRecoils);
+    const left = sources.leftCarry && leftCarryFits[sources.leftCarry]?.[clip.name];
+    const right = sources.rightCarry && rightCarryFits[sources.rightCarry]?.[clip.name];
+    if (left) arms = turnUpperArms(arms, left);
+    if (right) arms = turnUpperArms(arms, right);
     if (sources.carriedLoad && clip.name !== "hurt")
       arms = turnUpperArms(arms, "carry");
   }
@@ -197,11 +210,23 @@ const upperArmFit = (side: -1 | 0 | 1, angle: number, axis = new Vector3(0, 0, 1
 const fallbackShieldTurn = new Vector3(0, -40, 58);
 const fallbackShieldAngle = fallbackShieldTurn.length();
 const fallbackShieldAxis = fallbackShieldTurn.normalize();
+// Tilt the hilt forward as the arm swings out so the trailing blade clears
+// the hem without turning the wrist away from its grip.
+const cloakBladeFit = (side: -1 | 1, spread: number, tilt = 8) =>
+  upperArmFit(side, Math.hypot(tilt, spread), new Vector3(-tilt * side, 0, spread));
+
 const upperArmClips = {
+  leftCloak: cloakBladeFit(1, 5),
+  rightCloak: cloakBladeFit(-1, 5),
+  leftCloakWalk: cloakBladeFit(1, 9),
+  rightCloakWalk: cloakBladeFit(-1, 14, 12),
+  leftCloakRecoil: upperArmFit(1, 8),
+  leftShield: upperArmFit(1, Math.hypot(10, 17), new Vector3(0, -10, 17)),
+  rightShield: upperArmFit(-1, 13),
   leftClearance: upperArmFit(1, 5),
   rightClearance: upperArmFit(-1, 5),
   walkingBlade: upperArmFit(-1, 12),
-  leftFan: upperArmFit(1, 14),
+  leftWideCarry: upperArmFit(1, 14),
   rightFan: upperArmFit(-1, 16),
   restingFan: upperArmFit(-1, Math.hypot(15, 8, 8), new Vector3(15, 8, 8)),
   leftBlade: upperArmFit(1, 7),
@@ -214,14 +239,26 @@ const upperArmClips = {
   wide: upperArmFit(0, 7),
 };
 
-const leftCarryFits = {
+// Only adjust poses where the carried item crosses a leg or the cloak hem.
+type CarryFits<Hand extends "leftCarry" | "rightCarry"> = Partial<
+  Record<
+    NonNullable<OutfitMotionSources[Hand]>,
+    Partial<Record<"idle" | "walk" | "hurt", keyof typeof upperArmClips>>
+  >
+>;
+const leftCarryFits: CarryFits<"leftCarry"> = {
+  cloakedShield: { idle: "leftShield", walk: "leftWideCarry", hurt: "leftCloakRecoil" },
+  cloakedBlade: { idle: "leftCloak", walk: "leftCloakWalk", hurt: "leftCloakRecoil" },
   blade: { idle: "leftBlade", walk: "leftBlade", hurt: "leftClearance" },
-  fan: { idle: "leftClearance", walk: "leftFan", hurt: "leftClearance" },
-} as const;
-const rightCarryFits = {
+  fan: { idle: "leftClearance", walk: "leftWideCarry", hurt: "leftClearance" },
+};
+const rightCarryFits: CarryFits<"rightCarry"> = {
+  spear: { walk: "walkingBlade" },
+  shield: { idle: "rightShield", walk: "rightShield" },
+  cloakedBlade: { idle: "rightCloak", walk: "rightCloakWalk", hurt: "rightClearance" },
   blade: { idle: "rightBlade", walk: "walkingBlade", hurt: "rightClearance" },
   fan: { idle: "restingFan", walk: "rightFan", hurt: "rightClearance" },
-} as const;
+};
 
 // Move the arm and its equipment together so the handle stays in the palm.
 const turnUpperArms = (clip: AnimationClip, fit: keyof typeof upperArmClips) => {
