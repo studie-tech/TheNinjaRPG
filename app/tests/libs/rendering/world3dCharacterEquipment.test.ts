@@ -37,6 +37,7 @@ const fixture = (
   follows = false,
   offset = 0.6,
   handName = "hand_r",
+  tilt = 0,
 ) => {
   const root = new Group(),
     hand = new Bone(),
@@ -63,6 +64,7 @@ const fixture = (
   socket.add(mesh);
   socket.position.x = 0.04;
   mesh.position.y = offset;
+  mesh.rotation.z = tilt;
   const clip = new AnimationClip("die", 1, [
       new NumberKeyframeTrack(`${handName}.position[x]`, [0, 1], [0, 0.4]),
       new NumberKeyframeTrack(`${handName}.position[y]`, [0, 0.5, 1], [1, 0.5, 0.05]),
@@ -596,15 +598,17 @@ it.each([-1, 1])(
 );
 
 it.each([-1, 1])("lands an offset staff outside a custom joint on side %i", (side) => {
-  const f = fixture("staff", false, 0.4, "bone_13");
+  const f = fixture("staff", false, 0.4, "bone_13", -0.65);
   f.clip.tracks[0]?.values.fill(side * 0.6);
   f.sample(1);
   const points = f.mesh.geometry.getAttribute("position");
   const point = new Vector3();
+  let near = Infinity;
   for (let i = 0; i < points.count; i++) {
     point.fromBufferAttribute(points, i).applyMatrix4(f.mesh.matrixWorld);
-    expect(side * point.x).toBeGreaterThanOrEqual(0.8499);
+    near = Math.min(near, side * point.x);
   }
+  expect(near).toBeCloseTo(0.85, 4);
   expect(f.floor()).toBeCloseTo(0.01, 5);
 });
 
