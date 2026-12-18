@@ -331,6 +331,7 @@ export const loadCharacterModelAppearance = async (
       ...(drapes.length ? { drapes } : {}),
       ...(grips.length ? { grips } : {}),
       ...(contacts.length ? { contacts } : {}),
+      ...(fitted?.has("plate") ? { plateArmor: true } : {}),
       ...(raisedJewelry ? { raisedJewelry } : {}),
       ...(shieldArm ? { shieldArm } : {}),
       ...(armClearance ? { armClearance } : {}),
