@@ -1848,7 +1848,8 @@ describe("3D appearance selection", () => {
         characterModelAppearancePlan(appearance, definitions, "die", fitted);
       const shield = id.endsWith("shield") || id === "weapon-f08fab6aa1";
       if (shield) {
-        expect(fit(true)[0]?.leftCarry).toBe(mirror ? "shield" : undefined);
+        const carry = id.endsWith("roundshield") ? "roundshield" : "shield";
+        expect(fit(true)[0]?.leftCarry).toBe(mirror ? carry : undefined);
         expect(fit(false)[0]?.leftCarry).toBe(mirror ? "shield" : undefined);
       }
       expect(fit(true)[0]?.releaseLeft).toBe(

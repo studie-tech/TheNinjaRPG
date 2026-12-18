@@ -1114,13 +1114,11 @@ export const characterModelAppearancePlan = (
 
 const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) => {
   if (
-    [
-      "shield",
-      "weapon-f08fab6aa1",
-      "riveted-roundshield",
-      "gem-rim-roundshield",
-    ].includes(layer.profile)
+    layer.profile === "riveted-roundshield" ||
+    layer.profile === "gem-rim-roundshield"
   )
+    return fitted ? ("roundshield" as const) : ("shield" as const);
+  if (layer.profile === "shield" || layer.profile === "weapon-f08fab6aa1")
     return "shield" as const;
   if (!fitted) return undefined;
   if (layer.profile === "fan") return "fan" as const;
