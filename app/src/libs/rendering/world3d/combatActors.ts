@@ -465,15 +465,11 @@ export const createWorldCombatActors = (options: {
         record.root.position.copy(point(record.target));
         if (settle) {
           record.arrival = undefined;
-          record.cue = undefined;
-          record.cueAt = undefined;
-          record.approach = undefined;
+          settleAction(record);
           record.lastCue = record.user.spriteAction?.id;
-          record.reaction = undefined;
           // A seek with no visible opponent must not inherit a later path's heading.
           record.yaw = initialYaw(record.user);
           record.art.position.set(0, 0, 0);
-          record.deathAt = stillInBattle(record.user) ? undefined : -Infinity;
         }
         const opponent =
             snapshot && getFacingOpponent(record.user, snapshot.battle.usersState),
@@ -520,11 +516,13 @@ export const createWorldCombatActors = (options: {
       for (const record of records.values()) {
         const arrival = record.arrival;
         if (!arrival) continue;
+        // Keep the source visible while loading, even if the arrival pose is skipped.
+        if (frame.reducedMotion) arrival.skipped = true;
         // A slow handoff can outlast the transformation banner. Let the next
         // action own the pose as soon as the replacement is visible.
         if (
           (record.visual || record.missing) &&
-          (frame.reducedMotion ||
+          (arrival.skipped ||
             record.cue ||
             record.walk ||
             record.reaction ||
@@ -602,6 +600,7 @@ export const createWorldCombatActors = (options: {
           if (stepped && root.visible) options.onStep();
         }
         moving ||= !!record.walk;
+        if (frame.reducedMotion) settleAction(record);
         const motion = visual?.motion,
           cue = record.cue;
         if (
@@ -749,7 +748,8 @@ export const createWorldCombatActors = (options: {
             walking,
             frame.now,
             snap || !loop,
-            () => motion.render(animation, frame.reducedMotion ? 0 : seconds, loop),
+            () =>
+              motion.render(animation, frame.reducedMotion && loop ? 0 : seconds, loop),
           );
           record.snapPose = false;
           animating ||= turning || blending;
@@ -825,6 +825,16 @@ export const createWorldCombatActors = (options: {
   };
 };
 
+/** Skipped actions stay finished when motion resumes. A fallen fighter
+ * holds its last pose until the marker loads or the battle restores health. */
+const settleAction = (record: Fighter) => {
+  record.cue = undefined;
+  record.cueAt = undefined;
+  record.approach = undefined;
+  record.reaction = undefined;
+  record.deathAt = stillInBattle(record.user) ? undefined : -Infinity;
+};
+
 /** One acceleration curve covers the whole physical path, including every raised waypoint. */
 const makeWalk = (
   from: Vector3,
@@ -887,6 +897,11 @@ type Fighter = {
   cueAt?: number;
   approach?: Vector3;
   deathAt?: number;
-  arrival?: { fromId: string; waitingAt: number; startedAt?: number };
+  arrival?: {
+    fromId: string;
+    waitingAt: number;
+    startedAt?: number;
+    skipped?: boolean;
+  };
   reaction?: { at: number; x: number; z: number; severity: HitSeverity };
 };

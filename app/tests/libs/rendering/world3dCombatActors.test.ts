@@ -447,6 +447,95 @@ it("waits for a strike's art, reports its real cue progress and retriggers a new
   expect(f.load).toHaveBeenCalledTimes(2);
 });
 
+it("finishes a skipped attack and recoil before motion resumes", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  const [a, b] = f.snapshot.battle.usersState;
+  const attack = { id: "one", animation: "slash" as const, longitude: 2, latitude: 2 };
+  f.snapshot.battle.usersState = [{ ...a!, spriteAction: attack }, b!];
+  f.actors.sync(f.snapshot);
+  f.update(100);
+  f.actors.react("b", { x: 1, z: 0 }, "heavy");
+  f.update(200);
+  expect(f.actors.cue("a", "one")).toBeCloseTo(0.1);
+  f.update(220, 0.02, true);
+  expect(f.actors.cue("a", "one")).toBe(1);
+  expect(f.actors.isAnimating()).toBe(false);
+  f.actors.sync(f.snapshot);
+  f.update(300);
+  for (const id of ["a", "b"]) {
+    const actor = f.actors.records.get(id)!;
+    expect(actor.art.position.length()).toBe(0);
+    expect(actor.proxy.position.x).toBe(0);
+    expect(actor.visual?.motion?.render).toHaveBeenLastCalledWith(
+      "combat",
+      expect.any(Number),
+      true,
+    );
+  }
+  f.snapshot.battle.usersState[0] = { ...a!, spriteAction: { ...attack, id: "two" } };
+  f.actors.sync(f.snapshot);
+  f.update(400);
+  expect(f.actors.cue("a", "two")).toBe(0);
+});
+
+it("keeps a settled marker until the fighter actually returns", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  const alive = f.snapshot.battle.usersState[0]!;
+  const record = f.actors.records.get("a")!;
+  f.snapshot.battle.usersState[0] = { ...alive, curHealth: 0, isOriginal: true };
+  f.actors.sync(f.snapshot);
+  await f.actors.ready();
+  f.update(100);
+  expect(record.art.visible).toBe(true);
+  f.update(200, 0.1, true);
+  expect(record.art.visible).toBe(false);
+  f.update(300);
+  expect(record.art.visible).toBe(false);
+  expect(record.proxy.scale.y).toBe(0.55);
+  expect(record.proxy.visible).toBe(true);
+  f.snapshot.battle.usersState[0] = alive;
+  f.actors.sync(f.snapshot);
+  f.update(400);
+  expect(record.art.visible).toBe(true);
+  expect(record.proxy.scale.y).toBe(record.art.scale.y);
+  expect(record.visual?.motion?.render).toHaveBeenLastCalledWith(
+    "combat",
+    expect.any(Number),
+    true,
+  );
+  f.snapshot.battle.usersState[0] = { ...alive, curHealth: 0, isOriginal: true };
+  f.actors.sync(f.snapshot);
+  f.update(500);
+  expect(record.visual?.motion?.render).toHaveBeenLastCalledWith("die", 0, false);
+});
+
+it("shows the end of the fall while a reduced-motion marker is loading", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const held = deferred<{ scene: Group }>();
+  f.grave.mockReturnValueOnce({
+    resource: held.promise as ReturnType<typeof media.acquireModelMedia>["resource"],
+    release: f.sourceRelease,
+  });
+  const a = f.snapshot.battle.usersState[0]!;
+  f.snapshot.battle.usersState[0] = { ...a, curHealth: 0, isOriginal: true };
+  f.actors.sync(f.snapshot);
+  f.update(100, 0.1, true);
+  const record = f.actors.records.get("a")!;
+  expect(record.art.visible).toBe(true);
+  expect(record.visual?.motion?.render).toHaveBeenLastCalledWith("die", 1, false);
+  f.update(160);
+  expect(record.visual?.motion?.render).toHaveBeenLastCalledWith("die", 1, false);
+  held.resolve({ scene: new Group() });
+  await f.actors.ready();
+  f.update(180);
+  expect(record.art.visible).toBe(false);
+});
+
 it("replaces original defeated fighters with one instanced marker batch while clones disappear", async () => {
   const f = fixture();
   await f.actors.ready();
@@ -790,6 +879,41 @@ it("hands the visible boss directly to a third form when the middle rig is still
   expect(f.actors.records.has("a")).toBe(false);
   expect(f.actors.records.get("last")?.art.visible).toBe(true);
   expect(f.actors.proxies()).toHaveLength(2);
+});
+
+it("waits for a replacement rig without replaying an arrival skipped while loading", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  const gate = deferred<void>();
+  f.load.mockImplementationOnce(async ({ signal }) => {
+    await gate.promise;
+    return makeMotion(signal);
+  });
+  const [first, foe] = f.snapshot.battle.usersState;
+  f.snapshot.battle.usersState = [
+    { ...first!, leftBattle: true, curHealth: 0 },
+    foe!,
+    f.user("next"),
+  ];
+  f.actors.sync(f.snapshot);
+  f.actors.transform("next", "a");
+  f.update(100, 0.1, true);
+  expect(f.actors.records.get("a")?.art.visible).toBe(true);
+  expect(f.actors.records.get("next")?.art.visible).toBe(false);
+  f.update(150);
+  gate.resolve();
+  await f.actors.ready();
+  f.update(200);
+  expect(f.actors.records.has("a")).toBe(false);
+  const next = f.actors.records.get("next")!;
+  expect(next.art.visible).toBe(true);
+  expect(next.arrival).toBeUndefined();
+  expect(next.visual?.motion?.render).toHaveBeenLastCalledWith(
+    "combat",
+    expect.any(Number),
+    true,
+  );
 });
 
 it("settles an active arrival when motion is disabled", async () => {
