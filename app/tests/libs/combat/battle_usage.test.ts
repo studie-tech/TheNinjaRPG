@@ -119,6 +119,11 @@ describe("battle usage restrictions", () => {
     ).toEqual(["BOTH", "PVE", "PVP"]);
   });
 
+  it("omits aiEncounter from masked extraState on non-War-Camp battles", () => {
+    const masked = maskBattle(battleWithUsageContent("SHRINE_WAR"), "caster");
+    expect("aiEncounter" in masked.extraState).toBe(false);
+  });
+
   it("the AI encounter flag never lets PvP-only content into quest battles", () => {
     for (const battleType of QuestBattleTypes) {
       expect(fitsBattleUsage(battleType, "PVP", true)).toBe(false);

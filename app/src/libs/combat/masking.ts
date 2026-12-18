@@ -194,7 +194,7 @@ const maskBattleExtraState = (
     tournamentGameId: state?.tournamentGameId,
     tournamentAiOnly: state?.tournamentAiOnly,
     tutorialGuided: state?.tutorialGuided,
-    aiEncounter: state?.aiEncounter,
+    ...(state?.aiEncounter ? { aiEncounter: state.aiEncounter } : {}),
     combatLesson: state?.combatLesson,
     lessonProgress: state?.lessonProgress,
     encounter: state?.encounter ? { wave: state.encounter.wave } : undefined,
