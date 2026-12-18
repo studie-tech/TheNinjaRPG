@@ -41,30 +41,35 @@ const tryOptimizeAvatarBuffer = async (
   // libvips reads only the first frame of APNG; keep those originals animated.
   if (format === "png" && bytes.includes(Buffer.from("acTL")))
     return { optimized: null, format };
-  const optimized = await image
-    .webp({ quality: 80, effort: 4, loop: metadata.loop, delay: metadata.delay })
-    .timeout({ seconds: 5 })
-    .toBuffer();
-  if (optimized.length >= bytes.length) return { optimized: null, format };
-  const output = await sharp(optimized, { animated: true }).metadata();
-  if (
-    output.width !== metadata.width ||
-    output.height !== metadata.height ||
-    (output.pages ?? 1) !== (metadata.pages ?? 1) ||
-    (metadata.pages &&
-      metadata.pages > 1 &&
-      (output.loop !== metadata.loop ||
-        JSON.stringify(output.delay) !== JSON.stringify(metadata.delay)))
-  )
+  try {
+    const optimized = await image
+      .webp({ quality: 80, effort: 4, loop: metadata.loop, delay: metadata.delay })
+      .timeout({ seconds: 5 })
+      .toBuffer();
+    if (optimized.length >= bytes.length) return { optimized: null, format };
+    const output = await sharp(optimized, { animated: true }).metadata();
+    if (
+      output.width !== metadata.width ||
+      output.height !== metadata.height ||
+      (output.pages ?? 1) !== (metadata.pages ?? 1) ||
+      (metadata.pages &&
+        metadata.pages > 1 &&
+        (output.loop !== metadata.loop ||
+          JSON.stringify(output.delay) !== JSON.stringify(metadata.delay)))
+    )
+      return { optimized: null, format };
+    return { optimized, format };
+  } catch {
+    // Keep the detected source format so callers upload original bytes with matching MIME/extension.
     return { optimized: null, format };
-  return { optimized, format };
+  }
 };
 
 /**
  * Optimize a generated avatar and render its 64px PNG thumbnail from the same in-memory
  * buffer, then upload both concurrently in a single storage batch. If thumbnail rendering
- * or upload fails, `thumbnailUrl` falls back to `avatarUrl`; if avatar upload fails,
- * returns `{ avatarUrl: undefined, thumbnailUrl: null }`.
+ * or upload fails, `thumbnailUrl` falls back to `avatarUrl`; if format detection or avatar
+ * upload fails, returns `{ avatarUrl: undefined, thumbnailUrl: null }`.
  */
 export const publishAvatarWithThumbnail = async (
   bytes: Buffer,
@@ -80,15 +85,21 @@ export const publishAvatarWithThumbnail = async (
     renderThumbnailBuffer(bytes).catch(() => null),
     import("uploadthing/server"),
   ]);
-  const meta = optimized || !format ? FORMAT_META.webp : FORMAT_META[format];
+  if (!format) {
+    return { avatarUrl: undefined, thumbnailUrl: null };
+  }
+  const meta = optimized ? FORMAT_META.webp : FORMAT_META[format];
   const avatarName = `avatar.${meta.extension}`;
+  const avatarCustomId = extensionCustomId(avatarName, meta.type);
   const avatarFile = new UTFile([new Uint8Array(optimized ?? bytes)], avatarName, {
     type: meta.type,
-    customId: extensionCustomId(avatarName, meta.type),
+    customId: avatarCustomId,
   });
   const files = [avatarFile];
+  const customIds = [avatarCustomId];
   if (thumbnailBytes) {
     const thumbName = `thumbnail-${nanoid()}.png`;
+    customIds.push(thumbName);
     files.push(
       new UTFile([new Uint8Array(thumbnailBytes)], thumbName, {
         type: "image/png",
@@ -97,10 +108,17 @@ export const publishAvatarWithThumbnail = async (
     );
   }
   const utapi = new UTApi();
-  const uploads = await utapi.uploadFiles(files, {
-    concurrency: files.length,
-    signal: AbortSignal.timeout(15_000),
-  });
+  let uploads: Awaited<ReturnType<typeof utapi.uploadFiles>>;
+  try {
+    uploads = await utapi.uploadFiles(files, {
+      concurrency: files.length,
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (error) {
+    // A timed-out or aborted batch may have already uploaded one of the files.
+    await utapi.deleteFiles(customIds, { keyType: "customId" }).catch(() => undefined);
+    throw error;
+  }
   const avatarUpload = uploads[0];
   const thumbnailUpload = uploads[1];
   if (!avatarUpload?.data) {

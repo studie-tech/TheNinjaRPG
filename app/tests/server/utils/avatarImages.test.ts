@@ -328,4 +328,60 @@ describe("publishAvatarWithThumbnail", () => {
       thumbnailUrl: null,
     });
   });
+
+  it("preserves source format metadata when WebP conversion fails and rejects unreadable bytes", async () => {
+    const uploading = vi.spyOn(UTApi.prototype, "uploadFiles");
+    expect(await publishAvatarWithThumbnail(Buffer.from("not an image"))).toEqual({
+      avatarUrl: undefined,
+      thumbnailUrl: null,
+    });
+    expect(uploading).not.toHaveBeenCalled();
+
+    const pngBytes = await makePortrait();
+    vi.spyOn(sharp.prototype, "webp").mockImplementationOnce(() => {
+      throw new Error("webp encode failed");
+    });
+    uploading.mockResolvedValueOnce([
+      {
+        data: { ufsUrl: "https://ui0arpl8sm.ufs.sh/f/raw", customId: "kept.png" },
+        error: null,
+      },
+      uploadedPair[1],
+    ] as never);
+    expect(await publishAvatarWithThumbnail(pngBytes)).toEqual({
+      avatarUrl: "https://ui0arpl8sm.ufs.sh/f/kept.png",
+      thumbnailUrl: "https://ui0arpl8sm.ufs.sh/f/thumbnail-123.png",
+    });
+    const [files] = uploading.mock.calls[0] as unknown as [
+      Array<File & { customId: string }>,
+    ];
+    expect(files[0]!.type).toBe("image/png");
+    expect(files[0]!.customId).toMatch(/\.png$/);
+    expect(Buffer.from(await files[0]!.arrayBuffer()).equals(pngBytes)).toBe(true);
+  });
+
+  it("cleans up batch custom IDs before rethrowing when uploadFiles rejects", async () => {
+    const uploading = vi.fn().mockRejectedValue(new Error("Upload timed out"));
+    const deleting = vi.fn().mockResolvedValue({ success: true, deletedCount: 1 });
+    vi.spyOn(
+      uploadthing as unknown as { UTApi: () => uploadthing.UTApi },
+      "UTApi",
+    ).mockImplementation(
+      () =>
+        ({
+          uploadFiles: uploading,
+          deleteFiles: deleting,
+        }) as unknown as uploadthing.UTApi,
+    );
+    await expect(publishAvatarWithThumbnail(await makePortrait())).rejects.toThrow(
+      "Upload timed out",
+    );
+    const [files] = uploading.mock.calls[0] as unknown as [
+      Array<File & { customId: string }>,
+    ];
+    expect(deleting).toHaveBeenCalledWith(
+      files.map((file) => file.customId),
+      { keyType: "customId" },
+    );
+  });
 });
