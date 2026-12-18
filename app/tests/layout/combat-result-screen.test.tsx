@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
+import { TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
 import * as navigation from "@/hooks/navigation";
 import { CombatResultScreen } from "@/layout/CombatResultScreen";
+import * as logbook from "@/layout/Logbook";
 import { getSpotlightPanel } from "@/layout/tutorial/Spotlight";
 import type { CombatResult, ReturnedBattle } from "@/libs/combat/types";
+import { STARTER_QUEST_OBJECTIVES, TUTORIAL_FIGHT_CLAIM_ID } from "@/libs/tutorial";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -66,7 +69,80 @@ describe("the result screen of a tutorial fight", () => {
       height: resultBox.height + 12,
     });
   });
+
+  it("hands out the first win's reward on the spot, through the logbook's claim", () => {
+    const checkRewards = vi.fn();
+    vi.spyOn(logbook, "useCheckRewards").mockReturnValue({
+      checkRewards,
+      isCheckingRewards: false,
+    } as never);
+    const double = STARTER_QUEST_OBJECTIVES.double;
+    mockUserContextValue({
+      data: {
+        isOutlaw: false,
+        tutorialOn: true,
+        userQuests: [
+          {
+            questId: TUTORIAL_STARTER_QUEST_ID,
+            endAt: null,
+            quest: {
+              content: {
+                objectives: [{ id: double, task: "defeat_opponents", reward_exp: 100 }],
+                reward: {},
+              },
+              consecutiveObjectives: true,
+            },
+          },
+        ],
+        questData: [
+          { id: TUTORIAL_STARTER_QUEST_ID, goals: [{ id: double, done: true }] },
+        ],
+      },
+    });
+    const view = render(
+      <CombatResultScreen
+        result={wonResult}
+        battleRef={{ current: guidedBattle }}
+        userId="u1"
+        currentStep={TUTORIAL_STEPS.find((step) => step.id === "combat-claim-reward")}
+        setBattleState={vi.fn()}
+      />,
+    );
+    const claim = view.getByRole("button", { name: "Claim 100 XP" });
+    expect(claim.id).toBe(TUTORIAL_FIGHT_CLAIM_ID);
+    // The claim is the gold call to action; Continue stays beside it.
+    expect(isGold(claim)).toBe(true);
+    expect(isGold(view.getByRole("link", { name: "Continue" }))).toBe(false);
+    fireEvent.click(claim);
+    expect(checkRewards).toHaveBeenCalledWith(
+      { questId: TUTORIAL_STARTER_QUEST_ID },
+      expect.anything(),
+    );
+  });
+
+  it("leaves Continue as the only way on once the reward is claimed", () => {
+    const view = render(
+      <CombatResultScreen
+        result={wonResult}
+        battleRef={{ current: guidedBattle }}
+        userId="u1"
+        currentStep={TUTORIAL_STEPS.find((step) => step.id === "combat-claim-reward")}
+        setBattleState={vi.fn()}
+      />,
+    );
+    expect(view.container.querySelector(`#${TUTORIAL_FIGHT_CLAIM_ID}`)).toBeNull();
+    expect(view.getByRole("link", { name: "Continue" })).toBeTruthy();
+  });
 });
+
+const guidedBattle = {
+  battleType: "QUEST",
+  extraState: { tutorialGuided: true },
+} as unknown as ReturnedBattle;
+
+/** Whether a button wears the gold decoration, which frames it with ornaments. */
+const isGold = (element: HTMLElement) =>
+  !!element.parentElement?.querySelector(':scope > img[alt="signup-decor-left"]');
 
 /** The first fight's win, with nothing but its outcome to show. */
 const wonResult: CombatResult = {

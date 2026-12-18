@@ -303,7 +303,7 @@ describe("useTutorialStep after a fight", () => {
     expect(result.current.currentStep?.page).toBe("/combat");
   });
 
-  it("names the reward that waits behind the first win's Continue", () => {
+  it("names the first win's reward and points at its claim on the result screen", () => {
     tutorialStep = TUTORIAL_STEPS.findIndex(
       (step) => step.id === "combat-claim-reward",
     );
@@ -314,7 +314,14 @@ describe("useTutorialStep after a fight", () => {
     expect(result.current.currentStep?.action).toBe(
       "Tap Continue to collect your reward.",
     );
-    expect(result.current.currentStep?.elementIds).toEqual(["return"]);
+    // The result screen's own claim comes first; Continue is the way while it is not there.
+    expect(result.current.currentStep?.elementIds).toEqual([
+      "tutorial-fight-claim",
+      "return",
+    ]);
+    expect(result.current.currentStep?.elementActions).toEqual({
+      "tutorial-fight-claim": "Tap Claim to collect your reward.",
+    });
     expect(result.current.currentStep?.page).toBe("/combat");
     // On the profile the lesson goes back to its own words and points at the Claim.
     pathname = "/profile";

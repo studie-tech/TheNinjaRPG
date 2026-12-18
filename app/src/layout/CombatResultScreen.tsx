@@ -1,4 +1,5 @@
 import { useSetAtom } from "jotai";
+import { Gift, Loader2 } from "lucide-react";
 import type React from "react";
 import { useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
@@ -7,6 +8,7 @@ import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { CombatNotices, CombatRewards } from "@/layout/CombatRewards";
 import { HuntingBoard } from "@/layout/HuntingBoard";
 import Link from "@/layout/Link";
+import { useCheckRewards } from "@/layout/Logbook";
 import { curriculum, lessonRecaps } from "@/libs/combat/curriculum";
 import {
   isPvpEnergyRewardBattle,
@@ -19,7 +21,9 @@ import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import {
   getTutorialBattleReturnPage,
+  getTutorialFightClaim,
   getTutorialNextLessonPage,
+  TUTORIAL_FIGHT_CLAIM_ID,
 } from "@/libs/tutorial";
 import { TUTORIAL_STEPS, type TutorialStepConfig } from "@/libs/tutorialSteps";
 import { useRequiredUserDataSelector, userBattleAtom } from "@/utils/UserContext";
@@ -40,12 +44,15 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
   const utils = api.useUtils();
   const [isReturningFromTutorial, setIsReturningFromTutorial] = useState(false);
   const tutorialReturnLockRef = useRef(false);
+  // A reward claimed here leaves the next lesson on the profile, as a claim there would.
+  const claimedHereRef = useRef(false);
   const battleType = battleRef.current?.battleType;
   const setBattleAtom = useSetAtom(userBattleAtom);
   const { data: userData } = useRequiredUserDataSelector((u) => ({
     isOutlaw: u.isOutlaw,
     tutorialOn: u.tutorialOn,
     userQuests: u.userQuests,
+    questData: u.questData,
   }));
 
   // A fight the tutorial teaches ends with one way forward to its next lesson.
@@ -55,6 +62,14 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     !!currentStep &&
     !!userData?.tutorialOn &&
     !!battleRef.current?.extraState?.tutorialGuided;
+  // The reward the win earned, handed out here rather than behind Continue.
+  const fightClaim =
+    isTutorialFight && result.outcome === "Won"
+      ? getTutorialFightClaim(
+          TUTORIAL_STEPS.find((step) => step.id === currentStep.id),
+          userData,
+        )
+      : undefined;
   const showShrineAgain =
     !isTutorialFight && result?.outcome === "Won" && battleType === "SHRINE_WAR";
   const lesson = battleRef.current?.extraState.combatLesson;
@@ -90,17 +105,18 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
       // otherwise makes the tutorial redirect back to the fight that just ended.
       const profile = await utils.profile.getUser.fetch(undefined, { staleTime: 0 });
       const page =
-        isTutorialFight &&
-        profile.userData &&
-        getTutorialBattleReturnPage(
-          profile.userData,
-          battleType,
-          getTutorialNextLessonPage(
-            TUTORIAL_STEPS,
-            profile.userData.tutorialStep,
-            result.outcome,
-          ),
-        );
+        (claimedHereRef.current && "/profile") ||
+        (isTutorialFight &&
+          profile.userData &&
+          getTutorialBattleReturnPage(
+            profile.userData,
+            battleType,
+            getTutorialNextLessonPage(
+              TUTORIAL_STEPS,
+              profile.userData.tutorialStep,
+              result.outcome,
+            ),
+          ));
       router.push(page || destination);
     } catch {
       showMutationToast({
@@ -148,11 +164,22 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
           )}
         </div>
         <div className="grid gap-2 pt-3 sm:grid-cols-2 [&>:only-child]:sm:col-span-2">
+          {fightClaim && (
+            <TutorialFightClaim
+              {...fightClaim}
+              onClaimed={() => {
+                claimedHereRef.current = true;
+              }}
+            />
+          )}
           <Button
             asChild
             id="return"
+            // Beside a reward to claim, Continue steps back; it is the call to action
+            // once the reward is in hand.
+            variant={fightClaim ? "outline" : undefined}
             size={isTutorialFight ? "xl" : undefined}
-            decoration={isTutorialFight ? "gold" : undefined}
+            decoration={isTutorialFight && !fightClaim ? "gold" : undefined}
             className={cn("w-full", isReturningFromTutorial && returningClassName)}
           >
             <Link
@@ -215,6 +242,35 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
         </div>
       </div>
     </div>
+  );
+};
+
+/** Claims the reward a guided fight's win earned, through the logbook's own claim. */
+const TutorialFightClaim: React.FC<{
+  questId: string;
+  label: string;
+  onClaimed: () => void;
+}> = ({ questId, label, onClaimed }) => {
+  const { checkRewards, isCheckingRewards } = useCheckRewards();
+  return (
+    <Button
+      id={TUTORIAL_FIGHT_CLAIM_ID}
+      size="xl"
+      decoration="gold"
+      // A claim names every reward, so a long one wraps rather than overflowing.
+      className="h-auto min-h-14 w-full py-2 text-balance whitespace-normal"
+      disabled={isCheckingRewards}
+      onClick={() =>
+        checkRewards({ questId }, { onSuccess: (data) => data.success && onClaimed() })
+      }
+    >
+      {isCheckingRewards ? (
+        <Loader2 className="mr-2 h-5 w-5 shrink-0 animate-spin" aria-hidden="true" />
+      ) : (
+        <Gift className="mr-2 h-5 w-5 shrink-0" aria-hidden="true" />
+      )}
+      {isCheckingRewards ? "Claiming" : label}
+    </Button>
   );
 };
 
