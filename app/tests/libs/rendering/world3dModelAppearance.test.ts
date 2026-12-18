@@ -1912,6 +1912,9 @@ describe("3D appearance selection", () => {
       expect(plan).toHaveLength(1);
       expect(plan[0]?.isTwoHanded).toBe(true);
       expect(plan[0]?.armClearance).toBe(clearance);
+      const carry = clearance === "paired" ? "paired" : undefined;
+      expect(plan[0]?.leftCarry).toBe(carry);
+      expect(plan[0]?.rightCarry).toBe(carry);
       const unfitted = characterModelAppearancePlan(
         appearance,
         definitions,

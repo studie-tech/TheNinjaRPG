@@ -450,6 +450,13 @@ export const characterModelAppearancePlan = (
   const twoHanded = (layer: SpriteLayer) =>
     definitions.get(layer.profile)?.metadata.twoHandedAnimations?.includes(animation) ??
     false;
+  // Two independent attachments reserve both slots but can move separately.
+  // A shared grip such as a bow draw must preserve the hand spacing.
+  const independentPair = (layer: SpriteLayer) =>
+    layer.profile === "paired-daggers" ||
+    layer.profile === "paired-katana" ||
+    layer.profile === "wayfinder-compass-spike-kit" ||
+    layer.profile === "oathkeeper-lantern-kit";
   const priority = (layer: SpriteLayer) =>
     layer.slot === "THROWN" && animation === "throw"
       ? -1
@@ -1071,15 +1078,19 @@ export const characterModelAppearancePlan = (
                   layer.profile === "paired-daggers" ||
                   layer.profile === "paired-katana"),
               leftCarry:
-                layer.mirror && !twoHanded(layer)
-                  ? leftCarryFor(layer, drapedBack, fitted)
-                  : undefined,
+                fitted && twoHanded(layer) && independentPair(layer)
+                  ? ("paired" as const)
+                  : layer.mirror && !twoHanded(layer)
+                    ? leftCarryFor(layer, drapedBack, fitted)
+                    : undefined,
               rightCarry:
-                fitted && !layer.mirror && !twoHanded(layer)
-                  ? drapedBack && layer.profile === "patrol-leaf-spear"
-                    ? ("spear" as const)
-                    : rightCarryFor(layer, drapedBack)
-                  : undefined,
+                fitted && twoHanded(layer) && independentPair(layer)
+                  ? ("paired" as const)
+                  : fitted && !layer.mirror && !twoHanded(layer)
+                    ? drapedBack && layer.profile === "patrol-leaf-spear"
+                      ? ("spear" as const)
+                      : rightCarryFor(layer, drapedBack)
+                    : undefined,
               raisedGrip: fitted ? raisedGripFor(layer) : undefined,
               carriedLoad:
                 fitted &&
@@ -1091,19 +1102,11 @@ export const characterModelAppearancePlan = (
                       "riveted-roundshield",
                       "gem-rim-roundshield",
                     ].includes(layer.profile))),
-              // Reserving both hands also covers independent weapons. Only a
-              // shared grip, such as a bow draw, must preserve the hand spacing.
               armClearance: !fitted
                 ? undefined
                 : layer.profile === "shuriken" && animation === "throw"
                   ? ("throw" as const)
-                  : !twoHanded(layer) ||
-                      [
-                        "paired-daggers",
-                        "paired-katana",
-                        "wayfinder-compass-spike-kit",
-                        "oathkeeper-lantern-kit",
-                      ].includes(layer.profile)
+                  : !twoHanded(layer) || independentPair(layer)
                     ? weaponClearance
                     : undefined,
               motionPriority:
@@ -1124,6 +1127,10 @@ const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) 
   if (isHeldShield(layer))
     return fitted && drapedBack ? ("cloakedShield" as const) : ("shield" as const);
   if (!fitted) return undefined;
+  if (layer.profile === "seal-card-fan")
+    return drapedBack ? ("cloakedPaperFan" as const) : ("paperFan" as const);
+  if (layer.profile === "ceremonial-lantern") return "lantern" as const;
+  if (layer.profile === "ampoule-toolcase") return "case" as const;
   if (layer.profile === "foundry-crucible") return "crucible" as const;
   if (layer.profile === "trident") return "polearm" as const;
   if (
@@ -1171,6 +1178,8 @@ const isHeldShield = (layer: SpriteLayer) =>
 
 const carryFor = (layer: SpriteLayer, drapedBack: boolean) => {
   if (isHeldShield(layer)) return "shield" as const;
+  if (layer.profile === "dagger")
+    return drapedBack ? ("cloakedDagger" as const) : ("dagger" as const);
   if (layer.profile === "fan") return "fan" as const;
   if (layer.profile === "bow") return "bow" as const;
   if (layer.profile === "sword" || layer.profile === "katana")
