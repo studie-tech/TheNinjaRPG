@@ -93,7 +93,7 @@ const PACKS = [
 /** Fixed UTC clock so daily-rotating loaner decks and seeded outcomes stay deterministic. */
 const TEST_NOW = new Date("2026-12-17T15:00:00.000Z");
 /** Seeds tried, in order, until the test player wins against Lemu. */
-const SEEDS = ["seed-a", "seed-b", "seed-c", "seed-d", "seed-e", "seed-f", "seed-g"];
+const SEEDS = ["seed-f", "seed-e", "seed-c", "seed-g", "seed-d", "seed-a", "seed-b"];
 
 const api = () => callerFor(kessenRouter, PLAYER);
 const db = () => getTestDatabase();
