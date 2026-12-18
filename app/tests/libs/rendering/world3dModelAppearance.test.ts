@@ -1772,6 +1772,48 @@ describe("3D appearance selection", () => {
     },
   );
 
+  it.each([
+    ["whip", "whip", undefined],
+    ["elemental-staff", "longStaff", undefined],
+    ["sickle", "sickle", "axe"],
+    ["axe", "axe", "axe"],
+    ["frost-crescent-cleaver", "axe", "axe"],
+    ["trident", "polearm", "polearm"],
+    ["spear", "polearm", undefined],
+    ["foundry-crucible", undefined, "crucible"],
+    ["inspection-canister", "short", undefined],
+    ["caged-crystal-staff", "staff", undefined],
+  ] as const)("fits %s only in the carrying hand", (id, right, left) => {
+    const weapon = {
+      ...profile("sword", { twoHandedAnimations: ["thrust"] }),
+      profile: id,
+    };
+    const profiles = new Map([[id, weapon]]);
+    for (const mirror of [false, true]) {
+      const appearance: SpriteAppearance = {
+        version: 1,
+        body: "male",
+        layers: [
+          { profile: id, slot: mirror ? "HAND_2" : "HAND_1", color: "gray", mirror },
+        ],
+      };
+      const fit = (fitted: boolean, action: "idle" | "thrust") => {
+        const [piece] = characterModelAppearancePlan(
+          appearance,
+          profiles,
+          action,
+          fitted,
+        );
+        return [piece?.rightCarry, piece?.leftCarry];
+      };
+      expect(fit(true, "idle")).toEqual(
+        mirror ? [undefined, left] : [right, undefined],
+      );
+      expect(fit(false, "idle")).toEqual([undefined, undefined]);
+      expect(fit(true, "thrust")).toEqual([undefined, undefined]);
+    }
+  });
+
   it("allows clearance for a fitted spear backswing only with a cloak", () => {
     const spear = "patrol-leaf-spear";
     const cloak = "ragged-serpent-cloak";

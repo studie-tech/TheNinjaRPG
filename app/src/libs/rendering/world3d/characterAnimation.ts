@@ -82,6 +82,9 @@ type OutfitMotionSources = {
   shieldArm?: 1 | -1;
   raisedGrip?: "staff" | "wide" | "lantern" | "shield";
   leftCarry?:
+    | "crucible"
+    | "polearm"
+    | "axe"
     | "blade"
     | "cloakedBlade"
     | "bow"
@@ -89,7 +92,20 @@ type OutfitMotionSources = {
     | "cloakedShield"
     | "roundshield"
     | "fan";
-  rightCarry?: "blade" | "cloakedBlade" | "bow" | "spear" | "fan" | "shield";
+  rightCarry?:
+    | "sickle"
+    | "longStaff"
+    | "polearm"
+    | "short"
+    | "staff"
+    | "axe"
+    | "whip"
+    | "blade"
+    | "cloakedBlade"
+    | "bow"
+    | "spear"
+    | "fan"
+    | "shield";
   releaseLeft?: boolean;
   carriedLoad?: boolean;
   raisedJewelry?: boolean;
@@ -125,6 +141,14 @@ const fanGuards = new WeakMap<AnimationClip, AnimationClip>();
 const shieldRecoil = { right: new Vector3(10, 0, 0) };
 const shieldRecoils = new WeakMap<AnimationClip, AnimationClip>();
 
+// Pivot the long shaft around the grip so it passes in front of the robe.
+const staffElbowClips = new WeakMap<AnimationClip, AnimationClip>();
+const staffElbows = {
+  idle: { right: new Vector3(20, 0, -16) },
+  walk: { right: new Vector3(0, 10, -16) },
+  hurt: { right: new Vector3(0, 10, -8) },
+};
+
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   let arms = fitWeaponMotion(clip, sources);
   if (sources.leftCarry === "roundshield") arms = fitRoundShieldMotion(arms);
@@ -146,6 +170,8 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
       arms = turnElbows(arms, leftBow[clip.name], leftBows);
     if (sources.rightCarry === "bow")
       arms = turnElbows(arms, rightBow[clip.name], rightBows);
+    if (sources.rightCarry === "longStaff")
+      arms = turnElbows(arms, staffElbows[clip.name], staffElbowClips);
     if (sources.rightCarry === "shield" && clip.name === "hurt")
       arms = turnElbows(arms, shieldRecoil, shieldRecoils);
     const left = sources.leftCarry && leftCarryFits[sources.leftCarry]?.[clip.name];
@@ -210,16 +236,24 @@ const upperArmFit = (side: -1 | 0 | 1, angle: number, axis = new Vector3(0, 0, 1
 const fallbackShieldTurn = new Vector3(0, -40, 58);
 const fallbackShieldAngle = fallbackShieldTurn.length();
 const fallbackShieldAxis = fallbackShieldTurn.normalize();
-// Tilt the hilt forward as the arm swings out so the trailing blade clears
-// the hem without turning the wrist away from its grip.
-const cloakBladeFit = (side: -1 | 1, spread: number, tilt = 8) =>
+// Combine forward tilt with mirrored outward rotation so the grip stays
+// in the palm while the carried item clears the waist and trailing hem.
+const tiltedArmFit = (side: -1 | 1, spread: number, tilt = 8) =>
   upperArmFit(side, Math.hypot(tilt, spread), new Vector3(-tilt * side, 0, spread));
 
 const upperArmClips = {
-  leftCloak: cloakBladeFit(1, 5),
-  rightCloak: cloakBladeFit(-1, 5),
-  leftCloakWalk: cloakBladeFit(1, 9),
-  rightCloakWalk: cloakBladeFit(-1, 14, 12),
+  leftPole: upperArmFit(1, 12),
+  leftLoad: upperArmFit(1, 10),
+  leftLoadRecoil: tiltedArmFit(1, 8, 6),
+  leftSwing: tiltedArmFit(1, 7, -6),
+  rightSwing: tiltedArmFit(-1, 8, -6),
+  rightWhip: upperArmFit(-1, Math.hypot(8, 8, 5), new Vector3(8, 8, 5)),
+  rightStaff: tiltedArmFit(-1, 16, 6),
+  rightShort: upperArmFit(-1, 7),
+  leftCloak: tiltedArmFit(1, 5),
+  rightCloak: tiltedArmFit(-1, 5),
+  leftCloakWalk: tiltedArmFit(1, 9),
+  rightCloakWalk: tiltedArmFit(-1, 14, 12),
   leftCloakRecoil: upperArmFit(1, 8),
   leftShield: upperArmFit(1, Math.hypot(10, 17), new Vector3(0, -10, 17)),
   rightShield: upperArmFit(-1, 13),
@@ -247,12 +281,27 @@ type CarryFits<Hand extends "leftCarry" | "rightCarry"> = Partial<
   >
 >;
 const leftCarryFits: CarryFits<"leftCarry"> = {
+  crucible: { idle: "leftLoad", walk: "leftLoad", hurt: "leftLoadRecoil" },
+  polearm: { idle: "leftPole", walk: "leftBlade" },
+  axe: { walk: "leftCloakRecoil", hurt: "leftSwing" },
   cloakedShield: { idle: "leftShield", walk: "leftWideCarry", hurt: "leftCloakRecoil" },
   cloakedBlade: { idle: "leftCloak", walk: "leftCloakWalk", hurt: "leftCloakRecoil" },
   blade: { idle: "leftBlade", walk: "leftBlade", hurt: "leftClearance" },
   fan: { idle: "leftClearance", walk: "leftWideCarry", hurt: "leftClearance" },
 };
+const staffCarry = {
+  idle: "rightBlade",
+  walk: "rightStaff",
+  hurt: "rightSwing",
+} as const;
 const rightCarryFits: CarryFits<"rightCarry"> = {
+  polearm: { idle: "rightClearance", walk: "walkingBlade", hurt: "rightClearance" },
+  short: { idle: "rightClearance", walk: "rightShort" },
+  axe: { idle: "rightCloak", walk: "rightShort", hurt: "rightShort" },
+  sickle: { idle: "rightCloak", walk: "rightCloak", hurt: "rightShort" },
+  whip: { idle: "rightWhip", walk: "walkingBlade", hurt: "rightWhip" },
+  longStaff: staffCarry,
+  staff: staffCarry,
   spear: { walk: "walkingBlade" },
   shield: { idle: "rightShield", walk: "rightShield" },
   cloakedBlade: { idle: "rightCloak", walk: "rightCloakWalk", hurt: "rightClearance" },
