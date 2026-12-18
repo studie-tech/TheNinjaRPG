@@ -7,6 +7,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   OrthographicCamera,
+  PerspectiveCamera,
   Raycaster,
   Vector3,
 } from "three";
@@ -16,13 +17,13 @@ import {
   WORLD_MODEL_SHADOW_LAYER,
 } from "@/libs/rendering/world3d/modelInstances";
 
-const fixture = () => {
+const fixture = (groundCover = false) => {
   const root = new Group();
   const geometry = new BoxGeometry(1, 2, 1);
   const material = new MeshStandardMaterial();
   root.add(new Mesh(geometry, material));
   const placements = [0, 1, 100].map((x) => new Matrix4().makeTranslation(x, 0, 0));
-  const owner = instanceWorldModel(root, placements, 8, undefined, true);
+  const owner = instanceWorldModel(root, placements, 8, undefined, true, groundCover);
   const meshes = owner.container.children.filter(
     (mesh): mesh is InstancedMesh => mesh instanceof InstancedMesh,
   );
@@ -185,6 +186,34 @@ it("keeps pending matrix uploads bounded until an offscreen pass is drawn again"
     expect(Array.from(f.colour.instanceMatrix.array.slice(0, 32))).toEqual(
       Array.from(f.cells[0]!.instanceMatrix.array),
     );
+  } finally {
+    f.dispose();
+  }
+});
+
+it("limits ground cover for both passes as the viewer moves under a fixed sun", () => {
+  const f = fixture(true);
+  try {
+    const view = new PerspectiveCamera(65, 1, 0.1, 240);
+    const sun = f.camera(100);
+    view.position.set(-10, 0, 0);
+    view.lookAt(100, 0, 0);
+    view.updateMatrixWorld(true);
+    f.owner.updateCulling(view, sun, 20);
+    expect(f.colour.count).toBe(2);
+    expect(f.shadow.count).toBe(0);
+    f.owner.updateCulling(view, sun, 120);
+    expect(f.colour.count).toBe(3);
+    expect(f.shadow.count).toBe(1);
+    f.owner.updateCulling(view, sun, 20);
+    view.position.x = 90;
+    view.updateMatrixWorld(true);
+    f.owner.updateCulling(view, sun, 20);
+    expect(f.colour.count).toBe(1);
+    expect(f.shadow.count).toBe(1);
+    f.owner.updateCulling(f.camera(0), sun, 3);
+    expect(f.colour.count).toBe(2);
+    expect(f.shadow.count).toBe(1);
   } finally {
     f.dispose();
   }

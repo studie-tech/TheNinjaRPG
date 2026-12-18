@@ -25,6 +25,7 @@ export const createWorldStructures = async (
 ) => {
   signal.throwIfAborted();
   const container = new Group();
+  const details: ((density: (point: Vector3) => number) => void)[] = [];
   const foundations: { instance: Group; bounds: Box3 }[] = [];
   const leases: ReturnType<typeof acquireModelMedia>[] = [];
   const palettes: ReturnType<typeof acquireModelTexture>[] = [];
@@ -56,7 +57,7 @@ export const createWorldStructures = async (
           const lease = acquireModelMedia(definition.model);
           const overlays = (definition.overlays ?? []).map(acquireModelMedia);
           leases.push(lease, ...overlays);
-          const [source, colours, details] = await Promise.all([
+          const [source, colours, overlaysLoaded] = await Promise.all([
             lease.resource,
             // The model's default colours remain usable when a regional palette is unavailable.
             palette?.resource.catch(() => undefined),
@@ -85,13 +86,20 @@ export const createWorldStructures = async (
             textures.add(texture);
             return copy;
           };
-          const available = details.flatMap((detail) =>
+          const distant = source.scenes?.find((scene) => scene.name === "Distant");
+          const distantParts: Mesh[] = [];
+          distant?.traverse((node) => {
+            if (node instanceof Mesh) distantParts.push(node);
+          });
+          const surfaces: Mesh[] = [];
+          const available = overlaysLoaded.flatMap((detail) =>
             detail.status === "fulfilled" ? [detail.value] : [],
           );
           for (const [index, model] of [source, ...available].entries()) {
             const object = model.scene.clone(true);
             object.traverse((child) => {
               if (!(child instanceof Mesh)) return;
+              if (index === 0 && distant) surfaces.push(child);
               // Snow and other fitted details retain their own materials, independent of regional dyes.
               if (index === 0 && palette)
                 child.material = Array.isArray(child.material)
@@ -106,6 +114,7 @@ export const createWorldStructures = async (
           const bounds = new Box3().setFromObject(instance);
           const rise = bounds.max.y - definition.entrance.y;
           const storeyScale = rise > 0 ? Math.min(1.37, Math.max(1.12, 6.6 / rise)) : 1;
+          const height = (bounds.max.y - bounds.min.y) * storeyScale;
           bounds.expandByScalar(0.35);
           instance.applyMatrix4(
             worldStructureMatrix(site.point, definition.entrance, site.yaw)
@@ -113,9 +122,38 @@ export const createWorldStructures = async (
               .multiply(new Matrix4().makeScale(1, storeyScale, 1))
               .multiply(new Matrix4().makeTranslation(0, -definition.entrance.y, 0)),
           );
+          // Both scenes share vertex attributes, transforms and palette slots.
+          // Only the triangle indices change. Doors and collision keep full bounds.
+          if (surfaces.length && surfaces.length === distantParts.length) {
+            const pairs = surfaces.flatMap((mesh, i) => {
+              const near = mesh.geometry;
+              const far = distantParts[i]?.geometry;
+              if (
+                !far ||
+                far === near ||
+                far.attributes.position !== near.attributes.position
+              )
+                return [];
+              return [{ mesh, near, far }];
+            });
+            const centre = bounds.getCenter(new Vector3());
+            const world = new Vector3();
+            let detailed = true;
+            details.push((density) => {
+              const pixels =
+                height * density(world.copy(centre).applyMatrix4(instance.matrixWorld));
+              const next = !Number.isFinite(pixels) || pixels >= (detailed ? 208 : 248);
+              if (detailed === next) return;
+              detailed = next;
+              for (const { mesh, near, far } of pairs)
+                mesh.geometry = detailed ? near : far;
+            });
+          }
           foundations.push({ instance, bounds });
           container.add(instance);
-          return details.length - available.length + (palette && !colours ? 1 : 0);
+          return (
+            overlaysLoaded.length - available.length + (palette && !colours ? 1 : 0)
+          );
         } catch (error) {
           if (signal.aborted) throw error;
           return 1;
@@ -147,6 +185,9 @@ export const createWorldStructures = async (
     lighting.push(configureWorldCloudMaterials(container));
     return {
       container,
+      updateDetail: (pixelsPerMetre: (point: Vector3) => number) => {
+        for (const update of details) update(pixelsPerMetre);
+      },
       /** On tile-only arrivals, stand clear of the closest side of a rotated foundation. */
       standingOffset: (point: Footing) =>
         clipFooting(clearance(point) ?? { x: 0, z: 0 }),

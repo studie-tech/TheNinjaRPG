@@ -6,10 +6,10 @@
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-academy-c5bc2de727c4d6043bae3801.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlIS3w5jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
-        "bytes": 66058,
-        "sha256": "9e40d01f6c2c027fd97fc0fb9038e63ce1a971a424a7e86819eca7d0fe3b977e",
-        "decodedBytes": 186128,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ3wm7NT8pYHJX5rdkUTfOKtvu2eGIELmSWqBx",
+        "bytes": 68658,
+        "sha256": "eb9702d14c80864b8921a19bc5ec14c6b5b7c26b8574a11b85059796761368a9",
+        "decodedBytes": 209712,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -38,10 +38,10 @@
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-hospital-747de8d63cbdd7b9309b5855.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhpK1DHMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
-        "bytes": 55448,
-        "sha256": "e3d3735bf65f8c5929e288f41fec548a21e55df98e9464626d08dd43e20f8743",
-        "decodedBytes": 158864,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJexYTNzyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 57697,
+        "sha256": "3051f948b4a5b4961fc211817d06fe1bb3e73c5bdeed76ade4e18106ce9111fa",
+        "decodedBytes": 181092,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -75,10 +75,10 @@
         "z": 3.623
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlyvPPPrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
-        "bytes": 44275,
-        "sha256": "e2cf25361cbbdeaec64efb6a7e96fbbfd8e63a990de0425be71be681d7cc3d88",
-        "decodedBytes": 119180,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJG9uDbLRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 45860,
+        "sha256": "f649ee719cc01248f102b113a364c78ce0670333c9db4f771ee10f2bc7e3c812",
+        "decodedBytes": 138344,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -107,10 +107,10 @@
         "z": 3.822
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJT0imsO5IU29dZYJPoOKSh5vmlqatMub3EigH",
-        "bytes": 36683,
-        "sha256": "a05a54e4f3f26a1ab4579632331eb4503a73e09f712c800ecfc7816cf7ffc612",
-        "decodedBytes": 107660,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFPtikqG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+        "bytes": 38348,
+        "sha256": "39851dcc99d9d9152eccb135b871e4217f13b9003bb2bebeea4cb133dc885795",
+        "decodedBytes": 122888,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -139,10 +139,10 @@
         "z": 3.922
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQMyQqrjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
-        "bytes": 37868,
-        "sha256": "b2fff794ad25de4eee881d580e20725da4f342288a7bc0c3d512648ca63236e4",
-        "decodedBytes": 112476,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxqrc5uWZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
+        "bytes": 39639,
+        "sha256": "916895623a2b2c95fa039c30a30d6b1669e9513b3041701054f16b8e21742983",
+        "decodedBytes": 127976,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -166,10 +166,10 @@
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-bank-5d4bbfeeccb8a3532a53b8fa.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaVKKFm0YYfKMcJ2B5EmWt6VsNgqxpG8OSXAQ",
-        "bytes": 54891,
-        "sha256": "b230400cf1f5e1d1015a7b050e9fe18f1e5ca6fb33f0f85a9900aa35cb1fc35f",
-        "decodedBytes": 173052,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUx2FBVMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+        "bytes": 57130,
+        "sha256": "f27cb9212522bc9a931d244e55ef1c2d48c429cc7bb889097a167644f4e15d1f",
+        "decodedBytes": 199684,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -198,10 +198,10 @@
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-missionhall-562f4820c3c1c8feb97182ac.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzTBn0AemvaQu94EYJs8HpxVzofny6iPtbgCZ",
-        "bytes": 54578,
-        "sha256": "4887a0b5ca1cd787d888c3f905a43376a6165c395ec94abdc4c80ff7de41a167",
-        "decodedBytes": 191024,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH4xJv14QvYURJhgs76VZtf9wxpMa13Cq0iOn",
+        "bytes": 55976,
+        "sha256": "3bb9f8e61e71332d4f193c9fbabdeb35e8248bafb3187a66df478d0438b1e158",
+        "decodedBytes": 213760,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -230,10 +230,10 @@
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-traininggrounds-b9e4388e442d1ec07b5ad424.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8jaZvJkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
-        "bytes": 20862,
-        "sha256": "31930ce60429461cd8e4a6d358907015e5df46b3caf3cc5039fe3893631d4460",
-        "decodedBytes": 71040,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe8EVGjyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 21513,
+        "sha256": "d6eef14fe8d0dd8b459b52c4841a49beaa1fcb9eab6256059454d47f455b74d2",
+        "decodedBytes": 79004,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -262,10 +262,10 @@
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-battlearena-792ea43be789c5c473f4aa8c.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJysyldKukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 40737,
-        "sha256": "43823c002456cab702da19b605b55e480de7833dc774d0cdb9c55fbfca90ea54",
-        "decodedBytes": 120204,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1y9acK6bo95WClq4K0wxZUmJcvThgdVenO3P",
+        "bytes": 42249,
+        "sha256": "b23bc2edcfbb304de63dd910103795443e6500dac6f60cf0b74ea430d42f1639",
+        "decodedBytes": 136716,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -294,10 +294,10 @@
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-clanhall-7db23a45d7276e8218d0b38e.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HE6e1inMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
-        "bytes": 49736,
-        "sha256": "b7a0f7bd4a72aa0f4d045462b75d4a1e55869f7c6c5edf27d1698e489cc827e2",
-        "decodedBytes": 142704,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUfnRngMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+        "bytes": 51330,
+        "sha256": "dfcc48c45b1a60246573311de31863792d8d4cddc0544ceb24f31946e3f2c7d0",
+        "decodedBytes": 159548,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -326,10 +326,10 @@
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-anbu-0109de7f135ace195571b3b8.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0TqkoSgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
-        "bytes": 76075,
-        "sha256": "f146045790fdd2f26664f0d8430b35dfbb3fc9d9fc36a9a7f3e78d717191566a",
-        "decodedBytes": 228176,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6uemXIDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+        "bytes": 79002,
+        "sha256": "af2092f16532e7c2ef60fb89f78294f9e02f9281279f3b6e972a680959090751",
+        "decodedBytes": 257348,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -358,10 +358,10 @@
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-blackmarket-802795aafe1982f27a66b4fa.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyn3ONDukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 45853,
-        "sha256": "53e21b271c30f30416b673aca1c26f772b0b3bc99221d9894f9219b6eefa89ab",
-        "decodedBytes": 126108,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCI4RrK26OYrIJuNP1pvSyz29edFtKbngjRcA",
+        "bytes": 47666,
+        "sha256": "079fd679fa9a7eae415e48e542f635a074d053eae5de3c6ec8a675fece66aa8a",
+        "decodedBytes": 142840,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -390,10 +390,10 @@
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-science-0bdf2e51f69ab8619f4e99f4.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyRhpvQukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 47949,
-        "sha256": "87dd7aa701f003924344d7d547804c05cf932393804f37362a830bfbfdcb5618",
-        "decodedBytes": 139120,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjW6G2D4XzPI8f1v96qBot0Q3wsUp2nxu7SMb",
+        "bytes": 50167,
+        "sha256": "9927a3783270096ac3799cf1b2c81c5f742d4f18fce75c62f0d3f95577bd7e80",
+        "decodedBytes": 157384,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -422,10 +422,10 @@
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-townhall-329a15fe1f944ab148f2d0f2.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0Y0NVfgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
-        "bytes": 75434,
-        "sha256": "14b36bb9683114aa2daf2788c37b970cd400d193e97807fb43b27ad2fd3cbda0",
-        "decodedBytes": 228080,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhjUx8iMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+        "bytes": 77292,
+        "sha256": "2d91b613f6afec9da5fb9db81387df89c5cce46752553e0f684aa8b13e2e5bdf",
+        "decodedBytes": 253616,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -454,10 +454,10 @@
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-auctionhouse-c2277aae7aa41ff01c074681.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWmG7plvszvj71yaSYC0MDOmbko5q9JAGuLHf",
-        "bytes": 41450,
-        "sha256": "173307579829970c22aef276b644a1971cade16af8a3d620c87b01b8896eb250",
-        "decodedBytes": 126456,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzUC7qWemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 43036,
+        "sha256": "442d8f49d5f2d04b21fb72b1195b467fda5c7f668aa3b775185eda16b7e846d4",
+        "decodedBytes": 142536,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -486,10 +486,10 @@
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-akikaze-c1602b7764686d7d1bdf028f.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHZlJepQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-        "bytes": 52373,
-        "sha256": "f7f83af308e7c2314afc8276345ffef4e9171c03237102164a653b833103c1d1",
-        "decodedBytes": 148384,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQSW8IhjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 54250,
+        "sha256": "dc0557d4b9d74beeda7459c3c423b6a519ae65ce7f47911d7cd1b3e1d89c4523",
+        "decodedBytes": 168840,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -518,10 +518,10 @@
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-scout-post-9e62abc161dc04d7c29a52b9.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbZFxCnuAtYUndMi56GkX19q0A4PzyeIloBrE",
-        "bytes": 47062,
-        "sha256": "7a12b4db2114b3b3a5de9074bc96ac9aaccabe72cfa01354b97c848bd94be8b6",
-        "decodedBytes": 133240,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0F58xgrYldRWJcD6vE10SjNsXHeA9pVMfQiz",
+        "bytes": 48788,
+        "sha256": "dd88ef3ebe9dd82ceb4fd597862b7fecbb5948183298ab88f05fd7cc06ff9afe",
+        "decodedBytes": 150992,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -550,10 +550,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-dojo-9dc84c5336b2873c0cbbff94.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoOdYg8Z9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "bytes": 59062,
-        "sha256": "20528c8180e8cf4f112825881005ff2f9247fbb80774331a72e7ae6ec6ce136e",
-        "decodedBytes": 160704,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoywX4DZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
+        "bytes": 61473,
+        "sha256": "207cf2edd777c976ece150de25e6bfa7cf56511ed914d65ca6f35b0821787e1f",
+        "decodedBytes": 182220,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -582,10 +582,10 @@
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-shadow-den-abb73057e94491fc11daff8c.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqA0gU8dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
-        "bytes": 41933,
-        "sha256": "6572a44a1c37b6411cdc75af9dca6b222b7b2405a6c6be706439253b0ff359fd",
-        "decodedBytes": 152616,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ72DsUBXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "bytes": 43553,
+        "sha256": "5394e6be28609e69d005b43915d799d9de70c61fedc8923ec6f818dd96949449",
+        "decodedBytes": 165688,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -614,10 +614,10 @@
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-academy-c6531beeb397b2d6bb4b346a.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlIS3w5jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
-        "bytes": 66058,
-        "sha256": "9e40d01f6c2c027fd97fc0fb9038e63ce1a971a424a7e86819eca7d0fe3b977e",
-        "decodedBytes": 186128,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ3wm7NT8pYHJX5rdkUTfOKtvu2eGIELmSWqBx",
+        "bytes": 68658,
+        "sha256": "eb9702d14c80864b8921a19bc5ec14c6b5b7c26b8574a11b85059796761368a9",
+        "decodedBytes": 209712,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -646,10 +646,10 @@
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-hospital-dd0fbe8c8bf35eab60db4de9.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhpK1DHMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
-        "bytes": 55448,
-        "sha256": "e3d3735bf65f8c5929e288f41fec548a21e55df98e9464626d08dd43e20f8743",
-        "decodedBytes": 158864,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJexYTNzyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 57697,
+        "sha256": "3051f948b4a5b4961fc211817d06fe1bb3e73c5bdeed76ade4e18106ce9111fa",
+        "decodedBytes": 181092,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -678,10 +678,10 @@
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-missionhall-fa03388369efdb39392245f1.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzTBn0AemvaQu94EYJs8HpxVzofny6iPtbgCZ",
-        "bytes": 54578,
-        "sha256": "4887a0b5ca1cd787d888c3f905a43376a6165c395ec94abdc4c80ff7de41a167",
-        "decodedBytes": 191024,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH4xJv14QvYURJhgs76VZtf9wxpMa13Cq0iOn",
+        "bytes": 55976,
+        "sha256": "3bb9f8e61e71332d4f193c9fbabdeb35e8248bafb3187a66df478d0438b1e158",
+        "decodedBytes": 213760,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -715,10 +715,10 @@
         "z": 3.822
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJT0imsO5IU29dZYJPoOKSh5vmlqatMub3EigH",
-        "bytes": 36683,
-        "sha256": "a05a54e4f3f26a1ab4579632331eb4503a73e09f712c800ecfc7816cf7ffc612",
-        "decodedBytes": 107660,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFPtikqG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+        "bytes": 38348,
+        "sha256": "39851dcc99d9d9152eccb135b871e4217f13b9003bb2bebeea4cb133dc885795",
+        "decodedBytes": 122888,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -742,10 +742,10 @@
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-anbu-026a4eef2042df2bc3de23b1.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0TqkoSgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
-        "bytes": 76075,
-        "sha256": "f146045790fdd2f26664f0d8430b35dfbb3fc9d9fc36a9a7f3e78d717191566a",
-        "decodedBytes": 228176,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6uemXIDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+        "bytes": 79002,
+        "sha256": "af2092f16532e7c2ef60fb89f78294f9e02f9281279f3b6e972a680959090751",
+        "decodedBytes": 257348,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -774,10 +774,10 @@
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-battlearena-1f79dcda9d4bafbb5b3904be.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJysyldKukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 40737,
-        "sha256": "43823c002456cab702da19b605b55e480de7833dc774d0cdb9c55fbfca90ea54",
-        "decodedBytes": 120204,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1y9acK6bo95WClq4K0wxZUmJcvThgdVenO3P",
+        "bytes": 42249,
+        "sha256": "b23bc2edcfbb304de63dd910103795443e6500dac6f60cf0b74ea430d42f1639",
+        "decodedBytes": 136716,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -811,10 +811,10 @@
         "z": 3.922
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQMyQqrjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
-        "bytes": 37868,
-        "sha256": "b2fff794ad25de4eee881d580e20725da4f342288a7bc0c3d512648ca63236e4",
-        "decodedBytes": 112476,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxqrc5uWZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
+        "bytes": 39639,
+        "sha256": "916895623a2b2c95fa039c30a30d6b1669e9513b3041701054f16b8e21742983",
+        "decodedBytes": 127976,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -838,10 +838,10 @@
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-blackmarket-737651a782a7750da891f4a1.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyn3ONDukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 45853,
-        "sha256": "53e21b271c30f30416b673aca1c26f772b0b3bc99221d9894f9219b6eefa89ab",
-        "decodedBytes": 126108,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCI4RrK26OYrIJuNP1pvSyz29edFtKbngjRcA",
+        "bytes": 47666,
+        "sha256": "079fd679fa9a7eae415e48e542f635a074d053eae5de3c6ec8a675fece66aa8a",
+        "decodedBytes": 142840,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -870,10 +870,10 @@
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-townhall-18415ea9b6cb30453601c2c6.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0Y0NVfgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
-        "bytes": 75434,
-        "sha256": "14b36bb9683114aa2daf2788c37b970cd400d193e97807fb43b27ad2fd3cbda0",
-        "decodedBytes": 228080,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhjUx8iMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+        "bytes": 77292,
+        "sha256": "2d91b613f6afec9da5fb9db81387df89c5cce46752553e0f684aa8b13e2e5bdf",
+        "decodedBytes": 253616,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -902,10 +902,10 @@
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-traininggrounds-006d852efc2eafecdfb5bd92.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8jaZvJkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
-        "bytes": 20862,
-        "sha256": "31930ce60429461cd8e4a6d358907015e5df46b3caf3cc5039fe3893631d4460",
-        "decodedBytes": 71040,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe8EVGjyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 21513,
+        "sha256": "d6eef14fe8d0dd8b459b52c4841a49beaa1fcb9eab6256059454d47f455b74d2",
+        "decodedBytes": 79004,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -939,10 +939,10 @@
         "z": 3.623
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlyvPPPrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
-        "bytes": 44275,
-        "sha256": "e2cf25361cbbdeaec64efb6a7e96fbbfd8e63a990de0425be71be681d7cc3d88",
-        "decodedBytes": 119180,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJG9uDbLRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 45860,
+        "sha256": "f649ee719cc01248f102b113a364c78ce0670333c9db4f771ee10f2bc7e3c812",
+        "decodedBytes": 138344,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -966,10 +966,10 @@
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-bank-dae389aa8940b633a86e4d98.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaVKKFm0YYfKMcJ2B5EmWt6VsNgqxpG8OSXAQ",
-        "bytes": 54891,
-        "sha256": "b230400cf1f5e1d1015a7b050e9fe18f1e5ca6fb33f0f85a9900aa35cb1fc35f",
-        "decodedBytes": 173052,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUx2FBVMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+        "bytes": 57130,
+        "sha256": "f27cb9212522bc9a931d244e55ef1c2d48c429cc7bb889097a167644f4e15d1f",
+        "decodedBytes": 199684,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -998,10 +998,10 @@
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-auctionhouse-a20cd2c471d3962a15d11fed.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWmG7plvszvj71yaSYC0MDOmbko5q9JAGuLHf",
-        "bytes": 41450,
-        "sha256": "173307579829970c22aef276b644a1971cade16af8a3d620c87b01b8896eb250",
-        "decodedBytes": 126456,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzUC7qWemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 43036,
+        "sha256": "442d8f49d5f2d04b21fb72b1195b467fda5c7f668aa3b775185eda16b7e846d4",
+        "decodedBytes": 142536,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1030,10 +1030,10 @@
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-akasumi-46d4975e78e30a47e01e1eb2.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHZlJepQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-        "bytes": 52373,
-        "sha256": "f7f83af308e7c2314afc8276345ffef4e9171c03237102164a653b833103c1d1",
-        "decodedBytes": 148384,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQSW8IhjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 54250,
+        "sha256": "dc0557d4b9d74beeda7459c3c423b6a519ae65ce7f47911d7cd1b3e1d89c4523",
+        "decodedBytes": 168840,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1062,10 +1062,10 @@
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-academy-eee9b2954338400d3d234e2a.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlIS3w5jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
-        "bytes": 66058,
-        "sha256": "9e40d01f6c2c027fd97fc0fb9038e63ce1a971a424a7e86819eca7d0fe3b977e",
-        "decodedBytes": 186128,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ3wm7NT8pYHJX5rdkUTfOKtvu2eGIELmSWqBx",
+        "bytes": 68658,
+        "sha256": "eb9702d14c80864b8921a19bc5ec14c6b5b7c26b8574a11b85059796761368a9",
+        "decodedBytes": 209712,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1094,10 +1094,10 @@
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-hospital-6231b27ead116a420f97a468.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhpK1DHMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
-        "bytes": 55448,
-        "sha256": "e3d3735bf65f8c5929e288f41fec548a21e55df98e9464626d08dd43e20f8743",
-        "decodedBytes": 158864,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJexYTNzyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 57697,
+        "sha256": "3051f948b4a5b4961fc211817d06fe1bb3e73c5bdeed76ade4e18106ce9111fa",
+        "decodedBytes": 181092,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1131,10 +1131,10 @@
         "z": 3.822
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJT0imsO5IU29dZYJPoOKSh5vmlqatMub3EigH",
-        "bytes": 36683,
-        "sha256": "a05a54e4f3f26a1ab4579632331eb4503a73e09f712c800ecfc7816cf7ffc612",
-        "decodedBytes": 107660,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFPtikqG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+        "bytes": 38348,
+        "sha256": "39851dcc99d9d9152eccb135b871e4217f13b9003bb2bebeea4cb133dc885795",
+        "decodedBytes": 122888,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1158,10 +1158,10 @@
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-anbu-6077cc94d917f80614226faa.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0TqkoSgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
-        "bytes": 76075,
-        "sha256": "f146045790fdd2f26664f0d8430b35dfbb3fc9d9fc36a9a7f3e78d717191566a",
-        "decodedBytes": 228176,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6uemXIDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+        "bytes": 79002,
+        "sha256": "af2092f16532e7c2ef60fb89f78294f9e02f9281279f3b6e972a680959090751",
+        "decodedBytes": 257348,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1190,10 +1190,10 @@
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-battlearena-7321bd88807ea7597dad377f.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJysyldKukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 40737,
-        "sha256": "43823c002456cab702da19b605b55e480de7833dc774d0cdb9c55fbfca90ea54",
-        "decodedBytes": 120204,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1y9acK6bo95WClq4K0wxZUmJcvThgdVenO3P",
+        "bytes": 42249,
+        "sha256": "b23bc2edcfbb304de63dd910103795443e6500dac6f60cf0b74ea430d42f1639",
+        "decodedBytes": 136716,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1227,10 +1227,10 @@
         "z": 3.922
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQMyQqrjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
-        "bytes": 37868,
-        "sha256": "b2fff794ad25de4eee881d580e20725da4f342288a7bc0c3d512648ca63236e4",
-        "decodedBytes": 112476,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxqrc5uWZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
+        "bytes": 39639,
+        "sha256": "916895623a2b2c95fa039c30a30d6b1669e9513b3041701054f16b8e21742983",
+        "decodedBytes": 127976,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1254,10 +1254,10 @@
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-blackmarket-24cfdd5a182fe4d9b515f2df.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyn3ONDukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 45853,
-        "sha256": "53e21b271c30f30416b673aca1c26f772b0b3bc99221d9894f9219b6eefa89ab",
-        "decodedBytes": 126108,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCI4RrK26OYrIJuNP1pvSyz29edFtKbngjRcA",
+        "bytes": 47666,
+        "sha256": "079fd679fa9a7eae415e48e542f635a074d053eae5de3c6ec8a675fece66aa8a",
+        "decodedBytes": 142840,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1286,10 +1286,10 @@
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-science-e2aac91f2e67e665505517ff.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyRhpvQukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 47949,
-        "sha256": "87dd7aa701f003924344d7d547804c05cf932393804f37362a830bfbfdcb5618",
-        "decodedBytes": 139120,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjW6G2D4XzPI8f1v96qBot0Q3wsUp2nxu7SMb",
+        "bytes": 50167,
+        "sha256": "9927a3783270096ac3799cf1b2c81c5f742d4f18fce75c62f0d3f95577bd7e80",
+        "decodedBytes": 157384,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1318,10 +1318,10 @@
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-townhall-0aaa807c3e294b126a6e51fa.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0Y0NVfgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
-        "bytes": 75434,
-        "sha256": "14b36bb9683114aa2daf2788c37b970cd400d193e97807fb43b27ad2fd3cbda0",
-        "decodedBytes": 228080,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhjUx8iMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+        "bytes": 77292,
+        "sha256": "2d91b613f6afec9da5fb9db81387df89c5cce46752553e0f684aa8b13e2e5bdf",
+        "decodedBytes": 253616,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1350,10 +1350,10 @@
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-traininggrounds-5f9743add604d7ef38eb74d7.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8jaZvJkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
-        "bytes": 20862,
-        "sha256": "31930ce60429461cd8e4a6d358907015e5df46b3caf3cc5039fe3893631d4460",
-        "decodedBytes": 71040,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe8EVGjyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 21513,
+        "sha256": "d6eef14fe8d0dd8b459b52c4841a49beaa1fcb9eab6256059454d47f455b74d2",
+        "decodedBytes": 79004,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1387,10 +1387,10 @@
         "z": 3.623
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlyvPPPrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
-        "bytes": 44275,
-        "sha256": "e2cf25361cbbdeaec64efb6a7e96fbbfd8e63a990de0425be71be681d7cc3d88",
-        "decodedBytes": 119180,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJG9uDbLRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 45860,
+        "sha256": "f649ee719cc01248f102b113a364c78ce0670333c9db4f771ee10f2bc7e3c812",
+        "decodedBytes": 138344,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1414,10 +1414,10 @@
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-clanhall-4ad7ec9904cd51b35b488038.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HE6e1inMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
-        "bytes": 49736,
-        "sha256": "b7a0f7bd4a72aa0f4d045462b75d4a1e55869f7c6c5edf27d1698e489cc827e2",
-        "decodedBytes": 142704,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUfnRngMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+        "bytes": 51330,
+        "sha256": "dfcc48c45b1a60246573311de31863792d8d4cddc0544ceb24f31946e3f2c7d0",
+        "decodedBytes": 159548,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1446,10 +1446,10 @@
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-bank-9ca20a2cbdf86cd97dd2302f.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaVKKFm0YYfKMcJ2B5EmWt6VsNgqxpG8OSXAQ",
-        "bytes": 54891,
-        "sha256": "b230400cf1f5e1d1015a7b050e9fe18f1e5ca6fb33f0f85a9900aa35cb1fc35f",
-        "decodedBytes": 173052,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUx2FBVMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+        "bytes": 57130,
+        "sha256": "f27cb9212522bc9a931d244e55ef1c2d48c429cc7bb889097a167644f4e15d1f",
+        "decodedBytes": 199684,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1478,10 +1478,10 @@
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-auctionhouse-8b6461d05a337fb012d2692a.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWmG7plvszvj71yaSYC0MDOmbko5q9JAGuLHf",
-        "bytes": 41450,
-        "sha256": "173307579829970c22aef276b644a1971cade16af8a3d620c87b01b8896eb250",
-        "decodedBytes": 126456,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzUC7qWemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 43036,
+        "sha256": "442d8f49d5f2d04b21fb72b1195b467fda5c7f668aa3b775185eda16b7e846d4",
+        "decodedBytes": 142536,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1510,10 +1510,10 @@
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-horizon-e0f90ae3ed79479bc27838e4.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHZlJepQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-        "bytes": 52373,
-        "sha256": "f7f83af308e7c2314afc8276345ffef4e9171c03237102164a653b833103c1d1",
-        "decodedBytes": 148384,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQSW8IhjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 54250,
+        "sha256": "dc0557d4b9d74beeda7459c3c423b6a519ae65ce7f47911d7cd1b3e1d89c4523",
+        "decodedBytes": 168840,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1542,10 +1542,10 @@
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-academy-259dad3784b30367dc4a971f.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlIS3w5jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
-        "bytes": 66058,
-        "sha256": "9e40d01f6c2c027fd97fc0fb9038e63ce1a971a424a7e86819eca7d0fe3b977e",
-        "decodedBytes": 186128,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ3wm7NT8pYHJX5rdkUTfOKtvu2eGIELmSWqBx",
+        "bytes": 68658,
+        "sha256": "eb9702d14c80864b8921a19bc5ec14c6b5b7c26b8574a11b85059796761368a9",
+        "decodedBytes": 209712,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1574,10 +1574,10 @@
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-missionhall-d9d87ff0b6ddb733effb4ef0.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzTBn0AemvaQu94EYJs8HpxVzofny6iPtbgCZ",
-        "bytes": 54578,
-        "sha256": "4887a0b5ca1cd787d888c3f905a43376a6165c395ec94abdc4c80ff7de41a167",
-        "decodedBytes": 191024,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH4xJv14QvYURJhgs76VZtf9wxpMa13Cq0iOn",
+        "bytes": 55976,
+        "sha256": "3bb9f8e61e71332d4f193c9fbabdeb35e8248bafb3187a66df478d0438b1e158",
+        "decodedBytes": 213760,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1606,10 +1606,10 @@
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-hospital-9989f699d188da54fbd6cc89.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhpK1DHMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
-        "bytes": 55448,
-        "sha256": "e3d3735bf65f8c5929e288f41fec548a21e55df98e9464626d08dd43e20f8743",
-        "decodedBytes": 158864,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJexYTNzyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 57697,
+        "sha256": "3051f948b4a5b4961fc211817d06fe1bb3e73c5bdeed76ade4e18106ce9111fa",
+        "decodedBytes": 181092,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1643,10 +1643,10 @@
         "z": 3.822
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJT0imsO5IU29dZYJPoOKSh5vmlqatMub3EigH",
-        "bytes": 36683,
-        "sha256": "a05a54e4f3f26a1ab4579632331eb4503a73e09f712c800ecfc7816cf7ffc612",
-        "decodedBytes": 107660,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFPtikqG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+        "bytes": 38348,
+        "sha256": "39851dcc99d9d9152eccb135b871e4217f13b9003bb2bebeea4cb133dc885795",
+        "decodedBytes": 122888,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1670,10 +1670,10 @@
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-anbu-bc7999706dc7fe7a2405e503.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0TqkoSgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
-        "bytes": 76075,
-        "sha256": "f146045790fdd2f26664f0d8430b35dfbb3fc9d9fc36a9a7f3e78d717191566a",
-        "decodedBytes": 228176,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6uemXIDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+        "bytes": 79002,
+        "sha256": "af2092f16532e7c2ef60fb89f78294f9e02f9281279f3b6e972a680959090751",
+        "decodedBytes": 257348,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1702,10 +1702,10 @@
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-battlearena-64414c962cb362b3c563311e.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJysyldKukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 40737,
-        "sha256": "43823c002456cab702da19b605b55e480de7833dc774d0cdb9c55fbfca90ea54",
-        "decodedBytes": 120204,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1y9acK6bo95WClq4K0wxZUmJcvThgdVenO3P",
+        "bytes": 42249,
+        "sha256": "b23bc2edcfbb304de63dd910103795443e6500dac6f60cf0b74ea430d42f1639",
+        "decodedBytes": 136716,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1739,10 +1739,10 @@
         "z": 3.922
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQMyQqrjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
-        "bytes": 37868,
-        "sha256": "b2fff794ad25de4eee881d580e20725da4f342288a7bc0c3d512648ca63236e4",
-        "decodedBytes": 112476,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxqrc5uWZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
+        "bytes": 39639,
+        "sha256": "916895623a2b2c95fa039c30a30d6b1669e9513b3041701054f16b8e21742983",
+        "decodedBytes": 127976,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1766,10 +1766,10 @@
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-blackmarket-7ca086e9d8f40baeb75253f1.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyn3ONDukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 45853,
-        "sha256": "53e21b271c30f30416b673aca1c26f772b0b3bc99221d9894f9219b6eefa89ab",
-        "decodedBytes": 126108,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCI4RrK26OYrIJuNP1pvSyz29edFtKbngjRcA",
+        "bytes": 47666,
+        "sha256": "079fd679fa9a7eae415e48e542f635a074d053eae5de3c6ec8a675fece66aa8a",
+        "decodedBytes": 142840,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1798,10 +1798,10 @@
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-science-40514f1fea3119fdde8269ad.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyRhpvQukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 47949,
-        "sha256": "87dd7aa701f003924344d7d547804c05cf932393804f37362a830bfbfdcb5618",
-        "decodedBytes": 139120,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjW6G2D4XzPI8f1v96qBot0Q3wsUp2nxu7SMb",
+        "bytes": 50167,
+        "sha256": "9927a3783270096ac3799cf1b2c81c5f742d4f18fce75c62f0d3f95577bd7e80",
+        "decodedBytes": 157384,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1830,10 +1830,10 @@
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-townhall-079365b74c60fec2b6b3960f.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0Y0NVfgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
-        "bytes": 75434,
-        "sha256": "14b36bb9683114aa2daf2788c37b970cd400d193e97807fb43b27ad2fd3cbda0",
-        "decodedBytes": 228080,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhjUx8iMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+        "bytes": 77292,
+        "sha256": "2d91b613f6afec9da5fb9db81387df89c5cce46752553e0f684aa8b13e2e5bdf",
+        "decodedBytes": 253616,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1862,10 +1862,10 @@
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-traininggrounds-280406d4373c06d5f0211339.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8jaZvJkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
-        "bytes": 20862,
-        "sha256": "31930ce60429461cd8e4a6d358907015e5df46b3caf3cc5039fe3893631d4460",
-        "decodedBytes": 71040,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe8EVGjyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 21513,
+        "sha256": "d6eef14fe8d0dd8b459b52c4841a49beaa1fcb9eab6256059454d47f455b74d2",
+        "decodedBytes": 79004,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1899,10 +1899,10 @@
         "z": 3.623
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlyvPPPrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
-        "bytes": 44275,
-        "sha256": "e2cf25361cbbdeaec64efb6a7e96fbbfd8e63a990de0425be71be681d7cc3d88",
-        "decodedBytes": 119180,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJG9uDbLRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 45860,
+        "sha256": "f649ee719cc01248f102b113a364c78ce0670333c9db4f771ee10f2bc7e3c812",
+        "decodedBytes": 138344,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1926,10 +1926,10 @@
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-clanhall-0bbe1b11e0dc973488754b5c.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HE6e1inMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
-        "bytes": 49736,
-        "sha256": "b7a0f7bd4a72aa0f4d045462b75d4a1e55869f7c6c5edf27d1698e489cc827e2",
-        "decodedBytes": 142704,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUfnRngMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+        "bytes": 51330,
+        "sha256": "dfcc48c45b1a60246573311de31863792d8d4cddc0544ceb24f31946e3f2c7d0",
+        "decodedBytes": 159548,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1958,10 +1958,10 @@
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-bank-91d919b96d87056a5826372d.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaVKKFm0YYfKMcJ2B5EmWt6VsNgqxpG8OSXAQ",
-        "bytes": 54891,
-        "sha256": "b230400cf1f5e1d1015a7b050e9fe18f1e5ca6fb33f0f85a9900aa35cb1fc35f",
-        "decodedBytes": 173052,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUx2FBVMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+        "bytes": 57130,
+        "sha256": "f27cb9212522bc9a931d244e55ef1c2d48c429cc7bb889097a167644f4e15d1f",
+        "decodedBytes": 199684,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -1990,10 +1990,10 @@
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-auctionhouse-11d167eb7f55ca7921e421bc.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWmG7plvszvj71yaSYC0MDOmbko5q9JAGuLHf",
-        "bytes": 41450,
-        "sha256": "173307579829970c22aef276b644a1971cade16af8a3d620c87b01b8896eb250",
-        "decodedBytes": 126456,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzUC7qWemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 43036,
+        "sha256": "442d8f49d5f2d04b21fb72b1195b467fda5c7f668aa3b775185eda16b7e846d4",
+        "decodedBytes": 142536,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2022,10 +2022,10 @@
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-syndicate-472a9145824c8dbc74b3b280.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHZlJepQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-        "bytes": 52373,
-        "sha256": "f7f83af308e7c2314afc8276345ffef4e9171c03237102164a653b833103c1d1",
-        "decodedBytes": 148384,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQSW8IhjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 54250,
+        "sha256": "dc0557d4b9d74beeda7459c3c423b6a519ae65ce7f47911d7cd1b3e1d89c4523",
+        "decodedBytes": 168840,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2054,10 +2054,10 @@
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-academy-2eefb47a89c068fe0e6d1db9.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlIS3w5jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
-        "bytes": 66058,
-        "sha256": "9e40d01f6c2c027fd97fc0fb9038e63ce1a971a424a7e86819eca7d0fe3b977e",
-        "decodedBytes": 186128,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ3wm7NT8pYHJX5rdkUTfOKtvu2eGIELmSWqBx",
+        "bytes": 68658,
+        "sha256": "eb9702d14c80864b8921a19bc5ec14c6b5b7c26b8574a11b85059796761368a9",
+        "decodedBytes": 209712,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2086,10 +2086,10 @@
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-missionhall-3dbbf915c6de94c20f08992d.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzTBn0AemvaQu94EYJs8HpxVzofny6iPtbgCZ",
-        "bytes": 54578,
-        "sha256": "4887a0b5ca1cd787d888c3f905a43376a6165c395ec94abdc4c80ff7de41a167",
-        "decodedBytes": 191024,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH4xJv14QvYURJhgs76VZtf9wxpMa13Cq0iOn",
+        "bytes": 55976,
+        "sha256": "3bb9f8e61e71332d4f193c9fbabdeb35e8248bafb3187a66df478d0438b1e158",
+        "decodedBytes": 213760,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2118,10 +2118,10 @@
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-hospital-2ded79da9f341717ed20e93a.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhpK1DHMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
-        "bytes": 55448,
-        "sha256": "e3d3735bf65f8c5929e288f41fec548a21e55df98e9464626d08dd43e20f8743",
-        "decodedBytes": 158864,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJexYTNzyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 57697,
+        "sha256": "3051f948b4a5b4961fc211817d06fe1bb3e73c5bdeed76ade4e18106ce9111fa",
+        "decodedBytes": 181092,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2155,10 +2155,10 @@
         "z": 3.822
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJT0imsO5IU29dZYJPoOKSh5vmlqatMub3EigH",
-        "bytes": 36683,
-        "sha256": "a05a54e4f3f26a1ab4579632331eb4503a73e09f712c800ecfc7816cf7ffc612",
-        "decodedBytes": 107660,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFPtikqG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+        "bytes": 38348,
+        "sha256": "39851dcc99d9d9152eccb135b871e4217f13b9003bb2bebeea4cb133dc885795",
+        "decodedBytes": 122888,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2182,10 +2182,10 @@
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-anbu-8815b001d1683541e6214471.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0TqkoSgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
-        "bytes": 76075,
-        "sha256": "f146045790fdd2f26664f0d8430b35dfbb3fc9d9fc36a9a7f3e78d717191566a",
-        "decodedBytes": 228176,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6uemXIDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+        "bytes": 79002,
+        "sha256": "af2092f16532e7c2ef60fb89f78294f9e02f9281279f3b6e972a680959090751",
+        "decodedBytes": 257348,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2214,10 +2214,10 @@
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-battlearena-87877fbb2d84408a34d8c3fb.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJysyldKukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 40737,
-        "sha256": "43823c002456cab702da19b605b55e480de7833dc774d0cdb9c55fbfca90ea54",
-        "decodedBytes": 120204,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1y9acK6bo95WClq4K0wxZUmJcvThgdVenO3P",
+        "bytes": 42249,
+        "sha256": "b23bc2edcfbb304de63dd910103795443e6500dac6f60cf0b74ea430d42f1639",
+        "decodedBytes": 136716,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2251,10 +2251,10 @@
         "z": 3.922
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQMyQqrjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
-        "bytes": 37868,
-        "sha256": "b2fff794ad25de4eee881d580e20725da4f342288a7bc0c3d512648ca63236e4",
-        "decodedBytes": 112476,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxqrc5uWZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
+        "bytes": 39639,
+        "sha256": "916895623a2b2c95fa039c30a30d6b1669e9513b3041701054f16b8e21742983",
+        "decodedBytes": 127976,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2278,10 +2278,10 @@
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-blackmarket-fb41fc105f0698db9625aa2b.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyn3ONDukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 45853,
-        "sha256": "53e21b271c30f30416b673aca1c26f772b0b3bc99221d9894f9219b6eefa89ab",
-        "decodedBytes": 126108,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCI4RrK26OYrIJuNP1pvSyz29edFtKbngjRcA",
+        "bytes": 47666,
+        "sha256": "079fd679fa9a7eae415e48e542f635a074d053eae5de3c6ec8a675fece66aa8a",
+        "decodedBytes": 142840,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2310,10 +2310,10 @@
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-traininggrounds-b3a83dfa85cf77ea6b632ab2.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8jaZvJkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
-        "bytes": 20862,
-        "sha256": "31930ce60429461cd8e4a6d358907015e5df46b3caf3cc5039fe3893631d4460",
-        "decodedBytes": 71040,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe8EVGjyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 21513,
+        "sha256": "d6eef14fe8d0dd8b459b52c4841a49beaa1fcb9eab6256059454d47f455b74d2",
+        "decodedBytes": 79004,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2347,10 +2347,10 @@
         "z": 3.623
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlyvPPPrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
-        "bytes": 44275,
-        "sha256": "e2cf25361cbbdeaec64efb6a7e96fbbfd8e63a990de0425be71be681d7cc3d88",
-        "decodedBytes": 119180,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJG9uDbLRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 45860,
+        "sha256": "f649ee719cc01248f102b113a364c78ce0670333c9db4f771ee10f2bc7e3c812",
+        "decodedBytes": 138344,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2374,10 +2374,10 @@
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-clanhall-4d50d7ea8007c32e7bcfa232.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HE6e1inMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
-        "bytes": 49736,
-        "sha256": "b7a0f7bd4a72aa0f4d045462b75d4a1e55869f7c6c5edf27d1698e489cc827e2",
-        "decodedBytes": 142704,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUfnRngMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+        "bytes": 51330,
+        "sha256": "dfcc48c45b1a60246573311de31863792d8d4cddc0544ceb24f31946e3f2c7d0",
+        "decodedBytes": 159548,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2406,10 +2406,10 @@
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-bank-c71f7817fd93b4bedd62c8a5.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaVKKFm0YYfKMcJ2B5EmWt6VsNgqxpG8OSXAQ",
-        "bytes": 54891,
-        "sha256": "b230400cf1f5e1d1015a7b050e9fe18f1e5ca6fb33f0f85a9900aa35cb1fc35f",
-        "decodedBytes": 173052,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUx2FBVMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+        "bytes": 57130,
+        "sha256": "f27cb9212522bc9a931d244e55ef1c2d48c429cc7bb889097a167644f4e15d1f",
+        "decodedBytes": 199684,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2438,10 +2438,10 @@
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-freedom-state-bcfa7db489fd7954df4b350c.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHZlJepQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-        "bytes": 52373,
-        "sha256": "f7f83af308e7c2314afc8276345ffef4e9171c03237102164a653b833103c1d1",
-        "decodedBytes": 148384,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQSW8IhjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 54250,
+        "sha256": "dc0557d4b9d74beeda7459c3c423b6a519ae65ce7f47911d7cd1b3e1d89c4523",
+        "decodedBytes": 168840,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2470,10 +2470,10 @@
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-academy-b635ea644ab19d2aab017b24.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlIS3w5jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
-        "bytes": 66058,
-        "sha256": "9e40d01f6c2c027fd97fc0fb9038e63ce1a971a424a7e86819eca7d0fe3b977e",
-        "decodedBytes": 186128,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ3wm7NT8pYHJX5rdkUTfOKtvu2eGIELmSWqBx",
+        "bytes": 68658,
+        "sha256": "eb9702d14c80864b8921a19bc5ec14c6b5b7c26b8574a11b85059796761368a9",
+        "decodedBytes": 209712,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2510,10 +2510,10 @@
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-missionhall-8c560be3b65119b57bb00bc4.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzTBn0AemvaQu94EYJs8HpxVzofny6iPtbgCZ",
-        "bytes": 54578,
-        "sha256": "4887a0b5ca1cd787d888c3f905a43376a6165c395ec94abdc4c80ff7de41a167",
-        "decodedBytes": 191024,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH4xJv14QvYURJhgs76VZtf9wxpMa13Cq0iOn",
+        "bytes": 55976,
+        "sha256": "3bb9f8e61e71332d4f193c9fbabdeb35e8248bafb3187a66df478d0438b1e158",
+        "decodedBytes": 213760,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2550,10 +2550,10 @@
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-hospital-c541eb12976712371b3778e2.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhpK1DHMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
-        "bytes": 55448,
-        "sha256": "e3d3735bf65f8c5929e288f41fec548a21e55df98e9464626d08dd43e20f8743",
-        "decodedBytes": 158864,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJexYTNzyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 57697,
+        "sha256": "3051f948b4a5b4961fc211817d06fe1bb3e73c5bdeed76ade4e18106ce9111fa",
+        "decodedBytes": 181092,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2595,10 +2595,10 @@
         "z": 3.822
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJT0imsO5IU29dZYJPoOKSh5vmlqatMub3EigH",
-        "bytes": 36683,
-        "sha256": "a05a54e4f3f26a1ab4579632331eb4503a73e09f712c800ecfc7816cf7ffc612",
-        "decodedBytes": 107660,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFPtikqG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+        "bytes": 38348,
+        "sha256": "39851dcc99d9d9152eccb135b871e4217f13b9003bb2bebeea4cb133dc885795",
+        "decodedBytes": 122888,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2630,10 +2630,10 @@
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-anbu-163b9526bf20e450aae96e0a.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0TqkoSgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
-        "bytes": 76075,
-        "sha256": "f146045790fdd2f26664f0d8430b35dfbb3fc9d9fc36a9a7f3e78d717191566a",
-        "decodedBytes": 228176,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6uemXIDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+        "bytes": 79002,
+        "sha256": "af2092f16532e7c2ef60fb89f78294f9e02f9281279f3b6e972a680959090751",
+        "decodedBytes": 257348,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2670,10 +2670,10 @@
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-battlearena-56d76f05ca78a0c650de45f1.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJysyldKukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 40737,
-        "sha256": "43823c002456cab702da19b605b55e480de7833dc774d0cdb9c55fbfca90ea54",
-        "decodedBytes": 120204,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1y9acK6bo95WClq4K0wxZUmJcvThgdVenO3P",
+        "bytes": 42249,
+        "sha256": "b23bc2edcfbb304de63dd910103795443e6500dac6f60cf0b74ea430d42f1639",
+        "decodedBytes": 136716,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2715,10 +2715,10 @@
         "z": 3.922
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQMyQqrjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
-        "bytes": 37868,
-        "sha256": "b2fff794ad25de4eee881d580e20725da4f342288a7bc0c3d512648ca63236e4",
-        "decodedBytes": 112476,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxqrc5uWZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
+        "bytes": 39639,
+        "sha256": "916895623a2b2c95fa039c30a30d6b1669e9513b3041701054f16b8e21742983",
+        "decodedBytes": 127976,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2750,10 +2750,10 @@
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-blackmarket-b0553f396d2361bc3187afa9.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyn3ONDukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 45853,
-        "sha256": "53e21b271c30f30416b673aca1c26f772b0b3bc99221d9894f9219b6eefa89ab",
-        "decodedBytes": 126108,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCI4RrK26OYrIJuNP1pvSyz29edFtKbngjRcA",
+        "bytes": 47666,
+        "sha256": "079fd679fa9a7eae415e48e542f635a074d053eae5de3c6ec8a675fece66aa8a",
+        "decodedBytes": 142840,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2790,10 +2790,10 @@
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-science-44a81db28aa3dd9a557624fe.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyRhpvQukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
-        "bytes": 47949,
-        "sha256": "87dd7aa701f003924344d7d547804c05cf932393804f37362a830bfbfdcb5618",
-        "decodedBytes": 139120,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjW6G2D4XzPI8f1v96qBot0Q3wsUp2nxu7SMb",
+        "bytes": 50167,
+        "sha256": "9927a3783270096ac3799cf1b2c81c5f742d4f18fce75c62f0d3f95577bd7e80",
+        "decodedBytes": 157384,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2830,10 +2830,10 @@
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-traininggrounds-ff7c56710dce4feb7a59b946.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8jaZvJkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
-        "bytes": 20862,
-        "sha256": "31930ce60429461cd8e4a6d358907015e5df46b3caf3cc5039fe3893631d4460",
-        "decodedBytes": 71040,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe8EVGjyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 21513,
+        "sha256": "d6eef14fe8d0dd8b459b52c4841a49beaa1fcb9eab6256059454d47f455b74d2",
+        "decodedBytes": 79004,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2875,10 +2875,10 @@
         "z": 3.623
       },
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlyvPPPrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
-        "bytes": 44275,
-        "sha256": "e2cf25361cbbdeaec64efb6a7e96fbbfd8e63a990de0425be71be681d7cc3d88",
-        "decodedBytes": 119180,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJG9uDbLRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 45860,
+        "sha256": "f649ee719cc01248f102b113a364c78ce0670333c9db4f771ee10f2bc7e3c812",
+        "decodedBytes": 138344,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2910,10 +2910,10 @@
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-clanhall-bbf35008f40615ec1ce20dfe.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HE6e1inMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
-        "bytes": 49736,
-        "sha256": "b7a0f7bd4a72aa0f4d045462b75d4a1e55869f7c6c5edf27d1698e489cc827e2",
-        "decodedBytes": 142704,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUfnRngMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+        "bytes": 51330,
+        "sha256": "dfcc48c45b1a60246573311de31863792d8d4cddc0544ceb24f31946e3f2c7d0",
+        "decodedBytes": 159548,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2950,10 +2950,10 @@
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-bank-dccc51ff5f8e119be2464e48.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaVKKFm0YYfKMcJ2B5EmWt6VsNgqxpG8OSXAQ",
-        "bytes": 54891,
-        "sha256": "b230400cf1f5e1d1015a7b050e9fe18f1e5ca6fb33f0f85a9900aa35cb1fc35f",
-        "decodedBytes": 173052,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUx2FBVMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+        "bytes": 57130,
+        "sha256": "f27cb9212522bc9a931d244e55ef1c2d48c429cc7bb889097a167644f4e15d1f",
+        "decodedBytes": 199684,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -2990,10 +2990,10 @@
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-auctionhouse-5a11a97ca39ad3727461dc86.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWmG7plvszvj71yaSYC0MDOmbko5q9JAGuLHf",
-        "bytes": 41450,
-        "sha256": "173307579829970c22aef276b644a1971cade16af8a3d620c87b01b8896eb250",
-        "decodedBytes": 126456,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzUC7qWemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 43036,
+        "sha256": "442d8f49d5f2d04b21fb72b1195b467fda5c7f668aa3b775185eda16b7e846d4",
+        "decodedBytes": 142536,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -3030,10 +3030,10 @@
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-hyorin-577db546f0abfb28385b835d.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHZlJepQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-        "bytes": 52373,
-        "sha256": "f7f83af308e7c2314afc8276345ffef4e9171c03237102164a653b833103c1d1",
-        "decodedBytes": 148384,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQSW8IhjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 54250,
+        "sha256": "dc0557d4b9d74beeda7459c3c423b6a519ae65ce7f47911d7cd1b3e1d89c4523",
+        "decodedBytes": 168840,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -3070,10 +3070,10 @@
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-shadow-den-f6ea6515b0c94fd4588637c7.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqA0gU8dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
-        "bytes": 41933,
-        "sha256": "6572a44a1c37b6411cdc75af9dca6b222b7b2405a6c6be706439253b0ff359fd",
-        "decodedBytes": 152616,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ72DsUBXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "bytes": 43553,
+        "sha256": "5394e6be28609e69d005b43915d799d9de70c61fedc8923ec6f818dd96949449",
+        "decodedBytes": 165688,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -3110,10 +3110,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-dojo-cc2fc7349adfbfa8f6ad87d4.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoOdYg8Z9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "bytes": 59062,
-        "sha256": "20528c8180e8cf4f112825881005ff2f9247fbb80774331a72e7ae6ec6ce136e",
-        "decodedBytes": 160704,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoywX4DZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
+        "bytes": 61473,
+        "sha256": "207cf2edd777c976ece150de25e6bfa7cf56511ed914d65ca6f35b0821787e1f",
+        "decodedBytes": 182220,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -3150,10 +3150,10 @@
       "route": "/adminbuilding",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-adminbuilding-e783d037b31c0c9e615f5fac.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbNQsRTAtYUndMi56GkX19q0A4PzyeIloBrEa",
-        "bytes": 73239,
-        "sha256": "c2f617d2356532136e5eb2866a163314dcfcd7cb82412ad5b5972682d01d67bf",
-        "decodedBytes": 249824,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJul3SQVCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+        "bytes": 74802,
+        "sha256": "3321874f66ddeec3ed97f1667e688ad208791663bb294c3d12d25bbc7f7b33ca",
+        "decodedBytes": 275396,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCmQXKmm26OYrIJuNP1pvSyz29edFtKbngjRc",
@@ -3182,10 +3182,10 @@
       "route": "/souvenirs",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-souvenirs-522705053ad3f0f5ef39e8fb.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuFsnsuCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
-        "bytes": 41516,
-        "sha256": "0b49c75c5e6ed28ba23cff5bc733ef038e8dd5269bb7104495548ae7bd14ee4a",
-        "decodedBytes": 119028
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4Hjx0wlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+        "bytes": 43115,
+        "sha256": "b414c77bd0f144aa2897acec16345b603136111752834ff053baf97dd702d1c9",
+        "decodedBytes": 135752
       },
       "entrance": {
         "x": 0,
@@ -3198,10 +3198,10 @@
       "route": "/historybuilding",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-historybuilding-5f8a5df5cc3ee71bd76dc85d.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPAGrgO2pKeUGyX2kj6u45AOQiSa1zYH0mqZo",
-        "bytes": 44143,
-        "sha256": "a240f1837257c8e213f30c8eeb91be005abbb26e44da46907424b2db0bd108a1",
-        "decodedBytes": 124940
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxGSFYFWZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
+        "bytes": 46095,
+        "sha256": "404512c715ca6a97ac5b2f073be3d5fa09f71108dd1bd3e7712bf1a6981e2b7c",
+        "decodedBytes": 142304
       },
       "entrance": {
         "x": 1.85,
@@ -3214,10 +3214,10 @@
       "route": "/minigames",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-minigames-48e7324e0a6358a77eacc7ee.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYyCtBDOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
-        "bytes": 48066,
-        "sha256": "ef502073715414d229b8f07f368f4071434a529e4c900df89d7d04c65f231887",
-        "decodedBytes": 155752
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ840NIZkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+        "bytes": 49424,
+        "sha256": "43c48b31be65b801a296178af5e611b0a9a2b2af3178c078c881d1a47e97a321",
+        "decodedBytes": 176068
       },
       "entrance": {
         "x": 1.85,
@@ -3230,10 +3230,10 @@
       "route": "/pets",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-pets-51f2d944ac82291ab2643a24.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeCmvB71yV3OvUJQExAi0bGoIZDF74LqSnHRd",
-        "bytes": 43102,
-        "sha256": "0124d8f25f907fb215acd0e1cac43c27a16dfab575d4e9f0c550c3f9513359e7",
-        "decodedBytes": 149524
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJwPBEl1T2j854CWbaITZyegfXimvd7s16cO0h",
+        "bytes": 44461,
+        "sha256": "d0967a79e9905cf6e8834e1267f1c2ce7ec075b6eca8aeb9d55a7f6208b4bfb1",
+        "decodedBytes": 168664
       },
       "entrance": {
         "x": 1.85,
@@ -3246,10 +3246,10 @@
       "route": "/globalanbuhq",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-globalanbuhq-8c461166c5e8b7702d9f8e4f.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeDpi29yV3OvUJQExAi0bGoIZDF74LqSnHRdp",
-        "bytes": 122585,
-        "sha256": "cf36ef546f91c635964aacc2de2320eb5b214b9ae8872f61835cb04491613a1b",
-        "decodedBytes": 475956
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWig0c8vszvj71yaSYC0MDOmbko5q9JAGuLHf",
+        "bytes": 125064,
+        "sha256": "b6566b8dd79ad357463e69785e3aacc24af86848e975cddbf5e72afd554591f7",
+        "decodedBytes": 527928
       },
       "entrance": {
         "x": 0,
@@ -3262,10 +3262,10 @@
       "route": "/colosseum",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-colosseum-ad635da80f38b43858d76fce.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJb7uilVAtYUndMi56GkX19q0A4PzyeIloBrEa",
-        "bytes": 75279,
-        "sha256": "238bb47d07a9c6bdead2e26564db88e019dabb47e2d48111b47da13fb09f3b89",
-        "decodedBytes": 234416
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRdrjdy0udmODoNtpa0FMcwI4k2Eq7nJhyvjl",
+        "bytes": 77092,
+        "sha256": "699221219618a8f85002c7661d058e1accf070d92502d9109c08f26cca1b4494",
+        "decodedBytes": 272572
       },
       "entrance": {
         "x": 0,
@@ -3278,10 +3278,10 @@
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-science-c2cbb470eed7b1841449cd44.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnMnLvymojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
-        "bytes": 69301,
-        "sha256": "160d1a9e8b7c89ee04e9378f2ecd50938ce6903dacabc3310fba35a49a693e9a",
-        "decodedBytes": 172644
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSk6Rm8W3jWrEB7TyZlmpoAxMK5Qi16kNPVJu",
+        "bytes": 71299,
+        "sha256": "272ad75bca1fd7727093654c4e43564c49c158c6ebde6a79bff88373b16d289f",
+        "decodedBytes": 190420
       },
       "entrance": {
         "x": 1.85,
@@ -3294,10 +3294,10 @@
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-wake-island-auctionhouse-c91806b5f176e1f375782d65.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJr81uy2huJPmdY8zI2ptZXAoEj1c6BMKvrQOx",
-        "bytes": 38623,
-        "sha256": "de64f89726ea9cd96c9c00d793f3e34763b5448aa485faeddea83bb8d44fd4c8",
-        "decodedBytes": 117968
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgUfR7UcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
+        "bytes": 40123,
+        "sha256": "07711c4c1e9598a1d3c83fcb3d023cf02e4b133f7ff31c7d5d69059f3ad05b5b",
+        "decodedBytes": 135136
       },
       "entrance": {
         "x": 0,
@@ -3310,10 +3310,10 @@
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-wake-island-fdb5c896a41cfefde67077be.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4gwMWYlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
-        "bytes": 59133,
-        "sha256": "1dba3f901d6fa48c22a7fecfcbf3ddc1bcb5859fb1495e8389cf4b9347ee18c8",
-        "decodedBytes": 161996
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTku4t5IU29dZYJPoOKSh5vmlqatMub3EigHe",
+        "bytes": 61309,
+        "sha256": "853b7a8ecd25bd16389bfbaa96e92d00a53aebd3ea093f763602160538b24609",
+        "decodedBytes": 183572
       },
       "entrance": {
         "x": 0,
@@ -3326,10 +3326,10 @@
       "route": "/adminbuilding",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-extras-adminbuilding-f82c48b9e67970c3cda4a3d0.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbNQsRTAtYUndMi56GkX19q0A4PzyeIloBrEa",
-        "bytes": 73239,
-        "sha256": "c2f617d2356532136e5eb2866a163314dcfcd7cb82412ad5b5972682d01d67bf",
-        "decodedBytes": 249824,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJul3SQVCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+        "bytes": 74802,
+        "sha256": "3321874f66ddeec3ed97f1667e688ad208791663bb294c3d12d25bbc7f7b33ca",
+        "decodedBytes": 275396,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCmQXKmm26OYrIJuNP1pvSyz29edFtKbngjRc",
@@ -3358,10 +3358,10 @@
       "route": "/souvenirs",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-extras-souvenirs-8158ad83dca4633834c7d895.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuFsnsuCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
-        "bytes": 41516,
-        "sha256": "0b49c75c5e6ed28ba23cff5bc733ef038e8dd5269bb7104495548ae7bd14ee4a",
-        "decodedBytes": 119028
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4Hjx0wlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+        "bytes": 43115,
+        "sha256": "b414c77bd0f144aa2897acec16345b603136111752834ff053baf97dd702d1c9",
+        "decodedBytes": 135752
       },
       "entrance": {
         "x": 0,
@@ -3374,10 +3374,10 @@
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-extras-science-1832461fa82f6175a9750527.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHaHeHeQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-        "bytes": 47800,
-        "sha256": "416c3c16414b7d149fd253f309c9310aebd7c7bc2ca3d532acab9dd5b6af1b97",
-        "decodedBytes": 149584
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqGsqj7dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
+        "bytes": 49210,
+        "sha256": "0435944460b0bd41e13423ad13e36c7d515d027c202680fed5c403223ca30aa5",
+        "decodedBytes": 164264
       },
       "entrance": {
         "x": 1.85,
@@ -3390,10 +3390,10 @@
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-extras-auctionhouse-a05f576dac6b3857e93c4b8b.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHiAUDuQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-        "bytes": 41948,
-        "sha256": "2e1edef5e83803d5b80fa5fa57f89e703a90d0062e6c7b2a970c44371df7c578",
-        "decodedBytes": 123492
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrl4c4EhuJPmdY8zI2ptZXAoEj1c6BMKvrQOx",
+        "bytes": 43762,
+        "sha256": "db20fc57a18111900d843f1e04a87086c661e16801f4056a514bdf1f132ad79e",
+        "decodedBytes": 140636
       },
       "entrance": {
         "x": 0,
@@ -3406,10 +3406,10 @@
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-townhall-65559db540b1378702bab4c9.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0Y0NVfgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
-        "bytes": 75434,
-        "sha256": "14b36bb9683114aa2daf2788c37b970cd400d193e97807fb43b27ad2fd3cbda0",
-        "decodedBytes": 228080,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhjUx8iMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+        "bytes": 77292,
+        "sha256": "2d91b613f6afec9da5fb9db81387df89c5cce46752553e0f684aa8b13e2e5bdf",
+        "decodedBytes": 253616,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -3446,10 +3446,10 @@
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-townhall-c896f2c039ded41dcae36469.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0Y0NVfgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
-        "bytes": 75434,
-        "sha256": "14b36bb9683114aa2daf2788c37b970cd400d193e97807fb43b27ad2fd3cbda0",
-        "decodedBytes": 228080,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhjUx8iMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+        "bytes": 77292,
+        "sha256": "2d91b613f6afec9da5fb9db81387df89c5cce46752553e0f684aa8b13e2e5bdf",
+        "decodedBytes": 253616,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -3492,10 +3492,10 @@
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-academy-6df80c32857bf8f789ee2060.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMOFayLtsO4cexqW2RDgkE3zZbNXSFGitmnar",
-        "bytes": 66198,
-        "sha256": "d97ad03bb80ccc0373cd94c121ec59cb401ad4586af9c348283b51461dde3fa2",
-        "decodedBytes": 216936
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmjWatTpHE4IMO5Goa7cgLxPJ0VC6lU8vbt1A",
+        "bytes": 68841,
+        "sha256": "de0fc12229120f60e7c1f46d8b84d680d5ec63f01d991dc007f543eaca12c8ef",
+        "decodedBytes": 235088
       },
       "entrance": {
         "x": 0,
@@ -3508,10 +3508,10 @@
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-missionhall-29c71e22e2da3442c3ae3699.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJO1JkDIVHevxIThUauQkGJEBY3D2cPqy8f5sp",
-        "bytes": 46755,
-        "sha256": "8054b8969c932cedd7ad5319dfb32a484660b65da8c0aa995d7972c3ad14934b",
-        "decodedBytes": 186432
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJelrGDkyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 48232,
+        "sha256": "9226bab85ad78462e4fc1af1daf70360ddba56d986e49f00825bc839451c694b",
+        "decodedBytes": 202596
       },
       "entrance": {
         "x": 0,
@@ -3524,10 +3524,10 @@
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-hospital-e46bcbb67a99a8d97b6253a5.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH7MbY1QvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-        "bytes": 39332,
-        "sha256": "db8b15be8071655e9179bd9e909fdf5753d1872090432f24c7664c37edb1a3d1",
-        "decodedBytes": 132640
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpooO8qqbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75",
+        "bytes": 41053,
+        "sha256": "50b5d301a6bd74fec001080f41421abf00795f63104db9f93f27ce6c992e8fa3",
+        "decodedBytes": 145128
       },
       "entrance": {
         "x": 0,
@@ -3540,10 +3540,10 @@
       "route": "/ramenshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-ramenshop-ea97cf2fda6f60e13130ac29.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzxb4ITemvaQu94EYJs8HpxVzofny6iPtbgCZ",
-        "bytes": 30713,
-        "sha256": "b5239cb14bffe51201b25b652e1ba2426a9bc2decf4e0ba52ef34c78f65c49ab",
-        "decodedBytes": 109880
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8uzOSIkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+        "bytes": 32012,
+        "sha256": "bd6bc47c1528d4b77e9c34ea48ef7121453e0ac687e0d4b34cd2e6f6db76848c",
+        "decodedBytes": 120160
       },
       "entrance": {
         "x": 0,
@@ -3556,10 +3556,10 @@
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-anbu-0054ca35f905b09814a85f63.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZw7g3UaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
-        "bytes": 76399,
-        "sha256": "6c81ea5079fef2a186a54475e3d83cb7ccb0913a162db236b441c49e6a4fcf64",
-        "decodedBytes": 243280
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCXWL3g26OYrIJuNP1pvSyz29edFtKbngjRcA",
+        "bytes": 79763,
+        "sha256": "da8c70d59d50832acb0c7b36d08740a06bf387ef50931b77dc31ebc2387252e7",
+        "decodedBytes": 272332
       },
       "entrance": {
         "x": -1.55,
@@ -3572,10 +3572,10 @@
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-battlearena-14b598c15c42cfda10b63b8a.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpeMxt6bKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
-        "bytes": 35760,
-        "sha256": "49e2ea73f30135312539e3ed8fc5caef4acecf971bb1d080b5231d005c7506bb",
-        "decodedBytes": 123272
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtKpMNIUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
+        "bytes": 37248,
+        "sha256": "57d77b61f3a3c272a4e5f233784425d52a8e5b8f31cfa0adafbb16d745c08588",
+        "decodedBytes": 134080
       },
       "entrance": {
         "x": 0,
@@ -3588,10 +3588,10 @@
       "route": "/itemshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-itemshop-1f4b36e143cef3dc6d28c23b.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUrZkWFILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
-        "bytes": 32197,
-        "sha256": "d56c96a5127723ed77e22c279e14c214a34377a918986ae9900585e1175d9afd",
-        "decodedBytes": 111936
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJa7ef1wYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
+        "bytes": 33635,
+        "sha256": "c4fd3d4855011f131af7eacd41bf5b7625fcb8569dc20bea5d27f8e188d0c8ea",
+        "decodedBytes": 122048
       },
       "entrance": {
         "x": 0.75,
@@ -3604,10 +3604,10 @@
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-blackmarket-c51e9a10c42b8914627dae25.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpoRw8zAbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75",
-        "bytes": 38514,
-        "sha256": "15eec0ce81aaca1af009583971d7353ba532b7f6b61d84420f64adb6e147f1dd",
-        "decodedBytes": 128020
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYYEpxZOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
+        "bytes": 40404,
+        "sha256": "3d3b1c4cf48e8ec1d460aeef14e63a1868910bbe9976dbaa0cd2aae5c0a9fd5b",
+        "decodedBytes": 139504
       },
       "entrance": {
         "x": 0,
@@ -3620,10 +3620,10 @@
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-science-a9b06d829d5789413b0bb197.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe7mgivyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
-        "bytes": 42144,
-        "sha256": "4e78f8c51e57c93ebd2d84c517cc8b3a4b5ac0b1e28c1d2c0a32f3a7a42a3ef8",
-        "decodedBytes": 143464
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxfY8lvWZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
+        "bytes": 44411,
+        "sha256": "d328c3a4a9f2c939ec5b9bbb079f904e13433fdb93f1a898c09c68e9d98adfca",
+        "decodedBytes": 156224
       },
       "entrance": {
         "x": 0,
@@ -3636,10 +3636,10 @@
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-townhall-0da028ef78a34fca2585b880.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzOZQVyemvaQu94EYJs8HpxVzofny6iPtbgCZ",
-        "bytes": 78530,
-        "sha256": "7532ff7a4f2d2536aa44a62d819bc86defa0def1c396a8112208a8f21cca3450",
-        "decodedBytes": 235496
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPFla1ipKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
+        "bytes": 80885,
+        "sha256": "00a30bf459e5fe2b7cdd8e0a227790a121ea4c9fbddfdcefe7ba9b40cee9d95e",
+        "decodedBytes": 262180
       },
       "entrance": {
         "x": 0,
@@ -3652,10 +3652,10 @@
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-traininggrounds-1c96ad886161fad72ca18e2c.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHfI2z6QvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-        "bytes": 29885,
-        "sha256": "356e0a63e33c1776d5035ec14213bf70669f848674479712661a68daac2983f0",
-        "decodedBytes": 144744
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGyz0CSRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 30791,
+        "sha256": "c56f7e239ffbb4db67d3993b8feac4e30ad8225aa60688904040f8a834eef768",
+        "decodedBytes": 157408
       },
       "entrance": {
         "x": 0,
@@ -3668,10 +3668,10 @@
       "route": "/home",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-home-ab3b014e71b2f7547456edc2.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZOwNKsaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
-        "bytes": 40159,
-        "sha256": "1483d65c608e509a0c5fb13c2e75fe5c1830c548b80674995d56619265dbde59",
-        "decodedBytes": 120752
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFP49MEG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+        "bytes": 41979,
+        "sha256": "30f75d73c088f90055b79489451aa1ae44086276a36083a29beec0de3adf1686",
+        "decodedBytes": 133864
       },
       "entrance": {
         "x": 0,
@@ -3684,10 +3684,10 @@
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-clanhall-2af4450bd2afba90062776b3.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5zyGG6797jl4ubX8xrRqTZasyMp2WA5eLGUP",
-        "bytes": 35776,
-        "sha256": "ca89d7dac7af845d16b84c323bffa39595018f9245befcac25ce089c24c86657",
-        "decodedBytes": 128124
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQtFDZfmojJ0EqeDCvBrNmZaXVdY97gSpOWi",
+        "bytes": 37390,
+        "sha256": "2e87da2e650359bc5b3e9a1cf67c4b3e7fa0ab1be00d81ac8204910a9f06f8f6",
+        "decodedBytes": 139872
       },
       "entrance": {
         "x": 0,
@@ -3700,10 +3700,10 @@
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-bank-5ff7c48a547af9c17ac27ad9.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuayGsRCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
-        "bytes": 50680,
-        "sha256": "769a2a2ddf8b030fef1b5a29ca875ebb9e7f3dc00c89143ec9c11cbf71e7cd5f",
-        "decodedBytes": 172348
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5bl6LB797jl4ubX8xrRqTZasyMp2WA5eLGUP",
+        "bytes": 52956,
+        "sha256": "36fbb7f9659bd0706cad46ebec5d582c5ca876e1800d2fb8efb4f21cf73fcff4",
+        "decodedBytes": 192588
       },
       "entrance": {
         "x": 0,
@@ -3716,10 +3716,10 @@
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-auctionhouse-2c228f3ae7124fe34deb4829.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUWs6yysILCIhwPniJ69VxpvAbTDWkOyGzS8r",
-        "bytes": 33984,
-        "sha256": "d3650a87d397b68a3197e05adad5f563ccc8fe91ab87e1856c3a49258bf8a3d3",
-        "decodedBytes": 126396
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4SZPnIlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+        "bytes": 35440,
+        "sha256": "c4984de6ad91b5b1bee4d3ca7e9d6207efd08c11ff1b51c6970a71ff834ac884",
+        "decodedBytes": 137368
       },
       "entrance": {
         "x": 0,
@@ -3732,10 +3732,10 @@
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-tsukimori-2457265182d1cb44b94a4da0.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJz0jOwlemvaQu94EYJs8HpxVzofny6iPtbgCZ",
-        "bytes": 51903,
-        "sha256": "23210e3ea0fd6425f2301e48cfeb009f898f6be71a4b9e4dbd5f67dcfad0f52b",
-        "decodedBytes": 146556
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoYViz6pZ9MPZpHJ7VliuEWDfATdxhv62SXnm",
+        "bytes": 53909,
+        "sha256": "b2178971a500ac6e1b92247adb1434a93add89b607dc559ceab0283f41dfdedf",
+        "decodedBytes": 167704
       },
       "entrance": {
         "x": 0,
@@ -3748,10 +3748,10 @@
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-academy-5cd2ba5da3c85724be30ba5a.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2jZl92nMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
-        "bytes": 74952,
-        "sha256": "93488d06c200848f2378a79dfc757faec96f5a97b81c56517e23f96e6e7ffbce",
-        "decodedBytes": 256864
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZPdWzSaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
+        "bytes": 77749,
+        "sha256": "8f7c8a8c2cb6d6f5841ea71ab65e09c80296a4cd0a9ca413fc98184751748e58",
+        "decodedBytes": 278784
       },
       "entrance": {
         "x": 0,
@@ -3764,10 +3764,10 @@
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-missionhall-fe2d4b36020abf16fa564523.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJw7PCsgZT2j854CWbaITZyegfXimvd7s16cO0",
-        "bytes": 46252,
-        "sha256": "51f94af1300dbc9751905020f2783b85ae42d8783d122dfeaa265125e2f3ae1a",
-        "decodedBytes": 190088
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmMuXtXHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+        "bytes": 47744,
+        "sha256": "89244740889ca2d9ce949fb1192e71a0369b5d59f5b0b3afb13e5712cec97ed3",
+        "decodedBytes": 207748
       },
       "entrance": {
         "x": 0,
@@ -3780,10 +3780,10 @@
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-hospital-405a49f46984e13f19002715.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJugO1eeCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
-        "bytes": 41139,
-        "sha256": "2a84f2ea45f07547a75a65f7bda08c121463950f62f799d0400f695b8a61231f",
-        "decodedBytes": 149820
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDYbhRmzEwoh0WXMnscL279N8ayVQUCbRzS3p",
+        "bytes": 42807,
+        "sha256": "c68435236c9ad411a81bdb4cacf0cbf642463449d357ebb6fdd7c177e66f2f8b",
+        "decodedBytes": 165208
       },
       "entrance": {
         "x": 0,
@@ -3796,10 +3796,10 @@
       "route": "/ramenshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-ramenshop-42fbbc08f9f6a92c3b820842.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbilxuKAtYUndMi56GkX19q0A4PzyeIloBrEa",
-        "bytes": 31740,
-        "sha256": "531d421d52bdf98869023ad165c3fae02202b51c6884a8d813e3b15c54956cb2",
-        "decodedBytes": 125724
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEJ7v4sVLfKL5D7TAFe29bymSaPCIQ846MdzG",
+        "bytes": 32872,
+        "sha256": "3fd49ef0ce46e07ad94f8d2a22248fd6f25cf491383275111a2300e85b54b4ac",
+        "decodedBytes": 138544
       },
       "entrance": {
         "x": 0,
@@ -3812,10 +3812,10 @@
       "route": "/anbu",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-anbu-e857953ef5a24aae25f2d386.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcUQayySnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
-        "bytes": 59836,
-        "sha256": "3a2232a25b0dbe56ded56f8cbecb81b8385423f23a3410ba4f22b061a36cef4f",
-        "decodedBytes": 192888
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaxnUWMYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
+        "bytes": 62184,
+        "sha256": "24872e8c6b1ab29c33f178e663f78c65ad4423f483b41c231efdd423071e042a",
+        "decodedBytes": 219304
       },
       "entrance": {
         "x": -1.55,
@@ -3828,10 +3828,10 @@
       "route": "/battlearena",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-battlearena-86b81b67a864ff7d87004358.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmrLgGpHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
-        "bytes": 35314,
-        "sha256": "f90bdbdb59645c4524dcd013181d3a44300449ce611b5250ba2f606b0444a140",
-        "decodedBytes": 124928
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhTnlDjMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+        "bytes": 36639,
+        "sha256": "95299a9bd76a2860b1f3ae5932766d5497c3a96997476dc94b262bf5b0817e22",
+        "decodedBytes": 135836
       },
       "entrance": {
         "x": 0,
@@ -3844,10 +3844,10 @@
       "route": "/itemshop",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-itemshop-6de2d5b1a842f5c1108bc0b3.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunHZWNiCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8",
-        "bytes": 32912,
-        "sha256": "7012624f83dad607b5355b3037d652dae35ed7beca7f1f543a61f5760741516b",
-        "decodedBytes": 128916
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJojzl0vZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
+        "bytes": 34106,
+        "sha256": "9ff8443f92582f0b14c01bf6902e6e63060da0894785c9dddd010b6d44de0979",
+        "decodedBytes": 141604
       },
       "entrance": {
         "x": 0.75,
@@ -3860,10 +3860,10 @@
       "route": "/blackmarket",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-blackmarket-b3a66b2e5e103379ec163d37.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxqLCO9UYJDfpFXWm3nrcPluEtIZqyLkaSV1",
-        "bytes": 38298,
-        "sha256": "b5503290f81ddac250a9e092153936373ee8468dfe9d68349de71d776c30fe57",
-        "decodedBytes": 129884
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUCZTD1ILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
+        "bytes": 40065,
+        "sha256": "7e6a74612cae7b26bd980ad2f11746e32716752891167016994eb2ccfc5d4985",
+        "decodedBytes": 141448
       },
       "entrance": {
         "x": 0,
@@ -3876,10 +3876,10 @@
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-science-e52eec44b466fb132b5d975a.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7fFY3aXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
-        "bytes": 42356,
-        "sha256": "6e2036095946e0d6d232e0a530d635ceed1397ed33d85c9a9581c9a5cbcf8b32",
-        "decodedBytes": 158372
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzuCOrCPemvaQu94EYJs8HpxVzofny6iPtbgC",
+        "bytes": 43755,
+        "sha256": "3ee91e2de4bb38c6cd8850a5964f20a3424dc176c85c5f5a5bd1ab5e0e768763",
+        "decodedBytes": 172112
       },
       "entrance": {
         "x": 0,
@@ -3892,10 +3892,10 @@
       "route": "/townhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-townhall-51659009eca1a0d0f61867c5.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunnQAceCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8",
-        "bytes": 92234,
-        "sha256": "28d5c59d5cc965766b903d525fed6404c456bcc15fa0b21cb91052f91bda1b7b",
-        "decodedBytes": 290224
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSkm1xIP3jWrEB7TyZlmpoAxMK5Qi16kNPVJu",
+        "bytes": 94937,
+        "sha256": "faccfc7db7e4fb19d2ee7d41a8a20172a5e0d54cc78a4acab72d6ebc8f8e1f2e",
+        "decodedBytes": 324468
       },
       "entrance": {
         "x": 0,
@@ -3908,10 +3908,10 @@
       "route": "/traininggrounds",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-traininggrounds-82beafff86dab27c72591338.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7nDERwXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
-        "bytes": 38039,
-        "sha256": "33d7442cbea01465ebf67e93d9d52ed79254227a1598c774d2eb5749adf23d22",
-        "decodedBytes": 138408
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHwDja4QvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+        "bytes": 39262,
+        "sha256": "da14e537770f392c8621d44fde5ba2089529cb77e532ef4928f99144acd197eb",
+        "decodedBytes": 151076
       },
       "entrance": {
         "x": 0,
@@ -3924,10 +3924,10 @@
       "route": "/home",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-home-df550096679691fc140832d2.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2H4mqjJnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
-        "bytes": 39753,
-        "sha256": "8cce95e2b92c3d13207c14a28e1703ef97fdb8fdecf1fe5bcbd7acf8835d7178",
-        "decodedBytes": 122124
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmwbEwtHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+        "bytes": 41492,
+        "sha256": "29a9ff4293a23928c116c4ff11b24ce0e6660e13779abbf7a440bd6f75ec339b",
+        "decodedBytes": 135464
       },
       "entrance": {
         "x": 0,
@@ -3940,10 +3940,10 @@
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-clanhall-e9093f4fe2e5bc0aaa0e91a2.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH3lKcaQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-        "bytes": 43235,
-        "sha256": "1af77c6dbfcf4b6b8ef86a6500c7e44b09d311d233545fb612fc0d6843b6e94f",
-        "decodedBytes": 148344
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRCAakG0udmODoNtpa0FMcwI4k2Eq7nJhyvjl",
+        "bytes": 44649,
+        "sha256": "5e177d22add672dbda167a0242cf8d7a0189fd157e38b4c3aaf954f17a9e4b8f",
+        "decodedBytes": 160800
       },
       "entrance": {
         "x": 0,
@@ -3956,10 +3956,10 @@
       "route": "/bank",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-bank-ac826331aeb1cab8cc96e974.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDMlOLtzEwoh0WXMnscL279N8ayVQUCbRzS3p",
-        "bytes": 38691,
-        "sha256": "28d857eb00529d4c7280fac318ea1c5f295a06a03376d72874829774c8b4879c",
-        "decodedBytes": 145336
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJv4Q2qHEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
+        "bytes": 40273,
+        "sha256": "570996d5e1c8e6eb1cdafd499b8b3d3fb08d08e8478654547a67a8820fcae321",
+        "decodedBytes": 161628
       },
       "entrance": {
         "x": 0,
@@ -3972,10 +3972,10 @@
       "route": "/auctionhouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-auctionhouse-56e10dab2800ed88e46c9e47.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuoypFICyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
-        "bytes": 33822,
-        "sha256": "ae5ed9726f56cf0b88ed55353a14c83f19bc9d49031aa28614d0842f1821393b",
-        "decodedBytes": 128312
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnFIr7CmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+        "bytes": 35297,
+        "sha256": "24845d81d841d437c131b273191110b4bbd54c3d45b12a8ce0d1eb627b975484",
+        "decodedBytes": 139752
       },
       "entrance": {
         "x": 0,
@@ -3988,10 +3988,10 @@
       "route": "/shrine",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-shirohana-6f2547d00c466af2aa8d400c.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHJX4HhQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-        "bytes": 50770,
-        "sha256": "39d109e0461dec002a2e312a77cf85282688a689c5fc54258d60270e0c3792fd",
-        "decodedBytes": 146604
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4N489OlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+        "bytes": 52861,
+        "sha256": "7db3c093211c5fa687ac76d1197ca2d66502f8093fa847f5506db15a8a3b2ac7",
+        "decodedBytes": 167556
       },
       "entrance": {
         "x": 0,
@@ -4004,10 +4004,10 @@
       "route": "/science",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-science-64c52eeed7454eef35781c2d.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHDFqayQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
-        "bytes": 48689,
-        "sha256": "43240bbebfc302bb25fab04fa0044ff8fa75233a64d348aba9f9839a45248c16",
-        "decodedBytes": 140204,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJg332C0fcU9cpECTimBdjaqbNn7vQsxGR1wLk",
+        "bytes": 50875,
+        "sha256": "ab7c3dd908f966a75d4093079d104d02d77e63cc289be6e1d184e50031135253",
+        "decodedBytes": 158376,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -4036,10 +4036,10 @@
       "route": "/clanhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-clanhall-8d71fff9faa77429b52e64f5.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmKobtSHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
-        "bytes": 62586,
-        "sha256": "ee2cd98a1d04f8e4d36a8d40af928ea5aaa35c80b9c3a0cbd1882dcc6a252856",
-        "decodedBytes": 185736,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJn9EHCpmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+        "bytes": 64217,
+        "sha256": "746fa2c1c83bec7529022f8e79b3aeb10f618376b1b06b3b4992f1284efddd49",
+        "decodedBytes": 202564,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -4068,10 +4068,10 @@
       "route": "/missionhall",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-missionhall-2dbd1e4088c3d4d977dc275e.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoDPfTpZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "bytes": 67657,
-        "sha256": "7de26397db2f03064454b0f7832acb5eb51a7bdd69d2bea83de4fb46570f66f9",
-        "decodedBytes": 231748,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPW8qafpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
+        "bytes": 69124,
+        "sha256": "29858bad2c571ecdea9d0be2c52fe20d53486e9f38313f82b02f233d7c89ab72",
+        "decodedBytes": 254468,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -4100,10 +4100,10 @@
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-scout-post-dc2a453aead920f0f21a4cc7.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbZFxCnuAtYUndMi56GkX19q0A4PzyeIloBrE",
-        "bytes": 47062,
-        "sha256": "7a12b4db2114b3b3a5de9074bc96ac9aaccabe72cfa01354b97c848bd94be8b6",
-        "decodedBytes": 133240,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0F58xgrYldRWJcD6vE10SjNsXHeA9pVMfQiz",
+        "bytes": 48788,
+        "sha256": "dd88ef3ebe9dd82ceb4fd597862b7fecbb5948183298ab88f05fd7cc06ff9afe",
+        "decodedBytes": 150992,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4132,10 +4132,10 @@
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-shadow-den-701ea7c62d7b805dc4c27f36.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqA0gU8dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
-        "bytes": 41933,
-        "sha256": "6572a44a1c37b6411cdc75af9dca6b222b7b2405a6c6be706439253b0ff359fd",
-        "decodedBytes": 152616,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ72DsUBXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "bytes": 43553,
+        "sha256": "5394e6be28609e69d005b43915d799d9de70c61fedc8923ec6f818dd96949449",
+        "decodedBytes": 165688,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4164,10 +4164,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-dojo-0590e3c2c11c2771f9ec07a6.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoOdYg8Z9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "bytes": 59062,
-        "sha256": "20528c8180e8cf4f112825881005ff2f9247fbb80774331a72e7ae6ec6ce136e",
-        "decodedBytes": 160704,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoywX4DZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
+        "bytes": 61473,
+        "sha256": "207cf2edd777c976ece150de25e6bfa7cf56511ed914d65ca6f35b0821787e1f",
+        "decodedBytes": 182220,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4196,10 +4196,10 @@
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-scout-post-fa900429918ca76e7968ffe7.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnPFRTfmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
-        "bytes": 47142,
-        "sha256": "32e17ef8db0c9330a42fc3b14f93b8ee9715c62dcf7cceb4929dcc496179aabb",
-        "decodedBytes": 133328,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbEWZm3AtYUndMi56GkX19q0A4PzyeIloBrEa",
+        "bytes": 48882,
+        "sha256": "e8031576b9fa7366f756959cc593104d1dc20abd1dcd552f2ab50f38270619ed",
+        "decodedBytes": 151092,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4228,10 +4228,10 @@
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-shadow-den-013c51352b9ec07efe173db1.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqA0gU8dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
-        "bytes": 41933,
-        "sha256": "6572a44a1c37b6411cdc75af9dca6b222b7b2405a6c6be706439253b0ff359fd",
-        "decodedBytes": 152616,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ72DsUBXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "bytes": 43553,
+        "sha256": "5394e6be28609e69d005b43915d799d9de70c61fedc8923ec6f818dd96949449",
+        "decodedBytes": 165688,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4260,10 +4260,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-dojo-8809583e571497a18504509f.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoOdYg8Z9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "bytes": 59062,
-        "sha256": "20528c8180e8cf4f112825881005ff2f9247fbb80774331a72e7ae6ec6ce136e",
-        "decodedBytes": 160704,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoywX4DZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
+        "bytes": 61473,
+        "sha256": "207cf2edd777c976ece150de25e6bfa7cf56511ed914d65ca6f35b0821787e1f",
+        "decodedBytes": 182220,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4292,10 +4292,10 @@
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-scout-post-40b19d13db23d16b2e35c511.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbZFxCnuAtYUndMi56GkX19q0A4PzyeIloBrE",
-        "bytes": 47062,
-        "sha256": "7a12b4db2114b3b3a5de9074bc96ac9aaccabe72cfa01354b97c848bd94be8b6",
-        "decodedBytes": 133240,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0F58xgrYldRWJcD6vE10SjNsXHeA9pVMfQiz",
+        "bytes": 48788,
+        "sha256": "dd88ef3ebe9dd82ceb4fd597862b7fecbb5948183298ab88f05fd7cc06ff9afe",
+        "decodedBytes": 150992,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4324,10 +4324,10 @@
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-shadow-den-4c24745291339e4ee6d4bec9.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqA0gU8dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
-        "bytes": 41933,
-        "sha256": "6572a44a1c37b6411cdc75af9dca6b222b7b2405a6c6be706439253b0ff359fd",
-        "decodedBytes": 152616,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ72DsUBXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "bytes": 43553,
+        "sha256": "5394e6be28609e69d005b43915d799d9de70c61fedc8923ec6f818dd96949449",
+        "decodedBytes": 165688,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4356,10 +4356,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-horizon-dojo-8888a5da6c9c4b90d832eb2b.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoOdYg8Z9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "bytes": 59062,
-        "sha256": "20528c8180e8cf4f112825881005ff2f9247fbb80774331a72e7ae6ec6ce136e",
-        "decodedBytes": 160704,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoywX4DZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
+        "bytes": 61473,
+        "sha256": "207cf2edd777c976ece150de25e6bfa7cf56511ed914d65ca6f35b0821787e1f",
+        "decodedBytes": 182220,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4388,10 +4388,10 @@
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-scout-post-5f94a689f0b6364ab76551d8.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbZFxCnuAtYUndMi56GkX19q0A4PzyeIloBrE",
-        "bytes": 47062,
-        "sha256": "7a12b4db2114b3b3a5de9074bc96ac9aaccabe72cfa01354b97c848bd94be8b6",
-        "decodedBytes": 133240,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0F58xgrYldRWJcD6vE10SjNsXHeA9pVMfQiz",
+        "bytes": 48788,
+        "sha256": "dd88ef3ebe9dd82ceb4fd597862b7fecbb5948183298ab88f05fd7cc06ff9afe",
+        "decodedBytes": 150992,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4428,10 +4428,10 @@
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-scout-post-49987863afe6c75e60e043be.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbZFxCnuAtYUndMi56GkX19q0A4PzyeIloBrE",
-        "bytes": 47062,
-        "sha256": "7a12b4db2114b3b3a5de9074bc96ac9aaccabe72cfa01354b97c848bd94be8b6",
-        "decodedBytes": 133240,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0F58xgrYldRWJcD6vE10SjNsXHeA9pVMfQiz",
+        "bytes": 48788,
+        "sha256": "dd88ef3ebe9dd82ceb4fd597862b7fecbb5948183298ab88f05fd7cc06ff9afe",
+        "decodedBytes": 150992,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4460,10 +4460,10 @@
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-shadow-den-c21500eba8b1d6d002dc1669.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqA0gU8dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
-        "bytes": 41933,
-        "sha256": "6572a44a1c37b6411cdc75af9dca6b222b7b2405a6c6be706439253b0ff359fd",
-        "decodedBytes": 152616,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ72DsUBXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "bytes": 43553,
+        "sha256": "5394e6be28609e69d005b43915d799d9de70c61fedc8923ec6f818dd96949449",
+        "decodedBytes": 165688,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4492,10 +4492,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-dojo-682386bc6673af7dd9378f9d.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoOdYg8Z9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "bytes": 59062,
-        "sha256": "20528c8180e8cf4f112825881005ff2f9247fbb80774331a72e7ae6ec6ce136e",
-        "decodedBytes": 160704,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoywX4DZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
+        "bytes": 61473,
+        "sha256": "207cf2edd777c976ece150de25e6bfa7cf56511ed914d65ca6f35b0821787e1f",
+        "decodedBytes": 182220,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4524,10 +4524,10 @@
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-scout-post-3eba7ce76877f50fb9ccf1ff.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbZFxCnuAtYUndMi56GkX19q0A4PzyeIloBrE",
-        "bytes": 47062,
-        "sha256": "7a12b4db2114b3b3a5de9074bc96ac9aaccabe72cfa01354b97c848bd94be8b6",
-        "decodedBytes": 133240,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0F58xgrYldRWJcD6vE10SjNsXHeA9pVMfQiz",
+        "bytes": 48788,
+        "sha256": "dd88ef3ebe9dd82ceb4fd597862b7fecbb5948183298ab88f05fd7cc06ff9afe",
+        "decodedBytes": 150992,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4556,10 +4556,10 @@
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-shadow-den-73928032d937b8385e01e55f.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqA0gU8dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
-        "bytes": 41933,
-        "sha256": "6572a44a1c37b6411cdc75af9dca6b222b7b2405a6c6be706439253b0ff359fd",
-        "decodedBytes": 152616,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ72DsUBXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "bytes": 43553,
+        "sha256": "5394e6be28609e69d005b43915d799d9de70c61fedc8923ec6f818dd96949449",
+        "decodedBytes": 165688,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4588,10 +4588,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-dojo-7f66ff133a27ad5b4f8a290f.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoOdYg8Z9MPZpHJ7VliuEWDfATdxhv62SXnm4",
-        "bytes": 59062,
-        "sha256": "20528c8180e8cf4f112825881005ff2f9247fbb80774331a72e7ae6ec6ce136e",
-        "decodedBytes": 160704,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoywX4DZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
+        "bytes": 61473,
+        "sha256": "207cf2edd777c976ece150de25e6bfa7cf56511ed914d65ca6f35b0821787e1f",
+        "decodedBytes": 182220,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4620,10 +4620,10 @@
       "route": "/chakraStorm",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-scout-post-03b162a61dacb9f870c8c504.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbZFxCnuAtYUndMi56GkX19q0A4PzyeIloBrE",
-        "bytes": 47062,
-        "sha256": "7a12b4db2114b3b3a5de9074bc96ac9aaccabe72cfa01354b97c848bd94be8b6",
-        "decodedBytes": 133240,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0F58xgrYldRWJcD6vE10SjNsXHeA9pVMfQiz",
+        "bytes": 48788,
+        "sha256": "dd88ef3ebe9dd82ceb4fd597862b7fecbb5948183298ab88f05fd7cc06ff9afe",
+        "decodedBytes": 150992,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4652,10 +4652,10 @@
       "route": "/silentBlade",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-shadow-den-19a3c7e664f3862fdb0c72ba.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqA0gU8dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
-        "bytes": 41933,
-        "sha256": "6572a44a1c37b6411cdc75af9dca6b222b7b2405a6c6be706439253b0ff359fd",
-        "decodedBytes": 152616,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ72DsUBXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "bytes": 43553,
+        "sha256": "5394e6be28609e69d005b43915d799d9de70c61fedc8923ec6f818dd96949449",
+        "decodedBytes": 165688,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4684,10 +4684,10 @@
       "route": "/towerDefense",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-dojo-0c884316fdebeaceeac9d7ed.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPAFQdizpKeUGyX2kj6u45AOQiSa1zYH0mqZo",
-        "bytes": 75277,
-        "sha256": "e89c6914c00eea26ad0f45d490a406d972e779adf7e048bc5e37356f68215ade",
-        "decodedBytes": 197508,
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaPPJVVYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
+        "bytes": 78177,
+        "sha256": "c1e8708b3d0ea91ba841e138d8240b09b84777d2ea15403928f28ce70f1cd8d7",
+        "decodedBytes": 223656,
         "textures": [
           {
             "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhIoi2mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -4716,10 +4716,10 @@
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-syndicate-e798771eac9107e772a94735.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtS81P2UYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
-        "bytes": 44464,
-        "sha256": "1b5f4bcf3b7fa426e272e6d611b1a7afbaff9efdf76ef4bb4ed8016c131e0b1f",
-        "decodedBytes": 222964
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrOdXwghuJPmdY8zI2ptZXAoEj1c6BMKvrQOx",
+        "bytes": 45925,
+        "sha256": "8e3f2af87b509e2c17a981fd4c26c898ad52c02f4f4530b71c073170fa46c123",
+        "decodedBytes": 242084
       },
       "entrance": {
         "x": 0,
@@ -4732,10 +4732,10 @@
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-akasumi-16aed1fd0a35ef4d5b767fd9.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuoXoRRCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
-        "bytes": 48106,
-        "sha256": "f6420685a9366bb2801d1e134c967c4fac0e15cc656ddfe33406b09cd4e31139",
-        "decodedBytes": 221040
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJadyw7BYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
+        "bytes": 49805,
+        "sha256": "a47f85a48745f141088454bca4e46a19e735a292f21d14aa60ca78fe12fc59a5",
+        "decodedBytes": 240008
       },
       "entrance": {
         "x": 0,
@@ -4748,10 +4748,10 @@
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-akikaze-6f417e5740f134213fda0142.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6GP8CBDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
-        "bytes": 47061,
-        "sha256": "b99c2a12d71425d96e30a0b212f27a3defd6e105169e3a9cf4a5ec6b21de4e81",
-        "decodedBytes": 224592
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSk5Qzr3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",
+        "bytes": 48458,
+        "sha256": "5a85cb8eebe57b50f9c306cab4382f244ed9068a7f6e5fc28b2eb3cf68bef016",
+        "decodedBytes": 243944
       },
       "entrance": {
         "x": 0,
@@ -4764,10 +4764,10 @@
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-freedom-state-7a5d5d252f66151d8e56d573.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEch9c6LfKL5D7TAFe29bymSaPCIQ846MdzGg",
-        "bytes": 47068,
-        "sha256": "0c4dd258f8e7fe9828578734dd8474a6f28a53cd9bfb20762e03652601ddb470",
-        "decodedBytes": 224064
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEDoqcPLfKL5D7TAFe29bymSaPCIQ846MdzGg",
+        "bytes": 48590,
+        "sha256": "c593df11ecc7d5f975c99531f85ff7c759cf1297f812d11c38ecb9459999373b",
+        "decodedBytes": 243460
       },
       "entrance": {
         "x": 0,
@@ -4780,10 +4780,10 @@
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-horizon-62da57fab71ebdf0959f517d.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUw83QwMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
-        "bytes": 48093,
-        "sha256": "c528d406265869afd6337a3c072a1e692b23ed5883e2804e7e193eff59b3d24d",
-        "decodedBytes": 221016
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtwwI7oUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
+        "bytes": 49808,
+        "sha256": "aadf0596cbfad0d6c0391811a05c4be3b0e2b50b2552d85b9ad11121053eb7ed",
+        "decodedBytes": 239980
       },
       "entrance": {
         "x": 0,
@@ -4796,10 +4796,10 @@
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-hyorin-fdbc0c59327f740e77703eeb.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJd3AMqHP62PI3ciLaYzgVX8FopBADxSrGmvQl",
-        "bytes": 48092,
-        "sha256": "ef7d9a6cfa57e359d77faa60481236ac32171cfd90a0117ca88ddff5ab97e0a8",
-        "decodedBytes": 221016
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5DXu9797jl4ubX8xrRqTZasyMp2WA5eLGUPO",
+        "bytes": 49807,
+        "sha256": "385563b619b0d846a796117d67061703485df6d277ba250355a3d4b68e1e6985",
+        "decodedBytes": 239980
       },
       "entrance": {
         "x": 0,
@@ -4820,10 +4820,10 @@
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-shirohana-a0d57e27e724bc70393774e8.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZEGpKBaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
-        "bytes": 45836,
-        "sha256": "c4c1d6a6062ca0a142c6e819e63081c56b50edef9bb045545717a42c664b0cc6",
-        "decodedBytes": 228652
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWDXorvszvj71yaSYC0MDOmbko5q9JAGuLHf8",
+        "bytes": 47325,
+        "sha256": "0313319b21679a25b26d43b2885a70e93a770710ecbf14545a8862a36366b0e9",
+        "decodedBytes": 248244
       },
       "entrance": {
         "x": 0,
@@ -4836,10 +4836,10 @@
       "route": "/warehouse",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-tsukimori-bb63169e6711ae391fc53ad2.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5qVbbcu797jl4ubX8xrRqTZasyMp2WA5eLGU",
-        "bytes": 52533,
-        "sha256": "af5de262315f29772e2e1ab435f15d06e31539d6620b3bc1a03416066d2891c1",
-        "decodedBytes": 229420
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8Ou8CFkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+        "bytes": 54294,
+        "sha256": "3603dee1acc547311cfcb428b916ff1d8317f18fe22d9ed17b375d0d72ee190f",
+        "decodedBytes": 249144
       },
       "entrance": {
         "x": 0,

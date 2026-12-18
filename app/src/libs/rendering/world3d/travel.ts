@@ -190,11 +190,15 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     const ground = groundPoint(sector, col, row);
     if (ground) return sectors.get(sector)?.model.structures.standingOffset(ground);
   });
+  const detailDensity = (point: { x: number; y: number; z: number }) =>
+    pixelsPerMetre(point) * (game.quality === "high" ? 1.24 : 1);
+  // Retain window frames and railings across the street even on short displays.
+  const structureDensity = (point: Vector3) =>
+    detailDensity(point) * Math.max(1, 600 / viewportHeight);
   const actors = createWorldTravelActors({
     sources: options.sources,
     pixelsPerMetre: (point) =>
-      pixelsPerMetre(point) *
-      (game.quality === "low" ? 0.56 : game.quality === "high" ? 1.24 : 1),
+      detailDensity(point) * (game.quality === "low" ? 0.56 : 1),
     blocked,
     footing: (id) => (id === viewerId ? walker.point() : remote.get(id)),
     signal: options.signal,
@@ -670,8 +674,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   game.setOnChange(wake);
   game.setBeforeRender((camera, shadow) => {
     const coverRange = game.quality === "low" ? 20 : game.quality === "high" ? 58 : 34;
-    for (const sector of sectors.values())
-      sector.model.scenery.updateCulling(camera, shadow, coverRange);
+    for (const { model } of sectors.values()) {
+      model.structures.updateDetail(structureDensity);
+      model.scenery.updateCulling(camera, shadow, coverRange);
+    }
   });
   const updateWindow = async (initial = false) => {
     const token = ++generation,
