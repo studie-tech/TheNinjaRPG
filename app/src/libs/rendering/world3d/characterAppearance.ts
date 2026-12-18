@@ -1177,6 +1177,8 @@ const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) 
 
 const rightCarryFor = (layer: SpriteLayer, drapedBack: boolean) => {
   switch (layer.profile) {
+    case "notched-field-blade":
+      return "blade" as const;
     case "streamered-leaf-spear":
     case "leaf-spear":
     case "patrol-leaf-spear":
