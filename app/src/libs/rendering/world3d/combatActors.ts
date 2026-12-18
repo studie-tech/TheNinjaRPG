@@ -12,7 +12,12 @@ import {
   Vector3,
 } from "three";
 import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
-import { combatFootprintScale } from "@/libs/combat/footprint";
+import {
+  combatFootprintDistance,
+  combatFootprintRadius,
+  combatFootprintScale,
+  occupiesCombatTile,
+} from "@/libs/combat/footprint";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import { CUE_IMPACT, type HitSeverity } from "@/libs/combat/playback";
 import { isClone } from "@/libs/combat/summon";
@@ -88,6 +93,45 @@ const measureMeleeTarget = (root: Object3D, bounds: Box3) => {
     }
   });
   return depths;
+};
+
+// Every occupied hex of a large opponent refers to the same body. Aim at
+// the nearest surface at striking height, even when the selected hex is empty.
+// The target pose is sampled once per melee cue, never during the lunge.
+const largeTargetDirection = (attacker: Fighter, target: Fighter, scale: number) => {
+  const model = target.visual?.motion?.root;
+  if (!model) return;
+  model.updateWorldMatrix(true, true);
+  // Sample in battlefield coordinates even if the facing for this frame
+  // has not yet been applied to the target's scene node.
+  const toField = new Matrix4()
+    .makeRotationY(target.yaw)
+    .scale(target.art.scale)
+    .setPosition(target.root.position)
+    .multiply(new Matrix4().copy(model.matrixWorld).invert());
+  const transform = new Matrix4(),
+    point = new Vector3(),
+    direction = new Vector3();
+  let nearest = Infinity;
+  model.traverseVisible((mesh) => {
+    if (!(mesh instanceof Mesh)) return;
+    transform.multiplyMatrices(toField, mesh.matrixWorld);
+    const count = mesh.geometry.getAttribute("position").count;
+    for (let i = 0; i < count; i++) {
+      mesh
+        .getVertexPosition(i, point)
+        .applyMatrix4(transform)
+        .sub(attacker.root.position);
+      // Prefer the attacker's hand-height band over a closer toe or horn.
+      const vertical = Math.max(0, scale - point.y, point.y - 1.6 * scale);
+      const score = point.x ** 2 + point.z ** 2 + 100 * vertical ** 2;
+      if (score < nearest) {
+        nearest = score;
+        direction.set(point.x, 0, point.z);
+      }
+    }
+  });
+  return Number.isFinite(nearest) ? direction : undefined;
 };
 
 const initialYaw = (user: ReturnedUserState) =>
@@ -652,31 +696,36 @@ export const createWorldCombatActors = (options: {
           const target = options.grid.getHex({ col: cue.longitude, row: cue.latitude });
           if (target) {
             const direction = point(target).sub(root.position);
-            if (direction.lengthSq() > 1e-8)
-              record.yaw = Math.atan2(direction.x, direction.z);
-            // Close a neighbouring melee gap at impact without moving the authoritative fighter.
-            // Ranged casts and attacks across cliffs keep their original ground position.
-            const distance = Math.hypot(direction.x, direction.z);
             const reach = motion?.meleeReach;
             const attack = cue.animation;
             if (
               (attack === "slash" || attack === "thrust" || attack === "punch") &&
               reach !== "stationary" &&
-              distance <= WORLD_HEX_RADIUS * 2.01 &&
               Math.abs(direction.y) < 0.1
             ) {
               let separation = reach ? reach[attack] * scale : CHARACTER_SCALE;
+              let surface: Vector3 | undefined;
               for (const other of records.values()) {
                 if (
                   other === record ||
-                  other.target !== target ||
-                  !other.meleeDepths ||
                   other.walk ||
                   other.user.leftBattle ||
                   !stillInBattle(other.user)
                 )
                   continue;
-                const angle = record.yaw + Math.PI - other.yaw;
+                if (combatFootprintRadius(other.user) > 0) {
+                  if (!occupiesCombatTile(other.user, cue.longitude, cue.latitude))
+                    continue;
+                  if (
+                    combatFootprintDistance(user, other.user) === 1 &&
+                    Math.abs(root.position.y - other.root.position.y) < 0.1
+                  )
+                    surface = largeTargetDirection(record, other, scale);
+                  break;
+                }
+                if (other.target !== target || !other.meleeDepths) continue;
+                const angle =
+                  Math.atan2(direction.x, direction.z) + Math.PI - other.yaw;
                 const side = (Math.round((angle * 3) / Math.PI) + 6) % 6;
                 const depth = other.meleeDepths[side] ?? 0;
                 // The authored lunge already includes room for a human target.
@@ -684,11 +733,26 @@ export const createWorldCombatActors = (options: {
                   Math.max(0, depth - (reach ? 0.3 : 0.62)) * CHARACTER_SCALE;
                 break;
               }
-              if (distance > separation)
-                record.approach = direction.multiplyScalar(
-                  Math.min(WORLD_HEX_RADIUS, distance - separation) / distance,
-                );
+              if (surface) {
+                direction.copy(surface);
+                // Strike the surface itself instead of allowing for a target's centre.
+                separation = reach
+                  ? Math.max(0, separation - 0.3 * scale)
+                  : 0.88 * scale;
+              }
+              const distance = Math.hypot(direction.x, direction.z);
+              if (
+                (surface || distance <= WORLD_HEX_RADIUS * 2.01) &&
+                distance > separation
+              ) {
+                const advance = surface
+                  ? distance - separation
+                  : Math.min(WORLD_HEX_RADIUS, distance - separation);
+                record.approach = direction.clone().multiplyScalar(advance / distance);
+              }
             }
+            if (direction.lengthSq() > 1e-8)
+              record.yaw = Math.atan2(direction.x, direction.z);
           }
         }
         const duration = cue && motion ? motion.duration(cue.animation) * 1000 : 0,
