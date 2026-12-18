@@ -411,6 +411,8 @@ describeWithDatabase("native character catalog migration", () => {
       ["guard-body", "body", true],
       ["guard-head", "head", true],
       ["probe-dummy", "body", true],
+      ["the-silence", "body", true],
+      ["glasshade", "body", true],
       ["jelly-chakra-beast", "body", true],
       ["ashen-wisp", "body", true],
       ["thalmyr", "body", true],
@@ -530,6 +532,8 @@ describeWithDatabase("native character catalog migration", () => {
     await db.insert(gameAsset).values([
       { ...asset, id: "training-dummy", name: "Custom dummy" },
       { ...asset, id: "probe-dummy", name: "Custom target figure" },
+      { ...asset, id: "the-silence", name: "Custom the-silence" },
+      { ...asset, id: "glasshade", name: "Custom glasshade" },
       { ...asset, id: "jelly-chakra-beast", name: "Custom jelly-chakra-beast" },
       { ...asset, id: "ashen-wisp", name: "Custom ashen-wisp" },
       { ...asset, id: "thalmyr", name: "Custom thalmyr" },
