@@ -1779,7 +1779,7 @@ describe("3D appearance selection", () => {
     ["leaf-spear", "spear", undefined],
     ["streamered-leaf-spear", "spear", undefined],
     ["seal-card-fan", undefined, "paperFan"],
-    ["sickle", "sickle", "axe"],
+    ["sickle", "sickle", "sickle"],
     ["axe", "axe", "axe"],
     ["frost-crescent-cleaver", "axe", "cleaver"],
     ["trident", "polearm", "polearm"],

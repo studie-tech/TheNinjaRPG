@@ -1170,7 +1170,8 @@ const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) 
   if (layer.profile === "spear") return "spear" as const;
   if (layer.profile === "trident") return "polearm" as const;
   if (layer.profile === "frost-crescent-cleaver") return "cleaver" as const;
-  if (layer.profile === "sickle" || layer.profile === "axe") return "axe" as const;
+  if (layer.profile === "sickle") return "sickle" as const;
+  if (layer.profile === "axe") return "axe" as const;
   return carryFor(layer, drapedBack);
 };
 
