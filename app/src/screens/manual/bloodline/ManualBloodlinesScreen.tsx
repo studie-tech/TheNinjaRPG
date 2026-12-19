@@ -10,6 +10,7 @@ import {
 import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
+import { PITY_BLOODLINE_ROLLS } from "@/drizzle/constants";
 import { useContentListActions } from "@/hooks/useContentListActions";
 import BloodFiltering, { getFilter, useFiltering } from "@/layout/BloodlineFiltering";
 import ContentBox from "@/layout/ContentBox";
@@ -86,6 +87,7 @@ export function ManualBloodlinesScreen() {
           </div>
         }
       >
+        {userData && canChangeContent(userData.role) && <RouteReview />}
         <p>
           Bloodlines are anomalies of the DNA that allow the wielders unique abilities,
           e.g. enhanced chakra control, enhanced stamina, regenerative effects, improved
@@ -157,5 +159,74 @@ export function ManualBloodlinesScreen() {
         />
       </ContentBox>
     </>
+  );
+}
+
+function RouteReview() {
+  const [open, setOpen] = useState(false);
+  const { data, isError, refetch } = api.bloodline.inspectRoutes.useQuery(undefined, {
+    enabled: open,
+    staleTime: 60000,
+    retry: false,
+  });
+  return (
+    <details
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+      className="mb-3 rounded-md border bg-popover p-3"
+    >
+      <summary className="cursor-pointer font-bold">Review S and H access</summary>
+      <p className="my-2">
+        Fresh character in your village · One natural attempt at Science after
+        graduation. Each eligible line has equal odds on the first roll.
+      </p>
+      {isError ? (
+        <Button onClick={() => void refetch()}>Retry route check</Button>
+      ) : !data ? (
+        <p>Checking rewards…</p>
+      ) : (
+        data.map((row) => (
+          <div
+            key={row.rank}
+            className="my-2 space-y-2 rounded-md border bg-card p-3 text-sm"
+          >
+            <b className="text-base">
+              {row.rank} rank · {row.natural}% natural · {row.pool.length} eligible
+            </b>
+            {row.pool.length > 0 && (
+              <details>
+                <summary className="cursor-pointer underline">
+                  {(row.natural / row.pool.length).toFixed(3)}% per named target
+                </summary>
+                {row.pool.join(", ")}
+              </details>
+            )}
+            <p>
+              Recorded characters by grant type ·{" "}
+              {row.counts.map((c) => `${c.type} ${c.users}`).join(" · ") || "None"}
+            </p>
+            {!row.routes.length && (
+              <p>No visible quest, active pass or shop source found.</p>
+            )}
+            {row.routes.map((r, i) => (
+              <div className="border-t pt-2" key={i}>
+                <b>{r.reward}</b>
+                <p>{r.label}</p>
+                {r.questId && (
+                  <Link className="underline" href={`/manual/quest/edit/${r.questId}`}>
+                    Inspect requirements
+                  </Link>
+                )}
+              </div>
+            ))}
+          </div>
+        ))
+      )}
+      <p className="text-sm">
+        A guaranteed rank after {PITY_BLOODLINE_ROLLS} failed item rolls still requires
+        access to those items and an eligible pool. Grant categories overlap and do not
+        identify specific quests. Verify prerequisites and repeatability on a fresh
+        non-subscriber before calling a route permanent.
+      </p>
+    </details>
   );
 }

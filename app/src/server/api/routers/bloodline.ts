@@ -117,6 +117,7 @@ import {
   actionReadinessResponse,
   prepareActionReadiness,
 } from "@/server/utils/actionReadiness";
+import { inspectRoutes } from "@/server/utils/bloodlineRoutes";
 import { fetchAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
 import { invalidateBloodlineCollectionCatalogue } from "@/server/utils/caches/bloodlineCollectionCatalogue";
 import {
@@ -363,6 +364,11 @@ export const bloodlineRouter = createTRPCRouter({
         .sort((a, b) => a.rank.localeCompare(b.rank) || a.name.localeCompare(b.name));
     }),
   // Swap bloodline of session user
+  inspectRoutes: protectedProcedure.query(async ({ ctx }) => {
+    const user = await fetchUser(ctx.drizzle, ctx.userId);
+    if (!user || !canChangeContent(user.role)) return null;
+    return inspectRoutes(ctx.drizzle, user);
+  }),
   swapBloodline: protectedProcedure
     .meta({
       mcp: { description: "Swap to a previously owned bloodline" },
