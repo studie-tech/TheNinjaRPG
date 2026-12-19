@@ -115,11 +115,11 @@ export const PurchaseBloodline: React.FC<PurchaseBloodlineProps> = (props) => {
             </span>
           </p>
           <details
-            className="bg-popover mb-3 rounded-md border p-3"
+            className="mb-2 open:rounded-md open:border open:bg-popover open:p-3"
             onToggle={(e) => setCompare(e.currentTarget.open)}
           >
             <summary className="text-primary cursor-pointer font-semibold">
-              Compare costs and roll chances
+              Choose a bloodline or try your luck?
             </summary>
             {access.isError ? (
               <Button onClick={() => void access.refetch()}>Retry comparison</Button>
@@ -127,57 +127,72 @@ export const PurchaseBloodline: React.FC<PurchaseBloodlineProps> = (props) => {
               <Loader explanation="Checking eligibility" />
             ) : info ? (
               <div className="mt-2 space-y-2 text-sm">
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <div className="bg-background rounded border p-2">
-                    <b>
-                      Choose {rank} · {cost + info.removal} reps
-                    </b>
-                    <p>
-                      {cost} for your choice
-                      {userData.bloodlineId
-                        ? ` + ${info.removal} to remove your current line first`
-                        : ""}
-                      . Village restrictions apply.
-                    </p>
-                  </div>
-                  <div className="bg-background rounded border p-2">
-                    <b>Return to an owned line · {info.swap} reps</b>
-                    <p>
-                      {info.cooldown
-                        ? `Available in ${info.cooldown}.`
-                        : "No swap cooldown."}{" "}
-                      Optional skill reset: {info.reset} reps.
-                    </p>
-                  </div>
-                </div>
                 <p>
-                  <b>Owned:</b> {info.owned.join(", ") || "None yet"}
+                  <b>Choose your bloodline · {cost + info.removal} points</b>
+                  <br />
+                  Pick an available {rank}-rank bloodline for {cost} reputation points.
+                  {userData.bloodlineId &&
+                    ` Removing your current bloodline first costs ${info.removal} points.`}
                 </p>
-                {info.rolls
-                  .filter((r) => r.rank === rank)
-                  .map((r) => (
-                    <div key={r.name}>
-                      <b>
-                        {r.name} · {r.price} reps · level {r.level}
-                      </b>
-                      {r.pool.length ? (
-                        <p>
-                          {r.chance}% rank chance. Each eligible line has a{" "}
-                          {Number((r.chance / r.pool.length).toFixed(2))}% chance per
-                          use. Current pool: {r.pool.join(", ")}.
-                        </p>
-                      ) : (
-                        <p>No eligible lines.</p>
-                      )}
-                    </div>
-                  ))}
-                {!info.rolls.some((r) => r.rank === rank) && (
-                  <p>No reputation roll item for this rank in the shop.</p>
+                {info.rolls.some((r) => r.rank === rank) ? (
+                  <div className="space-y-2 border-t pt-2">
+                    <p>
+                      <b>Try a random bloodline</b>
+                      <br />
+                      Using a bloodline item is called a “roll”. The game picks the
+                      result for you.
+                    </p>
+                    {info.rolls
+                      .filter((r) => r.rank === rank)
+                      .map((r) => (
+                        <div key={r.name}>
+                          <b>
+                            {r.name} · {r.price} points · Level {r.level}+
+                          </b>
+                          {r.pool.length ? (
+                            <>
+                              <p>
+                                {r.chance === 100
+                                  ? `You always get a ${rank}-rank bloodline.`
+                                  : `${r.chance}% chance to get a ${rank}-rank bloodline. Otherwise you get none.`}{" "}
+                                {Number((r.chance / r.pool.length).toFixed(3))}% chance
+                                for any one specific bloodline.
+                              </p>
+                              <details>
+                                <summary className="text-primary cursor-pointer font-semibold">
+                                  See {r.pool.length} possible results
+                                </summary>
+                                <p>{r.pool.join(", ")}</p>
+                                <p>
+                                  Your village and past rolls affect this list.
+                                  Bloodlines you’ve rolled least often come up first.
+                                </p>
+                              </details>
+                            </>
+                          ) : (
+                            <p>No bloodlines are available to you for this roll.</p>
+                          )}
+                        </div>
+                      ))}
+                  </div>
+                ) : (
+                  <p>
+                    No random bloodline items for this rank are on sale for reputation
+                    points.
+                  </p>
                 )}
-                <p>
-                  Rolls favor your least rolled eligible lines. Check your pool again
-                  after a roll. Earn reputation through daily votes and activity
-                  streaks.
+                {info.owned.length > 0 && (
+                  <details className="border-t pt-2">
+                    <summary className="text-primary cursor-pointer font-semibold">
+                      Switch to a bloodline you own · {info.swap} points
+                    </summary>
+                    {info.cooldown && <p>Available in {info.cooldown}.</p>}
+                    <p>{info.owned.join(", ")}</p>
+                  </details>
+                )}
+                <p className="border-t pt-2">
+                  An optional skill reset costs {info.reset} points. Earn reputation
+                  points by voting or claiming activity rewards.
                 </p>
               </div>
             ) : (
