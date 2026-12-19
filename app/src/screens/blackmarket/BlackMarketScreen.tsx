@@ -25,7 +25,11 @@ import {
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
 import {
+  DAILY_PVP_SILVER_CAP,
   PITY_BLOODLINE_ROLLS,
+  QUICK_PVP_PARTICIPATION_SILVER,
+  QUICK_PVP_REQUIRED_RANK,
+  QUICK_PVP_WIN_SILVER,
   REP_TRADE_MIN_LEVEL,
   RYO_CAP,
   RYO_FOR_REP_DAYS_FROZEN,
@@ -34,6 +38,7 @@ import {
   repTradeLevelMessage,
 } from "@/drizzle/constants";
 import { useLocalStorage } from "@/hooks/localstorage";
+import { useActivityStreaks } from "@/hooks/useActivityStreaks";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useNow } from "@/hooks/useNow";
 import { AvatarNameCell } from "@/layout/AvatarNameCell";
@@ -42,6 +47,7 @@ import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import GraphBlackmarketLedger from "@/layout/GraphBlackmarketLedger";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import NavTabs from "@/layout/NavTabs";
 import { QueryError } from "@/layout/QueryError";
@@ -57,6 +63,8 @@ import {
 } from "@/libs/blackmarket";
 import { filterRollableBloodlines, getPityRolls } from "@/libs/bloodline";
 import { useInfinitePagination } from "@/libs/pagination";
+import { hasRequiredRank } from "@/libs/rank";
+import { nextSilver } from "@/libs/silverRoutes";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import { round } from "@/utils/math";
@@ -174,6 +182,7 @@ const BlackMarketItemCatalog: React.FC<{
             ? "blackmarket-seichi-filter"
             : "blackmarket-rep-filter",
           headerExtra: currencyNav,
+          silverRoutes: isSilver ? <SilverRoutes user={userData} /> : undefined,
         }}
       />
       <PityBloodlineRoll userData={userData} />
@@ -808,3 +817,109 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
     </ContentBox>
   );
 };
+
+function SilverRoutes({ user }: { user: NonNullable<UserWithRelations> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+      className="border-b px-3 py-2 text-sm open:bg-popover"
+    >
+      <summary className="text-primary cursor-pointer font-semibold">
+        How to earn silver · You have {user.seichiSilver.toLocaleString()}
+      </summary>
+      {open && <SilverSources user={user} />}
+    </details>
+  );
+}
+function SilverSources({ user }: { user: NonNullable<UserWithRelations> }) {
+  const queue = api.quickPvp.status.useQuery(undefined, { staleTime: 15000 });
+  const quests = api.quests.specificQuests.useQuery({
+    level: user.level,
+    questType: "starter",
+  });
+  const passes = useActivityStreaks();
+  const starters = quests.data?.filter(
+    (q) =>
+      !q.completed &&
+      q.content.reward.reward_seichi_silver > 0 &&
+      q.entryRequirements.every((r) => r.owned >= r.quantity),
+  );
+  const recurring = passes.data?.activeRecurringConfig;
+  const next = [
+    ...(passes.data?.streaks ?? []).map((s) => ({
+      name: s.configName,
+      day: nextSilver(s.currentDay, s.allRewards),
+    })),
+    ...(recurring
+      ? [{ name: recurring.name, day: nextSilver(0, recurring.rewards) }]
+      : []),
+  ].filter((s) => s.day);
+  const eligible = hasRequiredRank(user.rank, QUICK_PVP_REQUIRED_RANK);
+  return (
+    <div className="mt-2 space-y-2">
+      {" "}
+      <p>
+        <Link className="font-semibold underline" href="/academy">
+          Academy
+        </Link>{" "}
+        ·{" "}
+        {starters?.length
+          ? starters.map((q) => (
+              <Link
+                className="mr-2 underline"
+                key={q.id}
+                href={`/academy#quest-entry-${q.id}`}
+              >
+                {q.name} (+{q.content.reward.reward_seichi_silver})
+              </Link>
+            ))
+          : quests.isPending
+            ? "Checking quests…"
+            : quests.isError
+              ? "Check available quests"
+              : "No matching silver starter quests"}
+      </p>
+      <p>
+        <Link
+          className="font-semibold underline"
+          href="/profile?tab=edit&settings=activity&setting=rewards"
+        >
+          Activity rewards
+        </Link>{" "}
+        ·{" "}
+        {next.length
+          ? next
+              .map(
+                (s) =>
+                  `${s.name} · Day ${s.day?.dayNumber} (+${s.day?.rewards.reward_seichi_silver})`,
+              )
+              .join(" / ")
+          : passes.isPending
+            ? "Checking passes…"
+            : passes.isError
+              ? "Check your calendar"
+              : "No upcoming silver on current passes"}
+      </p>
+      <p>
+        {eligible ? (
+          <Link className="font-semibold underline" href="/battlearena#Quick%20PvP">
+            Quick PvP
+          </Link>
+        ) : (
+          <b>Quick PvP · Requires {QUICK_PVP_REQUIRED_RANK}</b>
+        )}{" "}
+        · {queue.data?.enabled === false ? "Queue closed · " : ""}
+        {QUICK_PVP_WIN_SILVER} per win, {QUICK_PVP_PARTICIPATION_SILVER} for other
+        results. You can use up items and damage equipment.
+      </p>
+      <p>
+        Daily silver from player battles · {queue.data?.earned ?? "…"} /{" "}
+        {DAILY_PVP_SILVER_CAP} · Resets at midnight UTC
+      </p>
+      {queue.isError && (
+        <Button onClick={() => void queue.refetch()}>Retry PvP progress</Button>
+      )}
+    </div>
+  );
+}
