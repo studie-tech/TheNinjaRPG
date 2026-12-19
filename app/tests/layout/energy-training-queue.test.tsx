@@ -19,7 +19,7 @@ import { mockUserContextValue } from "../setup/userContext";
 type Result = UserDeltaResponse;
 type QueueCallbacks = {
   onMutate: () => { revision: number | undefined };
-  onSuccess: (result: Result) => void;
+  onSuccess: (result: Result, variables: { away?: unknown }) => void;
   onError: (error: Error) => void;
   onSettled: (
     result: Result | undefined,
@@ -130,13 +130,15 @@ const queuedOffence = [
 const QueueImageAction = ({
   user,
   getGuess,
+  onSaved,
   refreshCaptcha,
 }: {
   user: NonNullable<UserWithRelations>;
   getGuess: () => string;
+  onSaved?: () => void;
   refreshCaptcha: () => Promise<void>;
 }) => {
-  const { saveQueue, error } = useEnergyTrainingQueue(refreshCaptcha);
+  const { saveQueue, error } = useEnergyTrainingQueue(refreshCaptcha, onSaved);
   return (
     <>
       <button
@@ -155,6 +157,28 @@ const QueueImageAction = ({
     </>
   );
 };
+
+it("only advances the queue lesson for ordinary queue edits", async () => {
+  const saved = vi.fn();
+  render(
+    <QueueImageAction
+      user={user}
+      getGuess={() => ""}
+      onSaved={saved}
+      refreshCaptcha={async () => undefined}
+    />,
+  );
+  const result = { success: true, message: "Saved" };
+  await act(async () => {
+    mocks.callbacks?.onSuccess(result, { away: { stat: "offence", speed: "4hrs" } });
+    mocks.callbacks?.onSuccess(result, { away: { stop: new Date() } });
+  });
+  expect(saved).not.toHaveBeenCalled();
+  await act(async () => {
+    mocks.callbacks?.onSuccess(result, {});
+  });
+  expect(saved).toHaveBeenCalledTimes(1);
+});
 
 describe("Energy queue captcha recovery", () => {
   it.each([
@@ -183,12 +207,13 @@ describe("Energy queue captcha recovery", () => {
         expect.objectContaining({ guess: "first challenge" }),
       );
       await act(async () => {
-        mocks.callbacks?.onSuccess(result);
+        const context = mocks.callbacks?.onMutate();
+        mocks.callbacks?.onSuccess(result, mocks.mutate.mock.lastCall?.[0]);
         await mocks.callbacks?.onSettled(
           result,
           null,
           mocks.mutate.mock.lastCall?.[0],
-          mocks.callbacks?.onMutate(),
+          context,
         );
       });
       expect(refreshCaptcha).toHaveBeenCalledTimes(1);

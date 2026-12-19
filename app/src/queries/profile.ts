@@ -2603,6 +2603,7 @@ export const insertTrainingLogForPersistPassiveRegenToDb = (
     completed: {
       stat: CombatStatName;
       amount: number;
+      speed?: TrainingSpeed;
     }[];
   },
   userId: string,
@@ -2614,7 +2615,7 @@ export const insertTrainingLogForPersistPassiveRegenToDb = (
       userId,
       stat: entry.stat,
       amount: entry.amount,
-      speed: user.trainingSpeed,
+      speed: entry.speed ?? user.trainingSpeed,
       trainingFinishedAt: claim.claimedAt,
     })),
   );

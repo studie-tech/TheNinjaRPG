@@ -38,6 +38,7 @@ import {
   getNewTrackers,
   hasOpenTask,
 } from "@/libs/quest";
+import type { AwayTraining } from "@/libs/queue";
 import {
   getNextQueueSchedule,
   getQueuedJobStart,
@@ -276,12 +277,14 @@ const queueRows = (
  * and rolls the head back if insertion fails. Retired rows are removed in the same write.
  */
 export const claimAndReplaceTrainingQueue = async ({
+  away,
   client,
   user,
   kind,
   entries,
   where = [],
   readiness,
+  passiveSettlement,
 }: {
   client: DrizzleClient;
   user: Pick<
@@ -294,9 +297,11 @@ export const claimAndReplaceTrainingQueue = async ({
     | "elementalQueueHead"
   > & { queue: readonly UserQueue[] };
   kind: "MASTERY" | "ELEMENT" | "ENERGY";
+  away?: AwayTraining;
   entries: readonly (EnergyTrainingQueueEntry | MasteryTrainingQueueEntry)[];
   where?: Parameters<typeof claimUserSnapshot>[0]["where"];
   readiness?: ActionReadinessWrite;
+  passiveSettlement?: ActionReadinessWrite;
 }) => {
   const existing = user.queue.filter((row) => row.kind === kind);
   const head = Math.max(
@@ -304,11 +309,12 @@ export const claimAndReplaceTrainingQueue = async ({
     kind === "ENERGY" ? user.energyQueueTail : 0,
     lastQueuePosition(existing, kind),
   );
+  const persisted = kind === "ENERGY" && away ? [...entries, away] : entries;
   const heads =
     kind === "ENERGY"
-      ? { energyQueueHead: head, energyQueueTail: head + entries.length }
+      ? { energyQueueHead: head, energyQueueTail: head + persisted.length }
       : { [masteryTrainingFields[kind].head]: head };
-  const rows = queueRows(user.userId, kind, head, entries);
+  const rows = queueRows(user.userId, kind, head, persisted);
   return retryOnDeadlock(() =>
     client.transaction(async (tx) => {
       const claim = await claimUserSnapshot({
@@ -317,6 +323,7 @@ export const claimAndReplaceTrainingQueue = async ({
         updatedAt: user.updatedAt,
         where,
         readiness,
+        passiveSettlement,
         set: heads,
       });
       if (!claim.success) return null;
@@ -344,16 +351,19 @@ export const editTrainingQueue = async <
   user,
   kind,
   current,
+  away,
   expected,
   entries,
   validate,
   where,
   messages,
   readiness,
+  passiveSettlement,
 }: {
   client: DrizzleClient;
   user: Parameters<typeof claimAndReplaceTrainingQueue>[0]["user"];
   kind: "MASTERY" | "ELEMENT" | "ENERGY";
+  away?: AwayTraining;
   current: readonly T[];
   expected: readonly T[];
   entries: readonly T[];
@@ -361,6 +371,7 @@ export const editTrainingQueue = async <
   validate: () => string | null | Promise<string | null>;
   where?: Parameters<typeof claimUserSnapshot>[0]["where"];
   readiness?: ActionReadinessWrite;
+  passiveSettlement?: ActionReadinessWrite;
   messages: { stale: string; conflict: string; saved: string; cleared: string };
 }) => {
   if (JSON.stringify(current) !== JSON.stringify(expected)) {
@@ -371,12 +382,14 @@ export const editTrainingQueue = async <
     if (error) return { success: false as const, message: error };
   }
   const saved = await claimAndReplaceTrainingQueue({
+    away,
     client,
     user,
     kind,
     entries,
     where,
     readiness,
+    passiveSettlement,
   });
   if (!saved) return { success: false as const, message: messages.conflict };
   return {

@@ -7,6 +7,7 @@ import type {
   TrainingSpeed,
 } from "@/drizzle/constants";
 import {
+  AWAY_TRAINING_EFFICIENCY,
   BasicElementName,
   CombatStatNames,
   ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER,
@@ -41,6 +42,8 @@ import {
 import { masteryGainRoom } from "@/libs/masteryProgression";
 import { getPvpBoost } from "@/libs/pvpExperience";
 import {
+  type AwayTraining,
+  getAwayTraining,
   liveQueueRows,
   queueHeadAfter,
   rescheduleQueue,
@@ -706,6 +709,42 @@ export const settleMasteryTrainingQueue = (
   };
 };
 
+/** Per full overflow tick, limit eligible recovery to one bar per four hours. */
+export const awayTrainingEnergy = (
+  capacity: number,
+  regeneration: number,
+  speed: AwayTraining["speed"],
+) =>
+  Math.max(
+    0,
+    Math.min(regeneration, (capacity * REGEN_SECONDS) / trainingSpeedSeconds("4hrs")),
+  ) * AWAY_TRAINING_EFFICIENCY[speed];
+
+/** Estimate base stats at a steady recovery rate. Actual settlement also checks caps and timed bonuses. */
+export function estimateAwayTraining(
+  user: Pick<UserData, "maxEnergy" | "regeneration">,
+  available: number,
+  queue: readonly EnergyTrainingQueueEntry[],
+  speed: AwayTraining["speed"],
+) {
+  const { maxEnergy, regeneration } = user;
+  if (regeneration <= 0) return 0;
+  let remaining = trainingSpeedSeconds(speed) / REGEN_SECONDS;
+  let balance = available;
+  for (const entry of queue) {
+    const cost = Math.min(entry.energy, maxEnergy);
+    const ticks = Math.max(0, Math.ceil((cost - balance) / regeneration));
+    remaining -= ticks;
+    balance = Math.min(maxEnergy, balance + ticks * regeneration) - cost;
+  }
+  remaining -= Math.ceil((maxEnergy - balance) / regeneration);
+  return (
+    Math.max(0, remaining) *
+    awayTrainingEnergy(maxEnergy, regeneration, speed) *
+    STATS_PER_ENERGY
+  );
+}
+
 /**
  * Settle one-time entries (`queue`, oldest first) chronologically, so offline spending
  * frees capacity for later ticks.
@@ -720,22 +759,27 @@ export const settleEnergyTrainingQueue = (
   ticks: number,
   regenerationGain = (fromTick: number, toTick: number) =>
     (toTick - fromTick) * user.regeneration,
+  away?: AwayTraining,
+  now = new Date(),
 ) => {
   const entries = [...queue];
   const gains: Partial<Record<CombatStatName, number>> = {};
-  const completed: { stat: CombatStatName; amount: number }[] = [];
+  let totalGain = 0;
+  const completed: { stat: CombatStatName; amount: number; speed?: TrainingSpeed }[] =
+    [];
   let energy = Math.min(user.curEnergy, user.maxEnergy);
   let remainingTicks = ticks;
   const regenAt = user.regenAt?.getTime() ?? Date.now();
+  const tickMs = REGEN_SECONDS * 1000;
+  const toBoundaryTick = (date: Date | string | number) =>
+    Math.ceil((new Date(date).getTime() - regenAt) / tickMs);
   const rateChangeTicks = territoryWarBoostWindows(user)
     .flatMap(({ startsAt, endsAt }) => [startsAt, endsAt])
-    .map((date) =>
-      Math.ceil((new Date(date).getTime() - regenAt) / (REGEN_SECONDS * 1000)),
-    )
+    .map(toBoundaryTick)
     .filter((tick) => tick > 0 && tick <= ticks)
     .sort((a, b) => a - b);
   const rateAtTick = (tick: number) =>
-    statsPerEnergy(user, settings, new Date(regenAt + tick * REGEN_SECONDS * 1000));
+    statsPerEnergy(user, settings, new Date(regenAt + tick * tickMs));
   let rate = rateAtTick(0);
   // Sleeping is permitted for a previously authorized queue; all other training guards apply.
   const canTrain = !statTrainingBlockMessage({
@@ -783,18 +827,109 @@ export const settleEnergyTrainingQueue = (
     energy -= spent;
     const amount = Math.min(room, spent * rate);
     gains[entry.stat] = (gains[entry.stat] ?? 0) + amount;
+    totalGain += amount;
     completed.push({ stat: entry.stat, amount });
     entries.shift();
   }
+  let retireAway = false;
+  if (away && entries.length === 0) {
+    const { stat, speed, startsAt, finishesAt } = away;
+    const room = Math.max(
+      0,
+      getCombatStatCap(caps, stat) - user[stat] - (gains[stat] ?? 0),
+    );
+    const from = ticks - remainingTicks;
+    // Only whole regeneration ticks after the normal queue and the final refill count.
+    // The existing guarded regenAt watermark also covers partial sessions across refreshes.
+    const first = Math.max(from, Math.floor((startsAt.getTime() - regenAt) / tickMs));
+    const end = Math.min(ticks, Math.floor((finishesAt.getTime() - regenAt) / tickMs));
+    let amount = 0;
+    if (canTrain && room > 0 && first < end) {
+      const balance = Math.min(user.maxEnergy, energy + regenerationGain(from, first));
+      let overflowStart = first + 1;
+      if (balance < user.maxEnergy) {
+        if (balance + regenerationGain(first, end) < user.maxEnergy) {
+          overflowStart = end + 1;
+        } else {
+          // Binary search for the tick that fills Energy to capacity; overflow begins on the next tick.
+          let low = 1;
+          let high = end - first;
+          while (low < high) {
+            const middle = Math.floor((low + high) / 2);
+            if (balance + regenerationGain(first, first + middle) >= user.maxEnergy)
+              high = middle;
+            else low = middle + 1;
+          }
+          overflowStart = first + low + 1;
+        }
+      }
+      if (overflowStart <= end) {
+        // Partition overflow ticks by rate/buff change boundaries so constant-rate runs settle in O(1),
+        // falling back to per-tick accumulation if a custom regeneration callback varies mid-segment.
+        const boundaries = new Set<number>([end + 1]);
+        const addBoundary = (tick: number) => {
+          if (tick > overflowStart && tick <= end) boundaries.add(tick);
+        };
+        for (const tick of rateChangeTicks) addBoundary(tick);
+        for (const buff of user.raidBuffs ?? []) {
+          addBoundary(toBoundaryTick(buff.createdAt));
+          addBoundary(toBoundaryTick(buff.expiresAt));
+        }
+        for (const title of user.titles ?? []) {
+          addBoundary(toBoundaryTick(title.createdAt));
+        }
+        let segStart = overflowStart;
+        for (const segEnd of [...boundaries].sort((a, b) => a - b)) {
+          if (amount >= room) break;
+          const count = segEnd - segStart;
+          const tickRate = rateAtTick(segStart);
+          const tickGain = regenerationGain(segStart - 1, segStart);
+          if (
+            count === 1 ||
+            Math.abs(regenerationGain(segStart - 1, segEnd - 1) - count * tickGain) <=
+              1e-9 * Math.max(1, count * Math.abs(tickGain))
+          ) {
+            amount = Math.min(
+              room,
+              amount +
+                count * awayTrainingEnergy(user.maxEnergy, tickGain, speed) * tickRate,
+            );
+          } else {
+            for (let tick = segStart; tick < segEnd && amount < room; tick++) {
+              amount = Math.min(
+                room,
+                amount +
+                  awayTrainingEnergy(
+                    user.maxEnergy,
+                    regenerationGain(tick - 1, tick),
+                    speed,
+                  ) *
+                    tickRate,
+              );
+            }
+          }
+          segStart = segEnd;
+        }
+      }
+    }
+    retireAway = finishesAt <= now || amount >= room;
+    if (amount > 0) {
+      gains[stat] = (gains[stat] ?? 0) + amount;
+      totalGain += amount;
+      // Record training history only when the away session retires rather than on partial refreshes.
+      if (retireAway) completed.push({ stat, amount, speed });
+    }
+  }
   return {
     /** Entries taken off the front of the queue: trained or dropped as capped */
-    consumed: queue.length - entries.length,
+    consumed: queue.length - entries.length + Number(retireAway),
     remaining: entries,
     curEnergy: Math.min(
       user.maxEnergy,
       energy + regenerationGain(ticks - remainingTicks, ticks),
     ),
     gains,
+    totalGain,
     completed,
   };
 };
@@ -822,6 +957,8 @@ export const settleQueuedTraining = (
         settings,
         ticks,
         regenerationGain,
+        getAwayTraining({ energyQueueHead: user.energyQueueHead, queue: energyRows }),
+        now,
       )
     : null;
   const update: Partial<UserData> = {};

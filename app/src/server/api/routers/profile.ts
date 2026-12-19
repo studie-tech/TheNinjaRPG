@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { eq, gte, isNull, notExists, sql } from "drizzle-orm";
 import { customAlphabet, nanoid } from "nanoid";
+import { after } from "next/server";
 import { z } from "zod";
 import {
   canBootstrapQuestType,
@@ -381,6 +382,7 @@ import {
 } from "@/server/utils/regeneration";
 import { retainSanctionIps } from "@/server/utils/sanctionTombstone";
 import { fetchPublishedSectorMaps } from "@/server/utils/sectorMap";
+import { flushSafe } from "@/server/utils/sentry";
 import { shrineLobbyFreshAfter } from "@/server/utils/shrine";
 import {
   hasDueTimedJob,
@@ -3633,10 +3635,11 @@ const fetchUpdatedUserOnce = async (
     const sinceUpdate = secondsPassed(user.updatedAt);
     const ticks = regenTicksSince(user.regenAt);
     // Queued Energy and mastery training, settled in memory from the loaded rows.
+    const regenBuffs = regenerationBuffs(user);
     const regenerationGain = (fromTick: number, toTick: number) =>
       getTimedRegenerationGain(
         accruedBaseRegeneration,
-        regenerationBuffs(user),
+        regenBuffs,
         new Date(user.regenAt.getTime() + fromTick * REGEN_SECONDS * 1000),
         toTick - fromTick,
         REGEN_SECONDS,
@@ -3651,10 +3654,9 @@ const fetchUpdatedUserOnce = async (
     );
     const queuedTraining = queued.energy;
     const queuedMastery = queued.mastery;
-    // A queue only bypasses the overview throttle when recovery or an entry can
-    // advance, avoiding snapshot conflicts on repeated reads within one tick.
-    const hasQueueProgress =
-      queuedTraining && (ticks > 0 || queuedTraining.consumed > 0);
+    // Only bypass the passive-update throttle when a queued entry or away session
+    // actually retires; intermediate recovery and away ticks ride the normal cadence.
+    const hasQueueProgress = Boolean(queuedTraining && queuedTraining.consumed > 0);
     if (hasQueueProgress || queuedMastery) requiresUserRefresh = true;
     const masteryTrainingSession = {
       currentlyTrainingMastery: user.currentlyTrainingMastery,
@@ -3712,10 +3714,7 @@ const fetchUpdatedUserOnce = async (
         queuedTraining?.curEnergy ?? Math.min(user.curEnergy + regen, user.maxEnergy);
       if (queuedTraining) {
         user.energyQueueHead = queuedTraining.head;
-        const trained = queuedTraining.completed.reduce(
-          (sum, entry) => sum + entry.amount,
-          0,
-        );
+        const trained = queuedTraining.totalGain;
         for (const [stat, amount] of Object.entries(queuedTraining.gains)) {
           user[stat as CombatStatName] += amount;
         }
@@ -3782,10 +3781,7 @@ const fetchUpdatedUserOnce = async (
             settlement.hasRejectedPassiveRegen = true;
             return null;
           }
-          if (
-            user.activePetId &&
-            queuedTraining?.completed.some((entry) => entry.amount > 0)
-          ) {
+          if (user.activePetId && (queuedTraining?.totalGain ?? 0) > 0) {
             // Live companion eligibility is evaluated by SQL; the loaded pet XP bank is stale after this grant.
             // Selecting a first companion advances the guarded owner snapshot, so a missing companion grants nothing.
             user.requiresProgressionRefresh = true;
@@ -4063,9 +4059,7 @@ const persistPassiveRegenToDb = async ({
       derivedUserUpdate[stat] = user[stat as CombatStatName];
     }
     derivedUserUpdate.experience = user.experience;
-    derivedUserUpdate.petExperience = petExperienceGainSql(
-      queuedTraining.completed.reduce((sum, entry) => sum + entry.amount, 0),
-    );
+    derivedUserUpdate.petExperience = petExperienceGainSql(queuedTraining.totalGain);
   }
 
   if (queuedMastery) {
@@ -4136,28 +4130,46 @@ const persistPassiveRegenToDb = async ({
   });
   if (claim.success) {
     user.updatedAt = claim.claimedAt;
-    if (queuedTraining?.completed.length) {
+    const hasEnergyLogs = Boolean(queuedTraining?.completed.length);
+    const hasMasteryLogs = Boolean(queuedMastery?.completed.length);
+    if (hasEnergyLogs || hasMasteryLogs) {
+      const writeTrainingLogs = async (flushOnError: boolean) => {
+        let failed = false;
+        await Promise.all([
+          hasEnergyLogs && queuedTraining
+            ? insertTrainingLogForPersistPassiveRegenToDb(
+                client,
+                queuedTraining,
+                userId,
+                user,
+                claim,
+              ).catch((error) => {
+                failed = true;
+                Sentry.captureException(error, {
+                  tags: { source: "energyTrainingQueueLog" },
+                });
+              })
+            : undefined,
+          hasMasteryLogs && queuedMastery
+            ? insertTrainingLogForPersistPassiveRegenToDb2(
+                client,
+                queuedMastery,
+                userId,
+              ).catch((error) => {
+                failed = true;
+                Sentry.captureException(error, {
+                  tags: { source: "masteryTrainingQueueLog" },
+                });
+              })
+            : undefined,
+        ]);
+        if (failed && flushOnError) await flushSafe();
+      };
+      // History is independent of committed gains; defer off the response path when in a request scope.
       try {
-        await insertTrainingLogForPersistPassiveRegenToDb(
-          client,
-          queuedTraining,
-          userId,
-          user,
-          claim,
-        );
-      } catch (error) {
-        Sentry.captureException(error, { tags: { source: "energyTrainingQueueLog" } });
-      }
-    }
-    if (queuedMastery?.completed.length) {
-      try {
-        await insertTrainingLogForPersistPassiveRegenToDb2(
-          client,
-          queuedMastery,
-          userId,
-        );
-      } catch (error) {
-        Sentry.captureException(error, { tags: { source: "masteryTrainingQueueLog" } });
+        after(() => writeTrainingLogs(true));
+      } catch {
+        await writeTrainingLogs(false);
       }
     }
   }
