@@ -308,7 +308,14 @@ function RankAccess({ row }: { row: RankRow }) {
         <RouteList title="Upcoming rewards" routes={upcoming} count={row.pool.length} />
       )}
       {expired.length > 0 && (
-        <RouteList title="Expired rewards" routes={expired} count={row.pool.length} />
+        <details className="group/expired">
+          <summary className="text-primary flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+            <ScrollText className="size-5" />
+            Expired rewards ({expired.length})
+            <ChevronDown className="ml-auto size-4 group-open/expired:rotate-180" />
+          </summary>
+          <RouteList routes={expired} count={row.pool.length} />
+        </details>
       )}
       <details className="group/history px-3 py-2 text-sm">
         <summary className="text-primary flex cursor-pointer list-none items-center gap-2 font-semibold [&::-webkit-details-marker]:hidden">
@@ -347,16 +354,18 @@ function RouteList({
   routes,
   count,
 }: {
-  title: string;
+  title?: string;
   routes: RankRow["routes"];
   count: number;
 }) {
   return (
-    <section>
-      <h4 className="bg-popover text-primary flex items-center gap-2 px-3 py-2 font-semibold">
-        <ScrollText className="size-5" />
-        {title} ({routes.length})
-      </h4>
+    <>
+      {title && (
+        <h4 className="bg-popover text-primary flex items-center gap-2 px-3 py-2 font-semibold">
+          <ScrollText className="size-5" />
+          {title} ({routes.length})
+        </h4>
+      )}
       <ul className="divide-border/20 divide-y">
         {routes.map((r, i) => (
           <li className="flex items-start gap-3 p-3" key={i}>
@@ -401,7 +410,7 @@ function RouteList({
           </li>
         ))}
       </ul>
-    </section>
+    </>
   );
 }
 
