@@ -188,6 +188,17 @@ import type { BaseServerResponse } from "@/validators/base";
 /** Where the last visited training section is remembered for a player. */
 const trainingTabStorageKey = (userId: string) => `trainingTab:${userId}`;
 
+/** The active away training session on the server-synced clock, if one is still running. */
+const getActiveAwayTraining = (
+  user: NonNullable<UserWithRelations>,
+  timeDiff: number,
+) => {
+  const session = getAwayTraining(user);
+  return session && session.finishesAt.getTime() > Date.now() - timeDiff
+    ? session
+    : undefined;
+};
+
 /** Render the traininggrounds screen independently of its route adapter. */
 export function TrainingScreen() {
   // Ensure user is in village
@@ -211,6 +222,7 @@ export function TrainingScreen() {
   const showSenseiSystem =
     userData.rank === "GENIN" || hasRequiredRank(userData.rank, SENSEI_REQUIRED_RANK);
   const energyQueueLength = getEnergyQueue(userData).length;
+  const hasActiveAwayTraining = Boolean(getActiveAwayTraining(userData, timeDiff));
   const trainingSections = getTrainingSections(showSenseiSystem);
 
   const activeSection = section;
@@ -245,7 +257,7 @@ export function TrainingScreen() {
               }
               aliases={trainingSections.aliases}
               counts={{
-                Stats: energyQueueLength,
+                Stats: energyQueueLength + (hasActiveAwayTraining ? 1 : 0),
                 Masteries:
                   getMasteryQueue(userData).length +
                   (userData.currentlyTrainingMastery ? 1 : 0),
@@ -529,13 +541,15 @@ function AwayTrainingPanel({
 }) {
   const [speed, setSpeed] = useState<AwayTraining["speed"]>("4hrs");
   const [picked, setPicked] = useState<CombatStatName>();
-  const stat = picked ?? CombatStatNames.find((s) => !isStatTrainingCapped(user, s));
+  const stat =
+    (picked && !isStatTrainingCapped(user, picked) ? picked : undefined) ??
+    CombatStatNames.find((s) => !isStatTrainingCapped(user, s));
 
   const utils = api.useUtils();
   if (active)
     return (
-      <div className="bg-card mt-3 flex flex-wrap items-center gap-2 rounded-md border p-3">
-        <Moon className="text-primary size-5" />
+      <div className="bg-card text-card-foreground mt-3 flex flex-wrap items-center gap-2 rounded-md border border-violet-500/30 p-3">
+        <Moon className="size-5 text-violet-600 dark:text-violet-400" />
         <div className="flex-1">
           <strong>Away training · {getTrainingLabel(active.stat)}</strong>
           <div className="text-muted-foreground text-sm">
@@ -565,9 +579,9 @@ function AwayTrainingPanel({
   }));
   const noGain = options.find((option) => option.duration === speed)?.gain === 0;
   return (
-    <details className="group/away border-primary/30 bg-card mt-3 rounded-md border">
-      <summary className="text-primary flex cursor-pointer list-none items-center gap-2 p-3 font-semibold [&::-webkit-details-marker]:hidden">
-        <Moon className="size-5" />
+    <details className="group/away bg-card text-card-foreground mt-3 rounded-md border border-violet-500/30">
+      <summary className="flex cursor-pointer list-none items-center gap-2 p-3 font-semibold [&::-webkit-details-marker]:hidden">
+        <Moon className="size-5 text-violet-600 dark:text-violet-400" />
         Train while away
         <span className="text-muted-foreground ml-auto text-sm font-normal">
           4 or 8 hours
@@ -598,7 +612,7 @@ function AwayTrainingPanel({
             </SelectContent>
           </Select>
           <Popover>
-            <PopoverTrigger className="text-primary flex h-9 items-center gap-1 text-sm">
+            <PopoverTrigger className="text-link flex h-9 items-center gap-1 text-sm hover:underline">
               How it works <Info className="size-4" />
             </PopoverTrigger>
             <PopoverContent className="max-w-72 space-y-2 text-sm">
@@ -625,18 +639,20 @@ function AwayTrainingPanel({
             <Button
               key={duration}
               variant="outline"
-              className="aria-pressed:border-primary aria-pressed:bg-primary/5 aria-pressed:ring-primary flex h-auto min-w-0 flex-col items-start gap-0.5 p-3 text-left whitespace-normal aria-pressed:ring-1"
+              className="flex h-auto min-w-0 flex-col items-start gap-0.5 p-3 text-left whitespace-normal aria-pressed:border-violet-500 aria-pressed:bg-violet-500/10 aria-pressed:ring-1 aria-pressed:ring-violet-500"
               aria-pressed={duration === speed}
               onClick={() => setSpeed(duration)}
             >
               <span className="flex w-full items-center justify-between font-semibold">
                 {duration.replace("hrs", " hours")}
-                {duration === speed && <Check className="text-primary size-4" />}
+                {duration === speed && (
+                  <Check className="size-4 text-violet-600 dark:text-violet-400" />
+                )}
               </span>
               <span className="text-muted-foreground text-sm font-normal">
                 {AWAY_TRAINING_EFFICIENCY[duration] * 100}% efficiency
               </span>
-              <span className="text-primary mt-1 text-sm font-semibold tabular-nums">
+              <span className="mt-1 text-sm font-semibold text-violet-700 tabular-nums dark:text-violet-300">
                 {gain > 0
                   ? `≈ +${gain.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${getTrainingLabel(stat)}`
                   : "No gain expected"}
@@ -688,6 +704,9 @@ const StatsTraining: React.FC<
   const session = getMasteryTrainingState(userData, kind);
   const [energy, setEnergy] = useState<number | null>(null);
   const [queueOffer, setQueueOffer] = useState<CombatStatName | null>(null);
+  const [energyQueueErrorSource, setEnergyQueueErrorSource] = useState<
+    "queue" | "away"
+  >("queue");
   const [statTrainingMode, setStatTrainingMode] = useState<"Custom" | "Max" | "Queue">(
     "Max",
   );
@@ -705,11 +724,7 @@ const StatsTraining: React.FC<
   const energyEntries = getEnergyQueue(userData);
   const energyQueueLength = energyEntries.length;
   const isQueueFull = energyQueueLength >= getQueueTotalCapacity(userData);
-  const awaySession = getAwayTraining(userData);
-  const away =
-    awaySession && awaySession.finishesAt.getTime() > Date.now() - timeDiff
-      ? awaySession
-      : undefined;
+  const away = getActiveAwayTraining(userData, timeDiff);
   useEffect(() => {
     const update = () => setAvailableEnergy(currentTrainingEnergy(userData, timeDiff));
     update();
@@ -767,6 +782,7 @@ const StatsTraining: React.FC<
     saveQueue: queueStatTraining,
     isPending: isQueueingEnergy,
     error: energyQueueError,
+    clearError: clearEnergyQueueError,
   } = useEnergyTrainingQueue(
     async () => {
       await utils.misc.getCaptcha.invalidate();
@@ -778,7 +794,9 @@ const StatsTraining: React.FC<
   );
 
   const enqueueStat = (stat: CombatStatName, amount: number) => {
+    setEnergyQueueErrorSource("queue");
     actionFeedback.clear();
+    clearEnergyQueueError();
     queueStatTraining({
       expectedEntries: energyEntries,
       entries: [...energyEntries, { stat, energy: amount }],
@@ -986,6 +1004,7 @@ const StatsTraining: React.FC<
                             if (statTrainingMode === mode) return;
                             setQueueOffer(null);
                             actionFeedback.clear();
+                            clearEnergyQueueError();
                             if (mode === "Custom") setEnergy(trainingEnergy);
                             else if (mode === "Queue") setEnergy(userData.maxEnergy);
                             setStatTrainingMode(mode);
@@ -1015,6 +1034,7 @@ const StatsTraining: React.FC<
           {!needsCaptcha &&
             !isQueueingStats &&
             queueOffer &&
+            !isStatTrainingCapped(userData, queueOffer) &&
             availableEnergy < userData.maxEnergy &&
             !isEnergyLesson &&
             !isQueueLesson && (
@@ -1042,12 +1062,20 @@ const StatsTraining: React.FC<
                   size="icon"
                   variant="ghost"
                   aria-label="Dismiss queue suggestion"
-                  onClick={() => setQueueOffer(null)}
+                  onClick={() => {
+                    setQueueOffer(null);
+                    clearEnergyQueueError();
+                  }}
                 >
                   <XCircle className="size-5" />
                 </Button>
               </div>
             )}
+          {energyQueueError && energyQueueErrorSource === "queue" && (
+            <p role="alert" className="text-destructive mb-3 text-sm">
+              {energyQueueError}
+            </p>
+          )}
           {((isEnergyLesson && !isQueueingStats) ||
             (isQueueLesson && isQueueingStats)) && (
             <p
@@ -1070,6 +1098,10 @@ const StatsTraining: React.FC<
               <TrainingCaptchaGate
                 className="mx-auto my-6 max-w-sm"
                 svg={captcha.svg}
+                onVerified={() => {
+                  actionFeedback.clear();
+                  clearEnergyQueueError();
+                }}
               />
             ) : (
               <Loader explanation="Loading captcha" />
@@ -1109,10 +1141,12 @@ const StatsTraining: React.FC<
                           (availableEnergy <= 0 || trainingEnergy > availableEnergy)
                         ) {
                           actionFeedback.clear();
+                          clearEnergyQueueError();
                           setQueueOffer(stat);
                           return;
                         }
                         setQueueOffer(null);
+                        clearEnergyQueueError();
                         const block =
                           eligibility ??
                           (overCap ? "Already capped" : null) ??
@@ -1168,7 +1202,7 @@ const StatsTraining: React.FC<
               </div>
             </div>
           )}
-          {!needsCaptcha && !isEnergyLesson && !isQueueLesson && (
+          {(away || (!needsCaptcha && !isEnergyLesson && !isQueueLesson)) && (
             <AwayTrainingPanel
               user={userData}
               timeDiff={timeDiff}
@@ -1176,8 +1210,10 @@ const StatsTraining: React.FC<
               active={away}
               pending={isPending}
               change={(command) => {
+                setEnergyQueueErrorSource("away");
                 setQueueOffer(null);
                 actionFeedback.clear();
+                clearEnergyQueueError();
                 queueStatTraining({
                   entries: energyEntries,
                   expectedEntries: energyEntries,
@@ -1186,8 +1222,8 @@ const StatsTraining: React.FC<
               }}
             />
           )}
-          {energyQueueError && (
-            <p role="alert" className="mt-2 text-destructive text-sm">
+          {energyQueueError && energyQueueErrorSource === "away" && (
+            <p role="alert" className="text-destructive mt-2 text-sm">
               {energyQueueError}
             </p>
           )}

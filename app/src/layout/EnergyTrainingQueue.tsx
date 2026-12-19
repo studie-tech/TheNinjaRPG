@@ -25,7 +25,8 @@ export const EnergyTrainingQueue = ({
   availableEnergy: number;
   refreshCaptcha: () => Promise<void>;
 }) => {
-  const { saveQueue, isPending, error } = useEnergyTrainingQueue(refreshCaptcha);
+  const { saveQueue, isPending, error, clearError } =
+    useEnergyTrainingQueue(refreshCaptcha);
   const entries = getEnergyQueue(user);
   useEnergyQueueRefresh(entries.length > 0);
   const capacity = getQueueTotalCapacity(user);
@@ -83,12 +84,13 @@ export const EnergyTrainingQueue = ({
                   variant="ghost"
                   aria-label={`Remove queue entry ${index + 1}`}
                   disabled={isPending}
-                  onClick={() =>
+                  onClick={() => {
+                    clearError();
                     saveQueue({
                       expectedEntries: entries,
                       entries: entries.filter((_, i) => i !== index),
-                    })
-                  }
+                    });
+                  }}
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>
@@ -111,7 +113,10 @@ export const EnergyTrainingQueue = ({
               size="sm"
               variant="ghost"
               disabled={isPending}
-              onClick={() => saveQueue({ expectedEntries: entries, entries: [] })}
+              onClick={() => {
+                clearError();
+                saveQueue({ expectedEntries: entries, entries: [] });
+              }}
             >
               Clear queue
             </Button>
@@ -162,5 +167,5 @@ export const useEnergyTrainingQueue = (
         ]);
       },
     });
-  return { saveQueue, isPending, error };
+  return { saveQueue, isPending, error, clearError: () => setError(null) };
 };
