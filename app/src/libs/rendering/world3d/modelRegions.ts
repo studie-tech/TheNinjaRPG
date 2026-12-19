@@ -164,10 +164,14 @@ export const pinTrouserPouch = (
       joints.setXYZW(i, thigh, 0, 0, 0);
       weights.setXYZW(i, 1, 0, 0, 0);
       extra?.setXYZW(i, 0, 0, 0, 0);
+      // Tuck the pouch against the front of the thigh, leaving the straps in place.
+      const x = p.getX(i) - 0.165;
       const y = p.getY(i);
+      const z = p.getZ(i) - 0.075;
+      p.setXYZ(i, 0.145 + x * 0.84, 0.738 + (y - 0.75) * 0.87, 0.087 + z);
       const rim = y < 0.69 ? bottom : y > 0.8125 ? top : undefined;
       // The texture seam duplicates the first point on each convex rim.
-      if (rim) rim.set(Math.atan2(p.getZ(i) - 0.075, p.getX(i) - 0.165), i);
+      if (rim) rim.set(Math.atan2(z, x), i);
     }
   const ends: number[] = [];
   for (const rim of [bottom, top]) {
