@@ -18,6 +18,7 @@ import { reservedContentDeletionError } from "@/libs/reservedContent";
 import { isSkillVisible } from "@/libs/skillRequirements";
 import { getResetAllowance } from "@/libs/skillReset";
 import { callDiscordContent } from "@/libs/socials";
+import { recordFlow } from "@/queries/economy";
 import { fetchContentViewerRole, findUserById } from "@/queries/profile";
 import {
   deleteSkillTreeFolderForDeleteFolder,
@@ -542,6 +543,8 @@ export const skillTreeRouter = createTRPCRouter({
           "Your reset allowance or reputation balance changed. Refresh and try again",
         );
 
+      if (!isFreeReset)
+        await recordFlow(ctx.drizzle, ctx.userId, "Skill resets", -COST_SKILL_RESET);
       const resetActionLogDetails = !isFreeReset
         ? {
             changes: [`Skill tree reset (-${COST_SKILL_RESET} reps)`],

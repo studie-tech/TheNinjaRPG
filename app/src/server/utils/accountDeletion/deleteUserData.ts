@@ -29,6 +29,7 @@ import {
 import { deleteAiTransformationsFor } from "@/queries/ai";
 import { updateBalanceTurnOrderUserId } from "@/queries/balance";
 import { deleteBattleQueueMembersForUser } from "@/queries/clan";
+import { deleteFlows } from "@/queries/economy";
 import { waitForMetaSavesBeforeDeletion } from "@/queries/metaTracking";
 import { deleteUserAttributes, deleteUserNindo } from "@/queries/profile";
 import { deleteRankedQueueForUser } from "@/queries/pvprank";
@@ -318,6 +319,7 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
     deleteBankTransfersForDeleteUserInternal2(client, userId),
     deleteUserRewardsForDeleteUserInternal(client, userId),
     deleteUserRewardsForDeleteUserInternal2(client, userId),
+    deleteFlows(client, userId),
     deleteUserVoteForDeleteUserInternal(client, userId),
   ]);
 

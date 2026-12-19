@@ -1,0 +1,96 @@
+import { expect, it } from "bun:test";
+import { eq } from "drizzle-orm";
+import { economyDaily, ryoTrade, storePurchase, userData } from "@/drizzle/schema";
+import { reconcile } from "@/libs/economy";
+import {
+  captureStock,
+  listFlows,
+  pruneFlows,
+  recordFlow,
+  recordStoreFlow,
+} from "@/queries/economy";
+import { getUtcDayKey } from "@/utils/time";
+import { insertUsers } from "../setup/factories";
+import {
+  describeWithDatabase,
+  getTestDatabase,
+  resetTables,
+} from "../setup/testDatabase";
+
+describeWithDatabase("Daily currency counters", () => {
+  it("records the granted receipt owner after a rename and excludes ungranted and sandbox receipts", async () => {
+    const db = await getTestDatabase();
+    await resetTables(storePurchase, economyDaily);
+    for (const id of ["first", "second", "pending", "sandbox"]) {
+      await db.insert(storePurchase).values({
+        id,
+        transactionId: id,
+        userId: "old",
+        originalUserId: "old",
+        store: "APPLE",
+        productId: "points",
+        reputationPoints: 20,
+        rawData: {},
+        purchasedAt: new Date(),
+        isSandbox: id === "sandbox",
+        grantedAt: id === "pending" ? null : new Date(),
+      });
+      await db
+        .update(storePurchase)
+        .set({ userId: "new" })
+        .where(eq(storePurchase.id, id));
+      await recordStoreFlow(db, id);
+    }
+    expect(await db.select().from(economyDaily)).toMatchObject([
+      { userId: "new", source: "Store", events: 2, reps: 40 },
+    ]);
+  });
+  it("coalesces repeated credits and preserves the first snapshot", async () => {
+    const db = await getTestDatabase();
+    await resetTables(economyDaily, userData, ryoTrade);
+    await insertUsers([{ userId: "one", username: "One", reputationPoints: 10 }]);
+    const day = getUtcDayKey();
+    await db.insert(ryoTrade).values({
+      id: "reserved",
+      creatorUserId: "one",
+      repsForSale: 5,
+      requestedRyo: 100,
+      ryoPerRep: 20,
+    });
+    await captureStock(db, day);
+    await db
+      .update(userData)
+      .set({ reputationPoints: 17 })
+      .where(eq(userData.userId, "one"));
+    await db
+      .update(ryoTrade)
+      .set({ repsForSale: 9 })
+      .where(eq(ryoTrade.id, "reserved"));
+    await captureStock(db, day);
+    await Promise.all([1, 2].map((n) => recordFlow(db, "one", "Votes", n)));
+    const rows = await listFlows(db, day);
+    expect(rows).toHaveLength(3);
+    expect(rows.find((r) => r.source === "Opening")?.reps).toBe(10);
+    expect(rows.find((r) => r.source === "Escrow")?.reps).toBe(5);
+    expect(rows.find((r) => r.source === "Votes")).toMatchObject({
+      accounts: 1,
+      reps: 3,
+      events: 2,
+    });
+    await pruneFlows(db, "2999-01-01");
+    expect(await listFlows(db, day)).toEqual([]);
+  });
+});
+it("counts escrow once and omits missing days", () => {
+  const day = "2026-01-01",
+    next = "2026-01-02";
+  const rows = [
+    { day, source: "Opening", reps: 10 },
+    { day, source: "Escrow", reps: 5 },
+    { day, source: "Market transfer", reps: 5 },
+    { day, source: "Votes", reps: 1 },
+    { day: next, source: "Opening", reps: 16 },
+    { day: next, source: "Escrow", reps: 0 },
+  ].map((r) => ({ ...r, silver: 0 }));
+  expect(reconcile(rows).map((r) => r.reps.unexplained)).toEqual([0]);
+});
