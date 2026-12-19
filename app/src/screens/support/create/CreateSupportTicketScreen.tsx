@@ -152,53 +152,6 @@ export function CreateSupportTicketScreen() {
           draft={draft}
           disabled={createTicket.isPending || imageUploading}
         />
-        <Card className="p-4">
-          <details>
-            <summary className="cursor-pointer font-bold">
-              Has a bloodline change affected your build?
-            </summary>
-            <div className="mt-3 space-y-3 text-sm">
-              <p>
-                Within 14 days of a change that removed a signature mechanic or forced a
-                different role, ask staff to review your permanent bloodline. Earned and
-                purchased lines qualify if acquired before the announcement. Routine
-                number changes and temporary loans are excluded.
-              </p>
-              <p>
-                Include the line, the dated announcement, what your build could do
-                before and after, and which eligible owned line you would return to. If
-                you have no alternative, explain why.
-              </p>
-              <p>
-                Staff can consider one return and one skill reset per character and
-                revision. Requests are reviewed individually. No automatic refunds or
-                changes.
-              </p>
-              <Button
-                type="button"
-                disabled={!review || createTicket.isPending}
-                onClick={() => {
-                  if (!review) return;
-                  setValue("title", review.title, { shouldDirty: true });
-                  setValue("tags", review.tags, { shouldDirty: true });
-                  setValue("isPublic", review.isPublic, { shouldDirty: true });
-                  if (!watchedCategory)
-                    setValue("category", "GAMEPLAY_QUESTION", { shouldDirty: true });
-                }}
-              >
-                Prepare private request
-              </Button>
-              {!review ? (
-                <p>Remove a tag to make room for the review tag.</p>
-              ) : watchedTags.includes(reviewTag) && !watchedIsPublic ? (
-                <p role="status">
-                  Tagged for review. Complete your description and submit below.
-                </p>
-              ) : null}
-            </div>
-          </details>
-        </Card>
-        {/* Basic Information */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -208,6 +161,50 @@ export function CreateSupportTicketScreen() {
             <CardDescription>
               Provide a clear title and description of your issue or question.
             </CardDescription>
+            <details className="text-sm">
+              <summary className="text-primary cursor-pointer font-semibold">
+                Request a review after a bloodline change
+              </summary>
+              <div className="mt-2 space-y-2 rounded-md border bg-popover p-3">
+                <p>
+                  <b>When to apply</b> · Within 14 days if a change removed a defining
+                  ability or forced a new play style. You must have earned or bought the
+                  permanent bloodline before the announcement. Small balance adjustments
+                  and temporary loans are excluded.
+                </p>
+                <p>
+                  <b>What to include</b> · Name the bloodline, link the dated
+                  announcement and describe what you could do before and after. Tell us
+                  which bloodline you own you’d switch to, or if you have no
+                  alternative.
+                </p>
+                <p>
+                  Staff may approve one switch and one skill reset per character for
+                  this change. Nothing happens automatically.
+                </p>
+                <Button
+                  type="button"
+                  disabled={!review || createTicket.isPending}
+                  onClick={() => {
+                    if (!review) return;
+                    setValue("title", review.title, { shouldDirty: true });
+                    setValue("tags", review.tags, { shouldDirty: true });
+                    setValue("isPublic", review.isPublic, { shouldDirty: true });
+                    if (!watchedCategory)
+                      setValue("category", "GAMEPLAY_QUESTION", { shouldDirty: true });
+                  }}
+                >
+                  Prepare private request
+                </Button>
+                {!review ? (
+                  <p>Remove a tag to make room for the review tag.</p>
+                ) : watchedTags.includes(reviewTag) && !watchedIsPublic ? (
+                  <p role="status">
+                    Tagged for review. Complete your description and submit below.
+                  </p>
+                ) : null}
+              </div>
+            </details>
           </CardHeader>
           <CardContent className="space-y-4">
             {/* Title */}
