@@ -106,11 +106,13 @@ function StaffContentLog({ state }: { state: ActionLogFilteringState }) {
   };
   return (
     <ContentBox
-      title="Content Log"
+      title={owner && economy && !subjectId ? "Economy" : "Content Log"}
       subtitle={
-        subject
-          ? `Staff investigation · ${subject.username}`
-          : `Changes for: ${state.logtype}`
+        owner && economy && !subjectId
+          ? "Currency balances and daily changes"
+          : subject
+            ? `Staff investigation · ${subject.username}`
+            : `Changes for: ${state.logtype}`
       }
       defaultBackHref="/manual"
       padding={!!subject || isLoadingSubject}
@@ -175,7 +177,7 @@ function StaffContentLog({ state }: { state: ActionLogFilteringState }) {
           {subject ? (
             <StaffAuditFiltering state={filters} />
           ) : (
-            <ActionLogFiltering state={state} />
+            !economy && <ActionLogFiltering state={state} />
           )}
         </div>
       }
@@ -218,15 +220,12 @@ function EconomyPanel() {
   if (!data?.stock) return <Loader explanation="Reading currency totals" />;
   const stock = data.stock;
   return (
-    <div className="space-y-4 p-4">
-      <div>
-        <h3 className="font-bold text-lg">Currency reconciliation</h3>
-        <p>Current balances · {stock.accounts.toLocaleString()} non-AI characters</p>
-      </div>
-      <div className="grid gap-2 @md:grid-cols-3">
+    <div className="@container space-y-3 p-3">
+      <p>Balances across {stock.accounts.toLocaleString()} player characters</p>
+      <div className="grid gap-2 @lg:grid-cols-3">
         {[
           ["Reputation", stock.reps],
-          ["Ryo market escrow", stock.escrow],
+          ["Reserved points", stock.escrow],
           ["Seichi silver", stock.silver],
         ].map(([label, n]) => (
           <div key={label} className="rounded-md border bg-popover p-3">
@@ -235,18 +234,22 @@ function EconomyPanel() {
           </div>
         ))}
       </div>
-      <p>
-        Escrow holds reputation reserved in open offers. A completed sale transfers
-        those points to the buyer without increasing supply.
-      </p>
-      <h4 className="font-bold">Daily movement · UTC</h4>
-      <p>
-        Compare changes in balances and escrow with recorded credits and fees.
-        Investigate unexplained movement before adjusting rewards. The target is below
-        1% of gross flows for each currency over 28 days.
-      </p>
+      <details className="text-sm">
+        <summary className="text-primary cursor-pointer font-semibold">
+          How to read these totals
+        </summary>
+        <p>
+          Reserved points are held in open market offers. A sale transfers those points
+          to the buyer.
+        </p>
+        <p>
+          We compare daily balance changes, including reserved points, with recorded
+          earnings and spending. Investigate gaps of 1% or more of total movement over
+          28 days.
+        </p>
+      </details>
       {!history ? (
-        <Button onClick={() => setHistory(true)}>Load 28 days of counters</Button>
+        <Button onClick={() => setHistory(true)}>View daily changes · 28 days</Button>
       ) : (
         <>
           <p>
@@ -259,18 +262,35 @@ function EconomyPanel() {
               missing = data.days.reduce((n, d) => n + Math.abs(d[key].unexplained), 0);
             return (
               <div key={key}>
-                <b>
-                  {key === "reps" ? "Reputation" : "Silver"} ·{" "}
-                  {gross
-                    ? ((100 * missing) / gross).toFixed(2) + "% unexplained"
-                    : "No measured flows"}
-                </b>
-                {data.days.map((d) => (
-                  <div key={d.day}>
-                    {d.day} · Change {d[key].delta} · Recorded {d[key].net} · Gap{" "}
-                    {d[key].unexplained}
+                <details>
+                  <summary className="cursor-pointer font-semibold">
+                    {key === "reps" ? "Reputation" : "Silver"} ·{" "}
+                    {gross
+                      ? ((100 * missing) / gross).toFixed(2) + "% unexplained"
+                      : "No measured flows"}
+                  </summary>
+                  <div className="max-h-64 overflow-auto">
+                    <table className="w-full text-right text-sm">
+                      <thead>
+                        <tr>
+                          {["Day (UTC)", "Change", "Recorded", "Gap"].map((h) => (
+                            <th key={h}>{h}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.days.map((d) => (
+                          <tr key={d.day} className="border-t">
+                            <td>{d.day}</td>
+                            <td>{d[key].delta.toLocaleString()}</td>
+                            <td>{d[key].net.toLocaleString()}</td>
+                            <td>{d[key].unexplained.toLocaleString()}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                ))}
+                </details>{" "}
               </div>
             );
           })}
@@ -279,7 +299,7 @@ function EconomyPanel() {
             Distinct characters per row, grouped by current level and age on the day.
             Today is partial. Transfers show volume only.
           </p>
-          <div className="overflow-auto">
+          <div className="max-h-80 overflow-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr>
