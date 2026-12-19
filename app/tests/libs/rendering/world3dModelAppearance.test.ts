@@ -3087,6 +3087,11 @@ it("closes both ends of a thigh pouch and keeps the lid on the leg through a hig
   pinTrouserPouch(g, [{ name: "base" }, { name: "leg1" }]);
   expect(g.index?.count).toBe(indices.length + 12);
   expect(g.groups[0]?.count).toBe(g.index?.count);
+  const fitted = g.getAttribute("position");
+  expect(fitted.getX(1)).toBeLessThan(0.18);
+  expect(fitted.getZ(1)).toBeGreaterThan(0.04);
+  expect(fitted.getX(10)).toBeCloseTo(0.06, 5);
+  expect(fitted.getY(10)).toBeCloseTo(0.73, 5);
   expect(g.getAttribute("skinIndex").getX(8)).toBe(1);
   expect(g.getAttribute("skinWeight").getX(8)).toBe(1);
   expect(g.getAttribute("skinIndex").getX(12)).toBe(0);

@@ -140,9 +140,9 @@ function createFit(female: boolean) {
       // Carry the slope of the clavicle into the sleeve without a dip
       // between the collar and the top of the deltoid.
       const crest = ease(132, 147, y) * ease(9, 14, a) * ease(20, 14, a);
-      y += 0.77 * crest;
+      y += (suit ? 1.41 : 0.77) * crest;
       if (suit && a < 28 && y < m.shoulder + 7 && Math.abs(z) < 12) {
-        y -= cap * (0.25 + 0.96 * ease(14.5, 20.5, a));
+        y -= cap * (0.16 + 0.78 * ease(14.5, 20.5, a));
         const side = ease(13, 19, a),
           rim =
             side *
@@ -153,7 +153,7 @@ function createFit(female: boolean) {
         const dx = Math.abs(x) - 16.9,
           dy = y - 139.12,
           dz = z + 2.35;
-        const radius = Math.hypot(dx / 6.1, dy / 7.67, dz / 6.17);
+        const radius = Math.hypot(dx / 5.85, dy / 7.45, dz / 6.17);
         const amount = rim * (0.68 / Math.max(0.67, radius) - 0.68);
         x += s * dx * amount;
         y += dy * amount;
@@ -181,20 +181,26 @@ function createFit(female: boolean) {
     leg: number,
     surface = false,
   ): [number, number, number] {
-    if (head)
+    if (head) {
+      // Keep the pivot fixed while the face, hair and headwear scale as one.
+      const scale = surface ? (f ? 0.876 : 0.859) : headScale;
       return [
-        x * headScale,
-        m.height + (y - 176) * headScale,
-        z * headScale + (f ? 1.74 : 2),
+        x * scale,
+        m.height + (y - 176) * scale - (surface ? 1.38 : 0),
+        z * scale + (surface ? 1.08 : f ? 1.74 : 2),
       ];
+    }
     const side = sign(x);
     let u = x * map(y, bodyX),
       v = map(y, bodyY),
       w = z * map(y, torsoZ);
+    // Taper the outer contour around the existing joint centres. Inner and
+    // outer layers share these offsets, including at a mixed torso/arm seam.
+    if (surface && !f) u *= 1 - 0.04 * ease(100, 114, y) - 0.025 * ease(138, 148, y);
     if (leg > 0) {
       const lateral = Math.min(1, Math.max(0, (86 - y) / 40)),
         k = H + Math.min(1, Math.max(0, (89 - y) / 80)) * 2;
-      const shank = map(y, [
+      let shank = map(y, [
         [0, f ? 0.945 : 1.024],
         [15, f ? 0.953 : 1.04],
         [32, f ? 1.073 : 1.115],
@@ -203,6 +209,7 @@ function createFit(female: boolean) {
         [82, f ? 1.089 : 1.11],
         [97, 1],
       ]);
+      if (surface) shank *= 1 - (f ? 0.02 : 0.048) * ease(82, 62, y) * ease(8, 24, y);
       const a = leg * min(1, max(0, (87 - y) / 16));
       u = mix(u, side * (m.hip + 1.23 * lateral) + (x - side * k) * shank, a);
       w = mix(
@@ -219,14 +226,16 @@ function createFit(female: boolean) {
       );
     }
     if (arm > 0) {
-      const c = map(y, armCentre),
-        factor = map(y, [
-          [75, f ? 1 : 1.063],
-          [90, 1],
-          [113, f ? 0.955 : 1.055],
-          [130, f ? 0.986 : 1.05],
-          [142, 1],
-        ]);
+      const c = map(y, armCentre);
+      let factor = map(y, [
+        [75, f ? 1 : 1.063],
+        [90, 1],
+        [113, f ? 0.955 : 1.055],
+        [130, f ? 0.986 : 1.05],
+        [142, 1],
+      ]);
+      if (surface)
+        factor *= 1 - (f ? 0.017 : 0.073) * ease(90, 113, y) * ease(142, 128, y);
       u = mix(u, side * (m.width + c) + (x - side * (W + c)) * factor, arm);
       // Taper the inside of the sleeve where it passes the chest.
       if (f && y > 110 && y < 134)
@@ -253,7 +262,7 @@ function createFit(female: boolean) {
       const curve = Math.exp(
         -(((Math.abs(x) - 13) / 5.5) ** 2 + ((y - 142) / 5.8) ** 2),
       );
-      v -= curve * (f ? 1.3 : 1.6);
+      v -= curve * (surface ? (f ? 1.05 : 1.15) : f ? 1.3 : 1.6);
     }
     return rest(u, v, w, arm, surface);
   }

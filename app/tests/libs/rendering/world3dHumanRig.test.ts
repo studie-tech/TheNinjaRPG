@@ -46,6 +46,7 @@ it.each(["female", "male"] as const)(
       joint(`elbow${s}`, s * 0.05, -0.29, -0.01, arm);
       joint(`foot${s}`, s * 0.12, -0.8, 0, base);
     }
+    const head = joint("head", 0, 0.4, 0, chest);
     root.updateMatrixWorld(true);
     const rig = new Skeleton(bones);
     const mesh = new BufferGeometry();
@@ -61,8 +62,35 @@ it.each(["female", "male"] as const)(
       "skinWeight",
       new Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0], 4),
     );
+    const portrait = new BufferGeometry();
+    // Crown, chin, temple and the rim of a fitted headband.
+    portrait.setAttribute(
+      "position",
+      new Float32BufferAttribute(
+        [0, 1.76, 0, 0, 1.502, 0, 0.08, 1.68, 0, 0.09, 1.68, 0],
+        3,
+      ),
+    );
+    const headIndex = bones.indexOf(head);
+    portrait.setAttribute(
+      "skinIndex",
+      new Uint16BufferAttribute(Array(4).fill([headIndex, 0, 0, 0]).flat(), 4),
+    );
+    portrait.setAttribute(
+      "skinWeight",
+      new Float32BufferAttribute(Array(4).fill([1, 0, 0, 0]).flat(), 4),
+    );
     const used = new Set<number>();
-    fitHumanRig(rig, [mesh], body, used);
+    fitHumanRig(rig, [mesh, portrait], body, used);
+    const fitted = portrait.getAttribute("position");
+    const scale = (fitted.getY(0) - fitted.getY(1)) / 0.258;
+    expect(scale).toBeCloseTo(body === "female" ? 0.876 : 0.859, 3);
+    expect(fitted.getX(3) - fitted.getX(2)).toBeCloseTo(0.01 * scale, 5);
+    expect(head.getWorldPosition(new Vector3()).y).toBeCloseTo(
+      body === "female" ? 1.49334 : 1.58943,
+      5,
+    );
+    portrait.dispose();
     const arm = rig.getBoneByName("arm1");
     const p = arm?.getWorldPosition(new Vector3());
     expect(arm?.parent?.name).toBe("collar1");
