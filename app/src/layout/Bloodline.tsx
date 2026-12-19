@@ -42,6 +42,12 @@ export const PurchaseBloodline: React.FC<PurchaseBloodlineProps> = (props) => {
   const [bloodline, setBloodline] = useState<Bloodline | undefined>(undefined);
   const [isOpen, setIsOpen] = useState<boolean>(false);
 
+  const [compare, setCompare] = useState(false);
+  const access = api.bloodline.compareAccess.useQuery(undefined, {
+    enabled: compare,
+    staleTime: 0,
+  });
+  const info = access.data;
   // Two-level filtering
   const state = useFiltering("A");
 
@@ -108,6 +114,93 @@ export const PurchaseBloodline: React.FC<PurchaseBloodlineProps> = (props) => {
               {userData.reputationPoints} points.{" "}
             </span>
           </p>
+          <details
+            className="mb-2 open:rounded-md open:border open:bg-popover open:p-3"
+            onToggle={(e) => setCompare(e.currentTarget.open)}
+          >
+            <summary className="text-primary cursor-pointer font-semibold">
+              How do I get a bloodline?
+            </summary>
+            {access.isError ? (
+              <Button onClick={() => void access.refetch()}>Retry comparison</Button>
+            ) : access.isFetching ? (
+              <Loader explanation="Checking eligibility" />
+            ) : info ? (
+              <div className="mt-2 space-y-2 text-sm">
+                <p>
+                  <b>Choose your bloodline · {cost + info.removal} points</b>
+                  <br />
+                  Choose an available {rank}-rank bloodline below. You get exactly the
+                  one you select.
+                  {userData.bloodlineId &&
+                    ` Removing your current bloodline first costs ${info.removal} points.`}
+                </p>
+                {info.rolls.some((r) => r.rank === rank) ? (
+                  <div className="space-y-2 border-t pt-2">
+                    <p>
+                      <b>Try a random bloodline</b>
+                      <br />
+                      Use an item instead of choosing. This is called a “roll” because
+                      the game picks a result at random.
+                    </p>
+                    {info.rolls
+                      .filter((r) => r.rank === rank)
+                      .map((r) => (
+                        <div key={r.name}>
+                          <b>
+                            {r.name} · {r.price} points · Level {r.level}+
+                          </b>
+                          {r.pool.length ? (
+                            <>
+                              <p>
+                                {r.chance === 100
+                                  ? `You always get a ${rank}-rank bloodline.`
+                                  : `${r.chance}% chance to get a ${rank}-rank bloodline. Otherwise you get none.`}{" "}
+                                Each of the {r.pool.length} possible bloodlines has a{" "}
+                                {Number((r.chance / r.pool.length).toPrecision(3))}%
+                                chance.
+                              </p>
+                              <details>
+                                <summary className="text-primary cursor-pointer font-semibold">
+                                  See {r.pool.length} possible results
+                                </summary>
+                                <p>{r.pool.join(", ")}</p>
+                                <p>
+                                  Your village and past rolls affect this list.
+                                  Bloodlines you’ve rolled least often come up first.
+                                </p>
+                              </details>
+                            </>
+                          ) : (
+                            <p>No bloodlines are available to you for this roll.</p>
+                          )}
+                        </div>
+                      ))}
+                  </div>
+                ) : (
+                  <p>
+                    No random bloodline items for this rank are on sale for reputation
+                    points.
+                  </p>
+                )}
+                {info.owned.length > 0 && (
+                  <details className="border-t pt-2">
+                    <summary className="text-primary cursor-pointer font-semibold">
+                      Switch to a bloodline you own · {info.swap} points
+                    </summary>
+                    {info.cooldown && <p>Available in {info.cooldown}.</p>}
+                    <p>{info.owned.join(", ")}</p>
+                  </details>
+                )}
+                <p className="border-t pt-2">
+                  An optional skill reset costs {info.reset} points. Earn reputation
+                  points by voting or claiming activity rewards.
+                </p>
+              </div>
+            ) : (
+              <p>Comparison unavailable.</p>
+            )}
+          </details>
           {!canAfford && (
             <Link href="/points">
               <Button className="w-full" decoration="gold" animation="pulse">
@@ -311,6 +404,7 @@ export const RollBloodline: React.FC<RollBloodlineProps> = (props) => {
 
 /** Subscribe bloodline purchase controls to village and point-balance changes. */
 const selectBloodlineBuyer = (user: NonNullable<UserWithRelations>) => ({
+  bloodlineId: user.bloodlineId,
   villageId: user.villageId,
   reputationPoints: user.reputationPoints,
 });

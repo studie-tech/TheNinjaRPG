@@ -21,6 +21,7 @@ import {
   bloodline,
   bloodlineReskin,
   bloodlineRolls,
+  item,
   paypalSubscription,
   storePurchase,
   stripePayment,
@@ -962,3 +963,25 @@ export const fetchBloodlineProgressionUser = (client: DrizzleClient, userId: str
       completedQuests: completedQuestHistoryRelation,
     },
   });
+
+/** Reputation-only consumables in the public shop. Exclude temporary off-shop rewards. */
+export const listShopRolls = (db: DrizzleClient) =>
+  db
+    .select({
+      name: item.name,
+      effects: item.effects,
+      repsCost: item.repsCost,
+      requiredLevel: item.requiredLevel,
+      expireFromStoreAt: item.expireFromStoreAt,
+    })
+    .from(item)
+    .where(
+      and(
+        eq(item.inShop, true),
+        eq(item.hidden, false),
+        eq(item.itemType, "CONSUMABLE"),
+        gt(item.repsCost, 0),
+        eq(item.cost, 0),
+        eq(item.seichiSilverCost, 0),
+      ),
+    );
