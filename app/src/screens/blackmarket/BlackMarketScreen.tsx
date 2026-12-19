@@ -819,6 +819,20 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
 };
 
 function SilverRoutes({ user }: { user: NonNullable<UserWithRelations> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+      className="border-b px-3 py-2 text-sm open:bg-popover"
+    >
+      <summary className="text-primary cursor-pointer font-semibold">
+        How to earn silver · You have {user.seichiSilver.toLocaleString()}
+      </summary>
+      {open && <SilverSources user={user} />}
+    </details>
+  );
+}
+function SilverSources({ user }: { user: NonNullable<UserWithRelations> }) {
   const queue = api.quickPvp.status.useQuery(undefined, { staleTime: 15000 });
   const quests = api.quests.specificQuests.useQuery({
     level: user.level,
@@ -843,17 +857,8 @@ function SilverRoutes({ user }: { user: NonNullable<UserWithRelations> }) {
   ].filter((s) => s.day);
   const eligible = hasRequiredRank(user.rank, QUICK_PVP_REQUIRED_RANK);
   return (
-    <div
-      id="silver-routes"
-      className="scroll-mt-20 space-y-1 border-b bg-popover p-3 text-sm"
-    >
-      <div className="flex flex-wrap justify-between gap-2 font-bold">
-        <span>Earn silver · {user.seichiSilver.toLocaleString()} owned</span>
-        <span>
-          PvP today · {queue.data?.earned ?? "…"} / {DAILY_PVP_SILVER_CAP} · Resets at
-          midnight UTC
-        </span>
-      </div>
+    <div className="mt-2 space-y-2">
+      {" "}
       <p>
         <Link className="font-semibold underline" href="/academy">
           Academy
@@ -906,7 +911,11 @@ function SilverRoutes({ user }: { user: NonNullable<UserWithRelations> }) {
         )}{" "}
         · {queue.data?.enabled === false ? "Queue closed · " : ""}
         {QUICK_PVP_WIN_SILVER} per win, {QUICK_PVP_PARTICIPATION_SILVER} for other
-        results. Open-world risks apply.
+        results. You can use up items and damage equipment.
+      </p>
+      <p>
+        Daily silver from player battles · {queue.data?.earned ?? "…"} /{" "}
+        {DAILY_PVP_SILVER_CAP} · Resets at midnight UTC
       </p>
       {queue.isError && (
         <Button onClick={() => void queue.refetch()}>Retry PvP progress</Button>

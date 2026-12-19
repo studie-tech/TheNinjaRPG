@@ -459,6 +459,7 @@ const Shop: React.FC<ShopProps> = (props) => {
         ) : undefined
       }
     >
+      {seichiSilverCost > userData.seichiSilver && catalog?.silverRoutes}
       {purchaseError && (
         <p role="alert" className="text-destructive">
           {purchaseError}
@@ -892,10 +893,7 @@ const Shop: React.FC<ShopProps> = (props) => {
                             ? "tutorial-itemshop-item"
                             : undefined
                         }
-                        className={cn(
-                          "h-full min-h-0 min-w-0",
-                          !!catalog?.silverRoutes && "flex flex-col",
-                        )}
+                        className="h-full min-h-0 min-w-0"
                       >
                         {cardStall ? (
                           <StallCatalogCard
@@ -1091,11 +1089,6 @@ function ShopCatalogCard({
           </div>
         </div>
       </button>
-      {silverMissing > 0 && (
-        <a href="#silver-routes" className="block text-center text-sm underline">
-          Earn silver
-        </a>
-      )}
     </>
   );
 }
