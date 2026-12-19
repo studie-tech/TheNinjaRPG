@@ -189,7 +189,9 @@ export const bloodlineRouter = createTRPCRouter({
         : COST_SWAP_BLOODLINE,
       reset: getResetAllowance(user).isFree ? 0 : COST_SKILL_RESET,
       cooldown:
-        until && until > new Date() ? getTimeLeftStr(-secondsPassed(until)) : null,
+        until && until > new Date()
+          ? getTimeLeftStr(-secondsPassed(until) * 1000)
+          : null,
       owned: owned.map((b) => b.name),
       rolls: items
         .filter((i) => isItemAvailableInStore(i.expireFromStoreAt))

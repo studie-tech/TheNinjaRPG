@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as crypto from "node:crypto";
 import { eq } from "drizzle-orm";
-import { ROLL_CHANCE } from "@/drizzle/constants";
+import { BLOODLINE_SWAP_COOLDOWN_HOURS, ROLL_CHANCE } from "@/drizzle/constants";
 import {
   actionLog,
   bloodline,
@@ -12,6 +12,7 @@ import {
   userData,
 } from "@/drizzle/schema";
 import { bloodlineRouter } from "@/server/api/routers/bloodline";
+import { HOUR_S, secondsFromNow } from "@/utils/time";
 import { insertUsers } from "../../../setup/factories";
 import { beforeStatements } from "../../../setup/statements";
 import {
@@ -70,9 +71,34 @@ describeWithDatabase("natural bloodline roll", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it.each([
+    { remaining: 2.5, expected: "2 hours, 30 mins" },
+    { remaining: -1, expected: null },
+  ])(
+    "shows the swap cooldown with $remaining hours left",
+    async ({ remaining, expected }) => {
+      const db = await getTestDatabase();
+      await db
+        .insert(actionLog)
+        .values({
+          id: "last-swap",
+          userId,
+          tableName: "user",
+          relatedMsg: "Bloodline Changed",
+          changes: [],
+          createdAt: secondsFromNow(
+            (remaining - BLOODLINE_SWAP_COOLDOWN_HOURS) * HOUR_S + 20,
+          ),
+        });
+      expect(
+        (await (await callerFor(bloodlineRouter, userId)).compareAccess())?.cooldown,
+      ).toBe(expected);
+    },
+  );
   it("quotes the cost without granting a line or spending reputation", async () => {
     const before = await saved();
     const info = await (await callerFor(bloodlineRouter, userId)).compareAccess();
+    expect(info?.cooldown).toBeNull();
     expect(info?.removal).toBe(0);
     expect(info?.owned).toEqual([]);
     expect((await saved()).reputationPoints).toBe(before.reputationPoints);
