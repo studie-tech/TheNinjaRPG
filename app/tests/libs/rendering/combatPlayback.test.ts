@@ -262,6 +262,90 @@ describe("combat replay director", () => {
     expect(playback.tick({ ...idle, now: 210 }).usersState[0]?.longitude).toBe(4);
   });
 
+  it("catches up an overtaken action: no announcement and no clip tail", () => {
+    const announced: string[] = [];
+    const playback = createCombatPlayback(battle(1), {
+      announce: (frame) => {
+        announced.push(frame.cueId ?? "");
+        return frame.cueId ? 750 : 0;
+      },
+    });
+    const first = battle(3, { usersState: [fighter(80, cue("b"))] });
+    first.playback = [
+      step(2, [{ userId: "foe", curHealth: 90, spriteAction: cue("a") }]),
+      step(3, [{ userId: "foe", curHealth: 80, spriteAction: cue("b") }]),
+    ];
+    playback.receive(first);
+    // The first action is announced and replays at full length.
+    playback.tick({ ...idle, now: 0, cue: () => 0 });
+    expect(announced).toEqual(["a"]);
+    // The player acts again before the first update has finished replaying.
+    const second = battle(4, { usersState: [fighter(70, cue("c"))] });
+    second.playback = [
+      step(4, [{ userId: "foe", curHealth: 70, spriteAction: cue("c") }]),
+    ];
+    playback.receive(second);
+    playback.tick({ ...idle, now: 750, cue: () => 0 });
+    expect(
+      playback.tick({ ...idle, now: 800, cue: () => 0.5 }).usersState[0]?.curHealth,
+    ).toBe(90);
+    // Landed, held for the impact, then the queued action starts without waiting for the clip.
+    playback.tick({ ...idle, now: 920, cue: () => 0.6 });
+    const caughtUp = playback.tick({ ...idle, now: 921, cue: () => 0 });
+    expect(caughtUp.usersState[0]?.spriteAction?.id).toBe("b");
+    expect(announced).toEqual(["a"]);
+    playback.tick({ ...idle, now: 950, cue: () => 0.5 });
+    expect(playback.presented().usersState[0]?.curHealth).toBe(80);
+    playback.tick({ ...idle, now: 1070, cue: () => 0.6 });
+    // The newest update plays normally again: announced first.
+    playback.tick({ ...idle, now: 1071, cue: () => 0 });
+    expect(announced).toEqual(["a", "c"]);
+  });
+
+  it("skips queued updates two or more behind the newest one", () => {
+    const playback = createCombatPlayback(battle(1));
+    const [second, third, fourth, fifth] = [2, 3, 4, 5].map((version) => {
+      const next = battle(version, {
+        usersState: [fighter(100 - version, cue(`${version}`))],
+      });
+      next.playback = [
+        step(version, [
+          { userId: "foe", curHealth: 100 - version, spriteAction: cue(`${version}`) },
+        ]),
+      ];
+      return next;
+    }) as [ReturnedBattle, ReturnedBattle, ReturnedBattle, ReturnedBattle];
+    playback.receive(second);
+    playback.tick({ ...idle, now: 0, cue: () => 0 });
+    playback.receive(third);
+    playback.receive(fourth);
+    playback.receive(fifth);
+    const struck = new Set<string>();
+    for (let now = 1; now < 2000; now += 10) {
+      const shown = playback.tick({ ...idle, now, cue: () => 1 });
+      const id = shown.usersState[0]?.spriteAction?.id;
+      if (id) struck.add(id);
+    }
+    // The update already playing finishes; the one overtaken twice never plays.
+    expect([...struck]).toEqual(["2", "4", "5"]);
+    expect(playback.presented()).toBe(fifth);
+  });
+
+  it("gives up sooner on overtaken art that never reports back", () => {
+    const playback = createCombatPlayback(battle(1));
+    const first = battle(2, { usersState: [fighter(40, cue("a"))] });
+    first.playback = [
+      step(2, [{ userId: "foe", curHealth: 40, spriteAction: cue("a") }]),
+    ];
+    playback.receive(first);
+    playback.tick({ ...idle, now: 0, cue: () => 0 });
+    const second = battle(3);
+    second.playback = [step(3)];
+    playback.receive(second);
+    playback.tick({ ...idle, now: 1500, cue: () => 0 });
+    expect(playback.logVersion()).toBe(3);
+  });
+
   it("skips to the live battle for reduced motion and hidden pages", () => {
     const playback = createCombatPlayback(battle(1));
     const next = battle(2, { usersState: [fighter(40, cue("a"))] });
