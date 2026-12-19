@@ -1105,6 +1105,7 @@ const StatsTraining: React.FC<
                           !isQueueingStats &&
                           !isEnergyLesson &&
                           !isQueueLesson &&
+                          availableEnergy < userData.maxEnergy &&
                           (availableEnergy <= 0 || trainingEnergy > availableEnergy)
                         ) {
                           actionFeedback.clear();

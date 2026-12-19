@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import * as client from "@/app/_trpc/client";
 import Training from "@/app/[shell]/traininggrounds/page";
-import { MASTERY_RANK_CAPS, MasteryNames } from "@/drizzle/constants";
+import { CombatStatNames, MASTERY_RANK_CAPS, MasteryNames } from "@/drizzle/constants";
 import * as tutorial from "@/hooks/tutorial";
 import * as ContentBox from "@/layout/ContentBox";
 import * as QuestPicker from "@/layout/QuestPicker";
@@ -220,6 +220,86 @@ it.each([
         : { stat, speed: "15min" },
     );
     expect(view.queryByRole("alert")).toBeNull();
+    cleanup();
+    queryClient.clear();
+  },
+);
+
+it.each([
+  { curEnergy: 100, requested: 150, expectsSuggestion: false },
+  { curEnergy: 40, requested: 80, expectsSuggestion: true },
+])(
+  "offers queueing only while Energy is refilling (curEnergy=$curEnergy, requested=$requested)",
+  ({ curEnergy, requested, expectsSuggestion }) => {
+    vi.spyOn(ContentBox, "default").mockImplementation(
+      ({ children, title, topRightContent }) => (
+        <section aria-label={String(title)}>
+          {topRightContent}
+          {children}
+        </section>
+      ),
+    );
+    const trainingUser = {
+      ...user,
+      status: "AWAKE",
+      isOutlaw: true,
+      isBanned: false,
+      dailyTrainings: 0,
+      queue: [],
+      trainingSpeed: "15min",
+      currentlyTrainingMastery: null,
+      masteryTrainingStartedAt: null,
+      currentlyTrainingElement: null,
+      elementalTrainingStartedAt: null,
+      masteryQueueHead: 0,
+      federalStatus: "NONE",
+      curEnergy,
+      maxEnergy: 100,
+      regeneration: 10,
+      regenAt: new Date(),
+      elementalMastery: {},
+      ...Object.fromEntries(CombatStatNames.map((name) => [name, 0])),
+      ...Object.fromEntries(MasteryNames.map((name) => [name, 0])),
+    };
+    mockUserContextValue({
+      data: trainingUser,
+      timeDiff: 0,
+      prepareUserUpdate: vi.fn(),
+      updateUser: vi.fn(async () => undefined),
+    } as never);
+    vi.spyOn(UserContext, "useRequireInVillage").mockReturnValue({
+      userData: trainingUser,
+      timeDiff: 0,
+      access: true,
+    } as never);
+    const startTraining = vi.fn();
+    Object.assign(client.api.train, {
+      startTraining: {
+        useMutation: () => ({ mutate: startTraining, isPending: false }),
+      },
+    });
+    localStorage.setItem("trainingTab:viewer", "Stats");
+    const queryClient = new QueryClient();
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <AppRouterContext.Provider value={{} as never}>
+          <Training />
+        </AppRouterContext.Provider>
+      </QueryClientProvider>,
+    );
+    const energyInput = view.getByLabelText("Energy to spend");
+    fireEvent.input(energyInput, { target: { value: String(requested) } });
+    fireEvent.click(document.getElementById("tutorial-traininggrounds-offence")!);
+    if (expectsSuggestion) {
+      expect(startTraining).not.toHaveBeenCalled();
+      expect(view.getByText("Energy is refilling")).toBeDefined();
+    } else {
+      expect(startTraining).toHaveBeenCalledWith({
+        stat: "offence",
+        energy: requested,
+      });
+      expect(view.queryByText("Energy is refilling")).toBeNull();
+    }
     cleanup();
     queryClient.clear();
   },
