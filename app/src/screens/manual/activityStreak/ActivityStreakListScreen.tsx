@@ -6,6 +6,7 @@ import { api } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ActivityStreakType } from "@/drizzle/constants";
 import type { ActivityStreakConfig, ActivityStreakReward } from "@/drizzle/schema";
@@ -17,6 +18,7 @@ import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import { formatEventPassCost } from "@/libs/activityStreak";
 import { getRewardArray } from "@/libs/objectives";
+import { modelStreak } from "@/libs/streakModel";
 import { showMutationToast } from "@/libs/toast";
 import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -106,6 +108,11 @@ export function ActivityStreakListScreen() {
         by players.
       </p>
 
+      {userData && canChangeContent(userData.role) && (
+        <StreakModel
+          active={allConfigs?.find((c) => c.isActive && c.streakType === "RECURRING")}
+        />
+      )}
       <h2 className="mb-2 text-lg font-semibold">Available streaks</h2>
       <Tabs
         value={typeFilter}
@@ -316,3 +323,90 @@ export function ActivityStreakListScreen() {
 type ConfigWithRewards = ActivityStreakConfig & {
   rewards: ActivityStreakReward[];
 };
+
+function StreakModel({ active }: { active?: ConfigWithRewards }) {
+  const [claims, setClaims] = useState(["400", "350", "300"]);
+  const [a, b, c] = claims.map((s) => (s.trim() ? Number(s) : NaN));
+  const result = modelStreak(a ?? NaN, b ?? NaN, c ?? NaN);
+  const total = active?.rewards.reduce(
+    (sum, r) => sum + (r.rewards.reward_reputation ?? 0),
+    0,
+  );
+  const onDay = (day: number) =>
+    active?.rewards.find((r) => r.dayNumber === day)?.rewards.reward_reputation ?? 0;
+  const matches = total === 35 && onDay(7) === 0 && onDay(15) === 5 && onDay(25) === 30;
+  return (
+    <Card className="mb-4 p-4">
+      <details>
+        <summary className="cursor-pointer font-bold">
+          Model an earlier streak reward
+        </summary>
+        <div className="mt-3 space-y-3">
+          <p>
+            Move 5 reputation points from day 25 to day 7. A complete cycle still pays
+            35. This simulation leaves rewards unchanged.
+          </p>
+          {!matches && (
+            <p className="rounded border bg-popover p-2">
+              The active configuration differs from the audit. Figures below use the
+              audit schedule.
+            </p>
+          )}
+          <p className="text-sm">
+            Example claim counts · Replace with counts from the same cohort of cycles.
+            Include restarts.
+          </p>
+          <div className="grid grid-cols-3 gap-3">
+            {[7, 15, 25].map((day, i) => (
+              <label
+                htmlFor={`claim-${day}`}
+                key={day}
+                className="space-y-1 font-semibold"
+              >
+                Day {day}
+                <div className="font-normal text-sm">
+                  {[0, 5, 30][i]} → {[5, 5, 25][i]} reps
+                </div>
+                <Input
+                  id={`claim-${day}`}
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={claims[i]}
+                  onChange={(e) =>
+                    setClaims(claims.map((v, j) => (i === j ? e.target.value : v)))
+                  }
+                />
+              </label>
+            ))}
+          </div>
+          <div aria-live="polite" className="rounded-md border bg-popover p-3">
+            {result ? (
+              <>
+                <b>
+                  {result.current.toLocaleString()} → {result.proposed.toLocaleString()}{" "}
+                  reps
+                </b>{" "}
+                · +{result.extra.toLocaleString()}{" "}
+                {result.percent !== null && `(+${result.percent.toFixed(1)}%)`}
+                <p>5 × (day 7 claims − day 25 claims)</p>
+                {result.percent !== null && result.percent > 5 && (
+                  <strong>Above 5% · Pause without a retention gain.</strong>
+                )}
+              </>
+            ) : (
+              <p>
+                Enter whole claim counts in descending order, allowing ties and zero.
+              </p>
+            )}
+          </div>
+          <p className="text-sm">
+            Only start at a new cycle. Limit the early reward to once per character per
+            cycle across resets. Compare day 7 and 28 retention, distinct earners and
+            issuance. Pause above 5% growth without a retention gain.
+          </p>
+        </div>
+      </details>
+    </Card>
+  );
+}
