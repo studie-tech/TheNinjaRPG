@@ -6,7 +6,9 @@ import type {
   QueueKind,
   TimedMasteryName,
 } from "@/drizzle/constants";
+import { AWAY_TRAINING_SPEEDS, CombatStatNames } from "@/drizzle/constants";
 import type { UserQueue } from "@/drizzle/schema";
+import { isInArray } from "@/utils/array";
 import type {
   EnergyTrainingQueueEntry,
   MasteryTrainingQueueEntry,
@@ -104,7 +106,9 @@ export const queueHeadAfter = (
 export const toEnergyEntries = (
   rows: readonly Pick<UserQueue, "stat" | "energy">[],
 ): EnergyTrainingQueueEntry[] =>
-  rows.map((row) => ({ stat: row.stat as CombatStatName, energy: row.energy ?? 0 }));
+  rows
+    .filter((row) => row.energy !== null)
+    .map((row) => ({ stat: row.stat as CombatStatName, energy: row.energy ?? 0 }));
 
 export const toMasteryEntries = (
   rows: readonly Pick<UserQueue, "stat" | "speed">[],
@@ -136,6 +140,36 @@ type QueueOwner = {
   energyQueueHead: number;
   masteryQueueHead: number;
   elementalQueueHead?: number;
+};
+
+/** The last ENERGY row can hold a timed overflow session, separate from spendable slots. */
+export type AwayTraining = {
+  stat: CombatStatName;
+  speed: (typeof AWAY_TRAINING_SPEEDS)[number];
+  startsAt: Date;
+  finishesAt: Date;
+};
+export const getAwayTraining = (
+  user: Pick<QueueOwner, "queue" | "energyQueueHead">,
+): AwayTraining | undefined => {
+  const row = user.queue?.find(
+    (r) =>
+      r.kind === "ENERGY" && r.position > user.energyQueueHead && r.energy === null,
+  );
+  if (
+    !row ||
+    !isInArray(row.stat, CombatStatNames) ||
+    !row.startsAt ||
+    !row.finishesAt ||
+    !isInArray(row.speed, AWAY_TRAINING_SPEEDS)
+  )
+    return;
+  return {
+    stat: row.stat,
+    speed: row.speed,
+    startsAt: row.startsAt,
+    finishesAt: row.finishesAt,
+  };
 };
 
 /** The user's queued Energy training, oldest first. */

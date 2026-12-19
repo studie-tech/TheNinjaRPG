@@ -9,7 +9,9 @@ import {
   getSelectTrainedElementUserUpdate,
 } from "@/deltas/train";
 import {
+  AWAY_TRAINING_SPEEDS,
   BasicElementName,
+  CombatStatNames,
   getCombatStatCap,
   getUserCaps,
   MASTERY_QUEUE_KIND_LABELS,
@@ -32,6 +34,7 @@ import {
 } from "@/libs/quest";
 import { ISOLATED_PYRAMID_MESSAGE } from "@/libs/questRun";
 import {
+  getAwayTraining,
   getEnergyQueue,
   getMasteryQueue,
   isOrderedSubsequence,
@@ -43,6 +46,7 @@ import {
   applyMasteryTrainingGains,
   calcMasteryTrainingAmount,
   getMasteryTrainingState,
+  isStatTrainingCapped,
   masteryTrainingBlockMessage,
   masteryTrainingFields,
   masteryTrainingGainRoom,
@@ -51,6 +55,7 @@ import {
   statsPerEnergy,
   statTrainingBlockMessage,
   trainingEnergyMessage,
+  trainingSpeedSeconds,
 } from "@/libs/train";
 import { fetchAllGameSettings } from "@/queries/profile";
 import {
@@ -81,7 +86,7 @@ import { flushSafe } from "@/server/utils/sentry";
 import { editTrainingQueue } from "@/server/utils/userQueue";
 import { isInArray } from "@/utils/array";
 import { getQueueTotalCapacity, getQueueWaitingSlots } from "@/utils/paypal";
-import { secondsPassed } from "@/utils/time";
+import { secondsFromDate, secondsPassed } from "@/utils/time";
 import {
   energyTrainingQueueEntrySchema,
   masteryTrainingQueueEntrySchema,
@@ -93,6 +98,14 @@ import { userDeltaResponseSchema } from "@/validators/userCache";
 const MAX_QUEUE_WAITING_SLOTS = Math.max(...Object.values(QUEUE_WAITING_SLOTS));
 
 const updateEnergyTrainingQueueInputSchema = z.object({
+  away: z
+    .union([
+      z
+        .object({ stat: z.enum(CombatStatNames), speed: z.enum(AWAY_TRAINING_SPEEDS) })
+        .strict(),
+      z.object({ stop: z.date() }).strict(),
+    ])
+    .optional(),
   entries: z.array(energyTrainingQueueEntrySchema).max(1 + MAX_QUEUE_WAITING_SLOTS),
   expectedEntries: z
     .array(energyTrainingQueueEntrySchema)
@@ -189,12 +202,48 @@ export const trainRouter = createTRPCRouter({
       });
       if (!initialUser) return errorResponse("User not found");
       // Pure removals preserve the current activity without preparing an action recovery.
-      const readiness = !isOrderedSubsequence(input.entries, input.expectedEntries)
-        ? prepareActionReadiness(initialUser, settings)
-        : undefined;
+      const start = input.away && "stat" in input.away ? input.away : undefined;
+      if (
+        input.away &&
+        JSON.stringify(input.entries) !== JSON.stringify(input.expectedEntries)
+      )
+        return errorResponse("Change the Energy queue separately from away training");
+      const readiness =
+        start || !isOrderedSubsequence(input.entries, input.expectedEntries)
+          ? prepareActionReadiness(initialUser, settings)
+          : undefined;
       if (readiness?.error) return errorResponse(readiness.error);
       const user = readiness?.user ?? initialUser;
+      const now = new Date();
+      let away = getAwayTraining(user);
+      if (away && away.finishesAt <= now) away = undefined;
+      if (start) {
+        if (away) return errorResponse("Away training is already running");
+        const block = statTrainingBlockMessage(user);
+        if (block) return errorResponse(block);
+        if (isStatTrainingCapped(user, start.stat))
+          return errorResponse("Already capped");
+        const captcha = await trainingCaptchaMessage(ctx.drizzle, user, input.guess);
+        if (captcha) return errorResponse(captcha);
+        away = {
+          ...start,
+          startsAt: now,
+          finishesAt: secondsFromDate(trainingSpeedSeconds(start.speed), now),
+        };
+      } else if (input.away && "stop" in input.away) {
+        if (away?.startsAt.getTime() !== input.away.stop.getTime())
+          return errorResponse(
+            "Away training has changed. Please refresh and try again",
+          );
+        away = undefined;
+      }
+      const awayMessage = input.away
+        ? start
+          ? "Away training started"
+          : "Away training stopped"
+        : undefined;
       const result = await editTrainingQueue({
+        away,
         client: ctx.drizzle,
         user,
         kind: "ENERGY",
@@ -215,8 +264,8 @@ export const trainRouter = createTRPCRouter({
         messages: {
           stale: "Your training queue changed. Please refresh and try again",
           conflict: "Your training queue changed. Please try again",
-          saved: "Training queue saved",
-          cleared: "Training queue cleared",
+          saved: awayMessage ?? "Training queue saved",
+          cleared: awayMessage ?? "Training queue cleared",
         },
       });
       // Queuing energy (not clearing or reordering it) is a story lesson; the loaded

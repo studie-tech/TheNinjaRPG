@@ -141,10 +141,10 @@ export const useEnergyTrainingQueue = (
   const { mutate: saveQueue, isPending } =
     api.train.updateEnergyTrainingQueue.useMutation({
       onMutate: () => ({ revision: prepareUserUpdate() }),
-      onSuccess: (result) => {
+      onSuccess: (result, variables) => {
         showMutationToast(result, { hideSuccess: true });
         setError(result.success ? null : result.message);
-        if (result.success) onSaved?.();
+        if (result.success && !variables.away) onSaved?.();
       },
       onError: (cause) => setError(cause.message),
       onSettled: async (result, _error, variables, context) => {
@@ -155,7 +155,8 @@ export const useEnergyTrainingQueue = (
             revision: context?.revision,
             achievementProgress: result?.achievementProgress,
           }),
-          ...(variables.entries.length && (variables.guess || !result?.success)
+          ...((variables.entries.length || variables.away) &&
+          (variables.guess || !result?.success)
             ? [refreshCaptcha()]
             : []),
         ]);

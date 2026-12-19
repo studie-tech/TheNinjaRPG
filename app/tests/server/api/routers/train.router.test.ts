@@ -126,6 +126,70 @@ describeWithDatabase("Energy and mastery training against a real MySQL", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it("keeps one timed overflow session behind all normal slots and protects a replacement from stale stops", async () => {
+    await trainee({ level: 1, curEnergy: 0, regeneration: 0 });
+    const api = await caller();
+    const db = await getTestDatabase();
+    const edit = api.updateEnergyTrainingQueue;
+    const empty = { entries: [], expectedEntries: [] };
+    const away = { stat: "offence" as const, speed: "4hrs" as const };
+    const rows = () => db.select().from(userQueue).where(eq(userQueue.userId, USER_ID));
+    expect((await edit({ ...empty, away })).success).toBe(true);
+    const [first] = await rows();
+    expect(first!.finishesAt!.getTime() - first!.startsAt!.getTime()).toBe(
+      240 * MINUTE,
+    );
+    expect((await edit({ ...empty, away })).success).toBe(false);
+    const entries = [
+      { stat: "defence" as const, energy: 100 },
+      { stat: "offence" as const, energy: 100 },
+    ];
+    expect((await edit({ ...empty, entries })).success).toBe(true);
+    expect((await rows()).find((r) => r.speed)?.startsAt).toEqual(first!.startsAt);
+    expect((await edit({ expectedEntries: entries, entries })).success).toBe(true);
+    const stop = { stop: first!.startsAt! };
+    expect(
+      (await edit({ expectedEntries: entries, entries, away: stop })).success,
+    ).toBe(true);
+    expect(await rows()).toHaveLength(2);
+    expect((await edit({ expectedEntries: entries, entries, away })).success).toBe(
+      true,
+    );
+    expect(
+      (await edit({ expectedEntries: entries, entries, away: stop })).success,
+    ).toBe(false);
+    expect((await rows()).filter((r) => r.speed)).toHaveLength(1);
+  });
+
+  it.each([60, 250])(
+    "credits only elapsed overflow once after %i minutes and keeps the full bar",
+    async (minutes) => {
+      await trainee({ level: 1, curEnergy: 100, regeneration: 60 });
+      const db = await getTestDatabase();
+      const before = await readUser();
+      const now = minutesAgo(minutes);
+      await backdate({ regenAt: now, energyQueueTail: 1 });
+      await db.insert(userQueue).values({
+        id: "away",
+        userId: USER_ID,
+        kind: "ENERGY",
+        position: 1,
+        stat: "offence",
+        speed: "4hrs",
+        startsAt: now,
+        finishesAt: new Date(now.getTime() + 240 * MINUTE),
+      });
+      for (let i = 0; i < 2; i++)
+        await fetchUpdatedUser({ client: db, userId: USER_ID, forceRegen: true });
+      const after = await readUser();
+      expect(after.offence - before.offence).toBeCloseTo(
+        4.25 * Math.min(minutes / 240, 1),
+      );
+      expect(after.energyQueueHead).toBe(minutes >= 240 ? 1 : 0);
+      expect(after.curEnergy).toBe(100);
+    },
+  );
+
   it.each(["AWAKE", "ASLEEP"] as const)(
     "settles one-time %s queues offline without losing regenerated Energy to capacity",
     async (status) => {

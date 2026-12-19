@@ -5,7 +5,7 @@ import {
   STATS_PER_ENERGY,
   TERRITORY_WAR_BOOST_PERCENT,
 } from "@/drizzle/constants";
-import { settleEnergyTrainingQueue } from "@/libs/train";
+import { estimateAwayTraining, settleEnergyTrainingQueue } from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
 import { makeBattleUser } from "../../setup/combat";
 
@@ -72,3 +72,102 @@ it("requires the unboosted cost when Energy first becomes affordable on the expi
   expect(later.gains.strength).toBeCloseTo(room);
   expect(later.curEnergy).toBeCloseTo(0);
 });
+
+const away = {
+  stat: "strength" as const,
+  speed: "8hrs" as const,
+  startsAt: start,
+  finishesAt: after(480),
+};
+const resting = {
+  ...trainee(250),
+  strength: 0,
+  maxEnergy: 5050,
+  territoryWarBoostWindows: [],
+};
+it("uses only full overflow ticks after queued spends and the final refill, even over long absences", () => {
+  const entries = Array.from({ length: 2 }, () => ({
+    stat: "strength" as const,
+    energy: 5050,
+  }));
+  const result = settleEnergyTrainingQueue(
+    resting,
+    entries,
+    [],
+    20000,
+    undefined,
+    away,
+    after(20000),
+  );
+  expect(result.gains.strength).toBeCloseTo(
+    (10100 + ((417 * 5050) / 240) * 0.4) * STATS_PER_ENERGY,
+  );
+  expect(result.curEnergy).toBe(5050);
+  expect(result.consumed).toBe(3);
+});
+it("keeps split refreshes equivalent and limits the session to its own ticks", () => {
+  const user = { ...resting, status: "ASLEEP" as const, curEnergy: 5050 };
+  const session = {
+    ...away,
+    speed: "4hrs" as const,
+    startsAt: after(20),
+    finishesAt: after(260),
+  };
+  const first = settleEnergyTrainingQueue(
+    user,
+    [],
+    [],
+    100,
+    undefined,
+    session,
+    after(100),
+  );
+  expect(first.consumed).toBe(0);
+  const last = settleEnergyTrainingQueue(
+    { ...user, regenAt: after(100) },
+    [],
+    [],
+    200,
+    undefined,
+    session,
+    after(300),
+  );
+  expect(first.gains.strength! + last.gains.strength!).toBeCloseTo(
+    5050 * 0.5 * STATS_PER_ENERGY,
+  );
+  expect(last.consumed).toBe(1);
+  expect(last.curEnergy).toBe(5050);
+});
+it("limits away gains to actual regeneration, stat room and eligibility", () => {
+  const user = { ...resting, curEnergy: 5050, regeneration: 1 };
+  const run = (u: typeof user) =>
+    settleEnergyTrainingQueue(u, [], [], 100, undefined, away, after(100));
+  expect(run(user).gains.strength).toBeCloseTo(40 * STATS_PER_ENERGY);
+  expect(run({ ...user, isBanned: true }).completed).toHaveLength(0);
+  expect(run({ ...user, regeneration: 0 }).completed).toHaveLength(0);
+  expect(
+    run({ ...user, strength: getUserCaps(user.rank).gens_cap - 1 }).gains.strength,
+  ).toBeCloseTo(1);
+});
+
+it.each([
+  [2, "4hrs", 158],
+  [2, "8hrs", 298],
+  [6, "4hrs", 83],
+  [6, "8hrs", 238],
+] as const)(
+  "estimates spare recovery after %i full bars over %s",
+  (count, speed, expected) => {
+    const entries = Array.from({ length: count }, () => ({
+      stat: "strength" as const,
+      energy: 5050,
+    }));
+    const estimate = estimateAwayTraining(
+      { maxEnergy: 5050, regeneration: 250 },
+      0,
+      entries,
+      speed,
+    );
+    expect(Math.round(estimate)).toBe(expected);
+  },
+);

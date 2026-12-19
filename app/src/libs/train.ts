@@ -7,6 +7,7 @@ import type {
   TrainingSpeed,
 } from "@/drizzle/constants";
 import {
+  AWAY_TRAINING_EFFICIENCY,
   BasicElementName,
   CombatStatNames,
   ELITE_JONIN_JUTSU_TRAIN_TIME_MULTIPLIER,
@@ -41,6 +42,8 @@ import {
 import { masteryGainRoom } from "@/libs/masteryProgression";
 import { getPvpBoost } from "@/libs/pvpExperience";
 import {
+  type AwayTraining,
+  getAwayTraining,
   liveQueueRows,
   queueHeadAfter,
   rescheduleQueue,
@@ -706,6 +709,42 @@ export const settleMasteryTrainingQueue = (
   };
 };
 
+/** Per full overflow tick, limit eligible recovery to one bar per four hours. */
+export const awayTrainingEnergy = (
+  capacity: number,
+  regeneration: number,
+  speed: AwayTraining["speed"],
+) =>
+  Math.max(
+    0,
+    Math.min(regeneration, (capacity * REGEN_SECONDS) / trainingSpeedSeconds("4hrs")),
+  ) * AWAY_TRAINING_EFFICIENCY[speed];
+
+/** Estimate base stats at a steady recovery rate. Actual settlement also checks caps and timed bonuses. */
+export function estimateAwayTraining(
+  user: Pick<UserData, "maxEnergy" | "regeneration">,
+  available: number,
+  queue: readonly EnergyTrainingQueueEntry[],
+  speed: AwayTraining["speed"],
+) {
+  const { maxEnergy, regeneration } = user;
+  if (regeneration <= 0) return 0;
+  let remaining = trainingSpeedSeconds(speed) / REGEN_SECONDS;
+  let balance = available;
+  for (const entry of queue) {
+    const cost = Math.min(entry.energy, maxEnergy);
+    const ticks = Math.max(0, Math.ceil((cost - balance) / regeneration));
+    remaining -= ticks;
+    balance = Math.min(maxEnergy, balance + ticks * regeneration) - cost;
+  }
+  remaining -= Math.ceil((maxEnergy - balance) / regeneration);
+  return (
+    Math.max(0, remaining) *
+    awayTrainingEnergy(maxEnergy, regeneration, speed) *
+    STATS_PER_ENERGY
+  );
+}
+
 /**
  * Settle one-time entries (`queue`, oldest first) chronologically, so offline spending
  * frees capacity for later ticks.
@@ -720,6 +759,8 @@ export const settleEnergyTrainingQueue = (
   ticks: number,
   regenerationGain = (fromTick: number, toTick: number) =>
     (toTick - fromTick) * user.regeneration,
+  away?: AwayTraining,
+  now = new Date(),
 ) => {
   const entries = [...queue];
   const gains: Partial<Record<CombatStatName, number>> = {};
@@ -786,9 +827,45 @@ export const settleEnergyTrainingQueue = (
     completed.push({ stat: entry.stat, amount });
     entries.shift();
   }
+  let retireAway = false;
+  if (away && entries.length === 0) {
+    const { stat, speed, startsAt, finishesAt } = away;
+    const room = Math.max(
+      0,
+      getCombatStatCap(caps, stat) - user[stat] - (gains[stat] ?? 0),
+    );
+    const tickMs = REGEN_SECONDS * 1000;
+    const from = ticks - remainingTicks;
+    // Only whole regeneration ticks after the normal queue and the final refill count.
+    // The existing guarded regenAt watermark also covers partial sessions across refreshes.
+    const first = Math.max(from, Math.floor((startsAt.getTime() - regenAt) / tickMs));
+    const end = Math.min(ticks, Math.floor((finishesAt.getTime() - regenAt) / tickMs));
+    let amount = 0;
+    if (canTrain && room > 0 && first < end) {
+      let balance = Math.min(user.maxEnergy, energy + regenerationGain(from, first));
+      let tickRate = rateAtTick(first + 1);
+      for (let tick = first + 1; tick <= end && amount < room; tick++) {
+        if (rateChangeTicks.includes(tick)) tickRate = rateAtTick(tick);
+        const gain = regenerationGain(tick - 1, tick);
+        if (balance < user.maxEnergy) {
+          balance = Math.min(user.maxEnergy, balance + gain);
+          continue;
+        }
+        amount = Math.min(
+          room,
+          amount + awayTrainingEnergy(user.maxEnergy, gain, speed) * tickRate,
+        );
+      }
+    }
+    if (amount > 0) {
+      gains[stat] = (gains[stat] ?? 0) + amount;
+      completed.push({ stat, amount });
+    }
+    retireAway = finishesAt <= now || amount >= room;
+  }
   return {
     /** Entries taken off the front of the queue: trained or dropped as capped */
-    consumed: queue.length - entries.length,
+    consumed: queue.length - entries.length + Number(retireAway),
     remaining: entries,
     curEnergy: Math.min(
       user.maxEnergy,
@@ -822,6 +899,8 @@ export const settleQueuedTraining = (
         settings,
         ticks,
         regenerationGain,
+        getAwayTraining({ energyQueueHead: user.energyQueueHead, queue: energyRows }),
+        now,
       )
     : null;
   const update: Partial<UserData> = {};
