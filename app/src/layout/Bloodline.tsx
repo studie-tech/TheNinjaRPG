@@ -119,7 +119,7 @@ export const PurchaseBloodline: React.FC<PurchaseBloodlineProps> = (props) => {
             onToggle={(e) => setCompare(e.currentTarget.open)}
           >
             <summary className="text-primary cursor-pointer font-semibold">
-              Choose a bloodline or try your luck?
+              How do I get a bloodline?
             </summary>
             {access.isError ? (
               <Button onClick={() => void access.refetch()}>Retry comparison</Button>
@@ -130,7 +130,8 @@ export const PurchaseBloodline: React.FC<PurchaseBloodlineProps> = (props) => {
                 <p>
                   <b>Choose your bloodline · {cost + info.removal} points</b>
                   <br />
-                  Pick an available {rank}-rank bloodline for {cost} reputation points.
+                  Choose an available {rank}-rank bloodline below. You get exactly the
+                  one you select.
                   {userData.bloodlineId &&
                     ` Removing your current bloodline first costs ${info.removal} points.`}
                 </p>
@@ -139,8 +140,8 @@ export const PurchaseBloodline: React.FC<PurchaseBloodlineProps> = (props) => {
                     <p>
                       <b>Try a random bloodline</b>
                       <br />
-                      Using a bloodline item is called a “roll”. The game picks the
-                      result for you.
+                      Use an item instead of choosing. This is called a “roll” because
+                      the game picks a result at random.
                     </p>
                     {info.rolls
                       .filter((r) => r.rank === rank)
@@ -155,8 +156,9 @@ export const PurchaseBloodline: React.FC<PurchaseBloodlineProps> = (props) => {
                                 {r.chance === 100
                                   ? `You always get a ${rank}-rank bloodline.`
                                   : `${r.chance}% chance to get a ${rank}-rank bloodline. Otherwise you get none.`}{" "}
-                                {Number((r.chance / r.pool.length).toFixed(3))}% chance
-                                for any one specific bloodline.
+                                Each of the {r.pool.length} possible bloodlines has a{" "}
+                                {Number((r.chance / r.pool.length).toPrecision(3))}%
+                                chance.
                               </p>
                               <details>
                                 <summary className="text-primary cursor-pointer font-semibold">
