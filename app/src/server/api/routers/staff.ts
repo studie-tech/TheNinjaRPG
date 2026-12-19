@@ -53,6 +53,7 @@ import { deleteBattleQueueMembersForUser } from "@/queries/clan";
 import { deleteBattleById } from "@/queries/combat";
 import { renameCosmetics } from "@/queries/cosmetic";
 import { renameCraftingServices } from "@/queries/craftingServices";
+import { renameFlows } from "@/queries/economy";
 import { findHuntingSessionForUser } from "@/queries/hunting";
 import { renameParentalContact } from "@/queries/parentalControls";
 import {
@@ -901,6 +902,7 @@ export const staffRouter = createTRPCRouter({
         updateUserRequestForUpdateUserId2(ctx.drizzle, input),
         updateLinkPromotionForUpdateUserId(ctx.drizzle, input),
         updateLinkPromotionForUpdateUserId2(ctx.drizzle, input),
+        renameFlows(ctx.drizzle, input),
         updateUserVoteForUpdateUserId(ctx.drizzle, input),
         updatePollForUpdateUserId(ctx.drizzle, input),
         updatePollOptionForUpdateUserId(ctx.drizzle, input),

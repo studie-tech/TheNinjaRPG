@@ -2,6 +2,7 @@ import type Stripe from "stripe";
 import { FEDERAL_MONTHLY_USD_CENTS, type FederalStatus } from "@/drizzle/constants";
 import type { stripeCheckout, stripePayment } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
+import { recordFlow } from "@/queries/economy";
 import {
   executeResultForClaim,
   executeResultForUpgradeStripeFederalWithReps,
@@ -93,6 +94,8 @@ export const grantStripeReceipt = async (
       }
       // The marker and credit commit together; an interrupted response can safely retry.
       const result = await executeResultForClaim(client, receipt);
+      if (result.rowsAffected > 0 && !stored.isSandbox)
+        await recordFlow(client, recipientId, "Stripe", stored.reputationPoints);
       if (result.rowsAffected === 0) {
         const current = await findStripePaymentForGrantStripeReceipt(client, receipt);
         if (!current?.grantedAt && !(await isRetiredStoreUserId(client, recipientId)))

@@ -30,6 +30,7 @@ import {
   deleteUnlinkedAdClickForWithdrawnConsent,
   insertAdClickForTrackVisitor,
 } from "@/queries/adConversions";
+import { recordFlow } from "@/queries/economy";
 import {
   deleteEmailReminderForDeleteEmailReminder,
   fetchEmailReminder,
@@ -457,6 +458,17 @@ export const miscRouter = createTRPCRouter({
         updateUserDataForAwardReputation(ctx.drizzle, input),
       ]);
 
+      if (input.reputationAmount && credited.rowsAffected === users.length)
+        await Promise.all(
+          users.map((user) =>
+            recordFlow(
+              ctx.drizzle,
+              user.userId,
+              "Staff grants",
+              input.reputationAmount,
+            ),
+          ),
+        );
       return {
         success: true,
         // Reputation changes advance quest and achievement objectives on the next profile fetch.

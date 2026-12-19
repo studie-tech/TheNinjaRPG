@@ -55,6 +55,7 @@ import {
   TUTORIAL_STEPS_FINGERPRINT,
   UserRanks,
   VILLAGE_SYNDICATE_ID,
+  VOTE_REWARD_REPUTATION,
 } from "@/drizzle/constants";
 import {
   type Bloodline,
@@ -183,6 +184,7 @@ import { incrementUserBank } from "@/queries/bank";
 import { updateSpriteWardrobe } from "@/queries/characterSprites";
 import { fetchClan } from "@/queries/clan";
 import { claimDungeonQueue, findActiveDungeonRun } from "@/queries/dungeon";
+import { recordFlow } from "@/queries/economy";
 import { listHuntingHabitats } from "@/queries/hunting";
 import { fetchItem, insertUserItems } from "@/queries/item";
 import {
@@ -2662,6 +2664,7 @@ export const profileRouter = createTRPCRouter({
       if (claim.rowsAffected === 0) {
         return errorResponse("Votes already claimed");
       }
+      await recordFlow(ctx.drizzle, ctx.userId, "Votes", VOTE_REWARD_REPUTATION);
       return {
         success: true,
         message: "Successfully claimed reputation points for voting",
