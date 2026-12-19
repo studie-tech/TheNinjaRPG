@@ -86,10 +86,10 @@ export const retargetHumanMotion = (
 // Degrees of outward swing for free hands. A flared hem needs more room
 // near rest than when the hands rise above the waist on a run.
 const swing = {
-  male: { idle: 5, walk: 4, jog: 2, sprint: 4, combat: 0 },
-  female: { idle: 5.6, walk: 4.7, jog: 2, sprint: 5, combat: 0 },
-  apron: { idle: 13.8, walk: 12.5, jog: 11, sprint: 12, combat: 10 },
-  kimono: { idle: 18.5, walk: 16, jog: 12, sprint: 15, combat: 14.5 },
+  male: { idle: 5, walk: 4, jog: 6.2, sprint: 4, combat: 0 },
+  female: { idle: 5.6, walk: 7.6, jog: 8, sprint: 5, combat: 0 },
+  apron: { idle: 13.8, walk: 16, jog: 14, sprint: 12, combat: 10 },
+  kimono: { idle: 18.5, walk: 18.5, jog: 15, sprint: 15, combat: 14.5 },
 };
 
 const clearHem = (
@@ -109,6 +109,10 @@ const clearHem = (
   const match = /^(arm|elbow|hand)(-?1)\.quaternion$/.exec(track.name);
   if (!match) return;
   const side = Number(match[2]);
+  // Only the left thigh carries a pouch. At walking speed both wrists
+  // pass close to the belt, but the free arm clears it on a run.
+  const running = name === "jog" || name === "sprint";
+  if (clearance === "pouch" && side < 0 && running) return;
   const degrees = swing[clearance === "pouch" ? body : clearance][name];
   if (!degrees) return;
   const upper = match[1] === "arm",
@@ -117,9 +121,9 @@ const clearHem = (
   // thigh. During a sprint the bent forearm passes in front of the hip.
   const roll = degrees * (upper ? 0.94 : elbow ? 0.26 : -0.68);
   const yaw =
-    upper && (name === "jog" || name === "sprint")
+    upper && running
       ? roll * 0.75
-      : elbow && name === "sprint"
+      : elbow && name === "sprint" && clearance !== "pouch"
         ? 11
         : 0;
   const axis = new Vector3(0, yaw, roll);

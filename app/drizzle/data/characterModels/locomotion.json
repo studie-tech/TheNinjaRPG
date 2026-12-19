@@ -1,14 +1,14 @@
 {
   "female": {
-    "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPt0gmqpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
-    "sha256": "44aa2d3185ff0b4c5a0a22f8e82263fa1ffcc8ab882a5d8e5ddef8aa38c75820",
-    "bytes": 146540,
-    "decodedBytes": 238500
+    "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXPP93yIqIOpAoLKbZ4nW9Rsil2V67yuFwQhq",
+    "sha256": "2b0aff89493d4d322c097c67569598c7bedc293ddf57082cf8050c3db13aa3bc",
+    "bytes": 151205,
+    "decodedBytes": 238532
   },
   "male": {
-    "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJC0RzIk26OYrIJuNP1pvSyz29edFtKbngjRcA",
-    "sha256": "dbab4abf2b01caf793aea7017d65ba0e3d0ce1ac2d3c73133747c7a4389c71c0",
-    "bytes": 146675,
-    "decodedBytes": 238744
+    "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1PrAZP6bo95WClq4K0wxZUmJcvThgdVenO3P",
+    "sha256": "b26c330008bbad7aa62610ba059b0e4d0ba471a3400be6b069e0a0cd516bedea",
+    "bytes": 151344,
+    "decodedBytes": 238780
   }
 }
