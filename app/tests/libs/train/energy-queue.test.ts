@@ -7,7 +7,11 @@ import {
 } from "@/drizzle/constants";
 import { getTimedRegenerationGain } from "@/libs/timedBuffs";
 import { regenerationBuffs } from "@/libs/titles";
-import { estimateAwayTraining, settleEnergyTrainingQueue } from "@/libs/train";
+import {
+  awayTrainingEnergy,
+  estimateAwayTraining,
+  settleEnergyTrainingQueue,
+} from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
 import { IncreaseRegenerationTag } from "@/validators/combat";
 import { makeBattleUser } from "../../setup/combat";
@@ -285,3 +289,65 @@ it.each([
     expect(Math.round(estimate)).toBe(expected);
   },
 );
+
+it("matches one-pass and split away settlement across a village loyalty statGains threshold", () => {
+  const joinedVillageAt = new Date(start.getTime() - (20 * 24 - 1) * 3600 * 1000);
+  const away = {
+    stat: "strength" as const,
+    speed: "4hrs" as const,
+    startsAt: start,
+    finishesAt: after(240),
+  };
+  const user: NonNullable<UserWithRelations> = {
+    ...trainee(10),
+    curEnergy: 1000,
+    maxEnergy: 1000,
+    strength: 0,
+    territoryWarBoostWindows: [],
+    villageId: "village-1",
+    isOutlaw: false,
+    joinedVillageAt,
+  };
+
+  const single = settleEnergyTrainingQueue(
+    user,
+    [],
+    [],
+    240,
+    undefined,
+    away,
+    away.finishesAt,
+  );
+  const splitAt = after(120);
+  const firstHalf = settleEnergyTrainingQueue(
+    user,
+    [],
+    [],
+    120,
+    undefined,
+    away,
+    splitAt,
+  );
+  const secondHalf = settleEnergyTrainingQueue(
+    {
+      ...user,
+      curEnergy: firstHalf.curEnergy,
+      regenAt: splitAt,
+      strength: user.strength + (firstHalf.gains.strength ?? 0),
+    },
+    [],
+    [],
+    120,
+    undefined,
+    away,
+    away.finishesAt,
+  );
+
+  // Ticks 1..59 settle before day 20 (1.0x) and ticks 60..240 settle at/after day 20 (1.05x).
+  const perTickBase = awayTrainingEnergy(1000, 10, "4hrs") * STATS_PER_ENERGY;
+  const expected = 59 * perTickBase + 181 * perTickBase * 1.05;
+  expect(single.gains.strength).toBeCloseTo(expected, 6);
+  expect(
+    (firstHalf.gains.strength ?? 0) + (secondHalf.gains.strength ?? 0),
+  ).toBeCloseTo(single.gains.strength ?? 0, 6);
+});

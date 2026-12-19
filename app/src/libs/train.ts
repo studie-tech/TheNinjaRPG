@@ -28,6 +28,7 @@ import {
   STATS_PER_ENERGY,
   TRAINING_SPEED_CONFIG,
   VILLAGE_LEAVE_REQUIRED_RANK,
+  VILLAGE_LOYALTY_TIERS,
   VILLAGE_REDUCED_GAINS_DAYS,
   VILLAGE_REDUCED_GAINS_FACTOR,
 } from "@/drizzle/constants";
@@ -60,7 +61,7 @@ import {
 import { getVillageLoyaltyBonuses, percentageMultiplier } from "@/libs/villageLoyalty";
 import type { UserWithRelations } from "@/routers/profile";
 import { isInArray } from "@/utils/array";
-import { secondsFromDate, secondsPassed } from "@/utils/time";
+import { DAY_S, secondsFromDate, secondsPassed } from "@/utils/time";
 import { countBoostingShrines, getShrineBoost, getStrucBoost } from "@/utils/village";
 import type {
   EnergyTrainingQueueEntry,
@@ -773,8 +774,22 @@ export const settleEnergyTrainingQueue = (
   const tickMs = REGEN_SECONDS * 1000;
   const toBoundaryTick = (date: Date | string | number) =>
     Math.ceil((new Date(date).getTime() - regenAt) / tickMs);
-  const rateChangeTicks = territoryWarBoostWindows(user)
-    .flatMap(({ startsAt, endsAt }) => [startsAt, endsAt])
+  const joinedAt =
+    !user.isOutlaw && user.villageId
+      ? new Date(user.joinedVillageAt).getTime()
+      : Number.NaN;
+  const loyaltyStatChangeDates = Number.isFinite(joinedAt)
+    ? VILLAGE_LOYALTY_TIERS.filter((tier) => tier.bonus === "statGains").map(
+        (tier) => joinedAt + tier.days * DAY_S * 1000,
+      )
+    : [];
+  const rateChangeTicks = [
+    ...territoryWarBoostWindows(user).flatMap(({ startsAt, endsAt }) => [
+      startsAt,
+      endsAt,
+    ]),
+    ...loyaltyStatChangeDates,
+  ]
     .map(toBoundaryTick)
     .filter((tick) => tick > 0 && tick <= ticks)
     .sort((a, b) => a - b);
