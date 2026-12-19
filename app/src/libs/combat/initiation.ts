@@ -167,10 +167,7 @@ export const settleQueuedBattleTraining = (
       regenerationGain,
     );
     if (!energy && !mastery && !isTournamentGame) return [];
-    const amount = Object.values(energy?.gains ?? {}).reduce(
-      (sum, gain) => sum + gain,
-      0,
-    );
+    const amount = energy?.totalGain ?? 0;
     const minutes =
       mastery?.completed.reduce((sum, entry) => sum + entry.minutes, 0) ?? 0;
     if (energy) {

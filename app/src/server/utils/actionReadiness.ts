@@ -182,10 +182,7 @@ export const prepareActionReadiness = <T extends UserData>(
         eq(userData.rank, initial.rank),
         eq(userData.isOutlaw, initial.isOutlaw),
       );
-      const amount = Object.values(queued.energy.gains).reduce(
-        (sum, gain) => sum + gain,
-        0,
-      );
+      const amount = queued.energy.totalGain;
       user.curEnergy = queued.energy.curEnergy;
       user.energyQueueHead = queued.energy.head;
       user.experience = Math.round(initial.experience + amount);

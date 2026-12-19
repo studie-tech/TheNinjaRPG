@@ -3714,10 +3714,7 @@ const fetchUpdatedUserOnce = async (
         queuedTraining?.curEnergy ?? Math.min(user.curEnergy + regen, user.maxEnergy);
       if (queuedTraining) {
         user.energyQueueHead = queuedTraining.head;
-        const trained = Object.values(queuedTraining.gains).reduce(
-          (sum, amount) => sum + amount,
-          0,
-        );
+        const trained = queuedTraining.totalGain;
         for (const [stat, amount] of Object.entries(queuedTraining.gains)) {
           user[stat as CombatStatName] += amount;
         }
@@ -3784,10 +3781,7 @@ const fetchUpdatedUserOnce = async (
             settlement.hasRejectedPassiveRegen = true;
             return null;
           }
-          if (
-            user.activePetId &&
-            Object.values(queuedTraining?.gains ?? {}).some((amount) => amount > 0)
-          ) {
+          if (user.activePetId && (queuedTraining?.totalGain ?? 0) > 0) {
             // Live companion eligibility is evaluated by SQL; the loaded pet XP bank is stale after this grant.
             // Selecting a first companion advances the guarded owner snapshot, so a missing companion grants nothing.
             user.requiresProgressionRefresh = true;
@@ -4065,9 +4059,7 @@ const persistPassiveRegenToDb = async ({
       derivedUserUpdate[stat] = user[stat as CombatStatName];
     }
     derivedUserUpdate.experience = user.experience;
-    derivedUserUpdate.petExperience = petExperienceGainSql(
-      Object.values(queuedTraining.gains).reduce((sum, amount) => sum + amount, 0),
-    );
+    derivedUserUpdate.petExperience = petExperienceGainSql(queuedTraining.totalGain);
   }
 
   if (queuedMastery) {

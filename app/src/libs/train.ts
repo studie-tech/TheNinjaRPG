@@ -764,20 +764,22 @@ export const settleEnergyTrainingQueue = (
 ) => {
   const entries = [...queue];
   const gains: Partial<Record<CombatStatName, number>> = {};
+  let totalGain = 0;
   const completed: { stat: CombatStatName; amount: number; speed?: TrainingSpeed }[] =
     [];
   let energy = Math.min(user.curEnergy, user.maxEnergy);
   let remainingTicks = ticks;
   const regenAt = user.regenAt?.getTime() ?? Date.now();
+  const tickMs = REGEN_SECONDS * 1000;
+  const toBoundaryTick = (date: Date | string | number) =>
+    Math.ceil((new Date(date).getTime() - regenAt) / tickMs);
   const rateChangeTicks = territoryWarBoostWindows(user)
     .flatMap(({ startsAt, endsAt }) => [startsAt, endsAt])
-    .map((date) =>
-      Math.ceil((new Date(date).getTime() - regenAt) / (REGEN_SECONDS * 1000)),
-    )
+    .map(toBoundaryTick)
     .filter((tick) => tick > 0 && tick <= ticks)
     .sort((a, b) => a - b);
   const rateAtTick = (tick: number) =>
-    statsPerEnergy(user, settings, new Date(regenAt + tick * REGEN_SECONDS * 1000));
+    statsPerEnergy(user, settings, new Date(regenAt + tick * tickMs));
   let rate = rateAtTick(0);
   // Sleeping is permitted for a previously authorized queue; all other training guards apply.
   const canTrain = !statTrainingBlockMessage({
@@ -825,6 +827,7 @@ export const settleEnergyTrainingQueue = (
     energy -= spent;
     const amount = Math.min(room, spent * rate);
     gains[entry.stat] = (gains[entry.stat] ?? 0) + amount;
+    totalGain += amount;
     completed.push({ stat: entry.stat, amount });
     entries.shift();
   }
@@ -835,7 +838,6 @@ export const settleEnergyTrainingQueue = (
       0,
       getCombatStatCap(caps, stat) - user[stat] - (gains[stat] ?? 0),
     );
-    const tickMs = REGEN_SECONDS * 1000;
     const from = ticks - remainingTicks;
     // Only whole regeneration ticks after the normal queue and the final refill count.
     // The existing guarded regenAt watermark also covers partial sessions across refreshes.
@@ -861,27 +863,21 @@ export const settleEnergyTrainingQueue = (
         }
       }
       if (overflowStart <= end) {
-        const boundaries = new Set<number>([overflowStart, end + 1]);
-        for (const tick of rateChangeTicks) {
+        const boundaries = new Set<number>([end + 1]);
+        const addBoundary = (tick: number) => {
           if (tick > overflowStart && tick <= end) boundaries.add(tick);
-        }
+        };
+        for (const tick of rateChangeTicks) addBoundary(tick);
         for (const buff of user.raidBuffs ?? []) {
-          for (const date of [buff.createdAt, buff.expiresAt]) {
-            const tick = Math.ceil((new Date(date).getTime() - regenAt) / tickMs);
-            if (tick > overflowStart && tick <= end) boundaries.add(tick);
-          }
+          addBoundary(toBoundaryTick(buff.createdAt));
+          addBoundary(toBoundaryTick(buff.expiresAt));
         }
         for (const title of user.titles ?? []) {
-          const tick = Math.ceil(
-            (new Date(title.createdAt).getTime() - regenAt) / tickMs,
-          );
-          if (tick > overflowStart && tick <= end) boundaries.add(tick);
+          addBoundary(toBoundaryTick(title.createdAt));
         }
-        const ordered = [...boundaries].sort((a, b) => a - b);
-        for (let i = 0; i < ordered.length - 1 && amount < room; i++) {
-          const segStart = ordered[i];
-          const segEnd = ordered[i + 1];
-          if (segStart === undefined || segEnd === undefined) continue;
+        let segStart = overflowStart;
+        for (const segEnd of [...boundaries].sort((a, b) => a - b)) {
+          if (amount >= room) break;
           const count = segEnd - segStart;
           const tickRate = rateAtTick(segStart);
           const tickGain = regenerationGain(segStart - 1, segStart);
@@ -909,12 +905,14 @@ export const settleEnergyTrainingQueue = (
               );
             }
           }
+          segStart = segEnd;
         }
       }
     }
     retireAway = finishesAt <= now || amount >= room;
     if (amount > 0) {
       gains[stat] = (gains[stat] ?? 0) + amount;
+      totalGain += amount;
       // Record training history only when the away session retires rather than on partial refreshes.
       if (retireAway) completed.push({ stat, amount, speed });
     }
@@ -928,6 +926,7 @@ export const settleEnergyTrainingQueue = (
       energy + regenerationGain(ticks - remainingTicks, ticks),
     ),
     gains,
+    totalGain,
     completed,
   };
 };

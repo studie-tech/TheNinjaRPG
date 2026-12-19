@@ -667,7 +667,7 @@ function AwayTrainingPanel({
         )}
         <Button
           className="w-full gap-2"
-          disabled={pending || isStatTrainingCapped(user, stat)}
+          disabled={pending}
           onClick={() => change({ stat, speed })}
         >
           <Timer className="size-4" />
@@ -796,7 +796,6 @@ const StatsTraining: React.FC<
   const enqueueStat = (stat: CombatStatName, amount: number) => {
     setEnergyQueueErrorSource("queue");
     actionFeedback.clear();
-    clearEnergyQueueError();
     queueStatTraining({
       expectedEntries: energyEntries,
       entries: [...energyEntries, { stat, energy: amount }],
@@ -1151,7 +1150,7 @@ const StatsTraining: React.FC<
                           eligibility ??
                           (overCap ? "Already capped" : null) ??
                           (isQueueingStats
-                            ? energyQueueLength >= getQueueTotalCapacity(userData)
+                            ? isQueueFull
                               ? "Energy queue is full"
                               : !Number.isInteger(trainingEnergy) ||
                                   trainingEnergy <= 0 ||
@@ -1213,7 +1212,6 @@ const StatsTraining: React.FC<
                 setEnergyQueueErrorSource("away");
                 setQueueOffer(null);
                 actionFeedback.clear();
-                clearEnergyQueueError();
                 queueStatTraining({
                   entries: energyEntries,
                   expectedEntries: energyEntries,

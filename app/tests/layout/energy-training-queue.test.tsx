@@ -207,12 +207,13 @@ describe("Energy queue captcha recovery", () => {
         expect.objectContaining({ guess: "first challenge" }),
       );
       await act(async () => {
+        const context = mocks.callbacks?.onMutate();
         mocks.callbacks?.onSuccess(result, mocks.mutate.mock.lastCall?.[0]);
         await mocks.callbacks?.onSettled(
           result,
           null,
           mocks.mutate.mock.lastCall?.[0],
-          mocks.callbacks?.onMutate(),
+          context,
         );
       });
       expect(refreshCaptcha).toHaveBeenCalledTimes(1);

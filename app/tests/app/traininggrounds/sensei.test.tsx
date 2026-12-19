@@ -111,8 +111,12 @@ beforeEach(() => {
   });
 });
 
+let activeQueryClient: QueryClient | null = null;
+
 afterEach(async () => {
   cleanup();
+  activeQueryClient?.clear();
+  activeQueryClient = null;
   await flushRadixFocus();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
@@ -266,47 +270,67 @@ const buildStatsUser = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const renderStatsTraining = (initialUser: ReturnType<typeof buildStatsUser>) => {
+  vi.spyOn(ContentBox, "default").mockImplementation(
+    ({ children, title, topRightContent }) => (
+      <section aria-label={String(title)}>
+        {topRightContent}
+        {children}
+      </section>
+    ),
+  );
+  let currentUser = initialUser;
+  const setUser = (nextUser: ReturnType<typeof buildStatsUser>) => {
+    currentUser = nextUser;
+    mockUserContextValue({
+      data: currentUser,
+      timeDiff: 0,
+      prepareUserUpdate: vi.fn(),
+      updateUser: vi.fn(async () => undefined),
+    } as never);
+  };
+  setUser(initialUser);
+  vi.spyOn(UserContext, "useRequireInVillage").mockImplementation(
+    () =>
+      ({
+        userData: currentUser,
+        timeDiff: 0,
+        access: true,
+      }) as never,
+  );
+  localStorage.setItem("trainingTab:viewer", "Stats");
+  const queryClient = new QueryClient();
+  activeQueryClient = queryClient;
+  const tree = () => (
+    <QueryClientProvider client={queryClient}>
+      <AppRouterContext.Provider value={{} as never}>
+        <Training />
+      </AppRouterContext.Provider>
+    </QueryClientProvider>
+  );
+  const view = render(tree());
+  return {
+    view,
+    rerenderWithUser: (nextUser: ReturnType<typeof buildStatsUser>) => {
+      setUser(nextUser);
+      view.rerender(tree());
+    },
+  };
+};
+
 it.each([
   { curEnergy: 100, requested: 150, expectsSuggestion: false },
   { curEnergy: 40, requested: 80, expectsSuggestion: true },
 ])(
   "offers queueing only while Energy is refilling (curEnergy=$curEnergy, requested=$requested)",
   ({ curEnergy, requested, expectsSuggestion }) => {
-    vi.spyOn(ContentBox, "default").mockImplementation(
-      ({ children, title, topRightContent }) => (
-        <section aria-label={String(title)}>
-          {topRightContent}
-          {children}
-        </section>
-      ),
-    );
-    const trainingUser = buildStatsUser({ curEnergy });
-    mockUserContextValue({
-      data: trainingUser,
-      timeDiff: 0,
-      prepareUserUpdate: vi.fn(),
-      updateUser: vi.fn(async () => undefined),
-    } as never);
-    vi.spyOn(UserContext, "useRequireInVillage").mockReturnValue({
-      userData: trainingUser,
-      timeDiff: 0,
-      access: true,
-    } as never);
     const startTraining = vi.fn();
     Object.assign(client.api.train, {
       startTraining: {
         useMutation: () => ({ mutate: startTraining, isPending: false }),
       },
     });
-    localStorage.setItem("trainingTab:viewer", "Stats");
-    const queryClient = new QueryClient();
-    const view = render(
-      <QueryClientProvider client={queryClient}>
-        <AppRouterContext.Provider value={{} as never}>
-          <Training />
-        </AppRouterContext.Provider>
-      </QueryClientProvider>,
-    );
+    const { view } = renderStatsTraining(buildStatsUser({ curEnergy }));
     const energyInput = view.getByLabelText("Energy to spend");
     fireEvent.input(energyInput, { target: { value: String(requested) } });
     fireEvent.click(document.getElementById("tutorial-traininggrounds-offence")!);
@@ -320,40 +344,12 @@ it.each([
       });
       expect(view.queryByText("Energy is refilling")).toBeNull();
     }
-    cleanup();
-    queryClient.clear();
   },
 );
 
 it("counts active away training in the Stats tab and keeps it stoppable behind a captcha gate", () => {
   const startsAt = new Date(Date.now() - 60_000);
   const finishesAt = new Date(Date.now() + 3_600_000);
-  const trainingUser = buildStatsUser({
-    dailyTrainings: 12,
-    queue: [
-      { kind: "ENERGY", position: 1, stat: "offence", energy: 100 },
-      {
-        kind: "ENERGY",
-        position: 2,
-        stat: "defence",
-        energy: null,
-        speed: "4hrs",
-        startsAt,
-        finishesAt,
-      },
-    ],
-  });
-  mockUserContextValue({
-    data: trainingUser,
-    timeDiff: 0,
-    prepareUserUpdate: vi.fn(),
-    updateUser: vi.fn(async () => undefined),
-  } as never);
-  vi.spyOn(UserContext, "useRequireInVillage").mockReturnValue({
-    userData: trainingUser,
-    timeDiff: 0,
-    access: true,
-  } as never);
   const saveQueue = vi.fn();
   Object.assign(client.api.misc, {
     getCaptcha: {
@@ -365,14 +361,22 @@ it("counts active away training in the Stats tab and keeps it stoppable behind a
       useMutation: () => ({ mutate: saveQueue, isPending: false }),
     },
   });
-  localStorage.setItem("trainingTab:viewer", "Stats");
-  const queryClient = new QueryClient();
-  const view = render(
-    <QueryClientProvider client={queryClient}>
-      <AppRouterContext.Provider value={{} as never}>
-        <Training />
-      </AppRouterContext.Provider>
-    </QueryClientProvider>,
+  const { view, rerenderWithUser } = renderStatsTraining(
+    buildStatsUser({
+      dailyTrainings: 12,
+      queue: [
+        { kind: "ENERGY", position: 1, stat: "offence", energy: 100 },
+        {
+          kind: "ENERGY",
+          position: 2,
+          stat: "defence",
+          energy: null,
+          speed: "4hrs",
+          startsAt,
+          finishesAt,
+        },
+      ],
+    }),
   );
 
   // 1 queued Energy entry + 1 active away session = 2 on the Stats tab badge.
@@ -388,61 +392,20 @@ it("counts active away training in the Stats tab and keeps it stoppable behind a
   });
 
   // Without an active session, the captcha gate keeps the away setup form hidden.
-  const idleUser = buildStatsUser({ dailyTrainings: 12, queue: [] });
-  mockUserContextValue({
-    data: idleUser,
-    timeDiff: 0,
-    prepareUserUpdate: vi.fn(),
-    updateUser: vi.fn(async () => undefined),
-  } as never);
-  vi.spyOn(UserContext, "useRequireInVillage").mockReturnValue({
-    userData: idleUser,
-    timeDiff: 0,
-    access: true,
-  } as never);
-  view.rerender(
-    <QueryClientProvider client={queryClient}>
-      <AppRouterContext.Provider value={{} as never}>
-        <Training />
-      </AppRouterContext.Provider>
-    </QueryClientProvider>,
-  );
+  rerenderWithUser(buildStatsUser({ dailyTrainings: 12, queue: [] }));
   expect(view.queryByText("Train while away")).toBeNull();
-  cleanup();
-  queryClient.clear();
 });
 
 it("falls back from a newly capped away stat and hides when all stats cap", () => {
   const { stats_cap, gens_cap } = getUserCaps("GENIN");
-  let currentUser = buildStatsUser({ curEnergy: 100 });
-  mockUserContextValue({
-    data: currentUser,
-    timeDiff: 0,
-    prepareUserUpdate: vi.fn(),
-    updateUser: vi.fn(async () => undefined),
-  } as never);
-  vi.spyOn(UserContext, "useRequireInVillage").mockImplementation(
-    () =>
-      ({
-        userData: currentUser,
-        timeDiff: 0,
-        access: true,
-      }) as never,
-  );
   const saveQueue = vi.fn();
   Object.assign(client.api.train, {
     updateEnergyTrainingQueue: {
       useMutation: () => ({ mutate: saveQueue, isPending: false }),
     },
   });
-  localStorage.setItem("trainingTab:viewer", "Stats");
-  const queryClient = new QueryClient();
-  const view = render(
-    <QueryClientProvider client={queryClient}>
-      <AppRouterContext.Provider value={{} as never}>
-        <Training />
-      </AppRouterContext.Provider>
-    </QueryClientProvider>,
+  const { view, rerenderWithUser } = renderStatsTraining(
+    buildStatsUser({ curEnergy: 100 }),
   );
 
   // Pick Defence explicitly so `picked` state is populated.
@@ -451,14 +414,7 @@ it("falls back from a newly capped away stat and hides when all stats cap", () =
   expect(view.getByLabelText("Away training stat").textContent).toContain("Defence");
 
   // Once Defence caps, the panel falls back to the first uncapped stat (Offence).
-  currentUser = buildStatsUser({ curEnergy: 100, defence: stats_cap });
-  view.rerender(
-    <QueryClientProvider client={queryClient}>
-      <AppRouterContext.Provider value={{} as never}>
-        <Training />
-      </AppRouterContext.Provider>
-    </QueryClientProvider>,
-  );
+  rerenderWithUser(buildStatsUser({ curEnergy: 100, defence: stats_cap }));
   expect(view.getByLabelText("Away training stat").textContent).toContain("Offence");
   fireEvent.click(view.getByRole("button", { name: "Start 4-hour training" }));
   expect(saveQueue).toHaveBeenCalledWith(
@@ -466,52 +422,22 @@ it("falls back from a newly capped away stat and hides when all stats cap", () =
   );
 
   // When every combat stat caps, the away setup panel hides completely.
-  currentUser = buildStatsUser({
-    curEnergy: 100,
-    offence: stats_cap,
-    defence: stats_cap,
-    strength: gens_cap,
-    intelligence: gens_cap,
-    speed: gens_cap,
-    willpower: gens_cap,
-  });
-  view.rerender(
-    <QueryClientProvider client={queryClient}>
-      <AppRouterContext.Provider value={{} as never}>
-        <Training />
-      </AppRouterContext.Provider>
-    </QueryClientProvider>,
+  rerenderWithUser(
+    buildStatsUser({
+      curEnergy: 100,
+      offence: stats_cap,
+      defence: stats_cap,
+      strength: gens_cap,
+      intelligence: gens_cap,
+      speed: gens_cap,
+      willpower: gens_cap,
+    }),
   );
   expect(view.queryByText("Train while away")).toBeNull();
-  cleanup();
-  queryClient.clear();
 });
 
 it("shows queue-offer errors near the offer, clears them on dismiss, and hides capped offers", async () => {
-  vi.spyOn(ContentBox, "default").mockImplementation(
-    ({ children, title, topRightContent }) => (
-      <section aria-label={String(title)}>
-        {topRightContent}
-        {children}
-      </section>
-    ),
-  );
   const { stats_cap } = getUserCaps("GENIN");
-  let currentUser = buildStatsUser({ curEnergy: 40 });
-  mockUserContextValue({
-    data: currentUser,
-    timeDiff: 0,
-    prepareUserUpdate: vi.fn(),
-    updateUser: vi.fn(async () => undefined),
-  } as never);
-  vi.spyOn(UserContext, "useRequireInVillage").mockImplementation(
-    () =>
-      ({
-        userData: currentUser,
-        timeDiff: 0,
-        access: true,
-      }) as never,
-  );
   let queueCallbacks: {
     onSuccess: (
       result: { success: boolean; message: string },
@@ -526,14 +452,8 @@ it("shows queue-offer errors near the offer, clears them on dismiss, and hides c
       },
     },
   });
-  localStorage.setItem("trainingTab:viewer", "Stats");
-  const queryClient = new QueryClient();
-  const view = render(
-    <QueryClientProvider client={queryClient}>
-      <AppRouterContext.Provider value={{} as never}>
-        <Training />
-      </AppRouterContext.Provider>
-    </QueryClientProvider>,
+  const { view, rerenderWithUser } = renderStatsTraining(
+    buildStatsUser({ curEnergy: 40 }),
   );
 
   // Trigger the refilling queue offer and simulate a failure from one-tap Queue Offence.
@@ -562,15 +482,6 @@ it("shows queue-offer errors near the offer, clears them on dismiss, and hides c
   // Re-open the offer and confirm it hides once the offered stat caps.
   fireEvent.click(statTile);
   expect(view.getByText("Energy is refilling")).toBeDefined();
-  currentUser = buildStatsUser({ curEnergy: 40, offence: stats_cap });
-  view.rerender(
-    <QueryClientProvider client={queryClient}>
-      <AppRouterContext.Provider value={{} as never}>
-        <Training />
-      </AppRouterContext.Provider>
-    </QueryClientProvider>,
-  );
+  rerenderWithUser(buildStatsUser({ curEnergy: 40, offence: stats_cap }));
   expect(view.queryByText("Energy is refilling")).toBeNull();
-  cleanup();
-  queryClient.clear();
 });
