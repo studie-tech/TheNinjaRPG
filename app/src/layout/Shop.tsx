@@ -892,7 +892,10 @@ const Shop: React.FC<ShopProps> = (props) => {
                             ? "tutorial-itemshop-item"
                             : undefined
                         }
-                        className="h-full min-h-0 min-w-0"
+                        className={cn(
+                          "h-full min-h-0 min-w-0",
+                          !!catalog?.silverRoutes && "flex flex-col",
+                        )}
                       >
                         {cardStall ? (
                           <StallCatalogCard
@@ -914,6 +917,13 @@ const Shop: React.FC<ShopProps> = (props) => {
                             selected={item?.id === row.id}
                             ryoPrice={rowPrice.ryoCost}
                             canAfford={canAffordShopPrice(userData, rowPrice)}
+                            silverMissing={
+                              catalog?.silverRoutes
+                                ? Math.ceil(
+                                    rowPrice.seichiSilverCost - userData.seichiSilver,
+                                  )
+                                : 0
+                            }
                             seichiCatalogWord={silverCopy.catalog}
                             onSelect={() => selectRow(row)}
                           />
@@ -979,6 +989,7 @@ const Shop: React.FC<ShopProps> = (props) => {
       topRightContent={catalog?.headerExtra}
     >
       {saveFeedback.feedback && <FeedbackAlert feedback={saveFeedback.feedback} />}
+      {catalog?.silverRoutes}
       {catalogBody}
     </ContentBox>
   );
@@ -992,8 +1003,10 @@ function ShopCatalogCard({
   onSelect,
   ryoPrice,
   canAfford,
+  silverMissing,
   seichiCatalogWord,
 }: {
+  silverMissing: number;
   item: Item;
   selected: boolean;
   onSelect: () => void;
@@ -1010,69 +1023,80 @@ function ShopCatalogCard({
   ].filter(Boolean);
 
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className={cn(
-        "border-input bg-card focus-visible:outline-ring flex h-full min-h-0 w-full flex-col overflow-hidden rounded-md border text-center shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
-        selected
-          ? "border-primary bg-muted/40"
-          : "hover:border-primary hover:bg-muted/30",
-      )}
-    >
-      <div className="flex shrink-0 items-center justify-center p-3">
-        <div className="border-border/30 bg-muted/20 relative aspect-square w-full max-w-32 overflow-hidden rounded border">
-          <ContentImage
-            image={item.image}
-            alt={item.name}
-            rarity={item.rarity ?? undefined}
-            hideBorder
-            className="h-full max-h-full w-full max-w-full object-contain"
-          />
+    <>
+      <button
+        type="button"
+        onClick={onSelect}
+        className={cn(
+          "border-input bg-card focus-visible:outline-ring flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden rounded-md border text-center shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
+          selected
+            ? "border-primary bg-muted/40"
+            : "hover:border-primary hover:bg-muted/30",
+        )}
+      >
+        <div className="flex shrink-0 items-center justify-center p-3">
+          <div className="border-border/30 bg-muted/20 relative aspect-square w-full max-w-32 overflow-hidden rounded border">
+            <ContentImage
+              image={item.image}
+              alt={item.name}
+              rarity={item.rarity ?? undefined}
+              hideBorder
+              className="h-full max-h-full w-full max-w-full object-contain"
+            />
+          </div>
         </div>
-      </div>
-      <div className="border-border/20 flex min-h-0 w-full flex-1 flex-col gap-1 border-t px-2 py-2.5">
-        <div className="min-h-0 min-w-0 flex-1 text-balance">
-          <p className="text-base leading-tight font-semibold break-words">
-            {item.name}
-          </p>
-          {item.slot !== "NONE" && (
-            <p className="text-muted-foreground mt-0.5 text-sm">
-              {humanizeConstant(item.slot)}
+        <div className="border-border/20 flex min-h-0 w-full flex-1 flex-col gap-1 border-t px-2 py-2.5">
+          <div className="min-h-0 min-w-0 flex-1 text-balance">
+            <p className="text-base leading-tight font-semibold break-words">
+              {item.name}
             </p>
-          )}
-          {lineParts.length > 0 ? (
-            <p className="mt-1 text-base font-semibold">{lineParts.join(" · ")}</p>
-          ) : (
-            <p className="text-muted-foreground mt-1 text-sm">Tap for details</p>
-          )}
+            {item.slot !== "NONE" && (
+              <p className="text-muted-foreground mt-0.5 text-sm">
+                {humanizeConstant(item.slot)}
+              </p>
+            )}
+            {lineParts.length > 0 ? (
+              <p className="mt-1 text-base font-semibold">{lineParts.join(" · ")}</p>
+            ) : (
+              <p className="text-muted-foreground mt-1 text-sm">Tap for details</p>
+            )}
+          </div>
+          <div
+            className={cn(
+              "flex shrink-0 items-center justify-center gap-1 text-sm",
+              canAfford ? "text-success" : "text-destructive",
+            )}
+          >
+            {canAfford ? (
+              <>
+                <Check
+                  className="h-2.5 w-2.5 shrink-0 opacity-90 sm:h-3 sm:w-3"
+                  aria-hidden
+                />
+                <span>Can afford</span>
+              </>
+            ) : (
+              <>
+                <CircleAlert
+                  className="h-2.5 w-2.5 shrink-0 opacity-90 sm:h-3 sm:w-3"
+                  aria-hidden
+                />
+                <span>
+                  {silverMissing > 0
+                    ? `Need ${silverMissing.toLocaleString()} more`
+                    : "Can't afford"}
+                </span>
+              </>
+            )}
+          </div>
         </div>
-        <div
-          className={cn(
-            "flex shrink-0 items-center justify-center gap-1 text-sm",
-            canAfford ? "text-success" : "text-destructive",
-          )}
-        >
-          {canAfford ? (
-            <>
-              <Check
-                className="h-2.5 w-2.5 shrink-0 opacity-90 sm:h-3 sm:w-3"
-                aria-hidden
-              />
-              <span>Can afford</span>
-            </>
-          ) : (
-            <>
-              <CircleAlert
-                className="h-2.5 w-2.5 shrink-0 opacity-90 sm:h-3 sm:w-3"
-                aria-hidden
-              />
-              <span>Can't afford</span>
-            </>
-          )}
-        </div>
-      </div>
-    </button>
+      </button>
+      {silverMissing > 0 && (
+        <a href="#silver-routes" className="block text-center text-sm underline">
+          Earn silver
+        </a>
+      )}
+    </>
   );
 }
 
@@ -1540,6 +1564,7 @@ export interface ShopCatalogOverrides {
   silverLabel?: "silver" | "seichi";
   /** Extra controls next to the filter button (e.g. black-market currency tabs). */
   headerExtra?: ReactNode;
+  silverRoutes?: ReactNode;
 }
 
 /** One listing's entry in `item.getPurchaseAllowances`, the stall's batched read. */
