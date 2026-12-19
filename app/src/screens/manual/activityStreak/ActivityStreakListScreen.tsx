@@ -6,7 +6,7 @@ import { api } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { NumberInput } from "@/components/ui/number-input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ActivityStreakType } from "@/drizzle/constants";
 import type { ActivityStreakConfig, ActivityStreakReward } from "@/drizzle/schema";
@@ -325,8 +325,8 @@ type ConfigWithRewards = ActivityStreakConfig & {
 };
 
 function StreakModel({ active }: { active?: ConfigWithRewards }) {
-  const [claims, setClaims] = useState(["400", "350", "300"]);
-  const [a, b, c] = claims.map((s) => (s.trim() ? Number(s) : NaN));
+  const [claims, setClaims] = useState([400, 350, 300]);
+  const [a, b, c] = claims;
   const result = modelStreak(a ?? NaN, b ?? NaN, c ?? NaN);
   const total = active?.rewards.reduce(
     (sum, r) => sum + (r.rewards.reward_reputation ?? 0),
@@ -367,14 +367,15 @@ function StreakModel({ active }: { active?: ConfigWithRewards }) {
                 <div className="font-normal text-sm">
                   {[0, 5, 30][i]} → {[5, 5, 25][i]} reps
                 </div>
-                <Input
+                <NumberInput
                   id={`claim-${day}`}
-                  type="number"
                   min={0}
                   step={1}
-                  value={claims[i]}
-                  onChange={(e) =>
-                    setClaims(claims.map((v, j) => (i === j ? e.target.value : v)))
+                  value={claims[i] ?? NaN}
+                  onValueChange={(value) =>
+                    setClaims((previous) =>
+                      previous.map((v, j) => (i === j ? value : v)),
+                    )
                   }
                 />
               </label>
