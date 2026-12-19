@@ -13,11 +13,20 @@ export const grantCounts = (db: DrizzleClient) =>
     .innerJoin(bloodline, eq(bloodline.id, rolls.bloodlineId))
     .where(eq(bloodline.hidden, false))
     .groupBy(bloodline.rank, rolls.type);
+/** Keep catalogue artwork out of the roll queries used when consuming an item. */
+export const routeBloodlines = (db: DrizzleClient) =>
+  db.query.bloodline.findMany({
+    columns: { id: true, name: true, rank: true, villageId: true, image: true },
+    where: eq(bloodline.hidden, false),
+    orderBy: (b, { asc }) => asc(b.name),
+  });
+
 export const routeItems = (db: DrizzleClient) =>
   db.query.item.findMany({
     columns: {
       id: true,
       name: true,
+      image: true,
       requiredLevel: true,
       inShop: true,
       expireFromStoreAt: true,
