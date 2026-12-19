@@ -444,7 +444,6 @@ export const bloodlineRouter = createTRPCRouter({
       );
       if (!swap.granted) return errorResponse(swap.message);
 
-      await recordFlow(ctx.drizzle, ctx.userId, "Swaps", -swapCost);
       // Log federal free swaps for monthly Silver/Gold tracking (staff benefit takes priority)
       if (hasFreeSwapAvailable && !isStaffFreeSwap) {
         await insertActionLogForSwapBloodline(
@@ -511,6 +510,7 @@ export const bloodlineRouter = createTRPCRouter({
         line,
         0,
         `Diamond bloodline swap from ${user.bloodline?.name ?? "no bloodline"} to ${line.name}`,
+        "Swaps",
         diamondSwapUserUpdate({ user, rememberCurrent }),
         // Profile settlement may have started queued jobs after the parallel queue read;
         // updateBloodline then re-reads the settled queue itself.
@@ -1131,7 +1131,7 @@ export const bloodlineRouter = createTRPCRouter({
         "Bloodline Removed",
       );
       if (!removal.granted) return errorResponse(removal.message);
-      await recordFlow(ctx.drizzle, ctx.userId, "Removals", -removalCost);
+
       return {
         success: true,
         message: removalCost
@@ -1173,6 +1173,7 @@ export const bloodlineRouter = createTRPCRouter({
         line,
         BLOODLINE_COST[line.rank],
         `Bloodline Purchased: ${line.name}`,
+        "Bloodline purchases",
       );
       if (!granted.granted) return errorResponse(granted.message);
       await insertBloodlineRollsForPurchaseBloodline(ctx.drizzle, ctx, line);
@@ -1204,6 +1205,9 @@ export const updateBloodline = async (
   bloodline: Bloodline | null,
   repCost: number,
   logMsg: string,
+  source: "Swaps" | "Removals" | "Bloodline purchases" = bloodline
+    ? "Swaps"
+    : "Removals",
   extra?: Parameters<typeof updateUserDataForUpdateBloodline>[5],
   preloaded?: {
     bloodlineId: string | null;
@@ -1263,6 +1267,14 @@ export const updateBloodline = async (
       : []),
     // Create a log entry for this action
     insertActionLogForUpdateBloodline(client, user, logMsg),
+    // The balance write guards both the original line and its refundable spend.
+    recordFlow(
+      client,
+      user.userId,
+      source,
+      -repCost,
+      user.bloodlineId !== (bloodline?.id ?? null) ? user.bloodrightSpent : 0,
+    ),
   ]);
   return { granted: true, updatedAt };
 };

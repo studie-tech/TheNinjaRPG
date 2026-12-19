@@ -4,6 +4,7 @@ import {
   actionLog,
   bloodline,
   bloodlineRolls,
+  economyDaily,
   jutsu,
   paypalSubscription,
   storePurchase,
@@ -74,6 +75,7 @@ const patch = async (data: Partial<typeof userData.$inferInsert>) =>
 describeWithDatabase("Diamond bloodline swaps", () => {
   beforeEach(async () => {
     await resetTables(
+      economyDaily,
       actionLog,
       bloodlineRolls,
       paypalSubscription,
@@ -116,6 +118,19 @@ describeWithDatabase("Diamond bloodline swaps", () => {
     });
   });
 
+  it("records the silver returned by a free Diamond switch once", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ bloodrightSpent: 45, seichiSilver: 10 })
+      .where(eq(userData.userId, userId));
+    expect((await swap("pick-a")).success).toBe(true);
+    expect((await swap("pick-b")).success).toBe(true);
+    expect((await readUser())?.seichiSilver).toBe(55);
+    expect(await db.select().from(economyDaily)).toMatchObject([
+      { userId, source: "Swaps", reps: 0, silver: 45, events: 1 },
+    ]);
+  });
   it("swaps freely and repeatedly to any D–A bloodline, without the swap cooldown", async () => {
     for (const id of ["pick-a", "pick-b", "pick-c", "pick-a"])
       expect(await swap(id)).toMatchObject({

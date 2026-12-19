@@ -719,7 +719,7 @@ export const updateUserDataForUpdateBloodline = (
   client: Pick<DrizzleClient, "update">,
   bloodline: { id: undefined | string } | null,
   repCost: number,
-  user: { userId: string; bloodlineId: null | string },
+  user: { userId: string; bloodlineId: null | string; bloodrightSpent: number },
   updatedAt = new Date(),
   extra?: { set?: MySqlUpdateSetSource<typeof userData>; where?: SQL },
 ) =>
@@ -740,6 +740,7 @@ export const updateUserDataForUpdateBloodline = (
         // Battle effects are fixed at initiation; prevent refunding an active path mid-fight.
         ne(userData.status, "BATTLE"),
         gte(userData.reputationPoints, repCost),
+        eq(userData.bloodrightSpent, user.bloodrightSpent),
         user.bloodlineId
           ? eq(userData.bloodlineId, user.bloodlineId)
           : isNull(userData.bloodlineId),
@@ -811,6 +812,7 @@ export const listUserDataForDiamondBloodlineRevert = (
       userId: userData.userId,
       bloodlineId: userData.bloodlineId,
       bloodlineName: bloodline.name,
+      bloodrightSpent: userData.bloodrightSpent,
       preDiamondBloodlineId: userData.preDiamondBloodlineId,
       preDiamondBloodlineName: preDiamondLine.name,
       avatar: userData.avatar,

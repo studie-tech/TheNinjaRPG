@@ -23,15 +23,17 @@ export async function GET(request: Request) {
     // Players are reset in primary-key batches, each guarded by its own reset day, so a
     // retry after a partial failure finishes the rest without a second prestige grant.
     const dayStart = periodStart("daily", new Date());
-    await Promise.all([
+    const results = await Promise.allSettled([
       captureStock(drizzleDB, getUtcDayKey(dayStart)),
       pruneFlows(drizzleDB, getUtcDayKey(secondsFromNow(-30 * DAY_S))),
-    ]).catch((error) => console.error("Economy snapshot failed", error));
-    await updateUserDataCandidates(
-      drizzleDB,
-      dailyCountersPendingWhere(dayStart),
-      (batch) => updateUserDataForDailyCounters(drizzleDB, dayStart, batch),
-    );
+      updateUserDataCandidates(
+        drizzleDB,
+        dailyCountersPendingWhere(dayStart),
+        (batch) => updateUserDataForDailyCounters(drizzleDB, dayStart, batch),
+      ),
+    ]);
+    // Finish the guarded resets even if reporting fails, then release the daily claim for retry.
+    for (const result of results) if (result.status === "rejected") throw result.reason;
 
     return Response.json(`OK`);
   });

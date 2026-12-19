@@ -16,6 +16,7 @@ import {
   updateUserDataForUpdateBloodline,
   updateUserJutsuForUpdateBloodline,
 } from "@/queries/bloodline";
+import { recordFlow } from "@/queries/economy";
 import type { DrizzleClient } from "@/server/db";
 
 /** Players handled per run; the rest follow on the next cleaner run. */
@@ -82,6 +83,13 @@ export const revertLapsedDiamondBloodlines = async (client: DrizzleClient) => {
     const from = user.bloodlineName ?? "unknown bloodline";
     const to = user.preDiamondBloodlineName ?? "no bloodline";
     await Promise.all([
+      recordFlow(
+        client,
+        user.userId,
+        "Swaps",
+        0,
+        user.bloodlineId !== restoreId ? user.bloodrightSpent : 0,
+      ),
       currentJutsus.length
         ? updateUserJutsuForUpdateBloodline(
             client,

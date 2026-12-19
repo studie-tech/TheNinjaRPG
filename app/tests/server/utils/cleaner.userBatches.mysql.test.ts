@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { and, asc, eq, inArray, isNotNull, notExists, sql } from "drizzle-orm";
 import { GET as dailyCounters } from "@/app/api/daily-counters/route";
-import { battle, clan, gameSetting, questHistory, userData } from "@/drizzle/schema";
+import {
+  battle,
+  clan,
+  economyDaily,
+  gameSetting,
+  questHistory,
+  userData,
+} from "@/drizzle/schema";
 import {
   executeRowsForGET10,
   missingBattleUserDataWhere,
@@ -30,6 +37,7 @@ import {
   queryRawSql,
   recordQueries,
   resetTables,
+  runRawSql,
 } from "../../setup/testDatabase";
 
 const dayStart = periodStart("daily", new Date());
@@ -95,7 +103,7 @@ const resultOf = async (
 
 describeWithDatabase("batched UserData cron updates", () => {
   beforeEach(async () => {
-    await resetTables(gameSetting, questHistory, battle, clan, userData);
+    await resetTables(economyDaily, gameSetting, questHistory, battle, clan, userData);
   });
 
   afterEach(() => {
@@ -202,6 +210,26 @@ describeWithDatabase("batched UserData cron updates", () => {
     );
   });
 
+  it("retries a failed opening snapshot without granting daily prestige twice", async () => {
+    await insertUsers(counterUsers);
+    const db = await getTestDatabase();
+    stubDatabase(db);
+    stubCronAuth(() => null);
+    const request = () => new Request("https://example.com/api/daily-counters");
+    await runRawSql(
+      "CREATE TRIGGER fail_opening BEFORE INSERT ON EconomyDaily FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test snapshot failure'",
+    );
+    try {
+      expect((await dailyCounters(request())).ok).toBe(false);
+    } finally {
+      await runRawSql("DROP TRIGGER fail_opening");
+    }
+    expect(await (await dailyCounters(request())).json()).toBe("OK");
+    expect(await db.select().from(economyDaily)).toHaveLength(2);
+    expect((await readUsers(db)).map((row) => row.villagePrestige)).toEqual(
+      counterUsers.map((user) => user.villagePrestige + 1),
+    );
+  });
   it("runs the daily-counters cron once per day for every player", async () => {
     await insertUsers(counterUsers);
     const db = await getTestDatabase();

@@ -1,6 +1,7 @@
 import { eq, gte, lt, sql } from "drizzle-orm";
 import {
   economyDaily as daily,
+  storePurchase,
   ryoTrade as trade,
   userData as u,
 } from "@/drizzle/schema";
@@ -20,7 +21,7 @@ export const recordFlow = async (
     | "Swaps"
     | "Removals"
     | "Skill resets"
-    | "Store"
+    | "Bloodline purchases"
     | "PayPal"
     | "Web store"
     | "Staff grants"
@@ -81,14 +82,35 @@ export const listFlows = (db: DrizzleClient, day: string) =>
     .where(gte(daily.day, day))
     .groupBy(daily.day, daily.source, sql`levelBand`, sql`ageBand`)
     .orderBy(daily.day, daily.source);
-export const renameFlows = (
-  db: DrizzleClient,
-  input: { userId: string; newUserId: string },
+/** Read the delivered receipt's owner in the recording statement, even after an ID repair. */
+export const recordStoreFlow = (
+  db: Pick<DrizzleClient, "execute">,
+  receiptId: string,
+) =>
+  db.execute(sql`
+INSERT INTO EconomyDaily (day,source,userId,reps,silver,events)
+SELECT DATE(${storePurchase.grantedAt}), 'Store', ${storePurchase.userId}, ${storePurchase.reputationPoints}, 0, 1
+FROM ${storePurchase}
+WHERE ${storePurchase.id}=${receiptId} AND ${storePurchase.grantedAt} IS NOT NULL AND ${storePurchase.isSandbox}=false
+ON DUPLICATE KEY UPDATE reps=EconomyDaily.reps+VALUES(reps), events=EconomyDaily.events+1`);
+
+/** Lock the bounded source rows until both the merge and removal commit. */
+export const lockFlows = (db: Pick<DrizzleClient, "select">, userId: string) =>
+  db.select().from(daily).where(eq(daily.userId, userId)).for("update");
+export const mergeFlows = (
+  db: Pick<DrizzleClient, "insert">,
+  rows: (typeof daily.$inferInsert)[],
 ) =>
   db
-    .update(daily)
-    .set({ userId: input.newUserId })
-    .where(eq(daily.userId, input.userId));
+    .insert(daily)
+    .values(rows)
+    .onDuplicateKeyUpdate({
+      set: {
+        reps: sql`${daily.reps}+VALUES(reps)`,
+        silver: sql`${daily.silver}+VALUES(silver)`,
+        events: sql`${daily.events}+VALUES(events)`,
+      },
+    });
 export const deleteFlows = (db: Pick<DrizzleClient, "delete">, id: string) =>
   db.delete(daily).where(eq(daily.userId, id));
 
