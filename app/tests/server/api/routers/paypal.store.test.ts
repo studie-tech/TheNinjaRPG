@@ -2300,15 +2300,20 @@ describeWithDatabase("web store payments", () => {
   it("keeps pending delivery working after staff repair a recipient's account ID", async () => {
     const db = await getTestDatabase();
     const order = await reserve();
-    await db
-      .insert(economyDaily)
-      .values({
-        day: "2026-01-01",
-        userId: "recipient",
-        source: "Votes",
-        reps: 1,
-        silver: 0,
-      });
+    await db.insert(economyDaily).values({
+      day: "2026-01-01",
+      userId: "recipient",
+      source: "Votes",
+      reps: 1,
+      silver: 0,
+    });
+    await db.insert(economyDaily).values({
+      userId: "recipient-repaired",
+      source: "Votes",
+      day: "2026-01-01",
+      reps: 3,
+      silver: 2,
+    });
     await db
       .update(userData)
       .set({ username: "Terriator" })
@@ -2326,7 +2331,8 @@ describeWithDatabase("web store payments", () => {
       await db.query.economyDaily.findFirst({
         where: eq(economyDaily.source, "Votes"),
       }),
-    ).toMatchObject({ userId: "recipient-repaired", reps: 1 });
+    ).toMatchObject({ userId: "recipient-repaired", reps: 4, silver: 2, events: 2 });
+    expect(await db.query.economyDaily.findMany()).toHaveLength(1);
     expect((await deliverStoreOrder(db, capture(order.id))).success).toBe(true);
     expect(
       await db.query.userData.findFirst({

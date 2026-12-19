@@ -14,7 +14,7 @@ import {
   STORE_REP_PRODUCTS,
   type StorePlatform,
 } from "@/drizzle/constants";
-import { recordFlow } from "@/queries/economy";
+import { recordStoreFlow } from "@/queries/economy";
 import {
   executeResultForApplyStorePurchase,
   executeResultForApplyStorePurchase2,
@@ -323,7 +323,9 @@ const applyStorePurchase = async (
     }
 
     if (reps && !grant.isSandbox)
-      await recordFlow(client, recipientUserId, "Store", reps.reputationPoints);
+      await recordStoreFlow(client, storedReceipt.id).catch((error) =>
+        console.error("Store counter unavailable", error),
+      );
     return { status: "granted" };
   } catch (error) {
     if (!isMysqlDeadlockError(error)) {

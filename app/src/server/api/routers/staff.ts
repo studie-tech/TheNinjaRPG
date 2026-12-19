@@ -53,7 +53,7 @@ import { deleteBattleQueueMembersForUser } from "@/queries/clan";
 import { deleteBattleById } from "@/queries/combat";
 import { renameCosmetics } from "@/queries/cosmetic";
 import { renameCraftingServices } from "@/queries/craftingServices";
-import { renameFlows } from "@/queries/economy";
+import { deleteFlows, lockFlows, mergeFlows } from "@/queries/economy";
 import { findHuntingSessionForUser } from "@/queries/hunting";
 import { renameParentalContact } from "@/queries/parentalControls";
 import {
@@ -748,7 +748,12 @@ export const staffRouter = createTRPCRouter({
       if (!isSiteOwnerAccount(user)) {
         return { success: false, message: "You are not Terriator" };
       }
-      if (isDeletedStoreUserId(input.userId) || isDeletedStoreUserId(input.newUserId)) {
+      if (
+        !input.userId.trim() ||
+        !input.newUserId.trim() ||
+        isDeletedStoreUserId(input.userId) ||
+        isDeletedStoreUserId(input.newUserId)
+      ) {
         return { success: false, message: "UserId is reserved" };
       }
       if (destinationAlias) {
@@ -902,7 +907,6 @@ export const staffRouter = createTRPCRouter({
         updateUserRequestForUpdateUserId2(ctx.drizzle, input),
         updateLinkPromotionForUpdateUserId(ctx.drizzle, input),
         updateLinkPromotionForUpdateUserId2(ctx.drizzle, input),
-        renameFlows(ctx.drizzle, input),
         updateUserVoteForUpdateUserId(ctx.drizzle, input),
         updatePollForUpdateUserId(ctx.drizzle, input),
         updatePollOptionForUpdateUserId(ctx.drizzle, input),
@@ -967,7 +971,19 @@ export const staffRouter = createTRPCRouter({
       // races moves still in flight.
       const failed = moves.find((move) => move.status === "rejected");
       if (failed) throw failed.reason;
-
+      // Move after receipts. New credits can already have created a destination row.
+      // Merging and deleting must commit together or a retry would add the source twice.
+      await retryOnDeadlock(() =>
+        ctx.drizzle.transaction(async (tx) => {
+          const rows = await lockFlows(tx, input.userId);
+          if (!rows.length) return;
+          await mergeFlows(
+            tx,
+            rows.map((row) => ({ ...row, userId: input.newUserId })),
+          );
+          await deleteFlows(tx, input.userId);
+        }),
+      );
       return {
         success: true,
         message: "UserId updated",
