@@ -1580,6 +1580,7 @@ export const SP_PER_LVL = 50;
 export const CP_PER_LVL = 50;
 export const ENERGY_PER_LVL = 50;
 export const STATS_PER_ENERGY = 0.085;
+/** Allowed timed durations and overflow-Energy efficiencies for away stat training. */
 export const AWAY_TRAINING_SPEEDS = ["4hrs", "8hrs"] as const;
 export const AWAY_TRAINING_EFFICIENCY = { "4hrs": 0.5, "8hrs": 0.4 } as const;
 /** Kinds of entries held in `UserQueue`. */

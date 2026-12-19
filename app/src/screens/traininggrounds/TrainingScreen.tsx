@@ -524,6 +524,7 @@ const SenseiSystem: React.FC<Pick<TrainingProps, "userData">> = (props) => {
   );
 };
 
+/** Active countdown/stop card or collapsed setup disclosure for timed away stat training. */
 function AwayTrainingPanel({
   user,
   available,

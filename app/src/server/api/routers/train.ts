@@ -217,6 +217,8 @@ export const trainRouter = createTRPCRouter({
       if (readiness?.error) return errorResponse(readiness.error);
       const user = readiness?.user ?? initialUser;
       const now = new Date();
+      // Preserve an active away session across ordinary queue edits; starts and stops
+      // mutate only the trailing timed row and guard stops against stale startsAt timestamps.
       let away = getAwayTraining(user);
       if (away && away.finishesAt <= now) away = undefined;
       if (start) {

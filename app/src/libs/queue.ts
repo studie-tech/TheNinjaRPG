@@ -149,6 +149,7 @@ export type AwayTraining = {
   startsAt: Date;
   finishesAt: Date;
 };
+/** Return the active timed away-training session stored past `energyQueueHead`, if any. */
 export const getAwayTraining = (
   user: Pick<QueueOwner, "queue" | "energyQueueHead">,
 ): AwayTraining | undefined => {

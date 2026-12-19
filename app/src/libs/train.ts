@@ -851,6 +851,7 @@ export const settleEnergyTrainingQueue = (
         if (balance + regenerationGain(first, end) < user.maxEnergy) {
           overflowStart = end + 1;
         } else {
+          // Binary search for the tick that fills Energy to capacity; overflow begins on the next tick.
           let low = 1;
           let high = end - first;
           while (low < high) {
@@ -863,6 +864,8 @@ export const settleEnergyTrainingQueue = (
         }
       }
       if (overflowStart <= end) {
+        // Partition overflow ticks by rate/buff change boundaries so constant-rate runs settle in O(1),
+        // falling back to per-tick accumulation if a custom regeneration callback varies mid-segment.
         const boundaries = new Set<number>([end + 1]);
         const addBoundary = (tick: number) => {
           if (tick > overflowStart && tick <= end) boundaries.add(tick);
