@@ -23,10 +23,12 @@ const newState = () =>
   createRun({ seed: "modes", startWave: 1, bestWave: 0, level: 1, dojo: {} });
 
 /** A playing run around `state`, with an arena that only hands back its tap handler. */
-const renderPlayfield = (state: TdState) => {
+const renderPlayfield = (state: TdState, sources?: PlayfieldProps["sources"]) => {
+  let arenaSources: ArenaProps["sources"];
   const act = vi.fn(() => true);
   let onTap: ArenaProps["onTap"] | undefined;
   const Arena = (props: ArenaProps) => {
+    arenaSources = props.sources;
     onTap = props.onTap;
     return null;
   };
@@ -51,8 +53,8 @@ const renderPlayfield = (state: TdState) => {
     <TowerDefensePlayfield
       run={run}
       Arena={Arena}
+      sources={sources}
       appearance={{} as PlayfieldProps["appearance"]}
-      roster={{} as PlayfieldProps["roster"]}
       sfxOn={false}
       playSound={() => undefined}
       isGuest
@@ -62,8 +64,17 @@ const renderPlayfield = (state: TdState) => {
     reactAct(() => {
       onTap?.({ x, y }, {});
     });
-  return { view, act, tap };
+  return { view, act, tap, arenaSources };
 };
+
+it("passes the live model directory to the arena when provided", () => {
+  const sources = async () => ({});
+  expect(renderPlayfield(newState(), sources).arenaSources).toBe(sources);
+});
+
+it("leaves standalone runs on the bundled character index", () => {
+  expect(renderPlayfield(newState()).arenaSources).toBeUndefined();
+});
 
 const pressKey = (key: string) => fireEvent.keyDown(window, { key });
 

@@ -234,7 +234,7 @@ export const selectCharacterCatalog = (
 
 /** Keep each natural mesh section from the outermost, most specific visible garment. */
 export const spriteBodyPartMasks = (
-  catalog: CharacterCatalog,
+  catalog: Pick<CharacterCatalog, "designs">,
   layers: SpriteLayer[],
 ) => {
   const owners = new Map<
@@ -273,19 +273,33 @@ export const spriteBodyPartMasks = (
   );
 };
 
+// Starter garments can also be explicitly equipped in inventory or wardrobe slots.
+// A garment replacing the starter slot must cover both copies, never itself.
+const starterGarments = new Map([
+  ["shirt", "shirt"],
+  ["legs", "pants"],
+  ["feet", "sandals"],
+]);
+
 /** Apply outfit replacement slots consistently before rendering, framing or loading preview media. */
 export const visibleSpriteLayers = (
-  catalog: CharacterCatalog,
+  catalog: Pick<CharacterCatalog, "designs">,
   appearance: SpriteAppearance,
 ) => {
-  const replaced = new Set<string>(
-    appearance.layers.flatMap((layer) =>
-      (catalog.designs[layer.profile]?.replacementSlots ?? []).filter(
-        (slot) => slot !== layer.slot,
-      ),
-    ),
+  const replaced = new Set<string>();
+  const coveredGarments = new Set<string>();
+  for (const layer of appearance.layers) {
+    for (const slot of catalog.designs[layer.profile]?.replacementSlots ?? []) {
+      if (slot === layer.slot) continue;
+      replaced.add(slot);
+      const garment = starterGarments.get(slot);
+      if (garment && garment !== layer.profile) coveredGarments.add(garment);
+    }
+  }
+  return appearance.layers.filter(
+    (layer) =>
+      (!layer.slot || !replaced.has(layer.slot)) && !coveredGarments.has(layer.profile),
   );
-  return appearance.layers.filter((layer) => !layer.slot || !replaced.has(layer.slot));
 };
 
 /** Restore editable variants from shared tables for editor delivery and bundled asset seeds. */
@@ -484,7 +498,7 @@ type DyeAtlas = {
 };
 
 /** Authored pose duration shared by sampling and retained actor updates. */
-export const characterFrameDuration = (
+const characterFrameDuration = (
   state: CharacterAnimationName,
   layout?: CharacterLayout,
 ) =>
@@ -529,28 +543,3 @@ export const characterFrame = (
     ...(facing?.mirror ? { mirror: true } : {}),
   };
 };
-
-/** Reflect a facing when sampling the opposite hand's mirrored equipment. */
-export const characterOppositeFacing = (
-  direction: CharacterDirection,
-): CharacterDirection => ([0, 3, 2, 1, 5, 4] as const)[direction];
-
-/** World coordinates use Y-up; six equal sectors align movement with the hex neighbours. */
-export const characterFacing = (
-  dx: number,
-  dy: number,
-  fallback: CharacterDirection = 2,
-): CharacterDirection =>
-  Math.hypot(dx, dy) < 0.001
-    ? fallback
-    : Math.abs(dx) <= Math.abs(dy) / Math.sqrt(3)
-      ? dy > 0
-        ? 0
-        : 2
-      : dy > 0
-        ? dx < 0
-          ? 4
-          : 5
-        : dx < 0
-          ? 1
-          : 3;

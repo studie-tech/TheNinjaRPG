@@ -81,10 +81,8 @@ export const characterAnimationNames = [
   "die",
 ] as const;
 export type CharacterAnimationName = (typeof characterAnimationNames)[number];
-/** The melee swing preserves weapon grips; the imported thrust pose is kept only in the media contract. */
-export const characterPreviewAnimationNames = characterAnimationNames.filter(
-  (animation) => animation !== "thrust",
-);
+/** Explicit previews expose every supported motion without substituting action families. */
+export const characterPreviewAnimationNames = characterAnimationNames;
 /** North, lower-left, south, lower-right, upper-left and upper-right facings. */
 export type CharacterDirection = 0 | 1 | 2 | 3 | 4 | 5;
 /** A visual layer; slot replaces base clothing and mirror flips off-hand equipment. */
@@ -98,6 +96,8 @@ export type SpriteLayer = {
 };
 /** Serializable public artwork recipe without raw inventory IDs, stats or content URLs. */
 export type SpriteAppearance = {
+  /** A fitted NPC costume may dress an original summon independently of its caster. */
+  npcOutfit?: true;
   version: 1;
   body: CharacterBody;
   layers: SpriteLayer[];

@@ -1,8 +1,8 @@
 import { useId } from "react";
 import { CharacterDepthThumbnail } from "@/layout/CharacterDepthThumbnail";
+import type { CharacterDesignConfig } from "@/libs/characterSprites/designs";
 import { cn } from "@/libs/shadui";
 import { textureImageUrl } from "@/utils/image";
-import type { CharacterConfig } from "@/validators/characterAsset";
 import type { CharacterBody } from "@/validators/characterSprites";
 
 /** Static authored standing frames share browser image requests and never create render loops. */
@@ -12,12 +12,35 @@ export const CharacterThumbnail = ({
   className,
   label,
 }: {
-  config: CharacterConfig;
+  config: CharacterDesignConfig;
   body?: CharacterBody;
   className?: string;
   label: string;
 }) => {
   const id = useId();
+  if ("format" in config) {
+    const cell = config.thumbnails[body];
+    return (
+      <svg
+        viewBox={`${cell.x} ${cell.y} 128 128`}
+        role="img"
+        aria-label={label}
+        className={cn("size-20 shrink-0", className)}
+      >
+        <defs>
+          <clipPath id={id}>
+            <rect x={cell.x} y={cell.y} width="128" height="128" />
+          </clipPath>
+        </defs>
+        <image
+          clipPath={`url(#${id})`}
+          href={textureImageUrl(cell.image, 0)}
+          width="1024"
+          height="1024"
+        />
+      </svg>
+    );
+  }
   if (
     Object.values(config.variants).some((sheets) =>
       sheets.some((sheet) => sheet.depth || sheet.fourTone),

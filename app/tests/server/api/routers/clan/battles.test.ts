@@ -21,12 +21,14 @@ import { clanRouter } from "@/server/api/routers/clan";
 import { pvpRankRouter } from "@/server/api/routers/pvprank";
 import { deleteClanBattle, rewardClanBattleVictory } from "@/server/utils/clanBattle";
 import { clanPointConversionSchema } from "@/validators/clan";
+import { deferred } from "../../../../setup/deferred";
 import {
   insertClans,
   insertDefaultAiProfile,
   insertUsers,
 } from "../../../../setup/factories";
 import {
+  aroundStatements,
   beforeStatements,
   failStatements,
   pollUntil,
@@ -600,17 +602,29 @@ describeWithDatabase("clan economy and battle lifecycle", () => {
       for (const membershipFirst of [false, true]) {
         it(`cleans the last member's ${operation} with ${membershipFirst ? "membership" : "lobby"} deletion first`, async () => {
           const db = await getTestDatabase();
-          const client = beforeStatements(
+          const completed = deferred();
+          const observed = aroundStatements(
             db,
+            membershipFirst ? userData : mpvpBattleQueue,
+            async (run) => {
+              const result = await run();
+              completed.resolve();
+              return result;
+            },
+            { operations: [membershipFirst ? "update" : "delete"] },
+          );
+          const client = beforeStatements(
+            observed,
             membershipFirst ? mpvpBattleQueue : mpvpBattleUser,
             [
               async () => {
-                const hasFinished = async () =>
+                // Resume only after the opposing cleanup write completes, regardless of database latency.
+                await completed.promise;
+                expect(
                   membershipFirst
                     ? (await readUser("leader"))?.status === "AWAKE"
-                    : !(await db.query.mpvpBattleQueue.findFirst());
-                await pollUntil(hasFinished);
-                expect(await hasFinished()).toBe(true);
+                    : !(await db.query.mpvpBattleQueue.findFirst()),
+                ).toBe(true);
                 if (membershipFirst)
                   throw new Error("Deadlock found when trying to get lock");
               },

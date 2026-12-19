@@ -13,7 +13,19 @@ const asset = {
 };
 
 it("accepts character designs without credit metadata while retaining other media requirements", () => {
-  expect(gameAssetValidator.safeParse(asset).success).toBe(true);
+  expect(gameAssetValidator.safeParse(asset).success).toBe(false);
+  expect(
+    gameAssetValidator.safeParse({
+      ...asset,
+      characterManifest: {
+        format: "model",
+        url: "https://uploadthing.b-cdn.net/f/model",
+        sha256: "a".repeat(64),
+        bytes: 100,
+        category: "equipment",
+      },
+    }).success,
+  ).toBe(true);
   expect(gameAssetValidator.safeParse({ ...asset, type: "STATIC" }).success).toBe(
     false,
   );

@@ -12,8 +12,10 @@ import {
   userJutsu,
 } from "@/drizzle/schema";
 import { prepareEncounterWaves } from "@/libs/combat/encounters";
+import { maskUsersState } from "@/libs/combat/masking";
 import type { CombatQueryUser } from "@/libs/combat/types";
 import { Pusher } from "@/libs/pusher";
+import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import { SAGE_MODE_ACTIVATION_JUTSU } from "@/libs/sageMode";
 import { initiateBattle, processUsersForBattle } from "@/server/api/routers/combat";
 import type { DrizzleClient } from "@/server/db";
@@ -56,9 +58,14 @@ const participant = (userId: string, summons: string[] = []): CombatQueryUser =>
 type TemplateCache = NonNullable<
   Parameters<typeof processUsersForBattle>[1]["summonTemplateCache"]
 >;
-const prepare = (client: DrizzleClient, ids: string[], cache?: TemplateCache) =>
+const prepare = (
+  client: DrizzleClient,
+  ids: string[],
+  cache?: TemplateCache,
+  caster = participant("caster", ids),
+) =>
   processUsersForBattle(client, {
-    users: [participant("caster", ids)],
+    users: [caster],
     settings: [],
     relations: [],
     wars: [],
@@ -91,6 +98,67 @@ const database = (rows: CombatQueryUser[]) => {
     reads,
   };
 };
+
+it("keeps a light-only NPC portrait visible to opponents without a second lookup", async () => {
+  const { client, reads } = database([]);
+  const npc = participant("portrait");
+  npc.avatar = null;
+  npc.avatarLight = "https://ui0arpl8sm.ufs.sh/f/thumbnail-kGjeBY9I9c1Ucgj-Dr87M.png";
+  const { usersState } = await prepare(client, [], undefined, npc);
+  const [opponent] = maskUsersState(usersState, "viewer");
+  expect(opponent?.avatar).toBe(npc.avatarLight);
+  expect(opponent).not.toHaveProperty("avatarLight");
+  expect(
+    resolveWorldActorAppearance(opponent ?? {})?.layers.some(
+      (layer) => layer.profile === "leather-work-apron",
+    ),
+  ).toBe(true);
+  expect(reads).toEqual([]);
+});
+
+it("captures an NPC costume at initiation without adding equipment or another read", async () => {
+  const { client, reads } = database([]);
+  const npc = participant("warden");
+  npc.avatar = "https://ui0arpl8sm.ufs.sh/f/lzAi8J-6y6bxAPPyL3POX.webp";
+  npc.cosmeticSlots = [
+    {
+      slot: "CHEST",
+      item: {
+        slot: "CHEST",
+        characterProfile: "leather-work-apron",
+        characterColor: "red",
+      },
+    },
+  ];
+  const { usersState } = await prepare(client, [], undefined, npc);
+  expect(reads).toEqual([]);
+  expect(usersState[0]?.items).toHaveLength(0);
+  expect(
+    usersState[0]?.spriteAppearance?.layers.find((layer) => layer.slot === "CHEST"),
+  ).toMatchObject({ profile: "leather-work-apron", color: "red" });
+});
+
+it("keeps a summoned humanoid in its own dyed outfit using the template read", async () => {
+  const npc = participant("deckhand");
+  npc.avatar =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp";
+  npc.cosmeticSlots = [
+    {
+      slot: "HEAD",
+      item: { slot: "HEAD", characterProfile: "rounded-hood", characterColor: "red" },
+    },
+  ];
+  const { client, reads } = database([npc]);
+  const { usersState } = await prepare(client, ["deckhand"]);
+  const summon = usersState.find((u) => u.isSummonTemplate);
+  expect(reads).toEqual([["deckhand"]]);
+  expect(summon).toMatchObject({ isAi: true, isSummon: true, isOriginal: true });
+  expect(
+    resolveWorldActorAppearance(summon ?? {})?.layers.find(
+      (layer) => layer.slot === "HEAD",
+    ),
+  ).toMatchObject({ profile: "rounded-hood", color: "red" });
+});
 
 describe("summon template preparation scope", () => {
   it("reads a shared source once across five ordered waves with independent states and effects", async () => {

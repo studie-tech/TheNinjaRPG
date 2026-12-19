@@ -71,7 +71,7 @@ export const placeSpeech = ({
   const centerY = speaker.top + speaker.height / 2;
   const maxLeft = Math.max(EDGE_PX, point.width - size.width - EDGE_PX);
   const maxTop = Math.max(EDGE_PX, point.height - size.height - EDGE_PX);
-  const candidates = SIDES.map((side, rank) => {
+  const candidates = SIDES.flatMap((side, rank) => {
     const raw =
       side === "above" || side === "below"
         ? {
@@ -89,21 +89,40 @@ export const placeSpeech = ({
             top: centerY - size.height / 2,
           };
     const left = clamp(raw.left, EDGE_PX, maxLeft);
-    const top = clamp(raw.top, EDGE_PX, maxTop);
-    const rect = { left, top, ...size };
-    const covered =
-      obstacles.reduce(
-        (sum, obstacle) => sum + overlap(rect, obstacle) * COVER_COST[obstacle.kind],
-        0,
-      ) +
-      overlap(rect, speaker) * COVER_COST.speaker;
-    const cost =
-      covered + rank * SIDE_STEP_COST - (side === previous ? KEEP_SIDE_COST : 0);
-    const tail =
-      side === "above" || side === "below"
-        ? clamp(point.x - left, CORNER_PX, size.width - CORNER_PX)
-        : clamp(centerY - top, CORNER_PX, size.height - CORNER_PX);
-    return { side, left, top, tail, cost };
+    const preferred = clamp(raw.top, EDGE_PX, maxTop);
+    // In a narrow viewport a wide bubble can span both the speaker and the
+    // highlighted hex. Allow a short gap to keep the tap target visible.
+    const positions = [preferred];
+    if (side === "above" || side === "below") {
+      for (const obstacle of obstacles) {
+        if (obstacle.kind !== "subject") continue;
+        const edge =
+          side === "above"
+            ? obstacle.top - size.height - 4
+            : obstacle.top + obstacle.height + 4;
+        const gap = side === "above" ? preferred - edge : edge - preferred;
+        if (gap > 0 && gap <= 48) positions.push(clamp(edge, EDGE_PX, maxTop));
+      }
+    }
+    return positions.map((top) => {
+      const rect = { left, top, ...size };
+      const covered =
+        obstacles.reduce(
+          (sum, obstacle) => sum + overlap(rect, obstacle) * COVER_COST[obstacle.kind],
+          0,
+        ) +
+        overlap(rect, speaker) * COVER_COST.speaker;
+      const cost =
+        covered +
+        Math.abs(top - preferred) * 20 +
+        rank * SIDE_STEP_COST -
+        (side === previous ? KEEP_SIDE_COST : 0);
+      const tail =
+        side === "above" || side === "below"
+          ? clamp(point.x - left, CORNER_PX, size.width - CORNER_PX)
+          : clamp(centerY - top, CORNER_PX, size.height - CORNER_PX);
+      return { side, left, top, tail, cost };
+    });
   });
   const { side, left, top, tail } = candidates.reduce((best, candidate) =>
     candidate.cost < best.cost ? candidate : best,

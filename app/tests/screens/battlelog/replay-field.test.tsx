@@ -4,11 +4,10 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
 import { type GameAsset, gameAsset } from "@/drizzle/schema";
-import * as characterSprites from "@/hooks/characterSprites";
+import * as characterModels from "@/hooks/characterModels";
 import * as gameSettings from "@/layout/GameSettings";
-import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
 import type { ReturnedBattle } from "@/libs/combat/types";
-import * as combatScene from "@/libs/rendering/scenes/combat";
+import * as combatScene from "@/libs/rendering/world3d/combat";
 import BattleReplayField from "@/screens/battlelog/BattleReplayField";
 import {
   installBrowserGlobals,
@@ -18,7 +17,7 @@ import { makeBattleUser, makeCompleteBattle, tableDefaults } from "../../setup/c
 import { deferred } from "../../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
 
-type SceneOptions = Parameters<typeof combatScene.createCombatScene>[0];
+type SceneOptions = Parameters<typeof combatScene.createWorldCombatScene>[0];
 const instances: {
   options: SceneOptions;
   canvas: HTMLCanvasElement;
@@ -48,26 +47,28 @@ beforeEach(() => {
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
   Object.assign(vi.spyOn(client, "api" as never), { misc: testApi.misc });
-  vi.spyOn(characterSprites, "useCharacterCatalogLoader").mockReturnValue(async () =>
-    buildCharacterCatalog([]),
+  vi.spyOn(characterModels, "useCharacterModelSources").mockReturnValue(
+    async () => ({}),
   );
-  vi.spyOn(combatScene, "createCombatScene").mockImplementation(async (options) => {
-    const canvas = document.createElement("canvas");
-    options.mount.appendChild(canvas);
-    const instance = {
-      options,
-      canvas,
-      dispose: vi.fn(() => canvas.remove()),
-      refresh: vi.fn(),
-      seek: vi.fn(),
-      zoomBy: vi.fn(),
-      resetCamera: vi.fn(),
-    };
-    options.onCameraChange?.({ zoom: 1, minimumZoom: 1, maximumZoom: 3 });
-    options.onInvalidateReady?.(instance.refresh);
-    instances.push(instance);
-    return instance as never;
-  });
+  vi.spyOn(combatScene, "createWorldCombatScene").mockImplementation(
+    async (options) => {
+      const canvas = document.createElement("canvas");
+      options.mount.appendChild(canvas);
+      const instance = {
+        options,
+        canvas,
+        dispose: vi.fn(() => canvas.remove()),
+        refresh: vi.fn(),
+        seek: vi.fn(),
+        zoomBy: vi.fn(),
+        resetCamera: vi.fn(),
+      };
+      options.onCameraChange?.({ zoom: 1, minimumZoom: 1, maximumZoom: 3 });
+      options.onInvalidateReady?.(instance.refresh);
+      instances.push(instance);
+      return instance as never;
+    },
+  );
 });
 
 afterEach(() => {
@@ -250,9 +251,13 @@ it("supplies only the performed public action to its cue without replacing the s
     type: "jutsu",
   });
   expect(action?.target).toBeTruthy();
+  expect(instances[0]!.options.getSnapshot().targetTiles).toHaveLength(1);
+  expect(instances[0]!.options.getSnapshot().replayActorId).toBe("hero");
   const hidden = { ...nextBattle, usersState: [{ ...actor, hidden: true }] };
   view.rerender(screen(hidden, [first.id], 0, true, hidden, entry));
   expect(instances[0]!.options.getSnapshot().presentationAction).toBeUndefined();
+  expect(instances[0]!.options.getSnapshot().targetTiles).toEqual([]);
+  expect(instances[0]!.options.getSnapshot().replayActorId).toBeUndefined();
   expect(instances).toHaveLength(1);
 });
 
@@ -442,6 +447,24 @@ it("shows the presented fighter's resources and hides them with the shared prefe
   }
 });
 
+it("identifies a recorded summon without implying spectator control", async () => {
+  const { view, screen, battle } = setup(async () => []);
+  await waitFor(() => expect(instances).toHaveLength(1));
+  const actor = battle.usersState[0]!;
+  view.rerender(
+    screen(
+      {
+        ...battle,
+        activeUserId: actor.userId,
+        usersState: [{ ...actor, username: "Kuro", isSummon: true }],
+      },
+      [],
+    ),
+  );
+  expect(await view.findByText("Summon · Kuro")).toBeTruthy();
+  expect(view.queryByText(/Controlling/)).toBeNull();
+});
+
 it("does not render a hidden active fighter's resource gauges", async () => {
   const { view, screen, battle } = setup(() => []);
   await waitFor(() => expect(instances).toHaveLength(1));
@@ -465,14 +488,16 @@ it("invalidates a paused field when artwork arrives before scene initialization 
   const refresh = vi.fn();
   const dispose = vi.fn();
   let snapshot: SceneOptions["getSnapshot"] | undefined;
-  vi.spyOn(combatScene, "createCombatScene").mockImplementationOnce(async (options) => {
-    snapshot = options.getSnapshot;
-    const canvas = document.createElement("canvas");
-    options.mount.appendChild(canvas);
-    options.onInvalidateReady?.(refresh);
-    await sceneReady.promise;
-    return { canvas, dispose, refresh, seek: vi.fn() } as never;
-  });
+  vi.spyOn(combatScene, "createWorldCombatScene").mockImplementationOnce(
+    async (options) => {
+      snapshot = options.getSnapshot;
+      const canvas = document.createElement("canvas");
+      options.mount.appendChild(canvas);
+      options.onInvalidateReady?.(refresh);
+      await sceneReady.promise;
+      return { canvas, dispose, refresh, seek: vi.fn() } as never;
+    },
+  );
   const { view } = setup(() => artworkReady.promise);
   await waitFor(() => expect(snapshot).toBeFunction());
   refresh.mockClear();

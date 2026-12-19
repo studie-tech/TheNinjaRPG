@@ -1,0 +1,372 @@
+import type { Grid } from "honeycomb-grid";
+import { HEX_ASPECT_RATIO } from "@/drizzle/constants";
+import type { TerrainHex } from "@/libs/hexgrid";
+import { type LinearColor, linearRenderColor } from "@/libs/rendering/color";
+import { LAND_STEP, SEABED_STEP } from "@/libs/rendering/terrainElevation";
+import { resolveWorldTerrain } from "@/libs/rendering/worldArt";
+import { WORLD_HEX_RADIUS } from "@/libs/sector-map/footing";
+
+/** Metres from a hex centre to its corner; a cell leaves room for human-scale structures. */
+export { WORLD_HEX_RADIUS };
+
+/** Recover equilateral ground coordinates: east is +X, north is -Z and height is +Y. */
+export const worldGroundPoint = (
+  point: { x: number; y: number },
+  hexWidth: number,
+) => ({
+  x: (point.x * 2 * WORLD_HEX_RADIUS) / hexWidth,
+  z: (-point.y * Math.sqrt(3) * WORLD_HEX_RADIUS) / (hexWidth * HEX_ASPECT_RATIO),
+});
+
+/** Clockwise hex footprint shared by the rendered surface and its targeting overlays. */
+export const worldGroundCorners = (tile: TerrainHex) => {
+  const points = tile.corners.map((point) => worldGroundPoint(point, tile.width));
+  // Clockwise ground-plane triangles have upward normals in Three's Y-up world.
+  const area = points.reduce((sum, p, i) => {
+    const q = points[(i + 1) % points.length];
+    if (!q) return sum;
+    return sum + p.x * q.z - q.x * p.z;
+  }, 0);
+  if (area > 0) points.reverse();
+  return points;
+};
+
+/** Map a physical ground contact back into the authored sector grid. */
+export const sectorGroundPoint = (point: { x: number; z: number }, width: number) => ({
+  x: (point.x * width) / (2 * WORLD_HEX_RADIUS),
+  y: (-point.z * width * HEX_ASPECT_RATIO) / (Math.sqrt(3) * WORLD_HEX_RADIUS),
+});
+
+/** Terrain and actors share this physical height, including the recessed water surface. */
+export const worldGroundHeight = (tile: TerrainHex) =>
+  tile.spec?.isWater
+    ? -0.18
+    : Math.max(0, tile.terrace ?? 0) * LAND_STEP * Math.sqrt(3);
+
+/** Solid terrain elevation keeps bridge supports on the same seabed as the visible water pass. */
+export const worldTerrainHeight = (tile: TerrainHex) =>
+  tile.spec?.isWater
+    ? worldGroundHeight(tile) -
+      Math.max(1, -(tile.terrace ?? -1)) * SEABED_STEP * Math.sqrt(3)
+    : worldGroundHeight(tile);
+
+/**
+ * One colour mesh per solid/water pass, with only exposed cliff faces. Triangle ownership
+ * preserves exact elevated-hex picking without per-tile objects or a second hit-test plane.
+ */
+export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
+  const tiles = grid.toArray();
+  const transition: number[] = [];
+  const solid = buffer(transition),
+    water = buffer();
+  const shoreline: [Point, Point][] = [],
+    iceEdge: [Point, Point][] = [];
+  const edges = new Map<
+    string,
+    { surface: Surface; adjacent: (Surface | undefined)[]; index: number }
+  >();
+  const edgeKey = (a: Point, b: Point) => {
+    const key = (p: Point) => `${Math.round(p.x * 1e5)},${Math.round(p.z * 1e5)}`;
+    return [key(a), key(b)].sort().join("/");
+  };
+  const cells = tiles.map((tile) => {
+    const { spec } = tile;
+    if (!spec) throw new Error("3D terrain requires resolved tile materials");
+    const material = resolveWorldTerrain(spec);
+    const surface: Surface = {
+      key: spec.key,
+      water: spec.isWater,
+      frozen: !!tile.frozen,
+      top: worldTerrainHeight(tile),
+      colour: linearRenderColor(
+        spec.isWater
+          ? "#687d78"
+          : material.colors[tile.level < 0.45 ? 0 : tile.level < 0.8 ? 1 : 2],
+      ),
+    };
+    const points = worldGroundCorners(tile);
+    // Pair each loaded edge once. Unloaded neighbours never create a shore.
+    const adjacent = Array<Surface | undefined>(points.length).fill(undefined);
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i],
+        b = points[(i + 1) % points.length];
+      if (!a || !b) continue;
+      const key = edgeKey(a, b);
+      const match = edges.get(key);
+      if (match) {
+        adjacent[i] = match.surface;
+        match.adjacent[match.index] = surface;
+        if (surface.water !== match.surface.water) shoreline.push([a, b]);
+        else if (surface.water && surface.frozen !== match.surface.frozen)
+          iceEdge.push([a, b]);
+        edges.delete(key);
+      } else edges.set(key, { surface, adjacent, index: i });
+    }
+    return { tile, surface, points, adjacent };
+  });
+  const bankDistance = shoreline.length ? shoreDistance(shoreline) : undefined,
+    frostDistance = iceEdge.length ? shoreDistance(iceEdge) : undefined;
+  for (const [index, cell] of cells.entries()) {
+    const { tile, points, adjacent, surface } = cell;
+    const { top, colour } = surface;
+    const center = worldGroundPoint(tile, tile.width);
+    const side = linearRenderColor(surface.water ? "#566d67" : "#77745e");
+    const rim = surface.water
+      ? undefined
+      : terrainRim(points, center, surface, adjacent);
+    // The same byte carries the distance to the bank on liquid and to the thaw line on ice.
+    const distanceToShore = surface.frozen ? frostDistance : bankDistance;
+    const shoreSamples =
+      surface.water && distanceToShore ? points.map(distanceToShore) : undefined;
+    const hub = { ...center, y: top };
+    const waterHeight = surface.water ? worldGroundHeight(tile) : top;
+    const waterColour = surface.water
+      ? linearRenderColor(tile.frozen ? "#b3dae2" : "#5c9b9d")
+      : undefined;
+    const waterCenter =
+      distanceToShore && shoreSamples?.some((sample) => sample < 1)
+        ? { ...center, y: waterHeight, shore: distanceToShore(center) }
+        : undefined;
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i],
+        b = points[(i + 1) % points.length];
+      if (!a || !b) continue;
+      // Uniform hexes need only four triangles. A fan keeps the centre of a transition tile unchanged.
+      const root = i < points.length - 2 ? points[points.length - 1] : undefined;
+      const start = rim?.[i],
+        end = rim?.[(i + 1) % points.length];
+      if (start && end) {
+        // A dry edge can have wet corners at both ends, or meet two different materials.
+        if (
+          !start.shore &&
+          ((start.inset && end.inset) ||
+            (!start.blend && start.lip.tint && end.lip.tint))
+        ) {
+          const mid = {
+            x: (a.x + b.x) / 2,
+            y: top,
+            z: (a.z + b.z) / 2,
+            tint: start.blend ? averageColour(colour, adjacent[i]?.colour) : undefined,
+          };
+          triangle(solid, hub, start.lip, mid, colour, index);
+          triangle(solid, hub, mid, end.lip, colour, index);
+        } else triangle(solid, hub, start.lip, end.lip, colour, index);
+      } else if (root)
+        triangle(
+          solid,
+          { ...root, y: top },
+          { ...a, y: top },
+          { ...b, y: top },
+          colour,
+          index,
+        );
+      const neighbour = adjacent[i];
+      const bottom = neighbour?.top ?? -2.2;
+      if (top > bottom + 1e-5) {
+        const edgeA = start?.edge ?? { ...a, y: top };
+        const edgeB = end?.edge ?? { ...b, y: top };
+        if (start && end) {
+          // The same strip closes the small end caps on a stepped cliff.
+          if (start.inset) triangle(solid, start.lip, edgeA, end.lip, colour, index);
+          if (end.inset) triangle(solid, end.lip, edgeA, edgeB, colour, index);
+        }
+        const stepped = neighbour && !neighbour.water;
+        const footA = { ...a, y: bottom - (stepped && start?.inset ? bankDrop : 0) };
+        const footB = { ...b, y: bottom - (stepped && end?.inset ? bankDrop : 0) };
+        triangle(solid, edgeA, footA, edgeB, side, index);
+        triangle(solid, edgeB, footA, footB, side, index);
+      }
+      if (waterColour) {
+        const tint = waterColour;
+        const y = waterHeight;
+        if (waterCenter && shoreSamples && distanceToShore) {
+          // Midpoints preserve open channels where separate banks meet the ends of an edge.
+          const middle = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, y };
+          const mid = { ...middle, shore: distanceToShore(middle) };
+          triangle(
+            water,
+            waterCenter,
+            { ...a, y, shore: shoreSamples[i] },
+            mid,
+            tint,
+            index,
+          );
+          triangle(
+            water,
+            waterCenter,
+            mid,
+            { ...b, y, shore: shoreSamples[(i + 1) % points.length] },
+            tint,
+            index,
+          );
+        } else if (root) {
+          triangle(water, { ...root, y }, { ...a, y }, { ...b, y }, tint, index);
+        }
+      }
+    }
+  }
+  return {
+    solid: { ...finish(solid), transition: new Uint8Array(transition) },
+    water: finish(water),
+    tiles,
+  };
+};
+
+const bankWidth = 0.15;
+const bankDrop = 0.075;
+
+/** Keep the waterline on the hex. At a shared corner the lip follows
+ * the common land edge so both banks end at the same point. */
+const terrainRim = (
+  points: Point[],
+  center: Point,
+  surface: Surface,
+  adjacent: (Surface | undefined)[],
+) => {
+  const { top, colour } = surface;
+  const blends = (other?: Surface) =>
+    other?.top === top && !other.water && other.key !== surface.key;
+  if (!adjacent.some((other) => other?.water || blends(other))) return undefined;
+  return points.map((a, i) => {
+    const previous = (i + points.length - 1) % points.length;
+    const next = adjacent[i],
+      prev = adjacent[previous];
+    const shore = !!next?.water,
+      before = !!prev?.water;
+    const inset = before || shore;
+    const toward =
+      before && shore
+        ? center
+        : (points[shore ? previous : (i + 1) % points.length] ?? a);
+    const t = inset ? bankWidth / WORLD_HEX_RADIUS : 0;
+    const blend = blends(next);
+    // All owners of a three-way join must agree on the colour at its corner.
+    const tint =
+      blend || blends(prev)
+        ? averageColour(
+            colour,
+            next?.top === top ? next.colour : undefined,
+            prev?.top === top ? prev.colour : undefined,
+          )
+        : undefined;
+    return {
+      shore,
+      inset,
+      blend,
+      lip: {
+        x: a.x + (toward.x - a.x) * t,
+        y: top,
+        z: a.z + (toward.z - a.z) * t,
+        shore: inset ? t : 1,
+        tint,
+      },
+      edge: { ...a, y: top - (inset ? bankDrop : 0), shore: inset ? 0 : 1, tint },
+    };
+  });
+};
+
+const averageColour = (base: LinearColor, a?: LinearColor, b?: LinearColor) => {
+  const n = 1 + (a ? 1 : 0) + (b ? 1 : 0);
+  return {
+    r: (base.r + (a?.r ?? 0) + (b?.r ?? 0)) / n,
+    g: (base.g + (a?.g ?? 0) + (b?.g ?? 0)) / n,
+    b: (base.b + (a?.b ?? 0) + (b?.b ?? 0)) / n,
+  };
+};
+
+/** Index only the short coastal band, so inland oceans do not scan the sector's entire coastline. */
+const shoreDistance = (segments: readonly (readonly [Point, Point])[]) => {
+  const reach = 1.25,
+    cell = WORLD_HEX_RADIUS * 2,
+    buckets = new Map<string, (readonly [Point, Point])[]>();
+  for (const segment of segments) {
+    const [a, b] = segment;
+    for (
+      let x = Math.floor((Math.min(a.x, b.x) - reach) / cell);
+      x <= Math.floor((Math.max(a.x, b.x) + reach) / cell);
+      x++
+    )
+      for (
+        let z = Math.floor((Math.min(a.z, b.z) - reach) / cell);
+        z <= Math.floor((Math.max(a.z, b.z) + reach) / cell);
+        z++
+      ) {
+        const key = `${x},${z}`;
+        const bucket = buckets.get(key) ?? [];
+        bucket.push(segment);
+        buckets.set(key, bucket);
+      }
+  }
+  return (point: Point) => {
+    let nearest = reach * reach;
+    for (const [a, b] of buckets.get(
+      `${Math.floor(point.x / cell)},${Math.floor(point.z / cell)}`,
+    ) ?? []) {
+      const dx = b.x - a.x,
+        dz = b.z - a.z,
+        t = Math.max(
+          0,
+          Math.min(
+            1,
+            ((point.x - a.x) * dx + (point.z - a.z) * dz) / (dx * dx + dz * dz),
+          ),
+        );
+      nearest = Math.min(
+        nearest,
+        (point.x - a.x - t * dx) ** 2 + (point.z - a.z - t * dz) ** 2,
+      );
+    }
+    return Math.sqrt(nearest) / reach;
+  };
+};
+
+const buffer = (transition?: number[]) => ({
+  transition,
+  positions: [] as number[],
+  colours: [] as number[],
+  tileIndices: [] as number[],
+  shore: [] as number[],
+});
+const triangle = (
+  target: ReturnType<typeof buffer>,
+  a: Vertex,
+  b: Vertex,
+  c: Vertex,
+  colour: LinearColor,
+  tile: number,
+) => {
+  for (const p of [a, b, c]) {
+    target.positions.push(p.x, p.y, p.z);
+    if (target.transition) {
+      const tint = p.tint;
+      if (tint)
+        target.transition.push(
+          Math.round(tint.r * 255),
+          Math.round(tint.g * 255),
+          Math.round(tint.b * 255),
+          255,
+        );
+      else target.transition.push(0, 0, 0, 0);
+    }
+    target.shore.push(Math.round((p.shore ?? 1) * 255));
+    target.colours.push(colour.r, colour.g, colour.b);
+  }
+  target.tileIndices.push(tile);
+};
+const finish = (source: ReturnType<typeof buffer>) => ({
+  shore: new Uint8Array(source.shore),
+  positions: new Float32Array(source.positions),
+  colours: new Float32Array(source.colours),
+  tileIndices: new Uint32Array(source.tileIndices),
+});
+
+type Surface = {
+  top: number;
+  key: string;
+  water: boolean;
+  frozen: boolean;
+  colour: LinearColor;
+};
+type Point = { x: number; z: number };
+type Vertex = Point & { y: number; shore?: number; tint?: LinearColor };
+export type WorldTerrainData = ReturnType<typeof buildWorldTerrain>;

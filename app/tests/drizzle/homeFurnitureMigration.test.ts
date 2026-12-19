@@ -1,6 +1,7 @@
 import { expect, it } from "bun:test";
 import { readFile } from "node:fs/promises";
 import type mysql from "mysql2/promise";
+import nativeFootprint from "../queries/fixtures/nativeHomeFurnitureFootprintPublication.json";
 import { readMigration, withMigrationSandbox } from "../setup/migrations";
 import { describeWithDatabase } from "../setup/testDatabase";
 
@@ -212,6 +213,107 @@ describeWithDatabase("home furniture inventory migration", () => {
               row.homeFurnitureRevision === 0,
           ),
         ).toBe(true);
+      },
+    );
+  }, 30_000);
+
+  it("repairs exact furniture floor framing once while preserving staff edits and saved inventory", async () => {
+    const migration = await readMigration("0231_moaning_wrecking_crew.sql"),
+      footer = migration.split(
+        "-- Native furniture floor framing preserves authored ground anchors.",
+      )[1],
+      statement = footer?.split(";")[0];
+    expect(statement).toContain(nativeFootprint.id);
+    expect(statement).toContain("BINARY `id` = BINARY");
+    await withMigrationSandbox(
+      { snapshot: "0086", baseline: ["Item", "UserItem"] },
+      async ({ query }) => {
+        await query(
+          "INSERT INTO UserItem (id, userId, itemId, quantity, homeX, homeY, homeRotation) VALUES ('owned', 'owner', ?, 2, 75, 45, 1)",
+          [nativeFootprint.id],
+        );
+        const [inventoryBefore] = await query<mysql.RowDataPacket[]>(
+          "SELECT * FROM UserItem",
+        );
+        const seed = async (
+          overrides: {
+            id?: string;
+            image?: string;
+            itemType?: string;
+            hidden?: boolean;
+            data?: unknown;
+          } = {},
+        ) => {
+          const row = {
+            id: nativeFootprint.id,
+            image: nativeFootprint.image,
+            itemType: "FURNITURE",
+            hidden: true,
+            data: nativeFootprint.previous,
+            ...overrides,
+          };
+          await query("DELETE FROM Item");
+          await query(
+            "INSERT INTO Item (id, name, description, image, effects, itemType, rarity, slot, target, hidden, furnitureData, updatedAt) VALUES (?, 'Staff furniture', 'Retained description', ?, JSON_ARRAY(), ?, 'COMMON', 'NONE', 'SELF', ?, ?, '2026-01-01 00:00:00.000')",
+            [
+              row.id,
+              row.image,
+              row.itemType,
+              row.hidden,
+              row.data === null ? null : JSON.stringify(row.data),
+            ],
+          );
+        };
+        await seed();
+        const [before] = await query<mysql.RowDataPacket[]>("SELECT * FROM Item"),
+          [applied] = await query<mysql.ResultSetHeader>(`${statement};`);
+        expect(applied.affectedRows).toBe(1);
+        const [saved] = await query<mysql.RowDataPacket[]>("SELECT * FROM Item");
+        expect(saved[0]?.furnitureData).toEqual(nativeFootprint.next);
+        const { updatedAt: _beforeDate, ...beforeFields } = before[0]!,
+          { updatedAt: _savedDate, ...savedFields } = saved[0]!;
+        expect(savedFields).toEqual({
+          ...beforeFields,
+          furnitureData: nativeFootprint.next,
+        });
+        const [repeat] = await query<mysql.ResultSetHeader>(`${statement};`);
+        expect(repeat.affectedRows).toBe(0);
+        const [retried] = await query<mysql.RowDataPacket[]>("SELECT * FROM Item");
+        expect(retried).toEqual(saved);
+        const changes = [
+          { data: { ...nativeFootprint.previous, width: 25 } },
+          {
+            data: {
+              ...nativeFootprint.previous,
+              views: {
+                ...nativeFootprint.previous.views,
+                "90": {
+                  ...nativeFootprint.previous.views["90"],
+                  image: "https://uploadthing.b-cdn.net/f/staff-side",
+                },
+              },
+            },
+          },
+          { image: "https://uploadthing.b-cdn.net/f/staff-front" },
+          { hidden: false },
+          { itemType: "WEAPON" },
+          { id: "another-item" },
+          { id: nativeFootprint.id.toLowerCase() },
+          { data: { ...nativeFootprint.previous, staffNote: "retained" } },
+          { data: null },
+        ];
+        for (const change of changes) {
+          await seed(change);
+          const [before] = await query<mysql.RowDataPacket[]>("SELECT * FROM Item"),
+            [result] = await query<mysql.ResultSetHeader>(`${statement};`);
+          expect(result.affectedRows).toBe(0);
+          const [after] = await query<mysql.RowDataPacket[]>("SELECT * FROM Item");
+          expect(after).toEqual(before);
+        }
+        const [inventoryAfter] = await query<mysql.RowDataPacket[]>(
+          "SELECT * FROM UserItem",
+        );
+        expect(inventoryAfter).toEqual(inventoryBefore);
       },
     );
   }, 30_000);

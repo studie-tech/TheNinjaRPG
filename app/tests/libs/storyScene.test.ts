@@ -6,7 +6,8 @@ import {
   BLACKSTEEL_PROCTOR_AI_ID,
 } from "@/drizzle/constants";
 import { oddQHexDistance } from "@/libs/hexgrid";
-import { travelActorKey } from "@/libs/rendering/scenes/travelActors";
+import { travelActorKey } from "@/libs/rendering/travelPlacements";
+import { reservedContentDeletionError } from "@/libs/reservedContent";
 import { getNeighborCoordinates } from "@/libs/sector-map/validation";
 import { isStoryPlacementId } from "@/libs/storyActors";
 import {
@@ -188,6 +189,17 @@ describe("storySceneActors", () => {
       true,
     );
     expect(isStoryPlacementId("placement-1")).toBe(false);
+  });
+
+  it("protects the designs worn by Lemu during the Academy opening", () => {
+    const lemu = storySceneActors(scene, 60_000, {}, 301).find(
+      (actor) => actor.userId === "story-lemu",
+    );
+    const layers = lemu?.spriteAppearance?.layers ?? [];
+    expect(layers.length).toBeGreaterThan(0);
+    for (const layer of layers) {
+      expect(reservedContentDeletionError("asset", layer.profile)).toBeString();
+    }
   });
 
   it("leaves out a figure whose artwork did not load", () => {

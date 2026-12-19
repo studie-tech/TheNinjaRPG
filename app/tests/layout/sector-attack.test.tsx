@@ -6,7 +6,7 @@ import * as Image from "@/layout/Image";
 import * as modal from "@/layout/Modal";
 import { SurroundingUsers } from "@/layout/SurroundingUsers";
 import type { TerrainHex } from "@/libs/hexgrid";
-import { travelActionAvailability } from "@/libs/rendering/scenes/travelActors";
+import { travelActionAvailability } from "@/libs/rendering/travelPlacements";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/routers/profile";
 

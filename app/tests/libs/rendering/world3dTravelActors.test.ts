@@ -1,0 +1,886 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import {
+  AnimationClip,
+  Bone,
+  BoxGeometry,
+  GreaterDepth,
+  Group,
+  InstancedMesh,
+  Mesh,
+  MeshBasicMaterial,
+  NotEqualStencilFunc,
+  ReplaceStencilOp,
+  Skeleton,
+  Sprite,
+  Vector3,
+} from "three";
+import { SECTOR_WALK_STEP_MS } from "@/drizzle/constants";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import { createHexGrid } from "@/libs/hexgrid";
+import * as telemetry from "@/libs/rendering/telemetry";
+import type { TravelActorsSnapshot } from "@/libs/rendering/travelPlacements";
+import * as billboards from "@/libs/rendering/world3d/billboard";
+import * as animations from "@/libs/rendering/world3d/characterAnimation";
+import * as appearances from "@/libs/rendering/world3d/characterAppearance";
+import {
+  createTravelPose,
+  createTravelTurn,
+} from "@/libs/rendering/world3d/characterWalk";
+import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
+import type { SectorUser } from "@/libs/sector-map/world-types";
+import type { CharacterModelDetail } from "@/validators/characterModel";
+import { deferred } from "../../setup/deferred";
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const dispose of cleanups.splice(0)) dispose();
+  vi.restoreAllMocks();
+});
+const model = (detail?: CharacterModelDetail) => {
+  const root = new Group();
+  const skeleton = new Skeleton();
+  return {
+    root,
+    skeleton,
+    clip: new AnimationClip("idle", 1, []),
+    matchesDetail: (next: CharacterModelDetail) => !detail || next === detail,
+    matchesAnimationLayout: () => true,
+    dispose: vi.fn(() => {
+      root.removeFromParent();
+      skeleton.dispose();
+    }),
+  };
+};
+const fixture = (
+  own = false,
+  surface?: Parameters<typeof createWorldTravelActors>[0]["surface"],
+  footing?: Parameters<typeof createWorldTravelActors>[0]["footing"],
+) => {
+  const controller = new AbortController();
+  cleanups.push(() => controller.abort());
+  let visibility = "outside",
+    pixelsPerMetre = Infinity;
+  const loaded: ReturnType<typeof model>[] = [],
+    releases: ReturnType<typeof vi.fn>[] = [];
+  const load = vi
+    .spyOn(appearances, "loadCharacterModelAppearance")
+    .mockImplementation(async (_appearance, _animation, _signal, options) => {
+      const result = model(options?.detail ?? "full");
+      loaded.push(result);
+      return result;
+    });
+  const clip = vi
+    .spyOn(animations, "acquireCharacterModelAnimation")
+    .mockImplementation(() => {
+      const release = vi.fn();
+      releases.push(release);
+      return { resource: Promise.resolve(new AnimationClip("walk", 1, [])), release };
+    });
+  vi.spyOn(telemetry, "reportRendererFailure").mockImplementation(() => {});
+  const actors = createWorldTravelActors({
+    signal: controller.signal,
+    invalidate: vi.fn(),
+    pixelsPerMetre: () => pixelsPerMetre,
+    surface,
+    footing,
+    point: (_sector, x, y) => ({ x: x * 3, y: 0, z: -y * 3 }),
+    map: () => undefined,
+    near: (_point, radius) =>
+      visibility === "near" || (visibility === "retained" && radius >= 10),
+  });
+  const snapshot: TravelActorsSnapshot = {
+    sector: 724,
+    grid: createHexGrid(40, 12, 12, { x: 0, y: 0 }),
+    users: [
+      {
+        userId: own ? "viewer" : "other",
+        longitude: 2,
+        latitude: 2,
+        status: "AWAKE",
+        rank: "JONIN",
+        experience: 0,
+        allianceStatus: "NEUTRAL",
+        curHealth: 100,
+        maxHealth: 100,
+        spriteAppearance: resolveSpriteAppearance({}),
+      } as SectorUser,
+    ],
+    viewer: {
+      userId: "viewer",
+      rank: "JONIN",
+      userQuests: [],
+      questData: [],
+    } as unknown as TravelActorsSnapshot["viewer"],
+    showUsers: true,
+    bracketFilter: null,
+    friendlyAttack: false,
+    unmarkedObjectiveIds: new Set<string>(),
+  } satisfies TravelActorsSnapshot;
+  actors.sync(snapshot);
+  return {
+    actors,
+    load,
+    loaded,
+    releases,
+    clip,
+    controller,
+    snapshot,
+    pixels: (value: number) => {
+      pixelsPerMetre = value;
+    },
+    visible: (value: string) => {
+      visibility = value;
+    },
+    update: (now: number) => actors.update(now, 1 / 60, false),
+  };
+};
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+it("staggered idle phases follow placement identity across scene loads", async () => {
+  const phases = async () => {
+    const f = fixture();
+    f.snapshot.users.push({ ...f.snapshot.users[0]!, userId: "second", longitude: 3 });
+    f.actors.sync(f.snapshot);
+    f.visible("near");
+    f.update(1000);
+    await settle();
+    const renders = [...f.actors.records.values()].map((record) =>
+      vi.spyOn(record.model!, "render"),
+    );
+    f.update(1500);
+    const times = renders.map((render) => render.mock.calls.at(-1)?.[1]);
+    f.actors.update(1510, 1 / 60, true);
+    for (const render of renders) expect(render).toHaveBeenLastCalledWith("idle", 0);
+    return times;
+  };
+  const first = await phases();
+  expect(first).toHaveLength(2);
+  expect(first[0]).not.toBe(first[1]);
+  expect(await phases()).toEqual(first);
+});
+
+it("loads the authored NPC outfit and shared walk clip instead of its image", async () => {
+  const f = fixture();
+  const user = f.snapshot.users[0]!;
+  user.spriteAppearance = undefined;
+  user.isNpc = true;
+  user.avatar =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const appearance = f.load.mock.calls[0]?.[0];
+  expect(appearance?.layers.some((layer) => layer.profile === "scarf")).toBe(true);
+  expect(f.clip).toHaveBeenCalledWith("male", "walk", undefined);
+  expect([...f.actors.records.values()][0]?.model).toBeDefined();
+});
+
+it("retains a moving actor through reordered appearance fields and scale changes", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const user = f.snapshot.users[0];
+  const record = f.actors.records.get("user:other");
+  const look = user?.spriteAppearance;
+  if (!user || !look || !record?.model) throw new Error("Missing traveller");
+  const initial = record.model;
+  user.spriteAppearance = {
+    layers: look.layers,
+    body: look.body,
+    version: look.version,
+  };
+  f.actors.sync(f.snapshot);
+  expect(f.actors.records.get("user:other")?.model).toBe(initial);
+  user.npcScale = 1.5;
+  f.actors.sync(f.snapshot);
+  expect(f.actors.records.get("user:other")?.model).toBe(initial);
+  expect(record.root.scale.y).toBe(1.5);
+  user.spriteAppearance = resolveSpriteAppearance({ attributes: ["Bald"] });
+  f.actors.sync(f.snapshot);
+  f.update(1100);
+  await settle();
+  expect(f.actors.records.get("user:other")?.model).toBeDefined();
+  expect(f.actors.records.get("user:other")?.model).not.toBe(initial);
+  expect(f.loaded[0]?.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("continues a stride in the visible outfit until its replacement is ready", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const record = f.actors.records.get("user:other")!;
+  const original = record.model!;
+  const steps = new Map([
+    [
+      "other",
+      {
+        from: { sector: 724, x: 2, y: 2 },
+        to: { sector: 724, x: 3, y: 2 },
+        startedAt: 1000,
+        direction: "horizontal" as const,
+        facing: 1 as const,
+      },
+    ],
+  ]);
+  const walk = (phase: number) =>
+    f.actors.update(1000 + SECTOR_WALK_STEP_MS * phase, 1 / 60, false, steps);
+  walk(0);
+  walk(0.2);
+  const gait = record.gait;
+  expect(gait).toBeGreaterThan(0);
+  const held = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => held.promise);
+  f.snapshot.users[0]!.spriteAppearance = resolveSpriteAppearance({
+    attributes: ["Bald"],
+  });
+  f.actors.sync(f.snapshot);
+  walk(0.4);
+  expect(original.root.parent).toBe(record.root);
+  expect(record.root.parent).toBe(f.actors.container);
+  expect(record.gait).toBeGreaterThan(gait);
+  expect(f.loaded[0]?.dispose).not.toHaveBeenCalled();
+  const next = model();
+  held.resolve(next);
+  await settle();
+  walk(0.6);
+  expect(f.actors.records.get("user:other")).toBe(record);
+  expect(record.model?.root.parent).toBe(record.root);
+  expect(record.model?.root.children).toContain(next.root);
+  expect(record.gait).toBeGreaterThan(gait);
+  expect(original.root.parent).toBeNull();
+  expect(f.loaded[0]?.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("cancels a superseded outfit and reuses the visible rig on a quick revert", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const user = f.snapshot.users[0]!;
+  const appearance = user.spriteAppearance;
+  const original = f.actors.records.get("user:other")!.model;
+  const held = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => held.promise);
+  user.spriteAppearance = resolveSpriteAppearance({ attributes: ["Bald"] });
+  f.actors.sync(f.snapshot);
+  f.update(1050);
+  user.spriteAppearance = appearance;
+  f.actors.sync(f.snapshot);
+  f.update(1100);
+  expect(f.load.mock.calls[1]![2].aborted).toBe(true);
+  const stale = model();
+  held.resolve(stale);
+  await settle();
+  expect(stale.dispose).toHaveBeenCalledTimes(1);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(f.actors.records.get("user:other")?.model).toBe(original);
+});
+
+it("keeps the previous outfit through a failed replacement and retries once due", async () => {
+  vi.spyOn(performance, "now").mockReturnValue(1000);
+  const f = fixture();
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const record = f.actors.records.get("user:other")!;
+  const original = record.model!;
+  const image = vi.spyOn(billboards, "loadWorldBillboard");
+  f.load.mockRejectedValueOnce(new Error("Missing outfit"));
+  f.snapshot.users[0]!.spriteAppearance = resolveSpriteAppearance({
+    attributes: ["Bald"],
+  });
+  f.actors.sync(f.snapshot);
+  f.update(1100);
+  await settle();
+  f.update(30999);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(image).not.toHaveBeenCalled();
+  expect(record.model).toBe(original);
+  expect(original.root.parent).toBe(record.root);
+  f.update(31000);
+  await settle();
+  expect(f.load).toHaveBeenCalledTimes(3);
+  expect(record.model).not.toBe(original);
+  expect(record.model?.root.parent).toBe(record.root);
+  expect(record.retry).toBeUndefined();
+  expect(f.loaded[0]?.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("drops the previous look immediately when the traveller becomes masked", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const user = f.snapshot.users[0]!;
+  user.isMasked = true;
+  f.actors.sync(f.snapshot);
+  expect(f.loaded[0]?.dispose).toHaveBeenCalledTimes(1);
+  expect(f.actors.records.get("user:other")?.model).toBeUndefined();
+});
+
+it("defers off-screen downloads, pauses retained poses and releases distant rigs after a grace period", async () => {
+  const f = fixture();
+  f.update(1000);
+  expect(f.load).not.toHaveBeenCalled();
+  f.visible("near");
+  f.update(1100);
+  await settle();
+  expect(f.load).toHaveBeenCalledTimes(1);
+  const record = f.actors.records.get("user:other")!;
+  const old = record.model!,
+    original = f.loaded[0]!;
+
+  const pose = vi.spyOn(record.model!, "render");
+  f.update(1200);
+  expect(pose).toHaveBeenCalledTimes(1);
+  f.visible("retained");
+  f.update(8000);
+  expect(record.root.visible).toBe(false);
+  expect(pose).toHaveBeenCalledTimes(1);
+  expect(original.dispose).not.toHaveBeenCalled();
+  f.visible("outside");
+  f.update(12000);
+  expect(original.dispose).not.toHaveBeenCalled();
+  f.update(14000);
+  expect(original.dispose).toHaveBeenCalledTimes(1);
+  expect(record.model).toBeUndefined();
+  for (const release of f.releases) expect(release).toHaveBeenCalledTimes(1);
+  f.visible("near");
+  f.update(15000);
+  await settle();
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(record.model).not.toBe(old);
+});
+
+it("keeps the viewer loaded while the camera is panned away", async () => {
+  const f = fixture(true);
+  f.update(1000);
+  await settle();
+  expect(f.load).toHaveBeenCalledTimes(1);
+  f.update(10000);
+  const original = f.loaded[0]!;
+  expect(original.dispose).not.toHaveBeenCalled();
+});
+
+it("keeps only the viewer's occluded silhouette and releases it with the actor", async () => {
+  const f = fixture(true);
+  f.snapshot.users.push({ ...f.snapshot.users[0]!, userId: "other" });
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const own = f.actors.records.get("user:viewer")!;
+  const geometry = new BoxGeometry(),
+    material = new MeshBasicMaterial();
+  cleanups.push(() => {
+    geometry.dispose();
+    material.dispose();
+  });
+  own.model!.root.add(new Mesh(geometry, material));
+  f.update(1100);
+  const silhouette = own.occlusion!;
+  expect(silhouette.container.parent).toBe(f.actors.container);
+  expect(silhouette.container.children).toHaveLength(1);
+  expect(material.stencilWrite).toBe(true);
+  expect(material.stencilZPass).toBe(ReplaceStencilOp);
+  const overlay = silhouette.container.children[0];
+  if (!(overlay instanceof Mesh) || !(overlay.material instanceof MeshBasicMaterial))
+    throw new Error("Missing player silhouette");
+  const paint = overlay.material;
+  expect(paint.depthFunc).toBe(GreaterDepth);
+  expect(paint.depthWrite).toBe(false);
+  expect(paint.stencilWrite).toBe(true);
+  expect(paint.stencilFunc).toBe(NotEqualStencilFunc);
+  expect(paint.stencilRef).toBe(material.stencilRef);
+  expect(paint.stencilWriteMask & paint.stencilRef).toBe(paint.stencilRef);
+  expect(paint.stencilZPass).toBe(ReplaceStencilOp);
+  expect(f.actors.records.get("user:other")?.occlusion).toBeUndefined();
+  f.visible("outside");
+  f.update(1200);
+  expect(silhouette.container.visible).toBe(false);
+  f.visible("near");
+  f.update(1300);
+  expect(own.occlusion).toBe(silhouette);
+  expect(silhouette.container.visible).toBe(true);
+  f.snapshot.users = f.snapshot.users.filter((user) => user.userId !== "viewer");
+  f.actors.sync(f.snapshot);
+  expect(silhouette.container.parent).toBeNull();
+  expect(material.stencilWrite).toBe(false);
+  expect(own.occlusion).toBeUndefined();
+});
+
+it("does not attach a late rig after leaving the retention region", async () => {
+  const f = fixture();
+  const held = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => held.promise);
+  f.visible("near");
+  f.update(1000);
+  const signal = f.load.mock.calls[0]![2];
+  f.visible("outside");
+  f.update(7000);
+  expect(signal.aborted).toBe(true);
+  const late = model();
+  held.resolve(late);
+  await settle();
+  expect(late.dispose).toHaveBeenCalledTimes(1);
+  expect(f.actors.records.get("user:other")?.model).toBeUndefined();
+  expect(f.clip).not.toHaveBeenCalled();
+});
+
+it("backs off failed model and fallback downloads instead of repeating them on every frame", async () => {
+  vi.spyOn(performance, "now").mockReturnValue(1000);
+  const f = fixture();
+  f.load.mockRejectedValue(new Error("Unavailable model"));
+  const fallback = vi
+    .spyOn(billboards, "loadWorldBillboard")
+    .mockRejectedValue(new Error("Unavailable avatar"));
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  for (let now = 1100; now < 30000; now += 100) f.update(now);
+  expect(f.load).toHaveBeenCalledTimes(1);
+  expect(fallback).toHaveBeenCalledTimes(1);
+  f.update(31000);
+  await settle();
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(fallback).toHaveBeenCalledTimes(2);
+});
+
+it("uses scripted story waypoints, terrain height and fixed dialogue facing independently of idle turns", async () => {
+  const f = fixture();
+  const user = f.snapshot.users[0]!;
+  user.isStoryActor = true;
+  user.npcWalk = {
+    tiles: [
+      { x: 2, y: 2 },
+      { x: 3, y: 2 },
+      { x: 3, y: 4 },
+    ],
+    startAt: 1000,
+    stepMs: 1000,
+    facing: 4,
+  };
+  f.snapshot.showUsers = false;
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.actors.update(1000, 0.1, false, undefined, 1500);
+  await settle();
+  const record = f.actors.records.get("user:other")!;
+  expect(record.root.position.toArray()).toEqual([7.5, 0, -6]);
+  expect(record.yaw).toBeCloseTo(Math.PI / 2);
+  f.actors.update(2000, 0.1, false, undefined, 2500);
+  expect(record.root.position.toArray()).toEqual([9, 0, -9]);
+  expect(Math.abs(record.yaw)).toBeCloseTo(Math.PI);
+  f.actors.update(100000, 0.1, false, undefined, 4000);
+  expect(record.root.position.toArray()).toEqual([9, 0, -12]);
+  expect(record.yaw).toBeCloseTo((-Math.PI * 2) / 3);
+  f.actors.update(200000, 0.1, false, undefined, 5000);
+  expect(record.yaw).toBeCloseTo((-Math.PI * 2) / 3);
+  f.actors.update(300000, 0.1, true, undefined, 1400);
+  expect(record.root.position.toArray()).toEqual([6, 0, -6]);
+  expect(record.moving).toBe(false);
+});
+
+it("turns across the angle seam and redirects from the displayed pose", () => {
+  const root = new Group();
+  const turn = createTravelTurn();
+  const left = Math.PI - 0.2,
+    right = -left;
+  expect(turn(root, left, 0, false)).toBe(false);
+  expect(root.rotation.y).toBe(left);
+  expect(turn(root, right, 10, false)).toBe(true);
+  expect(turn(root, right, 50, false)).toBe(true);
+  expect(Math.abs(root.rotation.y)).toBeCloseTo(Math.PI);
+  const displayed = root.quaternion.clone();
+  expect(turn(root, 0, 50, false)).toBe(true);
+  expect(root.quaternion.angleTo(displayed)).toBeCloseTo(0);
+  expect(turn(root, 0, 130, false)).toBe(false);
+  expect(root.rotation.y).toBe(0);
+  expect(turn(root, 1, 140, true)).toBe(false);
+  expect(root.rotation.y).toBe(1);
+});
+
+it.each([true, false])(
+  "tracks player cadence, turns and arrival on a published edge (viewer %s)",
+  async (own) => {
+    const f = fixture(own);
+    f.visible("near");
+    f.update(900);
+    await settle();
+    f.update(950);
+    const id = own ? "viewer" : "other";
+    const record = f.actors.records.get(`user:${id}`)!;
+    const render = vi.spyOn(record.model!, "render");
+    const steps = new Map([
+      [
+        id,
+        {
+          from: { x: 1, y: 2, sector: 724 },
+          to: { x: 2, y: 2, sector: 724 },
+          direction: "horizontal" as const,
+          facing: 1 as const,
+          startedAt: 1000,
+        },
+      ],
+    ]);
+    const frame = (elapsed: number, delta: number, reduced = false) =>
+      f.actors.update(1000 + elapsed, delta, reduced, steps);
+    frame(0, 0);
+    expect(render).toHaveBeenLastCalledWith("walk", 0, true, { gait: "walk" });
+    expect(record.model!.root.rotation.y).toBeCloseTo(0);
+    frame(40, 0.04);
+    expect(record.model!.root.rotation.y).toBeCloseTo(Math.PI / 4);
+    expect(record.gait).toBeCloseTo(0.096);
+    const phase = record.gait;
+    frame(40, 0.04);
+    expect(record.gait).toBe(phase);
+    frame(80, 0.04);
+    expect(record.model!.root.rotation.y).toBeCloseTo(Math.PI / 2);
+    expect(record.gait).toBeCloseTo(0.192);
+    frame(SECTOR_WALK_STEP_MS, 0.02);
+    expect(record.root.position.x).toBeCloseTo(6);
+    expect(render.mock.calls.at(-1)?.[0]).toBe("idle");
+    frame(SECTOR_WALK_STEP_MS + 10, 0.01, true);
+    expect(render).toHaveBeenLastCalledWith("idle", 0);
+  },
+);
+
+it("blends travel starts and interrupted stops without accumulating changes on cached poses", () => {
+  const pose = createTravelPose(),
+    root = new Group(),
+    layout = new Group(),
+    joint = new Bone();
+  root.add(layout);
+  layout.add(joint);
+  const sample = (x: number) => () => {
+    joint.position.x = x;
+    joint.rotation.y = x;
+    return true;
+  };
+  const cached = () => true;
+  expect(pose(root, false, 0, false, sample(0))).toBe(false);
+  expect(pose(root, true, 10, false, sample(1))).toBe(true);
+  expect(joint.position.x).toBe(0);
+  expect(pose(root, true, 55, false, cached)).toBe(true);
+  expect(joint.position.x).toBeCloseTo(0.5);
+  expect(joint.rotation.y).toBeCloseTo(0.5);
+  expect(pose(root, false, 55, false, sample(0))).toBe(true);
+  expect(joint.position.x).toBeCloseTo(0.5);
+  expect(pose(root, false, 100, false, cached)).toBe(true);
+  expect(joint.position.x).toBeCloseTo(0.25);
+  expect(pose(root, false, 145, false, cached)).toBe(false);
+  expect(joint.position.x).toBe(0);
+  expect(pose(root, true, 150, false, sample(1))).toBe(true);
+  expect(pose(root, true, 160, true, cached)).toBe(false);
+  expect(joint.position.x).toBe(1);
+});
+
+it("continues a travel blend across detail changes and restores each rig's own sample", () => {
+  const pose = createTravelPose(),
+    root = new Group(),
+    full = new Group(),
+    distant = new Group(),
+    hip = new Bone(),
+    reducedHip = new Bone(),
+    tassel = new Bone(),
+    fringe = new Bone();
+  hip.name = reducedHip.name = "hips";
+  tassel.name = "tassel";
+  fringe.name = "fringe";
+  full.add(hip, tassel);
+  distant.add(fringe, reducedHip);
+  root.add(full);
+  const cached = () => true;
+  pose(root, false, 0, false, cached);
+  pose(root, true, 10, false, () => {
+    hip.position.x = 2;
+    return true;
+  });
+  const switchTier = () => {
+    root.remove(full);
+    root.add(distant);
+    reducedHip.position.x = 3;
+    reducedHip.rotation.y = 1;
+    fringe.position.y = 4;
+    return true;
+  };
+  expect(pose(root, true, 55, false, switchTier)).toBe(true);
+  expect(hip.position.x).toBe(2);
+  expect(reducedHip.position.x).toBeCloseTo(1.5);
+  expect(reducedHip.rotation.y).toBeCloseTo(0.5);
+  expect(fringe.position.y).toBe(4);
+  expect(pose(root, true, 100, false, cached)).toBe(false);
+  expect(reducedHip.position.x).toBe(3);
+  expect(reducedHip.rotation.y).toBeCloseTo(1);
+});
+
+it("keeps a swinging fitted toe above the local floor on a scaled actor", () => {
+  const pose = createTravelPose(),
+    root = new Group(),
+    layout = new Group(),
+    foot = new Bone();
+  foot.name = "foot-1";
+  root.position.y = 5;
+  root.scale.setScalar(2);
+  root.add(layout);
+  layout.add(foot);
+  const sample = (height: number, pitch: number) => () => {
+    foot.position.y = height;
+    foot.rotation.x = pitch;
+    return true;
+  };
+  pose(root, false, 0, false, sample(0.09, 0));
+  pose(root, true, 10, false, sample(0.18, 1));
+  pose(root, true, 55, false, sample(0.18, 1));
+  const toe = foot.localToWorld(new Vector3(0, -0.09, 0.19));
+  expect(toe.y).toBeGreaterThanOrEqual(5);
+  pose(root, true, 100, false, () => true);
+  expect(foot.position.y).toBeCloseTo(0.18);
+  expect(foot.rotation.x).toBeCloseTo(1);
+});
+
+it("paces story footsteps by distance and actor size, including a paused clock", async () => {
+  const f = fixture();
+  const user = f.snapshot.users[0]!;
+  user.npcScale = 2;
+  user.npcWalk = {
+    tiles: [
+      { x: 2, y: 2 },
+      { x: 3, y: 2 },
+    ],
+    startAt: 1000,
+    stepMs: 3000,
+  };
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.actors.update(1000, 0.1, false, undefined, 1100);
+  await settle();
+  const record = f.actors.records.get("user:other")!;
+  const render = vi.spyOn(record.model!, "render");
+  const sample = (now: number, clock: number) => {
+    f.actors.update(now, 0.1, false, undefined, clock);
+    expect(render.mock.calls.at(-1)?.[0]).toBe("walk");
+    return render.mock.calls.at(-1)![1];
+  };
+  const time = sample(1100, 1200);
+  expect(time).toBeCloseTo(0.1 / (2 * 1.54), 5);
+  expect(sample(1200, 1200)).toBe(time);
+  expect(sample(1300, 3200) - time).toBeCloseTo(0.24);
+  f.actors.update(1400, 0.1, true, undefined, 3300);
+  expect(render).toHaveBeenLastCalledWith("idle", 0);
+});
+
+it("requests the visible map tier first and upgrades without removing a ready actor", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.pixels(30);
+  f.update(1000);
+  await settle();
+  expect(f.load.mock.calls[0]?.[3]?.detail).toBe("distant");
+  const record = f.actors.records.get("user:other")!,
+    original = f.loaded[0]!;
+  f.pixels(100);
+  f.update(1100);
+  expect(record.model?.root.children).toEqual([original.root]);
+  await settle();
+  f.update(1200);
+  expect(f.load.mock.calls[1]?.[3]?.detail).toBe("full");
+  expect(record.model?.root.children).toEqual([f.loaded[1]!.root]);
+  f.pixels(30);
+  f.update(1300);
+  expect(record.model?.root.children).toEqual([original.root]);
+  expect(f.load).toHaveBeenCalledTimes(2);
+});
+
+it("samples bridge support after crowd offsets and returns to the water surface away from the deck", () => {
+  const surface = vi.fn((x: number, _z: number, height: number) =>
+    x > 5 ? 0.12 : height,
+  );
+  const f = fixture(false, surface);
+  f.update(1000);
+  const record = f.actors.records.get("user:other");
+  if (!record) throw Error("Missing test actor");
+  expect(record.root.position.y).toBe(0.12);
+  expect(surface).toHaveBeenLastCalledWith(
+    record.root.position.x,
+    record.root.position.z,
+    0,
+  );
+  const user = f.snapshot.users[0];
+  if (!user) throw Error("Missing test player");
+  user.longitude = 0;
+  f.actors.sync(f.snapshot);
+  f.update(2000);
+  expect(record.root.position.y).toBe(0);
+});
+
+it("retains a single travel portrait through retries and replaces it with the moving model", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+  const f = fixture();
+  const sprite = new Sprite();
+  const dispose = vi.fn(() => {
+    sprite.removeFromParent();
+    sprite.material.dispose();
+  });
+  const image = vi
+    .spyOn(billboards, "loadWorldBillboard")
+    .mockResolvedValue({ sprite, dispose });
+  const unavailable = new Error("Missing model");
+  f.load.mockRejectedValueOnce(unavailable).mockRejectedValueOnce(unavailable);
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const actor = f.actors.records.get("user:other")!;
+  expect(sprite.parent).toBe(actor.root);
+  f.update(30999);
+  expect(f.load).toHaveBeenCalledTimes(1);
+  clock.mockReturnValue(31000);
+  f.update(31000);
+  await settle();
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(image).toHaveBeenCalledTimes(1);
+  expect(sprite.parent).toBe(actor.root);
+  clock.mockReturnValue(61000);
+  f.update(61000);
+  expect(sprite.parent).toBe(actor.root);
+  await settle();
+  expect(actor.model?.root.parent).toBe(actor.root);
+  expect(sprite.parent).toBeNull();
+  expect(dispose).toHaveBeenCalledTimes(1);
+  expect(actor.retry).toBeUndefined();
+  f.update(92000);
+  expect(f.load).toHaveBeenCalledTimes(3);
+});
+
+it("does not retry a successful portrait-only travel actor", async () => {
+  const f = fixture();
+  const sprite = new Sprite();
+  const dispose = () => sprite.material.dispose();
+  const image = vi
+    .spyOn(billboards, "loadWorldBillboard")
+    .mockResolvedValue({ sprite, dispose });
+  f.snapshot.users[0]!.spriteAppearance = undefined;
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  f.update(62000);
+  expect(image).toHaveBeenCalledTimes(1);
+  expect(f.load).not.toHaveBeenCalled();
+});
+
+it("batches foot shadows for nearby models and clears them when they leave the view", async () => {
+  const f = fixture(true);
+  f.snapshot.users.push({ ...f.snapshot.users[0]!, userId: "other" });
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  f.update(1100);
+  const contacts = f.actors.container.children.find(
+    (child): child is InstancedMesh => child instanceof InstancedMesh,
+  )!;
+  expect(contacts.count).toBe(2);
+  expect(contacts.visible).toBeTrue();
+  f.visible("outside");
+  f.update(1200);
+  expect(contacts.visible).toBeFalse();
+  expect(contacts.count).toBe(0);
+  f.actors.dispose();
+  expect(contacts.parent).toBeNull();
+});
+
+it("moves a tile-only bystander aside without moving either reported footing", async () => {
+  const viewer = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
+  let precise = false;
+  const f = fixture(true, undefined, (id) =>
+    id === "viewer" ? viewer : precise ? { ...viewer, x: 0.25 } : undefined,
+  );
+  f.snapshot.users.push({ ...f.snapshot.users[0]!, userId: "other" });
+  f.actors.sync({ ...f.snapshot, thirdPerson: true });
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const own = f.actors.records.get("user:viewer")!,
+    other = f.actors.records.get("user:other")!;
+  viewer.x = other.root.position.x - 6;
+  viewer.z = other.root.position.z + 6;
+  for (let i = 1; i <= 30; i++) f.update(1000 + i * 20);
+  expect(own.root.position.x).toBeCloseTo(6 + viewer.x);
+  expect(own.root.position.distanceTo(other.root.position)).toBeGreaterThan(0.7);
+  precise = true;
+  for (let i = 31; i <= 60; i++) f.update(1000 + i * 20);
+  expect(other.root.position.x).toBeCloseTo(6.25);
+  expect(other.root.position.z).toBeCloseTo(-6 + viewer.z);
+});
+
+it("uses the local cell and offset together while the presence list changes tiles", async () => {
+  const viewer = { sector: 724, col: 2, row: 2, x: 0, z: -1.45 };
+  const f = fixture(true, undefined, () => viewer);
+  f.actors.sync({ ...f.snapshot, thirdPerson: true });
+  f.visible("near");
+  f.update(0);
+  await settle();
+  const actor = f.actors.records.get("user:viewer")!;
+  expect(actor.root.position.z).toBeCloseTo(-7.45);
+  viewer.row = 3;
+  viewer.z = 1.49;
+  f.update(16);
+  expect(actor.root.position.z).toBeCloseTo(-7.51);
+  expect(actor.moving).toBe(true);
+  f.snapshot.users[0]!.latitude = 3;
+  f.actors.sync({ ...f.snapshot, thirdPerson: true });
+  viewer.z = 1.43;
+  f.update(32);
+  expect(actor.root.position.z).toBeCloseTo(-7.57);
+});
+
+it.each([30, 60, 144])("keeps up with a continuous camera turn at %i Hz", (rate) => {
+  const root = new Group();
+  const turn = createTravelTurn();
+  for (let i = 0; i <= rate; i++)
+    turn(root, (2.2 * i) / rate, (1000 * i) / rate, false);
+  expect(root.rotation.y).toBeCloseTo(2.2, 3);
+});
+
+it("reuses the viewer's rig through alternating profile and presence portraits", async () => {
+  const f = fixture(true);
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const original = f.actors.records.get("user:viewer")!.model;
+  const viewer = f.snapshot.users[0]!;
+  for (let i = 1; i <= 4; i++) {
+    viewer.latitude++;
+    viewer.avatar = viewer.avatarLight =
+      i % 2 ? "https://example.org/avatar.png" : null;
+    f.actors.sync(f.snapshot);
+    f.update(1000 + i * 100);
+    await settle();
+    expect(f.actors.records.get("user:viewer")?.model).toBe(original);
+  }
+  expect(f.load).toHaveBeenCalledTimes(1);
+  expect(f.loaded[0]?.dispose).not.toHaveBeenCalled();
+});
+
+it("eases the local shoreline step and settles at the new support height", () => {
+  const foot = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
+  const f = fixture(
+    true,
+    (x) => (x > 6 ? -0.18 : 0),
+    () => foot,
+  );
+  f.actors.sync({ ...f.snapshot, thirdPerson: true });
+  f.update(1000);
+  const position = f.actors.records.get("user:viewer")!.root.position;
+  foot.x = 0.08;
+  f.update(1017);
+  expect(position.x).toBeCloseTo(6.08);
+  expect(position.y).toBeLessThan(0);
+  expect(position.y).toBeGreaterThan(-0.1);
+  for (let i = 2; i <= 20; i++) f.update(1000 + i * 17);
+  expect(position.y).toBe(-0.18);
+});

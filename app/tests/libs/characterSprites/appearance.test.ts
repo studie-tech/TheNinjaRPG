@@ -12,6 +12,16 @@ import {
   spriteLayerSheets,
   visibleSpriteLayers,
 } from "@/libs/characterSprites/catalog";
+import {
+  characterDesignColors,
+  characterDesignEyes,
+} from "@/libs/characterSprites/designs";
+import {
+  characterPlaygroundAppearance,
+  parseCharacterPlaygroundRecipe,
+} from "@/libs/characterSprites/playground";
+import { readCharacterModelLibrary } from "@/libs/rendering/world3d/modelLibrary";
+import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
 import { characterConfigValidator } from "@/validators/characterAsset";
 import { characterColors } from "@/validators/characterSprites";
 import { attributes, colors, skin_colors } from "@/validators/register";
@@ -163,7 +173,23 @@ describe("character appearances", () => {
           ).toBeGreaterThan(0);
     }
   });
-  it("covers every persisted creation trait and colour on both body styles", () => {
+  it("round-trips authored NPC outfits through the staff wardrobe", async () => {
+    const native = await readCharacterModelLibrary(AbortSignal.timeout(30_000));
+    const configs = new Map(Object.entries(native.designs));
+    for (const { appearance, files } of worldNpcAppearances) {
+      const recipe = {
+        version: 1,
+        body: appearance.body,
+        layers: appearance.layers.map((layer) => ({ ...layer, enabled: true })),
+        animation: "walk",
+        direction: 2,
+      };
+      const restored = parseCharacterPlaygroundRecipe(JSON.stringify(recipe), configs);
+      expect(characterPlaygroundAppearance(restored), files[0]).toEqual(appearance);
+    }
+  });
+  it("covers persisted creation traits and colours in native discovery and retained sheets", async () => {
+    const native = await readCharacterModelLibrary(AbortSignal.timeout(30_000));
     for (const gender of ["Male", "Female"] as const)
       for (const trait of attributes)
         for (const color of colors)
@@ -173,9 +199,22 @@ describe("character appearances", () => {
               attributes: [trait, `${color} Hair`, `${color} Eyes`, `${skin} Skin`],
             });
             for (const layer of appearance.layers) {
-              expect(
-                spriteLayerSheets(characterCatalog, appearance, layer).length,
-              ).toBeGreaterThan(0);
+              const design = native.designs[layer.profile];
+              if (!design) throw new Error(`Missing native design: ${layer.profile}`);
+              // Fixed-colour marks do not expose identity or material palettes.
+              if (Object.keys(design.identity).length || design.materialPalette)
+                expect(characterDesignColors(design, [appearance.body])).toContain(
+                  layer.color,
+                );
+              if (layer.eyes)
+                expect(
+                  characterDesignEyes(design, appearance.body, layer.color),
+                ).toContain(layer.eyes);
+              // Retained sheet fixtures cover published 2D designs; native-only styles have no atlas.
+              if (characterCatalog.designs[layer.profile])
+                expect(
+                  spriteLayerSheets(characterCatalog, appearance, layer).length,
+                ).toBeGreaterThan(0);
               if (
                 layer.profile.startsWith("hair-") ||
                 layer.profile.startsWith("beard-") ||
@@ -339,7 +378,12 @@ describe("character appearances", () => {
     ).toEqual(resolveSpriteAppearance({}));
   });
   it("gives anonymous fighters a uniform independent of their own attributes and equipment", () => {
-    expect(anonymousSpriteAppearance()).not.toEqual(anonymousSpriteAppearance(true));
+    const patrol = anonymousSpriteAppearance(true);
+    expect(patrol.layers).toEqual([
+      ...anonymousSpriteAppearance().layers,
+      { profile: "mask", color: "white" },
+    ]);
+    expect(visibleSpriteLayers(characterCatalog, patrol)).toEqual(patrol.layers);
     for (const appearance of [
       anonymousSpriteAppearance(),
       anonymousSpriteAppearance(true),

@@ -40,6 +40,7 @@ import {
   getVillageWallDecorationClearanceKeys,
   getVillageWallFoundationKeys,
   selectVillageWallTowerVertices,
+  VILLAGE_WALL_CORNERS,
   type VillageWallPlan,
 } from "@/libs/sector-map/village-walls";
 import { aleaUint32 } from "@/utils/math";
@@ -54,11 +55,15 @@ export const sectorSpriteDescriptions = (options: {
   wall: VillageWallPlan | null;
   lightLayout: boolean;
   roads?: ReadonlySet<string>;
+  roadLayout?: ReturnType<typeof getVillageRoadLayout>;
   locations?: MapLocation[];
-  mapAssets?: Pick<MapAsset, "id" | "imageUrl" | "renderScale">[];
+  mapAssets?: (Pick<MapAsset, "id" | "imageUrl" | "renderScale"> &
+    Partial<Pick<MapAsset, "key">>)[];
 }) => {
   const { grid, map, decorations, structures, wall, lightLayout } = options;
-  const roadLayout = options.roads ? getVillageRoadLayout(grid, options.roads) : null;
+  const roadLayout =
+    options.roadLayout ??
+    (options.roads ? getVillageRoadLayout(grid, options.roads) : null);
   const sprites: WorldSpriteDescription[] = [];
   const groundDetails: WorldSpriteDescription[] = [];
   const theme = VILLAGE_ART[map.sector];
@@ -129,13 +134,27 @@ export const sectorSpriteDescriptions = (options: {
             x: tile.x + (center.x - tile.x) * 0.6,
             y: tile.y + (center.y - tile.y) * 0.6,
           });
+        const contact =
+          center && (object.offsetX || object.offsetY)
+            ? grid.pointToHex({
+                x:
+                  tile.x +
+                  (center.x - tile.x) * 0.6 +
+                  tile.width * (object.offsetX ?? 0),
+                y: tile.y + (center.y - tile.y) * 0.6 + h * (object.offsetY ?? 0),
+              })
+            : target;
+        // The patch anchor and its authored offset contact both stay clear and dry.
         if (
           center &&
-          target &&
-          !target.spec?.isWater &&
-          !target.hasStructure &&
-          !options.roads?.has(`${target.col},${target.row}`) &&
-          !clearance.has(`${target.col},${target.row}`)
+          [target, contact].every(
+            (point) =>
+              point &&
+              !point.spec?.isWater &&
+              !point.hasStructure &&
+              !options.roads?.has(`${point.col},${point.row}`) &&
+              !clearance.has(`${point.col},${point.row}`),
+          )
         ) {
           x += (center.x - tile.x) * 0.6;
           y += (center.y - tile.y) * 0.6;
@@ -156,6 +175,10 @@ export const sectorSpriteDescriptions = (options: {
       sprites.push({
         id: object.id,
         kind: "decoration",
+        groundPoint: {
+          x: x + tile.width * (object.offsetX ?? 0),
+          y: y + h * (object.offsetY ?? 0),
+        },
         image: asset.filepath,
         frame: asset.frame,
         shadow: asset.shadow,
@@ -343,12 +366,24 @@ export const sectorSpriteDescriptions = (options: {
     const asset = options.mapAssets?.find(
       (candidate) => candidate.id === location.assetId,
     );
-    if (asset)
+    if (asset) {
+      const registered = asset.key && decorations.get(asset.key);
+      const artwork = registered
+        ? resolveWorldDecoration(
+            { ...registered, filepath: asset.imageUrl },
+            tile.spec?.battleBiome,
+          )
+        : undefined;
       sprites.push({
         id: `location:${location.id}`,
         kind: "questStructure",
-        image: asset.imageUrl,
-        size: tile.height * asset.renderScale * location.scale,
+        image: artwork?.filepath ?? asset.imageUrl,
+        frame: artwork?.frame,
+        size:
+          tile.height *
+          asset.renderScale *
+          location.scale *
+          (artwork?.heightScale ?? 1),
         preserveAspect: true,
         x: tile.x,
         y: tile.y + tile.height / 10,
@@ -357,6 +392,7 @@ export const sectorSpriteDescriptions = (options: {
         rendition: 512,
         locationId: location.id,
       });
+    }
     sprites.push({
       id: `location-pin:${location.id}`,
       kind: "questStructure",
@@ -821,7 +857,7 @@ const villageWallDescriptions = (grid: Grid<TerrainHex>, plan: VillageWallPlan) 
   const verticesById = new Map(plan.vertices.map((vertex) => [vertex.id, vertex]));
   for (const edge of plan.edges) {
     const tile = grid.getHex({ col: edge.tile.x, row: edge.tile.y });
-    const corners = WALL_CORNERS[edge.direction];
+    const corners = VILLAGE_WALL_CORNERS[edge.direction];
     if (!tile || !corners) continue;
     for (const [index, corner] of corners.entries()) {
       const point = tile.corners[corner];
@@ -862,7 +898,7 @@ const villageWallDescriptions = (grid: Grid<TerrainHex>, plan: VillageWallPlan) 
   const jambs = new Map<string, { x: number; y: number }>();
   for (const [edgeIndex, edge] of plan.edges.entries()) {
     const tile = grid.getHex({ col: edge.tile.x, row: edge.tile.y });
-    const corners = WALL_CORNERS[edge.direction];
+    const corners = VILLAGE_WALL_CORNERS[edge.direction];
     if (!tile || !corners) continue;
     const span = gateSpans.get(edgeIndex);
     const roofedGate = !!span && !steepEdges.has(edgeIndex);
@@ -961,26 +997,11 @@ export const decorationShadowShape = (key: string): WorldShadowShape =>
         ? "building"
         : "column";
 
-const WALL_CORNERS = [
-  [2, 3],
-  [5, 0],
-  [3, 4],
-  [1, 2],
-  [4, 5],
-  [0, 1],
-] as const;
-
 /**
  * Placement/dimensions use Y-up world units; size is height and groundY orders depth.
  * Anchors are image fractions; rotation/wind phase are radians. rendition is a CDN pixel width.
  */
 export type WorldSpriteDescription = {
-  /** Optional layered art; image remains the portrait fallback if its atlases fail to load. */
-  character?: import("@/validators/characterSprites").SpriteAppearance;
-  /** Sector actors use movement-only atlases; combat needs the full authored poses. */
-  characterMode?: "all" | "travel" | "combat";
-  /** Painted character height chosen from the map's physical screen footprint. */
-  characterDetail?: 32 | 64 | 128;
   id: string;
   kind: string;
   image: string;
@@ -1020,6 +1041,8 @@ export type WorldSpriteDescription = {
   y: number;
   size: number;
   groundY: number;
+  /** Authored ground contact before image-anchor lift; physical models retain map offsets without sprite-height bias. */
+  groundPoint?: { x: number; y: number };
   width?: number;
   anchorX?: number;
   anchorY?: number;

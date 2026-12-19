@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import * as toastUi from "@/components/ui/use-toast";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
+import { type FootingEvent, insideTravelCell } from "@/libs/sector-map/footing";
 import * as toast from "@/libs/toast";
 import { actualShowMutationToast } from "../setup/preload";
 
@@ -290,6 +291,8 @@ const walkScope = (
     ),
   );
   let onEvent = (_data: unknown) => {};
+  let onFooting = (_data: FootingEvent) => {};
+  const scene = { receiveFooting: vi.fn(), forgetFooting: vi.fn() };
   evaluate(
     block(
       "  // Listen to websocket events for this sector",
@@ -298,6 +301,8 @@ const walkScope = (
     {
       ...scope,
       props: { sector: 1 },
+      travel: { scene: { current: scene } },
+      insideTravelCell,
       pusher: {},
       updateUsersList,
       cancelArrival,
@@ -305,9 +310,10 @@ const walkScope = (
       subscribeSharedChannel: (
         _pusher: unknown,
         _sector: string,
-        handlers: { event: typeof onEvent },
+        handlers: { event: typeof onEvent; footing: typeof onFooting },
       ) => {
         onEvent = handlers.event;
+        onFooting = handlers.footing;
       },
     },
   );
@@ -321,6 +327,8 @@ const walkScope = (
     scope,
     updateUsersList,
     broadcast: (data: unknown) => onEvent(data),
+    footing: (data: FootingEvent) => onFooting(data),
+    scene,
     releaseStep,
     sleepers,
   };
@@ -377,6 +385,40 @@ const remotePosition = (longitude: number, latitude = 0) => ({
   sector: 1,
   longitude,
   latitude,
+});
+
+it("refines only an existing awake remote actor on the published tile", () => {
+  const player = { ...remotePosition(2), status: "AWAKE" };
+  const test = walkScope([player]);
+  const event = { userId: "walker", sector: 1, col: 2, row: 0, x: 1, z: 0.2, at: 5 };
+  for (const patch of [
+    { sector: 2 },
+    { col: 1 },
+    { row: 2 },
+    { x: 3 },
+    { userId: "missing" },
+    { userId: "self" },
+  ])
+    test.footing({ ...event, ...patch });
+  expect(test.scene.receiveFooting).not.toHaveBeenCalled();
+  test.footing(event);
+  expect(test.scene.receiveFooting).toHaveBeenCalledWith(event);
+  expect(test.scope.usersRef.current).toEqual([player]);
+  expect(test.scope.publishMotionStep).not.toHaveBeenCalled();
+});
+
+it("animates toward the published edge without storing a visual arrival on user data", () => {
+  const test = walkScope([remotePosition(0)], true);
+  const arrival = { x: -1.45, z: 0.72, at: 400 };
+  test.broadcast({ ...remotePosition(1), status: "AWAKE", arrival });
+  expect(test.scene.receiveFooting).toHaveBeenCalledWith({
+    ...arrival,
+    userId: "walker",
+    sector: 1,
+    col: 1,
+    row: 0,
+  });
+  expect(test.scope.usersRef.current[0]).not.toHaveProperty("arrival");
 });
 
 it("merges hidden broadcasts without paths or timers and animates after reactivation", async () => {

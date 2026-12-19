@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { prepareTowerDefenseTerrain } from "@/libs/rendering/scenes/towerDefenseTerrain";
+import { prepareTowerDefenseField } from "@/libs/rendering/scenes/towerDefenseTerrain";
 
 describe("tower defense terrain", () => {
   const size = 29;
@@ -8,7 +8,7 @@ describe("tower defense terrain", () => {
   it("keeps ground detail near the density of published sector maps", () => {
     let small = 0;
     for (const seed of seeds)
-      small += prepareTowerDefenseTerrain(seed, size).scenery.filter(
+      small += prepareTowerDefenseField(seed, size).scenery.filter(
         (entry) => entry.small,
       ).length;
     // Sector maps hold about one grass tuft or pebble per five tiles.
@@ -18,7 +18,7 @@ describe("tower defense terrain", () => {
   });
 
   it("leaves the hero's zone free of anything tall", () => {
-    const terrain = prepareTowerDefenseTerrain("zone", size);
+    const terrain = prepareTowerDefenseField("zone", size);
     const tall = terrain.scenery.filter((entry) => !entry.small);
     expect(tall.length).toBeGreaterThan(0);
     // Hex rows sit three quarters of a hex apart, so the zone's nine rows reach past six units.

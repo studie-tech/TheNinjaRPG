@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef } from "react";
 import type { SbSfx } from "@/drizzle/constants";
-import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useGameScene } from "@/hooks/game-scene";
 import WebGlError from "@/layout/WebGLError";
 import {
@@ -17,17 +17,17 @@ const SilentBladeArenaInner = (props: SilentBladeArenaProps) => {
   useEffect(() => {
     latest.current = props;
   });
-  const loadCharacterCatalog = useCharacterCatalogLoader();
+  const sources = useCharacterModelSources();
   const { scene, error, isReady } = useGameScene(
     "silent-blade",
     mount,
     async (element, signal, onError) =>
       createSilentBladeScene({
+        sources,
         mount: element,
         signal,
         onError,
         level: props.level,
-        characterCatalog: await loadCharacterCatalog().catch(() => undefined),
         appearance: props.appearance,
         onFrame: (delta) => latest.current.onFrame(delta),
         playSound: (cue, volume) => latest.current.playSound(cue, volume),

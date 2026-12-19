@@ -89,8 +89,9 @@ import {
   anonymousSpriteAppearance,
   resolveSpriteAppearance,
   resolveSpriteEquipment,
-  withSpriteEquipment,
+  withCapturedSpriteEquipment,
 } from "@/libs/characterSprites/appearance";
+import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
 import { prepareCombatLesson } from "@/libs/combat/academy";
 import {
   availableUserActions,
@@ -1063,6 +1064,7 @@ export const combatRouter = createTRPCRouter({
               newBattle,
               newBattle.version + nActions,
               replayAction,
+              actionEffects,
             ),
             battleRound: actionRound,
             appliedEffects: actionEffects,
@@ -4540,6 +4542,11 @@ export const processUsersForBattle = async (
     // Build the processing user object with all required fields
     const user: ProcessingBattleUser = {
       ...inputUser,
+      // Only avatar reaches public battle state. Preserve a light-only NPC portrait
+      // before masking, without exposing extra player fields or changing template matching.
+      avatar: usesPlayerLoadout
+        ? inputUser.avatar
+        : inputUser.avatar || inputUser.avatarLight,
       // Capture existence before use gates remove unavailable replacements. Reprocessing
       // retains the snapshot even when its equipped record was filtered out.
       hasBasicAttackReplacement:
@@ -5106,10 +5113,19 @@ export const processUsersForBattle = async (
         user.items,
         inputUser.cosmeticSlots,
       );
-      user.spriteAppearance = withSpriteEquipment(
+      user.spriteAppearance = withCapturedSpriteEquipment(
         user.spriteBaseAppearance,
-        Object.values(user.spriteEquipment),
+        user.items,
+        user.spriteEquipment,
       );
+    } else if (
+      !usesPlayerLoadout &&
+      !user.spriteAppearance &&
+      !user.isMasked &&
+      user.username !== "ANBU Member"
+    ) {
+      const costume = resolveNpcEquipment(inputUser);
+      if (costume) user.spriteAppearance = { ...costume, npcOutfit: true };
     }
     return user;
   });

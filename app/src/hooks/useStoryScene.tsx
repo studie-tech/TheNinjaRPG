@@ -10,7 +10,7 @@ import { StoryAnswers } from "@/layout/StoryAnswers";
 import type { MapAnchor } from "@/libs/mapAnchors";
 import type { MapSpeechLine } from "@/libs/mapSpeech";
 import { isWanderTile } from "@/libs/overworldWander";
-import type { TravelScene } from "@/libs/rendering/scenes/travel";
+import type { createWorldTravelScene } from "@/libs/rendering/world3d/travel";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { getSectorTile } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
@@ -357,7 +357,10 @@ export const useStoryScene = (info: {
 };
 
 /** What the scene asks of the rendered map. */
-type StoryScenery = Pick<TravelScene, "sceneryReady" | "isTileCovered">;
+type StoryScenery = Pick<
+  Awaited<ReturnType<typeof createWorldTravelScene>>,
+  "sceneryReady" | "isTileCovered"
+>;
 
 /** Long enough after a tap on the map for the click that follows a touch to have come. */
 const TAP_SETTLE_MS = 100;

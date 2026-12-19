@@ -53,9 +53,6 @@ export function ChakraStormScreen() {
     latitude: profile.latitude,
   }));
   const run = useChakraStormRun(user?.userId);
-  const roster = api.towerDefense.getRoster.useQuery(undefined, {
-    staleTime: Number.POSITIVE_INFINITY,
-  });
   const { data: assets } = api.misc.getAllGameAssetNames.useQuery({
     ids: Object.values(CS_SFX),
   });
@@ -193,7 +190,6 @@ export function ChakraStormScreen() {
         run={run}
         Arena={ChakraStormArena}
         appearance={appearance}
-        roster={roster.isPending ? undefined : (roster.data ?? [])}
         sfxOn={!!sfxOn}
         onSound={setSfxEnabled}
         playSound={playSound}

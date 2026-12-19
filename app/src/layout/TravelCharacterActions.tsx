@@ -1,0 +1,114 @@
+"use client";
+
+import { HeartPlus, Info, Swords } from "lucide-react";
+import { useMemo } from "react";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { CREATOR_USERNAME } from "@/drizzle/constants";
+import {
+  isAloneOnTile,
+  type TravelActorHit,
+  type TravelActorsSnapshot,
+  travelActionAvailability,
+} from "@/libs/rendering/travelPlacements";
+import type { SectorUser } from "@/libs/sector-map/world-types";
+
+/** Keyboard-accessible character actions follow the selected figure through camera movement. */
+export const TravelCharacterActions = ({
+  user,
+  snapshot,
+  getBounds,
+  boundary,
+  onAction,
+  onClose,
+}: {
+  user: SectorUser;
+  snapshot: Pick<TravelActorsSnapshot, "viewer" | "users" | "friendlyAttack" | "wars">;
+  getBounds: () => DOMRect | null;
+  boundary: HTMLElement | null;
+  onAction: (kind: TravelActorHit["type"]) => void;
+  onClose: () => void;
+}) => {
+  const anchor = useMemo(
+    () => ({
+      current: {
+        getBoundingClientRect: () => {
+          const bounds = getBounds();
+          return bounds
+            ? DOMRect.fromRect({ x: bounds.right, y: bounds.top, width: 1, height: 1 })
+            : DOMRect.fromRect({ x: -10000, y: -10000 });
+        },
+      },
+    }),
+    [getBounds],
+  );
+  const viewer = snapshot.viewer;
+  if (!viewer || user.userId === viewer.userId || user.isNpc) return null;
+  const actions = travelActionAvailability(
+    viewer,
+    user,
+    snapshot.friendlyAttack,
+    snapshot.wars,
+  );
+  const alone = isAloneOnTile(snapshot.users, user, viewer.userId);
+  const choices = [
+    {
+      kind: "attack",
+      label: "Attack",
+      icon: Swords,
+      shown: actions.attack && (alone || user.username === CREATOR_USERNAME),
+    },
+    { kind: "heal", label: "Heal", icon: HeartPlus, shown: actions.heal && alone },
+    {
+      kind: "info",
+      label: "Profile",
+      icon: Info,
+      shown: actions.info && (alone || user.isVillageDuty),
+    },
+  ].filter((choice) => choice.shown);
+  if (!choices.length) return null;
+  const name = user.isMasked ? "Ninja" : user.username;
+  return (
+    <Popover
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <PopoverAnchor virtualRef={anchor} />
+      <PopoverContent
+        role="group"
+        aria-label={`${name} actions`}
+        side="right"
+        align="start"
+        sideOffset={4}
+        collisionBoundary={boundary}
+        collisionPadding={8}
+        hideWhenDetached
+        updatePositionStrategy="always"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onPointerDownOutside={(event) => {
+          if (event.target instanceof Node && boundary?.contains(event.target))
+            event.preventDefault();
+        }}
+        className="flex w-auto gap-1 border-0 bg-transparent p-0 shadow-none"
+      >
+        {choices.map(({ kind, label, icon: Icon }) => (
+          <Button
+            key={kind}
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label={`${label} ${name}`}
+            title={`${label} ${name}`}
+            onClick={() => onAction(kind)}
+            className="size-[44px] rounded-full border-2 shadow-md [&>svg]:size-5"
+          >
+            <Icon aria-hidden />
+          </Button>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+};

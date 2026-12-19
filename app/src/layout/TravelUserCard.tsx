@@ -16,7 +16,7 @@ import {
   getKnownExpBracket,
   showUserRank,
 } from "@/libs/profile";
-import { travelAvatar } from "@/libs/rendering/scenes/travelActors";
+import { travelAvatar } from "@/libs/rendering/travelPlacements";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import { cn } from "@/libs/shadui";
 

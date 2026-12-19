@@ -190,6 +190,20 @@ describe("village landscape", () => {
     expect(grove.segments.map((segment) => segment.colors)).not.toEqual(
       plain.segments.map((segment) => segment.colors),
     );
+    const lifted = buildSectorTerrainData(grid, alea(1), false, {
+      ...options,
+      sprites: [
+        {
+          ...tree,
+          groundPoint: { x: tile.x, y: tile.y },
+          y: tile.y + tile.height,
+          groundY: tile.y + tile.height,
+        },
+      ],
+    });
+    expect(lifted.segments.map((segment) => segment.colors)).toEqual(
+      grove.segments.map((segment) => segment.colors),
+    );
     expect(grove.surface).toEqual(plain.surface);
     expect(grove.faceOffsets).toEqual(plain.faceOffsets);
     expect(grid.toArray().map((tile) => [tile.cost, tile.blocked, tile.spec])).toEqual(

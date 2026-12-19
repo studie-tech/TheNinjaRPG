@@ -596,36 +596,56 @@ export const getHomeStorageMergedInventory = <
   return switched && getInventoryQuantities(switched, inventoryChanges);
 };
 
-/**
- * Point the stack at its confirmed variant, keeping each view's variant relation in step;
- * a stack missing from the loaded rows asks for a read.
- */
-export const getSelectedVariantInventory = <
-  T extends Pick<UserItem, "id" | "activeVariantId">,
->(
+type VariantInventoryRow = Pick<UserItem, "id" | "activeVariantId"> & {
+  item?: { id?: string; variants?: { id?: string }[] };
+};
+
+/** Apply the choice to one stack and refresh its shared artwork on every cached copy. */
+export const getSelectedVariantInventory = <T extends VariantInventoryRow>(
   rows: T[],
   userItemId: string,
   variant: ItemVariant | null,
-): T[] | undefined =>
-  rows.some((row) => row.id === userItemId)
-    ? rows.map((row) =>
-        row.id === userItemId
-          ? {
-              ...row,
-              activeVariantId: variant?.id ?? null,
-              ...("activeVariant" in row ? { activeVariant: variant } : {}),
-            }
-          : row,
-      )
-    : undefined;
+): T[] | undefined => {
+  const selected = rows.find((row) => row.id === userItemId);
+  if (!selected) return undefined;
+  if (variant && selected.item?.id && selected.item.id !== variant.itemId)
+    return undefined;
+  // A missing definition needs the server's ordered list, including any other new variants.
+  if (
+    variant &&
+    selected.item?.variants &&
+    !selected.item.variants.some((v) => v.id === variant.id)
+  )
+    return undefined;
+  return rows.map((row) => {
+    const choosing = row.id === userItemId;
+    const variants =
+      variant && row.item?.id === variant.itemId ? row.item?.variants : undefined;
+    const refreshActive = choosing || (variant && row.activeVariantId === variant.id);
+    if (!refreshActive && !variants) return row;
+    return {
+      ...row,
+      ...(choosing && { activeVariantId: variant?.id ?? null }),
+      ...("activeVariant" in row &&
+        refreshActive && {
+          activeVariant: variant,
+        }),
+      ...(variant &&
+        variants && {
+          item: {
+            ...row.item,
+            variants: variants.map((v) => (v.id === variant.id ? variant : v)),
+          },
+        }),
+    };
+  });
+};
 
 /**
  * Show the confirmed variant on worn gear when profile membership matches the inventory;
  * a stale equipment list asks for reconciliation instead of confirming a no-op.
  */
-export const getSelectedVariantUserPatch = <
-  T extends Pick<UserItem, "id" | "activeVariantId">,
->(
+export const getSelectedVariantUserPatch = <T extends VariantInventoryRow>(
   items: T[],
   userItemId: string,
   variant: ItemVariant | null,

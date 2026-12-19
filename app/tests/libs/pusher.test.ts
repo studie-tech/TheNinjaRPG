@@ -72,3 +72,25 @@ it.each([true, false, undefined])(
     expect(presence).not.toHaveProperty("avatar");
   },
 );
+
+it("carries the exact landing only on the destination channel", async () => {
+  const bodies = sentBodies();
+  const pusher = new Pusher("app", "key", "secret", "");
+  const arrival = { x: -1.42, z: 0.65, at: 400 };
+  const player = {
+    userId: "walker",
+    sector: 7,
+    longitude: 1,
+    latitude: 2,
+    location: null,
+    level: 50,
+    experience: 100,
+    rank: "JONIN" as const,
+    status: "AWAKE" as const,
+    arrival,
+  };
+  await updateUserOnMap(pusher, 7, player);
+  await updateUserOnMap(pusher, 6, player);
+  expect(JSON.parse(String(bodies()[0]?.data)).arrival).toEqual(arrival);
+  expect(JSON.parse(String(bodies()[1]?.data))).not.toHaveProperty("arrival");
+});

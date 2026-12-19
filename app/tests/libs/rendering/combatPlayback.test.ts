@@ -169,6 +169,38 @@ describe("combat replay director", () => {
     expect(playback.isPlaying()).toBe(false);
   });
 
+  it("holds the windup when a target is still walking from a separate update", () => {
+    const target = (longitude: number, curHealth = 100) =>
+      ({ userId: "target", longitude, latitude: 0, curHealth }) as never;
+    const playback = createCombatPlayback(
+      battle(1, { usersState: [fighter(), target(4)] }),
+    );
+    const walk = battle(2, { usersState: [fighter(), target(1)] });
+    playback.receive(walk);
+    expect(playback.tick({ ...idle, now: 0 })).toBe(walk);
+    const strike = battle(3, { usersState: [fighter(100, cue("a")), target(1, 60)] });
+    const hits = [{ userId: "target", amount: -40 }];
+    playback.receive(strike, hits);
+    expect(playback.tick({ ...idle, now: 96, moving: true })).toBe(walk);
+    expect(playback.tick({ ...idle, now: 700, moving: true })).toBe(walk);
+    expect(playback.takeHits()).toBeUndefined();
+    const windup = playback.tick({ ...idle, now: 736 });
+    expect(windup.usersState[0]?.spriteAction?.id).toBe("a");
+    expect(windup.usersState[1]?.curHealth).toBe(100);
+    expect(playback.tick({ ...idle, now: 1072, cue: () => 0.4 })).toBe(strike);
+    expect(playback.takeHits()).toEqual(hits);
+    expect(playback.actorId("target")).toBe("foe");
+  });
+
+  it("recovers if the field never signals the end of movement", () => {
+    const playback = createCombatPlayback(battle(1));
+    const strike = battle(2, { usersState: [fighter(40, cue("a"))] });
+    playback.receive(strike);
+    playback.tick({ ...idle, now: 0, moving: true });
+    expect(playback.tick({ ...idle, now: 4000, moving: true })).toBe(strike);
+    expect(playback.isPlaying()).toBe(false);
+  });
+
   it("waits for the walk, then the strike frame, before revealing the hit", () => {
     const playback = createCombatPlayback(battle(1));
     const next = battle(3, { usersState: [fighter(40, cue("a"))] });
@@ -188,8 +220,8 @@ describe("combat replay director", () => {
     expect(windup.spriteAction?.id).toBe("a");
     expect(windup.curHealth).toBe(100);
     expect(playback.logVersion()).toBe(1);
-    expect(shown({ now: 300, cue: () => 0.4 }).curHealth).toBe(100);
-    expect(shown({ now: 400, cue: () => 0.5 }).curHealth).toBe(40);
+    expect(shown({ now: 300, cue: () => 0.39 }).curHealth).toBe(100);
+    expect(shown({ now: 400, cue: () => 0.4 }).curHealth).toBe(40);
     expect(playback.logVersion()).toBe(2);
     expect(playback.isPlaying()).toBe(true);
     playback.tick({ ...idle, now: 500 });
@@ -387,4 +419,35 @@ describe("combat replay director", () => {
     playback.tick({ ...idle, now: 0 });
     expect(playback.takeHits()).toBeUndefined();
   });
+});
+
+it("lands the recorded overkill once at impact and discards it on a seek", () => {
+  const first = battle(1, { usersState: [fighter(1)] });
+  const result = battle(2, { usersState: [fighter(0, cue("final"))] });
+  const hits = [{ userId: "foe", amount: -4 }];
+  const player = createCombatPlayback(first);
+  player.receive(result, hits);
+  player.tick({ ...idle, now: 0 });
+  expect(player.takeHits()).toBeUndefined();
+  player.tick({ ...idle, now: 500 });
+  expect(player.takeHits()).toEqual(hits);
+  player.tick({ ...idle, now: 800 });
+  expect(player.takeHits()).toBeUndefined();
+  player.receive(first);
+  player.receive(result, hits);
+  player.tick({ ...idle, now: 900, instant: true });
+  expect(player.takeHits()).toBeUndefined();
+});
+
+it("shows logged health changes without a strike cue once", () => {
+  const player = createCombatPlayback(battle(1));
+  const hits = [
+    { userId: "foe", amount: -7 },
+    { userId: "foe", amount: 5 },
+  ];
+  player.receive(battle(2, { usersState: [fighter(98)] }), hits);
+  player.tick({ ...idle, now: 10 });
+  expect(player.takeHits()).toEqual(hits);
+  player.receive(battle(2, { usersState: [fighter(98)] }), hits);
+  expect(player.takeHits()).toBeUndefined();
 });

@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useCharacterDesigns } from "@/hooks/characterSprites";
+import { useCharacterDesigns } from "@/hooks/characterModels";
 import { CharacterAnimationCoverage } from "@/layout/CharacterAnimationCoverage";
 import { CharacterColorSwatches } from "@/layout/CharacterColorSwatches";
 import { CharacterDesignBrowser } from "@/layout/CharacterDesignBrowser";
@@ -62,7 +62,9 @@ export const CharacterEquipmentFields = <
   const id = useId();
   const [body, setBody] = useState<CharacterBody>("male");
   const [hand, setHand] = useState<"HAND_1" | "HAND_2">("HAND_1");
-  const [animation, setAnimation] = useState<CharacterAnimationName>("idle");
+  const [animation, setAnimation] = useState<CharacterAnimationName>(
+    item.slot === "HAND" ? "combat" : "idle",
+  );
   const [profile, color, materialColors] = useWatch({
     control,
     name: [
@@ -238,19 +240,20 @@ export const CharacterEquipmentFields = <
                     {fieldState.error.message}
                   </p>
                 )}
-                {designs.error && visual.profile !== "NONE" && (
-                  <div role="alert" className="space-y-1 text-sm">
-                    <p>Could not load this equipment design.</p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void designs.refetch()}
-                    >
-                      Retry design
-                    </Button>
-                  </div>
-                )}
+                {(designs.error || designs.unavailable > 0) &&
+                  visual.profile !== "NONE" && (
+                    <div role="alert" className="space-y-1 text-sm">
+                      <p>Could not load this equipment design.</p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void designs.refetch()}
+                      >
+                        Retry design
+                      </Button>
+                    </div>
+                  )}
               </div>
             )}
           />
@@ -263,6 +266,7 @@ export const CharacterEquipmentFields = <
                   <div className="space-y-2 border-t pt-3">
                     <CharacterColorSwatches
                       label="Equipment colour"
+                      palette={selectedDesign.materialPalette}
                       value={field.value || "AUTO"}
                       values={["AUTO", ...availableColors]}
                       automaticLabel={
@@ -328,6 +332,7 @@ export const CharacterEquipmentFields = <
                             <div className="space-y-1">
                               <CharacterColorSwatches
                                 label={`${characterMaterialLabel(selectedDesign, channel)} colour`}
+                                palette={selectedDesign.materialPalette}
                                 value={values[channel] ?? "AUTO"}
                                 values={["AUTO", ...palettes]}
                                 automaticLabel={

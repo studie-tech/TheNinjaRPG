@@ -1,0 +1,497 @@
+import {
+  Group,
+  MathUtils,
+  Mesh,
+  MeshBasicMaterial,
+  type Object3D,
+  Path,
+  PerspectiveCamera,
+  Raycaster,
+  Shape,
+  ShapeGeometry,
+  Vector3,
+} from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import type {
+  TravelSceneOptions,
+  TravelSnapshot,
+} from "@/libs/rendering/scenes/travel";
+import {
+  adjacentFooting,
+  clipFooting,
+  type Footing,
+  insideTravelCell,
+  type SectorFooting,
+  sameTravelCell,
+  type TravelCell,
+} from "@/libs/sector-map/footing";
+
+const speed = 3.6;
+
+/** Keep input, tile handoff and precise stopping points independent of camera projection. */
+export const createSectorWalker = (
+  options: Pick<TravelSceneOptions, "onStep" | "onFooting">,
+  wake: () => void,
+  blocked?: (from: SectorFooting, to: Footing) => boolean,
+  standingOffset?: (cell: TravelCell) => Footing | undefined,
+) => {
+  const keys = new Set<string>();
+  const velocity = { x: 0, z: 0 };
+  let stick = { x: 0, z: 0 };
+  let current: SectorFooting | undefined;
+  let destination: SectorFooting | undefined;
+  let crossing:
+    | {
+        from: SectorFooting;
+        landing: SectorFooting;
+        requestedAt?: number;
+      }
+    | undefined;
+  let dirtySince: number | undefined;
+  let nextShare = 0;
+  let enteredOnFoot = false;
+  let turnTarget: number | undefined;
+  const stop = () => {
+    turnTarget = undefined;
+    keys.clear();
+    velocity.x = velocity.z = 0;
+    stick = { x: 0, z: 0 };
+  };
+  const release = (e: KeyboardEvent) => {
+    if (keys.delete(e.key.toLowerCase())) wake();
+  };
+  return {
+    stop,
+    release,
+    key: (key: string) => {
+      keys.add(key);
+      wake();
+    },
+    turn: () => Number(keys.has("e")) - Number(keys.has("q")),
+    steer: (input: Footing) => {
+      stick = input;
+      wake();
+    },
+    aim: (target?: SectorFooting) => {
+      velocity.x = velocity.z = 0;
+      destination = target;
+      wake();
+    },
+    point: () => current,
+    turnTarget: () => turnTarget,
+    arrival: (sector: number, col: number, row: number) =>
+      crossing && sameTravelCell(crossing.landing, { sector, col, row })
+        ? { x: crossing.landing.x, z: crossing.landing.z }
+        : undefined,
+    update: (
+      snapshot: Pick<
+        TravelSnapshot,
+        | "sector"
+        | "col"
+        | "row"
+        | "enabled"
+        | "thirdPerson"
+        | "travelling"
+        | "nav"
+        | "routeTarget"
+      >,
+      now: number,
+      delta: number,
+      yaw: number,
+    ) => {
+      turnTarget = undefined;
+      const { sector, col, row, travelling, nav } = snapshot;
+      const marker = { sector, col, row };
+      if (!snapshot.thirdPerson || !snapshot.enabled) stop();
+      if (!travelling) enteredOnFoot = false;
+      if (crossing && sameTravelCell(crossing.landing, marker)) {
+        // The local marker caught up. Keep any distance already walked past the edge.
+        enteredOnFoot = travelling === true && crossing.from.sector === sector;
+        if (crossing.from.sector !== sector) {
+          current = crossing.landing;
+          dirtySince = now;
+        }
+        crossing = undefined;
+      }
+      const target = snapshot.routeTarget;
+      const followingMarker =
+        target?.sector === sector && target.x === col && target.y === row;
+      if (crossing) {
+        const { from, landing, requestedAt } = crossing;
+        if (
+          !sameTravelCell(from, marker) ||
+          (requestedAt === undefined &&
+            (!followingMarker || !snapshot.enabled || !snapshot.thirdPerson)) ||
+          (requestedAt !== undefined && !travelling && now - requestedAt >= 300)
+        ) {
+          // A correction, cancelled route or refused step invalidates its prediction.
+          current = sameTravelCell(from, marker) ? from : undefined;
+          crossing = undefined;
+          dirtySince = undefined;
+        } else if (requestedAt === undefined && !travelling) {
+          crossing.requestedAt = now;
+          options.onStep?.(landing);
+        }
+      }
+      if (!current || (!crossing && !sameTravelCell(current, marker))) {
+        enteredOnFoot = false;
+        current = { ...marker, x: 0, z: 0, ...standingOffset?.(marker) };
+        dirtySince = undefined;
+      }
+      if (!snapshot.enabled) return false;
+      if (crossing && crossing.landing.sector !== sector) return true;
+      const cell = current;
+      const right = Number(keys.has("d")) - Number(keys.has("a")) + stick.x;
+      const back = Number(keys.has("s")) - Number(keys.has("w")) + stick.z;
+      const steering = !!(right || back);
+      if (steering) destination = undefined;
+      const goal =
+        destination && sameTravelCell(cell, destination) ? destination : undefined;
+      if (!goal && !travelling && !snapshot.routeTarget) destination = undefined;
+      const dx = goal
+        ? goal.x - current.x
+        : right * Math.cos(yaw) + back * Math.sin(yaw);
+      const dz = goal
+        ? goal.z - current.z
+        : back * Math.cos(yaw) - right * Math.sin(yaw);
+      const length = Math.hypot(dx, dz);
+      const pace = keys.has("shift") && !goal ? 5.15 : speed;
+      const stride = pace * delta;
+      const scale = length
+        ? Math.min(1, stride / (goal ? length : Math.max(1, length)))
+        : 0;
+      // Lose momentum before pushing off in the opposite direction. A tap still
+      // lands exactly on its destination, including after a long frame.
+      const reversing = velocity.x * dx + velocity.z * dz < 0;
+      // Start the pivot during braking, while displacement still points backwards.
+      if (reversing) turnTarget = Math.atan2(dx, dz);
+      let ease = 1;
+      if (!goal && delta < 0.1) {
+        if (steering) ease = -Math.expm1(-(reversing ? 11 : 15) * delta);
+        else {
+          // A minimum braking force brings the trailing foot to rest in finite time.
+          const magnitude = Math.max(0.03, Math.hypot(velocity.x, velocity.z));
+          ease = Math.min(
+            1,
+            Math.max(-Math.expm1(-21 * delta), (14 * delta) / magnitude),
+          );
+        }
+      }
+      const rate = delta > 0 ? scale / delta : 0;
+      velocity.x += (dx * rate - velocity.x) * ease;
+      velocity.z += (dz * rate - velocity.z) * ease;
+      if (Math.hypot(velocity.x, velocity.z) < 0.03) velocity.x = velocity.z = 0;
+      const moving = !!(velocity.x || velocity.z);
+      if (moving && delta > 0) {
+        let point = {
+          x: current.x + velocity.x * delta,
+          z: current.z + velocity.z * delta,
+        };
+        if (blocked?.(current, point)) {
+          // Slide along a facade while keeping the player outside it.
+          const alongX = { x: point.x, z: current.z };
+          const alongZ = { x: current.x, z: point.z };
+          if (goal) destination = undefined;
+          if (dx && !blocked(current, alongX)) point = alongX;
+          else if (dz && !blocked(current, alongZ)) point = alongZ;
+          else point = current;
+        }
+        const outside = !insideTravelCell(point);
+        // A short diagonal can reach the next edge before the previous mutation
+        // settles. Predict at most one adjacent cell and serialize its request.
+        const landing =
+          outside &&
+          !crossing &&
+          nav &&
+          options.onStep &&
+          (!travelling || (enteredOnFoot && followingMarker))
+            ? adjacentFooting(nav, cell, point)
+            : undefined;
+        if (landing && (!travelling || landing.sector === sector)) {
+          crossing = {
+            from: current,
+            landing,
+            requestedAt: travelling ? undefined : now,
+          };
+          if (landing.sector === sector) current = landing;
+          dirtySince = undefined;
+          if (!travelling) options.onStep?.(landing);
+        } else {
+          const next = outside ? clipFooting(point) : point;
+          if (Math.hypot(next.x - current.x, next.z - current.z) > 0.00001) {
+            current = { ...cell, ...next };
+            dirtySince ??= now;
+          }
+        }
+      }
+      if (goal && (length <= stride || !moving || !destination)) {
+        destination = undefined;
+        velocity.x = velocity.z = 0;
+      }
+      // Keep the last sample even if the player releases the keys during a tile request.
+      if (
+        dirtySince !== undefined &&
+        !travelling &&
+        !crossing &&
+        now >= nextShare &&
+        (!moving || now - dirtySince >= 160)
+      ) {
+        options.onFooting?.(current);
+        nextShare = now + 1050;
+        dirtySince = undefined;
+      }
+      return moving || !!crossing || dirtySince !== undefined;
+    },
+  };
+};
+
+/** Orbit a chase target without feeding obstruction corrections back into the user's preferred distance. */
+export const createChaseCamera = (
+  canvas: HTMLCanvasElement,
+  yaw: number,
+  wake: () => void,
+) => {
+  const camera = new PerspectiveCamera(49, 1, 0.06, 380);
+  const boom = new PerspectiveCamera();
+  const home = (heading: number) =>
+    boom.position.set(5 * Math.sin(heading), 1.05, 5 * Math.cos(heading));
+  home(yaw);
+  const orbit = new OrbitControls(boom, canvas);
+  camera.userData.travelTarget = orbit.target;
+  orbit.enablePan = false;
+  orbit.minDistance = 2.4;
+  orbit.maxDistance = 116;
+  orbit.zoomSpeed = 1.8;
+  orbit.minPolarAngle = 0.36;
+  orbit.maxPolarAngle = Math.PI * 0.49;
+  orbit.rotateSpeed = 0.61;
+  orbit.addEventListener("change", wake);
+  const ray = new Raycaster(),
+    direction = new Vector3();
+  const lastTarget = new Vector3(Infinity, 0, 0),
+    lastBoom = new Vector3();
+  const probe = new Vector3(),
+    shoulder = new Vector3(),
+    sight = new Vector3();
+  let clearance = Infinity,
+    lift = 0,
+    desiredLift = 0,
+    reach = orbit.getDistance(),
+    distance = Infinity,
+    previous = 0,
+    checked = -Infinity;
+  return {
+    camera,
+    target: orbit.target,
+    yaw: () => orbit.getAzimuthalAngle(),
+    rotate: (direction: number, seconds: number) =>
+      orbit.rotateLeft(direction * seconds * 2.2),
+    reset: (heading: number) => {
+      home(heading).add(orbit.target);
+      checked = -Infinity;
+      orbit.update();
+      wake();
+    },
+    follow: (
+      foot: { x: number; y: number; z: number },
+      now: number,
+      obstacles: () => Object3D[],
+      reducedMotion = false,
+    ) => {
+      const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
+      direction.subVectors(boom.position, orbit.target);
+      const dt = Math.min(0.1, Math.max(0, now - previous) / 1000);
+      const snap =
+        reducedMotion || !previous || orbit.target.distanceToSquared(foot) > 20;
+      const blend = snap ? 1 : -Math.expm1(-23 * dt);
+      orbit.target.x += (foot.x - orbit.target.x) * blend;
+      orbit.target.z += (foot.z - orbit.target.z) * blend;
+      orbit.target.y +=
+        (foot.y + 1.25 - orbit.target.y) * (snap ? 1 : -Math.expm1(-13 * dt));
+      const following =
+        Math.abs(orbit.target.y - foot.y - 1.25) +
+          Math.abs(orbit.target.x - foot.x) +
+          Math.abs(orbit.target.z - foot.z) >
+        0.001;
+      boom.position.copy(orbit.target).add(direction);
+      const requested = direction.length();
+      const elapsed = Math.max(0, now - previous) / 1000;
+      reach =
+        reducedMotion || Math.abs(requested - reach) < 0.01
+          ? requested
+          : MathUtils.damp(reach, requested, 15, elapsed);
+      // The same orbit opens into a high, flatter view. Keep the player at the
+      // centre and use the same heading for picking and walking at every scale.
+      const overhead = MathUtils.smoothstep(reach, 6, 32);
+      const fov = 49 - 17 * overhead;
+      const length = reach * (1 + 0.35 * overhead);
+      const near = 0.06 + overhead;
+      if (camera.aspect !== aspect || camera.fov !== fov) {
+        camera.aspect = aspect;
+        camera.fov = fov;
+        camera.near = near;
+        camera.updateProjectionMatrix();
+      }
+      const pitch = MathUtils.lerp(
+        Math.PI / 2 - orbit.getPolarAngle(),
+        Math.atan2(40, 35),
+        overhead,
+      );
+      direction.setFromSphericalCoords(
+        length,
+        Math.PI / 2 - pitch,
+        orbit.getAzimuthalAngle(),
+      );
+      const overlook = MathUtils.smoothstep(reach, 7, 17);
+      if (overlook === 1) {
+        clearance = Infinity;
+        desiredLift = 0;
+        checked = -Infinity;
+      } else if (
+        now - checked > 400 ||
+        lastTarget.distanceToSquared(orbit.target) > 0.008 ||
+        lastBoom.distanceToSquared(direction) > 0.008
+      ) {
+        const firstView = checked === -Infinity;
+        checked = now;
+        lastTarget.copy(orbit.target);
+        const meshes = obstacles();
+        let yaw = orbit.getAzimuthalAngle();
+        ray.far = length + 0.2;
+        const freeDistance = (angle: number, heading: number) => {
+          probe.setFromSphericalCoords(1, Math.PI / 2 - angle, heading);
+          ray.set(orbit.target, probe);
+          const hit = ray.intersectObjects(meshes, true)[0];
+          let free = hit ? Math.max(0.65, hit.distance - 0.2) : length;
+          // A single centre ray can miss a nearby corner that hides half the player.
+          for (const side of [-0.28, 0.28]) {
+            if (free < Math.min(3, length)) break;
+            shoulder.set(side * Math.cos(heading), 0, -side * Math.sin(heading));
+            sight.copy(probe).multiplyScalar(length).sub(shoulder).normalize();
+            ray.set(shoulder.add(orbit.target), sight);
+            const obstruction = ray.intersectObjects(meshes, true)[0];
+            if (obstruction)
+              free = Math.min(free, Math.max(0.65, obstruction.distance - 0.2));
+          }
+          return free;
+        };
+        clearance = freeDistance(pitch, yaw);
+        desiredLift = 0;
+        // Start on an open side of the street. After entry only the player turns the view.
+        if (firstView && previous === 0 && clearance < 3) {
+          for (const turn of [1, -1, 2, -2, 3]) {
+            const heading = yaw + (turn * Math.PI) / 3;
+            const free = freeDistance(pitch, heading);
+            if (free < 3) continue;
+            yaw = heading;
+            clearance = free;
+            direction.setFromSphericalCoords(length, Math.PI / 2 - pitch, yaw);
+            boom.position.copy(orbit.target).add(direction);
+            orbit.update();
+            break;
+          }
+        }
+        lastBoom.copy(direction);
+        // Lift above low terrain steps before shortening the camera arm.
+        for (const extra of [0.32, 0.65, 0.86]) {
+          if (clearance >= Math.min(3, length)) break;
+          const angle = Math.min(1.52, pitch + extra);
+          const free = freeDistance(angle, yaw);
+          if (free > clearance) {
+            clearance = free;
+            desiredLift = angle - pitch;
+          }
+          if (angle >= 1.52) break;
+        }
+      }
+      lift =
+        reducedMotion || desiredLift > lift || lift - desiredLift < 0.001
+          ? desiredLift
+          : MathUtils.damp(lift, desiredLift, 12, elapsed);
+      const available = MathUtils.lerp(
+        Math.min(length, Math.max(0.85, clearance)),
+        length,
+        overlook,
+      );
+      distance =
+        reducedMotion || reach !== requested || overlook > 0
+          ? available
+          : Math.min(available, distance + elapsed * 9);
+      previous = now;
+      direction.setFromSphericalCoords(
+        distance,
+        Math.PI / 2 - pitch - lift * (1 - overlook),
+        orbit.getAzimuthalAngle(),
+      );
+      camera.position.copy(orbit.target).add(direction);
+      camera.lookAt(orbit.target);
+      camera.updateMatrixWorld(true);
+      return (
+        lift !== desiredLift || following || distance < available || reach !== requested
+      );
+    },
+    dispose: () => {
+      orbit.removeEventListener("change", wake);
+      orbit.dispose();
+    },
+  };
+};
+
+/** A small floor compass keeps the player and their heading readable above the rooftops. */
+export const createTravelCompass = () => {
+  const group = new Group();
+  const ring = (
+    radius: number,
+    hole: number,
+    tip: number,
+    angle: number,
+    color: string,
+    order: number,
+  ) => {
+    const shape = new Shape();
+    const front = Math.PI * 1.5;
+    shape.absarc(0, 0, radius, front + angle, front + 2 * Math.PI - angle, false);
+    shape.lineTo(0, -tip);
+    shape.closePath();
+    const centre = new Path();
+    centre.absarc(0, 0, hole, 0, Math.PI * 2, true);
+    shape.holes.push(centre);
+    const mesh = new Mesh(
+      new ShapeGeometry(shape, 24),
+      new MeshBasicMaterial({
+        color,
+        transparent: true,
+        depthWrite: false,
+        depthTest: false,
+        fog: false,
+        toneMapped: false,
+      }),
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.renderOrder = order;
+    group.add(mesh);
+    return mesh;
+  };
+  const border = ring(13, 8, 21, 0.44, "#30241d", 10);
+  const gold = ring(12, 9, 19, 0.36, "#ffda79", 11);
+  group.visible = false;
+  return {
+    group,
+    update: (foot: { x: number; y: number; z: number }, yaw: number, scale: number) => {
+      const opacity = 1 - MathUtils.smoothstep(scale, 14, 26);
+      group.visible = opacity > 0 && scale > 0;
+      if (!group.visible) return;
+      border.material.opacity = gold.material.opacity = opacity;
+      group.position.set(foot.x, foot.y + 0.05, foot.z);
+      group.rotation.y = yaw;
+      group.scale.setScalar(1 / scale);
+    },
+    dispose: () => {
+      group.removeFromParent();
+      for (const mesh of [border, gold]) {
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
+    },
+  };
+};

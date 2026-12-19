@@ -541,3 +541,21 @@ export const findUserForGlobalTravelFinish = (
       },
     },
   });
+
+/** Only an awake player still occupying the reported cell may publish a visual offset. */
+export const findFootingOwner = (
+  client: DrizzleClient,
+  userId: string,
+  cell: { sector: number; col: number; row: number },
+) =>
+  client.query.userData.findFirst({
+    columns: { stealth: true, stealthActive: true, stealthActivatedAt: true },
+    where: and(
+      eq(userData.userId, userId),
+      eq(userData.status, "AWAKE"),
+      isNull(userData.battleId),
+      eq(userData.sector, cell.sector),
+      eq(userData.longitude, cell.col),
+      eq(userData.latitude, cell.row),
+    ),
+  });

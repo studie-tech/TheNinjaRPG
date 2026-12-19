@@ -1,5 +1,12 @@
-import { AttackMethods, type ContentProposalEntityType } from "@/drizzle/constants";
+import {
+  AttackMethods,
+  type ContentProposalEntityType,
+  ItemSlotTypes,
+} from "@/drizzle/constants";
+import { resolveSpriteEquipment } from "@/libs/characterSprites/appearance";
 import type { CombatAction } from "@/libs/combat/types";
+import { findFreeEquipSlot } from "@/libs/item";
+import { characterItemFields, type SpriteLayer } from "@/validators/characterSprites";
 import { VisualTag } from "@/validators/combat";
 import {
   type CoordinateTargeting,
@@ -94,16 +101,27 @@ export const battlefieldSceneOf = (
     },
   );
   const targetAvatar = entityType === "AI" ? text(fields.avatar) || null : null;
-  if (effects.length === 0 && !targetAvatar) return null;
+  const equipment = entityType === "ITEM" ? previewEquipment(fields) : undefined;
+  if (effects.length === 0 && !targetAvatar && !equipment) return null;
   const pattern = coordinateTargetingSchema.safeParse(
     fields.method === "COORDINATES" ? fields.coordinateTargeting : undefined,
   );
   return {
     effects,
     targetAvatar,
+    ...(equipment ? { equipment } : {}),
     assets: [],
     ...(pattern.success ? { coordinateTargeting: pattern.data } : {}),
   };
+};
+
+/** Apply the same slot and dye rules as equipping the item on an empty loadout. */
+const previewEquipment = (fields: Record<string, unknown>) => {
+  const item = characterItemFields.safeParse(fields);
+  const slot = ItemSlotTypes.find((value) => value === fields.slot);
+  const equipped = findFreeEquipSlot(slot, []);
+  if (!item.success || !equipped) return undefined;
+  return resolveSpriteEquipment([{ equipped, item: item.data }])[equipped];
 };
 
 /** Sound asset ids a scene plays, as its effects appear and end. */
@@ -242,7 +260,8 @@ type BattlefieldAsset = {
 export type BattlefieldScene = {
   effects: BattlefieldEffect[];
   coordinateTargeting?: CoordinateTargeting;
-  /** Raw artwork of an AI on the target tile; any other target gets a village marker. */
+  equipment?: SpriteLayer;
+  /** AI artwork replaces the default target fighter. */
   targetAvatar: string | null;
   assets: BattlefieldAsset[];
 };

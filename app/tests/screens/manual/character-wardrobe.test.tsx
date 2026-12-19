@@ -14,25 +14,26 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
-const setup = () => {
+const setup = (recipe = defaultCharacterPlaygroundRecipe()) => {
   const onWear = vi.fn();
   const onPatch = vi.fn();
   const onRemove = vi.fn();
+  const onSelect = vi.fn();
   const view = render(
     <CharacterWardrobe
       designs={characterAssets.map((asset) => ({
         ...asset,
         hidden: asset.hidden ?? false,
       }))}
-      recipe={defaultCharacterPlaygroundRecipe()}
+      recipe={recipe}
       selected="hair"
-      onSelect={vi.fn()}
+      onSelect={onSelect}
       onWear={onWear}
       onPatch={onPatch}
       onRemove={onRemove}
     />,
   );
-  return { view, onWear, onPatch, onRemove };
+  return { view, onWear, onPatch, onRemove, onSelect };
 };
 
 it("wears visual choices directly, offers bald and updates named color swatches", () => {
@@ -65,4 +66,50 @@ it("searches the wardrobe, resets search between categories and targets the chos
   });
   fireEvent.click(view.getByRole("button", { name: /^Wear Katana$/ }));
   expect(onWear.mock.calls.at(-1)?.[1]).toBe("left");
+});
+
+it("sends only the edited dye channel instead of a snapshot of other colours", () => {
+  const recipe = defaultCharacterPlaygroundRecipe();
+  const shirt = recipe.layers.find((layer) => layer.slot === "shirt");
+  if (!shirt) throw new Error("The starter outfit needs a shirt");
+  shirt.materialColors = {
+    cloth: "blue",
+    secondary: "black",
+  };
+  const { view, onPatch } = setup(recipe);
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Clothing" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  const details = view.getByText("Individual colors").closest("details");
+  if (!details) throw new Error("Missing dye controls");
+  details.open = true;
+  const swatch = view
+    .getAllByRole("button", { name: /: Red$/ })
+    .find((button) => button.getAttribute("aria-label") !== "Main color: Red");
+  if (!swatch) throw new Error("The shirt needs an individual red dye");
+  fireEvent.click(swatch);
+  expect(Object.values(onPatch.mock.calls.at(-1)?.[1].materialColors ?? {})).toEqual([
+    "red",
+  ]);
+});
+
+it("selects a worn piece without equipping it again and resetting its dyes", () => {
+  const recipe = defaultCharacterPlaygroundRecipe();
+  recipe.layers.push(
+    { slot: "greaves", profile: "legarmour", color: "blue", enabled: true },
+    { slot: "trousers", profile: "leggings", color: "red", enabled: true },
+  );
+  const { view, onWear, onSelect } = setup(recipe);
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Clothing" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(view.getByRole("button", { name: "Bottoms" }));
+  fireEvent.change(view.getByRole("textbox", { name: "Search wardrobe" }), {
+    target: { value: "legarmour" },
+  });
+  fireEvent.click(view.getByRole("button", { name: "Wear Legarmour" }));
+  expect(onSelect).toHaveBeenCalledWith("greaves");
+  expect(onWear).not.toHaveBeenCalled();
 });

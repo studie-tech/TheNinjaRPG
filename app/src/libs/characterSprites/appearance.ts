@@ -18,11 +18,13 @@ import {
   type SpriteWardrobe,
 } from "@/validators/spriteWardrobe";
 
+export { anonymousSpriteAppearance } from "@/libs/characterSprites/anonymous";
+
 /** Preview a design in its visual role, matching base skin while preserving unrelated outfit layers. */
 export const previewSpriteDesign = (
   base: SpriteAppearance,
   id: string,
-  config: CharacterConfig,
+  config: Pick<CharacterConfig, "category" | "replacementSlots">,
   color: string,
   eyes: string,
   solo: boolean,
@@ -157,7 +159,7 @@ export const resolveSpriteAppearance = (user: SpriteUser): SpriteAppearance => {
     "head",
     Object.entries(faceShapeProfiles).find(([trait]) =>
       attributes.has(trait.toLowerCase()),
-    )?.[1] ?? (body === "female" ? "head-soft" : "head-hard"),
+    )?.[1] ?? defaultCharacterHead(body),
     skin,
     choices.Eyes.toLowerCase().replace("amber", "yellow"),
   );
@@ -198,7 +200,7 @@ export const resolveSpriteEquipment = (
   cosmetics?: SpriteUser["cosmeticSlots"],
 ) => {
   const result: Record<string, SpriteLayer> = {};
-  const equipped = [...(items ?? [])]
+  const equipped = (items ?? [])
     .filter(
       (entry) =>
         entry.equipped &&
@@ -209,11 +211,7 @@ export const resolveSpriteEquipment = (
         (!entry.craftingFinishedAt ||
           new Date(entry.craftingFinishedAt).getTime() <= Date.now()),
     )
-    .sort(
-      (a, b) =>
-        (a.equipped ?? "").localeCompare(b.equipped ?? "") ||
-        (a.item?.id ?? "").localeCompare(b.item?.id ?? ""),
-    );
+    .sort(compareSpriteItems);
   for (const owned of equipped) {
     if (!owned.item || !owned.equipped) continue;
     const variant =
@@ -265,19 +263,31 @@ export const withSpriteEquipment = (
   return { ...base, layers: [...layers.values()] };
 };
 
-/** Uniform recipes omit personal traits and equipment so masked identities remain anonymous. */
-export const anonymousSpriteAppearance = (anbu = false): SpriteAppearance => ({
-  version: 1,
-  body: "male",
-  layers: [
-    { profile: "body", color: "light" },
-    { profile: "head-hard", color: "light", eyes: "black" },
-    { profile: "pants", color: "black" },
-    { profile: "shirt", color: "black" },
-    { profile: "sandals", color: "black" },
-    { profile: anbu ? "mask" : "hood", color: "black" },
-  ],
-});
+type SpriteItemOrder = { equipped?: string; itemId?: string; item?: { id?: string } };
+const compareSpriteItems = (a: SpriteItemOrder, b: SpriteItemOrder) =>
+  (a.equipped ?? "").localeCompare(b.equipped ?? "") ||
+  (a.itemId ?? a.item?.id ?? "").localeCompare(b.itemId ?? b.item?.id ?? "");
+
+/**
+ * Rebuild from the preloaded visuals in the same slot order as resolveSpriteEquipment.
+ * Inventory order and persisted object key order can both change between turns.
+ * Layer order is part of the replay delta and the 3D actor's model identity.
+ */
+export const withCapturedSpriteEquipment = (
+  base: SpriteAppearance,
+  items: readonly { id: string; itemId: string; equipped: string; quantity: number }[],
+  equipment: Readonly<Record<string, SpriteLayer>>,
+) => {
+  const active = items.filter(
+    ({ id, equipped, quantity }) =>
+      equipped !== "NONE" && quantity > 0 && equipment[id]?.slot === equipped,
+  );
+  active.sort(compareSpriteItems);
+  return withSpriteEquipment(
+    base,
+    active.flatMap(({ id }) => equipment[id] ?? []),
+  );
+};
 
 /** Visual fields shared by selected-variant joins and full catalogue entries. */
 export type SpriteVariant = {
@@ -317,3 +327,7 @@ export type SpriteUser = {
     item?: SpriteItem;
   }[];
 };
+
+/** The base face paired with each body before a face trait is selected. */
+export const defaultCharacterHead = (body: SpriteAppearance["body"]) =>
+  body === "female" ? "head-soft" : "head-hard";

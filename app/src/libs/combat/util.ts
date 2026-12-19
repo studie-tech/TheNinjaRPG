@@ -1,6 +1,5 @@
 import type { Grid } from "honeycomb-grid";
 import type {
-  AvatarFacing,
   BattleType,
   CombatStatType,
   ElementName,
@@ -641,22 +640,15 @@ export const findUser = (
   );
 };
 
-/**
- * Which way an AI's artwork should point so it looks at the opponent it is
- * fighting. Picks the nearest living opponent — `direction` is the team side,
- * so anyone on the other side counts — and compares columns; ties and an empty
- * battlefield keep `fallback` so a sprite never flips for a sideways step.
- */
-export const getFacingDirection = (
+export const getFacingOpponent = (
   user: ReturnedUserState,
   users: ReturnedUserState[],
-  fallback: AvatarFacing,
-): AvatarFacing => {
+) => {
   let nearest: ReturnedUserState | undefined;
   let nearestDistance = Infinity;
   for (const other of users) {
     if (other.direction === user.direction) continue;
-    if (!stillInBattle(other) || other.leftBattle) continue;
+    if (other.hidden || other.leftBattle || !stillInBattle(other)) continue;
     const distance = Math.hypot(
       other.longitude - user.longitude,
       other.latitude - user.latitude,
@@ -670,8 +662,7 @@ export const getFacingDirection = (
       nearestDistance = distance;
     }
   }
-  if (!nearest || nearest.longitude === user.longitude) return fallback;
-  return nearest.longitude < user.longitude ? "left" : "right";
+  return nearest;
 };
 
 /**
