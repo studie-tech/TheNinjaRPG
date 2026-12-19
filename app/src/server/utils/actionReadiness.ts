@@ -151,6 +151,7 @@ export const prepareActionReadiness = <T extends UserData>(
   const trainingGuards: (SQL | undefined)[] = [];
   const trainingLogs: NonNullable<ActionReadiness["trainingLogs"]> = [];
   if (wakes && related.queue) {
+    const regenBuffs = regenerationBuffs(related);
     // Consume loaded queue heads with the same guarded write as recovery; waking never refunds queued Energy.
     const queued = settleQueuedTraining(
       {
@@ -166,7 +167,7 @@ export const prepareActionReadiness = <T extends UserData>(
       (from, to) =>
         getTimedRegenerationGain(
           regeneration,
-          regenerationBuffs(related),
+          regenBuffs,
           new Date(initial.regenAt.getTime() + from * REGEN_SECONDS * 1000),
           to - from,
           REGEN_SECONDS,
@@ -181,10 +182,7 @@ export const prepareActionReadiness = <T extends UserData>(
         eq(userData.rank, initial.rank),
         eq(userData.isOutlaw, initial.isOutlaw),
       );
-      const amount = queued.energy.completed.reduce(
-        (sum, entry) => sum + entry.amount,
-        0,
-      );
+      const amount = queued.energy.totalGain;
       user.curEnergy = queued.energy.curEnergy;
       user.energyQueueHead = queued.energy.head;
       user.experience = Math.round(initial.experience + amount);
@@ -207,7 +205,7 @@ export const prepareActionReadiness = <T extends UserData>(
           userId: initial.userId,
           stat: entry.stat,
           amount: entry.amount,
-          speed: initial.trainingSpeed,
+          speed: entry.speed ?? initial.trainingSpeed,
           trainingFinishedAt: now,
         })),
       );

@@ -2,14 +2,18 @@
 
 import { sendGTMEvent } from "@next/third-parties/google";
 import {
+  Check,
+  ChevronDown,
   DoorOpen,
   Eye,
   Fingerprint,
   Flame,
   Handshake,
   Info,
+  ListPlus,
   Loader2,
   Medal,
+  Moon,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -35,6 +39,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import type {
   CombatStatName,
@@ -43,6 +54,8 @@ import type {
   TrainingSpeed,
 } from "@/drizzle/constants";
 import {
+  AWAY_TRAINING_EFFICIENCY,
+  AWAY_TRAINING_SPEEDS,
   BasicElementName,
   CombatStatNames,
   ELEMENTAL_MASTERY_BOOST,
@@ -134,7 +147,12 @@ import {
 import { effectiveMasteries } from "@/libs/mastery";
 import { getMasteryRank, masteryTotal } from "@/libs/masteryProgression";
 import { useInfinitePagination } from "@/libs/pagination";
-import { getEnergyQueue, getMasteryQueue } from "@/libs/queue";
+import {
+  type AwayTraining,
+  getAwayTraining,
+  getEnergyQueue,
+  getMasteryQueue,
+} from "@/libs/queue";
 import { availableRanks, hasRequiredRank } from "@/libs/rank";
 import { trainingEnergyNow } from "@/libs/regeneration";
 import { cn } from "@/libs/shadui";
@@ -143,6 +161,7 @@ import { showMutationToast } from "@/libs/toast";
 import {
   calcJutsuTrainCost,
   calcJutsuTrainTime,
+  estimateAwayTraining,
   findJutsuInTraining,
   getMasteryTrainingState,
   getTrainingSections,
@@ -169,6 +188,17 @@ import type { BaseServerResponse } from "@/validators/base";
 /** Where the last visited training section is remembered for a player. */
 const trainingTabStorageKey = (userId: string) => `trainingTab:${userId}`;
 
+/** The active away training session on the server-synced clock, if one is still running. */
+const getActiveAwayTraining = (
+  user: NonNullable<UserWithRelations>,
+  timeDiff: number,
+) => {
+  const session = getAwayTraining(user);
+  return session && session.finishesAt.getTime() > Date.now() - timeDiff
+    ? session
+    : undefined;
+};
+
 /** Render the traininggrounds screen independently of its route adapter. */
 export function TrainingScreen() {
   // Ensure user is in village
@@ -192,6 +222,7 @@ export function TrainingScreen() {
   const showSenseiSystem =
     userData.rank === "GENIN" || hasRequiredRank(userData.rank, SENSEI_REQUIRED_RANK);
   const energyQueueLength = getEnergyQueue(userData).length;
+  const hasActiveAwayTraining = Boolean(getActiveAwayTraining(userData, timeDiff));
   const trainingSections = getTrainingSections(showSenseiSystem);
 
   const activeSection = section;
@@ -226,7 +257,7 @@ export function TrainingScreen() {
               }
               aliases={trainingSections.aliases}
               counts={{
-                Stats: energyQueueLength,
+                Stats: energyQueueLength + (hasActiveAwayTraining ? 1 : 0),
                 Masteries:
                   getMasteryQueue(userData).length +
                   (userData.currentlyTrainingMastery ? 1 : 0),
@@ -493,6 +524,161 @@ const SenseiSystem: React.FC<Pick<TrainingProps, "userData">> = (props) => {
   );
 };
 
+/** Active countdown/stop card or collapsed setup disclosure for timed away stat training. */
+function AwayTrainingPanel({
+  user,
+  available,
+  active,
+  pending,
+  change,
+  timeDiff,
+}: {
+  user: NonNullable<UserWithRelations>;
+  available: number;
+  active?: AwayTraining;
+  pending: boolean;
+  change: (input: Pick<AwayTraining, "speed" | "stat"> | { stop: Date }) => void;
+  timeDiff: number;
+}) {
+  const [speed, setSpeed] = useState<AwayTraining["speed"]>("4hrs");
+  const [picked, setPicked] = useState<CombatStatName>();
+  const stat =
+    (picked && !isStatTrainingCapped(user, picked) ? picked : undefined) ??
+    CombatStatNames.find((s) => !isStatTrainingCapped(user, s));
+
+  const utils = api.useUtils();
+  if (active)
+    return (
+      <div className="bg-card text-card-foreground mt-3 flex flex-wrap items-center gap-2 rounded-md border border-violet-500/30 p-3">
+        <Moon className="size-5 text-violet-600 dark:text-violet-400" />
+        <div className="flex-1">
+          <strong>Away training · {getTrainingLabel(active.stat)}</strong>
+          <div className="text-muted-foreground text-sm">
+            <Countdown
+              targetDate={active.finishesAt}
+              timeDiff={timeDiff}
+              onFinish={() => void utils.profile.getUser.invalidate()}
+            />{" "}
+            · {AWAY_TRAINING_EFFICIENCY[active.speed] * 100}% efficiency
+          </div>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={pending}
+          onClick={() => change({ stop: active.startsAt })}
+        >
+          Stop
+        </Button>
+      </div>
+    );
+  if (!stat) return null;
+  const queue = getEnergyQueue(user);
+  const options = AWAY_TRAINING_SPEEDS.map((duration) => ({
+    duration,
+    gain: estimateAwayTraining(user, available, queue, duration),
+  }));
+  const noGain = options.find((option) => option.duration === speed)?.gain === 0;
+  return (
+    <details className="group/away bg-card text-card-foreground mt-3 rounded-md border border-violet-500/30">
+      <summary className="flex cursor-pointer list-none items-center gap-2 p-3 font-semibold [&::-webkit-details-marker]:hidden">
+        <Moon className="size-5 text-violet-600 dark:text-violet-400" />
+        Train while away
+        <span className="text-muted-foreground ml-auto text-sm font-normal">
+          4 or 8 hours
+        </span>
+        <ChevronDown className="size-4 group-open/away:rotate-180" />
+      </summary>
+      <div className="space-y-3 px-3 pb-3">
+        <p className="text-sm">
+          The timer starts now. Once your queue is empty and Energy is full, spare
+          recovery trains your stat without draining the bar.
+        </p>
+        <div className="flex items-center justify-between gap-2">
+          <Select
+            value={stat}
+            onValueChange={(s) => {
+              if (isInArray(s, CombatStatNames)) setPicked(s);
+            }}
+          >
+            <SelectTrigger aria-label="Away training stat" className="w-1/2">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CombatStatNames.map((s) => (
+                <SelectItem key={s} value={s} disabled={isStatTrainingCapped(user, s)}>
+                  {getTrainingLabel(s)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Popover>
+            <PopoverTrigger className="text-link flex h-9 items-center gap-1 text-sm hover:underline">
+              How it works <Info className="size-4" />
+            </PopoverTrigger>
+            <PopoverContent className="max-w-72 space-y-2 text-sm">
+              <p>
+                The timer starts immediately, even while your queue runs. It uses no
+                queue slot and stops automatically.
+              </p>
+              <p>
+                Each minute, up to 1/240 of a full bar counts toward training. The
+                selected efficiency applies to that amount.
+              </p>
+              <p>
+                Estimates use your current recovery rate and queue, before bonuses and
+                stat caps.
+              </p>
+            </PopoverContent>
+          </Popover>
+        </div>
+        <fieldset
+          aria-label="Away training duration"
+          className="grid grid-cols-2 gap-2"
+        >
+          {options.map(({ duration, gain }) => (
+            <Button
+              key={duration}
+              variant="outline"
+              className="flex h-auto min-w-0 flex-col items-start gap-0.5 p-3 text-left whitespace-normal aria-pressed:border-violet-500 aria-pressed:bg-violet-500/10 aria-pressed:ring-1 aria-pressed:ring-violet-500"
+              aria-pressed={duration === speed}
+              onClick={() => setSpeed(duration)}
+            >
+              <span className="flex w-full items-center justify-between font-semibold">
+                {duration.replace("hrs", " hours")}
+                {duration === speed && (
+                  <Check className="size-4 text-violet-600 dark:text-violet-400" />
+                )}
+              </span>
+              <span className="text-muted-foreground text-sm font-normal">
+                {AWAY_TRAINING_EFFICIENCY[duration] * 100}% efficiency
+              </span>
+              <span className="mt-1 text-sm font-semibold text-violet-700 tabular-nums dark:text-violet-300">
+                {gain > 0
+                  ? `≈ +${gain.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${getTrainingLabel(stat)}`
+                  : "No gain expected"}
+              </span>
+            </Button>
+          ))}
+        </fieldset>
+        {noGain && (
+          <p role="status" className="text-sm">
+            Your queue and refill may take the whole session.
+          </p>
+        )}
+        <Button
+          className="w-full gap-2"
+          disabled={pending}
+          onClick={() => change({ stat, speed })}
+        >
+          <Timer className="size-4" />
+          Start {speed.replace("hrs", "-hour")} training
+        </Button>
+      </div>
+    </details>
+  );
+}
+
 /** Interval tabs carry their efficiency, so intervals compare before one is picked. */
 const TRAINING_SPEED_LABELS = Object.fromEntries(
   TrainingSpeeds.map((speed) => [
@@ -518,6 +704,10 @@ const StatsTraining: React.FC<
   const kind = props.section === "Elements" ? "ELEMENT" : "MASTERY";
   const session = getMasteryTrainingState(userData, kind);
   const [energy, setEnergy] = useState<number | null>(null);
+  const [queueOffer, setQueueOffer] = useState<CombatStatName | null>(null);
+  const [energyQueueErrorSource, setEnergyQueueErrorSource] = useState<
+    "queue" | "away"
+  >("queue");
   const [statTrainingMode, setStatTrainingMode] = useState<"Custom" | "Max" | "Queue">(
     "Max",
   );
@@ -532,7 +722,10 @@ const StatsTraining: React.FC<
     statTrainingMode === "Max"
       ? availableEnergy
       : (energy ?? (isQueueingStats ? userData.maxEnergy : availableEnergy));
-  const energyQueueLength = getEnergyQueue(userData).length;
+  const energyEntries = getEnergyQueue(userData);
+  const energyQueueLength = energyEntries.length;
+  const isQueueFull = energyQueueLength >= getQueueTotalCapacity(userData);
+  const away = getActiveAwayTraining(userData, timeDiff);
   useEffect(() => {
     const update = () => setAvailableEnergy(currentTrainingEnergy(userData, timeDiff));
     update();
@@ -590,13 +783,25 @@ const StatsTraining: React.FC<
     saveQueue: queueStatTraining,
     isPending: isQueueingEnergy,
     error: energyQueueError,
+    clearError: clearEnergyQueueError,
   } = useEnergyTrainingQueue(
     async () => {
       await utils.misc.getCaptcha.invalidate();
     },
-    () => void completeTutorialAction("queueEnergy"),
+    () => {
+      setQueueOffer(null);
+      void completeTutorialAction("queueEnergy");
+    },
   );
 
+  const enqueueStat = (stat: CombatStatName, amount: number) => {
+    setEnergyQueueErrorSource("queue");
+    actionFeedback.clear();
+    queueStatTraining({
+      expectedEntries: energyEntries,
+      entries: [...energyEntries, { stat, energy: amount }],
+    });
+  };
   const { mutate: startMasteryTraining, isPending: isStartingMastery } =
     api.train.startMasteryTraining.useMutation({
       onMutate: () => ({ revision: prepareUserUpdate() }),
@@ -721,7 +926,11 @@ const StatsTraining: React.FC<
 
   return (
     <>
-      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
+      {actionFeedback.feedback && (
+        <div className="mt-3">
+          <FeedbackAlert feedback={actionFeedback.feedback} />
+        </div>
+      )}
       {props.section === "Stats" && energyQueueLength > 0 && (
         <EnergyTrainingQueue
           user={userData}
@@ -793,6 +1002,9 @@ const StatsTraining: React.FC<
                           disabled={isPending}
                           onClick={() => {
                             if (statTrainingMode === mode) return;
+                            setQueueOffer(null);
+                            actionFeedback.clear();
+                            clearEnergyQueueError();
                             if (mode === "Custom") setEnergy(trainingEnergy);
                             else if (mode === "Queue") setEnergy(userData.maxEnergy);
                             setStatTrainingMode(mode);
@@ -819,6 +1031,51 @@ const StatsTraining: React.FC<
               />
             </div>
           )}
+          {!needsCaptcha &&
+            !isQueueingStats &&
+            queueOffer &&
+            !isStatTrainingCapped(userData, queueOffer) &&
+            availableEnergy < userData.maxEnergy &&
+            !isEnergyLesson &&
+            !isQueueLesson && (
+              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-violet-500/30 bg-violet-500/5 p-3">
+                <Zap className="size-5 text-violet-500" />
+                <div className="min-w-36 flex-1 text-sm" role="status">
+                  <strong className="block text-base">
+                    {isQueueFull ? "Energy queue full" : "Energy is refilling"}
+                  </strong>
+                  {isQueueFull
+                    ? "Make room in your queue above or wait for Energy."
+                    : `Train ${getTrainingLabel(queueOffer)} automatically with ${userData.maxEnergy.toLocaleString()} Energy when full.`}
+                </div>
+                {!isQueueFull && (
+                  <Button
+                    size="sm"
+                    disabled={isPending}
+                    onClick={() => enqueueStat(queueOffer, userData.maxEnergy)}
+                  >
+                    <ListPlus className="mr-1 size-4" />
+                    Queue {getTrainingLabel(queueOffer)}
+                  </Button>
+                )}
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Dismiss queue suggestion"
+                  onClick={() => {
+                    setQueueOffer(null);
+                    clearEnergyQueueError();
+                  }}
+                >
+                  <XCircle className="size-5" />
+                </Button>
+              </div>
+            )}
+          {energyQueueError && energyQueueErrorSource === "queue" && (
+            <p role="alert" className="text-destructive mb-3 text-sm">
+              {energyQueueError}
+            </p>
+          )}
           {((isEnergyLesson && !isQueueingStats) ||
             (isQueueLesson && isQueueingStats)) && (
             <p
@@ -841,6 +1098,10 @@ const StatsTraining: React.FC<
               <TrainingCaptchaGate
                 className="mx-auto my-6 max-w-sm"
                 svg={captcha.svg}
+                onVerified={() => {
+                  actionFeedback.clear();
+                  clearEnergyQueueError();
+                }}
               />
             ) : (
               <Loader explanation="Loading captcha" />
@@ -866,11 +1127,31 @@ const StatsTraining: React.FC<
                       id={`tutorial-traininggrounds-${stat.toLowerCase()}`}
                       key={`${stat}-${i}`}
                       onClick={() => {
+                        if (isPending) return;
+                        const eligibility = statTrainingBlockMessage(
+                          actionPrerequisiteUser(userData),
+                        );
+                        if (
+                          !eligibility &&
+                          !overCap &&
+                          !isQueueingStats &&
+                          !isEnergyLesson &&
+                          !isQueueLesson &&
+                          availableEnergy < userData.maxEnergy &&
+                          (availableEnergy <= 0 || trainingEnergy > availableEnergy)
+                        ) {
+                          actionFeedback.clear();
+                          clearEnergyQueueError();
+                          setQueueOffer(stat);
+                          return;
+                        }
+                        setQueueOffer(null);
+                        clearEnergyQueueError();
                         const block =
-                          statTrainingBlockMessage(actionPrerequisiteUser(userData)) ??
+                          eligibility ??
                           (overCap ? "Already capped" : null) ??
                           (isQueueingStats
-                            ? energyQueueLength >= getQueueTotalCapacity(userData)
+                            ? isQueueFull
                               ? "Energy queue is full"
                               : !Number.isInteger(trainingEnergy) ||
                                   trainingEnergy <= 0 ||
@@ -881,12 +1162,7 @@ const StatsTraining: React.FC<
                         if (block)
                           actionFeedback.report({ success: false, message: block });
                         else if (isQueueingStats) {
-                          const entries = getEnergyQueue(userData);
-                          actionFeedback.clear();
-                          queueStatTraining({
-                            expectedEntries: entries,
-                            entries: [...entries, { stat, energy: trainingEnergy }],
-                          });
+                          enqueueStat(stat, trainingEnergy);
                         } else
                           startTraining({
                             stat,
@@ -926,8 +1202,27 @@ const StatsTraining: React.FC<
               </div>
             </div>
           )}
-          {energyQueueError && (
-            <p role="alert" className="mt-2 text-destructive text-sm">
+          {(away || (!needsCaptcha && !isEnergyLesson && !isQueueLesson)) && (
+            <AwayTrainingPanel
+              user={userData}
+              timeDiff={timeDiff}
+              available={availableEnergy}
+              active={away}
+              pending={isPending}
+              change={(command) => {
+                setEnergyQueueErrorSource("away");
+                setQueueOffer(null);
+                actionFeedback.clear();
+                queueStatTraining({
+                  entries: energyEntries,
+                  expectedEntries: energyEntries,
+                  away: command,
+                });
+              }}
+            />
+          )}
+          {energyQueueError && energyQueueErrorSource === "away" && (
+            <p role="alert" className="text-destructive mt-2 text-sm">
               {energyQueueError}
             </p>
           )}

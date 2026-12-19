@@ -5,8 +5,15 @@ import {
   STATS_PER_ENERGY,
   TERRITORY_WAR_BOOST_PERCENT,
 } from "@/drizzle/constants";
-import { settleEnergyTrainingQueue } from "@/libs/train";
+import { getTimedRegenerationGain } from "@/libs/timedBuffs";
+import { regenerationBuffs } from "@/libs/titles";
+import {
+  awayTrainingEnergy,
+  estimateAwayTraining,
+  settleEnergyTrainingQueue,
+} from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
+import { IncreaseRegenerationTag } from "@/validators/combat";
 import { makeBattleUser } from "../../setup/combat";
 
 const start = new Date("2026-10-24T12:00:00Z");
@@ -71,4 +78,276 @@ it("requires the unboosted cost when Energy first becomes affordable on the expi
   expect(later.consumed).toBe(1);
   expect(later.gains.strength).toBeCloseTo(room);
   expect(later.curEnergy).toBeCloseTo(0);
+});
+
+const away = {
+  stat: "strength" as const,
+  speed: "8hrs" as const,
+  startsAt: start,
+  finishesAt: after(480),
+};
+const resting = {
+  ...trainee(250),
+  strength: 0,
+  maxEnergy: 5050,
+  territoryWarBoostWindows: [],
+};
+it("uses only full overflow ticks after queued spends and the final refill, even over long absences", () => {
+  const entries = Array.from({ length: 2 }, () => ({
+    stat: "strength" as const,
+    energy: 5050,
+  }));
+  const result = settleEnergyTrainingQueue(
+    resting,
+    entries,
+    [],
+    20000,
+    undefined,
+    away,
+    after(20000),
+  );
+  expect(result.gains.strength).toBeCloseTo(
+    (10100 + ((417 * 5050) / 240) * 0.4) * STATS_PER_ENERGY,
+  );
+  expect(result.curEnergy).toBe(5050);
+  expect(result.consumed).toBe(3);
+});
+it("keeps split refreshes equivalent and limits the session to its own ticks", () => {
+  const user = { ...resting, status: "ASLEEP" as const, curEnergy: 5050 };
+  const session = {
+    ...away,
+    speed: "4hrs" as const,
+    startsAt: after(20),
+    finishesAt: after(260),
+  };
+  const first = settleEnergyTrainingQueue(
+    user,
+    [],
+    [],
+    100,
+    undefined,
+    session,
+    after(100),
+  );
+  expect(first.consumed).toBe(0);
+  expect(first.completed).toHaveLength(0);
+  const last = settleEnergyTrainingQueue(
+    { ...user, regenAt: after(100) },
+    [],
+    [],
+    200,
+    undefined,
+    session,
+    after(300),
+  );
+  expect(first.gains.strength! + last.gains.strength!).toBeCloseTo(
+    5050 * 0.5 * STATS_PER_ENERGY,
+  );
+  expect(last.consumed).toBe(1);
+  expect(last.completed).toEqual([
+    { stat: "strength", amount: last.gains.strength!, speed: "4hrs" },
+  ]);
+  expect(last.curEnergy).toBe(5050);
+});
+
+it("matches tick-by-tick away settlement across timed regen buffs and territory boosts", () => {
+  const user = {
+    ...resting,
+    curEnergy: 500,
+    maxEnergy: 2400,
+    regeneration: 5,
+    raidBuffs: [
+      {
+        createdAt: start,
+        expiresAt: after(150),
+        effects: [IncreaseRegenerationTag.parse({ power: 20, calculation: "static" })],
+      },
+    ],
+    territoryWarBoostWindows: [
+      {
+        startsAt: after(100).toISOString(),
+        endsAt: after(200).toISOString(),
+      },
+    ],
+  } as unknown as NonNullable<UserWithRelations>;
+  const buffs = regenerationBuffs(user);
+  const regenGain = (fromTick: number, toTick: number) =>
+    getTimedRegenerationGain(
+      5,
+      buffs,
+      new Date(start.getTime() + fromTick * REGEN_SECONDS * 1000),
+      toTick - fromTick,
+      REGEN_SECONDS,
+    );
+  const full = settleEnergyTrainingQueue(
+    user,
+    [],
+    [],
+    480,
+    regenGain,
+    away,
+    after(480),
+  );
+  // Ticks 1..76 refill 500 -> 2400 at 25/tick; 77..99 unboosted capped at 10/tick (23 ticks);
+  // 100..149 boosted capped at 10/tick (50 ticks); 150..199 boosted at 5/tick (50 ticks);
+  // 200..480 unboosted at 5/tick (281 ticks).
+  const expected =
+    (23 * 10 + 50 * 10 * boostedRate + 50 * 5 * boostedRate + 281 * 5) *
+    0.4 *
+    STATS_PER_ENERGY;
+  expect(full.gains.strength).toBeCloseTo(expected);
+  expect(full.consumed).toBe(1);
+  expect(full.completed).toEqual([
+    { stat: "strength", amount: full.gains.strength!, speed: "8hrs" },
+  ]);
+
+  // Split at tick 120 must yield the exact same total as settling offline in one pass.
+  const first = settleEnergyTrainingQueue(
+    user,
+    [],
+    [],
+    120,
+    regenGain,
+    away,
+    after(120),
+  );
+  const restGain = (fromTick: number, toTick: number) =>
+    getTimedRegenerationGain(
+      5,
+      buffs,
+      new Date(after(120).getTime() + fromTick * REGEN_SECONDS * 1000),
+      toTick - fromTick,
+      REGEN_SECONDS,
+    );
+  const second = settleEnergyTrainingQueue(
+    {
+      ...user,
+      regenAt: after(120),
+      curEnergy: first.curEnergy,
+      strength: user.strength + (first.gains.strength ?? 0),
+    },
+    [],
+    [],
+    360,
+    restGain,
+    away,
+    after(480),
+  );
+  expect(first.completed).toHaveLength(0);
+  expect((first.gains.strength ?? 0) + (second.gains.strength ?? 0)).toBeCloseTo(
+    full.gains.strength!,
+  );
+  expect(second.consumed).toBe(1);
+});
+
+it("grants zero away gains when refill finishes on or after the last session tick", () => {
+  const user = { ...resting, curEnergy: 0, maxEnergy: 100, regeneration: 10 };
+  const exact = settleEnergyTrainingQueue(
+    user,
+    [],
+    [],
+    10,
+    undefined,
+    { stat: "strength", speed: "4hrs", startsAt: start, finishesAt: after(10) },
+    after(10),
+  );
+  expect(exact.gains.strength).toBeUndefined();
+  expect(exact.completed).toHaveLength(0);
+  expect(exact.consumed).toBe(1);
+  expect(exact.curEnergy).toBe(100);
+});
+it("limits away gains to actual regeneration, stat room and eligibility", () => {
+  const user = { ...resting, curEnergy: 5050, regeneration: 1 };
+  const run = (u: typeof user) =>
+    settleEnergyTrainingQueue(u, [], [], 100, undefined, away, after(100));
+  expect(run(user).gains.strength).toBeCloseTo(40 * STATS_PER_ENERGY);
+  expect(run({ ...user, isBanned: true }).completed).toHaveLength(0);
+  expect(run({ ...user, regeneration: 0 }).completed).toHaveLength(0);
+  expect(
+    run({ ...user, strength: getUserCaps(user.rank).gens_cap - 1 }).gains.strength,
+  ).toBeCloseTo(1);
+});
+
+it.each([
+  [2, "4hrs", 158],
+  [2, "8hrs", 298],
+  [6, "4hrs", 83],
+  [6, "8hrs", 238],
+] as const)(
+  "estimates spare recovery after %i full bars over %s",
+  (count, speed, expected) => {
+    const entries = Array.from({ length: count }, () => ({
+      stat: "strength" as const,
+      energy: 5050,
+    }));
+    const estimate = estimateAwayTraining(
+      { maxEnergy: 5050, regeneration: 250 },
+      0,
+      entries,
+      speed,
+    );
+    expect(Math.round(estimate)).toBe(expected);
+  },
+);
+
+it("matches one-pass and split away settlement across a village loyalty statGains threshold", () => {
+  const joinedVillageAt = new Date(start.getTime() - (20 * 24 - 1) * 3600 * 1000);
+  const away = {
+    stat: "strength" as const,
+    speed: "4hrs" as const,
+    startsAt: start,
+    finishesAt: after(240),
+  };
+  const user: NonNullable<UserWithRelations> = {
+    ...trainee(10),
+    curEnergy: 1000,
+    maxEnergy: 1000,
+    strength: 0,
+    territoryWarBoostWindows: [],
+    villageId: "village-1",
+    isOutlaw: false,
+    joinedVillageAt,
+  };
+
+  const single = settleEnergyTrainingQueue(
+    user,
+    [],
+    [],
+    240,
+    undefined,
+    away,
+    away.finishesAt,
+  );
+  const splitAt = after(120);
+  const firstHalf = settleEnergyTrainingQueue(
+    user,
+    [],
+    [],
+    120,
+    undefined,
+    away,
+    splitAt,
+  );
+  const secondHalf = settleEnergyTrainingQueue(
+    {
+      ...user,
+      curEnergy: firstHalf.curEnergy,
+      regenAt: splitAt,
+      strength: user.strength + (firstHalf.gains.strength ?? 0),
+    },
+    [],
+    [],
+    120,
+    undefined,
+    away,
+    away.finishesAt,
+  );
+
+  // Ticks 1..59 settle before day 20 (1.0x) and ticks 60..240 settle at/after day 20 (1.05x).
+  const perTickBase = awayTrainingEnergy(1000, 10, "4hrs") * STATS_PER_ENERGY;
+  const expected = 59 * perTickBase + 181 * perTickBase * 1.05;
+  expect(single.gains.strength).toBeCloseTo(expected, 6);
+  expect(
+    (firstHalf.gains.strength ?? 0) + (secondHalf.gains.strength ?? 0),
+  ).toBeCloseTo(single.gains.strength ?? 0, 6);
 });
