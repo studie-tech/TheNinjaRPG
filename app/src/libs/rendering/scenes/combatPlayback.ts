@@ -9,6 +9,8 @@ const IMPACT_HOLD_MS = 120;
 const MAX_WINDUP_MS = 550;
 /** Older actions are skipped past this, so a backlog never trails the live battle. */
 const MAX_QUEUED_FRAMES = 8;
+/** An action already overtaken by a newer update gives up on art that never reports back sooner. */
+const CATCH_UP_TIMEOUT_MS = 1500;
 
 /**
  * Decides which battle the field shows while committed actions replay in order. Rendering
@@ -26,10 +28,16 @@ export const createCombatPlayback = (
 ) => {
   let latest = initial;
   let presented = initial;
-  let queue: CombatPlaybackFrame[] = [];
+  /**
+   * Each update that brings actions starts a new batch. A queued action whose batch is older
+   * than the newest one has been overtaken: the player (or the opponent) already acted again.
+   */
+  let batch = 0;
+  let queue: { frame: CombatPlaybackFrame; batch: number }[] = [];
   let current:
     | {
         frame: CombatPlaybackFrame;
+        batch: number;
         landed: boolean;
         startedAt: number;
         landedAt: number;
@@ -54,10 +62,16 @@ export const createCombatPlayback = (
     else landed.complete = false;
   };
 
-  const start = (frame: CombatPlaybackFrame, now: number) => {
-    const lead = Math.max(0, options.announce?.(frame, now) ?? 0);
+  /** Overtaken actions play their strike without the announcement or the clip's tail. */
+  const behind = (frameBatch: number) => frameBatch < batch;
+  const start = (next: { frame: CombatPlaybackFrame; batch: number }, now: number) => {
+    const { frame } = next;
+    const lead = behind(next.batch)
+      ? 0
+      : Math.max(0, options.announce?.(frame, now) ?? 0);
     current = {
       frame,
+      batch: next.batch,
       landed: !frame.windup && !frame.travel,
       startedAt: now,
       landedAt: now,
@@ -107,12 +121,19 @@ export const createCombatPlayback = (
       const frames =
         battle.version > latest.version ? buildPlaybackFrames(latest, battle) : [];
       latest = battle;
-      queue.push(...frames);
+      if (!frames.length) {
+        if (!current && !queue.length) presented = battle;
+        return;
+      }
+      batch += 1;
+      // Only the update before this one still plays (quickly); anything older is skipped.
+      const kept = queue.filter((entry) => entry.batch >= batch - 1);
+      if (kept.length !== queue.length) landed.complete = false;
+      queue = [...kept, ...frames.map((frame) => ({ frame, batch }))];
       if (queue.length > MAX_QUEUED_FRAMES) {
         queue = queue.slice(queue.length - MAX_QUEUED_FRAMES);
         landed.complete = false;
       }
-      if (!current && !queue.length) presented = battle;
     },
     /**
      * Advance on scene time. `cue` is the strike's progress from 0 to 1; 1 when the
@@ -135,7 +156,9 @@ export const createCombatPlayback = (
       }
       // The renderer reads the windup's cue only after this tick presents it.
       if (release(now) || current?.leadUntil !== undefined) return presented;
-      if (current && now - current.startedAt >= FRAME_TIMEOUT_MS) {
+      const timeout =
+        current && behind(current.batch) ? CATCH_UP_TIMEOUT_MS : FRAME_TIMEOUT_MS;
+      if (current && now - current.startedAt >= timeout) {
         land(now);
         current = undefined;
       }
@@ -156,7 +179,9 @@ export const createCombatPlayback = (
           }
         }
         const held = !frame.cueId || now - current.landedAt >= IMPACT_HOLD_MS;
-        if (current.landed && !moving && progress >= 1 && held) current = undefined;
+        // Once overtaken, the next action starts after the hit reads, not after the clip ends.
+        const finished = progress >= 1 || behind(current.batch);
+        if (current.landed && !moving && finished && held) current = undefined;
       }
       if (!current) {
         const next = queue.shift();
