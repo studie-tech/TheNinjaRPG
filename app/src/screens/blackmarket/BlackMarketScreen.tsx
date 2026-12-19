@@ -588,34 +588,42 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
       }
     >
       {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
-      <div className="space-y-2 border-b bg-popover p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <b>Public trades · 28 days</b>
-          <NavTabs
-            id="ryo-trade-audience"
-            current={audience}
-            options={["Public", "Directed", "All"]}
-            setValue={showActive ? setActiveAudience : setLedgerAudience}
-          />
-        </div>
-        {market.data ? (
-          <div className="text-sm">
-            {market.data.count} logged sales · {market.data.units.toLocaleString()} reps{" "}
-            {market.data.last && (
-              <>· Last sale {new Date(market.data.last).toLocaleDateString()}</>
-            )}
-            <p>
-              {market.data.rate === null
-                ? "A reference price needs at least 10 public sales."
-                : `Average: ${market.data.rate.toLocaleString()} ryo per rep, weighted by units sold.`}{" "}
-              Directed trades are excluded.
-            </p>
-          </div>
-        ) : market.isError ? (
-          <Button onClick={() => void market.refetch()}>Retry public totals</Button>
-        ) : (
-          <span>Loading public trades…</span>
-        )}
+      <div className="flex flex-wrap items-start justify-between gap-1 border-b px-3 py-1">
+        <NavTabs
+          id="ryo-trade-audience"
+          current={audience}
+          options={["Public", "Directed", "All"]}
+          setValue={showActive ? setActiveAudience : setLedgerAudience}
+        />
+        <details className="py-2 text-sm open:basis-full">
+          <summary className="text-primary cursor-pointer font-semibold">
+            How do trades work?
+          </summary>
+          <p className="my-2">
+            Public offers are open to everyone who can trade. Directed offers are
+            reserved for a specific player. The ledger shows past sales.
+          </p>
+          {market.data ? (
+            <>
+              <b>Public sales in the last 28 days</b>
+              <p>
+                {market.data.count} sales · {market.data.units.toLocaleString()}{" "}
+                reputation points{" "}
+                {market.data.last &&
+                  ` · Last sale ${new Date(market.data.last).toLocaleDateString()}`}
+              </p>
+              <p>
+                {market.data.rate === null
+                  ? "We need 10 public sales to show an average price."
+                  : `Average price per reputation point: ${market.data.rate.toLocaleString()} ryo.`}
+              </p>
+            </>
+          ) : market.isError ? (
+            <Button onClick={() => void market.refetch()}>Retry public totals</Button>
+          ) : (
+            <span>Loading sales…</span>
+          )}
+        </details>
       </div>
       {/* CREATE OFFERS */}
       {belowRepTradeMinLevel && (
