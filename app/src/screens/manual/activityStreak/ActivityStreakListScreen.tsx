@@ -336,15 +336,15 @@ function StreakModel({ active }: { active?: ConfigWithRewards }) {
     active?.rewards.find((r) => r.dayNumber === day)?.rewards.reward_reputation ?? 0;
   const matches = total === 35 && onDay(7) === 0 && onDay(15) === 5 && onDay(25) === 30;
   return (
-    <Card className="mb-4 p-4">
-      <details>
-        <summary className="cursor-pointer font-bold">
-          Model an earlier streak reward
+    <div className="mb-2">
+      <details className="open:rounded-md open:border open:bg-card open:p-3">
+        <summary className="text-primary cursor-pointer font-semibold">
+          Preview a day 7 reward
         </summary>
-        <div className="mt-3 space-y-3">
+        <div className="mt-2 space-y-2">
           <p>
-            Move 5 reputation points from day 25 to day 7. A complete cycle still pays
-            35. This simulation leaves rewards unchanged.
+            What if we moved 5 reputation points from day 25 to day 7? A full streak
+            still earns 35. This preview won’t change live rewards.
           </p>
           {!matches && (
             <p className="rounded border bg-popover p-2">
@@ -353,8 +353,8 @@ function StreakModel({ active }: { active?: ConfigWithRewards }) {
             </p>
           )}
           <p className="text-sm">
-            Example claim counts · Replace with counts from the same cohort of cycles.
-            Include restarts.
+            Enter how many times players claimed each day over the same period,
+            including restarts. These are sample counts.
           </p>
           <div className="grid grid-cols-3 gap-3">
             {[7, 15, 25].map((day, i) => (
@@ -400,13 +400,16 @@ function StreakModel({ active }: { active?: ConfigWithRewards }) {
               </p>
             )}
           </div>
-          <p className="text-sm">
-            Only start at a new cycle. Limit the early reward to once per character per
-            cycle across resets. Compare day 7 and 28 retention, distinct earners and
-            issuance. Pause above 5% growth without a retention gain.
-          </p>
+          <details className="text-sm">
+            <summary className="cursor-pointer font-semibold">
+              Before starting a trial
+            </summary>
+            Start at a new cycle. Allow one early reward per character per cycle across
+            resets. Compare day 7 and 28 retention, distinct earners and total points
+            issued. Pause above 5% growth without a retention gain.
+          </details>{" "}
         </div>
       </details>
-    </Card>
+    </div>
   );
 }
