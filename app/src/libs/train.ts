@@ -764,7 +764,8 @@ export const settleEnergyTrainingQueue = (
 ) => {
   const entries = [...queue];
   const gains: Partial<Record<CombatStatName, number>> = {};
-  const completed: { stat: CombatStatName; amount: number }[] = [];
+  const completed: { stat: CombatStatName; amount: number; speed?: TrainingSpeed }[] =
+    [];
   let energy = Math.min(user.curEnergy, user.maxEnergy);
   let remainingTicks = ticks;
   const regenAt = user.regenAt?.getTime() ?? Date.now();
@@ -842,26 +843,81 @@ export const settleEnergyTrainingQueue = (
     const end = Math.min(ticks, Math.floor((finishesAt.getTime() - regenAt) / tickMs));
     let amount = 0;
     if (canTrain && room > 0 && first < end) {
-      let balance = Math.min(user.maxEnergy, energy + regenerationGain(from, first));
-      let tickRate = rateAtTick(first + 1);
-      for (let tick = first + 1; tick <= end && amount < room; tick++) {
-        if (rateChangeTicks.includes(tick)) tickRate = rateAtTick(tick);
-        const gain = regenerationGain(tick - 1, tick);
-        if (balance < user.maxEnergy) {
-          balance = Math.min(user.maxEnergy, balance + gain);
-          continue;
+      const balance = Math.min(user.maxEnergy, energy + regenerationGain(from, first));
+      let overflowStart = first + 1;
+      if (balance < user.maxEnergy) {
+        if (balance + regenerationGain(first, end) < user.maxEnergy) {
+          overflowStart = end + 1;
+        } else {
+          let low = 1;
+          let high = end - first;
+          while (low < high) {
+            const middle = Math.floor((low + high) / 2);
+            if (balance + regenerationGain(first, first + middle) >= user.maxEnergy)
+              high = middle;
+            else low = middle + 1;
+          }
+          overflowStart = first + low + 1;
         }
-        amount = Math.min(
-          room,
-          amount + awayTrainingEnergy(user.maxEnergy, gain, speed) * tickRate,
-        );
+      }
+      if (overflowStart <= end) {
+        const boundaries = new Set<number>([overflowStart, end + 1]);
+        for (const tick of rateChangeTicks) {
+          if (tick > overflowStart && tick <= end) boundaries.add(tick);
+        }
+        for (const buff of user.raidBuffs ?? []) {
+          for (const date of [buff.createdAt, buff.expiresAt]) {
+            const tick = Math.ceil((new Date(date).getTime() - regenAt) / tickMs);
+            if (tick > overflowStart && tick <= end) boundaries.add(tick);
+          }
+        }
+        for (const title of user.titles ?? []) {
+          const tick = Math.ceil(
+            (new Date(title.createdAt).getTime() - regenAt) / tickMs,
+          );
+          if (tick > overflowStart && tick <= end) boundaries.add(tick);
+        }
+        const ordered = [...boundaries].sort((a, b) => a - b);
+        for (let i = 0; i < ordered.length - 1 && amount < room; i++) {
+          const segStart = ordered[i];
+          const segEnd = ordered[i + 1];
+          if (segStart === undefined || segEnd === undefined) continue;
+          const count = segEnd - segStart;
+          const tickRate = rateAtTick(segStart);
+          const tickGain = regenerationGain(segStart - 1, segStart);
+          if (
+            count === 1 ||
+            Math.abs(regenerationGain(segStart - 1, segEnd - 1) - count * tickGain) <=
+              1e-9 * Math.max(1, count * Math.abs(tickGain))
+          ) {
+            amount = Math.min(
+              room,
+              amount +
+                count * awayTrainingEnergy(user.maxEnergy, tickGain, speed) * tickRate,
+            );
+          } else {
+            for (let tick = segStart; tick < segEnd && amount < room; tick++) {
+              amount = Math.min(
+                room,
+                amount +
+                  awayTrainingEnergy(
+                    user.maxEnergy,
+                    regenerationGain(tick - 1, tick),
+                    speed,
+                  ) *
+                    tickRate,
+              );
+            }
+          }
+        }
       }
     }
+    retireAway = finishesAt <= now || amount >= room;
     if (amount > 0) {
       gains[stat] = (gains[stat] ?? 0) + amount;
-      completed.push({ stat, amount });
+      // Record training history only when the away session retires rather than on partial refreshes.
+      if (retireAway) completed.push({ stat, amount, speed });
     }
-    retireAway = finishesAt <= now || amount >= room;
   }
   return {
     /** Entries taken off the front of the queue: trained or dropped as capped */

@@ -284,6 +284,7 @@ export const claimAndReplaceTrainingQueue = async ({
   entries,
   where = [],
   readiness,
+  passiveSettlement,
 }: {
   client: DrizzleClient;
   user: Pick<
@@ -300,6 +301,7 @@ export const claimAndReplaceTrainingQueue = async ({
   entries: readonly (EnergyTrainingQueueEntry | MasteryTrainingQueueEntry)[];
   where?: Parameters<typeof claimUserSnapshot>[0]["where"];
   readiness?: ActionReadinessWrite;
+  passiveSettlement?: ActionReadinessWrite;
 }) => {
   const existing = user.queue.filter((row) => row.kind === kind);
   const head = Math.max(
@@ -321,6 +323,7 @@ export const claimAndReplaceTrainingQueue = async ({
         updatedAt: user.updatedAt,
         where,
         readiness,
+        passiveSettlement,
         set: heads,
       });
       if (!claim.success) return null;
@@ -355,6 +358,7 @@ export const editTrainingQueue = async <
   where,
   messages,
   readiness,
+  passiveSettlement,
 }: {
   client: DrizzleClient;
   user: Parameters<typeof claimAndReplaceTrainingQueue>[0]["user"];
@@ -367,6 +371,7 @@ export const editTrainingQueue = async <
   validate: () => string | null | Promise<string | null>;
   where?: Parameters<typeof claimUserSnapshot>[0]["where"];
   readiness?: ActionReadinessWrite;
+  passiveSettlement?: ActionReadinessWrite;
   messages: { stale: string; conflict: string; saved: string; cleared: string };
 }) => {
   if (JSON.stringify(current) !== JSON.stringify(expected)) {
@@ -384,6 +389,7 @@ export const editTrainingQueue = async <
     entries,
     where,
     readiness,
+    passiveSettlement,
   });
   if (!saved) return { success: false as const, message: messages.conflict };
   return {

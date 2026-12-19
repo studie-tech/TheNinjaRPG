@@ -195,10 +195,12 @@ export const trainRouter = createTRPCRouter({
         settings,
         requiresProgressionRefresh,
         publishedAchievementIds,
+        passiveSettlement,
       } = await fetchUpdatedUser({
         client: ctx.drizzle,
         userId: ctx.userId,
         forceRegen: true,
+        deferPassiveSettlement: true,
       });
       if (!initialUser) return errorResponse("User not found");
       // Pure removals preserve the current activity without preparing an action recovery.
@@ -260,6 +262,7 @@ export const trainRouter = createTRPCRouter({
           return await trainingCaptchaMessage(ctx.drizzle, user, input.guess);
         },
         readiness,
+        passiveSettlement,
         where: [readiness ? undefined : eq(userData.status, initialUser.status)],
         messages: {
           stale: "Your training queue changed. Please refresh and try again",

@@ -148,10 +148,12 @@ export const settleQueuedBattleTraining = (
       regeneration: calcActiveUserRegen(user, settings),
       maxEnergy: calcMaxEnergy(user),
     } as unknown as NonNullable<UserWithRelations>;
+    const baseRegen = calcActiveUserRegen(user, settings, false);
+    const regenBuffs = regenerationBuffs(user);
     const regenerationGain = (fromTick: number, toTick: number) =>
       getTimedRegenerationGain(
-        calcActiveUserRegen(user, settings, false),
-        regenerationBuffs(user),
+        baseRegen,
+        regenBuffs,
         new Date(user.regenAt.getTime() + fromTick * REGEN_SECONDS * 1000),
         toTick - fromTick,
         REGEN_SECONDS,
@@ -165,7 +167,10 @@ export const settleQueuedBattleTraining = (
       regenerationGain,
     );
     if (!energy && !mastery && !isTournamentGame) return [];
-    const amount = energy?.completed.reduce((sum, entry) => sum + entry.amount, 0) ?? 0;
+    const amount = Object.values(energy?.gains ?? {}).reduce(
+      (sum, gain) => sum + gain,
+      0,
+    );
     const minutes =
       mastery?.completed.reduce((sum, entry) => sum + entry.minutes, 0) ?? 0;
     if (energy) {
@@ -422,7 +427,7 @@ export const buildQueuedTrainingLogs = (claimed: QueuedBattleTraining[]) =>
       userId: entry.user.userId,
       stat: completed.stat,
       amount: completed.amount,
-      speed: entry.original.trainingSpeed,
+      speed: completed.speed ?? entry.original.trainingSpeed,
       trainingFinishedAt: new Date(),
     })),
     ...(entry.mastery?.completed ?? []).map((completed) => ({

@@ -5,8 +5,11 @@ import {
   STATS_PER_ENERGY,
   TERRITORY_WAR_BOOST_PERCENT,
 } from "@/drizzle/constants";
+import { getTimedRegenerationGain } from "@/libs/timedBuffs";
+import { regenerationBuffs } from "@/libs/titles";
 import { estimateAwayTraining, settleEnergyTrainingQueue } from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
+import { IncreaseRegenerationTag } from "@/validators/combat";
 import { makeBattleUser } from "../../setup/combat";
 
 const start = new Date("2026-10-24T12:00:00Z");
@@ -123,6 +126,7 @@ it("keeps split refreshes equivalent and limits the session to its own ticks", (
     after(100),
   );
   expect(first.consumed).toBe(0);
+  expect(first.completed).toHaveLength(0);
   const last = settleEnergyTrainingQueue(
     { ...user, regenAt: after(100) },
     [],
@@ -136,7 +140,117 @@ it("keeps split refreshes equivalent and limits the session to its own ticks", (
     5050 * 0.5 * STATS_PER_ENERGY,
   );
   expect(last.consumed).toBe(1);
+  expect(last.completed).toEqual([
+    { stat: "strength", amount: last.gains.strength!, speed: "4hrs" },
+  ]);
   expect(last.curEnergy).toBe(5050);
+});
+
+it("matches tick-by-tick away settlement across timed regen buffs and territory boosts", () => {
+  const user = {
+    ...resting,
+    curEnergy: 500,
+    maxEnergy: 2400,
+    regeneration: 5,
+    raidBuffs: [
+      {
+        createdAt: start,
+        expiresAt: after(150),
+        effects: [IncreaseRegenerationTag.parse({ power: 20, calculation: "static" })],
+      },
+    ],
+    territoryWarBoostWindows: [
+      {
+        startsAt: after(100).toISOString(),
+        endsAt: after(200).toISOString(),
+      },
+    ],
+  } as unknown as NonNullable<UserWithRelations>;
+  const buffs = regenerationBuffs(user);
+  const regenGain = (fromTick: number, toTick: number) =>
+    getTimedRegenerationGain(
+      5,
+      buffs,
+      new Date(start.getTime() + fromTick * REGEN_SECONDS * 1000),
+      toTick - fromTick,
+      REGEN_SECONDS,
+    );
+  const full = settleEnergyTrainingQueue(
+    user,
+    [],
+    [],
+    480,
+    regenGain,
+    away,
+    after(480),
+  );
+  // Ticks 1..76 refill 500 -> 2400 at 25/tick; 77..99 unboosted capped at 10/tick (23 ticks);
+  // 100..149 boosted capped at 10/tick (50 ticks); 150..199 boosted at 5/tick (50 ticks);
+  // 200..480 unboosted at 5/tick (281 ticks).
+  const expected =
+    (23 * 10 + 50 * 10 * boostedRate + 50 * 5 * boostedRate + 281 * 5) *
+    0.4 *
+    STATS_PER_ENERGY;
+  expect(full.gains.strength).toBeCloseTo(expected);
+  expect(full.consumed).toBe(1);
+  expect(full.completed).toEqual([
+    { stat: "strength", amount: full.gains.strength!, speed: "8hrs" },
+  ]);
+
+  // Split at tick 120 must yield the exact same total as settling offline in one pass.
+  const first = settleEnergyTrainingQueue(
+    user,
+    [],
+    [],
+    120,
+    regenGain,
+    away,
+    after(120),
+  );
+  const restGain = (fromTick: number, toTick: number) =>
+    getTimedRegenerationGain(
+      5,
+      buffs,
+      new Date(after(120).getTime() + fromTick * REGEN_SECONDS * 1000),
+      toTick - fromTick,
+      REGEN_SECONDS,
+    );
+  const second = settleEnergyTrainingQueue(
+    {
+      ...user,
+      regenAt: after(120),
+      curEnergy: first.curEnergy,
+      strength: user.strength + (first.gains.strength ?? 0),
+    },
+    [],
+    [],
+    360,
+    restGain,
+    away,
+    after(480),
+  );
+  expect(first.completed).toHaveLength(0);
+  expect((first.gains.strength ?? 0) + (second.gains.strength ?? 0)).toBeCloseTo(
+    full.gains.strength!,
+  );
+  expect(second.consumed).toBe(1);
+});
+
+it("grants zero away gains when refill finishes on or after the last session tick", () => {
+  const user = { ...resting, curEnergy: 0, maxEnergy: 100, regeneration: 10 };
+  const exact = settleEnergyTrainingQueue(
+    user,
+    [],
+    [],
+    10,
+    undefined,
+    { stat: "strength", speed: "4hrs", startsAt: start, finishesAt: after(10) },
+    after(10),
+  );
+  expect(exact.gains.strength).toBeUndefined();
+  expect(exact.completed).toHaveLength(0);
+  expect(exact.consumed).toBe(1);
+  expect(exact.curEnergy).toBe(100);
 });
 it("limits away gains to actual regeneration, stat room and eligibility", () => {
   const user = { ...resting, curEnergy: 5050, regeneration: 1 };

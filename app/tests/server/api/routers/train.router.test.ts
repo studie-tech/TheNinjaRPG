@@ -185,10 +185,48 @@ describeWithDatabase("Energy and mastery training against a real MySQL", () => {
       expect(after.offence - before.offence).toBeCloseTo(
         4.25 * Math.min(minutes / 240, 1),
       );
+      expect(after.experience - before.experience).toBe(
+        Math.round(after.offence - before.offence),
+      );
       expect(after.energyQueueHead).toBe(minutes >= 240 ? 1 : 0);
       expect(after.curEnergy).toBe(100);
+      const logs = await readLogs();
+      if (minutes >= 240) {
+        expect(logs).toHaveLength(1);
+        expect(logs[0]).toMatchObject({ stat: "offence", speed: "4hrs" });
+      } else {
+        expect(logs).toHaveLength(0);
+      }
     },
   );
+
+  it("throttles intermediate away training writes until the passive cadence or retirement", async () => {
+    await trainee({ level: 1, curEnergy: 100, regeneration: 60 });
+    const db = await getTestDatabase();
+    const started = minutesAgo(2);
+    await backdate({ regenAt: started, updatedAt: new Date(), energyQueueTail: 1 });
+    await db.insert(userQueue).values({
+      id: "away-throttled",
+      userId: USER_ID,
+      kind: "ENERGY",
+      position: 1,
+      stat: "offence",
+      speed: "4hrs",
+      startsAt: started,
+      finishesAt: new Date(started.getTime() + 240 * MINUTE),
+    });
+    const before = await readUser();
+    const { statements } = await recordQueries(() =>
+      fetchUpdatedUser({ client: db, userId: USER_ID }),
+    );
+    expect(
+      statements.filter((statement) =>
+        /^\s*update\s+[`"]?UserData[`"]?/i.test(statement),
+      ),
+    ).toHaveLength(0);
+    expect((await readUser()).regenAt.getTime()).toBe(before.regenAt.getTime());
+    expect(await readLogs()).toHaveLength(0);
+  });
 
   it.each(["AWAKE", "ASLEEP"] as const)(
     "settles one-time %s queues offline without losing regenerated Energy to capacity",
@@ -761,10 +799,14 @@ describeWithDatabase("Energy and mastery training against a real MySQL", () => {
       return actualRead(config);
     }) as never);
     const entries = [{ stat: "offence" as const, energy: 100 }];
-    const result = await (await caller()).updateEnergyTrainingQueue({
-      entries,
-      expectedEntries: [],
-    });
+    const { result, statements } = await recordQueries(() =>
+      caller().then((api) =>
+        api.updateEnergyTrainingQueue({
+          entries,
+          expectedEntries: [],
+        }),
+      ),
+    );
     expect(result.success).toBe(true);
     const saved = await readUser();
     expect(getEnergyQueue(result.userPatch as never)).toEqual(entries);
@@ -779,6 +821,11 @@ describeWithDatabase("Energy and mastery training against a real MySQL", () => {
       }),
     );
     expect(profileReads).toBe(1);
+    expect(
+      statements.filter((statement) =>
+        /^\s*update\s+[`"]?UserData[`"]?/i.test(statement),
+      ),
+    ).toHaveLength(1);
   });
 
   it("returns both queued gains and the subsequent instant spend in one patch", async () => {
