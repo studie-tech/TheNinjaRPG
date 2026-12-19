@@ -42,6 +42,12 @@ export const PurchaseBloodline: React.FC<PurchaseBloodlineProps> = (props) => {
   const [bloodline, setBloodline] = useState<Bloodline | undefined>(undefined);
   const [isOpen, setIsOpen] = useState<boolean>(false);
 
+  const [compare, setCompare] = useState(false);
+  const access = api.bloodline.compareAccess.useQuery(undefined, {
+    enabled: compare,
+    staleTime: 0,
+  });
+  const info = access.data;
   // Two-level filtering
   const state = useFiltering("A");
 
@@ -108,6 +114,76 @@ export const PurchaseBloodline: React.FC<PurchaseBloodlineProps> = (props) => {
               {userData.reputationPoints} points.{" "}
             </span>
           </p>
+          <details
+            className="bg-popover mb-3 rounded-md border p-3"
+            onToggle={(e) => setCompare(e.currentTarget.open)}
+          >
+            <summary className="text-primary cursor-pointer font-semibold">
+              Compare costs and roll chances
+            </summary>
+            {access.isError ? (
+              <Button onClick={() => void access.refetch()}>Retry comparison</Button>
+            ) : access.isFetching ? (
+              <Loader explanation="Checking eligibility" />
+            ) : info ? (
+              <div className="mt-2 space-y-2 text-sm">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="bg-background rounded border p-2">
+                    <b>
+                      Choose {rank} · {cost + info.removal} reps
+                    </b>
+                    <p>
+                      {cost} for your choice
+                      {userData.bloodlineId
+                        ? ` + ${info.removal} to remove your current line first`
+                        : ""}
+                      . Village restrictions apply.
+                    </p>
+                  </div>
+                  <div className="bg-background rounded border p-2">
+                    <b>Return to an owned line · {info.swap} reps</b>
+                    <p>
+                      {info.cooldown
+                        ? `Available in ${info.cooldown}.`
+                        : "No swap cooldown."}{" "}
+                      Optional skill reset: {info.reset} reps.
+                    </p>
+                  </div>
+                </div>
+                <p>
+                  <b>Owned:</b> {info.owned.join(", ") || "None yet"}
+                </p>
+                {info.rolls
+                  .filter((r) => r.rank === rank)
+                  .map((r) => (
+                    <div key={r.name}>
+                      <b>
+                        {r.name} · {r.price} reps · level {r.level}
+                      </b>
+                      {r.pool.length ? (
+                        <p>
+                          {r.chance}% rank chance. Each eligible line has a{" "}
+                          {Number((r.chance / r.pool.length).toFixed(2))}% chance per
+                          use. Current pool: {r.pool.join(", ")}.
+                        </p>
+                      ) : (
+                        <p>No eligible lines.</p>
+                      )}
+                    </div>
+                  ))}
+                {!info.rolls.some((r) => r.rank === rank) && (
+                  <p>No reputation roll item for this rank in the shop.</p>
+                )}
+                <p>
+                  Rolls favor your least rolled eligible lines. Check your pool again
+                  after a roll. Earn reputation through daily votes and activity
+                  streaks.
+                </p>
+              </div>
+            ) : (
+              <p>Comparison unavailable.</p>
+            )}
+          </details>
           {!canAfford && (
             <Link href="/points">
               <Button className="w-full" decoration="gold" animation="pulse">
@@ -311,6 +387,7 @@ export const RollBloodline: React.FC<RollBloodlineProps> = (props) => {
 
 /** Subscribe bloodline purchase controls to village and point-balance changes. */
 const selectBloodlineBuyer = (user: NonNullable<UserWithRelations>) => ({
+  bloodlineId: user.bloodlineId,
   villageId: user.villageId,
   reputationPoints: user.reputationPoints,
 });

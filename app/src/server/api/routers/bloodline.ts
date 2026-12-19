@@ -10,6 +10,7 @@ import {
   BLOODLINE_COST,
   BLOODLINE_SWAP_COOLDOWN_HOURS,
   BLOODLINE_SWAP_FREE,
+  COST_SKILL_RESET,
   COST_SWAP_BLOODLINE,
   DIAMOND_BLOODLINE_RANKS,
   LetterRanks,
@@ -39,6 +40,8 @@ import {
 } from "@/libs/contentReview/outdate";
 import { validateUserUpdateReason } from "@/libs/moderator";
 import { reservedContentDeletionError } from "@/libs/reservedContent";
+import { isItemAvailableInStore } from "@/libs/shop";
+import { getResetAllowance } from "@/libs/skillReset";
 import { callDiscordContent } from "@/libs/socials";
 import {
   deleteBloodlineForDelete,
@@ -51,6 +54,7 @@ import {
   fetchItemBloodlineRolls,
   fetchMonthlyBloodlineSwaps,
   fetchNaturalBloodlineRoll,
+  fetchRollableBloodlines,
   fetchUserHistoricBloodlines,
   findActionLogForSwapBloodline,
   findBloodlineForUpdate,
@@ -77,6 +81,7 @@ import {
   listJutsuForDeleteReskin,
   listJutsuForSwapDiamondBloodline,
   listJutsuForUpdateBloodline,
+  listShopRolls,
   listUserDataForDelete,
   selectBloodlineReskinForDeleteReskin,
   selectBloodlineReskinForGetAllReskins,
@@ -159,6 +164,58 @@ const removeBloodlineFromPoolSchema = z.object({
 const ALREADY_HAS_BLOODLINE_ERROR = "Already have a bloodline, please remove it first";
 
 export const bloodlineRouter = createTRPCRouter({
+  compareAccess: protectedProcedure.query(async ({ ctx }) => {
+    const db = ctx.drizzle;
+    const [user, lines, rolls, natural, owned, swaps, last, items] = await Promise.all([
+      fetchUser(db, ctx.userId),
+      fetchRollableBloodlines(db),
+      fetchItemBloodlineRolls(db, ctx.userId),
+      fetchNaturalBloodlineRoll(db, ctx.userId),
+      fetchUserHistoricBloodlines(db, ctx.userId),
+      fetchMonthlyBloodlineSwaps(db, ctx.userId),
+      findActionLogForSwapBloodline(db, ctx),
+      listShopRolls(db),
+    ]);
+    if (!user) return null;
+    const until =
+      last && secondsFromDate(BLOODLINE_SWAP_COOLDOWN_HOURS * 3600, last.createdAt);
+    return {
+      removal:
+        !user.bloodlineId || natural?.bloodlineId === user.bloodlineId
+          ? 0
+          : REMOVAL_COST,
+      swap: getBloodlineSwapAllowance(user, swaps.length).isFree
+        ? 0
+        : COST_SWAP_BLOODLINE,
+      reset: getResetAllowance(user).isFree ? 0 : COST_SKILL_RESET,
+      cooldown:
+        until && until > new Date() ? getTimeLeftStr(-secondsPassed(until)) : null,
+      owned: owned.map((b) => b.name),
+      rolls: items
+        .filter((i) => isItemAvailableInStore(i.expireFromStoreAt))
+        .flatMap((i) =>
+          i.effects.flatMap((e) => {
+            if (e.type !== "rollbloodline") return [];
+            const pool = filterRollableBloodlines({
+              bloodlines: lines,
+              rank: e.rank,
+              user,
+              previousRolls: rolls,
+            });
+            return [
+              {
+                name: i.name,
+                rank: e.rank,
+                price: i.repsCost,
+                level: i.requiredLevel,
+                chance: e.power,
+                pool: pool.map((b) => b.name),
+              },
+            ];
+          }),
+        ),
+    };
+  }),
   getAllNames: publicProcedure
     .meta({ mcp: { description: "Get all bloodline names and images" } })
     .query(async ({ ctx }) => {

@@ -70,6 +70,14 @@ describeWithDatabase("natural bloodline roll", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it("quotes the cost without granting a line or spending reputation", async () => {
+    const before = await saved();
+    const info = await (await callerFor(bloodlineRouter, userId)).compareAccess();
+    expect(info?.removal).toBe(0);
+    expect(info?.owned).toEqual([]);
+    expect((await saved()).reputationPoints).toBe(before.reputationPoints);
+    expect(await rolls()).toHaveLength(0);
+  });
   it.each([
     { chance: 0, rank: "S" },
     { chance: ROLL_CHANCE.S, rank: "A" },
