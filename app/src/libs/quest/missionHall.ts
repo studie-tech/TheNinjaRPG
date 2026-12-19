@@ -231,6 +231,40 @@ export const questAlreadyActiveBlockMessage = (
     ? `You are already on this quest: ${quest.name}`
     : null;
 
+/** Plural name of a quest type in "can't be abandoned" notes, e.g. "Starter chapters". */
+const unabandonableQuestKind = (questType: QuestType) => {
+  switch (questType) {
+    case "starter":
+      return "Starter chapters";
+    case "anbu":
+      return "ANBU quests";
+    case "village_mission":
+      return "Village missions";
+    default:
+      return `${capitalizeFirstLetter(questType)} quests`;
+  }
+};
+
+/**
+ * Explains why a player has no abandon button on a quest, or null when they can abandon
+ * it. Uses the same wording the Mission Hall gives when the quest blocks a start.
+ */
+export const questAbandonBlockedMessage = (
+  questType: QuestType,
+  role: UserData["role"],
+): string | null => {
+  if (canAbandonQuestType(role, questType)) return null;
+  const kind = unabandonableQuestKind(questType);
+  switch (questType) {
+    case "starter":
+      return `${kind} can't be abandoned. Finish this chapter to unlock the next one.`;
+    case "daily":
+      return `${kind} can't be abandoned. They reset every day.`;
+    default:
+      return `${kind} can't be abandoned. Finish it to continue.`;
+  }
+};
+
 /**
  * Explain what blocks a start. Point at the abandon button only when the entries below
  * have one; starter chapters, for example, can only be finished.
@@ -243,10 +277,7 @@ export const blockingQuestsMessage = (
   const [first] = blocking;
   if (!first) return "";
   if (!canAbandonQuestType(role, first.questType)) {
-    const kind =
-      first.questType === "starter"
-        ? "Starter chapters"
-        : `${capitalizeFirstLetter(first.questType)} quests`;
+    const kind = unabandonableQuestKind(first.questType);
     return blocking.length === 1
       ? `Finish ${names} first. ${kind} can't be abandoned.`
       : `${names} are still active. Finish one first; ${kind.toLowerCase()} can't be abandoned.`;
