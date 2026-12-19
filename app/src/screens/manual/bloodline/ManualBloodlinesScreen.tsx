@@ -172,12 +172,14 @@ function RouteReview() {
   return (
     <details
       onToggle={(e) => setOpen(e.currentTarget.open)}
-      className="mb-3 rounded-md border bg-popover p-3"
+      className="mb-2 open:rounded-md open:border open:bg-popover open:p-3"
     >
-      <summary className="cursor-pointer font-bold">Review S and H access</summary>
+      <summary className="text-primary cursor-pointer font-semibold">
+        Review S and H access
+      </summary>
       <p className="my-2">
-        Fresh character in your village · One natural attempt at Science after
-        graduation. Each eligible line has equal odds on the first roll.
+        After graduation, a player can try once at the Science Building to discover a
+        bloodline. These chances assume a new character in your village.
       </p>
       {isError ? (
         <Button onClick={() => void refetch()}>Retry route check</Button>
@@ -190,42 +192,54 @@ function RouteReview() {
             className="my-2 space-y-2 rounded-md border bg-card p-3 text-sm"
           >
             <b className="text-base">
-              {row.rank} rank · {row.natural}% natural · {row.pool.length} eligible
+              {row.rank} rank ·{" "}
+              {row.natural
+                ? `${row.natural}% chance at Science`
+                : "Unavailable at Science"}
             </b>
             {row.pool.length > 0 && (
               <details>
                 <summary className="cursor-pointer underline">
-                  {(row.natural / row.pool.length).toFixed(3)}% per named target
+                  {row.pool.length} possible bloodlines{" "}
+                  {row.natural > 0 &&
+                    ` · ${(row.natural / row.pool.length).toFixed(3)}% each at Science`}
                 </summary>
                 {row.pool.join(", ")}
               </details>
             )}
-            <p>
-              Recorded characters by grant type ·{" "}
-              {row.counts.map((c) => `${c.type} ${c.users}`).join(" · ") || "None"}
-            </p>
-            {!row.routes.length && (
-              <p>No visible quest, active pass or shop source found.</p>
-            )}
-            {row.routes.map((r, i) => (
-              <div className="border-t pt-2" key={i}>
-                <b>{r.reward}</b>
-                <p>{r.label}</p>
-                {r.questId && (
-                  <Link className="underline" href={`/manual/quest/edit/${r.questId}`}>
-                    Inspect requirements
-                  </Link>
-                )}
-              </div>
-            ))}
+            <details>
+              <summary className="cursor-pointer font-semibold">
+                Reward sources ({row.routes.length}) and history
+              </summary>
+              <p>
+                Recorded characters by grant type ·{" "}
+                {row.counts.map((c) => `${c.type} ${c.users}`).join(" · ") || "None"}
+              </p>
+              {!row.routes.length && (
+                <p>No visible quest, active pass or shop source found.</p>
+              )}
+              {row.routes.map((r, i) => (
+                <div className="border-t pt-2" key={i}>
+                  <b>{r.reward}</b>
+                  <p>{r.label}</p>
+                  {r.questId && (
+                    <Link
+                      className="underline"
+                      href={`/manual/quest/edit/${r.questId}`}
+                    >
+                      Inspect requirements
+                    </Link>
+                  )}
+                </div>
+              ))}
+            </details>
           </div>
         ))
       )}
       <p className="text-sm">
-        A guaranteed rank after {PITY_BLOODLINE_ROLLS} failed item rolls still requires
-        access to those items and an eligible pool. Grant categories overlap and do not
-        identify specific quests. Verify prerequisites and repeatability on a fresh
-        non-subscriber before calling a route permanent.
+        After {PITY_BLOODLINE_ROLLS} failed item attempts for one rank, a player can
+        claim that rank if an eligible bloodline exists. Historical counts can overlap
+        and don’t identify the quest. Verify each route with a new non-subscriber.
       </p>
     </details>
   );
