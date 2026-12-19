@@ -35,6 +35,7 @@ import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Post from "@/layout/Post";
+import { reviewTag } from "@/libs/bloodlineReview";
 import { getCategoryColor, getPriorityColor, getStatusColor } from "@/libs/support";
 import { getStatusIcon } from "@/libs/supportIcons";
 import { showMutationToast } from "@/libs/toast";
@@ -195,6 +196,27 @@ export function TicketDetailScreen(props: { params: { ticketId: string } }) {
         defaultBackHref="/support"
         subtitle={`Ticket#: ${ticket.id}`}
       >
+        {isStaff && ticket.tags.includes(reviewTag) && (
+          <div className="space-y-2 border-b bg-popover p-3 text-sm">
+            <b>Staff review · bloodline change</b>
+            <ol className="ml-5 list-decimal">
+              <li>
+                Record the revision, effective date and before/after mechanics. Check
+                the 14-day window and permanent ownership before announcement.
+              </li>
+              <li>
+                Check prior tickets for this character and revision. Exclude numerical
+                tuning and loans. Escalate if no eligible owned alternative exists.
+              </li>
+              <li>
+                Record approval or denial and reason. Verify eligibility and queues
+                before fulfillment. Log each use against this ticket. Limit to one
+                nontransferable return and one skill reset, preserving normal free
+                allowances. No currency refunds.
+              </li>
+            </ol>
+          </div>
+        )}
         <Post
           user={ticket.createdBy}
           title={ticket.title}

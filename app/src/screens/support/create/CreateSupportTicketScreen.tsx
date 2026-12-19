@@ -41,6 +41,7 @@ import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
 import { PlayerDraftNotice } from "@/layout/PlayerDraftNotice";
 import RichInput from "@/layout/RichInput";
+import { prepareBloodlineReview, reviewTag } from "@/libs/bloodlineReview";
 import { getCategoryColor, getPriorityColor } from "@/libs/support";
 import { showMutationToast } from "@/libs/toast";
 import { useRequiredUserInfo } from "@/utils/UserContext";
@@ -89,6 +90,7 @@ export function CreateSupportTicketScreen() {
   const watchedDescription = useWatch({ control, name: "description" });
   const watchedIsPublic = useWatch({ control, name: "isPublic" });
   const watchedTags = useWatch({ control, name: "tags" }) ?? [];
+  const review = prepareBloodlineReview(watchedTags, watchedTitle);
 
   // Create ticket mutation
   const createTicket = api.support.createTicket.useMutation({
@@ -150,6 +152,52 @@ export function CreateSupportTicketScreen() {
           draft={draft}
           disabled={createTicket.isPending || imageUploading}
         />
+        <Card className="p-4">
+          <details>
+            <summary className="cursor-pointer font-bold">
+              Has a bloodline change affected your build?
+            </summary>
+            <div className="mt-3 space-y-3 text-sm">
+              <p>
+                Within 14 days of a change that removed a signature mechanic or forced a
+                different role, ask staff to review your permanent bloodline. Earned and
+                purchased lines qualify if acquired before the announcement. Routine
+                number changes and temporary loans are excluded.
+              </p>
+              <p>
+                Include the line, the dated announcement, what your build could do
+                before and after, and which eligible owned line you would return to. If
+                you have no alternative, explain why.
+              </p>
+              <p>
+                Staff can consider one return and one skill reset per character and
+                revision. Requests are reviewed individually. No automatic refunds or
+                changes.
+              </p>
+              <Button
+                type="button"
+                disabled={!review || createTicket.isPending}
+                onClick={() => {
+                  if (!review) return;
+                  setValue("title", review.title, { shouldDirty: true });
+                  setValue("tags", review.tags, { shouldDirty: true });
+                  setValue("isPublic", review.isPublic, { shouldDirty: true });
+                  if (!watchedCategory)
+                    setValue("category", "GAMEPLAY_QUESTION", { shouldDirty: true });
+                }}
+              >
+                Prepare private request
+              </Button>
+              {!review ? (
+                <p>Remove a tag to make room for the review tag.</p>
+              ) : watchedTags.includes(reviewTag) && !watchedIsPublic ? (
+                <p role="status">
+                  Tagged for review. Complete your description and submit below.
+                </p>
+              ) : null}
+            </div>
+          </details>
+        </Card>
         {/* Basic Information */}
         <Card>
           <CardHeader>
