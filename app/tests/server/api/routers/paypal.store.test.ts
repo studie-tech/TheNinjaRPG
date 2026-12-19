@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { DrizzleQueryError, eq } from "drizzle-orm";
 import {
   actionLog,
+  economyDaily,
   item,
   paypalTransaction,
   quest,
@@ -172,6 +173,7 @@ describe("web store validation", () => {
 describeWithDatabase("web store payments", () => {
   beforeEach(async () => {
     await resetTables(
+      economyDaily,
       questHistory,
       quest,
       webStoreOrder,
@@ -2299,6 +2301,15 @@ describeWithDatabase("web store payments", () => {
     const db = await getTestDatabase();
     const order = await reserve();
     await db
+      .insert(economyDaily)
+      .values({
+        day: "2026-01-01",
+        userId: "recipient",
+        source: "Votes",
+        reps: 1,
+        silver: 0,
+      });
+    await db
       .update(userData)
       .set({ username: "Terriator" })
       .where(eq(userData.userId, "buyer"));
@@ -2311,6 +2322,11 @@ describeWithDatabase("web store payments", () => {
         })
       ).success,
     ).toBe(true);
+    expect(
+      await db.query.economyDaily.findFirst({
+        where: eq(economyDaily.source, "Votes"),
+      }),
+    ).toMatchObject({ userId: "recipient-repaired", reps: 1 });
     expect((await deliverStoreOrder(db, capture(order.id))).success).toBe(true);
     expect(
       await db.query.userData.findFirst({
