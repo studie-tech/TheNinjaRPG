@@ -86,6 +86,36 @@ describeWithDatabase("blackmarket.takeOffer", () => {
     });
   });
 
+  it("counts only logged public sales and suppresses thin prices", async () => {
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(blackMarketRouter, BUYER, db);
+    await takeOfferAfter();
+    const publicRows = await caller.getRyoOffers({
+      activeToggle: false,
+      audience: "Public",
+    });
+    expect(publicRows.data[0]).toMatchObject({
+      creatorUserId: "",
+      purchaserUsername: null,
+    });
+    expect(
+      (await caller.getRyoOffers({ activeToggle: false, audience: "Directed" })).data,
+    ).toHaveLength(0);
+    expect(await caller.publicMarket()).toMatchObject({
+      count: 1,
+      units: REPS,
+      rate: null,
+    });
+    await db
+      .update(ryoTrade)
+      .set({ allowedPurchaserId: BUYER })
+      .where(eq(ryoTrade.id, OFFER));
+    expect(await caller.publicMarket()).toMatchObject({
+      count: 0,
+      units: 0,
+      rate: null,
+    });
+  });
   it("moves the ryo and reputation and claims the offer", async () => {
     const before = await balances();
     const result = await takeOfferAfter();

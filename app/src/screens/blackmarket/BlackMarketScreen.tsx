@@ -311,6 +311,15 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
   const [tab, setTab] = useState<"Active" | "Ledger">("Active");
   const showActive = tab === "Active";
+  const [activeAudience, setActiveAudience] = useLocalStorage<
+    "Public" | "Directed" | "All"
+  >("ryoActiveAudience", "All");
+  const [ledgerAudience, setLedgerAudience] = useState<"Public" | "Directed" | "All">(
+    "Public",
+  );
+  const audience = showActive ? activeAudience : ledgerAudience;
+  const showIdentities = showActive || audience === "All";
+  const market = api.blackmarket.publicMarket.useQuery(undefined, { staleTime: 60000 });
 
   // Utility
   const utils = api.useUtils();
@@ -328,6 +337,7 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
         await Promise.all([
           updateUser(undefined, { revision, delta: data.userDelta }),
           utils.blackmarket.getRyoOffers.invalidate(),
+          utils.blackmarket.publicMarket.invalidate(),
         ]);
       }
     },
@@ -365,14 +375,15 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
     refetch: refetchOffers,
   } = api.blackmarket.getRyoOffers.useInfiniteQuery(
     {
+      audience,
       activeToggle: tab === "Active",
-      creator: creatorUser?.username,
-      buyer: buyerUser?.username,
+      creator: !showActive && showIdentities ? creatorUser?.username : undefined,
+      buyer: !showActive && showIdentities ? buyerUser?.username : undefined,
       limit: 30,
     },
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
-      placeholderData: (previousData) => previousData,
+
       staleTime: 1000 * 60 * 30, // every 30min
     },
   );
@@ -392,7 +403,10 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
         ...offer,
         item: (
           <div className="flex flex-col whitespace-nowrap">
-            <b>Reps for sale: {offer.repsForSale.toLocaleString()}</b>
+            <b>
+              {showActive ? "Reps for sale" : "Reps sold"}:{" "}
+              {offer.repsForSale.toLocaleString()}
+            </b>
             <b>Ryo price: {offer.requestedRyo.toLocaleString()}</b>
             <b>Ryo/Rep price: {offer.ryoPerRep.toLocaleString()}</b>
             {showActive && (
@@ -517,10 +531,11 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
     { key: "createdAt", header: "Created", type: "date" },
   ];
 
+  if (!showIdentities) columns.splice(0, 2);
   // Dynamic columns
   if (showActive) {
     columns.push({ key: "actions", header: "Actions", type: "jsx" });
-  } else {
+  } else if (showIdentities) {
     columns.push({ key: "buyer", header: "Buyer", type: "jsx" });
   }
 
@@ -573,13 +588,42 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
       }
     >
       {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
+      <div className="space-y-2 border-b bg-popover p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <b>Public trades · 28 days</b>
+          <NavTabs
+            id="ryo-trade-audience"
+            current={audience}
+            options={["Public", "Directed", "All"]}
+            setValue={showActive ? setActiveAudience : setLedgerAudience}
+          />
+        </div>
+        {market.data ? (
+          <div className="text-sm">
+            {market.data.count} logged sales · {market.data.units.toLocaleString()} reps{" "}
+            {market.data.last && (
+              <>· Last sale {new Date(market.data.last).toLocaleDateString()}</>
+            )}
+            <p>
+              {market.data.rate === null
+                ? "A reference price needs at least 10 public sales."
+                : `Average: ${market.data.rate.toLocaleString()} ryo per rep, weighted by units sold.`}{" "}
+              Directed trades are excluded.
+            </p>
+          </div>
+        ) : market.isError ? (
+          <Button onClick={() => void market.refetch()}>Retry public totals</Button>
+        ) : (
+          <span>Loading public trades…</span>
+        )}
+      </div>
       {/* CREATE OFFERS */}
       {belowRepTradeMinLevel && (
         <p className="border-b px-3 py-3 text-center text-muted-foreground text-sm">
           {repTradeLevelMessage}
         </p>
       )}
-      {tradeableReps > 0 && !belowRepTradeMinLevel && (
+      {tradeableReps > 0 && !belowRepTradeMinLevel && showIdentities && (
         <div className="pb-5">
           <p className="p-3">
             You have <b>{tradeableReps.toLocaleString()} reputation points</b> and{" "}
@@ -591,7 +635,7 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
             points return to you. You must keep at least {RYO_FOR_REP_RESERVE}{" "}
             reputation points on your account.
           </p>
-          {!showActive && (
+          {!showActive && showIdentities && (
             <div className="flex flex-row gap-2 px-3">
               <div className="w-full">
                 <Label>Creator</Label>
@@ -721,6 +765,11 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
           )}
         </div>
       )}
+      {!showActive && (
+        <p className="p-3 text-sm font-semibold">
+          {audience} sales · All dates · Listed by offer creation date
+        </p>
+      )}
       {/* TABLE OF CURRENT OFFERS */}
       {/* Stays mounted while an offer is bought or delisted so its dialog shows progress */}
       {!isCreating && allOffers && allOffers.length > 0 && (
@@ -739,7 +788,11 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
       )}
       {allOffers?.length === 0 && (
         <p className="mt-3 border-t-2 border-dashed bg-popover p-3">
-          No offers currently listed.
+          {showActive
+            ? audience === "Public"
+              ? "No public offers. Try daily voting or activity streaks for reputation."
+              : "No matching offers listed."
+            : "No matching sales in the ledger."}
         </p>
       )}
       {/* LOADERS */}

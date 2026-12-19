@@ -50,6 +50,7 @@ import {
   insertActionLogForTakeOffer2,
   insertActionLogForUpdateStats,
   insertRyoTradeForCreateOffer,
+  publicRyoFills,
   selectActionLogForGetRolledElements,
   selectRyoTradeForGetGraph,
   selectRyoTradeForGetRyoOffers,
@@ -59,7 +60,6 @@ import {
   updateUserDataForRerollElement,
 } from "@/queries/blackmarket";
 import { fetchUser, findUserWithBloodline } from "@/queries/profile";
-
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
@@ -73,6 +73,7 @@ import {
   canRollSecondaryElement,
   isSiteOwnerAccount,
 } from "@/utils/permissions";
+import { DAY_S, secondsFromNow } from "@/utils/time";
 import type { DatabasePromiseReturn } from "@/utils/typeutils";
 import { blackMarketOfferSchema } from "@/validators/blackmarket";
 import { statSchema } from "@/validators/combat";
@@ -85,12 +86,26 @@ const rerollElementSchema = z.object({
 });
 
 export const blackMarketRouter = createTRPCRouter({
+  publicMarket: protectedProcedure.query(async ({ ctx }) => {
+    const fills = await publicRyoFills(ctx.drizzle, secondsFromNow(-28 * DAY_S));
+    const units = fills.reduce((sum, row) => sum + row.units, 0);
+    return {
+      count: fills.length,
+      units,
+      last: fills[0]?.filled,
+      rate:
+        fills.length >= 10 && units
+          ? Math.round(fills.reduce((sum, row) => sum + row.price, 0) / units)
+          : null,
+    };
+  }),
   getRyoOffers: protectedProcedure
     .meta({ mcp: { description: "Get ryo trade offers" } })
     .input(
       z.object({
         cursor: z.number().nullish(),
         limit: z.number().min(1).max(100).nullish(),
+        audience: z.enum(["Public", "Directed", "All"]).optional(),
         activeToggle: z.boolean().nullish(),
         creator: z.string().nullish(),
         buyer: z.string().nullish(),
@@ -107,7 +122,21 @@ export const blackMarketRouter = createTRPCRouter({
         skip,
       );
       const nextCursor = cursorAfter(results);
-      return { data: results, nextCursor };
+      // Preserve the full legacy ledger while keeping price comparisons anonymous.
+      const data =
+        !input.activeToggle && input.audience && input.audience !== "All"
+          ? results.map((row) => ({
+              ...row,
+              creatorUserId: "",
+              creatorUsername: "",
+              creatorAvatar: "",
+              purchaserUsername: null,
+              purchaserAvatar: null,
+              allowedUsername: null,
+              allowedAvatar: null,
+            }))
+          : results;
+      return { data, nextCursor };
     }),
   getGraph: protectedProcedure
     .meta({ mcp: { description: "Get ryo trade graph data" } })
