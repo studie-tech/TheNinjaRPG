@@ -1,4 +1,5 @@
 import { lockWithDailyTimer, runClaimedCron } from "@/libs/gamesettings";
+import { captureStock, pruneFlows } from "@/queries/economy";
 import {
   dailyCountersPendingWhere,
   updateUserDataForDailyCounters,
@@ -6,7 +7,7 @@ import {
 import { drizzleDB } from "@/server/db";
 import { updateUserDataCandidates } from "@/server/utils/cleaner";
 import { authenticateCronRequest } from "@/server/utils/cron";
-import { periodStart } from "@/utils/time";
+import { DAY_S, getUtcDayKey, periodStart, secondsFromNow } from "@/utils/time";
 
 const ENDPOINT_NAME = "daily-counters";
 
@@ -22,6 +23,10 @@ export async function GET(request: Request) {
     // Players are reset in primary-key batches, each guarded by its own reset day, so a
     // retry after a partial failure finishes the rest without a second prestige grant.
     const dayStart = periodStart("daily", new Date());
+    await Promise.all([
+      captureStock(drizzleDB, getUtcDayKey(dayStart)),
+      pruneFlows(drizzleDB, getUtcDayKey(secondsFromNow(-30 * DAY_S))),
+    ]).catch((error) => console.error("Economy snapshot failed", error));
     await updateUserDataCandidates(
       drizzleDB,
       dailyCountersPendingWhere(dayStart),

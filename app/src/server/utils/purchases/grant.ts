@@ -14,6 +14,7 @@ import {
   STORE_REP_PRODUCTS,
   type StorePlatform,
 } from "@/drizzle/constants";
+import { recordFlow } from "@/queries/economy";
 import {
   executeResultForApplyStorePurchase,
   executeResultForApplyStorePurchase2,
@@ -321,6 +322,8 @@ const applyStorePurchase = async (
       throw new Error(`Could not apply store receipt ${grant.transactionId}`);
     }
 
+    if (reps && !grant.isSandbox)
+      await recordFlow(client, recipientUserId, "Store", reps.reputationPoints);
     return { status: "granted" };
   } catch (error) {
     if (!isMysqlDeadlockError(error)) {

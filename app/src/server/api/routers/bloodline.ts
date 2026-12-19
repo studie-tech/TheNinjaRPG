@@ -97,6 +97,7 @@ import {
   updateUserJutsuForUpdateBloodline,
 } from "@/queries/bloodline";
 import { refundPityCredit } from "@/queries/concurrency";
+import { recordFlow } from "@/queries/economy";
 import {
   fetchAllGameSettings,
   fetchCanListHiddenContent,
@@ -443,6 +444,7 @@ export const bloodlineRouter = createTRPCRouter({
       );
       if (!swap.granted) return errorResponse(swap.message);
 
+      await recordFlow(ctx.drizzle, ctx.userId, "Swaps", -swapCost);
       // Log federal free swaps for monthly Silver/Gold tracking (staff benefit takes priority)
       if (hasFreeSwapAvailable && !isStaffFreeSwap) {
         await insertActionLogForSwapBloodline(
@@ -1129,6 +1131,7 @@ export const bloodlineRouter = createTRPCRouter({
         "Bloodline Removed",
       );
       if (!removal.granted) return errorResponse(removal.message);
+      await recordFlow(ctx.drizzle, ctx.userId, "Removals", -removalCost);
       return {
         success: true,
         message: removalCost

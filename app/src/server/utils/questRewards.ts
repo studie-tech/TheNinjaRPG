@@ -13,6 +13,7 @@ import {
 } from "@/libs/quest";
 import type { GetRewardResult } from "@/libs/quest/rewards";
 import { incrementAnbuPoints } from "@/queries/anbu";
+import { recordFlow } from "@/queries/economy";
 import { incrementUserVillagePrestige } from "@/queries/profile";
 import {
   findUserPvpRewardState,
@@ -290,7 +291,22 @@ export const updateRewards = async (info: {
 
   // Update database
   await runRewardTasks(inTransaction)([
-    () => updateUserDataForUpdateRewards(client, updatedUserData, user),
+    async () => {
+      const saved = await updateUserDataForUpdateRewards(client, updatedUserData, user);
+      if (saved.rowsAffected === 1)
+        await recordFlow(
+          client,
+          user.userId,
+          reason.startsWith("ACTIVITY_STREAK_")
+            ? "Streaks"
+            : reason === "QUEST"
+              ? "Quests"
+              : "Other rewards",
+          rewards.reward_reputation,
+          rewards.reward_seichi_silver,
+        );
+      return saved;
+    },
     // A character recorded as its own recruiter earns no recruiter share of itself.
     ...(user.recruiterId && user.recruiterId !== user.userId && prestigeReward > 0
       ? [

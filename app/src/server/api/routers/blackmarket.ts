@@ -59,6 +59,7 @@ import {
   updateUserDataForCreateOffer,
   updateUserDataForRerollElement,
 } from "@/queries/blackmarket";
+import { recordFlow } from "@/queries/economy";
 import { fetchUser, fetchViewerRole, findUserWithBloodline } from "@/queries/profile";
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
@@ -284,6 +285,7 @@ export const blackMarketRouter = createTRPCRouter({
       }
 
       // Log successful trade for audit trail
+      await recordFlow(ctx.drizzle, ctx.userId, "Market transfer", offer.repsForSale);
       await insertActionLogForTakeOffer2(ctx.drizzle, ctx, offer, input);
 
       return {
