@@ -14,6 +14,7 @@ import {
 import {
   characterWalkCycles,
   createTravelSteering,
+  strideBlendLift,
   travelStride,
 } from "@/libs/rendering/world3d/characterWalk";
 import { retargetHumanMotion } from "@/libs/rendering/world3d/humanMotion";
@@ -138,22 +139,35 @@ it("keeps the equipped wrist, cloth timing and independent cached gait tracks", 
   );
 });
 
-it("keeps the stride clock in phase with each adjacent pair of gaits", () => {
-  for (const [speed, length] of [
-    [1, 1.31006],
-    [2.25, (1.31006 + 2.48011) / 2],
-    [3.6, 2.48011],
-    [4.425, (2.48011 + 3.34015) / 2],
-    [5.15, 3.34015],
-  ] as const) {
-    expect(characterWalkCycles(length, 1, 1, "male", travelStride(speed))).toBeCloseTo(
-      1,
-      5,
-    );
+it.each([
+  ["male", 1.37244, 2.69911, 3.40044],
+  ["female", 1.31205, 2.58034, 3.25081],
+] as const)(
+  "keeps the %s footfall clock in phase across speeds and scales",
+  (body, walk, jog, sprint) => {
+    for (const [speed, length] of [
+      [1, walk],
+      [2.25, (walk + jog) / 2],
+      [3.6, jog],
+      [4.425, (jog + sprint) / 2],
+      [5.15, sprint],
+    ] as const) {
+      for (const scale of [1, 1.5])
+        expect(
+          characterWalkCycles(length * scale, scale, 1, body, travelStride(speed)),
+        ).toBeCloseTo(1, 5);
+    }
+  },
+);
+
+it("clears the sole only during a stride blend", () => {
+  for (const gait of ["walk", "jog"] as const) {
+    expect(strideBlendLift(gait, 0)).toBe(0);
+    expect(strideBlendLift(gait, 1)).toBe(0);
+    expect(strideBlendLift(gait, 0.25)).toBeCloseTo(strideBlendLift(gait, 0.75), 6);
+    expect(strideBlendLift(gait, 0.5)).toBeGreaterThan(strideBlendLift(gait, 0.25));
   }
-  expect(characterWalkCycles(3.19346, 1, 1, "female", travelStride(5.15))).toBeCloseTo(
-    1,
-  );
+  expect(strideBlendLift("sprint", 0.5)).toBe(0);
 });
 
 it("allows a free wrist to clear the hem without disturbing a grip or sharing its clearance with another outfit", () => {
@@ -185,6 +199,13 @@ it("allows a free wrist to clear the hem without disturbing a grip or sharing it
     { ...movement, clearance: "kimono" },
     "sprint",
   );
+  const unarmed = retargetHumanMotion(
+    source,
+    { ...movement, right: false, clearance: "pouch" },
+    "sprint",
+  );
+  expect(unarmed.tracks[0]?.values).toEqual(right.values);
+  expect(unarmed.tracks[1]?.values[2]).toBeGreaterThan(0);
   expect(skirt.tracks[0]).toBe(held);
   expect(skirt.tracks[1]?.values[2]).toBeGreaterThan(pouch.tracks[1]?.values[2] ?? 1);
   expect(skirt.tracks[2]?.values[1]).toBeGreaterThan(0);

@@ -5,8 +5,8 @@ import type { CharacterBody } from "@/validators/characterSprites";
 
 // Ground travel per cycle, measured between consecutive plants of the same foot.
 const strides = {
-  male: { walk: 1.31006, jog: 2.48011, sprint: 3.34015 },
-  female: { walk: 1.25252, jog: 2.37119, sprint: 3.19346 },
+  male: { walk: 1.37244, jog: 2.69911, sprint: 3.40044 },
+  female: { walk: 1.31205, jog: 2.58034, sprint: 3.25081 },
 };
 export type TravelStride = {
   gait: TravelGait;
@@ -34,13 +34,11 @@ export const travelStride = (speed: number): TravelStride => {
   return sprint;
 };
 
-/** Interpolating bent knees lengthens the supporting leg by up to 17 mm
- * between walking and jogging. Ease it off the ground through toe-off. */
-export const walkBlendLift = (phase: number, weight: number) => {
-  const step = (phase * 2) % 1;
-  const support =
-    1 - MathUtils.smoothstep(step, 0.04, 0.17) + MathUtils.smoothstep(step, 0.38, 1);
-  return 0.017 * support * 4 * weight * (1 - weight);
+/** Blending joint rotations can extend the supporting leg. The correction
+ * peaks halfway between the two poses and vanishes on either source clip. */
+export const strideBlendLift = (gait: TravelGait, weight: number) => {
+  const lift = gait === "walk" ? 0.0075 : gait === "jog" ? 0.0022 : 0;
+  return lift * 4 * weight * (1 - weight);
 };
 
 export const characterWalkCycles = (

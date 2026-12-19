@@ -13,8 +13,8 @@ import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEqui
 import { sampleCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import { sampleCharacterEyes } from "@/libs/rendering/world3d/characterShading";
 import {
+  strideBlendLift,
   type TravelStride,
-  walkBlendLift,
 } from "@/libs/rendering/world3d/characterWalk";
 import {
   retargetHumanMotion,
@@ -375,9 +375,7 @@ export const createCharacterModelMotion = async (options: {
           if (shown.strides.size)
             shown.model.root.position.y =
               shown.ground +
-              (travel?.gait === "walk" && secondary
-                ? walkBlendLift(time / clip.duration, weight)
-                : 0);
+              (travel && secondary ? strideBlendLift(travel.gait, weight) : 0);
           sampleCharacterEquipment(
             shown.model.root,
             shown.mixer,
