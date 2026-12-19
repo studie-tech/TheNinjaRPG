@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { bloodline, item, quest, bloodlineRolls as rolls } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 /** Successful records retain a grant category but no quest id. Count characters once per category. */
@@ -11,7 +11,7 @@ export const grantCounts = (db: DrizzleClient) =>
     })
     .from(rolls)
     .innerJoin(bloodline, eq(bloodline.id, rolls.bloodlineId))
-    .where(and(eq(bloodline.hidden, false), inArray(bloodline.rank, ["S", "H"])))
+    .where(eq(bloodline.hidden, false))
     .groupBy(bloodline.rank, rolls.type);
 export const routeItems = (db: DrizzleClient) =>
   db.query.item.findMany({

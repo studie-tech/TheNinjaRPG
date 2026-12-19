@@ -10,13 +10,14 @@ import {
 import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import { PITY_BLOODLINE_ROLLS } from "@/drizzle/constants";
+import { LetterRanks, PITY_BLOODLINE_ROLLS } from "@/drizzle/constants";
 import { useContentListActions } from "@/hooks/useContentListActions";
 import BloodFiltering, { getFilter, useFiltering } from "@/layout/BloodlineFiltering";
 import ContentBox from "@/layout/ContentBox";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import Link from "@/layout/Link";
 import ListLoader from "@/layout/ListLoader";
+import NavTabs from "@/layout/NavTabs";
 import { useInfinitePagination } from "@/libs/pagination";
 import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -164,83 +165,111 @@ export function ManualBloodlinesScreen() {
 
 function RouteReview() {
   const [open, setOpen] = useState(false);
+  const [rank, setRank] = useState("S");
   const { data, isError, refetch } = api.bloodline.inspectRoutes.useQuery(undefined, {
     enabled: open,
     staleTime: 60000,
     retry: false,
   });
+  const row = data?.find((r) => r.rank === rank);
   return (
     <details
-      onToggle={(e) => setOpen(e.currentTarget.open)}
+      onToggle={(e) => {
+        if (e.target === e.currentTarget) setOpen(e.currentTarget.open);
+      }}
       className="mb-2 open:rounded-md open:border open:bg-popover open:p-3"
     >
       <summary className="text-primary cursor-pointer font-semibold">
-        Review S and H access
+        How to obtain bloodlines by rank
       </summary>
-      <p className="my-2">
-        After graduation, a player can try once at the Science Building to discover a
-        bloodline. These chances assume a new character in your village.
-      </p>
+      <div className="my-2">
+        <NavTabs
+          current={rank}
+          options={LetterRanks}
+          setValue={setRank}
+          remember={false}
+          className="min-w-[32px] text-center"
+        />
+      </div>
       {isError ? (
         <Button onClick={() => void refetch()}>Retry route check</Button>
-      ) : !data ? (
+      ) : !row ? (
         <p>Checking rewards…</p>
       ) : (
-        data.map((row) => (
-          <div
-            key={row.rank}
-            className="my-2 space-y-2 rounded-md border bg-card p-3 text-sm"
-          >
-            <b className="text-base">
-              {row.rank} rank ·{" "}
-              {row.natural
-                ? `${row.natural}% chance at Science`
-                : "Unavailable at Science"}
-            </b>
+        <div key={rank} className="space-y-2 text-sm">
+          <div className="space-y-1 rounded-md border bg-card p-3">
+            <h3 className="font-semibold text-base">{rank}-rank bloodlines</h3>
+            {row.starter && (
+              <p>Choose a free starter bloodline when creating your character.</p>
+            )}
+            {row.natural > 0 ? (
+              <p>
+                After graduation, try once at the Science Building for a{" "}
+                <b>{row.natural}% chance</b> of {rank} rank. A successful attempt
+                replaces your starter.
+              </p>
+            ) : (
+              <p>
+                The Science Building’s one-time attempt cannot grant {rank} rank
+                {row.pool.length ? "" : " in your village"}.
+              </p>
+            )}
+            {row.price !== null ? (
+              <p>
+                With no bloodline equipped, choose an eligible line for{" "}
+                <b>{row.price} reputation points</b> at the Black Market or at Science
+                after your first attempt. Diamond members can also equip eligible lines
+                temporarily.
+              </p>
+            ) : (
+              <p>Black Market purchases and Diamond swaps only cover D through A.</p>
+            )}
             {row.pool.length > 0 && (
               <details>
                 <summary className="cursor-pointer underline">
-                  {row.pool.length} possible bloodlines{" "}
+                  {row.pool.length} eligible bloodlines in your village
                   {row.natural > 0 &&
                     ` · ${(row.natural / row.pool.length).toFixed(3)}% each at Science`}
                 </summary>
                 {row.pool.join(", ")}
               </details>
             )}
-            <details>
-              <summary className="cursor-pointer font-semibold">
-                Reward sources ({row.routes.length}) and history
-              </summary>
-              <p>
-                Recorded characters by grant type ·{" "}
-                {row.counts.map((c) => `${c.type} ${c.users}`).join(" · ") || "None"}
-              </p>
-              {!row.routes.length && (
-                <p>No visible quest, active pass or shop source found.</p>
+          </div>
+          <h4 className="font-semibold text-base">
+            {row.routes.length > 0 && row.routes.every((r) => r.expired)
+              ? "Only expired rewards found"
+              : "Items and rewards"}{" "}
+            ({row.routes.length})
+          </h4>
+          {!row.routes.length && (
+            <p>No visible quest, active pass or shop source found.</p>
+          )}
+          {row.routes.map((r, i) => (
+            <div className="border-t pt-2" key={i}>
+              <b>{r.reward}</b>
+              <p>{r.label}</p>
+              {r.questId && (
+                <Link className="underline" href={`/manual/quest/edit/${r.questId}`}>
+                  Inspect requirements
+                </Link>
               )}
-              {row.routes.map((r, i) => (
-                <div className="border-t pt-2" key={i}>
-                  <b>{r.reward}</b>
-                  <p>{r.label}</p>
-                  {r.questId && (
-                    <Link
-                      className="underline"
-                      href={`/manual/quest/edit/${r.questId}`}
-                    >
-                      Inspect requirements
-                    </Link>
-                  )}
-                </div>
-              ))}
+            </div>
+          ))}
+          <div className="border-t pt-2 text-muted-foreground">
+            Recorded characters by grant type ·{" "}
+            {row.counts.map((c) => `${c.type} ${c.users}`).join(" · ") || "None"}
+            <details>
+              <summary className="cursor-pointer underline">
+                How to read the odds and history
+              </summary>
+              Odds assume a new character in your village. After {PITY_BLOODLINE_ROLLS}{" "}
+              failed item attempts for one rank, a player can claim that rank if an
+              eligible bloodline exists. Historical counts can overlap and don’t
+              identify the quest. Verify each route with a new non-subscriber.
             </details>
           </div>
-        ))
+        </div>
       )}
-      <p className="text-sm">
-        After {PITY_BLOODLINE_ROLLS} failed item attempts for one rank, a player can
-        claim that rank if an eligible bloodline exists. Historical counts can overlap
-        and don’t identify the quest. Verify each route with a new non-subscriber.
-      </p>
     </details>
   );
 }

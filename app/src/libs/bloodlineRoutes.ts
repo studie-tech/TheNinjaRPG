@@ -1,3 +1,17 @@
+import {
+  BLOODLINE_COST,
+  LetterRanks,
+  ROLL_CHANCE_PERCENTAGE,
+} from "@/drizzle/constants";
+
+/** Only ranks offered on the purchase screen have a player-facing price. */
+export const bloodlineAccess = LetterRanks.map((rank) => ({
+  rank,
+  starter: rank === "D",
+  price: rank === "S" || rank === "H" ? null : BLOODLINE_COST[rank],
+  science: rank === "D" ? 0 : ROLL_CHANCE_PERCENTAGE[rank] * 100,
+}));
+
 type Reward = {
   reward_bloodlines?: string[];
   reward_items?: { ids: string[]; number?: number; quantity?: number }[];
