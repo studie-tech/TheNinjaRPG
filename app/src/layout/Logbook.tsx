@@ -1,9 +1,10 @@
 import { useSetAtom } from "jotai";
-import { Gift, Loader2, X } from "lucide-react";
+import { Gift, Loader2, Lock, X } from "lucide-react";
 import type React from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   ADDITIONAL_MISSION_REWARD_MULTIPLIER,
   IMG_SCENE_BACKGROUND,
@@ -51,7 +52,10 @@ import {
   type QuestDialogueEntry,
 } from "@/libs/objectives";
 import { useInfinitePagination } from "@/libs/pagination";
-import { questProgressBlockedMessage } from "@/libs/quest/missionHall";
+import {
+  questAbandonBlockedMessage,
+  questProgressBlockedMessage,
+} from "@/libs/quest/missionHall";
 import { isReducedMissionReward } from "@/libs/quest/rewards";
 import {
   getIsolatedPyramid,
@@ -72,7 +76,7 @@ import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/routers/profile";
 import { parseHtml } from "@/utils/parse";
-import { canAbandonQuestType, getContentRole } from "@/utils/permissions";
+import { getContentRole } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
 import type { ArrayElement } from "@/utils/typeutils";
 import { useRequiredUserDataSelector, useUserInfo } from "@/utils/UserContext";
@@ -698,6 +702,10 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     abandonedIdentity === abandonIdentity ||
     abandonedQuestAttemptTombstones.has(abandonIdentity);
   const isAbandonDialogOpen = abandonDialogIdentity === abandonIdentity;
+  const abandonBlocked = questAbandonBlockedMessage(
+    quest.questType,
+    userData?.role ?? "USER",
+  );
 
   const abandonCurrentQuest = async () => {
     if (abandonFlight.current() || !questStartedAt) return;
@@ -823,30 +831,47 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       options={
         <div className="ml-3">
           <div className="mt-2 flex flex-row items-center">
-            {!isAbandoned &&
-              !props.compact &&
-              !!questStartedAt &&
-              canAbandonQuestType(userData?.role ?? "USER", quest.questType) && (
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  disabled={
-                    isAbandoning || (!!userData?.battleId && isManagedQuestRun(quest))
-                  }
-                  aria-label={`Abandon ${quest.name}`}
-                  aria-busy={isAbandoning}
-                  hoverText={`Abandon ${quest.name}`}
-                  className="ml-2 h-8 w-8 rounded-full border-2 bg-popover p-1 hover:text-orange-500"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    setAbandonDialogIdentity(abandonIdentity);
-                  }}
-                >
-                  <X className="h-5 w-5" aria-hidden="true" />
-                </Button>
-              )}
+            {!isAbandoned && !props.compact && !!questStartedAt && abandonBlocked && (
+              // Explain the missing abandon button instead of leaving players to look for it.
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Why can't I abandon ${quest.name}?`}
+                    className="ml-2 h-8 w-8 rounded-full border-2 bg-popover p-1 text-muted-foreground"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <Lock className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-64 text-sm">
+                  {abandonBlocked}
+                </PopoverContent>
+              </Popover>
+            )}
+            {!isAbandoned && !props.compact && !!questStartedAt && !abandonBlocked && (
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                disabled={
+                  isAbandoning || (!!userData?.battleId && isManagedQuestRun(quest))
+                }
+                aria-label={`Abandon ${quest.name}`}
+                aria-busy={isAbandoning}
+                hoverText={`Abandon ${quest.name}`}
+                className="ml-2 h-8 w-8 rounded-full border-2 bg-popover p-1 hover:text-orange-500"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setAbandonDialogIdentity(abandonIdentity);
+                }}
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </Button>
+            )}
           </div>
           <Modal
             id={`abandon-quest-${quest.id}`}

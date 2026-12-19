@@ -1,11 +1,14 @@
 import { describe, expect, it } from "bun:test";
-import { MEDNIN_REQUIRED_EXP } from "@/drizzle/constants";
+import { MEDNIN_REQUIRED_EXP, QuestTypes } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import {
+  blockingQuestsMessage,
   filterMissionHallQuests,
   isQuestRankAllowed,
   pickMissionHallQuest,
+  questAbandonBlockedMessage,
 } from "@/libs/quest/missionHall";
+import { canAbandonQuestType } from "@/utils/permissions";
 
 const user = {
   role: "USER",
@@ -186,5 +189,34 @@ describe("pickMissionHallQuest", () => {
   it("still hands out the only quest there is", () => {
     expect(pickMissionHallQuest([errand("gate", 5)])?.id).toBe("gate");
     expect(pickMissionHallQuest([])).toBeUndefined();
+  });
+});
+
+describe("questAbandonBlockedMessage", () => {
+  it("is null whenever the player has an abandon button", () => {
+    for (const questType of QuestTypes) {
+      expect(questAbandonBlockedMessage(questType, "USER") === null).toBe(
+        canAbandonQuestType("USER", questType),
+      );
+      expect(questAbandonBlockedMessage(questType, "CODING-ADMIN")).toBeNull();
+    }
+  });
+
+  it("names the quest kind and what to do instead", () => {
+    expect(questAbandonBlockedMessage("starter", "USER")).toBe(
+      "Starter chapters can't be abandoned. Finish this chapter to unlock the next one.",
+    );
+    expect(questAbandonBlockedMessage("daily", "USER")).toBe(
+      "Daily quests can't be abandoned. They reset every day.",
+    );
+    expect(questAbandonBlockedMessage("village_mission", "USER")).toBe(
+      "Village missions can't be abandoned. Finish it to continue.",
+    );
+  });
+
+  it("matches the Mission Hall's wording for a blocking quest", () => {
+    expect(
+      blockingQuestsMessage([{ name: "Chapter 13", questType: "anbu" }], "USER"),
+    ).toBe("Finish Chapter 13 first. ANBU quests can't be abandoned.");
   });
 });

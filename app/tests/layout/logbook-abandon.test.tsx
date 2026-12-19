@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
+import * as popover from "@/components/ui/popover";
 import type { QuestType, UserRole } from "@/drizzle/constants";
 import { QuestTypes } from "@/drizzle/constants";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
+import { questAbandonBlockedMessage } from "@/libs/quest/missionHall";
 import { canAbandonQuestType } from "@/utils/permissions";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -55,6 +57,8 @@ const renderEntry = (
   );
 };
 const abandonButton = () => screen.queryByRole("button", { name: "Abandon Contract" });
+const lockedReason = () =>
+  screen.queryByRole("button", { name: "Why can't I abandon Contract?" });
 
 beforeEach(() => {
   vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
@@ -107,12 +111,42 @@ describe("logbook abandon control", () => {
     },
   );
 
+  it.each(QuestTypes)(
+    "explains a missing abandon button on %s instead of showing nothing",
+    (questType) => {
+      renderEntry(questType);
+      expect(!!lockedReason()).toBe(!canAbandonQuestType("USER", questType));
+    },
+  );
+
+  it("tells a player why a starter chapter has no abandon button", async () => {
+    // jsdom cannot run Radix focus scopes, so the popover renders its content inline.
+    vi.spyOn(popover, "Popover").mockImplementation(({ children }) => <>{children}</>);
+    vi.spyOn(popover, "PopoverTrigger").mockImplementation((({
+      children,
+    }: {
+      children?: ReactNode;
+    }) => <>{children}</>) as never);
+    vi.spyOn(popover, "PopoverContent").mockImplementation((({
+      children,
+    }: {
+      children?: ReactNode;
+    }) => <div>{children}</div>) as never);
+    renderEntry("starter");
+    expect(abandonButton()).toBeNull();
+    expect(lockedReason()).toBeTruthy();
+    expect(
+      await screen.findByText(questAbandonBlockedMessage("starter", "USER") as string),
+    ).toBeTruthy();
+  });
+
   it("keeps ANBU quests locked for regular players and open to staff", () => {
     const view = renderEntry("anbu");
     expect(abandonButton()).toBeNull();
     view.unmount();
     renderEntry("anbu", "CONTENT");
     expect(abandonButton()).toBeTruthy();
+    expect(lockedReason()).toBeNull();
   });
 
   it("hides the control in the compact panel and without a recorded start", () => {
@@ -121,6 +155,9 @@ describe("logbook abandon control", () => {
     view.unmount();
     renderEntry("mission", "USER", {}, null);
     expect(abandonButton()).toBeNull();
+    cleanup();
+    renderEntry("starter", "USER", { compact: true });
+    expect(lockedReason()).toBeNull();
   });
 
   it("confirms before abandoning, then removes the control", async () => {
