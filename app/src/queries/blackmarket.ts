@@ -80,6 +80,7 @@ const sender = alias(userData, "sender");
 export const selectRyoTradeForGetRyoOffers = (
   client: Pick<DrizzleClient, "select">,
   input: {
+    audience?: "Public" | "Directed" | "All";
     activeToggle?: undefined | null | false | true;
     creator?: undefined | null | string;
     buyer?: undefined | null | string;
@@ -108,6 +109,11 @@ export const selectRyoTradeForGetRyoOffers = (
     .leftJoin(allowed, eq(ryoTrade.allowedPurchaserId, allowed.userId))
     .where(
       and(
+        input.audience === "Public"
+          ? isNull(ryoTrade.allowedPurchaserId)
+          : input.audience === "Directed"
+            ? isNotNull(ryoTrade.allowedPurchaserId)
+            : undefined,
         input.activeToggle
           ? isNull(ryoTrade.purchaserUserId)
           : isNotNull(ryoTrade.purchaserUserId),
@@ -433,3 +439,23 @@ export const addElementRoll = (
     relatedMsg: `${elementType === "primary" ? "Primary" : "Secondary"}: ${element}`,
   });
 };
+
+/** Use the purchase log's timestamp because the offer itself only records creation. */
+export const publicRyoFills = (db: DrizzleClient, since: Date) =>
+  db
+    .select({
+      filled: actionLog.createdAt,
+      units: ryoTrade.repsForSale,
+      price: ryoTrade.requestedRyo,
+    })
+    .from(actionLog)
+    .innerJoin(ryoTrade, eq(actionLog.relatedId, ryoTrade.id))
+    .where(
+      and(
+        eq(actionLog.tableName, "ryoTrade"),
+        gte(actionLog.createdAt, since),
+        isNull(ryoTrade.allowedPurchaserId),
+        eq(ryoTrade.purchaserUserId, actionLog.userId),
+      ),
+    )
+    .orderBy(desc(actionLog.createdAt));

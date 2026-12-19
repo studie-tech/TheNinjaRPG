@@ -7,6 +7,7 @@ import {
 } from "@/drizzle/constants";
 import { actionLog, ryoTrade, userData } from "@/drizzle/schema";
 import { blackMarketRouter } from "@/server/api/routers/blackmarket";
+import { DAY_S, secondsFromNow } from "@/utils/time";
 import { insertUsers } from "../../../setup/factories";
 import { beforeStatements } from "../../../setup/statements";
 import {
@@ -86,6 +87,80 @@ describeWithDatabase("blackmarket.takeOffer", () => {
     });
   });
 
+  it("publishes a weighted price only after ten purchases logged in the last 28 days", async () => {
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(blackMarketRouter, BUYER, db);
+    const cutoff = secondsFromNow(-28 * DAY_S);
+    const inside = new Date(cutoff.getTime() + 60000);
+    const outside = new Date(cutoff.getTime() - 60000);
+    const sales = Array.from({ length: 12 }, (_, i) => ({
+      id: `public-${i}`,
+      creatorUserId: SELLER,
+      purchaserUserId: BUYER,
+      createdAt:
+        i === 0 || i === 10 ? secondsFromNow(-29 * DAY_S) : secondsFromNow(-DAY_S),
+      repsForSale: i === 9 ? 90 : 10,
+      requestedRyo: i === 9 ? 27000 : 1000,
+      ryoPerRep: i === 9 ? 300 : 100,
+    }));
+    await db.insert(ryoTrade).values(sales);
+    const log = (index: number, createdAt: Date) => ({
+      id: `sale-${index}`,
+      userId: BUYER,
+      relatedId: `public-${index}`,
+      tableName: "ryoTrade",
+      changes: [],
+      createdAt,
+    });
+    // One older fill and one unlogged sale must both stay outside the sample.
+    await db
+      .insert(actionLog)
+      .values([
+        ...sales.slice(0, 9).map((_, i) => log(i, i === 0 ? inside : new Date())),
+        log(10, outside),
+      ]);
+    expect(await caller.publicMarket()).toMatchObject({
+      count: 9,
+      units: 90,
+      rate: null,
+    });
+    await db.insert(actionLog).values(log(9, new Date()));
+    expect(await caller.publicMarket()).toMatchObject({
+      count: 10,
+      units: 180,
+      rate: 200,
+    });
+  });
+  it("counts only logged public sales and suppresses thin prices", async () => {
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(blackMarketRouter, BUYER, db);
+    await takeOfferAfter();
+    const publicRows = await caller.getRyoOffers({
+      activeToggle: false,
+      audience: "Public",
+    });
+    expect(publicRows.data[0]).toMatchObject({
+      creatorUserId: "",
+      purchaserUsername: null,
+    });
+    expect(
+      (await caller.getRyoOffers({ activeToggle: false, audience: "Directed" })).data,
+    ).toHaveLength(0);
+    expect(await caller.publicMarket()).toMatchObject({
+      count: 1,
+      units: REPS,
+      rate: null,
+    });
+    await db
+      .update(ryoTrade)
+      .set({ allowedPurchaserId: BUYER })
+      .where(eq(ryoTrade.id, OFFER));
+    expect(await caller.publicMarket()).toMatchObject({
+      count: 0,
+      units: 0,
+      rate: null,
+    });
+  });
   it("moves the ryo and reputation and claims the offer", async () => {
     const before = await balances();
     const result = await takeOfferAfter();

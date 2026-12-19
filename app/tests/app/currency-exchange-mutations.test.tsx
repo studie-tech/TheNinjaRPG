@@ -26,6 +26,7 @@ type Options = {
 let captured: Record<string, Options>;
 const prepareUserUpdate = vi.fn(() => 7);
 const updateUser = vi.fn(async (..._args: unknown[]) => undefined);
+const refreshMarket = vi.fn(async () => undefined);
 const invalidate = vi.fn(async () => undefined);
 const user = { userId: "viewer", money: 500, bank: 900, level: 50, isBanned: false };
 const capture = (name: string) => ({
@@ -75,7 +76,12 @@ beforeEach(() => {
     useInfiniteQuery: () => ({ data: { pages: [] }, hasNextPage: false }),
   };
   Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({ blackmarket: { getRyoOffers: { invalidate } } }),
+    useUtils: () => ({
+      blackmarket: {
+        getRyoOffers: { invalidate },
+        publicMarket: { invalidate: refreshMarket },
+      },
+    }),
     bank: {
       toBank: capture("toBank"),
       toPocket: capture("toPocket"),
@@ -87,6 +93,7 @@ beforeEach(() => {
       delistOffer: capture("delistOffer"),
       takeOffer: capture("takeOffer"),
       getRyoOffers: offers,
+      publicMarket: { useQuery: () => ({ data: { count: 0, units: 0, rate: null } }) },
     },
   });
 });
@@ -224,6 +231,7 @@ describe("ryo shop offers", () => {
       ]),
     );
     expect(invalidate).toHaveBeenCalledTimes(3);
+    expect(refreshMarket).toHaveBeenCalledTimes(3);
     expect(toast.showMutationToast).toHaveBeenCalledTimes(6);
   });
 });
