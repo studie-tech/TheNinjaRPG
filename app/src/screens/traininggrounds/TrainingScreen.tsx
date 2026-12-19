@@ -2,6 +2,7 @@
 
 import { sendGTMEvent } from "@next/third-parties/google";
 import {
+  Check,
   ChevronDown,
   DoorOpen,
   Eye,
@@ -529,7 +530,7 @@ function AwayTrainingPanel({
   const [speed, setSpeed] = useState<AwayTraining["speed"]>("4hrs");
   const [picked, setPicked] = useState<CombatStatName>();
   const stat = picked ?? CombatStatNames.find((s) => !isStatTrainingCapped(user, s));
-  const estimated = estimateAwayTraining(user, available, getEnergyQueue(user), speed);
+
   const utils = api.useUtils();
   if (active)
     return (
@@ -557,6 +558,12 @@ function AwayTrainingPanel({
       </div>
     );
   if (!stat) return null;
+  const queue = getEnergyQueue(user);
+  const options = AWAY_TRAINING_SPEEDS.map((duration) => ({
+    duration,
+    gain: estimateAwayTraining(user, available, queue, duration),
+  }));
+  const noGain = options.find((option) => option.duration === speed)?.gain === 0;
   return (
     <details className="group/away border-primary/30 bg-card mt-3 rounded-md border">
       <summary className="text-primary flex cursor-pointer list-none items-center gap-2 p-3 font-semibold [&::-webkit-details-marker]:hidden">
@@ -569,17 +576,17 @@ function AwayTrainingPanel({
       </summary>
       <div className="space-y-3 px-3 pb-3">
         <p className="text-sm">
-          The timer starts now. Your queue runs first. Once your Energy is full, spare
-          recovery trains one stat without spending your full bar.
+          The timer starts now. Once your queue is empty and Energy is full, spare
+          recovery trains your stat without draining the bar.
         </p>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex items-center justify-between gap-2">
           <Select
             value={stat}
             onValueChange={(s) => {
               if (isInArray(s, CombatStatNames)) setPicked(s);
             }}
           >
-            <SelectTrigger aria-label="Away training stat" className="min-w-32 flex-1">
+            <SelectTrigger aria-label="Away training stat" className="w-1/2">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -590,43 +597,66 @@ function AwayTrainingPanel({
               ))}
             </SelectContent>
           </Select>
-          <div className="flex flex-1 gap-1">
-            {AWAY_TRAINING_SPEEDS.map((s) => (
-              <Button
-                key={s}
-                className="flex-1"
-                variant={s === speed ? "default" : "outline"}
-                aria-pressed={s === speed}
-                onClick={() => setSpeed(s)}
-              >
-                {s} · {AWAY_TRAINING_EFFICIENCY[s] * 100}%
-              </Button>
-            ))}
-          </div>
+          <Popover>
+            <PopoverTrigger className="text-primary flex h-9 items-center gap-1 text-sm">
+              How it works <Info className="size-4" />
+            </PopoverTrigger>
+            <PopoverContent className="max-w-72 space-y-2 text-sm">
+              <p>
+                The timer starts immediately, even while your queue runs. It uses no
+                queue slot and stops automatically.
+              </p>
+              <p>
+                Each minute, up to 1/240 of a full bar counts toward training. The
+                selected efficiency applies to that amount.
+              </p>
+              <p>
+                Estimates use your current recovery rate and queue, before bonuses and
+                stat caps.
+              </p>
+            </PopoverContent>
+          </Popover>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="min-w-36 flex-1 text-sm">
-            <strong className="block text-base">
-              {estimated > 0
-                ? `≈ +${estimated.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${getTrainingLabel(stat)}`
-                : "No spare Energy expected"}
-            </strong>
-            {estimated > 0
-              ? "Base estimate at your current recovery rate, before bonuses and stat caps."
-              : "Your queue and refill may take the whole session."}
-          </div>
-          <Button
-            size="sm"
-            disabled={pending || isStatTrainingCapped(user, stat)}
-            onClick={() => change({ stat, speed })}
-          >
-            Start away training
-          </Button>
-        </div>
-        <p className="text-muted-foreground text-sm">
-          Up to one bar per four hours counts before efficiency. Ends automatically and
-          uses no queue slot.
-        </p>
+        <fieldset
+          aria-label="Away training duration"
+          className="grid grid-cols-2 gap-2"
+        >
+          {options.map(({ duration, gain }) => (
+            <Button
+              key={duration}
+              variant="outline"
+              className="aria-pressed:border-primary aria-pressed:bg-primary/5 aria-pressed:ring-primary flex h-auto min-w-0 flex-col items-start gap-0.5 p-3 text-left whitespace-normal aria-pressed:ring-1"
+              aria-pressed={duration === speed}
+              onClick={() => setSpeed(duration)}
+            >
+              <span className="flex w-full items-center justify-between font-semibold">
+                {duration.replace("hrs", " hours")}
+                {duration === speed && <Check className="text-primary size-4" />}
+              </span>
+              <span className="text-muted-foreground text-sm font-normal">
+                {AWAY_TRAINING_EFFICIENCY[duration] * 100}% efficiency
+              </span>
+              <span className="text-primary mt-1 text-sm font-semibold tabular-nums">
+                {gain > 0
+                  ? `≈ +${gain.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${getTrainingLabel(stat)}`
+                  : "No gain expected"}
+              </span>
+            </Button>
+          ))}
+        </fieldset>
+        {noGain && (
+          <p role="status" className="text-sm">
+            Your queue and refill may take the whole session.
+          </p>
+        )}
+        <Button
+          className="w-full gap-2"
+          disabled={pending || isStatTrainingCapped(user, stat)}
+          onClick={() => change({ stat, speed })}
+        >
+          <Timer className="size-4" />
+          Start {speed.replace("hrs", "-hour")} training
+        </Button>
       </div>
     </details>
   );
