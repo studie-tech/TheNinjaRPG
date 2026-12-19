@@ -174,9 +174,9 @@ export function CreateSupportTicketScreen() {
                 </p>
                 <p>
                   <b>What to include</b> · Name the bloodline, link the dated
-                  announcement and describe what you could do before and after. Tell us
-                  which bloodline you own you’d switch to, or if you have no
-                  alternative.
+                  announcement and describe what you could do before and after. Name a
+                  bloodline you already own that you’d like to return to. If you have no
+                  alternative, let us know.
                 </p>
                 <p>
                   Staff may approve one switch and one skill reset per character for
