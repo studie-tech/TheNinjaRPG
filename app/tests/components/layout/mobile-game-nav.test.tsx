@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import * as navigation from "next/navigation";
 import { MobileGameNav } from "@/components/layout/shared/MobileGameNav";
+import * as sleep from "@/hooks/sleep";
 import * as nativeShell from "@/hooks/useNativeShell";
 import { ProfileSettingsNavigation } from "@/layout/ProfileSettingsNavigation";
 import { useCookieSetting } from "@/layout/profileEdit/useCookieSetting";
@@ -39,22 +40,90 @@ afterEach(() => {
 });
 
 describe("mobile game navigation", () => {
-  it("places Activity beside Profile and balances the default shortcuts around the center", () => {
+  it("uses the outer shortcut as a backup while preserving the configured inner shortcut", () => {
+    const toggleSleep = vi.fn();
+    const hook = vi
+      .spyOn(sleep, "useSleepToggle")
+      .mockReturnValue({ toggleSleep, isTogglingSleep: false });
+    const view = render(<MobileGameNav {...props} status="AWAKE" />);
+    const button = view.getByRole("button", { name: /Go to sleep/ });
+    expect(view.container.querySelector("button, a")).toBe(button);
+    expect(view.queryByRole("link", { name: "Profile" })).toBeNull();
+    expect(view.getByRole("link", { name: "Academy" })).toBeTruthy();
+    fireEvent.click(button);
+    expect(toggleSleep).toHaveBeenCalledWith("AWAKE");
+    hook.mockReturnValue({ toggleSleep, isTogglingSleep: true });
+    view.rerender(<MobileGameNav {...props} status="AWAKE" />);
+    fireEvent.click(button);
+    expect(toggleSleep).toHaveBeenCalledTimes(1);
+    hook.mockReturnValue({ toggleSleep, isTogglingSleep: false });
+    view.rerender(<MobileGameNav {...props} status="ASLEEP" />);
+    fireEvent.click(view.getByRole("button", { name: /Wake up/ }));
+    expect(toggleSleep).toHaveBeenLastCalledWith("ASLEEP");
+    view.rerender(<MobileGameNav {...props} status="BATTLE" />);
+    expect(view.queryByRole("button", { name: /Wake up|Go to sleep/ })).toBeNull();
+    expect(view.getByRole("link", { name: "Profile" })).toBeTruthy();
+  });
+  it.each(["AWAKE", "ASLEEP"] as const)(
+    "keeps three default controls left of Village when %s",
+    (status) => {
+      vi.spyOn(sleep, "useSleepToggle").mockReturnValue({
+        toggleSleep: vi.fn(),
+        isTogglingSleep: false,
+      });
+      const view = render(
+        <MobileGameNav
+          {...props}
+          status={status}
+          mobileNavConfig={DEFAULT_MOBILE_NAV_CONFIG}
+        />,
+      );
+      expect(
+        Array.from(view.container.querySelectorAll("a, button"), (control) =>
+          control.getAttribute("aria-label"),
+        ),
+      ).toEqual([
+        status === "AWAKE" ? "Awake · Go to sleep" : "Asleep · Wake up",
+        "Profile",
+        "Activity",
+        "Village",
+        "Inbox",
+        "Tavern",
+        "Settings",
+      ]);
+    },
+  );
+  it("keeps the sector menu opposite Sleep on phones", () => {
+    vi.spyOn(sleep, "useSleepToggle").mockReturnValue({
+      toggleSleep: vi.fn(),
+      isTogglingSleep: false,
+    });
     const view = render(
-      <MobileGameNav {...props} mobileNavConfig={DEFAULT_MOBILE_NAV_CONFIG} />,
+      <MobileGameNav
+        {...props}
+        status="AWAKE"
+        mobileNavConfig={DEFAULT_MOBILE_NAV_CONFIG}
+        travelControls={{
+          menuAtEnd: true,
+          menu: <button type="button" aria-label="Map controls" />,
+          view: <button type="button" aria-label="Show global map" />,
+        }}
+      />,
     );
     expect(
       Array.from(view.container.querySelectorAll("a, button"), (control) =>
         control.getAttribute("aria-label"),
       ),
     ).toEqual([
-      "Items",
+      "Awake · Go to sleep",
       "Profile",
       "Activity",
+      "Show global map",
       "Village",
       "Inbox",
       "Tavern",
       "Settings",
+      "Map controls",
     ]);
   });
   it.each([false, true, undefined])(

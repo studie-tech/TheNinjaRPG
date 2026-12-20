@@ -296,6 +296,11 @@ html[data-game-layout="sector"] {
       minmax(0, 1fr)
     );
 }
+@media (width < 768px) {
+  .player-status-state:has([data-sleep-status]) {
+    display: none;
+  }
+}
 .sector-nav-map-controls,
 .sector-nav-view {
   position: relative;

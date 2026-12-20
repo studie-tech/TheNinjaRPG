@@ -5,12 +5,15 @@ import type { ReactNode } from "react";
 import { useLayoutEffect, useRef } from "react";
 import { ActivityDockButton } from "@/layout/ActivityDockButton";
 import Link from "@/layout/Link";
+import { SleepToggle } from "@/layout/SleepStatus";
 import type { NavBarDropdownLink } from "@/libs/menus";
 import type { MobileNavConfig } from "@/libs/mobileNavConfig";
 import { getExtraShortcut, getNavOptionById } from "@/libs/mobileNavConfig";
 import { cn } from "@/libs/shadui";
+import type { LayoutUserData } from "./layoutTypes";
 
 interface MobileGameNavProps {
+  status?: LayoutUserData["status"];
   mobileNavConfig: MobileNavConfig;
   location?: NavBarDropdownLink;
   yellowButtonClassName: string;
@@ -18,8 +21,8 @@ interface MobileGameNavProps {
   className?: string;
   /** Sector frames use a destination compass in place of the location link. */
   centerControl?: ReactNode;
-  /** Travel hosts reserve the first and fourth left slots for their session controls. */
-  travelControls?: { menu: ReactNode; view: ReactNode };
+  /** Travel keeps the view switch next to the compass and the menu on the outer edge. */
+  travelControls?: { menu: ReactNode; view: ReactNode; menuAtEnd?: boolean };
 }
 
 /** Render a configured navigation shortcut, omitting unavailable travel destinations and unknown IDs. */
@@ -47,6 +50,7 @@ const MobileGameNavButton: React.FC<{
 
 /** Shared mobile shortcuts, Activity and the raised location action. */
 export const MobileGameNav: React.FC<MobileGameNavProps> = ({
+  status,
   mobileNavConfig,
   location,
   yellowButtonClassName,
@@ -57,7 +61,10 @@ export const MobileGameNav: React.FC<MobileGameNavProps> = ({
 }) => {
   const navRef = useRef<HTMLDivElement>(null);
   useBottomNavInset(navRef);
-  const extra = (
+  const canToggleSleep = status === "AWAKE" || status === "ASLEEP";
+  const outerShortcut = canToggleSleep ? (
+    <SleepToggle status={status} iconClassName={mobileNavbarButtonClassName} />
+  ) : (
     <div className="min-w-0">
       <MobileGameNavButton
         optionId={getExtraShortcut(mobileNavConfig)}
@@ -71,13 +78,14 @@ export const MobileGameNav: React.FC<MobileGameNavProps> = ({
       ref={navRef}
       data-travel-controls={!!travelControls}
       className={cn(
-        // Move the outer shortcut to the right on sector maps to keep the compass centered.
         "grid items-center justify-center pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]",
         travelControls ? "grid-cols-9" : "grid-cols-7",
         className,
       )}
     >
-      {travelControls ? travelControls.menu : extra}
+      {travelControls && !travelControls.menuAtEnd
+        ? travelControls.menu
+        : outerShortcut}
       {mobileNavConfig.left.map((optionId) => (
         <div key={optionId} className="min-w-0">
           <MobileGameNavButton
@@ -128,7 +136,8 @@ export const MobileGameNav: React.FC<MobileGameNavProps> = ({
           />
         </div>
       ))}
-      {travelControls && extra}
+      {travelControls &&
+        (travelControls.menuAtEnd ? travelControls.menu : outerShortcut)}
     </div>
   );
 };

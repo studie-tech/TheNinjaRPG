@@ -17,6 +17,7 @@ import {
   MISSIONS_PER_DAY,
   PVP_MISSIONS_PER_DAY,
 } from "@/drizzle/constants";
+import * as sleep from "@/hooks/sleep";
 import * as pools from "@/hooks/useEffectivePools";
 import * as gameMenu from "@/hooks/useGameMenu";
 import * as Avatar from "@/layout/Avatar";
@@ -56,6 +57,10 @@ const user = {
 };
 
 beforeEach(() => {
+  vi.spyOn(sleep, "useSleepToggle").mockReturnValue({
+    toggleSleep: vi.fn(),
+    isTogglingSleep: false,
+  });
   setSystemTime(localNow);
   const Pass = ({ children }: { children?: ReactNode }) => <>{children}</>;
   vi.spyOn(tooltip, "TooltipProvider").mockImplementation(Pass as never);

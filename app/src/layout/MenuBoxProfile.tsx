@@ -47,7 +47,7 @@ import Image from "@/layout/Image";
 import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import { PoolStatusBars } from "@/layout/PoolStatusBars";
-import { SleepStatus } from "@/layout/SleepStatus";
+import { SleepToggle } from "@/layout/SleepStatus";
 import StatusBar from "@/layout/StatusBar";
 import {
   getExpBracket,
@@ -105,7 +105,7 @@ const MenuBoxProfile: React.FC<MenuBoxProfileProps> = ({ presentation = "full" }
         {!isSupplemental && (
           <div className="mt-4">
             <hr />
-            <ProfileStanding hasLocation={hasLocation} />
+            <ProfileStanding />
             <p suppressHydrationWarning>
               <b>Time: </b> <GameClock />
             </p>
@@ -294,17 +294,14 @@ export const ProfileLevel: React.FC<{
 };
 
 /** Status, village and PvP bracket. */
-const ProfileStanding: React.FC<{ hasLocation: boolean }> = ({ hasLocation }) => {
+const ProfileStanding = () => {
   const { data: userData } = useUserDataSelector(selectStanding);
   return (
     <>
       <p className="mt-2 flex flex-row items-center">
         <b>Status:</b>
         <span className="ml-1">
-          <StatusLink
-            status={userData?.status ?? "UNKNOWN"}
-            hasLocation={hasLocation}
-          />
+          <StatusLink status={userData?.status ?? "UNKNOWN"} />
         </span>
       </p>
       {userData?.villageName && (
@@ -372,11 +369,10 @@ export const ProfileBracket: React.FC<{ compact?: boolean }> = ({
   );
 };
 
-/** Status label linked to the page where the player can act on it. */
+/** Offer the action appropriate to the current status. */
 export const StatusLink: React.FC<{
   status: (typeof UserStatuses)[number] | "UNKNOWN";
-  hasLocation: boolean;
-}> = ({ status, hasLocation }) => {
+}> = ({ status }) => {
   switch (status) {
     case "BATTLE":
       return (
@@ -384,8 +380,6 @@ export const StatusLink: React.FC<{
           BATTLE <ShieldCheck className="ml-1 h-6 w-6 hover:text-orange-500" />
         </Link>
       );
-    case "ASLEEP":
-      return <SleepStatus status={status} linkHome />;
     case "QUEUED":
       return (
         <span className="flex flex-row hover:text-orange-500">
@@ -393,7 +387,8 @@ export const StatusLink: React.FC<{
         </span>
       );
     case "AWAKE":
-      return <SleepStatus status={status} linkHome={hasLocation} />;
+    case "ASLEEP":
+      return <SleepToggle status={status} />;
     default:
       return <span>{status}</span>;
   }
