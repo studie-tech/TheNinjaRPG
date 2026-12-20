@@ -30,31 +30,33 @@ import { type ItemHistoryEntry, recordItemHistory } from "@/server/utils/itemHis
 export const grantUserItems = async (
   client: Pick<DrizzleClient, "select" | "update" | "insert">,
   userId: string,
-  grants: ItemGrant[],
+  grants: (ItemGrant & { questId?: string })[],
   options: GrantOptions = {},
 ) => {
-  const totals = new Map<string, number>();
+  const byItem = new Map<string, typeof grants>();
   for (const grant of grants) {
-    totals.set(grant.itemId, (totals.get(grant.itemId) ?? 0) + grant.quantity);
+    const group = byItem.get(grant.itemId) ?? [];
+    group.push(grant);
+    byItem.set(grant.itemId, group);
   }
   const history: ItemHistoryEntry[] = [];
   const unstacked: ItemGrant[] = [];
   const stacks: GrantedStack[] = [];
-  if (totals.size === 0) return { unstacked, stacks };
+  if (byItem.size === 0) return { unstacked, stacks };
   const now = new Date();
   const listed =
     options.preloaded ??
-    (await listItemForGrantUserItems(client, userId, [...totals.keys()], now));
+    (await listItemForGrantUserItems(client, userId, [...byItem.keys()], now));
   // Stacks of different items are disjoint rows, so every item fills its own stacks at
   // once; one item's stacks still fill in order, fullest first.
-  const fillItem = async ([itemId, total]: [string, number]) => {
+  const fillItem = async ([itemId, group]: [string, typeof grants]) => {
     const itemUnstacked: ItemGrant[] = [];
     const itemStacks: GrantedStack[] = [];
     const rows = listed.filter((row) => row.itemId === itemId);
     const settings = rows[0];
     // Without the item's settings, keep the caller's own split.
     if (!settings) {
-      itemUnstacked.push(...grants.filter((grant) => grant.itemId === itemId));
+      itemUnstacked.push(...group.map(({ quantity }) => ({ itemId, quantity })));
       return { itemUnstacked, itemStacks };
     }
     const stackSize = getEffectiveStackSize(settings);
@@ -67,6 +69,7 @@ export const grantUserItems = async (
           : [],
       )
       .sort((a, b) => b.quantity - a.quantity || a.id.localeCompare(b.id));
+    const total = group.reduce((sum, grant) => sum + grant.quantity, 0);
     let remaining = total;
     for (const target of targets) {
       const fill = Math.min(stackSize - target.quantity, remaining);
@@ -86,16 +89,26 @@ export const grantUserItems = async (
       if (remaining === 0) break;
     }
     // Quest rewards and purchases record their own richer events.
-    const quantity = options.topUpOnly ? total - remaining : total;
-    if (settings.trackHistory && options.historyReason && quantity > 0) {
-      history.push({
-        userId,
-        itemId,
-        quantity,
-        kind: "REWARD",
-        questId: options.historyQuestId,
-        detail: options.historyReason,
-      });
+    if (settings.trackHistory && options.historyReason) {
+      // Attribute only delivered units, even when several quests fill the same stack.
+      let delivered = options.topUpOnly ? total - remaining : total;
+      const byQuest = new Map<string | undefined, number>();
+      for (const grant of group) {
+        if (delivered <= 0) break;
+        const quantity = Math.min(grant.quantity, delivered);
+        byQuest.set(grant.questId, (byQuest.get(grant.questId) ?? 0) + quantity);
+        delivered -= quantity;
+      }
+      for (const [questId, quantity] of byQuest) {
+        history.push({
+          userId,
+          itemId,
+          quantity,
+          kind: "REWARD",
+          questId,
+          detail: options.historyReason,
+        });
+      }
     }
     itemUnstacked.push(
       ...splitIntoStacks(remaining, stackSize).map((quantity) => ({
@@ -106,7 +119,7 @@ export const grantUserItems = async (
     return { itemUnstacked, itemStacks };
   };
   const filled = await runRewardTasks(options.inTransaction ?? false)(
-    [...totals].map((entry) => () => fillItem(entry)),
+    [...byItem].map((entry) => () => fillItem(entry)),
   );
   for (const { itemUnstacked, itemStacks } of filled) {
     unstacked.push(...itemUnstacked);
@@ -192,7 +205,6 @@ export type GrantStackListing = Awaited<ReturnType<typeof listItemForGrantUserIt
 type GrantOptions = {
   preloaded?: GrantStackListing;
   historyReason?: string;
-  historyQuestId?: string;
   excludeUserItemIds?: string[];
   topUpOnly?: boolean;
   inTransaction?: boolean;

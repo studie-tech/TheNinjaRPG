@@ -106,6 +106,32 @@ describeWithDatabase("collected quest items", () => {
     ]);
   });
 
+  it("keeps each quest's share of a collection that fills one stack", async () => {
+    const db = await getTestDatabase();
+    await db.delete(quest);
+    const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
+    const result = await handleQuestConsequences(
+      db,
+      user!,
+      [
+        { type: "add_item", questId: "garden", ids: ["herb"] },
+        { type: "add_item", questId: "forest", ids: ["herb"] },
+        { type: "add_item", questId: "garden", ids: ["herb"] },
+      ],
+      [],
+    );
+    expect(result.claimed).toBe(true);
+    expect(await db.select().from(userItem)).toMatchObject([
+      { id: "herb-stack", quantity: 13 },
+    ]);
+    expect(
+      await db.select().from(itemHistory).orderBy(asc(itemHistory.questId)),
+    ).toMatchObject([
+      { itemId: "herb", questId: "forest", kind: "REWARD", quantity: 1 },
+      { itemId: "herb", questId: "garden", kind: "REWARD", quantity: 2 },
+    ]);
+  });
+
   it.each([1, 2])(
     "delivers %i herbs from the carried stack and keeps the rest",
     async (deliveries) => {

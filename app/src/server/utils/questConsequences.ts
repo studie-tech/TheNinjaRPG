@@ -957,7 +957,9 @@ const executeClaimedQuestConsequences = async ({
   let battleUserUpdate: Pick<UserDeltaResponse, "userPatch" | "userDelta"> | undefined;
   let questActivity: UserRecoveryActivity | undefined;
   let battleActivity: UserRecoveryActivity | undefined;
-  const collectedItems = collected.flatMap(({ ids }) => ids);
+  const collectedItems = collected.flatMap(({ ids, questId }) =>
+    ids.map((itemId) => ({ itemId, quantity: 1, questId })),
+  );
   const endedQuestIds = [...new Set(failConsequences.flatMap((c) => c.ids))];
   const failedRewardsByQuest =
     failConsequences.length > 0
@@ -1132,18 +1134,10 @@ const executeClaimedQuestConsequences = async ({
         })()
       : undefined,
     collectedItems.length > 0
-      ? grantUserItems(
-          client,
-          user.userId,
-          collectedItems.map((itemId) => ({ itemId, quantity: 1 })),
-          {
-            excludeUserItemIds: deliveries.map(({ id }) => id),
-            historyReason: "Quest collection",
-            historyQuestId: collected.every((c) => c.questId === collected[0]?.questId)
-              ? collected[0]?.questId
-              : undefined,
-          },
-        )
+      ? grantUserItems(client, user.userId, collectedItems, {
+          excludeUserItemIds: deliveries.map(({ id }) => id),
+          historyReason: "Quest collection",
+        })
       : undefined,
     itemRemoval,
     opponent

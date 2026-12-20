@@ -157,7 +157,16 @@ export function ItemHistoryScreen({ initialItemId }: { initialItemId: string }) 
 
 /** Summarize only loaded, unfiltered outcomes. An offer changes no inventory. */
 function HistorySummary({ rows }: { rows: Entry[] }) {
-  const rolls = rows.filter((row) => row.chance !== null);
+  // All tracked items in a reward entry share one roll, even across page boundaries.
+  const seen = new Set<string>();
+  const rolls = rows.filter(({ chance, referenceId, roll, kind, questId }) => {
+    if (chance === null) return false;
+    if (!referenceId || roll == null) return true;
+    const key = JSON.stringify([referenceId, questId, roll, chance, kind]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   const hits = rolls.filter((row) => row.kind !== "ROLL_MISS").length;
   const chance = rolls.reduce((sum, row) => sum + (row.chance ?? 0), 0);
   const units = (...kinds: Entry["kind"][]) =>
