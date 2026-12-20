@@ -52,6 +52,7 @@ import {
   type QuestDialogueEntry,
 } from "@/libs/objectives";
 import { useInfinitePagination } from "@/libs/pagination";
+import { acceptsQuickPvp } from "@/libs/quest";
 import {
   questAbandonBlockedMessage,
   questProgressBlockedMessage,
@@ -1128,6 +1129,7 @@ export const QuestObjectives: React.FC<{
         objective={objective}
         tracker={tracker}
         questType={quest.questType}
+        acceptsQuickPvp={acceptsQuickPvp(quest)}
         checkRewards={checkRewards}
         key={objective.id}
         titlePrefix={quest.consecutiveObjectives ? "Objective: " : `${i + 1}. `}

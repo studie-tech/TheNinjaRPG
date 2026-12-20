@@ -567,6 +567,8 @@ export type ExtraState = {
   profileCacheSnapshots?: Record<string, CombatCacheSnapshot>;
   /** Repeated-opponent eligibility captured before inserting this battle. */
   energyRewardEligible?: boolean;
+  /** No Quick PvP match between these players in the hour before initiation. */
+  quickPvpMissionEligible?: boolean;
   /** Human shrine PvP XP scales independently of strategic shrine rewards. */
   pvpExperienceScaling?: number;
   energyCapacity?: Record<string, number>;

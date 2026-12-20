@@ -26,6 +26,8 @@ describe("objective action guide", () => {
     });
     Object.assign(vi.spyOn(client, "api" as never), {
       useUtils: () => ({}),
+      travel: { getVillageInSector: { useQuery: () => ({}) } },
+      quickPvp: { status: { useQuery: () => ({ data: { enabled: true } }) } },
       quests: {
         retryBattle: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
       },
@@ -49,6 +51,7 @@ describe("objective action guide", () => {
     value: number,
     grayedOut = false,
     questType?: ComponentProps<typeof Objective>["questType"],
+    acceptsQuickPvp = false,
   ) =>
     render(
       <Objective
@@ -57,6 +60,7 @@ describe("objective action guide", () => {
         checkRewards={vi.fn()}
         grayedOut={grayedOut}
         questType={questType}
+        acceptsQuickPvp={acceptsQuickPvp}
       />,
     );
 
@@ -185,13 +189,43 @@ describe("objective action guide", () => {
     mockTerritoryWar({ sector: 100, endsAt: new Date(Date.now() - 1000) });
     const view = renderObjective("pvp_kills", 0, false, "pvp");
     expect(view.container.textContent).toContain(
-      `Wins only count in the War-Torn Battleground (sector ${MAP_WAR_TORN_BATTLEGROUND_SECTOR}) or against players in an active Territory War sector.`,
+      `Win in the War-Torn Battleground (sector ${MAP_WAR_TORN_BATTLEGROUND_SECTOR}) or against players in an active Territory War sector.`,
     );
     expect(view.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
       `/travel?sector=${MAP_WAR_TORN_BATTLEGROUND_SECTOR}`,
       "/territory-war",
     ]);
   });
+
+  it.each([
+    ["CHUNIN", true, true, true],
+    ["GENIN", true, true, false],
+    ["CHUNIN", false, true, false],
+    ["CHUNIN", true, false, false],
+  ] as const)(
+    "offers the arena shortcut for rank %s, queue %s, access %s",
+    (rank, enabled, access, visible) => {
+      mockTerritoryWar(null);
+      mockUserContextValue({
+        data: {
+          userId: "fighter",
+          role: "USER",
+          status: "AWAKE",
+          rank,
+          isOutlaw: access,
+        },
+        timeDiff: 0,
+      } as never);
+      Object.assign(client.api, {
+        quickPvp: { status: { useQuery: () => ({ data: { enabled } }) } },
+      });
+      const view = renderObjective("pvp_kills", 0, false, "pvp", true);
+      expect(
+        view.queryByRole("link", { name: "Find opponent" })?.getAttribute("href"),
+      ).toBe(visible ? "/battlearena#Quick%20PvP" : undefined);
+      expect(view.container.textContent?.includes("past hour")).toBe(visible);
+    },
+  );
 
   it("links the sector of the running Territory War", () => {
     mockTerritoryWar({ sector: 100, endsAt: new Date(Date.now() + 60_000) });
@@ -214,7 +248,7 @@ describe("objective action guide", () => {
       ["pvp_kills", 0, true, "pvp"],
     ] as const) {
       const view = renderObjective(task, value, grayedOut, questType);
-      expect(view.queryByText(/Wins only count/)).toBeNull();
+      expect(view.queryByText(/War-Torn Battleground/)).toBeNull();
       cleanup();
     }
   });

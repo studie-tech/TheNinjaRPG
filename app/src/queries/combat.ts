@@ -911,7 +911,13 @@ export const selectBattleHistoryForInitiateBattle = (
   targetIds: string[],
 ) =>
   client
-    .select({ count: count() })
+    .select({
+      count: count(),
+      quickMatches:
+        sql<number>`COUNT(CASE WHEN ${battleHistory.battleType} = 'QUICK_PVP' THEN 1 END)`.mapWith(
+          Number,
+        ),
+    })
     .from(battleHistory)
     .where(
       and(

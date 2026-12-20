@@ -1660,6 +1660,13 @@ export const updateUser = async (
       trackerTasks,
       {
         battleId: curBattle.id,
+        quickPvp:
+          curBattle.battleType === "QUICK_PVP"
+            ? {
+                eligible:
+                  facedHuman && curBattle.extraState.quickPvpMissionEligible === true,
+              }
+            : undefined,
         inWarTornSector: isInWarTornSector,
         inTerritoryWar:
           curBattle.battleType === "COMBAT" &&

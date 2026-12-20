@@ -58,8 +58,9 @@ export function QuickPvpMode() {
       </p>
       <p>
         Earn {QUICK_PVP_WIN_SILVER} Seichi Silver for a win or{" "}
-        {QUICK_PVP_PARTICIPATION_SILVER} for any other result. Quest rewards are
-        separate.
+        {QUICK_PVP_PARTICIPATION_SILVER} for any other result. For standard PvP
+        missions, a win counts only if you haven’t faced that player in Quick PvP in the
+        past hour. War missions require a war battle.
       </p>
       <p className="text-muted-foreground">
         PvP Silver today · {data.earned} / {DAILY_PVP_SILVER_CAP} · Resets at midnight
