@@ -87,9 +87,9 @@ export const MobileNavSettings: React.FC = () => {
   return (
     <div className="space-y-4 p-3">
       <p className="text-muted-foreground text-sm">
-        Activity opens your tutorial and quests. On sector maps, the first shortcut
-        moves to the far right. Travel is hidden when the center button already opens
-        it.
+        Sleep or wake up from the first slot. Your backup shortcut appears there during
+        other activities, such as travel. Activity opens your tutorial and quests.
+        Travel is hidden when the center button already opens it.
       </p>
 
       <div className="space-y-3">
@@ -97,14 +97,14 @@ export const MobileNavSettings: React.FC = () => {
         {renderSlotSelector(
           extra,
           (id) => setConfig({ ...normalizedConfig, extra: id }),
-          "Slot 1",
+          "Backup",
         )}
         {normalizedConfig.left.map((id, index) => (
           <div key={`left-${index}`}>
             {renderSlotSelector(
               id,
               (newId) => handleSlotChange("left", index, newId),
-              "Slot 2",
+              "Shortcut",
             )}
           </div>
         ))}

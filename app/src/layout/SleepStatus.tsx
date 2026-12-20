@@ -39,7 +39,6 @@ export function SleepToggle({
   return (
     <button
       type="button"
-      data-sleep-toggle={status}
       title={label}
       aria-label={label}
       aria-busy={isTogglingSleep}

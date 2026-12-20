@@ -66,8 +66,8 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
   const [controlsTarget, setControlsTarget] = useState<HTMLDivElement | null>(null);
   const [viewTarget, setViewTarget] = useState<HTMLDivElement | null>(null);
   const travelNavigation = useMemo(
-    () => ({ controls: controlsTarget, view: viewTarget }),
-    [controlsTarget, viewTarget],
+    () => ({ controls: controlsTarget, view: viewTarget, menuAtEnd: !isDesktop }),
+    [controlsTarget, viewTarget, isDesktop],
   );
 
   const playerMenu = (
@@ -208,7 +208,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
         </div>
         {userData && (
           <MobileGameNav
-            status={userData.status}
+            status={isDesktop ? undefined : userData.status}
             mobileNavConfig={mobileNavConfig}
             location={location}
             yellowButtonClassName={variantClasses.yellowButton}
@@ -216,6 +216,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
             className="sector-mobile-nav"
             centerControl={location ? undefined : <TravelCompass />}
             travelControls={{
+              menuAtEnd: travelNavigation.menuAtEnd,
               menu: <div ref={setControlsTarget} className="sector-nav-map-controls" />,
               view: <div ref={setViewTarget} className="sector-nav-view" />,
             }}

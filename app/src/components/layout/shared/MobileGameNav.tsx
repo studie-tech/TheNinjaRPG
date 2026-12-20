@@ -21,8 +21,8 @@ interface MobileGameNavProps {
   className?: string;
   /** Sector frames use a destination compass in place of the location link. */
   centerControl?: ReactNode;
-  /** Travel hosts reserve the first and fourth left slots for their session controls. */
-  travelControls?: { menu: ReactNode; view: ReactNode };
+  /** Travel keeps the view switch next to the compass and the menu on the outer edge. */
+  travelControls?: { menu: ReactNode; view: ReactNode; menuAtEnd?: boolean };
 }
 
 /** Render a configured navigation shortcut, omitting unavailable travel destinations and unknown IDs. */
@@ -62,7 +62,9 @@ export const MobileGameNav: React.FC<MobileGameNavProps> = ({
   const navRef = useRef<HTMLDivElement>(null);
   useBottomNavInset(navRef);
   const canToggleSleep = status === "AWAKE" || status === "ASLEEP";
-  const extra = (
+  const outerShortcut = canToggleSleep ? (
+    <SleepToggle status={status} iconClassName={mobileNavbarButtonClassName} />
+  ) : (
     <div className="min-w-0">
       <MobileGameNavButton
         optionId={getExtraShortcut(mobileNavConfig)}
@@ -76,21 +78,14 @@ export const MobileGameNav: React.FC<MobileGameNavProps> = ({
       ref={navRef}
       data-travel-controls={!!travelControls}
       className={cn(
-        // Move the outer shortcut to the right on sector maps to keep the compass centered.
         "grid items-center justify-center pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]",
-        // Divide the same left-hand space among four controls so the raised link stays centered.
-        travelControls
-          ? "grid-cols-9"
-          : canToggleSleep
-            ? "grid-cols-[repeat(4,minmax(0,3fr))_repeat(4,minmax(0,4fr))]"
-            : "grid-cols-7",
+        travelControls ? "grid-cols-9" : "grid-cols-7",
         className,
       )}
     >
-      {canToggleSleep && (
-        <SleepToggle status={status} iconClassName={mobileNavbarButtonClassName} />
-      )}
-      {travelControls ? travelControls.menu : extra}
+      {travelControls && !travelControls.menuAtEnd
+        ? travelControls.menu
+        : outerShortcut}
       {mobileNavConfig.left.map((optionId) => (
         <div key={optionId} className="min-w-0">
           <MobileGameNavButton
@@ -141,7 +136,8 @@ export const MobileGameNav: React.FC<MobileGameNavProps> = ({
           />
         </div>
       ))}
-      {travelControls && extra}
+      {travelControls &&
+        (travelControls.menuAtEnd ? travelControls.menu : outerShortcut)}
     </div>
   );
 };

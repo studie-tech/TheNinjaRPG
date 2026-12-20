@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 describe("mobile game navigation", () => {
-  it("reserves the first slot for sleep without displacing a saved shortcut", () => {
+  it("uses the outer shortcut as a backup while preserving the configured inner shortcut", () => {
     const toggleSleep = vi.fn();
     const hook = vi
       .spyOn(sleep, "useSleepToggle")
@@ -48,6 +48,7 @@ describe("mobile game navigation", () => {
     const view = render(<MobileGameNav {...props} status="AWAKE" />);
     const button = view.getByRole("button", { name: /Go to sleep/ });
     expect(view.container.querySelector("button, a")).toBe(button);
+    expect(view.queryByRole("link", { name: "Profile" })).toBeNull();
     expect(view.getByRole("link", { name: "Academy" })).toBeTruthy();
     fireEvent.click(button);
     expect(toggleSleep).toHaveBeenCalledWith("AWAKE");
@@ -61,23 +62,68 @@ describe("mobile game navigation", () => {
     expect(toggleSleep).toHaveBeenLastCalledWith("ASLEEP");
     view.rerender(<MobileGameNav {...props} status="BATTLE" />);
     expect(view.queryByRole("button", { name: /Wake up|Go to sleep/ })).toBeNull();
+    expect(view.getByRole("link", { name: "Profile" })).toBeTruthy();
   });
-  it("places Activity beside Profile and balances the default shortcuts around the center", () => {
+  it.each(["AWAKE", "ASLEEP"] as const)(
+    "keeps three default controls left of Village when %s",
+    (status) => {
+      vi.spyOn(sleep, "useSleepToggle").mockReturnValue({
+        toggleSleep: vi.fn(),
+        isTogglingSleep: false,
+      });
+      const view = render(
+        <MobileGameNav
+          {...props}
+          status={status}
+          mobileNavConfig={DEFAULT_MOBILE_NAV_CONFIG}
+        />,
+      );
+      expect(
+        Array.from(view.container.querySelectorAll("a, button"), (control) =>
+          control.getAttribute("aria-label"),
+        ),
+      ).toEqual([
+        status === "AWAKE" ? "Awake · Go to sleep" : "Asleep · Wake up",
+        "Profile",
+        "Activity",
+        "Village",
+        "Inbox",
+        "Tavern",
+        "Settings",
+      ]);
+    },
+  );
+  it("keeps the sector menu opposite Sleep on phones", () => {
+    vi.spyOn(sleep, "useSleepToggle").mockReturnValue({
+      toggleSleep: vi.fn(),
+      isTogglingSleep: false,
+    });
     const view = render(
-      <MobileGameNav {...props} mobileNavConfig={DEFAULT_MOBILE_NAV_CONFIG} />,
+      <MobileGameNav
+        {...props}
+        status="AWAKE"
+        mobileNavConfig={DEFAULT_MOBILE_NAV_CONFIG}
+        travelControls={{
+          menuAtEnd: true,
+          menu: <button type="button" aria-label="Map controls" />,
+          view: <button type="button" aria-label="Show global map" />,
+        }}
+      />,
     );
     expect(
       Array.from(view.container.querySelectorAll("a, button"), (control) =>
         control.getAttribute("aria-label"),
       ),
     ).toEqual([
-      "Items",
+      "Awake · Go to sleep",
       "Profile",
       "Activity",
+      "Show global map",
       "Village",
       "Inbox",
       "Tavern",
       "Settings",
+      "Map controls",
     ]);
   });
   it.each([false, true, undefined])(

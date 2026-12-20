@@ -792,7 +792,9 @@ export function TravelView({
         navigation?.controls &&
         createPortal(
           <div className="w-full" inert={!isInteractive}>
-            <TravelMapControls>{mapControls}</TravelMapControls>
+            <TravelMapControls menuAtEnd={navigation.menuAtEnd}>
+              {mapControls}
+            </TravelMapControls>
           </div>,
           navigation.controls,
         )}
@@ -1076,7 +1078,13 @@ export function TravelView({
 }
 
 /** Anchor the retained travel controls above the bottom navigation. */
-function TravelMapControls({ children }: { children: ReactNode }) {
+function TravelMapControls({
+  children,
+  menuAtEnd,
+}: {
+  children: ReactNode;
+  menuAtEnd?: boolean;
+}) {
   const headerRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   return (
@@ -1087,7 +1095,7 @@ function TravelMapControls({ children }: { children: ReactNode }) {
         label="Travel"
         collapsedLabel="Map controls"
         iconOnly
-        align="start"
+        align={menuAtEnd ? "end" : "start"}
         collapsedIcon={<MapPinSearch className="size-6" aria-hidden />}
       >
         {children}
