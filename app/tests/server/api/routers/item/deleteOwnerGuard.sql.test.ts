@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import {
   actionLog,
   item,
+  itemHistory,
   itemVariant,
   quest,
   userCosmetic,
@@ -46,6 +47,7 @@ describeWithDatabase("item.delete owner guard", () => {
     stubRateLimitTransport();
     await resetTables(
       actionLog,
+      itemHistory,
       userCosmeticSlot,
       userCraftingRecipe,
       userCosmetic,
@@ -696,6 +698,42 @@ describeWithDatabase("item.delete owner guard", () => {
     }
     expect(await db.select().from(userCosmetic)).toHaveLength(1);
     expect(await db.select().from(userCraftingRecipe)).toHaveLength(1);
+  });
+
+  it("records tracked owners once when variant cleanup needs a retry", async () => {
+    const db = await getTestDatabase();
+    await db.update(item).set({ trackHistory: true }).where(eq(item.id, "cookie_1"));
+    await db.insert(itemVariant).values({
+      id: "red",
+      itemId: "cookie_1",
+      name: "Red",
+      image: "/red.png",
+      costType: "VARIANT_TOKEN",
+    });
+    await insertUserItems([
+      { id: "a1", userId: "alice", itemId: "cookie_1", quantity: 2 },
+    ]);
+    const input = { id: "cookie_1", force: true };
+    const failing = callerForDatabase(
+      itemRouter,
+      "staff",
+      failStatements(db, itemVariant, 1, { operations: ["delete"] }),
+    );
+    await expect(failing.delete(input)).rejects.toThrow("Statement failed on purpose");
+    expect(await userItemsOf(input.id)).toHaveLength(1);
+    expect((await (await callerFor(itemRouter, "staff")).delete(input)).success).toBe(
+      true,
+    );
+    expect(await userItemsOf(input.id)).toHaveLength(0);
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      {
+        userId: "alice",
+        itemId: "cookie_1",
+        quantity: 2,
+        kind: "DELETE",
+        otherUserId: "staff",
+      },
+    ]);
   });
 
   it("skips the upfront reference impact scan on forced deletes", async () => {

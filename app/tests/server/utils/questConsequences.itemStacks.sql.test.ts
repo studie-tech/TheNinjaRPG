@@ -24,7 +24,7 @@ import {
   insertUsers,
   insertUserVotes,
 } from "../../setup/factories";
-import { beforeStatements } from "../../setup/statements";
+import { beforeStatements, failStatements } from "../../setup/statements";
 import {
   callerFor,
   describeWithDatabase,
@@ -272,6 +272,27 @@ describeWithDatabase("collected quest items", () => {
       expect(result.inventoryChanges).toBeUndefined();
     },
   );
+
+  it("logs a successful delivery even if another stack debit fails", async () => {
+    const db = await getTestDatabase();
+    const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
+    await insertItems([{ id: "leaf", name: "Leaf", trackHistory: true }]);
+    await insertUserItems([
+      { id: "leaf-stack", userId: playerId, itemId: "leaf", quantity: 1 },
+    ]);
+    await db.delete(itemHistory);
+    await expect(
+      handleQuestConsequences(
+        failStatements(db, userItem, 1, { operations: ["delete"] }),
+        user!,
+        [{ type: "remove_item", ids: ["leaf", "herb"] }],
+        [],
+      ),
+    ).rejects.toThrow("Statement failed on purpose");
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      { userId: playerId, itemId: "herb", kind: "CONSUME", quantity: 1 },
+    ]);
+  });
 
   it("takes what the backpack lacks from the equipped stack", async () => {
     const db = await getTestDatabase();

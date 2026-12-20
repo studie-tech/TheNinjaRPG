@@ -1232,7 +1232,7 @@ const deliverQuestItems = async (
   deliveries: QuestItemDelivery[],
 ) => {
   const history: ItemHistoryEntry[] = [];
-  const results = await Promise.all(
+  const results = await Promise.allSettled(
     deliveries.map(async ({ id, quantity, take, itemId, questIds }) => {
       const removal = () =>
         deleteUserItemForDeliverQuestItems(client, userId, id, take);
@@ -1269,7 +1269,10 @@ const deliverQuestItems = async (
     }),
   );
   if (history.length) await recordItemHistory(client, history);
-  return results.every(Boolean);
+  // Sibling debits commit independently. Keep their history even when one fails.
+  const failure = results.find((result) => result.status === "rejected");
+  if (failure) throw failure.reason;
+  return results.every((result) => result.status === "fulfilled" && result.value);
 };
 
 /** Tier quest bootstrap plus achievement log; tasks are independent and run together. */
