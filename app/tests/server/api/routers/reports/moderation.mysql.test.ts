@@ -7,6 +7,7 @@ import { GET as runIndexer } from "@/app/api/indexer/route";
 import {
   MODERATION_BATTLE_ACTION_LIMIT,
   MODERATION_PROMPT_VERSION,
+  OPENAI_MODERATION_MODEL,
   TERR_BOT_ID,
 } from "@/drizzle/constants";
 import {
@@ -152,7 +153,7 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     expect(evidence.conversation[0]?.displayedSpeakerId).toBe("reporter");
     const stored = await db.query.userReport.findFirst();
     expect(stored?.predictedAt).toBeInstanceOf(Date);
-    expect(stored?.predictionModel).toBe("gpt-4o-mini");
+    expect(stored?.predictionModel).toBe(OPENAI_MODERATION_MODEL);
     expect(stored?.promptVersion).toBe(MODERATION_PROMPT_VERSION);
     expect(decide.mock.calls[0]![2]?.excludeReportId).toBe(stored?.id);
     expect(stored?.infraction).toMatchObject({ id: "target-post", threadId: "thread" });
@@ -1221,7 +1222,7 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
         relationId: "post",
         relationType: "forumPost",
         gateModel: "omni-moderation-latest",
-        decisionModel: "gpt-4o-mini",
+        decisionModel: OPENAI_MODERATION_MODEL,
         promptVersion: "evidence-v1",
         outcome: "GATE_CLEAR",
         flagged: false,
@@ -1233,7 +1234,7 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
         relationId: "post",
         relationType: "forumPost",
         gateModel: "omni-moderation-latest",
-        decisionModel: "gpt-4o-mini",
+        decisionModel: OPENAI_MODERATION_MODEL,
         promptVersion: "evidence-v1",
         outcome: "GATE_CLEAR",
         flagged: false,
@@ -1245,7 +1246,7 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
         relationId: "post",
         relationType: "comment",
         gateModel: "omni-moderation-latest",
-        decisionModel: "gpt-4o-mini",
+        decisionModel: OPENAI_MODERATION_MODEL,
         promptVersion: "evidence-v1",
         outcome: "ERROR",
         flagged: null,

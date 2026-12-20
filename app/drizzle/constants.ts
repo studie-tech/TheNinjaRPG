@@ -2050,12 +2050,12 @@ export const OPENAI_DECISION_MODEL = "gpt-6-luna";
 export const STAFF_CONCERN_PROBABILITY_THRESHOLD = 0.8;
 /** OpenAI's moderation endpoint model, used as the text gate and for image screening. */
 export const OPENAI_OMNI_MODERATION_MODEL = "omni-moderation-latest";
-export const OPENAI_MODERATION_MODEL = "gpt-4o-mini";
+export const OPENAI_MODERATION_MODEL = "gpt-6-luna";
 export const MODERATION_PROMPT_VERSION = "evidence-v4";
 export const MODERATION_SCAN_RETENTION_DAYS = 90;
 export const OPENAI_REPORT_EMBEDDING_MODEL = "text-embedding-3-small";
 export const REPORT_EMBEDDING_DIMENSIONS = 1536;
-export const OPENAI_CHAT_MODEL = "gpt-4o-mini";
+export const OPENAI_CHAT_MODEL = "gpt-6-luna";
 
 // Paypal shop config
 export const PAYPAL_DISCOUNT_PERCENT = 0;

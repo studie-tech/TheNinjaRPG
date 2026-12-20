@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "bun:test";
 import { createOpenAI } from "@ai-sdk/openai";
 import * as ai from "ai";
 import { Moderations } from "openai/resources/moderations";
+import { OPENAI_MODERATION_MODEL } from "@/drizzle/constants";
 import { buildModerationEvidence } from "@/libs/moderation/evidence";
 import { moderationDecisionMessages } from "@/libs/moderation/prompt";
 import * as search from "@/libs/moderation/reportSearch";
@@ -112,7 +113,7 @@ it("serializes evidence attachments into the OpenAI image-input format without l
   });
   await expect(
     ai.generateText({
-      model: provider("gpt-4o-mini"),
+      model: provider(OPENAI_MODERATION_MODEL),
       output: ai.Output.object({ schema: moderationDecisionSchema }),
       maxRetries: 0,
       messages: moderationDecisionMessages(evidence, []),
@@ -120,6 +121,7 @@ it("serializes evidence attachments into the OpenAI image-input format without l
     }),
   ).rejects.toThrow("Captured provider request");
   expect(captured).toMatchObject({
+    model: "gpt-6-luna",
     text: {
       format: {
         type: "json_schema",
