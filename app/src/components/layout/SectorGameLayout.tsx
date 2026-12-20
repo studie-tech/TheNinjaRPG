@@ -208,6 +208,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
         </div>
         {userData && (
           <MobileGameNav
+            status={userData.status}
             mobileNavConfig={mobileNavConfig}
             location={location}
             yellowButtonClassName={variantClasses.yellowButton}

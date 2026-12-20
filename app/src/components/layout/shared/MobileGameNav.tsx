@@ -5,12 +5,15 @@ import type { ReactNode } from "react";
 import { useLayoutEffect, useRef } from "react";
 import { ActivityDockButton } from "@/layout/ActivityDockButton";
 import Link from "@/layout/Link";
+import { SleepToggle } from "@/layout/SleepStatus";
 import type { NavBarDropdownLink } from "@/libs/menus";
 import type { MobileNavConfig } from "@/libs/mobileNavConfig";
 import { getExtraShortcut, getNavOptionById } from "@/libs/mobileNavConfig";
 import { cn } from "@/libs/shadui";
+import type { LayoutUserData } from "./layoutTypes";
 
 interface MobileGameNavProps {
+  status?: LayoutUserData["status"];
   mobileNavConfig: MobileNavConfig;
   location?: NavBarDropdownLink;
   yellowButtonClassName: string;
@@ -47,6 +50,7 @@ const MobileGameNavButton: React.FC<{
 
 /** Shared mobile shortcuts, Activity and the raised location action. */
 export const MobileGameNav: React.FC<MobileGameNavProps> = ({
+  status,
   mobileNavConfig,
   location,
   yellowButtonClassName,
@@ -57,6 +61,7 @@ export const MobileGameNav: React.FC<MobileGameNavProps> = ({
 }) => {
   const navRef = useRef<HTMLDivElement>(null);
   useBottomNavInset(navRef);
+  const canToggleSleep = status === "AWAKE" || status === "ASLEEP";
   const extra = (
     <div className="min-w-0">
       <MobileGameNavButton
@@ -73,10 +78,18 @@ export const MobileGameNav: React.FC<MobileGameNavProps> = ({
       className={cn(
         // Move the outer shortcut to the right on sector maps to keep the compass centered.
         "grid items-center justify-center pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]",
-        travelControls ? "grid-cols-9" : "grid-cols-7",
+        // Divide the same left-hand space among four controls so the raised link stays centered.
+        travelControls
+          ? "grid-cols-9"
+          : canToggleSleep
+            ? "grid-cols-[repeat(4,minmax(0,3fr))_repeat(4,minmax(0,4fr))]"
+            : "grid-cols-7",
         className,
       )}
     >
+      {canToggleSleep && (
+        <SleepToggle status={status} iconClassName={mobileNavbarButtonClassName} />
+      )}
       {travelControls ? travelControls.menu : extra}
       {mobileNavConfig.left.map((optionId) => (
         <div key={optionId} className="min-w-0">

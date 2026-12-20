@@ -6,6 +6,7 @@ import { type ReactNode, useRef, useSyncExternalStore } from "react";
 import * as client from "@/app/_trpc/client";
 import * as tooltip from "@/components/ui/tooltip";
 import { MAX_PVP_BRACKET, XP_BRACKETS } from "@/drizzle/constants";
+import * as sleep from "@/hooks/sleep";
 import * as gameMenu from "@/hooks/useGameMenu";
 import * as Avatar from "@/layout/Avatar";
 import * as Image from "@/layout/Image";
@@ -33,6 +34,10 @@ const write = (patch: Record<string, unknown>) =>
   });
 
 beforeEach(() => {
+  vi.spyOn(sleep, "useSleepToggle").mockReturnValue({
+    toggleSleep: vi.fn(),
+    isTogglingSleep: false,
+  });
   user = {
     userId: "player",
     username: "Player",

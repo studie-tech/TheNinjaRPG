@@ -296,6 +296,18 @@ html[data-game-layout="sector"] {
       minmax(0, 1fr)
     );
 }
+@media (width < 768px) {
+  .player-status-state:has([data-sleep-status]) {
+    display: none;
+  }
+  /* A fifth control shares the left half without shifting the compass. */
+  .sector-mobile-nav:has(> [data-sleep-toggle]) {
+    grid-template-columns: repeat(5, minmax(0, 4fr)) minmax(5rem, 8fr) repeat(
+        4,
+        minmax(0, 5fr)
+      );
+  }
+}
 .sector-nav-map-controls,
 .sector-nav-view {
   position: relative;
@@ -377,6 +389,9 @@ html[data-game-layout="sector"] {
 @media (min-width: 768px) {
   .sector-mobile-nav[data-travel-controls="true"] {
     grid-template-columns: repeat(4, 3.75rem) 6rem repeat(4, 3.75rem);
+  }
+  .sector-mobile-nav > [data-sleep-toggle] {
+    display: none;
   }
 }
 

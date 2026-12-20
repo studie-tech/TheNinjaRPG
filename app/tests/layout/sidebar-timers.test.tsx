@@ -9,6 +9,7 @@ import {
 } from "bun:test";
 import { cleanup, render, screen } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
+import * as sleep from "@/hooks/sleep";
 import * as pools from "@/hooks/useEffectivePools";
 import * as gameMenu from "@/hooks/useGameMenu";
 import * as Avatar from "@/layout/Avatar";
@@ -48,6 +49,10 @@ const serverDeadline = (ms: number, timeDiff: number) =>
   new Date(localNow.getTime() - timeDiff + ms);
 
 beforeEach(() => {
+  vi.spyOn(sleep, "useSleepToggle").mockReturnValue({
+    toggleSleep: vi.fn(),
+    isTogglingSleep: false,
+  });
   setSystemTime(localNow);
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({}),

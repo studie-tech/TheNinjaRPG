@@ -295,6 +295,7 @@ export const ClassicGameLayout: React.FC<GameLayoutRenderProps> = ({
               </div>
               {userData ? (
                 <MobileGameNav
+                  status={userData.status}
                   mobileNavConfig={mobileNavConfig}
                   location={location}
                   yellowButtonClassName={variantClasses.yellowButton}

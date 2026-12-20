@@ -341,6 +341,7 @@ export const PixelGameLayout: React.FC<GameLayoutRenderProps> = ({
         </div>
         {isSignedInLayout && userData && (
           <MobileGameNav
+            status={userData.status}
             mobileNavConfig={mobileNavConfig}
             location={location}
             yellowButtonClassName={variantClasses.yellowButton}

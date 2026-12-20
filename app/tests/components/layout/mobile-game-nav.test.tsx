@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import * as navigation from "next/navigation";
 import { MobileGameNav } from "@/components/layout/shared/MobileGameNav";
+import * as sleep from "@/hooks/sleep";
 import * as nativeShell from "@/hooks/useNativeShell";
 import { ProfileSettingsNavigation } from "@/layout/ProfileSettingsNavigation";
 import { useCookieSetting } from "@/layout/profileEdit/useCookieSetting";
@@ -39,6 +40,28 @@ afterEach(() => {
 });
 
 describe("mobile game navigation", () => {
+  it("reserves the first slot for sleep without displacing a saved shortcut", () => {
+    const toggleSleep = vi.fn();
+    const hook = vi
+      .spyOn(sleep, "useSleepToggle")
+      .mockReturnValue({ toggleSleep, isTogglingSleep: false });
+    const view = render(<MobileGameNav {...props} status="AWAKE" />);
+    const button = view.getByRole("button", { name: /Go to sleep/ });
+    expect(view.container.querySelector("button, a")).toBe(button);
+    expect(view.getByRole("link", { name: "Academy" })).toBeTruthy();
+    fireEvent.click(button);
+    expect(toggleSleep).toHaveBeenCalledWith("AWAKE");
+    hook.mockReturnValue({ toggleSleep, isTogglingSleep: true });
+    view.rerender(<MobileGameNav {...props} status="AWAKE" />);
+    fireEvent.click(button);
+    expect(toggleSleep).toHaveBeenCalledTimes(1);
+    hook.mockReturnValue({ toggleSleep, isTogglingSleep: false });
+    view.rerender(<MobileGameNav {...props} status="ASLEEP" />);
+    fireEvent.click(view.getByRole("button", { name: /Wake up/ }));
+    expect(toggleSleep).toHaveBeenLastCalledWith("ASLEEP");
+    view.rerender(<MobileGameNav {...props} status="BATTLE" />);
+    expect(view.queryByRole("button", { name: /Wake up|Go to sleep/ })).toBeNull();
+  });
   it("places Activity beside Profile and balances the default shortcuts around the center", () => {
     const view = render(
       <MobileGameNav {...props} mobileNavConfig={DEFAULT_MOBILE_NAV_CONFIG} />,

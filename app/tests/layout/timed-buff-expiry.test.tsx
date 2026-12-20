@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
+import * as sleep from "@/hooks/sleep";
 import * as pools from "@/hooks/useEffectivePools";
 import * as gameMenu from "@/hooks/useGameMenu";
 import { ActiveTimedBuffs } from "@/layout/ActiveTimedBuffs";
@@ -27,6 +28,10 @@ const meal = {
 };
 
 beforeEach(() => {
+  vi.spyOn(sleep, "useSleepToggle").mockReturnValue({
+    toggleSleep: vi.fn(),
+    isTogglingSleep: false,
+  });
   meal.createdAt = new Date(Date.now() - 60_000);
   meal.expiresAt = new Date(Date.now() + 60_000);
   Object.assign(vi.spyOn(client, "api" as never), {

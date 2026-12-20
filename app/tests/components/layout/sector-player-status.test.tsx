@@ -15,6 +15,7 @@ import {
   MAX_PVP_BRACKET,
   MISSIONS_PER_DAY,
 } from "@/drizzle/constants";
+import * as sleep from "@/hooks/sleep";
 import * as Avatar from "@/layout/Avatar";
 import * as userContext from "@/utils/UserContext";
 import {
@@ -24,8 +25,14 @@ import {
 } from "../../setup/browserGlobals";
 
 let user: Record<string, unknown>;
+const toggle = vi.fn();
 beforeEach(() => {
   installBrowserGlobals();
+  toggle.mockClear();
+  vi.spyOn(sleep, "useSleepToggle").mockReturnValue({
+    toggleSleep: toggle,
+    isTogglingSleep: false,
+  });
   user = {
     userId: "hud-player",
     username: "Shinobi",
@@ -87,13 +94,15 @@ it("keeps five live HUD meters while profile pools update", () => {
   expect(view.getByRole("button", { name: "HP: 35 / 90" })).toBeTruthy();
 });
 
-it("shows the live sleep state with a visible route home while asleep", () => {
+it("toggles sleep even without a home link and leaves other statuses alone", () => {
   const view = render(<SectorPlayerStatus hasLocation={false} />);
-  expect(view.getByText("Awake")).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: /Go to sleep/ }));
+  expect(toggle).toHaveBeenCalledWith("AWAKE");
   expect(view.queryByRole("link", { name: "Awake" })).toBeNull();
   user = { ...user, status: "ASLEEP" };
   view.rerender(<SectorPlayerStatus hasLocation={false} />);
-  expect(view.getByRole("link", { name: "Asleep" }).getAttribute("href")).toBe("/home");
+  fireEvent.click(view.getByRole("button", { name: /Wake up/ }));
+  expect(toggle).toHaveBeenLastCalledWith("ASLEEP");
   expect(view.queryByText("Awake")).toBeNull();
   user = { ...user, status: "TRAVEL" };
   view.rerender(<SectorPlayerStatus hasLocation={false} />);
@@ -198,7 +207,7 @@ it("keeps profile, status, village, balances and daily destinations accessible",
   expect(
     view.getByRole("link", { name: "Shinobi's profile" }).getAttribute("href"),
   ).toBe("/profile");
-  expect(view.getByRole("link", { name: "Awake" }).getAttribute("href")).toBe("/home");
+  expect(view.getByRole("button", { name: /^Awake/ })).toBeTruthy();
   expect(view.getByRole("link", { name: "Horizon" }).getAttribute("href")).toBe(
     "/village",
   );
@@ -217,7 +226,7 @@ it("keeps profile, status, village, balances and daily destinations accessible",
   ).toBe("/points");
   user = { ...user, status: "ASLEEP", dailyMissions: MISSIONS_PER_DAY };
   view.rerender(<SectorPlayerStatus hasLocation={false} />);
-  expect(view.getByRole("link", { name: "Asleep" }).getAttribute("href")).toBe("/home");
+  expect(view.getByRole("button", { name: /^Asleep/ })).toBeTruthy();
   expect(
     view.getByRole("link", { name: "Money on hand: 1,200" }).getAttribute("href"),
   ).toBe("/profile");

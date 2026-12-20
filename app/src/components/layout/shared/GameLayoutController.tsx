@@ -19,7 +19,6 @@ import { usePageActive } from "@/hooks/usePageActive";
 import { useRankedQueueCount } from "@/hooks/useRankedQueueCount";
 import { useTerritoryWarNotice } from "@/hooks/useTerritoryWarNotice";
 import { GlobalAudioProvider } from "@/layout/GlobalAudioProvider";
-import { SleepStatus } from "@/layout/SleepStatus";
 import { academyQuestIdsAtom } from "@/libs/academyLessons";
 import { getGameLayout } from "@/libs/gameLayouts";
 import {
@@ -386,27 +385,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
   };
 
   const renderProps: GameLayoutRenderProps = {
-    children: (
-      <>
-        {variant !== "sector" &&
-          pathname !== "/home" &&
-          (layoutUser?.status === "AWAKE" || layoutUser?.status === "ASLEEP") && (
-            <div
-              className={
-                getGameLayout(variant).frame === "panel"
-                  ? "px-2 min-[1100px]:hidden"
-                  : "px-2 md:hidden"
-              }
-            >
-              <SleepStatus
-                status={layoutUser.status}
-                linkHome={layoutUser.status === "ASLEEP" || !!location}
-              />
-            </div>
-          )}
-        {children}
-      </>
-    ),
+    children,
     variant,
     userData: layoutUser,
     isSignedInLayout,
