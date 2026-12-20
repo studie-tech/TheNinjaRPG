@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from "bun:test";
+import { beforeEach, expect, it, vi } from "bun:test";
 import { asc, eq } from "drizzle-orm";
 import { item, itemHistory, userData, userItem } from "@/drizzle/schema";
 import { getReward } from "@/libs/quest/rewards";
@@ -78,6 +78,64 @@ describeWithDatabase("updateRewards item stacks", () => {
       { ...common, kind: "OFFER", quantity: 3, chance: 100, roll: itemRolls[0]!.roll },
     ]);
   });
+
+  it.each([
+    { occupation: "HUNTER", roll: 0.15, quantity: 1, kind: "ROLL_MISS" },
+    { occupation: "GATHERING", roll: 0.125, quantity: 3, kind: "REWARD" },
+  ] as const)(
+    "records a single tracked $occupation roll with its rank chance and quantity",
+    async ({ occupation, roll, quantity, kind }) => {
+      await insertItems([
+        {
+          id: "material",
+          name: "Material",
+          rarity: "COMMON",
+          canBeHunted: true,
+          canBeGathered: true,
+          trackHistory: true,
+          canStack: true,
+          stackSize: 10,
+        },
+      ]);
+      const client = await getTestDatabase();
+      const user = await client.query.userData.findFirst({
+        where: eq(userData.userId, "player"),
+      });
+      const random = vi.spyOn(Math, "random").mockReturnValue(roll);
+      try {
+        await updateRewards({
+          client,
+          user: { ...user!, occupation, huntingExperience: 0, gatheringExperience: 0 },
+          rewards: PostProcessedRewardSchema.parse({
+            reward_hunter_items: true,
+            reward_gathering_items: true,
+          }),
+          gatheringBonusQuantity: 2,
+          questId: "q1",
+          reason: "QUEST",
+        });
+      } finally {
+        random.mockRestore();
+      }
+      expect(await client.select().from(itemHistory)).toMatchObject([
+        {
+          itemId: "material",
+          questId: "q1",
+          kind,
+          quantity,
+          chance: 15,
+          roll: roll * 100,
+        },
+      ]);
+      const inventory = await client
+        .select()
+        .from(userItem)
+        .where(eq(userItem.itemId, "material"));
+      expect(inventory.map((row) => row.quantity)).toEqual(
+        kind === "REWARD" ? [quantity] : [],
+      );
+    },
+  );
 
   it.each([false, true])(
     "adds rewarded items to the stack already carried (transaction %p)",
