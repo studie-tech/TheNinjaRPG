@@ -4182,10 +4182,11 @@ export const initiateBattle = async (
     });
     if (!committed.success) return errorResponse(committed.message);
     result = committed.result;
-  } else if (info.tournamentGame) {
-    // Battle/history inserts and both user claims must commit together. A single-row
-    // CAS cannot hide a staged battle from recovery or roll back partial claims'
-    // training and pool recovery; status compensation cannot undo those writes.
+  } else if (info.tournamentGame || privateWarCampUserId) {
+    // A private camp's opening replay must never become readable without its history
+    // restriction. A single UPDATE cannot publish both inserts and the participant claims.
+    // For tournaments, compensating a partial claim cannot undo the training and
+    // pool recovery already applied to the first participant.
     const committed = await commitBattleAdmission({
       client,
       createBattle,

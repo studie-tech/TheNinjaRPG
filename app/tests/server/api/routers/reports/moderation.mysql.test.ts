@@ -741,13 +741,31 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
       (await fighter.create({ ...input, reported_userId: "reporter" })).success,
     ).toBe(true);
     const report = await db.query.userReport.findFirst();
-    expect(
-      (await reporter.get({ id: report!.id }))?.report.infraction,
-    ).not.toHaveProperty("moderationEvidence.battle");
-    const staff = callerForDatabase(reportsRouter, "staff", db);
-    expect((await staff.get({ id: report!.id }))?.report.infraction).toHaveProperty(
+    expect(report?.aiInterpretation).toBe("Summary");
+    await db
+      .update(userReport)
+      .set({ status: "OFFICIAL_WARNING" })
+      .where(eq(userReport.id, report!.id));
+    await db
+      .update(userData)
+      .set({ isWarned: true })
+      .where(eq(userData.userId, "reporter"));
+    const subjectDetail = await reporter.get({ id: report!.id });
+    expect(subjectDetail?.report.infraction).not.toHaveProperty(
       "moderationEvidence.battle",
     );
+    expect(subjectDetail?.report.aiInterpretation).toBe("");
+    expect((await reporter.getBan())?.aiInterpretation).toBe("");
+    expect(
+      (await reporter.getAll({ limit: 10 })).data[0]?.UserReport.aiInterpretation,
+    ).toBe("");
+    const staff = callerForDatabase(reportsRouter, "staff", db);
+    const staffDetail = await staff.get({ id: report!.id });
+    expect(staffDetail?.report.infraction).toHaveProperty("moderationEvidence.battle");
+    expect(staffDetail?.report.aiInterpretation).toBe("Summary");
+    expect(
+      (await staff.getAll({ limit: 10 })).data[0]?.UserReport.aiInterpretation,
+    ).toBe("Summary");
   });
 
   it("retains all bounded battle participants and outcomes, including fighters without actions", async () => {

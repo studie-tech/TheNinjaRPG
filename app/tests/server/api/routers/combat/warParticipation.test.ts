@@ -140,9 +140,23 @@ describeWithDatabase("war participation requires deliberate war activity", () =>
           success: true,
           userPatch: { hideWarCommanderBattles: true },
         });
-      const started = await callerForDatabase(warRouter, attackerId, db).attackWarCamp({
-        campId: "camp",
-      });
+      const { result: started, statements } = await recordQueries(() =>
+        callerForDatabase(warRouter, attackerId, db).attackWarCamp({ campId: "camp" }),
+      );
+      const begin = statements.findIndex((query) =>
+        /^(begin|start transaction)/i.test(query),
+      );
+      expect(begin >= 0).toBe(isPrivate);
+      if (isPrivate) {
+        const commit = statements.findIndex((query) => /^commit/i.test(query));
+        const writes = statements.slice(begin + 1, commit);
+        expect(commit).toBeGreaterThan(begin);
+        for (const table of ["Battle", "BattleHistory", "BattleAction"]) {
+          expect(
+            writes.some((query) => query.startsWith(`insert into \`${table}\``)),
+          ).toBe(true);
+        }
+      }
       expect(started.success, started.message).toBe(true);
       if (!("battleId" in started) || !started.battleId)
         throw new Error(started.message);

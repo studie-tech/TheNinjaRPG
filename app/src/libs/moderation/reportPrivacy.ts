@@ -7,15 +7,22 @@ export const AUTOMATED_REPORT_REASON =
 /** Account investigations use the existing IP-investigation permission and are withheld from the case's subject. */
 export const reportForViewer = <
   T extends {
+    system: string;
+    aiInterpretation: string;
     infraction: unknown;
     reportedUserId: string | null;
     reporterUserId?: string | null;
     reason: string;
   },
 >(
-  report: T,
+  source: T,
   viewer: { userId: string; role: UserRole },
 ): T => {
+  // A battle summary can quote retained actions even after the log and access rule expire.
+  const report =
+    source.system === "battle_log" && !canModerate(viewer.role)
+      ? { ...source, aiInterpretation: "" }
+      : source;
   if (
     !report.infraction ||
     typeof report.infraction !== "object" ||
