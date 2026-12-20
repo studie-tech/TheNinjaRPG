@@ -389,13 +389,7 @@ export const calcBattleResult = (
           ? collectClaimedBounties(battle, user, targets)
           : [];
 
-      // Roll item drops from defeated opponents and include in result for frontend display
-      const droppedItems = didWin
-        ? rollDroppedItems(
-            battle,
-            battle.extraState.protection ? targets.filter(wasDefeated) : targets,
-          )
-        : [];
+      const droppedItems = didWin ? rollDroppedItems(battle, targets) : [];
 
       // Positive generated prestige/tokens gain loyalty; penalties retain their existing values.
       deltaTokens = boostPvpGain(deltaTokens, loyalty.villageRewards);
@@ -1027,7 +1021,7 @@ const collectClaimedBounties = (
 const rollDroppedItems = (battle: CompleteBattle, targets: BattleUserState[]) => {
   const droppedItems: DroppedItem[] = [];
   targets
-    .filter((t) => !t.isSummon && t.isAi)
+    .filter((t) => t.isAi && (!battle.extraState.protection || wasDefeated(t)))
     .forEach((t) => {
       t.items.forEach((ui) => {
         const chance = ui.dropChancePerc ?? 0;
