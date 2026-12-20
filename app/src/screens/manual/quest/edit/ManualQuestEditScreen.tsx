@@ -204,7 +204,9 @@ const SingleEditQuest: React.FC<SingleEditQuestProps> = (props) => {
           </div>
         }
       >
+        {/* Mount the new task with its own defaults before its fields register. */}
         <ObjectiveFormWrapper
+          key={objective.task}
           idx={i}
           quest={currentValues}
           objective={objective}
