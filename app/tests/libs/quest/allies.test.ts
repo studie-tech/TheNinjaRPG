@@ -1,10 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import { getNewTrackers } from "@/libs/quest";
+import { applyQuestResets, getNewTrackers } from "@/libs/quest";
+import { getReward } from "@/libs/quest/rewards";
 import {
   DefeatOpponents,
   InstantStartBattleObjective,
   ProtectAllyObjective,
 } from "@/validators/objectives";
+import { trackerQuest, trackerUser } from "../../setup/quest";
 
 /** Supply only the user/quest fields consumed by tracking a newly authored objective. */
 const makeUser = (objective: unknown) =>
@@ -121,7 +123,69 @@ describe("Protect the Ally", () => {
       recentlyDied: true,
     });
   });
-  it("credits only the originating battle and honors an authored failure branch", () => {
+  it.each(["Lost", "Fled", "Draw"])(
+    "pays only for a successful retry after %s",
+    (text) => {
+      const successDescription = "You saved the ally!";
+      const quest = trackerQuest(
+        "quest",
+        [
+          {
+            ...objective,
+            nextObjectiveId: "win",
+            failObjectiveId: "recover",
+            reward_money: 500,
+            successDescription,
+          },
+          { id: "win", task: "win_quest" },
+          {
+            id: "recover",
+            task: "dialog",
+            nextObjectiveId: [{ text: "Try again", nextObjectiveId: "reset" }],
+          },
+          { id: "reset", task: "reset_quest", resetObjectiveId: "fight" },
+        ],
+        "mission",
+        { consecutiveObjectives: true },
+      );
+      const user = trackerUser([quest], [], { status: "AWAKE" });
+      user.questData = getNewTrackers(user, [{ task: "any" }]).trackers;
+      user.questData = getNewTrackers(
+        user,
+        [{ task: "protect_ally", text }],
+        context,
+      ).trackers;
+
+      expect(user.questData[0]?.goals[0]).toMatchObject({
+        done: true,
+        selectedNextObjectiveId: "recover",
+        recentlyDied: true,
+      });
+      const loss = getReward(user, quest.id, "reset");
+      expect(loss.resolved).toBe(false);
+      expect(loss.rewards.reward_money).toBe(0);
+      expect(loss.notifications).not.toContain(successDescription);
+      user.questData = applyQuestResets(
+        loss.trackers,
+        loss.consequences.filter((c) => c.type === "reset_quest"),
+      );
+      const retry = getNewTrackers(user, [
+        { task: "retry_battle", ...context.questBattleSource },
+      ]);
+      expect(retry.consequences.some((c) => c.type === "combat")).toBe(true);
+      user.questData = retry.trackers;
+      user.questData = getNewTrackers(
+        user,
+        [{ task: "protect_ally", text: "Won" }],
+        context,
+      ).trackers;
+      const win = getReward(user, quest.id);
+      expect(win.resolved).toBe(true);
+      expect(win.rewards.reward_money).toBe(500);
+      expect(win.notifications).toContain(successDescription);
+    },
+  );
+  it("credits only the originating battle", () => {
     const event = { task: "protect_ally" as const, text: "Won" };
     for (const objectiveId of ["other", "fight"]) {
       const result = getNewTrackers(makeUser(objective), [event], {
@@ -130,16 +194,6 @@ describe("Protect the Ally", () => {
       });
       expect(result.trackers[0]?.goals[0]?.done).toBe(objectiveId === "fight");
     }
-    const loss = getNewTrackers(
-      makeUser({ ...objective, failObjectiveId: "failed" }),
-      [{ ...event, text: "Fled" }],
-      context,
-    );
-    expect(loss.trackers[0]?.goals[0]).toMatchObject({
-      done: true,
-      selectedNextObjectiveId: "failed",
-      recentlyDied: true,
-    });
   });
 });
 

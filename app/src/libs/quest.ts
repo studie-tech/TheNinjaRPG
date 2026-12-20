@@ -1206,6 +1206,8 @@ export const getNewTrackers = (
           if (!status.done && objective.failObjectiveId) {
             status.selectedNextObjectiveId = objective.failObjectiveId;
             status.done = true;
+            // The failure branch needs a done goal, but only a successful defense earns its reward.
+            if (task === "protect_ally") status.collected = true;
           }
         });
       if ("value" in objective && status.value >= objective.value) {
