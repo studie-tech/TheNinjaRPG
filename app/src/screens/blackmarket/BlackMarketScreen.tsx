@@ -414,8 +414,10 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
       const isAboveCap = isRyoOfferAboveCap(offer.requestedRyo);
       const daysLeft = getRyoOfferDaysLeft(offer.createdAt, now);
       const isExpired = now > getRyoOfferExpiryDate(offer.createdAt);
+      const createdAtFormatted = offer.createdAt.toLocaleString();
       return {
         ...offer,
+        createdAtFormatted,
         item: (
           <div className={cn("flex flex-col", !showNamedLedger && "whitespace-nowrap")}>
             <b>
@@ -426,7 +428,7 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
             <b>Ryo/Rep price: {offer.ryoPerRep.toLocaleString()}</b>
             {showNamedLedger && (
               <span className="text-balance @xl:hidden">
-                Created: {offer.createdAt.toLocaleString()}
+                Created: {createdAtFormatted}
               </span>
             )}
             {showActive && (
@@ -554,9 +556,9 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
     { key: "allowed", header: "Restricted", type: "jsx" },
     { key: "item", header: "Item", type: "jsx" },
     {
-      key: "createdAt",
+      key: "createdAtFormatted",
       header: "Created",
-      type: "date",
+      type: "string",
       // Below 432px the timestamp shares the price cell to keep both names visible.
       className: showNamedLedger ? "hidden @xl:table-cell" : undefined,
     },

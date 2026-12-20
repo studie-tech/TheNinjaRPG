@@ -116,20 +116,22 @@ export const blackMarketRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const limit = input?.limit ? input.limit : 100;
       const { skip, cursorAfter } = offsetPage({ cursor: input.cursor, limit });
-      // Anonymous price comparisons need no role lookup. Only staff can request names.
-      const anonymous =
+      const isPriceHistory =
         !input.activeToggle &&
-        !!input.audience &&
-        input.audience !== "All" &&
-        (input.anonymous ||
-          !canSeeRyoTradeIdentities(await fetchViewerRole(ctx.drizzle, ctx.userId)));
+        (input.audience === "Public" || input.audience === "Directed");
+      const { creator, buyer, ...withoutNames } = input;
+      const selectOffers = (filters: typeof input) =>
+        selectRyoTradeForGetRyoOffers(ctx.drizzle, filters, limit, skip);
 
-      const results = await selectRyoTradeForGetRyoOffers(
-        ctx.drizzle,
-        anonymous ? { ...input, creator: undefined, buyer: undefined } : input,
-        limit,
-        skip,
-      );
+      // Only name filters depend on the viewer's role before pagination.
+      const [viewerRole, offers] = await Promise.all([
+        isPriceHistory && !input.anonymous
+          ? fetchViewerRole(ctx.drizzle, ctx.userId)
+          : undefined,
+        isPriceHistory && (creator || buyer) ? undefined : selectOffers(input),
+      ]);
+      const anonymous = isPriceHistory && !canSeeRyoTradeIdentities(viewerRole);
+      const results = offers ?? (await selectOffers(anonymous ? withoutNames : input));
       const nextCursor = cursorAfter(results);
       // Preserve the full legacy ledger while keeping price comparisons anonymous.
       const data = anonymous

@@ -9,7 +9,7 @@ import { actionLog, ryoTrade, userData } from "@/drizzle/schema";
 import { blackMarketRouter } from "@/server/api/routers/blackmarket";
 import { DAY_S, secondsFromNow } from "@/utils/time";
 import { insertUsers } from "../../../setup/factories";
-import { beforeStatements } from "../../../setup/statements";
+import { beforeStatements, overrideQuery } from "../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -164,6 +164,33 @@ describeWithDatabase("blackmarket.takeOffer", () => {
     });
   });
 
+  it("starts unfiltered sales while the viewer role is pending", async () => {
+    await takeOfferAfter();
+    const reads: string[] = [];
+    const db = overrideQuery(await getTestDatabase(), "userData", {
+      findFirst: async (read, ...args) => {
+        const viewer = await read(...args);
+        reads.push("role resolved");
+        return viewer;
+      },
+    });
+    const observed = beforeStatements(
+      db,
+      ryoTrade,
+      [() => reads.push("sales started")],
+      {
+        operations: ["select"],
+      },
+    );
+    const player = callerForDatabase(blackMarketRouter, BUYER, observed);
+    const sales = await player.getRyoOffers({ audience: "Public", anonymous: false });
+    expect(reads).toEqual(["sales started", "role resolved"]);
+    expect(sales.data[0]).toMatchObject({
+      creatorUsername: "",
+      purchaserUsername: null,
+    });
+  });
+
   it.each(["Public", "Directed"] as const)(
     "allows only staff to see and filter names in the %s ledger",
     async (audience) => {
@@ -191,6 +218,7 @@ describeWithDatabase("blackmarket.takeOffer", () => {
         allowedUsername: audience === "Directed" ? "Buyer" : null,
         allowedAvatar: audience === "Directed" ? "buyer.jpg" : null,
       };
+      expect((await staff.getRyoOffers(ledger)).data[0]).toMatchObject(identities);
       const matching = await staff.getRyoOffers({
         ...ledger,
         creator: "Seller",
