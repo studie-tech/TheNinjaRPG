@@ -5,6 +5,7 @@ import { BALANCE_MIN_ROUNDS, BattleTypes } from "@/drizzle/constants";
 import {
   aiProfile,
   battle,
+  battleAction,
   battleHistory,
   dataBattleAction,
   logBattleLengths,
@@ -21,7 +22,7 @@ import { calcBattleResult } from "@/libs/combat/settlement";
 import { getDistanceToClosestEnemy } from "@/libs/combat/util";
 import { TerrainHex } from "@/libs/hexgrid";
 import { Pusher, type PusherClient } from "@/libs/pusher";
-import { initiateBattle } from "@/server/api/routers/combat";
+import { combatRouter, initiateBattle } from "@/server/api/routers/combat";
 import { dataRouter } from "@/server/api/routers/data";
 import { questsRouter } from "@/server/api/routers/quests";
 import {
@@ -32,7 +33,12 @@ import {
   ProtectAllyObjective,
 } from "@/validators/objectives";
 import { storedBattle } from "../../setup/battles";
-import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
+import {
+  makeBattleUser,
+  makeCompleteBattle,
+  makeDamageEffect,
+  makeEffect,
+} from "../../setup/combat";
 import {
   insertDefaultAiProfile,
   insertQuestHistory,
@@ -147,6 +153,7 @@ describeWithDatabase("NPC ally battle initiation", () => {
     await resetTables(
       battle,
       battleHistory,
+      battleAction,
       userData,
       aiProfile,
       quest,
@@ -156,7 +163,7 @@ describeWithDatabase("NPC ally battle initiation", () => {
     );
     vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
     // Keep the statistics middleware active without contacting external Redis.
-    stubRateLimitTransport();
+    stubRateLimitTransport({ answerOtherRequests: true });
     await insertDefaultAiProfile({ userId: "template" });
     await insertUsers([
       {
@@ -311,6 +318,85 @@ describeWithDatabase("NPC ally battle initiation", () => {
     for (const u of foes()) u.curHealth = 0;
     expect(calcBattleResult(saved, "hero", [])?.outcome).toBe("Won");
   });
+
+  it.each(["no damage", "pending damage", "idle with damage"])(
+    "settles the stunned ally's final turn before another attack (%s)",
+    async (mode) => {
+      const idle = mode === "idle with damage";
+      const client = await getTestDatabase();
+      await initiateBattle(
+        {
+          client,
+          userIds: ["hero"],
+          allyAiIds: ["friendly"],
+          targetIds: ["template"],
+          questBattleSource: { questId: "quest", objectiveId: "protect" },
+          protection: {
+            waves: [{ aiIds: ["template"], delayRounds: 0 }],
+            survivalRounds: 2,
+          },
+        },
+        "QUEST",
+      );
+      const saved = (await storedBattle(client))!;
+      const hero = saved.usersState.find((u) => u.userId === "hero")!;
+      const guide = saved.usersState.find((u) => u.direction === "left" && u.isAi)!;
+      const enemy = saved.usersState.find((u) => u.direction === "right")!;
+      Object.assign(enemy, { round: 2, actionPoints: 0, longitude: 2, latitude: 0 });
+      Object.assign(hero, { round: 1, isAutoCombat: false, longitude: 0, latitude: 0 });
+      Object.assign(guide, { round: 1, curHealth: 1, longitude: 1, latitude: 0 });
+      const target = {
+        creatorId: enemy.userId,
+        targetId: guide.userId,
+        targetType: "user" as const,
+        isNew: false,
+        castThisRound: false,
+      };
+      const usersEffects = [
+        makeEffect("stun", { rounds: 2, apReduction: 100 }, target),
+      ];
+      if (mode !== "no damage")
+        usersEffects.push(
+          makeDamageEffect({ ...target, rounds: 2, calculation: "static" }),
+        );
+      if (idle) hero.round = 2;
+      const now = new Date();
+      await client
+        .update(battle)
+        .set({
+          round: 2,
+          activeUserId: idle ? guide.userId : hero.userId,
+          roundStartAt: now,
+          updatedAt: now,
+          createdAt: new Date(Date.now() - 60_000),
+          usersState: [enemy, hero, guide],
+          groundEffects: [],
+          usersEffects,
+        })
+        .where(eq(battle.id, saved.id));
+      const api = await callerFor(combatRouter, "hero");
+      if (idle) {
+        expect(await api.performAction({ battleId: saved.id })).toEqual({
+          updateClient: true,
+        });
+        expect((await api.getBattle({ battleId: saved.id })).result?.outcome).toBe(
+          "Lost",
+        );
+        return;
+      }
+      const response = await api.performAction({
+        battleId: saved.id,
+        version: saved.version,
+        actionId: "wait",
+        longitude: hero.longitude,
+        latitude: hero.latitude,
+      });
+      expect(response.result?.outcome).toBe(mode === "no damage" ? "Won" : "Lost");
+      expect(response.logEntries?.some((entry) => entry.userId === enemy.userId)).toBe(
+        false,
+      );
+    },
+  );
 
   it("rejects player accounts and missing NPC templates before writing", async () => {
     const client = await getTestDatabase();

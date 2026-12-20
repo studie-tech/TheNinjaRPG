@@ -883,21 +883,23 @@ export const combatRouter = createTRPCRouter({
       // INNER LOOP: Keep updating battle state until all actions have been performed
       while (true) {
         // Update the battle to the correct activeUserId & round. Default to current user
+        const idleActorId =
+          newBattle.updatedAt > newBattle.roundStartAt ? null : newBattle.activeUserId;
+        const beforeAction = alignBattle(newBattle, actionRounds, suid);
         const {
           actor,
           actionRound,
           changedController: alignChangedBefore,
-          expiredEffects: expiredBeforeAction,
-        } = alignBattle(newBattle, actionRounds, suid);
+        } = beforeAction;
         // Record all rounds for this endpoint call
         if (!actionRounds.includes(actionRound)) {
           actionRounds.push(actionRound);
         }
 
-        // Idle alignment may finish the last survival round. The poll path ticks
-        // any outstanding effects before settlement, without granting another turn.
-        if (protectionOutcome(newBattle) && !actionPerformed)
-          return { updateClient: true };
+        // A poll can settle an idle turn only while the stored snapshot still
+        // matches. Once the batch has acted, settle its skipped turn here.
+        const protectionEnded = protectionOutcome(newBattle);
+        if (protectionEnded && !actionPerformed) return { updateClient: true };
 
         // Only allow action if it is the users turn (piloted summons & puppets are human-driven)
         const control = getTurnControl(actor, suid, newBattle);
@@ -910,7 +912,7 @@ export const combatRouter = createTRPCRouter({
           !!battle.extraState.tournamentAiOnly ||
           !!battle.extraState.kageMatch?.ai ||
           control.isAITurn;
-        if (!isUserTurn && !isAITurn) {
+        if (!protectionEnded && !isUserTurn && !isAITurn) {
           if (alignChangedBefore) {
             return {
               updateClient: true,
@@ -925,11 +927,22 @@ export const combatRouter = createTRPCRouter({
 
         // If userId, actionID, and position specified, perform user action
         const battleDescriptions: string[] = [];
-        const actionEffects: ActionEffect[] = [...expiredBeforeAction];
+        const actionEffects: ActionEffect[] = [...beforeAction.expiredEffects];
         let performedActionId: string | undefined;
         let performedByUserId: string | undefined;
         let replayAction: BattleReplayAction | undefined;
-        if (
+        if (protectionEnded) {
+          // Resolve the skipped actor's pending effects before judging survival.
+          const skipped = newBattle.usersState.find((u) => u.userId === idleActorId);
+          if (skipped) {
+            const tick = applyEffects(newBattle, skipped.userId);
+            newBattle = tick.newBattle;
+            actionEffects.push(...tick.actionEffects);
+            battleDescriptions.push(`${skipped.username} stands and does nothing.`);
+            performedActionId = "wait";
+            performedByUserId = skipped.userId;
+          }
+        } else if (
           !isAITurn &&
           isUserTurn &&
           // Bind can skip Lemu during alignment and hand control straight back.
@@ -1045,8 +1058,8 @@ export const combatRouter = createTRPCRouter({
           orphanedSummons,
           freedPuppets,
           expiredEffects,
-        } = alignBattle(newBattle, actionRounds, suid);
-        actionEffects.push(...expiredEffects);
+        } = protectionEnded ? beforeAction : alignBattle(newBattle, actionRounds, suid);
+        if (!protectionEnded) actionEffects.push(...expiredEffects);
         // Tell players why a summon left the field, rather than having it
         // silently disappear once its summoner is dead/fled/gone.
         orphanedSummons.forEach((username) => {
@@ -1073,7 +1086,7 @@ export const combatRouter = createTRPCRouter({
           const dot = description.endsWith(".");
           description += `${dot ? "" : ". "} Control returns to ${newActor.username}.`;
         }
-        if (actionPerformed && progressRound) {
+        if (actionPerformed && progressRound && !protectionEnded) {
           const dot = description.endsWith(".");
           description += `${dot ? "" : ". "} It is now ${newActor.username}'s turn.`;
         }
@@ -1159,6 +1172,7 @@ export const combatRouter = createTRPCRouter({
           AutoBattleTypes.includes(newBattle.battleType) || needsActionPlayback ? 1 : 5;
         if (
           newIsAITurn && // Continue new loop if the next actor acts autonomously
+          !protectionEnded &&
           !transformedForm && // and no new form is arriving on the field
           nActions < maxActions && // and we haven't reached the playback cap
           !result && // and the battle is not over for the user
