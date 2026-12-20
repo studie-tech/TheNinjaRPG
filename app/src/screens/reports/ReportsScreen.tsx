@@ -5,7 +5,6 @@ import { Bot, Eraser, Presentation } from "lucide-react";
 import { useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import { TERR_BOT_ID } from "@/drizzle/constants";
 import { usePendingIds } from "@/hooks/usePendingIds";
 import AvatarImage from "@/layout/Avatar";
 import Confirm from "@/layout/Confirm";
@@ -18,7 +17,12 @@ import ReportFiltering, { getFilter, useFiltering } from "@/layout/ReportFilteri
 import ParsedReportJson from "@/layout/ReportReason";
 import { useInfinitePagination } from "@/libs/pagination";
 import { showMutationToast } from "@/libs/toast";
-import { canViewDiscordLinks, isStaffRole } from "@/utils/permissions";
+import {
+  canClearReportAsStaff,
+  canViewDiscordLinks,
+  isAutomatedReport,
+  isStaffRole,
+} from "@/utils/permissions";
 import { reportCommentColor, reportCommentExplain } from "@/utils/reports";
 import { useRequiredUserData } from "@/utils/UserContext";
 
@@ -135,8 +139,8 @@ export function ReportsScreen() {
           {allReports?.flatMap((entry, i) => {
             const report = entry.UserReport;
             const reportedUser = entry.reportedUser;
-            const isAi =
-              "reporterUserId" in report && report.reporterUserId === TERR_BOT_ID;
+            const canClearAiReport =
+              isAutomatedReport(report) && canClearReportAsStaff(userData, report);
             const isClearing = clearing.ids.has(report.id);
             const isCleared = clearedReportIds.includes(report.id);
             return (
@@ -178,7 +182,7 @@ export function ReportsScreen() {
                         </div>
                       )}
                       <ParsedReportJson report={report} viewer={userData} />
-                      {isAi && !isCleared && (
+                      {canClearAiReport && !isCleared && (
                         <div className="flex flex-row p-3">
                           <div className="grow"></div>
                           <Confirm

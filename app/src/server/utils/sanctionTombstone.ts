@@ -591,7 +591,7 @@ const carryoverReportExists = (
  */
 export const updateSanctionReport = async (
   client: DrizzleClient,
-  report: Pick<UserReport, "id" | "reportedUserId">,
+  report: Pick<UserReport, "id" | "reportedUserId" | "status">,
   decision: Pick<UserReport, "status" | "adminResolved"> & { banEnd?: Date | null },
 ) => {
   const sanction = decision.status === "BAN_ACTIVATED" ? "BAN" : "SILENCE";

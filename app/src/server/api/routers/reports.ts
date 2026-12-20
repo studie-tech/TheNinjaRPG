@@ -919,7 +919,7 @@ export const reportsRouter = createTRPCRouter({
 /** Records a decision on the report and its author, then applies it to the reported user. */
 const applySanction = async (
   ctx: { drizzle: DrizzleClient; userId: string },
-  report: Pick<UserReport, "id" | "reportedUserId">,
+  report: Pick<UserReport, "id" | "reportedUserId" | "status">,
   input: { object_id: string; comment: string },
   decision: Pick<UserReport, "status" | "adminResolved"> & { banEnd: Date | null },
   flagUser: (

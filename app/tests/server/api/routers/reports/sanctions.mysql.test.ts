@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { eq, gt } from "drizzle-orm";
 import { GET as runDailyReports } from "@/app/api/daily-reports/route";
+import { TERR_BOT_ID } from "@/drizzle/constants";
 import { userData, userReport, userReportComment } from "@/drizzle/schema";
 import * as gameSettings from "@/libs/gamesettings";
 import { Pusher } from "@/libs/pusher";
@@ -10,6 +11,7 @@ import {
   noActiveReportGuard,
 } from "@/queries/reports";
 import { reportsRouter } from "@/server/api/routers/reports";
+import { updateSanctionReport } from "@/server/utils/sanctionTombstone";
 import { insertUsers } from "../../../../setup/factories";
 import { resetServerModuleStubs, stubCronAuth } from "../../../../setup/serverModules";
 import {
@@ -124,6 +126,53 @@ describeWithDatabase("moderation sanctions", () => {
     const { report, comments } = await savedDecision();
     expect(report?.status).toBe("UNVIEWED");
     expect(comments).toEqual([]);
+  });
+
+  it.each([
+    [TERR_BOT_ID, true],
+    ["player", false],
+  ] as const)(
+    "checks the stored reporter %s for owner self-clear and redacts their identity",
+    async (reporterUserId, allowed) => {
+      const db = await getTestDatabase();
+      await insertUsers([{ userId: "owner", username: "Owner", role: "OWNER" }]);
+      await insertCase({ reportedUserId: "owner", reporterUserId });
+      const owner = callerForDatabase(reportsRouter, "owner", db);
+      const detail = await owner.get({ id: "case" });
+      expect(detail?.report).toMatchObject({
+        reporterUser: null,
+        reporterUserId: null,
+        isAutomated: allowed,
+      });
+      const result = await owner.clear({
+        ...decision,
+        comment: "False positive from AI",
+      });
+      expect(result.success).toBe(allowed);
+      const { report, comments } = await savedDecision();
+      expect(report?.status).toBe(allowed ? "REPORT_CLEARED" : "UNVIEWED");
+      expect(comments).toHaveLength(allowed ? 1 : 0);
+      if (allowed)
+        expect(comments[0]).toMatchObject({
+          userId: "owner",
+          decision: "REPORT_CLEARED",
+        });
+    },
+  );
+
+  it("rejects a pending report dismissal if staff have since imposed a sanction", async () => {
+    const db = await getTestDatabase();
+    await insertCase({ reporterUserId: TERR_BOT_ID });
+    const { report } = await savedDecision();
+    const staff = callerForDatabase(reportsRouter, "staff", db);
+    expect((await staff.silence(decision)).success).toBe(true);
+    expect(
+      await updateSanctionReport(db, report!, {
+        status: "REPORT_CLEARED",
+        adminResolved: true,
+      }),
+    ).toBe(false);
+    expect((await savedDecision()).report?.status).toBe("SILENCE_ACTIVATED");
   });
 
   it("the daily job lifts a flag whose sanctions have all expired", async () => {

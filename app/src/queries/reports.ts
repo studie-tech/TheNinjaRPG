@@ -1437,7 +1437,7 @@ export const updateSanctionTombstoneForReapplySanctions = (
       ),
     );
 
-/** Execute the database statement for `updateSanctionReport`. */
+/** Match the authorized status so a pending dismissal cannot overwrite a concurrent sanction. */
 export const executeResultForUpdateSanctionReport = (
   client: Pick<DrizzleClient, "execute">,
   sources: undefined | SQL<unknown>,
@@ -1449,7 +1449,7 @@ export const executeResultForUpdateSanctionReport = (
   activeEnd: undefined | null | Date,
   sanction: "BAN" | "SILENCE",
   endsAt: Date,
-  report: { id: string },
+  report: { id: string; status: BanState },
 ) =>
   client.execute(sql`
     UPDATE ${userReport}
@@ -1463,7 +1463,7 @@ export const executeResultForUpdateSanctionReport = (
         ${decision.banEnd !== undefined ? sql`${userReport.banEnd} = ${sql.param(decision.banEnd, userReport.banEnd)},` : sql``}
         ${sanctionTombstone.sanction} = ${activeEnd ? sql`${sanction}` : sanctionTombstone.sanction},
         ${sanctionTombstone.sanctionEndsAt} = ${sql.param(endsAt, sanctionTombstone.sanctionEndsAt)}
-    WHERE ${and(eq(userReport.id, report.id), ne(userReport.status, "REPORT_CLEARED"), activeEnd ? or(and(isNull(accountDeletion.userId), isNull(storeUserIdAlias.oldUserId)), isNotNull(capturedSource.sourceId)) : undefined)}
+    WHERE ${and(eq(userReport.id, report.id), eq(userReport.status, report.status), ne(userReport.status, "REPORT_CLEARED"), activeEnd ? or(and(isNull(accountDeletion.userId), isNull(storeUserIdAlias.oldUserId)), isNotNull(capturedSource.sourceId)) : undefined)}
   `);
 
 /** Execute the database statement for `removeExpiredSanctionTombstones`. */

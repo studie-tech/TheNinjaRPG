@@ -1,5 +1,6 @@
 import { findUserReportWithUsers } from "@/queries/reports";
 import type { DrizzleClient } from "@/server/db";
+import { isAutomatedReport } from "@/utils/permissions";
 
 /**
  * Load a report or return null; hide both reporter identity fields from its subject.
@@ -12,10 +13,10 @@ export const fetchUserReport = async (
 ) => {
   const entry = await findUserReportWithUsers(client, userReportId);
   if (!entry) return null;
-  // If fetching report on yourself, hide reporter
+  const isAutomated = isAutomatedReport(entry);
   if (fetcherUserId === entry.reportedUserId) {
     entry.reporterUser = null;
     entry.reporterUserId = null;
   }
-  return entry;
+  return { ...entry, isAutomated };
 };
