@@ -2606,10 +2606,12 @@ export const itemRouter = createTRPCRouter({
       const receiptId = input.requestId
         ? cacheReceiptId(ctx.userId, input.requestId)
         : undefined;
-      // Query
+      const prepared = input.preparedHealing;
+      // Prepared heals use the profile's equipped stacks and active skills. Their
+      // heal-only guard excludes every grant that needs roll history or inactive skills.
       const [
         updatedUser,
-        useritem,
+        inventoryItem,
         allBloodlines,
         previousRolls,
         previousSageRolls,
@@ -2618,18 +2620,21 @@ export const itemRouter = createTRPCRouter({
         previousOpening,
       ] = await Promise.all([
         fetchUpdatedUser({ client: ctx.drizzle, userId: ctx.userId }),
-        fetchUserItem(ctx.drizzle, ctx.userId, input.userItemId),
-        fetchRollableBloodlines(ctx.drizzle),
-        fetchItemBloodlineRolls(ctx.drizzle, ctx.userId),
-        fetchSageModeRolls(ctx.drizzle, ctx.userId),
-        fetchSageModes(ctx.drizzle),
-        fetchUserSkills(ctx.drizzle, ctx.userId),
+        prepared ? undefined : fetchUserItem(ctx.drizzle, ctx.userId, input.userItemId),
+        prepared ? [] : fetchRollableBloodlines(ctx.drizzle),
+        prepared ? [] : fetchItemBloodlineRolls(ctx.drizzle, ctx.userId),
+        prepared ? [] : fetchSageModeRolls(ctx.drizzle, ctx.userId),
+        prepared ? [] : fetchSageModes(ctx.drizzle),
+        prepared ? [] : fetchUserSkills(ctx.drizzle, ctx.userId),
         receiptId ? findActionLogById(ctx.drizzle, receiptId) : undefined,
       ]);
       if (previousOpening)
         return readCacheReceipt(previousOpening.changes, input.userItemId);
       const { user: initialUser } = updatedUser;
       if (!initialUser) return errorResponse("User not found");
+      const useritem = prepared
+        ? initialUser.items.find((row) => row.id === input.userItemId)
+        : inventoryItem;
       // Card packs open in bed: a sleeping player stays asleep, whatever autoWakeUp says.
       const recovery = prepareActionReadiness(
         initialUser,
@@ -2645,14 +2650,13 @@ export const itemRouter = createTRPCRouter({
       const now = new Date();
       const readiness = withPassiveRegeneration(recovery, now);
       const user = readiness.user;
-      const prepared = input.preparedHealing;
       // Count queued ticks for eligibility and feedback, leaving settlement to the Energy queue.
       const healingPools =
         prepared && hasEnergyQueue(user)
           ? getCurrentHealingPools(user, getUserRegenerationGain(user, now))
           : user;
       const preparedGains =
-        prepared && isAvailablePreparedHealing(useritem, { userSkills })
+        prepared && isAvailablePreparedHealing(useritem, initialUser)
           ? previewPreparedHealing(useritem.item, healingPools)
           : undefined;
       if (
@@ -2706,7 +2710,7 @@ export const itemRouter = createTRPCRouter({
       if (useritem.craftingFinishedAt && useritem.craftingFinishedAt > new Date()) {
         return errorResponse("Cannot consume item that is being crafted");
       }
-      if (!hasRequiredSkill(useritem.item, { userSkills })) {
+      if (!prepared && !hasRequiredSkill(useritem.item, { userSkills })) {
         return errorResponse("Activate the required skill to consume this item");
       }
       if (!nonCombatConsume(useritem.item, user)) {

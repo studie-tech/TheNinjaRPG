@@ -5,6 +5,7 @@ import type { BattleUserItem } from "@/libs/combat/types";
 import {
   capturePreparedHealingStacks,
   getPreparedHealingStacks,
+  hasVisibleHealingDefinition,
   isPreparedHealingItem,
   isPreparedHealingWin,
   previewPreparedHealing,
@@ -139,6 +140,26 @@ describe("prepared PvP healing", () => {
     expect(
       maskBattle(battle, "opponent").usersState[0]?.preparedHealingStacks,
     ).toBeUndefined();
+  });
+
+  it("skips hidden and incomplete item definitions in the equipped profile", () => {
+    const item = {
+      ...healthPotion,
+      name: "Potion",
+      hidden: false,
+      requiredSkillId: null,
+      updatedAt: new Date(),
+    };
+    expect(hasVisibleHealingDefinition({ item })).toBe(true);
+    for (const change of [
+      { hidden: true },
+      { requiredSkillId: undefined },
+      { effects: undefined },
+      { name: undefined },
+      { updatedAt: undefined },
+    ]) {
+      expect(hasVisibleHealingDefinition({ item: { ...item, ...change } })).toBe(false);
+    }
   });
 
   it("uses the live quantity and never substitutes after a stack is shown", () => {

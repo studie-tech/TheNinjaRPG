@@ -149,6 +149,17 @@ export const getPreparedHealingStacks = (battle: ReturnedBattle, userId: string)
   );
 };
 
+/** Profile patches can contain partial definitions, and equipped rows include hidden items. */
+export const hasVisibleHealingDefinition = <T extends { item: Partial<Item> }>(
+  row: T,
+): row is T & { item: HealingItem & Pick<Item, "name" | "updatedAt"> } =>
+  row.item?.hidden === false &&
+  row.item.itemType === "CONSUMABLE" &&
+  row.item.requiredSkillId !== undefined &&
+  Array.isArray(row.item.effects) &&
+  !!row.item.name &&
+  row.item.updatedAt instanceof Date;
+
 /** Match the selected fight stack to its live identity and slot before offering a spend. */
 export const selectPreparedHealingStack = <
   T extends PreparedStack & Pick<UserItem, "id" | "itemId">,

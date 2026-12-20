@@ -8,7 +8,11 @@ import { REGEN_SECONDS } from "@/drizzle/constants";
 import { useConsumeItem } from "@/hooks/useItemActions";
 import { useNow } from "@/hooks/useNow";
 import type { PreparedHealingStack } from "@/libs/combat/types";
-import { getCurrentHealingPools, selectPreparedHealingStack } from "@/libs/itemHealing";
+import {
+  getCurrentHealingPools,
+  hasVisibleHealingDefinition,
+  selectPreparedHealingStack,
+} from "@/libs/itemHealing";
 import { getTimedRegenerationGain } from "@/libs/timedBuffs";
 import { regenerationBuffs } from "@/libs/titles";
 import type { UserWithRelations } from "@/routers/profile";
@@ -45,21 +49,16 @@ export const PreparedCombatHealing = ({
   const pools = isCurrentResult
     ? getCurrentHealingPools(user, getHealingRegeneration(user, now - timeDiff))
     : undefined;
-  const canHeal = !!pools && pools.curHealth < pools.maxHealth;
-  const inventory = api.item.getUserItems.useQuery(undefined, {
-    enabled: canHeal,
-    staleTime: 0,
-  });
   const descriptionId = useId();
   const [selectedId, setSelectedId] = useState<string>();
   const [healStatus, setHealStatus] = useState<"current" | "stale" | "refreshing">();
   const selection =
-    canHeal && pools && inventory.isFetchedAfterMount && !inventory.isError
-      ? selectPreparedHealingStack(prepared, inventory.data ?? [], pools, selectedId)
+    pools && pools.curHealth < pools.maxHealth
+      ? selectPreparedHealingStack(prepared, pools.items, pools, selectedId)
       : undefined;
   const row = selection?.row;
   // Freeze the displayed stack's identity for this result even if the live inventory changes.
-  if (!inventory.isFetching && row && selectedId === undefined) setSelectedId(row.id);
+  if (row && selectedId === undefined) setSelectedId(row.id);
 
   const store = useStore();
   const queryClient = useQueryClient();
@@ -107,22 +106,6 @@ export const PreparedCombatHealing = ({
       Current HP {pools.curHealth.toLocaleString()} / {pools.maxHealth.toLocaleString()}
     </span>
   );
-  // A retry without cached items returns to pending until the read settles.
-  if (canHeal && inventory.isFetchedAfterMount && !inventory.isSuccess)
-    return (
-      <div className="col-span-full flex flex-col gap-1">
-        <Button
-          className="min-h-[44px] w-full"
-          disabled={inventory.isFetching}
-          onClick={() => void inventory.refetch()}
-        >
-          {inventory.isFetching
-            ? "Loading healing items…"
-            : "Retry loading healing items"}
-        </Button>
-        {healthStatus}
-      </div>
-    );
   if (!selection || selection.row.id !== selectedId) return healthStatus || null;
   const restores = Object.entries(selection.restoration)
     .filter(([, gain]) => gain > 0)
@@ -134,7 +117,7 @@ export const PreparedCombatHealing = ({
       <Button
         className="h-auto min-h-[44px] w-full wrap-anywhere whitespace-normal"
         aria-describedby={descriptionId}
-        disabled={isConsuming || isConsumingElsewhere || inventory.isFetching}
+        disabled={isConsuming || isConsumingElsewhere}
         onClick={() => {
           if (consumingRef.current || queryClient.isMutating(mutationFilter)) return;
           consumingRef.current = true;
@@ -174,6 +157,7 @@ const selectHealingProfile = (user: NonNullable<UserWithRelations>) => ({
   raidBuffs: user.raidBuffs,
   titles: user.titles,
   userSkills: user.userSkills,
+  items: user.items.filter(hasVisibleHealingDefinition),
 });
 
 /** Count whole ticks even while the Energy queue defers their settlement. */
