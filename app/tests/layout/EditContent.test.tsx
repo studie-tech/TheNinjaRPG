@@ -3411,32 +3411,6 @@ describe("schema-derived field visibility", () => {
     expect(getObjectiveSchema("protect_ally").safeParse(draft).success).toBe(false);
   });
 
-  it("names the selector, copy count and remove button for each ally and wave", () => {
-    const objective = getObjectiveSchema("protect_ally").parse({
-      id: "protect",
-      task: "protect_ally",
-      allyAIs: [{ ids: ["guide"] }],
-      opponentAIs: [{ ids: ["raider"] }, { ids: ["scout"] }],
-    });
-    const view = render(
-      <ObjectiveFormWrapper
-        idx={0}
-        quest={{ consecutiveObjectives: true }}
-        availableTags={["protect_ally"]}
-        objective={objective}
-        objectives={[objective]}
-        setObjectives={vi.fn()}
-      />,
-    );
-    for (const row of ["Ally 1", "Wave 1", "Wave 2"]) {
-      expect(view.getByRole("button", { name: `${row} Select Entry` })).toBeTruthy();
-      expect(
-        view.getByRole("spinbutton", { name: `${row} copies per AI` }),
-      ).toBeTruthy();
-      expect(view.getByRole("button", { name: `Remove ${row}` })).toBeTruthy();
-    }
-  });
-
   const renderProtection = () => {
     const objective = getObjectiveSchema("protect_ally").parse({
       id: "protect",
@@ -3465,12 +3439,23 @@ describe("schema-derived field visibility", () => {
     return { view: render(<ProtectionForm />), objective, onChange };
   };
 
-  it("shows errors beside a protection row until the draft is corrected", async () => {
+  it("names protection row controls and shows errors until the draft is corrected", async () => {
     vi.spyOn(api.profile.getAllAiNames, "useQuery").mockReturnValue({
       data: [{ userId: "raider", username: "Raider", level: 1 }] as never,
     });
     const { view } = renderProtection();
     fireEvent.click(view.getByRole("button", { name: "Add Wave" }));
+    for (const [row, selection] of [
+      ["Ally 1", "Select Entry"],
+      ["Wave 1", "lvl 1: Raider"],
+      ["Wave 2", "Select Entry"],
+    ]) {
+      expect(view.getByRole("button", { name: `${row} ${selection}` })).toBeTruthy();
+      expect(
+        view.getByRole("spinbutton", { name: `${row} copies per AI` }),
+      ).toBeTruthy();
+      expect(view.getByRole("button", { name: `Remove ${row}` })).toBeTruthy();
+    }
     expect(await view.findByText(/Wave 2.*Choose an AI/)).toBeTruthy();
     const copies = view.getByRole("spinbutton", { name: "Wave 2 copies per AI" });
     for (const value of ["0", "1.5"]) {
