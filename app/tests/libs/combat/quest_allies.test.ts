@@ -25,6 +25,7 @@ import {
 import { maskBattle } from "@/libs/combat/masking";
 import { getBattleSpawnLocations, supportsNpcAllies } from "@/libs/combat/participants";
 import { calcBattleResult } from "@/libs/combat/settlement";
+import { alignBattle } from "@/libs/combat/turn";
 import type { BattleUserState } from "@/libs/combat/types";
 import { getDistanceToClosestEnemy } from "@/libs/combat/util";
 import { TerrainHex } from "@/libs/hexgrid";
@@ -141,6 +142,53 @@ describe("quest ally teams", () => {
       );
     }
   });
+  it.each([
+    [1, 0],
+    [1, 2],
+    [2, 0],
+  ] as const)(
+    "waits for a wave arriving in survival round %i with initiative %i",
+    (survivalRounds, initiative) => {
+      const battle = scenario("QUEST", 0);
+      const hero = battle.usersState[0]!;
+      const guide = battle.usersState[1]!;
+      const arrival = makeBattleUser("reinforcement", {
+        direction: "right",
+        isAi: true,
+        initiative,
+      });
+      const atBoundary = survivalRounds === 2;
+      Object.assign(hero, { initiative: 3, round: atBoundary ? 1 : 0 });
+      Object.assign(guide, { initiative: 1, round: 0 });
+      Object.assign(battle, {
+        width: 12,
+        height: 10,
+        activeUserId: atBoundary ? "guide" : "hero",
+      });
+      battle.extraState.protection = { allyIds: ["guide"], waves: 2, survivalRounds };
+      battle.extraState.encounter = {
+        wave: 1,
+        waveStartedRound: 0,
+        pendingWaves: [{ users: [arrival], effects: [], delayRounds: 0 }],
+      };
+      const endTurn = (actor: BattleUserState) => {
+        expect(battle.activeUserId).toBe(actor.userId);
+        actor.actionPoints = 0;
+        alignBattle(battle, [], "hero");
+      };
+
+      // The hero clears wave one mid-round or the guide clears it on the last turn.
+      endTurn(atBoundary ? guide : hero);
+      expect(battle.round).toBe(survivalRounds);
+      expect(advanceEncounterWave(battle)).toBe(true);
+      if (atBoundary) endTurn(hero);
+      endTurn(guide);
+      expect(calcBattleResult(battle, "hero", [])).toBeNull();
+      endTurn(arrival);
+      expect(calcBattleResult(battle, "hero", [])?.outcome).toBe("Won");
+    },
+  );
+
   it("ends a protection attempt on ally loss with the hero still alive", () => {
     const battle = scenario("QUEST");
     battle.extraState.protection = { allyIds: ["guide"], waves: 1 };
