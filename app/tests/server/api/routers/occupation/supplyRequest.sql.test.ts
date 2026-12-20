@@ -276,10 +276,11 @@ describeWithDatabase("daily supply requests", () => {
     expect((await getTask()).task).toBeUndefined();
     await db.update(quest).set({ gatheringRank: "D RANK" });
     const { task, owned } = await getTask();
-    expect(task?.itemId).toBe("herb");
-    expect(task?.quantity).toBeGreaterThanOrEqual(50);
-    expect(task?.quantity).toBeLessThanOrEqual(100);
-    expect(task?.experience).toBe(task!.quantity * 60);
+    if (!task) throw new Error("Missing gathering task");
+    expect(task.itemId).toBe("herb");
+    expect(task.quantity).toBeGreaterThanOrEqual(50);
+    expect(task.quantity).toBeLessThanOrEqual(100);
+    expect(task.experience).toBe(task.quantity * 60);
     expect(owned).toBe(250);
     expect((await requireUser(owner)).professionTaskTargets?.GATHERING?.itemId).toBe(
       "herb",
