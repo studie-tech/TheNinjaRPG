@@ -205,6 +205,19 @@ describe("quest ally teams", () => {
     battle.usersState[1]!.curHealth = 0;
     expect(calcBattleResult(battle, "hero", [])?.outcome).toBe("Lost");
   });
+
+  it.each([
+    ["ordinary", "Draw"],
+    ["protection", "Lost"],
+  ] as const)("settles a full wipe during %s combat as %s", (mode, outcome) => {
+    const battle = scenario("QUEST");
+    if (mode === "protection") {
+      battle.extraState.protection = { allyIds: ["guide"], waves: 1 };
+    }
+    for (const user of battle.usersState) user.curHealth = 0;
+    expect(calcBattleResult(battle, "hero", [])?.outcome).toBe(outcome);
+  });
+
   it("limits authored NPC allies to quest objectives and overworld fights", () => {
     expect(BattleTypes.filter(supportsNpcAllies)).toEqual(["QUEST", "OVERWORLD"]);
   });

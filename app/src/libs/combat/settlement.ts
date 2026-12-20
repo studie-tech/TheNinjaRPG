@@ -230,7 +230,7 @@ export const calcBattleResult = (
       // Figure outcome status from battle
       const outcome = user.fledBattle
         ? "Fled"
-        : totalAlive > 0
+        : totalAlive > 0 || protection === "Lost"
           ? didWin
             ? "Won"
             : "Lost"
