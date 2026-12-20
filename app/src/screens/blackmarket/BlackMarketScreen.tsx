@@ -543,6 +543,8 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
   ];
 
   if (!showIdentities) columns.splice(0, 2);
+  // Public offers are never restricted, so that column would always be empty.
+  else if (audience === "Public") columns.splice(1, 1);
   // Dynamic columns
   if (showActive) {
     columns.push({ key: "actions", header: "Actions", type: "jsx" });
