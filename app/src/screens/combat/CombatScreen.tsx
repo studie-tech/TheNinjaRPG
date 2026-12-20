@@ -1152,7 +1152,7 @@ const ProtectionStatus = ({ live }: { live: ReturnedBattle }) => {
         .filter((u) => protection.allyIds.includes(u.userId))
         .map((u) => (
           <span key={u.userId}>
-            {u.username} · {Math.ceil(u.curHealth)} HP
+            {u.username} · {Math.round(u.curHealth)} HP
           </span>
         ))}
       <span className="ml-auto">
