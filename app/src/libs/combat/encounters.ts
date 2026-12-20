@@ -67,11 +67,9 @@ export const advanceEncounterWave = (battle: CompleteBattle, ended = false) => {
     if (!p) return;
     u.longitude = p.x;
     u.latitude = p.y;
-    // A survival round must include the new attackers, even when alignment
-    // advanced the round before spawning this wave. The marker tracks completed turns.
-    u.round = battle.extraState.protection?.survivalRounds
-      ? battle.round - 1
-      : battle.round;
+    // The marker tracks completed turns. Protection waves act in their arrival
+    // round, even when alignment advanced the round just before the spawn.
+    u.round = battle.extraState.protection ? battle.round - 1 : battle.round;
     u.updatedAt = new Date();
     battle.groundEffects = battle.groundEffects.filter(
       (e) => e.type !== "barrier" || !occupiesCombatTile(u, e.longitude, e.latitude),

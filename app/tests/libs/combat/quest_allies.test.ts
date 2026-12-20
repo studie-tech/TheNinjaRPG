@@ -143,12 +143,15 @@ describe("quest ally teams", () => {
     }
   });
   it.each([
-    [1, 0],
-    [1, 2],
-    [2, 0],
+    ["survival", 1, 0],
+    ["survival", 1, 2],
+    ["survival", 2, 0],
+    ["defeat all", 1, 0],
+    ["defeat all", 1, 2],
+    ["defeat all", 2, 0],
   ] as const)(
-    "waits for a wave arriving in survival round %i with initiative %i",
-    (survivalRounds, initiative) => {
+    "%s gives reinforcements a turn in arrival round %i with initiative %i",
+    (mode, arrivalRound, initiative) => {
       const battle = scenario("QUEST", 0);
       const hero = battle.usersState[0]!;
       const guide = battle.usersState[1]!;
@@ -157,7 +160,7 @@ describe("quest ally teams", () => {
         isAi: true,
         initiative,
       });
-      const atBoundary = survivalRounds === 2;
+      const atBoundary = arrivalRound === 2;
       Object.assign(hero, { initiative: 3, round: atBoundary ? 1 : 0 });
       Object.assign(guide, { initiative: 1, round: 0 });
       Object.assign(battle, {
@@ -165,7 +168,11 @@ describe("quest ally teams", () => {
         height: 10,
         activeUserId: atBoundary ? "guide" : "hero",
       });
-      battle.extraState.protection = { allyIds: ["guide"], waves: 2, survivalRounds };
+      battle.extraState.protection = {
+        allyIds: ["guide"],
+        waves: 2,
+        survivalRounds: mode === "survival" ? arrivalRound : undefined,
+      };
       battle.extraState.encounter = {
         wave: 1,
         waveStartedRound: 0,
@@ -179,13 +186,16 @@ describe("quest ally teams", () => {
 
       // The hero clears wave one mid-round or the guide clears it on the last turn.
       endTurn(atBoundary ? guide : hero);
-      expect(battle.round).toBe(survivalRounds);
+      expect(battle.round).toBe(arrivalRound);
       expect(advanceEncounterWave(battle)).toBe(true);
       if (atBoundary) endTurn(hero);
       endTurn(guide);
       expect(calcBattleResult(battle, "hero", [])).toBeNull();
+      expect(battle.round).toBe(arrivalRound);
       endTurn(arrival);
-      expect(calcBattleResult(battle, "hero", [])?.outcome).toBe("Won");
+      expect(calcBattleResult(battle, "hero", [])?.outcome).toBe(
+        mode === "survival" ? "Won" : undefined,
+      );
     },
   );
 

@@ -1885,12 +1885,9 @@ const findNextInBattleUserId = (
 ): string | undefined => {
   const { usersState, round: battleRound } = battle;
   const curIdx = inBattleUserIds.indexOf(activeUserId ?? "");
-  // A survival wave can join behind the active fighter in initiative order.
+  // A protection wave can join behind the active fighter in initiative order.
   // Walk past completed turns when wrapping around to those reinforcements.
-  if (
-    curIdx >= 0 &&
-    (progressRound || !battle.extraState?.protection?.survivalRounds)
-  ) {
+  if (curIdx >= 0 && (progressRound || !battle.extraState?.protection)) {
     return inBattleUserIds[(curIdx + 1) % inBattleUserIds.length];
   }
   if (activeUserId) {
