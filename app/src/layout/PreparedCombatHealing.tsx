@@ -99,15 +99,16 @@ export const PreparedCombatHealing = ({
   // A failed settlement read leaves the profile in this battle before a stack is selected.
   const settlementFailed = profileStatus === "error" && user?.battleId === battleId;
   if (!pools && !settlementFailed) return null;
-  // Retry only the profile read, including when a spent stack is gone.
-  if (!pools || healStatus === "stale" || isRefreshing)
+  // A rejected spend can leave the settled profile showing a stale quantity.
+  const staleStack = profileStatus === "error" && !!selection;
+  if (!pools || staleStack || healStatus === "stale" || isRefreshing)
     return (
       <div className="col-span-full flex flex-col gap-1">
         <Button
           className="min-h-[44px] w-full"
           disabled={isRefreshing}
           onClick={async () => {
-            if (settlementFailed) {
+            if (!held) {
               setIsRetryingSettlement(true);
               await refreshUser();
               setIsRetryingSettlement(false);

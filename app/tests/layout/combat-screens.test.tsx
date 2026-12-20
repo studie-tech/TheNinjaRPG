@@ -770,7 +770,7 @@ describe("combat result screen", () => {
     return { finished, player, settlement, first, item };
   };
 
-  it("retries a failed settlement read in place before offering the prepared potion", async () => {
+  it("retries failed settlement and stack reads before offering the prepared potion", async () => {
     const { finished, player } = makePreparedHealingResult();
     stub(consumptionCache, "useItemConsumptionCacheUpdate", () => ({}));
     const pending = deferred<boolean>();
@@ -791,6 +791,16 @@ describe("combat result screen", () => {
     mockUserContextValue(() => ({ ...context, data: player, status: "success" }));
     pending.resolve(true);
     await view.findByRole("button", { name: "Use Potion" });
+    // A rejected quantity can leave a settled profile in the cache after a failed read.
+    mockUserContextValue(() => ({ ...context, data: player }));
+    rerender(finished);
+    expect(view.queryByText("Use Potion")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Refresh HP" }));
+    expect(refreshUser).toHaveBeenCalledTimes(2);
+    player.items[0]!.quantity = 1;
+    mockUserContextValue(() => ({ ...context, data: player, status: "success" }));
+    rerender(finished);
+    await view.findByText("+15 HP · 1 remaining");
     expect(state.consume).not.toHaveBeenCalled();
     expect(state.push).not.toHaveBeenCalled();
   });
