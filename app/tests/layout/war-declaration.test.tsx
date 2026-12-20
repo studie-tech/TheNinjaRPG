@@ -84,6 +84,7 @@ const structures = [
   { id: "training", name: "Training Grounds", route: "/traininggrounds" },
   { id: "town", name: "Town Hall", route: "/townhall" },
 ] as VillageStructure[];
+const queryStructures = vi.fn(() => ({ data: structures }));
 let user: NonNullable<UserWithRelations>;
 let ownsSector = false;
 let relationshipStatus: VillageAlliance["status"] = "ENEMY";
@@ -131,7 +132,7 @@ beforeEach(() => {
       },
     },
     village: {
-      getVillageStructures: { useQuery: () => ({ data: structures }) },
+      getVillageStructures: { useQuery: queryStructures },
       releaseSector,
       leaveAlliance,
       declareEnemy,
@@ -266,6 +267,10 @@ describe("war declaration targets", () => {
   it("declares ordinary village wars against the Town Hall", () => {
     const view = mount();
     fireEvent.click(view.getByRole("button", { name: "Target tile" }));
+    expect(queryStructures).toHaveBeenLastCalledWith(
+      { villageId: target.id },
+      expect.objectContaining({ enabled: false }),
+    );
     fireEvent.click(view.getByRole("button", { name: "Declare War" }));
     expect(declare).toHaveBeenCalledTimes(1);
     expect(declare).toHaveBeenCalledWith({
@@ -361,6 +366,10 @@ describe("war declaration targets", () => {
     user = { ...user, isOutlaw: true, village: { ...own, type: "HIDEOUT" } };
     const view = mount();
     fireEvent.click(view.getByRole("button", { name: "Target tile" }));
+    expect(queryStructures).toHaveBeenLastCalledWith(
+      { villageId: target.id },
+      expect.objectContaining({ enabled: true }),
+    );
     const selector = view.getAllByRole("combobox", { name: "Structure" }).at(-1)!;
     expect((selector as HTMLSelectElement).value).toBe("/missionhall");
     expect(view.queryByRole("option", { name: "Town Hall" })).toBeNull();

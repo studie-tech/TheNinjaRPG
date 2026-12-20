@@ -107,17 +107,18 @@ export const WarMap: React.FC<{
   if (status === "ALLY") textColor = "text-green-600";
   if (status === "ENEMY") textColor = "text-red-600";
   const isReserved = MAP_RESERVED_SECTORS.includes(targetSector ?? 0);
+  const isRaidDialogOpen = !!sectorVillage?.id && user.isOutlaw && showModal;
 
   // Queries
   const { data: structures } = api.village.getVillageStructures.useQuery(
     { villageId: sectorVillage?.id ?? "" },
-    { enabled: !!sectorVillage?.id },
+    { enabled: isRaidDialogOpen },
   );
 
   const { data: raidOptions, isFetching: isLoadingRaidOptions } =
     api.war.getRaidOptions.useQuery(
       { userVillageId: user.villageId ?? "", targetVillageId: sectorVillage?.id ?? "" },
-      { enabled: !!sectorVillage && user.isOutlaw && showModal },
+      { enabled: isRaidDialogOpen },
     );
   const raidBlock = raidOptions?.find(
     (option) => option.route === structureRoute,
@@ -387,9 +388,7 @@ export const WarMap: React.FC<{
           }
           isLoading={isLoading}
           proceedDisabled={
-            user.isOutlaw &&
-            !!sectorVillage &&
-            (isLoadingRaidOptions || !raidOptions || !!raidBlock)
+            isRaidDialogOpen && (isLoadingRaidOptions || !raidOptions || !!raidBlock)
           }
         >
           {actionFeedback.feedback && (
