@@ -3378,6 +3378,32 @@ describe("schema-derived field visibility", () => {
     expect(labels(view.container)).toEqual([...expected]);
   });
 
+  it("names the selector, copy count and remove button for each ally and wave", () => {
+    const objective = getObjectiveSchema("protect_ally").parse({
+      id: "protect",
+      task: "protect_ally",
+      allyAIs: [{ ids: ["guide"] }],
+      opponentAIs: [{ ids: ["raider"] }, { ids: ["scout"] }],
+    });
+    const view = render(
+      <ObjectiveFormWrapper
+        idx={0}
+        quest={{ consecutiveObjectives: true }}
+        availableTags={["protect_ally"]}
+        objective={objective}
+        objectives={[objective]}
+        setObjectives={vi.fn()}
+      />,
+    );
+    for (const row of ["Ally 1", "Wave 1", "Wave 2"]) {
+      expect(view.getByRole("button", { name: `${row} Select Entry` })).toBeTruthy();
+      expect(
+        view.getByRole("spinbutton", { name: `${row} copies per AI` }),
+      ).toBeTruthy();
+      expect(view.getByRole("button", { name: `Remove ${row}` })).toBeTruthy();
+    }
+  });
+
   it("repairs an invalid round count when switching to defeat all attackers", async () => {
     const objective = getObjectiveSchema("protect_ally").parse({
       id: "protect",

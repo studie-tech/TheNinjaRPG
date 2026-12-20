@@ -1457,21 +1457,29 @@ export const EditContent = <
                           <FormItem className="flex flex-col py-4">
                             <FormLabel>{fieldLabel(formEntry, id)}</FormLabel>
                             <div className="flex flex-col gap-2">
-                              {valueArr.map((entry, entryIdx) => (
-                                <div
+                              {valueArr.map((entry, entryIdx) => {
+                                const rowLabel = formEntry.entryLabel &&
+                                  `${formEntry.entryLabel} ${entryIdx + 1}`;
+                                const selection = options
+                                  .filter((option) => entry.ids.includes(option.value))
+                                  .map((option) => option.label)
+                                  .join(", ") || "Select Entry";
+                                const copiesLabel = rowLabel && `${rowLabel} copies per AI`;
+                                return <div
                                   key={`db-value-${entryIdx}-${entry.ids.join("-")}`}
                                   className="flex items-center gap-2"
                                 >
-                                  {formEntry.entryLabel && <span className="shrink-0 text-sm">{formEntry.entryLabel} {entryIdx + 1}</span>}
+                                  {rowLabel && <span className="shrink-0 text-sm">{rowLabel}</span>}
                                   {/* Dropdown for db_value */}
                                   <Popover>
                                     <PopoverTrigger asChild>
                                       <Button
                                         variant="outline"
                                         type="button"
+                                        aria-label={rowLabel && `${rowLabel} ${selection}`}
                                         className="min-w-0 flex-1 justify-between"
                                       >
-                                        <span className="truncate">{options.filter((o) => entry.ids.includes(o.value)).map((o) => o.label).join(", ") || "Select Entry"}</span>
+                                        <span className="truncate">{selection}</span>
                                         <ChevronsUpDown className="ml-2 h-4 w-4 opacity-50" />
                                       </Button>
                                     </PopoverTrigger>
@@ -1528,7 +1536,8 @@ export const EditContent = <
                                       min={0}
                                       max={isRewardItems ? 100 : undefined}
                                       className="w-20"
-                                      title={isRewardItems ? "Drop chance %" : "Number"}
+                                      aria-label={copiesLabel}
+                                      title={copiesLabel ?? (isRewardItems ? "Drop chance %" : "Number")}
                                       placeholder={isRewardItems ? "%" : "#"}
                                       value={entry.number}
                                       onValueChange={(value) => {
@@ -1568,6 +1577,7 @@ export const EditContent = <
                                   <Button
                                     type="button"
                                     variant="ghost"
+                                    aria-label={rowLabel && `Remove ${rowLabel}`}
                                     className="p-1"
                                     onClick={() => {
                                       const updated = valueArr.filter(
@@ -1578,8 +1588,8 @@ export const EditContent = <
                                   >
                                     <X className="h-4 w-4" />
                                   </Button>
-                                </div>
-                              ))}
+                                </div>;
+                              })}
                               <Button
                                 type="button"
                                 variant="secondary"
