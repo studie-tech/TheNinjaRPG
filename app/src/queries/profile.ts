@@ -2081,6 +2081,31 @@ export const deleteUserItemForApplyUserContentChanges = (
     .delete(userItem)
     .where(and(eq(userItem.userId, userId), inArray(userItem.itemId, deletedItemIds)));
 
+/** Only remove the copies a staff member reviewed. Concurrent grants must survive the edit. */
+export const deleteReviewedUserItems = (
+  client: Pick<DrizzleClient, "delete">,
+  userId: string,
+  rows: { id: string; itemId: string; quantity: number }[],
+) =>
+  client
+    .delete(userItem)
+    .where(
+      and(
+        eq(userItem.userId, userId),
+        rows.length
+          ? or(
+              ...rows.map((row) =>
+                and(
+                  eq(userItem.id, row.id),
+                  eq(userItem.itemId, row.itemId),
+                  eq(userItem.quantity, row.quantity),
+                ),
+              ),
+            )
+          : sql`false`,
+      ),
+    );
+
 /** Build the `userJutsu` insert for `applyUserContentChanges`, updating duplicate keys. */
 export const insertUserJutsuForApplyUserContentChanges = (
   client: Pick<DrizzleClient, "insert">,

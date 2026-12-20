@@ -193,6 +193,41 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     ]);
   });
 
+  it("records only the reviewed copies removed after an overlapping edit", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(item)
+      .set({ trackHistory: true })
+      .where(eq(item.id, "inventory-item"));
+    await db.insert(userItem).values({
+      id: "already-removed",
+      itemId: "inventory-item",
+      userId: OWNER,
+      quantity: 4,
+    });
+    vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementationOnce(
+      async () => {
+        await db.delete(userItem).where(eq(userItem.id, "already-removed"));
+        await db.insert(userItem).values({
+          id: "new-grant",
+          itemId: "inventory-item",
+          userId: OWNER,
+          quantity: 9,
+        });
+        return { allowUpdate: true, comment: "" };
+      },
+    );
+    const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+      id: OWNER,
+      data: editData({ items: [] }),
+    });
+    expect(result.success).toBe(true);
+    expect((await inventory()).items).toMatchObject([{ id: "new-grant", quantity: 9 }]);
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      { userId: OWNER, kind: "DELETE", itemId: "inventory-item", quantity: 7 },
+    ]);
+  });
+
   it("clears explicitly supplied jutsus while preserving omitted items", async () => {
     const before = await inventory();
     const result = await (await callerFor(profileRouter, STAFF)).updateUser({

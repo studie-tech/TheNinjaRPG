@@ -197,6 +197,7 @@ import { fetchKageReplacement } from "@/queries/kage";
 import {
   BOOTSTRAP_QUEST_TYPES,
   countUsersActiveInLastDay,
+  deleteReviewedUserItems,
   deleteUserAttributeForDeleteAttribute,
   deleteUserBlackListForToggleBlacklistEntry,
   deleteUserItemForApplyUserContentChanges,
@@ -2954,7 +2955,7 @@ export const applyUserContentChanges = async (props: {
   /** AI loadout edits are content changes, not inventory transactions. */
   editor?: {
     userId: string;
-    items: { itemId: string; quantity: number }[];
+    items: Pick<UserItem, "id" | "itemId" | "quantity">[];
     trackedIds: string[];
     reason: string;
   };
@@ -2967,10 +2968,16 @@ export const applyUserContentChanges = async (props: {
     insertedJutsuIds,
     insertedItemIds,
   } = props;
-  const [deleted, inserted] = await Promise.all([
-    deletedItemIds.length
-      ? deleteUserItemForApplyUserContentChanges(client, userId, deletedItemIds)
-      : undefined,
+  const { editor } = props;
+  const removed =
+    editor?.items.filter((row) => deletedItemIds.includes(row.itemId)) ?? [];
+  const tracked = removed.filter((row) => editor?.trackedIds.includes(row.itemId));
+  const untracked = removed.filter((row) => !editor?.trackedIds.includes(row.itemId));
+  const staff = { userId, otherUserId: editor?.userId, detail: editor?.reason };
+  const history: ItemHistoryEntry[] = [];
+  // One affected-row count per tracked copy distinguishes partial removals when edits overlap.
+  // Keep the remaining stacks in a single delete and preserve the AI loadout path.
+  const writes = await Promise.allSettled([
     insertedItemIds.length
       ? insertUserItemForApplyUserContentChanges(client, insertedItemIds, userId)
       : undefined,
@@ -2980,33 +2987,36 @@ export const applyUserContentChanges = async (props: {
     insertedJutsuIds.length
       ? insertUserJutsuForApplyUserContentChanges(client, insertedJutsuIds, userId)
       : undefined,
-  ]);
-  const { editor } = props;
-  if (!editor?.trackedIds.length) return;
-  // A staff removal deletes whole stacks. Only attribute quantities when the
-  // affected row count still matches the editor's inventory snapshot.
-  const removed = editor.items.filter((row) => deletedItemIds.includes(row.itemId));
-  await recordItemHistory(
-    client,
-    editor.trackedIds.flatMap((itemId): ItemHistoryEntry[] => {
-      const staff = {
-        itemId,
-        userId,
-        otherUserId: editor.userId,
-        detail: editor.reason,
-      };
-      const granted = insertedItemIds.filter((id) => id === itemId).length;
-      if (granted && inserted?.rowsAffected === insertedItemIds.length)
-        return [{ ...staff, kind: "STAFF_GRANT", quantity: granted }];
-      const quantity = removed.reduce(
-        (sum, row) => (row.itemId === itemId ? sum + Math.abs(row.quantity) : sum),
-        0,
-      );
-      return quantity && deleted?.rowsAffected === removed.length
-        ? [{ ...staff, kind: "DELETE", quantity }]
-        : [];
+    !editor && deletedItemIds.length
+      ? deleteUserItemForApplyUserContentChanges(client, userId, deletedItemIds)
+      : undefined,
+    untracked.length ? deleteReviewedUserItems(client, userId, untracked) : undefined,
+    ...tracked.map(async (row) => {
+      const result = await deleteReviewedUserItems(client, userId, [row]);
+      if (result.rowsAffected === 1 && row.quantity) {
+        history.push({
+          ...staff,
+          itemId: row.itemId,
+          referenceId: row.id,
+          kind: "DELETE",
+          quantity: Math.abs(row.quantity),
+        });
+      }
     }),
-  );
+  ]);
+  const [inserted] = writes;
+  if (
+    inserted.status === "fulfilled" &&
+    inserted.value?.rowsAffected === insertedItemIds.length
+  ) {
+    for (const itemId of editor?.trackedIds ?? []) {
+      const quantity = insertedItemIds.filter((id) => id === itemId).length;
+      if (quantity) history.push({ ...staff, itemId, kind: "STAFF_GRANT", quantity });
+    }
+  }
+  if (history.length) await recordItemHistory(client, history);
+  const failure = writes.find((result) => result.status === "rejected");
+  if (failure) throw failure.reason;
 };
 
 export const updateUserContent = async (props: {
