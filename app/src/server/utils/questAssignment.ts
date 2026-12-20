@@ -31,6 +31,7 @@ import {
   isManagedQuestRun,
 } from "@/libs/questRun";
 import { availableQuestLetterRanks } from "@/libs/rank";
+import { getUserRegenerationGain } from "@/libs/regeneration";
 import {
   fetchQuestEntryInventory,
   type fetchUserQuestByQuestId,
@@ -59,11 +60,7 @@ import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { hydrateQuestCollections } from "@/server/utils/questCollections";
 import { getQuestEntryCharges, payQuestEntryAtStart } from "@/server/utils/questEntry";
 import { removeQuestTrackerByQuestId } from "@/server/utils/questRewards";
-import {
-  getUserRegenerationGain,
-  regenTicksSql,
-  userRegenerationGainSql,
-} from "@/server/utils/regeneration";
+import { regenTicksSql, userRegenerationGainSql } from "@/server/utils/regeneration";
 import { fetchPublishedSectorMaps } from "@/server/utils/sectorMap";
 import { chunkArray } from "@/utils/array";
 import { canPlayHiddenQuests, getContentRole } from "@/utils/permissions";

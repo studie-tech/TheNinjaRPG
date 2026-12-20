@@ -77,9 +77,15 @@ export const combatPresentedLogVersionAtom = atom<number | undefined>(undefined)
  */
 export const userBattleAtom = atom<ReturnedBattle | undefined>(undefined);
 
-/** The held result whose sidebar pools follow the refreshed profile. */
-export const liveCombatResultPoolsAtom = atom<
-  { battleId: string; userId: string } | undefined
+/** Keep a held result's selected stack and HP recovery state across combat layout changes. */
+export const combatResultHealingAtom = atom<
+  | {
+      battleId: string;
+      userId: string;
+      selectedId: string;
+      status: "ready" | "current" | "stale" | "refreshing";
+    }
+  | undefined
 >(undefined);
 
 /**

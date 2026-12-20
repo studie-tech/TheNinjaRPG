@@ -432,6 +432,7 @@ export type BattleUserItem = {
   variantName?: string | null; // pre-resolved from variant at battle init
 };
 
+/** Identity and slot of an equipped healing stack when combat starts. */
 export type PreparedHealingStack = Pick<BattleUserItem, "id" | "itemId" | "equipped">;
 
 /**
@@ -684,7 +685,7 @@ export type DroppedItem = {
  * Result type for users when battle is ended
  */
 export type CombatResult = {
-  /** Persisted post-combat marker confirming the player and item writes succeeded. */
+  /** Post-combat marker confirming the player update succeeded. */
   preparedHealingSettlement?: Date;
   hunting?: HuntingReceipt;
   pvpExperience?: number;

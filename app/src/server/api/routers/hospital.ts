@@ -22,6 +22,7 @@ import {
 import { getServerPusher, updateUserOnMap } from "@/libs/pusher";
 import { filterQuestTrackersForDbPersist, getNewTrackers } from "@/libs/quest";
 import { hasRequiredRank } from "@/libs/rank";
+import { getUserRegenerationGain } from "@/libs/regeneration";
 import { getTerritoryWarBoost } from "@/libs/territoryWar";
 import {
   executeResultForUserHeal,
@@ -46,10 +47,7 @@ import {
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { pushActivityUpdate } from "@/server/utils/push/liveActivity";
-import {
-  getUserRegenerationGain,
-  userRegenerationGainSql,
-} from "@/server/utils/regeneration";
+import { userRegenerationGainSql } from "@/server/utils/regeneration";
 import { flushSafe } from "@/server/utils/sentry";
 import { findRelationship } from "@/utils/alliance";
 import { secondsFromDate } from "@/utils/time";

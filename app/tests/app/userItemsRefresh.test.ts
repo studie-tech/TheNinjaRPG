@@ -17,7 +17,6 @@ import {
 } from "@/libs/itemConsumption";
 import { reportableQuestNotifications } from "@/libs/travel";
 import { prepareQueryUpdate, updateQueryCache } from "@/utils/queryCache";
-import { deferred } from "../setup/deferred";
 
 const sourceRoot = join(import.meta.dirname, "../../src");
 const read = (file: string) => readFileSync(join(sourceRoot, file), "utf8");
@@ -452,115 +451,6 @@ describe("inventory pages", () => {
       expect(invalidateProfile).not.toHaveBeenCalled();
     });
   }
-
-  it.each([
-    { applied: true, refreshed: false },
-    { applied: false, refreshed: true },
-    { applied: false, refreshed: false },
-    { applied: false, refreshed: true, lostResponse: true },
-    { applied: false, refreshed: false, lostResponse: true },
-  ])("checks prepared healing with %j", async (scenario) => {
-    const { applied, refreshed } = scenario;
-    const callbacks = read("hooks/useItemActions.ts").match(
-      /api\.item\.consume\.useMutation\((\{[\s\S]*?\n {2}\})\);/,
-    )?.[1];
-    if (!callbacks) throw new Error("Consume callbacks were not found");
-
-    const profile = deferred<boolean>();
-    const inventory = deferred();
-    const updateConsumption = vi.fn(() => inventory.promise);
-    const onHealingProfile = vi.fn();
-    const showMutationToast = vi.fn();
-    const updateUser = vi.fn(() => profile.promise);
-    const refreshUser = vi.fn(async () => refreshed);
-    const options = new Function(
-      "bindings",
-      `const { finishItemConsumeRequest, userId, onSettled, onHealingProfile, getItemConsumeErrorMessage, useritem,
-        showMutationToast, updateUser, updateConsumption, refreshUser } = bindings;
-        return (${callbacks});`,
-    )({
-      finishItemConsumeRequest,
-      userId: "recipient",
-      onSettled: vi.fn(),
-      onHealingProfile,
-      getItemConsumeErrorMessage,
-      showMutationToast,
-      updateUser,
-      refreshUser,
-      updateConsumption,
-    }) as {
-      onError: (
-        error: Error,
-        input: RouterInputs["item"]["consume"],
-        context: { consumption: unknown },
-      ) => Promise<void>;
-      onSuccess: (
-        result: { success: boolean; message: string },
-        input: RouterInputs["item"]["consume"],
-        context: { userRevision: number; consumption: unknown },
-      ) => Promise<void>;
-    };
-    const at = new Date();
-    const result = {
-      success: true,
-      message: "You used Potion",
-      notifications: ["You healed 15 HP", "You healed 5 CP"],
-    };
-    const snapshot = prepareConsumptionUpdate();
-    const input: RouterInputs["item"]["consume"] = {
-      userItemId: "potion",
-      preparedHealing: {
-        settlement: at,
-        slot: "ITEM_1",
-        quantity: 2,
-        itemUpdatedAt: at,
-      },
-    };
-    if ("lostResponse" in scenario) {
-      refreshUser.mockImplementationOnce(() => profile.promise);
-      const settled = options.onError(new Error("Failed to fetch"), input, {
-        consumption: snapshot,
-      });
-      expect(refreshUser).toHaveBeenCalledTimes(1);
-      expect(updateConsumption).toHaveBeenCalledWith(undefined, snapshot, false);
-      inventory.resolve();
-      await inventory.promise;
-      expect(onHealingProfile).not.toHaveBeenCalled();
-      profile.resolve(refreshed);
-      await settled;
-      expect(onHealingProfile).toHaveBeenCalledTimes(1);
-      expect(onHealingProfile).toHaveBeenCalledWith(refreshed);
-      expect(showMutationToast).toHaveBeenCalledWith({
-        success: false,
-        message:
-          "Could not confirm item use. Refresh your inventory to check the result.",
-      });
-      return;
-    }
-    const settled = options.onSuccess(result, input, {
-      userRevision: 17,
-      consumption: snapshot,
-    });
-    expect(showMutationToast).toHaveBeenCalledWith(
-      { ...result, message: "You used Potion · You healed 15 HP · You healed 5 CP" },
-      { hideSuccess: false },
-    );
-    expect(updateConsumption).not.toHaveBeenCalled();
-    expect(onHealingProfile).not.toHaveBeenCalled();
-
-    expect(updateUser).toHaveBeenCalledWith(result, { revision: 17, refetch: false });
-    profile.resolve(applied);
-    await waitFor(() =>
-      expect(updateConsumption).toHaveBeenCalledWith(result, snapshot, applied),
-    );
-    expect(refreshUser).toHaveBeenCalledTimes(applied ? 0 : 1);
-    expect(onHealingProfile).not.toHaveBeenCalled();
-
-    inventory.resolve();
-    await settled;
-    expect(onHealingProfile).toHaveBeenCalledTimes(1);
-    expect(onHealingProfile).toHaveBeenCalledWith(applied || refreshed);
-  });
 
   for (const { file, procedure } of inventoryQueries) {
     it(`${file} shows items obtained since its last visit`, async () => {

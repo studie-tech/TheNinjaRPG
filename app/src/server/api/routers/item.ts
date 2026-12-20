@@ -181,6 +181,7 @@ import {
 import { postProcessRewards } from "@/libs/quest/rewards";
 import { hasEnergyQueue } from "@/libs/queue";
 import { hasRequiredLevel } from "@/libs/rank";
+import { getUserRegenerationGain } from "@/libs/regeneration";
 import {
   calcRepairAllCost,
   calculateKitsToUse,
@@ -418,7 +419,6 @@ import { offsetPage } from "@/server/utils/pagination";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import { assignQuestToUser } from "@/server/utils/questAssignment";
 import { nameGrantedRewards, updateRewards } from "@/server/utils/questRewards";
-import { getUserRegenerationGain } from "@/server/utils/regeneration";
 import { validateUrlForSsrf } from "@/server/utils/ssrf";
 import { validateTitleRewardIds } from "@/server/utils/titleRewards";
 import { chunkArray } from "@/utils/array";

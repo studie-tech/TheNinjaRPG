@@ -63,7 +63,7 @@ import type { UserWithRelations } from "@/routers/profile";
 import { formatClockTime, getGameTime } from "@/utils/time";
 import {
   combatPresentedBattleAtom,
-  liveCombatResultPoolsAtom,
+  combatResultHealingAtom,
   userBattleAtom,
   useUserDataSelector,
 } from "@/utils/UserContext";
@@ -154,9 +154,9 @@ export const ProfilePools: React.FC<{ compact?: boolean; onInspect?: () => void 
 }) => {
   const { data: userData, timeDiff } = useUserDataSelector(selectPools);
   const battle = useAtomValue(userBattleAtom);
-  const liveResult = useAtomValue(liveCombatResultPoolsAtom);
+  const liveResult = useAtomValue(combatResultHealingAtom);
   const usesLiveResultPools =
-    liveResult &&
+    liveResult?.status === "current" &&
     liveResult.battleId === battle?.id &&
     liveResult.userId === userData?.userId &&
     userData.status === "AWAKE" &&

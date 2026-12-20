@@ -10,6 +10,7 @@ import * as navigation from "@/hooks/navigation";
 import * as tutorialHooks from "@/hooks/tutorial";
 import * as combatInspection from "@/hooks/useCombatInspection";
 import * as inventoryCache from "@/hooks/useInventoryCacheUpdate";
+import * as consumptionCache from "@/hooks/useItemConsumptionCacheUpdate";
 import * as pageActive from "@/hooks/usePageActive";
 import * as sectorCache from "@/hooks/useSectorCacheUpdate";
 import Combat, { type CombatHandle } from "@/layout/Combat";
@@ -40,6 +41,8 @@ import {
   combatPendingActionAtom,
   combatPresentedBattleAtom,
   combatPresentedLogVersionAtom,
+  combatResultHealingAtom,
+  userBattleAtom,
 } from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import {
@@ -47,8 +50,10 @@ import {
   makeCombatAction,
   makeCompleteBattle,
   makeEffect,
+  makeTag,
   makeUser,
 } from "../setup/combat";
+import { deferred } from "../setup/deferred";
 import { mockUserContextValue } from "../setup/userContext";
 
 type Profile = {
@@ -86,6 +91,7 @@ const state = {
     onSuccess: (data: object, input: object, context: object) => Promise<void>;
   },
   perform: vi.fn(),
+  consume: vi.fn(),
   presenting: false,
   publishBattle: vi.fn(),
   setBattleState: vi.fn(),
@@ -114,6 +120,7 @@ beforeEach(() => {
     state.ready,
     state.loadout,
     state.perform,
+    state.consume,
     state.publishBattle,
     state.setBattleState,
     state.rewards,
@@ -221,6 +228,17 @@ beforeEach(() => {
         }),
       },
     },
+    item: {
+      consume: {
+        _def: () => ({ path: ["item", "consume"] }),
+        useMutation: (options: object) =>
+          useMutation({
+            ...options,
+            mutationFn: state.consume,
+            mutationKey: [["item", "consume"]],
+          }),
+      },
+    },
     combat: {
       performAction: {
         useMutation: (options: typeof state.performOptions) => {
@@ -243,6 +261,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  getDefaultStore().set(combatResultHealingAtom, undefined);
+  getDefaultStore().set(userBattleAtom, undefined);
   for (const spy of spies.splice(0)) spy.mockRestore();
   vi.restoreAllMocks();
   clients.splice(0).forEach((queryClient) => queryClient.clear());
@@ -703,6 +723,148 @@ describe("combat result screen", () => {
       ).toBe(true);
       expect(buttonTexts(view)).toEqual(["Return to Profile", "Return to Map"]);
       expect(state.fetchProfile).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { applied: true, refreshed: false, lost: false },
+    { applied: false, refreshed: true, lost: false },
+    { applied: false, refreshed: false, lost: false },
+    { applied: false, refreshed: true, lost: true },
+    { applied: false, refreshed: false, lost: true },
+  ])(
+    "keeps the prepared stack and HP recovery across layout changes %j",
+    async ({ applied, refreshed, lost }) => {
+      const settlement = new Date();
+      const item = {
+        name: "Potion",
+        itemType: "CONSUMABLE",
+        hidden: false,
+        requiredSkillId: null,
+        updatedAt: new Date(settlement.getTime() - 5000),
+        effects: [makeTag("heal", { power: 15, poolsAffected: ["Health"] })],
+      };
+      const first = makeBattleUserItem({
+        id: "first",
+        itemId: "potion",
+        equipped: "ITEM_1",
+      });
+      const second = makeBattleUserItem({
+        id: "second",
+        itemId: "potion",
+        equipped: "ITEM_2",
+      });
+      const battle = makeOpenWorldPvpBattle();
+      battle.usersState[0]!.preparedHealingStacks = [first, second];
+      getDefaultStore().set(userBattleAtom, battle);
+      const finished = {
+        battle,
+        result: result({ preparedHealingSettlement: settlement }),
+        isPending: false,
+      };
+      const player = {
+        ...state.profile,
+        status: "AWAKE",
+        stealthCooldownAt: settlement,
+        regenAt: settlement,
+        regeneration: 0,
+        curHealth: 50,
+        maxHealth: 100,
+        items: [
+          { ...first, item, quantity: 2 },
+          { ...second, item },
+        ],
+      };
+      const profile = deferred<boolean>();
+      const inventory = deferred();
+      const updateConsumption = vi.fn(() => inventory.promise);
+      stub(consumptionCache, "useItemConsumptionCacheUpdate", () => ({
+        prepareConsumptionUpdate: (id: string) => id,
+        updateConsumption,
+      }));
+      const updateUser = vi.fn(() => profile.promise);
+      const refreshUser = vi.fn(async () => refreshed);
+      mockUserContextValue(() => ({
+        data: player,
+        timeDiff: 0,
+        prepareUserUpdate: () => 17,
+        updateUser,
+        refreshUser,
+      }));
+      const response = {
+        success: true,
+        message: "You used Potion",
+        notifications: ["You healed 15 HP"],
+      };
+      if (lost) {
+        state.consume.mockRejectedValueOnce(new Error("Failed to fetch"));
+        refreshUser.mockImplementationOnce(() => profile.promise);
+      } else state.consume.mockResolvedValueOnce(response);
+      const { view } = mount(finished);
+      expect(view.getByText("+15 HP · 2 remaining")).toBeTruthy();
+      fireEvent.click(view.getByRole("button", { name: "Use Potion" }));
+      await waitFor(() =>
+        expect(state.consume).toHaveBeenCalledWith(
+          {
+            userItemId: first.id,
+            preparedHealing: {
+              settlement,
+              slot: "ITEM_1",
+              quantity: 2,
+              itemUpdatedAt: item.updatedAt,
+            },
+          },
+          expect.anything(),
+        ),
+      );
+      if (lost) {
+        expect(toasts).toHaveBeenCalledWith({
+          success: false,
+          message:
+            "Could not confirm item use. Refresh your inventory to check the result.",
+        });
+        expect(refreshUser).toHaveBeenCalledTimes(1);
+      } else {
+        expect(toasts).toHaveBeenCalledWith(
+          { ...response, message: "You used Potion · You healed 15 HP" },
+          { hideSuccess: false },
+        );
+        expect(updateUser).toHaveBeenCalledWith(response, {
+          revision: 17,
+          refetch: false,
+        });
+        expect(updateConsumption).not.toHaveBeenCalled();
+      }
+      if (lost) inventory.resolve();
+      else profile.resolve(applied);
+      await waitFor(() =>
+        expect(updateConsumption).toHaveBeenCalledWith(
+          lost ? undefined : response,
+          first.id,
+          applied,
+        ),
+      );
+      expect(refreshUser).toHaveBeenCalledTimes(applied ? 0 : 1);
+      expect(view.queryByText(/Current HP|Refresh HP/)).toBeNull();
+      player.curHealth = 65;
+      player.items[0]!.quantity = 1;
+      if (lost) profile.resolve(refreshed);
+      else inventory.resolve();
+      const needsRetry = !applied && !refreshed;
+      const status = needsRetry ? "Refresh HP" : "Current HP 65 / 100";
+      await view.findByText(status);
+      if (!needsRetry) expect(view.getByText("+15 HP · 1 remaining")).toBeTruthy();
+
+      view.unmount();
+      player.items.shift();
+      const remounted = mount(finished).view;
+      if (needsRetry) {
+        refreshUser.mockResolvedValueOnce(true);
+        fireEvent.click(remounted.getByRole("button", { name: "Refresh HP" }));
+      }
+      await remounted.findByText("Current HP 65 / 100");
+      expect(remounted.queryByRole("button", { name: "Use Potion" })).toBeNull();
+      expect(state.consume).toHaveBeenCalledTimes(1);
     },
   );
 

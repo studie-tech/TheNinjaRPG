@@ -210,15 +210,19 @@ describe("profile sidebar sections", () => {
     write({ curHealth: 36 });
     expect(shownPoolHealth).toBe(26);
     act(() =>
-      store.set(userContext.liveCombatResultPoolsAtom, {
+      store.set(userContext.combatResultHealingAtom, {
         battleId: held.id,
+        selectedId: "potion",
+        status: "current",
         userId: "another",
       }),
     );
     expect(shownPoolHealth).toBe(26);
     act(() =>
-      store.set(userContext.liveCombatResultPoolsAtom, {
+      store.set(userContext.combatResultHealingAtom, {
         battleId: held.id,
+        selectedId: "potion",
+        status: "current",
         userId: "player",
       }),
     );
