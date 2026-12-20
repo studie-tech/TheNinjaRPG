@@ -173,7 +173,7 @@ it("keeps gifting available after the account has received its limited bundle", 
 it("previews only visible bundle designs even with nothing equipped, without starting checkout", () => {
   const renderPreview = vi
     .spyOn(preview, "CharacterPreview")
-    .mockImplementation(() => null);
+    .mockImplementation(({ label }) => <span>{label}</span>);
   const view = render(<StoreBundles />);
   expect(view.getAllByRole("button", { name: /Try on/ })).toHaveLength(1);
   fireEvent.click(view.getByRole("button", { name: "Try on Hood" }));

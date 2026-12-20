@@ -211,7 +211,7 @@ it("tries on a weapon in the free hand without buying or changing the saved outf
   ));
   const renderPreview = vi
     .spyOn(preview, "CharacterPreview")
-    .mockImplementation(() => null);
+    .mockImplementation(({ label }) => <span>{label}</span>);
   const shopper = {
     gender: "Female",
     items: [{ equipped: "HAND_1", item: { characterProfile: "sickle" } }],
