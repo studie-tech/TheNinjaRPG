@@ -344,9 +344,9 @@ export const useConsumeItem = ({
       } else {
         let message = data.message || "Consume failed";
         if ("notifications" in data && data.notifications) {
-          for (const notification of data.notifications || []) {
-            message += `\n${notification}`;
-          }
+          message = [message, ...data.notifications].join(
+            variables.preparedHealing ? " · " : "\n",
+          );
         }
         showMutationToast(
           { ...data, message },

@@ -1,7 +1,7 @@
 import { useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { getMutationKey } from "@trpc/react-query";
 import { useStore } from "jotai";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { REGEN_SECONDS } from "@/drizzle/constants";
@@ -50,6 +50,7 @@ export const PreparedCombatHealing = ({
     enabled: canHeal,
     staleTime: 0,
   });
+  const descriptionId = useId();
   const [selectedId, setSelectedId] = useState<string>();
   const [healStatus, setHealStatus] = useState<"confirmed" | "stale" | "refreshing">();
   const selection =
@@ -85,7 +86,7 @@ export const PreparedCombatHealing = ({
   // The item has already been spent. Retry only the read, even if the stack is gone.
   if (healStatus === "stale" || healStatus === "refreshing")
     return (
-      <div className="flex flex-col gap-1">
+      <div className="col-span-full flex flex-col gap-1">
         <Button
           className="min-h-[44px] w-full"
           disabled={healStatus === "refreshing"}
@@ -103,7 +104,7 @@ export const PreparedCombatHealing = ({
       </div>
     );
   const healthStatus = healStatus === "confirmed" && (
-    <span className="text-sm" role="status">
+    <span className="col-span-full text-sm" role="status">
       Current HP {pools.curHealth.toLocaleString()} / {pools.maxHealth.toLocaleString()}
     </span>
   );
@@ -114,9 +115,10 @@ export const PreparedCombatHealing = ({
     .join(" · ");
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="col-span-full flex flex-col gap-1">
       <Button
-        className="min-h-[44px] w-full"
+        className="h-auto min-h-[44px] w-full wrap-anywhere whitespace-normal"
+        aria-describedby={descriptionId}
         disabled={isConsuming || isConsumingElsewhere || inventory.isFetching}
         onClick={() => {
           if (consumingRef.current || queryClient.isMutating(mutationFilter)) return;
@@ -134,7 +136,7 @@ export const PreparedCombatHealing = ({
       >
         {isConsuming ? "Using item…" : `Use ${selection.row.item.name}`}
       </Button>
-      <span className="text-sm">
+      <span id={descriptionId} className="text-sm">
         {restores} · {selection.row.quantity} remaining
       </span>
       {healthStatus}

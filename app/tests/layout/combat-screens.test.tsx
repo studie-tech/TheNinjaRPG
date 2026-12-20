@@ -694,6 +694,7 @@ describe("combat result screen", () => {
       const map = view.getByRole("link", { name: "Return to Map" });
       expect(map.getAttribute("href")).toBe("/travel");
       expect(map.hasAttribute("aria-disabled")).toBe(false);
+      expect(map.parentElement?.classList.contains("grid-cols-2")).toBe(true);
       expect(map.classList.contains("min-h-[44px]")).toBe(true);
       expect(
         view

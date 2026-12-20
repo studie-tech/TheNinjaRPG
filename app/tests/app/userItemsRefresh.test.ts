@@ -468,6 +468,7 @@ describe("inventory pages", () => {
     const updateConsumption = vi.fn(() => inventory.promise);
     const onConsumed = vi.fn();
     const onProfileRefreshFailed = vi.fn();
+    const showMutationToast = vi.fn();
     const updateUser = vi.fn(() => profile.promise);
     const refreshUser = vi.fn(async () => refreshed);
     const options = new Function(
@@ -480,7 +481,7 @@ describe("inventory pages", () => {
       userId: "recipient",
       onSettled: vi.fn(),
       onConsumed,
-      showMutationToast: vi.fn(),
+      showMutationToast,
       updateUser,
       refreshUser,
       onProfileRefreshFailed,
@@ -493,7 +494,11 @@ describe("inventory pages", () => {
       ) => Promise<void>;
     };
     const at = new Date();
-    const result = { success: true, message: "Healed" };
+    const result = {
+      success: true,
+      message: "You used Potion",
+      notifications: ["You healed 15 HP", "You healed 5 CP"],
+    };
     const snapshot = prepareConsumptionUpdate();
     const settled = options.onSuccess(
       result,
@@ -507,6 +512,10 @@ describe("inventory pages", () => {
         },
       },
       { userRevision: 17, consumption: snapshot },
+    );
+    expect(showMutationToast).toHaveBeenCalledWith(
+      { ...result, message: "You used Potion · You healed 15 HP · You healed 5 CP" },
+      { hideSuccess: false },
     );
     expect(updateConsumption).not.toHaveBeenCalled();
     expect(onConsumed).not.toHaveBeenCalled();

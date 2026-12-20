@@ -195,7 +195,10 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
   return (
     // A lesson pointing at Continue leaves the whole result lit, so the win and its
     // rewards stay readable around the way on.
-    <div data-spotlight-panel="" className="relative z-20 bg-black/90">
+    <div
+      data-spotlight-panel=""
+      className={cn("relative z-20 bg-black/90", showPvpMap && "max-md:z-0")}
+    >
       <div className="mx-auto max-w-3xl px-3 pb-3 text-center text-white sm:px-5 sm:pb-5">
         <p className="p-5 pb-2 text-3xl">
           {lessonPassed && !curriculum[lesson].knockout
@@ -226,7 +229,12 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             />
           )}
         </div>
-        <div className="grid gap-2 pt-3 sm:grid-cols-2 [&>:only-child]:sm:col-span-2">
+        <div
+          className={cn(
+            "grid gap-2 pt-3",
+            showPvpMap ? "grid-cols-2" : "sm:grid-cols-2 [&>:only-child]:sm:col-span-2",
+          )}
+        >
           {fightClaim && (
             <TutorialFightClaim
               {...fightClaim}
@@ -245,7 +253,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             className={cn(
               "w-full",
               isTutorialFight && "h-auto min-h-14",
-              showPvpMap && "min-h-[44px]",
+              showPvpMap && "h-auto min-h-[44px] whitespace-normal",
               isReturnDisabled && returningClassName,
             )}
           >
@@ -309,7 +317,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
               id="toTravel"
               className={cn(
                 "w-full",
-                showPvpMap && "min-h-[44px]",
+                showPvpMap && "h-auto min-h-[44px] whitespace-normal",
                 isReturnDisabled && returningClassName,
               )}
             >
