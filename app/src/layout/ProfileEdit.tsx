@@ -42,13 +42,11 @@ import {
   COST_TAVERN_COLOR_CHANGE,
   DIAMOND_BLOODLINE_RANKS,
 } from "@/drizzle/constants";
-import { ActionSettings } from "@/layout/ActionSettings";
 import ActivityStreakPanel from "@/layout/ActivityStreakPanel";
 import { ResetBloodright } from "@/layout/Bloodright";
 import ContentBox from "@/layout/ContentBox";
 import { CharacterDeletionSettings } from "@/layout/DeleteUserButton";
 import { DiscordLinkSettings } from "@/layout/DiscordLinkSettings";
-import { ElementalMastery } from "@/layout/ElementalMastery";
 import { GameSettingsPanel } from "@/layout/GameSettings";
 import Loader from "@/layout/Loader";
 import { ParentalControls } from "@/layout/ParentalControls";
@@ -176,17 +174,11 @@ export function ProfileEdit() {
         {
           id: "preferences",
           title: "Combat preferences",
-          description: "Wake behavior, elements and battle rules",
+          description: "Battle visibility, auto combat, waking, elements and AI rules",
           keywords:
-            "wake up automatically for actions waking auto combat damage generals description sleep awake hospital war commander privacy battle logs",
+            "wake up automatically for actions waking auto combat damage generals description sleep awake hospital war commander privacy battle logs pvp record mastery",
           icon: Swords,
-          content: (
-            <>
-              <ActionSettings />
-              <ElementalMastery />
-              <BattleSettingsEdit userId={userData.userId} />
-            </>
-          ),
+          content: <BattleSettingsEdit userId={userData.userId} />,
         },
         {
           id: "elements",

@@ -61,17 +61,15 @@ export const ElementalMastery = () => {
   return (
     <section
       aria-labelledby="elemental-mastery-heading"
-      className="space-y-3 border-t pt-4"
+      className="border-border/20 space-y-3 border-t pt-5"
     >
-      <div>
-        <h3 id="elemental-mastery-heading" className="font-semibold text-base">
-          Elemental Mastery
-        </h3>
-      </div>
+      <h3 id="elemental-mastery-heading" className="text-base font-semibold">
+        Elemental Mastery
+      </h3>
       <p className="text-muted-foreground text-sm">
-        Train elements to {ELEMENTAL_MASTERY_CAP.toLocaleString()} mastery for +
-        {ELEMENTAL_MASTERY_BOOST}% damage. One active at a time; no character XP.
-        Excludes elements your innate pair or bloodline currently provides.
+        Train an element to {ELEMENTAL_MASTERY_CAP.toLocaleString()} mastery for a{" "}
+        {ELEMENTAL_MASTERY_BOOST}% damage bonus. You can activate one trained element
+        outside your innate or bloodline elements. Training grants no character XP.
       </p>
       {message && (
         <p role="status" className="text-sm">
@@ -79,7 +77,7 @@ export const ElementalMastery = () => {
         </p>
       )}
       <div className="space-y-2">
-        <label htmlFor="active-trained-element" className="text-sm font-semibold">
+        <label htmlFor="active-trained-element" className="block text-sm font-medium">
           Active trained element
         </label>
         <Select
