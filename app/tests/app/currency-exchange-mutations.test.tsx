@@ -60,9 +60,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   captured = {};
   localStorage.clear();
-  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => (
-    <div>{children}</div>
-  ));
+  vi.spyOn(ContentBox, "default").mockImplementation(
+    ({ topRightContent, children }) => (
+      <div>
+        {topRightContent}
+        {children}
+      </div>
+    ),
+  );
   vi.spyOn(GraphBankLedger, "default").mockImplementation(() => null);
   vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined);
@@ -217,14 +222,6 @@ describe("bank transfers", () => {
 
 describe("ryo shop offers", () => {
   beforeEach(() => {
-    vi.spyOn(ContentBox, "default").mockImplementation(
-      ({ topRightContent, children }) => (
-        <div>
-          {topRightContent}
-          {children}
-        </div>
-      ),
-    );
     localStorage.setItem("blackmarketTab", JSON.stringify("Ryo"));
   });
 
