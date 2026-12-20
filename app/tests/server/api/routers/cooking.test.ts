@@ -340,6 +340,37 @@ describeWithDatabase("Cooking production and consumption", () => {
     }
   });
 
+  it("applies an eaten meal to cooking jobs submitted before expiry", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(item)
+      .set({ effects: [DecreaseCookingTime.parse({ power: 25 })] })
+      .where(eq(item.id, "meal2"));
+    await insertUserItems([{ id: "soup", userId, itemId: "meal2", quantity: 1 }]);
+    const inventory = await callerFor(itemRouter, userId);
+    expect(
+      (await inventory.consume({ userItemId: "soup", expectedQuantity: 1 })).success,
+    ).toBe(true);
+    const caller = await callerFor(occupationRouter, userId);
+    const before = Date.now();
+    expect((await caller.craftItem({ itemId: "meal", quantity: 1 })).success).toBe(
+      true,
+    );
+    const after = Date.now();
+    await db
+      .update(userRaidBuff)
+      .set({ expiresAt: past() })
+      .where(eq(userRaidBuff.userId, userId));
+    expect((await caller.craftItem({ itemId: "meal", quantity: 1 })).success).toBe(
+      true,
+    );
+    const [active] = await db.query.userCookingJob.findMany();
+    const [queued] = await db.query.userQueue.findMany();
+    expect(active!.finishesAt.getTime()).toBeGreaterThanOrEqual(before + 135_000);
+    expect(active!.finishesAt.getTime()).toBeLessThanOrEqual(after + 135_000);
+    expect(queued!.durationSeconds).toBe(180);
+  });
+
   it("captures the cooking bonus once per queued batch and retains it after equipment changes", async () => {
     const db = await getTestDatabase();
     await insertItems([

@@ -208,28 +208,28 @@ export const DecreaseGatheringTime = z.object({
   ...ActivityBonusAttributes,
   type: tagType("decreasegatheringtime"),
   description: msg(
-    `Reduce each gathering quest collection duration by power percent, with a one-second minimum. Eligible bloodline, activated skill and usable worn gear bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%; captured when collection begins.`,
+    `Reduce each gathering quest collection duration by power percent, with a one-second minimum. Bloodline, activated skill, worn gear and active meal bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%; captured when collection begins.`,
   ),
 });
 export const DecreaseFarmingTime = z.object({
   ...ActivityBonusAttributes,
   type: tagType("decreasefarmingtime"),
   description: msg(
-    `Reduce each planted crop duration by power percent, with a one-second minimum. Eligible bloodline, activated skill and usable worn gear bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%; captured when planting.`,
+    `Reduce each planted crop duration by power percent, with a one-second minimum. Bloodline, activated skill, worn gear and active meal bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%; captured when planting.`,
   ),
 });
 export const DecreaseCraftingTime = z.object({
   ...ActivityBonusAttributes,
   type: tagType("decreasecraftingtime"),
   description: msg(
-    `Reduce duration by power percent (minimum one second) once per non-meal crafting job, excluding imbuing. Eligible bloodline, activated skill and usable worn gear bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%; captured when submitted.`,
+    `Reduce duration by power percent (minimum one second) once per non-meal crafting job, excluding imbuing. Bloodline, activated skill, worn gear and active meal bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%; captured when submitted.`,
   ),
 });
 export const DecreaseCookingTime = z.object({
   ...ActivityBonusAttributes,
   type: tagType("decreasecookingtime"),
   description: msg(
-    `Reduce duration by power percent (minimum one second) once per complete meal cooking job. Eligible bloodline, activated skill and usable worn gear bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%; captured when submitted.`,
+    `Reduce duration by power percent (minimum one second) once per complete meal cooking job. Bloodline, activated skill, worn gear and active meal bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%; captured when submitted.`,
   ),
 });
 export const IncreaseHuntingYield = z.object({
@@ -252,12 +252,20 @@ export const IncreaseGatheringYield = z.object({
   ),
 });
 
-/** Out-of-combat passives supported by the shared activity-source aggregator. */
-export const activityBonusTypes = [
+const activityTimeTypes = [
   "decreasegatheringtime",
   "decreasefarmingtime",
   "decreasecraftingtime",
   "decreasecookingtime",
+] as const;
+
+/** Only percentage time reductions can be applied by eating a meal. */
+export const isActivityTimeReduction = (tag: { type: string }) =>
+  (activityTimeTypes as readonly string[]).includes(tag.type);
+
+/** Out-of-combat passives supported by the shared activity-source aggregator. */
+export const activityBonusTypes = [
+  ...activityTimeTypes,
   "increasehuntingyield",
   "increasegatheringyield",
 ] as const;
@@ -270,18 +278,28 @@ export const activityBonusPowerLabel = (tag: { type: string }) =>
 export const isActivityBonus = (tag: { type: string }) =>
   (activityBonusTypes as readonly string[]).includes(tag.type);
 
-/** Only bloodlines, activated skills, worn gear and its imbuements support these bonuses. */
+/** Keep the item editor and saved effect restrictions in sync. */
+export const getItemActivityBonusTypes = (itemType: string): readonly string[] => {
+  if (itemType === "MEAL") return activityTimeTypes;
+  return ["ARMOR", "ACCESSORY", "KEYSTONE", "CRYSTAL"].includes(itemType)
+    ? activityBonusTypes
+    : [];
+};
+
+/** Reject activity effects that the source cannot apply. */
 export const rejectActivityBonuses = (
   effects: { type: string }[],
   ctx: z.RefinementCtx,
+  allowed: readonly string[] = [],
 ) => {
   effects.forEach((effect, index) => {
-    if (isActivityBonus(effect))
+    if (isActivityBonus(effect) && !allowed.includes(effect.type))
       ctx.addIssue({
         code: "custom",
         path: [index, "type"],
-        message:
-          "Activity bonuses require a bloodline, activated skill, worn gear or imbuement.",
+        message: isActivityTimeReduction(effect)
+          ? "Time reductions require a bloodline, activated skill, worn gear, imbuement or meal."
+          : "Yield bonuses require a bloodline, activated skill, worn gear or imbuement.",
       });
   });
 };
@@ -1799,9 +1817,7 @@ const SuperRefineItem = (data: ItemValidatorType, ctx: z.RefinementCtx) => {
     if (data.method === "COORDINATES")
       addIssue(ctx, "Coordinate methods require a combat action item.");
   }
-  if (!["ARMOR", "ACCESSORY", "KEYSTONE", "CRYSTAL"].includes(data.itemType)) {
-    rejectActivityBonuses(data.effects, ctx);
-  }
+  rejectActivityBonuses(data.effects, ctx, getItemActivityBonusTypes(data.itemType));
 
   // Cost validation - exactly one cost type must be set
   const costTypes = [

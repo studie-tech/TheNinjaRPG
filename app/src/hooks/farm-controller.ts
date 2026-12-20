@@ -12,9 +12,10 @@ import {
 import { FARM_MAX_CROP_SELL_QUANTITY } from "@/drizzle/constants";
 import { useNow } from "@/hooks/useNow";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
+import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { summarizeFarmPlots } from "@/libs/farming";
 import { showMutationToast } from "@/libs/toast";
-import { useRequiredUserInfo } from "@/utils/UserContext";
+import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type {
   FarmEffect,
   FarmMutationResponse,
@@ -28,8 +29,15 @@ export function useFarmController() {
   const farmCache = useQueryCacheUpdate<RouterOutputs["farming"]["getFarmState"]>(
     getQueryKey(api.farming.getFarmState, undefined, "query"),
   );
-  const { timeDiff, prepareUserUpdate, updateUser, updateNotifications } =
-    useRequiredUserInfo();
+  const {
+    data: meal,
+    timeDiff,
+    prepareUserUpdate,
+    updateUser,
+    updateNotifications,
+  } = useRequiredUserDataSelector(
+    (user) => user.raidBuffs?.find((buff) => buff.itemId) ?? null,
+  );
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number | null>(null);
   const [pendingPlotSlots, setPendingPlotSlots] = useState<Set<number>>(new Set());
   const pendingPlotSlotsRef = useRef<Set<number>>(new Set());
@@ -51,6 +59,19 @@ export function useFarmController() {
   const query = api.farming.getFarmState.useQuery(undefined, {
     refetchInterval: 30_000,
   });
+  // A new meal can replace a farming bonus while the cached farm is closed.
+  useRefreshAt(
+    [
+      meal?.createdAt,
+      meal?.effects.some((effect) => effect.type === "decreasefarmingtime")
+        ? meal.expiresAt
+        : undefined,
+    ],
+    () => void query.refetch({ cancelRefetch: false }),
+    timeDiff,
+    !!query.data,
+    new Date(query.dataUpdatedAt - timeDiff),
+  );
   const mutationOptions = {
     onMutate: prepareUserUpdate,
     onSuccess: async (

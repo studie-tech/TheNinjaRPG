@@ -4889,7 +4889,7 @@ export const processUsersForBattle = async (
     for (const buff of inputUser.raidBuffs ?? []) {
       if (buff.expiresAt <= new Date()) continue;
       for (const effect of buff.effects) {
-        if (effect.type === "increaseregeneration") continue;
+        if (effect.type === "increaseregeneration" || isActivityBonus(effect)) continue;
         const realized = realizePassiveEffect({
           tag: { ...effect, rounds: undefined, powerPerLevel: 0 } as UserEffect,
           user,

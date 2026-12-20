@@ -14,7 +14,7 @@ import type { CompleteBattle } from "@/libs/combat/types";
 import { Pusher } from "@/libs/pusher";
 import { initiateBattle } from "@/server/api/routers/combat";
 import type { DrizzleClient } from "@/server/db";
-import { IncreaseHuntingYield } from "@/validators/combat";
+import { DecreaseGatheringTime, IncreaseHuntingYield } from "@/validators/combat";
 import { makeUser } from "../../../../setup/combat";
 import { huntingBattleState } from "../../../../setup/hunting";
 import { equipLimitFixture } from "../../../../setup/jutsuEquipLimits";
@@ -71,6 +71,15 @@ it.each([true, false])(
     vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
     const hunter = {
       ...participant("hunter", false),
+      raidBuffs: [
+        {
+          id: "meal-hunter",
+          itemId: "rice",
+          createdAt: new Date(Date.now() - 1000),
+          expiresAt: new Date(Date.now() + 60_000),
+          effects: [DecreaseGatheringTime.parse({ power: 10 })],
+        },
+      ],
       trainingSpeed: "15min",
       currentlyTrainingMastery: "ninjutsuMastery",
       masteryTrainingStartedAt: new Date(Date.now() - (completed ? 20 : 5) * 60_000),
@@ -159,6 +168,9 @@ it.each([true, false])(
     );
     expect(result.success).toBe(true);
     expect(saved?.extraState.hunting?.huntingBonusQuantity).toBe(completed ? 2 : 0);
+    expect(
+      saved?.usersEffects.some((effect) => effect.type === "decreasegatheringtime"),
+    ).toBe(false);
     const actor = saved?.usersState.find((user) => user.controllerId === "hunter");
     expect(actor?.ninjutsuMastery).toBe(completed ? 50 : 0);
     expect(actor?.items.find((owned) => owned.id === "worn")?.equipped).toBe(

@@ -4,6 +4,8 @@ import type { BattleUserState, UserEffect } from "@/libs/combat/types";
 
 /** Recovery bonuses active from creation until exclusive expiry, including permanent title intervals. */
 export type TimedBuff = Pick<UserRaidBuff, "effects" | "createdAt" | "expiresAt"> & {
+  /** The consumed item identifies a meal among timed rewards. */
+  itemId?: UserRaidBuff["itemId"];
   /** Flat title bonuses stack; ordinary meal and raid bonuses compete by strength. */
   stacking?: boolean;
 };

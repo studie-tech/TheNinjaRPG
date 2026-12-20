@@ -24,6 +24,7 @@ import {
   item,
   userData,
   userItem,
+  userRaidBuff,
 } from "@/drizzle/schema";
 import { EMPTY_PLOT } from "@/libs/farming";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
@@ -61,6 +62,12 @@ export const findUserDataForBuildFarmState = (
       farmCurrency: true,
       farmPlotsPurchased: true,
       farmExtractorsOwned: true,
+    },
+    with: {
+      raidBuffs: {
+        columns: { itemId: true, effects: true, createdAt: true, expiresAt: true },
+        where: isNotNull(userRaidBuff.itemId),
+      },
     },
   });
 

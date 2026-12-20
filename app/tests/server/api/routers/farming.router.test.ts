@@ -18,6 +18,7 @@ import {
   userData,
   userItem,
   userQueue,
+  userRaidBuff,
   userSkill,
 } from "@/drizzle/schema";
 import { AUTO_CHECKOUT_MESSAGE, AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
@@ -164,6 +165,7 @@ const readFarmGoal = async () => {
 describeWithDatabase("farming router guards against a real MySQL", () => {
   beforeEach(async () => {
     await resetTables(
+      userRaidBuff,
       userSkill,
       skillTree,
       userQueue,
@@ -1980,12 +1982,20 @@ describeWithDatabase("farming router guards against a real MySQL", () => {
           durability: 100,
         },
       ]);
+      await db.insert(userRaidBuff).values({
+        id: "meal-farm-user",
+        userId: "farm-user",
+        itemId: "rice",
+        effects: [DecreaseFarmingTime.parse({ power: 10 })],
+        createdAt: new Date(Date.now() - 1000),
+        expiresAt: new Date(Date.now() + 60_000),
+      });
       const api = await caller("farm-user");
       const preview = await api.getFarmState();
       const player = await db.query.userData.findFirst({
         where: eq(userData.userId, "farm-user"),
       });
-      const seconds = getFarmGrowTimeSeconds(60, player!, 15);
+      const seconds = getFarmGrowTimeSeconds(60, player!, 25);
       expect(preview.availableSeeds[0]?.growTimeSeconds).toBe(seconds);
       expect(
         preview.shopEntries.find((entry) => entry.itemId === "seed-1")?.growTimeSeconds,

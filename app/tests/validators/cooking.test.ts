@@ -2,6 +2,11 @@ import { describe, expect, it } from "bun:test";
 import {
   DamageTag,
   DecreaseCookingTime,
+  DecreaseCraftingTime,
+  DecreaseFarmingTime,
+  DecreaseGatheringTime,
+  IncreaseGatheringYield,
+  IncreaseHuntingYield,
   IncreaseRegenerationTag,
   IncreaseStatTag,
   ItemValidator,
@@ -20,13 +25,23 @@ const meal = {
   craftingRequirements: [{ ids: ["rice"], number: 2 }],
 };
 describe("meal configuration", () => {
-  it("rejects activity bonuses on temporary meals and consumable grants", () => {
-    expect(
-      ItemValidator.safeParse({
-        ...meal,
-        effects: [DecreaseCookingTime.parse({ power: 10 })],
-      }).success,
-    ).toBe(false);
+  it("accepts time reductions on meals and excludes yield bonuses", () => {
+    for (const tag of [
+      DecreaseGatheringTime,
+      DecreaseFarmingTime,
+      DecreaseCraftingTime,
+      DecreaseCookingTime,
+    ]) {
+      const effects = [tag.parse({ power: 10 })];
+      expect(ItemValidator.parse({ ...meal, effects }).effects).toEqual(effects);
+    }
+    for (const tag of [IncreaseHuntingYield, IncreaseGatheringYield]) {
+      expect(
+        ItemValidator.safeParse({ ...meal, effects: [tag.parse({})] }).success,
+      ).toBe(false);
+    }
+  });
+  it("rejects activity bonuses on ordinary consumables", () => {
     expect(
       ItemValidator.safeParse({
         ...validItem,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { Item, UserData } from "@/drizzle/schema";
 import {
+  describeMealEffect,
   getCookingExperience,
   getCookingLevel,
   getCookingRank,
@@ -15,7 +16,17 @@ import {
   nonCombatConsume,
 } from "@/libs/item";
 
+import { DecreaseCraftingTime } from "@/validators/combat";
+
 describe("Cooking progression", () => {
+  it("shows a timed crafting reduction with its actual percentage", () => {
+    expect(
+      describeMealEffect({
+        effects: [DecreaseCraftingTime.parse({ power: 12.5 })],
+        mealDurationSeconds: 120,
+      }),
+    ).toBe("decrease crafting time by 12.5% for 120s");
+  });
   it.each([
     [0, 1, "Apprentice Cook"],
     [150000, 25, "Chef"],
