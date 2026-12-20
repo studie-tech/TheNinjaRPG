@@ -227,7 +227,7 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
 
   // Attributes on this tag, each of which we should show a form field for
   type Attribute = keyof AllObjectivesType;
-  const attributes = Object.keys(objectiveSchema.shape) as Attribute[];
+  const attributes = fields as Attribute[];
 
   const sectorType = "sectorType" in watchAll ? watchAll.sectorType : undefined;
   const locationType = "locationType" in watchAll ? watchAll.locationType : undefined;

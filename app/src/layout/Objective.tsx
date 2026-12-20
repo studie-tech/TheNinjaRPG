@@ -111,7 +111,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const parsed: AllObjectivesType = parseResult.success ? parseResult.data : objective;
 
   // Derived status of the objective
-  const { done, value, canCollect } = isObjectiveComplete(tracker, parsed);
+  const { done, value, canCollect, status } = isObjectiveComplete(tracker, parsed);
 
   const lesson = parsed.task === "start_battle" ? parsed.combatLesson : undefined;
   const title = lesson ? (done ? "Lesson complete" : "Combat practice") : defaultTitle;
@@ -123,8 +123,6 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     plan &&
     (done ? lessonRecaps[lesson] : plan.choices ? plan.goal : plan.tip);
 
-  // Offer a retry only when the loss leaves the battle objective open.
-  const status = tracker?.goals.find((g) => g.id === objective.id);
   // Where this player finds the objective: the position rolled onto their tracker, else
   // the authored one, as the server resolves it.
   const located =
@@ -137,6 +135,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
       : null;
   const travelHref = located ? getTravelHref(located) : "/travel";
   const goalTarget = status?.target ?? ("value" in parsed ? parsed.value : undefined);
+  // Offer a retry only when the loss leaves the battle objective open.
   const canRetryBattle =
     (objective.task === "start_battle" || objective.task === "protect_ally") &&
     canRetryQuestBattle(status) &&
