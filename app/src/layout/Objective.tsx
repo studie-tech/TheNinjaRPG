@@ -166,17 +166,26 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
       />
     ) : null;
 
-  // A finished objective's reward, claimable now
+  // A failed defense counts as done to advance its branch, but earns no reward.
+  const failedDefense = parsed.task === "protect_ally" && done && status?.recentlyDied;
+  const hasObjectiveReward = done && !failedDefense && hasReward(parsed);
+  const hasRewardWaiting = hasObjectiveReward && canCollect;
   const canClaim =
-    done &&
-    hasReward(parsed) &&
-    canCollect &&
+    hasRewardWaiting &&
     !props.grayedOut &&
     (canAttemptAwakeAction(userData) ||
       (isBetweenPyramidBattles(userData) &&
         getIsolatedPyramid(userData)?.questId === tracker.id));
 
-  // Indicator icon
+  const isCompact = props.compact && done && !hasRewardWaiting && !canRetryBattle;
+  const completionIndicator = failedDefense ? (
+    <span className="text-destructive text-sm font-medium">Defense failed</span>
+  ) : (
+    <Check
+      className={cn("stroke-green-500", isCompact ? "h-5 w-5 shrink-0" : "h-10 w-10")}
+      aria-label="Done"
+    />
+  );
   const indicatorIcons = (
     <div className="flex flex-col items-center gap-1">
       {!parseResult.success && userData?.role !== "USER" && (
@@ -188,8 +197,8 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
       )}
       {done ? (
         <>
-          <Check className="h-10 w-10 stroke-green-500" aria-label="Done" />
-          {hasReward(parsed) && !canClaim && (
+          {completionIndicator}
+          {hasObjectiveReward && !canClaim && (
             <Gift className="h-7 w-7 fill-slate-500" aria-hidden="true" />
           )}
         </>
@@ -212,8 +221,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   // If future objectives are hidden, hide future objectives
   if (props.hideIfNoRewards && !canCollect) return null;
 
-  const hasRewardWaiting = hasReward(parsed) && canCollect;
-  if (props.compact && done && !hasRewardWaiting && !canRetryBattle) {
+  if (isCompact) {
     return (
       <p
         className={cn(
@@ -221,7 +229,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
           props.grayedOut && "opacity-30 grayscale",
         )}
       >
-        <Check className="h-5 w-5 shrink-0 stroke-green-500" aria-label="Done" />
+        {completionIndicator}
         <span className="min-w-0">
           {titlePrefix}
           {title}
@@ -351,7 +359,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                     <b>Location:</b> hidden
                   </div>
                 )}
-                <Reward info={parsed} />
+                {!failedDefense && <Reward info={parsed} />}
                 {isTimeEventCountdown && (
                   <div>
                     <b>Time left:</b> {isTimeEventCountdown}

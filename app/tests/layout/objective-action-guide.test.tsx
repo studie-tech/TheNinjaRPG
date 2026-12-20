@@ -91,6 +91,43 @@ describe("objective action guide", () => {
     expect(view.getByLabelText("Done")).toBeTruthy();
   });
 
+  it.each([false, true])(
+    "shows a failed defense without a success check or gift after recovery (compact=%s)",
+    (compact) => {
+      const view = render(
+        <Objective
+          compact={compact}
+          objective={AllObjectives.parse({
+            id: "protect",
+            task: "protect_ally",
+            allyAIs: [{ ids: ["guide"] }],
+            opponentAIs: [{ ids: ["raider"] }],
+            failObjectiveId: "recover",
+            reward_money: 500,
+          })}
+          tracker={QuestTracker.parse({
+            id: "quest",
+            goals: [
+              {
+                id: "protect",
+                done: true,
+                recentlyDied: true,
+                collected: true,
+                selectedNextObjectiveId: "recover",
+              },
+              { id: "recover", done: true },
+            ],
+          })}
+          checkRewards={vi.fn()}
+        />,
+      );
+      expect(view.getByText("Defense failed")).toBeTruthy();
+      expect(view.queryByLabelText("Done")).toBeNull();
+      expect(view.container.querySelector(".lucide-gift")).toBeNull();
+      expect(view.queryByRole("button")).toBeNull();
+    },
+  );
+
   it("keeps the first spar informative while the quest update waits for the win", () => {
     const objective = AllObjectives.parse({
       id: "practice",
