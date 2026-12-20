@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import * as client from "@/app/_trpc/client";
@@ -8,6 +8,7 @@ import ItemShopPage from "@/app/[shell]/itemshop/page";
 import { TUTORIAL_ITEM_ID } from "@/drizzle/constants";
 import * as navigation from "@/hooks/navigation";
 import * as tutorial from "@/hooks/tutorial";
+import * as preview from "@/layout/CharacterPreview";
 import * as ContentBox from "@/layout/ContentBox";
 import * as ContentImage from "@/layout/ContentImage";
 import * as Image from "@/layout/Image";
@@ -15,6 +16,7 @@ import * as ItemShopFiltering from "@/layout/ItemShopFiltering";
 import * as ItemWithEffects from "@/layout/ItemWithEffects";
 import * as Modal from "@/layout/Modal";
 import Shop from "@/layout/Shop";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import * as pagination from "@/libs/pagination";
 import * as toast from "@/libs/toast";
 import { ItemShopScreen } from "@/screens/itemshop/ItemShopScreen";
@@ -67,7 +69,16 @@ const catalogQuery = vi.fn(() => ({
       {
         data: [
           furniture,
-          { ...furniture, id: "weapon", name: "Sword", itemType: "WEAPON" },
+          {
+            ...furniture,
+            id: "weapon",
+            name: "Sword",
+            itemType: "WEAPON",
+            slot: "HAND",
+            characterProfile: "katana",
+            characterColor: "red",
+            characterMaterialColors: { metal: "silver" },
+          },
         ],
       },
     ],
@@ -191,6 +202,58 @@ afterEach(async () => {
   await flushRadixFocus();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
+});
+
+it("tries on a weapon in the free hand without buying or changing the saved outfit", async () => {
+  vi.spyOn(Modal, "default").mockImplementation(actualModal);
+  vi.spyOn(ItemWithEffects, "default").mockImplementation(({ notice }) => (
+    <>{notice}</>
+  ));
+  const renderPreview = vi
+    .spyOn(preview, "CharacterPreview")
+    .mockImplementation(() => null);
+  const shopper = {
+    gender: "Female",
+    items: [{ equipped: "HAND_1", item: { characterProfile: "sickle" } }],
+    cosmeticSlots: [
+      { slot: "HAND_1", item: { slot: "HAND", characterProfile: "dagger" } },
+      { slot: "HAND_2", item: { slot: "HAND", characterProfile: "axe" } },
+    ],
+  };
+  const loadOutfit = vi.fn(() => ({ data: shopper }));
+  Object.assign(client.api, {
+    cosmetic: { getPreviewOutfit: { useQuery: loadOutfit } },
+  });
+  const saved = structuredClone(shopper);
+  const view = renderShop(<Shop userData={user} defaultType="WEAPON" />);
+  fireEvent.click(view.getByRole("button", { name: /Sword/ }));
+  const trigger = view.getByRole("button", { name: "Try on Sword" });
+  expect(loadOutfit).not.toHaveBeenCalled();
+  fireEvent.click(trigger);
+  const dialog = await view.findByRole("dialog", { name: "Sword" });
+  const appearance = resolveSpriteAppearance(renderPreview.mock.calls[0]![0].user);
+  expect(appearance.body).toBe("female");
+  expect(appearance.layers.filter((layer) => layer.slot?.startsWith("HAND"))).toEqual([
+    expect.objectContaining({ slot: "HAND_1", profile: "dagger" }),
+    {
+      slot: "HAND_2",
+      profile: "katana",
+      color: "red",
+      materialColors: { metal: "silver" },
+      mirror: true,
+    },
+  ]);
+  fireEvent.click(view.getByRole("checkbox", { name: "Hide other gear" }));
+  const hidden = resolveSpriteAppearance(renderPreview.mock.calls.at(-1)![0].user);
+  expect(hidden.layers.some((layer) => layer.slot === "HAND_1")).toBe(false);
+  expect(hidden.layers.some((layer) => layer.profile === "katana")).toBe(true);
+  act(() => dialog.focus());
+  fireEvent.keyDown(dialog, { key: "Enter" });
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
+  expect(view.getByRole("button", { name: "Buy for 100 ryo" })).toBeTruthy();
+  expect(purchase).not.toHaveBeenCalled();
+  expect(shopper).toEqual(saved);
 });
 
 describe("furniture catalog integration", () => {

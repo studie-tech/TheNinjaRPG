@@ -45,6 +45,19 @@ describeWithDatabase("cosmetic ownership and selection", () => {
     ]);
   });
 
+  it("reads only worn gear for previews and reflects equipment changes", async () => {
+    const caller = await callerFor(cosmeticRouter, "cosmetic-owner");
+    expect((await caller.getPreviewOutfit())?.items).toEqual([]);
+    const db = await getTestDatabase();
+    await db
+      .update(userItem)
+      .set({ equipped: "HEAD" })
+      .where(eq(userItem.id, "hat-stack"));
+    expect((await caller.getPreviewOutfit())?.items).toMatchObject([
+      { id: "hat-stack", equipped: "HEAD", item: { id: "cosmetic-hat" } },
+    ]);
+  });
+
   it("consumes one copy exactly once across concurrent requests", async () => {
     const caller = await callerFor(cosmeticRouter, "cosmetic-owner");
     const results = await Promise.all([

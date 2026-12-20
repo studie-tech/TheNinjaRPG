@@ -73,9 +73,22 @@ export const listWebStoreBundleForGetStoreBundles = (
   });
 
 /** Build the `item` listing for `getStoreBundles`. */
-export const listItemForGetStoreBundles = (client: Pick<DrizzleClient, "query">) =>
+export const listItemForGetStoreBundles = (
+  client: Pick<DrizzleClient, "query">,
+  ids?: string[],
+) =>
   client.query.item.findMany({
-    columns: { id: true, name: true, image: true, repsCost: true },
+    where: ids && inArray(item.id, ids),
+    columns: {
+      id: true,
+      name: true,
+      repsCost: true,
+      slot: true,
+      itemType: true,
+      characterProfile: true,
+      characterColor: true,
+      characterMaterialColors: true,
+    },
   });
 
 /** Build the `webStoreOrder` selection for `getStoreBundles`, using predicates on `recipientId`, `bundleId`, `grantedAt`. */

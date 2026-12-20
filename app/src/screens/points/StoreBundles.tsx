@@ -38,6 +38,7 @@ import BanInfo from "@/layout/BanInfo";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import { SearchSelect } from "@/layout/SearchSelect";
+import { ShopItemPreview } from "@/layout/ShopItemPreview";
 import UserSearchSelect from "@/layout/UserSearchSelect";
 import { StoreCheckout } from "@/screens/points/StoreCheckout";
 import { getStoreBundleMinimumPriceCents } from "@/utils/paypal";
@@ -168,13 +169,20 @@ export function StoreBundles() {
                 {bundle.contents.money > 0 && (
                   <li>{bundle.contents.money.toLocaleString()} ryo</li>
                 )}
-                {bundle.contents.items.map((reward) => (
-                  <li key={reward.id}>
-                    {reward.quantity} ×{" "}
-                    {query.data?.items.find((item) => item.id === reward.id)?.name ??
-                      "Unavailable item"}
-                  </li>
-                ))}
+                {bundle.contents.items.map((reward) => {
+                  const item = query.data.items.find((entry) => entry.id === reward.id);
+                  return (
+                    <li
+                      key={reward.id}
+                      className="flex items-center justify-between gap-2"
+                    >
+                      <span className="min-w-0 wrap-anywhere">
+                        {reward.quantity} × {item?.name ?? "Unavailable item"}
+                      </span>
+                      {item && <ShopItemPreview item={item} />}
+                    </li>
+                  );
+                })}
               </ul>
               <p className="font-bold text-2xl">
                 ${(bundle.priceCents / 100).toFixed(2)}{" "}

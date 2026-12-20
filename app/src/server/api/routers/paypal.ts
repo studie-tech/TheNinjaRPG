@@ -107,11 +107,20 @@ export const paypalRouter = createTRPCRouter({
           "FORBIDDEN",
           "Only the owner and content administrators can manage store bundles",
         );
-      const [bundles, items, purchases] = await Promise.all([
+      const [bundles, editorItems, purchases] = await Promise.all([
         listWebStoreBundleForGetStoreBundles(ctx.drizzle, input),
-        listItemForGetStoreBundles(ctx.drizzle),
+        input?.includeInactive ? listItemForGetStoreBundles(ctx.drizzle) : undefined,
         selectWebStoreOrderForGetStoreBundles(ctx.drizzle, ctx),
       ]);
+      // Only the editor needs the full catalog. Players need designs for listed rewards.
+      const rewardIds = bundles.flatMap((bundle) =>
+        bundle.contents.items.map((reward) => reward.id),
+      );
+      const items =
+        editorItems ??
+        (rewardIds.length
+          ? await listItemForGetStoreBundles(ctx.drizzle, rewardIds)
+          : []);
       const purchaseCounts = new Map(
         purchases.map((purchase) => [purchase.bundleId, purchase.count]),
       );
