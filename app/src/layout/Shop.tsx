@@ -70,6 +70,7 @@ import { WaxSealGlyph } from "@/layout/kessen/glyphs";
 import { kessenPackArt, kessenRenditionWidth } from "@/layout/kessen/kessenArt";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
+import { ShopItemPreview } from "@/layout/ShopItemPreview";
 import { UncontrolledSliderField } from "@/layout/SliderField";
 import { isKessenGood } from "@/libs/kessen/cardSale";
 import { KESSEN_FACTION_NAMES, kessenVillagePackFaction } from "@/libs/kessen/packs";
@@ -646,6 +647,7 @@ const Shop: React.FC<ShopProps> = (props) => {
               <ItemWithEffects
                 item={item}
                 key={item.id}
+                notice={<ShopItemPreview item={item} />}
                 showEdit="item"
                 showStatistic="item"
                 shopRyoPrice={getShopStackPrice(item, 1, selectedItemFactor).ryoCost}

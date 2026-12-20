@@ -10,7 +10,16 @@ import {
   userItemImbuement,
   userItemVariant,
 } from "@/drizzle/schema";
+import { spriteUserRelations } from "@/queries/characterSprites";
 import type { DrizzleClient } from "@/server/db";
+
+/** Read only the current player's worn equipment, overrides and character traits. */
+export const findPreviewOutfit = (client: DrizzleClient, userId: string) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, userId),
+    columns: { gender: true, spriteWardrobe: true },
+    with: spriteUserRelations,
+  });
 
 /** Load the owned appearances and all variants for wardrobe selection. */
 export const listCosmetics = (client: DrizzleClient, userId: string) =>

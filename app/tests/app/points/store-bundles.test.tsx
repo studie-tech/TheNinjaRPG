@@ -8,7 +8,9 @@ import {
   within,
 } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
+import * as preview from "@/layout/CharacterPreview";
 import * as UserSearchSelect from "@/layout/UserSearchSelect";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { StoreBundles } from "@/screens/points/StoreBundles";
 import * as checkout from "@/screens/points/StoreCheckout";
 import * as UserContext from "@/utils/UserContext";
@@ -19,11 +21,33 @@ import {
 } from "../../setup/browserGlobals";
 
 let purchaseCount: number;
+const rewards = [
+  {
+    id: "hat",
+    name: "Hood",
+    itemType: "COSMETIC",
+    slot: "HEAD",
+    characterProfile: "hood",
+  },
+  { id: "food", name: "Meal", itemType: "MEAL", slot: "NONE", characterProfile: null },
+  {
+    id: "boots",
+    name: "Boots",
+    itemType: "ARMOR",
+    slot: "FEET",
+    characterProfile: "AUTO",
+  },
+];
 
 beforeEach(() => {
   installBrowserGlobals();
   purchaseCount = 0;
   Object.assign(vi.spyOn(client, "api" as never), {
+    cosmetic: {
+      getPreviewOutfit: {
+        useQuery: () => ({ data: { items: [], cosmeticSlots: [] } }),
+      },
+    },
     paypal: {
       getStoreBundles: {
         useQuery: () => ({
@@ -37,10 +61,14 @@ beforeEach(() => {
                 isActive: true,
                 purchaseLimit: 1,
                 purchaseCount,
-                contents: { reputationPoints: 0, money: 500, items: [] },
+                contents: {
+                  reputationPoints: 0,
+                  money: 500,
+                  items: rewards.map(({ id }) => ({ id, quantity: 1 })),
+                },
               },
             ],
-            items: [],
+            items: rewards,
           },
           isPending: false,
           isError: false,
@@ -140,4 +168,18 @@ it("keeps gifting available after the account has received its limited bundle", 
   const dialog = await view.findByRole("dialog", { name: "Gift Journey supplies" });
   expect(within(dialog).getByRole("textbox", { name: "Recipient" })).toBeTruthy();
   expect(within(dialog).getByText("Checkout")).toBeTruthy();
+});
+
+it("previews only visible bundle designs even with nothing equipped, without starting checkout", () => {
+  const renderPreview = vi
+    .spyOn(preview, "CharacterPreview")
+    .mockImplementation(({ label }) => <span>{label}</span>);
+  const view = render(<StoreBundles />);
+  expect(view.getAllByRole("button", { name: /Try on/ })).toHaveLength(1);
+  fireEvent.click(view.getByRole("button", { name: "Try on Hood" }));
+  const appearance = resolveSpriteAppearance(renderPreview.mock.calls[0]![0].user);
+  expect(appearance.layers).toContainEqual(
+    expect.objectContaining({ slot: "HEAD", profile: "hood" }),
+  );
+  expect(view.queryByText("Checkout")).toBeNull();
 });

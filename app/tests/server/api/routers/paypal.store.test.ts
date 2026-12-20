@@ -311,6 +311,30 @@ describeWithDatabase("web store payments", () => {
       fetchMock.mockRestore();
     }
   });
+  it("loads the listed reward designs for shoppers and keeps the full editor selection", async () => {
+    const db = await getTestDatabase();
+    const design = {
+      itemType: "COSMETIC",
+      slot: "HEAD",
+      characterProfile: "hood",
+      characterColor: "red",
+      characterMaterialColors: { cloth: "blue" },
+    } as const;
+    await db.update(item).set(design).where(eq(item.id, "store-item"));
+    await insertItems([{ id: "unlisted", name: "Other" }]);
+    const player = await callerFor(paypalRouter, "recipient");
+    expect((await player.getStoreBundles()).items).toEqual([]);
+    await seedBundle();
+    expect((await player.getStoreBundles()).items).toEqual([
+      expect.objectContaining({ id: "store-item", ...design }),
+    ]);
+    const editor = await callerFor(paypalRouter, "buyer");
+    expect(
+      (await editor.getStoreBundles({ includeInactive: true })).items
+        .map((entry) => entry.id)
+        .sort(),
+    ).toEqual(["store-item", "unlisted"]);
+  });
   it("reserves one lifetime bundle per recipient, independently of the payer's own purchase", async () => {
     const db = await getTestDatabase();
     const limited = await seedBundle(

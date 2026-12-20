@@ -8,6 +8,7 @@ import {
   clearCosmeticSlot,
   cosmeticSourceGuard,
   findCosmeticSource,
+  findPreviewOutfit,
   listCosmeticSlots,
   listCosmetics,
   listCosmeticUnlocks,
@@ -18,6 +19,9 @@ import { consumeUserItemAtomically } from "@/server/utils/concurrency";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 
 export const cosmeticRouter = createTRPCRouter({
+  getPreviewOutfit: protectedProcedure.query(
+    async ({ ctx }) => (await findPreviewOutfit(ctx.drizzle, ctx.userId)) ?? null,
+  ),
   get: protectedProcedure.query(async ({ ctx }) => {
     const [owned, slots, unlocks] = await Promise.all([
       listCosmetics(ctx.drizzle, ctx.userId),
