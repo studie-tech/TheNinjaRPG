@@ -330,6 +330,7 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
   // Staff see names in every ledger view so they can spot farming.
   const showIdentities =
     showActive || audience === "All" || canSeeRyoTradeIdentities(userData.role);
+  const canSearchLedger = !showActive && showIdentities;
   const market = api.blackmarket.publicMarket.useQuery(undefined, { staleTime: 60000 });
 
   // Utility
@@ -387,9 +388,9 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
   } = api.blackmarket.getRyoOffers.useInfiniteQuery(
     {
       audience,
-      activeToggle: tab === "Active",
-      creator: !showActive && showIdentities ? creatorUser?.username : undefined,
-      buyer: !showActive && showIdentities ? buyerUser?.username : undefined,
+      activeToggle: showActive,
+      creator: canSearchLedger ? creatorUser?.username : undefined,
+      buyer: canSearchLedger ? buyerUser?.username : undefined,
       limit: 30,
     },
     {
@@ -639,12 +640,12 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
         </details>
       </div>
       {/* CREATE OFFERS */}
-      {belowRepTradeMinLevel && (
+      {showActive && belowRepTradeMinLevel && (
         <p className="border-b px-3 py-3 text-center text-muted-foreground text-sm">
           {repTradeLevelMessage}
         </p>
       )}
-      {tradeableReps > 0 && !belowRepTradeMinLevel && showIdentities && (
+      {showActive && tradeableReps > 0 && !belowRepTradeMinLevel && (
         <div className="pb-5">
           <p className="p-3">
             You have <b>{tradeableReps.toLocaleString()} reputation points</b> and{" "}
@@ -656,31 +657,7 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
             points return to you. You must keep at least {RYO_FOR_REP_RESERVE}{" "}
             reputation points on your account.
           </p>
-          {!showActive && showIdentities && (
-            <div className="flex flex-row gap-2 px-3">
-              <div className="w-full">
-                <Label>Creator</Label>
-                <UserSearchSelect
-                  useFormMethods={creatorSearchMethods}
-                  showYourself={true}
-                  inline={true}
-                  showAi={false}
-                  maxUsers={maxUsers}
-                />
-              </div>
-              <div className="w-full">
-                <Label>Buyer</Label>
-                <UserSearchSelect
-                  useFormMethods={buyerSearchMethods}
-                  showYourself={true}
-                  inline={true}
-                  showAi={false}
-                  maxUsers={maxUsers}
-                />
-              </div>
-            </div>
-          )}
-          {showActive && !isLoading && (
+          {!isLoading && (
             <Form {...form}>
               <form>
                 <div className="grid grid-cols-2 gap-3 px-3">
@@ -784,6 +761,30 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
               </form>
             </Form>
           )}
+        </div>
+      )}
+      {canSearchLedger && (
+        <div className="grid grid-cols-2 gap-2 px-3 pt-3">
+          <div className="w-full">
+            <Label>Creator</Label>
+            <UserSearchSelect
+              useFormMethods={creatorSearchMethods}
+              showYourself={true}
+              inline={true}
+              showAi={false}
+              maxUsers={maxUsers}
+            />
+          </div>
+          <div className="w-full">
+            <Label>Buyer</Label>
+            <UserSearchSelect
+              useFormMethods={buyerSearchMethods}
+              showYourself={true}
+              inline={true}
+              showAi={false}
+              maxUsers={maxUsers}
+            />
+          </div>
         </div>
       )}
       {!showActive && (

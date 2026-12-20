@@ -65,6 +65,7 @@ describeWithDatabase("blackmarket.takeOffer", () => {
       {
         userId: BUYER,
         username: "Buyer",
+        avatar: "buyer.jpg",
         level: REP_TRADE_MIN_LEVEL,
         money: RYO,
         reputationPoints: 0,
@@ -72,6 +73,7 @@ describeWithDatabase("blackmarket.takeOffer", () => {
       {
         userId: SELLER,
         username: "Seller",
+        avatar: "seller.jpg",
         level: REP_TRADE_MIN_LEVEL,
         bank: 100,
         reputationPoints: 0,
@@ -161,44 +163,64 @@ describeWithDatabase("blackmarket.takeOffer", () => {
       rate: null,
     });
   });
-  it("shows buyer and seller names to staff in every ledger view", async () => {
-    const db = await getTestDatabase();
-    await takeOfferAfter();
-    await db
-      .update(userData)
-      .set({ role: "MODERATOR" })
-      .where(eq(userData.userId, RIVAL));
-    const staff = callerForDatabase(blackMarketRouter, RIVAL, db);
-    for (const audience of ["Public", "All"] as const) {
-      const rows = await staff.getRyoOffers({ activeToggle: false, audience });
-      expect(rows.data[0]).toMatchObject({
+
+  it.each(["Public", "Directed"] as const)(
+    "allows only staff to see and filter names in the %s ledger",
+    async (audience) => {
+      const db = await getTestDatabase();
+      if (audience === "Directed") {
+        await db
+          .update(ryoTrade)
+          .set({ allowedPurchaserId: BUYER })
+          .where(eq(ryoTrade.id, OFFER));
+      }
+      await takeOfferAfter();
+      await db
+        .update(userData)
+        .set({ role: "MODERATOR" })
+        .where(eq(userData.userId, RIVAL));
+      const staff = callerForDatabase(blackMarketRouter, RIVAL, db);
+      const player = callerForDatabase(blackMarketRouter, BUYER, db);
+      const ledger = { activeToggle: false, audience };
+      const identities = {
         creatorUserId: SELLER,
         creatorUsername: "Seller",
+        creatorAvatar: "seller.jpg",
         purchaserUsername: "Buyer",
+        purchaserAvatar: "buyer.jpg",
+        allowedUsername: audience === "Directed" ? "Buyer" : null,
+        allowedAvatar: audience === "Directed" ? "buyer.jpg" : null,
+      };
+      const matching = await staff.getRyoOffers({
+        ...ledger,
+        creator: "Seller",
+        buyer: "Buyer",
       });
-    }
-    const byBuyer = await staff.getRyoOffers({
-      activeToggle: false,
-      audience: "Public",
-      buyer: "Rival",
-    });
-    expect(byBuyer.data).toHaveLength(0);
-  });
-  it("ignores name filters on anonymous player views", async () => {
-    const db = await getTestDatabase();
-    await takeOfferAfter();
-    const player = callerForDatabase(blackMarketRouter, RIVAL, db);
-    const rows = await player.getRyoOffers({
-      activeToggle: false,
-      audience: "Public",
-      buyer: "Rival",
-    });
-    expect(rows.data).toHaveLength(1);
-    expect(rows.data[0]).toMatchObject({
-      creatorUsername: "",
-      purchaserUsername: null,
-    });
-  });
+      expect(matching.data[0]).toMatchObject(identities);
+      for (const viewer of [staff, player]) {
+        const all = await viewer.getRyoOffers({ activeToggle: false, audience: "All" });
+        expect(all.data[0]).toMatchObject(identities);
+      }
+
+      // Each mismatched name must exclude the sale for staff and reveal nothing to players.
+      for (const filter of [{ creator: "Rival" }, { buyer: "Rival" }]) {
+        const input = { ...ledger, ...filter };
+        expect((await staff.getRyoOffers(input)).data).toHaveLength(0);
+        const rows = await player.getRyoOffers(input);
+        expect(rows.data).toHaveLength(1);
+        expect(rows.data[0]).toMatchObject({
+          creatorUserId: "",
+          creatorUsername: "",
+          creatorAvatar: "",
+          purchaserUsername: null,
+          purchaserAvatar: null,
+          allowedUsername: null,
+          allowedAvatar: null,
+        });
+      }
+    },
+  );
+
   it("moves the ryo and reputation and claims the offer", async () => {
     const before = await balances();
     const result = await takeOfferAfter();

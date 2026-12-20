@@ -5,6 +5,11 @@ import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import Bank from "@/app/[shell]/bank/page";
 import BlackMarket from "@/app/[shell]/blackmarket/page";
+import {
+  REP_TRADE_MIN_LEVEL,
+  RYO_FOR_REP_RESERVE,
+  repTradeLevelMessage,
+} from "@/drizzle/constants";
 import * as bankInterest from "@/hooks/useBankInterest";
 import type { ContentBoxProps } from "@/layout/ContentBox";
 import * as ContentBox from "@/layout/ContentBox";
@@ -205,6 +210,36 @@ describe("bank transfers", () => {
 });
 
 describe("ryo shop offers", () => {
+  it.each([
+    [REP_TRADE_MIN_LEVEL - 1, RYO_FOR_REP_RESERVE + 1],
+    [REP_TRADE_MIN_LEVEL, RYO_FOR_REP_RESERVE],
+    [REP_TRADE_MIN_LEVEL, RYO_FOR_REP_RESERVE + 1],
+  ])(
+    "lets moderators search the ledger at level %i with %i reps",
+    (level, reputationPoints) => {
+      mockUserContextValue({
+        data: { ...user, role: "MODERATOR", level, reputationPoints },
+        timeDiff: 0,
+      });
+      vi.spyOn(ContentBox, "default").mockImplementation(
+        ({ topRightContent, children }) => (
+          <div>
+            {topRightContent}
+            {children}
+          </div>
+        ),
+      );
+      localStorage.setItem("blackmarketTab", JSON.stringify("Ryo"));
+      renderPage(<BlackMarket />);
+      expect(screen.queryByText("Creator")).toBeNull();
+      fireEvent.click(screen.getByText("Ledger"));
+      expect(screen.getByText("Creator")).toBeDefined();
+      expect(screen.getByText("Buyer")).toBeDefined();
+      expect(screen.queryByText(repTradeLevelMessage)).toBeNull();
+      expect(screen.queryByText(/You may list/)).toBeNull();
+    },
+  );
+
   it("applies the returned balance delta and refreshes the offers for every offer change", async () => {
     localStorage.setItem("blackmarketTab", JSON.stringify("Ryo"));
     renderPage(<BlackMarket />);
