@@ -3559,6 +3559,7 @@ export const initiateBattle = async (
 
   // Share raw summon reads across the opening wave and ordered future waves.
   const summonTemplateCache = new Map<string, Promise<CombatQueryUser[]>>();
+  const summonSourceIds = protection ? new Set<string>() : undefined;
 
   // Create the users array to be inserted into the battle
   const processed = await processUsersForBattle(client, {
@@ -3584,6 +3585,7 @@ export const initiateBattle = async (
       questEncounter?.quest.id,
     ].filter((id): id is string => !!id),
     summonTemplateCache,
+    summonSourceIds,
     petPreload: {
       pets,
       selectedPetIdsByOwner: dungeonEncounter?.runState.pets
@@ -3633,20 +3635,15 @@ export const initiateBattle = async (
   }
   if (encounterWaves) {
     // Jutsus granted mid-battle can summon fighters from any wave.
-    const hasSummons =
-      processed.hasSummons ||
-      (!!protection &&
-        injectableJutsus.some((jutsu) =>
-          jutsu.effects.some(
-            (effect) =>
-              effect.type === "summon" &&
-              users.some((user) => user.userId === effect.aiId),
-          ),
-        ));
+    if (summonSourceIds) {
+      for (const jutsu of injectableJutsus)
+        for (const effect of jutsu.effects)
+          if (effect.type === "summon") summonSourceIds.add(effect.aiId);
+    }
     let offset = leftSideUserCount + (encounterWaves[0]?.aiIds.length ?? 0);
     const encounter = await prepareEncounterWaves(
       encounterWaves,
-      { usersState, userEffects, extraState, hasSummons },
+      processed,
       async (wave) => {
         const prepared = await processUsersForBattle(client, {
           users: users.slice(offset, offset + wave.aiIds.length),
@@ -3663,10 +3660,12 @@ export const initiateBattle = async (
           leftSideUserCount: 0,
           isSummon: false,
           summonTemplateCache,
+          summonSourceIds,
         });
         offset += wave.aiIds.length;
         return prepared;
       },
+      summonSourceIds,
     ).catch(handleSummonPreloadError);
     if (encounter instanceof Error) return errorResponse(encounter.message);
     extraState.encounter = encounter;
@@ -4589,6 +4588,8 @@ export const processUsersForBattle = async (
     questIds?: string[];
     /** Raw rows shared only within one preparation; every transformation receives a clone. */
     summonTemplateCache?: Map<string, Promise<CombatQueryUser[]>>;
+    /** Collect references across all protection waves and their nested summons. */
+    summonSourceIds?: Set<string>;
     width: number;
     height: number;
     petPreload?: Pick<
@@ -5257,6 +5258,9 @@ export const processUsersForBattle = async (
   });
 
   assertAcyclicSummons(summonDependencies);
+  if (info.summonSourceIds) {
+    for (const id of allSummons) info.summonSourceIds.add(id);
+  }
 
   const summonTemplateCache =
     info.summonTemplateCache ?? new Map<string, Promise<CombatQueryUser[]>>();
@@ -5310,6 +5314,7 @@ export const processUsersForBattle = async (
         {
           users: summons,
           summonTemplateCache,
+          summonSourceIds: info.summonSourceIds,
           settings: info.settings,
           relations: info.relations,
           wars: info.wars,
@@ -5609,7 +5614,6 @@ export const processUsersForBattle = async (
 
   return {
     userEffects: filteredEffects,
-    hasSummons: allSummons.length > 0,
     groundEffects,
     usersState: convertedUsersState,
     extraState,

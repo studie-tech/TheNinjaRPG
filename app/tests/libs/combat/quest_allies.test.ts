@@ -25,6 +25,7 @@ import {
 import { maskBattle } from "@/libs/combat/masking";
 import { getBattleSpawnLocations, supportsNpcAllies } from "@/libs/combat/participants";
 import { calcBattleResult } from "@/libs/combat/settlement";
+import type { BattleUserState } from "@/libs/combat/types";
 import { getDistanceToClosestEnemy } from "@/libs/combat/util";
 import { TerrainHex } from "@/libs/hexgrid";
 import { Pusher, type PusherClient } from "@/libs/pusher";
@@ -398,61 +399,62 @@ describeWithDatabase("NPC ally battle initiation", () => {
 
   const equipSummon = async (userId: string, aiId: string, injected: boolean) => {
     const client = await getTestDatabase();
+    const callId = `call-${userId}`;
+    const grantId = `grant-${userId}`;
     await insertJutsus([
       {
-        id: "call-fighter",
+        id: callId,
         injectableInBattle: injected,
         effects: [makeTag("summon", { aiId })],
         target: "EMPTY_GROUND",
         range: 3,
       },
       {
-        id: "grant-call",
-        effects: [makeTag("injectjutsus", { jutsuIds: ["call-fighter"] })],
+        id: grantId,
+        effects: [makeTag("injectjutsus", { jutsuIds: [callId] })],
       },
     ]);
     await client.insert(userJutsu).values({
-      id: "owned",
+      id: `owned-${userId}`,
       userId,
-      jutsuId: injected ? "grant-call" : "call-fighter",
+      jutsuId: injected ? grantId : callId,
       equipped: true,
     });
   };
 
+  const templateIds = (users: BattleUserState[]): readonly string[] =>
+    users
+      .filter((u) => u.isSummonTemplate)
+      .map((u) => u.controllerId)
+      .sort();
+
   it.each(["equipped", "injected"])(
-    "retains a pristine ally for a single wave's %s summon",
+    "retains only the referenced ally for a single wave's %s summon",
     async (source) => {
       await equipSummon("friendly", "friendly", source === "injected");
       const { saved } = await startDefense(1);
-      expect(
-        saved.usersState.filter(
-          (u) => u.isSummonTemplate && u.controllerId === "friendly",
-        ),
-      ).toHaveLength(1);
+      expect(templateIds(saved.usersState)).toEqual(["friendly"]);
     },
   );
 
-  it.each(["equipped", "injected"])(
-    "keeps templates across waves for a later fighter's %s summon",
-    async (source) => {
+  for (const [source, target, opening, pending] of [
+    ["equipped", "friendly", ["friendly"], ["friendly"]],
+    ["injected", "later", [], ["later"]],
+    ["nested", "parent", ["friendly"], ["friendly", "parent"]],
+  ] as const) {
+    it(`keeps only referenced templates across waves for a later fighter's ${source} summon`, async () => {
       await insertUsers([
         { userId: "later", username: "later", isAi: true, level: 10, rank: "GENIN" },
+        { userId: "parent", username: "parent", isAi: true, level: 10, rank: "GENIN" },
       ]);
-      const injected = source === "injected";
-      await equipSummon("later", injected ? "later" : "friendly", injected);
+      await equipSummon("later", target, source === "injected");
+      if (source === "nested") await equipSummon("parent", "friendly", false);
       const { saved } = await startDefense(3, ["template", "later"]);
-      expect(
-        saved.usersState.some(
-          (u) => u.isSummonTemplate && u.controllerId === "friendly",
-        ),
-      ).toBe(true);
-      expect(
-        saved.extraState.encounter?.pendingWaves[0]?.users.some(
-          (u) => u.isSummonTemplate && u.controllerId === "later",
-        ),
-      ).toBe(true);
-    },
-  );
+      const next = saved.extraState.encounter!.pendingWaves[0]!;
+      expect(templateIds(saved.usersState)).toEqual(opening);
+      expect(templateIds(next.users)).toEqual(pending);
+    });
+  }
 
   it("rejects spectator requests to run the guide's AI turn", async () => {
     const { client, saved, guide } = await startDefense(1);

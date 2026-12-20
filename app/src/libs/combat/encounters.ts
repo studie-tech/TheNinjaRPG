@@ -138,18 +138,18 @@ export type EncounterWaveState = {
 /**
  * Prepare future waves during initiation and merge their lookup data into the opening state.
  * Preparation stays ordered because the adapter consumes successive slices of preloaded users.
+ * Protection waves contribute to a shared summon source set. Other encounters keep all sources.
  * Combat actions later consume these snapshots without fetching enemies or their content.
  */
 export const prepareEncounterWaves = async (
   waves: EncounterWave[],
   opening: PreparedEncounterWave,
   prepare: (wave: EncounterWave) => Promise<PreparedEncounterWave>,
+  summonSourceIds?: ReadonlySet<string>,
 ): Promise<EncounterWaveState> => {
   const pendingWaves: EncounterWaveState["pendingWaves"] = [];
-  let needsTemplates = !opening.extraState.protection || opening.hasSummons;
   for (const wave of waves.slice(1)) {
     const prepared = await prepare(wave);
-    needsTemplates ||= prepared.hasSummons;
     mergeExtraState(opening.extraState, prepared.extraState);
     // Gear modifiers belong to each combatant, outside the static catalog merge.
     opening.extraState.preBattleGearModifiers ??= {};
@@ -167,8 +167,11 @@ export const prepareEncounterWaves = async (
 
   // Later waves can summon earlier fighters. Capture sources before marking
   // transformations or adjusting pools so the copies retain their base state.
-  if (needsTemplates)
-    captureEncounterSummonTemplates(opening.usersState, opening.userEffects);
+  captureEncounterSummonTemplates(
+    opening.usersState,
+    opening.userEffects,
+    summonSourceIds,
+  );
   let standing = opening.usersState;
   for (const wave of pendingWaves) {
     if (wave.arrival) {
@@ -177,7 +180,7 @@ export const prepareEncounterWaves = async (
           user.risesAgain = true;
     }
     standing = wave.users;
-    if (needsTemplates) captureEncounterSummonTemplates(wave.users, wave.effects);
+    captureEncounterSummonTemplates(wave.users, wave.effects, summonSourceIds);
     wave.users.forEach((user) => {
       applyPoolAdjustmentsToBase(user, wave.effects);
     });
@@ -189,12 +192,15 @@ export const prepareEncounterWaves = async (
 export const captureEncounterSummonTemplates = (
   usersState: BattleUserState[],
   userEffects: UserEffect[],
+  summonSourceIds?: ReadonlySet<string>,
 ) => {
+  if (summonSourceIds?.size === 0) return;
   // Summons use the first template per controller after a stable descending
   // initiative sort. Keep that source per wave before cloning users and effects.
   const sources = new Map<string, BattleUserState>();
   for (const user of usersState) {
     if (!user.isAi || user.isSummon) continue;
+    if (summonSourceIds && !summonSourceIds.has(user.controllerId)) continue;
     const current = sources.get(user.controllerId);
     if (!current || user.initiative > current.initiative)
       sources.set(user.controllerId, user);
@@ -223,7 +229,6 @@ export const captureEncounterSummonTemplates = (
 
 /** Processed wave snapshot; preparation mutates its arrays to retain pristine summon templates. */
 type PreparedEncounterWave = {
-  hasSummons: boolean;
   usersState: BattleUserState[];
   userEffects: UserEffect[];
   extraState: ExtraState;
