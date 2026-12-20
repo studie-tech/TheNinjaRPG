@@ -600,6 +600,9 @@ export const attackerFields = {
   attackers_max_per_battle: z.coerce.number().min(0).max(100).prefault(1),
 };
 
+const aiCopies = (error?: string) =>
+  z.coerce.number({ error }).int().min(1).max(100).prefault(1);
+
 /**
  * Authored NPC templates and whole-number copy counts, independent of opponents.
  * Missing content defaults to no allies; a selected entry defaults to one copy.
@@ -608,7 +611,7 @@ export const attackerFields = {
 const allyAIsField = z
   .array(
     idsWithNumberField.unwrap().element.extend({
-      number: z.coerce.number().int().min(1).max(100).prefault(1),
+      number: aiCopies(),
     }),
   )
   .prefault([]);
@@ -720,6 +723,7 @@ const protectionRoster = (limit: number, label: string) =>
     .array(
       allyAIsField.unwrap().element.extend({
         ids: z.array(z.string().trim().min(1)).min(1, "Choose an AI for each entry"),
+        number: aiCopies("Enter a positive whole number of copies"),
       }),
     )
     .min(1, `Choose at least one ${label}`)

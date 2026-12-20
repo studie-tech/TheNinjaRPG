@@ -169,10 +169,13 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
     }
   }, [objective, watchTask, idx, objectives]);
 
-  // Trigger re-validation after type changes
+  // Echoing an invalid protection draft through `values` resets nested roster errors.
+  // Revalidate after the reset without moving focus while the editor is typing.
+  const protectionDraft =
+    objective.task === "protect_ally" && !parsedTag.success ? objective : undefined;
   useEffect(() => {
-    void form.trigger(undefined, { shouldFocus: true });
-  }, [objective.task]);
+    void form.trigger(undefined, { shouldFocus: !protectionDraft });
+  }, [objective.task, protectionDraft]);
 
   // Automatically update the effects whenever dirty
   useEffect(() => {

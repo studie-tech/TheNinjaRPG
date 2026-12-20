@@ -124,7 +124,10 @@ const api = {
       getVariantNames: { invalidate: async () => undefined },
     },
   }),
-  profile: { getAllAiNames: names, getUser: { useQuery: () => ({ data: undefined }) } },
+  profile: {
+    getAllAiNames: { ...names },
+    getUser: { useQuery: () => ({ data: undefined }) },
+  },
   item: { getVariantNames: names, getAllNames: names, update },
   jutsu: { getAllNames: names, update },
   bloodline: { getAllNames: names, update },
@@ -3434,7 +3437,7 @@ describe("schema-derived field visibility", () => {
     }
   });
 
-  it("repairs an invalid round count when switching to defeat all attackers", async () => {
+  const renderProtection = () => {
     const objective = getObjectiveSchema("protect_ally").parse({
       id: "protect",
       task: "protect_ally",
@@ -3459,7 +3462,29 @@ describe("schema-derived field visibility", () => {
         />
       );
     };
-    const view = render(<ProtectionForm />);
+    return { view: render(<ProtectionForm />), objective, onChange };
+  };
+
+  it("shows errors beside a protection row until the draft is corrected", async () => {
+    vi.spyOn(api.profile.getAllAiNames, "useQuery").mockReturnValue({
+      data: [{ userId: "raider", username: "Raider", level: 1 }] as never,
+    });
+    const { view } = renderProtection();
+    fireEvent.click(view.getByRole("button", { name: "Add Wave" }));
+    expect(await view.findByText(/Wave 2.*Choose an AI/)).toBeTruthy();
+    const copies = view.getByRole("spinbutton", { name: "Wave 2 copies per AI" });
+    for (const value of ["0", "1.5"]) {
+      fireEvent.input(copies, { target: { value } });
+      expect(await view.findByText(/Wave 2.*whole number/)).toBeTruthy();
+      fireEvent.input(copies, { target: { value: "1" } });
+      await waitFor(() => expect(view.queryByText(/whole number/)).toBeNull());
+    }
+    fireEvent.click(view.getByRole("button", { name: "Remove Wave 2" }));
+    await waitFor(() => expect(view.queryByText(/Choose an AI/)).toBeNull());
+  });
+
+  it("repairs an invalid round count when switching to defeat all attackers", async () => {
+    const { view, objective, onChange } = renderProtection();
     await setField(view, "survivalRounds", "0");
     const trigger = view
       .getByText("Victory condition")

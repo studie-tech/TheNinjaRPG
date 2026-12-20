@@ -64,7 +64,7 @@ import ContentImageSelector from "@/layout/ContentImageSelector";
 import { CoordinateTargetingEditor } from "@/layout/CoordinateTargetingEditor";
 import { EpidemicSfxSearch } from "@/layout/EpidemicSfxSearch";
 import { FeedbackAlert, type MutationFeedback } from "@/layout/FeedbackAlert";
-import { FormErrorSummary } from "@/layout/FormErrorSummary";
+import { FormErrorSummary, getFormErrorMessages } from "@/layout/FormErrorSummary";
 import { MethodSizeEditor } from "@/layout/MethodSizeEditor";
 import Modal from "@/layout/Modal";
 import RichInput from "@/layout/RichInput";
@@ -1440,7 +1440,7 @@ export const EditContent = <
                     <FormField
                       control={form.control}
                       name={id}
-                      render={({ field }) => {
+                      render={({ field, fieldState }) => {
                         // Each entry: { ids: string[], number: number, quantity?: number }
                         const valueArr: {
                           ids: string[];
@@ -1465,10 +1465,11 @@ export const EditContent = <
                                   .map((option) => option.label)
                                   .join(", ") || "Select Entry";
                                 const copiesLabel = rowLabel && `${rowLabel} copies per AI`;
-                                return <div
-                                  key={`db-value-${entryIdx}-${entry.ids.join("-")}`}
-                                  className="flex items-center gap-2"
-                                >
+                                const errors = rowLabel && Array.isArray(fieldState.error)
+                                  ? getFormErrorMessages(fieldState.error[entryIdx] ?? {})
+                                  : [];
+                                return <Fragment key={`db-value-${entryIdx}-${entry.ids.join("-")}`}>
+                                <div className="flex items-center gap-2">
                                   {rowLabel && <span className="shrink-0 text-sm">{rowLabel}</span>}
                                   {/* Dropdown for db_value */}
                                   <Popover>
@@ -1532,8 +1533,8 @@ export const EditContent = <
                                   {/* Drop chance % input (for reward_items) or Number input (for others) */}
                                   <div className="flex items-center gap-1">
                                     <NumberInput
-                                      step="any"
-                                      min={0}
+                                      step={rowLabel ? 1 : "any"}
+                                      min={rowLabel ? 1 : 0}
                                       max={isRewardItems ? 100 : undefined}
                                       className="w-20"
                                       aria-label={copiesLabel}
@@ -1588,7 +1589,13 @@ export const EditContent = <
                                   >
                                     <X className="h-4 w-4" />
                                   </Button>
-                                </div>;
+                                </div>
+                                {errors.map(({ path, message }) => (
+                                  <p key={path} role="alert" className="text-destructive text-sm">
+                                    {rowLabel}: {message}
+                                  </p>
+                                ))}
+                                </Fragment>;
                               })}
                               <Button
                                 type="button"
