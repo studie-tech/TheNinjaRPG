@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 import type { BanState, UserRole } from "@/drizzle/constants";
-import { BanStates, UserRoles } from "@/drizzle/constants";
+import { BanStates, TERR_BOT_ID, UserRoles } from "@/drizzle/constants";
 import type { UserData, UserReport } from "@/drizzle/schema";
 import {
   canApproveApplications,
   canAwardReputation,
   canChangeContent,
   canClearReport,
+  canClearReportAsStaff,
   canDeleteConceptArt,
   canDeletePollOptions,
   canEditSeichiSilver,
@@ -200,6 +201,30 @@ test("trade bans can be managed and cleared by the roles that impose them", () =
     const target = { userId: "target", role } as UserData;
     expect(canModerateReports(target, report)).toBe(false);
     expect(canClearReport(target, report)).toBe(false);
+  }
+});
+
+test("only owners can dismiss their own pending bot reports without gaining moderation rights", () => {
+  const report = {
+    reportedUserId: "subject",
+    reporterUserId: TERR_BOT_ID,
+    status: "UNVIEWED",
+  } as UserReport;
+  for (const role of UserRoles) {
+    const subject = { role, userId: "subject", isBanned: false } as UserData;
+    expect(canClearReport(subject, report)).toBe(role === "OWNER");
+    expect(canModerateReports(subject, report)).toBe(false);
+    expect(canClearReport(subject, { ...report, reporterUserId: "player" })).toBe(
+      false,
+    );
+  }
+
+  const owner = { role: "OWNER", userId: "subject", isBanned: false } as const;
+  expect(canClearReportAsStaff({ ...owner, isBanned: true }, report)).toBe(false);
+  for (const status of BanStates) {
+    expect(canClearReportAsStaff(owner, { ...report, status })).toBe(
+      status === "UNVIEWED",
+    );
   }
 });
 

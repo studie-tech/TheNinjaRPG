@@ -20,7 +20,9 @@ import * as ContentBox from "@/layout/ContentBox";
 import * as Post from "@/layout/Post";
 import * as RichInput from "@/layout/RichInput";
 import { AUTOMATED_REPORT_REASON } from "@/libs/moderation/reportPrivacy";
+import * as pagination from "@/libs/pagination";
 import { ReportScreen } from "@/screens/reports/ReportScreen";
+import { ReportsScreen } from "@/screens/reports/ReportsScreen";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -33,6 +35,7 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     reports: testApi.reports,
     comments: testApi.comments,
+    discord: testApi.discord,
     useUtils: testApi.useUtils,
   });
   mockUserContextValue({ data: { userId: "staff", role: "OWNER" } } as never);
@@ -58,7 +61,7 @@ afterEach(() => {
 });
 
 /** Keep server completion independent of the report's infinitely fresh client cache. */
-const setup = (isSubject = false) => {
+const setup = (isSubject = false, isAutomated = true) => {
   let reasoning = "Initial private assessment";
   let observedAt = "2026-12-10T09:00:00Z";
   let fail = false;
@@ -73,7 +76,8 @@ const setup = (isSubject = false) => {
         id: "report",
         reportedUserId: "subject",
         reportedUser: { userId: "subject", username: "Subject" },
-        reporterUserId: TERR_BOT_ID,
+        reporterUserId: isSubject ? null : TERR_BOT_ID,
+        isAutomated,
         reason: AUTOMATED_REPORT_REASON,
         system: "user_profile",
         status: "UNVIEWED",
@@ -192,7 +196,64 @@ it("does not offer private review controls to the reported account", async () =>
   });
   expect(view.queryByRole("button", { name: "Refresh AI review" })).toBeNull();
   expect(view.queryByText("Initial private assessment")).toBeNull();
+  expect(view.getByText("Confirm Clearing Report")).toBeTruthy();
+  expect(view.getByText("False Positive from AI")).toBeTruthy();
+  expect(view.queryByText("Confirm Warning")).toBeNull();
 });
+
+it.each([
+  ["OWNER", false],
+  ["MODERATOR", true],
+] as const)(
+  "hides dismissal controls for an unauthorized %s subject",
+  async (role, isAutomated) => {
+    mockUserContextValue({ data: { userId: "subject", role } } as never);
+    const { view } = setup(true, isAutomated);
+    await view.findByText("Confirm Posting Comment");
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(view.queryByText("Confirm Clearing Report")).toBeNull();
+    expect(view.queryByText("False Positive from AI")).toBeNull();
+  },
+);
+
+it.each([
+  ["OWNER", ["own", "other"]],
+  ["MODERATOR", ["other"]],
+] as const)(
+  "shows only authorized AI dismissals in the %s report list",
+  async (role, expected) => {
+    vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => {});
+    mockUserContextValue({ data: { userId: "subject", role } } as never);
+    const read = async (path: string) => {
+      if (path === "reports.getReportSystemNames") return [];
+      if (path === "discord.getStatus") return { enabled: false };
+      if (path !== "reports.getAll") throw new Error(`Unexpected procedure ${path}`);
+      return {
+        data: ["own", "other", "player", "cleared"].map((id) => ({
+          UserReport: {
+            id,
+            reportedUserId: id === "other" ? "other" : "subject",
+            reporterUserId: id === "player" ? "player" : TERR_BOT_ID,
+            status: id === "cleared" ? "REPORT_CLEARED" : "UNVIEWED",
+            reason: id,
+            createdAt: new Date(),
+          },
+          reportedUser: { username: "Subject" },
+        })),
+        nextCursor: null,
+      };
+    };
+    const view = render(
+      <TrpcTestProviders client={fakeTrpcClient(read)} queryClient={queryClient}>
+        <ReportsScreen />
+      </TrpcTestProviders>,
+    );
+    const buttons = await view.findAllByText("Mark AI report as a false positive?");
+    expect(buttons.map((button) => button.closest("a")?.getAttribute("href"))).toEqual(
+      expected.map((id) => `/reports/${id}`),
+    );
+  },
+);
 
 it("reconciles embedded related-case statuses across cached report details and keeps discussion scoped", async () => {
   const detailA = getQueryKey(testApi.reports.get, { id: "A" }, "query");

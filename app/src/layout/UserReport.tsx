@@ -28,7 +28,6 @@ import type { TimeUnit } from "@/drizzle/constants";
 import {
   REPORT_CONTEXT_WINDOW,
   REPORT_TIMEOUT_HOURS,
-  TERR_BOT_ID,
   TimeUnits,
 } from "@/drizzle/constants";
 import type { UserReport } from "@/drizzle/schema";
@@ -48,7 +47,7 @@ import type { BaseServerResponse } from "@/server/api/trpc";
 import { parseHtml } from "@/utils/parse";
 import {
   canBanUsers,
-  canClearReport,
+  canClearReportAsStaff,
   canEscalateBan,
   canModerateReports,
   canPostReportComment,
@@ -56,6 +55,7 @@ import {
   canSilenceUsers,
   canTimeoutUsers,
   canWarnUsers,
+  isAutomatedReport,
 } from "@/utils/permissions";
 import { reportCommentColor, reportCommentExplain } from "@/utils/reports";
 import { useRequiredUserData } from "@/utils/UserContext";
@@ -66,6 +66,7 @@ interface UserReportProps {
   report: UserReport & {
     reportedUser: UserCard | null;
     reporterUser: UserCard | null;
+    isAutomated?: boolean;
   };
   initialBreak?: boolean;
   hideHrefBack?: boolean;
@@ -153,7 +154,7 @@ const DisplayUserReport: React.FC<UserReportProps> = (props) => {
     allComments !== undefined &&
     allComments.length === 0 &&
     report &&
-    report.reporterUserId === TERR_BOT_ID;
+    isAutomatedReport(report);
 
   useEffect(() => {
     if (report) {
@@ -185,7 +186,7 @@ const DisplayUserReport: React.FC<UserReportProps> = (props) => {
   // Permissions determining look of page
   const canComment = canPostReportComment(report);
   const canEscalate = canEscalateBan(userData, report);
-  const canClear = canClearReport(userData, report);
+  const canClear = canClearReportAsStaff(userData, report);
   const canModerate = canModerateReports(userData, report);
   const canBan = canBanUsers(userData);
   const canSilence = canSilenceUsers(userData);
@@ -302,7 +303,7 @@ const DisplayUserReport: React.FC<UserReportProps> = (props) => {
                 control={control}
               />
             )}
-            {canWrite && report.reportedUserId !== userData.userId && (
+            {canClear && (
               <div className="flex flex-row gap-2 p-2">
                 {isAi && (
                   <Badge
@@ -448,7 +449,7 @@ const DisplayUserReport: React.FC<UserReportProps> = (props) => {
                     decision can not be edited or deleted.
                   </Confirm>
                 )}
-                {canModerate && canClear && (
+                {canClear && (
                   <Confirm
                     title="Confirm Clearing Report"
                     button={

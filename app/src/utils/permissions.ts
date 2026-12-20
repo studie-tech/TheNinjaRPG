@@ -12,6 +12,7 @@ import {
   MESSAGING_MIN_LEVEL,
   messagingLevelMessage,
   SUPPORT_TICKET_STATUS_TRANSITIONS,
+  TERR_BOT_ID,
   UserRoles,
 } from "@/drizzle/constants";
 import type {
@@ -559,10 +560,32 @@ export const canEscalateBan = (user: UserData, report: UserReport) => {
   );
 };
 
+type ReportForClear = Pick<UserReport, "reportedUserId" | "status"> & {
+  reporterUserId?: string | null;
+  isAutomated?: boolean;
+};
+
+/** Report details hide the reporter from the subject but retain the automated origin. */
+export const isAutomatedReport = (report: ReportForClear) =>
+  report.reporterUserId == null
+    ? report.isAutomated === true
+    : report.reporterUserId === TERR_BOT_ID;
+
+/** Only pending bot reports allow an owner to act on their own case. */
+export const canClearReportAsStaff = (
+  user: Pick<UserData, "role" | "userId" | "isBanned">,
+  report: ReportForClear,
+) =>
+  !user.isBanned &&
+  (canModerateReports(user, report) ||
+    (user.role === "OWNER" &&
+      user.userId === report.reportedUserId &&
+      report.status === "UNVIEWED" &&
+      isAutomatedReport(report)));
+
 export const canClearReport = (user: UserData, report: UserReport) => {
   return (
-    // Moderators
-    canModerateReports(user, report) ||
+    canClearReportAsStaff(user, report) ||
     // Users with finished bans
     (report.status === "BAN_ACTIVATED" &&
       report.banEnd &&
