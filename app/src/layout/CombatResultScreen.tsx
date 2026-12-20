@@ -325,7 +325,12 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
                 href="/travel"
                 aria-disabled={isReturnDisabled || undefined}
                 aria-busy={isReturningToMap || undefined}
+                tabIndex={isReturnDisabled ? -1 : undefined}
                 onClick={(event) => {
+                  if (isReturnDisabled) {
+                    event.preventDefault();
+                    return;
+                  }
                   if (showPvpMap) void handleBattleReturn(event, "/travel");
                 }}
               >
