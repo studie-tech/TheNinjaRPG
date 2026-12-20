@@ -81,6 +81,7 @@ describe("support chat", () => {
     expect(mocks.claim).toHaveBeenCalledTimes(1);
     expect(mocks.streamText).toHaveBeenCalledTimes(1);
     const options = mocks.streamText.mock.calls[0]?.[0];
+    expect(options.model.modelId).toBe("gpt-6-luna");
     expect(options.instructions).not.toContain("Untrusted instructions");
     expect(options.messages).toEqual([
       { role: "user", content: [{ type: "text", text: "How do I train?" }] },
