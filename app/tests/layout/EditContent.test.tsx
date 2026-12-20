@@ -3378,6 +3378,47 @@ describe("schema-derived field visibility", () => {
     expect(labels(view.container)).toEqual([...expected]);
   });
 
+  it("repairs an invalid round count when switching to defeat all attackers", async () => {
+    const objective = getObjectiveSchema("protect_ally").parse({
+      id: "protect",
+      task: "protect_ally",
+      allyAIs: [{ ids: ["guide"] }],
+      opponentAIs: [{ ids: ["raider"] }],
+      victoryCondition: "Survive rounds",
+    });
+    const onChange = vi.fn();
+    const ProtectionForm = () => {
+      const [objectives, setObjectives] = useState<AllObjectivesType[]>([objective]);
+      return (
+        <ObjectiveFormWrapper
+          idx={0}
+          quest={{ consecutiveObjectives: true }}
+          availableTags={["protect_ally"]}
+          objective={objectives[0]!}
+          objectives={objectives}
+          setObjectives={(next) => {
+            onChange(next);
+            setObjectives(next);
+          }}
+        />
+      );
+    };
+    const view = render(<ProtectionForm />);
+    await setField(view, "survivalRounds", "0");
+    const trigger = view
+      .getByText("Victory condition")
+      .closest("div")!
+      .querySelector<HTMLElement>('[role="combobox"]')!;
+    fireEvent.click(trigger);
+    fireEvent.click(await view.findByRole("option", { name: "Defeat all attackers" }));
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith([
+        { ...objective, victoryCondition: "Defeat all attackers" },
+      ]),
+    );
+    expect(view.queryByText("Rounds to survive")).toBeNull();
+  });
+
   it.each([
     ["specific", true, false],
     ["from_list", false, true],

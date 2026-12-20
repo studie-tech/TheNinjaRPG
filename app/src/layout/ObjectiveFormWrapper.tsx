@@ -183,6 +183,19 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
 
   // Automatically update the effects whenever dirty
   useEffect(() => {
+    // A hidden round limit must not block saving a defeat-all objective.
+    if (
+      watchTask === "protect_ally" &&
+      watchAll.victoryCondition === "Defeat all attackers"
+    ) {
+      const rounds = ProtectAllyObjective.shape.survivalRounds;
+      if (!rounds.safeParse(watchAll.survivalRounds).success) {
+        form.setValue("survivalRounds", rounds.parse(undefined), {
+          shouldValidate: true,
+        });
+        return;
+      }
+    }
     const newObjectives = [...objectives];
     const parsedTag = objectiveSchema.safeParse(watchAll);
     // Keep cleared artwork's invalid drafts repairable through correction and blur.
