@@ -1189,6 +1189,8 @@ export const getNewTrackers = (
                 : objective.failDescription;
             if (message) notifications.push(message);
             status.recentlyDied = true;
+            // Parallel defenses stay open even if the editor retained a failure link.
+            if (!quest.consecutiveObjectives) return;
           } else if (outcome === "Lost") {
             if (objective.failDescription)
               notifications.push(objective.failDescription);

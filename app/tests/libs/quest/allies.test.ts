@@ -185,6 +185,34 @@ describe("Protect the Ally", () => {
       expect(win.notifications).toContain(successDescription);
     },
   );
+  it("keeps a failed parallel defense retryable despite a saved failure link", () => {
+    const quest = trackerQuest(
+      "quest",
+      [
+        { ...objective, failObjectiveId: "arena" },
+        { id: "arena", task: "arena_kills", value: 1 },
+      ],
+      "mission",
+      { content: { reward: { reward_money: 500 } } },
+    );
+    const user = trackerUser([quest], [], { status: "AWAKE" });
+    user.questData = getNewTrackers(
+      user,
+      [{ task: "protect_ally", text: "Lost" }],
+      context,
+    ).trackers;
+    user.questData = getNewTrackers(user, [
+      { task: "arena_kills", increment: 1 },
+    ]).trackers;
+    const claim = getReward(user, quest.id);
+    expect(claim.rewards.reward_money).toBe(0);
+    expect(claim.resolved).toBe(false);
+    expect(claim.trackers[0]?.goals.map((goal) => goal.done)).toEqual([false, true]);
+    const retry = getNewTrackers(user, [
+      { task: "retry_battle", ...context.questBattleSource },
+    ]);
+    expect(retry.consequences.some((c) => c.type === "combat")).toBe(true);
+  });
   it("credits only the originating battle", () => {
     const event = { task: "protect_ally" as const, text: "Won" };
     for (const objectiveId of ["other", "fight"]) {

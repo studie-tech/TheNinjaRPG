@@ -885,7 +885,10 @@ export const updateWars = async (
       } else {
         logShrineHpChange = result.shrineChangeHp;
       }
-      if (result.didWin) {
+      if (
+        result.didWin &&
+        (!curBattle.extraState.protection || wasDefeated(warResult.target))
+      ) {
         otherPromises.push(
           insertWarKillForUpdateWars(
             client,
