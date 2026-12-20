@@ -989,13 +989,11 @@ const executeClaimedQuestConsequences = async ({
                     [questId],
                     user,
                   );
-                return result.rowsAffected > 0 ? reward : undefined;
+                return result.rowsAffected > 0 ? { questId, reward } : undefined;
               }),
             ),
           ]);
-          return closedRewards.filter(
-            (reward): reward is ObjectiveRewardType => reward !== undefined,
-          );
+          return closedRewards.filter((entry) => entry !== undefined);
         })()
       : undefined;
   // Ending a run frees its Pyramid slot before a replacement can claim it. Completed
@@ -1012,7 +1010,9 @@ const executeClaimedQuestConsequences = async ({
             return { failRewardsGranted: false, failRewardItemsGranted: false };
           }
           const combined =
-            closedRewards.length === 1 ? firstReward : collapseRewards(closedRewards);
+            closedRewards.length === 1
+              ? firstReward.reward
+              : collapseRewards(closedRewards.map(({ reward }) => reward));
           if (!hasReward(combined)) {
             return { failRewardsGranted: false, failRewardItemsGranted: false };
           }
@@ -1020,16 +1020,24 @@ const executeClaimedQuestConsequences = async ({
           const failedObjectiveRewards = postProcessRewards(combined, user, itemRolls);
           // Aggregation preserves each entry object, including when several quests fail at once.
           for (const roll of itemRolls) {
-            for (const [questId, reward] of failedRewardsByQuest) {
+            for (const { questId, reward } of closedRewards) {
               if (reward.reward_items.includes(roll.entry)) {
                 roll.questId = questId;
                 break;
               }
             }
           }
+          // Rank drops roll once per material after merging the eligible quests.
+          const materialSources = closedRewards.filter(
+            ({ reward }) =>
+              (user.occupation === "HUNTER" && reward.reward_hunter_items) ||
+              (user.occupation === "GATHERING" && reward.reward_gathering_items),
+          );
           const granted = await updateRewards({
             client,
             user,
+            questId:
+              materialSources.length === 1 ? materialSources[0]?.questId : undefined,
             rewards: failedObjectiveRewards,
             itemRolls,
             reason: "QUEST",
