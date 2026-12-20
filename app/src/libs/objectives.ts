@@ -31,8 +31,18 @@ export const dialogChoiceContentId = (
   objectiveId: string,
 ) => nextObjectiveId ?? `${TERMINAL_DIALOG_PREFIX}${objectiveId}`;
 
+/** Unfiltered objectives include legacy definitions without a classification. */
+export const requiredJutsuClassification = (objective: AllObjectivesType) =>
+  objective.task === "jutsus_mastered" && objective.offenseClassification !== "None"
+    ? objective.offenseClassification
+    : undefined;
+
 export const getObjectiveImage = (objective: AllObjectivesType) => {
-  return objectiveImageMap[objective.task] ?? { image: "", title: "???" };
+  const badge = objectiveImageMap[objective.task] ?? { image: "", title: "???" };
+  const classification = requiredJutsuClassification(objective);
+  return classification
+    ? { ...badge, title: `${badge.title} (${classification})` }
+    : badge;
 };
 
 /** Where to go, and what to do there, for an objective the quest dialog cannot finish. */

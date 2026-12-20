@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { getObjectiveImage } from "@/libs/objectives";
 import { getJutsuLearnedTrackerTasks, getNewTrackers } from "@/libs/quest";
+import { AllObjectives, getObjectiveSchema } from "@/validators/objectives";
 import {
   trackerGoalValue as goalValue,
   trackerQuest as makeQuest,
@@ -23,7 +25,47 @@ const trainSpecificObjective = (id: string, ids: string[], value = 1) => ({
   successDescription: "",
 });
 
-const trainEmit = (jutsuId: string) => getJutsuLearnedTrackerTasks(jutsuId, []);
+const trainEmit = (jutsuId: string) =>
+  getJutsuLearnedTrackerTasks({ id: jutsuId, statClassification: null });
+
+describe("jutsus_mastered offense classification", () => {
+  it("defaults existing objectives to unrestricted and validates only catalog classes", () => {
+    const raw = masteredObjective("any");
+    const schema = getObjectiveSchema(raw.task);
+    expect(schema.parse(raw)).toMatchObject({ offenseClassification: "None" });
+    expect(
+      AllObjectives.safeParse({ ...raw, offenseClassification: "Sage" }).success,
+    ).toBe(false);
+    const filtered = AllObjectives.parse({ ...raw, offenseClassification: "Taijutsu" });
+    expect(getObjectiveImage(filtered).title).toContain("Taijutsu");
+    expect(getObjectiveImage(schema.parse(raw)).title).toBe("Jutsus Mastered");
+  });
+
+  it("counts the catalog class independently of mastery requirements and specific jutsu", () => {
+    const quest = makeQuest("q", [
+      masteredObjective("legacy"),
+      { ...masteredObjective("any"), offenseClassification: "None" },
+      { ...masteredObjective("nin"), offenseClassification: "Ninjutsu" },
+      { ...masteredObjective("gen"), offenseClassification: "Genjutsu" },
+      { ...trainSpecificObjective("specific", ["a"]), masteryType: "Genjutsu" },
+    ]);
+    const result = getNewTrackers(makeUser([quest]), [
+      ...getJutsuLearnedTrackerTasks({
+        id: "a",
+        statClassification: "Ninjutsu",
+        requiredGenjutsuMastery: 10,
+      }),
+      ...trainEmit("unclassified"),
+      ...getJutsuLearnedTrackerTasks({ id: "b", statClassification: "None" }),
+      { task: "any", increment: 10 },
+    ]);
+    expect(goalValue(result, "q", "legacy")).toBe(3);
+    expect(goalValue(result, "q", "any")).toBe(3);
+    expect(goalValue(result, "q", "nin")).toBe(1);
+    expect(goalValue(result, "q", "gen")).toBe(0);
+    expect(goalValue(result, "q", "specific")).toBe(1);
+  });
+});
 
 describe("train_specific_jutsu emit", () => {
   it("credits jutsus_mastered and the matching specific jutsu", () => {

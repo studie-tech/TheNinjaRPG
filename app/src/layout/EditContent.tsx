@@ -2401,6 +2401,7 @@ export const FORM_LABEL_MAP: Record<string, string> = {
   reward_crafting_experience: "Crafting Exp",
   reward_gathering_experience: "Gathering Exp",
   reward_sage_mastery_experience: "Sage Mode Exp",
+  offenseClassification: "Offense Classification (None = any)",
   masteryType: "Jutsu Mastery Type (and selected jutsu, if any)",
   combatType: "Combat Type",
   reward_mastery_stat: "Mastery to Rank Up",

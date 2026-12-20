@@ -124,6 +124,7 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
             getObjectiveSchema("jutsus_mastered").parse({
               id: "jutsu",
               task: "jutsus_mastered",
+              offenseClassification: "Bukijutsu",
               value: 10,
             }),
             getObjectiveSchema("buy_item").parse({
@@ -320,7 +321,9 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
       });
       const now = new Date();
       if (action === "jutsu") {
-        await insertJutsus([{ id: "new-jutsu", name: "New" }]);
+        await insertJutsus([
+          { id: "new-jutsu", name: "New", statClassification: "Bukijutsu" },
+        ]);
         await db.insert(userQueue).values({
           id: "jutsu-queue",
           userId,

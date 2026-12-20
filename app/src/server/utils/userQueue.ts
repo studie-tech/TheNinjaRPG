@@ -28,7 +28,6 @@ import {
   type InventorySlotRow,
   splitIntoStacks,
 } from "@/libs/item";
-import { jutsuMasteryTypes } from "@/libs/jutsuMastery";
 import { checkJutsuBloodline, checkJutsuVillage } from "@/libs/jutsuRequirements";
 import { getPvpBoost } from "@/libs/pvpExperience";
 import {
@@ -812,9 +811,7 @@ const startQueuedJutsu = async (
   }
   await updateQueueOwner(client, user, {
     refund: entry.reservedRyo - cost,
-    trackers: owned
-      ? undefined
-      : getJutsuLearnedTrackerTasks(entry.jutsuId, jutsuMasteryTypes(info)),
+    trackers: owned ? undefined : getJutsuLearnedTrackerTasks(info),
   });
   return { finishesAt };
 };
