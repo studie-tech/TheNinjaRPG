@@ -1,5 +1,6 @@
 "use client";
 
+import { Lock } from "lucide-react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { type BattleType, IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
@@ -44,7 +45,17 @@ export const BattleHistoryTable = ({
       defenderAvatar: entry.defender?.avatar || IMG_AVATAR_DEFAULT,
       battleId: entry.battleId,
       battleType: entry.battleType || "Unknown",
-      outcome: <BattleOutcomeLabel outcome={entry.outcome} />,
+      outcome: (
+        <span className="inline-flex items-center gap-1">
+          <BattleOutcomeLabel outcome={entry.outcome} />
+          {entry.privateWarCamp && (
+            <span title="Private War Commander fight">
+              <Lock className="h-4 w-4" aria-hidden="true" />
+              <span className="sr-only">Private War Commander fight</span>
+            </span>
+          )}
+        </span>
+      ),
       createdAt: entry.createdAt,
     }));
 
