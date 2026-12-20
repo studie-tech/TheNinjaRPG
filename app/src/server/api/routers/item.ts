@@ -3165,7 +3165,24 @@ export const itemRouter = createTRPCRouter({
         }
         // Card packs reserve their pity counters after the debit, inside the receipt transaction.
         if (kessenOpening) await kessenOpening.commit(client);
-        // Mutate
+        const notifications = preparedGains
+          ? Object.entries(preparedGains).flatMap(([label, gain]) =>
+              gain > 0 ? [`You healed ${gain} ${label}`] : [],
+            )
+          : messages;
+        const consumptionHistory = useritem.item.trackHistory
+          ? stackHistory(
+              useritem,
+              "CONSUME",
+              1,
+              grantedQuest
+                ? `Quest started: ${grantedQuest.name}`
+                : notifications.join(" "),
+            )
+          : undefined;
+        // A receipt transaction can record the debit and delivered items in one insert.
+        // Standalone debits are already committed, independent of reward delivery.
+        const batchWithRewards = inTransaction && !!grantedRewards;
         const rewardTask = () =>
           grantedRewards
             ? updateRewards({
@@ -3174,6 +3191,7 @@ export const itemRouter = createTRPCRouter({
                 rewards: grantedRewards,
                 reason: "ITEM/CONSUME",
                 referenceId: useritem.id,
+                consumptionHistory: batchWithRewards ? consumptionHistory : undefined,
                 inTransaction,
               })
             : {
@@ -3184,26 +3202,10 @@ export const itemRouter = createTRPCRouter({
                 sageModes: [],
                 titles: [],
               };
-        const notifications = preparedGains
-          ? Object.entries(preparedGains).flatMap(([label, gain]) =>
-              gain > 0 ? [`You healed ${gain} ${label}`] : [],
-            )
-          : messages;
         const tasks = [
           () =>
-            useritem.item.trackHistory
-              ? recordItemHistory(
-                  client,
-                  stackHistory(
-                    useritem,
-                    "CONSUME",
-                    1,
-                    grantedQuest
-                      ? `Quest started: ${grantedQuest.name}`
-                      : notifications.join(" "),
-                  ),
-                  inTransaction,
-                )
+            !batchWithRewards && consumptionHistory
+              ? recordItemHistory(client, consumptionHistory, inTransaction)
               : undefined,
           () => (petReward ? insertUserPet(client, petReward) : undefined),
           () =>

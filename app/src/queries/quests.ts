@@ -2467,10 +2467,20 @@ export const selectQuestHistoryForQuestAttemptIsActive = (
   where: SQL<unknown> | undefined,
 ) => client.select({ one: sql`1` }).from(questHistory).where(where);
 
-/** Inventory that can pay a quest entry: carried, not listed, and not still being crafted. */
-export const fetchQuestEntryInventory = (client: DrizzleClient, userId: string) =>
+/** Only resolve tracking flags for carried stacks that can pay this quest's entry cost. */
+export const fetchQuestEntryInventory = (
+  client: DrizzleClient,
+  userId: string,
+  requirements: readonly { itemId: string }[],
+) =>
   client.query.userItem.findMany({
-    where: carriedUserItemWhere(userId),
+    where: and(
+      carriedUserItemWhere(userId),
+      inArray(
+        userItem.itemId,
+        requirements.map(({ itemId }) => itemId),
+      ),
+    ),
     columns: {
       id: true,
       itemId: true,

@@ -80,6 +80,8 @@ export const updateRewards = async (info: {
   questId?: string;
   referenceId?: string;
   itemRolls?: RewardItemRoll[];
+  /** A tracked debit sharing this reward's receipt transaction, even if no items drop. */
+  consumptionHistory?: ItemHistoryEntry[];
   /** Skip for existing treasury transfers or rewards with their boost already applied. */
   pvpBoostApplied?: boolean;
   questCounterField?: QuestCounterFieldName;
@@ -248,7 +250,8 @@ export const updateRewards = async (info: {
 
   /** Keep audit writes behind successful delivery. Offers and misses need no inventory change. */
   const grantItems = async () => {
-    if (!itemsToInsert.length && !itemRolls.length) return;
+    if (!itemsToInsert.length && !itemRolls.length && !info.consumptionHistory?.length)
+      return;
     if (itemsToInsert.length > 0) {
       await grantUserItems(
         client,
@@ -261,14 +264,14 @@ export const updateRewards = async (info: {
     for (const catalog of [items, hunterItems, gatheringItems]) {
       for (const row of catalog ?? []) if (row.trackHistory) tracked.add(row.id);
     }
-    if (!tracked.size) return;
+    if (!tracked.size && !info.consumptionHistory?.length) return;
     const context = {
       userId: user.userId,
       questId: info.questId,
       referenceId: info.referenceId ?? nanoid(),
       detail: reason,
     };
-    const history: ItemHistoryEntry[] = [];
+    const history: ItemHistoryEntry[] = [...(info.consumptionHistory ?? [])];
     for (const { entry, kind, roll, questId } of itemRolls) {
       // A choice has one card per distinct ID. Immediate grants repeat duplicate IDs.
       const ids = kind === "OFFER" ? new Set(entry.ids) : entry.ids;

@@ -267,16 +267,15 @@ export const assignQuestToUser = async (args: {
   // player without the items never holds a run they cannot fight. Re-entering an attempt
   // that is still open keeps its receipt; a fresh or restarted attempt pays again.
   let entryCharges: NonNullable<ReturnType<typeof getQuestEntryCharges>> = [];
-  const entryRequirements = getQuestEntryRequirements(questData.content);
+  const reopensPaidAttempt =
+    prevAttempt?.entryPaid && prevAttempt.completed === 0 && prevAttempt.endAt === null;
+  const entryRequirements = reopensPaidAttempt
+    ? []
+    : getQuestEntryRequirements(questData.content);
   if (entryRequirements.length > 0) {
-    const reopensPaidAttempt =
-      !!prevAttempt &&
-      prevAttempt.completed === 0 &&
-      prevAttempt.endAt === null &&
-      prevAttempt.entryPaid;
     const charges = getQuestEntryCharges(
-      { entryPaid: reopensPaidAttempt, quest: questData },
-      await fetchQuestEntryInventory(client, user.userId),
+      { entryPaid: false, quest: questData },
+      await fetchQuestEntryInventory(client, user.userId, entryRequirements),
     );
     if (!charges) {
       const names = await listItemForAssignQuestToUser(client, entryRequirements);

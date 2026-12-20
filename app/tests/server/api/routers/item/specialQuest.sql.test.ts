@@ -4,6 +4,7 @@ import {
   actionLog,
   craftingRequirement,
   item,
+  itemHistory,
   quest,
   questHistory,
   userCraftingRecipe,
@@ -54,6 +55,7 @@ describeWithDatabase("item-only Special quest grants", () => {
       userCraftingRecipe,
       craftingRequirement,
       userItem,
+      itemHistory,
       item,
       userData,
     );
@@ -116,6 +118,7 @@ describeWithDatabase("item-only Special quest grants", () => {
 
   it("grants the quest and other effects atomically, and replays a successful request", async () => {
     const db = await getTestDatabase();
+    await db.update(item).set({ trackHistory: true }).where(eq(item.id, "scroll"));
     const before = await db.query.userData.findFirst({
       where: eq(userData.userId, "hero"),
     });
@@ -125,6 +128,9 @@ describeWithDatabase("item-only Special quest grants", () => {
       message: "Quest started: Secret Contract",
     });
     expect(await consume()).toEqual(response);
+    expect(await db.query.itemHistory.findMany()).toMatchObject([
+      { itemId: "scroll", kind: "CONSUME", quantity: 1, referenceId: "scroll-stack" },
+    ]);
     expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });
     expect(await db.query.questHistory.findFirst()).toMatchObject({
       questId: "special",
