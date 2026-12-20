@@ -184,22 +184,23 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
 
   // Form submission
   const onSubmit = async (values: UpdateUserPreferencesSchema) => {
+    const isSwitch =
+      values.showPvpRecord !== undefined ||
+      values.hideWarCommanderBattles !== undefined;
     await preferencesFlight.run(true, async () => {
       try {
         const result = await updatePreferences(values);
-        if (
-          result.success &&
-          (values.showPvpRecord !== undefined ||
-            values.hideWarCommanderBattles !== undefined)
-        ) {
+        if (!result.success) {
+          actionFeedback.report(result);
+          return;
+        }
+        if (isSwitch) {
           showMutationToast(result, { hideSuccess: true });
           actionFeedback.clear();
         } else {
           actionFeedback.report(result);
         }
-        if (result.success) {
-          await updateUser(values);
-        }
+        await updateUser(values);
       } catch {
         // Mutation errors are surfaced by the shared tRPC error handler. Keep the draft.
       }
