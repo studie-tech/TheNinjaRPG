@@ -451,6 +451,9 @@ export const combatRouter = createTRPCRouter({
             userBattle.extraState.privateWarCampUserId,
           );
         }
+        if (isProtectionSpectator(userBattle, ctx.userId)) {
+          return { battle: maskBattle(userBattle, ctx.userId), result: null };
+        }
         const replay = createBattleReplayRecorder(userBattle);
         const stateBaseline = captureCombatStateUpdate(userBattle);
 
@@ -843,10 +846,11 @@ export const combatRouter = createTRPCRouter({
             }
           : { updateClient: true };
       }
-      // Actionless polls can also return playback. Only the fighter may drive a private camp.
+      // Actionless polls can drive AI turns and return playback.
       if (
-        battle.extraState.privateWarCampUserId &&
-        battle.extraState.privateWarCampUserId !== suid
+        (battle.extraState.privateWarCampUserId &&
+          battle.extraState.privateWarCampUserId !== suid) ||
+        isProtectionSpectator(battle, suid)
       ) {
         return { updateClient: false, notification: "You are not in this battle" };
       }
@@ -2242,6 +2246,11 @@ export const combatRouter = createTRPCRouter({
 /***********************************************
  * CONVENIENCE FUNCTIONS USED ON COMBAT ENDPOINTS
  ***********************************************/
+/** Only the quest's defender can settle the survival deadline when a turn advances. */
+const isProtectionSpectator = (battle: CompleteBattle, userId: string) =>
+  !!battle.extraState.protection &&
+  !battle.usersState.some((u) => !u.isAi && u.userId === userId);
+
 /**
  * Battle-start guards read the stored profile. A pending negative-prestige expulsion
  * changes village membership, so that actor is settled through the full profile pipeline

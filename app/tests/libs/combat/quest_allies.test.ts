@@ -14,6 +14,7 @@ import {
   userData,
 } from "@/drizzle/schema";
 import { getTargetUser } from "@/libs/combat/actions";
+import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import { saveUsage, updateBattle, updateUser } from "@/libs/combat/database";
 import { advanceEncounterWave } from "@/libs/combat/encounters";
 import { maskBattle } from "@/libs/combat/masking";
@@ -320,6 +321,74 @@ describeWithDatabase("NPC ally battle initiation", () => {
     expect(calcBattleResult(saved, "hero", [])?.outcome).toBe("Won");
   });
 
+  const startDefense = async (survivalRounds: number) => {
+    const client = await getTestDatabase();
+    await initiateBattle(
+      {
+        client,
+        userIds: ["hero"],
+        allyAiIds: ["friendly"],
+        targetIds: ["template"],
+        questBattleSource: { questId: "quest", objectiveId: "protect" },
+        protection: {
+          waves: [{ aiIds: ["template"], delayRounds: 0 }],
+          survivalRounds,
+        },
+      },
+      "QUEST",
+    );
+    const saved = (await storedBattle(client))!;
+    const hero = saved.usersState.find((u) => u.userId === "hero")!;
+    const guide = saved.usersState.find((u) => u.direction === "left" && u.isAi)!;
+    const enemy = saved.usersState.find((u) => u.direction === "right")!;
+    return { client, saved, hero, guide, enemy };
+  };
+
+  it("rejects spectator requests to run the guide's AI turn", async () => {
+    const { client, saved, guide } = await startDefense(1);
+    await client
+      .update(battle)
+      .set({ activeUserId: guide.userId, roundStartAt: new Date() })
+      .where(eq(battle.id, saved.id));
+    const spectator = await callerFor(combatRouter, "other-player");
+    expect(await spectator.performAction({ battleId: saved.id })).toEqual({
+      updateClient: false,
+      notification: "You are not in this battle",
+    });
+    expect((await storedBattle(client))?.version).toBe(saved.version);
+  });
+
+  it("preserves the final timeout for the defender when a spectator polls first", async () => {
+    const { client, saved, hero, guide, enemy } = await startDefense(1);
+    // The hero timed out with AP remaining before the enemy finished its turn.
+    Object.assign(hero, { round: 1, actionPoints: 100, isAutoCombat: false });
+    Object.assign(enemy, { round: 1, actionPoints: 0 });
+    guide.round = 0;
+    const expired = new Date(Date.now() - (COMBAT_SECONDS + 1) * 1000);
+    await client
+      .update(battle)
+      .set({
+        round: 1,
+        activeUserId: guide.userId,
+        roundStartAt: expired,
+        updatedAt: expired,
+        usersState: [hero, enemy, guide],
+      })
+      .where(eq(battle.id, saved.id));
+    const input = { battleId: saved.id };
+    const spectator = await callerFor(combatRouter, "other-player");
+    const observed = await spectator.getBattle(input);
+    const stored = await storedBattle(client);
+    const defender = await callerFor(combatRouter, "hero");
+    const response = await defender.getBattle(input);
+    expect(response.result?.outcome).toBe("Won");
+    expect(response.battle?.round).toBe(1);
+    expect(observed.result).toBeNull();
+    expect(observed.battle).toEqual(maskBattle(stored!, "other-player"));
+    expect(stored?.activeUserId).toBe(guide.userId);
+    expect(stored?.version).toBe(saved.version);
+  });
+
   it.each([
     ["wait", 1, "Lost"],
     ["wait", 2, "Won"],
@@ -335,25 +404,7 @@ describeWithDatabase("NPC ally battle initiation", () => {
     async (mode, createdRound, outcome) => {
       const idle = mode === "stun on poll" || mode === "poll before enemy";
       const enemyPending = mode === "stun before enemy" || mode === "poll before enemy";
-      const client = await getTestDatabase();
-      await initiateBattle(
-        {
-          client,
-          userIds: ["hero"],
-          allyAiIds: ["friendly"],
-          targetIds: ["template"],
-          questBattleSource: { questId: "quest", objectiveId: "protect" },
-          protection: {
-            waves: [{ aiIds: ["template"], delayRounds: 0 }],
-            survivalRounds: 2,
-          },
-        },
-        "QUEST",
-      );
-      const saved = (await storedBattle(client))!;
-      const hero = saved.usersState.find((u) => u.userId === "hero")!;
-      const guide = saved.usersState.find((u) => u.direction === "left" && u.isAi)!;
-      const enemy = saved.usersState.find((u) => u.direction === "right")!;
+      const { client, saved, hero, guide, enemy } = await startDefense(2);
       Object.assign(enemy, { round: 2, actionPoints: 0, longitude: 2, latitude: 0 });
       Object.assign(hero, { round: 1, isAutoCombat: false, longitude: 0, latitude: 0 });
       Object.assign(guide, { round: 1, longitude: 1, latitude: 0 });
