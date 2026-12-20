@@ -104,6 +104,21 @@ describe("Protect the Ally", () => {
       },
     });
   });
+  it.each([
+    ["Draw", objective.failDescription],
+    ["Fled", objective.fleeDescription],
+  ] as const)("allows retry after %s with the appropriate message", (text, message) => {
+    const result = getNewTrackers(
+      makeUser(objective),
+      [{ task: "protect_ally", text }],
+      context,
+    );
+    expect(result.notifications).toContain(message);
+    expect(result.trackers[0]?.goals[0]).toMatchObject({
+      done: false,
+      recentlyDied: true,
+    });
+  });
   it("credits only the originating battle and honors an authored failure branch", () => {
     const event = { task: "protect_ally" as const, text: "Won" };
     for (const objectiveId of ["other", "fight"]) {

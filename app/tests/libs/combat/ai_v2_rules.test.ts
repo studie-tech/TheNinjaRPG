@@ -172,6 +172,24 @@ describe("AI targeting and clauses", () => {
     battle.usersState.find((u) => u.userId === "boss")!.fledBattle = true;
     expect(run().nextActionId).not.toBe(DAMAGE_JUTSU);
   });
+  it("keeps ordinary targets when only a condition checks a protected ally", () => {
+    const { battle, run } = setup("HIGHEST_ENMITY_OPPONENT", [
+      ConditionTargetHasEffect.parse({
+        target: "PROTECTED_ALLY",
+        effectType: "damage",
+        threshold: 1,
+      }),
+    ]);
+    battle.extraState.protection = { allyIds: ["minion"], waves: 1 };
+    battle.usersEffects.push(
+      makeDamageEffect({ targetId: "minion", creatorId: "actor", power: 10 }),
+    );
+    const result = run();
+    expect(result.nextActionId).toBe(DAMAGE_JUTSU);
+    expect(
+      result.nextBattle.usersState.find((u) => u.userId === "boss")!.curHealth,
+    ).toBeLessThan(3000);
+  });
   it("checks effects on the protected ally sharing a tile with a summon template", () => {
     const { battle, run } = setup("PROTECTED_ALLY", [
       ConditionTargetHasEffect.parse({

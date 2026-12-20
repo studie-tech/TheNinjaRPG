@@ -1590,61 +1590,43 @@ export const updateUser = async (
     if (result.didWin > 0 && winTask)
       trackerTasks.push({ task: winTask, increment: 1 });
 
-    if (curBattle.extraState.protection)
-      trackerTasks.push({ task: "protect_ally", text: result.outcome });
+    const { protection, creatorTrial } = curBattle.extraState;
+    if (protection) trackerTasks.push({ task: "protect_ally", text: result.outcome });
 
-    // Shared opponent credit follows the battle team, excluding summons and allies.
-    const trackerEvents = [
-      ...curBattle.usersState
-        .filter(
-          (u) =>
-            !u.isSummon &&
-            !areBattleAllies(u, user) &&
-            (!curBattle.extraState.protection || !result.didWin || wasDefeated(u)),
-        )
-        .flatMap((u) => [
-          // Defeat opponent with outcome; gated per quest type in getNewTrackers (pvp → war-torn/Territory War
-          // sector, war → this opponent being an active-war foe).
-          {
-            task: "defeat_opponents" as const,
-            contentId: u.controllerId,
-            text: result.outcome,
-            warFoe: isOpposingWarFoe(u),
-          },
-          // Protection settles its own objective. A rematch can reuse this attacker.
-          ...(curBattle.extraState.protection
-            ? []
-            : [
-                {
-                  task: "start_battle" as const,
-                  contentId: u.controllerId,
-                  text: result.outcome,
-                },
-              ]),
-        ]),
-      // Finishing the creator's last form counts as defeating the creator's own account.
-      ...(curBattle.extraState.creatorTrial
-        ? [
-            {
-              task: "defeat_opponents" as const,
-              contentId: curBattle.extraState.creatorTrial.creatorId,
-              text: result.outcome,
-              warFoe: false,
-            },
-          ]
-        : []),
-      // Winning random encounter
-      ...(curBattle.battleType === "RANDOM_ENCOUNTER"
-        ? [
-            {
-              task: "win_encounter_at_location" as const,
-              contentId: user.userId,
-              text: result.outcome,
-            },
-          ]
-        : []),
-    ];
-    trackerTasks.push(...trackerEvents);
+    // A timed defense can finish with attackers still alive. Only defeated opponents
+    // grant credit on a protection win, subject to each quest's war restrictions.
+    for (const opponent of curBattle.usersState) {
+      if (opponent.isSummon || areBattleAllies(opponent, user)) continue;
+      if (protection && result.didWin && !wasDefeated(opponent)) continue;
+      trackerTasks.push({
+        task: "defeat_opponents",
+        contentId: opponent.controllerId,
+        text: result.outcome,
+        warFoe: isOpposingWarFoe(opponent),
+      });
+      // Protection settles its own objective. A rematch can reuse this attacker.
+      if (!protection)
+        trackerTasks.push({
+          task: "start_battle",
+          contentId: opponent.controllerId,
+          text: result.outcome,
+        });
+    }
+
+    // Finishing the creator's last form counts as defeating the creator's own account.
+    if (creatorTrial)
+      trackerTasks.push({
+        task: "defeat_opponents",
+        contentId: creatorTrial.creatorId,
+        text: result.outcome,
+        warFoe: false,
+      });
+    if (curBattle.battleType === "RANDOM_ENCOUNTER")
+      trackerTasks.push({
+        task: "win_encounter_at_location",
+        contentId: user.userId,
+        text: result.outcome,
+      });
 
     // Combat objective trackers: creatures hunted, combat item/jutsu/tag usage, and
     // damage dealt — all derived from pre-loaded battle state (no extra fetch), folded into

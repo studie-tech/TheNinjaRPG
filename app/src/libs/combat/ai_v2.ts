@@ -200,19 +200,22 @@ export const performAIaction = (
       .filter((u) => stillInBattle(u))
       .map((u) => ({ ...u, hex: findHex(grid, u) }));
     const allegianceOwner = activePuppet?.creator ?? user;
+    const configuredProfile = activePuppet
+      ? (getAiProfile(battle, "Default") ?? getAiProfile(battle, user.aiProfileId))
+      : getAiProfile(battle, user.aiProfileId);
+    const allEnemies = combatants.filter((u) => !areBattleAllies(u, allegianceOwner));
     const protectedIds = nextBattle.extraState.protection?.allyIds;
+    const protectedEnemies =
+      protectedIds && allEnemies.filter((u) => protectedIds.includes(u.userId));
     // Keep default movement and attack rules focused when a profile opts into protection.
     const huntsProtected =
-      protectedIds &&
+      protectedEnemies &&
       !activePuppet &&
       user.direction === "right" &&
-      getAiProfile(battle, user.aiProfileId)?.rules.some(
+      configuredProfile?.rules.some(
         ({ action }) => "target" in action && action.target === "PROTECTED_ALLY",
       );
-    const allEnemies = combatants.filter((u) => !areBattleAllies(u, allegianceOwner));
-    const enemies = huntsProtected
-      ? allEnemies.filter((u) => protectedIds.includes(u.userId))
-      : allEnemies;
+    const enemies = huntsProtected ? protectedEnemies : allEnemies;
     const allies = combatants.filter((u) => areBattleAllies(u, allegianceOwner));
     // Derived for convenience
     const userWithDistance = { ...user, path: undefined, distance: 0 };
@@ -309,10 +312,9 @@ export const performAIaction = (
     // A summon whose profile is missing from extraState (e.g. a template loaded by
     // a path that dropped its profile) falls back to the Default profile rather
     // than running no rules at all and giving up on its first turn.
-    const aiProfileRef = activePuppet
-      ? (getAiProfile(battle, "Default") ?? getAiProfile(battle, user.aiProfileId))
-      : (getAiProfile(battle, user.aiProfileId) ??
-        (user.isSummon ? getAiProfile(battle, "Default") : undefined));
+    const aiProfileRef =
+      configuredProfile ??
+      (user.isSummon && !activePuppet ? getAiProfile(battle, "Default") : undefined);
     const aiProfile = aiProfileRef
       ? { ...aiProfileRef, rules: structuredClone(aiProfileRef.rules) }
       : activePuppet
@@ -424,7 +426,7 @@ export const performAIaction = (
         case "RANDOM_OPPONENT":
           return randomEnemy;
         case "PROTECTED_ALLY":
-          return closestTarget(enemies.filter((u) => protectedIds?.includes(u.userId)));
+          return protectedEnemies && closestTarget(protectedEnemies);
         case "CLOSEST_OPPONENT":
           return getClosestEnemy();
         case "RANDOM_ALLY":

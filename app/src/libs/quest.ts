@@ -810,10 +810,10 @@ export const getNewTrackers = (
         }
       };
 
-      const settlingProtection =
-        task === "protect_ally" &&
+      const matchesBattleSource =
         combatContext?.questBattleSource?.questId === quest.id &&
         combatContext.questBattleSource.objectiveId === objective.id;
+      const settlingProtection = task === "protect_ally" && matchesBattleSource;
 
       // Instant objectives
       if (task === "win_quest") {
@@ -1143,102 +1143,67 @@ export const getNewTrackers = (
             }
           }
 
-          // A protection result belongs to one objective, even when another fight uses the same AI.
-          if (
-            objective.task === "protect_ally" &&
-            taskUpdate.task === "protect_ally" &&
-            settlingProtection &&
-            taskUpdate.text &&
-            !status.done
-          ) {
-            if (taskUpdate.text === "Won") {
-              status.done = true;
-              if (objective.successDescription)
-                notifications.push(objective.successDescription);
-            } else {
-              const message =
-                taskUpdate.text === "Fled"
-                  ? objective.fleeDescription
-                  : objective.failDescription;
-              if (message) notifications.push(message);
-              status.recentlyDied = true;
-              if (objective.failObjectiveId) {
-                status.selectedNextObjectiveId = objective.failObjectiveId;
-                status.done = true;
-              }
-            }
-          }
-
-          // Defeating specific opponents
-          if (
-            ["start_battle", "defeat_opponents"].includes(task) &&
-            "opponentAIs" in objective &&
-            opponentIds.length > 0
-          ) {
+          const outcome = taskUpdate.text;
+          if (!outcome) return;
+          if (task === "protect_ally") {
+            // A protection result belongs to one objective, even when another fight uses the same AI.
+            if (
+              !matchesBattleSource ||
+              taskUpdate.task !== "protect_ally" ||
+              status.done
+            )
+              return;
+          } else if (task === "start_battle" || task === "defeat_opponents") {
             if (
               questTracker.party &&
               combatContext?.questTeamStillFighting &&
-              taskUpdate.text !== "Won"
+              outcome !== "Won"
             )
               return;
+            const requiresBattleSource =
+              quest.content.entryItems?.length ||
+              quest.content.isolated ||
+              (quest.questType === "battlepyramid" && quest.questVersion);
             if (
-              killCounts &&
-              !(objective.task === "start_battle" && objective.combatLesson) &&
-              (!(
-                quest.content.entryItems?.length ||
-                quest.content.isolated ||
-                (quest.questType === "battlepyramid" && quest.questVersion)
-              ) ||
-                (combatContext?.questBattleSource?.questId === quest.id &&
-                  combatContext.questBattleSource.objectiveId === objective.id)) &&
-              taskUpdate.text &&
-              opponentIds.includes(taskUpdate.contentId || "1337")
-            ) {
-              const completionOutcome = objective.completionOutcome || "Win";
-              if (completionOutcome === "Any") {
-                status.done = true;
-              }
-              if (taskUpdate.text === "Won") {
-                if (objective.successDescription) {
-                  notifications.push(objective.successDescription);
-                }
-                if (completionOutcome === "Win") {
-                  status.done = true;
-                }
-              } else if (taskUpdate.text === "Lost") {
-                if (objective.failDescription) {
-                  notifications.push(objective.failDescription);
-                }
-                if (completionOutcome === "Lose") {
-                  status.done = true;
-                }
-                if (task === "start_battle") {
-                  status.recentlyDied = true;
-                }
-              } else if (taskUpdate.text === "Draw") {
-                if (objective.drawDescription) {
-                  notifications.push(objective.drawDescription);
-                }
-                if (completionOutcome === "Draw") {
-                  status.done = true;
-                }
-              } else if (taskUpdate.text === "Fled") {
-                if (objective.fleeDescription) {
-                  notifications.push(objective.fleeDescription);
-                }
-                if (completionOutcome === "Flee") {
-                  status.done = true;
-                }
-              }
-              if (
-                !status.done &&
-                "failObjectiveId" in objective &&
-                objective.failObjectiveId
-              ) {
-                status.selectedNextObjectiveId = objective.failObjectiveId;
-                status.done = true;
-              }
-            }
+              !killCounts ||
+              (task === "start_battle" && objective.combatLesson) ||
+              (requiresBattleSource && !matchesBattleSource) ||
+              !opponentIds.includes(taskUpdate.contentId || "1337")
+            )
+              return;
+          } else return;
+
+          const completionOutcome = objective.completionOutcome || "Win";
+          if (completionOutcome === "Any") status.done = true;
+          if (outcome === "Won") {
+            if (objective.successDescription)
+              notifications.push(objective.successDescription);
+            if (completionOutcome === "Win") status.done = true;
+          } else if (task === "protect_ally") {
+            // Every unsuccessful defense can be retried, including draws and retreats.
+            const message =
+              outcome === "Fled"
+                ? objective.fleeDescription
+                : objective.failDescription;
+            if (message) notifications.push(message);
+            status.recentlyDied = true;
+          } else if (outcome === "Lost") {
+            if (objective.failDescription)
+              notifications.push(objective.failDescription);
+            if (completionOutcome === "Lose") status.done = true;
+            if (task === "start_battle") status.recentlyDied = true;
+          } else if (outcome === "Draw") {
+            if (objective.drawDescription)
+              notifications.push(objective.drawDescription);
+            if (completionOutcome === "Draw") status.done = true;
+          } else if (outcome === "Fled") {
+            if (objective.fleeDescription)
+              notifications.push(objective.fleeDescription);
+            if (completionOutcome === "Flee") status.done = true;
+          }
+          if (!status.done && objective.failObjectiveId) {
+            status.selectedNextObjectiveId = objective.failObjectiveId;
+            status.done = true;
           }
         });
       if ("value" in objective && status.value >= objective.value) {
