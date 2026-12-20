@@ -66,8 +66,9 @@ export const PreparedCombatHealing = ({
   const mutationFilter = { mutationKey: getMutationKey(api.item.consume) };
   const isConsumingElsewhere = useIsMutating(mutationFilter) > 0;
   const consumingRef = useRef(false);
-  const showCurrentPools = () => {
-    setHealStatus("current");
+  const onHealingProfile = (isCurrent: boolean) => {
+    setHealStatus(isCurrent ? "current" : "stale");
+    if (!isCurrent) return;
     // A late response cannot switch the sidebar away from a newer battle.
     if (store.get(userBattleAtom)?.id === battleId)
       store.set(liveCombatResultPoolsAtom, { battleId, userId });
@@ -75,15 +76,14 @@ export const PreparedCombatHealing = ({
   const { consume, isConsuming } = useConsumeItem({
     useritem: row,
     inventoryQuery: "getUserItems",
-    onProfileReady: showCurrentPools,
-    onProfileRefreshFailed: () => setHealStatus("stale"),
+    onHealingProfile,
     onSettled: () => {
       consumingRef.current = false;
     },
   });
 
   if (!pools) return null;
-  // The item has already been spent. Retry only the read, even if the stack is gone.
+  // The item may have been spent. Retry only the read, even if the stack is gone.
   if (healStatus === "stale" || healStatus === "refreshing")
     return (
       <div className="col-span-full flex flex-col gap-1">
@@ -92,14 +92,13 @@ export const PreparedCombatHealing = ({
           disabled={healStatus === "refreshing"}
           onClick={async () => {
             setHealStatus("refreshing");
-            if (await refreshUser()) showCurrentPools();
-            else setHealStatus("stale");
+            onHealingProfile(await refreshUser());
           }}
         >
           {healStatus === "refreshing" ? "Refreshing HP…" : "Refresh HP"}
         </Button>
         <span className="text-sm" role="status">
-          Item used. Could not load your current HP.
+          Could not load your current HP.
         </span>
       </div>
     );

@@ -298,15 +298,13 @@ export const useConsumeItem = ({
   useritem,
   inventoryQuery,
   onSettled,
-  onProfileReady,
-  onProfileRefreshFailed,
+  onHealingProfile,
   onPackReveal,
 }: {
   useritem: { item: Pick<Item, "itemType" | "effects"> } | undefined;
   inventoryQuery: "getUserItems" | "getUserItemsWithVariants";
   onSettled: () => void;
-  onProfileReady?: () => void;
-  onProfileRefreshFailed?: () => void;
+  onHealingProfile?: (isCurrent: boolean) => void;
   onPackReveal?: (reveal: CardPackReveal) => void;
 }) => {
   // Selecting the id alone keeps the travel map from rendering on every move.
@@ -368,8 +366,7 @@ export const useConsumeItem = ({
           applied || refreshUser(),
           updateConsumption(data, context.consumption, applied),
         ]);
-        if (profile.status === "fulfilled" && profile.value) onProfileReady?.();
-        else onProfileRefreshFailed?.();
+        onHealingProfile?.(profile.status === "fulfilled" && profile.value);
       } else if (data.success) {
         void Promise.allSettled([
           updateUser(data, { revision: context.userRevision }).then((profileApplied) =>
@@ -387,15 +384,19 @@ export const useConsumeItem = ({
     onError: async (error, input, context) => {
       const message = getItemConsumeErrorMessage(error, useritem?.item);
       if (message) showMutationToast({ success: false, message });
-      if (input.preparedHealing) {
-        // A fresh profile establishes current HP even when item use is unconfirmed.
-        if (await refreshUser()) onProfileReady?.();
-      } else await updateUser(undefined);
-      await updateConsumption(
-        undefined,
-        context?.consumption ?? prepareConsumptionUpdate(),
-        false,
-      );
+      const recoverConsumption = () =>
+        updateConsumption(
+          undefined,
+          context?.consumption ?? prepareConsumptionUpdate(),
+          false,
+        );
+      if (!input.preparedHealing) {
+        await updateUser(undefined);
+        return recoverConsumption();
+      }
+      // A lost response may follow a committed heal. Inventory alone cannot confirm HP.
+      const [profile] = await Promise.allSettled([refreshUser(), recoverConsumption()]);
+      onHealingProfile?.(profile.status === "fulfilled" && profile.value);
     },
     onSettled,
   });

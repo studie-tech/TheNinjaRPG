@@ -469,26 +469,24 @@ describe("inventory pages", () => {
     const profile = deferred<boolean>();
     const inventory = deferred();
     const updateConsumption = vi.fn(() => inventory.promise);
-    const onProfileReady = vi.fn();
-    const onProfileRefreshFailed = vi.fn();
+    const onHealingProfile = vi.fn();
     const showMutationToast = vi.fn();
     const updateUser = vi.fn(() => profile.promise);
     const refreshUser = vi.fn(async () => refreshed);
     const options = new Function(
       "bindings",
-      `const { finishItemConsumeRequest, userId, onSettled, onProfileReady, getItemConsumeErrorMessage, useritem,
-        showMutationToast, updateUser, updateConsumption, refreshUser, onProfileRefreshFailed } = bindings;
+      `const { finishItemConsumeRequest, userId, onSettled, onHealingProfile, getItemConsumeErrorMessage, useritem,
+        showMutationToast, updateUser, updateConsumption, refreshUser } = bindings;
         return (${callbacks});`,
     )({
       finishItemConsumeRequest,
       userId: "recipient",
       onSettled: vi.fn(),
-      onProfileReady,
+      onHealingProfile,
       getItemConsumeErrorMessage,
       showMutationToast,
       updateUser,
       refreshUser,
-      onProfileRefreshFailed,
       updateConsumption,
     }) as {
       onError: (
@@ -519,14 +517,19 @@ describe("inventory pages", () => {
       },
     };
     if ("lostResponse" in scenario) {
-      inventory.resolve();
-      await options.onError(new Error("Failed to fetch"), input, {
+      refreshUser.mockImplementationOnce(() => profile.promise);
+      const settled = options.onError(new Error("Failed to fetch"), input, {
         consumption: snapshot,
       });
       expect(refreshUser).toHaveBeenCalledTimes(1);
       expect(updateConsumption).toHaveBeenCalledWith(undefined, snapshot, false);
-      expect(onProfileReady).toHaveBeenCalledTimes(refreshed ? 1 : 0);
-      expect(onProfileRefreshFailed).not.toHaveBeenCalled();
+      inventory.resolve();
+      await inventory.promise;
+      expect(onHealingProfile).not.toHaveBeenCalled();
+      profile.resolve(refreshed);
+      await settled;
+      expect(onHealingProfile).toHaveBeenCalledTimes(1);
+      expect(onHealingProfile).toHaveBeenCalledWith(refreshed);
       expect(showMutationToast).toHaveBeenCalledWith({
         success: false,
         message:
@@ -543,7 +546,7 @@ describe("inventory pages", () => {
       { hideSuccess: false },
     );
     expect(updateConsumption).not.toHaveBeenCalled();
-    expect(onProfileReady).not.toHaveBeenCalled();
+    expect(onHealingProfile).not.toHaveBeenCalled();
 
     expect(updateUser).toHaveBeenCalledWith(result, { revision: 17, refetch: false });
     profile.resolve(applied);
@@ -551,12 +554,12 @@ describe("inventory pages", () => {
       expect(updateConsumption).toHaveBeenCalledWith(result, snapshot, applied),
     );
     expect(refreshUser).toHaveBeenCalledTimes(applied ? 0 : 1);
-    expect(onProfileReady).not.toHaveBeenCalled();
+    expect(onHealingProfile).not.toHaveBeenCalled();
 
     inventory.resolve();
     await settled;
-    expect(onProfileReady).toHaveBeenCalledTimes(applied || refreshed ? 1 : 0);
-    expect(onProfileRefreshFailed).toHaveBeenCalledTimes(applied || refreshed ? 0 : 1);
+    expect(onHealingProfile).toHaveBeenCalledTimes(1);
+    expect(onHealingProfile).toHaveBeenCalledWith(applied || refreshed);
   });
 
   for (const { file, procedure } of inventoryQueries) {
