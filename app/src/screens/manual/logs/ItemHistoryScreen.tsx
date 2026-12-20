@@ -31,6 +31,7 @@ export function ItemHistoryScreen({ initialItemId }: { initialItemId: string }) 
     { enabled, getNextPageParam: (page) => page.nextCursor },
   );
   const rows = history.data?.pages.flatMap((page) => page.data) ?? [];
+  const listedItems = new Set(items.data?.map((item) => item.id));
   return (
     <ContentBox
       title="Item history"
@@ -54,9 +55,9 @@ export function ItemHistoryScreen({ initialItemId }: { initialItemId: string }) 
         <SearchSelect
           label="Item"
           value={itemId}
-          disabled={items.isPending}
+          disabled={items.isPending && !itemId}
           onChange={setItemId}
-          placeholder={itemId || "Any item"}
+          placeholder={itemId ? (rows[0]?.itemName ?? itemId) : "Any item"}
           options={[
             { value: "", label: "Any item" },
             ...(items.data ?? []).map(option),
@@ -140,6 +141,9 @@ export function ItemHistoryScreen({ initialItemId }: { initialItemId: string }) 
               <HistoryEntry
                 key={entry.id}
                 entry={entry}
+                onFilterItem={
+                  itemId || listedItems.has(entry.itemId) ? undefined : setItemId
+                }
                 onFilterQuest={questId ? undefined : setQuestId}
               />
             ))}
@@ -197,9 +201,11 @@ function HistorySummary({ rows }: { rows: Entry[] }) {
 /** Keep audit IDs and exact values available without expanding every row. */
 function HistoryEntry({
   entry,
+  onFilterItem,
   onFilterQuest,
 }: {
   entry: Entry;
+  onFilterItem?: (id: string) => void;
   onFilterQuest?: (id: string) => void;
 }) {
   const { questId } = entry;
@@ -235,7 +241,13 @@ function HistoryEntry({
           {entry.createdAt.toISOString()} · Event {entry.id}
         </p>
         <p>
-          Item {entry.itemId} · Player {entry.userId}
+          Item {entry.itemId}
+          {onFilterItem && (
+            <Button variant="link" size="sm" onClick={() => onFilterItem(entry.itemId)}>
+              Filter by this item
+            </Button>
+          )}{" "}
+          · Player {entry.userId}
         </p>
         {entry.otherUserId && (
           <p>
