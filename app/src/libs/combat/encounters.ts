@@ -145,18 +145,11 @@ export const prepareEncounterWaves = async (
   opening: PreparedEncounterWave,
   prepare: (wave: EncounterWave) => Promise<PreparedEncounterWave>,
 ): Promise<EncounterWaveState> => {
-  captureEncounterSummonTemplates(opening.usersState, opening.userEffects);
   const pendingWaves: EncounterWaveState["pendingWaves"] = [];
-  let standing = opening.usersState;
+  let needsTemplates = !opening.extraState.protection || opening.hasSummons;
   for (const wave of waves.slice(1)) {
     const prepared = await prepare(wave);
-    if (wave.arrival) {
-      for (const user of standing)
-        if (user.isAi && !user.isSummon && user.direction === "right")
-          user.risesAgain = true;
-    }
-    standing = prepared.usersState;
-    captureEncounterSummonTemplates(prepared.usersState, prepared.userEffects);
+    needsTemplates ||= prepared.hasSummons;
     mergeExtraState(opening.extraState, prepared.extraState);
     // Gear modifiers belong to each combatant, outside the static catalog merge.
     opening.extraState.preBattleGearModifiers ??= {};
@@ -164,14 +157,29 @@ export const prepareEncounterWaves = async (
       opening.extraState.preBattleGearModifiers,
       prepared.extraState.preBattleGearModifiers,
     );
-    prepared.usersState.forEach((user) => {
-      applyPoolAdjustmentsToBase(user, prepared.userEffects);
-    });
     pendingWaves.push({
       users: prepared.usersState,
       effects: prepared.userEffects,
       delayRounds: wave.delayRounds,
       ...(wave.arrival ? { arrival: wave.arrival } : {}),
+    });
+  }
+
+  // Later waves can summon earlier fighters. Capture sources before marking
+  // transformations or adjusting pools so the copies retain their base state.
+  if (needsTemplates)
+    captureEncounterSummonTemplates(opening.usersState, opening.userEffects);
+  let standing = opening.usersState;
+  for (const wave of pendingWaves) {
+    if (wave.arrival) {
+      for (const user of standing)
+        if (user.isAi && !user.isSummon && user.direction === "right")
+          user.risesAgain = true;
+    }
+    standing = wave.users;
+    if (needsTemplates) captureEncounterSummonTemplates(wave.users, wave.effects);
+    wave.users.forEach((user) => {
+      applyPoolAdjustmentsToBase(user, wave.effects);
     });
   }
   return { wave: 1, waveStartedRound: 0, pendingWaves };
@@ -215,6 +223,7 @@ export const captureEncounterSummonTemplates = (
 
 /** Processed wave snapshot; preparation mutates its arrays to retain pristine summon templates. */
 type PreparedEncounterWave = {
+  hasSummons: boolean;
   usersState: BattleUserState[];
   userEffects: UserEffect[];
   extraState: ExtraState;

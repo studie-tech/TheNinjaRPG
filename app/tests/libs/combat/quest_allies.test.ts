@@ -337,12 +337,8 @@ describeWithDatabase("NPC ally battle initiation", () => {
     expect(result.success).toBe(true);
     const saved = await storedBattle(client);
     if (!saved) throw new Error("Missing protection battle");
-    expect(saved.usersState.filter((u) => u.isSummonTemplate)).toHaveLength(2);
-    expect(
-      saved.extraState.encounter?.pendingWaves[0]?.users.filter(
-        (u) => u.isSummonTemplate,
-      ),
-    ).toHaveLength(1);
+    expect(saved.usersState).toHaveLength(5);
+    expect(saved.extraState.encounter?.pendingWaves[0]?.users).toHaveLength(2);
     const publicBattle = maskBattle(saved, "hero");
     expect(publicBattle.extraState.encounter).toEqual({ wave: 1 });
     const ids = publicBattle.extraState.protection!.allyIds;
@@ -363,17 +359,17 @@ describeWithDatabase("NPC ally battle initiation", () => {
     expect(calcBattleResult(saved, "hero", [])?.outcome).toBe("Won");
   });
 
-  const startDefense = async (survivalRounds: number) => {
+  const startDefense = async (survivalRounds: number, targetIds = ["template"]) => {
     const client = await getTestDatabase();
     await initiateBattle(
       {
         client,
         userIds: ["hero"],
         allyAiIds: ["friendly"],
-        targetIds: ["template"],
+        targetIds,
         questBattleSource: { questId: "quest", objectiveId: "protect" },
         protection: {
-          waves: [{ aiIds: ["template"], delayRounds: 0 }],
+          waves: targetIds.map((id) => ({ aiIds: [id], delayRounds: 0 })),
           survivalRounds,
         },
       },
@@ -400,36 +396,61 @@ describeWithDatabase("NPC ally battle initiation", () => {
     expect(saved.extraState.protection?.waves).toBe(1);
   });
 
+  const equipSummon = async (userId: string, aiId: string, injected: boolean) => {
+    const client = await getTestDatabase();
+    await insertJutsus([
+      {
+        id: "call-fighter",
+        injectableInBattle: injected,
+        effects: [makeTag("summon", { aiId })],
+        target: "EMPTY_GROUND",
+        range: 3,
+      },
+      {
+        id: "grant-call",
+        effects: [makeTag("injectjutsus", { jutsuIds: ["call-fighter"] })],
+      },
+    ]);
+    await client.insert(userJutsu).values({
+      id: "owned",
+      userId,
+      jutsuId: injected ? "grant-call" : "call-fighter",
+      equipped: true,
+    });
+  };
+
   it.each(["equipped", "injected"])(
     "retains a pristine ally for a single wave's %s summon",
     async (source) => {
-      const client = await getTestDatabase();
-      const injected = source === "injected";
-      await insertJutsus([
-        {
-          id: "call-guide",
-          injectableInBattle: injected,
-          effects: [makeTag("summon", { aiId: "friendly" })],
-          target: "EMPTY_GROUND",
-          range: 3,
-        },
-        {
-          id: "grant-call",
-          effects: [makeTag("injectjutsus", { jutsuIds: ["call-guide"] })],
-        },
-      ]);
-      await client.insert(userJutsu).values({
-        id: "owned",
-        userId: "friendly",
-        jutsuId: injected ? "grant-call" : "call-guide",
-        equipped: true,
-      });
+      await equipSummon("friendly", "friendly", source === "injected");
       const { saved } = await startDefense(1);
       expect(
         saved.usersState.filter(
           (u) => u.isSummonTemplate && u.controllerId === "friendly",
         ),
       ).toHaveLength(1);
+    },
+  );
+
+  it.each(["equipped", "injected"])(
+    "keeps templates across waves for a later fighter's %s summon",
+    async (source) => {
+      await insertUsers([
+        { userId: "later", username: "later", isAi: true, level: 10, rank: "GENIN" },
+      ]);
+      const injected = source === "injected";
+      await equipSummon("later", injected ? "later" : "friendly", injected);
+      const { saved } = await startDefense(3, ["template", "later"]);
+      expect(
+        saved.usersState.some(
+          (u) => u.isSummonTemplate && u.controllerId === "friendly",
+        ),
+      ).toBe(true);
+      expect(
+        saved.extraState.encounter?.pendingWaves[0]?.users.some(
+          (u) => u.isSummonTemplate && u.controllerId === "later",
+        ),
+      ).toBe(true);
     },
   );
 
