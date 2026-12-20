@@ -93,7 +93,7 @@ const database = (rows: CombatQueryUser[]) => {
 };
 
 describe("summon template preparation scope", () => {
-  it("reads a shared source once across five ordered waves with independent states and effects", async () => {
+  it("reads a shared source once across concurrently prepared waves with independent states and effects", async () => {
     const source = participant("shared");
     source.effects = [
       makeTag("increasemaxpools", {
@@ -128,12 +128,13 @@ describe("summon template preparation scope", () => {
       delayRounds: index,
     }));
     const seen: string[] = [];
-    const encounter = await prepareEncounterWaves(waves, opening, async (wave) => {
+    const preparing = prepareEncounterWaves(waves, opening, (wave) => {
       seen.push(wave.aiIds[0]!);
       return prepare(client, ["shared"], cache);
     });
-    expect(reads).toEqual([["shared"]]);
     expect(seen).toEqual(["caster-1", "caster-2", "caster-3", "caster-4"]);
+    const encounter = await preparing;
+    expect(reads).toEqual([["shared"]]);
     expect(encounter.pendingWaves.map((wave) => wave.delayRounds)).toEqual([
       1, 2, 3, 4,
     ]);
@@ -318,7 +319,7 @@ describeWithDatabase("initiated wave summon preloads", () => {
     await insertDefaultAiProfile({ userId: "caster" });
     const reads = vi.spyOn(client.query.userData, "findMany");
     const waves = Array.from({ length: 5 }, (_, index) => ({
-      aiIds: ["caster"],
+      aiIds: index === 2 ? ["caster", "shared"] : ["caster"],
       delayRounds: index ? 1 : 0,
     }));
     const { meta, coop } = await insertFightingDungeonRun({
@@ -347,13 +348,16 @@ describeWithDatabase("initiated wave summon preloads", () => {
     const saved = (await client.query.battle.findFirst())!;
     const pending = saved.extraState.encounter!.pendingWaves;
     expect(pending).toHaveLength(4);
-    for (const users of [saved.usersState, ...pending.map((wave) => wave.users)]) {
+    const states = [saved.usersState, ...pending.map((wave) => wave.users)];
+    for (const [index, users] of states.entries()) {
       expect(
         users.filter((user) => user.controllerId === "shared" && user.isSummonTemplate),
       ).toHaveLength(1);
       expect(
-        users.filter((user) => user.controllerId === "caster" && !user.isSummon),
-      ).toHaveLength(1);
+        users
+          .filter((user) => user.isAi && !user.isSummon)
+          .map((user) => user.controllerId),
+      ).toEqual(waves[index]!.aiIds);
     }
   });
 });

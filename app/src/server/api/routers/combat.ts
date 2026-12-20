@@ -3557,7 +3557,7 @@ export const initiateBattle = async (
       ? repeatOpponentScaling
       : undefined;
 
-  // Share raw summon reads across the opening wave and ordered future waves.
+  // Share raw summon reads across the opening wave and concurrent future waves.
   const summonTemplateCache = new Map<string, Promise<CombatQueryUser[]>>();
   const summonSourceIds = protection ? new Set<string>() : undefined;
 
@@ -3644,9 +3644,12 @@ export const initiateBattle = async (
     const encounter = await prepareEncounterWaves(
       encounterWaves,
       processed,
-      async (wave) => {
-        const prepared = await processUsersForBattle(client, {
-          users: users.slice(offset, offset + wave.aiIds.length),
+      (wave) => {
+        // Reserve each slice before concurrent preparation can yield.
+        const waveUsers = users.slice(offset, offset + wave.aiIds.length);
+        offset += wave.aiIds.length;
+        return processUsersForBattle(client, {
+          users: waveUsers,
           settings,
           relations,
           wars: activeWars,
@@ -3662,8 +3665,6 @@ export const initiateBattle = async (
           summonTemplateCache,
           summonSourceIds,
         });
-        offset += wave.aiIds.length;
-        return prepared;
       },
       summonSourceIds,
     ).catch(handleSummonPreloadError);

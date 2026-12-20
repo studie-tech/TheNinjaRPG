@@ -137,7 +137,7 @@ export type EncounterWaveState = {
 
 /**
  * Prepare future waves during initiation and merge their lookup data into the opening state.
- * Preparation stays ordered because the adapter consumes successive slices of preloaded users.
+ * Start independent summon reads together and merge the results in authored order.
  * Protection waves contribute to a shared summon source set. Other encounters keep all sources.
  * Combat actions later consume these snapshots without fetching enemies or their content.
  */
@@ -148,8 +148,10 @@ export const prepareEncounterWaves = async (
   summonSourceIds?: ReadonlySet<string>,
 ): Promise<EncounterWaveState> => {
   const pendingWaves: EncounterWaveState["pendingWaves"] = [];
-  for (const wave of waves.slice(1)) {
-    const prepared = await prepare(wave);
+  const preparedWaves = await Promise.all(
+    waves.slice(1).map(async (wave) => ({ wave, prepared: await prepare(wave) })),
+  );
+  for (const { wave, prepared } of preparedWaves) {
     mergeExtraState(opening.extraState, prepared.extraState);
     // Gear modifiers belong to each combatant, outside the static catalog merge.
     opening.extraState.preBattleGearModifiers ??= {};
