@@ -516,24 +516,24 @@ export const combatRouter = createTRPCRouter({
         const shouldTickEffects = battleOver || progressRound || changedActor;
         const history: Parameters<typeof createAction>[2] = [];
         if (shouldTickEffects && !hadActivity && actId && activeUser) {
-          const { newBattle, actionEffects } = idleEffects
-            ? { newBattle: userBattle, actionEffects: idleEffects }
-            : applyEffects(userBattle, actId);
-          advanceEncounterWave(newBattle, !!dungeonBattleOutcome(newBattle));
-          settledBattle = newBattle;
-          // Effects ticking on this poll can end the fight -- a lingering
-          // damage tag finishing the last opponent -- so the result computed
-          // above is stale here, and persisting it would store a decided
-          // battle as an unfinished one nobody can ever act in again.
-          // calcBattleResult only mutates when it returns a result, so
-          // re-running it after a null costs nothing.
-          result =
-            result ??
-            calcBattleResult(newBattle, ctx.userId, newBattle.extraState.settings);
+          // Defense turns tick inside alignBattle, before wave and result checks.
+          let actionEffects = idleEffects;
+          if (actionEffects === undefined) {
+            const tick = applyEffects(userBattle, actId);
+            settledBattle = tick.newBattle;
+            actionEffects = tick.actionEffects;
+            // Lingering damage can finish the last opponent or open the next wave.
+            advanceEncounterWave(settledBattle, !!dungeonBattleOutcome(settledBattle));
+            result ??= calcBattleResult(
+              settledBattle,
+              ctx.userId,
+              settledBattle.extraState.settings,
+            );
+          }
 
           // Remove expired ground effects after applyEffects has processed them
           // This ensures summon despawning logic runs before effects are removed
-          newBattle.groundEffects = newBattle.groundEffects.filter((e) => {
+          settledBattle.groundEffects = settledBattle.groundEffects.filter((e) => {
             if (e.rounds !== undefined && e.rounds <= 0) {
               if (e.type === "visual" && actionRounds.includes(e.createdRound)) {
                 return true;
@@ -552,7 +552,7 @@ export const combatRouter = createTRPCRouter({
               ...freedPuppetEffects,
               ...actionEffects,
             ],
-            replay: replay.record(newBattle, fetchedVersion),
+            replay: replay.record(settledBattle, fetchedVersion),
             description: `${activeUser.username} stands and does nothing. `,
             battleVersion: fetchedVersion,
             actionId: "wait",
@@ -5258,8 +5258,12 @@ export const processUsersForBattle = async (
   });
 
   assertAcyclicSummons(summonDependencies);
-  if (info.summonSourceIds) {
-    for (const id of allSummons) info.summonSourceIds.add(id);
+  // Same-batch actors are summon sources too. Their DB IDs become controllerIds,
+  // so only references outside this batch need separate templates.
+  const requestedSummonIds = new Set<string>();
+  for (const id of allSummons) {
+    info.summonSourceIds?.add(id);
+    if (!batchUserIds.has(id)) requestedSummonIds.add(id);
   }
 
   const summonTemplateCache =
@@ -5270,13 +5274,8 @@ export const processUsersForBattle = async (
   let summonExtraState: ExtraState | null = null;
 
   // If there are any summonAIs defined, then add them to usersState, but disable them.
-  // Match on controllerId: processed users carry their DB userId in controllerId
-  // (userId becomes a nanoid for AI), and allSummons holds DB aiIds — so this
-  // skips templates already present instead of always re-fetching them.
-  const summonsToProcess = [
-    ...new Set(allSummons.filter((s) => !usersState.find((u) => u.controllerId === s))),
-  ];
-  if (summonsToProcess.length > 0) {
+  if (requestedSummonIds.size > 0) {
+    const summonsToProcess = [...requestedSummonIds];
     const missingSummonIds = summonsToProcess.filter(
       (id) => !summonTemplateCache.has(id),
     );
@@ -5294,7 +5293,6 @@ export const processUsersForBattle = async (
       }
     }
     // Preserve database row order within each cached batch, including its first use.
-    const requestedSummonIds = new Set(summonsToProcess);
     const summons = structuredClone(
       (
         await Promise.all(
