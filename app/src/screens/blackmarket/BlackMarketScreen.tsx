@@ -389,6 +389,8 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
     {
       audience,
       activeToggle: showActive,
+      // Keep anonymous and named pages separate when a profile refresh changes access.
+      anonymous: !showIdentities,
       creator: canSearchLedger ? creatorUser?.username : undefined,
       buyer: canSearchLedger ? buyerUser?.username : undefined,
       limit: 30,

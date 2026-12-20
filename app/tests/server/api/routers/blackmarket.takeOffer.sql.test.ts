@@ -197,6 +197,11 @@ describeWithDatabase("blackmarket.takeOffer", () => {
         buyer: "Buyer",
       });
       expect(matching.data[0]).toMatchObject(identities);
+      const anonymous = await staff.getRyoOffers({ ...ledger, anonymous: true });
+      expect(anonymous.data[0]).toMatchObject({
+        creatorUsername: "",
+        purchaserUsername: null,
+      });
       for (const viewer of [staff, player]) {
         const all = await viewer.getRyoOffers({ activeToggle: false, audience: "All" });
         expect(all.data[0]).toMatchObject(identities);
@@ -204,7 +209,7 @@ describeWithDatabase("blackmarket.takeOffer", () => {
 
       // Each mismatched name must exclude the sale for staff and reveal nothing to players.
       for (const filter of [{ creator: "Rival" }, { buyer: "Rival" }]) {
-        const input = { ...ledger, ...filter };
+        const input = { ...ledger, ...filter, anonymous: false };
         expect((await staff.getRyoOffers(input)).data).toHaveLength(0);
         const rows = await player.getRyoOffers(input);
         expect(rows.data).toHaveLength(1);

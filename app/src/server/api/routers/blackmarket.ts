@@ -108,6 +108,7 @@ export const blackMarketRouter = createTRPCRouter({
         limit: z.number().min(1).max(100).nullish(),
         audience: z.enum(["Public", "Directed", "All"]).optional(),
         activeToggle: z.boolean().nullish(),
+        anonymous: z.boolean().optional(),
         creator: z.string().nullish(),
         buyer: z.string().nullish(),
       }),
@@ -115,12 +116,13 @@ export const blackMarketRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const limit = input?.limit ? input.limit : 100;
       const { skip, cursorAfter } = offsetPage({ cursor: input.cursor, limit });
-      // Players compare public and directed prices anonymously; staff always see names.
+      // Anonymous price comparisons need no role lookup. Only staff can request names.
       const anonymous =
         !input.activeToggle &&
         !!input.audience &&
         input.audience !== "All" &&
-        !canSeeRyoTradeIdentities(await fetchViewerRole(ctx.drizzle, ctx.userId));
+        (input.anonymous ||
+          !canSeeRyoTradeIdentities(await fetchViewerRole(ctx.drizzle, ctx.userId)));
 
       const results = await selectRyoTradeForGetRyoOffers(
         ctx.drizzle,

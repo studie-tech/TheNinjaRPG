@@ -31,6 +31,12 @@ type Options = {
 let captured: Record<string, Options>;
 const prepareUserUpdate = vi.fn(() => 7);
 const updateUser = vi.fn(async (..._args: unknown[]) => undefined);
+const offers = {
+  useInfiniteQuery: vi.fn((_input: unknown) => ({
+    data: { pages: [] },
+    hasNextPage: false,
+  })),
+};
 const refreshMarket = vi.fn(async () => undefined);
 const invalidate = vi.fn(async () => undefined);
 const user = { userId: "viewer", money: 500, bank: 900, level: 50, isBanned: false };
@@ -42,9 +48,13 @@ const capture = (name: string) => ({
 });
 
 const renderPage = (page: ReactNode) =>
-  render(
-    <AppRouterContext.Provider value={{} as never}>{page}</AppRouterContext.Provider>,
-  );
+  render(page, {
+    wrapper: ({ children }) => (
+      <AppRouterContext.Provider value={{} as never}>
+        {children}
+      </AppRouterContext.Provider>
+    ),
+  });
 
 beforeEach(() => {
   installBrowserGlobals({ resizeObserver: true });
@@ -77,9 +87,6 @@ beforeEach(() => {
     mutate: vi.fn(),
     isPending: false,
   } as never);
-  const offers = {
-    useInfiniteQuery: () => ({ data: { pages: [] }, hasNextPage: false }),
-  };
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
       blackmarket: {
@@ -210,6 +217,41 @@ describe("bank transfers", () => {
 });
 
 describe("ryo shop offers", () => {
+  beforeEach(() => {
+    vi.spyOn(ContentBox, "default").mockImplementation(
+      ({ topRightContent, children }) => (
+        <div>
+          {topRightContent}
+          {children}
+        </div>
+      ),
+    );
+    localStorage.setItem("blackmarketTab", JSON.stringify("Ryo"));
+  });
+
+  it.each(["Public", "Directed"])(
+    "separates anonymous and named %s sales when the viewer is promoted",
+    (audience) => {
+      let role = "USER";
+      mockUserContextValue(() => ({ data: { ...user, role }, timeDiff: 0 }));
+      const view = renderPage(<BlackMarket />);
+      fireEvent.click(screen.getByText("Ledger"));
+      if (audience === "Directed") fireEvent.click(screen.getByText("Directed"));
+      const ledger = { audience, activeToggle: false };
+      expect(offers.useInfiniteQuery.mock.lastCall?.[0]).toMatchObject({
+        ...ledger,
+        anonymous: true,
+      });
+
+      role = "MODERATOR";
+      view.rerender(<BlackMarket />);
+      expect(offers.useInfiniteQuery.mock.lastCall?.[0]).toMatchObject({
+        ...ledger,
+        anonymous: false,
+      });
+    },
+  );
+
   it.each([
     [REP_TRADE_MIN_LEVEL - 1, RYO_FOR_REP_RESERVE + 1],
     [REP_TRADE_MIN_LEVEL, RYO_FOR_REP_RESERVE],
@@ -221,15 +263,6 @@ describe("ryo shop offers", () => {
         data: { ...user, role: "MODERATOR", level, reputationPoints },
         timeDiff: 0,
       });
-      vi.spyOn(ContentBox, "default").mockImplementation(
-        ({ topRightContent, children }) => (
-          <div>
-            {topRightContent}
-            {children}
-          </div>
-        ),
-      );
-      localStorage.setItem("blackmarketTab", JSON.stringify("Ryo"));
       renderPage(<BlackMarket />);
       expect(screen.queryByText("Creator")).toBeNull();
       fireEvent.click(screen.getByText("Ledger"));
@@ -241,7 +274,6 @@ describe("ryo shop offers", () => {
   );
 
   it("applies the returned balance delta and refreshes the offers for every offer change", async () => {
-    localStorage.setItem("blackmarketTab", JSON.stringify("Ryo"));
     renderPage(<BlackMarket />);
     const names = ["createOffer", "delistOffer", "takeOffer"];
     for (const [index, name] of names.entries()) {
