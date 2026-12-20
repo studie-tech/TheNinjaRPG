@@ -16,7 +16,10 @@ import {
 import { getTargetUser } from "@/libs/combat/actions";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import { saveUsage, updateBattle, updateUser } from "@/libs/combat/database";
-import { advanceEncounterWave } from "@/libs/combat/encounters";
+import {
+  advanceEncounterWave,
+  captureEncounterSummonTemplates,
+} from "@/libs/combat/encounters";
 import { maskBattle } from "@/libs/combat/masking";
 import { getBattleSpawnLocations, supportsNpcAllies } from "@/libs/combat/participants";
 import { calcBattleResult } from "@/libs/combat/settlement";
@@ -86,6 +89,33 @@ const scenario = (battleType: "QUEST" | "OVERWORLD", enemyHealth = 100) =>
   });
 
 describe("quest ally teams", () => {
+  it("copies only the first AI in initiative order and its effects for a shared summon source", () => {
+    const users = [4, 9, 9].map((initiative, index) =>
+      makeBattleUser(`guide-${index}`, {
+        isAi: true,
+        controllerId: "guide",
+        initiative,
+      }),
+    );
+    const effects = users.map(({ userId }, index) =>
+      makeEffect(
+        "stun",
+        { rounds: index + 1 },
+        { id: userId, creatorId: userId, targetId: userId },
+      ),
+    );
+    captureEncounterSummonTemplates(users, effects);
+    expect(users).toHaveLength(4);
+    const template = users[3]!;
+    expect(template).toMatchObject({ isSummonTemplate: true, username: "guide-1" });
+    expect(effects).toHaveLength(4);
+    expect(effects[3]).toMatchObject({
+      rounds: 2,
+      creatorId: template.userId,
+      targetId: template.userId,
+    });
+  });
+
   it("requires complete rounds and surviving allies, even on a simultaneous clear", () => {
     for (const casualty of ["guide", "hero", "none"]) {
       const battle = scenario("QUEST");
@@ -301,6 +331,12 @@ describeWithDatabase("NPC ally battle initiation", () => {
     expect(result.success).toBe(true);
     const saved = await storedBattle(client);
     if (!saved) throw new Error("Missing protection battle");
+    expect(saved.usersState.filter((u) => u.isSummonTemplate)).toHaveLength(2);
+    expect(
+      saved.extraState.encounter?.pendingWaves[0]?.users.filter(
+        (u) => u.isSummonTemplate,
+      ),
+    ).toHaveLength(1);
     const publicBattle = maskBattle(saved, "hero");
     expect(publicBattle.extraState.encounter).toEqual({ wave: 1 });
     const ids = publicBattle.extraState.protection!.allyIds;

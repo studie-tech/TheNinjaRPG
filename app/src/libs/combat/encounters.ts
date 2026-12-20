@@ -182,8 +182,16 @@ export const captureEncounterSummonTemplates = (
   usersState: BattleUserState[],
   userEffects: UserEffect[],
 ) => {
-  const sources = usersState.filter((u) => u.isAi && !u.isSummon);
-  for (const source of sources) {
+  // Summons use the first template per controller after a stable descending
+  // initiative sort. Keep that source per wave before cloning users and effects.
+  const sources = new Map<string, BattleUserState>();
+  for (const user of usersState) {
+    if (!user.isAi || user.isSummon) continue;
+    const current = sources.get(user.controllerId);
+    if (!current || user.initiative > current.initiative)
+      sources.set(user.controllerId, user);
+  }
+  for (const source of sources.values()) {
     const template = {
       ...structuredClone(source),
       userId: nanoid(),
