@@ -14,6 +14,7 @@ import type {
 import { DIFFUSE_MAX_PERCENTAGE, PARRY_MAX_PERCENTAGE } from "@/drizzle/constants";
 import { useLocalStorage } from "@/hooks/localstorage";
 import ElementImage from "@/layout/ElementImage";
+import { STATUS_WITHOUT_AMOUNT } from "@/libs/combat/fighterEffects";
 import { getPotencyDisplayScopes, POTENCY_TAG_LABELS } from "@/libs/combat/potency";
 import { getEffectMagnitude } from "@/libs/combat/power";
 import { getPuppetApBudget } from "@/libs/combat/puppet";
@@ -33,7 +34,6 @@ import {
   isNegativeUserEffect,
   isPositiveUserEffect,
   PotencyTagTypes,
-  PreventTagTypes,
 } from "@/validators/combat";
 
 type EffectCategory =
@@ -101,9 +101,6 @@ const DAMAGE_MODIFIER_SECTIONS = [
     label: "Damage Taken Increase",
   },
 ] as const;
-
-/** Active status labels whose raw power is a roll or internal configuration. */
-const STATUS_WITHOUT_AMOUNT = new Set([...PreventTagTypes, "immunity", "seal", "stun"]);
 
 const JUTSU_CATS: EffectCategory[] = ["Taijutsu", "Ninjutsu", "Genjutsu", "Bukijutsu"];
 

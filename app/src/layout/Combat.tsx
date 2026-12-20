@@ -48,6 +48,7 @@ import {
 import { getAggroDisplay } from "@/libs/combat/aggroDisplay";
 import { shouldInvalidateEndedBattleCaches } from "@/libs/combat/battleMaps";
 import { COMBAT_LOBBY_SECONDS, COMBAT_SECONDS } from "@/libs/combat/constants";
+import { isLiveDisplayEffect } from "@/libs/combat/fighterEffects";
 import { isBattleHotkeyBlocked } from "@/libs/combat/hotkeys";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import { inspectsBattlefieldTap } from "@/libs/combat/inspection";
@@ -276,9 +277,11 @@ const Combat: React.FC<CombatProps> = (props) => {
     // Visual tags only decorate the tile, so they have no row, as in the fighter list.
     const groundEffects = (
       battleMaps.groundEffectsByTile.get(detailsTarget.tileKey) ?? []
-    ).filter((effect) => effect.type !== "visual");
+    ).filter((effect) => effect.type !== "visual" && isLiveDisplayEffect(effect));
     const userEffects = detailsTarget.userId
-      ? battleMaps.userEffectsByUserId.get(detailsTarget.userId) || []
+      ? (battleMaps.userEffectsByUserId
+          .get(detailsTarget.userId)
+          ?.filter(isLiveDisplayEffect) ?? [])
       : [];
 
     const diffuseDamage = battleState.battle?.usersState.find(

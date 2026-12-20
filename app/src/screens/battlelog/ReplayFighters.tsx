@@ -1,29 +1,13 @@
-import { ArrowRight, HeartPulse, Play, Shield, Swords, Zap } from "lucide-react";
+import { ArrowRight, Play, Zap } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { BattleOutcome } from "@/drizzle/constants";
 import AvatarImage from "@/layout/Avatar";
 import { BattleOutcomeLabel } from "@/layout/BattleOutcomeLabel";
-import ElementImage from "@/layout/ElementImage";
-import { VisualizeEffects } from "@/layout/VisualizeEffects";
+import { FighterEffectRow, FighterEffects } from "@/layout/FighterEffects";
 import { actionPointsAfterAction } from "@/libs/combat/actions";
-import { getEffectMagnitude } from "@/libs/combat/power";
-import {
-  replayDamageModifiers,
-  replayEffectLabel,
-  replayEffectScope,
-  replayFighterEffects,
-} from "@/libs/combat/replayView";
-import type {
-  ReturnedBattle,
-  ReturnedUserState,
-  UserEffect,
-} from "@/libs/combat/types";
-import {
-  getEffectiveCurPool,
-  getEffectiveMaxPool,
-  isEffectEnabled,
-} from "@/libs/combat/util";
+import { fighterEffects } from "@/libs/combat/fighterEffects";
+import type { ReturnedBattle, ReturnedUserState } from "@/libs/combat/types";
+import { getEffectiveCurPool, getEffectiveMaxPool } from "@/libs/combat/util";
 import { cn } from "@/libs/shadui";
 
 /** The presented frame supplies every pool, AP value and effect in these panels. */
@@ -97,7 +81,7 @@ export const ReplayNextRound = ({
   const pending = battle.usersState
     .filter((user) => !user.hidden && (userId === undefined || user.userId === userId))
     .flatMap((user) =>
-      replayFighterEffects(battle, user.userId).pending.map((effect) => ({
+      fighterEffects(battle.usersEffects, user.userId).pending.map((effect) => ({
         effect,
         user,
       })),
@@ -146,7 +130,7 @@ export const ReplayNextRound = ({
                   />
                   <span className="truncate font-semibold">{user.username}</span>
                 </div>
-                <EffectRow effect={effect} battle={battle} />
+                <FighterEffectRow effect={effect} battle={battle} />
               </li>
             );
           })}
@@ -173,12 +157,6 @@ const FighterPanel = ({
   const health = Math.max(0, getEffectiveCurPool(user, "Health"));
   const max = getEffectiveMaxPool(user, battle.usersEffects, "Health");
   const ap = actionPointsAfterAction(user, battle).availableActionPoints;
-  const modifiers = replayDamageModifiers(battle, user.userId);
-  const effects = replayFighterEffects(battle, user.userId);
-  const effectViews = [
-    ["active", "Active", effects.active],
-    ["passive", "Passive", effects.passive],
-  ] as const;
   return (
     <section
       aria-label={`${user.username} status`}
@@ -250,182 +228,8 @@ const FighterPanel = ({
         className="mb-3 h-2"
         indicatorClassName={user.direction === "left" ? "bg-sky-500" : "bg-rose-500"}
       />
-      <div
-        className="mb-3 space-y-2"
-        title="Active percentage points, including gear and keystones. Conditions appear in the effect rows. Damage applies each modifier stage separately."
-      >
-        <ModifierBar label="Deals" values={modifiers.deals} />
-        <ModifierBar label="Takes" values={modifiers.takes} />
-      </div>
-      <Tabs defaultValue="active">
-        <TabsList aria-label={`${user.username} effects`} className="grid grid-cols-2">
-          {effectViews.map(([value, label, rows]) => {
-            const count = rows.buffs.length + rows.debuffs.length + rows.other.length;
-            return (
-              <TabsTrigger
-                key={value}
-                value={value}
-                className="min-h-[40px] px-1 text-xs"
-                aria-label={`${label} effects (${count})`}
-              >
-                {label} ({count})
-              </TabsTrigger>
-            );
-          })}
-        </TabsList>
-        {effectViews.map(([value, , group]) => (
-          <TabsContent key={value} value={value} className="space-y-3">
-            {(
-              [
-                ["Buffs", group.buffs],
-                ["Debuffs", group.debuffs],
-                ["Other effects", group.other],
-              ] as const
-            ).map(
-              ([label, rows]) =>
-                (label !== "Other effects" || rows.length > 0) && (
-                  <section
-                    key={label}
-                    aria-label={`${user.username} ${label.toLowerCase()}`}
-                  >
-                    <h4
-                      className={cn(
-                        "mb-1 flex items-center gap-1 text-xs font-semibold",
-                        label === "Buffs"
-                          ? "text-green-600 dark:text-green-400"
-                          : label === "Debuffs"
-                            ? "text-red-600 dark:text-red-400"
-                            : "text-muted-foreground",
-                      )}
-                    >
-                      {label === "Buffs" ? (
-                        <Shield aria-hidden className="size-3" />
-                      ) : (
-                        <Swords aria-hidden className="size-3" />
-                      )}
-                      {label}
-                    </h4>
-                    {rows.length ? (
-                      <ul className="space-y-1">
-                        {rows.map((effect) => (
-                          <li key={effect.id}>
-                            <EffectRow effect={effect} battle={battle} />
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-muted-foreground text-xs">None</p>
-                    )}
-                  </section>
-                ),
-            )}
-          </TabsContent>
-        ))}
-      </Tabs>
-      {(battle.usersEffects.some((effect) => effect.targetId === user.userId) ||
-        (user.diffuseDamage?.length ?? 0) > 0) && (
-        <details className="mt-3 text-xs">
-          <summary className="text-muted-foreground cursor-pointer">
-            Detailed effect breakdown
-          </summary>
-          <div className="pt-2">
-            <VisualizeEffects
-              effects={battle.usersEffects.filter(
-                (effect) => effect.targetId === user.userId,
-              )}
-              userId={user.userId}
-              diffuseDamage={user.diffuseDamage}
-            />
-          </div>
-        </details>
-      )}
+      <FighterEffects battle={battle} user={user} replay />
     </section>
-  );
-};
-
-const ModifierBar = ({
-  label,
-  values,
-}: {
-  label: string;
-  values: { increase: number; reduction: number };
-}) => {
-  const scale = Math.max(100, values.increase, values.reduction);
-  return (
-    <div
-      aria-label={`${label}: ${number(values.reduction)}% reduction, ${number(values.increase)}% increase`}
-      role="img"
-    >
-      <div className="mb-1 flex justify-between gap-1 text-xs tabular-nums">
-        <span className="w-14 font-semibold">{label}</span>
-        <span className="text-muted-foreground">−{number(values.reduction)}%</span>
-        <span>+{number(values.increase)}%</span>
-      </div>
-      <div className="bg-muted relative h-2 overflow-hidden rounded-sm">
-        <div
-          className="absolute inset-y-0 right-1/2 bg-violet-500"
-          style={{ width: `${(values.reduction / scale) * 50}%` }}
-        />
-        <div
-          className="absolute inset-y-0 left-1/2 bg-amber-500"
-          style={{ width: `${(values.increase / scale) * 50}%` }}
-        />
-        <div className="bg-foreground/50 absolute inset-y-0 left-1/2 w-px" />
-      </div>
-    </div>
-  );
-};
-
-const EffectRow = ({
-  effect,
-  battle,
-}: {
-  effect: UserEffect;
-  battle: ReturnedBattle;
-}) => {
-  const power = getEffectMagnitude(effect);
-  const scope = replayEffectScope(effect);
-  const enabled = isEffectEnabled(effect, battle.usersEffects);
-  return (
-    <div className={cn("flex items-start gap-1.5 text-sm", !enabled && "opacity-60")}>
-      <div aria-hidden className="shrink-0">
-        {"elements" in effect && effect.elements?.[0] ? (
-          <ElementImage element={effect.elements[0]} className="size-5" />
-        ) : effect.type.includes("damagegiven") ? (
-          <Swords className="text-muted-foreground size-5" />
-        ) : effect.type.includes("heal") ? (
-          <HeartPulse className="text-muted-foreground size-5" />
-        ) : effect.type === "stun" ? (
-          <Zap className="text-muted-foreground size-5" />
-        ) : (
-          <Shield className="text-muted-foreground size-5" />
-        )}
-      </div>
-      <div className="min-w-0 flex-1">
-        <span className={cn(!enabled && "line-through")}>
-          {replayEffectLabel(effect)}
-        </span>
-        {scope && <p className="text-muted-foreground text-xs break-words">{scope}</p>}
-        {!enabled && <p>Sealed</p>}
-      </div>
-      <div className="shrink-0 text-right tabular-nums">
-        {Number.isFinite(power) && power > 0 && (
-          <span>
-            {number(power)}
-            {effect.calculation === "percentage"
-              ? "%"
-              : effect.calculation === "formula"
-                ? " power"
-                : ""}
-          </span>
-        )}
-        <p className="text-muted-foreground text-xs">
-          {effect.rounds === undefined
-            ? "Persistent"
-            : `${effect.rounds} ${effect.rounds === 1 ? "round" : "rounds"}`}
-        </p>
-      </div>
-    </div>
   );
 };
 

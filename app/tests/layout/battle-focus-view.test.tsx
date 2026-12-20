@@ -14,7 +14,6 @@ import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as avatar from "@/layout/Avatar";
 import { BattleFocusView } from "@/layout/BattleFocusView";
 import * as statusBar from "@/layout/StatusBar";
-import * as visualizeEffects from "@/layout/VisualizeEffects";
 import type { BattleState } from "@/libs/combat/types";
 import * as userContext from "@/utils/UserContext";
 import {
@@ -41,7 +40,6 @@ beforeEach(() => {
   vi.spyOn(statusBar, "default").mockImplementation(
     ({ title }: { title: string }) => (<span>{title}</span>) as never,
   );
-  vi.spyOn(visualizeEffects, "VisualizeEffects").mockReturnValue(null as never);
 });
 
 afterEach(async () => {
@@ -279,10 +277,7 @@ describe("BattleFocusView", () => {
     const own = screen.getByRole("complementary", { name: "Your side" });
     expect(within(own).getByRole("region", { name: "summon" })).toBeTruthy();
     expect(within(own).getByRole("region", { name: "me" })).toBeTruthy();
-    expect(visualizeEffects.VisualizeEffects).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: "summon" }),
-      undefined,
-    );
+    expect(within(own).getByRole("tablist", { name: "summon effects" })).toBeTruthy();
   });
 
   it("swaps desktop actions and history while keeping the field mounted", () => {
@@ -339,6 +334,15 @@ describe("BattleFocusView", () => {
     expect(screen.getByRole("region", { name: "foe" })).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Inspect character" })).toBeTruthy();
     expect(screen.getByText("Actions")).toBeTruthy();
+    const summary = screen.getByText("Effects · foe");
+    expect(summary.closest("details")?.open).toBe(false);
+    fireEvent.click(summary);
+    expect(screen.getByRole("tablist", { name: "foe effects" })).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Inspect character" }), {
+      target: { value: "me" },
+    });
+    expect(screen.getByText("Effects · me")).toBeTruthy();
+    expect(screen.getByRole("tablist", { name: "me effects" })).toBeTruthy();
   });
 
   it("keeps phone tabs and the controlled summon when desktop swapping is saved", () => {
@@ -346,7 +350,9 @@ describe("BattleFocusView", () => {
     renderView(undefined, { controlledActorId: "summon", swapFocusPanels: true });
     expect(screen.getByRole("region", { name: "summon" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "foe" })).toBeTruthy();
-    expect(within(screen.getByRole("tabpanel")).getByText("Dock")).toBeTruthy();
+    expect(
+      within(screen.getByRole("tabpanel", { name: "Actions" })).getByText("Dock"),
+    ).toBeTruthy();
     expect(screen.queryByRole("complementary")).toBeNull();
   });
 

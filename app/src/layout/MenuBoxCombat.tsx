@@ -1,15 +1,15 @@
 import { useAtomValue } from "jotai";
-import { Link2 } from "lucide-react";
+import { Link2, Zap } from "lucide-react";
 import type React from "react";
 import { useCombatInspection } from "@/hooks/useCombatInspection";
 import { useEffectivePools } from "@/hooks/useEffectivePools";
 import AvatarImage from "@/layout/Avatar";
 import { BattleUserTraits } from "@/layout/BattleUserTraits";
 import { CombatInspectionPicker } from "@/layout/CombatInspectionPicker";
+import { FighterEffects } from "@/layout/FighterEffects";
 import Link from "@/layout/Link";
 import { PoolStatusBars } from "@/layout/PoolStatusBars";
-import { SideBannerTitle } from "@/layout/SideBannerTitle";
-import { VisualizeEffects } from "@/layout/VisualizeEffects";
+import { actionPointsAfterAction } from "@/libs/combat/actions";
 import {
   combatPresentedBattleAtom,
   userBattleAtom,
@@ -38,76 +38,58 @@ const MenuBoxCombat: React.FC = () => {
   });
 
   // Guard
-  if (!battleUser)
+  if (!battle || !battleUser)
     return battle ? (
       <CombatInspectionPicker battle={battle} viewerId={userData?.userId} />
     ) : null;
 
+  const canViewProfile = !battleUser.isAi && !battleUser.isMasked;
+  const profile = `/userid/${battleUser.userId}`;
+  const avatar = (
+    <AvatarImage
+      href={battleUser.avatar}
+      alt={battleUser.username}
+      size={48}
+      className="m-0 size-12 w-12 rounded-md"
+      hover_effect={canViewProfile}
+      priority
+    />
+  );
+  const ap = actionPointsAfterAction(battleUser, battle).availableActionPoints;
   return (
     <>
-      {battle && <CombatInspectionPicker battle={battle} viewerId={userData?.userId} />}
-      <SideBannerTitle>
-        {/* AI combatants get a synthetic id when the battle starts and masked users
-            hide theirs, so neither has a profile to link to. */}
-        {battleUser.isAi || battleUser.isMasked ? (
-          battleUser.username
-        ) : (
-          <Link
-            href={`/userid/${battleUser.userId}`}
-            className="inline-block flex flex-row hover:text-orange-500"
-          >
-            {battleUser.username} <Link2 className="inline-block h-5 w-5" />
-          </Link>
-        )}
-      </SideBannerTitle>
-      <div className="grid grid-cols-2 items-center justify-center md:grid-cols-1">
-        {battleUser.isAi || battleUser.isMasked ? (
-          <AvatarImage
-            href={battleUser.avatar}
-            alt={battleUser.username}
-            size={100}
-            priority
-          />
-        ) : (
-          <Link href={`/userid/${battleUser.userId}`}>
-            <AvatarImage
-              href={battleUser.avatar}
-              alt={battleUser.username}
-              size={100}
-              hover_effect={true}
-              priority
-            />
-          </Link>
-        )}
-
-        <div className="pt-5">
-          <PoolStatusBars
-            pools={pools}
-            remountOnChange
-            lastRegenAt={battleUser.regenAt}
-            regen={0}
-            status={"AWAKE"}
-            timeDiff={timeDiff}
-          />
+      <CombatInspectionPicker battle={battle} viewerId={userData?.userId} />
+      <div className="my-2 flex items-center gap-2">
+        {canViewProfile ? <Link href={profile}>{avatar}</Link> : avatar}
+        <div className="min-w-0 flex-1">
+          <div className="font-bold wrap-anywhere">
+            {canViewProfile ? (
+              <Link href={profile} className="hover:text-orange-500">
+                {battleUser.username}{" "}
+                <Link2 aria-hidden className="inline-block size-4" />
+              </Link>
+            ) : (
+              battleUser.username
+            )}
+          </div>
+          <div className="flex items-center gap-1 text-xs tabular-nums">
+            <Zap aria-hidden className="size-3 text-amber-500" />
+            {ap.toLocaleString()} AP
+          </div>
         </div>
       </div>
-      {battle && (
-        <BattleUserTraits
-          battle={battle}
-          battleUser={battleUser}
-          className="contents"
-        />
-      )}
-      {/* Active effects on the inspected character */}
-      {battle?.usersEffects && (
-        <div className="mt-2">
-          <VisualizeEffects
-            effects={battle.usersEffects}
-            userId={battleUser.userId}
-            diffuseDamage={battleUser.diffuseDamage}
-          />
-        </div>
-      )}
+      <PoolStatusBars
+        pools={pools}
+        remountOnChange
+        lastRegenAt={battleUser.regenAt}
+        regen={0}
+        status="AWAKE"
+        timeDiff={timeDiff}
+      />
+      <BattleUserTraits battle={battle} battleUser={battleUser} className="contents" />
+      <div className="my-3">
+        <FighterEffects key={battleUser.userId} battle={battle} user={battleUser} />
+      </div>
     </>
   );
 };

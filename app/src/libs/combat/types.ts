@@ -858,6 +858,8 @@ export type ShieldConversionsByUser = Map<
  * reference information added to the tag (i.e. how powerful was the effect)
  */
 export type BattleEffect = ZodAllTags & {
+  /** Species passives share skill rules but have a distinct source in the fighter panel. */
+  isPetSpeciesEffect?: boolean;
   /** Shared cast tag key into extraState.groundEffectTimeTrackers; projects once per fighter. */
   footprintEffectId?: string;
   /** Client replay phase: only the travelling sprite is visible before impact. */
