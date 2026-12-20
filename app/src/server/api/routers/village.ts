@@ -72,7 +72,11 @@ import { canAlly, canEnemy, canSurrender, findRelationship } from "@/utils/allia
 import { isKage } from "@/utils/kage";
 import { canAdministrateWars, canSwapVillage } from "@/utils/permissions";
 import { calcRamenPrice, getRamenHealPercentage, ramenOptions } from "@/utils/ramen";
-import { canAccessStructure, getOwnSectorVillage } from "@/utils/village";
+import {
+  canAccessStructure,
+  getOwnSectorVillage,
+  sortVillageStructures,
+} from "@/utils/village";
 import { idSchema } from "@/validators/misc";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
@@ -521,7 +525,8 @@ export const villageRouter = createTRPCRouter({
     .meta({ mcp: { description: "Get structures for a village" } })
     .input(z.object({ villageId: z.string() }))
     .query(async ({ ctx, input }) => {
-      return await fetchStructures(ctx.drizzle, input.villageId);
+      const structures = await fetchStructures(ctx.drizzle, input.villageId);
+      return sortVillageStructures(structures);
     }),
   createRequest: protectedProcedure
     .meta({

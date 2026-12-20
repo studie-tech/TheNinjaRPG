@@ -4,7 +4,6 @@
 import {
   and,
   count,
-  desc,
   eq,
   getTableColumns,
   gt,
@@ -52,7 +51,7 @@ import { activeWarAllyWhere } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { addDays } from "@/utils/time";
-import type { BoostStructure } from "@/utils/village";
+import { type BoostStructure, sortVillageStructures } from "@/utils/village";
 
 /** Read expulsion authority and cooldown with the actor's home village in one query. */
 export const findVillageKickActor = (
@@ -203,10 +202,11 @@ export const fetchAlliances = async (client: DrizzleClient) => {
  * @returns A Promise that resolves to the fetched village.
  */
 export const fetchVillage = async (client: DrizzleClient, villageId: string) => {
-  return await client.query.village.findFirst({
+  const result = await client.query.village.findFirst({
     where: eq(village.id, villageId),
     with: villageRelations,
   });
+  return result && withSortedStructures(result);
 };
 
 /** Build the lookup of a village's current Kage and the start of their tenure. */
@@ -245,7 +245,7 @@ export const fetchSectorVillage = async (
       sql`FIELD(${villages.type}, 'SAFEZONE', 'HIDEOUT', 'STRONGHOLD', 'OUTLAW')`,
     with: villageRelations,
   });
-  return result || null;
+  return result ? withSortedStructures(result) : null;
 };
 
 /**
@@ -777,9 +777,19 @@ const villageRelations = {
   notice: true,
   relationshipA: true,
   relationshipB: true,
-  structures: { orderBy: desc(villageStructure.name) },
+  structures: true,
   kage: { columns: { username: true, userId: true, avatar: true } },
 } as const;
+
+/** Put a village's structures in the shared display order, so counterparts share a slot. */
+const withSortedStructures = <
+  T extends { structures: { route: string; name: string }[] },
+>(
+  row: T,
+): T => ({
+  ...row,
+  structures: sortVillageStructures(row.structures),
+});
 
 /** Changing membership ends village offices and duty, and removes a genin's sensei. */
 const villageChangeFields = (user: { rank: UserRank }) => ({

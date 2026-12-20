@@ -331,3 +331,55 @@ export const countBoostingShrines = (
       (sector.shrineLevel === undefined || sector.shrineLevel > 0) &&
       (!sector.boostLockedUntil || new Date(sector.boostLockedUntil) <= now),
   ).length ?? 0;
+
+/**
+ * One display order for every village, faction, hideout, stronghold and safe zone. Keys are
+ * routes, so renamed counterparts (Mission Hall / Crimes Board, Town Hall / Rumours, Clan
+ * Hall / Factions) share a slot; route-less structures (Walls, Protectors) key on their name.
+ * The order is the one villages have always shown (names, Z to A).
+ */
+const STRUCTURE_DISPLAY_ORDER = [
+  "/warehouse",
+  "Walls",
+  "/traininggrounds",
+  "/townhall",
+  "/souvenirs",
+  "/silentBlade",
+  "/chakraStorm",
+  "/science",
+  "/ramenshop",
+  "Protectors",
+  "/missionhall",
+  "/minigames",
+  "/itemshop",
+  "/hospital",
+  "/home",
+  "/historybuilding",
+  "/towerDefense",
+  "/globalanbuhq",
+  "/colosseum",
+  "/clanhall",
+  "/pets",
+  "/blackmarket",
+  "/battlearena",
+  "/bank",
+  "/auctionhouse",
+  "/anbu",
+  "/adminbuilding",
+  "/academy",
+];
+const STRUCTURE_DISPLAY_RANK = new Map(
+  STRUCTURE_DISPLAY_ORDER.map((key, index) => [key, index]),
+);
+
+/** Sort structures into the shared display order; unknown ones follow, by name. */
+export const sortVillageStructures = <T extends { route: string; name: string }>(
+  structures: readonly T[],
+): T[] => {
+  const rank = (structure: T) =>
+    STRUCTURE_DISPLAY_RANK.get(structure.route || structure.name) ??
+    STRUCTURE_DISPLAY_ORDER.length;
+  return [...structures].sort(
+    (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name),
+  );
+};
