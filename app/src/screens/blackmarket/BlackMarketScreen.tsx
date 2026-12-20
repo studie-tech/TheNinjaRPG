@@ -551,9 +551,15 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
   });
 
   // Columns
-  const columns: ColumnDefinitionType<Offer, keyof Offer>[] = [
-    { key: "creator", header: "Creator", type: "jsx" },
-    { key: "allowed", header: "Restricted", type: "jsx" },
+  const columns: ColumnDefinitionType<Offer, keyof Offer>[] = [];
+  if (showIdentities) {
+    columns.push({ key: "creator", header: "Creator", type: "jsx" });
+  }
+  // A directed sale's buyer is its recipient, so only active offers need Restricted.
+  if (showActive && audience !== "Public") {
+    columns.push({ key: "allowed", header: "Restricted", type: "jsx" });
+  }
+  columns.push(
     { key: "item", header: "Item", type: "jsx" },
     {
       key: "createdAtFormatted",
@@ -562,12 +568,7 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
       // Below 432px the timestamp shares the price cell to keep both names visible.
       className: showNamedLedger ? "hidden @xl:table-cell" : undefined,
     },
-  ];
-
-  if (!showIdentities) columns.splice(0, 2);
-  // Only active offers need a restriction column. A directed sale's buyer is its recipient.
-  else if (!showActive || audience === "Public") columns.splice(1, 1);
-  // Dynamic columns
+  );
   if (showActive) {
     columns.push({ key: "actions", header: "Actions", type: "jsx" });
   } else if (showIdentities) {
