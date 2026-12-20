@@ -48,6 +48,7 @@ describe("manual combat snapshot versions", () => {
         version: 3,
         catalogsRevision: null,
         storedCatalogs: null,
+        extraState: {},
         get usersState() {
           throw new Error("Rejected actions must not process battle state");
         },
