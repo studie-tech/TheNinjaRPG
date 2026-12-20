@@ -64,11 +64,12 @@ import {
 import { filterRollableBloodlines, getPityRolls } from "@/libs/bloodline";
 import { useInfinitePagination } from "@/libs/pagination";
 import { hasRequiredRank } from "@/libs/rank";
+import { cn } from "@/libs/shadui";
 import { nextSilver } from "@/libs/silverRoutes";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import { round } from "@/utils/math";
-import { isSiteOwnerAccount } from "@/utils/permissions";
+import { canSeeRyoTradeIdentities, isSiteOwnerAccount } from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
 import type { ArrayElement } from "@/utils/typeutils";
 import { useRequiredUserData, useRequiredUserInfo } from "@/utils/UserContext";
@@ -327,7 +328,10 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
     "Public",
   );
   const audience = showActive ? activeAudience : ledgerAudience;
-  const showIdentities = showActive || audience === "All";
+  // Staff see names in every ledger view so they can spot farming.
+  const showIdentities =
+    showActive || audience === "All" || canSeeRyoTradeIdentities(userData.role);
+  const showNamedLedger = !showActive && showIdentities;
   const market = api.blackmarket.publicMarket.useQuery(undefined, { staleTime: 60000 });
 
   // Utility
@@ -385,9 +389,11 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
   } = api.blackmarket.getRyoOffers.useInfiniteQuery(
     {
       audience,
-      activeToggle: tab === "Active",
-      creator: !showActive && showIdentities ? creatorUser?.username : undefined,
-      buyer: !showActive && showIdentities ? buyerUser?.username : undefined,
+      activeToggle: showActive,
+      // Keep anonymous and named pages separate when a profile refresh changes access.
+      anonymous: !showIdentities,
+      creator: showNamedLedger ? creatorUser?.username : undefined,
+      buyer: showNamedLedger ? buyerUser?.username : undefined,
       limit: 30,
     },
     {
@@ -408,16 +414,23 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
       const isAboveCap = isRyoOfferAboveCap(offer.requestedRyo);
       const daysLeft = getRyoOfferDaysLeft(offer.createdAt, now);
       const isExpired = now > getRyoOfferExpiryDate(offer.createdAt);
+      const createdAtFormatted = offer.createdAt.toLocaleString();
       return {
         ...offer,
+        createdAtFormatted,
         item: (
-          <div className="flex flex-col whitespace-nowrap">
+          <div className={cn("flex flex-col", !showNamedLedger && "whitespace-nowrap")}>
             <b>
               {showActive ? "Reps for sale" : "Reps sold"}:{" "}
               {offer.repsForSale.toLocaleString()}
             </b>
             <b>Ryo price: {offer.requestedRyo.toLocaleString()}</b>
             <b>Ryo/Rep price: {offer.ryoPerRep.toLocaleString()}</b>
+            {showNamedLedger && (
+              <span className="text-balance @xl:hidden">
+                Created: {createdAtFormatted}
+              </span>
+            )}
             {showActive && (
               <span className="text-muted-foreground text-sm">
                 {isExpired
@@ -443,10 +456,15 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
           <AvatarNameCell avatar={offer.creatorAvatar} name={offer.creatorUsername} />
         ),
         buyer: (
-          <AvatarNameCell
-            avatar={offer.purchaserAvatar}
-            name={offer.purchaserUsername}
-          />
+          <>
+            <AvatarNameCell
+              avatar={offer.purchaserAvatar}
+              name={offer.purchaserUsername}
+            />
+            {audience === "All" && offer.allowedUsername && (
+              <p className="text-muted-foreground w-20 text-center">Directed</p>
+            )}
+          </>
         ),
         allowed: (
           <AvatarNameCell avatar={offer.allowedAvatar} name={offer.allowedUsername} />
@@ -533,15 +551,24 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
   });
 
   // Columns
-  const columns: ColumnDefinitionType<Offer, keyof Offer>[] = [
-    { key: "creator", header: "Creator", type: "jsx" },
-    { key: "allowed", header: "Restricted", type: "jsx" },
+  const columns: ColumnDefinitionType<Offer, keyof Offer>[] = [];
+  if (showIdentities) {
+    columns.push({ key: "creator", header: "Creator", type: "jsx" });
+  }
+  // A directed sale's buyer is its recipient, so only active offers need Restricted.
+  if (showActive && audience !== "Public") {
+    columns.push({ key: "allowed", header: "Restricted", type: "jsx" });
+  }
+  columns.push(
     { key: "item", header: "Item", type: "jsx" },
-    { key: "createdAt", header: "Created", type: "date" },
-  ];
-
-  if (!showIdentities) columns.splice(0, 2);
-  // Dynamic columns
+    {
+      key: "createdAtFormatted",
+      header: "Created",
+      type: "string",
+      // Below 432px the timestamp shares the price cell to keep both names visible.
+      className: showNamedLedger ? "hidden @xl:table-cell" : undefined,
+    },
+  );
   if (showActive) {
     columns.push({ key: "actions", header: "Actions", type: "jsx" });
   } else if (showIdentities) {
@@ -635,12 +662,12 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
         </details>
       </div>
       {/* CREATE OFFERS */}
-      {belowRepTradeMinLevel && (
+      {showActive && belowRepTradeMinLevel && (
         <p className="border-b px-3 py-3 text-center text-muted-foreground text-sm">
           {repTradeLevelMessage}
         </p>
       )}
-      {tradeableReps > 0 && !belowRepTradeMinLevel && showIdentities && (
+      {showActive && tradeableReps > 0 && !belowRepTradeMinLevel && (
         <div className="pb-5">
           <p className="p-3">
             You have <b>{tradeableReps.toLocaleString()} reputation points</b> and{" "}
@@ -652,31 +679,7 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
             points return to you. You must keep at least {RYO_FOR_REP_RESERVE}{" "}
             reputation points on your account.
           </p>
-          {!showActive && showIdentities && (
-            <div className="flex flex-row gap-2 px-3">
-              <div className="w-full">
-                <Label>Creator</Label>
-                <UserSearchSelect
-                  useFormMethods={creatorSearchMethods}
-                  showYourself={true}
-                  inline={true}
-                  showAi={false}
-                  maxUsers={maxUsers}
-                />
-              </div>
-              <div className="w-full">
-                <Label>Buyer</Label>
-                <UserSearchSelect
-                  useFormMethods={buyerSearchMethods}
-                  showYourself={true}
-                  inline={true}
-                  showAi={false}
-                  maxUsers={maxUsers}
-                />
-              </div>
-            </div>
-          )}
-          {showActive && !isLoading && (
+          {!isLoading && (
             <Form {...form}>
               <form>
                 <div className="grid grid-cols-2 gap-3 px-3">
@@ -782,6 +785,24 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
           )}
         </div>
       )}
+      {showNamedLedger && (
+        <div className="grid grid-cols-2 gap-2 px-3 pt-3">
+          <UserSearchSelect
+            useFormMethods={creatorSearchMethods}
+            label="Search creator"
+            showYourself={true}
+            showAi={false}
+            maxUsers={maxUsers}
+          />
+          <UserSearchSelect
+            useFormMethods={buyerSearchMethods}
+            label="Search buyer"
+            showYourself={true}
+            showAi={false}
+            maxUsers={maxUsers}
+          />
+        </div>
+      )}
       {!showActive && (
         <p className="p-3 text-sm font-semibold">
           {audience} sales · All dates · Listed by offer creation date
@@ -790,7 +811,7 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
       {/* TABLE OF CURRENT OFFERS */}
       {/* Stays mounted while an offer is bought or delisted so its dialog shows progress */}
       {!isCreating && allOffers && allOffers.length > 0 && (
-        <div className="border-t-2 border-dashed">
+        <div className="@container border-t-2 border-dashed">
           <Table data={allOffers} columns={columns} setLastElement={setLastElement} />
         </div>
       )}

@@ -5,12 +5,16 @@ import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import Bank from "@/app/[shell]/bank/page";
 import BlackMarket from "@/app/[shell]/blackmarket/page";
+import {
+  REP_TRADE_MIN_LEVEL,
+  RYO_FOR_REP_RESERVE,
+  repTradeLevelMessage,
+} from "@/drizzle/constants";
 import * as bankInterest from "@/hooks/useBankInterest";
 import type { ContentBoxProps } from "@/layout/ContentBox";
 import * as ContentBox from "@/layout/ContentBox";
 import * as GraphBankLedger from "@/layout/GraphBankLedger";
 import * as SystemIntroBanner from "@/layout/SystemIntroBanner";
-import * as UserSearchSelect from "@/layout/UserSearchSelect";
 import * as pagination from "@/libs/pagination";
 import * as toast from "@/libs/toast";
 import { BankScreen } from "@/screens/bank/BankScreen";
@@ -26,6 +30,12 @@ type Options = {
 let captured: Record<string, Options>;
 const prepareUserUpdate = vi.fn(() => 7);
 const updateUser = vi.fn(async (..._args: unknown[]) => undefined);
+const offers = {
+  useInfiniteQuery: vi.fn((_input: unknown) => ({
+    data: { pages: [] },
+    hasNextPage: false,
+  })),
+};
 const refreshMarket = vi.fn(async () => undefined);
 const invalidate = vi.fn(async () => undefined);
 const user = { userId: "viewer", money: 500, bank: 900, level: 50, isBanned: false };
@@ -37,19 +47,27 @@ const capture = (name: string) => ({
 });
 
 const renderPage = (page: ReactNode) =>
-  render(
-    <AppRouterContext.Provider value={{} as never}>{page}</AppRouterContext.Provider>,
-  );
+  render(page, {
+    wrapper: ({ children }) => (
+      <AppRouterContext.Provider value={{} as never}>
+        {children}
+      </AppRouterContext.Provider>
+    ),
+  });
 
 beforeEach(() => {
   installBrowserGlobals({ resizeObserver: true });
   vi.clearAllMocks();
   captured = {};
   localStorage.clear();
-  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => (
-    <div>{children}</div>
-  ));
-  vi.spyOn(UserSearchSelect, "default").mockImplementation(() => null);
+  vi.spyOn(ContentBox, "default").mockImplementation(
+    ({ topRightContent, children }) => (
+      <div>
+        {topRightContent}
+        {children}
+      </div>
+    ),
+  );
   vi.spyOn(GraphBankLedger, "default").mockImplementation(() => null);
   vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined);
@@ -72,9 +90,6 @@ beforeEach(() => {
     mutate: vi.fn(),
     isPending: false,
   } as never);
-  const offers = {
-    useInfiniteQuery: () => ({ data: { pages: [] }, hasNextPage: false }),
-  };
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
       blackmarket: {
@@ -82,6 +97,7 @@ beforeEach(() => {
         publicMarket: { invalidate: refreshMarket },
       },
     }),
+    profile: { searchUsers: { useQuery: () => ({ data: [] }) } },
     bank: {
       toBank: capture("toBank"),
       toPocket: capture("toPocket"),
@@ -205,8 +221,55 @@ describe("bank transfers", () => {
 });
 
 describe("ryo shop offers", () => {
-  it("applies the returned balance delta and refreshes the offers for every offer change", async () => {
+  beforeEach(() => {
     localStorage.setItem("blackmarketTab", JSON.stringify("Ryo"));
+  });
+
+  it.each(["Public", "Directed"])(
+    "separates anonymous and named %s sales when the viewer is promoted",
+    (audience) => {
+      let role = "USER";
+      mockUserContextValue(() => ({ data: { ...user, role }, timeDiff: 0 }));
+      const view = renderPage(<BlackMarket />);
+      fireEvent.click(screen.getByText("Ledger"));
+      if (audience === "Directed") fireEvent.click(screen.getByText("Directed"));
+      const ledger = { audience, activeToggle: false };
+      expect(offers.useInfiniteQuery.mock.lastCall?.[0]).toMatchObject({
+        ...ledger,
+        anonymous: true,
+      });
+
+      role = "MODERATOR";
+      view.rerender(<BlackMarket />);
+      expect(offers.useInfiniteQuery.mock.lastCall?.[0]).toMatchObject({
+        ...ledger,
+        anonymous: false,
+      });
+    },
+  );
+
+  it.each([
+    [REP_TRADE_MIN_LEVEL - 1, RYO_FOR_REP_RESERVE + 1],
+    [REP_TRADE_MIN_LEVEL, RYO_FOR_REP_RESERVE],
+    [REP_TRADE_MIN_LEVEL, RYO_FOR_REP_RESERVE + 1],
+  ])(
+    "lets moderators search the ledger at level %i with %i reps",
+    (level, reputationPoints) => {
+      mockUserContextValue({
+        data: { ...user, role: "MODERATOR", level, reputationPoints },
+        timeDiff: 0,
+      });
+      renderPage(<BlackMarket />);
+      expect(screen.queryByPlaceholderText("Search creator")).toBeNull();
+      fireEvent.click(screen.getByText("Ledger"));
+      expect(screen.getByPlaceholderText("Search creator")).toBeDefined();
+      expect(screen.getByPlaceholderText("Search buyer")).toBeDefined();
+      expect(screen.queryByText(repTradeLevelMessage)).toBeNull();
+      expect(screen.queryByText(/You may list/)).toBeNull();
+    },
+  );
+
+  it("applies the returned balance delta and refreshes the offers for every offer change", async () => {
     renderPage(<BlackMarket />);
     const names = ["createOffer", "delistOffer", "takeOffer"];
     for (const [index, name] of names.entries()) {

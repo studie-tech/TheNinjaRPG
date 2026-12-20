@@ -9,7 +9,7 @@ import { actionLog, ryoTrade, userData } from "@/drizzle/schema";
 import { blackMarketRouter } from "@/server/api/routers/blackmarket";
 import { DAY_S, secondsFromNow } from "@/utils/time";
 import { insertUsers } from "../../../setup/factories";
-import { beforeStatements } from "../../../setup/statements";
+import { beforeStatements, overrideQuery } from "../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -65,6 +65,7 @@ describeWithDatabase("blackmarket.takeOffer", () => {
       {
         userId: BUYER,
         username: "Buyer",
+        avatar: "buyer.jpg",
         level: REP_TRADE_MIN_LEVEL,
         money: RYO,
         reputationPoints: 0,
@@ -72,6 +73,7 @@ describeWithDatabase("blackmarket.takeOffer", () => {
       {
         userId: SELLER,
         username: "Seller",
+        avatar: "seller.jpg",
         level: REP_TRADE_MIN_LEVEL,
         bank: 100,
         reputationPoints: 0,
@@ -161,6 +163,97 @@ describeWithDatabase("blackmarket.takeOffer", () => {
       rate: null,
     });
   });
+
+  it("starts unfiltered sales while the viewer role is pending", async () => {
+    await takeOfferAfter();
+    const reads: string[] = [];
+    const db = overrideQuery(await getTestDatabase(), "userData", {
+      findFirst: async (read, ...args) => {
+        const viewer = await read(...args);
+        reads.push("role resolved");
+        return viewer;
+      },
+    });
+    const observed = beforeStatements(
+      db,
+      ryoTrade,
+      [() => reads.push("sales started")],
+      {
+        operations: ["select"],
+      },
+    );
+    const player = callerForDatabase(blackMarketRouter, BUYER, observed);
+    const sales = await player.getRyoOffers({ audience: "Public", anonymous: false });
+    expect(reads).toEqual(["sales started", "role resolved"]);
+    expect(sales.data[0]).toMatchObject({
+      creatorUsername: "",
+      purchaserUsername: null,
+    });
+  });
+
+  it.each(["Public", "Directed"] as const)(
+    "allows only staff to see and filter names in the %s ledger",
+    async (audience) => {
+      const db = await getTestDatabase();
+      if (audience === "Directed") {
+        await db
+          .update(ryoTrade)
+          .set({ allowedPurchaserId: BUYER })
+          .where(eq(ryoTrade.id, OFFER));
+      }
+      await takeOfferAfter();
+      await db
+        .update(userData)
+        .set({ role: "MODERATOR" })
+        .where(eq(userData.userId, RIVAL));
+      const staff = callerForDatabase(blackMarketRouter, RIVAL, db);
+      const player = callerForDatabase(blackMarketRouter, BUYER, db);
+      const ledger = { activeToggle: false, audience };
+      const identities = {
+        creatorUserId: SELLER,
+        creatorUsername: "Seller",
+        creatorAvatar: "seller.jpg",
+        purchaserUsername: "Buyer",
+        purchaserAvatar: "buyer.jpg",
+        allowedUsername: audience === "Directed" ? "Buyer" : null,
+        allowedAvatar: audience === "Directed" ? "buyer.jpg" : null,
+      };
+      expect((await staff.getRyoOffers(ledger)).data[0]).toMatchObject(identities);
+      const matching = await staff.getRyoOffers({
+        ...ledger,
+        creator: "Seller",
+        buyer: "Buyer",
+      });
+      expect(matching.data[0]).toMatchObject(identities);
+      const anonymous = await staff.getRyoOffers({ ...ledger, anonymous: true });
+      expect(anonymous.data[0]).toMatchObject({
+        creatorUsername: "",
+        purchaserUsername: null,
+      });
+      for (const viewer of [staff, player]) {
+        const all = await viewer.getRyoOffers({ activeToggle: false, audience: "All" });
+        expect(all.data[0]).toMatchObject(identities);
+      }
+
+      // Each mismatched name must exclude the sale for staff and reveal nothing to players.
+      for (const filter of [{ creator: "Rival" }, { buyer: "Rival" }]) {
+        const input = { ...ledger, ...filter, anonymous: false };
+        expect((await staff.getRyoOffers(input)).data).toHaveLength(0);
+        const rows = await player.getRyoOffers(input);
+        expect(rows.data).toHaveLength(1);
+        expect(rows.data[0]).toMatchObject({
+          creatorUserId: "",
+          creatorUsername: "",
+          creatorAvatar: "",
+          purchaserUsername: null,
+          purchaserAvatar: null,
+          allowedUsername: null,
+          allowedAvatar: null,
+        });
+      }
+    },
+  );
+
   it("moves the ryo and reputation and claims the offer", async () => {
     const before = await balances();
     const result = await takeOfferAfter();
