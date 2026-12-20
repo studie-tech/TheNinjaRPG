@@ -9,6 +9,7 @@ import {
 } from "@/queries/item";
 import type { DrizzleClient } from "@/server/db";
 import { runRewardTasks } from "@/server/utils/concurrency";
+import { type ItemHistoryEntry, recordItemHistory } from "@/server/utils/itemHistory";
 
 /**
  * Add granted items to a player's backpack. Grants of one item are combined, fill the
@@ -20,6 +21,7 @@ import { runRewardTasks } from "@/server/utils/concurrency";
  * @param options.preloaded - Stacks listed earlier by `listItemForGrantUserItems`, for callers
  *   that may not read here; their guarded updates still refuse stacks that changed since
  * @param options.excludeUserItemIds - Stacks the caller removes in the same step
+ * @param options.historyReason - Include tracked deliveries that have no dedicated event
  * @param options.topUpOnly - Leave what does not join a stack out instead of opening stacks
  * @param options.inTransaction - `client` is a transaction, so fill items one at a time
  * @returns The quantities that joined no stack, opened as new stacks unless `topUpOnly`, and
@@ -35,6 +37,7 @@ export const grantUserItems = async (
   for (const grant of grants) {
     totals.set(grant.itemId, (totals.get(grant.itemId) ?? 0) + grant.quantity);
   }
+  const history: ItemHistoryEntry[] = [];
   const unstacked: ItemGrant[] = [];
   const stacks: GrantedStack[] = [];
   if (totals.size === 0) return { unstacked, stacks };
@@ -82,6 +85,18 @@ export const grantUserItems = async (
       }
       if (remaining === 0) break;
     }
+    // Quest rewards and purchases record their own richer events.
+    const quantity = options.topUpOnly ? total - remaining : total;
+    if (settings.trackHistory && options.historyReason && quantity > 0) {
+      history.push({
+        userId,
+        itemId,
+        quantity,
+        kind: "REWARD",
+        questId: options.historyQuestId,
+        detail: options.historyReason,
+      });
+    }
     itemUnstacked.push(
       ...splitIntoStacks(remaining, stackSize).map((quantity) => ({
         itemId,
@@ -105,6 +120,7 @@ export const grantUserItems = async (
     );
     stacks.push(...opened);
   }
+  if (history.length) await recordItemHistory(client, history, options.inTransaction);
   return { unstacked, stacks };
 };
 
@@ -116,7 +132,7 @@ export const grantUserItems = async (
  * consumable, and nothing while the owner is in a battle.
  */
 export const listGrantableStacks = (
-  settings: Pick<Item, "id" | "canStack" | "stackSize" | "itemType">,
+  settings: Pick<Item, "id" | "canStack" | "stackSize" | "itemType" | "trackHistory">,
   inventory: GrantableStackCandidate[],
   owner: { battleId: string | null },
   now: Date,
@@ -141,6 +157,7 @@ export const listGrantableStacks = (
     itemId: settings.id,
     canStack: settings.canStack,
     stackSize: settings.stackSize,
+    trackHistory: settings.trackHistory,
   };
   return stacks.length > 0
     ? stacks.map((row) => ({ ...item, stackId: row.id, quantity: row.quantity }))
@@ -174,6 +191,8 @@ export type GrantStackListing = Awaited<ReturnType<typeof listItemForGrantUserIt
 
 type GrantOptions = {
   preloaded?: GrantStackListing;
+  historyReason?: string;
+  historyQuestId?: string;
   excludeUserItemIds?: string[];
   topUpOnly?: boolean;
   inTransaction?: boolean;

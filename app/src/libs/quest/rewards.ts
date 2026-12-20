@@ -25,7 +25,12 @@ import {
   REWARD_CHOICE_NO_DROPS_MESSAGE,
   rollRewardChoiceItemDrops,
 } from "@/libs/rewardChoice";
-import { collapseRewards, mergeMaterialDrops } from "@/libs/rewards";
+import {
+  collapseRewards,
+  mergeMaterialDrops,
+  type RewardItemRoll,
+  rollRewardItem,
+} from "@/libs/rewards";
 import { getTerritoryWarBoost } from "@/libs/territoryWar";
 import { getVillageLoyaltyBonuses } from "@/libs/villageLoyalty";
 import type { UserWithRelations } from "@/routers/profile";
@@ -66,6 +71,7 @@ export const getReward = (
   completionOnly = false,
 ) => {
   // Derived
+  const itemRolls: RewardItemRoll[] = [];
   let rawRewards: QuestRewardType = QuestReward.parse({});
   // Completion reward of a "choose" quest, offered as cards instead of granted outright.
   let choiceRewards: QuestRewardType | null = null;
@@ -135,7 +141,7 @@ export const getReward = (
         // Only the structural part pays now; the rest becomes a frozen pick offer below.
         rawRewards = getFixedChoiceRewards(questReward);
         // Item drop chances roll here, once per completion, like the normal reward path.
-        choiceRewards = rollRewardChoiceItemDrops(questReward);
+        choiceRewards = rollRewardChoiceItemDrops(questReward, Math.random, itemRolls);
       } else {
         rawRewards = collapseRewards(rewardPayloads(questReward));
       }
@@ -310,7 +316,7 @@ export const getReward = (
     };
   }
   // Final rewards (some need a bit pose-processing)
-  const rewards = postProcessRewards(rawRewards);
+  const rewards = postProcessRewards(rawRewards, undefined, itemRolls);
 
   // Update trackers for experience gained from quest rewards
   const experienceTrackerTasks = getExperienceTrackerTasks(rewards);
@@ -357,6 +363,7 @@ export const getReward = (
     notifications,
     consequences,
     rewardChoice,
+    itemRolls,
   };
 };
 
@@ -401,6 +408,8 @@ export const getExperienceTrackerTasks = (
  * Post-process rewards to ensure that the rewards are valid
  * @param rewards - Rewards to post-process
  * @param user - Recipient of an unscaled configured payout; omit for getReward outputs
+ * @param rolls - Keeps the original rolls for a successful quest payout.
+ * @param kind - Picked cards share the same offer ID as their completion.
  * @returns Post-processed rewards with item IDs as flat string array
  *
  * NOTE: Return type is explicitly annotated with PostProcessedRewards from
@@ -410,6 +419,8 @@ export const getExperienceTrackerTasks = (
 export const postProcessRewards = (
   rewards: ObjectiveRewardType,
   user?: Parameters<typeof getVillageLoyaltyBonuses>[0],
+  rolls?: RewardItemRoll[],
+  kind: "GRANT" | "REWARD" = "REWARD",
 ): PostProcessedRewards => {
   // Defensive check: ensure reward_items is an array (handles malformed DB data)
   const rewardItems = Array.isArray(rewards?.reward_items) ? rewards.reward_items : [];
@@ -430,11 +441,7 @@ export const postProcessRewards = (
         }
       : {}),
     reward_items: rewardItems
-      .filter((reward) => {
-        // Use 'number' as drop chance (default 100 = guaranteed)
-        const dropChance = reward.number ?? 100;
-        return Math.random() * 100 < dropChance;
-      })
+      .filter((reward) => rollRewardItem(reward, Math.random, rolls, kind))
       .flatMap((reward) => {
         // Use 'quantity' to repeat each item ID
         const qty = Math.max(1, Math.floor(reward.quantity ?? 1));

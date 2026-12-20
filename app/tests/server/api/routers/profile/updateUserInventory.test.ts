@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import {
   actionLog,
   item,
+  itemHistory,
   jutsu,
   userData,
   userItem,
@@ -48,7 +49,16 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
   beforeEach(async () => {
     // Keep public-profile rate limiting active without an external Redis call.
     stubRateLimitTransport();
-    await resetTables(actionLog, userItem, userJutsu, item, jutsu, userData, village);
+    await resetTables(
+      actionLog,
+      itemHistory,
+      userItem,
+      userJutsu,
+      item,
+      jutsu,
+      userData,
+      village,
+    );
     const database = await getTestDatabase();
     await database
       .insert(village)
@@ -156,6 +166,31 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     });
     expect(result.success).toBe(true);
     expect(await inventory()).toEqual({ items: [], jutsus: before.jutsus });
+  });
+
+  it("records tracked grants and whole-stack removals with their staff editor", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(item)
+      .set({ trackHistory: true })
+      .where(eq(item.id, "inventory-item"));
+    await insertItems([{ id: "replacement", name: "Replacement", trackHistory: true }]);
+    const data = editData({
+      items: ["replacement"],
+      reason: "Replace the incorrect event reward",
+    });
+    const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+      id: OWNER,
+      data,
+    });
+    expect(result.success).toBe(true);
+    const owners = { userId: OWNER, otherUserId: STAFF, detail: data.reason };
+    expect(
+      await db.select().from(itemHistory).orderBy(itemHistory.itemId),
+    ).toMatchObject([
+      { ...owners, itemId: "inventory-item", kind: "DELETE", quantity: 7 },
+      { ...owners, itemId: "replacement", kind: "STAFF_GRANT", quantity: 1 },
+    ]);
   });
 
   it("clears explicitly supplied jutsus while preserving omitted items", async () => {

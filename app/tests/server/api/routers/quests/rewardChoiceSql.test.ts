@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import {
   badge,
   item,
+  itemHistory,
   quest,
   questHistory,
   sageModeRolls,
@@ -76,6 +77,7 @@ describeWithDatabase("quest reward choice against a real MySQL", () => {
       quest,
       questHistory,
       item,
+      itemHistory,
       userItem,
       badge,
       userBadge,
@@ -89,6 +91,7 @@ describeWithDatabase("quest reward choice against a real MySQL", () => {
       {
         id: "tanto",
         name: "Shadow Tanto",
+        trackHistory: true,
         rarity: "RARE",
         canStack: true,
         stackSize: 10,
@@ -137,6 +140,19 @@ describeWithDatabase("quest reward choice against a real MySQL", () => {
       itemQuantity: 2,
     });
     expect(await (await caller()).getPendingRewardChoices()).toEqual([]);
+    const database = await getTestDatabase();
+    expect(await database.select().from(itemHistory)).toMatchObject([
+      {
+        itemId: "tanto",
+        userId: PLAYER,
+        questId: QUEST,
+        referenceId: offer.id,
+        kind: "GRANT",
+        quantity: 2,
+        chance: null,
+        roll: null,
+      },
+    ]);
   });
 
   it("returns the numeric rewards actually granted as composable deltas", async () => {

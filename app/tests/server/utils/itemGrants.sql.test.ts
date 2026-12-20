@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { asc, eq } from "drizzle-orm";
-import { item, userData, userItem, userItemImbuement } from "@/drizzle/schema";
+import {
+  item,
+  itemHistory,
+  userData,
+  userItem,
+  userItemImbuement,
+} from "@/drizzle/schema";
 import { listItemForGrantUserItems } from "@/queries/item";
 import { grantUserItems, listGrantableStacks } from "@/server/utils/itemGrants";
 import { insertItems, insertUserItems, insertUsers } from "../../setup/factories";
@@ -31,7 +37,7 @@ const grant = async (
 
 describeWithDatabase("granted items join compatible backpack stacks", () => {
   beforeEach(async () => {
-    await resetTables(userItemImbuement, userItem, item, userData);
+    await resetTables(userItemImbuement, userItem, itemHistory, item, userData);
     await insertUsers([{ userId: PLAYER }]);
     await insertItems([
       { id: "ore", name: "Ore", canStack: true, stackSize: 100 },
@@ -98,6 +104,22 @@ describeWithDatabase("granted items join compatible backpack stacks", () => {
     ]);
     expect(await stacks()).toEqual([15]);
     expect(await stacks("pill")).toEqual([2]);
+  });
+
+  it("counts tracked units delivered across stacks once and skips untracked items", async () => {
+    const db = await getTestDatabase();
+    await db.update(item).set({ trackHistory: true }).where(eq(item.id, "ore"));
+    await grant(
+      [
+        { itemId: "ore", quantity: 150 },
+        { itemId: "ore", quantity: 1 },
+        { itemId: "pill", quantity: 3 },
+      ],
+      { historyReason: "Hunting" },
+    );
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      { itemId: "ore", quantity: 151, kind: "REWARD", detail: "Hunting" },
+    ]);
   });
 
   it("never stacks items that cannot stack", async () => {

@@ -44,6 +44,7 @@ import {
   updateUserDataForGET2,
   updateUserDataForGET3,
 } from "@/queries/cleaner";
+import { deleteExpiredItemHistory } from "@/queries/itemHistory";
 import { cleanQuickQueue } from "@/queries/quickPvp";
 import { deleteExpiredVillageDutyPresence } from "@/queries/villageDuty";
 import { cleanupExpiredExclusiveRaids } from "@/routers/raids";
@@ -261,7 +262,10 @@ export async function GET(request: Request) {
     await deleteAdClickForGET(drizzleDB, rangeCleanupBatchSize);
 
     // Clean activity events older than 10 days
-    await deleteUserActivityEventForGET(drizzleDB, rangeCleanupBatchSize);
+    await Promise.all([
+      deleteUserActivityEventForGET(drizzleDB, rangeCleanupBatchSize),
+      deleteExpiredItemHistory(drizzleDB, rangeCleanupBatchSize),
+    ]);
 
     // Clear rankedPvpQueue entries older than 1 day
     const expiredRankedRows = await deleteRankedPvpQueueForGET(

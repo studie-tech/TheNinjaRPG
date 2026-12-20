@@ -709,7 +709,9 @@ export const kessenRouter = createTRPCRouter({
       if (write.rowsAffected !== 1)
         return errorResponse("You already chose this reward.");
       const granted = [{ itemId: input.itemId, quantity: 1 }];
-      await grantUserItems(ctx.drizzle, ctx.userId, granted);
+      await grantUserItems(ctx.drizzle, ctx.userId, granted, {
+        historyReason: "Kessen",
+      });
       return {
         success: true,
         message: "Reward claimed.",

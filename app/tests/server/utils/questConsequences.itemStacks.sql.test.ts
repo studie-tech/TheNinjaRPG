@@ -2,6 +2,7 @@ import { beforeEach, expect, it } from "bun:test";
 import { asc, eq } from "drizzle-orm";
 import {
   item,
+  itemHistory,
   quest,
   questHistory,
   sectorMap,
@@ -39,6 +40,7 @@ describeWithDatabase("collected quest items", () => {
     await resetTables(
       userItem,
       item,
+      itemHistory,
       questHistory,
       quest,
       sectorMap,
@@ -60,7 +62,9 @@ describeWithDatabase("collected quest items", () => {
       },
     ]);
     await insertUserVotes([{ userId: playerId }]);
-    await insertItems([{ id: "herb", name: "Herb", canStack: true, stackSize: 100 }]);
+    await insertItems([
+      { id: "herb", name: "Herb", canStack: true, stackSize: 100, trackHistory: true },
+    ]);
     await insertUserItems([
       { id: "herb-stack", userId: playerId, itemId: "herb", quantity: 10 },
     ]);
@@ -97,6 +101,9 @@ describeWithDatabase("collected quest items", () => {
       .where(eq(userItem.userId, playerId))
       .orderBy(asc(userItem.id));
     expect(rows).toEqual([{ id: "herb-stack", quantity: 11 }]);
+    expect(await (await getTestDatabase()).select().from(itemHistory)).toMatchObject([
+      { itemId: "herb", questId: "herb-collection", kind: "REWARD", quantity: 1 },
+    ]);
   });
 
   it.each([1, 2])(
@@ -144,6 +151,20 @@ describeWithDatabase("collected quest items", () => {
         .from(userItem)
         .where(eq(userItem.userId, playerId));
       expect(rows).toEqual([{ id: "herb-stack", quantity: 10 - deliveries }]);
+      expect(
+        await (await getTestDatabase())
+          .select()
+          .from(itemHistory)
+          .orderBy(asc(itemHistory.questId)),
+      ).toMatchObject(
+        questIds.map((questId) => ({
+          itemId: "herb",
+          questId,
+          kind: "CONSUME",
+          quantity: 1,
+          referenceId: "herb-stack",
+        })),
+      );
     },
   );
 

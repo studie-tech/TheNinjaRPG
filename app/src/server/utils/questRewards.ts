@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { nanoid } from "nanoid";
 import { RECRUIT_PRESTIGE_SHARE, VILLAGE_WAR_TYPES } from "@/drizzle/constants";
 import { type UserData, userData } from "@/drizzle/schema";
 import { getGatheringItemDrops } from "@/libs/gathering";
@@ -12,6 +13,7 @@ import {
   type QuestCounterFieldName,
 } from "@/libs/quest";
 import type { GetRewardResult } from "@/libs/quest/rewards";
+import type { RewardItemRoll } from "@/libs/rewards";
 import { incrementAnbuPoints } from "@/queries/anbu";
 import { incrementUserVillagePrestige } from "@/queries/profile";
 import {
@@ -46,6 +48,7 @@ import { fetchPvpExperienceAverage } from "@/server/utils/caches/pvpExperienceAv
 import { runRewardTasks } from "@/server/utils/concurrency";
 import { scheduleDiscordSync } from "@/server/utils/discord/sync";
 import { grantUserItems } from "@/server/utils/itemGrants";
+import { type ItemHistoryEntry, recordItemHistory } from "@/server/utils/itemHistory";
 import { awardRecruitRankMilestonesSafely } from "@/server/utils/recruitment";
 import { grantTitles } from "@/server/utils/titleGrants";
 import { getRandomElement } from "@/utils/array";
@@ -73,6 +76,10 @@ export const updateRewards = async (info: {
   user: UserData;
   reason: string;
   rewards: GetRewardResult;
+  /** Optional audit context for immediate quest payouts and frozen reward offers. */
+  questId?: string;
+  referenceId?: string;
+  itemRolls?: RewardItemRoll[];
   /** Skip for existing treasury transfers or rewards with their boost already applied. */
   pvpBoostApplied?: boolean;
   questCounterField?: QuestCounterFieldName;
@@ -119,7 +126,11 @@ export const updateRewards = async (info: {
   for (const id of rewards.reward_items ?? []) {
     itemIdCounts.set(id, (itemIdCounts.get(id) ?? 0) + 1);
   }
-  const uniqueItemIds = [...itemIdCounts.keys()];
+  // Include misses and unclaimed offers in the same catalog read; only actual grants have counts.
+  const uniqueItemIds = new Set(itemIdCounts.keys());
+  for (const { entry } of info.itemRolls ?? []) {
+    for (const id of entry.ids ?? []) uniqueItemIds.add(id);
+  }
   const hasRecruiterPrestige = !!user.recruiterId && rewards.reward_prestige > 0;
 
   // Fetch names from the database
@@ -160,8 +171,8 @@ export const updateRewards = async (info: {
         ? selectItemForUpdateRewards2(client)
         : undefined,
     () =>
-      uniqueItemIds.length > 0
-        ? selectItemForUpdateRewards3(client, uniqueItemIds)
+      uniqueItemIds.size > 0
+        ? selectItemForUpdateRewards3(client, [...uniqueItemIds])
         : [],
     () =>
       (rewards.reward_jutsus?.length ?? 0) > 0
@@ -214,7 +225,8 @@ export const updateRewards = async (info: {
   // Expand reward items based on quantities, respecting stack sizes
   const expandedRewardItems: { id: string; name: string; quantity: number }[] = [];
   for (const itemData of items) {
-    const count = itemIdCounts.get(itemData.id) ?? 1;
+    const count = itemIdCounts.get(itemData.id);
+    if (!count) continue;
     for (const quantity of splitIntoStacks(count, getEffectiveStackSize(itemData))) {
       expandedRewardItems.push({ id: itemData.id, name: itemData.name, quantity });
     }
@@ -230,6 +242,58 @@ export const updateRewards = async (info: {
       quantity: 1,
     })),
   ];
+
+  /** Keep audit writes behind successful delivery. Offers and misses need no inventory change. */
+  const grantItems = async () => {
+    if (!itemsToInsert.length && !info.itemRolls?.length) return;
+    if (itemsToInsert.length > 0) {
+      await grantUserItems(
+        client,
+        user.userId,
+        itemsToInsert.map(({ id, quantity }) => ({ itemId: id, quantity })),
+        { inTransaction },
+      );
+    }
+    const tracked = new Set<string>();
+    for (const catalog of [items, hunterItems, gatheringItems]) {
+      for (const row of catalog ?? []) if (row.trackHistory) tracked.add(row.id);
+    }
+    if (!tracked.size) return;
+    const context = {
+      userId: user.userId,
+      questId: info.questId,
+      referenceId: info.referenceId ?? nanoid(),
+    };
+    const history: ItemHistoryEntry[] = [];
+    for (const { entry, kind, roll, questId } of info.itemRolls ?? []) {
+      // A choice has one card per distinct ID. Immediate grants repeat duplicate IDs.
+      const ids = kind === "OFFER" ? new Set(entry.ids) : entry.ids;
+      for (const itemId of ids ?? []) {
+        if (!tracked.has(itemId)) continue;
+        history.push({
+          ...context,
+          itemId,
+          kind,
+          questId: questId ?? context.questId,
+          quantity: Math.max(1, Math.floor(entry.quantity ?? 1)),
+          // A direct pick was already rolled at offer time. A package rolls when picked.
+          ...(kind === "GRANT" && entry.number === 100
+            ? {}
+            : { roll, chance: entry.number ?? 100 }),
+        });
+      }
+    }
+    // Other payouts and rank-based materials have no configured quest entry.
+    const extra = new Map(info.itemRolls?.length ? undefined : itemIdCounts);
+    for (const { id } of [...droppedHunterItems, ...droppedGatheringItems]) {
+      extra.set(id, (extra.get(id) ?? 0) + 1);
+    }
+    for (const [itemId, quantity] of extra) {
+      if (tracked.has(itemId))
+        history.push({ ...context, itemId, quantity, kind: "REWARD", detail: reason });
+    }
+    if (history.length) await recordItemHistory(client, history, inTransaction);
+  };
 
   // Fold the herbs-gathered tracker into this single questData write (avoids a second UPDATE in
   // the caller). Only the gathering-claim path drops gatherer items AND opts in via `questUser`.
@@ -327,14 +391,7 @@ export const updateRewards = async (info: {
       rolledSageMode
         ? insertSageModeRollsForUpdateRewards(client, user, rolledSageMode)
         : undefined,
-    () =>
-      itemsToInsert.length > 0 &&
-      grantUserItems(
-        client,
-        user.userId,
-        itemsToInsert.map(({ id, quantity }) => ({ itemId: id, quantity })),
-        { inTransaction },
-      ),
+    grantItems,
     () => badges.length > 0 && insertUserBadgeForUpdateRewards(client, badges, user),
     () =>
       grantTitles(

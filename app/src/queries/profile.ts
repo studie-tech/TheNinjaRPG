@@ -2056,7 +2056,7 @@ export const listItemForComputeUserContentChanges = (
 ) =>
   client.query.item.findMany({
     where: inArray(item.id, oldItemIds.concat(newItemIds)),
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, trackHistory: true },
   });
 
 /** Build the `userJutsu` deletion for `applyUserContentChanges`, using predicates on `userId` and `jutsuId`. */

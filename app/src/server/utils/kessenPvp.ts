@@ -425,7 +425,9 @@ export const settleKessenDuel = async (
       ryo > 0 || questData
         ? updateUserDataForKessenPayout(client, winnerId, ryo, questData)
         : null,
-      grants.length > 0 ? grantUserItems(client, winnerId, grants) : null,
+      grants.length > 0
+        ? grantUserItems(client, winnerId, grants, { historyReason: "Kessen PvP" })
+        : null,
     ]);
   }
   return {

@@ -93,6 +93,7 @@ const MEAL_FIELD_IDS = [
   "description",
   "hidden",
   "isEventItem",
+  "trackHistory",
   "cost",
   "repsCost",
   "seichiSilverCost",

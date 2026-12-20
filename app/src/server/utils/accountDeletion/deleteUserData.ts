@@ -7,6 +7,7 @@ import {
   huntingProgress,
   huntingReceipt,
   huntingSession,
+  itemHistory,
   kessenDeck,
   kessenMatch,
   kessenNpcProgress,
@@ -30,6 +31,7 @@ import {
 import { deleteAiTransformationsFor } from "@/queries/ai";
 import { updateBalanceTurnOrderUserId } from "@/queries/balance";
 import { deleteBattleQueueMembersForUser } from "@/queries/clan";
+import { changeItemHistoryCounterparty } from "@/queries/itemHistory";
 import { waitForMetaSavesBeforeDeletion } from "@/queries/metaTracking";
 import { deleteUserAttributes, deleteUserNindo } from "@/queries/profile";
 import { deleteRankedQueueForUser } from "@/queries/pvprank";
@@ -239,6 +241,7 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
     ...[
       huntingSession,
       surveyResponse,
+      itemHistory,
       huntingProgress,
       huntingReceipt,
       adClick,
@@ -286,6 +289,7 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
     deleteActionLogForDeleteUserInternal(client, userId),
     deleteTrainingLogForDeleteUserInternal(client, userId),
     // Village Warehouse history stays, unlinked from a recreated character.
+    changeItemHistoryCounterparty(client, userId, null),
     unlinkWarehouseLogUser(client, userId),
     deleteAiProfileForDeleteUserInternal(client, userId),
     ...(aiPlacementIds.length > 0

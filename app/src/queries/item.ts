@@ -2871,6 +2871,7 @@ export const listItemForGrantUserItems = (
       itemId: item.id,
       canStack: item.canStack,
       stackSize: item.stackSize,
+      trackHistory: item.trackHistory,
       stackId: userItem.id,
       quantity: userItem.quantity,
     })

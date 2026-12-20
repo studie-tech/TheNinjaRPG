@@ -340,6 +340,7 @@ import { scheduleDiscordSync } from "@/server/utils/discord/sync";
 import { expireDungeonRun } from "@/server/utils/dungeon";
 import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
 import { hashIp } from "@/server/utils/ipHash";
+import { type ItemHistoryEntry, recordItemHistory } from "@/server/utils/itemHistory";
 import {
   elementalSnapshotConditions,
   masteryGainUpdates,
@@ -1860,6 +1861,12 @@ export const profileRouter = createTRPCRouter({
         applyUserContentChanges({
           client: ctx.drizzle,
           userId: target.userId,
+          editor: {
+            userId: ctx.userId,
+            items: target.items,
+            trackedIds: contentChanges.trackedIds,
+            reason: input.data.reason,
+          },
           deletedJutsuIds: contentChanges.deletedJutsuIds,
           deletedItemIds: contentChanges.deletedItemIds,
           insertedJutsuIds: contentChanges.insertedJutsuIds,
@@ -2902,6 +2909,7 @@ export const computeUserContentChanges = async (props: {
   // difference arrays
   let jutsuChanges: string[] = [];
   let itemChanges: string[] = [];
+  let trackedIds: string[] = [];
 
   // Resolve names for the diff shown to users & the action log
   if (changed) {
@@ -2913,6 +2921,7 @@ export const computeUserContentChanges = async (props: {
       { jutsus: oldJutsuIds.map((id) => jutsuData.find((j) => j.id === id)?.name) },
       { jutsus: newJutsuIds.map((id) => jutsuData.find((j) => j.id === id)?.name) },
     );
+    trackedIds = itemData.filter((row) => row.trackHistory).map((row) => row.id);
     itemChanges = calculateContentDiff(
       { items: oldItemIds.map((id) => itemData.find((j) => j.id === id)?.name) },
       { items: newItemIds.map((id) => itemData.find((j) => j.id === id)?.name) },
@@ -2922,6 +2931,7 @@ export const computeUserContentChanges = async (props: {
   return {
     jutsuChanges,
     itemChanges,
+    trackedIds,
     deletedJutsuIds: changed
       ? oldJutsuIds.filter((id) => !newJutsuIds.includes(id))
       : [],
@@ -2941,6 +2951,13 @@ export const applyUserContentChanges = async (props: {
   deletedItemIds: string[];
   insertedJutsuIds: string[];
   insertedItemIds: string[];
+  /** AI loadout edits are content changes, not inventory transactions. */
+  editor?: {
+    userId: string;
+    items: { itemId: string; quantity: number }[];
+    trackedIds: string[];
+    reason: string;
+  };
 }) => {
   const {
     client,
@@ -2950,21 +2967,46 @@ export const applyUserContentChanges = async (props: {
     insertedJutsuIds,
     insertedItemIds,
   } = props;
-  await Promise.all([
-    ...(deletedJutsuIds.length > 0
-      ? [deleteUserJutsuForApplyUserContentChanges(client, userId, deletedJutsuIds)]
-      : []),
-    ...(deletedItemIds.length > 0
-      ? [deleteUserItemForApplyUserContentChanges(client, userId, deletedItemIds)]
-      : []),
-    // Use onDuplicateKeyUpdate to handle race conditions
-    ...(insertedJutsuIds.length > 0
-      ? [insertUserJutsuForApplyUserContentChanges(client, insertedJutsuIds, userId)]
-      : []),
-    ...(insertedItemIds.length > 0
-      ? [insertUserItemForApplyUserContentChanges(client, insertedItemIds, userId)]
-      : []),
+  const [deleted, inserted] = await Promise.all([
+    deletedItemIds.length
+      ? deleteUserItemForApplyUserContentChanges(client, userId, deletedItemIds)
+      : undefined,
+    insertedItemIds.length
+      ? insertUserItemForApplyUserContentChanges(client, insertedItemIds, userId)
+      : undefined,
+    deletedJutsuIds.length
+      ? deleteUserJutsuForApplyUserContentChanges(client, userId, deletedJutsuIds)
+      : undefined,
+    insertedJutsuIds.length
+      ? insertUserJutsuForApplyUserContentChanges(client, insertedJutsuIds, userId)
+      : undefined,
   ]);
+  const { editor } = props;
+  if (!editor?.trackedIds.length) return;
+  // A staff removal deletes whole stacks. Only attribute quantities when the
+  // affected row count still matches the editor's inventory snapshot.
+  const removed = editor.items.filter((row) => deletedItemIds.includes(row.itemId));
+  await recordItemHistory(
+    client,
+    editor.trackedIds.flatMap((itemId): ItemHistoryEntry[] => {
+      const staff = {
+        itemId,
+        userId,
+        otherUserId: editor.userId,
+        detail: editor.reason,
+      };
+      const granted = insertedItemIds.filter((id) => id === itemId).length;
+      if (granted && inserted?.rowsAffected === insertedItemIds.length)
+        return [{ ...staff, kind: "STAFF_GRANT", quantity: granted }];
+      const quantity = removed.reduce(
+        (sum, row) => (row.itemId === itemId ? sum + Math.abs(row.quantity) : sum),
+        0,
+      );
+      return quantity && deleted?.rowsAffected === removed.length
+        ? [{ ...staff, kind: "DELETE", quantity }]
+        : [];
+    }),
+  );
 };
 
 export const updateUserContent = async (props: {

@@ -711,7 +711,9 @@ export const caravanOpsRouter = createTRPCRouter({
         new Date(),
       );
       if (claimed.rowsAffected !== 1) return errorResponse("Already claimed");
-      await grantUserItems(ctx.drizzle, ctx.userId, loot);
+      await grantUserItems(ctx.drizzle, ctx.userId, loot, {
+        historyReason: "Caravan loot",
+      });
       return { success: true, message: "You claimed the stolen goods" };
     }),
   assaultMarker: protectedProcedure

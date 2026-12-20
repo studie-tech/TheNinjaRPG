@@ -1039,14 +1039,24 @@ export const selectVillageForUpdateRewards = (
 /** Build the `item` selection for `updateRewards`, using predicates on `canBeHunted`. */
 export const selectItemForUpdateRewards = (client: Pick<DrizzleClient, "select">) =>
   client
-    .select({ id: item.id, name: item.name, rarity: item.rarity })
+    .select({
+      id: item.id,
+      name: item.name,
+      trackHistory: item.trackHistory,
+      rarity: item.rarity,
+    })
     .from(item)
     .where(eq(item.canBeHunted, true));
 
 /** Build the `item` selection for `updateRewards`, using predicates on `canBeGathered`. */
 export const selectItemForUpdateRewards2 = (client: Pick<DrizzleClient, "select">) =>
   client
-    .select({ id: item.id, name: item.name, rarity: item.rarity })
+    .select({
+      id: item.id,
+      name: item.name,
+      trackHistory: item.trackHistory,
+      rarity: item.rarity,
+    })
     .from(item)
     .where(eq(item.canBeGathered, true));
 
@@ -1059,6 +1069,7 @@ export const selectItemForUpdateRewards3 = (
     .select({
       id: item.id,
       name: item.name,
+      trackHistory: item.trackHistory,
       rarity: item.rarity,
       canStack: item.canStack,
       stackSize: item.stackSize,
@@ -1919,6 +1930,7 @@ export const listUserItemForHandleQuestConsequences = (
   client.query.userItem.findMany({
     where: and(carriedUserItemWhere(user.userId), inArray(userItem.itemId, itemIds)),
     columns: { id: true, itemId: true, quantity: true, equipped: true },
+    with: { item: { columns: { trackHistory: true } } },
   });
 
 /**

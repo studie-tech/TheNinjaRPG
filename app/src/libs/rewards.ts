@@ -7,6 +7,28 @@ import {
   type ObjectiveRewardType,
   REWARD_CHOICE_AMOUNT_FIELDS,
 } from "@/validators/rewards";
+
+/** Server-side evidence retained until a quest claim wins, outside the public reward payload. */
+export type RewardItemRoll = {
+  entry: ObjectiveRewardType["reward_items"][number];
+  kind: "REWARD" | "OFFER" | "GRANT" | "ROLL_MISS";
+  roll: number;
+  questId?: string;
+};
+
+/** One roll decides the whole entry, including every item ID and unit of its quantity. */
+export const rollRewardItem = (
+  entry: RewardItemRoll["entry"],
+  random: () => number,
+  rolls: RewardItemRoll[] | undefined,
+  kind: "REWARD" | "OFFER" | "GRANT",
+) => {
+  const roll = random() * 100;
+  const dropped = roll < (entry.number ?? 100);
+  rolls?.push({ entry, roll, kind: dropped ? kind : "ROLL_MISS" });
+  return dropped;
+};
+
 /**
  * Combine reward payloads without mutating inputs or rolling item drops.
  * Scalars add, arrays concatenate and material flags combine. The highest rank wins;
