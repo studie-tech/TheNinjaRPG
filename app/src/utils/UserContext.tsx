@@ -77,7 +77,7 @@ export const combatPresentedLogVersionAtom = atom<number | undefined>(undefined)
  */
 export const userBattleAtom = atom<ReturnedBattle | undefined>(undefined);
 
-/** The held result whose sidebar pools now use the account after a confirmed heal. */
+/** The held result whose sidebar pools follow the refreshed profile. */
 export const liveCombatResultPoolsAtom = atom<
   { battleId: string; userId: string } | undefined
 >(undefined);

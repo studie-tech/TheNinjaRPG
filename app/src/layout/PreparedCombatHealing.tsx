@@ -52,7 +52,7 @@ export const PreparedCombatHealing = ({
   });
   const descriptionId = useId();
   const [selectedId, setSelectedId] = useState<string>();
-  const [healStatus, setHealStatus] = useState<"confirmed" | "stale" | "refreshing">();
+  const [healStatus, setHealStatus] = useState<"current" | "stale" | "refreshing">();
   const selection =
     canHeal && pools && inventory.isFetchedAfterMount && !inventory.isError
       ? selectPreparedHealingStack(prepared, inventory.data ?? [], pools, selectedId)
@@ -66,8 +66,8 @@ export const PreparedCombatHealing = ({
   const mutationFilter = { mutationKey: getMutationKey(api.item.consume) };
   const isConsumingElsewhere = useIsMutating(mutationFilter) > 0;
   const consumingRef = useRef(false);
-  const confirmHeal = () => {
-    setHealStatus("confirmed");
+  const showCurrentPools = () => {
+    setHealStatus("current");
     // A late response cannot switch the sidebar away from a newer battle.
     if (store.get(userBattleAtom)?.id === battleId)
       store.set(liveCombatResultPoolsAtom, { battleId, userId });
@@ -75,7 +75,7 @@ export const PreparedCombatHealing = ({
   const { consume, isConsuming } = useConsumeItem({
     useritem: row,
     inventoryQuery: "getUserItems",
-    onConsumed: confirmHeal,
+    onProfileReady: showCurrentPools,
     onProfileRefreshFailed: () => setHealStatus("stale"),
     onSettled: () => {
       consumingRef.current = false;
@@ -92,7 +92,7 @@ export const PreparedCombatHealing = ({
           disabled={healStatus === "refreshing"}
           onClick={async () => {
             setHealStatus("refreshing");
-            if (await refreshUser()) confirmHeal();
+            if (await refreshUser()) showCurrentPools();
             else setHealStatus("stale");
           }}
         >
@@ -103,7 +103,7 @@ export const PreparedCombatHealing = ({
         </span>
       </div>
     );
-  const healthStatus = healStatus === "confirmed" && (
+  const healthStatus = healStatus === "current" && (
     <span className="col-span-full text-sm" role="status">
       Current HP {pools.curHealth.toLocaleString()} / {pools.maxHealth.toLocaleString()}
     </span>

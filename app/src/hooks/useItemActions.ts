@@ -298,14 +298,14 @@ export const useConsumeItem = ({
   useritem,
   inventoryQuery,
   onSettled,
-  onConsumed,
+  onProfileReady,
   onProfileRefreshFailed,
   onPackReveal,
 }: {
   useritem: { item: Pick<Item, "itemType" | "effects"> } | undefined;
   inventoryQuery: "getUserItems" | "getUserItemsWithVariants";
   onSettled: () => void;
-  onConsumed?: () => void;
+  onProfileReady?: () => void;
   onProfileRefreshFailed?: () => void;
   onPackReveal?: (reveal: CardPackReveal) => void;
 }) => {
@@ -368,7 +368,7 @@ export const useConsumeItem = ({
           applied || refreshUser(),
           updateConsumption(data, context.consumption, applied),
         ]);
-        if (profile.status === "fulfilled" && profile.value) onConsumed?.();
+        if (profile.status === "fulfilled" && profile.value) onProfileReady?.();
         else onProfileRefreshFailed?.();
       } else if (data.success) {
         void Promise.allSettled([
@@ -384,10 +384,13 @@ export const useConsumeItem = ({
         ]);
       }
     },
-    onError: async (error, _input, context) => {
+    onError: async (error, input, context) => {
       const message = getItemConsumeErrorMessage(error, useritem?.item);
       if (message) showMutationToast({ success: false, message });
-      await updateUser(undefined);
+      if (input.preparedHealing) {
+        // A fresh profile establishes current HP even when item use is unconfirmed.
+        if (await refreshUser()) onProfileReady?.();
+      } else await updateUser(undefined);
       await updateConsumption(
         undefined,
         context?.consumption ?? prepareConsumptionUpdate(),
