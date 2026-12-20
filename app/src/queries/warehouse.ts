@@ -20,7 +20,6 @@ import {
   userData,
   userItem,
   village,
-  villageStructure,
   villageWarehouse,
   war,
   warehouseDepositLedger,
@@ -68,10 +67,10 @@ export const findTradeViewer = async <
   return viewer;
 };
 
-/** The village a Warehouse screen reads: the whole row, with structures as `fetchVillage` orders them. */
+/** The village a Warehouse screen reads: the whole row, with its structures (looked up by route). */
 export const warehouseVillageRelation = {
-  with: { structures: { orderBy: desc(villageStructure.name) } },
-};
+  with: { structures: true },
+} as const;
 
 /** A village or settlement that can own Warehouse items, with its type. */
 export const findWarehouseVillage = (
