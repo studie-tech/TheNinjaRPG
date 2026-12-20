@@ -243,6 +243,12 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
   };
   const objectiveIds = props.objectives.map((objective) => objective.id);
   const protecting = watchTask === "protect_ally";
+  const aiOptions = hasAIs
+    ? aiData?.map((ai) => ({
+        id: ai.userId,
+        name: `lvl ${ai.level}: ${ai.username}`,
+      }))
+    : undefined;
   const formData: FormEntry<Attribute>[] = attributes
     .filter(
       (value) =>
@@ -385,16 +391,11 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
 
       if (
         (["attackers", "opponentAIs", "allyAIs"] as string[]).includes(value) &&
-        aiData
+        aiOptions
       ) {
         return {
           id: value,
-          values: [...aiData]
-            .sort((a, b) => a.level - b.level)
-            .map((ai) => ({
-              id: ai.userId,
-              name: `lvl ${ai.level}: ${ai.username}`,
-            })),
+          values: aiOptions,
           doubleWidth: true,
           label: protecting
             ? String(value) === "allyAIs"
