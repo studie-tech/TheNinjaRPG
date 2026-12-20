@@ -318,10 +318,9 @@ export const fetchStructures = async (
   client: DrizzleClient,
   villageId?: string | null,
 ) => {
-  const structures = await client.query.villageStructure.findMany({
+  return await client.query.villageStructure.findMany({
     where: eq(villageStructure.villageId, villageId ?? VILLAGE_SYNDICATE_ID),
   });
-  return sortVillageStructures(structures);
 };
 
 /** Build the village structure selection of the columns boost calculations read (`BoostStructure`). */

@@ -20,6 +20,7 @@ import {
   userData,
   userItem,
   village,
+  villageStructure,
   villageWarehouse,
   war,
   warehouseDepositLedger,
@@ -41,7 +42,7 @@ export const findTradeViewer = async <
     | true
     | {
         columns?: Partial<Record<keyof typeof village.$inferSelect, true>>;
-        with?: { structures: true | { orderBy: SQL } };
+        with?: { structures: { where: SQL } };
       },
 >(
   client: Pick<DrizzleClient, "query">,
@@ -67,10 +68,10 @@ export const findTradeViewer = async <
   return viewer;
 };
 
-/** The village a Warehouse screen reads: the whole row, with its structures (looked up by route). */
+/** Warehouse prices are fixed, so the screen needs no other structures for discounts. */
 export const warehouseVillageRelation = {
-  with: { structures: true },
-} as const;
+  with: { structures: { where: eq(villageStructure.route, "/warehouse") } },
+};
 
 /** A village or settlement that can own Warehouse items, with its type. */
 export const findWarehouseVillage = (
