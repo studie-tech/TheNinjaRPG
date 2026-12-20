@@ -25,6 +25,7 @@ import { Pusher, type PusherClient } from "@/libs/pusher";
 import { combatRouter, initiateBattle } from "@/server/api/routers/combat";
 import { dataRouter } from "@/server/api/routers/data";
 import { questsRouter } from "@/server/api/routers/quests";
+import { AiRule } from "@/validators/ai";
 import {
   type AllObjectivesType,
   DefeatOpponents,
@@ -324,12 +325,16 @@ describeWithDatabase("NPC ally battle initiation", () => {
     ["wait", 2, "Won"],
     ["stun in batch", 1, "Lost"],
     ["stun in batch", 2, "Won"],
+    ["stun before enemy", 1, "Lost"],
+    ["stun before enemy", 2, "Won"],
+    ["poll before enemy", 1, "Lost"],
     ["stun on poll", 1, "Lost"],
     ["stun on poll", 2, "Won"],
   ] as const)(
-    "settles the last defense turn before another attack (%s, damage cast round %i)",
+    "settles defense turns before another attack (%s, damage cast round %i)",
     async (mode, createdRound, outcome) => {
-      const idle = mode === "stun on poll";
+      const idle = mode === "stun on poll" || mode === "poll before enemy";
+      const enemyPending = mode === "stun before enemy" || mode === "poll before enemy";
       const client = await getTestDatabase();
       await initiateBattle(
         {
@@ -352,13 +357,22 @@ describeWithDatabase("NPC ally battle initiation", () => {
       Object.assign(enemy, { round: 2, actionPoints: 0, longitude: 2, latitude: 0 });
       Object.assign(hero, { round: 1, isAutoCombat: false, longitude: 0, latitude: 0 });
       Object.assign(guide, { round: 1, longitude: 1, latitude: 0 });
-      const lastActor = mode === "wait" ? hero : guide;
-      lastActor.curHealth = 1;
+      if (enemyPending) {
+        Object.assign(enemy, { round: 1, actionPoints: 100, longitude: 8 });
+        for (const profile of Object.values(saved.extraState.aiProfiles)) {
+          profile.rules = [
+            AiRule.parse({ conditions: [], action: { type: "end_turn" } }),
+          ];
+          profile.includeDefaultRules = false;
+        }
+      }
+      const targetActor = mode === "wait" ? hero : guide;
+      targetActor.curHealth = 1;
       if (mode === "wait") guide.round = 2;
       if (idle) hero.round = 2;
       const target = {
         creatorId: enemy.userId,
-        targetId: lastActor.userId,
+        targetId: targetActor.userId,
         targetType: "user" as const,
         isNew: false,
         castThisRound: false,
@@ -372,7 +386,7 @@ describeWithDatabase("NPC ally battle initiation", () => {
           fromType: "jutsu",
           createdRound,
           castThisRound: createdRound === 2,
-          timeTracker: { [lastActor.userId]: createdRound },
+          timeTracker: { [targetActor.userId]: createdRound },
         }),
       ];
       if (mode !== "wait")
@@ -386,7 +400,8 @@ describeWithDatabase("NPC ally battle initiation", () => {
           roundStartAt: now,
           updatedAt: now,
           createdAt: new Date(Date.now() - 60_000),
-          usersState: [enemy, hero, guide],
+          usersState: enemyPending ? [hero, guide, enemy] : [enemy, hero, guide],
+          extraState: saved.extraState,
           groundEffects: [],
           usersEffects,
         })
@@ -410,8 +425,11 @@ describeWithDatabase("NPC ally battle initiation", () => {
       });
       expect(response.result?.outcome).toBe(outcome);
       expect(response.battleUpdate?.round).toBe(2);
+      expect(
+        response.logEntries?.filter((entry) => entry.userId === targetActor.userId),
+      ).toHaveLength(1);
       expect(response.logEntries?.some((entry) => entry.userId === enemy.userId)).toBe(
-        false,
+        enemyPending && outcome === "Won",
       );
     },
   );

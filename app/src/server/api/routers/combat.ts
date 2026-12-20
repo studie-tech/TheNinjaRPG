@@ -896,10 +896,15 @@ export const combatRouter = createTRPCRouter({
           actionRounds.push(actionRound);
         }
 
-        // A poll can settle an idle turn only while the stored snapshot still
-        // matches. Once the batch has acted, settle its skipped turn here.
-        const protectionEnded = protectionOutcome(newBattle);
-        if (protectionEnded && !actionPerformed) return { updateClient: true };
+        // A skipped turn can kill a protected ally before the next actor moves.
+        // Leave it to getBattle only if the stored snapshot still matches.
+        const protectionEnded = !!protectionOutcome(newBattle);
+        const settleProtectionTurn =
+          protectionEnded ||
+          (!!newBattle.extraState.protection &&
+            !!idleActorId &&
+            (beforeAction.changedActor || beforeAction.progressRound));
+        if (settleProtectionTurn && !actionPerformed) return { updateClient: true };
 
         // Only allow action if it is the users turn (piloted summons & puppets are human-driven)
         const control = getTurnControl(actor, suid, newBattle);
@@ -912,7 +917,7 @@ export const combatRouter = createTRPCRouter({
           !!battle.extraState.tournamentAiOnly ||
           !!battle.extraState.kageMatch?.ai ||
           control.isAITurn;
-        if (!protectionEnded && !isUserTurn && !isAITurn) {
+        if (!settleProtectionTurn && !isUserTurn && !isAITurn) {
           if (alignChangedBefore) {
             return {
               updateClient: true,
@@ -931,7 +936,7 @@ export const combatRouter = createTRPCRouter({
         let performedActionId: string | undefined;
         let performedByUserId: string | undefined;
         let replayAction: BattleReplayAction | undefined;
-        if (protectionEnded) {
+        if (settleProtectionTurn) {
           // Resolve the skipped actor's pending effects before judging survival.
           const skipped = newBattle.usersState.find((u) => u.userId === idleActorId);
           if (skipped) {
@@ -1058,8 +1063,10 @@ export const combatRouter = createTRPCRouter({
           orphanedSummons,
           freedPuppets,
           expiredEffects,
-        } = protectionEnded ? beforeAction : alignBattle(newBattle, actionRounds, suid);
-        if (!protectionEnded) actionEffects.push(...expiredEffects);
+        } = settleProtectionTurn
+          ? beforeAction
+          : alignBattle(newBattle, actionRounds, suid);
+        if (!settleProtectionTurn) actionEffects.push(...expiredEffects);
         // Tell players why a summon left the field, rather than having it
         // silently disappear once its summoner is dead/fled/gone.
         orphanedSummons.forEach((username) => {
@@ -1086,7 +1093,7 @@ export const combatRouter = createTRPCRouter({
           const dot = description.endsWith(".");
           description += `${dot ? "" : ". "} Control returns to ${newActor.username}.`;
         }
-        if (actionPerformed && progressRound && !protectionEnded) {
+        if (actionPerformed && progressRound && !settleProtectionTurn) {
           const dot = description.endsWith(".");
           description += `${dot ? "" : ". "} It is now ${newActor.username}'s turn.`;
         }
