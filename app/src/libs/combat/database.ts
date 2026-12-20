@@ -191,6 +191,7 @@ export const updateBattle = async (
   newBattle: CompleteBattle,
   fetchedVersion: number,
   pusher?: PusherClient,
+  fetchedWave?: number,
 ) => {
   if (newBattle.extraState.hunting && result) {
     if (!pusher) throw new Error("Hunting settlement requires combat transport");
@@ -327,7 +328,12 @@ export const updateBattle = async (
   } else {
     newBattle.version = Math.max(newBattle.version, fetchedVersion + 1);
     const updateBattleState = (database: DrizzleClient) =>
-      updateBattleForUpdateBattleState(database, newBattle, fetchedVersion);
+      updateBattleForUpdateBattleState(
+        database,
+        newBattle,
+        fetchedVersion,
+        fetchedWave,
+      );
     const updated = await retryOnDeadlock(() =>
       result && territoryWarAwards(newBattle).length > 0
         ? client.transaction(async (database) => {

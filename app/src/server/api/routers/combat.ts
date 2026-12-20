@@ -456,6 +456,7 @@ export const combatRouter = createTRPCRouter({
         }
         const replay = createBattleReplayRecorder(userBattle);
         const stateBaseline = captureCombatStateUpdate(userBattle);
+        const fetchedWave = userBattle.extraState.encounter?.wave;
 
         const spawnedWave = advanceEncounterWave(
           userBattle,
@@ -604,6 +605,7 @@ export const combatRouter = createTRPCRouter({
             settledBattle,
             fetchedVersion,
             pusher,
+            fetchedWave,
           );
           if (!claim && attempts < 3) continue;
           if (!claim) throw new Error("Battle version changed");
@@ -869,6 +871,7 @@ export const combatRouter = createTRPCRouter({
       }
       const replay = createBattleReplayRecorder(battle);
       const stateBaseline = captureCombatStateUpdate(battle);
+      const fetchedWave = battle.extraState.encounter?.wave;
       advanceEncounterWave(battle, !!dungeonBattleOutcome(battle));
       // Create the grid for the battle
       const grid = getBattleGrid(1, battle);
@@ -1256,6 +1259,7 @@ export const combatRouter = createTRPCRouter({
             newBattle,
             fetchedVersion,
             pusher,
+            fetchedWave,
           );
           // A version conflict is not retried: the client refetches and acts again.
           if (!claim)
