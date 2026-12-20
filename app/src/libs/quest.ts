@@ -5,18 +5,21 @@ import {
   type QuestType,
   SECTOR_HEIGHT,
   SECTOR_WIDTH,
+  type StatType,
   TERMINAL_DIALOG_PREFIX,
 } from "@/drizzle/constants";
-import type { Quest, UserData, UserItem, UserQuest } from "@/drizzle/schema";
+import type { Jutsu, Quest, UserData, UserItem, UserQuest } from "@/drizzle/schema";
 import { getActivityBonuses } from "@/libs/activityBonuses";
 import type { BloodlineCollectionProgress } from "@/libs/bloodline";
 import { getFarmingLevel } from "@/libs/farming";
 import { isCarriedUserItem } from "@/libs/item";
+import { jutsuMasteryTypes } from "@/libs/jutsuMastery";
 import {
   findCompletedPredecessor,
   findPredecessor,
   isQuestObjectiveAvailable,
   orderObjectivesByPrerequisites,
+  requiredJutsuClassification,
 } from "@/libs/objectives";
 import { getWarSide } from "@/libs/objectiveWar";
 import {
@@ -420,15 +423,19 @@ export const getCraftTrackerTasks = (
 
 /** Tracker increments for gaining a jutsu through training or evolution. */
 export const getJutsuLearnedTrackerTasks = (
-  jutsuId: string,
-  masteryTypes: MasteryType[],
+  jutsu: Pick<Jutsu, "id" | "statClassification"> &
+    Parameters<typeof jutsuMasteryTypes>[0],
 ) => [
-  { task: "jutsus_mastered" as const, increment: 1 },
+  {
+    task: "jutsus_mastered" as const,
+    increment: 1,
+    statClassification: jutsu.statClassification,
+  },
   {
     task: "train_specific_jutsu" as const,
     increment: 1,
-    contentId: jutsuId,
-    masteryTypes,
+    contentId: jutsu.id,
+    masteryTypes: jutsuMasteryTypes(jutsu),
   },
 ];
 
@@ -826,6 +833,9 @@ export const getNewTrackers = (
           const killCounts =
             !isWarContextKillTask ||
             killObjectiveCountsForQuest(quest.questType, combatContext, taskWarFoe);
+          const classification = requiredJutsuClassification(objective);
+          if (classification && classification !== taskUpdate.statClassification)
+            return;
           // Generic counter objectives: increment/set on task-name match. Requires an exact
           // `taskUpdate.task === task` (not the `"any"` re-evaluation trigger, which carries
           // no increment/value) so a future `"any"` update can't inflate counters. Content-
@@ -1858,6 +1868,7 @@ export type ObjectiveTrackerTaskInput = {
   value?: number;
   text?: string;
   contentId?: string;
+  statClassification?: StatType | null;
   /** Distinct jutsu disciplines captured when training starts or an action is performed. */
   masteryTypes?: MasteryType[];
   /** Opponent classification for combat-use filters, independent of the battle outcome. */

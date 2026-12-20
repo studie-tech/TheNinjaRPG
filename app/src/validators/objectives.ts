@@ -94,6 +94,7 @@ import {
   SB_CONTRACTS_PER_REGION,
   SECTOR_MAP_MAX_DIMENSION,
   SILENT_BLADE_REGIONS,
+  StatTypes,
   TD_CHALLENGE_MAX_START_WAVE,
   TD_CHALLENGE_MAX_STRENGTH,
   TD_CHALLENGE_MAX_WAVES,
@@ -649,7 +650,7 @@ export const baseObjectiveFields = {
 export const SimpleObjective = z
   .object({
     ...baseObjectiveFields,
-    task: z.enum(SimpleTasks),
+    task: z.enum(SimpleTasks).exclude(["jutsus_mastered"]),
     durationSeconds: z.coerce.number().int().min(1).max(86400).prefault(60),
     value: z.coerce.number().min(0).prefault(3),
     ...questRewardFields,
@@ -666,6 +667,12 @@ export const SimpleObjective = z
         message: "War mission points and damage must be positive whole numbers",
       });
   });
+
+export const JutsusMastered = z.object({
+  ...SimpleObjective.shape,
+  task: z.literal("jutsus_mastered"),
+  offenseClassification: z.enum(StatTypes).prefault("None"),
+});
 
 export const InstantWinLoseObjective = z.object({
   ...baseObjectiveFields,
@@ -1020,6 +1027,7 @@ export const BloodlineCollection = z.strictObject(
 
 export const AllObjectives = z.discriminatedUnion("task", [
   SimpleObjective,
+  JutsusMastered,
   InstantWinLoseObjective,
   ResetQuestObjective,
   InstantNewQuestObjective,

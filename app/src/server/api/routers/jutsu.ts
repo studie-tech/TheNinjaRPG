@@ -81,7 +81,6 @@ import {
   getJutsuReskinMechanics,
   inheritJutsuReskinEffects,
 } from "@/libs/jutsu/reskins";
-import { jutsuMasteryTypes } from "@/libs/jutsuMastery";
 import { getJutsuMaxLevel } from "@/libs/jutsuProgression";
 import {
   calcJutsuEquipLimit,
@@ -1076,10 +1075,7 @@ export const jutsuRouter = createTRPCRouter({
       // Quest tracking
       const { trackers, consequences, questIdsUpdated } = getNewTrackers(
         user,
-        getJutsuLearnedTrackerTasks(
-          input.evolutionJutsuId,
-          jutsuMasteryTypes(evolutionJutsu),
-        ),
+        getJutsuLearnedTrackerTasks(evolutionJutsu),
       );
       const questDataForDb = filterQuestTrackersForDbPersist(trackers, user);
       const evolutionCapFlags = getJutsuCapFlags(evolutionJutsu);
@@ -1661,10 +1657,7 @@ export const jutsuRouter = createTRPCRouter({
       // Quests
       let questDataFull = user.questData ?? [];
       if (!userjutsuObj) {
-        const { trackers } = getNewTrackers(
-          user,
-          getJutsuLearnedTrackerTasks(input.jutsuId, jutsuMasteryTypes(info)),
-        );
+        const { trackers } = getNewTrackers(user, getJutsuLearnedTrackerTasks(info));
         questDataFull = trackers;
       }
       const questDataForDb = filterQuestTrackersForDbPersist(questDataFull, user);

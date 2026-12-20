@@ -55,6 +55,21 @@ const user = (
 });
 
 describe("getStoryObjectiveFocus", () => {
+  it("names the required offense classification in jutsu guidance", () => {
+    const objective = {
+      id: "learn",
+      task: "jutsus_mastered",
+      offenseClassification: "Bukijutsu",
+    };
+    const focus = getStoryObjectiveFocus(
+      user([quest(CHAPTER, "starter", [objective])], [tracker(CHAPTER, [])]),
+      CHAPTER,
+    );
+    expect(focus?.guide?.how).toContain("Bukijutsu");
+    expect(focus?.guide?.action).toContain("Bukijutsu");
+    expect(focus?.guide?.page).toBe("/traininggrounds");
+  });
+
   it("guides element discovery through the profile menu to the Character tab", () => {
     const guide = getStoryObjectiveGuide("roll_element");
     expect(guide?.page).toBe(getObjectiveActionGuide({ task: "roll_element" })?.href);

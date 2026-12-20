@@ -1,6 +1,6 @@
 import type { StoryNavigationLevel } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
-import { getActiveObjective } from "@/libs/objectives";
+import { getActiveObjective, requiredJutsuClassification } from "@/libs/objectives";
 import { TUTORIAL_OBJECTIVE_MARKER_ID } from "@/libs/tutorial";
 import type { QuestTrackerType } from "@/validators/objectives";
 
@@ -80,6 +80,8 @@ const getOpenObjective = (
       (o) => !tracker.goals.find((goal) => goal.id === o.id)?.done,
     );
   if (!objective) return undefined;
+  const guide = getStoryObjectiveGuide(objective.task);
+  const classification = requiredJutsuClassification(objective);
   const goal = tracker.goals.find((g) => g.id === objective.id);
   // Where its location objectives were placed for this player, else where the quest puts them.
   const sector = goal?.sector ?? ("sector" in objective ? objective.sector : undefined);
@@ -95,7 +97,14 @@ const getOpenObjective = (
       sector: typeof sector === "number" ? sector : undefined,
     },
     questDescription: entry.quest.description,
-    guide: getStoryObjectiveGuide(objective.task),
+    guide:
+      guide && classification
+        ? {
+            ...guide,
+            how: `Learn a new ${classification} jutsu or evolve a jutsu into one. Extra levels don't count.`,
+            action: `Learn a ${classification} jutsu at the Training Grounds.`,
+          }
+        : guide,
     progress:
       target > 1 ? { value: Math.min(goal?.value ?? 0, target), target } : undefined,
   };
