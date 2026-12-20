@@ -108,6 +108,22 @@ export const PreparedCombatHealing = ({
       Current HP {pools.curHealth.toLocaleString()} / {pools.maxHealth.toLocaleString()}
     </span>
   );
+  // A retry without cached items returns to pending until the read settles.
+  if (canHeal && inventory.isFetchedAfterMount && !inventory.isSuccess)
+    return (
+      <div className="col-span-full flex flex-col gap-1">
+        <Button
+          className="min-h-[44px] w-full"
+          disabled={inventory.isFetching}
+          onClick={() => void inventory.refetch()}
+        >
+          {inventory.isFetching
+            ? "Loading healing items…"
+            : "Retry loading healing items"}
+        </Button>
+        {healthStatus}
+      </div>
+    );
   if (!selection || selection.row.id !== selectedId) return healthStatus || null;
   const restores = Object.entries(selection.restoration)
     .filter(([, gain]) => gain > 0)
