@@ -1,6 +1,6 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { PackageSearch, Search } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -22,12 +22,13 @@ import ActionLogFiltering, {
   useFiltering,
 } from "@/layout/ActionLogFiltering";
 import ContentBox from "@/layout/ContentBox";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import StaffAuditFiltering, {
   useStaffAuditFiltering,
 } from "@/layout/StaffAuditFiltering";
 import { changelogText } from "@/layout/seoTexts";
-import { isStaffRole } from "@/utils/permissions";
+import { canSeeSecretData, isStaffRole } from "@/utils/permissions";
 import { humanizeConstant } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 
@@ -49,6 +50,14 @@ const StaffInvestigation = dynamic(
   { loading: () => <Loader explanation="Loading staff investigation" /> },
 );
 
+const ItemHistory = dynamic(
+  () =>
+    import("@/screens/manual/logs/ItemHistoryScreen").then(
+      (module) => module.ItemHistoryScreen,
+    ),
+  { loading: () => <Loader explanation="Loading item history" /> },
+);
+
 /** Keep public history available without mounting staff queries for ordinary visitors. */
 function ContentLogView() {
   const { data: userData } = useUserDataSelector((profile) => ({
@@ -56,7 +65,10 @@ function ContentLogView() {
     role: profile.role,
   }));
   const state = useFiltering();
-  if (isStaffRole(userData?.role)) return <StaffContentLog state={state} />;
+  if (userData && isStaffRole(userData.role))
+    return (
+      <StaffContentLog state={state} canInvestigate={canSeeSecretData(userData.role)} />
+    );
   return (
     <>
       {!userData && (
@@ -79,17 +91,28 @@ function ContentLogView() {
 }
 
 /** Keep the header mounted as staff selection swaps the table for its investigation. */
-function StaffContentLog({ state }: { state: ActionLogFilteringState }) {
+function StaffContentLog({
+  state,
+  canInvestigate,
+}: {
+  state: ActionLogFilteringState;
+  canInvestigate: boolean;
+}) {
   const params = useSearchParams();
   const router = useNavigationRouter();
+  const isViewingItems = canInvestigate && params.get("view") === "items";
   const subjectId = params.get("staff") ?? "";
   // Legacy investigation links open the selection control instead of an empty page.
   const [isPickerOpen, setIsPickerOpen] = useState(params.get("view") === "staff");
   const filters = useStaffAuditFiltering();
   const subjects = api.staffAudit.getSubjects.useQuery(undefined, {
-    enabled: isPickerOpen || !!subjectId,
+    enabled: !isViewingItems && (isPickerOpen || !!subjectId),
     retry: false,
   });
+  if (isViewingItems) {
+    const itemId = params.get("itemId") ?? "";
+    return <ItemHistory key={itemId} initialItemId={itemId} />;
+  }
   const staff = (subjects.data ?? []).filter((subject) => isStaffRole(subject.role));
   const subject = staff.find((value) => value.userId === subjectId);
   const isLoadingSubject = !!subjectId && !subjects.data && subjects.isPending;
@@ -114,6 +137,13 @@ function StaffContentLog({ state }: { state: ActionLogFilteringState }) {
       padding={!!subject || isLoadingSubject}
       topRightContent={
         <div className="flex items-center gap-2">
+          {canInvestigate && (
+            <Button asChild size="icon" variant="outline" hoverText="Item history">
+              <Link href="/manual/logs?view=items" aria-label="Item history">
+                <PackageSearch className="size-5" />
+              </Link>
+            </Button>
+          )}
           <Popover open={isPickerOpen} onOpenChange={setIsPickerOpen}>
             <PopoverTrigger asChild>
               <Button

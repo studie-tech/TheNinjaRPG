@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { ITEM_HISTORY_KINDS } from "@/drizzle/constants";
+import { listItemHistory } from "@/queries/itemHistory";
 import {
   findUserDataForGetContentChanges,
   listActionLogForGetContentChanges,
@@ -6,12 +8,12 @@ import {
   listBloodlineRollsForGetBloodlineHistory,
   listVillageForGetContentChanges,
 } from "@/queries/logs";
-import { fetchUser } from "@/queries/profile";
-
+import { fetchUser, fetchViewerRole } from "@/queries/profile";
 import {
   createTRPCRouter,
   protectedProcedure,
   publicProcedure,
+  serverError,
 } from "@/server/api/trpc";
 import { offsetPage } from "@/server/utils/pagination";
 import { REDACTED_ACTOR, redactStaffActor } from "@/utils/actionLog";
@@ -20,6 +22,36 @@ import { extractValueFromJson } from "@/utils/regex";
 import { actionLogSchema } from "@/validators/logs";
 
 export const logsRouter = createTRPCRouter({
+  /** Only run indexed, scoped investigations after verifying staff access. */
+  getItemHistory: protectedProcedure
+    .input(
+      z
+        .object({
+          itemId: z.string().trim().min(1).max(191).optional(),
+          userId: z.string().trim().min(1).max(191).optional(),
+          questId: z.string().trim().min(1).max(191).optional(),
+          kind: z.enum(ITEM_HISTORY_KINDS).optional(),
+          cursor: z.object({ at: z.date(), id: z.string().length(21) }).nullish(),
+          limit: z.number().int().min(1).max(50).default(30),
+        })
+        .refine(
+          (input) => !!(input.itemId || input.userId || input.questId),
+          "Select an item, player or quest",
+        ),
+    )
+    .query(async ({ ctx, input }) => {
+      const role = await fetchViewerRole(ctx.drizzle, ctx.userId);
+      if (!canSeeSecretData(role))
+        throw serverError("FORBIDDEN", "Staff access required.");
+      const data = await listItemHistory(ctx.drizzle, input);
+      const hasMore = data.length > input.limit;
+      if (hasMore) data.pop();
+      const last = data.at(-1);
+      return {
+        data,
+        nextCursor: hasMore && last ? { at: last.createdAt, id: last.id } : undefined,
+      };
+    }),
   getContentChanges: publicProcedure
     .input(
       actionLogSchema.extend({

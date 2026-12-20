@@ -507,6 +507,7 @@ describeWithDatabase("Atomic hunting settlement", () => {
           itemId: "hide",
           canStack: true,
           stackSize: 10,
+          trackHistory: false,
           stackId: "hide-stack",
           quantity: 4,
         },

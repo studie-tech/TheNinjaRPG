@@ -51,7 +51,7 @@ export const fetchAuctionListing = async (
       userItem: {
         with: {
           item: {
-            columns: { name: true },
+            columns: { name: true, trackHistory: true },
           },
         },
       },

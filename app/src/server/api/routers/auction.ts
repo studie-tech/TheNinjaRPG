@@ -73,6 +73,7 @@ import {
   protectedProcedure,
 } from "@/server/api/trpc";
 import type { DrizzleClient, DrizzleTransaction } from "@/server/db";
+import { recordItemHistory } from "@/server/utils/itemHistory";
 import { mergeUserItemStacks, ownerOutOfBattle } from "@/server/utils/itemStacks";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";
@@ -620,7 +621,7 @@ export const auctionRouter = createTRPCRouter({
         if (isBuyoutBid && existingBid && auction.bids.length === 1) {
           // With no losing bids, the claim, debit, delivery and seller payment are one joined row.
           const settlement = await retryOnDeadlock(() =>
-            settleAuctionWithoutRefunds(ctx.drizzle, auction, ctx.userId, {
+            settleAuctionWithoutRefunds(ctx.drizzle, auction, false, ctx.userId, {
               amount,
               amountToDeduct,
               listingGuard,
@@ -792,7 +793,7 @@ export const completeAuctionInternal = async (
     if (!auction) return throwAuctionSettlementConflict("Auction not found");
     const settlement = await retryOnDeadlock(() =>
       auction.bids.length < 2
-        ? settleAuctionWithoutRefunds(drizzle, auction)
+        ? settleAuctionWithoutRefunds(drizzle, auction, false)
         : drizzle.transaction((tx) => settleAuction(tx, auctionId)),
     );
     notifyAuctionSettlement(drizzle, settlement);
@@ -811,10 +812,37 @@ export const completeAuctionInternal = async (
   }
 };
 
+/** Log only a confirmed delivery. A listing expiring without bids returns to its owner. */
+const recordAuctionDelivery = async (
+  client: Pick<DrizzleClient, "insert">,
+  auction: AuctionSettlementSnapshot,
+  bid: { bidderId: string; amount: number } | null | undefined,
+  inTransaction: boolean,
+) => {
+  const row = auction.userItem;
+  if (!bid || !row?.item?.trackHistory) return;
+  await recordItemHistory(
+    client,
+    [
+      {
+        kind: "AUCTION",
+        userId: auction.sellerId,
+        otherUserId: bid.bidderId,
+        itemId: row.itemId,
+        quantity: row.quantity,
+        referenceId: auction.id,
+        detail: `${bid.amount} ${auction.currencyType === "MONEY" ? "ryo" : "reputation"}`,
+      },
+    ],
+    inTransaction,
+  );
+};
+
 /** Existing rows without refunds form one guarded join; no transaction is needed. */
 const settleAuctionWithoutRefunds = async (
-  database: Pick<DrizzleClient, "execute">,
+  database: Pick<DrizzleClient, "execute" | "insert">,
   auction: AuctionSettlementSnapshot,
+  inTransaction: boolean,
   winnerId?: string,
   raise?: {
     amount: number;
@@ -881,6 +909,7 @@ const settleAuctionWithoutRefunds = async (
     return throwAuctionSettlementConflict(
       "Auction, bids, balance or reserved item changed; please refresh",
     );
+  await recordAuctionDelivery(database, auction, winningBid, inTransaction);
   return {
     success: true,
     message: winningBid
@@ -919,7 +948,7 @@ const settleAuction = async (
   const auction = await fetchAuctionListing(tx, auctionId);
   if (!auction) return throwAuctionSettlementConflict("Auction not found");
   if (auction.bids.length < 2)
-    return settleAuctionWithoutRefunds(tx, auction, winnerId);
+    return settleAuctionWithoutRefunds(tx, auction, true, winnerId);
   if (auction.bids.some((bid) => bid.status !== "ACTIVE" || bid.amount <= 0))
     throwAuctionSettlementConflict("Auction escrow is inconsistent; contact support");
   const [winningBid] = [...auction.bids].sort(
@@ -986,6 +1015,7 @@ const settleAuction = async (
       throwAuctionSettlementConflict("Refund bids changed; please refresh");
   }
   await updateAuctionListingForSettleAuction2(tx, winningBid, now, auctionId);
+  await recordAuctionDelivery(tx, auction, winningBid, true);
 
   return {
     success: true,

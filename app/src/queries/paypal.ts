@@ -578,7 +578,7 @@ export const listItemForDeliverStoreOrder = (
   },
 ) =>
   client.query.item.findMany({
-    columns: { id: true, canStack: true, stackSize: true },
+    columns: { id: true, canStack: true, stackSize: true, trackHistory: true },
     where: inArray(
       item.id,
       contents.items.map((i) => i.id),

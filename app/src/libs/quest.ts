@@ -690,11 +690,19 @@ export const getNewTrackers = (
             // strand the team. Replacements never receive already-delivered items.
             const outstanding = pendingItemEffects?.collections.get(objective.id) ?? [];
             if (outstanding.length > 0)
-              consequences.push({ type: "add_item", ids: outstanding });
+              consequences.push({
+                type: "add_item",
+                questId: quest.id,
+                ids: outstanding,
+              });
           } else if (objective.task === "deliver_item") {
             const removed = pendingItemEffects?.deliveries.get(objective.id) ?? [];
             if (removed.length > 0)
-              consequences.push({ type: "remove_item", ids: removed });
+              consequences.push({
+                type: "remove_item",
+                questId: quest.id,
+                ids: removed,
+              });
           } else return status;
           status.partyEffectsApplied = true;
           consequences.push({ type: "update_user", ids: [quest.id] });
@@ -1076,6 +1084,7 @@ export const getNewTrackers = (
                     getActivityBonuses(user).gatheringBonusQuantity;
                 consequences.push({
                   type: "add_item",
+                  questId: quest.id,
                   ids: objective.collectItemIds,
                 });
                 notifications.push(
@@ -1110,6 +1119,7 @@ export const getNewTrackers = (
               notifications.push(`Delivered ${objective.item_name} for ${quest.name}.`);
               consequences.push({
                 type: "remove_item",
+                questId: quest.id,
                 ids: objective.deliverItemIds,
               });
               if (questTracker.party || status.partyEffectsApplied === false)
@@ -1864,7 +1874,7 @@ export type QuestConsequence = {
   scaleGains?: number;
   combatLesson?: CombatLesson;
   forceKeepPools?: boolean;
-  /** Owning battle objective, carried through consequences into battle progress attribution. */
+  /** Owning quest for battle progress and tracked item movements. */
   questId?: string;
   /** Battle objective as above; for `fail_quest`, the fail objective whose rewards are paid. */
   objectiveId?: string;

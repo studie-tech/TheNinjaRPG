@@ -1,9 +1,11 @@
 import { beforeEach, expect, it } from "bun:test";
 import { asc, eq } from "drizzle-orm";
-import { item, userData, userItem } from "@/drizzle/schema";
+import { item, itemHistory, userData, userItem } from "@/drizzle/schema";
+import { getReward } from "@/libs/quest/rewards";
 import { updateRewards } from "@/server/utils/questRewards";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
 import { insertItems, insertUserItems, insertUsers } from "../../setup/factories";
+import { rewardUser } from "../../setup/quest";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -12,11 +14,68 @@ import {
 
 describeWithDatabase("updateRewards item stacks", () => {
   beforeEach(async () => {
-    await resetTables(userItem, item, userData);
+    await resetTables(itemHistory, userItem, item, userData);
     await insertUsers([{ userId: "player" }]);
     await insertItems([{ id: "ore", name: "Ore", canStack: true, stackSize: 100 }]);
     await insertUserItems([
       { id: "ore-stack", userId: "player", itemId: "ore", quantity: 10 },
+    ]);
+  });
+
+  it("records tracked offers and misses without delivering them or logging unrelated items", async () => {
+    await insertItems([{ id: "rare", name: "Rare", trackHistory: true }]);
+    const client = await getTestDatabase();
+    const user = await client.query.userData.findFirst({
+      where: eq(userData.userId, "player"),
+    });
+    const { rewards, rewardChoice, itemRolls } = getReward(
+      rewardUser(
+        {
+          rewardMode: "choose",
+          rewardPickCount: 1,
+          reward: {
+            reward_items: [
+              { ids: ["rare", "ore"], quantity: 3, number: 100 },
+              { ids: ["rare"], quantity: 2, number: 0 },
+            ],
+          },
+        },
+        "event",
+      ),
+      "q1",
+    );
+    const result = await updateRewards({
+      client,
+      user: user!,
+      rewards,
+      itemRolls,
+      questId: "q1",
+      referenceId: rewardChoice!.id,
+      reason: "QUEST",
+    });
+    expect(result.items).toEqual([]);
+    expect(await client.select().from(userItem)).toMatchObject([
+      { itemId: "ore", quantity: 10 },
+    ]);
+    const rows = await client
+      .select()
+      .from(itemHistory)
+      .orderBy(asc(itemHistory.chance));
+    const common = {
+      itemId: "rare",
+      questId: "q1",
+      referenceId: rewardChoice!.id,
+      userId: "player",
+    };
+    expect(rows).toMatchObject([
+      {
+        ...common,
+        kind: "ROLL_MISS",
+        quantity: 2,
+        chance: 0,
+        roll: itemRolls[1]!.roll,
+      },
+      { ...common, kind: "OFFER", quantity: 3, chance: 100, roll: itemRolls[0]!.roll },
     ]);
   });
 
@@ -46,6 +105,7 @@ describeWithDatabase("updateRewards item stacks", () => {
         .orderBy(asc(userItem.id));
       expect(rows).toEqual([{ id: "ore-stack", quantity: 13 }]);
       expect(granted.items).toMatchObject([{ id: "ore", quantity: 3 }]);
+      expect(await client.select().from(itemHistory)).toEqual([]);
     },
   );
 });

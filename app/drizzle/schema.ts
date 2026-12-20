@@ -2016,6 +2016,7 @@ export const item = mysqlTable(
       .default(consts.DURABILITY_MAX_DEFAULT)
       .notNull(),
     inShop: boolean("inShop").default(true).notNull(),
+    trackHistory: boolean("trackHistory").default(false).notNull(),
     isEventItem: boolean("isEventItem").default(false).notNull(),
     hidden: boolean("hidden").default(false).notNull(),
     maxEquips: int("maxEquips").default(1).notNull(),
@@ -4039,6 +4040,35 @@ export const userNindo = mysqlTable(
   },
 );
 export type UserNindo = InferSelectModel<typeof userNindo>;
+
+/** One record per tracked movement or roll. Choice offers and grants share a reference. */
+export const itemHistory = mysqlTable(
+  "ItemHistory",
+  {
+    id: varchar("id", { length: 21 }).primaryKey().notNull(),
+    createdAt: datetime("createdAt", { mode: "date", fsp: 3 })
+      .default(sql`(CURRENT_TIMESTAMP(3))`)
+      .notNull(),
+    itemId: varchar("itemId", { length: 191 }).notNull(),
+    userId: varchar("userId", { length: 191 }).notNull(),
+    otherUserId: varchar("otherUserId", { length: 191 }),
+    questId: varchar("questId", { length: 191 }),
+    referenceId: varchar("referenceId", { length: 191 }),
+    kind: mysqlEnum("kind", consts.ITEM_HISTORY_KINDS).notNull(),
+    quantity: int("quantity").notNull(),
+    chance: double("chance"),
+    roll: double("roll"),
+    detail: varchar("detail", { length: 255 }),
+  },
+  (table) => [
+    index("ItemHistory_item_time").on(table.itemId, table.createdAt, table.id),
+    index("ItemHistory_user_time").on(table.userId, table.createdAt, table.id),
+    index("ItemHistory_other_time").on(table.otherUserId, table.createdAt, table.id),
+    index("ItemHistory_quest_time").on(table.questId, table.createdAt, table.id),
+    index("ItemHistory_time").on(table.createdAt),
+  ],
+);
+export type ItemHistory = InferInsertModel<typeof itemHistory>;
 
 export const userItem = mysqlTable(
   "UserItem",

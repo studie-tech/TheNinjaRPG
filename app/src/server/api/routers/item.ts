@@ -410,6 +410,7 @@ import { planConsumeEffects } from "@/server/utils/consumeEffects";
 import { consumeMeal } from "@/server/utils/cooking";
 import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
 import { grantUserItems, listGrantableStacks } from "@/server/utils/itemGrants";
+import { recordItemHistory } from "@/server/utils/itemHistory";
 import { joinFinishedCrafts } from "@/server/utils/itemStacks";
 import {
   KessenPackRaceError,
@@ -804,6 +805,7 @@ export const itemRouter = createTRPCRouter({
         id: newItemId,
         name: `${itemData.name.slice(0, 191 - suffix.length)}${suffix}`,
         hidden: true,
+        trackHistory: false,
         effects: clonedEffects,
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -928,6 +930,18 @@ export const itemRouter = createTRPCRouter({
         );
       }
       await Promise.all([
+        entry?.trackHistory &&
+          recordItemHistory(
+            ctx.drizzle,
+            owners.map(({ userId, quantity }) => ({
+              itemId: entry.id,
+              userId,
+              quantity,
+              kind: "DELETE",
+              otherUserId: ctx.userId,
+              detail: `Catalog deletion: ${entry.name}`,
+            })),
+          ),
         deleteItemCosmetics(ctx.drizzle, input.id),
         deleteRecipesForItem(ctx.drizzle, input.id),
         deleteUserItemForDelete(ctx.drizzle, input),
@@ -1628,7 +1642,19 @@ export const itemRouter = createTRPCRouter({
         return errorResponse("Item changed concurrently — refresh and try again");
       }
 
-      await insertActionLogForAdjustUserItem(ctx.drizzle, ctx, owned, input);
+      await Promise.all([
+        insertActionLogForAdjustUserItem(ctx.drizzle, ctx, owned, input),
+        recordItemHistory(
+          ctx.drizzle,
+          stackHistory(
+            owned,
+            "ADJUST",
+            0,
+            `Level ${owned.level} → ${input.level}`,
+            ctx.userId,
+          ),
+        ),
+      ]);
       return { success: true, message: "Item updated" };
     }),
   getVariantNames: protectedProcedure.query(({ ctx }) => listVariantNames(ctx.drizzle)),
@@ -2026,6 +2052,10 @@ export const itemRouter = createTRPCRouter({
       try {
         const [insertResult] = await Promise.all([
           insertUserItemVariantForPurchaseVariant(ctx.drizzle, ctx, input),
+          recordItemHistory(
+            ctx.drizzle,
+            stackHistory(tokenItem, "CONSUME", 1, `Variant token for ${variant.name}`),
+          ),
           tokenItem.quantity === 1
             ? deleteEmptyUserItem(ctx.drizzle, tokenItem.id, ctx.userId).catch(
                 (error: unknown) => {
@@ -2314,6 +2344,7 @@ export const itemRouter = createTRPCRouter({
       await Promise.all([
         deleteEmptyUserItem(ctx.drizzle, input.userItemId, ctx.userId),
         deleteUserItemImbuementForSellUserItem(ctx.drizzle, input),
+        recordItemHistory(ctx.drizzle, saleHistory(useritem, cost)),
         ...(useritem.item.cost >= 500000
           ? [insertActionLogForSellUserItem(ctx.drizzle, ctx, useritem, cost)]
           : []),
@@ -2437,6 +2468,10 @@ export const itemRouter = createTRPCRouter({
             ctx.drizzle,
             sold.map((useritem) => useritem.id),
             ctx.userId,
+          ),
+          recordItemHistory(
+            ctx.drizzle,
+            sold.flatMap((row, i) => saleHistory(row, prices[i] ?? 0)),
           ),
           ...sold.flatMap((useritem, index) =>
             useritem.item.cost >= 500000
@@ -2711,6 +2746,11 @@ export const itemRouter = createTRPCRouter({
         });
         if (!("userPatch" in result)) return result;
         const { userPatch, ...response } = result;
+        if (useritem.item.trackHistory)
+          await recordItemHistory(
+            ctx.drizzle,
+            stackHistory(useritem, "CONSUME", 1, response.message),
+          );
         if (updatedUser.requiresProgressionRefresh !== false)
           return actionReadinessResponse(response, readiness, ctx.drizzle);
         const progression = getUserProgressionUpdate(
@@ -3133,6 +3173,7 @@ export const itemRouter = createTRPCRouter({
                 user: consumptionUser,
                 rewards: grantedRewards,
                 reason: "ITEM/CONSUME",
+                referenceId: useritem.id,
                 inTransaction,
               })
             : {
@@ -3143,7 +3184,27 @@ export const itemRouter = createTRPCRouter({
                 sageModes: [],
                 titles: [],
               };
+        const notifications = preparedGains
+          ? Object.entries(preparedGains).flatMap(([label, gain]) =>
+              gain > 0 ? [`You healed ${gain} ${label}`] : [],
+            )
+          : messages;
         const tasks = [
+          () =>
+            useritem.item.trackHistory
+              ? recordItemHistory(
+                  client,
+                  stackHistory(
+                    useritem,
+                    "CONSUME",
+                    1,
+                    grantedQuest
+                      ? `Quest started: ${grantedQuest.name}`
+                      : notifications.join(" "),
+                  ),
+                  inTransaction,
+                )
+              : undefined,
           () => (petReward ? insertUserPet(client, petReward) : undefined),
           () =>
             changedBloodlineId !== undefined
@@ -3196,11 +3257,7 @@ export const itemRouter = createTRPCRouter({
           {
             success: true as const,
             message: grantMessages.join(" · ") || `You used ${useritem.item.name}`,
-            notifications: preparedGains
-              ? Object.entries(preparedGains).flatMap(([label, gain]) =>
-                  gain > 0 ? [`You healed ${gain} ${label}`] : [],
-                )
-              : messages,
+            notifications,
             rewards: grantedRewards,
             cacheRewards,
             ...(kessenOpening ? { kessenReveal: kessenOpening.reveal } : {}),
@@ -3617,6 +3674,16 @@ export const itemRouter = createTRPCRouter({
             ctx.drizzle,
           );
         }
+        if (repairUserItem.item.trackHistory)
+          await recordItemHistory(
+            ctx.drizzle,
+            stackHistory(
+              repairUserItem,
+              "CONSUME",
+              1,
+              `Repaired ${targetUserItem.item.name}`,
+            ),
+          );
       }
       return actionReadinessResponse(
         {
@@ -3808,6 +3875,19 @@ export const itemRouter = createTRPCRouter({
         );
       }
 
+      await recordItemHistory(
+        ctx.drizzle,
+        kitConsumeResults.flatMap((result) =>
+          result
+            ? stackHistory(
+                result.repairKitRow,
+                "CONSUME",
+                result.quantityConsumed,
+                "Repair all",
+              )
+            : [],
+        ),
+      );
       return actionReadinessResponse(
         {
           success: true,
@@ -4131,6 +4211,20 @@ export const itemRouter = createTRPCRouter({
           // Only content staff reach this with an unreleased item; keep it auditable.
           if (info.hidden)
             await insertActionLogForBuyHiddenItem(tx, uid, info, input.stack);
+          if (info.trackHistory)
+            await recordItemHistory(
+              tx,
+              [
+                {
+                  userId: uid,
+                  itemId: iid,
+                  kind: "PURCHASE",
+                  quantity: input.stack,
+                  detail: `${ryoCost} ryo, ${repsCost} reputation, ${seichiSilverCost} Seichi Silver`,
+                },
+              ],
+              true,
+            );
           return true;
         }),
       ).catch((error: unknown) => {
@@ -4362,6 +4456,37 @@ export const itemRouter = createTRPCRouter({
       );
     }),
 });
+
+/** Keep the source stack traceable after a debit removes it from the inventory. */
+const stackHistory = (
+  row: UserItem & { item: Item },
+  kind: "SALE" | "DELETE" | "CONSUME" | "ADJUST",
+  quantity: number,
+  detail: string,
+  otherUserId?: string,
+) =>
+  row.item.trackHistory
+    ? [
+        {
+          userId: row.userId,
+          itemId: row.itemId,
+          referenceId: row.id,
+          kind,
+          quantity,
+          detail,
+          otherUserId,
+        },
+      ]
+    : [];
+
+/** A zero-proceeds sale is a player drop, including in the bulk sale flow. */
+const saleHistory = (row: UserItem & { item: Item }, price: number) =>
+  stackHistory(
+    row,
+    price > 0 ? "SALE" : "DELETE",
+    row.quantity,
+    price > 0 ? `${price} ryo` : "Dropped",
+  );
 
 /**
  * Persist owner-removal ActionLog rows in bounded sequential multi-row INSERTs so

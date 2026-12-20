@@ -6,6 +6,7 @@ import {
   auctionBid,
   auctionListing,
   item,
+  itemHistory,
   notification,
   userData,
   userItem,
@@ -43,6 +44,7 @@ describeWithDatabase("auction settlement", () => {
       auctionListing,
       userItem,
       item,
+      itemHistory,
       userData,
     );
     // Balances are what remains after the winning 100 and losing 70 are escrowed.
@@ -126,12 +128,24 @@ describeWithDatabase("auction settlement", () => {
     it(`settles concurrent completions once in ${currency}`, async () => {
       await seedAuction(currency);
       const db = await getTestDatabase();
+      await db.update(item).set({ trackHistory: true }).where(eq(item.id, "lot"));
       const results = await Promise.all([
         completeAuctionInternal(db, "auction"),
         completeAuctionInternal(db, "auction"),
       ]);
       expect(results.filter((result) => result.success)).toHaveLength(1);
       expect(results.filter((result) => !result.success)).toHaveLength(1);
+      expect(await db.select().from(itemHistory)).toMatchObject([
+        {
+          kind: "AUCTION",
+          userId: "seller",
+          otherUserId: "winner",
+          itemId: "lot",
+          quantity: 1,
+          referenceId: "auction",
+          detail: currency === "MONEY" ? "100 ryo" : "100 reputation",
+        },
+      ]);
       expect(await balances(balance)).toEqual({
         seller: 1095,
         winner: 900,
