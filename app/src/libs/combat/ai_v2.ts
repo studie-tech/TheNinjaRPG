@@ -530,17 +530,13 @@ export const performAIaction = (
             return reachesEffectPower(nextBattle.usersEffects, user.userId, condition);
           case "target_has_effect": {
             if (condition.threshold === 0) return true;
-            const targetUser = target
-              ? nextBattle.usersState.find(
-                  (u) =>
-                    u.longitude === target.longitude && u.latitude === target.latitude,
-                )
-              : null;
-            if (!targetUser) return false;
-            return reachesEffectPower(
-              nextBattle.usersEffects,
-              targetUser.userId,
-              condition,
+            if (!target) return false;
+            const targetUser =
+              "userId" in target
+                ? target
+                : findUser(nextBattle.usersState, target.longitude, target.latitude);
+            return (
+              !!targetUser && reachesEffectPower(effects, targetUser.userId, condition)
             );
           }
           default:

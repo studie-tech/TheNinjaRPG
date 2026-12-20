@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { Grid, rectangle } from "honeycomb-grid";
 import { performAIaction } from "@/libs/combat/ai_v2";
+import { captureEncounterSummonTemplates } from "@/libs/combat/encounters";
 import type {
   BattleUserState,
   CompleteBattle,
@@ -29,7 +30,7 @@ import {
   type ZodAllAiAction,
   type ZodAllAiCondition,
 } from "@/validators/ai";
-import { makeEffect, makeJutsu, makeTag } from "../../setup/combat";
+import { makeDamageEffect, makeEffect, makeJutsu, makeTag } from "../../setup/combat";
 import { makeAiBattle, makeAiUser as mkUser } from "./helpers/aiScenario";
 
 const DAMAGE_JUTSU = "j-damage";
@@ -170,6 +171,28 @@ describe("AI targeting and clauses", () => {
     ).toBe(800);
     battle.usersState.find((u) => u.userId === "boss")!.fledBattle = true;
     expect(run().nextActionId).not.toBe(DAMAGE_JUTSU);
+  });
+  it("checks effects on the protected ally sharing a tile with a summon template", () => {
+    const { battle, run } = setup("PROTECTED_ALLY", [
+      ConditionTargetHasEffect.parse({
+        target: "PROTECTED_ALLY",
+        effectType: "damage",
+        threshold: 1,
+      }),
+    ]);
+    battle.extraState.protection = { allyIds: ["boss", "minion"], waves: 1 };
+    const boss = battle.usersState.find((u) => u.userId === "boss")!;
+    const minion = battle.usersState.find((u) => u.userId === "minion")!;
+    boss.initiative = 50;
+    minion.initiative = 10;
+    captureEncounterSummonTemplates(battle.usersState, battle.usersEffects);
+    battle.usersState.sort((a, b) => b.initiative - a.initiative);
+    minion.longitude = boss.longitude;
+    boss.longitude = 5;
+    battle.usersEffects.push(
+      makeDamageEffect({ targetId: minion.userId, creatorId: "actor", power: 10 }),
+    );
+    expect(run().nextActionId).toBe(DAMAGE_JUTSU);
   });
   it.each([
     ["HIGHEST_ENMITY_OPPONENT", 2, "minion"],
