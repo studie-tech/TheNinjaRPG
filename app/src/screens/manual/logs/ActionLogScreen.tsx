@@ -82,6 +82,8 @@ function ContentLogView() {
 function StaffContentLog({ state }: { state: ActionLogFilteringState }) {
   const params = useSearchParams();
   const router = useNavigationRouter();
+  const owner = useUserDataSelector((u) => u.role).data === "OWNER";
+  const [economy, setEconomy] = useState(false);
   const subjectId = params.get("staff") ?? "";
   // Legacy investigation links open the selection control instead of an empty page.
   const [isPickerOpen, setIsPickerOpen] = useState(params.get("view") === "staff");
@@ -104,16 +106,27 @@ function StaffContentLog({ state }: { state: ActionLogFilteringState }) {
   };
   return (
     <ContentBox
-      title="Content Log"
+      title={owner && economy && !subjectId ? "Economy" : "Content Log"}
       subtitle={
-        subject
-          ? `Staff investigation · ${subject.username}`
-          : `Changes for: ${state.logtype}`
+        owner && economy && !subjectId
+          ? "Currency balances and daily changes"
+          : subject
+            ? `Staff investigation · ${subject.username}`
+            : `Changes for: ${state.logtype}`
       }
       defaultBackHref="/manual"
       padding={!!subject || isLoadingSubject}
       topRightContent={
         <div className="flex items-center gap-2">
+          {owner && !subjectId && (
+            <Button
+              size="sm"
+              variant={economy ? "default" : "outline"}
+              onClick={() => setEconomy(!economy)}
+            >
+              {economy ? "Content" : "Economy"}
+            </Button>
+          )}
           <Popover open={isPickerOpen} onOpenChange={setIsPickerOpen}>
             <PopoverTrigger asChild>
               <Button
@@ -164,12 +177,14 @@ function StaffContentLog({ state }: { state: ActionLogFilteringState }) {
           {subject ? (
             <StaffAuditFiltering state={filters} />
           ) : (
-            <ActionLogFiltering state={state} />
+            !economy && <ActionLogFiltering state={state} />
           )}
         </div>
       }
     >
-      {isLoadingSubject ? (
+      {owner && economy && !subjectId ? (
+        <EconomyPanel />
+      ) : isLoadingSubject ? (
         <Loader explanation="Loading staff selection" />
       ) : subject ? (
         <StaffInvestigation key={subject.userId} subject={subject} filters={filters} />
@@ -186,5 +201,151 @@ function StaffContentLog({ state }: { state: ActionLogFilteringState }) {
         </>
       )}
     </ContentBox>
+  );
+}
+
+function EconomyPanel() {
+  const [history, setHistory] = useState(false);
+  const { data, isError, refetch } = api.logs.economy.useQuery(
+    { history },
+    { retry: false, staleTime: 60000 },
+  );
+  if (isError)
+    return (
+      <div className="p-4">
+        Could not load counters. <Button onClick={() => void refetch()}>Retry</Button>{" "}
+        <Button onClick={() => setHistory(false)}>Balances</Button>
+      </div>
+    );
+  if (!data?.stock) return <Loader explanation="Reading currency totals" />;
+  const stock = data.stock;
+  return (
+    <div className="@container space-y-3 p-3">
+      <p>Balances across {stock.accounts.toLocaleString()} player characters</p>
+      <div className="grid gap-2 @lg:grid-cols-3">
+        {[
+          ["Reputation", stock.reps],
+          ["Reserved points", stock.escrow],
+          ["Seichi silver", stock.silver],
+        ].map(([label, n]) => (
+          <div key={label} className="rounded-md border bg-popover p-3">
+            {label}
+            <p className="font-bold text-lg">{n?.toLocaleString()}</p>
+          </div>
+        ))}
+      </div>
+      <details className="text-sm">
+        <summary className="text-primary cursor-pointer font-semibold">
+          How to read these totals
+        </summary>
+        <p>
+          Reserved points are held in open market offers. A sale transfers those points
+          to the buyer.
+        </p>
+        <p>
+          We compare daily balance changes, including reserved points, with recorded
+          earnings and spending. Investigate gaps of 1% or more of total movement over
+          28 days.
+        </p>
+      </details>
+      {!history ? (
+        <Button onClick={() => setHistory(true)}>View daily changes · 28 days</Button>
+      ) : (
+        <>
+          <p>
+            {data.days.length} / 28 complete intervals. Snapshots run near midnight.
+            Missing counters, other spending, deleted accounts and timing differences
+            can affect the gap.
+          </p>
+          {(["reps", "silver"] as const).map((key) => {
+            const gross = data.days.reduce((n, d) => n + d[key].gross, 0),
+              missing = data.days.reduce((n, d) => n + Math.abs(d[key].unexplained), 0);
+            return (
+              <div key={key}>
+                <details>
+                  <summary className="cursor-pointer font-semibold">
+                    {key === "reps" ? "Reputation" : "Silver"} ·{" "}
+                    {gross
+                      ? ((100 * missing) / gross).toFixed(2) + "% unexplained"
+                      : "No measured flows"}
+                  </summary>
+                  <div className="max-h-64 overflow-auto">
+                    <table className="w-full text-right text-sm">
+                      <thead>
+                        <tr>
+                          {["Day (UTC)", "Change", "Recorded", "Gap"].map((h) => (
+                            <th key={h}>{h}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.days.map((d) => (
+                          <tr key={d.day} className="border-t">
+                            <td>{d.day}</td>
+                            <td>{d[key].delta.toLocaleString()}</td>
+                            <td>{d[key].net.toLocaleString()}</td>
+                            <td>{d[key].unexplained.toLocaleString()}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>{" "}
+              </div>
+            );
+          })}
+          <h4 className="font-bold">Daily sources and fees</h4>
+          <p>
+            Distinct characters per row, grouped by current level and age on the day.
+            Today is partial. Transfers show volume only.
+          </p>
+          <div className="max-h-80 overflow-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr>
+                  {[
+                    "Day",
+                    "Source",
+                    "Level",
+                    "Age",
+                    "Users",
+                    "Events",
+                    "Reps",
+                    "Silver",
+                  ].map((name) => (
+                    <th key={name}>{name}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {data.rows
+                  .filter((r) => !["Opening", "Escrow"].includes(r.source))
+                  .map((r) => (
+                    <tr
+                      key={[r.day, r.source, r.level, r.age].join("-")}
+                      className="border-t"
+                    >
+                      {[
+                        r.day,
+                        r.source,
+                        r.level,
+                        r.age,
+                        r.accounts,
+                        r.events,
+                        r.reps,
+                        r.silver,
+                      ].map((x, i) => (
+                        <td key={i} className="p-1">
+                          {x}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

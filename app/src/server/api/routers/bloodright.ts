@@ -27,6 +27,7 @@ import {
   updateUserDataForRefund,
   updateUserDataForReset,
 } from "@/queries/bloodright";
+import { recordFlow } from "@/queries/economy";
 import { fetchContentViewerRole, findUserById } from "@/queries/profile";
 import { fetchUpdatedUser } from "@/routers/profile";
 import {
@@ -327,6 +328,13 @@ export const bloodrightRouter = createTRPCRouter({
         return errorResponse(
           "Your Bloodright, reset allowance or reputation balance changed. Refresh and try again",
         );
+      await recordFlow(
+        ctx.drizzle,
+        ctx.userId,
+        "Skill resets",
+        -cost,
+        user.bloodrightSpent,
+      );
       await insertActionLogForReset(ctx.drizzle, ctx, isStaff, cost, user);
       return {
         success: true,

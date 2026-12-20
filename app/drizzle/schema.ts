@@ -9302,3 +9302,20 @@ export const pvpArchive = mysqlTable(
     dates: index("PvpArchive_dates").on(table.firstAt),
   }),
 );
+
+/** Bounded daily currency counters. Snapshot rows reserve the empty account key. */
+export const economyDaily = mysqlTable(
+  "EconomyDaily",
+  {
+    day: varchar("day", { length: 10 }).notNull(),
+    source: varchar("source", { length: 32 }).notNull(),
+    userId: varchar("userId", { length: 191 }).notNull(),
+    reps: double("reps").notNull(),
+    silver: double("silver").notNull(),
+    events: int("events").notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.day, t.source, t.userId] }),
+    index("EconomyDaily_user_idx").on(t.userId),
+  ],
+);

@@ -126,6 +126,7 @@ import {
   updateWarForUpdateWars,
   updateWarHealthForUpdateWars,
 } from "@/queries/combat";
+import { recordFlow } from "@/queries/economy";
 import { reduceActiveFarmPlotTimers } from "@/queries/farming";
 import {
   deleteUserItemsWithPositiveQuantity,
@@ -1840,6 +1841,14 @@ export const updateUser = async (
       }
       userSettlementCommitted = saved.rowsAffected === 1;
       if (!userSettlementCommitted) result.seichiSilver = 0;
+      else if (result.seichiSilver && !user.isAi)
+        await recordFlow(
+          client,
+          userId,
+          facedPvpRewardOpponent ? "PvP" : "Combat",
+          0,
+          result.seichiSilver,
+        );
     };
     // Defer execution so a hunting transaction never overlaps requests on its session.
     const settlementWrites: (() => PromiseLike<unknown>)[] = [
