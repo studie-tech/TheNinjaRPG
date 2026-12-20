@@ -5,6 +5,7 @@ import {
   bloodline,
   bloodlineRolls,
   item,
+  itemHistory,
   jutsu,
   quest,
   raidDamageThreshold,
@@ -38,6 +39,7 @@ describeWithDatabase("raid reward display from confirmed grants", () => {
   beforeEach(async () => {
     stubRateLimitTransport({ answerOtherRequests: true });
     await resetTables(
+      itemHistory,
       userItem,
       userJutsu,
       userBadge,
@@ -68,7 +70,8 @@ describeWithDatabase("raid reward display from confirmed grants", () => {
     await insertQuests([{ id: "reward-raid", questType: "raid" }]);
     await insertItems([
       { id: "reward-item-a", name: "Potion A", canStack: true, stackSize: 10 },
-      { id: "reward-item-b", name: "Potion B" },
+      { id: "reward-item-b", name: "Potion B", trackHistory: true },
+      { id: "reward-item-c", name: "Potion C", trackHistory: true },
     ]);
     const database = await getTestDatabase();
     await insertJutsus([
@@ -111,6 +114,7 @@ describeWithDatabase("raid reward display from confirmed grants", () => {
         reward_items: [
           { ids: ["reward-item-b", "reward-item-a"], number: 100 },
           { ids: ["reward-item-a"], number: 100 },
+          { ids: ["reward-item-c"], number: 0, quantity: 2 },
         ],
         reward_jutsus: ["reward-jutsu"],
         reward_bloodlines: ["reward-bloodline"],
@@ -231,6 +235,17 @@ describeWithDatabase("raid reward display from confirmed grants", () => {
         ).reduce((sum, row) => sum + row.quantity, 0),
       ).toBe(3);
       for (const reread of rereads) expect(reread).not.toHaveBeenCalled();
+      const raid = {
+        userId: "raid-reward-user",
+        questId: "reward-raid",
+        roll: expect.any(Number),
+      };
+      expect(
+        await database.select().from(itemHistory).orderBy(itemHistory.itemId),
+      ).toMatchObject([
+        { ...raid, itemId: "reward-item-b", kind: "REWARD", chance: 100, quantity: 1 },
+        { ...raid, itemId: "reward-item-c", kind: "ROLL_MISS", chance: 0, quantity: 2 },
+      ]);
       // The second profile read serves the catalogue from the Runtime Cache.
       expect(catalogueReads.mock.calls).toEqual([[catalogueQuery]]);
     },
