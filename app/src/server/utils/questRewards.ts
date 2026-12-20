@@ -276,10 +276,8 @@ export const updateRewards = async (info: {
           kind,
           questId: questId ?? context.questId,
           quantity: Math.max(1, Math.floor(entry.quantity ?? 1)),
-          // A direct pick was already rolled at offer time. A package rolls when picked.
-          ...(kind === "GRANT" && entry.number === 100
-            ? {}
-            : { roll, chance: entry.number ?? 100 }),
+          roll,
+          chance: roll === null ? null : (entry.number ?? 100),
         });
       }
     }

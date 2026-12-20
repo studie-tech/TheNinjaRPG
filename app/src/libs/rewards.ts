@@ -12,7 +12,8 @@ import {
 export type RewardItemRoll = {
   entry: ObjectiveRewardType["reward_items"][number];
   kind: "REWARD" | "OFFER" | "GRANT" | "ROLL_MISS";
-  roll: number;
+  /** Direct item picks have already rolled when offered. */
+  roll: number | null;
   questId?: string;
 };
 
