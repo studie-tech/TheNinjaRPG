@@ -208,28 +208,28 @@ export const DecreaseGatheringTime = z.object({
   ...ActivityBonusAttributes,
   type: tagType("decreasegatheringtime"),
   description: msg(
-    `Reduce each gathering quest collection duration by power percent, with a one-second minimum. Bloodline, activated skill, worn gear and active meal bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%; captured when collection begins.`,
+    `Reduce each gathering quest collection duration by power percent, with a one-second minimum. Bloodline, activated skill, worn gear and active meal bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%. The reduction applies when collection begins.`,
   ),
 });
 export const DecreaseFarmingTime = z.object({
   ...ActivityBonusAttributes,
   type: tagType("decreasefarmingtime"),
   description: msg(
-    `Reduce each planted crop duration by power percent, with a one-second minimum. Bloodline, activated skill, worn gear and active meal bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%; captured when planting.`,
+    `Reduce each planted crop duration by power percent, with a one-second minimum. Bloodline, activated skill, worn gear and active meal bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%. The reduction applies when planting.`,
   ),
 });
 export const DecreaseCraftingTime = z.object({
   ...ActivityBonusAttributes,
   type: tagType("decreasecraftingtime"),
   description: msg(
-    `Reduce duration by power percent (minimum one second) once per non-meal crafting job, excluding imbuing. Bloodline, activated skill, worn gear and active meal bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%; captured when submitted.`,
+    `Reduce duration by power percent (minimum one second) once per non-meal crafting job, excluding imbuing. Bloodline, activated skill, worn gear and active meal bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%. The reduction applies when the job is submitted.`,
   ),
 });
 export const DecreaseCookingTime = z.object({
   ...ActivityBonusAttributes,
   type: tagType("decreasecookingtime"),
   description: msg(
-    `Reduce duration by power percent (minimum one second) once per complete meal cooking job. Bloodline, activated skill, worn gear and active meal bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%; captured when submitted.`,
+    `Reduce duration by power percent (minimum one second) once per complete meal cooking job. Bloodline, activated skill, worn gear and active meal bonuses stack up to ${MAX_ACTIVITY_REDUCTION_PERCENT}%. The reduction applies when the job is submitted.`,
   ),
 });
 export const IncreaseHuntingYield = z.object({

@@ -1232,7 +1232,7 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                         </b>{" "}
                         <i>{getEffectDescription()}</i>
                       </div>
-                      <div className="grid grid-cols-2">
+                      <div className="grid grid-cols-2 gap-x-3">
                         {isJutsuItem && (
                           <span>
                             <b>Instant: </b> {parsedEffect.instant ? "Yes" : "No"}
