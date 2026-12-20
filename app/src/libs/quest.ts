@@ -598,6 +598,7 @@ export const getNewTrackers = (
   const notifications: string[] = [];
   const questIdsUpdated: string[] = [];
   const consequences: QuestConsequence[] = [];
+  const retry = tasks.find((entry) => entry.task === "retry_battle");
   const trackers = activeQuests.map((quest) => {
     const existingTracker = questData.find((tracker) => tracker.id === quest.id);
     const placeholder =
@@ -840,7 +841,17 @@ export const getNewTrackers = (
           consequences.push({ type: "start_quest", ids: objective.newQuestIds });
         }
       } else if (task === "start_battle" || task === "protect_ally") {
-        if (!status.recentlyDied && !settlingProtection) {
+        // Only one fight can start. Keep unrelated automatic battles out of a retry.
+        if (retry) {
+          if (
+            retry.questId === quest.id &&
+            retry.objectiveId === objective.id &&
+            status.recentlyDied
+          ) {
+            status.recentlyDied = false;
+            putInCombat();
+          }
+        } else if (!status.recentlyDied && !settlingProtection) {
           putInCombat();
         }
       }
@@ -1228,17 +1239,6 @@ export const getNewTrackers = (
                 status.done = true;
               }
             }
-          }
-
-          // A retry applies only to the requested quest.
-          if (
-            (task === "start_battle" || task === "protect_ally") &&
-            taskUpdate.text === "retry" &&
-            (!taskUpdate.contentId || taskUpdate.contentId === quest.id)
-          ) {
-            status.recentlyDied = false;
-            putInCombat();
-            return;
           }
         });
       if ("value" in objective && status.value >= objective.value) {
@@ -1931,8 +1931,10 @@ type TrackerUser = NonNullable<UserWithRelations> & {
   ownedObjectiveJutsus?: { jutsuId: string; masteryTypes: MasteryType[] }[];
 };
 
-export type ObjectiveTrackerTaskInput = {
-  task: AllObjectiveTask | "any";
+export type ObjectiveTrackerTaskInput = (
+  | { task: AllObjectiveTask | "any" }
+  | { task: "retry_battle"; questId: string; objectiveId: string }
+) & {
   increment?: number;
   value?: number;
   text?: string;

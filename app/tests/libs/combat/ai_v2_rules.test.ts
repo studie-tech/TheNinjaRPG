@@ -440,6 +440,22 @@ describe("AI targeting and clauses", () => {
       ];
       expect(run().nextActionId).toBe(expected ? DAMAGE_JUTSU : "wait");
     });
+    it(`${type} proximity can trigger an attack on a protected ally`, () => {
+      const { battle, run } = setup("PROTECTED_ALLY", [
+        schema.parse({ minRange: 2, maxRange: 2 }),
+      ]);
+      battle.extraState.protection = { allyIds: ["boss"], waves: 1 };
+      const nearby = battle.usersState.find((user) => user.userId === "minion")!;
+      nearby.isAi = type !== "player";
+      nearby.isSummon = type === "summon";
+      const result = run();
+      expect(result.nextActionId).toBe(DAMAGE_JUTSU);
+      expect(
+        result.nextBattle.usersState.find((user) => user.userId === "boss")!.curHealth,
+      ).toBeLessThan(3000);
+      nearby.fledBattle = true;
+      expect(run().nextActionId).toBe("wait");
+    });
     it(`${type} range excludes allies, dead enemies and other combatant kinds`, () => {
       const { battle, run } = setup("CLOSEST_OPPONENT", [
         schema.parse({ maxRange: 20 }),

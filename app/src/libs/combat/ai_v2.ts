@@ -209,11 +209,10 @@ export const performAIaction = (
       getAiProfile(battle, user.aiProfileId)?.rules.some(
         ({ action }) => "target" in action && action.target === "PROTECTED_ALLY",
       );
-    const enemies = combatants.filter(
-      (u) =>
-        !areBattleAllies(u, allegianceOwner) &&
-        (!huntsProtected || protectedIds.includes(u.userId)),
-    );
+    const allEnemies = combatants.filter((u) => !areBattleAllies(u, allegianceOwner));
+    const enemies = huntsProtected
+      ? allEnemies.filter((u) => protectedIds.includes(u.userId))
+      : allEnemies;
     const allies = combatants.filter((u) => areBattleAllies(u, allegianceOwner));
     // Derived for convenience
     const userWithDistance = { ...user, path: undefined, distance: 0 };
@@ -503,7 +502,7 @@ export const performAIaction = (
           case "summon_within_range":
             return (
               !!origin &&
-              enemies.some((enemy) => {
+              allEnemies.some((enemy) => {
                 const matches =
                   condition.type === "summon_within_range"
                     ? enemy.isSummon

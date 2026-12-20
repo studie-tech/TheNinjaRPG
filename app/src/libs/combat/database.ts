@@ -1605,12 +1605,16 @@ export const updateUser = async (
             text: result.outcome,
             warFoe: isOpposingWarFoe(u),
           },
-          // Start battle with outcome
-          {
-            task: "start_battle" as const,
-            contentId: u.controllerId,
-            text: result.outcome,
-          },
+          // Protection settles its own objective. A rematch can reuse this attacker.
+          ...(curBattle.extraState.protection
+            ? []
+            : [
+                {
+                  task: "start_battle" as const,
+                  contentId: u.controllerId,
+                  text: result.outcome,
+                },
+              ]),
         ]),
       // Finishing the creator's last form counts as defeating the creator's own account.
       ...(curBattle.extraState.creatorTrial

@@ -2068,7 +2068,7 @@ export const questsRouter = createTRPCRouter({
     }),
   retryBattle: protectedProcedure
     .meta({ mcp: { description: "Retry a quest battle after failure" } })
-    .input(z.object({ questId: z.string() }))
+    .input(z.object({ questId: z.string(), objectiveId: z.string().optional() }))
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Fetch
@@ -2087,7 +2087,17 @@ export const questsRouter = createTRPCRouter({
       if (readiness?.error) return errorResponse(readiness.error);
       const user = readiness?.user ?? initialUser;
       const tracker = user.questData?.find((t) => t.id === input.questId);
-      if (!tracker?.goals.some((goal) => canRetryQuestBattle(goal))) {
+      // Lesson controls can omit the objective when there is exactly one lost fight.
+      const losses =
+        tracker?.goals.filter(
+          (goal) =>
+            canRetryQuestBattle(goal) &&
+            (input.objectiveId === undefined || goal.id === input.objectiveId),
+        ) ?? [];
+      if (losses.length > 1)
+        return errorResponse("Choose which battle to retry in this quest");
+      const [goal] = losses;
+      if (!goal) {
         return errorResponse("There is no lost battle to retry in this quest");
       }
       if (
@@ -2102,10 +2112,8 @@ export const questsRouter = createTRPCRouter({
       const attemptBlock =
         activeAttempt && questAttemptBlockMessage(activeAttempt, getContentRole(user));
       if (attemptBlock) return errorResponse(attemptBlock);
-      // Get updated quest information with start_battle task and retry flag
       const { trackers, notifications, consequences } = getNewTrackers(user, [
-        { task: "start_battle", text: "retry", contentId: input.questId },
-        { task: "protect_ally", text: "retry", contentId: input.questId },
+        { task: "retry_battle", questId: input.questId, objectiveId: goal.id },
       ]);
       user.questData = trackers;
       // Handle consequences

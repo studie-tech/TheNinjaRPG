@@ -465,7 +465,9 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => retryBattle({ questId: tracker.id })}
+                onClick={() =>
+                  retryBattle({ questId: tracker.id, objectiveId: objective.id })
+                }
                 disabled={isRetrying}
                 className="flex items-center gap-2"
               >

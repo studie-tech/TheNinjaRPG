@@ -23,8 +23,14 @@ import { TerrainHex } from "@/libs/hexgrid";
 import { Pusher, type PusherClient } from "@/libs/pusher";
 import { initiateBattle } from "@/server/api/routers/combat";
 import { dataRouter } from "@/server/api/routers/data";
-import { DefeatOpponents, ObjectiveTracker } from "@/validators/objectives";
-import { ObjectiveReward } from "@/validators/rewards";
+import { questsRouter } from "@/server/api/routers/quests";
+import {
+  type AllObjectivesType,
+  DefeatOpponents,
+  InstantStartBattleObjective,
+  ObjectiveTracker,
+  ProtectAllyObjective,
+} from "@/validators/objectives";
 import { storedBattle } from "../../setup/battles";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
 import {
@@ -355,16 +361,101 @@ describeWithDatabase("NPC ally battle initiation", () => {
     ).toEqual([0, 1]);
   });
 
-  it("credits only enemies in defeat objectives, never a friendly NPC", async () => {
+  const protection = ProtectAllyObjective.parse({
+    task: "protect_ally",
+    id: "protect",
+    allyAIs: [{ ids: ["friendly"] }],
+    opponentAIs: [{ ids: ["template"] }],
+  });
+
+  /** Track each mission on the hero before battle initiation preloads its goals. */
+  const trackMissions = async (
+    missions: {
+      id: string;
+      objectives: AllObjectivesType[];
+      consecutiveObjectives?: boolean;
+    }[],
+    recentlyDied = false,
+  ) => {
     const client = await getTestDatabase();
     await insertQuests(
-      ["friendly", "template"].map((id) => ({
-        id: `defeat-${id}`,
+      missions.map(({ objectives, ...mission }) => ({
+        ...mission,
         questType: "mission",
         hidden: false,
-        maxCompletes: 100,
-        maxAttempts: 100,
-        content: {
+        content: { objectives },
+      })),
+    );
+    await insertQuestHistory(
+      missions.map(({ id }) => ({
+        userId: "hero",
+        questId: id,
+        questType: "mission",
+      })),
+    );
+    await client
+      .update(userData)
+      .set({
+        questData: missions.map(({ id, objectives }) => ({
+          id,
+          startAt: new Date().toISOString(),
+          goals: objectives.map(({ id }) =>
+            ObjectiveTracker.parse({ id, recentlyDied }),
+          ),
+        })),
+      })
+      .where(eq(userData.userId, "hero"));
+    return client;
+  };
+
+  it("retries only the selected lost protection objective", async () => {
+    const client = await trackMissions(
+      [
+        {
+          id: "escort",
+          consecutiveObjectives: false,
+          objectives: [protection, { ...protection, id: "second" }],
+        },
+      ],
+      true,
+    );
+    const api = await callerFor(questsRouter, "hero");
+    expect((await api.retryBattle({ questId: "escort" })).success).toBe(false);
+    expect(
+      (await api.retryBattle({ questId: "escort", objectiveId: "other" })).success,
+    ).toBe(false);
+    const request = { questId: "escort", objectiveId: "second" };
+    expect((await api.retryBattle(request)).success).toBe(true);
+    const saved = await storedBattle(client);
+    expect(saved?.extraState.questBattleSource).toEqual(request);
+    const player = await client.query.userData.findFirst({
+      where: eq(userData.userId, "hero"),
+    });
+    expect(player?.questData?.[0]?.goals.map((goal) => goal.recentlyDied)).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  it.each(["ordinary", "protection"])(
+    "%s combat credits only enemies and leaves any rematch open",
+    async (mode) => {
+      const protecting = mode === "protection";
+      const rematch = InstantStartBattleObjective.parse({
+        task: "start_battle",
+        id: "rematch",
+        opponentAIs: protection.opponentAIs,
+      });
+      const client = await trackMissions([
+        {
+          id: "escort",
+          consecutiveObjectives: true,
+          objectives: protecting
+            ? [{ ...protection, nextObjectiveId: rematch.id }, rematch]
+            : [rematch],
+        },
+        ...["friendly", "template"].map((id) => ({
+          id: `defeat-${id}`,
           objectives: [
             DefeatOpponents.parse({
               id: "goal",
@@ -375,48 +466,43 @@ describeWithDatabase("NPC ally battle initiation", () => {
               latitude: 0,
             }),
           ],
-          reward: ObjectiveReward.parse({}),
-          sceneCharacters: [],
-          sceneBackground: "",
-        },
-      })),
-    );
-    await insertQuestHistory(
-      ["friendly", "template"].map((id) => ({
-        userId: "hero",
-        questId: `defeat-${id}`,
-        questType: "mission",
-      })),
-    );
-    await client
-      .update(userData)
-      .set({
-        questData: ["friendly", "template"].map((id) => ({
-          id: `defeat-${id}`,
-          startAt: new Date().toISOString(),
-          goals: [ObjectiveTracker.parse({ id: "goal" })],
         })),
-      })
-      .where(eq(userData.userId, "hero"));
-    await initiateBattle(
-      { client, userIds: ["hero"], allyAiIds: ["friendly"], targetIds: ["template"] },
-      "QUEST",
-    );
-    const snapshot = await storedBattle(client);
-    if (!snapshot) throw new Error("Expected battle");
-    for (const npc of snapshot.usersState)
-      npc.curHealth = npc.direction === "left" ? 100 : 0;
-    const result = calcBattleResult(snapshot, "hero", []);
-    const pusher = { trigger: vi.fn(async () => {}) } as unknown as PusherClient;
-    await updateUser(client, pusher, snapshot, result, "hero");
-    const saved = await client.query.userData.findFirst({
-      where: (u, { eq }) => eq(u.userId, "hero"),
-    });
-    expect(
-      saved?.questData?.find((q) => q.id === "defeat-friendly")?.goals[0]?.done,
-    ).toBe(false);
-    expect(
-      saved?.questData?.find((q) => q.id === "defeat-template")?.goals[0]?.done,
-    ).toBe(true);
-  });
+      ]);
+      await initiateBattle(
+        {
+          client,
+          userIds: ["hero"],
+          allyAiIds: ["friendly"],
+          targetIds: ["template"],
+          questBattleSource: {
+            questId: "escort",
+            objectiveId: protecting ? protection.id : rematch.id,
+          },
+          protection: protecting
+            ? { waves: [{ aiIds: ["template"], delayRounds: 0 }] }
+            : undefined,
+        },
+        "QUEST",
+      );
+      const snapshot = await storedBattle(client);
+      if (!snapshot) throw new Error("Expected battle");
+      for (const npc of snapshot.usersState)
+        npc.curHealth = npc.direction === "left" ? 100 : 0;
+      const result = calcBattleResult(snapshot, "hero", []);
+      const pusher = { trigger: vi.fn(async () => {}) } as unknown as PusherClient;
+      await updateUser(client, pusher, snapshot, result, "hero");
+      const saved = await client.query.userData.findFirst({
+        where: (u, { eq }) => eq(u.userId, "hero"),
+      });
+      expect(
+        saved?.questData?.find((q) => q.id === "escort")?.goals.map((g) => g.done),
+      ).toEqual(protecting ? [true, false] : [true]);
+      expect(
+        saved?.questData?.find((q) => q.id === "defeat-friendly")?.goals[0]?.done,
+      ).toBe(false);
+      expect(
+        saved?.questData?.find((q) => q.id === "defeat-template")?.goals[0]?.done,
+      ).toBe(true);
+    },
+  );
 });

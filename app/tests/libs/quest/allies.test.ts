@@ -91,7 +91,7 @@ describe("Protect the Ally", () => {
       false,
     );
     const retry = getNewTrackers(user, [
-      { task: "protect_ally", text: "retry", contentId: "quest" },
+      { task: "retry_battle", ...context.questBattleSource },
     ]);
     expect(retry.consequences.find((c) => c.type === "combat")).toMatchObject({
       allyAiIds: ["guide", "guide", "elder"],
