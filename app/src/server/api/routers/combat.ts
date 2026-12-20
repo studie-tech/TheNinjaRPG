@@ -4633,12 +4633,6 @@ export const processUsersForBattle = async (
   }
   const isRankedBattle = RankedBattleTypes.includes(battleType);
   // Collect user effects here
-  // Companion skills share the summon preload pipeline with character abilities.
-  const allSummons: string[] = (info.petPreload?.pets ?? []).flatMap((pet) =>
-    (pet.species?.effects ?? []).flatMap((effect) =>
-      effect.type === "summon" ? [effect.aiId] : [],
-    ),
-  );
   const userEffects: UserEffect[] = [];
   const groundEffects: GroundEffect[] = [];
   const enemySkills: NonNullable<ExtraState["enemySkills"]> = {};
@@ -4664,19 +4658,29 @@ export const processUsersForBattle = async (
           height,
         )
       : new Map<number, { x: number; y: number }>();
+
   const batchUserIds = new Set(users.map((user) => user.userId));
+  const requestedSummonIds = new Set<string>();
+  const addSummon = (id: string, dependencies?: Set<string>) => {
+    // Same-batch actors remain summon sources via their controllerIds.
+    info.summonSourceIds?.add(id);
+    // Only references that require recursive loading can form preload cycles.
+    if (batchUserIds.has(id)) return;
+    requestedSummonIds.add(id);
+    dependencies?.add(id);
+  };
+  // Companion skills share the summon preload pipeline with character abilities.
+  for (const pet of info.petPreload?.pets ?? []) {
+    for (const effect of pet.species?.effects ?? []) {
+      if (effect.type === "summon") addSummon(effect.aiId);
+    }
+  }
 
   // Loop through users and transform to ProcessingBattleUser
   const usersState: ProcessingBattleUser[] = users.map((inputUser, index) => {
     const { isVillageDutyCopy } = inputUser;
     const usesPlayerLoadout = !inputUser.isAi || !!isVillageDutyCopy;
     const dependencies = summonDependencies.get(inputUser.userId) ?? new Set<string>();
-    const addSummon = (id: string) => {
-      allSummons.push(id);
-      // Self-summoning NPCs and references to this batch use its existing actors.
-      // Only edges that actually recurse can prevent preloading from completing.
-      if (!batchUserIds.has(id)) dependencies.add(id);
-    };
     // Build the processing user object with all required fields
     const user: ProcessingBattleUser = {
       ...inputUser,
@@ -4991,7 +4995,7 @@ export const processUsersForBattle = async (
               skill.effects,
             ) as NonNullable<ExtraState["enemySkills"]>[string];
             for (const effect of enemySkills[userSkill.skillId] ?? []) {
-              if (effect.type === "summon") addSummon(effect.aiId);
+              if (effect.type === "summon") addSummon(effect.aiId, dependencies);
             }
           } else if (skill.target === "ALLIES") {
             pendingSkillEffects.push({
@@ -5082,7 +5086,7 @@ export const processUsersForBattle = async (
       effects
         .filter((e) => e.type === "summon")
         .forEach((e) => {
-          if ("aiId" in e) addSummon(e.aiId);
+          if ("aiId" in e) addSummon(e.aiId, dependencies);
         });
       return true;
     });
@@ -5155,7 +5159,7 @@ export const processUsersForBattle = async (
         effects
           .filter((e) => e.type === "summon")
           .forEach((e) => {
-            if ("aiId" in e) addSummon(e.aiId);
+            if ("aiId" in e) addSummon(e.aiId, dependencies);
           });
         // Add item effects to user
         if (
@@ -5259,13 +5263,6 @@ export const processUsersForBattle = async (
   });
 
   assertAcyclicSummons(summonDependencies);
-  // Same-batch actors are summon sources too. Their DB IDs become controllerIds,
-  // so only references outside this batch need separate templates.
-  const requestedSummonIds = new Set<string>();
-  for (const id of allSummons) {
-    info.summonSourceIds?.add(id);
-    if (!batchUserIds.has(id)) requestedSummonIds.add(id);
-  }
 
   const summonTemplateCache =
     info.summonTemplateCache ?? new Map<string, Promise<CombatQueryUser[]>>();
