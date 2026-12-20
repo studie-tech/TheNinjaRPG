@@ -139,7 +139,7 @@ export default function Kitchen({ image }: { image?: string }) {
     user?.village,
   );
   const cookingReductionPercent = user
-    ? getActivityBonuses(user).cookingReductionPercent
+    ? getActivityBonuses(user, new Date(Date.now() - timeDiff)).cookingReductionPercent
     : 0;
   // The server requires at least one ingredient before a recipe can be cooked.
   const blocked = !canAttemptAwakeAction(user)

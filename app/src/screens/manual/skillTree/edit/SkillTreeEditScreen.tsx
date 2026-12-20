@@ -14,6 +14,7 @@ import Loader from "@/layout/Loader";
 import { canAccessHiddenSkillTree, canChangeContent } from "@/utils/permissions";
 import { setNullsToEmptyStrings } from "@/utils/typeutils";
 import {
+  activityBonusTypes,
   DamageTag,
   SkillTreeValidator,
   type ZodSkillTreeType,
@@ -114,7 +115,7 @@ const SingleEditSkillTree: React.FC<SingleEditSkillTreeProps> = (props) => {
       </ContentBox>
 
       <EffectTagListEditor
-        allowActivityBonuses
+        allowedActivityBonuses={activityBonusTypes}
         type="skillTree"
         effects={effects}
         setEffects={setEffects}

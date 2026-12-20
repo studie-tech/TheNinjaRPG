@@ -60,7 +60,11 @@ import { showMutationToast } from "@/libs/toast";
 import { canChangeContent, isStaffRole } from "@/utils/permissions";
 import { setNullsToEmptyStrings } from "@/utils/typeutils";
 import type { ZodAllTags, ZodItemType } from "@/validators/combat";
-import { DamageTag, ItemValidatorRawSchema } from "@/validators/combat";
+import {
+  DamageTag,
+  getItemActivityBonusTypes,
+  ItemValidatorRawSchema,
+} from "@/validators/combat";
 import type { ZodItemVariantType } from "@/validators/item";
 import { displayCostType, ItemVariantValidator } from "@/validators/item";
 import type { CardData } from "@/validators/itemCard";
@@ -179,9 +183,8 @@ const SingleEditItem: React.FC<SingleEditItemProps> = (props) => {
     <EffectTagListEditor
       allowFortify={!!canBeEnhanced}
       allowSlotGrants={itemType === "CONSUMABLE"}
-      allowActivityBonuses={["ARMOR", "ACCESSORY", "KEYSTONE", "CRYSTAL"].includes(
-        itemType,
-      )}
+      allowedActivityBonuses={getItemActivityBonusTypes(itemType)}
+      tagSubtitle={itemType === "MEAL" ? "Meal effect" : undefined}
       type="item"
       allowCoordinateTargeting={
         !NonActionItemTypes.includes(itemType as (typeof NonActionItemTypes)[number])

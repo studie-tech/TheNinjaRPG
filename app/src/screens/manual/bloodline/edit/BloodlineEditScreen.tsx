@@ -17,7 +17,7 @@ import { SuggestChange } from "@/layout/SuggestChange";
 import { canChangeContent, isStaffRole } from "@/utils/permissions";
 import { setNullsToEmptyStrings } from "@/utils/typeutils";
 import type { ZodBloodlineType } from "@/validators/combat";
-import { BloodlineValidator, DamageTag } from "@/validators/combat";
+import { activityBonusTypes, BloodlineValidator, DamageTag } from "@/validators/combat";
 
 /** Render the manual bloodline edit screen independently of its route adapter. */
 export function BloodlineEditScreen(props: { params: { bloodlineid: string } }) {
@@ -125,7 +125,7 @@ const SingleEditBloodline: React.FC<SingleEditBloodlineProps> = (props) => {
       </ContentBox>
 
       <EffectTagListEditor
-        allowActivityBonuses
+        allowedActivityBonuses={activityBonusTypes}
         type="bloodline"
         effects={effects}
         setEffects={setEffects}

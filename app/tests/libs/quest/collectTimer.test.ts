@@ -115,6 +115,25 @@ const withGatheringBonus = (power = 10, collectTimeMinutes = 1) => {
 };
 
 describe("gathering collection snapshots", () => {
+  it("keeps the active meal reduction after the meal is replaced", () => {
+    const player = withGatheringBonus();
+    player.raidBuffs = [
+      {
+        itemId: "rice",
+        effects: [DecreaseGatheringTime.parse({ power: 15 })],
+        createdAt: new Date(0),
+        expiresAt: new Date(new Date().getTime() + 60_000),
+      },
+    ];
+    const started = evaluate(player);
+    expect(started.result.notifications).toContain(
+      "You started collecting. This will take 45s.",
+    );
+    player.questData = started.result.trackers;
+    player.raidBuffs = [];
+    nowMs = START + 45_000;
+    expect(evaluate(player).granted).toBe(true);
+  });
   it("persists yield at collection start through bonus changes and completion", () => {
     const player = withGatheringBonus();
     player.bloodline!.effects.push(IncreaseGatheringYield.parse({ power: 2 }));

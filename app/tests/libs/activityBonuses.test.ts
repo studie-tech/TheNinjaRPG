@@ -48,6 +48,38 @@ const gear = (): MasteryGear => ({
 });
 
 describe("activity passive sources", () => {
+  it("counts a meal from creation to exclusive expiry, under the shared cap", () => {
+    const meal = {
+      itemId: "rice",
+      createdAt: new Date(100),
+      expiresAt: new Date(200),
+      effects: [bonus(15)],
+    };
+    const player = { ...user(), raidBuffs: [meal] };
+    expect(getActivityBonuses(player, new Date(99)).gatheringReductionPercent).toBe(50);
+    expect(getActivityBonuses(player, new Date(100)).gatheringReductionPercent).toBe(
+      60,
+    );
+    expect(getActivityBonuses(player, new Date(200)).gatheringReductionPercent).toBe(
+      50,
+    );
+  });
+
+  it("ignores raid rewards and unsupported meal yields", () => {
+    const dates = { createdAt: new Date(0), expiresAt: new Date(200) };
+    const raidBuffs = [
+      { ...dates, itemId: null, effects: [bonus()] },
+      {
+        ...dates,
+        itemId: "rice",
+        effects: [IncreaseGatheringYield.parse({ power: 3 })],
+      },
+    ];
+    expect(getActivityBonuses({ ...user(), raidBuffs }, new Date(100))).toEqual(
+      getActivityBonuses(user()),
+    );
+  });
+
   it("stacks gathering yield from eligible sources and excludes inactive gear", () => {
     const player = user();
     const yieldBonus = IncreaseGatheringYield.parse({ power: 2 });

@@ -41,6 +41,7 @@ import * as errorUtils from "@/utils/error";
 import {
   activityBonusTypes,
   DamageTag,
+  getItemActivityBonusTypes,
   getTagSchema,
   HealTag,
   IncreaseJutsuSlots,
@@ -2143,12 +2144,12 @@ const EffectTypeDraftForm = () => {
 
 const EffectCatalogForm = ({
   type,
-  allowActivityBonuses = false,
+  allowedActivityBonuses,
   allowSlotGrants = false,
   initialTag = DamageTag.parse({ rounds: 0 }),
 }: {
   type: "item" | "jutsu";
-  allowActivityBonuses?: boolean;
+  allowedActivityBonuses?: readonly string[];
   allowSlotGrants?: boolean;
   initialTag?: ZodAllTags;
 }) => {
@@ -2162,7 +2163,7 @@ const EffectCatalogForm = ({
         effects={effects}
         setEffects={setEffects}
         availableTags={tagTypes}
-        allowActivityBonuses={allowActivityBonuses}
+        allowedActivityBonuses={allowedActivityBonuses}
         allowSlotGrants={allowSlotGrants}
       />
       <output aria-label="Selected effect" data-effect={JSON.stringify(effects[0])}>
@@ -2246,10 +2247,49 @@ describe("effect catalog selection", () => {
     },
   );
 
+  it("offers only time reductions among activity tags for meals", async () => {
+    const view = render(
+      <EffectCatalogForm
+        type="item"
+        allowedActivityBonuses={getItemActivityBonusTypes("MEAL")}
+      />,
+    );
+    fireEvent.click(view.getByRole("combobox", { name: "Type" }));
+    const options = within(await view.findByRole("listbox")).getAllByRole("option");
+    expect(
+      options
+        .map((option) => option.textContent)
+        .filter((tag) => activityBonusTypes.some((type) => type === tag)),
+    ).toEqual([
+      "decreasecookingtime",
+      "decreasecraftingtime",
+      "decreasefarmingtime",
+      "decreasegatheringtime",
+    ]);
+    fireEvent.click(view.getByRole("option", { name: "decreasecookingtime" }));
+    await waitFor(() =>
+      expect(view.getByLabelText("Selected effect").textContent).toBe(
+        "decreasecookingtime",
+      ),
+    );
+    const selected = () =>
+      JSON.parse(view.getByLabelText("Selected effect").getAttribute("data-effect")!);
+    expect(selected().description).toBe(
+      getTagSchema("decreasecookingtime").parse({}).description,
+    );
+    fireEvent.input(view.getByRole("spinbutton", { name: "Reduction (%)" }), {
+      target: { value: "61" },
+    });
+    await waitFor(() => expect(Number(selected().power)).toBe(61));
+    expect(getTagSchema("decreasecookingtime").safeParse(selected()).success).toBe(
+      false,
+    );
+  });
+
   it.each([
     ["increasepetslots", { allowSlotGrants: true }],
     ["increasejutsuslots", { allowSlotGrants: true }],
-    ["decreasefarmingtime", { allowActivityBonuses: true }],
+    ["decreasefarmingtime", { allowedActivityBonuses: activityBonusTypes }],
   ] as const)("finds %s when its item source supports it", async (tag, props) => {
     const view = render(<EffectCatalogForm type="item" {...props} />);
     fireEvent.click(view.getByRole("combobox", { name: "Type" }));
@@ -2279,7 +2319,7 @@ const FortifyEffectForm = ({
       <EffectFormWrapper
         type={type}
         allowFortify={allowFortify}
-        allowActivityBonuses
+        allowedActivityBonuses={activityBonusTypes}
         idx={0}
         tag={effects[0]!}
         effects={effects}

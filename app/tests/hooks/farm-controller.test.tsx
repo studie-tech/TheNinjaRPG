@@ -10,6 +10,7 @@ import { useFarmController } from "@/hooks/farm-controller";
 import { updateQueryCache } from "@/utils/queryCache";
 import type * as userContext from "@/utils/UserContext";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
+import { DecreaseFarmingTime } from "@/validators/combat";
 import type {
   FarmMutationResponse,
   FarmPlotState,
@@ -85,6 +86,7 @@ afterEach(() => {
   cleanup();
   for (const close of cleanups.splice(0)) close();
   for (const client of clients.splice(0)) client.clear();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -125,6 +127,7 @@ const harness = (response: FarmMutationResponse, deferred = false, timeDiff = 0)
     () =>
       ({
         timeDiff,
+        data: client.getQueryData<UserCache>(profileKey)?.userData,
         notifications: notifications(),
         updateNotifications: async (update) => {
           await updateQueryCache<UserCache>(client, profileKey, (old) => ({
@@ -178,6 +181,36 @@ const harness = (response: FarmMutationResponse, deferred = false, timeDiff = 0)
     profileKey,
   };
 };
+
+it("refreshes cached seed previews when a farming meal expires", async () => {
+  vi.useFakeTimers();
+  const test = harness({ success: true, message: "Ready" });
+  const now = Date.now();
+  test.client.setQueryData(
+    getQueryKey(testApi.farming.getFarmState, undefined, "query"),
+    farm,
+    { updatedAt: now - 5000 },
+  );
+  test.client.setQueryData(test.profileKey, {
+    userData: {
+      ...test.profile(),
+      raidBuffs: [
+        {
+          itemId: "rice",
+          effects: [DecreaseFarmingTime.parse({ power: 10 })],
+          createdAt: new Date(now - 60_000),
+          expiresAt: new Date(now - 1000),
+        },
+      ],
+    },
+  });
+  test.view.rerender();
+  await act(async () => {
+    vi.advanceTimersByTime(1100);
+  });
+  expect(test.requests).toEqual(["farming.getFarmState"]);
+  expect(test.profileReads()).toBe(0);
+});
 
 it.each([false, true])(
   "applies farm XP and trackers once without fetching the profile (recovery=%p)",

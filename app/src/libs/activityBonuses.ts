@@ -11,15 +11,17 @@ import {
   wornGearTags,
 } from "@/libs/mastery";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
+import type { TimedBuff } from "@/libs/timedBuffs";
+import { isActivityTimeReduction } from "@/validators/combat";
 
 /**
  * Sum percentage time reductions and flat yields from the base bloodline,
- * activated skills and usable worn gear/imbuements, using only preloaded relations.
+ * activated skills, active meal and usable worn gear/imbuements, using only preloaded relations.
  * Apply the shared caps after stacking all eligible sources.
  * Jobs capture reductions at submission, including queued jobs; gathering and
  * hunting capture yields when collection or battle initiation begins.
  */
-export const getActivityBonuses = (user: ActivityBonusUser) => {
+export const getActivityBonuses = (user: ActivityBonusUser, mealTime = new Date()) => {
   const totals = {
     gatheringReductionPercent: 0,
     farmingReductionPercent: 0,
@@ -43,7 +45,12 @@ export const getActivityBonuses = (user: ActivityBonusUser) => {
     );
   // Mastery requirements must use the same active skills and available inventory as the bonuses.
   const wearer = { ...user, userSkills, items };
+  // Meals share storage with raid rewards. Only the current meal can shorten timers.
+  const meal = user.raidBuffs?.find(
+    (buff) => buff.itemId && buff.createdAt <= mealTime && mealTime < buff.expiresAt,
+  );
   const tags = [
+    ...(meal?.effects.filter(isActivityTimeReduction) ?? []),
     ...(user.bloodline?.effects ?? []),
     ...userSkills.flatMap(({ skill }) =>
       skill.effects.filter(
@@ -134,4 +141,5 @@ type ActivityBonusGear = Omit<MasteryGear, "item"> & {
 /** Preloaded passive sources; omitted relations contribute no bonuses. */
 type ActivityBonusUser = Omit<MasteryBuffUser, "items"> & {
   items?: ActivityBonusGear[];
+  raidBuffs?: readonly TimedBuff[];
 };

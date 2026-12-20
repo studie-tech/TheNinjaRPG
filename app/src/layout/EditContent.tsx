@@ -1770,6 +1770,7 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
           "type",
           "calculation",
           "direction",
+          ...(isActivityBonus(shownTag) ? ["description"] : []),
           // Replacing an effect starts a new fortification identity.
           "fortifyId",
           "fortifyEnabled",
@@ -1812,12 +1813,14 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
     const hasCoordinateDraft = watchAll.target === "COORDINATES";
     // Keep consumable drafts in the parent so Save validates the visible settings.
     // Waiting on child validity can miss the first selection while validation settles.
-    const hasItemDraft = [
-      "noncombatconsumereward",
-      "noncombatquest",
-      "increasejutsuslots",
-      "increasepetslots",
-    ].includes(watchType);
+    const hasItemDraft =
+      isActivityBonus({ type: watchType }) ||
+      [
+        "noncombatconsumereward",
+        "noncombatquest",
+        "increasejutsuslots",
+        "increasepetslots",
+      ].includes(watchType);
     // Presentation drafts reach the parent so Save validates the visible sizing and placement.
     const hasPresentationDraft =
       !Object.is(watchAll.animationScale, tag.animationScale ?? 1) ||
@@ -2171,7 +2174,8 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
       values: props.availableTags
         .filter(
           (type) =>
-            (props.allowActivityBonuses || !isActivityBonus({ type })) &&
+            (!isActivityBonus({ type }) ||
+              props.allowedActivityBonuses?.includes(type)) &&
             (props.allowSlotGrants ||
               (type !== "increasejutsuslots" && type !== "increasepetslots")),
         )
@@ -2666,7 +2670,7 @@ interface EffectFormWrapperProps {
   /** Offer permanent slot grants only for noncombat consumables. */
   allowSlotGrants?: boolean;
   /** Opt in only for sources that the runtime includes in passive activity aggregation. */
-  allowActivityBonuses?: boolean;
+  allowedActivityBonuses?: readonly string[];
   allowCoordinateTargeting?: boolean;
   idx: number;
   type: "jutsu" | "bloodline" | "item" | "skillTree" | "sageMode";

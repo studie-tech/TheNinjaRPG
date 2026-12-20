@@ -105,10 +105,11 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
   useActivityBonusRefresh(userData, () => {
     void utils.profile.getUser.invalidate();
   });
-  const craftingReductionPercent = userData
-    ? getActivityBonuses(userData).craftingReductionPercent
-    : 0;
   const { timeDiff = 0, prepareUserUpdate, updateUser } = useUserInfo();
+  const craftingReductionPercent = userData
+    ? getActivityBonuses(userData, new Date(Date.now() - timeDiff))
+        .craftingReductionPercent
+    : 0;
   const { prepareCraftUpdate, updateCraft } = useCraftingCacheUpdate();
   const territoryWarBoost = userData
     ? getTerritoryWarBoost(userData, new Date(Date.now() - timeDiff))
