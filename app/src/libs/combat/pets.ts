@@ -172,6 +172,7 @@ export const addPetsToBattle = (info: {
           level: creator.level,
         });
         realized.fromType = "skill";
+        realized.isPetSpeciesEffect = true;
         if (!checkFriendlyFire(realized, target, usersState)) continue;
         if (GROUND_EFFECT_TAG_TYPES.has(effect.type)) {
           realized.longitude = target.longitude;

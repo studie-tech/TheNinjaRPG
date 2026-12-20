@@ -42,13 +42,13 @@ import { useEffectivePools } from "@/hooks/useEffectivePools";
 import { useGameMenu } from "@/hooks/useGameMenu";
 import AvatarImage from "@/layout/Avatar";
 import Countdown from "@/layout/Countdown";
+import { FighterEffects } from "@/layout/FighterEffects";
 import Image from "@/layout/Image";
 import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import { PoolStatusBars } from "@/layout/PoolStatusBars";
 import { SleepStatus } from "@/layout/SleepStatus";
 import StatusBar from "@/layout/StatusBar";
-import { VisualizeEffects } from "@/layout/VisualizeEffects";
 import {
   getExpBracket,
   levelExperienceProgress,
@@ -61,7 +61,11 @@ import { regenerationBuffs } from "@/libs/titles";
 import { masteryTrainingEndsAt } from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
 import { formatClockTime, getGameTime } from "@/utils/time";
-import { userBattleAtom, useUserDataSelector } from "@/utils/UserContext";
+import {
+  combatPresentedBattleAtom,
+  userBattleAtom,
+  useUserDataSelector,
+} from "@/utils/UserContext";
 
 /**
  * Profile sidebar. Each section selects only the profile fields it displays, so a profile
@@ -388,19 +392,15 @@ export const StatusLink: React.FC<{
 /** Effects active on the player in the current battle. */
 const ProfileBattleEffects: React.FC = () => {
   const { data: userId } = useUserDataSelector(selectUserId);
-  const battle = useAtomValue(userBattleAtom);
-  if (!battle?.usersEffects || !userId) return null;
-  const battleUser = battle.usersState.find((u) => u.userId === userId);
+  const liveBattle = useAtomValue(userBattleAtom);
+  const presented = useAtomValue(combatPresentedBattleAtom);
+  const battle = presented && presented.id === liveBattle?.id ? presented : liveBattle;
+  const battleUser = battle?.usersState.find((u) => u.userId === userId);
+  if (!battle || !battleUser) return null;
   return (
     <>
       <hr className="my-2" />
-      <ul className="italic">
-        <VisualizeEffects
-          effects={battle.usersEffects}
-          userId={userId}
-          diffuseDamage={battleUser?.diffuseDamage}
-        />
-      </ul>
+      <FighterEffects key={battle.id} battle={battle} user={battleUser} />
     </>
   );
 };

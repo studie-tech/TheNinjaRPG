@@ -17,8 +17,8 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import AvatarImage from "@/layout/Avatar";
 import { BattleUserTraits } from "@/layout/BattleUserTraits";
 import { CombatInspectionPicker } from "@/layout/CombatInspectionPicker";
+import { FighterEffects } from "@/layout/FighterEffects";
 import StatusBar from "@/layout/StatusBar";
-import { VisualizeEffects } from "@/layout/VisualizeEffects";
 import type { BattleState, ReturnedUserState } from "@/libs/combat/types";
 import { cn } from "@/libs/shadui";
 import { combatPresentedBattleAtom, useUserInfo } from "@/utils/UserContext";
@@ -273,8 +273,23 @@ export function BattleFocusView({
         {me && me.userId !== selectedUser?.userId && (
           <FighterCard battle={battle} user={me} compact />
         )}
-        {selectedUser && <FighterCard battle={battle} user={selectedUser} isPrimary />}
+        {selectedUser && <FighterCard battle={battle} user={selectedUser} />}
       </div>
+      {/* A long effect list inside either phone card stretches both above the field. */}
+      {battle && selectedUser && (
+        <details className="bg-card text-card-foreground shrink-0 rounded-lg border px-3">
+          <summary className="cursor-pointer py-3 text-sm font-semibold wrap-anywhere">
+            Effects · {selectedUser.username}
+          </summary>
+          <div className="pb-2">
+            <FighterEffects
+              key={selectedUser.userId}
+              battle={battle}
+              user={selectedUser}
+            />
+          </div>
+        </details>
+      )}
       {/* Limit the field's height without distorting its grid on short screens. */}
       <div className="shrink-0">
         <div
@@ -477,11 +492,7 @@ function FighterCard({
       </div>
       {isPrimary && battle?.usersEffects && (
         <div className="mt-[6px] text-[12px]">
-          <VisualizeEffects
-            effects={battle.usersEffects}
-            userId={user.userId}
-            diffuseDamage={user.diffuseDamage}
-          />
+          <FighterEffects key={user.userId} battle={battle} user={user} />
         </div>
       )}
     </section>

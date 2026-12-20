@@ -1,5 +1,10 @@
 import { expect, it } from "bun:test";
 import {
+  fighterDamageModifiers,
+  fighterEffectScope,
+  fighterEffects,
+} from "@/libs/combat/fighterEffects";
+import {
   captureBattleReplay,
   captureBattleReplayAction,
   createBattleReplayRecorder,
@@ -7,10 +12,7 @@ import {
 import {
   replayActionActor,
   replayActionDetails,
-  replayDamageModifiers,
-  replayEffectScope,
   replayFieldBattle,
-  replayFighterEffects,
   replayTimelineEntries,
 } from "@/libs/combat/replayView";
 import {
@@ -137,7 +139,7 @@ it("keeps delayed, expired, sealed and instant effects distinct without reading 
     usersState: [makeBattleUser("hero")],
     usersEffects: [active, delayed, instant, expired, foe],
   });
-  const groups = replayFighterEffects(battle, "hero");
+  const groups = fighterEffects(battle.usersEffects, "hero");
   expect(groups.active.buffs.map((e) => e.id)).toEqual(["active", "instant"]);
   expect(groups.pending.map((e) => e.id)).toEqual(["delayed"]);
   expect(groups.active.debuffs).toEqual([]);
@@ -213,8 +215,11 @@ it("separates recorded passive sources from casts regardless of duration", () =>
     ),
   ];
   const battle = makeCompleteBattle({ usersEffects: effects });
-  const groups = replayFighterEffects(battle, "hero");
-  expect(groups.passive.buffs.map(({ id }) => id)).toEqual([...passiveSources]);
+  const groups = fighterEffects(battle.usersEffects, "hero");
+  expect(groups.passive.buffs.map(({ id }) => id)).toEqual(
+    passiveSources.filter((type) => type !== "skill"),
+  );
+  expect(groups.passive.skills.map(({ id }) => id)).toEqual(["skill"]);
   expect(groups.active.buffs.map(({ id }) => id)).toEqual(
     activeSources.map((source) => source ?? "unknown"),
   );
@@ -266,11 +271,16 @@ it("totals active percentage points with frozen gear and preserves conditional s
       drTakenFromKeystone: 0,
     },
   };
-  expect(replayDamageModifiers(battle, "hero")).toEqual({
+  expect(
+    fighterDamageModifiers(
+      battle.usersEffects.filter((effect) => effect.targetId === "hero"),
+      battle.extraState.preBattleGearModifiers?.hero,
+    ),
+  ).toEqual({
     deals: { increase: 50, reduction: 5 },
     takes: { increase: 2, reduction: 40 },
   });
-  expect(replayEffectScope(conditional)).toContain("Fire");
+  expect(fighterEffectScope(conditional)).toContain("Fire");
 });
 
 it("archives only the performed public action and retains its exact AP cost through settlement", () => {
@@ -412,10 +422,7 @@ it("classifies a resolved casting-round seal as current while other delayed effe
     { id: "delayed", targetId: "hero", isNew: false, castThisRound: true },
   );
   const freshSeal = { ...seal, id: "unresolved-seal", isNew: true };
-  const groups = replayFighterEffects(
-    makeCompleteBattle({ usersEffects: [seal, delayed, freshSeal] }),
-    "hero",
-  );
+  const groups = fighterEffects([seal, delayed, freshSeal], "hero");
   expect(groups.active.debuffs.map(({ id }) => id)).toEqual(["resolved-seal"]);
   expect(groups.pending.map(({ id }) => id)).toEqual(["delayed", "unresolved-seal"]);
 });

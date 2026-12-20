@@ -833,6 +833,7 @@ describe("owned pets in combat", () => {
       owner.userId,
       actor.userId,
     ]);
+    expect(battle.usersEffects.every((effect) => effect.isPetSpeciesEffect)).toBe(true);
     Object.assign(species.effects[0]!, { power: 999 });
     expect(
       battle.usersEffects.every((effect) => "power" in effect && effect.power === 20),

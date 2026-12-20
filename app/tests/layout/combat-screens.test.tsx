@@ -1253,13 +1253,22 @@ describe("battlefield details", () => {
     expect(view.queryByRole("tooltip")).toBeNull();
   });
 
-  it("lists a tile's ground effects without the visual-only marks attacks leave", async () => {
+  it("keeps visuals and mastery out of tile tooltips, including otherwise empty ones", async () => {
     const onTile = (effect: ReturnType<typeof makeEffect>, id: string) =>
       ({ ...effect, id, longitude: 3, latitude: 2 }) as never;
     const visuals = [1, 2, 3, 4].map((n) =>
       onTile(makeEffect("visual"), `visual-${n}`),
     );
-    const battle = makeBattle({ groundEffects: visuals });
+    const hidden = [
+      ...visuals,
+      onTile(makeEffect("decreasemastery", { rounds: 2 }), "mastery"),
+    ];
+    const battle = makeBattle({
+      groundEffects: hidden,
+      usersEffects: [
+        makeEffect("increasemastery", { rounds: 2 }, { targetId: "opponent" }),
+      ],
+    });
     const scene = startScene();
     const { view, rerender } = mount({ battle, result: null, isPending: false });
     await act(async () => {
@@ -1277,7 +1286,7 @@ describe("battlefield details", () => {
       battle: {
         ...battle,
         version: battle.version + 1,
-        groundEffects: [...visuals, poison],
+        groundEffects: [...hidden, poison],
       },
       result: null,
       isPending: false,
@@ -1289,6 +1298,7 @@ describe("battlefield details", () => {
     expect(tooltip).toContain("ground effects");
     expect(tooltip.match(/poison/g)).toHaveLength(1);
     expect(tooltip).not.toContain("visual");
+    expect(tooltip).not.toContain("master");
   });
 
   it("clears hover tooltips and pinned aggro cards immediately while a settled result is held", async () => {
