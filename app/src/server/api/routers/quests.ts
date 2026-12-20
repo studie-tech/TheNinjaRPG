@@ -1816,6 +1816,13 @@ export const questsRouter = createTRPCRouter({
       const questName = history.quest?.name ?? "quest";
       const itemRolls: RewardItemRoll[] = [];
       const rewards = postProcessRewards(pickedRewards, undefined, itemRolls, "GRANT");
+      // Package entries retain their identity and roll on claim. Direct picks already rolled at offer time.
+      const packageItems = new Set(
+        picks.cards.flatMap((card) => card.rewards?.reward_items ?? []),
+      );
+      for (const item of itemRolls) {
+        if (!packageItems.has(item.entry)) item.roll = null;
+      }
       // Nothing on the offer can be granted any more: clearing it unblocks the next completion.
       if (picks.cards.length === 0) {
         return {

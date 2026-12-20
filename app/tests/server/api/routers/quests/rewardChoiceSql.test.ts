@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "bun:test";
+import { beforeEach, describe, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import {
   badge,
@@ -153,6 +153,58 @@ describeWithDatabase("quest reward choice against a real MySQL", () => {
         roll: null,
       },
     ]);
+  });
+
+  it("records every package roll and skips the direct pick's offer roll on claim", async () => {
+    const database = await getTestDatabase();
+    const choice: PendingRewardChoice = {
+      ...offer,
+      cards: [
+        ...offer.cards,
+        {
+          id: "bundle",
+          field: "reward_package",
+          amount: 1,
+          rewards: ObjectiveReward.parse({
+            reward_items: [
+              { ids: ["tanto"], number: 100 },
+              { ids: ["tanto"], number: 50 },
+            ],
+          }),
+        },
+      ],
+    };
+    await database
+      .update(questHistory)
+      .set({ pendingRewardChoice: choice })
+      .where(eq(questHistory.userId, PLAYER));
+
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.75);
+    try {
+      const result = await (await caller()).claimRewardChoice({
+        questId: QUEST,
+        choiceId: choice.id,
+        cardIds: ["reward_items:0:tanto", "bundle"],
+      });
+      expect(result.success).toBe(true);
+    } finally {
+      random.mockRestore();
+    }
+    expect((await playerState()).itemQuantity).toBe(3);
+    const rows = await database.select().from(itemHistory);
+    expect(rows).toHaveLength(3);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "GRANT",
+          quantity: 2,
+          chance: null,
+          roll: null,
+        }),
+        expect.objectContaining({ kind: "GRANT", quantity: 1, chance: 100, roll: 75 }),
+        expect.objectContaining({ kind: "ROLL_MISS", chance: 50, roll: 75 }),
+      ]),
+    );
   });
 
   it("returns the numeric rewards actually granted as composable deltas", async () => {
