@@ -99,7 +99,11 @@ beforeEach(() => {
         }),
       },
     },
-    profile: { searchUsers: { useQuery: () => ({}) } },
+    profile: {
+      searchUsers: {
+        useQuery: () => ({ data: [{ userId: "ninja", username: "Ninja" }] }),
+      },
+    },
     staffAudit: {
       getSubjects: { useQuery: subjects },
       getEvents: { useInfiniteQuery: events },
@@ -276,6 +280,50 @@ it("distinguishes cloned quests while filtering by the full ID", async () => {
   fireEvent.click(view.getByRole("option", { name: "Winter - copy · def456" }));
   expect(itemHistory.mock.calls.at(-1)?.[0]).toMatchObject({
     questId: "winter-def456",
+  });
+});
+
+it("narrows player history to a deleted item and clears only the item filter", async () => {
+  params.set("view", "items");
+  const row = {
+    userId: "ninja",
+    createdAt: new Date(0),
+    kind: "DELETE",
+    quantity: 1,
+    chance: null,
+    roll: null,
+  };
+  itemHistory.mockReturnValue({
+    data: {
+      pages: [
+        {
+          data: [
+            { ...row, id: "a", itemId: "retired", itemName: null },
+            { ...row, id: "b", itemId: "egg", itemName: "Pengu Egg" },
+          ],
+        },
+      ],
+    },
+  });
+  const view = render(<ActionLogScreen />);
+  fireEvent.change(await view.findByPlaceholderText("Search player"), {
+    target: { value: "Ninja" },
+  });
+  fireEvent.click(view.getByRole("button", { name: /Ninja/ }));
+  for (const summary of view.getAllByText("Deleted")) fireEvent.click(summary);
+  fireEvent.click(view.getByRole("button", { name: "Filter by this item" }));
+  expect(itemHistory.mock.calls.at(-1)?.[0]).toMatchObject({
+    itemId: "retired",
+    userId: "ninja",
+  });
+  expect(view.queryByRole("button", { name: "Filter by this item" })).toBeNull();
+  const item = view.getByRole("combobox", { name: "Item" });
+  expect(item.textContent).toBe("retired");
+  fireEvent.click(item);
+  fireEvent.click(view.getByRole("option", { name: "Any item" }));
+  expect(itemHistory.mock.calls.at(-1)?.[0]).toMatchObject({
+    itemId: undefined,
+    userId: "ninja",
   });
 });
 
