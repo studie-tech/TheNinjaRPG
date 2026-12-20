@@ -8,6 +8,7 @@ import {
 } from "@/drizzle/schema";
 import { getQuestEntryRequirements } from "@/libs/questRun";
 import {
+  type fetchQuestEntryInventory,
   selectQuestForQuestAttemptWhere,
   selectQuestHistoryForQuestAttemptIsActive,
   updateQuestHistoryForCommitQuestEntryBattle,
@@ -16,6 +17,7 @@ import {
 import type { DrizzleClient } from "@/server/db";
 import { commitBattleAdmission } from "@/server/utils/battleAdmission";
 import { updateUserItemQuantityAtomically } from "@/server/utils/concurrency";
+import { type ItemHistoryEntry, recordItemHistory } from "@/server/utils/itemHistory";
 import type { QuestContentType } from "@/validators/objectives";
 
 /** Match the same open attempt and its playable content inside a guarded write. */
@@ -67,15 +69,17 @@ export const payQuestEntryAtStart = async ({
     questId,
   );
   if (receipt.rowsAffected !== 1) return false;
-  return debitQuestEntryCharges(client, userId, charges);
+  return debitQuestEntryCharges(client, userId, questId, charges);
 };
 
 /** Debit each stack under its allocation's CAS guards, stopping at the first that moved. */
 const debitQuestEntryCharges = async (
   client: DrizzleClient,
   userId: string,
+  questId: string,
   charges: NonNullable<ReturnType<typeof getQuestEntryCharges>>,
 ) => {
+  const history: ItemHistoryEntry[] = [];
   for (const charge of charges) {
     const debited = await updateUserItemQuantityAtomically({
       client,
@@ -90,7 +94,19 @@ const debitQuestEntryCharges = async (
       ],
     });
     if (!debited) return false;
+    if (charge.trackHistory) {
+      history.push({
+        userId,
+        questId,
+        itemId: charge.itemId,
+        referenceId: charge.id,
+        kind: "CONSUME",
+        quantity: charge.quantity,
+        detail: "Quest entry",
+      });
+    }
   }
+  if (history.length) await recordItemHistory(client, history, true);
   return true;
 };
 
@@ -104,16 +120,17 @@ export const getQuestEntryCharges = (
   attempt: Pick<UserQuest, "entryPaid"> & {
     quest: { content: Pick<QuestContentType, "entryItems"> };
   },
-  items: readonly Pick<
+  items: readonly (Pick<
     UserItem,
     "id" | "itemId" | "quantity" | "storedAtHome" | "isInAuction"
-  >[],
+  > & { item?: { trackHistory: boolean } | null })[],
 ) => {
   const charges: {
     id: string;
     itemId: string;
     quantity: number;
     expectedQuantity: number;
+    trackHistory: boolean;
   }[] = [];
   if (!attempt.entryPaid) {
     for (const required of getQuestEntryRequirements(attempt.quest.content)) {
@@ -134,6 +151,7 @@ export const getQuestEntryCharges = (
             itemId: item.itemId,
             quantity,
             expectedQuantity: item.quantity,
+            trackHistory: item.item?.trackHistory ?? false,
           });
         remaining -= quantity;
       }
@@ -162,7 +180,7 @@ export const commitQuestEntryBattle = async <T>({
 }: {
   client: DrizzleClient;
   attempt: UserQuest;
-  items: readonly UserItem[];
+  items: Awaited<ReturnType<typeof fetchQuestEntryInventory>>;
   role: UserRole;
   createBattle: (client: DrizzleClient) => Promise<T>;
   didClaim: (result: T) => boolean;
@@ -188,7 +206,9 @@ export const commitQuestEntryBattle = async <T>({
       if (receipt.rowsAffected !== 1) {
         reject("This quest changed or ended. Abandon it and start again.");
       }
-      if (!(await debitQuestEntryCharges(tx, attempt.userId, charges))) {
+      if (
+        !(await debitQuestEntryCharges(tx, attempt.userId, attempt.questId, charges))
+      ) {
         reject("Your entry items changed. Please try again.");
       }
     },
