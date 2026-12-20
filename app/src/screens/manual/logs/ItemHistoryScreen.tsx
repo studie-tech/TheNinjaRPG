@@ -65,12 +65,12 @@ export function ItemHistoryScreen({ initialItemId }: { initialItemId: string }) 
         <SearchSelect
           label="Quest"
           value={questId}
-          disabled={quests.isPending}
+          disabled={quests.isPending && !questId}
           onChange={setQuestId}
-          placeholder="Any quest"
+          placeholder={questId ? (rows[0]?.questName ?? questId) : "Any quest"}
           options={[
             { value: "", label: "Any quest" },
-            ...(quests.data ?? []).map(option),
+            ...questOptions(quests.data ?? []),
           ]}
         />
         {user ? (
@@ -137,7 +137,11 @@ export function ItemHistoryScreen({ initialItemId }: { initialItemId: string }) 
           {!kind && rows.length > 0 && <HistorySummary rows={rows} />}
           <div className="mt-2 divide-y">
             {rows.map((entry) => (
-              <HistoryEntry key={entry.id} entry={entry} />
+              <HistoryEntry
+                key={entry.id}
+                entry={entry}
+                onFilterQuest={questId ? undefined : setQuestId}
+              />
             ))}
           </div>
           {history.hasNextPage && (
@@ -181,8 +185,8 @@ function HistorySummary({ rows }: { rows: Entry[] }) {
       {rolls.length > 0 && (
         <p>
           {hits} of {rolls.length} loaded rolls succeeded (
-          {((100 * hits) / rolls.length).toFixed(1)}% vs.{" "}
-          {(chance / rolls.length).toFixed(1)}% expected). Offers require a separate
+          {formatRate((100 * hits) / rolls.length)}% vs.{" "}
+          {formatRate(chance / rolls.length)}% expected). Offers require a separate
           claim.
         </p>
       )}
@@ -191,7 +195,14 @@ function HistorySummary({ rows }: { rows: Entry[] }) {
 }
 
 /** Keep audit IDs and exact values available without expanding every row. */
-function HistoryEntry({ entry }: { entry: Entry }) {
+function HistoryEntry({
+  entry,
+  onFilterQuest,
+}: {
+  entry: Entry;
+  onFilterQuest?: (id: string) => void;
+}) {
+  const { questId } = entry;
   const isTransfer = entry.kind === "TRADE" || entry.kind === "AUCTION";
   return (
     <details className="py-2 text-sm break-words">
@@ -213,7 +224,7 @@ function HistoryEntry({ entry }: { entry: Entry }) {
               {entry.otherUsername ?? entry.otherUserId}
             </>
           )}
-          {entry.questId && <> · {entry.questName ?? entry.questId}</>}
+          {questId && <> · {entry.questName ?? questId}</>}
           {entry.chance !== null && <> · {entry.chance}% chance</>}
         </span>
       </summary>
@@ -231,14 +242,36 @@ function HistoryEntry({ entry }: { entry: Entry }) {
             {isTransfer ? "Recipient" : "Staff"} {entry.otherUserId}
           </p>
         )}
-        {entry.questId && <p>Quest {entry.questId}</p>}
+        {questId && (
+          <p>
+            Quest {questId}
+            {onFilterQuest && (
+              <Button variant="link" size="sm" onClick={() => onFilterQuest(questId)}>
+                Filter by this quest
+              </Button>
+            )}
+          </p>
+        )}
         {entry.referenceId && <p>Reference {entry.referenceId}</p>}
       </div>
     </details>
   );
 }
 
-/** Keep stable IDs as filter values even when two catalog names coincide. */
+/** Keep rare drops visible even when one decimal place would round them to zero. */
+const formatRate = (percent: number) =>
+  percent > 0 && percent < 1 ? Number(percent.toPrecision(2)) : percent.toFixed(1);
+
+/** Cloned quests can share a name, so show the end of their IDs to distinguish them. */
+function questOptions(quests: { id: string; name: string }[]) {
+  const counts = new Map<string, number>();
+  for (const { name } of quests) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return quests.map(({ id, name }) => ({
+    value: id,
+    label: counts.get(name) === 1 ? name : `${name} · ${id.slice(-6)}`,
+  }));
+}
+
 const option = ({ id, name }: { id: string; name: string }) => ({
   value: id,
   label: name,

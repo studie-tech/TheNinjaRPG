@@ -89,7 +89,15 @@ beforeEach(() => {
       getAllNames: { useQuery: () => ({ data: [{ id: "egg", name: "Pengu Egg" }] }) },
     },
     quests: {
-      getAllNames: { useQuery: () => ({ data: [{ id: "winter", name: "Winter" }] }) },
+      getAllNames: {
+        useQuery: () => ({
+          data: [
+            { id: "winter", name: "Winter" },
+            { id: "winter-abc123", name: "Winter - copy" },
+            { id: "winter-def456", name: "Winter - copy" },
+          ],
+        }),
+      },
     },
     profile: { searchUsers: { useQuery: () => ({}) } },
     staffAudit: {
@@ -258,6 +266,52 @@ it("waits for a selection and combines item and quest filters", async () => {
     questId: "winter",
   });
   expect(itemHistory.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
+});
+
+it("distinguishes cloned quests while filtering by the full ID", async () => {
+  params.set("view", "items");
+  const view = render(<ActionLogScreen />);
+  fireEvent.click(await view.findByRole("combobox", { name: "Quest" }));
+  expect(view.getByRole("option", { name: "Winter - copy · abc123" })).toBeTruthy();
+  fireEvent.click(view.getByRole("option", { name: "Winter - copy · def456" }));
+  expect(itemHistory.mock.calls.at(-1)?.[0]).toMatchObject({
+    questId: "winter-def456",
+  });
+});
+
+it("lets moderators filter by an unlisted quest from a rare roll and clear it", async () => {
+  role = "MODERATOR";
+  params.set("view", "items");
+  params.set("itemId", "egg");
+  const row = {
+    id: "miss",
+    itemId: "egg",
+    questId: "special",
+    questName: "Winter surprise",
+    userId: "ninja",
+    createdAt: new Date(0),
+    kind: "ROLL_MISS",
+    quantity: 0,
+    chance: 0.01,
+    roll: 23,
+  };
+  itemHistory.mockReturnValue({ data: { pages: [{ data: [row] }] } });
+  const view = render(<ActionLogScreen />);
+  await view.findByText(/0\.0% vs\. 0\.01% expected/);
+  fireEvent.click(view.getByText("Roll missed"));
+  fireEvent.click(view.getByRole("button", { name: "Filter by this quest" }));
+  expect(itemHistory.mock.calls.at(-1)?.[0]).toMatchObject({
+    itemId: "egg",
+    questId: "special",
+  });
+  const quest = view.getByRole("combobox", { name: "Quest" });
+  expect(quest.textContent).toBe("Winter surprise");
+  fireEvent.click(quest);
+  fireEvent.click(view.getByRole("option", { name: "Any quest" }));
+  expect(itemHistory.mock.calls.at(-1)?.[0]).toMatchObject({
+    itemId: "egg",
+    questId: undefined,
+  });
 });
 
 it("counts offered rewards once across pages and hides the rate on filtered outcomes", async () => {
