@@ -8,12 +8,7 @@ import CytoscapeComponent from "react-cytoscapejs";
 import { type UseFormReturn, useWatch } from "react-hook-form";
 import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  isPetTaskQuestType,
-  VILLAGE_MISSION_ONLY_TASKS,
-  VILLAGE_MISSION_RANK_POINTS,
-  VILLAGE_MISSION_TASKS,
-} from "@/drizzle/constants";
+import { isPetTaskQuestType, VILLAGE_MISSION_RANK_POINTS } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { useQuestEditForm } from "@/hooks/quest";
 import { useEditorTitle } from "@/hooks/useEditorTitle";
@@ -26,7 +21,11 @@ import { ObjectiveFormWrapper } from "@/layout/ObjectiveFormWrapper";
 import { RaidThresholdEditor } from "@/layout/RaidThresholdEditor";
 import { RewardEditor } from "@/layout/RewardEditor";
 import { SuggestChange } from "@/layout/SuggestChange";
-import { buildObjectiveEdges, getObjectiveImage } from "@/libs/objectives";
+import {
+  buildObjectiveEdges,
+  getObjectiveImage,
+  getObjectiveTaskOptions,
+} from "@/libs/objectives";
 import { PET_TASK_MIN_RANK_NAME } from "@/libs/pets/tasks";
 import { verifyQuestObjectiveFlow } from "@/libs/quest/validation";
 import { getQuestFlowPositions, restoreQuestFlowPositions } from "@/libs/questFlow";
@@ -37,11 +36,7 @@ import type {
   QuestNodePositions,
   ZodQuestFormType,
 } from "@/validators/objectives";
-import {
-  allObjectiveTasks,
-  QuestFormRawSchema,
-  SimpleObjective,
-} from "@/validators/objectives";
+import { QuestFormRawSchema, SimpleObjective } from "@/validators/objectives";
 
 /** Load quest data and enforce staff access before mounting the editing form. */
 export function ManualQuestEditScreen(props: { params: { questid: string } }) {
@@ -213,16 +208,7 @@ const SingleEditQuest: React.FC<SingleEditQuestProps> = (props) => {
           idx={i}
           quest={currentValues}
           objective={objective}
-          availableTags={
-            currentValues.questType === "village_mission"
-              ? [...VILLAGE_MISSION_TASKS]
-              : [...allObjectiveTasks]
-                  .filter(
-                    (task) =>
-                      !(VILLAGE_MISSION_ONLY_TASKS as readonly string[]).includes(task),
-                  )
-                  .sort()
-          }
+          availableTags={getObjectiveTaskOptions(currentValues, objective.task)}
           objectives={objectives}
           setObjectives={setObjectives}
           submitLoading={isUpdating}
