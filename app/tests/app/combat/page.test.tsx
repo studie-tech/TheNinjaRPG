@@ -108,6 +108,7 @@ afterEach(async () => {
   await flushRadixFocus();
   getDefaultStore().set(userContext.combatActionIdAtom, undefined);
   getDefaultStore().set(userContext.userBattleAtom, undefined);
+  getDefaultStore().set(userContext.combatPresentedBattleAtom, null);
   clients.splice(0).forEach((queryClient) => queryClient.clear());
   loadingEvents.length = 0;
   endTurn.mockClear();
@@ -317,6 +318,46 @@ const mount = (
     },
   };
 };
+
+it("distinguishes matching ally names by their presented tiles and keeps fractional HP visible", async () => {
+  const guide = makeUser({
+    userId: "guide",
+    username: "Guide",
+    longitude: 4,
+    latitude: 6,
+    curHealth: 0.3,
+  });
+  const copy = makeUser({
+    userId: "copy",
+    username: "Guide",
+    longitude: 4,
+    latitude: 1,
+    curHealth: 30,
+  });
+  const scout = makeUser({ userId: "scout", username: "Scout", curHealth: 12 });
+  const player = makeUser({ userId: "player" });
+  const presented = makeCompleteBattle({
+    id: "protect-allies",
+    usersState: [player, guide, copy, scout],
+    extraState: { protection: { allyIds: ["guide", "copy", "scout"], waves: 1 } },
+  });
+  const battle = {
+    ...presented,
+    usersState: [player, { ...guide, longitude: 5, curHealth: 0 }, copy, scout],
+  };
+  const store = getDefaultStore();
+  store.set(userContext.combatPresentedBattleAtom, presented);
+  const { view } = mount(
+    battle.id,
+    async () => ({ battle, result: null }) as unknown as Response,
+    { layoutOrder: ["timer", "battlefield"] },
+  );
+  expect(await view.findByText("Guide (E7) · <1 HP")).toBeTruthy();
+  expect(view.getByText("Guide (E2) · 30 HP")).toBeTruthy();
+  expect(view.getByText("Scout · 12 HP")).toBeTruthy();
+  act(() => store.set(userContext.combatPresentedBattleAtom, null));
+  expect(view.getByText("Guide (F7) · 0 HP")).toBeTruthy();
+});
 
 it("retains the shared battle across focus and viewport layout changes and clears it on page exit", async () => {
   const viewport = vi.spyOn(mediaQuery, "useMediaQuery").mockReturnValue(true);

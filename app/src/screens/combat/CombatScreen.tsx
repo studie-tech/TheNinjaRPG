@@ -1135,7 +1135,7 @@ const selectCombatPageUser = (user: NonNullable<UserWithRelations>) => ({
 });
 
 /** Keep ally positions, health and progress in sync with the battle frame on screen. */
-export const ProtectionStatus = ({ live }: { live: ReturnedBattle }) => {
+const ProtectionStatus = ({ live }: { live: ReturnedBattle }) => {
   const presented = useAtomValue(combatPresentedBattleAtom);
   const battle = presented?.id === live.id ? presented : live;
   const protection = battle.extraState.protection;
