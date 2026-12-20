@@ -576,19 +576,23 @@ export const combatRouter = createTRPCRouter({
           });
         }
 
-        if (
+        const shouldSave =
           result ||
           progressRound ||
           changedActor ||
           changedController ||
           freedPuppets.length > 0 ||
-          spawnedWave
-        ) {
-          // alignBattle stamps updatedAt on every call. A settlement-only save must
-          // keep the fetched value: the next timeout poll reads updatedAt > roundStartAt
-          // as "the actor already acted" and would skip the idle actor's effects tick.
-          if (!shouldTickEffects && !changedController)
-            settledBattle.updatedAt = fetchedUpdatedAt;
+          spawnedWave;
+        // alignBattle stamps every poll. Preserve the actor's real activity on
+        // settlement-only saves and on protection reads so both server and driver
+        // recognize an idle turn by updatedAt <= roundStartAt.
+        if (
+          (shouldSave || settledBattle.extraState.protection) &&
+          !shouldTickEffects &&
+          !changedController
+        )
+          settledBattle.updatedAt = fetchedUpdatedAt;
+        if (shouldSave) {
           if (!history.length && settledBattle.extraState.replayVersion !== undefined)
             history.push({
               battleRound: actionRound,

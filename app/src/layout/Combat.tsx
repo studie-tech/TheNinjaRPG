@@ -744,7 +744,19 @@ const Combat: React.FC<CombatProps> = (props) => {
           if (isPageActive && !combat.scene.current && !fieldFailedRef.current) return;
           if (now - lastAutonomousActionRef.current < AUTONOMOUS_ACTION_MS) return;
           lastAutonomousActionRef.current = now;
-          if (canPerformAction()) {
+          // getBattle must tick an idle defender's effects before the next AI can act.
+          // Keep the turn clock intact and join any pending poll until it settles.
+          if (
+            changedActor &&
+            battleRef.current.extraState.protection &&
+            battleRef.current.updatedAt <= battleRef.current.roundStartAt
+          ) {
+            void utils.combat.getBattle.invalidate(
+              { battleId: battleRef.current.id },
+              undefined,
+              { cancelRefetch: false },
+            );
+          } else if (canPerformAction()) {
             performAction({ battleId: battleRef.current.id });
           }
         } else if (now - lastBattleCheckRef.current >= BATTLE_CHECK_MS) {

@@ -528,6 +528,19 @@ describeWithDatabase("NPC ally battle initiation", () => {
     expect((await storedBattle(client))?.version).toBe(saved.version);
   });
 
+  it("keeps an idle defender recognizable across polls before timeout", async () => {
+    const { client, saved, hero } = await startDefense(2);
+    const start = new Date(Date.now() - 1_000);
+    await client
+      .update(battle)
+      .set({ activeUserId: hero.userId, roundStartAt: start, updatedAt: start })
+      .where(eq(battle.id, saved.id));
+    const defender = await callerFor(combatRouter, "hero");
+    const response = await defender.getBattle({ battleId: saved.id });
+    expect(response.battle?.version).toBe(saved.version);
+    expect(response.battle?.updatedAt).toEqual(start);
+  });
+
   it("preserves the final timeout for the defender when a spectator polls first", async () => {
     const { client, saved, hero, guide, enemy } = await startDefense(1);
     // The hero timed out with AP remaining before the enemy finished its turn.
