@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { getDefaultStore } from "jotai";
+import { createStore, getDefaultStore, Provider } from "jotai";
 import { createRef, type ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import * as combatHooks from "@/hooks/combat";
@@ -35,6 +35,7 @@ import * as combatScene from "@/libs/rendering/scenes/combat";
 import * as toast from "@/libs/toast";
 import * as tutorialLib from "@/libs/tutorial";
 import * as tutorialSteps from "@/libs/tutorialSteps";
+import { ProtectionStatus } from "@/screens/combat/CombatScreen";
 import {
   combatActionIdAtom,
   combatHeldResultAtom,
@@ -1302,6 +1303,42 @@ describe("combat action notifications", () => {
     rerender({ ...finished, battle: { ...finalBattle, id: "another-battle" } });
     expect(view.queryByText("Quest update chain-2")).toBeNull();
     expect(state.nextStep).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes matching ally names by their presented tiles and keeps fractional HP visible", () => {
+    const guide = makeUser({
+      userId: "guide",
+      username: "Guide",
+      longitude: 4,
+      latitude: 6,
+      curHealth: 0.3,
+    });
+    const copy = makeUser({
+      userId: "copy",
+      username: "Guide",
+      longitude: 4,
+      latitude: 1,
+      curHealth: 30,
+    });
+    const scout = makeUser({ userId: "scout", username: "Scout", curHealth: 12 });
+    const presented = makeBattle({ usersState: [guide, copy, scout] });
+    presented.extraState.protection = { allyIds: ["guide", "copy", "scout"], waves: 1 };
+    const live = {
+      ...presented,
+      usersState: [{ ...guide, longitude: 5, curHealth: 0 }, copy, scout],
+    };
+    const store = createStore();
+    store.set(combatPresentedBattleAtom, presented);
+    const view = render(
+      <Provider store={store}>
+        <ProtectionStatus live={live} />
+      </Provider>,
+    );
+    expect(view.getByText("Guide (E7) · <1 HP")).toBeTruthy();
+    expect(view.getByText("Guide (E2) · 30 HP")).toBeTruthy();
+    expect(view.getByText("Scout · 12 HP")).toBeTruthy();
+    act(() => store.set(combatPresentedBattleAtom, null));
+    expect(view.getByText("Guide (F7) · 0 HP")).toBeTruthy();
   });
 
   it("clears replay presentation atoms when the result screen replaces a mid-replay scene", () => {

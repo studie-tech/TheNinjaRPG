@@ -189,7 +189,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
       )}
       {done ? (
         <>
-          <Check className="h-10 w-10 stroke-green-500" />
+          <Check className="h-10 w-10 stroke-green-500" aria-label="Done" />
           {hasReward(parsed) && !canClaim && (
             <Gift className="h-7 w-7 fill-slate-500" aria-hidden="true" />
           )}
@@ -451,6 +451,11 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
               {parsed.tier.charAt(0) + parsed.tier.slice(1).toLowerCase()} difficulty.
             </QuestChallengeAction>
           )}
+          {parsed.task === "protect_ally" &&
+            done &&
+            goalTarget === undefined &&
+            !located &&
+            indicatorIcons}
           {parsed.task === "protect_ally" && !done && (
             <p className="mt-2 text-sm">
               Keep every protected ally alive and{" "}

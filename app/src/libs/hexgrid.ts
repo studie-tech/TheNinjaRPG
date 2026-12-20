@@ -129,10 +129,14 @@ export const createHexGrid = (
   return hexsize > 0 ? new Grid(Tile, rectangle({ width, height })) : new Grid(Tile);
 };
 
+/** Arena coordinates use a column letter and a one-based row. */
+export const arenaTileName = (col: number, row: number) =>
+  `${String.fromCharCode(65 + col)}${row + 1}`;
+
 /** Letter-and-row tile name and unit movement cost used by arena-style grids. */
 export const nameArenaTile = <T extends TerrainHex>(tile: T) => {
   tile.cost = 1;
-  tile.name = `${String.fromCharCode(65 + tile.col)}${tile.row + 1}`;
+  tile.name = arenaTileName(tile.col, tile.row);
   return tile;
 };
 

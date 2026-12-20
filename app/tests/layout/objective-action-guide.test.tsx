@@ -65,6 +65,32 @@ describe("objective action guide", () => {
       />,
     );
 
+  it("replaces protection instructions with one completion check", () => {
+    const objective = AllObjectives.parse({
+      id: "protect",
+      task: "protect_ally",
+      allyAIs: [{ ids: ["guide"] }],
+      opponentAIs: [{ ids: ["raider"] }],
+    });
+    const card = (done: boolean, target?: number) => (
+      <Objective
+        objective={objective}
+        tracker={QuestTracker.parse({
+          id: "quest",
+          goals: [{ id: "protect", done, target }],
+        })}
+        checkRewards={vi.fn()}
+      />
+    );
+    const view = render(card(false));
+    expect(view.getByText(/Keep every protected ally alive/)).toBeTruthy();
+    view.rerender(card(true));
+    expect(view.queryByText(/Keep every protected ally alive/)).toBeNull();
+    expect(view.getByLabelText("Done")).toBeTruthy();
+    view.rerender(card(true, 1));
+    expect(view.getByLabelText("Done")).toBeTruthy();
+  });
+
   it("keeps the first spar informative while the quest update waits for the win", () => {
     const objective = AllObjectives.parse({
       id: "practice",

@@ -5,6 +5,7 @@ import { NumberInput } from "@/components/ui/number-input";
 import Modal from "@/layout/Modal";
 import { getTargetTiles } from "@/libs/combat/targeting";
 import type { CombatAction } from "@/libs/combat/types";
+import { arenaTileName } from "@/libs/hexgrid";
 import type { BattlefieldPreview } from "@/libs/rendering/scenes/battlefieldPreview";
 
 /**
@@ -220,7 +221,7 @@ const TargetingBattlefield = ({
             className="absolute inset-0 h-full w-full"
           >
             {tiles.map((tile) => {
-              const name = `${String.fromCharCode(65 + tile.col)}${tile.row + 1}`;
+              const name = arenaTileName(tile.col, tile.row);
               const selected = affected.has(tile);
               const marker = [tile === a ? "C" : "", tile === b ? "T" : ""]
                 .filter(Boolean)

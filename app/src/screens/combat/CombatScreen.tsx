@@ -53,7 +53,7 @@ import { isBattleHotkeyBlocked, toHotkey } from "@/libs/combat/hotkeys";
 import { isActorPuppeted, resolvePuppetController } from "@/libs/combat/puppet";
 import { resolveControlledActorId } from "@/libs/combat/turn";
 import type { BattleState, ReturnedBattle } from "@/libs/combat/types";
-import { hexGridHeightRatio } from "@/libs/hexgrid";
+import { arenaTileName, hexGridHeightRatio } from "@/libs/hexgrid";
 import { isBetweenPyramidBattles } from "@/libs/questRun";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
@@ -1134,11 +1134,13 @@ const selectCombatPageUser = (user: NonNullable<UserWithRelations>) => ({
   isTutorialRunning: isTutorialActive(user),
 });
 
-const ProtectionStatus = ({ live }: { live: ReturnedBattle }) => {
+/** Keep ally positions, health and progress in sync with the battle frame on screen. */
+export const ProtectionStatus = ({ live }: { live: ReturnedBattle }) => {
   const presented = useAtomValue(combatPresentedBattleAtom);
   const battle = presented?.id === live.id ? presented : live;
   const protection = battle.extraState.protection;
   if (!protection) return null;
+  const allies = battle.usersState.filter((u) => protection.allyIds.includes(u.userId));
   return (
     <div
       role="status"
@@ -1148,13 +1150,20 @@ const ProtectionStatus = ({ live }: { live: ReturnedBattle }) => {
         <Shield className="h-4 w-4" />
         Protect
       </strong>
-      {battle.usersState
-        .filter((u) => protection.allyIds.includes(u.userId))
-        .map((u) => (
-          <span key={u.userId}>
-            {u.username} · {Math.round(u.curHealth)} HP
+      {allies.map((ally) => {
+        const sharedName = allies.some(
+          (other) => other !== ally && other.username === ally.username,
+        );
+        const hp =
+          ally.curHealth > 0 && ally.curHealth < 1 ? "<1" : Math.round(ally.curHealth);
+        return (
+          <span key={ally.userId}>
+            {ally.username}
+            {sharedName && ` (${arenaTileName(ally.longitude, ally.latitude)})`} · {hp}{" "}
+            HP
           </span>
-        ))}
+        );
+      })}
       <span className="ml-auto">
         Wave {battle.extraState.encounter?.wave ?? 1}/{protection.waves} ·{" "}
         {protection.survivalRounds
