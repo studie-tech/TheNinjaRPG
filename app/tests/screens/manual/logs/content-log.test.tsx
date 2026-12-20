@@ -295,3 +295,37 @@ it("counts offered rewards once across pages and hides the rate on filtered outc
   expect(itemHistory.mock.calls.at(-1)?.[0]).toMatchObject({ kind: "ROLL_MISS" });
   expect(view.queryByText(/loaded rolls/)).toBeNull();
 });
+
+it("counts a shared reward roll once across tracked items and pages", async () => {
+  params.set("view", "items");
+  const row = {
+    userId: "ninja",
+    questId: "winter",
+    referenceId: "payout",
+    createdAt: new Date(0),
+    quantity: 1,
+    chance: 60,
+    roll: 25,
+    kind: "REWARD",
+  };
+  itemHistory.mockReturnValue({
+    data: {
+      pages: [
+        { data: [{ ...row, id: "a", itemId: "egg" }] },
+        {
+          data: [
+            { ...row, id: "b", itemId: "feather" },
+            { ...row, id: "c", itemId: "ice", kind: "ROLL_MISS", chance: 40, roll: 75 },
+          ],
+        },
+      ],
+    },
+  });
+  const view = render(<ActionLogScreen />);
+  fireEvent.click(await view.findByRole("combobox", { name: "Quest" }));
+  fireEvent.click(view.getByRole("option", { name: "Winter" }));
+  expect(
+    view.getByText(/1 of 2 loaded rolls succeeded .*50.0% vs. 50.0% expected/),
+  ).toBeTruthy();
+  expect(view.getByText(/2 granted/)).toBeTruthy();
+});
