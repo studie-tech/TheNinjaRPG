@@ -37,6 +37,7 @@ import MissionPicker, {
 } from "@/layout/MissionPicker";
 import { PvpWinLocations } from "@/layout/PvpWinLocations";
 import { actionPrerequisiteUser } from "@/libs/actionReadiness";
+import { acceptsQuickPvp } from "@/libs/quest";
 import {
   filterMissionHallQuests,
   getMissionHallRewardPreview,
@@ -317,12 +318,12 @@ export default function MissionHall({ userData }: MissionHallProps) {
                 image: q.image || undefined,
               }));
 
-              const missionsCountingPvpWins = new Set(
+              const missionsCountingPvpWins = new Map(
                 available
                   .filter((q) =>
                     q.content.objectives.some((o) => o.task === "pvp_kills"),
                   )
-                  .map((q) => q.id),
+                  .map((q) => [q.id, acceptsQuickPvp(q)] as const),
               );
 
               const typeName = isPvp ? "PvP" : isMedical ? "medical" : "";
@@ -363,7 +364,9 @@ export default function MissionHall({ userData }: MissionHallProps) {
                           <>
                             <br />
                             <br />
-                            <PvpWinLocations />
+                            <PvpWinLocations
+                              acceptsQuickPvp={missionsCountingPvpWins.get(mission.id)}
+                            />
                           </>
                         )}
                         {isReducedRewards && (

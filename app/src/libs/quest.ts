@@ -483,10 +483,19 @@ export const applyQuestResets = <T extends QuestTrackerType[] | null | undefined
   return trackers as T;
 };
 
+/** Standalone PvP kill missions accept queue wins. Scripted events keep their map objectives. */
+export const acceptsQuickPvp = (quest: {
+  questType: QuestType;
+  content: { objectives: readonly { task?: string }[] };
+}) =>
+  quest.questType === "pvp" &&
+  quest.content.objectives.length > 0 &&
+  quest.content.objectives.every((objective) => objective.task === "pvp_kills");
+
 /**
  * Decide whether a war-context kill objective (`pvp_kills` / `defeat_opponents`) should advance
  * for a given quest type and battle context:
- * - `pvp` quests count in the war-torn sector or human PvP in a Territory War.
+ * - Standalone `pvp` missions also accept eligible Quick PvP wins. Map fights count in the war-torn sector or human PvP in a Territory War.
  * - `war` quests count only active-war kills: a per-opponent `warFoe` flag when available (e.g.
  *   `defeat_opponents`), otherwise the battle-global war-participant flag (e.g. the `pvp_kills`
  *   counter, which is only emitted on a win).
@@ -498,7 +507,11 @@ export const killObjectiveCountsForQuest = (
   questType: QuestType | undefined,
   context: CombatQuestContext | undefined,
   warFoe: boolean | undefined,
+  acceptsQueueWins = false,
 ): boolean => {
+  // A queued fight inherits neither the player's map location nor their war affiliation.
+  if (context?.quickPvp && (questType === "pvp" || questType === "war"))
+    return questType === "pvp" && acceptsQueueWins && context.quickPvp.eligible;
   if (questType === "pvp")
     return context?.inWarTornSector === true || context?.inTerritoryWar === true;
   if (questType === "war") {
@@ -832,7 +845,12 @@ export const getNewTrackers = (
               : taskUpdate.warFoe;
           const killCounts =
             !isWarContextKillTask ||
-            killObjectiveCountsForQuest(quest.questType, combatContext, taskWarFoe);
+            killObjectiveCountsForQuest(
+              quest.questType,
+              combatContext,
+              taskWarFoe,
+              task === "pvp_kills" && acceptsQuickPvp(quest),
+            );
           const classification = requiredJutsuClassification(objective);
           if (classification && classification !== taskUpdate.statClassification)
             return;
@@ -1846,6 +1864,7 @@ export type QuestConsequence = {
 export type CombatQuestContext = {
   battleId?: string;
   questTeamStillFighting?: boolean;
+  quickPvp?: { eligible: boolean };
   inWarTornSector: boolean;
   /** Human PvP in a Territory War captured at initiation; excludes guardian fights. */
   inTerritoryWar?: boolean;

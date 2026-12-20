@@ -14,6 +14,8 @@ import {
   gameSetting,
   item,
   jutsu,
+  quest,
+  questHistory,
   quickPvpQueue,
   sageMode,
   storeUserIdAlias,
@@ -36,10 +38,13 @@ import { staffRouter } from "@/server/api/routers/staff";
 import { deleteUser } from "@/server/utils/accountDeletion/deleteUserData";
 import { invalidateGameSettings } from "@/server/utils/caches/gameSettings";
 import { getUtcDayKey } from "@/utils/time";
+import { AllObjectives } from "@/validators/objectives";
 import {
   insertDefaultAiProfile,
   insertItems,
   insertJutsus,
+  insertQuestHistory,
+  insertQuests,
   insertUserItems,
   insertUsers,
 } from "../../../setup/factories";
@@ -92,6 +97,8 @@ describeWithDatabase("Quick PvP", () => {
       battle,
       battleAction,
       battleHistory,
+      questHistory,
+      quest,
       gameSetting,
       quickPvpQueue,
       userData,
@@ -431,6 +438,69 @@ describeWithDatabase("Quick PvP", () => {
       });
     },
   );
+  it.each([
+    ["QUICK_PVP", 5, false],
+    ["QUICK_PVP", 61, true],
+    ["COMBAT", 5, true],
+  ] as const)(
+    "checks reversed %s history from %i minutes ago for mission credit",
+    async (battleType, minutes, eligible) => {
+      const a = await player(),
+        b = await staff(),
+        db = await getTestDatabase();
+      await insertQuests([
+        {
+          id: "first-blood",
+          questType: "pvp",
+          content: {
+            objectives: [
+              AllObjectives.parse({ id: "wins", task: "pvp_kills", value: 2 }),
+            ],
+          },
+        },
+      ]);
+      await insertQuestHistory(
+        ["one", "two"].map((userId) => ({
+          userId,
+          questId: "first-blood",
+          questType: "pvp" as const,
+        })),
+      );
+      await db.insert(battleHistory).values({
+        battleId: "previous",
+        battleType,
+        attackedId: "two",
+        defenderId: "one",
+        createdAt: new Date(Date.now() - minutes * 60_000),
+      });
+      await b.setEnabled({ enabled: true });
+      await a.join();
+      await b.join();
+      const matched = await a.match();
+      const state = (await fetchBattle(db, matched.battleId!))!;
+      expect(state.extraState.quickPvpMissionEligible).toBe(eligible);
+      state.usersState.find((u) => u.userId === "two")!.curHealth = 0;
+      const pusher = { trigger: vi.fn(async () => {}) } as unknown as PusherClient;
+      for (const id of ["one", "two"]) {
+        await updateUser(
+          db,
+          pusher,
+          structuredClone(state),
+          calcBattleResult(state, id)!,
+          id,
+        );
+        const row = await db.query.userData.findFirst({
+          where: eq(userData.userId, id),
+          columns: { questData: true },
+        });
+        const mission = row?.questData?.find((t) => t.id === "first-blood");
+        expect(mission?.goals.find((g) => g.id === "wins")?.value).toBe(
+          id === "one" && eligible ? 1 : 0,
+        );
+      }
+    },
+  );
+
   it("settles against earned stats and spends the last daily Silver slot only once", async () => {
     const a = await player(),
       b = await staff(),

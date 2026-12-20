@@ -76,6 +76,7 @@ interface ObjectiveProps {
   tracker: QuestTrackerType;
   /** Type of the quest the objective belongs to, which decides where PvP wins count. */
   questType?: Quest["questType"];
+  acceptsQuickPvp?: boolean;
   checkRewards: () => void;
   tier?: number;
   grayedOut?: boolean;
@@ -379,9 +380,13 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
             parsed.task === "pvp_kills" &&
             !done &&
             !props.grayedOut && (
-              <p className="mt-2 pr-3 text-sm">
-                <PvpWinLocations />
-              </p>
+              <div className="@container mt-2 pr-3 text-sm">
+                <PvpWinLocations
+                  acceptsQuickPvp={props.acceptsQuickPvp}
+                  active
+                  onNavigate={onTravel}
+                />
+              </div>
             )}
           {/* Point to the page that progresses the objective, e.g. Home > Farm for seeds */}
           {actionGuide && !done && !props.grayedOut && (

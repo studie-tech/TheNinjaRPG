@@ -3999,6 +3999,9 @@ export const initiateBattle = async (
         {
           profileCacheSnapshots,
           pvpExperienceScaling,
+          ...(battleType === "QUICK_PVP" && {
+            quickPvpMissionEligible: previousBattleResults?.[0]?.quickMatches === 0,
+          }),
           energyRewardEligible: (previousBattleResults?.[0]?.count ?? 0) === 0,
           energyRegeneration,
           energyRegenerationPeriods,

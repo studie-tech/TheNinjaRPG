@@ -125,6 +125,34 @@ describe("killObjectiveCountsForQuest", () => {
 // ---------------------------------------------------------------------------
 
 describe("getNewTrackers pvp_kills gating", () => {
+  it.each([true, false])(
+    "applies Quick PvP eligibility (%s) independently of map and war flags",
+    (eligible) => {
+      const pvp = makeQuest("pvp", "pvp", [pvpKillsObjective("p")]);
+      const war = makeQuest("war", "war", [pvpKillsObjective("w")]);
+      const event = makeQuest("event", "pvp", [
+        pvpKillsObjective("e"),
+        defeatOpponentsObjective("boss", "foe"),
+      ]);
+      const daily = makeQuest("daily", "daily", [pvpKillsObjective("d")]);
+      for (const inWarTornSector of [true, false]) {
+        const result = getNewTrackers(
+          makeUser([pvp, war, event, daily]),
+          [{ task: "pvp_kills", increment: 1 }],
+          {
+            inWarTornSector,
+            isWarParticipant: true,
+            quickPvp: { eligible },
+          },
+        );
+        expect(goalValue(result, "pvp", "p")).toBe(eligible ? 1 : 0);
+        expect(goalValue(result, "war", "w")).toBe(0);
+        expect(goalValue(result, "event", "e")).toBe(0);
+        expect(goalValue(result, "daily", "d")).toBe(1);
+      }
+    },
+  );
+
   it("credits Territory War PvP to pvp missions without advancing unrelated war missions", () => {
     const pvp = makeQuest("pvp-1", "pvp", [pvpKillsObjective("p-obj")]);
     const war = makeQuest("war-1", "war", [pvpKillsObjective("w-obj")]);
