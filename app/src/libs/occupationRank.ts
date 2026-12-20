@@ -1,7 +1,13 @@
 import type { ItemRarity } from "@/drizzle/constants";
+import type { RewardItemRoll } from "@/libs/rewards";
 import { calculatePercent } from "@/utils/math";
 
-export type RankDropCandidate = { id: string; name: string; rarity: ItemRarity };
+export type RankDropCandidate = {
+  id: string;
+  name: string;
+  rarity: ItemRarity;
+  trackHistory?: boolean;
+};
 
 /**
  * Highest rank whose required experience is met, falling back to the lowest rank.
@@ -61,6 +67,7 @@ export const getRankProgress = <Rank extends string>(
  * @param items - Candidate items, optionally restricted by validIds
  * @param validIds - An empty list allows all candidates
  * @param bonusQuantity - Extra units per successful drop; does not change its chance
+ * @param rolls - Retain one roll per tracked material, including misses
  * @returns One entry per awarded unit
  */
 export const rollRankItemDrops = (
@@ -68,6 +75,7 @@ export const rollRankItemDrops = (
   items: RankDropCandidate[],
   validIds: string[] = [],
   bonusQuantity = 0,
+  rolls?: RewardItemRoll[],
 ) => {
   const drops: RankDropCandidate[] = [];
   const filteredItems =
@@ -75,8 +83,18 @@ export const rollRankItemDrops = (
       ? items.filter((item) => validIds.includes(item.id))
       : items;
   for (const item of filteredItems) {
-    const chance = rankChances[item.rarity] / 100;
-    if (chance > 0 && Math.random() < chance) {
+    const chance = rankChances[item.rarity];
+    if (chance <= 0) continue;
+    const roll = Math.random();
+    const dropped = roll < chance / 100;
+    if (item.trackHistory) {
+      rolls?.push({
+        entry: { ids: [item.id], number: chance, quantity: 1 + bonusQuantity },
+        roll: roll * 100,
+        kind: dropped ? "REWARD" : "ROLL_MISS",
+      });
+    }
+    if (dropped) {
       // Repeat successful drops so reward insertion and progress count every unit.
       for (let quantity = 0; quantity <= bonusQuantity; quantity++) drops.push(item);
     }

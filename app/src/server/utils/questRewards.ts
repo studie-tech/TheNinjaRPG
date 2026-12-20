@@ -209,17 +209,20 @@ export const updateRewards = async (info: {
     );
   }
 
-  // If we are rewarding hunter items, only select based on hunter rank
+  // Copy the authored rolls so material rolls cannot suppress direct grant history.
+  const itemRolls = [...(info.itemRolls ?? [])];
   const droppedHunterItems = getHuntingItemDrops(
     user.huntingExperience,
     hunterItems || [],
     rewards.reward_hunter_items_ids,
+    itemRolls,
   );
   const droppedGatheringItems = getGatheringItemDrops(
     user.gatheringExperience,
     gatheringItems || [],
     rewards.reward_gathering_items_ids,
     info.gatheringBonusQuantity ?? 0,
+    itemRolls,
   );
 
   // Expand reward items based on quantities, respecting stack sizes
@@ -245,7 +248,7 @@ export const updateRewards = async (info: {
 
   /** Keep audit writes behind successful delivery. Offers and misses need no inventory change. */
   const grantItems = async () => {
-    if (!itemsToInsert.length && !info.itemRolls?.length) return;
+    if (!itemsToInsert.length && !itemRolls.length) return;
     if (itemsToInsert.length > 0) {
       await grantUserItems(
         client,
@@ -263,9 +266,10 @@ export const updateRewards = async (info: {
       userId: user.userId,
       questId: info.questId,
       referenceId: info.referenceId ?? nanoid(),
+      detail: reason,
     };
     const history: ItemHistoryEntry[] = [];
-    for (const { entry, kind, roll, questId } of info.itemRolls ?? []) {
+    for (const { entry, kind, roll, questId } of itemRolls) {
       // A choice has one card per distinct ID. Immediate grants repeat duplicate IDs.
       const ids = kind === "OFFER" ? new Set(entry.ids) : entry.ids;
       for (const itemId of ids ?? []) {
@@ -281,14 +285,12 @@ export const updateRewards = async (info: {
         });
       }
     }
-    // Other payouts and rank-based materials have no configured quest entry.
-    const extra = new Map(info.itemRolls?.length ? undefined : itemIdCounts);
-    for (const { id } of [...droppedHunterItems, ...droppedGatheringItems]) {
-      extra.set(id, (extra.get(id) ?? 0) + 1);
-    }
-    for (const [itemId, quantity] of extra) {
-      if (tracked.has(itemId))
-        history.push({ ...context, itemId, quantity, kind: "REWARD", detail: reason });
+    // Direct grants from callers without authored rolls still need history.
+    if (!info.itemRolls?.length) {
+      for (const [itemId, quantity] of itemIdCounts) {
+        if (tracked.has(itemId))
+          history.push({ ...context, itemId, quantity, kind: "REWARD" });
+      }
     }
     if (history.length) await recordItemHistory(client, history, inTransaction);
   };
