@@ -3631,7 +3631,20 @@ export const initiateBattle = async (
       survivalRounds: protection.survivalRounds,
     };
   }
-  if (encounterWaves) {
+  // A single protection wave only needs pristine AI copies for summons. Jutsus
+  // granted mid-battle can also name an opening fighter outside the equipped loadouts.
+  const needsWavePreparation =
+    !protection ||
+    protection.waves.length > 1 ||
+    processed.hasSummons ||
+    injectableJutsus.some((jutsu) =>
+      jutsu.effects.some(
+        (effect) =>
+          effect.type === "summon" &&
+          usersState.some((user) => user.controllerId === effect.aiId),
+      ),
+    );
+  if (encounterWaves && needsWavePreparation) {
     let offset = leftSideUserCount + (encounterWaves[0]?.aiIds.length ?? 0);
     const encounter = await prepareEncounterWaves(
       encounterWaves,
@@ -5598,6 +5611,7 @@ export const processUsersForBattle = async (
 
   return {
     userEffects: filteredEffects,
+    hasSummons: allSummons.length > 0,
     groundEffects,
     usersState: convertedUsersState,
     extraState,

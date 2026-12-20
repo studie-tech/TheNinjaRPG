@@ -8,10 +8,12 @@ import {
   battleAction,
   battleHistory,
   dataBattleAction,
+  jutsu,
   logBattleLengths,
   quest,
   questHistory,
   userData,
+  userJutsu,
 } from "@/drizzle/schema";
 import { getTargetUser } from "@/libs/combat/actions";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
@@ -43,9 +45,11 @@ import {
   makeCompleteBattle,
   makeDamageEffect,
   makeEffect,
+  makeTag,
 } from "../../setup/combat";
 import {
   insertDefaultAiProfile,
+  insertJutsus,
   insertQuestHistory,
   insertQuests,
   insertUsers,
@@ -188,6 +192,8 @@ describeWithDatabase("NPC ally battle initiation", () => {
       battleAction,
       userData,
       aiProfile,
+      jutsu,
+      userJutsu,
       quest,
       questHistory,
       dataBattleAction,
@@ -379,6 +385,53 @@ describeWithDatabase("NPC ally battle initiation", () => {
     const enemy = saved.usersState.find((u) => u.direction === "right")!;
     return { client, saved, hero, guide, enemy };
   };
+
+  it("stores only the three fighters for a single wave without matching summons", async () => {
+    await insertJutsus([
+      {
+        id: "unrelated",
+        injectableInBattle: true,
+        effects: [makeTag("summon", { aiId: "absent" })],
+        target: "EMPTY_GROUND",
+      },
+    ]);
+    const { saved } = await startDefense(1);
+    expect(saved.usersState).toHaveLength(3);
+    expect(saved.extraState.protection?.waves).toBe(1);
+  });
+
+  it.each(["equipped", "injected"])(
+    "retains a pristine ally for a single wave's %s summon",
+    async (source) => {
+      const client = await getTestDatabase();
+      const injected = source === "injected";
+      await insertJutsus([
+        {
+          id: "call-guide",
+          injectableInBattle: injected,
+          effects: [makeTag("summon", { aiId: "friendly" })],
+          target: "EMPTY_GROUND",
+          range: 3,
+        },
+        {
+          id: "grant-call",
+          effects: [makeTag("injectjutsus", { jutsuIds: ["call-guide"] })],
+        },
+      ]);
+      await client.insert(userJutsu).values({
+        id: "owned",
+        userId: "friendly",
+        jutsuId: injected ? "grant-call" : "call-guide",
+        equipped: true,
+      });
+      const { saved } = await startDefense(1);
+      expect(
+        saved.usersState.filter(
+          (u) => u.isSummonTemplate && u.controllerId === "friendly",
+        ),
+      ).toHaveLength(1);
+    },
+  );
 
   it("rejects spectator requests to run the guide's AI turn", async () => {
     const { client, saved, guide } = await startDefense(1);
