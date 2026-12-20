@@ -2024,19 +2024,7 @@ export const deleteBattleIfVersionMatches = (
 /** Build the `battle` update for `updateBattleState`, using predicates on `id` and `version`. */
 export const updateBattleForUpdateBattleState = (
   client: Pick<DrizzleClient, "update">,
-  newBattle: {
-    version: number;
-    createdAt: Date;
-    updatedAt: Date;
-    usersState: import("@/libs/combat/types").BattleUserState[];
-    usersEffects: import("@/libs/combat/types").UserEffect[];
-    groundEffects: import("@/libs/combat/types").BattleEffect[];
-    extraState: ExtraState;
-    activeUserId: null | string;
-    roundStartAt: Date;
-    round: number;
-    id: string;
-  },
+  newBattle: CompleteBattle,
   fetchedVersion: number,
   fetchedWave?: number,
 ) =>

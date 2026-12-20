@@ -600,6 +600,7 @@ export const attackerFields = {
   attackers_max_per_battle: z.coerce.number().min(0).max(100).prefault(1),
 };
 
+/** Validate AI copy counts with an optional message for invalid NumberInput drafts (NaN). */
 const aiCopies = (error?: string) =>
   z.coerce.number({ error }).int().min(1).max(100).prefault(1);
 

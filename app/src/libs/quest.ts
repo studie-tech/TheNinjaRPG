@@ -1902,6 +1902,7 @@ type TrackerUser = NonNullable<UserWithRelations> & {
   ownedObjectiveJutsus?: { jutsuId: string; masteryTypes: MasteryType[] }[];
 };
 
+/** Describe a tracker event. A retry must identify the quest and objective of one lost battle. */
 export type ObjectiveTrackerTaskInput = (
   | { task: AllObjectiveTask | "any" }
   | { task: "retry_battle"; questId: string; objectiveId: string }

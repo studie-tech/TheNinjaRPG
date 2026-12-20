@@ -147,25 +147,9 @@ export const prepareEncounterWaves = async (
   prepare: (wave: EncounterWave) => Promise<PreparedEncounterWave>,
   summonSourceIds?: ReadonlySet<string>,
 ): Promise<EncounterWaveState> => {
-  const pendingWaves: EncounterWaveState["pendingWaves"] = [];
   const preparedWaves = await Promise.all(
     waves.slice(1).map(async (wave) => ({ wave, prepared: await prepare(wave) })),
   );
-  for (const { wave, prepared } of preparedWaves) {
-    mergeExtraState(opening.extraState, prepared.extraState);
-    // Gear modifiers belong to each combatant, outside the static catalog merge.
-    opening.extraState.preBattleGearModifiers ??= {};
-    Object.assign(
-      opening.extraState.preBattleGearModifiers,
-      prepared.extraState.preBattleGearModifiers,
-    );
-    pendingWaves.push({
-      users: prepared.usersState,
-      effects: prepared.userEffects,
-      delayRounds: wave.delayRounds,
-      ...(wave.arrival ? { arrival: wave.arrival } : {}),
-    });
-  }
 
   // Later waves can summon earlier fighters. Capture sources before marking
   // transformations or adjusting pools so the copies retain their base state.
@@ -174,17 +158,31 @@ export const prepareEncounterWaves = async (
     opening.userEffects,
     summonSourceIds,
   );
+  const pendingWaves: EncounterWaveState["pendingWaves"] = [];
   let standing = opening.usersState;
-  for (const wave of pendingWaves) {
+  for (const { wave, prepared } of preparedWaves) {
     if (wave.arrival) {
       for (const user of standing)
         if (user.isAi && !user.isSummon && user.direction === "right")
           user.risesAgain = true;
     }
-    standing = wave.users;
-    captureEncounterSummonTemplates(wave.users, wave.effects, summonSourceIds);
-    wave.users.forEach((user) => {
-      applyPoolAdjustmentsToBase(user, wave.effects);
+    standing = prepared.usersState;
+    captureEncounterSummonTemplates(standing, prepared.userEffects, summonSourceIds);
+    mergeExtraState(opening.extraState, prepared.extraState);
+    // Gear modifiers belong to each combatant, outside the static catalog merge.
+    opening.extraState.preBattleGearModifiers ??= {};
+    Object.assign(
+      opening.extraState.preBattleGearModifiers,
+      prepared.extraState.preBattleGearModifiers,
+    );
+    standing.forEach((user) => {
+      applyPoolAdjustmentsToBase(user, prepared.userEffects);
+    });
+    pendingWaves.push({
+      users: prepared.usersState,
+      effects: prepared.userEffects,
+      delayRounds: wave.delayRounds,
+      ...(wave.arrival ? { arrival: wave.arrival } : {}),
     });
   }
   return { wave: 1, waveStartedRound: 0, pendingWaves };

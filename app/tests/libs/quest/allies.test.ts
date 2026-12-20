@@ -8,39 +8,13 @@ import {
 } from "@/validators/objectives";
 import { trackerQuest, trackerUser } from "../../setup/quest";
 
-/** Supply only the user/quest fields consumed by tracking a newly authored objective. */
-const makeUser = (objective: unknown) =>
-  ({
-    userId: "hero",
-    status: "AWAKE",
-    level: 50,
-    rank: "JONIN",
-    role: "USER",
-    villageId: "home",
-    sector: 1,
-    longitude: 1,
-    latitude: 1,
-    activeWars: [],
-    completedQuests: [],
-    questData: [{ id: "quest", startAt: new Date(), goals: [] }],
-    userQuests: [
-      {
-        questId: "quest",
-        completed: 0,
-        previousAttempts: 0,
-        previousCompletes: 0,
-        quest: {
-          id: "quest",
-          name: "Allies",
-          questType: "mission",
-          hidden: false,
-          maxAttempts: 100,
-          maxCompletes: 100,
-          content: { objectives: [objective] },
-        },
-      },
-    ],
-  }) as unknown as Parameters<typeof getNewTrackers>[0];
+/** Start the Allies mission with one objective and no recorded progress. */
+const makeUser = (objective: object) =>
+  trackerUser(
+    [trackerQuest("quest", [objective], "mission", { name: "Allies" })],
+    [{ id: "quest", startAt: new Date(), goals: [] }],
+    { userId: "hero", status: "AWAKE", longitude: 1, latitude: 1 },
+  );
 
 describe("Protect the Ally", () => {
   const input = {
