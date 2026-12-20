@@ -270,7 +270,6 @@ export const ITEM_HISTORY_KINDS = [
   "ADJUST",
   "STAFF_GRANT",
 ] as const;
-export type ItemHistoryKind = (typeof ITEM_HISTORY_KINDS)[number];
 
 export const CoreVillages = [
   "Shirohana",

@@ -261,7 +261,7 @@ export async function GET(request: Request) {
     // Delete Google Ads clicks whose conversions Google no longer accepts
     await deleteAdClickForGET(drizzleDB, rangeCleanupBatchSize);
 
-    // Clean activity events older than 10 days
+    // Keep activity events for 10 days and item history for ITEM_HISTORY_DAYS.
     await Promise.all([
       deleteUserActivityEventForGET(drizzleDB, rangeCleanupBatchSize),
       deleteExpiredItemHistory(drizzleDB, rangeCleanupBatchSize),
