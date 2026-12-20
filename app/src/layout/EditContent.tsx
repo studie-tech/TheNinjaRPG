@@ -1447,10 +1447,7 @@ export const EditContent = <
                           number: number;
                           quantity?: number;
                         }[] = Array.isArray(field.value) ? field.value : [];
-                        const options = (formEntry.values || []).map((v) => ({
-                          label: v.name,
-                          value: v.id,
-                        }));
+                        const options = formEntry.values ?? [];
                         // Check if this is a reward_items field (supports quantity)
                         const isRewardItems = id === "reward_items";
                         return (
@@ -1461,8 +1458,8 @@ export const EditContent = <
                                 const rowLabel = formEntry.entryLabel &&
                                   `${formEntry.entryLabel} ${entryIdx + 1}`;
                                 const selection = options
-                                  .filter((option) => entry.ids.includes(option.value))
-                                  .map((option) => option.label)
+                                  .filter((option) => entry.ids.includes(option.id))
+                                  .map((option) => option.name)
                                   .join(", ") || "Select Entry";
                                 const copiesLabel = rowLabel && `${rowLabel} copies per AI`;
                                 const errors = rowLabel && Array.isArray(fieldState.error)
@@ -1495,18 +1492,18 @@ export const EditContent = <
                                           <CommandGroup>
                                             {options.map((option) => (
                                               <CommandItem
-                                                key={option.value}
-                                                value={option.value}
-                                                keywords={[option.label]}
+                                                key={option.id}
+                                                value={option.id}
+                                                keywords={[option.name]}
                                                 onSelect={() => {
                                                   const updated = [...valueArr];
                                                   const ids = entry.ids.includes(
-                                                    option.value,
+                                                    option.id,
                                                   )
                                                     ? entry.ids.filter(
-                                                        (id) => id !== option.value,
+                                                        (id) => id !== option.id,
                                                       )
-                                                    : [...entry.ids, option.value];
+                                                    : [...entry.ids, option.id];
                                                   updated[entryIdx] = {
                                                     ...entry,
                                                     ids: ids,
@@ -1514,11 +1511,11 @@ export const EditContent = <
                                                   field.onChange(updated);
                                                 }}
                                               >
-                                                {option.label}
+                                                {option.name}
                                                 <Check
                                                   className={cn(
                                                     "ml-auto",
-                                                    entry.ids.includes(option.value)
+                                                    entry.ids.includes(option.id)
                                                       ? "opacity-100"
                                                       : "opacity-0",
                                                   )}
