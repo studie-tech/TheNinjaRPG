@@ -4665,19 +4665,23 @@ export const processUsersForBattle = async (
 
   const batchUserIds = new Set(users.map((user) => user.userId));
   const requestedSummonIds = new Set<string>();
-  const addSummon = (id: string, dependencies?: Set<string>) => {
-    // Same-batch actors remain summon sources via their controllerIds.
-    info.summonSourceIds?.add(id);
-    // Only references that require recursive loading can form preload cycles.
-    if (batchUserIds.has(id)) return;
-    requestedSummonIds.add(id);
-    dependencies?.add(id);
+  const collectSummons = (
+    effects: readonly ZodAllTags[],
+    dependencies?: Set<string>,
+  ) => {
+    for (const effect of effects) {
+      if (effect.type !== "summon") continue;
+      const { aiId } = effect;
+      // Same-batch actors are summon sources but need no recursive preload.
+      info.summonSourceIds?.add(aiId);
+      if (batchUserIds.has(aiId)) continue;
+      requestedSummonIds.add(aiId);
+      dependencies?.add(aiId);
+    }
   };
   // Companion skills share the summon preload pipeline with character abilities.
   for (const pet of info.petPreload?.pets ?? []) {
-    for (const effect of pet.species?.effects ?? []) {
-      if (effect.type === "summon") addSummon(effect.aiId);
-    }
+    collectSummons(pet.species?.effects ?? []);
   }
 
   // Loop through users and transform to ProcessingBattleUser
@@ -4995,12 +4999,8 @@ export const processUsersForBattle = async (
           } else if (skill.target === "ENEMIES") {
             user.enemySkillIds ??= [];
             user.enemySkillIds.push(userSkill.skillId);
-            enemySkills[userSkill.skillId] = structuredClone(
-              skill.effects,
-            ) as NonNullable<ExtraState["enemySkills"]>[string];
-            for (const effect of enemySkills[userSkill.skillId] ?? []) {
-              if (effect.type === "summon") addSummon(effect.aiId, dependencies);
-            }
+            enemySkills[userSkill.skillId] = structuredClone(skill.effects);
+            collectSummons(skill.effects, dependencies);
           } else if (skill.target === "ALLIES") {
             pendingSkillEffects.push({
               creatorId: user.userId,
@@ -5085,13 +5085,7 @@ export const processUsersForBattle = async (
       ) {
         return false;
       }
-      // Add summons to list only for jutsus that survived every gate above
-      const effects = userjutsu.jutsu.effects as UserEffect[];
-      effects
-        .filter((e) => e.type === "summon")
-        .forEach((e) => {
-          if ("aiId" in e) addSummon(e.aiId, dependencies);
-        });
+      collectSummons(userjutsu.jutsu.effects, dependencies);
       return true;
     });
     user.jutsus = processedJutsus;
@@ -5159,12 +5153,7 @@ export const processUsersForBattle = async (
           ...imbuementEffects,
         ].filter((effect) => !isActivityBonus(effect));
         const itemType = ui.item.itemType;
-        // Parse the effects
-        effects
-          .filter((e) => e.type === "summon")
-          .forEach((e) => {
-            if ("aiId" in e) addSummon(e.aiId, dependencies);
-          });
+        collectSummons(effects, dependencies);
         // Add item effects to user
         if (
           itemType === "ARMOR" ||
