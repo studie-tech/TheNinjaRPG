@@ -1,5 +1,5 @@
 import type { UserRole } from "@/drizzle/constants";
-import { canSeeIps } from "@/utils/permissions";
+import { canModerate, canSeeIps } from "@/utils/permissions";
 
 export const AUTOMATED_REPORT_REASON =
   "Automated content review. A moderator must review the source evidence before taking action.";
@@ -38,6 +38,9 @@ export const reportForViewer = <
   ) {
     const { accountContext: _accounts, ...sourceEvidence } =
       moderationEvidence as Record<string, unknown>;
+    // A report subject can be named by the reporter without having fought in the battle.
+    // Leave the battle link subject to the live access check, even after the log expires.
+    if (!canModerate(viewer.role)) delete sourceEvidence.battle;
     infraction.moderationEvidence = sourceEvidence;
   }
   return { ...report, infraction };

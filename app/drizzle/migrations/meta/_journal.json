@@ -1618,6 +1618,13 @@
       "when": 1797745806086,
       "tag": "0231_flippant_husk",
       "breakpoints": false
+    },
+    {
+      "idx": 232,
+      "version": "5",
+      "when": 1797750354854,
+      "tag": "0232_uneven_silver_fox",
+      "breakpoints": false
     }
   ]
 }

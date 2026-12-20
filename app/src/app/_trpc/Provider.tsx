@@ -24,6 +24,7 @@ import type { AppRouter } from "@/api/root";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
 import { trackQuestDiscoveryReads } from "@/hooks/questDiscoveryReads";
+import { privateBattleReason } from "@/libs/battlePrivacy";
 import { BOTID_BLOCKED_MESSAGE, BOTID_RELOAD_REQUIRED_MESSAGE } from "@/libs/botid";
 import {
   BUILD_ID_HEADER,
@@ -37,7 +38,6 @@ import {
   queryMetricsLink,
 } from "@/libs/queryMetrics";
 import { trpcPathFromKey } from "@/libs/queryTelemetry";
-import { isPrivateSparError } from "@/libs/sparPrivacy";
 import { showMutationToast } from "@/libs/toast";
 import { shouldLogTrpcOperation } from "@/libs/trpcLogging";
 import {
@@ -123,8 +123,11 @@ const TrpcClientProvider = (props: {
       },
       queryCache: new QueryCache({
         onError: (error, query) => {
-          // The screen that issued the query shows the private-spar notice itself.
-          if (query.meta?.explainsPrivateSpar === true && isPrivateSparError(error)) {
+          // The screen that issued the query shows the private battle notice itself.
+          if (
+            query.meta?.explainsPrivateBattle === true &&
+            privateBattleReason(error)
+          ) {
             return;
           }
           handleTrpcError(error, "query");

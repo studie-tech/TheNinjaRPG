@@ -16,8 +16,8 @@ import { useBattleReplay } from "@/hooks/useBattleReplay";
 import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as ContentBox from "@/layout/ContentBox";
 import * as globalAudio from "@/layout/GlobalAudioProvider";
+import { PRIVATE_COMMANDER_MESSAGE, PRIVATE_SPAR_MESSAGE } from "@/libs/battlePrivacy";
 import { captureBattleReplay, createBattleReplayRecorder } from "@/libs/combat/replay";
-import { PRIVATE_SPAR_MESSAGE } from "@/libs/sparPrivacy";
 import { BattleLogScreen } from "@/screens/battlelog/BattleLogScreen";
 import { BattleReplayPlayer } from "@/screens/battlelog/BattleReplay";
 import * as ReplayField from "@/screens/battlelog/BattleReplayField";
@@ -677,6 +677,16 @@ it("pauses replay while the full log continues receiving live actions", async ()
   expect(selectedAction(view)).toBe("2");
   expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
   expect(view.queryByRole("region", { name: "Action log" })).toBeNull();
+});
+
+it("explains a private War Commander link without showing the log or replay", async () => {
+  const refuse = () => {
+    throw new Error(PRIVATE_COMMANDER_MESSAGE);
+  };
+  const { view } = setup({ readReplay: refuse, readHistory: refuse });
+  await view.findByText("This War Commander fight is private");
+  expect(view.queryByRole("tab", { name: "Log" })).toBeNull();
+  expect(view.queryByRole("region", { name: "Action timeline" })).toBeNull();
 });
 
 it("explains a private spar instead of loading its replay or log", async () => {

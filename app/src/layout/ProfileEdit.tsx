@@ -178,7 +178,7 @@ export function ProfileEdit() {
           title: "Combat preferences",
           description: "Wake behavior, elements and battle rules",
           keywords:
-            "wake up automatically for actions waking auto combat damage generals description sleep awake hospital",
+            "wake up automatically for actions waking auto combat damage generals description sleep awake hospital war commander privacy battle logs",
           icon: Swords,
           content: (
             <>

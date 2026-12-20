@@ -305,7 +305,6 @@ import { fetchAllGameSettings } from "@/queries/profile";
 import { fetchQuestEntryInventory, listVisibleRaidQuests } from "@/queries/quests";
 import { findSectorWithVillage } from "@/queries/shrine";
 import { fetchUserSkills } from "@/queries/skillTree";
-import { findSparChallengeForBattle } from "@/queries/sparring";
 import { fetchActiveTerritoryWar } from "@/queries/territoryWar";
 import { fetchUserSectorVillageAccess } from "@/queries/village";
 import {
@@ -336,6 +335,10 @@ import {
   prepareActionReadiness,
 } from "@/server/utils/actionReadiness";
 import { commitBattleAdmission, runBattleWrites } from "@/server/utils/battleAdmission";
+import {
+  assertBattleViewable,
+  privateBattlesHiddenFrom,
+} from "@/server/utils/battleSpectating";
 import { fetchAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
 import { fetchBattlefieldAssets } from "@/server/utils/caches/battlefieldAssets";
 import { jutsuDefinitions } from "@/server/utils/caches/jutsuDefinitions";
@@ -357,10 +360,6 @@ import {
 import { fetchSanninRankedPlayers } from "@/server/utils/ranked";
 import { fetchPublishedSectorMap } from "@/server/utils/sectorMap";
 import { flushSafe } from "@/server/utils/sentry";
-import {
-  assertSparViewable,
-  privateSparsHiddenFrom,
-} from "@/server/utils/sparSpectating";
 import { hasDueTimedJob, settleDueTimedQueues } from "@/server/utils/userQueue";
 import {
   ensureVillageDutyShift,
@@ -437,13 +436,18 @@ export const combatRouter = createTRPCRouter({
         // Fighters poll their own battle; anyone else is a spectator.
         if (
           attempts === 1 &&
-          SPARRING_BATTLE_TYPES.includes(userBattle.battleType) &&
+          (userBattle.extraState.privateWarCampUserId ||
+            SPARRING_BATTLE_TYPES.includes(userBattle.battleType)) &&
           !userBattle.usersState.some(
             (u) => u.userId === ctx.userId || u.controllerId === ctx.userId,
           )
         ) {
-          const spar = await findSparChallengeForBattle(ctx.drizzle, userBattle.id);
-          await assertSparViewable(ctx.drizzle, ctx.userId, spar);
+          await assertBattleViewable(
+            ctx.drizzle,
+            ctx.userId,
+            userBattle.id,
+            userBattle.extraState.privateWarCampUserId,
+          );
         }
         const replay = createBattleReplayRecorder(userBattle);
         const stateBaseline = captureCombatStateUpdate(userBattle);
@@ -633,11 +637,10 @@ export const combatRouter = createTRPCRouter({
       z.object({ battleId: z.string(), cursor: z.number().int().min(-2).nullish() }),
     )
     .query(async ({ ctx, input }) => {
-      const [entries, spar] = await Promise.all([
+      const [entries] = await Promise.all([
         listBattleReplay(ctx.drizzle, input.battleId, input.cursor ?? -2),
-        findSparChallengeForBattle(ctx.drizzle, input.battleId),
+        assertBattleViewable(ctx.drizzle, ctx.userId, input.battleId),
       ]);
-      await assertSparViewable(ctx.drizzle, ctx.userId, spar);
       const hasMore = entries.length > 100;
       const page = entries.slice(0, 100);
       return {
@@ -687,11 +690,10 @@ export const combatRouter = createTRPCRouter({
         conditions.push(notInArray(battleAction.actionId, basicActionIds));
       }
 
-      const [entries, spar] = await Promise.all([
+      const [entries] = await Promise.all([
         listBattleActionForGetBattleEntries(ctx.drizzle, limit, input, conditions),
-        findSparChallengeForBattle(ctx.drizzle, input.battleId),
+        assertBattleViewable(ctx.drizzle, ctx.userId, input.battleId),
       ]);
-      await assertSparViewable(ctx.drizzle, ctx.userId, spar);
       return entries;
     }),
   getGraph: protectedProcedure
@@ -721,12 +723,11 @@ export const combatRouter = createTRPCRouter({
     .meta({ mcp: { description: "Get specific battle history entry" } })
     .input(z.object({ battleId: z.string() }))
     .query(async ({ ctx, input }) => {
-      // The fighters and results of a private spar are as private as its log.
-      const [result, spar] = await Promise.all([
+      // The fighters and results of a private battle are as private as its log.
+      const [result] = await Promise.all([
         findBattleHistoryForGetBattleHistoryEntry(ctx.drizzle, input),
-        findSparChallengeForBattle(ctx.drizzle, input.battleId),
+        assertBattleViewable(ctx.drizzle, ctx.userId, input.battleId),
       ]);
-      await assertSparViewable(ctx.drizzle, ctx.userId, spar);
       return result ?? null;
     }),
   getBattleHistory: protectedProcedure
@@ -744,30 +745,32 @@ export const combatRouter = createTRPCRouter({
     )
     .query(async ({ ctx, input }) => {
       const userId = input.userId || ctx.userId;
-      const mayIncludeSpars =
+      const mayIncludePrivateBattles =
         !input.combatTypes ||
-        input.combatTypes.some((type) => SPARRING_BATTLE_TYPES.includes(type));
-      // Fetch the unfiltered listing alongside the viewer's role check: self-history,
-      // non-sparring filters, moderators, and pages without sparring rows finish in one
-      // round trip; only an outsider whose page (including its lookahead row) touches a
-      // spar re-queries with privacy filtering.
-      const [hidePrivateSparsFrom, unfiltered] = await Promise.all([
-        mayIncludeSpars
-          ? privateSparsHiddenFrom(ctx.drizzle, ctx.userId, userId)
+        input.combatTypes.some(
+          (type) => type === "SHRINE_WAR" || SPARRING_BATTLE_TYPES.includes(type),
+        );
+      // Only re-read with spectator filters when the page or its lookahead may hide a fight.
+      const [viewerId, unfiltered] = await Promise.all([
+        mayIncludePrivateBattles
+          ? privateBattlesHiddenFrom(ctx.drizzle, ctx.userId, userId)
           : undefined,
         listBattleHistoryForGetBattleHistory(ctx.drizzle, userId, input),
       ]);
-      const mayContainPrivateSpar =
-        hidePrivateSparsFrom !== undefined &&
+      const needsFiltering =
+        viewerId &&
         unfiltered.some(
-          (row) => !row.battleType || SPARRING_BATTLE_TYPES.includes(row.battleType),
+          (row) =>
+            row.privateWarCamp ||
+            !row.battleType ||
+            SPARRING_BATTLE_TYPES.includes(row.battleType),
         );
-      const results = mayContainPrivateSpar
+      const results = needsFiltering
         ? await listBattleHistoryForGetBattleHistory(
             ctx.drizzle,
             userId,
             input,
-            hidePrivateSparsFrom,
+            viewerId,
           )
         : unfiltered;
       const hasMore = results.length > input.limit;
@@ -832,6 +835,13 @@ export const combatRouter = createTRPCRouter({
               updatedQuestIds: [],
             }
           : { updateClient: true };
+      }
+      // Actionless polls can also return playback. Only the fighter may drive a private camp.
+      if (
+        battle.extraState.privateWarCampUserId &&
+        battle.extraState.privateWarCampUserId !== suid
+      ) {
+        return { updateClient: false, notification: "You are not in this battle" };
       }
       // Manual choices belong to the displayed snapshot, including requests from older tabs.
       if (input.actionId !== undefined && input.version !== battle.version) {
@@ -2236,12 +2246,17 @@ const runAfterResponse = (task: () => Promise<unknown>) => {
  */
 const notifyBattleLogs = (
   pusher: ReturnType<typeof getServerPusher>,
-  battle: { id: string; version: number },
+  battle: Pick<CompleteBattle, "id" | "version" | "extraState">,
   logEntries: BattleLogEntry[],
   finished: boolean,
   stateUpdate?: CombatStateUpdate,
 ) => {
   const state = { version: battle.version, ...(finished ? { finished: true } : {}) };
+  // Public socket channels may only signal a refresh for a private fight.
+  if (battle.extraState.privateWarCampUserId) {
+    void pusher.trigger(battle.id, "event", { ...state, logEntries: null });
+    return;
+  }
   const update = {
     ...state,
     ...(logEntries.length ? { logEntries: superjson.serialize(logEntries) } : {}),
@@ -3936,6 +3951,12 @@ export const initiateBattle = async (
   )
     extraState.resourceSiloWindowId = siloWindow.id;
 
+  // Freeze consent for this fight so sharing a later clear cannot expose an earlier one.
+  const privateWarCampUserId =
+    info.warCamp && actionActor?.hideWarCommanderBattles
+      ? actionActor.userId
+      : undefined;
+
   // The battle as stored; a start that requests it returns it masked for its actor.
   let startedBattle: CompleteBattle | undefined;
   /**
@@ -3985,6 +4006,7 @@ export const initiateBattle = async (
           hunting: info.hunting,
           questBattleSource: info.questBattleSource,
           warCamp: info.warCamp,
+          privateWarCampUserId,
           aiEncounter: info.warCamp ? true : undefined,
           territoryWar: territoryWarEvent
             ? { id: territoryWarEvent.id, competitors: territoryCompetitors }
@@ -4012,6 +4034,7 @@ export const initiateBattle = async (
           targetIds,
           battleId,
           battleType,
+          !!privateWarCampUserId,
         ),
       () =>
         updateUserDataForCreateBattle(

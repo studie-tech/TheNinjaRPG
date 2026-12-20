@@ -82,6 +82,7 @@ import {
   serverError,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
+import { battleViewRestriction } from "@/server/utils/battleSpectating";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import { scheduleDiscordSync } from "@/server/utils/discord/sync";
 import { offsetPage } from "@/server/utils/pagination";
@@ -425,6 +426,9 @@ export const reportsRouter = createTRPCRouter({
               context: [],
             };
           case "battle_log": {
+            // Only snapshot the log for someone allowed to read it.
+            if (await battleViewRestriction(ctx.drizzle, ctx.userId, input.system_id))
+              return { infraction: undefined, context: [] };
             const battle = await loadBattleModerationEvidence(
               ctx.drizzle,
               input.system_id,

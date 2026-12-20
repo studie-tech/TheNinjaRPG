@@ -6,7 +6,7 @@ import * as Sentry from "@sentry/nextjs";
 import { stripQueryMetricUserAttributes } from "@/libs/queryTelemetry";
 import { RATE_LIMIT_MESSAGES } from "@/libs/rateLimitMessages";
 import { SENTRY_BASE_OPTIONS } from "@/libs/sentryOptions";
-import { PRIVATE_SPAR_MESSAGE } from "@/libs/sparPrivacy";
+import { PRIVATE_COMMANDER_MESSAGE, PRIVATE_SPAR_MESSAGE } from "@/libs/battlePrivacy";
 
 Sentry.init({
   ...SENTRY_BASE_OPTIONS,
@@ -25,6 +25,8 @@ Sentry.init({
     // A non-fighter opening a private spar's log. UX: the battle log screen explains that
     // the spar is private; profile histories omit other players' private spars.
     PRIVATE_SPAR_MESSAGE,
+    // Private Commander fights use the same lock notice and are omitted from public history.
+    PRIVATE_COMMANDER_MESSAGE,
     // Stale client after a deployment: the router state tree's last element used
     // to be a boolean and is now a number, so a browser still running the
     // previous build fails Next's schema check on every RSC request. UX: the

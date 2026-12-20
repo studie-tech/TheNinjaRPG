@@ -9,7 +9,7 @@ import {
   userRequest,
   warAlly,
 } from "@/drizzle/schema";
-import { PRIVATE_SPAR_MESSAGE } from "@/libs/sparPrivacy";
+import { PRIVATE_SPAR_MESSAGE } from "@/libs/battlePrivacy";
 import { executeRowsForGET7 } from "@/queries/cleaner";
 import { combatRouter } from "@/server/api/routers/combat";
 import { secondsFromNow } from "@/utils/time";
@@ -151,6 +151,33 @@ describeWithDatabase("spar spectator consent", () => {
       "public",
       "private",
     ]);
+  });
+
+  it("does not count a private Commander lookahead toward a history cursor", async () => {
+    const database = await getTestDatabase();
+    await database.insert(battleHistory).values(
+      ["private-camp", "shrine"].map((battleId, index) => ({
+        battleId,
+        attackedId: "challenger",
+        defenderId: "guardian",
+        battleType: "SHRINE_WAR" as const,
+        createdAt: new Date(1000 * index),
+        privateWarCamp: index === 0,
+      })),
+    );
+    const outsider = await callerFor(combatRouter, "outsider");
+    const page = await outsider.getBattleHistory({ userId: "challenger", limit: 1 });
+    expect(page.data.map((row) => row.battleId)).toEqual(["shrine"]);
+    expect(page.nextCursor).toBeUndefined();
+    for (const id of ["challenger", "moderator"]) {
+      const viewer = await callerFor(combatRouter, id);
+      expect((await viewer.getBattleHistory({ userId: "guardian" })).data).toHaveLength(
+        2,
+      );
+      expect(
+        (await viewer.getBattleHistoryEntry({ battleId: "private-camp" }))?.battleId,
+      ).toBe("private-camp");
+    }
   });
 
   it("pages another player's history without counting hidden private spars", async () => {

@@ -18,13 +18,16 @@ import {
   village,
   war,
   warAlly,
+  warCamp,
   warMercenary,
 } from "@/drizzle/schema";
+import { PRIVATE_COMMANDER_MESSAGE } from "@/libs/battlePrivacy";
 import { updateUser } from "@/libs/combat/database";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import { Pusher, type PusherClient } from "@/libs/pusher";
 import { fetchBattle } from "@/queries/combat";
-import { initiateBattle } from "@/server/api/routers/combat";
+import { combatRouter, initiateBattle } from "@/server/api/routers/combat";
+import { profileRouter } from "@/server/api/routers/profile";
 import { warRouter } from "@/server/api/routers/war";
 import { claimDailyQuestSlot } from "@/server/utils/questAssignment";
 import { SimpleObjective } from "@/validators/objectives";
@@ -36,6 +39,7 @@ import {
   insertQuests,
   insertUsers,
 } from "../../../../setup/factories";
+import { stubRateLimitTransport } from "../../../../setup/rateLimit";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -66,6 +70,7 @@ describeWithDatabase("war participation requires deliberate war activity", () =>
       territoryWar,
       warMercenary,
       warAlly,
+      warCamp,
       war,
       village,
       userData,
@@ -109,6 +114,75 @@ describeWithDatabase("war participation requires deliberate war activity", () =>
     await insertDefaultAiProfile();
   });
   afterEach(() => vi.restoreAllMocks());
+
+  it.each([false, true])(
+    "freezes War Commander privacy at admission (private %s)",
+    async (isPrivate) => {
+      stubRateLimitTransport();
+      const db = await getTestDatabase();
+      await db
+        .update(userData)
+        .set({ isAi: true, isWarCamp: true })
+        .where(eq(userData.userId, defenderId));
+      await db.insert(warCamp).values({
+        id: "camp",
+        warId: "active-war",
+        sector: 100,
+        guardianId: defenderId,
+        startsAt: new Date(Date.now() - 60000),
+        endsAt: new Date(Date.now() + 3600000),
+      });
+      const profile = callerForDatabase(profileRouter, attackerId, db);
+      if (isPrivate)
+        expect(
+          await profile.updatePreferences({ hideWarCommanderBattles: true }),
+        ).toMatchObject({
+          success: true,
+          userPatch: { hideWarCommanderBattles: true },
+        });
+      const started = await callerForDatabase(warRouter, attackerId, db).attackWarCamp({
+        campId: "camp",
+      });
+      expect(started.success, started.message).toBe(true);
+      if (!("battleId" in started) || !started.battleId)
+        throw new Error(started.message);
+      const { battleId } = started;
+      await profile.updatePreferences({ hideWarCommanderBattles: !isPrivate });
+      const owner = callerForDatabase(combatRouter, attackerId, db);
+      const viewer = callerForDatabase(combatRouter, "other", db);
+      expect((await owner.getBattleReplay({ battleId })).entries).toHaveLength(1);
+      expect((await owner.getBattleHistory({})).data[0]?.privateWarCamp).toBe(
+        isPrivate,
+      );
+      if (isPrivate) {
+        await expect(viewer.getBattle({ battleId })).rejects.toThrow(
+          PRIVATE_COMMANDER_MESSAGE,
+        );
+        await expect(viewer.getBattleReplay({ battleId })).rejects.toThrow(
+          PRIVATE_COMMANDER_MESSAGE,
+        );
+        await expect(viewer.getBattleEntries({ battleId })).rejects.toThrow(
+          PRIVATE_COMMANDER_MESSAGE,
+        );
+        await expect(viewer.getBattleHistoryEntry({ battleId })).rejects.toThrow(
+          PRIVATE_COMMANDER_MESSAGE,
+        );
+        expect(await viewer.performAction({ battleId })).toEqual({
+          updateClient: false,
+          notification: "You are not in this battle",
+        });
+      } else {
+        expect((await viewer.getBattleReplay({ battleId })).entries).toHaveLength(1);
+      }
+      for (const userId of [attackerId, defenderId]) {
+        const page = await viewer.getBattleHistory({
+          userId,
+          combatTypes: ["SHRINE_WAR"],
+        });
+        expect(page.data).toHaveLength(isPrivate ? 0 : 1);
+      }
+    },
+  );
 
   it.each([
     {

@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import type { BattleType } from "@/drizzle/constants";
-import { battle, tournamentMatch, userRequest } from "@/drizzle/schema";
+import { battle, battleHistory, tournamentMatch, userRequest } from "@/drizzle/schema";
+import { executeRowsForGET2 } from "@/queries/cleaner";
 import { combatRouter } from "@/server/api/routers/combat";
 import { makeCompleteBattle, makeUser } from "../../../../setup/combat";
 import { interceptExecute } from "../../../../setup/statements";
@@ -15,7 +16,46 @@ import {
 
 describeWithDatabase("combat.listOngoingBattles", () => {
   beforeEach(async () => {
-    await resetTables(battle, tournamentMatch, userRequest);
+    await resetTables(battle, battleHistory, tournamentMatch, userRequest);
+  });
+
+  it("omits private War Commander fights before paginating shrine battles", async () => {
+    const database = await getTestDatabase();
+    await database
+      .insert(battle)
+      .values([fixture("camp", "SHRINE_WAR", 2), fixture("shrine", "SHRINE_WAR", 1)]);
+    await database.insert(battleHistory).values({
+      battleId: "camp",
+      battleType: "SHRINE_WAR",
+      attackedId: "a",
+      defenderId: "guardian",
+      privateWarCamp: true,
+    });
+    // A long-running fight can outlive the short retention period for shrine logs.
+    await database
+      .update(battleHistory)
+      .set({ createdAt: new Date(Date.now() - 13 * 3600000) });
+    await executeRowsForGET2(
+      database,
+      [
+        "SPARRING",
+        "CLAN_BATTLE",
+        "TOURNAMENT",
+        "RANKED_SPARRING",
+        "KAGE_PVP",
+        "COMBAT",
+        "RANKED_PVP",
+        "QUICK_PVP",
+      ],
+      1000,
+    );
+    expect(await database.query.battleHistory.findFirst()).toBeDefined();
+    const caller = await listCaller();
+    expect(
+      (await caller.listOngoingBattles({ battleType: "SHRINE_WAR", limit: 1 })).map(
+        (row) => row.id,
+      ),
+    ).toEqual(["shrine"]);
   });
 
   for (const battleType of ["SPARRING", "RANKED_SPARRING"] as const) {

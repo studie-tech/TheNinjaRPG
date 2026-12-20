@@ -71,6 +71,7 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
     preferredGeneral2: u.preferredGeneral2,
     primaryElement: u.primaryElement,
     showBattleDescription: u.showBattleDescription,
+    hideWarCommanderBattles: u.hideWarCommanderBattles,
     showPvpRecord: u.showPvpRecord,
     // The active jutsu loadout and its rules, kept current by loadout and rule switches.
     aiProfileId: u.aiProfileId,
@@ -154,8 +155,11 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
   });
 
   // Update highest preferences
-  const { mutateAsync: updatePreferences, isPending: isUpdatingPreferences } =
-    api.profile.updatePreferences.useMutation();
+  const {
+    mutateAsync: updatePreferences,
+    isPending: isUpdatingPreferences,
+    variables: pendingPreferences,
+  } = api.profile.updatePreferences.useMutation();
 
   // Update form when the stored preferences change, keeping unsaved edits otherwise
   const storedGeneral1 = userData?.preferredGeneral1;
@@ -363,17 +367,38 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
                 }}
               />
               <Label htmlFor="show-pvp-record">Show PvP record on profile</Label>
-              {isUpdatingPreferences && (
-                <span
-                  role="status"
-                  aria-live="polite"
-                  className="inline-flex items-center gap-1 text-muted-foreground text-sm"
-                >
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  Saving
-                </span>
-              )}
+              {isUpdatingPreferences &&
+                pendingPreferences?.showPvpRecord !== undefined && <SavingPreference />}
             </div>
+            <br />
+            <div
+              className="flex min-h-8 items-center gap-2"
+              aria-busy={isUpdatingPreferences}
+            >
+              <Switch
+                id="private-war-commander"
+                checked={userData?.hideWarCommanderBattles ?? false}
+                disabled={isUpdatingPreferences}
+                aria-describedby="private-war-commander-hint"
+                onCheckedChange={(checked) => {
+                  void onSubmit({ hideWarCommanderBattles: checked });
+                }}
+              />
+              <Label htmlFor="private-war-commander">
+                Keep War Commander fights private
+              </Label>
+              {isUpdatingPreferences &&
+                pendingPreferences?.hideWarCommanderBattles !== undefined && (
+                  <SavingPreference />
+                )}
+            </div>
+            <p
+              id="private-war-commander-hint"
+              className="text-muted-foreground mt-1 text-sm"
+            >
+              Only you and moderators can watch these fights or see their history, logs
+              and replays. Applies to fights you start while this is on.
+            </p>
             <br />
             <div className="flex min-h-8 items-center gap-2">
               <Switch
@@ -512,3 +537,14 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
     </div>
   );
 };
+
+const SavingPreference = () => (
+  <span
+    role="status"
+    aria-live="polite"
+    className="text-muted-foreground inline-flex items-center gap-1 text-sm"
+  >
+    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+    Saving
+  </span>
+);

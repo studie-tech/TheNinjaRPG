@@ -140,6 +140,7 @@ export const updateUserPreferencesSchema = z
     tutorialOn: z.boolean().optional(),
     defaultAutoCombat: z.boolean().optional(),
     defaultPvpAutoCombat: z.boolean().optional(),
+    hideWarCommanderBattles: z.boolean().optional(),
     showPvpRecord: z.boolean().optional(),
     playsAsPlayer: z.boolean().optional(),
     // How much the story dock points at the next chapter and at new systems

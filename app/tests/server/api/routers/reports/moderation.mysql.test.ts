@@ -711,6 +711,45 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     ).toBe(true);
   });
 
+  it("keeps a private Commander log out of unauthorized reports and case details", async () => {
+    const db = await getTestDatabase();
+    await db.insert(battleHistory).values({
+      battleId: "private-camp",
+      attackedId: "target",
+      defenderId: "guardian",
+      battleType: "SHRINE_WAR",
+      privateWarCamp: true,
+    });
+    const input = {
+      ...reportInput,
+      system: "battle_log" as const,
+      system_id: "private-camp",
+    };
+    const reporter = callerForDatabase(reportsRouter, "reporter", db);
+    expect((await reporter.create(input)).success).toBe(false);
+    expect(await db.query.userReport.findFirst()).toBeUndefined();
+    vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
+      decision: {
+        outcome: "REPORT_CLEARED",
+        missingEvidence: [],
+        reasoning: "Context",
+      },
+      aiInterpretation: "Summary",
+    });
+    const fighter = callerForDatabase(reportsRouter, "target", db);
+    expect(
+      (await fighter.create({ ...input, reported_userId: "reporter" })).success,
+    ).toBe(true);
+    const report = await db.query.userReport.findFirst();
+    expect(
+      (await reporter.get({ id: report!.id }))?.report.infraction,
+    ).not.toHaveProperty("moderationEvidence.battle");
+    const staff = callerForDatabase(reportsRouter, "staff", db);
+    expect((await staff.get({ id: report!.id }))?.report.infraction).toHaveProperty(
+      "moderationEvidence.battle",
+    );
+  });
+
   it("retains all bounded battle participants and outcomes, including fighters without actions", async () => {
     const db = await getTestDatabase();
     await db.insert(battleHistory).values([
