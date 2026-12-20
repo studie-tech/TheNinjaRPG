@@ -1,7 +1,7 @@
 import { useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { getMutationKey } from "@trpc/react-query";
 import { useAtomValue, useStore } from "jotai";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { useConsumeItem } from "@/hooks/useItemActions";
@@ -34,6 +34,7 @@ export const PreparedCombatHealing = ({
 }) => {
   const {
     data: user,
+    status: profileStatus,
     timeDiff,
     refreshUser,
   } = useUserDataSelector(selectHealingProfile);
@@ -93,20 +94,30 @@ export const PreparedCombatHealing = ({
     },
   });
 
-  if (!pools) return null;
-  // The item may have been spent. Retry only the read, even if the stack is gone.
-  if (healStatus === "stale" || healStatus === "refreshing")
+  const [isRetryingSettlement, setIsRetryingSettlement] = useState(false);
+  const isRefreshing = isRetryingSettlement || healStatus === "refreshing";
+  // A failed settlement read leaves the profile in this battle before a stack is selected.
+  const settlementFailed = profileStatus === "error" && user?.battleId === battleId;
+  if (!pools && !settlementFailed) return null;
+  // Retry only the profile read, including when a spent stack is gone.
+  if (!pools || healStatus === "stale" || isRefreshing)
     return (
       <div className="col-span-full flex flex-col gap-1">
         <Button
           className="min-h-[44px] w-full"
-          disabled={healStatus === "refreshing"}
+          disabled={isRefreshing}
           onClick={async () => {
+            if (settlementFailed) {
+              setIsRetryingSettlement(true);
+              await refreshUser();
+              setIsRetryingSettlement(false);
+              return;
+            }
             setHealStatus("refreshing");
             onHealingProfile(await refreshUser());
           }}
         >
-          {healStatus === "refreshing" ? "Refreshing HP…" : "Refresh HP"}
+          {isRefreshing ? "Refreshing HP…" : "Refresh HP"}
         </Button>
         <span className="text-sm" role="status">
           Could not load your current HP.

@@ -726,6 +726,75 @@ describe("combat result screen", () => {
     },
   );
 
+  const makePreparedHealingResult = () => {
+    const settlement = new Date();
+    const item = {
+      name: "Potion",
+      itemType: "CONSUMABLE",
+      hidden: false,
+      requiredSkillId: null,
+      updatedAt: new Date(settlement.getTime() - 5000),
+      effects: [makeTag("heal", { power: 15, poolsAffected: ["Health"] })],
+    };
+    const first = makeBattleUserItem({
+      id: "first",
+      itemId: "potion",
+      equipped: "ITEM_1",
+    });
+    const second = makeBattleUserItem({
+      id: "second",
+      itemId: "potion",
+      equipped: "ITEM_2",
+    });
+    const battle = makeOpenWorldPvpBattle();
+    battle.usersState[0]!.preparedHealingStacks = [first, second];
+    getDefaultStore().set(userBattleAtom, battle);
+    const finished = {
+      battle,
+      result: result({ preparedHealingSettlement: settlement }),
+      isPending: false,
+    };
+    const player = {
+      ...state.profile,
+      status: "AWAKE",
+      stealthCooldownAt: settlement,
+      regenAt: settlement,
+      regeneration: 0,
+      curHealth: 50,
+      maxHealth: 100,
+      items: [
+        { ...first, item, quantity: 2 },
+        { ...second, item },
+      ],
+    };
+    return { finished, player, settlement, first, item };
+  };
+
+  it("retries a failed settlement read in place before offering the prepared potion", async () => {
+    const { finished, player } = makePreparedHealingResult();
+    stub(consumptionCache, "useItemConsumptionCacheUpdate", () => ({}));
+    const pending = deferred<boolean>();
+    const refreshUser = vi.fn(() => pending.promise);
+    const cached = { ...state.profile, battleId: "another-battle", items: [] };
+    const context = { data: cached, status: "error", timeDiff: 0, refreshUser };
+    mockUserContextValue(() => context);
+    const { view, rerender } = mount(finished);
+    expect(view.queryByText("Refresh HP")).toBeNull();
+
+    cached.battleId = finished.battle.id;
+    rerender(finished);
+    fireEvent.click(view.getByRole("button", { name: "Refresh HP" }));
+    expect(view.getByText("Refreshing HP…").hasAttribute("disabled")).toBe(true);
+    expect(view.queryByText("Use Potion")).toBeNull();
+    expect(refreshUser).toHaveBeenCalledTimes(1);
+
+    mockUserContextValue(() => ({ ...context, data: player, status: "success" }));
+    pending.resolve(true);
+    await view.findByRole("button", { name: "Use Potion" });
+    expect(state.consume).not.toHaveBeenCalled();
+    expect(state.push).not.toHaveBeenCalled();
+  });
+
   it.each([
     { applied: true, refreshed: false, lost: false },
     { applied: false, refreshed: true, lost: false },
@@ -735,46 +804,7 @@ describe("combat result screen", () => {
   ])(
     "keeps the prepared stack and HP recovery across layout changes %j",
     async ({ applied, refreshed, lost }) => {
-      const settlement = new Date();
-      const item = {
-        name: "Potion",
-        itemType: "CONSUMABLE",
-        hidden: false,
-        requiredSkillId: null,
-        updatedAt: new Date(settlement.getTime() - 5000),
-        effects: [makeTag("heal", { power: 15, poolsAffected: ["Health"] })],
-      };
-      const first = makeBattleUserItem({
-        id: "first",
-        itemId: "potion",
-        equipped: "ITEM_1",
-      });
-      const second = makeBattleUserItem({
-        id: "second",
-        itemId: "potion",
-        equipped: "ITEM_2",
-      });
-      const battle = makeOpenWorldPvpBattle();
-      battle.usersState[0]!.preparedHealingStacks = [first, second];
-      getDefaultStore().set(userBattleAtom, battle);
-      const finished = {
-        battle,
-        result: result({ preparedHealingSettlement: settlement }),
-        isPending: false,
-      };
-      const player = {
-        ...state.profile,
-        status: "AWAKE",
-        stealthCooldownAt: settlement,
-        regenAt: settlement,
-        regeneration: 0,
-        curHealth: 50,
-        maxHealth: 100,
-        items: [
-          { ...first, item, quantity: 2 },
-          { ...second, item },
-        ],
-      };
+      const { finished, player, settlement, first, item } = makePreparedHealingResult();
       const profile = deferred<boolean>();
       const inventory = deferred();
       const updateConsumption = vi.fn(() => inventory.promise);
