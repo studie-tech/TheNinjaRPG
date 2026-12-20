@@ -390,26 +390,35 @@ describeWithDatabase("NPC ally battle initiation", () => {
   });
 
   it.each([
-    ["wait", 1, "Lost"],
-    ["wait", 2, "Won"],
-    ["stun in batch", 1, "Lost"],
-    ["stun in batch", 2, "Won"],
-    ["stun before enemy", 1, "Lost"],
-    ["stun before enemy", 2, "Won"],
-    ["poll before enemy", 1, "Lost"],
-    ["stun on poll", 1, "Lost"],
-    ["stun on poll", 2, "Won"],
+    ["wait", 1, 2, "Lost"],
+    ["wait", 2, 2, "Won"],
+    ["stun in batch", 1, 2, "Lost"],
+    ["stun in batch", 2, 2, "Won"],
+    ["stun before enemy", 1, 2, "Lost"],
+    ["stun before enemy", 2, 2, "Won"],
+    ["poll before enemy", 1, 2, "Lost"],
+    ["stun on poll", 1, 2, "Lost"],
+    ["stun on poll", 2, 2, "Won"],
+    ["toggle before poll", 1, 2, "Lost"],
+    ["stun in batch", 1, 3, "Lost"],
+    ["stun in batch", 2, 3, undefined],
+    ["stun on poll", 1, 3, "Lost"],
+    ["stun on poll", 2, 3, undefined],
   ] as const)(
-    "settles defense turns before another attack (%s, damage cast round %i)",
-    async (mode, createdRound, outcome) => {
-      const idle = mode === "stun on poll" || mode === "poll before enemy";
+    "settles defense turns before another attack (%s, damage cast round %i, deadline %i)",
+    async (mode, createdRound, deadline, outcome) => {
+      const idle =
+        mode === "stun on poll" ||
+        mode === "poll before enemy" ||
+        mode === "toggle before poll";
       const enemyPending = mode === "stun before enemy" || mode === "poll before enemy";
-      const { client, saved, hero, guide, enemy } = await startDefense(2);
+      const { client, saved, hero, guide, enemy } = await startDefense(deadline);
       Object.assign(enemy, { round: 2, actionPoints: 0, longitude: 2, latitude: 0 });
       Object.assign(hero, { round: 1, isAutoCombat: false, longitude: 0, latitude: 0 });
       Object.assign(guide, { round: 1, longitude: 1, latitude: 0 });
-      if (enemyPending) {
+      if (enemyPending)
         Object.assign(enemy, { round: 1, actionPoints: 100, longitude: 8 });
+      if (enemyPending || deadline === 3) {
         for (const profile of Object.values(saved.extraState.aiProfiles)) {
           profile.rules = [
             AiRule.parse({ conditions: [], action: { type: "end_turn" } }),
@@ -459,12 +468,19 @@ describeWithDatabase("NPC ally battle initiation", () => {
         .where(eq(battle.id, saved.id));
       const api = await callerFor(combatRouter, "hero");
       if (idle) {
+        if (mode === "toggle before poll") {
+          const toggle = await api.toggleAutoCombat({
+            battleId: saved.id,
+            enabled: true,
+          });
+          expect(toggle.success).toBe(true);
+        }
         expect(await api.performAction({ battleId: saved.id })).toEqual({
           updateClient: true,
         });
         const response = await api.getBattle({ battleId: saved.id });
         expect(response.result?.outcome).toBe(outcome);
-        expect(response.battle?.round).toBe(2);
+        expect(response.battle?.round).toBe(outcome ? 2 : 3);
         return;
       }
       const response = await api.performAction({
@@ -475,12 +491,14 @@ describeWithDatabase("NPC ally battle initiation", () => {
         latitude: hero.latitude,
       });
       expect(response.result?.outcome).toBe(outcome);
-      expect(response.battleUpdate?.round).toBe(2);
+      expect(response.battleUpdate?.round).toBe(outcome ? 2 : 3);
       expect(
-        response.logEntries?.filter((entry) => entry.userId === targetActor.userId),
-      ).toHaveLength(1);
+        response.logEntries
+          ?.filter((entry) => entry.userId === targetActor.userId)
+          .map((entry) => entry.battleRound),
+      ).toEqual([2]);
       expect(response.logEntries?.some((entry) => entry.userId === enemy.userId)).toBe(
-        enemyPending && outcome === "Won",
+        (enemyPending && outcome === "Won") || !outcome,
       );
     },
   );

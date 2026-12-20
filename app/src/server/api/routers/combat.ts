@@ -476,7 +476,13 @@ export const combatRouter = createTRPCRouter({
           actionRound,
           expiredEffects,
           freedPuppets,
-        } = alignBattle(userBattle, actionRounds, ctx.userId);
+          idleEffects,
+        } = alignBattle(
+          userBattle,
+          actionRounds,
+          ctx.userId,
+          !hadActivity ? activeUser?.userId : null,
+        );
         const freedPuppetEffects: ActionEffect[] = freedPuppets.map(
           ({ targetUsername, creatorUsername }) => ({
             txt: `${targetUsername} breaks free from ${creatorUsername}'s puppet control!`,
@@ -492,16 +498,11 @@ export const combatRouter = createTRPCRouter({
         }
 
         // Calculate if the battle is over for this user, and if so update user DB
-        // On an idle turn the last damage tick can still kill an ally at the deadline.
-        const pendingProtectionTick =
-          userBattle.extraState.protection &&
-          (progressRound || changedActor) &&
-          !hadActivity &&
-          actId &&
-          activeUser;
-        let result = pendingProtectionTick
-          ? null
-          : calcBattleResult(userBattle, ctx.userId, userBattle.extraState.settings);
+        let result = calcBattleResult(
+          userBattle,
+          ctx.userId,
+          userBattle.extraState.settings,
+        );
 
         // The state this poll actually settles on. applyEffects hands back a
         // clone rather than mutating in place, so everything downstream of it
@@ -514,7 +515,9 @@ export const combatRouter = createTRPCRouter({
         const shouldTickEffects = battleOver || progressRound || changedActor;
         const history: Parameters<typeof createAction>[2] = [];
         if (shouldTickEffects && !hadActivity && actId && activeUser) {
-          const { newBattle, actionEffects } = applyEffects(userBattle, actId);
+          const { newBattle, actionEffects } = idleEffects
+            ? { newBattle: userBattle, actionEffects: idleEffects }
+            : applyEffects(userBattle, actId);
           advanceEncounterWave(newBattle, !!dungeonBattleOutcome(newBattle));
           settledBattle = newBattle;
           // Effects ticking on this poll can end the fight -- a lingering
@@ -889,7 +892,12 @@ export const combatRouter = createTRPCRouter({
         // Update the battle to the correct activeUserId & round. Default to current user
         const idleActorId =
           newBattle.updatedAt > newBattle.roundStartAt ? null : newBattle.activeUserId;
-        const beforeAction = alignBattle(newBattle, actionRounds, suid);
+        const beforeAction = alignBattle(
+          newBattle,
+          actionRounds,
+          suid,
+          actionPerformed ? idleActorId : null,
+        );
         const {
           actor,
           actionRound,
@@ -941,12 +949,9 @@ export const combatRouter = createTRPCRouter({
         let performedByUserId: string | undefined;
         let replayAction: BattleReplayAction | undefined;
         if (settleProtectionTurn) {
-          // Resolve the skipped actor's pending effects before judging survival.
           const skipped = newBattle.usersState.find((u) => u.userId === idleActorId);
-          if (skipped) {
-            const tick = applyEffects(newBattle, skipped.userId);
-            newBattle = tick.newBattle;
-            actionEffects.push(...tick.actionEffects);
+          if (skipped && beforeAction.idleEffects) {
+            actionEffects.push(...beforeAction.idleEffects);
             battleDescriptions.push(`${skipped.username} stands and does nothing.`);
             performedActionId = "wait";
             performedByUserId = skipped.userId;
@@ -2030,7 +2035,9 @@ export const combatRouter = createTRPCRouter({
             u.isAutoCombat = input.enabled;
           }
         });
-        userBattle.updatedAt = new Date();
+        // Protection uses updatedAt to decide whether the active actor already
+        // ticked their effects. A handover changes control without taking a turn.
+        if (!userBattle.extraState.protection) userBattle.updatedAt = new Date();
         userBattle.version = userBattle.version + 1;
 
         // Mutate
