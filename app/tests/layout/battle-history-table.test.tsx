@@ -41,6 +41,7 @@ const row = (id: number): Row => ({
   attackedId: "deleted",
   defenderId: "actor",
   battleType: "COMBAT",
+  privateWarCamp: false,
   attackerOutcome: null,
   defenderOutcome: id === 3 ? "Won" : null,
   outcome: id === 3 ? "Won" : null,
@@ -152,6 +153,31 @@ it("shows the listed player's result for each battle, and a dash where none was 
   expect(unrecorded?.textContent).toContain("—");
   expect(view.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(
     ["Attacker", "Defender", "Result", "Battle ID", "Date"],
+  );
+});
+
+it("marks a private War Commander fight in the fighter's history", () => {
+  queryClient.setQueryData(
+    getQueryKey(
+      testApi.combat.getBattleHistory,
+      { userId: "actor", limit: 20 },
+      "infinite",
+    ),
+    {
+      pages: [
+        {
+          data: [{ ...row(3), battleType: "SHRINE_WAR", privateWarCamp: true }, row(2)],
+        },
+      ],
+      pageParams: [undefined],
+    },
+  );
+  const view = mount({ userId: "actor", enabled: false });
+  expect(
+    view.getByText("Private War Commander fight").closest("tr")?.textContent,
+  ).toContain("battle-3");
+  expect(view.getByText("battle-2").closest("tr")?.textContent).not.toContain(
+    "Private",
   );
 });
 

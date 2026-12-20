@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import * as combat from "@/hooks/combat";
 import * as loadoutCache from "@/hooks/useJutsuLoadoutCacheUpdate";
@@ -11,12 +11,18 @@ import { mockUserContextValue } from "../setup/userContext";
 
 /** Whether a "Reset rules" request is running. */
 let resetting = false;
+const savePreferences = vi.fn();
+const refetchProfile = vi.fn();
+let profileAvailable = true;
 /** Setters returned for each stored auto-combat default. */
 let setAutoCombat = vi.fn();
 let setPvpAutoCombat = vi.fn();
 
 beforeEach(() => {
   resetting = false;
+  savePreferences.mockReset();
+  refetchProfile.mockReset();
+  profileAvailable = true;
   const mutation = {
     useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   };
@@ -25,18 +31,22 @@ beforeEach(() => {
     profile: {
       getPublicUser: {
         useQuery: () => ({
-          data: { aiProfileId: "ai", jutsus: [], items: [] },
+          data: profileAvailable ? { aiProfileId: "ai", jutsus: [], items: [] } : null,
+          refetch: refetchProfile,
           isPending: false,
         }),
       },
       updateBattleDescription: mutation,
-      updatePreferences: mutation,
+      updatePreferences: {
+        useMutation: () => ({ mutateAsync: savePreferences, isPending: false }),
+      },
     },
     ai: {
       updateAiProfile: {
         useMutation: () => ({ mutate: vi.fn(), isPending: resetting }),
       },
     },
+    train: { selectTrainedElement: mutation },
     jutsu: { getLoadouts: { useQuery: () => ({ data: [] }) } },
   });
   playerWithRules(null);
@@ -99,6 +109,9 @@ const playerWithRules = (aiProfileId: string | null) =>
           showBattleDescription: false,
           showPvpRecord: false,
           primaryElement: "Fire",
+          elementalMastery: {},
+          autoWakeUp: true,
+          hideWarCommanderBattles: false,
         },
         updateUser: vi.fn(),
       }) as never,
@@ -109,21 +122,70 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("opens on preferences and switches between the battle settings tabs", () => {
+it("groups the switches separately from attack stats, mastery and AI rules", () => {
   playerWithRules("ai");
   const view = render(<BattleSettingsEdit userId="actor" />);
-  expect(view.getByRole("tab", { name: "Preferences", selected: true })).toBeTruthy();
-  expect(view.getByText("Primary damage element")).toBeTruthy();
-  fireEvent.mouseDown(view.getByRole("tab", { name: "Settings" }));
-  expect(view.getByText("Show battle descriptions")).toBeTruthy();
-  expect(view.queryByText("Primary damage element")).toBeNull();
+  expect(view.getByRole("tab", { name: "Settings", selected: true })).toBeTruthy();
+  expect(view.getByRole("region", { name: "Display and privacy" })).toBeTruthy();
+  expect(view.getByRole("region", { name: "Auto combat" })).toBeTruthy();
+  expect(view.getByRole("region", { name: "Waking up" })).toBeTruthy();
+  const switches = view.getAllByRole("switch");
+  expect(switches).toHaveLength(7);
+  for (const control of switches) {
+    const hint = control.getAttribute("aria-describedby");
+    expect(hint && document.getElementById(hint)?.textContent).toBeTruthy();
+  }
+  expect(
+    view
+      .getByRole("switch", { name: "Keep War Commander fights private" })
+      .getAttribute("aria-checked"),
+  ).toBe("false");
+  expect(view.queryByRole("heading", { name: "Elemental Mastery" })).toBeNull();
   fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
   expect(view.getByText("AI profile editor")).toBeTruthy();
   // The rules belong to the active jutsu loadout, chosen right above them.
   expect(view.getByText("Jutsu loadout selector")).toBeTruthy();
   expect(view.getByText(/Rules for your active loadout/)).toBeTruthy();
-  fireEvent.mouseDown(view.getByRole("tab", { name: "Preferences" }));
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Stats & elements" }));
   expect(view.getByText("Primary damage element")).toBeTruthy();
+  expect(view.getByText("Elemental Mastery")).toBeTruthy();
+  expect(view.queryByRole("switch")).toBeNull();
+});
+
+it("keeps settings and mastery available when the AI profile needs a retry", () => {
+  profileAvailable = false;
+  const view = render(<BattleSettingsEdit userId="actor" />);
+  const wake = view.getByRole("switch", { name: "Wake automatically" });
+  fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
+  expect(view.getByRole("alert").textContent).toContain(
+    "Could not load your AI profile",
+  );
+  fireEvent.click(view.getByRole("button", { name: "Try again" }));
+  expect(refetchProfile).toHaveBeenCalledTimes(1);
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Stats & elements" }));
+  expect(view.getByRole("heading", { name: "Elemental Mastery" })).toBeTruthy();
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Settings" }));
+  expect(view.getByRole("switch", { name: "Wake automatically" })).toBe(wake);
+});
+
+it("shows a failed privacy save and clears it on a successful retry without a banner", async () => {
+  savePreferences
+    .mockResolvedValueOnce({ success: false, message: "Could not save this setting" })
+    .mockResolvedValueOnce({ success: true, message: "Updated preferences" });
+  const view = render(<BattleSettingsEdit userId="actor" />);
+  const privacy = view.getByRole("switch", {
+    name: "Keep War Commander fights private",
+  });
+  fireEvent.click(privacy);
+  expect((await view.findByRole("alert")).textContent).toContain(
+    "Could not save this setting",
+  );
+  expect(privacy.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(privacy);
+  await waitFor(() => expect(view.queryByRole("alert")).toBeNull());
+  expect(savePreferences).toHaveBeenCalledTimes(2);
+  expect(savePreferences).toHaveBeenLastCalledWith({ hideWarCommanderBattles: true });
+  expect(view.queryByText("Updated preferences")).toBeNull();
 });
 
 it("keeps the AI Profile tab open while its rules have unsaved edits", () => {
@@ -131,14 +193,16 @@ it("keeps the AI Profile tab open while its rules have unsaved edits", () => {
   fireEvent.mouseDown(view.getByRole("tab", { name: "AI Profile" }));
   // The editor reports an unsaved edit.
   fireEvent.click(view.getByText("AI profile editor"));
-  fireEvent.mouseDown(view.getByRole("tab", { name: "Preferences" }));
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Stats & elements" }));
   expect(view.getByRole("tab", { name: "AI Profile", selected: true })).toBeTruthy();
   expect(view.getByRole("alert").textContent).toContain(
     "Save or discard your rule changes first",
   );
   fireEvent.click(view.getByRole("button", { name: "Discard changes" }));
-  fireEvent.mouseDown(view.getByRole("tab", { name: "Preferences" }));
-  expect(view.getByRole("tab", { name: "Preferences", selected: true })).toBeTruthy();
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Stats & elements" }));
+  expect(
+    view.getByRole("tab", { name: "Stats & elements", selected: true }),
+  ).toBeTruthy();
   expect(view.queryByRole("alert")).toBeNull();
 });
 
@@ -198,8 +262,8 @@ it("keeps the loadout and Reset rules out of reach while the Default or Custom c
 it("shows and saves the non-PvP and PvP auto combat defaults separately", () => {
   const view = render(<BattleSettingsEdit userId="actor" />);
   fireEvent.mouseDown(view.getByRole("tab", { name: "Settings" }));
-  const pve = view.getByRole("switch", { name: /Auto combat for non-PvP battles/ });
-  const pvp = view.getByRole("switch", { name: /Auto combat for PvP and shrine wars/ });
+  const pve = view.getByRole("switch", { name: "Non-PvP battles" });
+  const pvp = view.getByRole("switch", { name: "PvP and shrine wars" });
   expect(pve.getAttribute("aria-checked")).toBe("false");
   expect(pvp.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(pvp);

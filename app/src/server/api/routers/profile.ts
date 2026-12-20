@@ -2432,7 +2432,7 @@ export const profileRouter = createTRPCRouter({
       // Query
       const [viewerRole, user] = await Promise.all([
         fetchViewerRole(ctx.drizzle, ctx.userId),
-        findUserDataForGetPublicUser2(ctx.drizzle, input),
+        findUserDataForGetPublicUser2(ctx.drizzle, input, ctx.userId === input.userId),
       ]);
       // Guard
       if (!user) return null;

@@ -1557,6 +1557,7 @@ const searchCandidate = alias(userData, "searchCandidate");
 export const findUserDataForGetPublicUser2 = (
   client: Pick<DrizzleClient, "query">,
   input: { userId: string },
+  isSelf: boolean,
 ) =>
   client.query.userData.findFirst({
     where: and(eq(userData.userId, input.userId)),
@@ -1660,6 +1661,7 @@ export const findUserDataForGetPublicUser2 = (
         },
         where: and(
           eq(battleHistory.attackedId, input.userId),
+          isSelf ? undefined : eq(battleHistory.privateWarCamp, false),
           notInArray(battleHistory.battleType, ["SPARRING", "COMBAT"]),
           gte(battleHistory.createdAt, periodStart("daily", new Date())),
         ),

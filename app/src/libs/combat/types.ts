@@ -545,6 +545,8 @@ export type ExtraState = {
   dungeon?: DungeonBattleState;
   /** Encounter snapshot for strategic settlement without an intermediate combat read. */
   warCamp?: WarCamp;
+  /** Fighter who made this War Commander fight private at admission. */
+  privateWarCampUserId?: string;
   /**
    * A strategic AI fight in a PvP battle type (War Camp): PvE-only jutsu and items
    * are allowed. Content filtering only; rewards and war scoring ignore it.

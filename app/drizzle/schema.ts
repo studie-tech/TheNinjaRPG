@@ -736,6 +736,7 @@ export const battleHistory = mysqlTable(
     battleType: mysqlEnum("battleType", consts.BattleTypes),
     attackedId: varchar("attackedId", { length: 191 }).notNull(),
     defenderId: varchar("defenderId", { length: 191 }).notNull(),
+    privateWarCamp: boolean("privateWarCamp").default(false).notNull(),
     // How the battle ended for each side, recorded as that fighter is settled.
     attackerOutcome: mysqlEnum("attackerOutcome", consts.BattleOutcomes),
     defenderOutcome: mysqlEnum("defenderOutcome", consts.BattleOutcomes),
@@ -3444,6 +3445,9 @@ export const userData = mysqlTable(
     showBattleDescription: boolean("showBattleDescription").default(true).notNull(),
     defaultAutoCombat: boolean("defaultAutoCombat").default(true).notNull(),
     defaultPvpAutoCombat: boolean("defaultPvpAutoCombat").default(false).notNull(),
+    hideWarCommanderBattles: boolean("hideWarCommanderBattles")
+      .default(false)
+      .notNull(),
     showPvpRecord: boolean("showPvpRecord").default(false).notNull(),
     // Statistics
     pvpFights: int("pvpFights").default(0).notNull(),

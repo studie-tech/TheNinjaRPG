@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw, Settings, Volume2, VolumeX } from "lucide-react";
+import { Loader2, RefreshCw, Settings, Volume2, VolumeX } from "lucide-react";
 import { useId, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { NativeSettingsEntry } from "@/components/native/NativeSettingsEntry";
@@ -502,15 +502,17 @@ export const SettingsToggle = ({
   description,
   checked,
   disabled,
-  compact = false,
+  touchTarget = false,
+  saving = false,
   onCheckedChange,
 }: {
   label: string;
   description?: string;
   checked: boolean;
   disabled?: boolean;
-  /** Keep related controls close together, with short hints inline. */
-  compact?: boolean;
+  /** Give both the switch and its label a full touch target. */
+  touchTarget?: boolean;
+  saving?: boolean;
   onCheckedChange: (checked: boolean) => void;
 }) => {
   const id = useId();
@@ -518,24 +520,30 @@ export const SettingsToggle = ({
     <div
       className={cn(
         "flex items-center justify-between gap-4",
-        compact ? "min-h-9 py-1" : "min-h-11 py-2",
+        touchTarget ? "min-h-[48px] py-1" : "min-h-11 py-2",
       )}
     >
       <label
         htmlFor={id}
         className={cn(
           "flex-1 cursor-pointer text-sm",
-          compact && "flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-medium",
+          touchTarget && "py-2 leading-snug font-semibold",
           disabled && "opacity-50",
         )}
       >
         {label}
+        {saving && (
+          <span role="status" className="ml-2 inline-flex align-middle">
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            <span className="sr-only">Saving</span>
+          </span>
+        )}
         {description && (
           <span
             id={`${id}-description`}
             className={cn(
-              "text-muted-foreground text-xs font-normal",
-              !compact && "mt-0.5 block",
+              "text-muted-foreground block font-normal",
+              touchTarget ? "mt-1 text-sm leading-snug" : "mt-0.5 text-xs",
             )}
           >
             {description}
@@ -545,6 +553,8 @@ export const SettingsToggle = ({
       <Switch
         id={id}
         aria-label={label}
+        touchTarget={touchTarget}
+        aria-busy={saving}
         aria-describedby={description ? `${id}-description` : undefined}
         checked={checked}
         disabled={disabled}

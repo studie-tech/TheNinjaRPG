@@ -82,6 +82,7 @@ import {
   serverError,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
+import { battleViewRestriction } from "@/server/utils/battleSpectating";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import { scheduleDiscordSync } from "@/server/utils/discord/sync";
 import { offsetPage } from "@/server/utils/pagination";
@@ -225,8 +226,13 @@ export const reportsRouter = createTRPCRouter({
 
       const nextCursor = cursorAfter(reports);
       return {
-        data: reports,
-        nextCursor: nextCursor,
+        data: staffUser
+          ? reports
+          : reports.map((row) => ({
+              ...row,
+              UserReport: reportForViewer(row.UserReport, user),
+            })),
+        nextCursor,
       };
     }),
   // Get user report
@@ -293,14 +299,19 @@ export const reportsRouter = createTRPCRouter({
       fetchUserReport(ctx.drizzle, input.id, ctx.userId),
     ]);
     if (!report || !canSeeReport(user, report)) return null;
-    // Get previous reports
+    const visibleReport = reportForViewer(report, user);
     const prevReports = canSeeSecretData(user.role)
-      ? await getRelatedReports(ctx.drizzle, report.aiInterpretation, {
+      ? await getRelatedReports(ctx.drizzle, visibleReport.aiInterpretation, {
           excludeReportId: report.id,
         })
       : [];
     // Return
-    return { report: reportForViewer(report, user), prevReports };
+    return {
+      report: visibleReport,
+      prevReports: canModerate(user.role)
+        ? prevReports
+        : prevReports.filter((related) => related.system !== "battle_log"),
+    };
   }),
   // Create a new user report
   create: protectedProcedure
@@ -425,6 +436,9 @@ export const reportsRouter = createTRPCRouter({
               context: [],
             };
           case "battle_log": {
+            // Only snapshot the log for someone allowed to read it.
+            if (await battleViewRestriction(ctx.drizzle, ctx.userId, input.system_id))
+              return { infraction: undefined, context: [] };
             const battle = await loadBattleModerationEvidence(
               ctx.drizzle,
               input.system_id,

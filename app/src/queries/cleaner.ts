@@ -208,7 +208,7 @@ export const executeRowsForGET = (
             ON target.id = expired.id`,
   );
 
-/** Execute the database statement for `GET`. */
+/** A live private fight can still write new actions, so keep its access rule until it ends. */
 export const executeRowsForGET2 = (
   client: Pick<DrizzleClient, "execute">,
   pvpTypes: readonly [
@@ -245,6 +245,9 @@ export const executeRowsForGET2 = (
                 )})
                 OR source.battleType IS NULL
               )
+              AND (source.privateWarCamp = false OR NOT EXISTS (
+                SELECT 1 FROM ${battle} live WHERE live.id = source.battleId
+              ))
               AND NOT EXISTS (
                 SELECT 1 FROM ${battleAction} a
                 FORCE INDEX (BattleAction_round_key)

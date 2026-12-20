@@ -33,32 +33,33 @@ export const ActionSettings = () => {
     onSettled: (_result, _error, _input, snapshot) => snapshot?.release(),
   });
   return (
-    <div className="pb-2">
+    <>
       <SettingsToggle
-        compact
+        touchTarget
         label="Wake automatically"
+        description="Wake up for actions that require it, such as fighting."
+        saving={isPending}
         checked={user?.autoWakeUp ?? true}
         disabled={isPending}
         onCheckedChange={(autoWakeUp) => mutate({ autoWakeUp })}
       />
       <SettingsToggle
-        compact
+        touchTarget
         label="Confirm waking in the Arena"
-        description="(this browser)"
+        description={
+          user?.autoWakeUp === false
+            ? "Turn on automatic waking to use this prompt."
+            : "Ask before waking you for an Arena fight in this browser."
+        }
         checked={confirmArenaWake}
         disabled={isPending || user?.autoWakeUp === false}
         onCheckedChange={setConfirmArenaWake}
       />
-      {isPending && (
-        <p role="status" className="text-muted-foreground pt-1 text-sm">
-          Saving…
-        </p>
-      )}
       {error && (
         <p role="alert" className="text-destructive pt-1 text-sm">
           {error}
         </p>
       )}
-    </div>
+    </>
   );
 };

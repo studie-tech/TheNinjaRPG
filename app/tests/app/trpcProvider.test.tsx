@@ -22,10 +22,10 @@ import TrpcClientProvider from "@/app/_trpc/Provider";
 import type { UserPatch, UserUpdateOptions } from "@/deltas/profile";
 import * as native from "@/hooks/useNativeShell";
 import { MetaTrackingConsent } from "@/layout/MetaTrackingConsent";
+import { PRIVATE_SPAR_MESSAGE } from "@/libs/battlePrivacy";
 import { BOTID_BLOCKED_MESSAGE, BOTID_RELOAD_REQUIRED_MESSAGE } from "@/libs/botid";
 import { CONSENT_COOKIE, CONSENT_REVISION } from "@/libs/consentConfig";
 import { QUERY_METRICS_HEADER } from "@/libs/queryTelemetry";
-import { PRIVATE_SPAR_MESSAGE } from "@/libs/sparPrivacy";
 import * as toast from "@/libs/toast";
 import {
   SESSION_CHANGED_MESSAGE,
@@ -704,7 +704,7 @@ it.each([
   [true, []],
   [false, [PRIVATE_SPAR_MESSAGE]],
 ])(
-  "leaves a private spar's refusal to a screen that explains it (explains: %s)",
+  "leaves a private battle's refusal to a screen that explains it (explains: %s)",
   async (explains, expected) => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
       Response.json([
@@ -727,7 +727,7 @@ it.each([
         "query",
       ),
       queryFn: () => trpc.combat.getBattleReplay.query({ battleId: "private" }),
-      meta: explains ? { explainsPrivateSpar: true } : undefined,
+      meta: explains ? { explainsPrivateBattle: true } : undefined,
     });
     await new Promise<void>((resolve) => {
       const unsubscribe = observer.subscribe((result) => {

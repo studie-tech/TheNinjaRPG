@@ -18,8 +18,8 @@ import Loader from "@/layout/Loader";
 import NavTabs from "@/layout/NavTabs";
 import ReportUser from "@/layout/Report";
 import { UserCombatSettings } from "@/layout/UserCombatSettings";
+import { privateBattleReason } from "@/libs/battlePrivacy";
 import { cn } from "@/libs/shadui";
-import { isPrivateSparError } from "@/libs/sparPrivacy";
 import {
   BattleReplayPlayer,
   BattleReplayUpdates,
@@ -46,8 +46,8 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
   const { data: userData } = useRequiredUserData();
   const history = api.combat.getBattleHistoryEntry.useQuery(
     { battleId },
-    // A private spar's refusal is explained below rather than toasted.
-    { enabled: !!battleId, staleTime: 0, meta: { explainsPrivateSpar: true } },
+    // A private battle's refusal is explained below rather than toasted.
+    { enabled: !!battleId, staleTime: 0, meta: { explainsPrivateBattle: true } },
   );
   const entry = history.data;
   const outcomes = useMemo<ReplayFighterOutcomes>(
@@ -71,21 +71,33 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
     minute: "2-digit",
   });
 
-  const isPrivateSpar =
-    isPrivateSparError(replay.query.error) || isPrivateSparError(history.error);
+  const privacy =
+    privateBattleReason(replay.query.error) || privateBattleReason(history.error);
 
-  // A refused private spar replaces the stage with a page notice, so hand the screen back.
+  // A refused private battle replaces the stage with a page notice, so hand the screen back.
   useEffect(() => {
-    if (isPrivateSpar) exit();
-  }, [exit, isPrivateSpar]);
+    if (privacy) exit();
+  }, [exit, privacy]);
 
-  if (isPrivateSpar) {
+  if (privacy) {
     return (
-      <ContentBox title="Spectate" subtitle="Private spar" defaultBackHref="/profile">
+      <ContentBox
+        title="Spectate"
+        subtitle={privacy === "spar" ? "Private spar" : "Private battle"}
+        defaultBackHref="/profile"
+      >
         <EmptyState
           icon={Lock}
-          title="This spar is private"
-          description="Its fighters did not open it to spectators, so only they can watch the replay or read the battle log."
+          title={
+            privacy === "spar"
+              ? "This spar is private"
+              : "This War Commander fight is private"
+          }
+          description={
+            privacy === "spar"
+              ? "Its fighters did not open it to spectators, so only they can watch the replay or read the battle log."
+              : "Only the player who fought the War Commander and moderators can watch the replay or read the battle log."
+          }
           action={
             <Link href="/colosseum" className={buttonVariants()}>
               Watch open battles

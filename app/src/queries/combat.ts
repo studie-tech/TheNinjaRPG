@@ -370,6 +370,41 @@ export const selectBattleHistoryForGetGraph = (
     )
     .limit(100);
 
+/** Both direct reads and paged lists respect the challenge's spectator consent. */
+const privateSpar = (battleId: string | AnyMySqlColumn, viewerId: string) =>
+  and(
+    eq(userRequest.relatedId, battleId),
+    eq(userRequest.type, "SPAR"),
+    eq(userRequest.status, "ACCEPTED"),
+    or(eq(userRequest.spectatable, false), isNull(userRequest.spectatable)),
+    ne(userRequest.senderId, viewerId),
+    ne(userRequest.receiverId, viewerId),
+  );
+
+/** Check both indexed battle links in one statement, even after the live battle expires. */
+export const findBattleRestriction = (
+  client: Pick<DrizzleClient, "select">,
+  battleId: string,
+  viewerId: string,
+) =>
+  client
+    .select({ kind: sql<"spar" | "commander">`'spar'`.as("kind") })
+    .from(userRequest)
+    .where(privateSpar(battleId, viewerId))
+    .unionAll(
+      client
+        .select({ kind: sql<"spar" | "commander">`'commander'`.as("kind") })
+        .from(battleHistory)
+        .where(
+          and(
+            eq(battleHistory.battleId, battleId),
+            eq(battleHistory.privateWarCamp, true),
+            ne(battleHistory.attackedId, viewerId),
+          ),
+        ),
+    )
+    .limit(1);
+
 /** Build the `battleHistory` lookup for `getBattleHistoryEntry`, using predicates on `battleId`. */
 export const findBattleHistoryForGetBattleHistoryEntry = (
   client: Pick<DrizzleClient, "query">,
@@ -387,13 +422,7 @@ export const findBattleHistoryForGetBattleHistoryEntry = (
     },
   });
 
-/**
- * Build the `battleHistory` listing for `getBattleHistory`, including predicates on
- * `attackedId`, `defenderId`, `createdAt`. With `hidePrivateSparsFrom`, a correlated
- * `NOT EXISTS` on `UserRequest(relatedId, type)` leaves out battles of non-spectatable
- * spar challenges that viewer did not fight in, so pages and their cursors only ever
- * count rows the viewer may open.
- */
+/** Apply spectator restrictions before the page limit so hidden fights never count toward a cursor. */
 export const listBattleHistoryForGetBattleHistory = (
   client: Pick<DrizzleClient, "query" | "select">,
   userId: string,
@@ -403,30 +432,21 @@ export const listBattleHistoryForGetBattleHistory = (
     combatTypes?: undefined | BattleType[];
     limit: number;
   },
-  hidePrivateSparsFrom?: string,
+  viewerId?: string,
 ) =>
   client.query.battleHistory.findMany({
     where: (history) =>
       and(
         or(eq(history.attackedId, userId), eq(history.defenderId, userId)),
-        hidePrivateSparsFrom
-          ? notExists(
-              client
-                .select({ id: userRequest.id })
-                .from(userRequest)
-                .where(
-                  and(
-                    eq(userRequest.relatedId, history.battleId),
-                    eq(userRequest.type, "SPAR"),
-                    eq(userRequest.status, "ACCEPTED"),
-                    or(
-                      eq(userRequest.spectatable, false),
-                      isNull(userRequest.spectatable),
-                    ),
-                    ne(userRequest.senderId, hidePrivateSparsFrom),
-                    ne(userRequest.receiverId, hidePrivateSparsFrom),
-                  ),
-                ),
+        viewerId
+          ? and(
+              or(eq(history.privateWarCamp, false), eq(history.attackedId, viewerId)),
+              notExists(
+                client
+                  .select({ id: userRequest.id })
+                  .from(userRequest)
+                  .where(privateSpar(history.battleId, viewerId)),
+              ),
             )
           : undefined,
         input.secondsBack !== undefined
@@ -652,6 +672,14 @@ export const executeResultsForListOngoingBattles = (
             AND UserRequest.status = 'ACCEPTED'
             AND UserRequest.relatedId IS NOT NULL
           WHERE Battle.battleType = ${input.battleType}
+            ${
+              input.battleType === "SHRINE_WAR"
+                ? sql`AND NOT EXISTS (
+              SELECT 1 FROM BattleHistory
+              WHERE BattleHistory.battleId = Battle.id AND BattleHistory.privateWarCamp = true
+            )`
+                : sql``
+            }
             AND (
               Battle.battleType NOT IN ('SPARRING', 'RANKED_SPARRING') OR
               UserRequest.spectatable = true OR
@@ -1095,12 +1123,14 @@ export const insertBattleHistoryForCreateBattle = (
   targetIds: string[],
   battleId: string,
   battleType: BattleType,
+  privateWarCamp: boolean,
 ) =>
   client.insert(battleHistory).values(
     userIds.flatMap((i) =>
       targetIds.map((t) => ({
         battleId,
-        battleType: battleType,
+        battleType,
+        privateWarCamp,
         attackedId: i,
         defenderId: t,
         createdAt: new Date(),

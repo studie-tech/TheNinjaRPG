@@ -63,23 +63,6 @@ export const findUserRequestForFetchRequest = (
     where: and(eq(userRequest.id, id), eq(userRequest.type, type)),
   });
 
-/**
- * Build the lookup of the accepted SPAR challenge that started a battle: its two fighters
- * and whether they agreed to be watched. Absent for battles no challenge started.
- */
-export const findSparChallengeForBattle = (
-  client: Pick<DrizzleClient, "query">,
-  battleId: string,
-) =>
-  client.query.userRequest.findFirst({
-    where: and(
-      eq(userRequest.relatedId, battleId),
-      eq(userRequest.type, "SPAR"),
-      eq(userRequest.status, "ACCEPTED"),
-    ),
-    columns: { senderId: true, receiverId: true, spectatable: true },
-  });
-
 /** Build the `userRequest` update for `updateRequestState`, setting `status`, using predicates on `id`, `type`, `status`. */
 export const updateUserRequestForUpdateRequestState = (
   client: Pick<DrizzleClient, "update">,

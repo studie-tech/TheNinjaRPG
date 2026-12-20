@@ -6,11 +6,11 @@ import {
 } from "@sentry/browser";
 import * as Sentry from "@sentry/nextjs";
 import { TRPCError } from "@trpc/server";
+import { PRIVATE_SPAR_MESSAGE } from "@/libs/battlePrivacy";
 import {
   MUTATION_RATE_LIMIT_MESSAGE,
   QUERY_RATE_LIMIT_MESSAGE,
 } from "@/libs/rateLimitMessages";
-import { PRIVATE_SPAR_MESSAGE } from "@/libs/sparPrivacy";
 
 /** The ignoreErrors lists the server and edge configs initialize Sentry with (each runs once). */
 const init = vi.spyOn(Sentry, "init").mockImplementation((() => undefined) as never);
