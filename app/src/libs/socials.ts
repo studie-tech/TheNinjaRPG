@@ -64,7 +64,10 @@ export const callDiscordNews = async (
   content: string,
   image_url?: string | null,
 ) => {
-  return postDiscordWebhook(process.env.DISCORD_NEWS_UPDATES, "news updates", {
+  // The News Updates webhook targets #announcements and mentions everyone.
+  if (process.env.NODE_ENV !== "production" || process.env.VERCEL_ENV !== "production")
+    return;
+  return postDiscordWebhook(process.env.DISCORD_NEWS_UPDATES, "news announcements", {
     avatar_url: discordAvatar(image_url),
     content: await htmlToMarkdown(`**${title}**\n* ${content} @everyone`),
   });

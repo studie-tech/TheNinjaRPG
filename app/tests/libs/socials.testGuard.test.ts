@@ -13,6 +13,7 @@ import { restoreEnvAfterEach } from "../setup/env";
 // Placeholder credentials so every helper passes its own "configured?" check;
 // only the test-runner guard can stop the post.
 const FAKE_ENV: Record<string, string> = {
+  VERCEL_ENV: "production",
   DISCORD_CONTENT_UPDATES: "https://discord.com/api/webhooks/1/fake-token",
   DISCORD_NEWS_UPDATES: "https://discord.com/api/webhooks/2/fake-token",
   FACEBOOK_PAGE_ID: "page",
@@ -71,6 +72,32 @@ describe("social posting under the test runner", () => {
     env.NODE_ENV = "development";
     await callDiscordContent("Staff", "Fixture", ["Updated: {}"]);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["development", "production"],
+    ["production", "unset"],
+    ["production", "preview"],
+    ["production", "development"],
+  ])("keeps NODE_ENV=%s VERCEL_ENV=%s off #announcements", async (node, vercel) => {
+    env.NODE_ENV = node;
+    if (vercel === "unset") delete env.VERCEL_ENV;
+    else env.VERCEL_ENV = vercel;
+    await callDiscordNews("Title", "Body");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("sends public news only to the dedicated announcements webhook", async () => {
+    env.NODE_ENV = "production";
+    await callDiscordNews("Title", "<p>Body</p>", "https://example.com/avatar.png");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      FAKE_ENV.DISCORD_NEWS_UPDATES,
+      expect.objectContaining({
+        method: "POST",
+        body: expect.stringContaining("@everyone"),
+      }),
+    );
   });
 
   it("still posts outside the test runner", async () => {
