@@ -101,6 +101,45 @@ describeWithDatabase("quest content saves", () => {
     expect(socials.callDiscordContent).not.toHaveBeenCalled();
   });
 
+  it("requires NPC templates for protected allies and every attacker wave", async () => {
+    const db = await getTestDatabase();
+    await insertUsers([{ userId: "guard", username: "Guard", isAi: true }]);
+    const original = (await db.query.quest.findFirst({
+      where: eq(quest.id, "edited"),
+    }))!;
+    const caller = callerForDatabase(questsRouter, "editor", db);
+    const save = (ally: string, attacker: string) =>
+      caller.update({
+        id: original.id,
+        data: QuestValidator.parse({
+          ...original,
+          content: {
+            ...original.content,
+            objectives: [
+              {
+                id: "protect",
+                task: "protect_ally",
+                allyAIs: [{ ids: [ally] }],
+                opponentAIs: [{ ids: ["guard"] }, { ids: [attacker] }],
+              },
+            ],
+          },
+        }),
+      });
+
+    const invalidRoster = {
+      success: false,
+      message: "Choose existing NPCs for all protected allies and attacker waves.",
+    };
+    expect(await save("missing", "guard")).toMatchObject(invalidRoster);
+    expect(await save("guard", "editor")).toMatchObject(invalidRoster);
+    expect(await db.query.actionLog.findMany()).toEqual([]);
+    expect((await save("guard", "guard")).success).toBe(true);
+
+    await db.delete(userData).where(eq(userData.userId, "guard"));
+    expect(await caller.clone({ id: original.id })).toMatchObject(invalidRoster);
+  });
+
   it("saves placement-derived opponent changes even when the submitted fields match", async () => {
     const db = await getTestDatabase();
     const original = (await db.query.quest.findFirst({

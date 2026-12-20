@@ -730,6 +730,7 @@ const protectionRoster = (limit: number, label: string) =>
       `Maximum ${label} count including copies is ${limit}`,
     );
 
+/** Every protected ally must survive. Only timed defenses use the round limit. */
 export const ProtectAllyObjective = z.object({
   ...baseObjectiveFields,
   ...battleObjectiveFields,

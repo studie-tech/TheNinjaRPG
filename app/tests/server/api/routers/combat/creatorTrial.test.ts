@@ -166,6 +166,32 @@ describeWithDatabase("creator trial admission", () => {
     ).toMatchObject({ status: "AWAKE", battleId: null });
   });
 
+  it("rejects a creator in a later protection wave before redirecting to the trial", async () => {
+    const client = await getTestDatabase();
+    const result = await initiateBattle(
+      {
+        ...SPOT,
+        client,
+        userIds: [HERO],
+        allyAiIds: [IDS[0]!],
+        targetIds: [IDS[1]!, CREATOR],
+        questBattleSource: { questId: "protect", objectiveId: "escort" },
+        protection: {
+          waves: [
+            { aiIds: [IDS[1]!], delayRounds: 0 },
+            { aiIds: [CREATOR], delayRounds: 0 },
+          ],
+        },
+      },
+      "QUEST",
+    );
+    expect(result).toMatchObject({
+      success: false,
+      message: "An attacker is unavailable",
+    });
+    expect(await client.query.battle.findFirst()).toBeUndefined();
+  });
+
   it("still requires standing with the creator", async () => {
     const client = await getTestDatabase();
     const result = await attack({ ...SPOT, longitude: SPOT.longitude + 1 });

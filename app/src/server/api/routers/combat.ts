@@ -2794,6 +2794,15 @@ export const initiateBattle = async (
       "This protector has stood down or changed villages. Try again.",
     );
 
+  // Protection waves supply their own targets, so a trial redirect would select the creator again.
+  if (protection) {
+    const missingNpc = (id: string) =>
+      !preloadedUsers.some((user) => user.userId === id && user.isAi);
+    if (allyAiIds.some(missingNpc))
+      return errorResponse("One of the ally AIs is unavailable");
+    if (targetIds.some(missingNpc)) return errorResponse("An attacker is unavailable");
+  }
+
   // A fight with the creator never reaches their account: an open-world attack, or quest
   // content naming them, opens the trial against their stand-in forms. An attack stays bound
   // to their position, as any attack is; quest fights keep their type and objective credit.
