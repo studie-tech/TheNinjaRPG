@@ -319,7 +319,7 @@ const mount = (
   };
 };
 
-it("distinguishes matching ally names by their presented tiles and keeps fractional HP visible", async () => {
+it("shows ally tiles for names shared on either team and keeps fractional HP visible", async () => {
   const guide = makeUser({
     userId: "guide",
     username: "Guide",
@@ -334,7 +334,22 @@ it("distinguishes matching ally names by their presented tiles and keeps fractio
     latitude: 1,
     curHealth: 30,
   });
-  const scout = makeUser({ userId: "scout", username: "Scout", curHealth: 12 });
+  const scout = makeUser({
+    userId: "scout",
+    username: "Scout",
+    direction: "left",
+    longitude: 2,
+    latitude: 3,
+    curHealth: 12,
+  });
+  const enemy = makeUser({
+    userId: "enemy",
+    username: "Scout",
+    direction: "right",
+    longitude: 9,
+    latitude: 3,
+    curHealth: 12,
+  });
   const player = makeUser({ userId: "player" });
   const presented = makeCompleteBattle({
     id: "protect-allies",
@@ -343,7 +358,7 @@ it("distinguishes matching ally names by their presented tiles and keeps fractio
   });
   const battle = {
     ...presented,
-    usersState: [player, { ...guide, longitude: 5, curHealth: 0 }, copy, scout],
+    usersState: [player, { ...guide, longitude: 5, curHealth: 0 }, copy, scout, enemy],
   };
   const store = getDefaultStore();
   store.set(userContext.combatPresentedBattleAtom, presented);
@@ -357,6 +372,7 @@ it("distinguishes matching ally names by their presented tiles and keeps fractio
   expect(view.getByText("Scout · 12 HP")).toBeTruthy();
   act(() => store.set(userContext.combatPresentedBattleAtom, null));
   expect(view.getByText("Guide (F7) · 0 HP")).toBeTruthy();
+  expect(view.getByText("Scout (C4) · 12 HP")).toBeTruthy();
 });
 
 it("retains the shared battle across focus and viewport layout changes and clears it on page exit", async () => {

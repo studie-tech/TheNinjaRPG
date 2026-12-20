@@ -1151,8 +1151,8 @@ const ProtectionStatus = ({ live }: { live: ReturnedBattle }) => {
         Protect
       </strong>
       {allies.map((ally) => {
-        const sharedName = allies.some(
-          (other) => other !== ally && other.username === ally.username,
+        const sharedName = battle.usersState.some(
+          (other) => other.userId !== ally.userId && other.username === ally.username,
         );
         const hp =
           ally.curHealth > 0 && ally.curHealth < 1 ? "<1" : Math.round(ally.curHealth);
