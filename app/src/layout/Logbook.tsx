@@ -564,7 +564,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       activeObjective.nextObjectiveId.some((choice) =>
         quest.content.objectives.some(
           (objective) =>
-            objective.task === "start_battle" &&
+            (objective.task === "start_battle" || objective.task === "protect_ally") &&
             objective.id ===
               dialogChoiceContentId(choice.nextObjectiveId, activeObjective.id),
         ),

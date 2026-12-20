@@ -7,6 +7,11 @@ import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
+import {
+  QUEST_MAX_ATTACKER_WAVES,
+  QUEST_MAX_ATTACKERS,
+  QUEST_MAX_PROTECTED_ALLIES,
+} from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import {
   EditContent,
@@ -33,6 +38,7 @@ import type { AllObjectivesType } from "@/validators/objectives";
 import {
   getObjectiveSchema,
   InstantTasks,
+  ProtectAllyObjective,
   type RaidTask,
   RaidTasks,
   type SimpleTask,
@@ -60,7 +66,7 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
   const shownTag = parsedTag.success ? parsedTag.data : objective;
 
   // Queries
-  const fields = Object.keys(shownTag);
+  const fields = Object.keys(objectiveSchema.shape);
   const hasAIs =
     fields.includes("attackers") ||
     fields.includes("opponentAIs") ||
@@ -149,7 +155,21 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
       if (curObjective && watchTask) {
         const tagSchema = getObjectiveSchema(watchTask);
         const parsedTag = tagSchema.safeParse({ id: objective.id, task: watchTask });
-        const shownTag = parsedTag.success ? parsedTag.data : objective;
+        const shownTag = parsedTag.success
+          ? parsedTag.data
+          : watchTask === "protect_ally"
+            ? {
+                ...ProtectAllyObjective.omit({
+                  allyAIs: true,
+                  opponentAIs: true,
+                }).parse({
+                  id: objective.id,
+                  task: watchTask,
+                }),
+                allyAIs: [],
+                opponentAIs: [],
+              }
+            : objective;
         newObjectives[idx] = { ...shownTag, task: watchTask };
       }
       setObjectives(newObjectives);
@@ -213,7 +233,15 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
     badges: badgeData?.data,
   };
   const objectiveIds = props.objectives.map((objective) => objective.id);
+  const protecting = watchTask === "protect_ally";
   const formData: FormEntry<Attribute>[] = attributes
+    .filter(
+      (value) =>
+        !protecting ||
+        (!["completionOutcome", "drawDescription"].includes(value) &&
+          (String(value) !== "survivalRounds" ||
+            watchAll.victoryCondition === "Survive rounds")),
+    )
     .filter((value) => value !== "reward_packages")
     .filter(
       (value) =>
@@ -359,7 +387,16 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
               name: `lvl ${ai.level}: ${ai.username}`,
             })),
           doubleWidth: true,
-          label: FORM_LABEL_MAP[value] ?? value,
+          label: protecting
+            ? String(value) === "allyAIs"
+              ? `Protected allies (1–${QUEST_MAX_PROTECTED_ALLIES} including copies)`
+              : `Attacker waves (up to ${QUEST_MAX_ATTACKER_WAVES} waves, ${QUEST_MAX_ATTACKERS} attackers total)`
+            : (FORM_LABEL_MAP[value] ?? value),
+          entryLabel: protecting
+            ? String(value) === "allyAIs"
+              ? "Ally"
+              : "Wave"
+            : undefined,
           type: "db_values_with_number",
         };
       } else if (
@@ -540,6 +577,15 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
   // Re-used EditContent component for actually showing the form
   return (
     <>
+      {protecting && (
+        <p className="bg-muted rounded-md border p-3 text-sm">
+          Keep all allies alive. Each wave starts when the previous wave falls. Select
+          one or more AIs per row and set the number of copies of each. Use
+          PROTECTED_ALLY in an attacker’s AI rules to focus on the protected allies.
+          {watchAll.victoryCondition === "Survive rounds" &&
+            " Defeating all attackers also ends the battle early."}
+        </p>
+      )}
       {"applyBuffs" in shownTag && (
         <>
           <QuestBattleEffects

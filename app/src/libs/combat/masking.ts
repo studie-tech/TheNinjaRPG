@@ -196,6 +196,7 @@ const maskBattleExtraState = (
     tutorialGuided: state?.tutorialGuided,
     ...(state?.aiEncounter ? { aiEncounter: state.aiEncounter } : {}),
     combatLesson: state?.combatLesson,
+    protection: state?.protection,
     lessonProgress: state?.lessonProgress,
     encounter: state?.encounter ? { wave: state.encounter.wave } : undefined,
     // Pending wave templates include private loadouts; expose only the party's current progress.

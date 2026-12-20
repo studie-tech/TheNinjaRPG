@@ -85,6 +85,10 @@ import {
   MasteryTypes,
   MEDNIN_RANKS,
   QUEST_LIMIT_UNLIMITED,
+  QUEST_MAX_ATTACKER_WAVES,
+  QUEST_MAX_ATTACKERS,
+  QUEST_MAX_PROTECTED_ALLIES,
+  QUEST_MAX_PROTECTION_ROUNDS,
   QUEST_PARTY_TYPES,
   type QuestRewardMode,
   QuestTypes,
@@ -267,6 +271,7 @@ export const InstantTasks = [
   "win_quest",
   "new_quest",
   "start_battle",
+  "protect_ally",
 ] as const;
 
 export const RaidTasks = ["open_raid", "exclusive_raid"] as const;
@@ -556,6 +561,7 @@ export const objectiveImageMap: Record<
   fail_quest: { image: IMG_BADGE_FAIL_QUEST, title: "Fail Quest" },
   win_quest: { image: IMG_BADGE_WIN_QUEST, title: "Win Quest" },
   new_quest: { image: IMG_BADGE_NEW_QUEST, title: "New Quest" },
+  protect_ally: { image: IMG_BADGE_START_BATTLE, title: "Protect the Ally" },
   start_battle: { image: IMG_BADGE_START_BATTLE, title: "Start Battle" },
   open_raid: { image: IMG_BADGE_OPEN_RAID, title: "Open Raid" },
   exclusive_raid: { image: IMG_BADGE_EXCLUSIVE_RAID, title: "Exclusive Raid" },
@@ -705,6 +711,45 @@ export const InstantStartBattleObjective = z.object({
   opponentAIs: idsWithNumberField.refine((data) => data.length > 0, {
     error: "At least one opponent AI is required",
   }),
+  ...questRewardFields,
+});
+
+/** Bound expanded combatants before creating copies or preloading their battle data. */
+const protectionRoster = (limit: number, label: string) =>
+  z
+    .array(
+      allyAIsField.unwrap().element.extend({
+        ids: z.array(z.string().trim().min(1)).min(1, "Choose an AI for each entry"),
+      }),
+    )
+    .min(1, `Choose at least one ${label}`)
+    .refine(
+      (entries) =>
+        entries.reduce((sum, entry) => sum + entry.ids.length * entry.number, 0) <=
+        limit,
+      `Maximum ${label} count including copies is ${limit}`,
+    );
+
+export const ProtectAllyObjective = z.object({
+  ...baseObjectiveFields,
+  ...battleObjectiveFields,
+  task: z.literal("protect_ally"),
+  completionOutcome: z.literal("Win").prefault("Win"),
+  failDescription: z.string().prefault("You failed to protect your allies."),
+  allyAIs: protectionRoster(QUEST_MAX_PROTECTED_ALLIES, "protected ally"),
+  // Each row is a wave. All selected templates in the row arrive together.
+  opponentAIs: protectionRoster(QUEST_MAX_ATTACKERS, "attacker").max(
+    QUEST_MAX_ATTACKER_WAVES,
+  ),
+  victoryCondition: z
+    .enum(["Defeat all attackers", "Survive rounds"])
+    .prefault("Defeat all attackers"),
+  survivalRounds: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(QUEST_MAX_PROTECTION_ROUNDS)
+    .prefault(5),
   ...questRewardFields,
 });
 
@@ -1032,6 +1077,7 @@ export const AllObjectives = z.discriminatedUnion("task", [
   ResetQuestObjective,
   InstantNewQuestObjective,
   InstantStartBattleObjective,
+  ProtectAllyObjective,
   MoveToObjective,
   CollectItem,
   DeliverItem,
@@ -1197,6 +1243,16 @@ const questSuperRefine = (
   ctx: z.RefinementCtx,
 ) => {
   val.content.objectives.forEach((objective, index) => {
+    if (
+      objective.task === "protect_ally" &&
+      (val.teamEnabled || isSharedRunQuestType(val.questType))
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["content", "objectives", index, "task"],
+        message: "Protect the Ally requires a personal quest without a party.",
+      });
+    }
     if (objective.task === "start_battle" && objective.combatLesson) {
       const [opponent] = objective.opponentAIs;
       if (

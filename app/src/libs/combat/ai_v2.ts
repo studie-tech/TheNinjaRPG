@@ -200,7 +200,20 @@ export const performAIaction = (
       .filter((u) => stillInBattle(u))
       .map((u) => ({ ...u, hex: findHex(grid, u) }));
     const allegianceOwner = activePuppet?.creator ?? user;
-    const enemies = combatants.filter((u) => !areBattleAllies(u, allegianceOwner));
+    const protectedIds = nextBattle.extraState.protection?.allyIds;
+    // Keep default movement and attack rules focused when a profile opts into protection.
+    const huntsProtected =
+      protectedIds &&
+      !activePuppet &&
+      user.direction === "right" &&
+      getAiProfile(battle, user.aiProfileId)?.rules.some(
+        ({ action }) => "target" in action && action.target === "PROTECTED_ALLY",
+      );
+    const enemies = combatants.filter(
+      (u) =>
+        !areBattleAllies(u, allegianceOwner) &&
+        (!huntsProtected || protectedIds.includes(u.userId)),
+    );
     const allies = combatants.filter((u) => areBattleAllies(u, allegianceOwner));
     // Derived for convenience
     const userWithDistance = { ...user, path: undefined, distance: 0 };
@@ -411,6 +424,8 @@ export const performAIaction = (
         }
         case "RANDOM_OPPONENT":
           return randomEnemy;
+        case "PROTECTED_ALLY":
+          return closestTarget(enemies.filter((u) => protectedIds?.includes(u.userId)));
         case "CLOSEST_OPPONENT":
           return getClosestEnemy();
         case "RANDOM_ALLY":
@@ -468,7 +483,11 @@ export const performAIaction = (
       const effects = nextBattle.usersEffects;
       const checked = rule.conditions.every((condition) => {
         const target = getTarget(condition);
-        if ("target" in condition && isEnmityTarget(condition.target) && !target)
+        if (
+          "target" in condition &&
+          (isEnmityTarget(condition.target) || condition.target === "PROTECTED_ALLY") &&
+          !target
+        )
           return false;
         switch (condition.type) {
           case "health_below": {

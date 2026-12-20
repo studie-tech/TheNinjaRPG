@@ -1,7 +1,7 @@
 "use client";
 
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { Loader2, Maximize2 } from "lucide-react";
+import { Loader2, Maximize2, Shield } from "lucide-react";
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -52,7 +52,7 @@ import {
 import { isBattleHotkeyBlocked, toHotkey } from "@/libs/combat/hotkeys";
 import { isActorPuppeted, resolvePuppetController } from "@/libs/combat/puppet";
 import { resolveControlledActorId } from "@/libs/combat/turn";
-import type { BattleState } from "@/libs/combat/types";
+import type { BattleState, ReturnedBattle } from "@/libs/combat/types";
 import { hexGridHeightRatio } from "@/libs/hexgrid";
 import { isBetweenPyramidBattles } from "@/libs/questRun";
 import { cn } from "@/libs/shadui";
@@ -62,6 +62,7 @@ import type { UserWithRelations } from "@/routers/profile";
 import {
   combatActionIdAtom,
   combatHeldResultAtom,
+  combatPresentedBattleAtom,
   combatThemeHeldAtom,
   useRequiredUserDataSelector,
   userBattleAtom,
@@ -649,7 +650,7 @@ export function CombatScreen() {
         // Hold the timer's height while the battle loads, so nothing below it moves.
         return isInBattle ? <div className="h-16" /> : null;
       }
-      return (
+      const timer = (
         <div
           className={cn(
             "flex flex-row items-center gap-2",
@@ -698,6 +699,14 @@ export function CombatScreen() {
             }
           />
         </div>
+      );
+      return battle.extraState.protection && !resultShown ? (
+        <>
+          <ProtectionStatus live={battle} />
+          {timer}
+        </>
+      ) : (
+        timer
       );
     },
     [
@@ -1124,3 +1133,34 @@ const selectCombatPageUser = (user: NonNullable<UserWithRelations>) => ({
   isBetweenPyramidBattles: isBetweenPyramidBattles(user),
   isTutorialRunning: isTutorialActive(user),
 });
+
+const ProtectionStatus = ({ live }: { live: ReturnedBattle }) => {
+  const presented = useAtomValue(combatPresentedBattleAtom);
+  const battle = presented?.id === live.id ? presented : live;
+  const protection = battle.extraState.protection;
+  if (!protection) return null;
+  return (
+    <div
+      role="status"
+      className="bg-card text-card-foreground mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-sm"
+    >
+      <strong className="flex items-center gap-1">
+        <Shield className="h-4 w-4" />
+        Protect
+      </strong>
+      {battle.usersState
+        .filter((u) => protection.allyIds.includes(u.userId))
+        .map((u) => (
+          <span key={u.userId}>
+            {u.username} · {Math.ceil(u.curHealth)} HP
+          </span>
+        ))}
+      <span className="ml-auto">
+        Wave {battle.extraState.encounter?.wave ?? 1}/{protection.waves} ·{" "}
+        {protection.survivalRounds
+          ? `Survive round ${Math.min(battle.round, protection.survivalRounds)}/${protection.survivalRounds}`
+          : "Defeat all attackers"}
+      </span>
+    </div>
+  );
+};

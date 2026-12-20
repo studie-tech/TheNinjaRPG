@@ -51,6 +51,7 @@ import {
   secondsPassed,
 } from "@/utils/time";
 import type { ZodAllTags } from "@/validators/combat";
+import type { EncounterWave } from "@/validators/coop";
 import type { CombatLesson } from "@/validators/objectives";
 import {
   type AllObjectivesType,
@@ -779,6 +780,19 @@ export const getNewTrackers = (
             ids: opponentIds,
             // Each selected template contributes the authored number of allied copies.
             allyAiIds: "allyAIs" in objective ? expandAiCopies(objective.allyAIs) : [],
+            protection:
+              objective.task === "protect_ally"
+                ? {
+                    waves: objective.opponentAIs.map((entry) => ({
+                      aiIds: expandAiCopies([entry]),
+                      delayRounds: 0,
+                    })),
+                    survivalRounds:
+                      objective.victoryCondition === "Survive rounds"
+                        ? objective.survivalRounds
+                        : undefined,
+                  }
+                : undefined,
             combatLesson:
               objective.task === "start_battle" ? objective.combatLesson : undefined,
             scaleStats: objective.opponent_scaled_to_user,
@@ -794,6 +808,11 @@ export const getNewTrackers = (
           });
         }
       };
+
+      const settlingProtection =
+        task === "protect_ally" &&
+        combatContext?.questBattleSource?.questId === quest.id &&
+        combatContext.questBattleSource.objectiveId === objective.id;
 
       // Instant objectives
       if (task === "win_quest") {
@@ -820,8 +839,8 @@ export const getNewTrackers = (
             status.partyEffectsApplied = true;
           consequences.push({ type: "start_quest", ids: objective.newQuestIds });
         }
-      } else if (task === "start_battle") {
-        if (!status.recentlyDied) {
+      } else if (task === "start_battle" || task === "protect_ally") {
+        if (!status.recentlyDied && !settlingProtection) {
           putInCombat();
         }
       }
@@ -1113,6 +1132,32 @@ export const getNewTrackers = (
             }
           }
 
+          // A protection result belongs to one objective, even when another fight uses the same AI.
+          if (
+            objective.task === "protect_ally" &&
+            taskUpdate.task === "protect_ally" &&
+            settlingProtection &&
+            taskUpdate.text &&
+            !status.done
+          ) {
+            if (taskUpdate.text === "Won") {
+              status.done = true;
+              if (objective.successDescription)
+                notifications.push(objective.successDescription);
+            } else {
+              const message =
+                taskUpdate.text === "Fled"
+                  ? objective.fleeDescription
+                  : objective.failDescription;
+              if (message) notifications.push(message);
+              status.recentlyDied = true;
+              if (objective.failObjectiveId) {
+                status.selectedNextObjectiveId = objective.failObjectiveId;
+                status.done = true;
+              }
+            }
+          }
+
           // Defeating specific opponents
           if (
             ["start_battle", "defeat_opponents"].includes(task) &&
@@ -1185,8 +1230,12 @@ export const getNewTrackers = (
             }
           }
 
-          // Handle manual retriggering of start_battle objectives
-          if (task === "start_battle" && taskUpdate.text === "retry") {
+          // A retry applies only to the requested quest.
+          if (
+            (task === "start_battle" || task === "protect_ally") &&
+            taskUpdate.text === "retry" &&
+            (!taskUpdate.contentId || taskUpdate.contentId === quest.id)
+          ) {
             status.recentlyDied = false;
             putInCombat();
             return;
@@ -1854,6 +1903,7 @@ export type QuestConsequence = {
   startingEffects?: ZodAllTags[];
   /** Expanded NPC template IDs for combat consequences; duplicates request separate allies. */
   allyAiIds?: string[];
+  protection?: { waves: EncounterWave[]; survivalRounds?: number };
 };
 
 /**

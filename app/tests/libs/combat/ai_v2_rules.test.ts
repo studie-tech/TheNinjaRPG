@@ -156,6 +156,21 @@ const setup = (
 };
 
 describe("AI targeting and clauses", () => {
+  it("targets a protected opponent past a nearer player and skips missing targets", () => {
+    const { battle, run } = setup("PROTECTED_ALLY");
+    expect(run().nextActionId).not.toBe(DAMAGE_JUTSU);
+    battle.extraState.protection = { allyIds: ["boss"], waves: 1 };
+    const result = run();
+    expect(result.nextActionId).toBe(DAMAGE_JUTSU);
+    expect(
+      result.nextBattle.usersState.find((u) => u.userId === "boss")!.curHealth,
+    ).toBeLessThan(3000);
+    expect(
+      result.nextBattle.usersState.find((u) => u.userId === "minion")!.curHealth,
+    ).toBe(800);
+    battle.usersState.find((u) => u.userId === "boss")!.fledBattle = true;
+    expect(run().nextActionId).not.toBe(DAMAGE_JUTSU);
+  });
   it.each([
     ["HIGHEST_ENMITY_OPPONENT", 2, "minion"],
     ["LOWEST_ENMITY_OPPONENT", 2, "boss"],

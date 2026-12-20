@@ -1142,6 +1142,7 @@ const executeClaimedQuestConsequences = async ({
               cacheUserId: user.userId,
               targetIds: opponent.ids,
               allyAiIds: opponent.allyAiIds,
+              protection: opponent.protection,
               client: client,
               combatLesson: opponent.combatLesson,
               scaleTarget: !opponent.combatLesson && !!opponent.scaleStats,

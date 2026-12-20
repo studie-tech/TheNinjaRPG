@@ -114,7 +114,7 @@ import {
 import { createAction, settlementWrites, updateBattle } from "@/libs/combat/database";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
 import { advanceEncounterWave, prepareEncounterWaves } from "@/libs/combat/encounters";
-import { stillInBattle } from "@/libs/combat/inBattle";
+import { protectionOutcome, stillInBattle } from "@/libs/combat/inBattle";
 import {
   applyForcedLoadouts,
   buildQueuedTrainingLogs,
@@ -224,6 +224,7 @@ import {
 } from "@/libs/profile";
 import { getServerPusher, updateUserOnMap } from "@/libs/pusher";
 import { getPvpBoost } from "@/libs/pvpExperience";
+import type { QuestConsequence } from "@/libs/quest";
 import {
   controlShownQuestLocationInformation,
   mockAchievementHistoryEntries,
@@ -488,11 +489,16 @@ export const combatRouter = createTRPCRouter({
         }
 
         // Calculate if the battle is over for this user, and if so update user DB
-        let result = calcBattleResult(
-          userBattle,
-          ctx.userId,
-          userBattle.extraState.settings,
-        );
+        // On an idle turn the last damage tick can still kill an ally at the deadline.
+        const pendingProtectionTick =
+          userBattle.extraState.protection &&
+          (progressRound || changedActor) &&
+          !hadActivity &&
+          actId &&
+          activeUser;
+        let result = pendingProtectionTick
+          ? null
+          : calcBattleResult(userBattle, ctx.userId, userBattle.extraState.settings);
 
         // The state this poll actually settles on. applyEffects hands back a
         // clone rather than mutating in place, so everything downstream of it
@@ -887,6 +893,11 @@ export const combatRouter = createTRPCRouter({
         if (!actionRounds.includes(actionRound)) {
           actionRounds.push(actionRound);
         }
+
+        // Idle alignment may finish the last survival round. The poll path ticks
+        // any outstanding effects before settlement, without granting another turn.
+        if (protectionOutcome(newBattle) && !actionPerformed)
+          return { updateClient: true };
 
         // Only allow action if it is the users turn (piloted summons & puppets are human-driven)
         const control = getTurnControl(actor, suid, newBattle);
@@ -2348,6 +2359,7 @@ export const initiateBattle = async (
     targetIds: string[];
     /** NPC template IDs on the initiating team; repeated IDs request separate copies. */
     allyAiIds?: string[];
+    protection?: QuestConsequence["protection"];
     client: DrizzleClient;
     /** Session actor whose bounded admission update may be returned to the caller. */
     cacheUserId?: string;
@@ -2461,7 +2473,21 @@ export const initiateBattle = async (
   const allyAiIds = info.allyAiIds ?? [];
   // Bosses fight alone, and only in battle types that carry their forms. See `withBossForms`.
   const canBeBoss = BossFightBattleTypes.includes(battleType) && !allyAiIds.length;
-  const authoredFight = { targetIds: info.targetIds, waves: dungeonEncounter?.waves };
+  const protection = info.protection;
+  if (
+    protection &&
+    (battleType !== "QUEST" ||
+      !info.questBattleSource ||
+      !allyAiIds.length ||
+      !protection.waves.length ||
+      info.coop ||
+      userIds.length !== 1)
+  )
+    return errorResponse("Invalid protection encounter");
+  const authoredFight = {
+    targetIds: protection?.waves.flatMap((wave) => wave.aiIds) ?? info.targetIds,
+    waves: protection?.waves ?? dungeonEncounter?.waves,
+  };
   const bossFight =
     canBeBoss && info.aiTransformations
       ? withBossForms(authoredFight, info.aiTransformations)
@@ -3139,11 +3165,15 @@ export const initiateBattle = async (
 
   if (
     encounterWaves &&
-    (users.length !== userIds.length + targetIds.length ||
+    (users.length !== userIds.length + allyAiIds.length + targetIds.length ||
       users.slice(userIds.length).some((u) => !u.isAi))
   )
     return errorResponse(
-      dungeonEncounter ? "A dungeon enemy is unavailable" : "The trial is unavailable",
+      protection
+        ? "An attacker is unavailable"
+        : dungeonEncounter
+          ? "A dungeon enemy is unavailable"
+          : "The trial is unavailable",
     );
 
   if (
@@ -3293,7 +3323,7 @@ export const initiateBattle = async (
     users[0]?.level ?? 0,
     leftSideUserCount,
     rightSideUserCount,
-    !!info.coop || !!info.raidQuestId,
+    !!info.coop || !!info.raidQuestId || !!protection,
   );
   if (!gridSize) return errorResponse("Too many NPCs for this battlefield");
   if (info.combatLesson)
@@ -3458,7 +3488,11 @@ export const initiateBattle = async (
 
   // Repeat PvP fights within 60 minutes divide reward scaling (and human shrine-war XP)
   // Friendly NPCs do not increase the reward for defeating the authored enemies.
-  let rewardScaling = (scaleGains * (users.length - allyAiIds.length)) / 2;
+  // Timed defenses can end before any attacker falls. Pay the single-fight rate
+  // regardless of how many enemies the author schedules for later waves.
+  let rewardScaling = protection?.survivalRounds
+    ? scaleGains
+    : (scaleGains * (users.length - allyAiIds.length)) / 2;
   const repeatOpponentScaling =
     rewardScaling / ((previousBattleResults?.[0]?.count ?? 0) + 1);
   if (PvpBattleTypes.includes(battleType)) {
@@ -3479,7 +3513,7 @@ export const initiateBattle = async (
   // Create the users array to be inserted into the battle
   const processed = await processUsersForBattle(client, {
     users: encounterWaves
-      ? users.slice(0, userIds.length + (encounterWaves[0]?.aiIds.length ?? 0))
+      ? users.slice(0, leftSideUserCount + (encounterWaves[0]?.aiIds.length ?? 0))
       : users,
     settings,
     relations,
@@ -3535,8 +3569,20 @@ export const initiateBattle = async (
     return errorResponse(
       "Both selected dungeon companions must be able to join the battlefield.",
     );
+  if (protection) {
+    const allyIds = usersState
+      .filter((u) => u.direction === "left" && u.isAi && !u.isSummon)
+      .map((u) => u.userId);
+    if (allyIds.length !== allyAiIds.length)
+      return errorResponse("A protected ally is unavailable");
+    extraState.protection = {
+      allyIds,
+      waves: protection.waves.length,
+      survivalRounds: protection.survivalRounds,
+    };
+  }
   if (encounterWaves) {
-    let offset = userIds.length + (encounterWaves[0]?.aiIds.length ?? 0);
+    let offset = leftSideUserCount + (encounterWaves[0]?.aiIds.length ?? 0);
     const encounter = await prepareEncounterWaves(
       encounterWaves,
       { usersState, userEffects, extraState },

@@ -1459,19 +1459,19 @@ export const EditContent = <
                             <div className="flex flex-col gap-2">
                               {valueArr.map((entry, entryIdx) => (
                                 <div
-                                  key={`db-value-${entry.ids.join("-") || entryIdx}-${entry.number}`}
+                                  key={`db-value-${entryIdx}-${entry.ids.join("-")}`}
                                   className="flex items-center gap-2"
                                 >
+                                  {formEntry.entryLabel && <span className="shrink-0 text-sm">{formEntry.entryLabel} {entryIdx + 1}</span>}
                                   {/* Dropdown for db_value */}
                                   <Popover>
                                     <PopoverTrigger asChild>
                                       <Button
                                         variant="outline"
-                                        className="min-w-[120px] flex-1 justify-between"
+                                        type="button"
+                                        className="min-w-0 flex-1 justify-between"
                                       >
-                                        {options.find((o) =>
-                                          entry.ids.includes(o.value),
-                                        )?.label || "Select Entry"}
+                                        <span className="truncate">{options.filter((o) => entry.ids.includes(o.value)).map((o) => o.label).join(", ") || "Select Entry"}</span>
                                         <ChevronsUpDown className="ml-2 h-4 w-4 opacity-50" />
                                       </Button>
                                     </PopoverTrigger>
@@ -1594,7 +1594,7 @@ export const EditContent = <
                                 }}
                                 disabled={options.length === 0}
                               >
-                                <Plus className="mr-1 h-4 w-4" /> Add Entry
+                                <Plus className="mr-1 h-4 w-4" /> Add {formEntry.entryLabel ?? "Entry"}
                               </Button>
                             </div>
                             <FormMessage />
@@ -2428,6 +2428,8 @@ export const FORM_LABEL_MAP: Record<string, string> = {
   reward_gathering_items_ids: "Gathering Item IDs",
   opponentAIs: "Opponent AIs [and number]",
   allyAIs: "Ally AI [and number]",
+  victoryCondition: "Victory condition",
+  survivalRounds: "Rounds to survive",
   startWave: "Tower defense start wave",
   waves: "Waves to clear (counting the start wave)",
   stage: "Chakra Storm region (sets the difficulty)",
@@ -2630,6 +2632,7 @@ export type FormEntry<K> = {
     }
   | {
       type: "db_values_with_number";
+      entryLabel?: string;
       values: FormDbValue[] | undefined;
     }
   | {

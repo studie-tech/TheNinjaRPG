@@ -1,6 +1,6 @@
 import { nanoid } from "nanoid";
 import { occupiesCombatTile, planCombatPlacements } from "@/libs/combat/footprint";
-import { stillInBattle } from "@/libs/combat/inBattle";
+import { protectionOutcome, stillInBattle } from "@/libs/combat/inBattle";
 import { getBattleSpawnLocations } from "@/libs/combat/participants";
 import { applyEnemySkillEffectsToTargets } from "@/libs/combat/skillEffects";
 import type {
@@ -19,7 +19,7 @@ import type { BossArrival, EncounterWave } from "@/validators/coop";
 export const advanceEncounterWave = (battle: CompleteBattle, ended = false) => {
   const state = battle.extraState.encounter;
   const next = state?.pendingWaves[0];
-  if (!state || !next || ended) return false;
+  if (!state || !next || ended || protectionOutcome(battle)) return false;
   if (battle.usersState.some((u) => u.direction === "right" && stillInBattle(u)))
     return false;
   if (battle.round < state.waveStartedRound + next.delayRounds) return false;

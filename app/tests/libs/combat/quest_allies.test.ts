@@ -14,6 +14,8 @@ import {
 } from "@/drizzle/schema";
 import { getTargetUser } from "@/libs/combat/actions";
 import { saveUsage, updateBattle, updateUser } from "@/libs/combat/database";
+import { advanceEncounterWave } from "@/libs/combat/encounters";
+import { maskBattle } from "@/libs/combat/masking";
 import { getBattleSpawnLocations, supportsNpcAllies } from "@/libs/combat/participants";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import { getDistanceToClosestEnemy } from "@/libs/combat/util";
@@ -70,6 +72,32 @@ const scenario = (battleType: "QUEST" | "OVERWORLD", enemyHealth = 100) =>
   });
 
 describe("quest ally teams", () => {
+  it("requires complete rounds and surviving allies, even on a simultaneous clear", () => {
+    for (const casualty of ["guide", "hero", "none"]) {
+      const battle = scenario("QUEST");
+      battle.extraState.protection = {
+        allyIds: ["guide"],
+        waves: 1,
+        survivalRounds: 2,
+      };
+      battle.round = 2;
+      expect(calcBattleResult(battle, "hero", [])).toBeNull();
+      battle.round++;
+      if (casualty !== "none") {
+        battle.usersState.find((u) => u.userId === casualty)!.curHealth = 0;
+        battle.usersState[2]!.curHealth = 0;
+      }
+      expect(calcBattleResult(battle, "hero", [])?.outcome).toBe(
+        casualty === "none" ? "Won" : "Lost",
+      );
+    }
+  });
+  it("ends a protection attempt on ally loss with the hero still alive", () => {
+    const battle = scenario("QUEST");
+    battle.extraState.protection = { allyIds: ["guide"], waves: 1 };
+    battle.usersState[1]!.curHealth = 0;
+    expect(calcBattleResult(battle, "hero", [])?.outcome).toBe("Lost");
+  });
   it("limits authored NPC allies to quest objectives and overworld fights", () => {
     expect(BattleTypes.filter(supportsNpcAllies)).toEqual(["QUEST", "OVERWORLD"]);
   });
@@ -235,6 +263,47 @@ describeWithDatabase("NPC ally battle initiation", () => {
       where: (u, { eq }) => eq(u.userId, "template"),
     });
     expect(npc?.battleId).toBeNull();
+  });
+
+  it("preloads every wave with allies, masks future enemies and settles only the final clear", async () => {
+    const client = await getTestDatabase();
+    const result = await initiateBattle(
+      {
+        client,
+        userIds: ["hero"],
+        allyAiIds: ["template", "friendly", "friendly"],
+        targetIds: ["template", "template", "template"],
+        questBattleSource: { questId: "quest", objectiveId: "protect" },
+        protection: {
+          waves: [
+            { aiIds: ["template"], delayRounds: 0 },
+            { aiIds: ["template", "template"], delayRounds: 0 },
+          ],
+        },
+      },
+      "QUEST",
+    );
+    expect(result.success).toBe(true);
+    const saved = await storedBattle(client);
+    if (!saved) throw new Error("Missing protection battle");
+    const publicBattle = maskBattle(saved, "hero");
+    expect(publicBattle.extraState.encounter).toEqual({ wave: 1 });
+    const ids = publicBattle.extraState.protection!.allyIds;
+    expect(new Set(ids).size).toBe(3);
+    expect(
+      publicBattle.usersState
+        .filter((u) => u.direction === "left" && u.isAi)
+        .every((u) => ids.includes(u.userId)),
+    ).toBe(true);
+    const foes = () =>
+      saved.usersState.filter((u) => !u.isSummon && u.direction === "right");
+    expect(foes()).toHaveLength(1);
+    foes()[0]!.curHealth = 0;
+    expect(calcBattleResult(saved, "hero", [])).toBeNull();
+    expect(advanceEncounterWave(saved)).toBe(true);
+    expect(foes()).toHaveLength(3);
+    for (const u of foes()) u.curHealth = 0;
+    expect(calcBattleResult(saved, "hero", [])?.outcome).toBe("Won");
   });
 
   it("rejects player accounts and missing NPC templates before writing", async () => {

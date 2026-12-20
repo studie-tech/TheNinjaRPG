@@ -2104,7 +2104,8 @@ export const questsRouter = createTRPCRouter({
       if (attemptBlock) return errorResponse(attemptBlock);
       // Get updated quest information with start_battle task and retry flag
       const { trackers, notifications, consequences } = getNewTrackers(user, [
-        { task: "start_battle", text: "retry" },
+        { task: "start_battle", text: "retry", contentId: input.questId },
+        { task: "protect_ally", text: "retry", contentId: input.questId },
       ]);
       user.questData = trackers;
       // Handle consequences

@@ -63,7 +63,7 @@ import { randomInt, round } from "@/utils/math";
 import { countBoostingShrines, getShrineBoost, getStrucBoost } from "@/utils/village";
 import { checkAssassin, checkCoLeader } from "@/validators/clan";
 import { curriculum } from "./curriculum";
-import { stillInBattle } from "./inBattle";
+import { protectionOutcome, stillInBattle } from "./inBattle";
 import type {
   BattleUserState,
   BattleWar,
@@ -124,6 +124,7 @@ export const calcBattleResult = (
       !user.isAi && battle.extraState.combatLesson
         ? curriculum[battle.extraState.combatLesson]
         : undefined;
+    const protection = protectionOutcome(battle);
     const expired = lesson && battle.round > lesson.rounds;
     const completed =
       lesson &&
@@ -131,6 +132,7 @@ export const calcBattleResult = (
       battle.extraState.lessonProgress?.step === lesson.steps.length &&
       (!lesson.knockout || !survivingTargets.length);
     if (
+      protection ||
       completed ||
       expired ||
       !stillInBattle(user) ||
@@ -145,7 +147,10 @@ export const calcBattleResult = (
       const oExp = targets.reduce((a, b) => a + b.experience, 0) / targets.length;
       const effectiveHealth = getEffectiveCurPool(user, "Health");
       const didWin =
-        effectiveHealth > 0 && !user.fledBattle && (!lesson || !!completed);
+        effectiveHealth > 0 &&
+        !user.fledBattle &&
+        protection !== "Lost" &&
+        (!lesson || !!completed);
       const maxGain = 32;
 
       // Check if we have a shrine boost - look up village from staticData
@@ -385,7 +390,12 @@ export const calcBattleResult = (
           : [];
 
       // Roll item drops from defeated opponents and include in result for frontend display
-      const droppedItems = didWin ? rollDroppedItems(battle, targets) : [];
+      const droppedItems = didWin
+        ? rollDroppedItems(
+            battle,
+            battle.extraState.protection ? targets.filter(wasDefeated) : targets,
+          )
+        : [];
 
       // Positive generated prestige/tokens gain loyalty; penalties retain their existing values.
       deltaTokens = boostPvpGain(deltaTokens, loyalty.villageRewards);

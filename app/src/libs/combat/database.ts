@@ -48,6 +48,7 @@ import {
   isPvpEnergyRewardBattle,
   villageDutyVictory,
   WIN_TRACKER_TASKS,
+  wasDefeated,
 } from "@/libs/combat/settlement";
 import type {
   ActionEffect,
@@ -1583,10 +1584,18 @@ export const updateUser = async (
     if (result.didWin > 0 && winTask)
       trackerTasks.push({ task: winTask, increment: 1 });
 
+    if (curBattle.extraState.protection)
+      trackerTasks.push({ task: "protect_ally", text: result.outcome });
+
     // Shared opponent credit follows the battle team, excluding summons and allies.
     const trackerEvents = [
       ...curBattle.usersState
-        .filter((u) => !u.isSummon && !areBattleAllies(u, user))
+        .filter(
+          (u) =>
+            !u.isSummon &&
+            !areBattleAllies(u, user) &&
+            (!curBattle.extraState.protection || !result.didWin || wasDefeated(u)),
+        )
         .flatMap((u) => [
           // Defeat opponent with outcome; gated per quest type in getNewTrackers (pvp → war-torn/Territory War
           // sector, war → this opponent being an active-war foe).

@@ -123,7 +123,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     plan &&
     (done ? lessonRecaps[lesson] : plan.choices ? plan.goal : plan.tip);
 
-  // Offer a retry only for a lost start_battle objective the loss did not already resolve
+  // Offer a retry only when the loss leaves the battle objective open.
   const status = tracker?.goals.find((g) => g.id === objective.id);
   // Where this player finds the objective: the position rolled onto their tracker, else
   // the authored one, as the server resolves it.
@@ -138,7 +138,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const travelHref = located ? getTravelHref(located) : "/travel";
   const goalTarget = status?.target ?? ("value" in parsed ? parsed.value : undefined);
   const canRetryBattle =
-    objective.task === "start_battle" &&
+    (objective.task === "start_battle" || objective.task === "protect_ally") &&
     canRetryQuestBattle(status) &&
     !props.grayedOut;
 
@@ -451,7 +451,15 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
               {parsed.tier.charAt(0) + parsed.tier.slice(1).toLowerCase()} difficulty.
             </QuestChallengeAction>
           )}
-          {/* Retry button for lost start_battle objectives that are still open */}
+          {parsed.task === "protect_ally" && !done && (
+            <p className="mt-2 text-sm">
+              Keep every protected ally alive and{" "}
+              {parsed.victoryCondition === "Survive rounds"
+                ? `survive ${parsed.survivalRounds} ${parsed.survivalRounds === 1 ? "round" : "rounds"} or defeat all attackers`
+                : "defeat all attackers"}
+              .
+            </p>
+          )}
           {canRetryBattle && (
             <div className="mt-2 flex flex-row items-center justify-end">
               <Button
