@@ -90,6 +90,13 @@ export const alignBattle = (
     changedActor = afterPuppet.changedActor;
     progressRound = afterPuppet.progressRound;
   }
+  // A timed defense ends with its last turn. Resolve a skipped actor's effects
+  // in that round, before any durations expire or delayed hits become due.
+  const protection = battle.extraState.protection;
+  if (progressRound && protection?.survivalRounds === battle.round) {
+    protection.deadlineReached = true;
+    progressRound = false;
+  }
   // A variable for the current round to be used in the battle
   const actionRound = progressRound ? battle.round + 1 : battle.round;
   // Update round timer if new actor or controller handoff

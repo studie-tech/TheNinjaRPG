@@ -94,7 +94,7 @@ describe("quest ally teams", () => {
       };
       battle.round = 2;
       expect(calcBattleResult(battle, "hero", [])).toBeNull();
-      battle.round++;
+      battle.extraState.protection.deadlineReached = true;
       if (casualty !== "none") {
         battle.usersState.find((u) => u.userId === casualty)!.curHealth = 0;
         battle.usersState[2]!.curHealth = 0;
@@ -319,10 +319,17 @@ describeWithDatabase("NPC ally battle initiation", () => {
     expect(calcBattleResult(saved, "hero", [])?.outcome).toBe("Won");
   });
 
-  it.each(["no damage", "pending damage", "idle with damage"])(
-    "settles the stunned ally's final turn before another attack (%s)",
-    async (mode) => {
-      const idle = mode === "idle with damage";
+  it.each([
+    ["wait", 1, "Lost"],
+    ["wait", 2, "Won"],
+    ["stun in batch", 1, "Lost"],
+    ["stun in batch", 2, "Won"],
+    ["stun on poll", 1, "Lost"],
+    ["stun on poll", 2, "Won"],
+  ] as const)(
+    "settles the last defense turn before another attack (%s, damage cast round %i)",
+    async (mode, createdRound, outcome) => {
+      const idle = mode === "stun on poll";
       const client = await getTestDatabase();
       await initiateBattle(
         {
@@ -344,22 +351,32 @@ describeWithDatabase("NPC ally battle initiation", () => {
       const enemy = saved.usersState.find((u) => u.direction === "right")!;
       Object.assign(enemy, { round: 2, actionPoints: 0, longitude: 2, latitude: 0 });
       Object.assign(hero, { round: 1, isAutoCombat: false, longitude: 0, latitude: 0 });
-      Object.assign(guide, { round: 1, curHealth: 1, longitude: 1, latitude: 0 });
+      Object.assign(guide, { round: 1, longitude: 1, latitude: 0 });
+      const lastActor = mode === "wait" ? hero : guide;
+      lastActor.curHealth = 1;
+      if (mode === "wait") guide.round = 2;
+      if (idle) hero.round = 2;
       const target = {
         creatorId: enemy.userId,
-        targetId: guide.userId,
+        targetId: lastActor.userId,
         targetType: "user" as const,
         isNew: false,
         castThisRound: false,
       };
       const usersEffects = [
-        makeEffect("stun", { rounds: 2, apReduction: 100 }, target),
+        // A one-round delayed hit is due on the target's turn after the cast.
+        makeDamageEffect({
+          ...target,
+          rounds: 1,
+          calculation: "static",
+          fromType: "jutsu",
+          createdRound,
+          castThisRound: createdRound === 2,
+          timeTracker: { [lastActor.userId]: createdRound },
+        }),
       ];
-      if (mode !== "no damage")
-        usersEffects.push(
-          makeDamageEffect({ ...target, rounds: 2, calculation: "static" }),
-        );
-      if (idle) hero.round = 2;
+      if (mode !== "wait")
+        usersEffects.push(makeEffect("stun", { rounds: 2, apReduction: 100 }, target));
       const now = new Date();
       await client
         .update(battle)
@@ -379,9 +396,9 @@ describeWithDatabase("NPC ally battle initiation", () => {
         expect(await api.performAction({ battleId: saved.id })).toEqual({
           updateClient: true,
         });
-        expect((await api.getBattle({ battleId: saved.id })).result?.outcome).toBe(
-          "Lost",
-        );
+        const response = await api.getBattle({ battleId: saved.id });
+        expect(response.result?.outcome).toBe(outcome);
+        expect(response.battle?.round).toBe(2);
         return;
       }
       const response = await api.performAction({
@@ -391,7 +408,8 @@ describeWithDatabase("NPC ally battle initiation", () => {
         longitude: hero.longitude,
         latitude: hero.latitude,
       });
-      expect(response.result?.outcome).toBe(mode === "no damage" ? "Won" : "Lost");
+      expect(response.result?.outcome).toBe(outcome);
+      expect(response.battleUpdate?.round).toBe(2);
       expect(response.logEntries?.some((entry) => entry.userId === enemy.userId)).toBe(
         false,
       );

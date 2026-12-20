@@ -19,6 +19,5 @@ export const protectionOutcome = (battle: CompleteBattle) => {
     )
   )
     return "Lost";
-  if (protection.survivalRounds && battle.round > protection.survivalRounds)
-    return "Won";
+  if (protection.deadlineReached) return "Won";
 };

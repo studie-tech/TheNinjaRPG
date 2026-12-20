@@ -543,7 +543,12 @@ export type ExtraState = {
   combatLesson?: CombatLesson;
   lessonProgress?: { step: number; feedback?: string };
   /** Battle IDs distinguish protected NPCs from copies, summons and opponents. */
-  protection?: { allyIds: string[]; waves: number; survivalRounds?: number };
+  protection?: {
+    allyIds: string[];
+    waves: number;
+    survivalRounds?: number;
+    deadlineReached?: boolean;
+  };
   /** Preloaded enemy waves shared by authored encounters. */
   encounter?: EncounterWaveState;
   /** The attacked creator's identity for the trial's achievement credit and log. */
