@@ -67,15 +67,22 @@ describeWithDatabase("updateRewards item stacks", () => {
       referenceId: rewardChoice!.id,
       userId: "player",
     };
+    // MySQL can round a DOUBLE by one representable step on the way back.
     expect(rows).toMatchObject([
       {
         ...common,
         kind: "ROLL_MISS",
         quantity: 2,
         chance: 0,
-        roll: itemRolls[1]!.roll,
+        roll: expect.closeTo(itemRolls[1]!.roll!, 12),
       },
-      { ...common, kind: "OFFER", quantity: 3, chance: 100, roll: itemRolls[0]!.roll },
+      {
+        ...common,
+        kind: "OFFER",
+        quantity: 3,
+        chance: 100,
+        roll: expect.closeTo(itemRolls[0]!.roll!, 12),
+      },
     ]);
   });
 
