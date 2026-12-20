@@ -229,7 +229,11 @@ import {
   controlShownQuestLocationInformation,
   mockAchievementHistoryEntries,
 } from "@/libs/quest/projection";
-import { getIsolatedPyramid, isBetweenPyramidBattles } from "@/libs/questRun";
+import {
+  getIsolatedPyramid,
+  getQuestEntryRequirements,
+  isBetweenPyramidBattles,
+} from "@/libs/questRun";
 import { hasTrainingInProgress } from "@/libs/queue";
 import type { GlobalMapData } from "@/libs/sector-map/world-types";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
@@ -2675,7 +2679,11 @@ export const initiateBattle = async (
     info.questAttempt &&
     !info.questAttempt.entryPaid &&
     info.questAttempt.quest.content.entryItems?.length
-      ? fetchQuestEntryInventory(client, info.questAttempt.userId)
+      ? fetchQuestEntryInventory(
+          client,
+          info.questAttempt.userId,
+          getQuestEntryRequirements(info.questAttempt.quest.content),
+        )
       : [],
     // Open-world attacks must not pull waiting event entrants out of their ready checks
     battleType === "COMBAT" ? listTournamentForInitiateBattle(client) : [],

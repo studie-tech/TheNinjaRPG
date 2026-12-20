@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
-import { actionLog, item, userData, userItem } from "@/drizzle/schema";
+import { actionLog, item, itemHistory, userData, userItem } from "@/drizzle/schema";
 import { CACHE_RESTRICTED_REWARD_MESSAGE } from "@/libs/weightedCache";
 import { fetchItemWithCraftingRequirements } from "@/queries/item";
 import { itemRouter } from "@/server/api/routers/item";
@@ -13,6 +13,7 @@ import {
 } from "@/validators/combat";
 import { insertItems, insertUserItems, insertUsers } from "../../../../setup/factories";
 import {
+  aroundStatements,
   beforeTransaction,
   failStatements,
   inTransactions,
@@ -57,7 +58,7 @@ const failingGrantClient = (client: DrizzleClient) =>
 
 describeWithDatabase("weighted cache consumption", () => {
   beforeEach(async () => {
-    await resetTables(actionLog, userItem, item, userData);
+    await resetTables(actionLog, userItem, itemHistory, item, userData);
     await insertUsers([
       {
         userId: "opener",
@@ -212,6 +213,50 @@ describeWithDatabase("weighted cache consumption", () => {
       ],
     });
   });
+  it.each([true, false])(
+    "writes one history batch for the cache and tracked grants (tracked pill: %s)",
+    async (trackedPill) => {
+      const db = await getTestDatabase();
+      await db.update(item).set({ trackHistory: true }).where(eq(item.id, "cache"));
+      if (trackedPill)
+        await db.update(item).set({ trackHistory: true }).where(eq(item.id, "pill"));
+      let inserts = 0;
+      const client = inTransactions(db, (tx) =>
+        aroundStatements(
+          tx,
+          itemHistory,
+          (run) => {
+            inserts++;
+            return run();
+          },
+          { operations: ["insert"] },
+        ),
+      );
+      const caller = callerForDatabase(itemRouter, "opener", client);
+      const input = { userItemId: "cache-stack", requestId: "tracked-opening" };
+      const result = await caller.consume(input);
+      expect(result.success).toBe(true);
+      expect(await caller.consume(input)).toEqual(result);
+      expect(inserts).toBe(1);
+      const history = await db.query.itemHistory.findMany({
+        orderBy: itemHistory.itemId,
+      });
+      expect(history).toMatchObject([
+        { itemId: "cache", kind: "CONSUME", quantity: 1, referenceId: "cache-stack" },
+        ...(trackedPill
+          ? [
+              {
+                itemId: "pill",
+                kind: "REWARD",
+                quantity: 6,
+                referenceId: "cache-stack",
+              },
+            ]
+          : []),
+      ]);
+    },
+  );
+
   it("deduplicates concurrent requests and replays the committed opening from a multi-unit stack", async () => {
     const db = await getTestDatabase();
     const caller = callerForDatabase(itemRouter, "opener", db);

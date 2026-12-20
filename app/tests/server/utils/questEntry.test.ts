@@ -68,7 +68,7 @@ describeWithDatabase("quest entry receipts", () => {
         where: eq(questHistory.id, "run"),
         with: { quest: true },
       }),
-      fetchQuestEntryInventory(client, "hero"),
+      fetchQuestEntryInventory(client, "hero", [{ itemId: "ticket" }]),
     ]);
     if (!attempt) throw new Error("Missing run fixture");
     return { client, attempt, items, role: "USER" as const };
@@ -82,7 +82,10 @@ describeWithDatabase("quest entry receipts", () => {
   const didClaim = (result: { rowsAffected: number }) => result.rowsAffected === 1;
 
   it("retains each allocated stack's item identity and original quantity", async () => {
+    await insertItems([{ id: "other", name: "Other", trackHistory: true }]);
+    await insertUserItems([{ id: "c", userId: "hero", itemId: "other", quantity: 1 }]);
     const { attempt, items } = await snapshot();
+    expect(items.map((row) => row.id).sort()).toEqual(["a", "b"]);
     expect(getQuestEntryCharges(attempt, items)).toEqual([
       {
         id: "a",
