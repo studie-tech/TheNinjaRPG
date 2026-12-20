@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { NumberInput, validateNumberInputs } from "@/components/ui/number-input";
 import {
   SUPPLY_REQUEST_BUNDLE_SIZE,
+  SUPPLY_REQUEST_DAILY_LIMIT,
   SUPPLY_REQUEST_EXPERIENCE,
   SUPPLY_REQUEST_PAYOUT_PERCENT,
 } from "@/drizzle/constants";
@@ -17,8 +18,8 @@ import Loader from "@/layout/Loader";
 import { getSupplyRequestReward } from "@/libs/supplyRequest";
 import { useRequiredUserInfo } from "@/utils/UserContext";
 
-/** Submit a single carried stack through the Administration Building's daily supply desk. */
-export const SupplyRequest = () => {
+/** Submit a single carried stack for profession rewards. */
+export const SupplyRequest = ({ navigation }: { navigation?: React.ReactNode }) => {
   const { request, result, isSubmitting, submit } = useSupplyRequest();
   const { timeDiff } = useRequiredUserInfo();
   const inputsRef = useRef<HTMLDivElement>(null);
@@ -40,14 +41,14 @@ export const SupplyRequest = () => {
     <ContentBox
       title="Supply Request"
       subtitle="Daily profession supplies"
-      initialBreak
+      defaultBackHref="/profile"
+      topRightContent={navigation}
     >
       <p className="mb-3">
         Submit one stack matching your active profession in complete bundles of{" "}
         {SUPPLY_REQUEST_BUNDLE_SIZE} items. Earn {SUPPLY_REQUEST_PAYOUT_PERCENT}% of its
         auction maximum in Ryo and {SUPPLY_REQUEST_EXPERIENCE.toLocaleString()}{" "}
-        profession EXP per bundle. You can submit once per daily reset, across all
-        professions.
+        profession EXP per bundle. All professions share the daily limit.
       </p>
       {request.isPending && <Loader explanation="Loading supplies" />}
       {request.isError && (
@@ -59,8 +60,10 @@ export const SupplyRequest = () => {
       {data && (
         <>
           <p className="mb-3">
-            Active profession: <strong>{data.occupation ?? "None"}</strong>. Next reset
-            in{" "}
+            <strong>
+              {data.remaining} of {SUPPLY_REQUEST_DAILY_LIMIT} requests left
+            </strong>{" "}
+            · {data.occupation ?? "No profession"} · Reset in{" "}
             <Countdown
               targetDate={data.nextResetAt}
               timeDiff={timeDiff}
@@ -195,7 +198,7 @@ export const SupplyRequest = () => {
                         }}
                       >
                         {valid && reward
-                          ? `Permanently exchange ${quantity.toLocaleString()}x ${selected.name} for ${reward.ryo.toLocaleString()} Ryo and ${reward.experience.toLocaleString()} ${profession} EXP? This uses your supply request for this reset.`
+                          ? `Permanently exchange ${quantity.toLocaleString()}x ${selected.name} for ${reward.ryo.toLocaleString()} Ryo and ${reward.experience.toLocaleString()} ${profession} EXP? This uses one of your remaining requests.`
                           : "Review your supplies before submitting."}
                       </Confirm>
                     </>

@@ -105,6 +105,8 @@ export const userPatchSchema = z.object({
   deletionAt: z.date().nullable().optional(),
   towerDefenseDutyAt: z.date().nullable().optional(),
   supplyRequestAt: z.date().nullable().optional(),
+  supplyRequestCount: z.number().optional(),
+  professionTaskAt: z.date().nullable().optional(),
   chakraStormDutyAt: z.date().nullable().optional(),
   silentBladeDutyAt: z.date().nullable().optional(),
   silentBladeElusiveAt: z.date().nullable().optional(),

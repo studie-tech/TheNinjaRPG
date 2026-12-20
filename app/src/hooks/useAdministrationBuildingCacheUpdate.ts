@@ -7,6 +7,7 @@ export const useAdministrationBuildingCacheUpdate = () => {
     await Promise.all([
       utils.quests.allianceBuilding.invalidate(),
       utils.occupation.getSupplyRequest.invalidate(),
+      utils.occupation.getProfessionTask.invalidate(),
     ]);
   };
   return { invalidateStock };

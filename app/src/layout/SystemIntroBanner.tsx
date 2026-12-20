@@ -88,7 +88,7 @@ const SYSTEM_INTROS: Record<StorySystemId, { title: string; body: string }> = {
   },
   occupation: {
     title: "Jobs",
-    body: "Pick a job: gathering, hunting or crafting. Each sends you on contracts that pay in materials and job experience. Changing jobs has a cooldown, so choose the one you enjoy.",
+    body: "Choose gathering, hunting or crafting. Switch at any time and keep your experience. Visit Tasks for a daily assignment or Supply Request to exchange extra items.",
   },
   auction: {
     title: "The Auction House",

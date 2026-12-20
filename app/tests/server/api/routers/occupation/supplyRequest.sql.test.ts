@@ -6,6 +6,8 @@ import {
   aiProfile,
   battle,
   battleHistory,
+  craftingRequirement,
+  huntingHabitat,
   huntingSession,
   item,
   quest,
@@ -27,6 +29,7 @@ import { profileRouter } from "@/server/api/routers/profile";
 import { periodStart } from "@/utils/time";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import { AllObjectives, QuestTracker } from "@/validators/objectives";
+import { QuestReward } from "@/validators/rewardPackages";
 import {
   insertDefaultAiProfile,
   insertItems,
@@ -40,6 +43,7 @@ import { stubRateLimitTransport } from "../../../../setup/rateLimit";
 import {
   barrier,
   beforeStatements,
+  beforeTransaction,
   withoutTransactions,
 } from "../../../../setup/statements";
 import {
@@ -79,6 +83,8 @@ describeWithDatabase("daily supply requests", () => {
       aiProfile,
       battle,
       battleHistory,
+      craftingRequirement,
+      huntingHabitat,
       huntingSession,
       userQueue,
       userItemImbuement,
@@ -122,6 +128,216 @@ describeWithDatabase("daily supply requests", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  const craftingTask = async () => {
+    const db = await getTestDatabase();
+    const caller = await callerFor(occupationRouter, owner);
+    await caller.selectOccupation({ occupation: "CRAFTING" });
+    await db
+      .update(item)
+      .set({ craftingExperience: 100, craftingOutputQuantity: 5, hidden: false })
+      .where(eq(item.id, "craft"));
+    await db
+      .insert(craftingRequirement)
+      .values({ id: "ingredients", craftItemId: "craft", requirementItemId: "herb" });
+    const task = (await caller.getProfessionTask({ occupation: "CRAFTING" })).task!;
+    expect(task.rank).toBe("NOVICE");
+    expect(task.quantity).toBeGreaterThanOrEqual(10);
+    expect(task.quantity).toBeLessThanOrEqual(30);
+    expect(task.experience).toBe(task.quantity * 12);
+    expect(task.ryo).toBe(task.quantity * 12);
+    return {
+      db,
+      caller,
+      task,
+      input: {
+        taskDay: task.day,
+        itemId: task.itemId,
+        occupation: task.occupation,
+        quantity: task.quantity,
+        experience: task.experience,
+        auctionMaxPrice: task.auctionMaxPrice,
+      },
+    };
+  };
+
+  it("rejects stale task terms and pays a concurrent turn-in only once, independently of supplies", async () => {
+    const { db, caller, task, input } = await craftingTask();
+    expect((await caller.getProfessionTask({ occupation: "CRAFTING" })).task).toEqual(
+      task,
+    );
+    for (const patch of [
+      { quantity: 1 },
+      { experience: task.experience + 1 },
+      { auctionMaxPrice: 99 },
+      { itemId: "herb" },
+      { taskDay: "2000-01-01" },
+    ]) {
+      expect((await caller.submitSupplyRequest({ ...input, ...patch })).success).toBe(
+        false,
+      );
+    }
+    const results = await Promise.all([
+      caller.submitSupplyRequest(input),
+      caller.submitSupplyRequest(input),
+    ]);
+    expect(results.filter((row) => row.success)).toHaveLength(1);
+    const paid = results.find((row) => row.success)!;
+    expect(paid.userDelta).toEqual({ money: task.ryo, seichiSilver: 2 });
+    expect(paid.userPatch?.craftingExperience).toBe(task.experience);
+    expect(paid.inventoryChanges?.[0]?.quantity).toBe(200 - task.quantity);
+    expect(await requireUser(owner)).toMatchObject({
+      money: 1000 + task.ryo,
+      seichiSilver: 2,
+      craftingExperience: task.experience,
+    });
+    expect((await caller.getSupplyRequest()).remaining).toBe(3);
+    await caller.selectOccupation({ occupation: "GATHERING" });
+    expect(
+      (await caller.getProfessionTask({ occupation: "GATHERING" })).blocked,
+    ).toContain("completed");
+    await db
+      .update(userData)
+      .set({ professionTaskAt: new Date(0) })
+      .where(eq(userData.userId, owner));
+    await caller.selectOccupation({ occupation: "CRAFTING" });
+    expect((await caller.getProfessionTask({ occupation: "CRAFTING" })).task).toEqual(
+      task,
+    );
+  });
+
+  it("combines only eligible stacks and leaves the exact remainder", async () => {
+    const { db, caller, task, input } = await craftingTask();
+    await db
+      .update(userItem)
+      .set({ quantity: task.quantity - 2 })
+      .where(eq(userItem.id, "craft-stock"));
+    await insertUserItems([
+      { id: "extra", userId: owner, itemId: "craft", quantity: 3, storedAtHome: true },
+    ]);
+    expect((await caller.submitSupplyRequest(input)).success).toBe(false);
+    expect((await requireUser(owner)).professionTaskAt).toBeNull();
+    await db
+      .update(userItem)
+      .set({ storedAtHome: false })
+      .where(eq(userItem.id, "extra"));
+    const result = await caller.submitSupplyRequest(input);
+    expect(result.success).toBe(true);
+    expect(result.inventoryChanges?.map((row) => row.quantity)).toEqual([0, 1]);
+    expect((await requireUser(owner)).seichiSilver).toBe(2);
+  });
+
+  it("rolls back a partial delivery when one stack is stored before the guarded update", async () => {
+    const { db, task, input } = await craftingTask();
+    await db
+      .update(userItem)
+      .set({ quantity: task.quantity - 2 })
+      .where(eq(userItem.id, "craft-stock"));
+    await insertUserItems([
+      { id: "extra", userId: owner, itemId: "craft", quantity: 3 },
+    ]);
+    const client = beforeTransaction(db, async () => {
+      await db
+        .update(userItem)
+        .set({ storedAtHome: true })
+        .where(eq(userItem.id, "extra"));
+    });
+    const caller = callerForDatabase(occupationRouter, owner, client);
+    expect((await caller.submitSupplyRequest(input)).success).toBe(false);
+    expect(await requireUser(owner)).toMatchObject({
+      money: 1000,
+      craftingExperience: 0,
+      seichiSilver: 0,
+      professionTaskAt: null,
+    });
+    expect(
+      (await db.query.userItem.findFirst({ where: eq(userItem.id, "craft-stock") }))
+        ?.quantity,
+    ).toBe(task.quantity - 2);
+  });
+
+  it("uses accessible gathering quests and preserves the target after a promotion", async () => {
+    const db = await getTestDatabase();
+    const caller = await callerFor(occupationRouter, owner);
+    const getTask = () => caller.getProfessionTask({ occupation: "GATHERING" });
+    await db.update(item).set({ hidden: false }).where(eq(item.id, "herb"));
+    await insertQuests([
+      {
+        id: "herbs",
+        questType: "gathering",
+        gatheringRank: "C RANK",
+        content: {
+          reward: QuestReward.parse({
+            reward_gathering_experience: 400,
+            reward_items: [{ ids: ["herb"], quantity: 4, number: 100 }],
+          }),
+        },
+      },
+    ]);
+    expect((await getTask()).task).toBeUndefined();
+    await db.update(quest).set({ gatheringRank: "D RANK" });
+    const { task, owned } = await getTask();
+    expect(task?.itemId).toBe("herb");
+    expect(task?.quantity).toBeGreaterThanOrEqual(50);
+    expect(task?.quantity).toBeLessThanOrEqual(100);
+    expect(task?.experience).toBe(task!.quantity * 60);
+    expect(owned).toBe(250);
+    expect((await requireUser(owner)).professionTaskTargets?.GATHERING?.itemId).toBe(
+      "herb",
+    );
+    await db
+      .update(userData)
+      .set({ gatheringExperience: 400000 })
+      .where(eq(userData.userId, owner));
+    expect((await getTask()).task).toEqual({ ...task, rank: "C RANK" });
+  });
+
+  it("uses enabled hunting contracts within rank and their expected material yield", async () => {
+    const db = await getTestDatabase();
+    const caller = await callerFor(occupationRouter, owner);
+    await caller.selectOccupation({ occupation: "HUNTER" });
+    await db
+      .update(item)
+      .set({ canBeHunted: true, hidden: false })
+      .where(eq(item.id, "herb"));
+    const contract = {
+      id: "target",
+      name: "Wolf",
+      aiId: "ai",
+      difficulty: "easy",
+      enabled: true,
+      sectors: [1],
+      preparationSeconds: 1,
+      hunts: 3,
+      cooldownSeconds: 60,
+      experience: 200,
+      rewards: [
+        { itemId: "herb", quantity: 2, chance: 100 },
+        { itemId: "herb", quantity: 4, chance: 50 },
+      ],
+    };
+    await db.insert(huntingHabitat).values({
+      id: "forest",
+      updatedAt: new Date(),
+      content: {
+        name: "Forest",
+        description: "",
+        sectors: [1],
+        enabled: true,
+        contracts: [
+          { ...contract, rank: "D RANK" },
+          { ...contract, id: "high", rank: "A RANK", experience: 10 },
+          { ...contract, id: "off", rank: "D RANK", enabled: false, experience: 5 },
+        ],
+      },
+    });
+    const { task } = await caller.getProfessionTask({ occupation: "HUNTER" });
+    expect(task?.quantity).toBeGreaterThanOrEqual(50);
+    expect(task?.quantity).toBeLessThanOrEqual(100);
+    expect(task?.experience).toBe(task!.quantity * 30);
+    expect(task?.ryo).toBe(Math.round(task!.quantity * 11 * 0.6));
+    expect(task?.silver).toBe(2);
+  });
+
   it("lists only matching priced stock and pays bundles with a partial remainder", async () => {
     const { caller, input } = await reviewed();
     expect((await caller.getSupplyRequest()).stacks.map((row) => row.id)).toEqual([
@@ -163,6 +379,7 @@ describeWithDatabase("daily supply requests", () => {
     { isInAuction: true },
     { craftingFinishedAt: new Date("2099-01-01") },
     { activeVariantId: "variant" },
+    { fortification: { power: { type: "damage" as const, level: 3, failures: 2 } } },
     { level: 2 },
     { experience: 1 },
     { durability: 1 },
@@ -231,28 +448,32 @@ describeWithDatabase("daily supply requests", () => {
     expect((await requireUser(owner)).money).toBe(2320);
   });
 
-  it("cannot claim again by switching profession", async () => {
+  it("shares three daily submissions across immediate job changes away from Wake Island", async () => {
     const { caller, input } = await reviewed();
     expect((await caller.submitSupplyRequest(input)).success).toBe(true);
     const db = await getTestDatabase();
+    await db.update(userData).set({ sector: 1 }).where(eq(userData.userId, owner));
     await db
-      .update(userData)
-      .set({ occupation: "CRAFTING" })
-      .where(eq(userData.userId, owner));
-    expect((await caller.getSupplyRequest()).blocked).toContain("already");
-    const stack = (await caller.getSupplyRequest()).stacks[0]!;
-    expect(
-      (
-        await caller.submitSupplyRequest({
-          userItemId: stack.id,
-          quantity: 100,
-          expectedQuantity: stack.quantity,
-          expectedUpdatedAt: stack.updatedAt,
-          occupation: "CRAFTING",
-          auctionMaxPrice: stack.auctionMaxPrice,
-        })
-      ).success,
-    ).toBe(false);
+      .update(userItem)
+      .set({ quantity: 400 })
+      .where(eq(userItem.id, "craft-stock"));
+    for (const occupation of ["HUNTER", "GATHERING", "CRAFTING"] as const)
+      expect((await caller.selectOccupation({ occupation })).success).toBe(true);
+    for (const remaining of [2, 1, 0]) {
+      const view = await caller.getSupplyRequest();
+      expect(view.remaining).toBe(remaining);
+      const stack = view.stacks[0]!;
+      const result = await caller.submitSupplyRequest({
+        userItemId: stack.id,
+        quantity: 100,
+        expectedQuantity: stack.quantity,
+        expectedUpdatedAt: stack.updatedAt,
+        occupation: "CRAFTING",
+        auctionMaxPrice: stack.auctionMaxPrice,
+      });
+      expect(result.success).toBe(remaining > 0);
+    }
+    expect((await requireUser(owner)).supplyRequestCount).toBe(3);
   });
 
   it.each(["CRAFTING", "HUNTER"] as const)(
@@ -685,7 +906,7 @@ describeWithDatabase("daily supply requests", () => {
     const user = await requireUser(owner);
     const stack = (await readStack())!;
     const request = {
-      quantity: 200,
+      supplyUsed: 0,
       auctionMaxPrice: 11,
       ryo: 1320,
       experience: 4000,
@@ -697,7 +918,7 @@ describeWithDatabase("daily supply requests", () => {
       submitSupplyRequestAtomically(
         db,
         { ...user, occupation: "GATHERING" },
-        stack,
+        [{ stack, take: 200 }],
         request,
       );
     for (const patch of [
@@ -706,6 +927,7 @@ describeWithDatabase("daily supply requests", () => {
       { storedAtHome: true },
       { quantity: 249 },
       { activeVariantId: "variant" },
+      { fortification: { power: { type: "damage" as const, level: 3, failures: 2 } } },
     ]) {
       await db.update(userItem).set(patch).where(eq(userItem.id, stack.id));
       expect((await claim()).rowsAffected).toBe(0);
@@ -723,11 +945,10 @@ describeWithDatabase("daily supply requests", () => {
     expect((await claim()).rowsAffected).toBe(0);
     await db.update(item).set({ auctionMaxPrice: 11 }).where(eq(item.id, stack.itemId));
     for (const patch of [
-      { sector: 1 },
       { occupation: "HUNTER" as const },
       { status: "ASLEEP" as const },
       { isBanned: true },
-      { supplyRequestAt: new Date() },
+      { supplyRequestAt: new Date(), supplyRequestCount: 3 },
     ]) {
       await db.update(userData).set(patch).where(eq(userData.userId, owner));
       expect((await claim()).rowsAffected).toBe(0);

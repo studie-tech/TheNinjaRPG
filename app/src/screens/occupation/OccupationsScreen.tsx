@@ -18,12 +18,10 @@ import {
   IMG_OCCUPATION_CRAFTING,
   IMG_OCCUPATION_GATHERING,
   IMG_OCCUPATION_HUNTER,
-  OCCUPATION_CHANGE_COOLDOWN_DAYS,
 } from "@/drizzle/constants";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
-import Countdown from "@/layout/Countdown";
 import { CraftingServices } from "@/layout/CraftingServices";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
@@ -31,16 +29,13 @@ import NavTabs from "@/layout/NavTabs";
 import OccupationCrafting from "@/layout/OccupationCrafting";
 import OccupationGathering from "@/layout/OccupationGathering";
 import OccupationHunter from "@/layout/OccupationHunter";
+import { ProfessionTask } from "@/layout/ProfessionTask";
+import { SupplyRequest } from "@/layout/SupplyRequest";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
-import {
-  getOccupationChangeAvailableAt,
-  getOccupationChangeDaysRemaining,
-} from "@/libs/occupation";
 import { showMutationToast } from "@/libs/toast";
-import { canChangeContent } from "@/utils/permissions";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
-/** Shows occupation selection, job-change availability and the active job's tools. */
+/** Shows occupation selection and the active job's tools. */
 export function OccupationsScreen() {
   return (
     <Suspense fallback={<Loader />}>
@@ -73,9 +68,18 @@ const OCCUPATION_DATA = [
   },
 ];
 
+const jobTabs = [
+  { key: "occupation", label: "Occupation" },
+  { key: "tasks", label: "Tasks" },
+  { key: "supplies", label: "Supply Request" },
+  { key: "services", label: "Service Requests" },
+] as const;
+
 function OccupationTabs() {
   const searchParams = useSearchParams();
-  const tab = searchParams?.get("tab") === "services" ? "services" : "occupation";
+  const active =
+    jobTabs.find(({ key }) => key === searchParams?.get("tab")) ?? jobTabs[0];
+  const tab = active.key;
   const navigationRef = useRef<HTMLDivElement>(null);
   const focusTabRef = useRef<string | null>(null);
   // Each pane mounts its own header; only a focused navigation action restores focus.
@@ -95,22 +99,25 @@ function OccupationTabs() {
   const navigation = (
     <div ref={navigationRef}>
       <NavTabs
-        current={tab === "services" ? "Service Requests" : "Occupation"}
-        options={["Occupation", "Service Requests"]}
+        current={active.label}
+        options={jobTabs.map(({ label }) => label)}
         onChange={(value) => {
-          const nextTab = value === "Service Requests" ? "services" : "occupation";
+          const nextTab =
+            jobTabs.find(({ label }) => label === value)?.key ?? "occupation";
           if (nextTab === tab) return;
           focusTabRef.current = navigationRef.current?.contains(document.activeElement)
             ? nextTab
             : null;
           const url = new URL(window.location.href);
-          if (value === "Service Requests") url.searchParams.set("tab", "services");
+          if (nextTab !== "occupation") url.searchParams.set("tab", nextTab);
           else url.searchParams.delete("tab");
           window.history.replaceState(null, "", url);
         }}
       />
     </div>
   );
+  if (tab === "tasks") return <ProfessionTask navigation={navigation} />;
+  if (tab === "supplies") return <SupplyRequest navigation={navigation} />;
   return tab === "services" ? (
     <CraftingServices navigation={navigation} />
   ) : (
@@ -129,14 +136,12 @@ function OccupationTools({ navigation }: { navigation: React.ReactNode }) {
   } = useRequiredUserDataSelector((profile) => ({
     occupation: profile.occupation,
     occupationSignupAt: profile.occupationSignupAt,
-    role: profile.role,
   }));
   const [selectedOccupation, setSelectedOccupation] = useState<OccupationType | null>(
     null,
   );
   const [changeDialogOpen, setChangeDialogOpen] = useState(false);
 
-  // Logic for when the user can change occupation
   const occupationInfo = OCCUPATION_DATA.find(
     (occ) => occ.type === userData?.occupation,
   );
@@ -159,41 +164,34 @@ function OccupationTools({ navigation }: { navigation: React.ReactNode }) {
     return <Loader explanation="Loading jobs data..." />;
   }
 
-  /** Commit the chosen occupation once the player accepts the cooldown dialog. */
+  /** Commit the chosen occupation after confirmation. */
   const handleOccupationConfirm = (occupation: OccupationType, close: () => void) => {
     selectOccupation({ occupation }, { onSettled: close });
   };
 
-  const canChange =
-    !userData.occupation ||
-    !userData.occupationSignupAt ||
-    getOccupationChangeDaysRemaining(userData.occupationSignupAt) === 0 ||
-    canChangeContent(userData.role);
-
-  const changeJobAction =
-    userData.occupation && canChange ? (
-      <Dialog open={changeDialogOpen} onOpenChange={setChangeDialogOpen}>
-        <DialogTrigger asChild>
-          <Button>
-            <Settings className="mr-2 h-5 w-5" />
-            Change Job
-          </Button>
-        </DialogTrigger>
-        <DialogContent className="max-w-4xl">
-          <DialogHeader>
-            <DialogTitle>Change Occupation</DialogTitle>
-          </DialogHeader>
-          <OccupationSelector
-            selectedOccupation={selectedOccupation}
-            onOccupationSelect={setSelectedOccupation}
-            onOccupationConfirm={handleOccupationConfirm}
-            currentOccupation={userData.occupation}
-            isPending={isPending}
-            isChanging
-          />
-        </DialogContent>
-      </Dialog>
-    ) : null;
+  const changeJobAction = userData.occupation ? (
+    <Dialog open={changeDialogOpen} onOpenChange={setChangeDialogOpen}>
+      <DialogTrigger asChild>
+        <Button>
+          <Settings className="mr-2 h-5 w-5" />
+          Change Job
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-4xl">
+        <DialogHeader>
+          <DialogTitle>Change Occupation</DialogTitle>
+        </DialogHeader>
+        <OccupationSelector
+          selectedOccupation={selectedOccupation}
+          onOccupationSelect={setSelectedOccupation}
+          onOccupationConfirm={handleOccupationConfirm}
+          currentOccupation={userData.occupation}
+          isPending={isPending}
+          isChanging
+        />
+      </DialogContent>
+    </Dialog>
+  ) : null;
 
   /** Keeps job details and change controls together with crafting's bulk repair action. */
   const renderHeader = (repairAllAction?: React.ReactNode) => (
@@ -226,20 +224,6 @@ function OccupationTools({ navigation }: { navigation: React.ReactNode }) {
                 <span className="font-mono">
                   {userData.occupationSignupAt.toLocaleDateString()}
                 </span>
-              </div>
-            )}
-            {!canChange && (
-              <div className="flex items-center gap-1.5 text-xs font-medium text-orange-600 sm:text-sm">
-                <span>You can change occupations in</span>
-                {userData.occupationSignupAt && (
-                  <span className="bg-popover rounded px-2 py-0.5 font-mono">
-                    <Countdown
-                      targetDate={getOccupationChangeAvailableAt(
-                        userData.occupationSignupAt,
-                      )}
-                    />
-                  </span>
-                )}
               </div>
             )}
           </div>
@@ -289,19 +273,12 @@ const OccupationSelector: React.FC<OccupationSelectorProps> = ({
 }) => {
   return (
     <div className="space-y-6">
-      {isChanging && (
-        <p className="text-muted-foreground text-center">
-          Choose your new occupation. You can change again in{" "}
-          {OCCUPATION_CHANGE_COOLDOWN_DAYS} days.
-        </p>
-      )}
-
-      {!isChanging && (
-        <p className="text-muted-foreground text-center">
-          Choose an occupation to begin your journey. You can change your occupation
-          every {OCCUPATION_CHANGE_COOLDOWN_DAYS} days.
-        </p>
-      )}
+      <p className="text-muted-foreground text-center">
+        {isChanging
+          ? "Choose your new occupation."
+          : "Choose an occupation to get started."}{" "}
+        You can switch at any time and keep your experience.
+      </p>
 
       <div className="grid gap-4 md:grid-cols-3">
         {OCCUPATION_DATA.map((occupation) => {
@@ -364,9 +341,8 @@ const OccupationSelector: React.FC<OccupationSelectorProps> = ({
                     onOccupationConfirm(occupation.type, close)
                   }
                 >
-                  You are choosing the {occupation.name} occupation. You will not be
-                  able to change your occupation again for{" "}
-                  {OCCUPATION_CHANGE_COOLDOWN_DAYS} days.
+                  {isChanging ? "Switch to" : "Choose"} {occupation.name}? Daily limits
+                  are shared across occupations.
                 </Confirm>
               ) : (
                 <Button

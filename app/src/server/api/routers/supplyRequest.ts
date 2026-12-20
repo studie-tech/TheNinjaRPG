@@ -3,7 +3,13 @@ import {
   getSupplyRequestInventoryUpdate,
   getSupplyRequestUserUpdate,
 } from "@/deltas/supplyRequest";
-import { OCCUPATIONS, SUPPLY_REQUEST_BUNDLE_SIZE } from "@/drizzle/constants";
+import {
+  OCCUPATIONS,
+  PROFESSION_TASK_SILVER,
+  SUPPLY_REQUEST_BUNDLE_SIZE,
+  SUPPLY_REQUEST_DAILY_LIMIT,
+} from "@/drizzle/constants";
+import { getProfessionTask, planTaskTurnIn } from "@/libs/professionTask";
 import { filterQuestTrackersForDbPersist, getNewTrackers } from "@/libs/quest";
 import { getExperienceTrackerTasks } from "@/libs/quest/rewards";
 import {
@@ -12,7 +18,9 @@ import {
   matchesSupplyProfession,
   supplyExperienceField,
   supplyRequestBlockMessage,
+  supplyRequestsUsed,
 } from "@/libs/supplyRequest";
+import { fetchTaskSources, rememberTaskTarget } from "@/queries/professionTask";
 import { fetchUser } from "@/queries/profile";
 import {
   listSupplyRequestStacks,
@@ -20,18 +28,69 @@ import {
 } from "@/queries/supplyRequest";
 import { fetchUpdatedUser } from "@/routers/profile";
 import { errorResponse, protectedProcedure } from "@/server/api/trpc";
+import type { DrizzleClient } from "@/server/db";
 import {
   actionReadinessResponse,
   prepareActionReadiness,
 } from "@/server/utils/actionReadiness";
+import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { handleQuestConsequences } from "@/server/utils/questConsequences";
 import { getNextUserSnapshotAt, nextUtcDayAt } from "@/utils/time";
 import { inventoryQuantityChangeSchema } from "@/validators/inventory";
 import { dateInputSchema } from "@/validators/misc";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
-/** Wake Island's daily profession exchange, hosted by the Administration Building. */
+/** Profession tasks and supply requests share protected inventory and quest settlement. */
 export const supplyRequestProcedures = {
+  getProfessionTask: protectedProcedure
+    .input(z.object({ occupation: z.enum(OCCUPATIONS).nullable() }))
+    .query(async ({ ctx, input }) => {
+      const [user, stacks, sources] = await Promise.all([
+        fetchUser(ctx.drizzle, ctx.userId),
+        listSupplyRequestStacks(ctx.drizzle, ctx.userId),
+        input.occupation
+          ? fetchTaskSources(ctx.drizzle, input.occupation, ctx.userId)
+          : undefined,
+      ]);
+      const now = new Date();
+      const blocked = supplyRequestBlockMessage(user, now, true);
+      const task =
+        sources && !blocked && user.occupation === input.occupation
+          ? getProfessionTask(user, sources, now)
+          : undefined;
+      // Keep the offer stable if the player ranks up while collecting the goods.
+      const saved = task && user.professionTaskTargets?.[task.occupation];
+      if (task && (saved?.day !== task.day || saved.itemId !== task.itemId)) {
+        const write = await rememberTaskTarget(ctx.drizzle, user, task);
+        if (!write.rowsAffected) {
+          // A simultaneous first view can have recorded the same offer.
+          const latest = await fetchUser(ctx.drizzle, ctx.userId);
+          const target = latest.professionTaskTargets?.[task.occupation];
+          if (
+            target?.day !== task.day ||
+            target.itemId !== task.itemId ||
+            latest.occupation !== task.occupation ||
+            supplyRequestBlockMessage(latest, now, true)
+          ) {
+            return {
+              task: undefined,
+              owned: 0,
+              blocked: "Your occupation or task changed. Reopen Tasks to review it.",
+              nextResetAt: nextUtcDayAt(now),
+            };
+          }
+        }
+      }
+      const owned = task
+        ? stacks
+            .filter(
+              (stack) =>
+                stack.itemId === task.itemId && isSupplyStackAvailable(stack, now, 1),
+            )
+            .reduce((total, stack) => total + stack.quantity, 0)
+        : 0;
+      return { task, owned, blocked, nextResetAt: nextUtcDayAt(now) };
+    }),
   getSupplyRequest: protectedProcedure.query(async ({ ctx }) => {
     const [user, stacks] = await Promise.all([
       fetchUser(ctx.drizzle, ctx.userId),
@@ -41,6 +100,7 @@ export const supplyRequestProcedures = {
     return {
       occupation: user.occupation,
       blocked: supplyRequestBlockMessage(user, now),
+      remaining: SUPPLY_REQUEST_DAILY_LIMIT - supplyRequestsUsed(user, now),
       nextResetAt: nextUtcDayAt(now),
       stacks: stacks
         .filter(
@@ -62,14 +122,24 @@ export const supplyRequestProcedures = {
   }),
   submitSupplyRequest: protectedProcedure
     .input(
-      z.object({
-        userItemId: z.string().min(1).max(191),
-        quantity: z.int().positive().multipleOf(SUPPLY_REQUEST_BUNDLE_SIZE),
-        expectedQuantity: z.int().positive(),
-        expectedUpdatedAt: dateInputSchema,
-        occupation: z.enum(OCCUPATIONS),
-        auctionMaxPrice: z.int().positive(),
-      }),
+      z.union([
+        z.object({
+          taskDay: z.iso.date(),
+          itemId: z.string().min(1).max(191),
+          quantity: z.int().positive(),
+          experience: z.int().positive(),
+          occupation: z.enum(OCCUPATIONS),
+          auctionMaxPrice: z.int().positive(),
+        }),
+        z.object({
+          userItemId: z.string().min(1).max(191),
+          quantity: z.int().positive().multipleOf(SUPPLY_REQUEST_BUNDLE_SIZE),
+          expectedQuantity: z.int().positive(),
+          expectedUpdatedAt: dateInputSchema,
+          occupation: z.enum(OCCUPATIONS),
+          auctionMaxPrice: z.int().positive(),
+        }),
+      ]),
     )
     .output(
       userDeltaResponseSchema.extend({
@@ -77,13 +147,22 @@ export const supplyRequestProcedures = {
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const [updatedUser, stacks] = await Promise.all([
+      const isTask = "taskDay" in input;
+      const [updatedUser, stacks, sources] = await Promise.all([
         fetchUpdatedUser({
           client: ctx.drizzle,
           userId: ctx.userId,
           rejectIsolatedPyramid: true,
         }),
-        listSupplyRequestStacks(ctx.drizzle, ctx.userId, input.userItemId),
+        listSupplyRequestStacks(
+          ctx.drizzle,
+          ctx.userId,
+          isTask ? undefined : input.userItemId,
+          isTask ? input.itemId : undefined,
+        ),
+        isTask
+          ? fetchTaskSources(ctx.drizzle, input.occupation, ctx.userId)
+          : undefined,
       ]);
       const initialUser = updatedUser.user;
       if (!initialUser) return errorResponse("Character could not be loaded.");
@@ -91,30 +170,47 @@ export const supplyRequestProcedures = {
       const readiness = prepareActionReadiness(initialUser, updatedUser.settings, now);
       if (readiness.error) return errorResponse(readiness.error);
       const user = readiness.user;
-      const blocked = supplyRequestBlockMessage(user, now);
+      const blocked = supplyRequestBlockMessage(user, now, isTask);
       if (blocked) return errorResponse(blocked);
       if (!user.occupation || user.occupation !== input.occupation)
         return errorResponse("Your profession changed. Review your supplies again.");
       const occupation = user.occupation;
-      const stack = stacks.find((entry) => entry.id === input.userItemId);
+      const task = sources ? getProfessionTask(user, sources, now) : undefined;
+      const auctionMaxPrice = input.auctionMaxPrice;
+      if (
+        isTask &&
+        (!task ||
+          task.day !== input.taskDay ||
+          task.itemId !== input.itemId ||
+          task.quantity !== input.quantity ||
+          task.experience !== input.experience ||
+          task.auctionMaxPrice !== auctionMaxPrice)
+      )
+        return errorResponse("Your task changed. Review today's task and try again.");
+      const available = stacks.filter(
+        (stack) =>
+          isSupplyStackAvailable(stack, now, isTask ? 1 : SUPPLY_REQUEST_BUNDLE_SIZE) &&
+          matchesSupplyProfession(stack.item, occupation) &&
+          stack.item.auctionMaxPrice === auctionMaxPrice,
+      );
+      const plan = planTaskTurnIn(available, input.quantity);
+      const stack = plan[0]?.stack;
       if (
         !stack ||
-        !isSupplyStackAvailable(stack, now) ||
-        !matchesSupplyProfession(stack.item, user.occupation) ||
-        !stack.item.auctionMaxPrice ||
-        stack.item.auctionMaxPrice !== input.auctionMaxPrice ||
-        stack.quantity !== input.expectedQuantity ||
-        stack.updatedAt.getTime() !== input.expectedUpdatedAt.getTime() ||
-        input.quantity > stack.quantity
+        (!isTask &&
+          (stack.quantity !== input.expectedQuantity ||
+            +stack.updatedAt !== +input.expectedUpdatedAt))
       )
         return errorResponse(
           "These supplies changed or are unavailable. Review your inventory and try again.",
         );
-      const reward = getSupplyRequestReward(stack.item.auctionMaxPrice, input.quantity);
-      const auctionMaxPrice = stack.item.auctionMaxPrice;
+      const reward = task ?? getSupplyRequestReward(auctionMaxPrice, input.quantity);
+      const supplyUsed = supplyRequestsUsed(user, now);
       const field = supplyExperienceField(user.occupation);
       if (
-        !Number.isSafeInteger(reward.ryo) ||
+        !Number.isSafeInteger(user.money + reward.ryo) ||
+        !Number.isSafeInteger(reward.experience) ||
+        (task && user.seichiSilver > 2147483647 - PROFESSION_TASK_SILVER) ||
         user[field] + reward.experience > 2147483647
       )
         return errorResponse("This submission exceeds the profession reward limit.");
@@ -122,7 +218,9 @@ export const supplyRequestProcedures = {
       const nextUser = {
         ...user,
         [field]: user[field] + reward.experience,
-        supplyRequestAt: now,
+        ...(task
+          ? { professionTaskAt: now, seichiSilver: user.seichiSilver + task.silver }
+          : { supplyRequestAt: now, supplyRequestCount: supplyUsed + 1 }),
       };
       const { trackers, consequences, notifications, questIdsUpdated } = getNewTrackers(
         nextUser,
@@ -153,22 +251,44 @@ export const supplyRequestProcedures = {
             where,
             readiness,
           }) => {
-            const claim = await submitSupplyRequestAtomically(
-              ctx.drizzle,
-              { userId, updatedAt: expectedUpdatedAt, occupation },
-              stack,
-              {
-                ...reward,
-                quantity: input.quantity,
-                auctionMaxPrice,
-                claimedAt: now,
-                updatedAt,
-                questData: nextUser.questData ?? [],
-              },
-              readiness,
-              { set, where },
-            );
-            return { success: claim.rowsAffected === 2, claimedAt: updatedAt };
+            const claim = (client: Pick<DrizzleClient, "execute" | "select">) =>
+              submitSupplyRequestAtomically(
+                client,
+                { userId, updatedAt: expectedUpdatedAt, occupation },
+                plan,
+                {
+                  ryo: reward.ryo,
+                  experience: reward.experience,
+                  supplyUsed,
+                  taskItemUpdatedAt: task?.updatedAt,
+                  auctionMaxPrice,
+                  claimedAt: now,
+                  updatedAt,
+                  questData: nextUser.questData ?? [],
+                },
+                readiness,
+                { set, where },
+              );
+            if (plan.length === 1)
+              return {
+                success: (await claim(ctx.drizzle)).rowsAffected === 2,
+                claimedAt: updatedAt,
+              };
+            // A joined UPDATE can match only part of a split delivery. Up to 100
+            // stacks exceed MySQL's join limit for guarding every row by alias.
+            const changed = new Error("Incomplete profession delivery");
+            try {
+              await retryOnDeadlock(() =>
+                ctx.drizzle.transaction(async (tx) => {
+                  const result = await claim(tx);
+                  if (result.rowsAffected !== plan.length + 1) throw changed;
+                }),
+              );
+              return { success: true, claimedAt: updatedAt };
+            } catch (error) {
+              if (error !== changed) throw error;
+              return { success: false, claimedAt: updatedAt };
+            }
           },
         },
       );
@@ -180,22 +300,22 @@ export const supplyRequestProcedures = {
         {
           success: true,
           message: [
-            `Submitted ${input.quantity}x ${stack.item.name} for ${reward.ryo.toLocaleString()} Ryo and ${reward.experience.toLocaleString()} ${user.occupation.toLowerCase()} EXP.`,
+            `Submitted ${input.quantity}x ${stack.item.name} for ${reward.ryo.toLocaleString()} Ryo${task ? "," : " and"} ${reward.experience.toLocaleString()} ${user.occupation.toLowerCase()} EXP${task ? ` and ${task.silver} Seichi Silver` : ""}.`,
             ...result.notifications,
           ].join("\n"),
           ...getSupplyRequestUserUpdate(
             {
-              user: { ...nextUser, questData: trackers },
+              user: { ...nextUser, updatedAt, questData: trackers },
               updatedUser,
               consequences,
               questIdsUpdated,
-              allConsumptions: [{ userItemId: stack.id }],
+              allConsumptions: plan.map(({ stack }) => ({ userItemId: stack.id })),
             },
             reward.ryo,
+            task?.silver,
           ),
           inventoryChanges: getSupplyRequestInventoryUpdate(
-            stack,
-            input.quantity,
+            plan,
             updatedAt,
             {
               craftingItemsChanged: updatedUser.craftingItemsChanged,

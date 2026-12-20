@@ -1,7 +1,7 @@
 import {
   DURABILITY_MAX_DEFAULT,
-  MAP_WAKE_ISLAND_SECTOR,
   SUPPLY_REQUEST_BUNDLE_SIZE,
+  SUPPLY_REQUEST_DAILY_LIMIT,
   SUPPLY_REQUEST_EXPERIENCE,
   SUPPLY_REQUEST_PAYOUT_PERCENT,
 } from "@/drizzle/constants";
@@ -31,7 +31,7 @@ export const matchesSupplyProfession = (
         ? item.canBeHunted
         : false;
 
-/** Identify carried, finished, unmodified stacks holding at least one supply bundle. */
+/** Identify carried, finished, unmodified stacks meeting the requested minimum. */
 export const isSupplyStackAvailable = (
   stack: Pick<
     UserItem,
@@ -46,8 +46,9 @@ export const isSupplyStackAvailable = (
     | "durability"
   > & { imbuements: unknown[] },
   now = new Date(),
+  minimum = SUPPLY_REQUEST_BUNDLE_SIZE,
 ) =>
-  stack.quantity >= SUPPLY_REQUEST_BUNDLE_SIZE &&
+  stack.quantity >= minimum &&
   stack.equipped === "NONE" &&
   !stack.storedAtHome &&
   !stack.isInAuction &&
@@ -58,22 +59,38 @@ export const isSupplyStackAvailable = (
   stack.experience === 0 &&
   stack.durability === DURABILITY_MAX_DEFAULT;
 
-/** Explain character or shared UTC daily-limit failures, or return null when eligible. */
+/** Only submissions since the UTC reset consume the shared allowance. */
+export const supplyRequestsUsed = (
+  user: Pick<UserData, "supplyRequestAt" | "supplyRequestCount">,
+  now: Date,
+) =>
+  user.supplyRequestAt && user.supplyRequestAt >= periodStart("daily", now)
+    ? user.supplyRequestCount
+    : 0;
+
+/** Validate character state and the independent task or supply allowance. */
 export const supplyRequestBlockMessage = (
   user: Pick<
     UserData,
-    "occupation" | "status" | "sector" | "isBanned" | "supplyRequestAt"
+    | "occupation"
+    | "status"
+    | "isBanned"
+    | "supplyRequestAt"
+    | "supplyRequestCount"
+    | "professionTaskAt"
   >,
   now = new Date(),
+  isTask = false,
 ) => {
-  if (user.isBanned) return "Banned characters cannot submit supplies.";
-  if (user.status !== "AWAKE") return "You must be awake to submit supplies.";
-  if (user.sector !== MAP_WAKE_ISLAND_SECTOR)
-    return "Visit the Administration Building on Wake Island to submit supplies.";
-  if (!user.occupation)
-    return "Choose Crafting, Gathering or Hunter as your profession before submitting supplies.";
-  if (user.supplyRequestAt && user.supplyRequestAt >= periodStart("daily", now))
-    return "You have already submitted supplies this reset.";
+  if (user.isBanned) return "Banned characters cannot turn in items.";
+  if (user.status !== "AWAKE") return "You must be awake to turn in items.";
+  if (!user.occupation) return "Choose an occupation before turning in items.";
+  if (isTask)
+    return user.professionTaskAt && user.professionTaskAt >= periodStart("daily", now)
+      ? "You completed today's profession task."
+      : null;
+  if (supplyRequestsUsed(user, now) >= SUPPLY_REQUEST_DAILY_LIMIT)
+    return "You have already used all supply requests for today.";
   return null;
 };
 

@@ -44,7 +44,6 @@ import {
   splitIntoStacks,
 } from "@/libs/item";
 import { countHeldInventorySlots } from "@/libs/itemsPage";
-import { getOccupationChangeDaysRemaining } from "@/libs/occupation";
 import { getPvpBoost } from "@/libs/pvpExperience";
 import {
   filterQuestTrackersForDbPersist,
@@ -162,16 +161,6 @@ export const occupationRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       // Query
       const user = await fetchUser(ctx.drizzle, ctx.userId);
-
-      // Guard
-      if (user.occupation && user.occupationSignupAt) {
-        const daysRemaining = getOccupationChangeDaysRemaining(user.occupationSignupAt);
-        if (daysRemaining > 0 && !canChangeContent(user.role)) {
-          return errorResponse(
-            `You must wait ${daysRemaining} more day(s) before changing occupations`,
-          );
-        }
-      }
 
       // Preserve the second precision of NOW() while returning the exact timestamp written.
       const occupationSignupAt = getSecondPrecisionDate();

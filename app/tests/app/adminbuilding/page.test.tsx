@@ -9,7 +9,6 @@ import * as ItemWithEffects from "@/layout/ItemWithEffects";
 import * as Logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
 import * as QuestTeams from "@/layout/QuestTeams";
-import * as SupplyRequest from "@/layout/SupplyRequest";
 import * as UserContext from "@/utils/UserContext";
 
 const startQuest = vi.fn();
@@ -52,7 +51,10 @@ const setup = (hallData: ReturnType<typeof event>[], userQuests: unknown[] = [])
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
       quests: { allianceBuilding: { invalidate: refreshEvents } },
-      occupation: { getSupplyRequest: { invalidate: refreshSupplies } },
+      occupation: {
+        getProfessionTask: { invalidate: vi.fn() },
+        getSupplyRequest: { invalidate: refreshSupplies },
+      },
     }),
     item: { getAllNames: { useQuery: namesQuery } },
     quests: {
@@ -79,7 +81,6 @@ const setup = (hallData: ReturnType<typeof event>[], userQuests: unknown[] = [])
 beforeEach(() => {
   vi.clearAllMocks();
   startMutation.mockReturnValue({ mutate: startQuest, isPending: false });
-  vi.spyOn(SupplyRequest, "SupplyRequest").mockImplementation(() => <></>);
   vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => (
     <div>{children}</div>
   ));

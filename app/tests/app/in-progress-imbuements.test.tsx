@@ -302,7 +302,7 @@ it("refreshes the inventory when an imbuement finishes with Imbue closed", async
   await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1), { timeout: 2000 });
 });
 
-it("keeps confirmed bulk repair accessible below the occupation navigation during the change-job cooldown", () => {
+it("keeps confirmed bulk repair accessible below the occupation navigation immediately after a job change", () => {
   const mutate = vi.fn();
   stubApi(
     {},
@@ -315,7 +315,7 @@ it("keeps confirmed bulk repair accessible below the occupation navigation durin
   stubCraftingUser({ occupationSignupAt: new Date(), money: 1e9 });
   stubModals();
   renderCrafting();
-  expect(screen.queryByRole("button", { name: "Change Job" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Change Job" })).toBeTruthy();
   const repair = screen.getByRole("button", { name: "Repair All" });
   expect(repair.closest("[data-content-box-inner]")).toBeTruthy();
   expect(

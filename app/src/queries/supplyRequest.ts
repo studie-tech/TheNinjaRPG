@@ -1,5 +1,9 @@
-import { and, eq, gt, isNull, lt, lte, notExists, or, sql } from "drizzle-orm";
-import { DURABILITY_MAX_DEFAULT, MAP_WAKE_ISLAND_SECTOR } from "@/drizzle/constants";
+import { and, eq, gt, gte, isNull, lt, lte, notExists, or, sql } from "drizzle-orm";
+import {
+  DURABILITY_MAX_DEFAULT,
+  PROFESSION_TASK_SILVER,
+  SUPPLY_REQUEST_DAILY_LIMIT,
+} from "@/drizzle/constants";
 import {
   item,
   type UserData,
@@ -22,14 +26,17 @@ export const listSupplyRequestStacks = (
   client: Pick<DrizzleClient, "query">,
   userId: string,
   userItemId?: string,
+  itemId?: string,
 ) =>
   client.query.userItem.findMany({
     where: and(
       eq(userItem.userId, userId),
       userItemId === undefined ? undefined : eq(userItem.id, userItemId),
+      itemId === undefined ? undefined : eq(userItem.itemId, itemId),
       gt(userItem.quantity, 0),
       eq(userItem.equipped, "NONE"),
       eq(userItem.storedAtHome, false),
+      isNull(userItem.fortification),
     ),
     columns: {
       id: true,
@@ -60,19 +67,19 @@ export const listSupplyRequestStacks = (
     },
   });
 
-/**
- * Consume exactly one reviewed stack and award its daily payment in the same statement.
- * Drizzle cannot express a joined UPDATE; every mutable eligibility and snapshot guard
- * is repeated here so losing any race leaves both inventory and rewards untouched.
- */
+/** Joined UPDATE for a profession exchange. Multi-stack callers roll back partial matches. */
 export const submitSupplyRequestAtomically = (
   client: Pick<DrizzleClient, "execute" | "select">,
   user: Pick<UserData, "userId" | "updatedAt"> & {
     occupation: NonNullable<UserData["occupation"]>;
   },
-  stack: Pick<UserItem, "id" | "itemId" | "quantity" | "updatedAt">,
+  plan: {
+    stack: Pick<UserItem, "id" | "itemId" | "quantity" | "updatedAt">;
+    take: number;
+  }[],
   request: {
-    quantity: number;
+    taskItemUpdatedAt?: Date;
+    supplyUsed: number;
     auctionMaxPrice: number;
     ryo: number;
     experience: number;
@@ -90,6 +97,33 @@ export const submitSupplyRequestAtomically = (
       : user.occupation === "GATHERING"
         ? item.canBeGathered
         : item.canBeHunted;
+  const day = periodStart("daily", request.claimedAt);
+  const task = request.taskItemUpdatedAt;
+  const allowance = task
+    ? and(
+        or(isNull(userData.professionTaskAt), lt(userData.professionTaskAt, day)),
+        eq(item.updatedAt, task),
+        eq(item.hidden, false),
+        lte(userData.seichiSilver, 2147483647 - PROFESSION_TASK_SILVER),
+      )
+    : request.supplyUsed === 0
+      ? or(isNull(userData.supplyRequestAt), lt(userData.supplyRequestAt, day))
+      : and(
+          gte(userData.supplyRequestAt, day),
+          eq(userData.supplyRequestCount, request.supplyUsed),
+          lt(userData.supplyRequestCount, SUPPLY_REQUEST_DAILY_LIMIT),
+        );
+  const payment = task
+    ? sql`${userData.professionTaskAt} = ${sql.param(request.claimedAt, userData.professionTaskAt)}, ${userData.seichiSilver} = ${userData.seichiSilver} + ${PROFESSION_TASK_SILVER}`
+    : sql`${userData.supplyRequestCount} = ${request.supplyUsed === 0 ? 1 : sql`${userData.supplyRequestCount} + 1`}, ${userData.supplyRequestAt} = ${sql.param(request.claimedAt, userData.supplyRequestAt)}`;
+  if (!plan[0]) throw new Error("Missing profession inventory");
+  const take =
+    plan.length === 1
+      ? plan[0].take
+      : sql`CASE ${userItem.id} ${sql.join(
+          plan.map(({ stack, take }) => sql`WHEN ${stack.id} THEN ${take}`),
+          sql` `,
+        )} END`;
   return client.execute(sql`UPDATE ${userItem}
     INNER JOIN ${userData} ON ${eq(userData.userId, userItem.userId)}
     INNER JOIN ${item} ON ${eq(item.id, userItem.itemId)}
@@ -98,21 +132,29 @@ export const submitSupplyRequestAtomically = (
         set: { ...readiness?.set, questData: request.questData, ...questState?.set },
         where: readiness?.where,
       },
-      ["updatedAt", "money", supplyExperienceField(user.occupation)],
-    )} ${userItem.quantity} = ${userItem.quantity} - ${request.quantity},
+      ["updatedAt", "money", "seichiSilver", supplyExperienceField(user.occupation)],
+    )} ${userItem.quantity} = ${userItem.quantity} - ${take},
         ${userItem.updatedAt} = ${sql.param(request.updatedAt, userItem.updatedAt)},
         ${userData.money} = ${userData.money} + ${request.ryo},
         ${experience} = ${experience} + ${request.experience},
-        ${userData.supplyRequestAt} = ${sql.param(request.claimedAt, userData.supplyRequestAt)},
+        ${payment},
         ${userData.updatedAt} = ${sql.param(request.updatedAt, userData.updatedAt)}
     WHERE ${and(
-      eq(userItem.id, stack.id),
-      eq(userItem.itemId, stack.itemId),
       eq(userItem.userId, user.userId),
-      eq(userItem.quantity, stack.quantity),
-      eq(userItem.updatedAt, stack.updatedAt),
+      or(
+        ...plan.map(({ stack, take }) =>
+          and(
+            eq(userItem.id, stack.id),
+            eq(userItem.itemId, stack.itemId),
+            eq(userItem.quantity, stack.quantity),
+            gte(userItem.quantity, take),
+            eq(userItem.updatedAt, stack.updatedAt),
+          ),
+        ),
+      ),
       eq(userItem.equipped, "NONE"),
       eq(userItem.storedAtHome, false),
+      isNull(userItem.fortification),
       eq(userItem.isInAuction, false),
       or(
         isNull(userItem.craftingFinishedAt),
@@ -135,11 +177,9 @@ export const submitSupplyRequestAtomically = (
       eq(userData.occupation, user.occupation),
       readiness?.where ?? eq(userData.status, "AWAKE"),
       eq(userData.isBanned, false),
-      eq(userData.sector, MAP_WAKE_ISLAND_SECTOR),
-      or(
-        isNull(userData.supplyRequestAt),
-        lt(userData.supplyRequestAt, periodStart("daily", request.claimedAt)),
-      ),
+      allowance,
+      lte(experience, 2147483647 - request.experience),
+      lte(userData.money, Number.MAX_SAFE_INTEGER - request.ryo),
       hasNoHuntingBattle(user.userId),
     )}`);
 };
