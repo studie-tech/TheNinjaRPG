@@ -27,9 +27,8 @@ import {
   selectBadgeForUpdateRewards,
   selectBloodlineForUpdateRewards,
   selectItemForUpdateRewards,
-  selectItemForUpdateRewards2,
-  selectItemForUpdateRewards3,
   selectJutsuForUpdateRewards,
+  selectMaterialsForUpdateRewards,
   selectSageModeForUpdateRewards,
   selectTitleForUpdateRewards,
   selectVillageForUpdateRewards,
@@ -166,15 +165,15 @@ export const updateRewards = async (info: {
         : undefined,
     () =>
       rewards.reward_hunter_items && user.occupation === "HUNTER"
-        ? selectItemForUpdateRewards(client)
+        ? selectMaterialsForUpdateRewards(client, "canBeHunted")
         : undefined,
     () =>
       rewards.reward_gathering_items && user.occupation === "GATHERING"
-        ? selectItemForUpdateRewards2(client)
+        ? selectMaterialsForUpdateRewards(client, "canBeGathered")
         : undefined,
     () =>
       uniqueItemIds.size > 0
-        ? selectItemForUpdateRewards3(client, [...uniqueItemIds])
+        ? selectItemForUpdateRewards(client, [...uniqueItemIds])
         : [],
     () =>
       (rewards.reward_jutsus?.length ?? 0) > 0

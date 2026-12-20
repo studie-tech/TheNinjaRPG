@@ -10,6 +10,7 @@ import {
 import type { DrizzleClient } from "@/server/db";
 import { runRewardTasks } from "@/server/utils/concurrency";
 import { type ItemHistoryEntry, recordItemHistory } from "@/server/utils/itemHistory";
+import { groupBy } from "@/utils/grouping";
 
 /**
  * Add granted items to a player's backpack. Grants of one item are combined, fill the
@@ -33,12 +34,7 @@ export const grantUserItems = async (
   grants: (ItemGrant & { questId?: string })[],
   options: GrantOptions = {},
 ) => {
-  const byItem = new Map<string, typeof grants>();
-  for (const grant of grants) {
-    const group = byItem.get(grant.itemId) ?? [];
-    group.push(grant);
-    byItem.set(grant.itemId, group);
-  }
+  const byItem = groupBy(grants, "itemId");
   const history: ItemHistoryEntry[] = [];
   const unstacked: ItemGrant[] = [];
   const stacks: GrantedStack[] = [];
@@ -47,12 +43,13 @@ export const grantUserItems = async (
   const listed =
     options.preloaded ??
     (await listItemForGrantUserItems(client, userId, [...byItem.keys()], now));
+  const stacksByItem = groupBy(listed, "itemId");
   // Stacks of different items are disjoint rows, so every item fills its own stacks at
   // once; one item's stacks still fill in order, fullest first.
   const fillItem = async ([itemId, group]: [string, typeof grants]) => {
     const itemUnstacked: ItemGrant[] = [];
     const itemStacks: GrantedStack[] = [];
-    const rows = listed.filter((row) => row.itemId === itemId);
+    const rows = stacksByItem.get(itemId) ?? [];
     const settings = rows[0];
     // Without the item's settings, keep the caller's own split.
     if (!settings) {

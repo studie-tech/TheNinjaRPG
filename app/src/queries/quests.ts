@@ -1036,8 +1036,11 @@ export const selectVillageForUpdateRewards = (
     .from(village)
     .where(eq(village.name, rewards.reward_village_membership));
 
-/** Build the `item` selection for `updateRewards`, using predicates on `canBeHunted`. */
-export const selectItemForUpdateRewards = (client: Pick<DrizzleClient, "select">) =>
+/** Select materials eligible for the player's hunting or gathering reward roll. */
+export const selectMaterialsForUpdateRewards = (
+  client: Pick<DrizzleClient, "select">,
+  eligibility: "canBeHunted" | "canBeGathered",
+) =>
   client
     .select({
       id: item.id,
@@ -1046,22 +1049,10 @@ export const selectItemForUpdateRewards = (client: Pick<DrizzleClient, "select">
       rarity: item.rarity,
     })
     .from(item)
-    .where(eq(item.canBeHunted, true));
-
-/** Build the `item` selection for `updateRewards`, using predicates on `canBeGathered`. */
-export const selectItemForUpdateRewards2 = (client: Pick<DrizzleClient, "select">) =>
-  client
-    .select({
-      id: item.id,
-      name: item.name,
-      trackHistory: item.trackHistory,
-      rarity: item.rarity,
-    })
-    .from(item)
-    .where(eq(item.canBeGathered, true));
+    .where(eq(item[eligibility], true));
 
 /** Build the `item` selection for `updateRewards`, using predicates on `id`. */
-export const selectItemForUpdateRewards3 = (
+export const selectItemForUpdateRewards = (
   client: Pick<DrizzleClient, "select">,
   uniqueItemIds: string[],
 ) =>
