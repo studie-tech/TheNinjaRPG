@@ -321,6 +321,12 @@ export const canSeeIps = (role: UserRole) => {
   return ["HEAD_MODERATOR", "OWNER", "CODING-ADMIN", "MODERATOR-ADMIN"].includes(role);
 };
 
+/**
+ * Staff see who bought and sold in every Ryo ledger view, so they can spot farming.
+ * Players see names only in the "All" ledger; the public and directed price views stay anonymous.
+ */
+export const canSeeRyoTradeIdentities = (role?: UserRole | null) => isStaffRole(role);
+
 export const canSeeActivityEvents = (role: UserRole) => {
   return isStaffRole(role);
 };

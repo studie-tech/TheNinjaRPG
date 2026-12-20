@@ -59,7 +59,7 @@ import {
   updateUserDataForCreateOffer,
   updateUserDataForRerollElement,
 } from "@/queries/blackmarket";
-import { fetchUser, findUserWithBloodline } from "@/queries/profile";
+import { fetchUser, fetchViewerRole, findUserWithBloodline } from "@/queries/profile";
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
@@ -71,6 +71,7 @@ import {
   canChangeContent,
   canRollPrimaryElement,
   canRollSecondaryElement,
+  canSeeRyoTradeIdentities,
   isSiteOwnerAccount,
 } from "@/utils/permissions";
 import { DAY_S, secondsFromNow } from "@/utils/time";
@@ -114,28 +115,33 @@ export const blackMarketRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const limit = input?.limit ? input.limit : 100;
       const { skip, cursorAfter } = offsetPage({ cursor: input.cursor, limit });
+      // Players compare public and directed prices anonymously; staff always see names.
+      const anonymous =
+        !input.activeToggle &&
+        !!input.audience &&
+        input.audience !== "All" &&
+        !canSeeRyoTradeIdentities(await fetchViewerRole(ctx.drizzle, ctx.userId));
 
       const results = await selectRyoTradeForGetRyoOffers(
         ctx.drizzle,
-        input,
+        anonymous ? { ...input, creator: undefined, buyer: undefined } : input,
         limit,
         skip,
       );
       const nextCursor = cursorAfter(results);
       // Preserve the full legacy ledger while keeping price comparisons anonymous.
-      const data =
-        !input.activeToggle && input.audience && input.audience !== "All"
-          ? results.map((row) => ({
-              ...row,
-              creatorUserId: "",
-              creatorUsername: "",
-              creatorAvatar: "",
-              purchaserUsername: null,
-              purchaserAvatar: null,
-              allowedUsername: null,
-              allowedAvatar: null,
-            }))
-          : results;
+      const data = anonymous
+        ? results.map((row) => ({
+            ...row,
+            creatorUserId: "",
+            creatorUsername: "",
+            creatorAvatar: "",
+            purchaserUsername: null,
+            purchaserAvatar: null,
+            allowedUsername: null,
+            allowedAvatar: null,
+          }))
+        : results;
       return { data, nextCursor };
     }),
   getGraph: protectedProcedure
