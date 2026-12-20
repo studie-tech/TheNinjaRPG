@@ -15,7 +15,6 @@ import type { ContentBoxProps } from "@/layout/ContentBox";
 import * as ContentBox from "@/layout/ContentBox";
 import * as GraphBankLedger from "@/layout/GraphBankLedger";
 import * as SystemIntroBanner from "@/layout/SystemIntroBanner";
-import * as UserSearchSelect from "@/layout/UserSearchSelect";
 import * as pagination from "@/libs/pagination";
 import * as toast from "@/libs/toast";
 import { BankScreen } from "@/screens/bank/BankScreen";
@@ -64,7 +63,6 @@ beforeEach(() => {
   vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => (
     <div>{children}</div>
   ));
-  vi.spyOn(UserSearchSelect, "default").mockImplementation(() => null);
   vi.spyOn(GraphBankLedger, "default").mockImplementation(() => null);
   vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined);
@@ -94,6 +92,7 @@ beforeEach(() => {
         publicMarket: { invalidate: refreshMarket },
       },
     }),
+    profile: { searchUsers: { useQuery: () => ({ data: [] }) } },
     bank: {
       toBank: capture("toBank"),
       toPocket: capture("toPocket"),
@@ -264,10 +263,10 @@ describe("ryo shop offers", () => {
         timeDiff: 0,
       });
       renderPage(<BlackMarket />);
-      expect(screen.queryByText("Creator")).toBeNull();
+      expect(screen.queryByPlaceholderText("Search creator")).toBeNull();
       fireEvent.click(screen.getByText("Ledger"));
-      expect(screen.getByText("Creator")).toBeDefined();
-      expect(screen.getByText("Buyer")).toBeDefined();
+      expect(screen.getByPlaceholderText("Search creator")).toBeDefined();
+      expect(screen.getByPlaceholderText("Search buyer")).toBeDefined();
       expect(screen.queryByText(repTradeLevelMessage)).toBeNull();
       expect(screen.queryByText(/You may list/)).toBeNull();
     },
