@@ -3561,15 +3561,11 @@ export const initiateBattle = async (
       ? repeatOpponentScaling
       : undefined;
 
-  // Share raw summon reads across the opening wave and concurrent future waves.
-  const summonTemplateCache = new Map<string, Promise<CombatQueryUser[]>>();
+  const openingUsers = encounterWaves
+    ? users.slice(0, leftSideUserCount + (encounterWaves[0]?.aiIds.length ?? 0))
+    : users;
   const summonSourceIds = protection ? new Set<string>() : undefined;
-
-  // Create the users array to be inserted into the battle
-  const processed = await processUsersForBattle(client, {
-    users: encounterWaves
-      ? users.slice(0, leftSideUserCount + (encounterWaves[0]?.aiIds.length ?? 0))
-      : users,
+  const waveOptions = {
     settings,
     relations,
     wars: activeWars,
@@ -3580,16 +3576,21 @@ export const initiateBattle = async (
     width: gridSize.width,
     height: gridSize.height,
     hide: false,
+    isSummon: false,
+    // Share raw summon reads across the opening wave and concurrent future waves.
+    summonTemplateCache: new Map<string, Promise<CombatQueryUser[]>>(),
+    summonSourceIds,
+  };
+  const processed = await processUsersForBattle(client, {
+    ...waveOptions,
+    users: openingUsers,
     leftSideUserIds: userIds,
     leftSideUserCount,
-    isSummon: false,
     questIds: [
       info.questBattleSource?.questId,
       info.questAttempt?.questId,
       questEncounter?.quest.id,
     ].filter((id): id is string => !!id),
-    summonTemplateCache,
-    summonSourceIds,
     petPreload: {
       pets,
       selectedPetIdsByOwner: dungeonEncounter?.runState.pets
@@ -3644,7 +3645,7 @@ export const initiateBattle = async (
         for (const effect of jutsu.effects)
           if (effect.type === "summon") summonSourceIds.add(effect.aiId);
     }
-    let offset = leftSideUserCount + (encounterWaves[0]?.aiIds.length ?? 0);
+    let offset = openingUsers.length;
     const encounter = await prepareEncounterWaves(
       encounterWaves,
       processed,
@@ -3653,21 +3654,9 @@ export const initiateBattle = async (
         const waveUsers = users.slice(offset, offset + wave.aiIds.length);
         offset += wave.aiIds.length;
         return processUsersForBattle(client, {
+          ...waveOptions,
           users: waveUsers,
-          settings,
-          relations,
-          wars: activeWars,
-          villages,
-          defaultProfile,
-          battleType,
-          aiEncounter: !!info.warCamp,
-          width: gridSize.width,
-          height: gridSize.height,
-          hide: false,
           leftSideUserCount: 0,
-          isSummon: false,
-          summonTemplateCache,
-          summonSourceIds,
         });
       },
       summonSourceIds,
