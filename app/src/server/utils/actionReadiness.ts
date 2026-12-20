@@ -18,6 +18,7 @@ import { petExperienceGainSql } from "@/libs/pets/experience";
 import { calcActiveUserRegen, calcMaxEnergy } from "@/libs/profile";
 import { filterQuestTrackersForDbPersist, getNewTrackers } from "@/libs/quest";
 import { hasEnergyQueue } from "@/libs/queue";
+import { getUserRegenerationGain } from "@/libs/regeneration";
 import { getTimedRegenerationGain } from "@/libs/timedBuffs";
 import { regenerationBuffs } from "@/libs/titles";
 import { applyMasteryTrainingGains, settleQueuedTraining } from "@/libs/train";
@@ -30,7 +31,6 @@ import {
 } from "@/server/utils/masteryProgression";
 import { publishMinigameProtection } from "@/server/utils/minigame";
 import { pushActivityUpdate } from "@/server/utils/push/liveActivity";
-import { getUserRegenerationGain } from "@/server/utils/regeneration";
 import { getStrucBoost } from "@/utils/village";
 import type { UserRecovery, UserRecoveryActivity } from "@/validators/base";
 import type { UserCachePatch } from "@/validators/userCache";

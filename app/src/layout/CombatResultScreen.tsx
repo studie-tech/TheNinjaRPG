@@ -9,6 +9,7 @@ import { CombatNotices, CombatRewards } from "@/layout/CombatRewards";
 import { HuntingBoard } from "@/layout/HuntingBoard";
 import Link from "@/layout/Link";
 import { useCheckRewards } from "@/layout/Logbook";
+import { PreparedCombatHealing } from "@/layout/PreparedCombatHealing";
 import { curriculum, lessonRecaps } from "@/libs/combat/curriculum";
 import {
   isPvpEnergyRewardBattle,
@@ -16,6 +17,7 @@ import {
   WIN_TRACKER_TASKS,
 } from "@/libs/combat/settlement";
 import type { BattleState, CombatResult, ReturnedBattle } from "@/libs/combat/types";
+import { getPreparedHealingStacks, isPreparedHealingWin } from "@/libs/itemHealing";
 import { getIsolatedPyramid } from "@/libs/questRun";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
@@ -42,14 +44,17 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
   const { result, battleRef, currentStep, setBattleState } = props;
   const router = useRouter();
   const utils = api.useUtils();
-  const [isReturningFromTutorial, setIsReturningFromTutorial] = useState(false);
+  const [returningTo, setReturningTo] = useState<string>();
+  const isReturningToMap = returningTo === "/travel";
+  const isReturningFromTutorial = !!returningTo && !isReturningToMap;
   const [isClaiming, setIsClaiming] = useState(false);
-  const isReturnDisabled = isReturningFromTutorial || isClaiming;
-  const tutorialReturnLockRef = useRef(false);
+  const isReturnDisabled = !!returningTo || isClaiming;
+  const returnLockRef = useRef(false);
   // A result screen that offered a claim still returns to the profile after it is claimed,
   // even once the tutorial moves on to a lesson with no page of its own.
   const hadFightClaimRef = useRef(false);
-  const battleType = battleRef.current?.battleType;
+  const battle = battleRef.current;
+  const battleType = battle?.battleType;
   const setBattleAtom = useSetAtom(userBattleAtom);
   const { data: userData, prepareUserUpdate } = useRequiredUserDataSelector((u) => ({
     isOutlaw: u.isOutlaw,
@@ -84,29 +89,41 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
   const lesson = battleRef.current?.extraState.combatLesson;
   const isLesson = !!lesson;
   const lessonPassed = lesson && result.outcome === "Won";
-  const showTravelBtn =
+  const isPyramid = getIsolatedPyramid(userData);
+  const showQuestMap =
+    !isLesson && !isTutorialFight && battleType === "QUEST" && !isPyramid;
+  const showPvpMap =
+    !!battle &&
     !isLesson &&
-    !isTutorialFight &&
-    battleType === "QUEST" &&
-    !getIsolatedPyramid(userData);
+    !battle.extraState.dungeon &&
+    !isPyramid &&
+    isPreparedHealingWin(battle, result, props.userId);
+  const preparedHealingStacks =
+    result.preparedHealingSettlement && battle
+      ? getPreparedHealingStacks(battle, props.userId)
+      : [];
   const toHospital =
     !!battleRef.current &&
     !!result &&
     sendsToHospital(battleRef.current, result.curHealth);
 
-  const handleTutorialBattleReturn = async (
+  const handleBattleReturn = async (
     event: React.MouseEvent<HTMLAnchorElement>,
     destination: string,
   ) => {
+    const toMap = destination === "/travel";
     if (
-      battleRef.current?.extraState.combatLesson ||
-      !currentStep ||
-      !userData?.tutorialOn ||
-      getIsolatedPyramid(userData)
+      !toMap &&
+      (battleRef.current?.extraState.combatLesson ||
+        !currentStep ||
+        !userData?.tutorialOn ||
+        isPyramid)
     )
       return;
-    event.preventDefault();
-    if (tutorialReturnLockRef.current || isClaiming) return;
+    if (returnLockRef.current || isClaiming) {
+      event.preventDefault();
+      return;
+    }
     const resolveReturnPage = (
       profile:
         | { tutorialOn?: boolean | null; tutorialStep?: number | null; status?: string }
@@ -135,36 +152,53 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     // in battle, or has not reflected a hospitalizing loss.
     if (
       prepareUserUpdate() !== undefined &&
-      userData.status &&
+      userData?.status &&
       userData.status !== "BATTLE" &&
       !userData.battleId &&
       (!toHospital || userData.status === "HOSPITALIZED")
     ) {
+      if (toMap) return;
+      event.preventDefault();
       router.push(resolveReturnPage(userData));
       return;
     }
-    tutorialReturnLockRef.current = true;
-    setIsReturningFromTutorial(true);
+    event.preventDefault();
+    returnLockRef.current = true;
+    setReturningTo(destination);
     try {
-      // Navigation must wait for the confirmed profile: a cached BATTLE status
-      // otherwise makes the tutorial redirect back to the fight that just ended.
-      const profile = await utils.profile.getUser.fetch(undefined, { staleTime: 0 });
-      router.push(resolveReturnPage(profile.userData));
+      // Travel redirects a cached BATTLE profile back to the fight that just ended.
+      const { userData: profile } = await utils.profile.getUser.fetch(undefined, {
+        staleTime: 0,
+      });
+      if (
+        toMap &&
+        (!profile?.status || profile.status === "BATTLE" || profile.battleId)
+      ) {
+        showMutationToast({
+          success: false,
+          message: "Your battle is still settling. Please try returning again.",
+        });
+        return;
+      }
+      router.push(toMap ? destination : resolveReturnPage(profile));
     } catch {
       showMutationToast({
         success: false,
         message: "Could not load your updated character. Please try returning again.",
       });
     } finally {
-      tutorialReturnLockRef.current = false;
-      setIsReturningFromTutorial(false);
+      returnLockRef.current = false;
+      setReturningTo(undefined);
     }
   };
 
   return (
     // A lesson pointing at Continue leaves the whole result lit, so the win and its
     // rewards stay readable around the way on.
-    <div data-spotlight-panel="" className="relative z-20 bg-black/90">
+    <div
+      data-spotlight-panel=""
+      className={cn("relative z-20 bg-black/90", showPvpMap && "max-md:z-0")}
+    >
       <div className="mx-auto max-w-3xl px-3 pb-3 text-center text-white sm:px-5 sm:pb-5">
         <p className="p-5 pb-2 text-3xl">
           {lessonPassed && !curriculum[lesson].knockout
@@ -195,7 +229,12 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             />
           )}
         </div>
-        <div className="grid gap-2 pt-3 sm:grid-cols-2 [&>:only-child]:sm:col-span-2">
+        <div
+          className={cn(
+            "grid gap-2 pt-3",
+            showPvpMap ? "grid-cols-2" : "sm:grid-cols-2 [&>:only-child]:sm:col-span-2",
+          )}
+        >
           {fightClaim && (
             <TutorialFightClaim
               {...fightClaim}
@@ -214,6 +253,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             className={cn(
               "w-full",
               isTutorialFight && "h-auto min-h-14",
+              showPvpMap && "h-auto min-h-[44px] whitespace-normal",
               isReturnDisabled && returningClassName,
             )}
           >
@@ -221,7 +261,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
               href={
                 isLesson
                   ? "/academy"
-                  : getIsolatedPyramid(userData)
+                  : isPyramid
                     ? "/combat"
                     : toHospital
                       ? "/hospital"
@@ -235,18 +275,15 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
                   event.preventDefault();
                   return;
                 }
-                if (getIsolatedPyramid(userData)) setBattleState(undefined);
-                void handleTutorialBattleReturn(
-                  event,
-                  toHospital ? "/hospital" : "/profile",
-                );
+                if (isPyramid) setBattleState(undefined);
+                void handleBattleReturn(event, toHospital ? "/hospital" : "/profile");
               }}
             >
               {isReturningFromTutorial
                 ? "Returning..."
                 : isLesson
                   ? "Return to Academy"
-                  : getIsolatedPyramid(userData)
+                  : isPyramid
                     ? "Continue Pyramid"
                     : isTutorialFight
                       ? "Continue"
@@ -274,11 +311,44 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
               <Link href="/dungeon">Return to party</Link>
             </Button>
           )}
-          {showTravelBtn && (
-            <Button asChild id="toTravel" className="w-full">
-              <Link href="/travel">To Map</Link>
+          {(showQuestMap || showPvpMap) && (
+            <Button
+              asChild
+              id="toTravel"
+              className={cn(
+                "w-full",
+                showPvpMap && "h-auto min-h-[44px] whitespace-normal",
+                isReturnDisabled && returningClassName,
+              )}
+            >
+              <Link
+                href="/travel"
+                aria-disabled={isReturnDisabled || undefined}
+                aria-busy={isReturningToMap || undefined}
+                tabIndex={isReturnDisabled ? -1 : undefined}
+                onClick={(event) => {
+                  if (isReturnDisabled) {
+                    event.preventDefault();
+                    return;
+                  }
+                  if (showPvpMap) void handleBattleReturn(event, "/travel");
+                }}
+              >
+                {showPvpMap ? "Return to Map" : "To Map"}
+              </Link>
             </Button>
           )}
+          {battle &&
+            result.preparedHealingSettlement &&
+            preparedHealingStacks.length > 0 && (
+              <PreparedCombatHealing
+                key={battle.id}
+                battleId={battle.id}
+                userId={props.userId}
+                settlement={result.preparedHealingSettlement}
+                prepared={preparedHealingStacks}
+              />
+            )}
         </div>
       </div>
     </div>
@@ -319,5 +389,5 @@ const TutorialFightClaim: React.FC<{
   );
 };
 
-/** A return link stays inert while a claim or tutorial profile refresh is in flight. */
+/** A return link stays inert while a claim or profile refresh is in flight. */
 const returningClassName = "pointer-events-none opacity-50";

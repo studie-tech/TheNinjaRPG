@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import { act, cleanup, render } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
 import { type ReactNode, useRef, useSyncExternalStore } from "react";
 import * as client from "@/app/_trpc/client";
 import * as tooltip from "@/components/ui/tooltip";
@@ -10,14 +11,17 @@ import * as Avatar from "@/layout/Avatar";
 import * as Image from "@/layout/Image";
 import * as levelUp from "@/layout/LevelUpBtn";
 import * as Link from "@/layout/Link";
-import MenuBoxProfile from "@/layout/MenuBoxProfile";
+import MenuBoxProfile, { ProfilePools } from "@/layout/MenuBoxProfile";
 import * as PoolStatusBars from "@/layout/PoolStatusBars";
 import * as StatusBar from "@/layout/StatusBar";
+import { maskBattle } from "@/libs/combat/masking";
 import { calcLevelRequirements } from "@/libs/profile";
 import * as userContext from "@/utils/UserContext";
+import { makeBattleUser, makeCompleteBattle } from "../setup/combat";
 
 const regenAt = new Date("2026-06-01T12:00:00.000Z");
 let user: Record<string, unknown>;
+let shownPoolHealth: number | undefined;
 const listeners = new Set<() => void>();
 const renders = { pools: 0, bars: [] as string[], links: [] as string[] };
 
@@ -63,6 +67,7 @@ beforeEach(() => {
     dailyMedicalMissions: 0,
     dailyPvpMissions: 0,
   };
+  shownPoolHealth = undefined;
   renders.pools = 0;
   renders.bars = [];
   renders.links = [];
@@ -79,10 +84,11 @@ beforeEach(() => {
   vi.spyOn(gameMenu, "useGameMenu").mockReturnValue({ location: undefined } as never);
   vi.spyOn(Avatar, "default").mockReturnValue(null as never);
   vi.spyOn(Image, "default").mockReturnValue(null as never);
-  vi.spyOn(PoolStatusBars, "PoolStatusBars").mockImplementation((() => {
+  vi.spyOn(PoolStatusBars, "PoolStatusBars").mockImplementation(({ pools }) => {
+    shownPoolHealth = pools.curHealth;
     renders.pools++;
     return null;
-  }) as never);
+  });
   vi.spyOn(StatusBar, "default").mockImplementation((({ title }: { title: string }) => {
     renders.bars.push(title);
     return null;
@@ -175,6 +181,59 @@ describe("profile sidebar sections", () => {
     mount();
     write({ curHealth: 80 });
     expect(renders).toEqual({ pools: 1, bars: ["EP"], links: [] });
+  });
+
+  it("uses live pools after healing only for the matching settled battle and player", () => {
+    const store = createStore();
+    const held = maskBattle(
+      makeCompleteBattle({
+        id: "finished",
+        usersState: [makeBattleUser("player", { curHealth: 26 })],
+      }),
+      "player",
+    );
+    const next = maskBattle(
+      makeCompleteBattle({
+        id: "next",
+        usersState: [makeBattleUser("player", { curHealth: 17 })],
+      }),
+      "player",
+    );
+    store.set(userContext.userBattleAtom, held);
+    render(
+      <Provider store={store}>
+        <ProfilePools />
+      </Provider>,
+    );
+    expect(shownPoolHealth).toBe(26);
+
+    write({ curHealth: 36 });
+    expect(shownPoolHealth).toBe(26);
+    act(() =>
+      store.set(userContext.combatResultHealingAtom, {
+        battleId: held.id,
+        selectedId: "potion",
+        status: "current",
+        userId: "another",
+      }),
+    );
+    expect(shownPoolHealth).toBe(26);
+    act(() =>
+      store.set(userContext.combatResultHealingAtom, {
+        battleId: held.id,
+        selectedId: "potion",
+        status: "current",
+        userId: "player",
+      }),
+    );
+    expect(shownPoolHealth).toBe(36);
+    expect(store.get(userContext.userBattleAtom)).toBe(held);
+
+    act(() => store.set(userContext.userBattleAtom, next));
+    expect(shownPoolHealth).toBe(17);
+    act(() => store.set(userContext.userBattleAtom, held));
+    write({ status: "BATTLE", battleId: next.id });
+    expect(shownPoolHealth).toBe(26);
   });
 
   it("re-renders only the pool bars for a regeneration timestamp write", () => {

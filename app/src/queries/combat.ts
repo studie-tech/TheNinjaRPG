@@ -1138,6 +1138,26 @@ export const insertBattleHistoryForCreateBattle = (
     ),
   );
 
+/** A heal after preload must reject entry and its side effects for every participant. */
+const matchBattleHealth = (
+  expectedRows: number,
+  snapshots: Pick<UserData, "userId" | "curHealth">[],
+) => {
+  if (!snapshots[0] || snapshots.length !== expectedRows) return sql`false`;
+  if (expectedRows === 1) return eq(userData.curHealth, snapshots[0].curHealth);
+
+  const matches = or(
+    ...snapshots.map(({ userId, curHealth }) =>
+      and(eq(userData.userId, userId), eq(userData.curHealth, curHealth)),
+    ),
+  );
+  // COUNT forces MySQL to materialize the self-read before the UPDATE. Lock the
+  // matching rows so a heal cannot commit between that check and battle entry.
+  return sql`(SELECT matched FROM (
+    SELECT COUNT(*) AS matched FROM ${userData} WHERE ${matches} FOR UPDATE
+  ) AS battleHealth) = ${expectedRows}`;
+};
+
 /** Build the `userData` update for `createBattle`, including predicates on `userId`, `activePetId`, `petTask`. */
 export const updateUserDataForCreateBattle = (
   client: DrizzleClient,
@@ -1183,6 +1203,7 @@ export const updateUserDataForCreateBattle = (
   fetchedUsers: Pick<
     UserData,
     | "userId"
+    | "curHealth"
     | "activePetId"
     | "petTask"
     | "stealthActive"
@@ -1301,6 +1322,19 @@ export const updateUserDataForCreateBattle = (
               ),
             )
           : undefined,
+        matchBattleHealth(
+          allParticipantIds.length,
+          fetchedUsers
+            .filter((user) => allParticipantIds.includes(user.userId))
+            .map((user) => {
+              const recovering = info.actionReadiness?.initial;
+              return recovering?.userId === user.userId
+                ? recovering
+                : (queuedParticipants.find(
+                    ({ original }) => original.userId === user.userId,
+                  )?.original ?? user);
+            }),
+        ),
         // Stealth activation during preload must win over a passive patrol's stale visibility snapshot.
         ...(info.villageDuty?.passive
           ? fetchedUsers

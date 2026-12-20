@@ -10,6 +10,7 @@ import * as navigation from "@/hooks/navigation";
 import * as tutorialHooks from "@/hooks/tutorial";
 import * as combatInspection from "@/hooks/useCombatInspection";
 import * as inventoryCache from "@/hooks/useInventoryCacheUpdate";
+import * as consumptionCache from "@/hooks/useItemConsumptionCacheUpdate";
 import * as pageActive from "@/hooks/usePageActive";
 import * as sectorCache from "@/hooks/useSectorCacheUpdate";
 import Combat, { type CombatHandle } from "@/layout/Combat";
@@ -40,20 +41,26 @@ import {
   combatPendingActionAtom,
   combatPresentedBattleAtom,
   combatPresentedLogVersionAtom,
+  combatResultHealingAtom,
+  userBattleAtom,
 } from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import {
+  makeBattleUserItem,
   makeCombatAction,
   makeCompleteBattle,
   makeEffect,
+  makeTag,
   makeUser,
 } from "../setup/combat";
+import { deferred } from "../setup/deferred";
 import { mockUserContextValue } from "../setup/userContext";
 
 type Profile = {
   userId: string;
   username: string;
   role: string;
+  status: "AWAKE" | "BATTLE";
   tutorialOn: boolean;
   tutorialStep: number;
   isOutlaw: boolean;
@@ -84,6 +91,7 @@ const state = {
     onSuccess: (data: object, input: object, context: object) => Promise<void>;
   },
   perform: vi.fn(),
+  consume: vi.fn(),
   presenting: false,
   publishBattle: vi.fn(),
   setBattleState: vi.fn(),
@@ -112,6 +120,7 @@ beforeEach(() => {
     state.ready,
     state.loadout,
     state.perform,
+    state.consume,
     state.publishBattle,
     state.setBattleState,
     state.rewards,
@@ -124,6 +133,7 @@ beforeEach(() => {
     userId: "player",
     username: "player",
     role: "USER",
+    status: "BATTLE",
     tutorialOn: false,
     tutorialStep: 48,
     isOutlaw: false,
@@ -218,6 +228,17 @@ beforeEach(() => {
         }),
       },
     },
+    item: {
+      consume: {
+        _def: () => ({ path: ["item", "consume"] }),
+        useMutation: (options: object) =>
+          useMutation({
+            ...options,
+            mutationFn: state.consume,
+            mutationKey: [["item", "consume"]],
+          }),
+      },
+    },
     combat: {
       performAction: {
         useMutation: (options: typeof state.performOptions) => {
@@ -240,6 +261,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  getDefaultStore().set(combatResultHealingAtom, undefined);
+  getDefaultStore().set(userBattleAtom, undefined);
   for (const spy of spies.splice(0)) spy.mockRestore();
   vi.restoreAllMocks();
   clients.splice(0).forEach((queryClient) => queryClient.clear());
@@ -278,6 +301,16 @@ const makeBattle = (values: Partial<ReturnedBattle> = {}, lobby = false) => {
     ],
   } as never);
   return { ...maskBattle(battle, "player"), ...values } as ReturnedBattle;
+};
+
+const makeOpenWorldPvpBattle = (values?: Partial<ReturnedBattle>) => {
+  const battle = makeBattle(values);
+  return {
+    ...battle,
+    usersState: battle.usersState.map((user) =>
+      user.userId === "player" ? { ...user, direction: "left" as const } : user,
+    ),
+  };
 };
 
 /** A battle the tutorial teaches, as initiateBattle marks it. */
@@ -653,13 +686,279 @@ describe("combat result screen", () => {
     expect(state.fetchProfile).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])(
+    "offers the map beside the profile even without an available potion (used last potion=%s)",
+    (spent) => {
+      state.profile = { ...state.profile, status: "AWAKE" };
+      const battle = makeOpenWorldPvpBattle();
+      const lastPotion = makeBattleUserItem({ equipped: "ITEM_1", quantity: 0 });
+      const { view } = mount({
+        battle: spent
+          ? {
+              ...battle,
+              usersState: battle.usersState.map((user) =>
+                user.userId === "player"
+                  ? {
+                      ...user,
+                      items: [lastPotion],
+                      preparedHealingStacks: [lastPotion],
+                    }
+                  : user,
+              ),
+            }
+          : battle,
+        result: result(spent ? { preparedHealingSettlement: new Date() } : {}),
+        isPending: false,
+      });
+
+      const map = view.getByRole("link", { name: "Return to Map" });
+      expect(map.getAttribute("href")).toBe("/travel");
+      expect(map.hasAttribute("aria-disabled")).toBe(false);
+      expect(map.parentElement?.classList.contains("grid-cols-2")).toBe(true);
+      expect(map.classList.contains("min-h-[44px]")).toBe(true);
+      expect(
+        view
+          .getByRole("link", { name: "Return to Profile" })
+          .classList.contains("min-h-[44px]"),
+      ).toBe(true);
+      expect(buttonTexts(view)).toEqual(["Return to Profile", "Return to Map"]);
+      expect(state.fetchProfile).not.toHaveBeenCalled();
+    },
+  );
+
+  const makePreparedHealingResult = () => {
+    const settlement = new Date();
+    const item = {
+      name: "Potion",
+      itemType: "CONSUMABLE",
+      hidden: false,
+      requiredSkillId: null,
+      updatedAt: new Date(settlement.getTime() - 5000),
+      effects: [makeTag("heal", { power: 15, poolsAffected: ["Health"] })],
+    };
+    const first = makeBattleUserItem({
+      id: "first",
+      itemId: "potion",
+      equipped: "ITEM_1",
+    });
+    const second = makeBattleUserItem({
+      id: "second",
+      itemId: "potion",
+      equipped: "ITEM_2",
+    });
+    const battle = makeOpenWorldPvpBattle();
+    battle.usersState[0]!.preparedHealingStacks = [first, second];
+    getDefaultStore().set(userBattleAtom, battle);
+    const finished = {
+      battle,
+      result: result({ preparedHealingSettlement: settlement }),
+      isPending: false,
+    };
+    const player = {
+      ...state.profile,
+      status: "AWAKE",
+      stealthCooldownAt: settlement,
+      regenAt: settlement,
+      regeneration: 0,
+      curHealth: 50,
+      maxHealth: 100,
+      items: [
+        { ...first, item, quantity: 2 },
+        { ...second, item },
+      ],
+    };
+    return { finished, player, settlement, first, item };
+  };
+
+  it("retries failed settlement and stack reads before offering the prepared potion", async () => {
+    const { finished, player } = makePreparedHealingResult();
+    stub(consumptionCache, "useItemConsumptionCacheUpdate", () => ({}));
+    const pending = deferred<boolean>();
+    const refreshUser = vi.fn(() => pending.promise);
+    const cached = { ...state.profile, battleId: "another-battle", items: [] };
+    const context = { data: cached, status: "error", timeDiff: 0, refreshUser };
+    mockUserContextValue(() => context);
+    const { view, rerender } = mount(finished);
+    expect(view.queryByText("Refresh HP")).toBeNull();
+
+    cached.battleId = finished.battle.id;
+    rerender(finished);
+    fireEvent.click(view.getByRole("button", { name: "Refresh HP" }));
+    expect(view.getByText("Refreshing HP…").hasAttribute("disabled")).toBe(true);
+    expect(view.queryByText("Use Potion")).toBeNull();
+    expect(refreshUser).toHaveBeenCalledTimes(1);
+
+    mockUserContextValue(() => ({ ...context, data: player, status: "success" }));
+    pending.resolve(true);
+    await view.findByRole("button", { name: "Use Potion" });
+    // A rejected quantity can leave a settled profile in the cache after a failed read.
+    mockUserContextValue(() => ({ ...context, data: player }));
+    rerender(finished);
+    expect(view.queryByText("Use Potion")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Refresh HP" }));
+    expect(refreshUser).toHaveBeenCalledTimes(2);
+    player.items[0]!.quantity = 1;
+    mockUserContextValue(() => ({ ...context, data: player, status: "success" }));
+    rerender(finished);
+    await view.findByText("+15 HP · 1 remaining");
+    expect(state.consume).not.toHaveBeenCalled();
+    expect(state.push).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { applied: true, refreshed: false, lost: false },
+    { applied: false, refreshed: true, lost: false },
+    { applied: false, refreshed: false, lost: false },
+    { applied: false, refreshed: true, lost: true },
+    { applied: false, refreshed: false, lost: true },
+  ])(
+    "keeps the prepared stack and HP recovery across layout changes %j",
+    async ({ applied, refreshed, lost }) => {
+      const { finished, player, settlement, first, item } = makePreparedHealingResult();
+      const profile = deferred<boolean>();
+      const inventory = deferred();
+      const updateConsumption = vi.fn(() => inventory.promise);
+      stub(consumptionCache, "useItemConsumptionCacheUpdate", () => ({
+        prepareConsumptionUpdate: (id: string) => id,
+        updateConsumption,
+      }));
+      const updateUser = vi.fn(() => profile.promise);
+      const refreshUser = vi.fn(async () => refreshed);
+      mockUserContextValue(() => ({
+        data: player,
+        timeDiff: 0,
+        prepareUserUpdate: () => 17,
+        updateUser,
+        refreshUser,
+      }));
+      const response = {
+        success: true,
+        message: "You used Potion",
+        notifications: ["You healed 15 HP"],
+      };
+      if (lost) {
+        state.consume.mockRejectedValueOnce(new Error("Failed to fetch"));
+        refreshUser.mockImplementationOnce(() => profile.promise);
+      } else state.consume.mockResolvedValueOnce(response);
+      const { view } = mount(finished);
+      expect(view.getByText("+15 HP · 2 remaining")).toBeTruthy();
+      fireEvent.click(view.getByRole("button", { name: "Use Potion" }));
+      await waitFor(() =>
+        expect(state.consume).toHaveBeenCalledWith(
+          {
+            userItemId: first.id,
+            preparedHealing: {
+              settlement,
+              slot: "ITEM_1",
+              quantity: 2,
+              itemUpdatedAt: item.updatedAt,
+            },
+          },
+          expect.anything(),
+        ),
+      );
+      if (lost) {
+        expect(toasts).toHaveBeenCalledWith({
+          success: false,
+          message:
+            "Could not confirm item use. Refresh your inventory to check the result.",
+        });
+        expect(refreshUser).toHaveBeenCalledTimes(1);
+      } else {
+        expect(toasts).toHaveBeenCalledWith(
+          { ...response, message: "You used Potion · You healed 15 HP" },
+          { hideSuccess: false },
+        );
+        expect(updateUser).toHaveBeenCalledWith(response, {
+          revision: 17,
+          refetch: false,
+        });
+        expect(updateConsumption).not.toHaveBeenCalled();
+      }
+      if (lost) inventory.resolve();
+      else profile.resolve(applied);
+      await waitFor(() =>
+        expect(updateConsumption).toHaveBeenCalledWith(
+          lost ? undefined : response,
+          first.id,
+          applied,
+        ),
+      );
+      expect(refreshUser).toHaveBeenCalledTimes(applied ? 0 : 1);
+      expect(view.queryByText(/Current HP|Refresh HP/)).toBeNull();
+      player.curHealth = 65;
+      player.items[0]!.quantity = 1;
+      if (lost) profile.resolve(refreshed);
+      else inventory.resolve();
+      const needsRetry = !applied && !refreshed;
+      const status = needsRetry ? "Refresh HP" : "Current HP 65 / 100";
+      await view.findByText(status);
+      if (!needsRetry) expect(view.getByText("+15 HP · 1 remaining")).toBeTruthy();
+
+      view.unmount();
+      player.items.shift();
+      const remounted = mount(finished).view;
+      if (needsRetry) {
+        refreshUser.mockResolvedValueOnce(true);
+        fireEvent.click(remounted.getByRole("button", { name: "Refresh HP" }));
+      }
+      await remounted.findByText("Current HP 65 / 100");
+      expect(remounted.queryByRole("button", { name: "Use Potion" })).toBeNull();
+      expect(state.consume).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("retries settlement on map return and waits until combat has ended", async () => {
+    state.fetchProfile
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({
+        userData: { tutorialOn: false, tutorialStep: 48, status: "BATTLE" },
+      });
+    const { view } = mount({
+      battle: makeOpenWorldPvpBattle(),
+      result: result(),
+      isPending: false,
+    });
+    const map = view.getByRole("link", { name: "Return to Map" });
+    for (const attempt of [1, 2]) {
+      expect(fireEvent.click(map)).toBe(false);
+      expect(map.getAttribute("aria-busy")).toBe("true");
+      expect(fireEvent.click(map)).toBe(false);
+      expect(state.fetchProfile).toHaveBeenCalledTimes(attempt);
+      expect(state.fetchProfile).toHaveBeenCalledWith(undefined, { staleTime: 0 });
+      await waitFor(() => expect(map.hasAttribute("aria-disabled")).toBe(false));
+      expect(toasts).toHaveBeenCalledTimes(attempt);
+      expect(state.push).not.toHaveBeenCalled();
+    }
+    expect(fireEvent.click(map)).toBe(false);
+    await waitFor(() => expect(state.push).toHaveBeenCalledWith("/travel"));
+    expect(state.fetchProfile).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["QUICK_PVP", "RANKED_PVP", "SPARRING", "SHRINE_WAR"] as const)(
+    "omits Return to Map after a %s win against a human",
+    (battleType) => {
+      const { view } = mount({
+        battle: makeOpenWorldPvpBattle({ battleType }),
+        result: result(),
+        isPending: false,
+      });
+      expect(view.queryByRole("link", { name: "Return to Map" })).toBeNull();
+      if (battleType === "QUICK_PVP")
+        expect(
+          view.getByRole("link", { name: "Back to Quick PvP" }).getAttribute("href"),
+        ).toBe("/battlearena#Quick%20PvP");
+    },
+  );
+
   it("sends a defeated fighter to the hospital", () => {
     const { view } = mount({
-      battle: makeBattle(),
+      battle: makeOpenWorldPvpBattle(),
       result: result({ outcome: "Lost", curHealth: 0 }),
       isPending: false,
     });
     expect(view.getByText("You Lost")).toBeTruthy();
+    expect(view.queryByRole("link", { name: "Return to Map" })).toBeNull();
     expect(
       view
         .getByRole("link", { name: "Return to Hospital" })

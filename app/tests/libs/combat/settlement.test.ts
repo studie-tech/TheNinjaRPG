@@ -28,10 +28,12 @@ import {
   updateBattle,
   updateUser,
 } from "@/libs/combat/database";
+import { maskBattle } from "@/libs/combat/masking";
 import { applyEffects } from "@/libs/combat/process";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import { alignBattle } from "@/libs/combat/turn";
 import type { CompleteBattle } from "@/libs/combat/types";
+import { getPreparedHealingStacks } from "@/libs/itemHealing";
 import { Pusher, type PusherClient } from "@/libs/pusher";
 import { fetchBattle, updateUserDataForFinishBattle } from "@/queries/combat";
 import { combatRouter, initiateBattle } from "@/server/api/routers/combat";
@@ -313,12 +315,18 @@ describeWithDatabase("CAS combat settlement", () => {
     const snapshot = scenario(false);
     snapshot.battleType = "COMBAT";
     await (await getTestDatabase()).insert(battle).values(snapshot);
-    await settle(structuredClone(snapshot));
+    const winnerResult = await settle(structuredClone(snapshot));
     expect(await settle(structuredClone(snapshot))).toBeNull();
     const stored = await storedBattle(await getTestDatabase(), snapshot.id);
-    await settle(stored as CompleteBattle, "loser");
+    const loserResult = await settle(stored as CompleteBattle, "loser");
     const users = await (await getTestDatabase()).query.userData.findMany();
-    expect(users.find((user) => user.userId === "winner")?.pvpWins).toBe(1);
+    const winner = users.find((user) => user.userId === "winner");
+    if (!winner?.stealthCooldownAt)
+      throw new Error("Winner's post-combat marker was not saved");
+    expect(winner.pvpWins).toBe(1);
+    expect(winnerResult?.preparedHealingSettlement).toBeInstanceOf(Date);
+    expect(winnerResult?.preparedHealingSettlement).toEqual(winner.stealthCooldownAt);
+    expect(loserResult?.preparedHealingSettlement).toBeUndefined();
     expect(users.find((user) => user.userId === "loser")?.pvpLosses).toBe(1);
   });
 
@@ -1231,6 +1239,150 @@ describeWithDatabase("CAS combat settlement", () => {
       expect(saved?.extraState.energyRewardEligible).toBe(false);
     },
   );
+
+  it.each([
+    { battleType: "COMBAT", healed: "loser" },
+    { battleType: "COMBAT", healed: "winner" },
+    { battleType: "ARENA", healed: "winner" },
+  ] as const)(
+    "rejects a stale $battleType claim after $healed heals without charging either side",
+    async ({ battleType, healed }) => {
+      const database = await getTestDatabase();
+      await database.update(userData).set({
+        status: "AWAKE",
+        battleId: null,
+        rank: "JONIN",
+        isOutlaw: true,
+        curHealth: 100,
+        maxHealth: 200,
+      });
+      if (battleType === "ARENA")
+        await database
+          .update(userData)
+          .set({ isAi: true, inArena: true })
+          .where(eq(userData.userId, "loser"));
+      const immunityUntil = new Date(Date.now() + 60_000);
+      const beforeClaim = new Date();
+      await database
+        .update(userData)
+        .set({ immunityUntil, bracketImmunityLiftedUntil: beforeClaim })
+        .where(eq(userData.userId, "winner"));
+      await database
+        .update(userData)
+        .set({ stealthActive: true, stealthActivatedAt: beforeClaim })
+        .where(eq(userData.userId, "loser"));
+      await insertDefaultAiProfile();
+      const interleaved = beforeStatements(
+        database,
+        userData,
+        [
+          () =>
+            database
+              .update(userData)
+              .set({ curHealth: 150 })
+              .where(eq(userData.userId, healed)),
+        ],
+        { when: (values) => values.status === "BATTLE" },
+      );
+      const result = await initiateBattle(
+        { client: interleaved, userIds: ["winner"], targetIds: ["loser"] },
+        battleType,
+      );
+      expect(result).toMatchObject({
+        success: false,
+        message: "Attack failed, did the target move?",
+      });
+      const users = await database.query.userData.findMany();
+      expect(users.every((user) => user.status === "AWAKE" && !user.battleId)).toBe(
+        true,
+      );
+      expect(users.find((user) => user.userId === healed)?.curHealth).toBe(150);
+      expect(users.find((user) => user.userId === "winner")).toMatchObject({
+        pvpFights: 0,
+        pveFights: 0,
+        immunityUntil,
+        bracketImmunityLiftedUntil: beforeClaim,
+      });
+      expect(users.find((user) => user.userId === "loser")).toMatchObject({
+        pvpFights: 0,
+        stealthActive: true,
+        stealthActivatedAt: beforeClaim,
+      });
+      expect(await storedBattle(database)).toBeUndefined();
+    },
+  );
+
+  it("preserves equipped PvE-only heals as private result references in open-world combat", async () => {
+    const database = await getTestDatabase();
+    await database
+      .update(userData)
+      .set({ status: "AWAKE", battleId: null, rank: "JONIN", isOutlaw: true });
+    await insertDefaultAiProfile();
+    await insertItems([
+      {
+        id: "pve-heal",
+        itemType: "CONSUMABLE",
+        battleUsageType: "PVE",
+        effects: [getTagSchema("heal").parse({ power: 10 })],
+      },
+    ]);
+    await insertUserItems([
+      { id: "prepared", itemId: "pve-heal", userId: "winner", equipped: "ITEM_1" },
+    ]);
+    const result = await initiateBattle(
+      { client: database, userIds: ["winner"], targetIds: ["loser"] },
+      "COMBAT",
+    );
+    expect(result.success, result.message).toBe(true);
+    const snapshot = await storedBattle(database);
+    if (!snapshot) throw new Error("Open-world battle snapshot was not stored");
+    const winnerView = maskBattle(snapshot, "winner");
+    expect(
+      winnerView.usersState.find(({ userId }) => userId === "winner")?.items,
+    ).toEqual([]);
+    expect(winnerView.extraState.items["pve-heal"]).toBeUndefined();
+    expect(getPreparedHealingStacks(winnerView, "winner")).toEqual([
+      { id: "prepared", itemId: "pve-heal", equipped: "ITEM_1" },
+    ]);
+    expect(
+      maskBattle(snapshot, "loser").usersState.find(({ userId }) => userId === "winner")
+        ?.preparedHealingStacks,
+    ).toBeUndefined();
+  });
+
+  it("admits a recovering attacker against their raw stored health", async () => {
+    const database = await getTestDatabase();
+    await database.update(userData).set({
+      status: "AWAKE",
+      battleId: null,
+      rank: "JONIN",
+      isOutlaw: true,
+      curHealth: 100,
+      maxHealth: 200,
+      regeneration: 10,
+      regenAt: new Date(Date.now() - 10 * 60_000),
+    });
+    await database
+      .update(userData)
+      .set({ status: "ASLEEP", autoWakeUp: true })
+      .where(eq(userData.userId, "winner"));
+    await insertDefaultAiProfile();
+    const result = await initiateBattle(
+      {
+        client: database,
+        userIds: ["winner"],
+        targetIds: ["loser"],
+        actionUserId: "winner",
+      },
+      "COMBAT",
+    );
+    expect(result.success, result.message).toBe(true);
+    const winner = await database.query.userData.findFirst({
+      where: eq(userData.userId, "winner"),
+    });
+    expect(winner?.status).toBe("BATTLE");
+    expect(winner?.curHealth).toBeGreaterThan(100);
+  });
 
   it("getBattle settles a non-final result without an actor or round change exactly once", async () => {
     const snapshot = scenario(false);

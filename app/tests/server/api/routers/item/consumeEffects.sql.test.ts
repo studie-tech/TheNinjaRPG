@@ -14,8 +14,10 @@ import {
 import { itemRouter } from "@/server/api/routers/item";
 import { HealTag, RollRandomBloodline, RollRandomSageMode } from "@/validators/combat";
 import { insertItems, insertUserItems, insertUsers } from "../../../../setup/factories";
+import { beforeStatements } from "../../../../setup/statements";
 import {
   callerFor,
+  callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
   resetTables,
@@ -136,6 +138,137 @@ describeWithDatabase("item.consume effect planning", () => {
         consumeWith([stored({ type: "heal", power: 10, poolsAffected: ["Energy"] })]),
       ).rejects.toThrow();
       expect(await carriedStacks()).toHaveLength(1);
+    });
+  });
+
+  describe("prepared PvP healing", () => {
+    const settlement = new Date("2026-01-02T03:04:05.000Z");
+    const prepare = async () => {
+      const db = await getTestDatabase();
+      await db
+        .update(userData)
+        .set({ stealthCooldownAt: settlement })
+        .where(eq(userData.userId, userId));
+      await insertItems([
+        {
+          id: "potion",
+          ...consumable,
+          updatedAt: settlement,
+          effects: [HealTag.parse({ power: 25, calculation: "static" })],
+        },
+      ]);
+      await insertUserItems([
+        { id: "first", userId, itemId: "potion", equipped: "ITEM_1", quantity: 2 },
+        { id: "second", userId, itemId: "potion", equipped: "ITEM_2", quantity: 2 },
+      ]);
+      return {
+        userItemId: "first",
+        preparedHealing: {
+          settlement,
+          slot: "ITEM_1" as const,
+          quantity: 2,
+          itemUpdatedAt: settlement,
+        },
+      };
+    };
+
+    it("debits the named stack once and rejects a repeat against the same quantity", async () => {
+      const input = await prepare();
+      const api = await callerFor(itemRouter, userId);
+      const result = await api.consume(input);
+      expect(result.success, result.message).toBe(true);
+      expect(result.notifications).toEqual(["You healed 25 HP"]);
+      expect((await api.consume(input)).success).toBe(false);
+      expect((await savedUser()).curHealth).toBe(35);
+      expect(await carriedStacks()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: "first", quantity: 1 }),
+          expect.objectContaining({ id: "second", quantity: 2 }),
+        ]),
+      );
+    });
+
+    it("keeps the stack when full health, a new activity or a different settlement makes the result stale", async () => {
+      const input = await prepare();
+      const db = await getTestDatabase();
+      const api = await callerFor(itemRouter, userId);
+      await db
+        .update(userData)
+        .set({ curHealth: 200 })
+        .where(eq(userData.userId, userId));
+      expect((await api.consume(input)).success).toBe(false);
+      await db
+        .update(userData)
+        .set({ curHealth: 10, status: "BATTLE", battleId: "next" })
+        .where(eq(userData.userId, userId));
+      expect((await api.consume(input)).success).toBe(false);
+      await db
+        .update(userData)
+        .set({ status: "AWAKE", battleId: null, stealthCooldownAt: new Date() })
+        .where(eq(userData.userId, userId));
+      expect((await api.consume(input)).success).toBe(false);
+      expect((await savedUser()).curHealth).toBe(10);
+      expect((await carriedStacks()).map((row) => row.quantity)).toEqual([2, 2]);
+    });
+
+    it.each([
+      { curHealth: 170, healed: 25, storedHealth: 195 },
+      { curHealth: 190, healed: 5, storedHealth: 200 },
+    ])(
+      "counts queued regeneration for healing feedback and repeat use at %j",
+      async ({ curHealth, healed, storedHealth }) => {
+        const input = await prepare();
+        const db = await getTestDatabase();
+        const api = await callerFor(itemRouter, userId);
+        const regenAt = new Date(Date.now() - 1.5 * REGEN_SECONDS * 1000);
+        await db
+          .update(userData)
+          .set({
+            curHealth,
+            regeneration: 5,
+            regenAt,
+            energyQueueHead: 0,
+            energyQueueTail: 1,
+          })
+          .where(eq(userData.userId, userId));
+        const first = await api.consume(input);
+        expect(first.success).toBe(true);
+        expect(first.notifications).toEqual([`You healed ${healed} HP`]);
+        const second = await api.consume({
+          ...input,
+          preparedHealing: { ...input.preparedHealing, quantity: 1 },
+        });
+        expect(second.success).toBe(false);
+        expect(await savedUser()).toMatchObject({ curHealth: storedHealth, regenAt });
+        expect(await carriedStacks()).toContainEqual(
+          expect.objectContaining({ id: "first", quantity: 1 }),
+        );
+      },
+    );
+
+    it("atomically rejects a move out of the prepared slot after validation", async () => {
+      const input = await prepare();
+      const db = await getTestDatabase();
+      const interleaved = beforeStatements(
+        db,
+        userItem,
+        [
+          () =>
+            db
+              .update(userItem)
+              .set({ equipped: "NONE" })
+              .where(eq(userItem.id, input.userItemId)),
+        ],
+        { operations: ["execute"] },
+      );
+      const api = callerForDatabase(itemRouter, userId, interleaved);
+      expect((await api.consume(input)).success).toBe(false);
+      expect((await savedUser()).curHealth).toBe(10);
+      expect(await carriedStacks()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: "first", equipped: "NONE", quantity: 2 }),
+        ]),
+      );
     });
   });
 

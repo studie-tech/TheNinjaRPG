@@ -1,12 +1,32 @@
 import { combatCacheEnergy } from "@/deltas/combat";
 import { REGEN_SECONDS } from "@/drizzle/constants";
-import type { UserStatus } from "@/drizzle/schema";
+import type { UserData, UserStatus, UserTitle } from "@/drizzle/schema";
 import {
   getTimedRegenerationGain,
   type RegenerationPeriod,
   type TimedBuff,
 } from "@/libs/timedBuffs";
+import { regenerationBuffs } from "@/libs/titles";
 import { nextRegenerationTickAt, regenTicksSince, secondsPassed } from "@/utils/time";
+
+export type RegenerationUser = Pick<UserData, "regenAt" | "regeneration"> & {
+  regenerationWithoutTimedBuffs?: number;
+  raidBuffs?: readonly TimedBuff[];
+  titles?: readonly Pick<UserTitle, "effects" | "createdAt">[];
+};
+
+/** Recover complete pool ticks from the retained clock, including bonuses that have expired. */
+export const getUserRegenerationGain = (user: RegenerationUser, at: Date) =>
+  getTimedRegenerationGain(
+    user.regenerationWithoutTimedBuffs ?? user.regeneration,
+    regenerationBuffs(user),
+    user.regenAt,
+    Math.max(
+      0,
+      Math.floor((at.getTime() - user.regenAt.getTime()) / (REGEN_SECONDS * 1000)),
+    ),
+    REGEN_SECONDS,
+  );
 
 /**
  * Calculate current state of the bar based on regen

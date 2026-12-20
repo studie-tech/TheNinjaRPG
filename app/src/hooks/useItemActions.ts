@@ -298,11 +298,13 @@ export const useConsumeItem = ({
   useritem,
   inventoryQuery,
   onSettled,
+  onHealingProfile,
   onPackReveal,
 }: {
   useritem: { item: Pick<Item, "itemType" | "effects"> } | undefined;
   inventoryQuery: "getUserItems" | "getUserItemsWithVariants";
   onSettled: () => void;
+  onHealingProfile?: (isCurrent: boolean) => void;
   onPackReveal?: (reveal: CardPackReveal) => void;
 }) => {
   // Selecting the id alone keeps the travel map from rendering on every move.
@@ -310,6 +312,7 @@ export const useConsumeItem = ({
     data: userId,
     prepareUserUpdate,
     updateUser,
+    refreshUser,
   } = useUserDataSelector(selectUserId);
   const utils = api.useUtils();
   const { prepareConsumptionUpdate, updateConsumption } =
@@ -339,9 +342,9 @@ export const useConsumeItem = ({
       } else {
         let message = data.message || "Consume failed";
         if ("notifications" in data && data.notifications) {
-          for (const notification of data.notifications || []) {
-            message += `\n${notification}`;
-          }
+          message = [message, ...data.notifications].join(
+            variables.preparedHealing ? " · " : "\n",
+          );
         }
         showMutationToast(
           { ...data, message },
@@ -353,14 +356,24 @@ export const useConsumeItem = ({
           },
         );
       }
-      if (data.success) {
-        // The action is complete; keep reconciliation off the dialog's pending path.
+      if (data.success && variables.preparedHealing) {
+        // Own the fallback read so its result distinguishes a refresh from a stale profile.
+        const applied = await updateUser(data, {
+          revision: context.userRevision,
+          refetch: false,
+        });
+        const [profile] = await Promise.allSettled([
+          applied || refreshUser(),
+          updateConsumption(data, context.consumption, applied),
+        ]);
+        onHealingProfile?.(profile.status === "fulfilled" && profile.value);
+      } else if (data.success) {
         void Promise.allSettled([
           updateUser(data, { revision: context.userRevision }).then((profileApplied) =>
             updateConsumption(data, context.consumption, profileApplied),
           ),
         ]);
-      } else if (useritem?.item.itemType === "MEAL") {
+      } else if (variables.preparedHealing || useritem?.item.itemType === "MEAL") {
         // A rejected snapshot must refresh the next view's quantity and account state.
         await Promise.all([
           utils.profile.getUser.invalidate(),
@@ -368,15 +381,22 @@ export const useConsumeItem = ({
         ]);
       }
     },
-    onError: async (error, _input, context) => {
+    onError: async (error, input, context) => {
       const message = getItemConsumeErrorMessage(error, useritem?.item);
       if (message) showMutationToast({ success: false, message });
-      await updateUser(undefined);
-      await updateConsumption(
-        undefined,
-        context?.consumption ?? prepareConsumptionUpdate(),
-        false,
-      );
+      const recoverConsumption = () =>
+        updateConsumption(
+          undefined,
+          context?.consumption ?? prepareConsumptionUpdate(),
+          false,
+        );
+      if (!input.preparedHealing) {
+        await updateUser(undefined);
+        return recoverConsumption();
+      }
+      // A lost response may follow a committed heal. Inventory alone cannot confirm HP.
+      const [profile] = await Promise.allSettled([refreshUser(), recoverConsumption()]);
+      onHealingProfile?.(profile.status === "fulfilled" && profile.value);
     },
     onSettled,
   });

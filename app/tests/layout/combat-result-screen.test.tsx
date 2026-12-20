@@ -159,6 +159,23 @@ describe("the result screen of a tutorial fight", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith("/profile"));
   });
 
+  it("disables the ordinary quest map link while returning to the profile", async () => {
+    fetchUser.mockResolvedValue({ userData: { status: "AWAKE" } });
+    const view = renderResultScreen({
+      battle: {
+        ...guidedBattle,
+        extraState: { ...guidedBattle.extraState, tutorialGuided: false },
+      },
+    });
+    const map = view.getByRole("link", { name: "To Map" });
+    fireEvent.click(view.getByRole("link", { name: "Return to Profile" }));
+    expect(map.getAttribute("aria-disabled")).toBe("true");
+    expect(fireEvent.click(map)).toBe(false);
+    expect(map.getAttribute("tabindex")).toBe("-1");
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/profile"));
+    expect(map.hasAttribute("tabindex")).toBe(false);
+  });
+
   it("disables Claim while Continue is refreshing the tutorial profile", async () => {
     let resolveFetch!: (value: unknown) => void;
     fetchUser.mockImplementation(

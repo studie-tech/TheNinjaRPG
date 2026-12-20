@@ -1,31 +1,8 @@
 import { type SQLWrapper, sql } from "drizzle-orm";
 import { REGEN_SECONDS } from "@/drizzle/constants";
-import type { UserData, UserTitle } from "@/drizzle/schema";
-import {
-  getTimedRegenerationGain,
-  getTimedRegenerationPeriods,
-  type TimedBuff,
-} from "@/libs/timedBuffs";
+import type { RegenerationUser } from "@/libs/regeneration";
+import { getTimedRegenerationPeriods } from "@/libs/timedBuffs";
 import { regenerationBuffs } from "@/libs/titles";
-
-type RegenerationUser = Pick<UserData, "regenAt" | "regeneration"> & {
-  regenerationWithoutTimedBuffs?: number;
-  raidBuffs?: readonly TimedBuff[];
-  titles?: readonly Pick<UserTitle, "effects" | "createdAt">[];
-};
-
-/** Recover complete pool ticks from the retained clock, including bonuses that have expired. */
-export const getUserRegenerationGain = (user: RegenerationUser, at: Date) =>
-  getTimedRegenerationGain(
-    user.regenerationWithoutTimedBuffs ?? user.regeneration,
-    regenerationBuffs(user),
-    user.regenAt,
-    Math.max(
-      0,
-      Math.floor((at.getTime() - user.regenAt.getTime()) / (REGEN_SECONDS * 1000)),
-    ),
-    REGEN_SECONDS,
-  );
 
 /** Whole regeneration ticks between two SQL instants. DIV keeps exact tick boundaries. */
 export const regenTicksSql = (from: Date | SQLWrapper, at: Date | SQLWrapper) =>

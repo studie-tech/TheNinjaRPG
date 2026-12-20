@@ -15,16 +15,13 @@ import {
   userRaidBuff,
 } from "@/drizzle/schema";
 import { Pusher } from "@/libs/pusher";
-import { calcCurrent } from "@/libs/regeneration";
+import { calcCurrent, getUserRegenerationGain } from "@/libs/regeneration";
 import { hospitalRouter } from "@/server/api/routers/hospital";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
 import { questsRouter } from "@/server/api/routers/quests";
 import { createTRPCRouter } from "@/server/api/trpc";
 import { upsertQuestEntry } from "@/server/utils/questAssignment";
-import {
-  getUserRegenerationGain,
-  userRegenerationGainSql,
-} from "@/server/utils/regeneration";
+import { userRegenerationGainSql } from "@/server/utils/regeneration";
 import { IncreaseRegenerationTag } from "@/validators/combat";
 import { DialogObjective, QuestTracker } from "@/validators/objectives";
 import { ObjectiveReward } from "@/validators/rewards";

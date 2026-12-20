@@ -1862,7 +1862,7 @@ export const executeUserPetForClaim = (
   petReward: null | import("@/drizzle/schema").UserPetInsert,
   useritem: { quantity: number; itemId: string; item: { updatedAt: Date } },
   ctx: { userId: string },
-  input: { userItemId: string },
+  input: { userItemId: string; preparedHealing?: { slot: ItemSlot; settlement: Date } },
   grantedQuest: undefined | import("@/drizzle/schema").Quest,
   petCapacity: number,
   rewardSpeciesUpdatedAt: undefined | Date,
@@ -1894,6 +1894,15 @@ export const executeUserPetForClaim = (
             AND ${userItem.itemId} = ${useritem.itemId}
             AND ${userItem.quantity} > 0
             AND ${userItem.isInAuction} = FALSE
+            ${
+              input.preparedHealing
+                ? sql`AND ${userData.stealthCooldownAt} = ${input.preparedHealing.settlement}
+                       AND ${userItem.equipped} = ${input.preparedHealing.slot}
+                       AND ${userItem.storedAtHome} = FALSE
+                       AND (${userItem.craftingFinishedAt} IS NULL OR ${userItem.craftingFinishedAt} <= CURRENT_TIMESTAMP(3))
+                       AND EXISTS (SELECT 1 FROM ${item} WHERE ${item.id} = ${useritem.itemId} AND ${item.updatedAt} = ${useritem.item.updatedAt})`
+                : sql``
+            }
             ${jutsuSlotIncrease > 0 ? sql`AND ${lte(userData.extraJutsuSlots, getJutsuSlotIncreaseLimit(jutsuSlotIncrease))}` : sql``}
             ${petSlotIncrease > 0 ? sql`AND ${lte(userData.petSlots, getPetSlotIncreaseLimit(petSlotIncrease))}` : sql``}
             ${

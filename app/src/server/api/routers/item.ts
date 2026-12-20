@@ -133,6 +133,11 @@ import {
   itemPurchaseLimitMessage,
 } from "@/libs/itemEconomy";
 import {
+  getCurrentHealingPools,
+  isAvailablePreparedHealing,
+  previewPreparedHealing,
+} from "@/libs/itemHealing";
+import {
   bulkSellBlockReason,
   bulkSellMessage,
   countHeldInventorySlots,
@@ -174,7 +179,9 @@ import {
   objectiveContentIds,
 } from "@/libs/quest";
 import { postProcessRewards } from "@/libs/quest/rewards";
+import { hasEnergyQueue } from "@/libs/queue";
 import { hasRequiredLevel } from "@/libs/rank";
+import { getUserRegenerationGain } from "@/libs/regeneration";
 import {
   calcRepairAllCost,
   calculateKitsToUse,
@@ -536,10 +543,18 @@ const equipmentChangesSchema = z
   )
   .optional();
 
-/** Meals require a stack snapshot; collection grants and weighted caches require a retry ID. */
+/** Meals and prepared heals require a stack snapshot; cache grants require a retry ID. */
 const consumeItemInputSchema = z.object({
   userItemId: z.string(),
   expectedQuantity: z.int().positive().optional(),
+  preparedHealing: z
+    .object({
+      settlement: z.date(),
+      slot: z.enum(ItemSlots),
+      quantity: z.int().positive(),
+      itemUpdatedAt: z.date(),
+    })
+    .optional(),
   requestId: z
     .string()
     .regex(/^[\w-]{10,64}$/)
@@ -2591,10 +2606,12 @@ export const itemRouter = createTRPCRouter({
       const receiptId = input.requestId
         ? cacheReceiptId(ctx.userId, input.requestId)
         : undefined;
-      // Query
+      const prepared = input.preparedHealing;
+      // Prepared heals use the profile's equipped stacks and active skills. Their
+      // heal-only guard excludes every grant that needs roll history or inactive skills.
       const [
         updatedUser,
-        useritem,
+        inventoryItem,
         allBloodlines,
         previousRolls,
         previousSageRolls,
@@ -2603,18 +2620,21 @@ export const itemRouter = createTRPCRouter({
         previousOpening,
       ] = await Promise.all([
         fetchUpdatedUser({ client: ctx.drizzle, userId: ctx.userId }),
-        fetchUserItem(ctx.drizzle, ctx.userId, input.userItemId),
-        fetchRollableBloodlines(ctx.drizzle),
-        fetchItemBloodlineRolls(ctx.drizzle, ctx.userId),
-        fetchSageModeRolls(ctx.drizzle, ctx.userId),
-        fetchSageModes(ctx.drizzle),
-        fetchUserSkills(ctx.drizzle, ctx.userId),
+        prepared ? undefined : fetchUserItem(ctx.drizzle, ctx.userId, input.userItemId),
+        prepared ? [] : fetchRollableBloodlines(ctx.drizzle),
+        prepared ? [] : fetchItemBloodlineRolls(ctx.drizzle, ctx.userId),
+        prepared ? [] : fetchSageModeRolls(ctx.drizzle, ctx.userId),
+        prepared ? [] : fetchSageModes(ctx.drizzle),
+        prepared ? [] : fetchUserSkills(ctx.drizzle, ctx.userId),
         receiptId ? findActionLogById(ctx.drizzle, receiptId) : undefined,
       ]);
       if (previousOpening)
         return readCacheReceipt(previousOpening.changes, input.userItemId);
       const { user: initialUser } = updatedUser;
       if (!initialUser) return errorResponse("User not found");
+      const useritem = prepared
+        ? initialUser.items.find((row) => row.id === input.userItemId)
+        : inventoryItem;
       // Card packs open in bed: a sleeping player stays asleep, whatever autoWakeUp says.
       const recovery = prepareActionReadiness(
         initialUser,
@@ -2627,8 +2647,33 @@ export const itemRouter = createTRPCRouter({
       // Guard
       if (!useritem) return errorResponse("User item not found");
       // Effects apply to regenerated pools, which the consumption claim persists.
-      const readiness = withPassiveRegeneration(recovery);
+      const now = new Date();
+      const readiness = withPassiveRegeneration(recovery, now);
       const user = readiness.user;
+      // Count queued ticks for eligibility and feedback, leaving settlement to the Energy queue.
+      const healingPools =
+        prepared && hasEnergyQueue(user)
+          ? getCurrentHealingPools(user, getUserRegenerationGain(user, now))
+          : user;
+      const preparedGains =
+        prepared && isAvailablePreparedHealing(useritem, initialUser)
+          ? previewPreparedHealing(useritem.item, healingPools)
+          : undefined;
+      if (
+        prepared &&
+        (initialUser.status !== "AWAKE" ||
+          initialUser.battleId ||
+          initialUser.stealthCooldownAt?.getTime() !== prepared.settlement.getTime() ||
+          useritem.equipped !== prepared.slot ||
+          useritem.quantity !== prepared.quantity ||
+          useritem.item.updatedAt.getTime() !== prepared.itemUpdatedAt.getTime() ||
+          !preparedGains ||
+          preparedGains.HP <= 0)
+      ) {
+        return errorResponse(
+          "Your character or prepared item changed. Your item was not consumed.",
+        );
+      }
       if (useritem.item.itemType === "MEAL") {
         const result = await consumeMeal({
           client: ctx.drizzle,
@@ -2665,7 +2710,7 @@ export const itemRouter = createTRPCRouter({
       if (useritem.craftingFinishedAt && useritem.craftingFinishedAt > new Date()) {
         return errorResponse("Cannot consume item that is being crafted");
       }
-      if (!hasRequiredSkill(useritem.item, { userSkills })) {
+      if (!prepared && !hasRequiredSkill(useritem.item, { userSkills })) {
         return errorResponse("Activate the required skill to consume this item");
       }
       if (!nonCombatConsume(useritem.item, user)) {
@@ -3101,7 +3146,11 @@ export const itemRouter = createTRPCRouter({
             message: grantedQuest
               ? `Quest started: ${grantedQuest.name}`
               : `You used ${useritem.item.name}`,
-            notifications: messages,
+            notifications: preparedGains
+              ? Object.entries(preparedGains).flatMap(([label, gain]) =>
+                  gain > 0 ? [`You healed ${gain} ${label}`] : [],
+                )
+              : messages,
             rewards: grantedRewards,
             cacheRewards,
             ...(kessenOpening ? { kessenReveal: kessenOpening.reveal } : {}),

@@ -46,6 +46,7 @@ import {
   getIsolatedPyramid,
   isManagedQuestRun,
 } from "@/libs/questRun";
+import { getUserRegenerationGain } from "@/libs/regeneration";
 import { collapseRewards } from "@/libs/rewards";
 import { villageMissionCompletionEvents } from "@/libs/villageMission";
 import { nextSnapshotSql } from "@/queries/concurrency";
@@ -91,10 +92,7 @@ import {
   removeQuestTrackerByQuestId,
   updateRewards,
 } from "@/server/utils/questRewards";
-import {
-  getUserRegenerationGain,
-  userRegenerationGainSql,
-} from "@/server/utils/regeneration";
+import { userRegenerationGainSql } from "@/server/utils/regeneration";
 import { recordVillageMissionProgress } from "@/server/utils/villageMission";
 import { canPlayHiddenQuests, getContentRole } from "@/utils/permissions";
 import { getNextUserSnapshotAt, periodStart } from "@/utils/time";

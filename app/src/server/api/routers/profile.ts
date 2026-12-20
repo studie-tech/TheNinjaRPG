@@ -156,6 +156,7 @@ import {
   raidRewardBlockMessage,
 } from "@/libs/raids";
 import { hasRequiredRank } from "@/libs/rank";
+import { getUserRegenerationGain } from "@/libs/regeneration";
 import { createThumbnail } from "@/libs/replicate";
 import { reservedContentDeletionError } from "@/libs/reservedContent";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
@@ -376,10 +377,7 @@ import {
   awardRecruitRankMilestonesSafely,
   fetchRecruitMilestoneSummary,
 } from "@/server/utils/recruitment";
-import {
-  getUserRegenerationGain,
-  userRegenerationGainSql,
-} from "@/server/utils/regeneration";
+import { userRegenerationGainSql } from "@/server/utils/regeneration";
 import { retainSanctionIps } from "@/server/utils/sanctionTombstone";
 import { fetchPublishedSectorMaps } from "@/server/utils/sectorMap";
 import { flushSafe } from "@/server/utils/sentry";
