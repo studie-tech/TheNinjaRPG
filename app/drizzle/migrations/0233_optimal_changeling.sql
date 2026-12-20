@@ -1,0 +1,1 @@
+ALTER TABLE `SkillTree` ADD `restrictedSkillIds` json DEFAULT ('[]') NOT NULL;

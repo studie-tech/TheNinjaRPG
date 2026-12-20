@@ -261,7 +261,7 @@ describe("Diffuse damage resolution", () => {
       }
     },
   );
-  it.each(["pierce", "wound", "drain", "afterburn", "poison"] as const)(
+  it.each(["wound", "drain", "afterburn", "poison"] as const)(
     "keeps %s damage unchanged by DR on a one-percent Diffuse remainder",
     (type) => {
       const secondary = () => {
@@ -269,14 +269,13 @@ describe("Diffuse damage resolution", () => {
           type,
           {
             power: 100,
-            rounds: type === "pierce" ? 0 : 3,
+            rounds: 3,
             calculation:
               type === "wound" || type === "poison" ? "percentage" : "static",
           },
           {
             ...runtime(),
             creatorId: "attacker",
-            ...(type === "pierce" ? { isNew: true, createdRound: ROUND } : {}),
           },
         );
 
@@ -296,7 +295,7 @@ describe("Diffuse damage resolution", () => {
         dr(),
       ];
       const action = makeCombatAction({ chakraCost: 100, staminaCost: 100 });
-      const actorId = type === "pierce" ? "attacker" : "defender";
+      const actorId = "defender";
       const baseline = applyEffects(battle(effects()), actorId, action).newBattle;
       const current = applyEffects(
         battle([...effects(), diffuse({ power: 1 })]),
@@ -690,7 +689,7 @@ describe("Diffuse damage resolution", () => {
       90,
     );
   });
-  it("preserves pierce damage reduction bypass but allows shields on the remainder", () => {
+  it("lets Pierce bypass Diffuse and damage reduction and destroy a larger shield", () => {
     const pierce = makeEffect(
       "pierce",
       {
@@ -709,10 +708,13 @@ describe("Diffuse damage resolution", () => {
       },
       runtime(),
     );
-    const shield = makeEffect("shield", { power: 10, health: 10 }, runtime());
+    const shield = makeEffect("shield", { power: 200, health: 200 }, runtime());
     const { newBattle } = run([pierce, diffuse(), dr, shield]);
-    expect(debt(defender(newBattle))).toBeCloseTo(50);
-    expect(defender(newBattle).curHealth).toBeCloseTo(960);
+    expect(debt(defender(newBattle))).toBe(0);
+    expect(defender(newBattle).curHealth).toBeCloseTo(900);
+    expect(newBattle.usersEffects.some((e) => e.type === "shield" && e.power > 0)).toBe(
+      false,
+    );
   });
   it.each(["reflect", "recoil"] as const)(
     "uses the %s recipient's absorb and shield",

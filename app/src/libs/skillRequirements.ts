@@ -1,3 +1,9 @@
+/** A restriction on either endpoint excludes the pair in both purchase orders. */
+export const skillsConflict = (
+  a: { id: string; restrictedSkillIds: string[] },
+  b: { id: string; restrictedSkillIds: string[] },
+) => a.restrictedSkillIds?.includes(b.id) || b.restrictedSkillIds?.includes(a.id);
+
 /** A use requirement refers to an activated SkillTree entry, independent of its effects. */
 export type SkillRequirement = { requiredSkillId?: string | null };
 

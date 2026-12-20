@@ -147,6 +147,19 @@ export const useSkillTreeEditForm = (data: SkillTree, refetch: () => void) => {
       multiple: true,
       doubleWidth: true,
     },
+    {
+      id: "restrictedSkillIds",
+      type: "db_values",
+      values: allSkillsFlat
+        .filter((s) => s.id !== skillTree.id)
+        .map((s) => ({
+          id: s.id,
+          name: `Tier ${s.tier}: ${s.name}`,
+        })),
+      label: "Restricted skills (mutually exclusive with this skill)",
+      multiple: true,
+      doubleWidth: true,
+    },
   ];
 
   return {

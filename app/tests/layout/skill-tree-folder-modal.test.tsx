@@ -49,6 +49,7 @@ const skill = (
     tier,
     costSkillPoints: cost,
     requiredSkillIds,
+    restrictedSkillIds: [],
     folderId,
     hidden: false,
     skillType: "NORMAL",
@@ -64,15 +65,15 @@ const skills = [
   skill("X", 1, 1, [], "f2"),
 ];
 
-const mount = (onPurchaseSkill = vi.fn()) =>
+const mount = (onPurchaseSkill = vi.fn(), catalog = skills) =>
   render(
     <SkillTreeFolderModal
       isOpen
       setIsOpen={vi.fn()}
       folder={folders[0]!}
       folders={folders}
-      allSkills={skills}
-      userSkills={[{ skillId: "A", skill: skills[0]! } as never]}
+      allSkills={catalog}
+      userSkills={[{ skillId: "A", skill: catalog[0]! } as never]}
       activatedSkillIds={["A"]}
       userSkillPoints={5}
       onPurchaseSkill={onPurchaseSkill}
@@ -82,6 +83,15 @@ const mount = (onPurchaseSkill = vi.fn()) =>
   );
 
 describe("skill tree folder modal", () => {
+  it("names the active blocker and removes the purchase action", () => {
+    const catalog = structuredClone(skills);
+    catalog[0]!.restrictedSkillIds = ["B", "X"];
+    catalog[1]!.requiredSkillIds = [];
+    const view = mount(vi.fn(), catalog);
+    fireEvent.click(view.getByRole("button", { name: "Skill B, Tier 1, Restricted" }));
+    expect(view.getByText(/Skill A \(active\)/)).toBeTruthy();
+    expect(view.getByTestId("accept").textContent).toBe("none");
+  });
   it("labels each skill card by its status", () => {
     const view = mount();
     expect(

@@ -18,6 +18,7 @@ import {
   IMG_OCCUPATION_CRAFTING,
   IMG_OCCUPATION_GATHERING,
   IMG_OCCUPATION_HUNTER,
+  OCCUPATION_SWITCH_DELAY_HOURS,
 } from "@/drizzle/constants";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
@@ -277,7 +278,8 @@ const OccupationSelector: React.FC<OccupationSelectorProps> = ({
         {isChanging
           ? "Choose your new occupation."
           : "Choose an occupation to get started."}{" "}
-        You can switch at any time and keep your experience.
+        You can switch jobs after {OCCUPATION_SWITCH_DELAY_HOURS} hours and keep your
+        experience.
       </p>
 
       <div className="grid gap-4 md:grid-cols-3">

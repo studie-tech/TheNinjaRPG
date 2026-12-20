@@ -35,6 +35,7 @@ const skill: SkillTree = {
   skillType: "DEFAULT",
   folderId: null,
   requiredSkillIds: [],
+  restrictedSkillIds: [],
   effects: [DamageTag.parse({ friendlyFire: "FRIENDLY", rounds: 0 })],
   createdAt: new Date(),
   updatedAt: new Date(),

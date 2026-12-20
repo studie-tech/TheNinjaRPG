@@ -946,6 +946,10 @@ export const skillTree = mysqlTable(
     target: mysqlEnum("target", consts.SkillTreeTargets).default("SELF").notNull(),
     tier: tinyint("tier").default(1).notNull(),
     requiredSkillIds: json("requiredSkillIds").$type<string[]>().default([]).notNull(),
+    restrictedSkillIds: json("restrictedSkillIds")
+      .$type<string[]>()
+      .default([])
+      .notNull(),
     costSkillPoints: int("costSkillPoints").default(1).notNull(),
     hidden: boolean("hidden").default(false).notNull(),
     skillType: mysqlEnum("skillType", consts.SkillTreeEntryTypes)

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import type { SkillTree, SkillTreeFolder, UserSkill } from "@/drizzle/schema";
 import Image from "@/layout/Image";
 import Modal from "@/layout/Modal";
+import { skillsConflict } from "@/libs/skillRequirements";
 import { parseHtml } from "@/utils/parse";
 
 interface SkillTreeFolderModalProps {
@@ -78,9 +79,15 @@ export const SkillTreeFolderModal: React.FC<SkillTreeFolderModalProps> = ({
       activatedSkillIds.includes(reqId),
     );
     const hasPoints = userSkillPoints >= skill.costSkillPoints;
-    const canPurchase = !isActivated && hasPrereqs && hasPoints;
+    const isRestricted =
+      skill.restrictedSkillIds?.some((id) => activatedSkillIds.includes(id)) ||
+      userSkills.some(
+        (row) =>
+          activatedSkillIds.includes(row.skillId) && skillsConflict(skill, row.skill),
+      );
+    const canPurchase = !isActivated && !isRestricted && hasPrereqs && hasPoints;
 
-    return { isOwned, isActivated, hasPrereqs, hasPoints, canPurchase };
+    return { isOwned, isActivated, hasPrereqs, hasPoints, canPurchase, isRestricted };
   };
   const selectedStatus = selectedSkill && getSkillStatus(selectedSkill);
 
@@ -244,9 +251,9 @@ export const SkillCard: React.FC<SkillCardProps> = ({
   stats,
 }) => {
   const effectivelyOwned = status.isOwned && status.isActivated;
-  const isLocked = !effectivelyOwned && !status.hasPrereqs;
-  const isUnaffordable = !effectivelyOwned && status.hasPrereqs && !status.hasPoints;
-  const isAvailable = !effectivelyOwned && status.hasPrereqs && status.hasPoints;
+  const isLocked = !effectivelyOwned && (!status.hasPrereqs || status.isRestricted);
+  const isUnaffordable = !effectivelyOwned && !isLocked && !status.hasPoints;
+  const isAvailable = !effectivelyOwned && !isLocked && status.hasPoints;
   const statsId = useId();
   const hasStats = !!stats && stats.length > 0;
 
@@ -255,7 +262,7 @@ export const SkillCard: React.FC<SkillCardProps> = ({
       type="button"
       onClick={onClick}
       aria-describedby={hasStats ? statsId : undefined}
-      aria-label={`${skill.name}, Tier ${skill.tier}, ${effectivelyOwned ? "Active" : isLocked ? "Prerequisites required" : isUnaffordable ? "Unavailable" : "Available"}`}
+      aria-label={`${skill.name}, Tier ${skill.tier}, ${effectivelyOwned ? "Active" : status.isRestricted ? "Restricted" : isLocked ? "Prerequisites required" : isUnaffordable ? "Unavailable" : "Available"}`}
       className={`relative w-full cursor-pointer rounded-lg border-2 p-3 text-left transition-all duration-200 hover:shadow-md ${
         effectivelyOwned
           ? "border-green-500 bg-green-50 dark:bg-green-950/30"
@@ -349,6 +356,11 @@ const SkillDetails: React.FC<SkillDetailsProps> = ({
   folders,
   userSkillPoints,
 }) => {
+  const conflicts = allSkills.filter(
+    (other) =>
+      skillsConflict(skill, other) &&
+      (other.skillType !== "SPECIAL" || activatedSkillIds.includes(other.id)),
+  );
   return (
     <div className="space-y-4">
       {/* Skill image and badges */}
@@ -427,14 +439,26 @@ const SkillDetails: React.FC<SkillDetailsProps> = ({
         </div>
       )}
 
-      {/* Purchase blockers */}
-      {!status.isOwned && !status.isActivated && !status.canPurchase && (
+      {conflicts.length > 0 && (
+        <p className="text-sm">
+          <b>Mutually exclusive with</b>{" "}
+          {conflicts
+            .map(
+              (other) =>
+                other.name + (activatedSkillIds.includes(other.id) ? " (active)" : ""),
+            )
+            .join(", ")}
+        </p>
+      )}
+      {!status.isActivated && !status.canPurchase && (
         <div className="flex items-center gap-2 rounded-lg bg-muted p-3">
           <Lock className="h-4 w-4 text-muted-foreground" />
           <span className="text-muted-foreground text-sm">
-            {userSkillPoints < skill.costSkillPoints
-              ? `Not enough skill points (need ${skill.costSkillPoints}, have ${userSkillPoints})`
-              : "Prerequisites not met"}
+            {status.isRestricted
+              ? "An active skill blocks this choice. Reset your skills to switch."
+              : userSkillPoints < skill.costSkillPoints
+                ? `Not enough skill points (need ${skill.costSkillPoints}, have ${userSkillPoints})`
+                : "Prerequisites not met"}
           </span>
         </div>
       )}
@@ -445,6 +469,7 @@ const SkillDetails: React.FC<SkillDetailsProps> = ({
 export default SkillTreeFolderModal;
 
 type SkillStatus = {
+  isRestricted: boolean;
   isOwned: boolean;
   isActivated: boolean;
   hasPrereqs: boolean;

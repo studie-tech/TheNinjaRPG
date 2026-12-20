@@ -406,6 +406,8 @@ export const applyDiffuseToConsequences = ({
       const originalDamage = consequence[key] ?? 0;
       if (originalDamage <= 0) continue;
       const isReturnDamage = key === "reflect" || key === "recoil";
+      // Pierce must reach shield resolution intact so it destroys the shield.
+      if (!isReturnDamage && consequence.types?.includes("pierce")) continue;
       const targetId = isReturnDamage ? consequence.userId : consequence.targetId;
       const attackerId = key === "reflect" ? consequence.targetId : consequence.userId;
       if (!effects.some((e) => e.targetId === targetId)) continue;

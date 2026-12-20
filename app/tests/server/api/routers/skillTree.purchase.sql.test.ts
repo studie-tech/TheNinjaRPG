@@ -59,6 +59,35 @@ describeWithDatabase("skill purchases within the skill point budget", () => {
     expect(await activated()).toHaveLength(1);
   });
 
+  it.each([true, false])(
+    "guards conflicting writes with spare points (reactivation: %s)",
+    async (reactivate) => {
+      const db = await getTestDatabase();
+      await db
+        .update(userData)
+        .set({ skillPoints: 2 * COST })
+        .where(eq(userData.userId, userId));
+      await db
+        .update(skillTree)
+        .set({ restrictedSkillIds: [reactivate ? "first" : "second"] })
+        .where(eq(skillTree.id, reactivate ? "second" : "first"));
+      if (reactivate)
+        await db
+          .insert(userSkill)
+          .values({ id: "owned-first", userId, skillId: "first", activated: false });
+      const raced = beforeStatements(db, userSkill, [activateElsewhere("second")], {
+        operations: [reactivate ? "update" : "execute"],
+      });
+      const result = await callerForDatabase(
+        skillTreeRouter,
+        userId,
+        raced,
+      ).purchaseSkill({ skillId: "first" });
+      expect(result.success).toBe(false);
+      expect((await activated()).map((row) => row.skillId)).toEqual(["second"]);
+    },
+  );
+
   it("refuses a purchase whose points a concurrent purchase spent", async () => {
     const db = await getTestDatabase();
     const raced = beforeStatements(db, userSkill, [activateElsewhere("second")], {

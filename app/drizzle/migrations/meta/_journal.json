@@ -1625,6 +1625,13 @@
       "when": 1797750354854,
       "tag": "0232_uneven_silver_fox",
       "breakpoints": false
+    },
+    {
+      "idx": 233,
+      "version": "5",
+      "when": 1797806886030,
+      "tag": "0233_optimal_changeling",
+      "breakpoints": false
     }
   ]
 }

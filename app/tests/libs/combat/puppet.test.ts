@@ -250,6 +250,7 @@ describe("puppet tag schema and validators", () => {
         description: "desc",
         tier: 1,
         requiredSkillIds: [],
+        restrictedSkillIds: [],
         costSkillPoints: 1,
         effects: [puppetEffect],
       }).success,

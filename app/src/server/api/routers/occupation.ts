@@ -13,6 +13,7 @@ import {
   DURABILITY_MAX_DEFAULT,
   MAP_WAKE_ISLAND_SECTOR,
   MAX_COOKING_BATCHES,
+  OCCUPATION_SWITCH_DELAY_HOURS,
   OCCUPATIONS,
 } from "@/drizzle/constants";
 import { type UserItem, userData, userItem } from "@/drizzle/schema";
@@ -165,17 +166,18 @@ export const occupationRouter = createTRPCRouter({
       // Preserve the second precision of NOW() while returning the exact timestamp written.
       const occupationSignupAt = getSecondPrecisionDate();
       if (
-        user.occupation === input.occupation &&
-        user.occupationSignupAt?.getTime() === occupationSignupAt.getTime()
+        user.occupation &&
+        user.occupation !== input.occupation &&
+        user.occupationSignupAt &&
+        occupationSignupAt.getTime() - user.occupationSignupAt.getTime() <
+          OCCUPATION_SWITCH_DELAY_HOURS * 60 * 60 * 1000
       ) {
-        return {
-          success: true,
-          message: "Occupation selected successfully!",
-          ...getSelectOccupationUserUpdate({
-            inputOccupation: input.occupation,
-            occupationSignupAt,
-          }),
-        };
+        return errorResponse(
+          `You can change jobs ${OCCUPATION_SWITCH_DELAY_HOURS} hours after starting your current job.`,
+        );
+      }
+      if (user.occupation === input.occupation) {
+        return errorResponse("This is already your occupation.");
       }
       const result = await updateUserDataForSelectOccupation(
         ctx.drizzle,

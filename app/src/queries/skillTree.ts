@@ -149,7 +149,11 @@ export const findSkillWithFolderById = (
  * aggregate in a derived table, which MySQL materializes, so a write to `userSkill`
  * may consult it.
  */
-const affordsSkillGuard = (userId: string, cost: number) => sql`EXISTS (
+const affordsSkillGuard = (
+  userId: string,
+  cost: number,
+  skillId: string,
+) => sql`EXISTS (
   SELECT 1 FROM ${userData}
   WHERE ${userData.userId} = ${userId}
     AND ${userData.skillPoints} >= ${cost} + (
@@ -157,7 +161,12 @@ const affordsSkillGuard = (userId: string, cost: number) => sql`EXISTS (
         SELECT COALESCE(SUM(${skillTree.costSkillPoints}), 0) AS total
         FROM ${userSkill}
         INNER JOIN ${skillTree} ON ${skillTree.id} = ${userSkill.skillId}
+        INNER JOIN ${skillTree} AS candidate ON candidate.id = ${skillId}
         WHERE ${userSkill.userId} = ${userId} AND ${userSkill.activated} = true
+        HAVING COUNT(CASE WHEN
+          JSON_CONTAINS(candidate.restrictedSkillIds, JSON_QUOTE(${skillTree.id}))
+          OR JSON_CONTAINS(${skillTree.restrictedSkillIds}, JSON_QUOTE(candidate.id))
+          THEN 1 END) = 0
       ) AS spent
     )
 )`;
@@ -165,7 +174,7 @@ const affordsSkillGuard = (userId: string, cost: number) => sql`EXISTS (
 /** Activate an owned skill while it is inactive and the user's unspent points cover it; check `rowsAffected`. */
 export const updateUserSkillForPurchaseSkill = (
   client: Pick<DrizzleClient, "update">,
-  existingUserSkill: { id: string; userId: string },
+  existingUserSkill: { id: string; userId: string; skillId: string },
   skill: { costSkillPoints: number },
 ) =>
   client
@@ -175,7 +184,11 @@ export const updateUserSkillForPurchaseSkill = (
       and(
         eq(userSkill.id, existingUserSkill.id),
         eq(userSkill.activated, false),
-        affordsSkillGuard(existingUserSkill.userId, skill.costSkillPoints),
+        affordsSkillGuard(
+          existingUserSkill.userId,
+          skill.costSkillPoints,
+          existingUserSkill.skillId,
+        ),
       ),
     );
 
@@ -189,7 +202,7 @@ export const insertUserSkillForPurchaseSkill = (
     client,
     userSkill,
     { ...row, activated: true },
-    affordsSkillGuard(row.userId, skill.costSkillPoints),
+    affordsSkillGuard(row.userId, skill.costSkillPoints, row.skillId),
     { ignoreDuplicate: true },
   );
 
@@ -241,6 +254,17 @@ export const listSkillTreeForUpdate = (
     where: inArray(skillTree.id, input.data.requiredSkillIds),
   });
 
+/** Resolve restriction targets with the visibility information used by the editor. */
+export const listRestrictionTargets = (
+  client: Pick<DrizzleClient, "query">,
+  ids: string[],
+) =>
+  client.query.skillTree.findMany({
+    columns: { id: true, hidden: true, requiredSkillIds: true },
+    with: { folder: { columns: { hidden: true } } },
+    where: inArray(skillTree.id, ids),
+  });
+
 /** Build the `skillTree` listing for `update`, using predicates on `requiredSkillIds`. */
 export const listSkillTreeForUpdate2 = (
   client: Pick<DrizzleClient, "query">,
@@ -263,6 +287,7 @@ export const updateSkillTreeForUpdate = (
     | "effects"
     | "tier"
     | "requiredSkillIds"
+    | "restrictedSkillIds"
     | "costSkillPoints"
     | "skillType"
     | "folderId"
@@ -296,13 +321,14 @@ export const listUserSkillForDelete = (
     limit: 1,
   });
 
-/** Build the `skillTree` listing for `delete`, selecting only `id`, using predicates on `requiredSkillIds`. */
+/** Keep referenced skills until their prerequisites and restrictions are removed. */
 export const listSkillTreeForDelete = (
   client: Pick<DrizzleClient, "query">,
   input: { id: string },
 ) =>
   client.query.skillTree.findMany({
-    where: sql`JSON_CONTAINS(${skillTree.requiredSkillIds}, ${JSON.stringify(input.id)})`,
+    where: sql`JSON_CONTAINS(${skillTree.requiredSkillIds}, ${JSON.stringify(input.id)})
+      OR JSON_CONTAINS(${skillTree.restrictedSkillIds}, ${JSON.stringify(input.id)})`,
     columns: { id: true },
   });
 

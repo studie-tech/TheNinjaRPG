@@ -258,6 +258,7 @@ export const resolvePotencyTags = (
       ? action.data.elementClassification
       : undefined;
 
+  const skillElements: ElementName[] = [classification ?? "None"];
   const modifiers = getActivePotencyEffects(usersEffects, casterId).map((effect) => ({
     ...effect,
     power: getEffectPower(effect) * (effect.type === "increasepotency" ? 1 : -1),
@@ -270,7 +271,11 @@ export const resolvePotencyTags = (
       classification,
     );
     const matching = modifiers.filter((modifier) =>
-      matchesPotencyScope(modifier, tag.type, elements),
+      matchesPotencyScope(
+        modifier,
+        tag.type,
+        modifier.fromType === "skill" ? skillElements : elements,
+      ),
     );
     if (matching.length === 0) continue;
     const total = (calculation: "static" | "percentage") =>

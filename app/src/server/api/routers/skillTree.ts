@@ -15,7 +15,7 @@ import {
 } from "@/drizzle/constants";
 import { skillTree } from "@/drizzle/schema";
 import { reservedContentDeletionError } from "@/libs/reservedContent";
-import { isSkillVisible } from "@/libs/skillRequirements";
+import { isSkillVisible, skillsConflict } from "@/libs/skillRequirements";
 import { getResetAllowance } from "@/libs/skillReset";
 import { callDiscordContent } from "@/libs/socials";
 import { fetchContentViewerRole, findUserById } from "@/queries/profile";
@@ -41,6 +41,7 @@ import {
   insertUserSkillForPurchaseSkill,
   listItemForDelete,
   listJutsuForDelete,
+  listRestrictionTargets,
   listSkillTreeFolderForGetAllFolders,
   listSkillTreeForDelete,
   listSkillTreeForDeleteFolder,
@@ -219,6 +220,11 @@ export const skillTreeRouter = createTRPCRouter({
       }
 
       const activatedRows = userSkills.filter((us) => us.activated);
+      if (activatedRows.some((row) => skillsConflict(skill, row.skill))) {
+        return errorResponse(
+          "An active skill conflicts with this skill. Reset your skills to change your choice.",
+        );
+      }
 
       // Check prerequisites
       const activatedSkillIds = activatedRows.map((us) => us.skillId);
@@ -357,19 +363,28 @@ export const skillTreeRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       // Check permissions
       const requestedFolderId = input.data.folderId || null;
-      const [user, skill, skillWithName, targetFolder, prerequisites, dependents] =
-        await Promise.all([
-          findUserById(ctx.drizzle, ctx.userId),
-          findSkillWithFolderById(ctx.drizzle, input.id),
-          findSkillTreeForUpdate(ctx.drizzle, input),
-          requestedFolderId
-            ? findSkillTreeFolderForUpdate(ctx.drizzle, requestedFolderId)
-            : Promise.resolve(null),
-          input.data.requiredSkillIds.length
-            ? listSkillTreeForUpdate(ctx.drizzle, input)
-            : Promise.resolve([]),
-          listSkillTreeForUpdate2(ctx.drizzle, input),
-        ]);
+      const restrictions = input.data.restrictedSkillIds;
+      const [
+        user,
+        skill,
+        skillWithName,
+        targetFolder,
+        prerequisites,
+        dependents,
+        targets,
+      ] = await Promise.all([
+        findUserById(ctx.drizzle, ctx.userId),
+        findSkillWithFolderById(ctx.drizzle, input.id),
+        findSkillTreeForUpdate(ctx.drizzle, input),
+        requestedFolderId
+          ? findSkillTreeFolderForUpdate(ctx.drizzle, requestedFolderId)
+          : Promise.resolve(null),
+        input.data.requiredSkillIds.length
+          ? listSkillTreeForUpdate(ctx.drizzle, input)
+          : Promise.resolve([]),
+        listSkillTreeForUpdate2(ctx.drizzle, input),
+        restrictions?.length ? listRestrictionTargets(ctx.drizzle, restrictions) : [],
+      ]);
       if (!user || !canChangeContent(user.role)) {
         return errorResponse("You are not authorized to edit this content");
       }
@@ -389,6 +404,34 @@ export const skillTreeRouter = createTRPCRouter({
         skill.tier !== input.data.tier ||
         JSON.stringify(skill.requiredSkillIds) !==
           JSON.stringify(input.data.requiredSkillIds);
+      if (
+        restrictions &&
+        (targets.length !== restrictions.length ||
+          targets.some(
+            (target) =>
+              target.id === skill.id || !isSkillVisible(target, canViewHidden),
+          ))
+      ) {
+        return errorResponse(
+          "Choose distinct, available skills other than this skill for restrictions.",
+        );
+      }
+      if (
+        targets.some((target) => target.requiredSkillIds.includes(skill.id)) ||
+        prerequisites.some((prereq) =>
+          skillsConflict(
+            {
+              id: skill.id,
+              restrictedSkillIds: restrictions ?? skill.restrictedSkillIds,
+            },
+            prereq,
+          ),
+        )
+      ) {
+        return errorResponse(
+          "A skill cannot be mutually exclusive with a prerequisite.",
+        );
+      }
       if (
         changesHierarchy &&
         (prerequisites.length !== input.data.requiredSkillIds.length ||
@@ -417,6 +460,7 @@ export const skillTreeRouter = createTRPCRouter({
         target: input.data.target,
         tier: input.data.tier,
         requiredSkillIds: input.data.requiredSkillIds,
+        restrictedSkillIds: restrictions ?? skill.restrictedSkillIds,
         costSkillPoints: input.data.costSkillPoints,
         hidden: input.data.hidden,
         skillType: input.data.skillType,
@@ -474,7 +518,7 @@ export const skillTreeRouter = createTRPCRouter({
       }
       if (dependents.length)
         return errorResponse(
-          "Cannot delete a tier referenced by dependent tiers. Update their prerequisites first",
+          "Remove references to this skill from prerequisites or restrictions before deleting it.",
         );
       if (usersWithSkill.length > 0) {
         return errorResponse("Cannot delete skill that users have purchased");

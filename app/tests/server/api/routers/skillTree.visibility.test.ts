@@ -37,6 +37,7 @@ const skill = (
   tier: 1,
   effects: [],
   requiredSkillIds: [] as string[],
+  restrictedSkillIds: [] as string[],
   createdAt: new Date(0),
   updatedAt: new Date(0),
 });
@@ -616,6 +617,31 @@ describe("hidden skill-tree permissions", () => {
         await invoke("purchaseSkill", drizzle, { skillId: "folder-secret" }),
       ).toMatchObject({ success: false });
       expect(write).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([true, false])(
+    "blocks linked skills in either direction (reverse: %s)",
+    async (reverse) => {
+      const { drizzle, skills, owned, write } = setup("OWNER");
+      const active = skills[0]!;
+      const candidate = skills[1]!;
+      (reverse ? active : candidate).restrictedSkillIds = [
+        "another",
+        reverse ? candidate.id : active.id,
+      ];
+      owned.push({ id: "active", skillId: active.id, activated: true, skill: active });
+      expect(
+        await invoke("purchaseSkill", drizzle, { skillId: candidate.id }),
+      ).toMatchObject({
+        success: false,
+        message: expect.stringContaining("conflicts"),
+      });
+      expect(write).not.toHaveBeenCalled();
+      owned.pop();
+      expect(
+        await invoke("purchaseSkill", drizzle, { skillId: candidate.id }),
+      ).toMatchObject({ success: true });
     },
   );
 
