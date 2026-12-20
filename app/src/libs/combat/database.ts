@@ -1699,11 +1699,16 @@ export const updateUser = async (
     // Add notifications to combatResult
     result.notifications.push(...notifications);
 
-    // Apply durability penalty for dying in war-torn sector (reduce 50 durability from all equipped gear)
-    // This must be done BEFORE durability warnings so warnings see the true final durability
     const deleteItems = user.items.filter((ui) => ui.quantity <= 0).map((i) => i.id);
     const updateItems = user.items.filter((ui) => ui.quantity > 0);
-    if (isInWarTornSector && result.didWin === 0 && result.outcome === "Lost") {
+    // Losing an ally can leave the defender alive. Check battle health before
+    // issuing durability warnings, since isolated runs restore the result to 1 HP.
+    if (
+      isInWarTornSector &&
+      result.didWin === 0 &&
+      result.outcome === "Lost" &&
+      (!protection || wasDefeated(user))
+    ) {
       applyWarTornDurabilityPenalty(curBattle, updateItems);
     }
     result.notifications.push(...durabilityNotifications(curBattle, user));

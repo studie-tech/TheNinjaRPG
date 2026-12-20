@@ -211,6 +211,44 @@ describeWithDatabase("combat player settlement rewards", () => {
   });
 
   it.each([
+    { curHealth: 100, durability: 70 },
+    { curHealth: 0, durability: 20 },
+  ])(
+    "charges the war-torn penalty only for a fallen defender after losing an ally ($curHealth HP)",
+    async ({ curHealth, durability }) => {
+      const db = await getTestDatabase();
+      await insertItems([{ id: "gear", name: "Gear" }]);
+      await insertUserItems([
+        { id: "worn", itemId: "gear", userId: "player", quantity: 1, durability: 80 },
+      ]);
+      const state = scenario("QUEST", {
+        sector: MAP_WAR_TORN_BATTLEGROUND_SECTOR,
+        curHealth,
+        items: [carried({ id: "worn", equipped: "CHEST", durability: 70 })],
+      });
+      state.usersState[1]!.curHealth = 100;
+      state.usersState[1]!.leftBattle = false;
+      state.usersState.push(
+        makeBattleUser("guide", { direction: "left", isAi: true, curHealth: 0 }),
+      );
+      state.extraState.protection = { allyIds: ["guide"], waves: 1 };
+      state.extraState.items = gearCatalog();
+      state.extraState.initialDurability = { player: { worn: 80 } };
+
+      const result = calcBattleResult(state, "player")!;
+      expect(result.outcome).toBe("Lost");
+      await updateUser(db, pusher, state, result, "player");
+      const worn = await db.query.userItem.findFirst({
+        where: eq(userItem.id, "worn"),
+      });
+      expect(worn?.durability).toBe(durability);
+      expect(result.notifications.some((text) => text.startsWith("Gear"))).toBe(
+        curHealth === 0,
+      );
+    },
+  );
+
+  it.each([
     { didWin: 1, outcome: "Won" as const, sector: 1 },
     { didWin: 1, outcome: "Won" as const, sector: MAP_WAR_TORN_BATTLEGROUND_SECTOR },
     { didWin: 0, outcome: "Lost" as const, sector: 1 },
