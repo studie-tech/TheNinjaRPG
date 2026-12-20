@@ -15,7 +15,7 @@ import { canAccessStructure } from "@/utils/village";
 /**
  * Where wins advance the `pvp_kills` objectives of `pvp` quests, as
  * `killObjectiveCountsForQuest` enforces it. Other quest types count wins anywhere or only
- * in wars. Inline content, so it fits both objective cards and dialog descriptions.
+ * in wars. Only active objectives offer navigation. The acceptance dialog needs inline text.
  */
 export const PvpWinLocations = ({
   acceptsQuickPvp,
@@ -47,21 +47,7 @@ export const PvpWinLocations = ({
   const war = useCachedTerritoryWar(timeDiff);
   return (
     <>
-      {showQueue && (
-        <>
-          <strong>Quick PvP</strong> lets you fight without traveling. A win counts if
-          you haven’t faced that player in Quick PvP in the past hour.
-          {active && (
-            <Button asChild size="sm" className="my-2 flex w-fit">
-              <Link href="/battlearena#Quick%20PvP" onNavigate={onNavigate}>
-                <Swords className="mr-2 size-4" aria-hidden />
-                Find opponent
-              </Link>
-            </Button>
-          )}{" "}
-        </>
-      )}
-      {showQueue ? "Or win" : "Win"} in the War-Torn Battleground (
+      Win in the War-Torn Battleground (
       <SectorLink sector={MAP_WAR_TORN_BATTLEGROUND_SECTOR} />) or against players in
       {war ? " the active " : " an active "}
       <Link className={LINK_CLASSES} href="/territory-war">
@@ -75,10 +61,31 @@ export const PvpWinLocations = ({
       ) : (
         " sector"
       )}
-      .
+      .{showQueue && !active && <> {quickPvpHint}</>}
+      {showQueue && active && (
+        <div className="border-border/50 mt-2 flex flex-col gap-2 border-t pt-2 @md:flex-row @md:items-center">
+          <p className="grow">{quickPvpHint}</p>
+          <Button
+            asChild
+            className="min-h-[44px] w-full shrink-0 gap-2 @md:min-h-9 @md:w-auto"
+          >
+            <Link href="/battlearena#Quick%20PvP" onNavigate={onNavigate}>
+              <Swords className="size-4" aria-hidden />
+              Open Quick PvP
+            </Link>
+          </Button>
+        </div>
+      )}
     </>
   );
 };
+
+const quickPvpHint = (
+  <>
+    Skip travel with <strong>Quick PvP</strong>. Win against someone you haven’t faced
+    there in the past hour.
+  </>
+);
 
 const SectorLink = ({ sector }: { sector: number }) => (
   <Link

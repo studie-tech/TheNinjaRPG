@@ -7,6 +7,7 @@ import * as combatEntry from "@/hooks/combatEntry";
 import * as image from "@/layout/Image";
 import * as link from "@/layout/Link";
 import { Objective } from "@/layout/Objective";
+import { PvpWinLocations } from "@/layout/PvpWinLocations";
 import * as objectives from "@/libs/objectives";
 import { AllObjectives, QuestTracker } from "@/validators/objectives";
 import { mockUserContextValue } from "../setup/userContext";
@@ -221,11 +222,33 @@ describe("objective action guide", () => {
       });
       const view = renderObjective("pvp_kills", 0, false, "pvp", true);
       expect(
-        view.queryByRole("link", { name: "Find opponent" })?.getAttribute("href"),
+        view.queryByRole("link", { name: "Open Quick PvP" })?.getAttribute("href"),
       ).toBe(visible ? "/battlearena#Quick%20PvP" : undefined);
       expect(view.container.textContent?.includes("past hour")).toBe(visible);
     },
   );
+
+  it("explains Quick PvP inline before acceptance without offering the arena shortcut", () => {
+    mockTerritoryWar(null);
+    mockUserContextValue({
+      data: {
+        userId: "fighter",
+        role: "USER",
+        status: "AWAKE",
+        rank: "CHUNIN",
+        isOutlaw: true,
+      },
+      timeDiff: 0,
+    } as never);
+    const view = render(
+      <p>
+        <PvpWinLocations acceptsQuickPvp />
+      </p>,
+    );
+    expect(view.container.textContent).toContain("past hour");
+    expect(view.queryByRole("link", { name: "Open Quick PvP" })).toBeNull();
+    expect(view.getAllByRole("link")).toHaveLength(2);
+  });
 
   it("links the sector of the running Territory War", () => {
     mockTerritoryWar({ sector: 100, endsAt: new Date(Date.now() + 60_000) });

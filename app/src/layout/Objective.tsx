@@ -380,7 +380,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
             parsed.task === "pvp_kills" &&
             !done &&
             !props.grayedOut && (
-              <div className="mt-2 pr-3 text-sm">
+              <div className="@container mt-2 pr-3 text-sm">
                 <PvpWinLocations
                   acceptsQuickPvp={props.acceptsQuickPvp}
                   active
