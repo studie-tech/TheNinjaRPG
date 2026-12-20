@@ -3378,6 +3378,36 @@ describe("schema-derived field visibility", () => {
     expect(labels(view.container)).toEqual([...expected]);
   });
 
+  it("starts a protection draft with empty rosters that still block saving", async () => {
+    const objective = getObjectiveSchema("start_battle").parse({
+      id: "fight",
+      task: "start_battle",
+      opponentAIs: [{ ids: ["raider"] }],
+    });
+    const setObjectives = vi.fn();
+    const view = render(
+      <ObjectiveFormWrapper
+        idx={0}
+        quest={{ consecutiveObjectives: true }}
+        availableTags={["start_battle", "protect_ally"]}
+        objective={objective}
+        objectives={[objective]}
+        setObjectives={setObjectives}
+      />,
+    );
+    fireEvent.click(view.getByRole("combobox", { name: "Task" }));
+    fireEvent.click(await view.findByRole("option", { name: "protect_ally" }));
+    const draft = setObjectives.mock.lastCall?.[0][0];
+    expect(draft).toMatchObject({
+      id: "fight",
+      task: "protect_ally",
+      victoryCondition: "Defeat all attackers",
+      allyAIs: [],
+      opponentAIs: [],
+    });
+    expect(getObjectiveSchema("protect_ally").safeParse(draft).success).toBe(false);
+  });
+
   it("names the selector, copy count and remove button for each ally and wave", () => {
     const objective = getObjectiveSchema("protect_ally").parse({
       id: "protect",

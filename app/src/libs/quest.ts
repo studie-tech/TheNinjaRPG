@@ -754,9 +754,23 @@ export const getNewTrackers = (
         consequences,
       );
 
-      // If opponentAIs is in objective, get the ids
+      const protection =
+        task === "protect_ally"
+          ? {
+              waves: objective.opponentAIs.map((entry) => ({
+                aiIds: expandAiCopies([entry]),
+                delayRounds: 0,
+              })),
+              survivalRounds:
+                objective.victoryCondition === "Survive rounds"
+                  ? objective.survivalRounds
+                  : undefined,
+            }
+          : undefined;
       let opponentIds: string[] = [];
-      if ("opponentAIs" in objective) {
+      if (protection) {
+        opponentIds = protection.waves.flatMap((wave) => wave.aiIds);
+      } else if ("opponentAIs" in objective) {
         opponentIds = expandAiCopies(objective.opponentAIs).filter(
           (id): id is string => id !== undefined,
         );
@@ -781,19 +795,7 @@ export const getNewTrackers = (
             ids: opponentIds,
             // Each selected template contributes the authored number of allied copies.
             allyAiIds: "allyAIs" in objective ? expandAiCopies(objective.allyAIs) : [],
-            protection:
-              objective.task === "protect_ally"
-                ? {
-                    waves: objective.opponentAIs.map((entry) => ({
-                      aiIds: expandAiCopies([entry]),
-                      delayRounds: 0,
-                    })),
-                    survivalRounds:
-                      objective.victoryCondition === "Survive rounds"
-                        ? objective.survivalRounds
-                        : undefined,
-                  }
-                : undefined,
+            protection,
             combatLesson:
               objective.task === "start_battle" ? objective.combatLesson : undefined,
             scaleStats: objective.opponent_scaled_to_user,

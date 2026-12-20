@@ -93,7 +93,9 @@ describe("Protect the Ally", () => {
     const retry = getNewTrackers(user, [
       { task: "retry_battle", ...context.questBattleSource },
     ]);
+    expect(retry.notifications).toContain("Attacking 5 targets for Allies.");
     expect(retry.consequences.find((c) => c.type === "combat")).toMatchObject({
+      ids: ["one", "two", "three", "two", "three"],
       allyAiIds: ["guide", "guide", "elder"],
       protection: {
         survivalRounds: 4,

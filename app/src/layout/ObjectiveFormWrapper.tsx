@@ -153,23 +153,16 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
       const newObjectives = [...objectives];
       const curObjective = newObjectives?.[idx];
       if (curObjective && watchTask) {
-        const tagSchema = getObjectiveSchema(watchTask);
-        const parsedTag = tagSchema.safeParse({ id: objective.id, task: watchTask });
-        const shownTag = parsedTag.success
-          ? parsedTag.data
-          : watchTask === "protect_ally"
-            ? {
-                ...ProtectAllyObjective.omit({
-                  allyAIs: true,
-                  opponentAIs: true,
-                }).parse({
-                  id: objective.id,
-                  task: watchTask,
-                }),
-                allyAIs: [],
-                opponentAIs: [],
-              }
-            : objective;
+        // A new draft starts empty. Form and save validation require both rosters.
+        const draftSchema =
+          watchTask === "protect_ally"
+            ? ProtectAllyObjective.extend({
+                allyAIs: ProtectAllyObjective.shape.allyAIs.default([]),
+                opponentAIs: ProtectAllyObjective.shape.opponentAIs.default([]),
+              })
+            : getObjectiveSchema(watchTask);
+        const parsedTag = draftSchema.safeParse({ id: objective.id, task: watchTask });
+        const shownTag = parsedTag.success ? parsedTag.data : objective;
         newObjectives[idx] = { ...shownTag, task: watchTask };
       }
       setObjectives(newObjectives);
