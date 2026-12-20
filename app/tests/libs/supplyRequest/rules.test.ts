@@ -3,7 +3,10 @@ import {
   getSupplyRequestInventoryUpdate,
   getSupplyRequestUserUpdate,
 } from "@/deltas/supplyRequest";
-import { DURABILITY_MAX_DEFAULT, MAP_WAKE_ISLAND_SECTOR } from "@/drizzle/constants";
+import {
+  DURABILITY_MAX_DEFAULT,
+  SUPPLY_REQUEST_DAILY_LIMIT,
+} from "@/drizzle/constants";
 import {
   getSupplyRequestReward,
   isSupplyStackAvailable,
@@ -60,7 +63,8 @@ it("opens on the UTC reset and shares a claim across occupations", () => {
   const now = new Date("2026-11-21T00:00:00.000Z");
   const user = {
     occupation: "GATHERING" as const,
-    sector: MAP_WAKE_ISLAND_SECTOR,
+    supplyRequestCount: SUPPLY_REQUEST_DAILY_LIMIT,
+    professionTaskAt: null,
     status: "AWAKE" as const,
     isBanned: false,
     supplyRequestAt: new Date("2026-11-20T23:59:59.999Z"),
@@ -75,9 +79,12 @@ it("opens on the UTC reset and shares a claim across occupations", () => {
   expect(supplyRequestBlockMessage({ ...user, occupation: null }, now)).toContain(
     "Choose",
   );
-  expect(supplyRequestBlockMessage({ ...user, sector: 1 }, now)).toContain(
-    "Wake Island",
-  );
+  expect(
+    supplyRequestBlockMessage(
+      { ...user, supplyRequestAt: now, supplyRequestCount: 2 },
+      now,
+    ),
+  ).toBeNull();
   expect(supplyRequestBlockMessage({ ...user, status: "ASLEEP" }, now)).toContain(
     "awake",
   );
@@ -87,7 +94,7 @@ it("withholds inventory projection when queue settlement changed other stacks", 
   const stack = { id: "stock", itemId: "herb", quantity: 250 };
   const updatedAt = new Date();
   expect(
-    getSupplyRequestInventoryUpdate(stack, 200, updatedAt, {
+    getSupplyRequestInventoryUpdate([{ stack, take: 200 }], updatedAt, {
       craftingItemsChanged: false,
       startedQueuedJobs: 0,
     }),
@@ -95,19 +102,19 @@ it("withholds inventory projection when queue settlement changed other stacks", 
     { id: "stock", itemId: "herb", beforeQuantity: 250, quantity: 50, updatedAt },
   ]);
   expect(
-    getSupplyRequestInventoryUpdate(stack, 200, updatedAt, {
+    getSupplyRequestInventoryUpdate([{ stack, take: 200 }], updatedAt, {
       craftingItemsChanged: true,
       startedQueuedJobs: 0,
     }),
   ).toBeUndefined();
   expect(
-    getSupplyRequestInventoryUpdate(stack, 200, updatedAt, {
+    getSupplyRequestInventoryUpdate([{ stack, take: 200 }], updatedAt, {
       craftingItemsChanged: false,
       startedQueuedJobs: 1,
     }),
   ).toBeUndefined();
   expect(
-    getSupplyRequestInventoryUpdate(stack, 200, updatedAt, {
+    getSupplyRequestInventoryUpdate([{ stack, take: 200 }], updatedAt, {
       craftingItemsChanged: false,
       startedQueuedJobs: 0,
       failRewardItemsGranted: true,
@@ -115,8 +122,7 @@ it("withholds inventory projection when queue settlement changed other stacks", 
   ).toBeUndefined();
   expect(
     getSupplyRequestInventoryUpdate(
-      stack,
-      200,
+      [{ stack, take: 200 }],
       updatedAt,
       {
         craftingItemsChanged: false,
@@ -150,8 +156,7 @@ it.each(["add_item", "remove_item", "combat", "random_encounter"] as const)(
   (type) => {
     expect(
       getSupplyRequestInventoryUpdate(
-        { id: "stock", itemId: "herb", quantity: 250 },
-        200,
+        [{ stack: { id: "stock", itemId: "herb", quantity: 250 }, take: 200 }],
         new Date(),
         { craftingItemsChanged: false, startedQueuedJobs: 0 },
         [{ type, ids: ["quest-target"] }],

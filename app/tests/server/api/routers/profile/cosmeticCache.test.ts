@@ -253,7 +253,7 @@ describeWithDatabase("Committed cosmetic cache patches", () => {
     expect(result.userPatch).toEqual<typeof saved>(saved);
   });
 
-  it("rejects an intervening occupation change instead of resetting its cooldown", async () => {
+  it("rejects an intervening occupation change", async () => {
     const database = await getTestDatabase();
     const signupAt = new Date("2026-01-02T03:04:05.000Z");
     const client = beforeStatements(database, userData, [

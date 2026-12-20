@@ -51,9 +51,6 @@ export const AUCTION_MAX_DURATION_HOURS = 72;
 export const TRADEABLE_CURRENCY_TYPES = ["MONEY", "REPUTATION"] as const;
 export type TradeableCurrencyType = (typeof TRADEABLE_CURRENCY_TYPES)[number];
 
-// Occupation config
-export const OCCUPATION_CHANGE_COOLDOWN_DAYS = 3;
-
 /** Waiting period before a character can be explicitly deleted. */
 export const CHARACTER_DELETION_DELAY_DAYS = 2;
 /** Verbatim confirmation for self-service timer creation and permanent deletion. */
@@ -5507,7 +5504,15 @@ export type AdClickIdType = (typeof AdClickIdTypes)[number];
 export const AdConversionActions = ["register", "tutorialComplete"] as const;
 export type AdConversionAction = (typeof AdConversionActions)[number];
 
-/** Supply requests accept one profession-matched inventory stack per UTC reset. */
+/** Profession turn-ins reset at midnight UTC across all occupations. */
+export const PROFESSION_TASK_QUANTITY = {
+  CRAFTING: [10, 30],
+  GATHERING: [50, 100],
+  HUNTER: [50, 100],
+} as const;
+export const PROFESSION_TASK_SILVER = 2;
+export const PROFESSION_TASK_PAYOUT_PERCENT = 60;
+export const SUPPLY_REQUEST_DAILY_LIMIT = 3;
 export const SUPPLY_REQUEST_BUNDLE_SIZE = 100;
 export const SUPPLY_REQUEST_EXPERIENCE = 2000;
 export const SUPPLY_REQUEST_PAYOUT_PERCENT = 60;

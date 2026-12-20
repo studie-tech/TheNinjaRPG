@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import * as supplyHook from "@/hooks/useSupplyRequest";
 import * as ContentBox from "@/layout/ContentBox";
 import * as Modal from "@/layout/Modal";
+import { ProfessionTask } from "@/layout/ProfessionTask";
 import { SupplyRequest } from "@/layout/SupplyRequest";
 import * as UserContext from "@/utils/UserContext";
 
@@ -23,6 +24,7 @@ const renderDesk = (overrides = {}) => {
       data: {
         occupation: "GATHERING",
         blocked: null,
+        remaining: 3,
         nextResetAt: new Date(Date.now() + 86400000),
         stacks: [stack],
       },
@@ -103,14 +105,16 @@ it("explains a claimed reset and keeps recoverable feedback beside the action", 
     request: {
       data: {
         occupation: "GATHERING",
-        blocked: "You have already submitted supplies this reset.",
+        blocked: "You have already used all supply requests for today.",
+        remaining: 0,
         nextResetAt: new Date(Date.now() + 86400000),
         stacks: [stack],
       },
     },
     result: { success: false, message: "These supplies changed. Try again." },
   });
-  expect(screen.getByText(/already submitted/)).toBeTruthy();
+  expect(screen.getByText(/already used/)).toBeTruthy();
+  expect(screen.getByText(/0 of 3 requests left/)).toBeTruthy();
   expect(screen.queryByLabelText("Supply stack")).toBeNull();
   expect(screen.getByRole("alert").textContent).toContain("These supplies changed");
 });
@@ -126,4 +130,50 @@ it("offers retry when loading supplies fails", () => {
   });
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(refetch).toHaveBeenCalledTimes(1);
+});
+
+it("requires the full daily quantity and confirms only the reviewed task terms", () => {
+  const task = {
+    itemId: "herb",
+    name: "Herb",
+    rank: "D RANK",
+    occupation: "GATHERING",
+    quantity: 75,
+    experience: 1200,
+    auctionMaxPrice: 20,
+    ryo: 900,
+    silver: 2,
+    day: "2026-12-20",
+    source: "Gather herbs",
+  };
+  const data = {
+    task,
+    owned: 74,
+    blocked: null,
+    nextResetAt: new Date(Date.now() + 86400000),
+  };
+  vi.spyOn(supplyHook, "useProfessionTask").mockReturnValue({
+    request: { data },
+    submit,
+    isSubmitting: false,
+  } as never);
+  const view = render(<ProfessionTask navigation={null} />);
+  const button = () => screen.getByRole("button", { name: "Turn in items" });
+  expect((button() as HTMLButtonElement).disabled).toBe(true);
+  data.owned = 75;
+  view.rerender(<ProfessionTask navigation={null} />);
+  fireEvent.click(button());
+  expect(submit).not.toHaveBeenCalled();
+  expect(screen.getByText(/Permanently exchange 75/).textContent).toContain(
+    "2 Seichi Silver",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Confirm exchange" }));
+  expect(submit).toHaveBeenCalledWith({
+    taskDay: task.day,
+    itemId: task.itemId,
+    occupation: task.occupation,
+    quantity: task.quantity,
+    experience: task.experience,
+    auctionMaxPrice: task.auctionMaxPrice,
+  });
 });

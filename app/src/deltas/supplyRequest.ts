@@ -7,6 +7,7 @@ import type { QuestConsequence } from "@/libs/quest";
 export const getSupplyRequestUserUpdate = (
   props: Parameters<typeof getCraftingUserUpdate>[0],
   ryo: number,
+  silver = 0,
 ) => {
   const progression = getCraftingUserUpdate(props);
   if (!progression.userPatch) return {};
@@ -17,15 +18,16 @@ export const getSupplyRequestUserUpdate = (
       huntingExperience: props.user.huntingExperience,
       gatheringExperience: props.user.gatheringExperience,
       supplyRequestAt: props.user.supplyRequestAt,
+      supplyRequestCount: props.user.supplyRequestCount,
+      professionTaskAt: props.user.professionTaskAt,
     },
-    userDelta: { money: ryo },
+    userDelta: { money: ryo, ...(silver ? { seichiSilver: silver } : {}) },
   };
 };
 
 /** Describe the submitted stack; queue settlement and quest item/combat/fail-reward item effects require an authoritative inventory read. */
 export const getSupplyRequestInventoryUpdate = (
-  stack: Pick<UserItem, "id" | "itemId" | "quantity">,
-  quantity: number,
+  plan: { stack: Pick<UserItem, "id" | "itemId" | "quantity">; take: number }[],
   updatedAt: Date,
   settlement: {
     craftingItemsChanged: boolean;
@@ -44,8 +46,8 @@ export const getSupplyRequestInventoryUpdate = (
   )
     return;
   return getInventoryQuantityChanges(
-    [stack],
-    [{ id: stack.id, quantity: stack.quantity - quantity }],
+    plan.map(({ stack }) => stack),
+    plan.map(({ stack, take }) => ({ id: stack.id, quantity: stack.quantity - take })),
     updatedAt,
   );
 };

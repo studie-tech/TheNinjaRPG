@@ -3585,6 +3585,15 @@ export const userData = mysqlTable(
     occupationSignupAt: datetime("occupationSignupAt", { mode: "date", fsp: 3 }),
     /** Last paid supply request; shared across professions and guarded by the UTC reset. */
     supplyRequestAt: datetime("supplyRequestAt", { mode: "date", fsp: 3 }),
+    /** A dated submission predating the counter counts as one request. */
+    supplyRequestCount: tinyint("supplyRequestCount", { unsigned: true })
+      .default(1)
+      .notNull(),
+    /** First eligible target shown for each occupation, retained through rank changes. */
+    professionTaskTargets: json("professionTaskTargets").$type<
+      Partial<Record<consts.OccupationType, { day: string; itemId: string }>>
+    >(),
+    professionTaskAt: datetime("professionTaskAt", { mode: "date", fsp: 3 }),
     /** Outlaws opt into the Bandit profession alongside their occupation. */
     isBandit: boolean("isBandit").default(false).notNull(),
     banditExperience: int("banditExperience").default(0).notNull(),
