@@ -1240,9 +1240,13 @@ describeWithDatabase("CAS combat settlement", () => {
     },
   );
 
-  it.each(["COMBAT", "ARENA"] as const)(
-    "rejects a stale %s claim after a participant heals",
-    async (battleType) => {
+  it.each([
+    { battleType: "COMBAT", healed: "loser" },
+    { battleType: "COMBAT", healed: "winner" },
+    { battleType: "ARENA", healed: "winner" },
+  ] as const)(
+    "rejects a stale $battleType claim after $healed heals without charging either side",
+    async ({ battleType, healed }) => {
       const database = await getTestDatabase();
       await database.update(userData).set({
         status: "AWAKE",
@@ -1257,7 +1261,16 @@ describeWithDatabase("CAS combat settlement", () => {
           .update(userData)
           .set({ isAi: true, inArena: true })
           .where(eq(userData.userId, "loser"));
-      const healed = battleType === "COMBAT" ? "loser" : "winner";
+      const immunityUntil = new Date(Date.now() + 60_000);
+      const beforeClaim = new Date();
+      await database
+        .update(userData)
+        .set({ immunityUntil, bracketImmunityLiftedUntil: beforeClaim })
+        .where(eq(userData.userId, "winner"));
+      await database
+        .update(userData)
+        .set({ stealthActive: true, stealthActivatedAt: beforeClaim })
+        .where(eq(userData.userId, "loser"));
       await insertDefaultAiProfile();
       const interleaved = beforeStatements(
         database,
@@ -1284,6 +1297,17 @@ describeWithDatabase("CAS combat settlement", () => {
         true,
       );
       expect(users.find((user) => user.userId === healed)?.curHealth).toBe(150);
+      expect(users.find((user) => user.userId === "winner")).toMatchObject({
+        pvpFights: 0,
+        pveFights: 0,
+        immunityUntil,
+        bracketImmunityLiftedUntil: beforeClaim,
+      });
+      expect(users.find((user) => user.userId === "loser")).toMatchObject({
+        pvpFights: 0,
+        stealthActive: true,
+        stealthActivatedAt: beforeClaim,
+      });
       expect(await storedBattle(database)).toBeUndefined();
     },
   );
