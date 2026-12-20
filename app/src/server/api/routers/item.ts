@@ -2646,11 +2646,15 @@ export const itemRouter = createTRPCRouter({
       const readiness = withPassiveRegeneration(recovery, now);
       const user = readiness.user;
       const prepared = input.preparedHealing;
-      // The Energy queue owns the pending ticks. Count them for eligibility only.
+      // Count queued ticks for eligibility and feedback, leaving settlement to the Energy queue.
       const healingPools =
         prepared && hasEnergyQueue(user)
           ? getCurrentHealingPools(user, getUserRegenerationGain(user, now))
           : user;
+      const preparedGains =
+        prepared && isAvailablePreparedHealing(useritem, { userSkills })
+          ? previewPreparedHealing(useritem.item, healingPools)
+          : undefined;
       if (
         prepared &&
         (initialUser.status !== "AWAKE" ||
@@ -2659,8 +2663,8 @@ export const itemRouter = createTRPCRouter({
           useritem.equipped !== prepared.slot ||
           useritem.quantity !== prepared.quantity ||
           useritem.item.updatedAt.getTime() !== prepared.itemUpdatedAt.getTime() ||
-          !isAvailablePreparedHealing(useritem, { userSkills }) ||
-          previewPreparedHealing(useritem.item, healingPools).HP <= 0)
+          !preparedGains ||
+          preparedGains.HP <= 0)
       ) {
         return errorResponse(
           "Your character or prepared item changed. Your item was not consumed.",
@@ -3138,7 +3142,11 @@ export const itemRouter = createTRPCRouter({
             message: grantedQuest
               ? `Quest started: ${grantedQuest.name}`
               : `You used ${useritem.item.name}`,
-            notifications: messages,
+            notifications: preparedGains
+              ? Object.entries(preparedGains).flatMap(([label, gain]) =>
+                  gain > 0 ? [`You healed ${gain} ${label}`] : [],
+                )
+              : messages,
             rewards: grantedRewards,
             cacheRewards,
             ...(kessenOpening ? { kessenReveal: kessenOpening.reveal } : {}),
