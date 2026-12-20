@@ -2469,7 +2469,17 @@ export const selectQuestHistoryForQuestAttemptIsActive = (
 
 /** Inventory that can pay a quest entry: carried, not listed, and not still being crafted. */
 export const fetchQuestEntryInventory = (client: DrizzleClient, userId: string) =>
-  client.query.userItem.findMany({ where: carriedUserItemWhere(userId) });
+  client.query.userItem.findMany({
+    where: carriedUserItemWhere(userId),
+    columns: {
+      id: true,
+      itemId: true,
+      quantity: true,
+      storedAtHome: true,
+      isInAuction: true,
+    },
+    with: { item: { columns: { trackHistory: true } } },
+  });
 
 /** Stacks a user has in hand, the definition behind quest entry costs and deliveries. */
 const carriedUserItemWhere = (userId: string) =>
