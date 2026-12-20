@@ -8,8 +8,7 @@ import { REGEN_SECONDS } from "@/drizzle/constants";
 import { useConsumeItem } from "@/hooks/useItemActions";
 import { useNow } from "@/hooks/useNow";
 import type { PreparedHealingStack } from "@/libs/combat/types";
-import { selectPreparedHealingStack } from "@/libs/itemHealing";
-import { hasEnergyQueue } from "@/libs/queue";
+import { getCurrentHealingPools, selectPreparedHealingStack } from "@/libs/itemHealing";
 import { getTimedRegenerationGain } from "@/libs/timedBuffs";
 import { regenerationBuffs } from "@/libs/titles";
 import type { UserWithRelations } from "@/routers/profile";
@@ -31,22 +30,28 @@ export const PreparedCombatHealing = ({
   settlement: Date;
   prepared: PreparedHealingStack[];
 }) => {
-  const { data: user, timeDiff } = useUserDataSelector(selectHealingProfile);
+  const {
+    data: user,
+    timeDiff,
+    refreshUser,
+  } = useUserDataSelector(selectHealingProfile);
   const isCurrentResult =
     user?.status === "AWAKE" &&
     !user.battleId &&
     user.stealthCooldownAt?.getTime() === settlement.getTime();
-  const canHeal = isCurrentResult && user.curHealth < user.maxHealth;
+  const now = useNow(1000, {
+    enabled: isCurrentResult && user.curHealth < user.maxHealth,
+  });
+  const pools = isCurrentResult
+    ? getCurrentHealingPools(user, getHealingRegeneration(user, now - timeDiff))
+    : undefined;
+  const canHeal = !!pools && pools.curHealth < pools.maxHealth;
   const inventory = api.item.getUserItems.useQuery(undefined, {
     enabled: canHeal,
     staleTime: 0,
   });
   const [selectedId, setSelectedId] = useState<string>();
-  const [hasConsumed, setHasConsumed] = useState(false);
-  const now = useNow(1000, { enabled: canHeal });
-  const pools = isCurrentResult
-    ? getCurrentHealingPools(user, now - timeDiff)
-    : undefined;
+  const [healStatus, setHealStatus] = useState<"confirmed" | "stale" | "refreshing">();
   const selection =
     canHeal && pools && inventory.isFetchedAfterMount && !inventory.isError
       ? selectPreparedHealingStack(prepared, inventory.data ?? [], pools, selectedId)
@@ -60,22 +65,44 @@ export const PreparedCombatHealing = ({
   const mutationFilter = { mutationKey: getMutationKey(api.item.consume) };
   const isConsumingElsewhere = useIsMutating(mutationFilter) > 0;
   const consumingRef = useRef(false);
+  const confirmHeal = () => {
+    setHealStatus("confirmed");
+    // A late response cannot switch the sidebar away from a newer battle.
+    if (store.get(userBattleAtom)?.id === battleId)
+      store.set(liveCombatResultPoolsAtom, { battleId, userId });
+  };
   const { consume, isConsuming } = useConsumeItem({
     useritem: row,
     inventoryQuery: "getUserItems",
-    onConsumed: () => {
-      setHasConsumed(true);
-      // A late response cannot switch the sidebar away from a newer battle.
-      if (store.get(userBattleAtom)?.id === battleId)
-        store.set(liveCombatResultPoolsAtom, { battleId, userId });
-    },
+    onConsumed: confirmHeal,
+    onProfileRefreshFailed: () => setHealStatus("stale"),
     onSettled: () => {
       consumingRef.current = false;
     },
   });
 
   if (!pools) return null;
-  const healthStatus = hasConsumed && (
+  // The item has already been spent. Retry only the read, even if the stack is gone.
+  if (healStatus === "stale" || healStatus === "refreshing")
+    return (
+      <div className="flex flex-col gap-1">
+        <Button
+          className="min-h-[44px] w-full"
+          disabled={healStatus === "refreshing"}
+          onClick={async () => {
+            setHealStatus("refreshing");
+            if (await refreshUser()) confirmHeal();
+            else setHealStatus("stale");
+          }}
+        >
+          {healStatus === "refreshing" ? "Refreshing HP…" : "Refresh HP"}
+        </Button>
+        <span className="text-sm" role="status">
+          Item used. Could not load your current HP.
+        </span>
+      </div>
+    );
+  const healthStatus = healStatus === "confirmed" && (
     <span className="text-sm" role="status">
       Current HP {pools.curHealth.toLocaleString()} / {pools.maxHealth.toLocaleString()}
     </span>
@@ -126,15 +153,14 @@ const selectHealingProfile = (user: NonNullable<UserWithRelations>) => ({
   curStamina: user.curStamina,
   maxStamina: user.maxStamina,
   regenAt: user.regenAt,
-  hasEnergyQueue: hasEnergyQueue(user),
   regeneration: user.regenerationWithoutTimedBuffs ?? user.regeneration,
   raidBuffs: user.raidBuffs,
   titles: user.titles,
   userSkills: user.userSkills,
 });
 
-/** Project the same whole regeneration ticks applied by the consume endpoint. */
-const getCurrentHealingPools = (
+/** Count whole ticks even while the Energy queue defers their settlement. */
+const getHealingRegeneration = (
   user: ReturnType<typeof selectHealingProfile>,
   now: number,
 ) => {
@@ -142,21 +168,11 @@ const getCurrentHealingPools = (
     0,
     Math.floor((now - user.regenAt.getTime()) / (REGEN_SECONDS * 1000)),
   );
-  const regeneration = user.hasEnergyQueue
-    ? 0
-    : getTimedRegenerationGain(
-        user.regeneration,
-        regenerationBuffs(user),
-        user.regenAt,
-        ticks,
-        REGEN_SECONDS,
-      );
-  const pool = (current: number, max: number) =>
-    Math.round(Math.min(current + regeneration, max));
-  return {
-    ...user,
-    curHealth: pool(user.curHealth, user.maxHealth),
-    curChakra: pool(user.curChakra, user.maxChakra),
-    curStamina: pool(user.curStamina, user.maxStamina),
-  };
+  return getTimedRegenerationGain(
+    user.regeneration,
+    regenerationBuffs(user),
+    user.regenAt,
+    ticks,
+    REGEN_SECONDS,
+  );
 };

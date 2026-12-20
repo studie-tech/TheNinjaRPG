@@ -44,10 +44,12 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
   const { result, battleRef, currentStep, setBattleState } = props;
   const router = useRouter();
   const utils = api.useUtils();
-  const [isReturningFromTutorial, setIsReturningFromTutorial] = useState(false);
+  const [returningTo, setReturningTo] = useState<string>();
+  const isReturningToMap = returningTo === "/travel";
+  const isReturningFromTutorial = !!returningTo && !isReturningToMap;
   const [isClaiming, setIsClaiming] = useState(false);
-  const isReturnDisabled = isReturningFromTutorial || isClaiming;
-  const tutorialReturnLockRef = useRef(false);
+  const isReturnDisabled = !!returningTo || isClaiming;
+  const returnLockRef = useRef(false);
   // A result screen that offered a claim still returns to the profile after it is claimed,
   // even once the tutorial moves on to a lesson with no page of its own.
   const hadFightClaimRef = useRef(false);
@@ -96,8 +98,6 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     !battle.extraState.dungeon &&
     !isPyramid &&
     isPreparedHealingWin(battle, result, props.userId);
-  // Travel redirects a cached BATTLE profile to Combat until settlement reconciles it.
-  const isMapReturnPending = showPvpMap && (!userData || userData.status === "BATTLE");
   const preparedHealingStacks =
     result.preparedHealingSettlement && battle
       ? getPreparedHealingStacks(battle, props.userId)
@@ -107,19 +107,23 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     !!result &&
     sendsToHospital(battleRef.current, result.curHealth);
 
-  const handleTutorialBattleReturn = async (
+  const handleBattleReturn = async (
     event: React.MouseEvent<HTMLAnchorElement>,
     destination: string,
   ) => {
+    const toMap = destination === "/travel";
     if (
-      battleRef.current?.extraState.combatLesson ||
-      !currentStep ||
-      !userData?.tutorialOn ||
-      isPyramid
+      !toMap &&
+      (battleRef.current?.extraState.combatLesson ||
+        !currentStep ||
+        !userData?.tutorialOn ||
+        isPyramid)
     )
       return;
-    event.preventDefault();
-    if (tutorialReturnLockRef.current || isClaiming) return;
+    if (returnLockRef.current || isClaiming) {
+      event.preventDefault();
+      return;
+    }
     const resolveReturnPage = (
       profile:
         | { tutorialOn?: boolean | null; tutorialStep?: number | null; status?: string }
@@ -148,29 +152,43 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     // in battle, or has not reflected a hospitalizing loss.
     if (
       prepareUserUpdate() !== undefined &&
-      userData.status &&
+      userData?.status &&
       userData.status !== "BATTLE" &&
       !userData.battleId &&
       (!toHospital || userData.status === "HOSPITALIZED")
     ) {
+      if (toMap) return;
+      event.preventDefault();
       router.push(resolveReturnPage(userData));
       return;
     }
-    tutorialReturnLockRef.current = true;
-    setIsReturningFromTutorial(true);
+    event.preventDefault();
+    returnLockRef.current = true;
+    setReturningTo(destination);
     try {
-      // Navigation must wait for the confirmed profile: a cached BATTLE status
-      // otherwise makes the tutorial redirect back to the fight that just ended.
-      const profile = await utils.profile.getUser.fetch(undefined, { staleTime: 0 });
-      router.push(resolveReturnPage(profile.userData));
+      // Travel redirects a cached BATTLE profile back to the fight that just ended.
+      const { userData: profile } = await utils.profile.getUser.fetch(undefined, {
+        staleTime: 0,
+      });
+      if (
+        toMap &&
+        (!profile?.status || profile.status === "BATTLE" || profile.battleId)
+      ) {
+        showMutationToast({
+          success: false,
+          message: "Your battle is still settling. Please try returning again.",
+        });
+        return;
+      }
+      router.push(toMap ? destination : resolveReturnPage(profile));
     } catch {
       showMutationToast({
         success: false,
         message: "Could not load your updated character. Please try returning again.",
       });
     } finally {
-      tutorialReturnLockRef.current = false;
-      setIsReturningFromTutorial(false);
+      returnLockRef.current = false;
+      setReturningTo(undefined);
     }
   };
 
@@ -250,10 +268,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
                   return;
                 }
                 if (isPyramid) setBattleState(undefined);
-                void handleTutorialBattleReturn(
-                  event,
-                  toHospital ? "/hospital" : "/profile",
-                );
+                void handleBattleReturn(event, toHospital ? "/hospital" : "/profile");
               }}
             >
               {isReturningFromTutorial
@@ -295,14 +310,15 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
               className={cn(
                 "w-full",
                 showPvpMap && "min-h-[44px]",
-                isMapReturnPending && "opacity-50",
+                isReturnDisabled && returningClassName,
               )}
             >
               <Link
                 href="/travel"
-                aria-disabled={isMapReturnPending || undefined}
+                aria-disabled={isReturnDisabled || undefined}
+                aria-busy={isReturningToMap || undefined}
                 onClick={(event) => {
-                  if (isMapReturnPending) event.preventDefault();
+                  if (showPvpMap) void handleBattleReturn(event, "/travel");
                 }}
               >
                 {showPvpMap ? "Return to Map" : "To Map"}
@@ -360,5 +376,5 @@ const TutorialFightClaim: React.FC<{
   );
 };
 
-/** A return link stays inert while a claim or tutorial profile refresh is in flight. */
+/** A return link stays inert while a claim or profile refresh is in flight. */
 const returningClassName = "pointer-events-none opacity-50";

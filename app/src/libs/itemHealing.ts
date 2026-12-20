@@ -69,6 +69,21 @@ export const isAvailablePreparedHealing = (
   hasRequiredSkill(row.item, user) &&
   isPreparedHealingItem(row.item);
 
+/** Include elapsed ticks in a heal preview without advancing a queued training clock. */
+export const getCurrentHealingPools = <T extends HealingPools>(
+  user: T,
+  gain: number,
+) => {
+  const pool = (current: number, max: number) =>
+    Math.round(Math.min(current + gain, max));
+  return {
+    ...user,
+    curHealth: pool(user.curHealth, user.maxHealth),
+    curChakra: pool(user.curChakra, user.maxChakra),
+    curStamina: pool(user.curStamina, user.maxStamina),
+  };
+};
+
 /** Estimate gains at the current pools. Repeated tags replace the same pool's earlier heal. */
 export const previewPreparedHealing = (item: HealingItem, user: HealingPools) => {
   const gains = { HP: 0, CP: 0, SP: 0 };

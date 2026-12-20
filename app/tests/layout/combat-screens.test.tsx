@@ -126,7 +126,7 @@ beforeEach(() => {
     userId: "player",
     username: "player",
     role: "USER",
-    status: "AWAKE",
+    status: "BATTLE",
     tutorialOn: false,
     tutorialStep: 48,
     isOutlaw: false,
@@ -669,6 +669,7 @@ describe("combat result screen", () => {
   it.each([false, true])(
     "offers the map beside the profile even without an available potion (used last potion=%s)",
     (spent) => {
+      state.profile = { ...state.profile, status: "AWAKE" };
       const battle = makeOpenWorldPvpBattle();
       const lastPotion = makeBattleUserItem({ equipped: "ITEM_1", quantity: 0 });
       const { view } = mount({
@@ -692,6 +693,7 @@ describe("combat result screen", () => {
 
       const map = view.getByRole("link", { name: "Return to Map" });
       expect(map.getAttribute("href")).toBe("/travel");
+      expect(map.hasAttribute("aria-disabled")).toBe(false);
       expect(map.classList.contains("min-h-[44px]")).toBe(true);
       expect(
         view
@@ -703,24 +705,31 @@ describe("combat result screen", () => {
     },
   );
 
-  it("keeps the map link in place while the settled profile is still cached as in battle", () => {
-    state.profile = { ...state.profile, status: "BATTLE" };
-    const battleState = {
+  it("retries settlement on map return and waits until combat has ended", async () => {
+    state.fetchProfile
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({
+        userData: { tutorialOn: false, tutorialStep: 48, status: "BATTLE" },
+      });
+    const { view } = mount({
       battle: makeOpenWorldPvpBattle(),
       result: result(),
       isPending: false,
-    };
-    const { view, rerender } = mount(battleState);
+    });
     const map = view.getByRole("link", { name: "Return to Map" });
-    expect(map.getAttribute("aria-disabled")).toBe("true");
+    for (const attempt of [1, 2]) {
+      expect(fireEvent.click(map)).toBe(false);
+      expect(map.getAttribute("aria-busy")).toBe("true");
+      expect(fireEvent.click(map)).toBe(false);
+      expect(state.fetchProfile).toHaveBeenCalledTimes(attempt);
+      expect(state.fetchProfile).toHaveBeenCalledWith(undefined, { staleTime: 0 });
+      await waitFor(() => expect(map.hasAttribute("aria-disabled")).toBe(false));
+      expect(toasts).toHaveBeenCalledTimes(attempt);
+      expect(state.push).not.toHaveBeenCalled();
+    }
     expect(fireEvent.click(map)).toBe(false);
-    expect(state.push).not.toHaveBeenCalled();
-    expect(state.fetchProfile).not.toHaveBeenCalled();
-
-    state.profile = { ...state.profile, status: "AWAKE" };
-    rerender(battleState);
-    expect(view.getByRole("link", { name: "Return to Map" })).toBe(map);
-    expect(map.hasAttribute("aria-disabled")).toBe(false);
+    await waitFor(() => expect(state.push).toHaveBeenCalledWith("/travel"));
+    expect(state.fetchProfile).toHaveBeenCalledTimes(3);
   });
 
   it.each(["QUICK_PVP", "RANKED_PVP", "SPARRING", "SHRINE_WAR"] as const)(

@@ -211,6 +211,33 @@ describeWithDatabase("item.consume effect planning", () => {
       expect((await carriedStacks()).map((row) => row.quantity)).toEqual([2, 2]);
     });
 
+    it("counts queued regeneration before spending a second potion without settling the queue", async () => {
+      const input = await prepare();
+      const db = await getTestDatabase();
+      const api = await callerFor(itemRouter, userId);
+      const regenAt = new Date(Date.now() - 1.5 * REGEN_SECONDS * 1000);
+      await db
+        .update(userData)
+        .set({
+          curHealth: 170,
+          regeneration: 5,
+          regenAt,
+          energyQueueHead: 0,
+          energyQueueTail: 1,
+        })
+        .where(eq(userData.userId, userId));
+      expect((await api.consume(input)).success).toBe(true);
+      const second = await api.consume({
+        ...input,
+        preparedHealing: { ...input.preparedHealing, quantity: 1 },
+      });
+      expect(second.success).toBe(false);
+      expect(await savedUser()).toMatchObject({ curHealth: 195, regenAt });
+      expect(await carriedStacks()).toContainEqual(
+        expect.objectContaining({ id: "first", quantity: 1 }),
+      );
+    });
+
     it("atomically rejects a move out of the prepared slot after validation", async () => {
       const input = await prepare();
       const db = await getTestDatabase();

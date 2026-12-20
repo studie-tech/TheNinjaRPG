@@ -299,12 +299,14 @@ export const useConsumeItem = ({
   inventoryQuery,
   onSettled,
   onConsumed,
+  onProfileRefreshFailed,
   onPackReveal,
 }: {
   useritem: { item: Pick<Item, "itemType" | "effects"> } | undefined;
   inventoryQuery: "getUserItems" | "getUserItemsWithVariants";
   onSettled: () => void;
   onConsumed?: () => void;
+  onProfileRefreshFailed?: () => void;
   onPackReveal?: (reveal: CardPackReveal) => void;
 }) => {
   // Selecting the id alone keeps the travel map from rendering on every move.
@@ -312,6 +314,7 @@ export const useConsumeItem = ({
     data: userId,
     prepareUserUpdate,
     updateUser,
+    refreshUser,
   } = useUserDataSelector(selectUserId);
   const utils = api.useUtils();
   const { prepareConsumptionUpdate, updateConsumption } =
@@ -355,17 +358,24 @@ export const useConsumeItem = ({
           },
         );
       }
-      if (data.success) {
-        const reconciliation = Promise.allSettled([
+      if (data.success && variables.preparedHealing) {
+        // Own the fallback read so its result distinguishes a refresh from a stale profile.
+        const applied = await updateUser(data, {
+          revision: context.userRevision,
+          refetch: false,
+        });
+        const [profile] = await Promise.allSettled([
+          applied || refreshUser(),
+          updateConsumption(data, context.consumption, applied),
+        ]);
+        if (profile.status === "fulfilled" && profile.value) onConsumed?.();
+        else onProfileRefreshFailed?.();
+      } else if (data.success) {
+        void Promise.allSettled([
           updateUser(data, { revision: context.userRevision }).then((profileApplied) =>
             updateConsumption(data, context.consumption, profileApplied),
           ),
         ]);
-        // The held result stays open; make a second tap wait for these confirmed values.
-        if (variables.preparedHealing) {
-          await reconciliation;
-          onConsumed?.();
-        } else void reconciliation;
       } else if (variables.preparedHealing || useritem?.item.itemType === "MEAL") {
         // A rejected snapshot must refresh the next view's quantity and account state.
         await Promise.all([

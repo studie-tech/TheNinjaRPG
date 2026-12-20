@@ -453,7 +453,11 @@ describe("inventory pages", () => {
     });
   }
 
-  it("reports a prepared heal only after its profile and inventory updates are applied", async () => {
+  it.each([
+    { applied: true, refreshed: false },
+    { applied: false, refreshed: true },
+    { applied: false, refreshed: false },
+  ])("checks prepared healing with %j", async ({ applied, refreshed }) => {
     const callbacks = read("hooks/useItemActions.ts").match(
       /api\.item\.consume\.useMutation\((\{[\s\S]*?\n {2}\})\);/,
     )?.[1];
@@ -463,10 +467,13 @@ describe("inventory pages", () => {
     const inventory = deferred();
     const updateConsumption = vi.fn(() => inventory.promise);
     const onConsumed = vi.fn();
+    const onProfileRefreshFailed = vi.fn();
+    const updateUser = vi.fn(() => profile.promise);
+    const refreshUser = vi.fn(async () => refreshed);
     const options = new Function(
       "bindings",
       `const { finishItemConsumeRequest, userId, onSettled, onConsumed,
-        showMutationToast, updateUser, updateConsumption } = bindings;
+        showMutationToast, updateUser, updateConsumption, refreshUser, onProfileRefreshFailed } = bindings;
         return (${callbacks});`,
     )({
       finishItemConsumeRequest,
@@ -474,7 +481,9 @@ describe("inventory pages", () => {
       onSettled: vi.fn(),
       onConsumed,
       showMutationToast: vi.fn(),
-      updateUser: () => profile.promise,
+      updateUser,
+      refreshUser,
+      onProfileRefreshFailed,
       updateConsumption,
     }) as {
       onSuccess: (
@@ -502,15 +511,18 @@ describe("inventory pages", () => {
     expect(updateConsumption).not.toHaveBeenCalled();
     expect(onConsumed).not.toHaveBeenCalled();
 
-    profile.resolve(true);
+    expect(updateUser).toHaveBeenCalledWith(result, { revision: 17, refetch: false });
+    profile.resolve(applied);
     await waitFor(() =>
-      expect(updateConsumption).toHaveBeenCalledWith(result, snapshot, true),
+      expect(updateConsumption).toHaveBeenCalledWith(result, snapshot, applied),
     );
+    expect(refreshUser).toHaveBeenCalledTimes(applied ? 0 : 1);
     expect(onConsumed).not.toHaveBeenCalled();
 
     inventory.resolve();
     await settled;
-    expect(onConsumed).toHaveBeenCalledTimes(1);
+    expect(onConsumed).toHaveBeenCalledTimes(applied || refreshed ? 1 : 0);
+    expect(onProfileRefreshFailed).toHaveBeenCalledTimes(applied || refreshed ? 0 : 1);
   });
 
   for (const { file, procedure } of inventoryQueries) {

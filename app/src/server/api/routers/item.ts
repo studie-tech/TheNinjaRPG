@@ -132,7 +132,11 @@ import {
   itemPurchaseLimitKey,
   itemPurchaseLimitMessage,
 } from "@/libs/itemEconomy";
-import { isAvailablePreparedHealing, previewPreparedHealing } from "@/libs/itemHealing";
+import {
+  getCurrentHealingPools,
+  isAvailablePreparedHealing,
+  previewPreparedHealing,
+} from "@/libs/itemHealing";
 import {
   bulkSellBlockReason,
   bulkSellMessage,
@@ -175,6 +179,7 @@ import {
   objectiveContentIds,
 } from "@/libs/quest";
 import { postProcessRewards } from "@/libs/quest/rewards";
+import { hasEnergyQueue } from "@/libs/queue";
 import { hasRequiredLevel } from "@/libs/rank";
 import {
   calcRepairAllCost,
@@ -413,6 +418,7 @@ import { offsetPage } from "@/server/utils/pagination";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import { assignQuestToUser } from "@/server/utils/questAssignment";
 import { nameGrantedRewards, updateRewards } from "@/server/utils/questRewards";
+import { getUserRegenerationGain } from "@/server/utils/regeneration";
 import { validateUrlForSsrf } from "@/server/utils/ssrf";
 import { validateTitleRewardIds } from "@/server/utils/titleRewards";
 import { chunkArray } from "@/utils/array";
@@ -2636,9 +2642,15 @@ export const itemRouter = createTRPCRouter({
       // Guard
       if (!useritem) return errorResponse("User item not found");
       // Effects apply to regenerated pools, which the consumption claim persists.
-      const readiness = withPassiveRegeneration(recovery);
+      const now = new Date();
+      const readiness = withPassiveRegeneration(recovery, now);
       const user = readiness.user;
       const prepared = input.preparedHealing;
+      // The Energy queue owns the pending ticks. Count them for eligibility only.
+      const healingPools =
+        prepared && hasEnergyQueue(user)
+          ? getCurrentHealingPools(user, getUserRegenerationGain(user, now))
+          : user;
       if (
         prepared &&
         (initialUser.status !== "AWAKE" ||
@@ -2648,7 +2660,7 @@ export const itemRouter = createTRPCRouter({
           useritem.quantity !== prepared.quantity ||
           useritem.item.updatedAt.getTime() !== prepared.itemUpdatedAt.getTime() ||
           !isAvailablePreparedHealing(useritem, { userSkills }) ||
-          previewPreparedHealing(useritem.item, user).HP <= 0)
+          previewPreparedHealing(useritem.item, healingPools).HP <= 0)
       ) {
         return errorResponse(
           "Your character or prepared item changed. Your item was not consumed.",
