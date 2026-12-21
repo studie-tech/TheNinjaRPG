@@ -1,8 +1,13 @@
 import { describe, expect, it } from "bun:test";
-import { QUESTS_CONCURRENT_LIMIT } from "@/drizzle/constants";
+import {
+  BLACKSTEEL_CHAPTERS,
+  BLACKSTEEL_DEBRIEF_QUEST_ID,
+  QUESTS_CONCURRENT_LIMIT,
+} from "@/drizzle/constants";
 import {
   blockingQuestsMessage,
   questTypeConcurrentBlockMessage,
+  starterQuestSlot,
 } from "@/libs/quest/missionHall";
 import type { DrizzleClient } from "@/server/db";
 import { fetchUncompletedQuests } from "@/server/utils/questAssignment";
@@ -74,6 +79,71 @@ describe("questTypeConcurrentBlockMessage", () => {
       user as never,
     );
     expect(msg).toBe("Finish starter-0 first. Starter chapters can't be abandoned.");
+  });
+
+  describe("starter slots: story chapters and Academy lessons", () => {
+    const SICK_PUP = "blacksteel-ch13-sick-pup";
+    const INTRO_TO_FARMING = "LXwiSxro5WNHHzFGjmoHf";
+    const activeStarter = (questId: string, name: string) =>
+      ({
+        role: "USER",
+        userQuests: [
+          { questId, endAt: null, quest: { id: questId, questType: "starter", name } },
+        ],
+      }) as never;
+
+    it("classifies Blacksteel chapters as story and other starters as lessons", () => {
+      expect(starterQuestSlot(SICK_PUP)).toBe("story");
+      expect(starterQuestSlot(BLACKSTEEL_CHAPTERS[0]!.questId)).toBe("story");
+      expect(starterQuestSlot(BLACKSTEEL_DEBRIEF_QUEST_ID)).toBe("story");
+      expect(starterQuestSlot(INTRO_TO_FARMING)).toBe("lesson");
+      expect(starterQuestSlot(undefined)).toBe("lesson");
+    });
+
+    it("lets a lesson start while a story chapter is active (Sick Pup needs farming)", () => {
+      expect(
+        questTypeConcurrentBlockMessage(
+          {
+            id: INTRO_TO_FARMING,
+            questType: "starter",
+            name: "Introduction to Farming",
+          },
+          activeStarter(SICK_PUP, "Chapter 13: The Sick Pup"),
+        ),
+      ).toBeNull();
+    });
+
+    it("lets the next chapter start while a lesson is active", () => {
+      expect(
+        questTypeConcurrentBlockMessage(
+          { id: SICK_PUP, questType: "starter", name: "Chapter 13: The Sick Pup" },
+          activeStarter(INTRO_TO_FARMING, "Introduction to Farming"),
+        ),
+      ).toBeNull();
+    });
+
+    it("still allows only one story chapter at a time", () => {
+      const next = BLACKSTEEL_CHAPTERS.find((c) => c.questId !== SICK_PUP)!;
+      expect(
+        questTypeConcurrentBlockMessage(
+          { id: next.questId, questType: "starter", name: next.title },
+          activeStarter(SICK_PUP, "Chapter 13: The Sick Pup"),
+        ),
+      ).toBe(
+        "Finish Chapter 13: The Sick Pup first. Starter chapters can't be abandoned.",
+      );
+    });
+
+    it("still allows only one lesson at a time", () => {
+      expect(
+        questTypeConcurrentBlockMessage(
+          { id: "another-lesson", questType: "starter", name: "Another lesson" },
+          activeStarter(INTRO_TO_FARMING, "Introduction to Farming"),
+        ),
+      ).toBe(
+        "Finish Introduction to Farming first. Starter chapters can't be abandoned.",
+      );
+    });
   });
 
   it("still offers abandoning a starter chapter to staff", () => {

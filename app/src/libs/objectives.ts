@@ -108,7 +108,7 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
   cook_meal: {
     href: "/home",
     label: "Go to your kitchen",
-    hint: `Cook any meal in your home kitchen. Meals need crops: go to Home and press Farm to plant, water and harvest them (seeds are in the farm Market), or buy crops at the Auction House. ${FARM_HINT}`,
+    hint: `Cook any meal in your home kitchen. Meals need crops: go to Home and press Farm to plant, water and harvest them (seeds are in the farm Market), or buy crops at the Auction House. No seeds yet? The Introduction to Farming lesson at the Academy gives you free starter seeds. ${FARM_HINT}`,
   },
   feed_pet: {
     href: "/profile?tab=pet",
