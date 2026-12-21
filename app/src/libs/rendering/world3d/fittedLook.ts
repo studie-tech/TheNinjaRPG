@@ -509,6 +509,8 @@ const loadFittedLook = async (
         foldBrim:
           (stowedGear && (throwMounts || body === "male")) ||
           drawn?.profile === "axe" ||
+          drawn?.profile === "katana" ||
+          drawn?.profile === "sword" ||
           drawn?.profile === "crossbow" ||
           drawn?.profile === "whip",
         parts: slots,
@@ -871,7 +873,9 @@ const loadFittedLook = async (
         combatHeight &&
         (socketItem.socket === "LeftStow" || socketItem.socket === "RightStow") &&
         (isFlatCarry(socketItem.profile) ||
-          (drawn?.profile === "katana" && socketItem.profile === "club") ||
+          (drawn &&
+            socketItem.socket === "LeftStow" &&
+            (isLongCarry(socketItem.profile) || isVolleyPole(socketItem.profile))) ||
           (throwMounts && socketItem.profile === "flail") ||
           (stowedGear &&
             (isLongCarry(socketItem.profile) ||
@@ -979,7 +983,7 @@ const loadFittedLook = async (
             socketItem.profile,
             combatHeight,
             socketItem.socket,
-            other,
+            drawn && isVolleyPole(socketItem.profile) ? drawn.profile : other,
             {
               cloakBlades,
               narrowCloak,

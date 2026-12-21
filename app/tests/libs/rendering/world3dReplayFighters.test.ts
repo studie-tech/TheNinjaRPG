@@ -1356,7 +1356,7 @@ for (const profile of ["sickle", "fan", "spear", "paired-daggers"] as const)
           { ...base, body: "male", layers: [...base.layers, spear] },
           "battle",
         ),
-      ).toBeUndefined();
+      ).toBe("paired-daggers");
       for (const profile of ["axe", "bow", "katana"]) {
         const armed = {
           ...guard,
@@ -1384,9 +1384,9 @@ for (const profile of ["sickle", "fan", "spear", "paired-daggers"] as const)
           },
           "battle",
         ),
-      ).toBeUndefined();
+      ).toBe("fan");
     }
-    // The curved spare crosses the low swing during a walking stride.
+    // The open fan clears the high scabbard when the hem stays short.
     expect(
       primaryBlade(
         {
@@ -1396,7 +1396,7 @@ for (const profile of ["sickle", "fan", "spear", "paired-daggers"] as const)
         },
         "battle",
       ),
-    ).toBeUndefined();
+    ).toBe(profile === "fan" ? "fan" : undefined);
   });
 
 it("keeps both draws through a cut and its reply with a different grip", () => {
@@ -1847,6 +1847,11 @@ it("draws the axe only for a measured slash against a fitted player", () => {
   for (const actor of [
     equipped("male"),
     equipped("male", spare),
+    equipped(
+      "male",
+      { ...spare, profile: "katana" },
+      { slot: "ITEM_2", profile: "shield", color: "blue" },
+    ),
     equipped("male", { ...spare, profile: "dagger" }),
     equipped("female", spare),
     equipped("female", {
@@ -2321,6 +2326,7 @@ it("keeps a spare on its strap when the main sword draws in battle", () => {
         body === "male" ||
         profile === "axe" ||
         profile === "katana" ||
+        profile === "bow" ||
         profile === "whip" ||
         profile === "paired-daggers";
       const plan = liveFighterActions(actor, [actor, guard]);

@@ -1087,7 +1087,8 @@ export const fittedAttachmentMesh = (
     (body === "male" ||
       attachments?.some(
         (part) =>
-          (part.socket === "RightStow" && part.profile === "katana") ||
+          ((part.socket === "RightStow" || part.socket === "RightHand") &&
+            part.profile === "katana") ||
           (part.socket === "RightHand" && part.profile === "crossbow"),
       ));
   const pose = attachmentPose(

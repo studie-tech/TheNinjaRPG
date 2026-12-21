@@ -19,6 +19,7 @@ import {
   isVolleyPole,
   kunaiProfile,
   shirtBeards,
+  swapGuardStraps,
   volleyStraps,
   wearsGuardArmour,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
@@ -2259,10 +2260,19 @@ const mountCombatOutfit = (
     carry === "volley" ||
     (carry === "throw" && canGuardKunai(look)) ||
     (carry !== "drawn" && crossesGuardStraps(body, attachments, hair?.profile));
+  // Travel keeps the bowstring outside the casting arm. Select the blade
+  // as the main grip before the bow settles back onto its shoulder.
+  const bowOutside =
+    carry === "drawn" &&
+    body === "female" &&
+    attachments?.some((p) => p.socket === "RightStow" && p.profile === "bow") &&
+    attachments.some((p) => p.socket === "LeftStow");
   const mounted =
-    crossed && attachments
-      ? { ...look, attachments: volleyStraps(attachments, hair?.profile, body) }
-      : look;
+    bowOutside && attachments
+      ? { ...look, attachments: swapGuardStraps(attachments) }
+      : crossed && attachments
+        ? { ...look, attachments: volleyStraps(attachments, hair?.profile, body) }
+        : look;
   if (guard && !fitsCombatOutfit(mounted, carry)) return;
   if (carry === "throw" || carry === "volley") {
     if (hair?.profile === "hairstyle-1cfcf00a94")
@@ -2392,14 +2402,12 @@ export const fitsCombatOutfit = (
       ? attachments?.find((part) => part.socket === "RightStow")?.profile
       : undefined;
   const raisedCut =
+    grip === "fan" ||
+    grip === "whip" ||
     grip === "katana" ||
     grip === "sword" ||
     (body === "male" &&
-      (grip === "fan" ||
-        grip === "paired-daggers" ||
-        grip === "axe" ||
-        grip === "sickle" ||
-        grip === "whip"));
+      (grip === "paired-daggers" || grip === "axe" || grip === "sickle"));
   if (skirt && ((motion === "drawn" && !raisedCut) || !(leather || plate)))
     return false;
   // The straight punch meets the male collar before the torso. Loose beads
@@ -2589,6 +2597,8 @@ export const fitsCombatOutfit = (
   let shield = false;
   let helmet: "helmet-horned" | "hood-horned" | "wide-hat" | undefined;
   const foldedBrim =
+    grip === "sword" ||
+    grip === "katana" ||
     lightPair ||
     (body === "male" &&
       !scarf &&
@@ -2615,15 +2625,7 @@ export const fitsCombatOutfit = (
     }
     if (motion === "drawn" && socket === "LeftStow") {
       const primary = attachments?.find((item) => item.socket === "RightStow");
-      if (
-        spare ||
-        !primary ||
-        (body === "female" &&
-          skirt &&
-          primary.profile === "katana" &&
-          profile === "katana") ||
-        !fitsBladePair(body, primary.profile, profile)
-      )
+      if (spare || !primary || !fitsBladePair(body, primary.profile, profile))
         return false;
       spare = true;
       continue;
@@ -2633,10 +2635,7 @@ export const fitsCombatOutfit = (
       continue;
     }
     if (
-      (motion !== "drawn" ||
-        (raisedCut &&
-          (profile === "helmet-horned" ||
-            (profile === "hood-horned" && (body === "male" || grip === "sword"))))) &&
+      (motion !== "drawn" || raisedCut) &&
       socket === "Head" &&
       (profile === "helmet-horned" ||
         profile === "hood-horned" ||
@@ -2998,7 +2997,7 @@ export const fitsCombatOutfit = (
     if (right === "whip") return !mirror && replica === "bow";
     return !replica && !shield && (right === "bow" || (right === "fan" && !mirror));
   }
-  if (helmet === "wide-hat") {
+  if (helmet === "wide-hat" && motion !== "drawn") {
     if (!volley) {
       // The plated mount steps the bow below the brim and outside the curved blade.
       if (

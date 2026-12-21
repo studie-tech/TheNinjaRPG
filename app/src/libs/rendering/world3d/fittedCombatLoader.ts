@@ -106,12 +106,18 @@ export const volleyStraps = (
                   items.some(({ profile }) => profile === "crown"))))))
       : clearString || outerPole(main, spare);
   if (!swap && !tailBow && !shiftLoneGrip(body, main, spare, hair)) return items;
-  return items.map((item) => {
+  return swapGuardStraps(items);
+};
+
+/** Exchange the two shoulder mounts without changing the grips or dyes. */
+export const swapGuardStraps = (
+  items: readonly FittedAttachment[],
+): readonly FittedAttachment[] =>
+  items.map((item) => {
     if (item.socket === "RightStow") return { ...item, socket: "LeftStow" };
     if (item.socket === "LeftStow") return { ...item, socket: "RightStow" };
     return item;
   });
-};
 
 export const kunaiProfile = "weapon-c8b41947d7";
 
@@ -434,12 +440,26 @@ const battleSpares = {
   male: new Map<string, readonly string[]>([
     ["whip", ["sword", "katana", "dagger", "axe", "bow", "whip"]],
     ["ice-cleaver", ["ice-cleaver"]],
-    ["axe", ["sword", "dagger", "bow", "sickle", "whip"]],
+    ["axe", ["sword", "dagger", "bow", "sickle", "whip", "katana", "spear"]],
     ["dagger", ["sword", "hachiwara", "bow", "axe", "paired-daggers", "fan", "whip"]],
-    ["fan", ["sword", "whip", "katana", "dagger", "fan", "bow"]],
-    ["paired-daggers", ["axe", "sword", "sickle", "fan", "katana"]],
+    ["fan", ["sword", "whip", "katana", "dagger", "fan", "bow", "spear"]],
+    ["paired-daggers", ["axe", "sword", "sickle", "fan", "katana", "spear"]],
     ["spear", ["dagger", "sickle", "sword", "bow", "fan"]],
-    ["katana", ["dagger", "sword", "katana", "bow", "whip", "club", "fan", "sickle"]],
+    [
+      "katana",
+      [
+        "dagger",
+        "sword",
+        "katana",
+        "bow",
+        "whip",
+        "club",
+        "fan",
+        "sickle",
+        "spear",
+        "trident",
+      ],
+    ],
     [
       "sickle",
       ["sword", "axe", "dagger", "katana", "paired-daggers", "bow", "whip", "fan"],
@@ -457,18 +477,20 @@ const battleSpares = {
         "sickle",
         "hachiwara",
         "fan",
+        "saber",
+        "weapon-a40f5c2bc7",
       ],
     ],
   ]),
   female: new Map<string, readonly string[]>([
-    ["whip", ["fan"]],
+    ["whip", ["fan", "bow", "trident"]],
     ["axe", ["sword", "whip", "paired-daggers"]],
     ["dagger", ["hachiwara"]],
-    ["paired-daggers", ["fan"]],
-    ["fan", ["sword", "whip"]],
+    ["paired-daggers", ["fan", "bow"]],
+    ["fan", ["sword", "whip", "katana"]],
     ["katana", ["dagger", "sword", "katana", "bow"]],
     ["sickle", ["sword", "axe", "dagger"]],
-    ["sword", ["dagger", "axe", "katana", "paired-daggers", "whip"]],
+    ["sword", ["dagger", "axe", "katana", "paired-daggers", "whip", "bow", "trident"]],
   ]),
 };
 
@@ -791,12 +813,15 @@ export const primaryBlade = (
         (grip.profile === "fan" &&
           appearance.body === "female" &&
           part.profile === "skirt") ||
+        // The shield clears the axe head on the outer scabbard mount.
+        (grip.profile === "axe" &&
+          part.profile === "shield" &&
+          !(appearance.body === "male" && spare?.profile === "katana")) ||
         // The upright recoil clears the split hem on the taller rig.
         (grip.profile === "axe" &&
-          (part.profile === "shield" ||
-            (part.profile === "skirt" &&
-              (appearance.body === "female" ||
-                !layers.some((layer) => layer.profile === "plate"))))) ||
+          part.profile === "skirt" &&
+          (appearance.body === "female" ||
+            !layers.some((layer) => layer.profile === "plate"))) ||
         (part.slot === "HAND_2" &&
           part.profile !== "armarmour" &&
           part.profile !== "gloves" &&
@@ -895,7 +920,8 @@ export const outsideCut = (
     guard.body === "male" &&
     guard.layers.some(
       ({ slot, profile }) =>
-        profile === "helmet-horned" || (slot === "HAND_2" && shoulderSpare(profile)),
+        profile === "helmet-horned" ||
+        (slot === "HAND_2" && (shoulderSpare(profile) || profile === "spear")),
     ) &&
     reply
   )
