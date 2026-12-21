@@ -15,9 +15,10 @@ export const bindBladeFall = (
   skeleton: Skeleton,
   clip: "Slash" | "Thrust",
   name: string,
+  socket: "RightHand" | "LeftHand" = "RightHand",
 ) => {
   const sword = clip === "Slash";
-  const hand = skeleton.getBoneByName("RightHand");
+  const hand = skeleton.getBoneByName(socket);
   const carried = () =>
     hand?.children.find(
       (node): node is Mesh => node instanceof Mesh && node.name === name,
@@ -51,7 +52,12 @@ export const bindBladeFall = (
       "YXZ",
     ),
   );
-  const velocity = sword ? new Vector3(-0.82, 0, 0.47) : new Vector3(-0.86, 0.59, 0.55);
+  const velocity =
+    socket === "LeftHand"
+      ? new Vector3(-0.68, 0, 0.75)
+      : sword
+        ? new Vector3(-0.82, 0, 0.47)
+        : new Vector3(-0.86, 0.59, 0.55);
   const gravity = 9.81;
   // The thinner rim of a reduced blade can land at a slightly different
   // height. Only rescan the visible faces when the geometry changes.

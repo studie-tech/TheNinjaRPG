@@ -1181,7 +1181,7 @@ it("keeps a drawn blade through a fitted counter-jab and the next strike in a du
   }
 });
 
-for (const profile of ["sickle", "fan", "spear"] as const)
+for (const profile of ["sickle", "fan", "spear", "paired-daggers"] as const)
   it(`keeps a ${profile} in the main hand through a cut and a free-handed reply`, () => {
     const { guard, wield } = bladeDuel();
     const cut = wield(profile);
@@ -1193,7 +1193,11 @@ for (const profile of ["sickle", "fan", "spear"] as const)
     } as const;
     const base = cut.spriteAppearance!;
     for (const body of ["male", "female"] as const) {
-      const appearance = { ...base, body, layers: [...base.layers, spare] };
+      const second =
+        profile === "paired-daggers" && body === "female"
+          ? { ...spare, profile: "fan" }
+          : spare;
+      const appearance = { ...base, body, layers: [...base.layers, second] };
       if (profile === "spear" && body === "female") {
         expect(primaryBlade(appearance, "battle")).toBeUndefined();
         expect(primaryBlade({ ...base, body }, "battle")).toBeUndefined();
@@ -1219,6 +1223,25 @@ for (const profile of ["sickle", "fan", "spear"] as const)
         expect(
           replayFighterActions([opening, frame(follow, guard)]).has(actor.userId),
         ).toBe(false);
+      }
+    }
+    if (profile === "paired-daggers") {
+      const spear = { ...spare, profile: "spear" };
+      expect(
+        primaryBlade(
+          { ...base, body: "male", layers: [...base.layers, spear] },
+          "battle",
+        ),
+      ).toBeUndefined();
+      for (const profile of ["axe", "bow", "katana"]) {
+        const armed = {
+          ...guard,
+          spriteAppearance: {
+            ...guard.spriteAppearance!,
+            layers: [...guard.spriteAppearance!.layers, { ...spare, profile }],
+          },
+        };
+        expect(replayFighterActions([frame(cut, armed)]).has(cut.userId)).toBe(false);
       }
     }
     if (profile === "fan") {

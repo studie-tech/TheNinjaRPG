@@ -402,7 +402,7 @@ const loadFittedLook = async (
     const blade =
       drawn && (isFittedSlashWeapon(drawn) || isPatrolGrip(drawn))
         ? "Slash"
-        : drawn?.profile === "dagger"
+        : drawn?.profile === "paired-daggers" || drawn?.profile === "dagger"
           ? "Thrust"
           : undefined;
     const stowedGear = !!combatHeight && !drawn;

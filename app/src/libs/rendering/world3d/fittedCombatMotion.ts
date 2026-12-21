@@ -96,7 +96,8 @@ export const createFittedCombatMotion = async ({
   const recoilEnd = 0.32;
   const actionClips = [actions[look.body]];
   if (blade) actionClips.push(blades[look.body]);
-  if (cues.has("punch")) actionClips.push(punches[look.body]);
+  if (cues.has("punch") || blade?.profile === "paired-daggers")
+    actionClips.push(punches[look.body]);
   if (lowStrike && cues.has("punch")) actionClips.push(kicks[look.body]);
   if (cues.has("block")) actionClips.push(blocks[look.body]);
   if (recoil || cues.has("die")) actionClips.push(falls[look.body]);
@@ -164,7 +165,9 @@ export const createFittedCombatMotion = async ({
       }
       part.receiveShadow = true;
     });
-    const hold = blade && gripTracks(fitted.animations, blade.clip);
+    const hold =
+      blade &&
+      gripTracks(fitted.animations, blade.clip, blade.profile === "paired-daggers");
     const tracks: AnimationAction[] = [];
     const bind = (name: string, grip = true) => {
       const clip = fitted.animations.find((item) => item.name === name);
@@ -206,7 +209,17 @@ export const createFittedCombatMotion = async ({
       castIdle.setEffectiveWeight(1);
       mixer.update(0);
       fitted.sampleGarment(0, "feet", "combat");
-      placeBlade = bindBladeFall(root, fitted.skeleton, blade.clip, blade.name);
+      const primary = bindBladeFall(root, fitted.skeleton, blade.clip, blade.name);
+      const left =
+        blade.profile === "paired-daggers"
+          ? bindBladeFall(root, fitted.skeleton, blade.clip, blade.name, "LeftHand")
+          : undefined;
+      placeBlade = left
+        ? (time) => {
+            primary(time);
+            left(time);
+          }
+        : primary;
       castIdle.setEffectiveWeight(0);
     }
     if (cues.has("throw")) poses.throw = bind("StarThrow");
@@ -525,6 +538,7 @@ const prepareBlade = (
   const axe = profile === "axe" && !look.crowdWeapon && !patrol;
   const sickle = profile === "sickle" && !look.crowdWeapon && !patrol;
   const spear = male && profile === "spear" && !look.crowdWeapon && !patrol;
+  const pair = profile === "paired-daggers" && !look.crowdWeapon && !patrol;
   const fan = profile === "fan" && !look.crowdWeapon && !patrol;
   const carried =
     grip &&
@@ -549,14 +563,14 @@ const prepareBlade = (
     primary.length !== 1 ||
     primary[0]?.socket !== "RightStow" ||
     (spare && !fitsBladePair(look.body, primary[0].profile, spare.profile)) ||
-    (sword ? cues.has("thrust") : primary[0].profile !== "dagger") ||
+    (sword || pair ? cues.has("thrust") : primary[0].profile !== "dagger") ||
     [...cues].some(
       (name) =>
         (patrol || (name !== "slash" && name !== "thrust")) &&
         name !== "idle" &&
         name !== "combat" &&
         name !== "walk" &&
-        (sickle || fan || spear || name !== "spellcast") &&
+        (pair || sickle || fan || spear || name !== "spellcast") &&
         name !== "hurt" &&
         name !== "die" &&
         !(!patrol && sword && !axe && !fan && !spear && !sickle && name === "block"),
@@ -582,26 +596,38 @@ const prepareBlade = (
     look: {
       ...look,
       patrol,
-      attachments: carried
-        ? items.map((item): typeof item => {
-            if (item === carried) return { ...carried, socket: "RightHand" };
-            // Keep the bow on its outer strap as the curved blade comes free.
-            if (
-              !male &&
-              profile === "katana" &&
-              item === spare &&
-              item.profile === "bow"
-            )
-              return { ...item, socket: "RightStow" };
-            return item;
-          })
-        : drawFittedBlade(items, clip),
+      attachments: pair
+        ? items.flatMap((item): (typeof item)[] =>
+            item === grip && item.profile === "paired-daggers"
+              ? [
+                  { ...item, profile: "paired-daggers", socket: "RightHand" },
+                  { ...item, profile: "paired-daggers", socket: "LeftHand" },
+                ]
+              : [item],
+          )
+        : carried
+          ? items.map((item): typeof item => {
+              if (item === carried) return { ...carried, socket: "RightHand" };
+              // Keep the bow on its outer strap as the curved blade comes free.
+              if (
+                !male &&
+                profile === "katana" &&
+                item === spare &&
+                item.profile === "bow"
+              )
+                return { ...item, socket: "RightStow" };
+              return item;
+            })
+          : drawFittedBlade(items, clip),
     },
     seconds: contactFrame / 120,
     // Side-step around the leading wrist. A canted knife clears the hood
     // and thigh but reaches the guard slightly outside the centre line.
-    step:
-      profile === "ice-cleaver"
+    step: pair
+      ? male
+        ? { male: 0.06, female: 0.1 }
+        : { male: 0.105, female: 0.09 }
+      : profile === "ice-cleaver"
         ? { male: 0.065, female: 0.125 }
         : fan && male
           ? { male: 0.06, female: 0.09 }
@@ -613,6 +639,14 @@ const prepareBlade = (
     // The short head crosses the leading arm at a different depth on each guard.
     distance: (guard?: CharacterBody, cycle = 0) => {
       // The short cut follows the moving arm, including the turn back into guard.
+      if (pair)
+        return male
+          ? guard === "female"
+            ? 1.1
+            : 1.106
+          : guard === "female"
+            ? 1.02
+            : 1.023;
       if (spear) return 1.28;
       if (guard && (sickle || fan))
         return sampleGuardSpacing(spacing[look.body][guard][profile], cycle);
@@ -630,7 +664,7 @@ const prepareBlade = (
 
 // Each weapon clip carries a constant grasp. Reuse those tracks on the guard
 // and travel clips, preserving wrist motion and the shared source animations.
-const gripTracks = (clips: readonly AnimationClip[], name: string) => {
+const gripTracks = (clips: readonly AnimationClip[], name: string, pair: boolean) => {
   const source = clips.find((clip) => clip.name === name);
   const fingers = new Map(
     source?.tracks
@@ -641,9 +675,17 @@ const gripTracks = (clips: readonly AnimationClip[], name: string) => {
       )
       .map((track) => [track.name, track] as const),
   );
-  if (fingers.size !== 15) throw new Error("Incomplete blade grip");
+  // The thrust leaves the lead hand open. Its closed guard is recorded in Punch.
+  if (pair) {
+    for (const track of clips.find((clip) => clip.name === "Punch")?.tracks ?? [])
+      if (
+        /^LeftHand(?:Index|Middle|Ring|Pinky|Thumb)[123]\.quaternion$/.test(track.name)
+      )
+        fingers.set(track.name, track);
+  }
+  if (fingers.size !== (pair ? 30 : 15)) throw new Error("Incomplete blade grip");
   return (clip: AnimationClip) => {
-    if (clip === source) return clip;
+    if (!pair && clip === source) return clip;
     const tracks = clip.tracks.map((track) => fingers.get(track.name) ?? track);
     return new AnimationClip(clip.name, clip.duration, tracks);
   };
