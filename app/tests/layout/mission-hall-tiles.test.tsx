@@ -6,7 +6,7 @@ import * as QuestStartCache from "@/hooks/useQuestStartCacheUpdate";
 import * as Image from "@/layout/Image";
 import MissionHall from "@/layout/MissionHall";
 import * as MissionPicker from "@/layout/MissionPicker";
-import * as UserContext from "@/utils/UserContext";
+import { mockUserContextValue } from "../setup/userContext";
 
 type HallUser = ComponentProps<typeof MissionHall>["userData"];
 
@@ -93,12 +93,16 @@ beforeEach(() => {
     prepareQuestStartUpdate: () => ({}),
     updateQuestStart: vi.fn(),
   } as never);
-  vi.spyOn(UserContext, "useUserData").mockReturnValue({
+  // PvP mission descriptions read the profile for Quick PvP eligibility.
+  mockUserContextValue({
     prepareUserUpdate: () => 1,
     updateUser: vi.fn(),
+    timeDiff: 0,
   } as never);
   Object.assign(vi.spyOn(client, "api" as never), {
     territoryWar: { getNotice: { useQuery: () => ({ data: undefined }) } },
+    travel: { getVillageInSector: { useQuery: () => ({}) } },
+    quickPvp: { status: { useQuery: () => ({ data: undefined }) } },
     quests: {
       missionHall: { useQuery: () => ({ data: hallData }) },
       startRandom: { useMutation: () => ({ isPending: false }) },
@@ -172,8 +176,10 @@ describe("Mission Hall tiles", () => {
       cleanup();
       return text;
     };
-    expect(confirmation([{ task: "pvp_kills" }])).toContain("Wins only count in");
-    expect(confirmation([{ task: "arena_kills" }])).not.toContain("Wins only count in");
+    expect(confirmation([{ task: "pvp_kills" }])).toContain(
+      "Win in the War-Torn Battleground",
+    );
+    expect(confirmation([{ task: "arena_kills" }])).not.toContain("War-Torn Battleground");
   });
 
   it("limits medical tiles to the letter ranks a player can take", () => {
