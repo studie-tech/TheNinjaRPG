@@ -205,7 +205,7 @@ export const bindSocketFall = (
 
 /** Bend the tails out from under the falling hip. The collar stays sewn
  * to the neck wrap. Always start from the neutral cut, including on seeks. */
-export const bindFieldScarf = (mesh: Mesh) => {
+export const bindFieldScarf = (mesh: Mesh, mantle = false) => {
   const pos = mesh.geometry.getAttribute("position");
   const rest = pos.clone();
   const point = new Vector3(),
@@ -225,7 +225,8 @@ export const bindFieldScarf = (mesh: Mesh) => {
     for (let i = 0; i < pos.count; i++) {
       point.fromBufferAttribute(rest, i);
       const length = seam - point.y;
-      if (angle && length > 0) {
+      // The mantle has a low collar in front. Fold only the rear tails.
+      if (angle && length > 0 && (!mantle || point.z < -0.04)) {
         // Follow a circular arc at the shoulder and its tangent below the fold.
         const arc = Math.min(length, bend),
           radius = bend / angle,
@@ -315,6 +316,7 @@ export const bindCombatSheath = (
     | "spear"
     | "club"
     | "saber"
+    | "ice-cleaver"
     | "hachiwara",
   height: number,
   socket: keyof typeof landing,
@@ -546,6 +548,8 @@ export const bindCombatSheath = (
   if (cloakBlade && weapon === "dagger") mesh.position.z -= 0.012;
   // Separate the coil from the hook and let the hook pass outside the hem.
   if (outfit?.narrowCloak && right) mesh.position.z -= 0.019;
+  // Seat the rear tab on the mantle and keep the axe head clear.
+  if (weapon === "ice-cleaver") mesh.position.z -= 0.011;
   const single = bowClear
     ? { ...landing.RightStow.female.broad, x: -0.67, z: -1.66, lift: 0.065, yaw: -0.54 }
     : wideFork

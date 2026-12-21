@@ -199,6 +199,7 @@ const fieldUniforms = new Set([
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:open-toe-training-sandals|HAND:fingerless-gloves|HEAD:rounded-hood|FACE:mask|CHEST:spiral-scout-wrap|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|NECKLACE:scarf",
 ]);
 const encounterUniforms = new Set([
+  "male|body:shadow-body|head:shadow-head|legs:panelled-field-trousers|feet:shoes-9c8907d1e0|CHEST:sleeved-segmented-cuirass|ARMS:padded-forearm-plates|SHOULDERS:field-shoulder-guards|NECK:low-neck-wrap|HAND_1:frost-crescent-cleaver|FACE:mask|HANDS:gloves|EYES:glowing-eyes|hair:hairstyle-fc1d81d2e1|HAND_2:frost-crescent-cleaver*|WAIST:draped-field-tabard|BACK:frayed-shoulder-mantle",
   "male|body:body|head:head-hard|hair:hair-tied|legs:field-wrap-trousers|feet:open-toe-training-sandals|CHEST:ragged-wrap-tunic|HAND_1:katana|HAND:fingerless-gloves",
   "male|body:body|head:head-hard|hair:hair-low-spikes|legs:field-wrap-trousers|feet:open-toe-training-sandals|CHEST:ragged-wrap-tunic|HEAD:hood|FACE:mask|HAND_1:dagger|HAND:fingerless-gloves|NECKLACE:neck-wrap",
   "male|body:body|head:head-hard|HEAD:conical-travel-hat|CHEST:tunic-43ca6c36b9|legs:loose-training-trousers|feet:boots|NECK:neck-wrap|HAND_1:katana|BELT:ragged-guard-sash",
@@ -439,6 +440,7 @@ const bladeSpacing = (
     blade === "spear" ||
     blade === "fan" ||
     blade === "sickle" ||
+    blade === "ice-cleaver" ||
     blade === "streamered-leaf-spear"
   )
     return;

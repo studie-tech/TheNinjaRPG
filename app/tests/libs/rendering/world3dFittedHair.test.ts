@@ -12,6 +12,7 @@ import {
 import {
   acquireFittedHair,
   bindHairContact,
+  bindMantleHair,
   createFittedHairMaterial,
   fittedHairGeometry,
 } from "@/libs/rendering/world3d/fittedHair";
@@ -209,6 +210,28 @@ it("sweeps only the cheek locks around the raised sword and beard", () => {
   for (const style of [guard, other, loose]) style.dispose();
   source.dispose();
   material.dispose();
+});
+
+it("lifts a tied tail over the mantle only during a fall and rewinds without drift", () => {
+  const source = new BufferGeometry();
+  const points = new Float32Array([0, 0.98, -0.055, 0, 0.83, -0.18]);
+  source.setAttribute("position", new BufferAttribute(points, 3));
+  const material = new MeshBasicMaterial();
+  const tail = bindMantleHair(source, material, "original");
+  const pos = tail.geometry.getAttribute("position");
+  const rest = points.slice();
+  tail.sample(0.5);
+  expect(pos.getY(0)).toBe(rest[1]!);
+  expect(pos.getY(1)).toBeGreaterThan(rest[4]!);
+  expect(points).toEqual(rest);
+  const lifted = pos.getY(1);
+  tail.sample(0);
+  expect(pos.array).toEqual(rest);
+  tail.sample(0.5);
+  expect(pos.getY(1)).toBe(lifted);
+  tail.dispose();
+  material.dispose();
+  source.dispose();
 });
 
 it("lifts only the short nape above the shirt collar", () => {
