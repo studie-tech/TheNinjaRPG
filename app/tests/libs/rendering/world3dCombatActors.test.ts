@@ -17,6 +17,7 @@ import {
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import type { BattleUserState, ReturnedBattle } from "@/libs/combat/types";
 import { createHexGrid } from "@/libs/hexgrid";
+import { createCombatPlayback } from "@/libs/rendering/scenes/combatPlayback";
 import * as billboards from "@/libs/rendering/world3d/billboard";
 import * as motions from "@/libs/rendering/world3d/characterMotion";
 import { createWorldCombatActors } from "@/libs/rendering/world3d/combatActors";
@@ -909,6 +910,79 @@ it("waits for a strike's art, reports its real cue progress and retriggers a new
   expect(motion.render).toHaveBeenLastCalledWith("slash", 0, false);
   expect(f.load).toHaveBeenCalledTimes(2);
 });
+
+it.each(["counter", "chain", "seek", "reduced"] as const)(
+  "eases an overtaken lunge without holding up the next cue (%s)",
+  async (mode) => {
+    const f = fixture();
+    await f.actors.ready();
+    const punch = (id: string, longitude: number) => ({
+      id,
+      animation: "punch" as const,
+      longitude,
+      latitude: 2,
+    });
+    const target = f.user("b", { longitude: 2, direction: "right" });
+    const initial = { ...f.snapshot.battle, usersState: [f.user("a"), target] };
+    f.actors.sync({ battle: initial });
+    f.actors.snap(true);
+    f.update(0);
+    const playback = createCombatPlayback(initial);
+    const first = f.user("a", { spriteAction: punch("first", 2) });
+    playback.receive({ ...initial, version: 2, usersState: [first, target] });
+    const sample = (now: number) => {
+      const battle = playback.tick({
+        now,
+        instant: false,
+        moving: false,
+        cue: f.actors.cue,
+        timing: f.actors.cueTiming,
+        contact: f.actors.contact,
+        finishCue: f.actors.finishCue,
+        projectilesArrived: () => true,
+      });
+      f.actors.sync({ battle });
+      expect(f.update(now)).toBe(false);
+    };
+    sample(100);
+    const counter = mode === "counter";
+    playback.receive({
+      ...initial,
+      version: 3,
+      usersState: counter
+        ? [first, { ...target, spriteAction: punch("next", 1) }]
+        : [f.user("a", { spriteAction: punch("next", 2) }), target],
+    });
+    sample(600);
+    const actor = f.actors.records.get("a")!;
+    const reach = actor.art.position.length();
+    sample(719);
+    expect(actor.cue?.id).toBe("first");
+    const prior = actor.art.position.clone();
+    expect(prior.length()).toBeGreaterThan(reach * 0.7);
+    if (mode === "chain") Object.assign(f.loaded[0]!, { contact: () => 0.1 });
+    sample(720);
+    expect(f.actors.cueTiming(counter ? "b" : "a", "next")?.startedAt).toBe(720);
+    expect(actor.art.position.distanceTo(prior)).toBeLessThan(prior.length() * 0.03);
+    expect(actor.proxy.position.x).toBeCloseTo(actor.art.position.x);
+    if (mode === "seek" || mode === "reduced") {
+      if (mode === "seek") f.actors.snap(true);
+      f.update(730, 0.01, mode === "reduced");
+      expect(actor.art.position.length()).toBe(0);
+      return;
+    }
+    if (counter) {
+      sample(810);
+      expect(actor.art.position.length()).toBeLessThan(prior.length() * 0.7);
+      sample(920);
+      expect(actor.art.position.length()).toBe(0);
+    } else {
+      sample(820);
+      expect(actor.art.position.equals(actor.approach!)).toBe(true);
+      expect(f.loaded[0]?.render).toHaveBeenLastCalledWith("punch", 0.1, false);
+    }
+  },
+);
 
 it("lands on the displayed strike frame and starts recoil at time zero", async () => {
   const f = fixture();

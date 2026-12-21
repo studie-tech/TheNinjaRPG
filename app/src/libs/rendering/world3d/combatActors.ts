@@ -1446,6 +1446,7 @@ export const createWorldCombatActors = (options: {
       if (source && pending) source.arrival = undefined;
       heldForms.add(visibleId);
       record.arrival = { fromId: visibleId, waitingAt: animatedAt };
+      record.retreat = undefined;
       record.cue = undefined;
       record.timing = undefined;
       record.release = undefined;
@@ -1525,6 +1526,18 @@ export const createWorldCombatActors = (options: {
       // A stalled walk can skip the windup entirely. Do not start it when
       // the landed snapshot or a late clip reaches the scene.
       record.lastCue = cueId;
+      // The replay director can hand over to the next action while this
+      // fighter is still stepping back. Retain only its visual displacement.
+      const timing = record.timing;
+      if (timing?.contactAt !== undefined && record.approach) {
+        const remaining = timing.startedAt + timing.durationMs - animatedAt;
+        if (remaining > 0 && record.art.position.lengthSq() > 0.0001)
+          record.retreat = {
+            from: record.art.position.clone(),
+            at: animatedAt,
+            duration: Math.min(180, remaining),
+          };
+      }
       finishStrike(record);
     },
     cue: (id: string, cueId: string, now: number) => {
@@ -2047,6 +2060,25 @@ export const createWorldCombatActors = (options: {
           art.position.x += hit.x * share * reaction.reach;
           art.position.z += hit.z * share * reaction.reach;
         }
+        const retreat = record.retreat;
+        if (retreat) {
+          const { from, at, duration } = retreat;
+          const elapsed = frame.now - at;
+          if (
+            elapsed < 0 ||
+            elapsed >= duration ||
+            record.snapPose ||
+            frame.instant ||
+            landing ||
+            timing?.contactAt === frame.now
+          )
+            record.retreat = undefined;
+          else {
+            const remaining = 1 - elapsed / duration;
+            art.position.lerp(from, remaining * remaining * (2 - remaining));
+            animating = true;
+          }
+        }
         record.proxy.position.x = art.position.x;
         record.proxy.position.z = art.position.z;
         if (motion && art.visible) {
@@ -2106,7 +2138,8 @@ export const createWorldCombatActors = (options: {
               : Number.isFinite(elapsed)
                 ? elapsed / 1000
                 : motion.duration(animation);
-          const snap = frame.reducedMotion || !!record.snapPose;
+          const snap =
+            frame.reducedMotion || !!record.snapPose || (!!retreat && !record.retreat);
           // Recoil and block have their own guard at both ends. Crossfade the
           // authored centre into the fighter's current stance, including interruptions.
           const blendActions = !!motion.finishPoseBlend;
@@ -2124,17 +2157,27 @@ export const createWorldCombatActors = (options: {
             motion.root,
             record.yaw,
             frame.now,
-            snap || !walking,
+            snap || (!walking && !record.retreat),
           );
           const blendRecoil = animation === "hurt" && hit?.recoil === "blended";
           // A second impact can interrupt the first before the guard returns.
           const poseKey = animation === "hurt" ? `hurt-${hit?.at}` : animation;
+          // Sample the following cue on its own clock while the lunge and
+          // final pose ease back together. Contact always uses the sampled pose.
           const blending = record.pose(
             motion.root,
-            recovery ? "recovery" : blendActions || blendRecoil ? poseKey : walking,
+            record.retreat
+              ? "retreat"
+              : recovery
+                ? "recovery"
+                : blendActions || blendRecoil
+                  ? poseKey
+                  : walking,
             frame.now,
             snap ||
-              (blendActions ? timing?.contactAt === frame.now : !loop && !blendRecoil),
+              (blendActions
+                ? timing?.contactAt === frame.now
+                : !loop && !blendRecoil && !record.retreat),
             () => {
               if (walking && record.walk?.stride)
                 return motion.render("walk", seconds, true, record.walk.stride);
@@ -2186,7 +2229,7 @@ export const createWorldCombatActors = (options: {
               }
               return rendered;
             },
-            blendActions ? blendMs : undefined,
+            record.retreat?.duration ?? (blendActions ? blendMs : undefined),
           );
           if (blending) motion.finishPoseBlend?.();
           record.snapPose = false;
@@ -2369,6 +2412,7 @@ const finishStrike = (record: Fighter) => {
  * holds its last pose until the marker loads or the battle restores health. */
 const settleAction = (record: Fighter) => {
   finishStrike(record);
+  record.retreat = undefined;
   record.contactPose = undefined;
   record.release = undefined;
   record.reaction = undefined;
@@ -2503,6 +2547,7 @@ type Fighter = {
   contactPose?: { at: number; seconds: number; recoil?: PunchRecoil };
   release?: { effectId: string; position: Vector3 };
   approach?: Vector3;
+  retreat?: { from: Vector3; at: number; duration: number };
   deathAt?: number;
   arrival?: {
     fromId: string;
