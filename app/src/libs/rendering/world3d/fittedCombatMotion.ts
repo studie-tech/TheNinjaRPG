@@ -80,6 +80,7 @@ export const createFittedCombatMotion = async ({
   // Keep the tip outside the thigh and the loose side panel on impact.
   const upright =
     (blade?.profile === "axe" && !look.crowdWeapon) ||
+    blade?.profile === "fan" ||
     blade?.profile === "sickle" ||
     blade?.profile === "streamered-leaf-spear" ||
     blade?.clip === "Thrust" ||
@@ -510,9 +511,10 @@ const prepareBlade = (
   const male = look.body === "male";
   const axe = profile === "axe" && !look.crowdWeapon && !patrol;
   const sickle = profile === "sickle" && !look.crowdWeapon && !patrol;
+  const fan = profile === "fan" && !look.crowdWeapon && !patrol;
   const carried =
     grip &&
-    ((patrol && isPatrolGrip(grip)) ||
+    (((patrol || fan) && isPatrolGrip(grip)) ||
       (isFittedSlashWeapon(grip) &&
         (axe ||
           sickle ||
@@ -536,10 +538,10 @@ const prepareBlade = (
         name !== "idle" &&
         name !== "combat" &&
         name !== "walk" &&
-        (sickle || name !== "spellcast") &&
+        (sickle || fan || name !== "spellcast") &&
         name !== "hurt" &&
         name !== "die" &&
-        !(!patrol && sword && !axe && !sickle && name === "block"),
+        !(!patrol && sword && !axe && !fan && !sickle && name === "block"),
     )
   )
     throw new Error("Incompatible blade motion");
@@ -548,6 +550,7 @@ const prepareBlade = (
   let contactFrame = male ? 70 : 68;
   if (!sword) contactFrame = 82;
   else if (axe) contactFrame = male ? 68 : 65;
+  else if (fan) contactFrame = male ? 63 : 61;
   else if (sickle) contactFrame = male ? 62 : 61;
   // First sweep across a standing guard, sampled at 120 Hz. Distance is
   // centre separation in model metres before the actor scale is applied.
@@ -567,16 +570,19 @@ const prepareBlade = (
     seconds: contactFrame / 120,
     // Side-step around the leading wrist. A canted knife clears the hood
     // and thigh but reaches the guard slightly outside the centre line.
-    step: sickle
-      ? { female: 0.09 }
-      : field && !sword
-        ? { male: 0.055, female: 0.07 }
-        : undefined,
+    step:
+      fan && male
+        ? { male: 0.06, female: 0.09 }
+        : sickle || fan
+          ? { female: 0.09 }
+          : field && !sword
+            ? { male: 0.055, female: 0.07 }
+            : undefined,
     // The short head crosses the leading arm at a different depth on each guard.
     distance: (guard?: CharacterBody, cycle = 0) => {
-      // The short hook follows the moving arm, including the turn back into guard.
-      if (sickle && guard)
-        return sampleGuardSpacing(spacing[look.body][guard].sickle, cycle);
+      // The short cut follows the moving arm, including the turn back into guard.
+      if (guard && (sickle || fan))
+        return sampleGuardSpacing(spacing[look.body][guard][profile], cycle);
       // Reach the face under the fringe of the lower guard.
       if (field && !sword) return 1.15;
       if (guard === "female" && (field || profile === "streamered-leaf-spear"))
