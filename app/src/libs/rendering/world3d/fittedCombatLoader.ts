@@ -379,21 +379,34 @@ export const fitsSheathPair = (
   return volley && !!volleySheaths[body].get(right)?.includes(left);
 };
 
-// One drawn grip and a single left sheath release on separate paths.
+type BladeScene = "battle" | "ambush";
+
+// The main grip and left strap release separately during a fall.
 export const fitsBladePair = (
   body: SpriteAppearance["body"],
   primary: string,
   spare: string,
-) =>
-  (primary === "katana" &&
-    (spare === "dagger" ||
-      spare === "sword" ||
-      (body === "male" && spare === "katana"))) ||
-  (primary === "axe" && spare === "sword") ||
-  (primary === "sword" && spare === "dagger") ||
-  (body === "male" &&
+  scene: BladeScene = "battle",
+) => {
+  if (primary === "sword") {
+    if (spare === "dagger" || (body === "male" && spare === "sword")) return true;
+    if (scene !== "battle") return false;
+    return (
+      spare === "axe" ||
+      spare === "katana" ||
+      spare === "paired-daggers" ||
+      (body === "male" && (spare === "bow" || spare === "sickle" || spare === "whip"))
+    );
+  }
+  if (primary === "katana")
+    return (
+      spare === "dagger" || spare === "sword" || (body === "male" && spare === "katana")
+    );
+  return (
     spare === "sword" &&
-    (primary === "sword" || primary === "dagger"));
+    (primary === "axe" || (body === "male" && primary === "dagger"))
+  );
+};
 
 // Costumes may supply trousers. Floor contacts require a fitted shoe.
 export const hasCombatBase = (appearance: SpriteAppearance, stowed = false) =>
@@ -478,10 +491,7 @@ export const patrolWeapon = (appearance: SpriteAppearance) => {
     return profile;
 };
 
-export const primaryBlade = (
-  appearance: SpriteAppearance,
-  scene: "battle" | "ambush",
-) => {
+export const primaryBlade = (appearance: SpriteAppearance, scene: BladeScene) => {
   const { layers } = appearance;
   const grip = layers.find(({ slot }) => slot === "HAND_1");
   const spare = layers.find(({ slot }) => slot === "HAND_2");
@@ -524,7 +534,7 @@ export const primaryBlade = (
               part.profile !== "gloves" &&
               !(
                 part.mirror &&
-                fitsBladePair(appearance.body, grip.profile, part.profile)
+                fitsBladePair(appearance.body, grip.profile, part.profile, scene)
               )))),
     )
   )
@@ -539,7 +549,14 @@ const clearsSpare = (guard: SpriteAppearance, incoming: BattleBlade, drawn: bool
   guard.layers.every(({ slot, profile }) => {
     if (slot !== "HAND_2" || profile === "gloves" || profile === "armarmour")
       return true;
-    if (incoming === "axe") return drawn ? profile !== "dagger" : guard.body === "male";
+    if (incoming === "axe") {
+      if (!drawn) return guard.body === "male";
+      // The axe head passes through a high spare on the lower shoulder.
+      return (
+        profile !== "dagger" &&
+        (guard.body === "male" || profile === "sword" || profile === "paired-daggers")
+      );
+    }
     return incoming === "dagger" || profile === "dagger";
   });
 
