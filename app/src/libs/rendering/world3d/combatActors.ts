@@ -62,6 +62,7 @@ import {
 } from "@/libs/rendering/world3d/combatStar";
 import { createCombatSummons } from "@/libs/rendering/world3d/combatSummons";
 import {
+  encounterCut,
   loadFittedCombatMotion,
   outsideCut,
   primaryBlade,
@@ -2040,13 +2041,19 @@ export const createWorldCombatActors = (options: {
                 ) {
                   const cut =
                     bladeGuard === "fitted" &&
-                    !user.isAi &&
-                    !other.user.isAi &&
                     user.spriteAppearance &&
                     other.user.spriteAppearance
-                      ? outsideCut(user.spriteAppearance, other.user.spriteAppearance)
+                      ? !user.isAi && !other.user.isAi
+                        ? outsideCut(user.spriteAppearance, other.user.spriteAppearance)
+                        : other.fitted?.bladeTargets?.get(user.userId) === "fitted"
+                          ? encounterCut(
+                              user.spriteAppearance,
+                              other.user.spriteAppearance,
+                              user.isAi,
+                            )
+                          : undefined
                       : undefined;
-                  if (cut && record.timing.durationMs > 0)
+                  if (cut?.seconds !== undefined && record.timing.durationMs > 0)
                     record.timing.impact =
                       (cut.seconds * 1000) / record.timing.durationMs;
                   const contactAt =
@@ -2223,10 +2230,11 @@ export const createWorldCombatActors = (options: {
           if (
             timing.contactAt === frame.now &&
             defender &&
+            defender.recoveryPower === undefined &&
             record.fitted?.bladeTargets?.get(defender.id) === "fitted" &&
             user.spriteAppearance
           ) {
-            const blade = primaryBlade(user.spriteAppearance, "battle");
+            const blade = primaryBlade(user.spriteAppearance, "battle", user.isAi);
             const guard = records.get(defender.id);
             const highGuard =
               motion?.humanBody === "female" &&
@@ -2239,7 +2247,7 @@ export const createWorldCombatActors = (options: {
               // A queued counter can draw the other grip during recovery.
               const reply =
                 guard?.user.spriteAppearance &&
-                primaryBlade(guard.user.spriteAppearance, "battle");
+                primaryBlade(guard.user.spriteAppearance, "battle", guard.user.isAi);
               const armed =
                 guard?.visual?.motion?.bladeDistance ||
                 (options.fittedFighters === "live" && reply);

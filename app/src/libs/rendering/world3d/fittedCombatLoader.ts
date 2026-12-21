@@ -1187,6 +1187,68 @@ export const outsideCut = (
   }
 };
 
+// A drawn field guard presents the shoulder and face earlier than a
+// free hand. Approach along the outside edge and withdraw before the
+// returning weapon meets the other fighter's leading arm.
+export const encounterCut = (
+  attacker: SpriteAppearance,
+  guard: SpriteAppearance,
+  isAttackingNpc: boolean,
+): Partial<OutsideCut> | undefined => {
+  const grip = primaryBlade(attacker, "battle", isAttackingNpc);
+  if (isAttackingNpc) {
+    if (
+      grip === "frost-crescent-cleaver" ||
+      grip === "notched-field-blade" ||
+      grip === "sickle"
+    )
+      return { recoveryPower: 4 };
+    if (grip === "axe") return { recoveryPower: 2.4 };
+    return;
+  }
+  const low = guard.body === "female";
+  if (grip === "sickle") {
+    const arc =
+      attacker.body === "male"
+        ? low
+          ? { seconds: 53 / 120, distance: 0.725, lateral: 0.56 }
+          : { seconds: 51 / 120, distance: 0.76, lateral: 0.56 }
+        : low
+          ? { seconds: 58 / 120, distance: 0.755, lateral: 0.38 }
+          : { seconds: 52 / 120, distance: 0.77, lateral: 0.45 };
+    return { ...arc, approachPower: 4, recoveryPower: 4 };
+  }
+  if (grip === "axe") {
+    const arc =
+      attacker.body === "male"
+        ? low
+          ? { seconds: 69 / 120, distance: 0.975, lateral: 0.02 }
+          : { seconds: 61 / 120, distance: 1.1, lateral: 0.45 }
+        : low
+          ? { seconds: 58 / 120, distance: 0.98, lateral: 0.5 }
+          : { seconds: 61 / 120, distance: 1.1, lateral: 0.29 };
+    return { ...arc, approachPower: 4, recoveryPower: 2.4 };
+  }
+  if (grip === "club" || grip === "flail" || grip === "fan" || grip === "trident")
+    return { approachPower: 4, recoveryPower: 2.4 };
+  if (grip === "paired-daggers") return { recoveryPower: 4 };
+  if (grip === "dagger") {
+    if (guard.body === "female")
+      return attacker.body === "male"
+        ? { seconds: 82 / 120, distance: 1.13, lateral: 0.075 }
+        : { seconds: 82 / 120, distance: 1.064, lateral: 0.12 };
+    if (attacker.body === "female")
+      return { seconds: 82 / 120, distance: 1.114, lateral: 0.035 };
+    return { seconds: 82 / 120, distance: 1.2, lateral: 0 };
+  }
+  if (grip === "sword" || grip === "katana") {
+    // The short guard brings the forehead ahead of the long sweeping edge.
+    if (attacker.body === "female" && guard.body === "female")
+      return { seconds: 68 / 120, distance: 1.21, lateral: 0 };
+    return outsideCut(attacker, guard);
+  }
+};
+
 type BattleBlade = NonNullable<ReturnType<typeof primaryBlade>>;
 // These grips require a clear forearm on a free-handed defender.
 const requiresOpenGuard = (blade: BattleBlade) =>
