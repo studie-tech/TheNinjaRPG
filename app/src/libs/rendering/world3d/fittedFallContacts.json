@@ -451,6 +451,20 @@
       "talon-pauldrons": [
         342,
         459
+      ],
+      "jester-cap": [
+        109,
+        133,
+        499
+      ],
+      "long-sleeved-field-wrap": [
+        167,
+        272,
+        274
+      ],
+      "pyre-cowl": [
+        1205,
+        1325
       ]
     },
     "medium": {
@@ -880,6 +894,22 @@
       "talon-pauldrons": [
         168,
         267
+      ],
+      "jester-cap": [
+        63,
+        64,
+        81,
+        82,
+        371
+      ],
+      "long-sleeved-field-wrap": [
+        135,
+        148,
+        186
+      ],
+      "pyre-cowl": [
+        808,
+        862
       ]
     },
     "distant": {
@@ -1250,6 +1280,20 @@
         102,
         122,
         176
+      ],
+      "jester-cap": [
+        42,
+        43,
+        233
+      ],
+      "long-sleeved-field-wrap": [
+        67,
+        105,
+        106
+      ],
+      "pyre-cowl": [
+        514,
+        542
       ]
     }
   },

@@ -797,6 +797,165 @@ it("keeps the slung weapon with its matching unarmed uniform", () => {
   }
 });
 
+it("keeps the guard cloak or hand flames with the matching unarmed uniform", () => {
+  for (const look of [
+    {
+      body: "male",
+      parts: [
+        "loose-training-trousers",
+        "legarmour",
+        "footarmour",
+        "plate",
+        "armarmour",
+        "field-shoulder-guards",
+        "ragged-guard-sash",
+        "ragged-serpent-cloak",
+        "gloves",
+      ],
+      attachments: [
+        {
+          socket: "Head",
+          profile: "smooth-face-mask",
+          color: "gray",
+          secondary: "black",
+        },
+        {
+          socket: "Spine2",
+          profile: "long-field-scarf",
+          color: "gray",
+          secondary: "black",
+        },
+      ],
+      hair: { profile: "hair-high-spikes", color: "black" },
+    },
+    {
+      body: "male",
+      parts: [
+        "loose-field-trousers",
+        "boots",
+        "court-tailcoat",
+        "neck-wrap",
+        "fingerless-gloves",
+      ],
+      attachments: [
+        { socket: "Head", profile: "jester-cap", color: "gray", secondary: "black" },
+        {
+          socket: "RightHand",
+          profile: "single-hand-flames",
+          color: "gray",
+          secondary: "black",
+        },
+      ],
+      hair: { profile: "hair-messy", color: "black" },
+    },
+    {
+      body: "male",
+      parts: [
+        "loose-training-trousers",
+        "footarmour",
+        "long-sleeved-field-wrap",
+        "armarmour",
+        "ragged-guard-sash",
+        "ragged-serpent-cloak",
+        "gloves",
+      ],
+      attachments: [
+        { socket: "Head", profile: "void-cowl", color: "gray", secondary: "black" },
+        {
+          socket: "Spine2",
+          profile: "long-field-scarf",
+          color: "gray",
+          secondary: "black",
+        },
+        {
+          socket: "RightHand",
+          profile: "flame-fists",
+          color: "gray",
+          secondary: "black",
+        },
+        {
+          socket: "LeftHand",
+          profile: "flame-fists",
+          color: "gray",
+          secondary: "black",
+        },
+      ],
+      hair: null,
+    },
+    {
+      body: "male",
+      parts: [
+        "loose-training-trousers",
+        "boots",
+        "sleeved-segmented-cuirass",
+        "bound-shin-guards",
+        "ragged-guard-sash",
+        "ragged-serpent-cloak",
+        "scarf",
+        "wrapped-forearm-plates",
+        "gloves",
+      ],
+      attachments: [
+        { socket: "Head", profile: "field-cowl", color: "gray", secondary: "black" },
+        { socket: "Head", profile: "mask", color: "gray", secondary: "black" },
+      ],
+      hair: null,
+    },
+    {
+      body: "male",
+      parts: [
+        "pants",
+        "boots",
+        "cinder-mail",
+        "talon-pauldrons",
+        "neck-wrap",
+        "bound-shin-guards",
+        "ragged-guard-sash",
+        "ragged-serpent-cloak",
+        "wrapped-forearm-plates",
+        "gloves",
+      ],
+      attachments: [
+        { socket: "Head", profile: "pyre-cowl", color: "gray", secondary: "black" },
+        {
+          socket: "RightHand",
+          profile: "flame-fists",
+          color: "gray",
+          secondary: "black",
+        },
+        {
+          socket: "LeftHand",
+          profile: "flame-fists",
+          color: "gray",
+          secondary: "black",
+        },
+        { socket: "Spine2", profile: "pyre-scythe", color: "gray", secondary: "black" },
+      ],
+      hair: null,
+    },
+  ] as const) {
+    expect(fitsCombatOutfit(look)).toBe(true);
+    expect(
+      fitsCombatOutfit({
+        ...look,
+        attachments: [...look.attachments, ...look.attachments],
+      }),
+    ).toBe(false);
+    expect(fitsCombatOutfit(look, "drawn")).toBe(false);
+    expect(fitsCombatOutfit({ ...look, parts: look.parts.slice(0, -1) })).toBe(false);
+    expect(
+      fitsCombatOutfit({ ...look, hair: { profile: "hair-short", color: "black" } }),
+    ).toBe(false);
+    for (const item of look.attachments)
+      expect(
+        fitsCombatOutfit({
+          ...look,
+          attachments: look.attachments.filter((other) => other !== item),
+        }),
+      ).toBe(false);
+  }
+});
+
 it("checks the complete cloak or stole before gathering a long hem", () => {
   for (const outfit of [
     {

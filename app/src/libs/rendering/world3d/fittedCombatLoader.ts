@@ -567,6 +567,7 @@ export const guardSling = (items?: readonly FittedAttachment[]) => {
       (profile === "back-mounted-staff" ||
         profile === "back-polearm" ||
         profile === "swept-katana" ||
+        profile === "pyre-scythe" ||
         profile === "cask-hammer")
     )
       return profile;
@@ -585,8 +586,9 @@ export const wearsGuardArmour = (
   attachments?: readonly FittedAttachment[],
 ) =>
   body === "male"
-    ? parts.includes("plate") &&
-      !!attachments?.some(({ profile }) => profile === "relay-helm")
+    ? parts.includes("ragged-serpent-cloak") ||
+      (parts.includes("plate") &&
+        !!attachments?.some(({ profile }) => profile === "relay-helm"))
     : parts.includes("sleeved-segmented-cuirass") &&
       parts.includes("field-shoulder-guards");
 
@@ -1447,6 +1449,8 @@ export const loadFittedCombatMotion = async ({
             (isGuardRobe(profile) ||
               (appearance.body === "male"
                 ? isFieldGuardCoat(profile) ||
+                  profile === "sleeved-segmented-cuirass" ||
+                  profile === "cinder-mail" ||
                   profile === "single-shoulder-wrap" ||
                   profile === "tunic-499b33e637" ||
                   profile === "leather-work-apron"

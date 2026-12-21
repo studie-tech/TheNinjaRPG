@@ -274,7 +274,8 @@ export const createFittedCombatMotion = async ({
       look.parts.includes("armarmour") ||
       (!blade &&
         !look.throwingGuard &&
-        look.parts.includes("cellar-apron") &&
+        (look.parts.includes("cellar-apron") ||
+          look.parts.includes("ragged-serpent-cloak")) &&
         look.parts.includes("wrapped-forearm-plates"));
     const scarf = look.body === "male" && look.parts.includes("scarf");
     const maskedArmour =

@@ -332,8 +332,15 @@ const loadFittedLook = async (
     const animations = moves.flatMap((move) => move.animations);
     const hasThrowClip = animations.some((clip) => clip.name === "StarThrow");
     const throwMounts = throwingGuard || hasThrowClip;
+    // The hand effects follow the fingers, leaving both hands free to guard.
     const drawn =
-      actionClips && attachments?.find((part) => part.socket === "RightHand");
+      actionClips &&
+      attachments?.find(
+        (part) =>
+          part.socket === "RightHand" &&
+          part.profile !== "flame-fists" &&
+          part.profile !== "single-hand-flames",
+      );
     // A straight punch catches loose cheek locks before it meets the
     // guard. Keep them folded back for the entire unarmed exchange.
     const guarding =
@@ -476,6 +483,7 @@ const loadFittedLook = async (
         (body === "male"
           ? slots.some(isBladeUniform) || isPlateGuard(slots)
           : slots.includes("student-wrap-top") || slots.some(isSwordWrap)));
+    const looseCape = freeHands && watch && slots.includes("ragged-serpent-cloak");
     const fieldScarf =
       drawn?.profile === "ice-cleaver" ||
       (watch && attachments?.some(({ profile }) => profile === "long-field-scarf"));
@@ -548,8 +556,9 @@ const loadFittedLook = async (
         const coveredCloak =
           watch &&
           slots.includes("ragged-serpent-cloak") &&
-          drawn?.profile === "dagger";
-        if (coveredCloak) item.mesh.position.z -= 0.022;
+          (!drawn || drawn.profile === "dagger");
+        if (coveredCloak)
+          item.mesh.position.z -= looseCape && detail === "distant" ? 0.024 : 0.022;
         if (
           detail === "distant" &&
           (drawn?.profile === "leaf-spear" ||
@@ -1133,7 +1142,9 @@ const loadFittedLook = async (
       staff
         ? "staff"
         : watch
-          ? "watch"
+          ? looseCape
+            ? "cloaked-guard"
+            : "watch"
           : cinchSash
             ? "sash"
             : narrowCloak
@@ -1187,6 +1198,8 @@ const loadFittedLook = async (
       guardHood,
       watch,
       sleeves,
+      looseCape,
+      strapped: looseCape && !!sling,
       fieldScarf,
       guardBrim,
       robeVolley,
@@ -1286,6 +1299,7 @@ export const createFittedLook = async (
       ? (ranges["hooded-cloak"] ?? ranges.cloak)
       : visible.stowedGear
         ? (ranges["hooded-cloak"] ??
+          (visible.watch ? ranges["ragged-serpent-cloak"] : undefined) ??
           ranges["wind-mantle"] ??
           ranges["crosswind-stole"] ??
           ranges["plain-travel-cloak"] ??
@@ -1344,6 +1358,7 @@ export const createFittedLook = async (
             highStole: !!ranges["crosswind-stole"],
             tails: panels,
             rightFold: look.body === "female",
+            strapped: visible.strapped,
             braceHem: visible.grip === "caged-crystal-staff",
           })
         : undefined;
@@ -1492,7 +1507,9 @@ export const createFittedLook = async (
             : undefined,
           gather,
           contact === "fall" ? phase : 0,
-          motion === "punch" && visible.sleeves ? phase : undefined,
+          motion === "punch" && (visible.sleeves || visible.looseCape)
+            ? phase
+            : undefined,
         );
         for (const drop of visible.releases)
           drop(
