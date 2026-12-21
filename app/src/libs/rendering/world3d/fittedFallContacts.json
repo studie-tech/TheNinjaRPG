@@ -218,6 +218,7 @@
         328,
         329,
         345,
+        347,
         402,
         407
       ],
@@ -228,7 +229,9 @@
         238
       ],
       "hanging-side-sash": [
+        34,
         96,
+        98,
         118
       ],
       "watch-pauldrons": [
@@ -253,6 +256,46 @@
       "headwear-6f101bada9": [
         108,
         133
+      ],
+      "conical-travel-hat": [
+        269,
+        270,
+        271,
+        272,
+        273
+      ],
+      "flare-pauldrons": [
+        461,
+        612,
+        615,
+        616
+      ],
+      "ember-cowl": [
+        1089,
+        1127,
+        1165
+      ],
+      "water-wrap-tunic": [
+        167,
+        272,
+        274
+      ],
+      "tide-cowl": [
+        241,
+        242,
+        265
+      ],
+      "dusk-visor": [
+        172,
+        173,
+        219
+      ],
+      "field-armguards": [
+        202
+      ],
+      "field-wrap-trousers": [
+        75,
+        88
       ]
     },
     "medium": {
@@ -463,6 +506,7 @@
         218,
         229,
         231,
+        233,
         236,
         273,
         277
@@ -474,7 +518,9 @@
       ],
       "hanging-side-sash": [
         30,
+        34,
         74,
+        76,
         96
       ],
       "watch-pauldrons": [
@@ -496,6 +542,45 @@
       "headwear-6f101bada9": [
         63,
         82
+      ],
+      "conical-travel-hat": [
+        178,
+        179,
+        180,
+        181
+      ],
+      "flare-pauldrons": [
+        233,
+        318,
+        321,
+        322
+      ],
+      "ember-cowl": [
+        700,
+        718,
+        736
+      ],
+      "tide-cowl": [
+        144,
+        145,
+        162
+      ],
+      "water-wrap-tunic": [
+        135,
+        148,
+        186
+      ],
+      "field-armguards": [
+        130
+      ],
+      "field-wrap-trousers": [
+        43
+      ],
+      "dusk-visor": [
+        93,
+        94,
+        127,
+        128
       ]
     },
     "distant": {
@@ -683,6 +768,8 @@
       ],
       "hanging-side-sash": [
         22,
+        23,
+        25,
         38
       ],
       "watch-pauldrons": [
@@ -693,6 +780,7 @@
         323
       ],
       "field-sash-pouch": [
+        78,
         82,
         83,
         90,
@@ -712,6 +800,39 @@
       ],
       "loose-training-trousers": [
         26
+      ],
+      "conical-travel-hat": [
+        102,
+        103,
+        104,
+        105
+      ],
+      "flare-pauldrons": [
+        114,
+        159
+      ],
+      "ember-cowl": [
+        408,
+        422,
+        436
+      ],
+      "water-wrap-tunic": [
+        67,
+        105,
+        106
+      ],
+      "tide-cowl": [
+        71,
+        82
+      ],
+      "field-wrap-trousers": [
+        26
+      ],
+      "field-armguards": [
+        54
+      ],
+      "dusk-visor": [
+        60
       ]
     }
   },

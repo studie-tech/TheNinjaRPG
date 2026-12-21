@@ -42,6 +42,7 @@ import {
 } from "@/libs/rendering/world3d/fittedClothing";
 import references from "@/libs/rendering/world3d/fittedClothing.json";
 import {
+  isBladeUniform,
   isFieldGuardCoat,
   isFlatCarry,
   isLongCarry,
@@ -383,7 +384,13 @@ const loadFittedLook = async (
     const cinchSash = stowedGear && throws && body === "male" && slots.includes("sash");
     const watch =
       drawn?.profile === "streamered-leaf-spear" ||
-      (stowedGear && body === "male" && slots.some(isFieldGuardCoat));
+      (body === "male" &&
+        ((stowedGear && slots.some(isFieldGuardCoat)) ||
+          (!!combatHeight &&
+            !!drawn &&
+            !patrol &&
+            !crowdWeapon &&
+            slots.some(isBladeUniform))));
     const fieldScarf =
       watch && attachments?.some(({ profile }) => profile === "long-field-scarf");
     const guardHood =
@@ -453,7 +460,7 @@ const loadFittedLook = async (
       )
         item.mesh.translateX(0.004);
       if (
-        patrol &&
+        (patrol || watch) &&
         body === "male" &&
         socketItem.socket === "RightHand" &&
         socketItem.profile === "dagger"
@@ -1174,6 +1181,9 @@ export const createFittedLook = async (
       if (phase !== undefined)
         for (const item of visible.carried) {
           item.animate?.(phase, motion);
+          // Keep the fire ring on the ground while the fighter falls.
+          if (item.socket === "Ground" && item.profile === "flame-aura" && visible.grip)
+            item.mesh.position.y = -scene.position.y / scene.scale.y;
           if (shoulder && foot && item.mesh.name === "Beard")
             clearThrowBeard(item.mesh, shoulder.getWorldPosition(foot));
         }

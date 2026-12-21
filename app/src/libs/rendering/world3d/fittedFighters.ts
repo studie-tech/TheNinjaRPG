@@ -199,6 +199,15 @@ const fieldUniforms = new Set([
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:open-toe-training-sandals|HAND:fingerless-gloves|HEAD:rounded-hood|FACE:mask|CHEST:spiral-scout-wrap|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|NECKLACE:scarf",
 ]);
 const encounterUniforms = new Set([
+  "male|body:body|head:head-hard|hair:hair-tied|legs:field-wrap-trousers|feet:open-toe-training-sandals|CHEST:ragged-wrap-tunic|HAND_1:katana|HAND:fingerless-gloves",
+  "male|body:body|head:head-hard|hair:hair-low-spikes|legs:field-wrap-trousers|feet:open-toe-training-sandals|CHEST:ragged-wrap-tunic|HEAD:hood|FACE:mask|HAND_1:dagger|HAND:fingerless-gloves|NECKLACE:neck-wrap",
+  "male|body:body|head:head-hard|HEAD:conical-travel-hat|CHEST:tunic-43ca6c36b9|legs:loose-training-trousers|feet:boots|NECK:neck-wrap|HAND_1:katana|BELT:ragged-guard-sash",
+  "male|body:body|head:head-hard|hair:hair-low-spikes|legs:training-wrap-trousers|CHEST:segmented-field-vest|HEAD:rounded-hood|FACE:smooth-face-mask|feet:footarmour|LEGS:legarmour|HANDS:fingerless-gloves|ARMS:field-armguards|BELT:field-sash-pouch|HAND_1:katana|SHOULDER:field-shoulder-guards",
+  "male|body:body|head:head-hard|feet:boots|LEGS:pants|CHEST:tunic-26461ceca3|HEAD:headwear-43568c5d3f|BELT:sash|HAND:gloves|HAND_1:katana|FACE:hood-sack|AURA:flame-aura|EYES:glowing-eyes",
+  "male|body:body|head:head-hard|legs:pants|feet:boots|CHEST:water-wrap-tunic|HEAD:hood|FACE:mask|HAND:gloves|HAND_1:dagger",
+  "male|body:body|head:head-soft|hair:hair-high-spikes|legs:loose-training-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:smooth-face-mask|FOREARMS:armarmour|SASH:hanging-side-sash|HAND_1:katana",
+  "male|body:body|head:head-soft|hair:hair-high-spikes|legs:field-wrap-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:smooth-face-mask|SHOULDERS:left-lapped-pauldron|FOREARMS:armarmour|HAND:gloves|HAND_1:katana",
+  "male|body:body|head:head-soft|hair:hair-topknot|legs:loose-training-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:smooth-face-mask|FOREARMS:armarmour|HAND:gloves|SASH:hanging-side-sash|HAND_1:katana",
   ...fieldUniforms,
   "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:sandals|CHEST:tunic-aad010a02b|NECKLACE:scarf|HAND:gloves|HEAD:headband|BELT:belt",
   "male|body:shadow-body|head:shadow-head|legs:panelled-field-trousers|feet:shoes-9c8907d1e0|CHEST:sleeved-segmented-cuirass|ARMS:padded-forearm-plates|SHOULDERS:field-shoulder-guards|HEAD:rounded-hood|WAIST:draped-field-tabard|BACK:long-field-scarf|NECK:low-neck-wrap|HAND_1:streamered-leaf-spear|FACE:mask|HANDS:gloves|EYES:glowing-eyes",
@@ -340,7 +349,7 @@ export const liveFighterActions = (
   ) {
     if (!users) return;
     const drawn = liveBladePlan(user, appearance, users, before, isDrawn);
-    if (drawn) return drawn;
+    if (drawn || user.isAi) return drawn;
     // Keep both hands free while the weapons are on their straps. A
     // later slash requires a hand-held grip and its own timing.
     if (
@@ -483,7 +492,7 @@ const liveBladePlan = (
   previous?: FighterPlan,
   lastCue?: string,
 ) => {
-  const blade = primaryBlade(appearance, "battle");
+  const blade = primaryBlade(appearance, "battle", user.isAi);
   if (
     !blade ||
     combatFootprintRadius(user) ||
@@ -635,7 +644,7 @@ export const replayFighterActions = (
         uniform: fieldOpponent(user),
         appearance: spriteAppearance,
         star: starLoadout(spriteAppearance),
-        blade: primaryBlade(spriteAppearance, "battle"),
+        blade: primaryBlade(spriteAppearance, "battle", user.isAi),
         health: curHealth,
         damaged: false,
         seen: 0,
