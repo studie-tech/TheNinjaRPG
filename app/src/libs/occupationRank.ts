@@ -2,6 +2,7 @@ import type { ItemRarity } from "@/drizzle/constants";
 import type { RewardItemRoll } from "@/libs/rewards";
 import { calculatePercent } from "@/utils/math";
 
+/** Hunting and gathering share the drop pool shape. Quest payouts also need the tracking flag for missed rolls. */
 export type RankDropCandidate = {
   id: string;
   name: string;
