@@ -65,12 +65,15 @@ describe("objective action guide", () => {
       />,
     );
 
-  it("replaces protection instructions with one completion check", () => {
+  it("keeps the defense conditions with one result above the reward", () => {
     const objective = AllObjectives.parse({
       id: "protect",
       task: "protect_ally",
       allyAIs: [{ ids: ["guide"] }],
-      opponentAIs: [{ ids: ["raider"] }],
+      opponentAIs: [{ ids: ["raider"] }, { ids: ["archer"] }],
+      victoryCondition: "Survive rounds",
+      survivalRounds: 1,
+      reward_money: 25,
     });
     const card = (done: boolean, target?: number) => (
       <Objective
@@ -83,12 +86,17 @@ describe("objective action guide", () => {
       />
     );
     const view = render(card(false));
-    expect(view.getByText(/Keep every protected ally alive/)).toBeTruthy();
-    view.rerender(card(true));
-    expect(view.queryByText(/Keep every protected ally alive/)).toBeNull();
-    expect(view.getByLabelText("Done")).toBeTruthy();
-    view.rerender(card(true, 1));
-    expect(view.getByLabelText("Done")).toBeTruthy();
+    const goal = "Keep every ally alive. Defeat 2 waves or survive 1 round.";
+    expect(view.getByText(goal)).toBeTruthy();
+    expect(view.queryByText("Defense successful")).toBeNull();
+    for (const target of [undefined, 1]) {
+      view.rerender(card(true, target));
+      expect(view.getByLabelText("Done")).toBeTruthy();
+      expect(view.getByText(goal)).toBeTruthy();
+      expect(view.container.textContent).toContain(
+        `Defense successful${goal}Claim 25 ryo`,
+      );
+    }
   });
 
   it.each([false, true])(
@@ -122,6 +130,9 @@ describe("objective action guide", () => {
         />,
       );
       expect(view.getByText("Defense failed")).toBeTruthy();
+      expect(!!view.queryByText("Keep every ally alive. Defeat all attackers.")).toBe(
+        !compact,
+      );
       expect(view.queryByLabelText("Done")).toBeNull();
       expect(view.container.querySelector(".lucide-gift")).toBeNull();
       expect(view.queryByRole("button")).toBeNull();

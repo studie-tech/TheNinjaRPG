@@ -4,6 +4,7 @@ import { useSetAtom } from "jotai";
 import {
   Check,
   CircleHelp,
+  CircleX,
   Gift,
   Hourglass,
   Loader2,
@@ -167,7 +168,9 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     ) : null;
 
   // A failed defense counts as done to advance its branch, but earns no reward.
-  const failedDefense = parsed.task === "protect_ally" && done && status?.recentlyDied;
+  const defense = parsed.task === "protect_ally" ? parsed : undefined;
+  const defenseDone = defense && done;
+  const failedDefense = defenseDone && status?.recentlyDied;
   const hasObjectiveReward = done && !failedDefense && hasReward(parsed);
   const hasRewardWaiting = hasObjectiveReward && canCollect;
   const canClaim =
@@ -179,7 +182,15 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
 
   const isCompact = props.compact && done && !hasRewardWaiting && !canRetryBattle;
   const completionIndicator = failedDefense ? (
-    <span className="text-destructive text-sm font-medium">Defense failed</span>
+    <span className="text-destructive inline-flex items-center gap-1 text-sm font-semibold">
+      <CircleX className="size-4 shrink-0" aria-hidden="true" />
+      Defense failed
+    </span>
+  ) : defense && !isCompact ? (
+    <span className="inline-flex items-center gap-1 text-sm font-semibold text-green-700 dark:text-green-400">
+      <Check className="size-5 shrink-0" aria-label="Done" />
+      Defense successful
+    </span>
   ) : (
     <Check
       className={cn("stroke-green-500", isCompact ? "h-5 w-5 shrink-0" : "h-10 w-10")}
@@ -187,7 +198,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     />
   );
   const indicatorIcons = (
-    <div className="flex flex-col items-center gap-1">
+    <div className={cn("flex items-center gap-1", !defense && "flex-col")}>
       {!parseResult.success && userData?.role !== "USER" && (
         <div className="rounded-md border-2 border-red-500 p-1 text-center font-bold text-red-500 text-xs">
           Invalid
@@ -292,7 +303,22 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
               {lessonText}
             </p>
           )}
-          {goalTarget !== undefined && (
+          {/* A defense has no numeric goal bar. Keep its conditions beside the result, above any claim. */}
+          {defense && (
+            <div className="pt-1 pr-3 text-sm">
+              {done && indicatorIcons}
+              <p>
+                Keep every ally alive.{" "}
+                {defense.opponentAIs?.length > 1
+                  ? `Defeat ${defense.opponentAIs.length} waves`
+                  : "Defeat all attackers"}
+                {defense.victoryCondition === "Survive rounds" &&
+                  ` or survive ${defense.survivalRounds} ${defense.survivalRounds === 1 ? "round" : "rounds"}`}
+                .
+              </p>
+            </div>
+          )}
+          {goalTarget !== undefined && !defenseDone && (
             <div className="flex flex-row items-center gap-2 pr-3">
               <div className="grow">
                 {goalTarget > 0 && (
@@ -366,7 +392,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                   </div>
                 )}
               </div>
-              <div>{indicatorIcons}</div>
+              {!defenseDone && <div>{indicatorIcons}</div>}
             </div>
           )}
           {canClaim && (
@@ -457,20 +483,6 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
               Win a Kessen match against {KESSEN_NPC_NAMES[parsed.npcKey]}, played at{" "}
               {parsed.tier.charAt(0) + parsed.tier.slice(1).toLowerCase()} difficulty.
             </QuestChallengeAction>
-          )}
-          {parsed.task === "protect_ally" &&
-            done &&
-            goalTarget === undefined &&
-            !located &&
-            indicatorIcons}
-          {parsed.task === "protect_ally" && !done && (
-            <p className="mt-2 text-sm">
-              Keep every protected ally alive and{" "}
-              {parsed.victoryCondition === "Survive rounds"
-                ? `survive ${parsed.survivalRounds} ${parsed.survivalRounds === 1 ? "round" : "rounds"} or defeat all attackers`
-                : "defeat all attackers"}
-              .
-            </p>
           )}
           {canRetryBattle && (
             <div className="mt-2 flex flex-row items-center justify-end">
