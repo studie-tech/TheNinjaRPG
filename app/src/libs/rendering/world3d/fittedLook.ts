@@ -43,8 +43,8 @@ import {
 import references from "@/libs/rendering/world3d/fittedClothing.json";
 import {
   guardSling,
-  isBattlePole,
   isBladeUniform,
+  isEncounterWeapon,
   isFieldGuardCoat,
   isFlatCarry,
   isGuardRobe,
@@ -377,13 +377,17 @@ const loadFittedLook = async (
     const freeHands =
       !!combatHeight && !drawn && !throwMounts && !patrol && !crowdWeapon;
     const sleeves = freeHands && slots.some(isGuardRobe);
-    const sling = freeHands && body === "male" ? guardSling(attachments) : undefined;
+    const sling =
+      (freeHands || drawn?.profile === "cinder-sabre") && body === "male"
+        ? guardSling(attachments)
+        : undefined;
     // The fan pins the upper locks clear of the cheek. Leave the length
     // below it to trail the head turn as the opposite wrist comes up.
     const pinnedLocks = sleeves && choice?.profile === "hair-flowing";
     const gatherLocks =
       (sling === "swept-katana" && choice?.profile === "hair-low-knot") ||
       staff ||
+      drawn?.profile === "sword-arming" ||
       (sleeves && body === "female" && !slots.includes("ceremonial-wrap")) ||
       (drawn?.profile === "katana" &&
         slots.includes("lacquer-pauldrons") &&
@@ -459,7 +463,7 @@ const loadFittedLook = async (
     const watch =
       !!sling ||
       sleeves ||
-      isBattlePole(drawn?.profile) ||
+      isEncounterWeapon(drawn?.profile) ||
       drawn?.profile === "streamered-leaf-spear" ||
       drawn?.profile === "ice-katana" ||
       (stowedGear &&
@@ -523,8 +527,12 @@ const loadFittedLook = async (
           (socketItem.profile === "long-field-scarf" && (carrier || mantle)),
         carrier,
       });
-      if (combatHeight && sling && socketItem.profile === sling)
+      if (combatHeight && sling && socketItem.profile === sling) {
+        // Keep the shaft outside the mantle, with only the post through the cloth.
+        if (drawn?.profile === "cinder-sabre" && sling === "back-polearm" && mantle)
+          item.mesh.position.add(new Vector3(0.026, 0, -0.072));
         releases.push(bindBackFall(item.mesh, sling, combatHeight));
+      }
       // Centre the gauge between the raised wrists and seat the scarf inside the cuff.
       if (watch && drawn?.profile === "dagger" && socketItem.profile === "crown-tags")
         item.mesh.position.x -= 0.034;
@@ -542,7 +550,12 @@ const loadFittedLook = async (
           slots.includes("ragged-serpent-cloak") &&
           drawn?.profile === "dagger";
         if (coveredCloak) item.mesh.position.z -= 0.022;
-        if (detail === "distant" && drawn?.profile === "leaf-spear")
+        if (
+          detail === "distant" &&
+          (drawn?.profile === "leaf-spear" ||
+            drawn?.profile === "cinder-sabre" ||
+            drawn?.profile === "weapon-c3921731e5")
+        )
           item.mesh.position.z -= 0.003;
         if (watch && slots.includes("plate")) item.mesh.rotation.x -= 0.075;
         if (watch && carrier && detail === "distant") item.mesh.position.y -= 0.007;
@@ -1279,7 +1292,8 @@ export const createFittedLook = async (
           (visible.watch && ranges["ceremonial-wrap"] ? ranges.cloak : undefined))
         : visible.watch
           ? (ranges["ragged-serpent-cloak"] ??
-            (ranges["celestial-wrap"] && ranges["plain-travel-cloak"]) ??
+            ((ranges["celestial-wrap"] ?? ranges["shoulders-4844969b1d"]) &&
+              ranges["plain-travel-cloak"]) ??
             ranges["backwear-a82035900a"] ??
             ranges["reef-mantle"] ??
             ranges.cloak)
@@ -1324,7 +1338,7 @@ export const createFittedLook = async (
             skirt,
             // The embroidered hem rests on the outer cloak, like a layered sash.
             sash:
-              isBattlePole(visible.grip) && ranges["celestial-wrap"] && layer
+              isEncounterWeapon(visible.grip) && ranges["celestial-wrap"] && layer
                 ? skirt
                 : sash,
             highStole: !!ranges["crosswind-stole"],

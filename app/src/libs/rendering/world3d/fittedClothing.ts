@@ -611,7 +611,8 @@ const fitClothing = (
     // Gather the cloak between the pauldrons so the rising arm passes beside it.
     const reef = layerRanges["reef-mantle"];
     const wrapCloak =
-      layerRanges["celestial-wrap"] && layerRanges["plain-travel-cloak"];
+      (layerRanges["celestial-wrap"] || layerRanges["shoulders-4844969b1d"]) &&
+      layerRanges["plain-travel-cloak"];
     const cape = layerRanges["ragged-serpent-cloak"] ?? wrapCloak ?? reef;
     if (
       cape &&
@@ -642,12 +643,21 @@ const fitClothing = (
       }
     // Keep the fringe below the hood as the leading arm crosses the face.
     const fringe = layerRanges["ranger-fringe"];
+    const maskedFringe =
+      fringe && layers.some((x) => x.userData.profile === "ragged-wrap-tunic");
     if (fringe)
       for (let i = fringe.start; i < fringe.start + fringe.count; i++) {
         const x = pos.getX(i);
+        if (maskedFringe)
+          pos.setZ(
+            i,
+            pos.getZ(i) - 0.02 * MathUtils.smoothstep(Math.abs(x), 0.135, 0.16),
+          );
         pos.setY(
           i,
-          pos.getY(i) - 0.025 * MathUtils.smoothstep(Math.abs(x), 0.09, 0.13),
+          pos.getY(i) -
+            0.025 * MathUtils.smoothstep(Math.abs(x), 0.09, 0.13) -
+            (maskedFringe ? 0.015 * MathUtils.smoothstep(Math.abs(x), 0.135, 0.16) : 0),
         );
       }
     // Seat the buckle inside the armoured glove as the forearm drops.
@@ -701,6 +711,21 @@ const fitClothing = (
       for (let i = pouch.start; i < pouch.start + pouch.count; i++) {
         const z = pos.getZ(i);
         if (z < -0.072) pos.setZ(i, z + (-0.072 - z) * 0.6);
+      }
+    // Sweep the quills down the arm, leaving their bases on the shoulder.
+    const quills = layerRanges["quill-mantle"] ?? layerRanges["talon-pauldrons"];
+    if (quills)
+      for (let i = quills.start; i < quills.start + quills.count; i++) {
+        const x = pos.getX(i),
+          y = pos.getY(i),
+          z = pos.getZ(i);
+        const sweep = MathUtils.smoothstep(y, 0.727, 0.845);
+        pos.setXYZ(
+          i,
+          x + Math.sign(x) * sweep * 0.018,
+          y - 0.063 * sweep,
+          z - 0.035 * sweep,
+        );
       }
     // Tilt the long shoulder crystals away from the rising hood.
     const crystal = layerRanges["crystal-guardian-armor"];

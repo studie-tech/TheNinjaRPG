@@ -196,8 +196,44 @@ for (const [profile, body, counts] of [
       [126, 114],
     ],
   ],
+  [
+    "notched-field-blade",
+    "male",
+    [
+      [256, 222],
+      [160, 126],
+      [88, 76],
+    ],
+  ],
+  [
+    "sword-arming",
+    "male",
+    [
+      [536, 388],
+      [360, 244],
+      [148, 108],
+    ],
+  ],
+  [
+    "cinder-sabre",
+    "male",
+    [
+      [178, 144],
+      [158, 124],
+      [98, 86],
+    ],
+  ],
+  [
+    "weapon-c3921731e5",
+    "male",
+    [
+      [422, 388],
+      [308, 274],
+      [150, 138],
+    ],
+  ],
 ] as const) {
-  it(`seats the ${body} ${profile} on the pole grip and leaves the back mount on the strap`, () => {
+  it(`seats the ${body} ${profile} in the hand and leaves the back mount on the strap`, () => {
     const staff = { ...sword, profile, secondary: "gold", trim: "gold" } as const;
     expect(drawFittedBlade([staff], "Slash")).toEqual([staff]);
     for (const [total, held] of counts) {

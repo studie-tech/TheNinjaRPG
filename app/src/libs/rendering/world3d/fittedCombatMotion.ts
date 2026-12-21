@@ -30,8 +30,8 @@ import blocks from "@/libs/rendering/world3d/fittedBlocks.json";
 import actions from "@/libs/rendering/world3d/fittedCasters.json";
 import {
   fitsBladePair,
-  isBattlePole,
   isBladeUniform,
+  isEncounterWeapon,
   isGuardRobe,
   isPlateGuard,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
@@ -86,7 +86,7 @@ export const createFittedCombatMotion = async ({
     blade?.profile === "fan" ||
     blade?.profile === "sickle" ||
     blade?.profile === "whip" ||
-    isBattlePole(blade?.profile) ||
+    isEncounterWeapon(blade?.profile) ||
     blade?.profile === "streamered-leaf-spear" ||
     blade?.profile === "ice-cleaver" ||
     blade?.profile === "ice-katana" ||
@@ -584,18 +584,24 @@ const prepareBlade = (
     !patrol &&
     !look.crowdWeapon &&
     (look.parts.some(isBladeUniform) || isPlateGuard(look.parts));
-  const pole =
+  const encounter =
     !patrol && !look.crowdWeapon
-      ? items.find((p) => p.socket === "RightStow" && isBattlePole(p.profile))?.profile
+      ? items.find((p) => p.socket === "RightStow" && isEncounterWeapon(p.profile))
+          ?.profile
       : undefined;
-  const staff = pole === "caged-crystal-staff";
+  const staff = encounter === "caged-crystal-staff";
   const primary = items.filter(
     (item) =>
       item !== mirror &&
       item !== shield &&
       item !== spare &&
       !(
-        pole === "patrol-leaf-spear" &&
+        encounter === "cinder-sabre" &&
+        item.profile === "back-polearm" &&
+        item.socket === "Spine2"
+      ) &&
+      !(
+        encounter === "patrol-leaf-spear" &&
         item.socket === "LeftForeArm" &&
         item.profile === "riveted-roundshield"
       ) &&
@@ -613,7 +619,10 @@ const prepareBlade = (
         look.parts.includes("ragged-wrap-tunic")
       ) &&
       !(
-        (spare?.profile === "ice-cleaver" || field) &&
+        (spare?.profile === "ice-cleaver" ||
+          field ||
+          encounter === "cinder-sabre" ||
+          encounter === "notched-field-blade") &&
         item.profile === "frayed-shoulder-mantle"
       ) &&
       !(item.profile === "flame-aura" && look.parts.includes("flare-pauldrons")) &&
@@ -621,7 +630,7 @@ const prepareBlade = (
         item.profile === "long-field-scarf" &&
         items.some(
           (p) =>
-            isBattlePole(p.profile) ||
+            isEncounterWeapon(p.profile) ||
             p.profile === "streamered-leaf-spear" ||
             p.profile === "ice-katana" ||
             p.profile === "paired-katana" ||
@@ -656,7 +665,7 @@ const prepareBlade = (
         (axe ||
           sickle ||
           grip.profile === "katana" ||
-          pole === grip.profile ||
+          encounter === grip.profile ||
           (male &&
             !patrol &&
             (grip.profile === "great-katana" ||
@@ -716,6 +725,7 @@ const prepareBlade = (
   else if (profile === "ice-katana") contactFrame = 71;
   else if (profile === "ice-cleaver") contactFrame = 65;
   else if (axe) contactFrame = male ? 68 : 65;
+  else if (profile === "notched-field-blade") contactFrame = 62;
   else if (spear) contactFrame = 69;
   else if (fan) contactFrame = male ? 63 : 61;
   else if (whip) contactFrame = male ? 72 : 70;
@@ -770,7 +780,9 @@ const prepareBlade = (
                 ? { female: 0.09 }
                 : field && !sword
                   ? { male: 0.055, female: 0.07 }
-                  : undefined,
+                  : profile === "notched-field-blade"
+                    ? { male: 0.26, female: 0.28 }
+                    : undefined,
     // The short head crosses the leading arm at a different depth on each guard.
     distance: (guard?: CharacterBody, cycle = 0) => {
       // The short cut follows the moving arm, including the turn back into guard.
@@ -788,6 +800,10 @@ const prepareBlade = (
         return sampleGuardSpacing(spacing[look.body][guard][profile], cycle);
       // Reach the face under the fringe of the lower guard.
       if (profile === "paired-katana") return 1;
+      if (profile === "notched-field-blade") return guard === "female" ? 0.8 : 0.87;
+      if (profile === "sword-arming") return guard === "female" ? 1.09 : 1.01;
+      if (profile === "cinder-sabre") return guard === "female" ? 1.03 : 0.96;
+      if (profile === "weapon-c3921731e5") return guard === "female" ? 1.23 : 1.246;
       if (profile === "leaf-spear" && !male) return guard === "female" ? 1.2 : 1.14;
       if (profile === "jewel-staff") return guard === "female" ? 1.16 : 1.09;
       if (profile === "elemental-staff") return guard === "female" ? 1.18 : 1.11;
