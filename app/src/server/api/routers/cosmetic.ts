@@ -16,6 +16,7 @@ import {
 } from "@/queries/cosmetic";
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import { consumeUserItemAtomically } from "@/server/utils/concurrency";
+import { recordItemHistory, stackHistory } from "@/server/utils/itemHistory";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 
 export const cosmeticRouter = createTRPCRouter({
@@ -58,6 +59,11 @@ export const cosmeticRouter = createTRPCRouter({
               where: [cosmeticSourceGuard(ctx.userId, source.itemId)],
             });
             if (!consumed) throw rejected;
+            await recordItemHistory(
+              tx,
+              stackHistory(source, "CONSUME", 1, "Cosmetic unlock"),
+              true,
+            );
           }),
         );
       } catch (error) {

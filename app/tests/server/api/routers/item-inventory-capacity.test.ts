@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import {
   actionLog,
   item,
+  itemHistory,
   itemLoadout,
   itemPurchaseCounter,
   userData,
@@ -50,6 +51,7 @@ describeWithDatabase("equipped items and backpack capacity", () => {
   beforeEach(async () => {
     await resetTables(
       actionLog,
+      itemHistory,
       itemPurchaseCounter,
       itemLoadout,
       userItem,
@@ -259,7 +261,10 @@ describeWithDatabase("equipped items and backpack capacity", () => {
 
   it("sells hidden items to content staff only while they play as staff", async () => {
     const db = await getTestDatabase();
-    await db.update(item).set({ hidden: true }).where(eq(item.id, "backpack-item"));
+    await db
+      .update(item)
+      .set({ hidden: true, trackHistory: true })
+      .where(eq(item.id, "backpack-item"));
     await db
       .update(userData)
       .set({ role: "CONTENT", playsAsPlayer: true })
@@ -279,6 +284,9 @@ describeWithDatabase("equipped items and backpack capacity", () => {
     // Players never see unreleased items in the shop, so a staff purchase is audited.
     expect(await db.select().from(actionLog)).toMatchObject([
       { userId, tableName: "user", relatedId: userId },
+    ]);
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      { userId, itemId: input.itemId, kind: "PURCHASE", quantity: 1 },
     ]);
   });
 
