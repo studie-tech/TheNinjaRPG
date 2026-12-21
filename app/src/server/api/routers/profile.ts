@@ -1673,7 +1673,13 @@ export const profileRouter = createTRPCRouter({
     .meta({
       mcp: { description: "Update user profile data (content editors)" },
     })
-    .input(z.object({ id: z.string(), data: updateUserSchema }))
+    .input(
+      z.object({
+        id: z.string(),
+        data: updateUserSchema,
+        expectedItemIds: updateUserSchema.shape.items,
+      }),
+    )
     .output(baseServerResponse.extend({ skippedItemRemovals: z.number().optional() }))
     .mutation(async ({ ctx, input }) => {
       // Queries
@@ -1701,7 +1707,7 @@ export const profileRouter = createTRPCRouter({
       const oldJutsuIds = target.jutsus.map((j) => j.jutsuId);
       // Omitted ownership lists leave inventory untouched; an explicit [] clears it.
       const newJutsuIds = input.data.jutsus ?? oldJutsuIds;
-      const oldItemIds = target.items.map((i) => i.itemId);
+      const oldItemIds = target.items.map((i) => i.itemId).sort();
       const newItemIds = input.data.items ?? oldItemIds;
 
       // Guard attribute-by-attribute permissions
@@ -1770,10 +1776,24 @@ export const profileRouter = createTRPCRouter({
         return errorResponse("Not allowed to modify jutsus");
       }
 
-      const itemChanged =
-        newItemIds.slice().sort().join(",") !== oldItemIds.slice().sort().join(",");
-      if (itemChanged && !canEditItems(user.role)) {
+      const matchesInventory = (ids: string[]) =>
+        ids.length === oldItemIds.length &&
+        ids
+          .slice()
+          .sort()
+          .every((id, index) => id === oldItemIds[index]);
+      if (!matchesInventory(newItemIds) && !canEditItems(user.role)) {
         return errorResponse("Not allowed to modify items");
+      }
+      // A stale full-list edit could undo grants or removals after a failed refresh.
+      if (
+        input.data.items &&
+        input.expectedItemIds &&
+        !matchesInventory(input.expectedItemIds)
+      ) {
+        return errorResponse(
+          "The inventory changed. Review the current items and try again.",
+        );
       }
 
       // Role-change permissions (availableRoles) still apply below

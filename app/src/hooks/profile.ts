@@ -120,7 +120,11 @@ export const useUserEditForm = (
       // An explicit change to [] still requests removal of the reviewed items.
       if (!calculateContentDiff(user.items ?? [], data.items ?? []).length)
         delete data.items;
-      updateUser({ id: userId, data });
+      updateUser({
+        id: userId,
+        data,
+        expectedItemIds: data.items ? (user.items ?? []) : undefined,
+      });
     } else {
       saveFeedback.report({ success: true, message: "No unsaved changes" });
       form.reset(form.getValues());
