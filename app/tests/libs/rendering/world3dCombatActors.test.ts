@@ -1757,6 +1757,8 @@ it.each([
     f.actors.sync(f.snapshot);
     f.update(100);
     expect(a.timing?.defender?.id).toBe("b");
+    if (avatar === wardenAvatar || avatar === courierAvatar)
+      expect(a.timing?.defender?.recoil).toBeUndefined();
     expect(sample).not.toHaveBeenCalled();
     f.actors.contact("a", "jab", 625);
     f.update(625);
@@ -1772,6 +1774,62 @@ it.each([
     f.update(1500);
     expect(a.root.position.equals(origin)).toBe(true);
     expect(a.art.position.length()).toBe(0);
+  },
+);
+
+it.each([golemAvatar, undefined])(
+  "blends the creature guard into a fitted jab reaction without changing knockback (%s)",
+  async (avatar) => {
+    const f = fixture();
+    f.snapshot.battle.usersState = [
+      f.user("a"),
+      f.user("b", {
+        longitude: 2,
+        direction: "right",
+        isAi: true,
+        isOriginal: true,
+        ...(avatar && { spriteAppearance: undefined, avatar }),
+      }),
+    ];
+    f.actors.sync(f.snapshot);
+    await f.actors.ready();
+    f.actors.snap(true);
+    f.update(0);
+    Object.assign(f.actors.records.get("a")!.visual!.motion!, {
+      humanBody: "male",
+      punchContact: { x: -0.142, y: 0.97, z: 1.069 },
+      guardDistance: () => 1.25,
+      contact: () => 0.525,
+    });
+    const guard = f.actors.records.get("b")!.visual!.motion!;
+    const joint = new Bone();
+    guard.root.children[0]!.add(joint);
+    const render = vi.fn((name: string) => {
+      joint.position.z = name === "hurt" ? 0.15 : 0;
+      return true;
+    });
+    Object.assign(guard, { render });
+    f.snapshot.battle.usersState[0] = f.user("a", {
+      spriteAction: { id: "jab", animation: "punch", longitude: 2, latitude: 2 },
+    });
+    f.actors.sync(f.snapshot);
+    f.update(100);
+    f.actors.contact("a", "jab", 625);
+    f.actors.react("b", { x: 1, z: 0 }, "light", 625);
+    const displacement = f.actors.records.get("b")!.art.position;
+    f.update(625);
+    expect(joint.position.z).toBe(0);
+    expect(displacement.x).toBe(0);
+    f.update(635);
+    expect(render).toHaveBeenLastCalledWith("hurt", 0.01, false);
+    expect(joint.position.z).toBe(0);
+    expect(displacement.x).toBeCloseTo(0.03);
+    f.update(655);
+    expect(joint.position.z).toBeGreaterThan(0);
+    expect(joint.position.z).toBeLessThan(0.15);
+    expect(displacement.x).toBeCloseTo(0.09);
+    f.update(700);
+    expect(joint.position.z).toBeCloseTo(0.15);
   },
 );
 
