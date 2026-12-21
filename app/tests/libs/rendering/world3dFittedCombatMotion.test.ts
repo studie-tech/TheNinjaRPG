@@ -942,6 +942,36 @@ it("rejects a mismatched blade or an incompatible action before loading a model"
   expect(load).not.toHaveBeenCalled();
 });
 
+it("uses the measured shoe reach for each low guard and attacker body", () => {
+  const distance = 4 / Math.sqrt(3);
+  for (const [body, profile, offset] of [
+    ["male", "triceranuggy", 0.004],
+    ["female", "triceranuggy", 0.011],
+    ["male", "baby-emerald", 0.011],
+  ] as const) {
+    const target = { profile, id: "foe", sandals: false };
+    for (const detail of ["full", "medium", "distant"] as const) {
+      const boot = planKick(body, target, detail, 0.999, distance)!;
+      const sandal = planKick(
+        body,
+        { ...target, sandals: true },
+        detail,
+        0.999,
+        distance,
+      )!;
+      // The step peaks just before the contact frame.
+      expect(sandal(0.6).z - boot(0.6).z).toBeCloseTo(offset, 6);
+      expect(boot(kickContact).z).toBeGreaterThan(0.25);
+      expect(sandal(kickContact).z).toBeLessThan(0.43);
+      expect(sandal(kickLength)).toEqual(boot(kickLength));
+    }
+  }
+  for (const profile of ["baby-emerald", "rust-ferret", "seal-charge"]) {
+    const target = { profile, id: "foe", sandals: true };
+    expect(planKick("female", target, "full", 0, distance)).toBeUndefined();
+  }
+});
+
 it("loads a low strike only for a measured guard and rewinds without moving the idle pose", async () => {
   const { model, load, options, hips } = fixture();
   const target = { profile: "mommy-shark", id: "foe", sandals: true };
