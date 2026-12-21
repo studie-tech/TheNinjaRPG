@@ -3221,6 +3221,8 @@ it.each(["ready", "rejected", "replaced"] as const)(
 
 it.each([
   ["fitted", false, 100 + (70 / 120) * 1000, Math.hypot(1.23, 0.05)],
+  [{ frame: 60, mm: [1280], lateralMm: 160 }, false, 600, Math.hypot(1.28, 0.16)],
+  [{ frame: 66, mm: [1190], lateralMm: -300 }, false, 650, Math.hypot(1.19, 0.3)],
   [1.09, false, 700, 1.09],
   ["fitted", true, 650, Math.hypot(1.26, 0.3)],
 ] as const)(
@@ -3252,14 +3254,15 @@ it.each([
     const f = fixture(undefined, 8, 8, plan);
     f.load.mockImplementation(async ({ signal }) => ({
       ...makeMotion(signal),
-      humanBody: "male" as const,
+      humanBody: typeof distance === "object" ? undefined : ("male" as const),
     }));
     const base = resolveSpriteAppearance({});
+    const blade = typeof distance === "object" ? "paired-daggers" : "sword";
     const attacker = f.user("a", {
       spriteAppearance: {
         ...base,
         body: "male",
-        layers: [...base.layers, { slot: "HAND_1", profile: "sword", color: "black" }],
+        layers: [...base.layers, { slot: "HAND_1", profile: blade, color: "black" }],
       },
     });
     const target = f.user("opponent", {
@@ -3302,6 +3305,15 @@ it.each([
       .clone()
       .add(actor.art.position)
       .distanceTo(guard.root.position);
+    if (typeof distance === "object") {
+      expect(actor.timing?.defender?.approachPower).toBe(2);
+      const forward = guard.root.position.clone().sub(actor.root.position).normalize();
+      const right = new Vector3(forward.z, 0, -forward.x);
+      expect(actor.art.position.dot(right)).toBeCloseTo(
+        (distance.lateralMm * actor.art.scale.x) / 1000,
+        5,
+      );
+    }
     expect(gap).toBeCloseTo(separation * actor.art.scale.x);
   },
 );
