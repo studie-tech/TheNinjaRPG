@@ -1691,9 +1691,9 @@ it("keeps the thrust inside the fringe and clear of the raised hood", () => {
   } as const;
   const strapped = { ...tall, layers: [...sword.layers, curved] };
   expect(outsideCut(sword, strapped)).toEqual({
-    seconds: 61 / 120,
-    distance: 1.186,
-    lateral: 434 / 1000,
+    seconds: 0.5,
+    distance: 1.162,
+    lateral: 0.5,
   });
 });
 
@@ -1737,10 +1737,18 @@ it("tracks the horned guard through both cuts and checks the opposing stance", (
     expect(
       liveFighterActions(actor, [actor, resting])?.sheathedGuards?.has(guard.userId),
     ).toBe(true);
-    expect(
-      bladeGuardMode(stowed, profile, false, { ...grip, body: "female" }),
-    ).toBeUndefined();
-    expect(supportsBladeDuel({ ...grip, body: "female" }, high)).toBe(false);
+    const lower = { ...grip, body: "female" as const };
+    const clears = profile === "sword" || profile === "dagger";
+    expect(bladeGuardMode(stowed, profile, false, lower)).toBe(
+      clears ? "stowed" : undefined,
+    );
+    expect(supportsBladeDuel(lower, high)).toBe(clears);
+    if (clears) {
+      expect(outsideCut(lower, high)?.lateral).toBeGreaterThan(0);
+      expect(
+        liveFighterActions(first, [first, defender])?.sheathedGuards?.has(guard.userId),
+      ).toBe(true);
+    }
     expect(supportsBladeDuel(grip, { ...high, body: "female" })).toBe(false);
     const cut = outsideCut(grip, high);
     expect(cut?.lateral).toBeGreaterThan(0);
@@ -1777,6 +1785,47 @@ it("tracks the horned guard through both cuts and checks the opposing stance", (
   expect(
     bladeGuardMode(curved, "katana", false, { ...high, layers: base.layers }),
   ).toBeUndefined();
+});
+
+it("checks the whip and the short spare against the height of the returning cut", () => {
+  const { wield, guard } = bladeDuel();
+  const base = wield("katana").spriteAppearance!;
+  const helmet = { slot: "HEAD", profile: "helmet-horned", color: "gray" } as const;
+  const high = { ...base, body: "male" as const, layers: [...base.layers, helmet] };
+  const defender = { ...guard, spriteAppearance: high };
+  const reply = {
+    ...defender,
+    spriteAction: { ...cue("slash"), id: "return", longitude: 0 },
+  };
+  const dagger = wield("dagger");
+  const spare = {
+    slot: "HAND_2",
+    profile: "hachiwara",
+    mirror: true,
+    color: "gray",
+  } as const;
+  const strapped = {
+    ...dagger,
+    spriteAppearance: {
+      ...dagger.spriteAppearance!,
+      layers: [...dagger.spriteAppearance!.layers, spare],
+    },
+  };
+  for (const actor of [wield("whip"), strapped]) {
+    expect(supportsBladeDuel(high, actor.spriteAppearance!)).toBe(true);
+    const plan = liveFighterActions(actor, [actor, defender]);
+    expect(plan?.sheathedGuards?.has(defender.userId)).toBe(true);
+    const replay = replayFighterActions([
+      frame(actor, defender),
+      frame({ ...actor, curHealth: actor.curHealth - 1 }, reply),
+    ]);
+    expect(replay.get(actor.userId)?.bladeTargets?.get(defender.userId)).toBe("fitted");
+    expect(replay.get(defender.userId)?.bladeTargets?.get(actor.userId)).toBe("fitted");
+  }
+  expect(
+    supportsBladeDuel({ ...high, body: "female" }, wield("whip").spriteAppearance!),
+  ).toBe(false);
+  expect(supportsBladeDuel(high, wield("katana").spriteAppearance!)).toBe(false);
 });
 
 it("keeps the lower guard clear of the long cut and the returning spare", () => {
@@ -2637,18 +2686,17 @@ it("pairs drawn blades for a two-player replay through the final blow", () => {
     profile: "helmet-horned",
     color: "silver",
   });
-  expect(replayFighterActions(exchange(horned)).size).toBe(0);
+  expect(replayFighterActions(exchange(horned)).size).toBe(2);
   expect(replayFighterActions([frame(opening, b, caster), ...frames]).size).toBe(0);
   expect(
     replayFighterActions([frame(opening, b), frame(a, { ...b, spriteAction: reply })])
       .size,
   ).toBe(0);
-  for (const defender of [offhand, spare, crowned]) {
+  for (const defender of [offhand, spare, crowned, horned]) {
     expect(
       liveFighterActions(a, [a, defender])?.bladeTargets?.get(defender.userId),
     ).toBe("fitted");
   }
-  expect(liveFighterActions(a, [a, horned])).toBeUndefined();
 });
 
 it("keeps a second sheath out of the low axe swing until the sword is drawn", () => {
