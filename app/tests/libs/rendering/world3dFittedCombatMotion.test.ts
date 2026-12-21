@@ -70,6 +70,7 @@ const fixture = () => {
       clip("Die", 3, 10),
     ],
     drape: undefined,
+    whip: undefined,
     sampleGarment: vi.fn(),
     setDetail: vi.fn(),
     currentDetail: () => "medium" as const,

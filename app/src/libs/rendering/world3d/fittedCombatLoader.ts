@@ -421,6 +421,7 @@ type BladeScene = "battle" | "ambush";
 // shoulder strap clears different sleeves and hair on each fitted body.
 const battleSpares = {
   male: new Map<string, readonly string[]>([
+    ["whip", ["sword", "katana", "dagger", "axe", "bow", "whip"]],
     ["ice-cleaver", ["ice-cleaver"]],
     ["axe", ["sword", "dagger", "bow", "sickle", "whip"]],
     ["dagger", ["sword", "hachiwara", "bow", "axe", "paired-daggers", "fan", "whip"]],
@@ -449,6 +450,7 @@ const battleSpares = {
     ],
   ]),
   female: new Map<string, readonly string[]>([
+    ["whip", ["fan"]],
     ["axe", ["sword", "whip", "paired-daggers"]],
     ["dagger", ["hachiwara"]],
     ["paired-daggers", ["fan"]],
@@ -729,7 +731,8 @@ export const primaryBlade = (
         (grip.profile !== "spear" || appearance.body !== "male") &&
         grip.profile !== "paired-daggers" &&
         grip.profile !== "fan" &&
-        grip.profile !== "sickle") ||
+        grip.profile !== "sickle" &&
+        grip.profile !== "whip") ||
         scene !== "battle")) ||
     layers.some(
       (part) =>
@@ -867,7 +870,8 @@ const requiresOpenGuard = (blade: BattleBlade) =>
   blade === "spear" ||
   blade === "paired-daggers" ||
   blade === "fan" ||
-  blade === "sickle";
+  blade === "sickle" ||
+  blade === "whip";
 
 // A returning hook or a second left knife catches the forward grip.
 const compatibleGrips = (first: BattleBlade, second: BattleBlade) =>

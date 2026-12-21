@@ -1098,7 +1098,10 @@ it("checks hair, hands and belt when carrying a single weapon", () => {
         } as const;
         expect(fitsCombatOutfit(look)).toBe(true);
         expect(fitsCombatOutfit(look, "drawn")).toBe(
-          (profile === "sickle" || profile === "fan" || profile === "paired-daggers") &&
+          (profile === "whip" ||
+            profile === "sickle" ||
+            profile === "fan" ||
+            profile === "paired-daggers") &&
             socket === "RightStow",
         );
         expect(

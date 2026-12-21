@@ -27,6 +27,8 @@ import {
   bindSocketFall,
 } from "@/libs/rendering/world3d/fittedStow";
 
+import { bindWhip } from "@/libs/rendering/world3d/fittedWhip";
+
 const sword = {
   socket: "RightStow",
   profile: "sword",
@@ -1133,3 +1135,57 @@ it("holds the brush orientation relative to the body while the hips turn", () =>
   mesh.geometry.dispose();
   mesh.material.dispose();
 });
+
+it.each([
+  [332, 52, 136, 20, 4],
+  [206, 52, 72, 13, 3],
+  [116, 36, 33, 8, 3],
+] as const)(
+  "keeps the handle fixed and rewinds the lash at %i held faces",
+  (faces, grip, start, segments, sides) => {
+    const root = new Group();
+    const weapon = new Mesh(new BufferGeometry(), new MeshBasicMaterial());
+    const shaftEnd = start + 4;
+    const position = new Float32BufferAttribute(new Float32Array((start + 8) * 3), 3);
+    for (let i = 0; i < 4; i++) {
+      position.setXYZ(start + i, 0, 0, 0);
+      position.setXYZ(shaftEnd + i, 0.07, 0, 0);
+    }
+    const indices = new Array<number>(faces * 3).fill(0);
+    indices.fill(start, (faces - grip - 20) * 3, (faces - 20) * 3);
+    indices.splice(
+      (faces - 22) * 3,
+      6,
+      shaftEnd,
+      shaftEnd + 1,
+      shaftEnd + 2,
+      shaftEnd,
+      shaftEnd + 2,
+      shaftEnd + 3,
+    );
+    weapon.geometry.setAttribute("position", position);
+    weapon.geometry.setIndex(indices);
+    root.add(weapon);
+    weapon.position.y = 1.2;
+    const lash = bindWhip(weapon);
+    expect(lash.gripIndices).toBe(grip * 3);
+    expect(weapon.geometry.index?.count).toBe((grip + segments * sides * 2) * 3);
+    const at = (t: number) => {
+      lash.sample(root, t);
+      return new Vector3().fromBufferAttribute(position, segments * sides);
+    };
+    const idle = at(0);
+    const cast = at(0.6);
+    expect(cast.y - idle.y).toBeGreaterThan(0.45);
+    expect(cast.x).toBeGreaterThan(0.65);
+    expect(position.getX(shaftEnd)).toBeCloseTo(0.07, 6);
+    expect(at(0).distanceTo(idle)).toBeLessThan(1e-6);
+    expect(at(0.6).distanceTo(cast)).toBeLessThan(1e-6);
+    weapon.position.y = 0.011;
+    at(0);
+    for (let i = 0; i < (segments + 1) * sides; i++)
+      expect(position.getY(i) + weapon.position.y).toBeGreaterThan(-1e-6);
+    weapon.geometry.dispose();
+    weapon.material.dispose();
+  },
+);

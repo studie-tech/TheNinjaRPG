@@ -550,6 +550,7 @@ const canCastDrawn = (blade: PrimaryBlade, { body, layers }: SpriteAppearance) =
   blade !== "spear" &&
   blade !== "paired-daggers" &&
   blade !== "fan" &&
+  blade !== "whip" &&
   blade !== "sickle" &&
   !layers.some(
     ({ slot, profile }) =>
@@ -574,6 +575,7 @@ const bladeActions = (blade: PrimaryBlade, appearance: SpriteAppearance) => {
     blade !== "spear" &&
     blade !== "paired-daggers" &&
     blade !== "fan" &&
+    blade !== "whip" &&
     blade !== "sickle"
   )
     cues.add("block");

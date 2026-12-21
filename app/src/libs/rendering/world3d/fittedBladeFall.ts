@@ -16,6 +16,7 @@ export const bindBladeFall = (
   clip: "Slash" | "Thrust",
   name: string,
   socket: "RightHand" | "LeftHand" = "RightHand",
+  rigidIndices?: () => number | undefined,
 ) => {
   const sword = clip === "Slash";
   const hand = skeleton.getBoneByName(socket);
@@ -68,7 +69,9 @@ export const bindBladeFall = (
     // Only the faces left on the held mesh can touch the ground.
     const indices = geometry.index;
     const down = normal.y >= 0 ? -scale.z : scale.z;
-    for (let i = 0; i < (indices?.count ?? vertices.count); i++) {
+    // The lash bends onto the floor independently of its handle.
+    const count = rigidIndices?.() ?? indices?.count ?? vertices.count;
+    for (let i = 0; i < count; i++) {
       floor = Math.max(floor, vertices.getZ(indices ? indices.getX(i) : i) * down);
     }
     return (

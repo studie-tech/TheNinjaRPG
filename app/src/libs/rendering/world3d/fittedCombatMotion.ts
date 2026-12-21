@@ -84,6 +84,7 @@ export const createFittedCombatMotion = async ({
     blade?.profile === "spear" ||
     blade?.profile === "fan" ||
     blade?.profile === "sickle" ||
+    blade?.profile === "whip" ||
     blade?.profile === "caged-crystal-staff" ||
     blade?.profile === "streamered-leaf-spear" ||
     blade?.profile === "ice-cleaver" ||
@@ -209,13 +210,21 @@ export const createFittedCombatMotion = async ({
     if (cues.has("die")) poses.die = bind("Die", false);
     let placeBlade: ReturnType<typeof bindBladeFall> | undefined;
     let bladeTime: number | undefined;
+    let stroke = 0;
     if (blade && poses.die) {
       // The entry blend meets this guard before release. Sampling it once
       // also gives a direct seek into the fall the same launch point.
       castIdle.setEffectiveWeight(1);
       mixer.update(0);
       fitted.sampleGarment(0, "feet", "combat");
-      const primary = bindBladeFall(root, fitted.skeleton, blade.clip, blade.name);
+      const primary = bindBladeFall(
+        root,
+        fitted.skeleton,
+        blade.clip,
+        blade.name,
+        "RightHand",
+        () => fitted.whip?.gripIndices,
+      );
       const left =
         blade.profile === "paired-daggers"
           ? bindBladeFall(root, fitted.skeleton, blade.clip, blade.name, "LeftHand")
@@ -380,6 +389,7 @@ export const createFittedCombatMotion = async ({
         placeStar?.(starTime, equipped);
         fitted.sampleGarment(garmentPhase, contact, garmentMotion);
         placeBlade?.(bladeTime);
+        fitted.whip?.sample(root, stroke);
       },
       dispose,
       render: (name, seconds, loop = true, stride, path?: KickPath) => {
@@ -454,6 +464,8 @@ export const createFittedCombatMotion = async ({
         fitted.sampleGarment(garmentPhase, contact, garmentMotion);
         bladeTime = name === "die" ? time : undefined;
         placeBlade?.(bladeTime);
+        stroke = name === "slash" ? time : 0;
+        fitted.whip?.sample(root, stroke);
         return true;
       },
     };
@@ -625,10 +637,11 @@ const prepareBlade = (
   const sickle = profile === "sickle" && !look.crowdWeapon && !patrol;
   const spear = male && profile === "spear" && !look.crowdWeapon && !patrol;
   const pair = profile === "paired-daggers" && !look.crowdWeapon && !patrol;
+  const whip = profile === "whip" && !look.crowdWeapon && !patrol;
   const fan = profile === "fan" && !look.crowdWeapon && !patrol;
   const carried =
     grip &&
-    (((patrol || fan || spear) && isPatrolGrip(grip)) ||
+    (((patrol || fan || whip || spear) && isPatrolGrip(grip)) ||
       (isFittedSlashWeapon(grip) &&
         (axe ||
           sickle ||
@@ -662,10 +675,19 @@ const prepareBlade = (
         name !== "idle" &&
         name !== "combat" &&
         name !== "walk" &&
-        (pair || sickle || fan || spear || name !== "spellcast") &&
+        (pair || whip || sickle || fan || spear || name !== "spellcast") &&
         name !== "hurt" &&
         name !== "die" &&
-        !(!patrol && sword && !axe && !fan && !spear && !sickle && name === "block"),
+        !(
+          !patrol &&
+          sword &&
+          !axe &&
+          !whip &&
+          !fan &&
+          !spear &&
+          !sickle &&
+          name === "block"
+        ),
     )
   )
     throw new Error("Incompatible blade motion");
@@ -677,6 +699,7 @@ const prepareBlade = (
   else if (axe) contactFrame = male ? 68 : 65;
   else if (spear) contactFrame = 69;
   else if (fan) contactFrame = male ? 63 : 61;
+  else if (whip) contactFrame = male ? 72 : 70;
   else if (sickle) contactFrame = male ? 62 : 61;
   // First sweep across a standing guard, sampled at 120 Hz. Distance is
   // centre separation in model metres before the actor scale is applied.
@@ -748,6 +771,7 @@ const prepareBlade = (
           : guard === "female"
             ? 1.02
             : 1.023;
+      if (whip) return guard === "female" ? 1.29 : male ? 1.31 : 1.3;
       if (spear) return 1.28;
       if (guard && (sickle || fan))
         return sampleGuardSpacing(spacing[look.body][guard][profile], cycle);
