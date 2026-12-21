@@ -3814,6 +3814,52 @@ it.each([
   },
 );
 
+it.each([
+  ["hairstyle-94444cd664", "dagger", false],
+  ["hairstyle-d76aa40f87", "bow", false],
+  ["hairstyle-8364558bdd", "dagger", true],
+] as const)(
+  "checks the spare behind %s when drawing a hook opposite a %s",
+  (profile, spare, bearded) => {
+    const metal = { color: "silver", secondary: "gold", grip: "black" };
+    const hook = { ...metal, socket: "RightStow", profile: "hachiwara" } as const;
+    const strap = { ...metal, socket: "LeftStow", profile: spare } as const;
+    const beard = {
+      socket: "Head",
+      profile: "facial-hair-9529f249a0",
+      color: "black",
+    } as const;
+    const star = { socket: "Hips", profile: "shuriken", color: "gray" } as const;
+    const gear = bearded ? [hook, beard, star] : [hook, star];
+    const look = {
+      body: "male",
+      hair: { profile, color: "black" },
+      parts:
+        spare === "bow"
+          ? (["shirt", "pants", "sandals"] as const)
+          : (["shirt", "pants", "belt", "boots"] as const),
+      attachments: [...gear, strap],
+    } as const;
+    expect(fitsCombatOutfit(look, "drawn")).toBe(true);
+    expect(fitsCombatOutfit({ ...look, attachments: [strap, ...gear] }, "drawn")).toBe(
+      true,
+    );
+    expect(fitsCombatOutfit({ ...look, attachments: gear }, "drawn")).toBe(false);
+    const wrong = { ...strap, profile: spare === "bow" ? "dagger" : "bow" } as const;
+    expect(fitsCombatOutfit({ ...look, attachments: [...gear, wrong] }, "drawn")).toBe(
+      false,
+    );
+    if (!bearded) {
+      expect(
+        fitsCombatOutfit(
+          { ...look, attachments: [...look.attachments, beard] },
+          "drawn",
+        ),
+      ).toBe(false);
+    }
+  },
+);
+
 it("keeps the short hook opposite the low braid through the guard", () => {
   const hook = {
     socket: "RightStow",

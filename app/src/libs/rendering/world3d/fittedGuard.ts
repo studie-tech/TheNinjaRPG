@@ -3146,7 +3146,7 @@ export const fitsCombatOutfit = (
   let left: string | undefined;
   let hood = false;
   let replica: "bow" | "sickle" | undefined;
-  let spare = false;
+  let spare: string | undefined;
   let shield = false;
   let helmet: "helmet-horned" | "hood-horned" | "wide-hat" | undefined;
   const foldedBrim =
@@ -3180,7 +3180,7 @@ export const fitsCombatOutfit = (
       const primary = attachments?.find((item) => item.socket === "RightStow");
       if (spare || !primary || !fitsBladePair(body, primary.profile, profile))
         return false;
-      spare = true;
+      spare = profile;
       continue;
     }
     if (socket === "RightForeArm" && profile === "shield" && !shield) {
@@ -3332,7 +3332,10 @@ export const fitsCombatOutfit = (
       (profile === "beard-long" ||
         profile === "beard-full" ||
         profile === "mask" ||
-        (shirtGuard &&
+        ((shirtGuard ||
+          (grip === "hachiwara" &&
+            parts.includes("shirt") &&
+            hair?.profile === "hairstyle-8364558bdd")) &&
           !scarf &&
           hair &&
           shirtBeards.get(profile)?.includes(hair.profile)))
@@ -3349,7 +3352,7 @@ export const fitsCombatOutfit = (
   }
   if (left === "hachiwara" || right === "hachiwara") {
     const socket = right === "hachiwara" ? "RightStow" : "LeftStow";
-    const other = right === "hachiwara" ? left : right;
+    const other = right === "hachiwara" ? (left ?? spare) : right;
     if (
       other &&
       (plate ||
