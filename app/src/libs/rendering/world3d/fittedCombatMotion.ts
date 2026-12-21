@@ -346,16 +346,15 @@ export const createFittedCombatMotion = async ({
         // A closed grip draws the fingertips in at the top of the guard.
         if (paired && look.body === "male" && body === "female")
           return Math.min(distance, farDefender ? 1.587 : 1.596);
-        // The jab meets the mirror or the extended hand, whichever is
-        // nearer. A closed grip exposes the rim. Follow the striking hand's
-        // silhouette as its finger geometry changes with detail.
+        // A jab can meet the rim before the raised hand. The striking
+        // knuckles lose reach with detail, even before the defender draws.
         if (!hasMirror || strike !== "jab") return distance;
         const inset = paired
           ? farDefender
             ? 0.024
             : 0.014
-          : blade
-            ? mirrorReach[attackerDetail ?? "full"]
+          : attackerDetail
+            ? mirrorReach[attackerDetail]
             : 0;
         return Math.max(
           distance,
