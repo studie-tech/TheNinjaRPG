@@ -404,17 +404,19 @@ const punchDepth = (
     const flankStep = 2 * wideStep;
     const outerStep = 0.85;
     const wristClearance = 0.07;
+    const lane = (step: number) => ({
+      step,
+      surface: -Infinity,
+      arm: -wristClearance,
+      torso: 0,
+      stance: 0,
+    });
     const guards = thinTarget
-      ? [-flankStep, flankStep, -0.55, 0.55, -0.7, 0.7, -outerStep, outerStep].map(
-          (step) => ({
-            step,
-            surface: -Infinity,
-            arm: -wristClearance,
-            torso: 0,
-            stance: 0,
-          }),
-        )
+      ? [-flankStep, flankStep, -0.55, 0.55, -0.7, 0.7, -outerStep, outerStep].map(lane)
       : [];
+    // The shorter reach can meet a narrow crest inside the first two flanks.
+    const inner = checkStep ? [lane(0.35), lane(0.5)] : [];
+    const projections = checkStep ? guards.concat(inner) : guards;
     let reachesHand = false;
     let elbow = 0,
       hip = 0,
@@ -469,6 +471,13 @@ const punchDepth = (
           if (point.x < torsoClearance) leftFront = Math.max(leftFront, point.z);
           if (point.x > -torsoClearance) rightFront = Math.max(rightFront, point.z);
           const atHand = Math.abs(point.y - fist.y) < 0.12;
+          if (checkStep && point.x < 0) {
+            for (const guard of inner) {
+              const x = Math.abs(point.x + guard.step);
+              if (x < 0.34) guard.torso = Math.max(guard.torso, point.z);
+              if (x < 0.12 && atHand) guard.arm = Math.max(guard.arm, point.z);
+            }
+          }
           // Opposite offsets are paired. Each guard is narrower than
           // its step, so only one side can contain this point.
           const positive = point.x > 0;
@@ -554,11 +563,11 @@ const punchDepth = (
           bx = vertices[b] ?? 0,
           cx = vertices[c] ?? 0;
         if (
-          Math.min(ax, bx, cx) + flankStep > fistBounds.right &&
+          Math.min(ax, bx, cx) + (inner[0]?.step ?? flankStep) > fistBounds.right &&
           Math.max(ax, bx, cx) - flankStep < fistBounds.left
         )
           continue;
-        for (const guard of guards)
+        for (const guard of projections)
           guard.surface = knuckleDepth(
             vertices,
             a,
@@ -723,7 +732,21 @@ const punchDepth = (
           )
             outer = guard;
         }
-        const best = near ?? outer ?? planted;
+        let best = near ?? outer ?? planted;
+        // A low projection can block the centre while leaving the leading
+        // knee (33 cm forward) and the fist clear on the striking side.
+        if (checkStep && !best && contact <= 0) {
+          for (const guard of projections) {
+            if (
+              guard.step > 0 &&
+              guard.surface > (best?.surface ?? 0) &&
+              guard.arm < guard.surface + wristClearance + punchInset &&
+              fist.z + guard.surface > guard.torso + 0.33 &&
+              fist.z + guard.surface > front + 0.1
+            )
+              best = guard;
+          }
+        }
         if (best) {
           lateral = best.step;
           front = best.torso;

@@ -3665,6 +3665,9 @@ it.each([
   "outer",
   "blockedWing",
   "wingTip",
+  "inner",
+  "innerEdge",
+  "closed",
   "trailing",
   "leading",
   "blockedHip",
@@ -3713,7 +3716,9 @@ it.each([
       shape === "recessed" || shape === "shoulder" || shape === "tooDeep";
     const stepping =
       shape === "leading" || shape === "trailing" || shape === "blockedHip";
+    const inside = shape === "inner" || shape === "innerEdge" || shape === "closed";
     const split =
+      inside ||
       stepping ||
       recessed ||
       shape === "wingTip" ||
@@ -3724,6 +3729,7 @@ it.each([
     if (split) chest.position.y = 0.6;
     if (outer) chest.position.set(shape === "blockedWing" ? 0.6 : 0, 0.6, 0.6);
     if (shape === "wingTip") chest.position.z = 0.4;
+    if (inside) chest.position.set(-0.4, 0.6, shape === "closed" ? 0.9 : 0.775);
     if (recessed) chest.position.z = shape === "shoulder" ? 0.3 : 0.05;
     if (stepping)
       chest.position.set(
@@ -3755,10 +3761,12 @@ it.each([
         outer ? 0.25 : 0.79,
       );
       if (shape === "wingTip") snout.position.set(0.85, 1.227, 0);
+      if (inside)
+        snout.position.set(shape === "innerEdge" ? -0.488 : -0.338, 1.227, 0.55);
       if (stepping) snout.position.set(-0.7, 1.227, 0.25);
       if (recessed)
         snout.position.set(-0.4, 1.227, shape === "tooDeep" ? -0.15 : -0.08);
-      snout.scale.set(4, 2.7, 1);
+      snout.scale.set(inside ? 0.9 : 4, 2.7, 1);
     } else if (shape === "outside") snout.position.set(-0.8, 1.5, 0.72);
     else if (shape === "spanning") {
       snout.position.set(0, 0.25, 0.72);
@@ -3831,6 +3839,9 @@ it.each([
       outer: -0.7,
       blockedWing: 0,
       wingTip: -0.85,
+      inner: 0.35,
+      innerEdge: 0.5,
+      closed: 0,
       trailing: 0.7,
       leading: 0,
       blockedHip: 0,
@@ -3848,6 +3859,11 @@ it.each([
     if (shape === "wing" || shape === "split" || shape === "flank" || shape === "ridge")
       expect(distance / attacker.art.scale.x - step.dot(line)).toBeCloseTo(
         0.795 + 0.8 - 0.014,
+        4,
+      );
+    if (inside && shape !== "closed")
+      expect(distance / attacker.art.scale.x - step.dot(line)).toBeCloseTo(
+        0.795 + 0.56 - 0.014,
         4,
       );
     if (shape === "wingTip" || shape === "recessed")
