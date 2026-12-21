@@ -761,7 +761,7 @@ it("draws the axe only for a measured slash against a fitted player", () => {
     equipped("female", spare),
   ]) {
     const resting = { ...actor, spriteAction: undefined };
-    expect(primaryBlade(actor.spriteAppearance)).toBeUndefined();
+    expect(primaryBlade(actor.spriteAppearance, "ambush")).toBeUndefined();
     expect(liveFighterActions(resting, [resting, guard])?.bladeTargets).toBeUndefined();
     const plan = liveFighterActions(actor, [actor, guard])!;
     expect(plan.bladeTargets?.get(guard.userId)).toBe("fitted");
@@ -1264,6 +1264,55 @@ it("plans a drawn main-hand blade with its fitted guard through repeated cues an
       frame({ ...dagger, curHealth: dagger.curHealth - 1 }, guard),
     ]).get(dagger.userId)?.cues,
   ).toEqual(new Set(["slash", "hurt"]));
+});
+
+it("pairs matching drawn swords for a two-player replay through the final blow", () => {
+  const { wield, guard } = bladeDuel();
+  const a = wield("sword");
+  const b = {
+    ...guard,
+    spriteAppearance: { ...a.spriteAppearance!, body: "male" as const },
+  };
+  const reply = { ...cue("slash"), id: "reply", longitude: 0 };
+  const opening = { ...a, spriteAction: undefined };
+  const exchange = (target: ReturnedUserState) => [
+    frame(opening, target),
+    frame(a, target),
+    frame({ ...a, curHealth: 0 }, { ...target, spriteAction: reply }),
+  ];
+  const frames = exchange(b);
+  const plan = replayFighterActions(frames);
+  expect(plan.get(a.userId)?.cues).toEqual(new Set(["slash", "die"]));
+  expect(plan.get(b.userId)?.cues).toEqual(new Set(["slash"]));
+  for (const [actor, target] of [
+    [a, b],
+    [b, a],
+  ] as const) {
+    expect(plan.get(actor.userId)?.bladeTargets?.get(target.userId)).toBe("fitted");
+    expect(plan.get(actor.userId)?.sheathedGuards).toEqual(new Set([target.userId]));
+  }
+  for (const other of [wield("dagger"), wield("katana")])
+    expect(
+      replayFighterActions(exchange({ ...b, spriteAppearance: other.spriteAppearance }))
+        .size,
+    ).toBe(0);
+  const offhand = {
+    ...b,
+    spriteAppearance: {
+      ...b.spriteAppearance,
+      layers: [
+        ...b.spriteAppearance.layers,
+        { slot: "HAND_2", profile: "dagger", mirror: true, color: "gray" },
+      ],
+    },
+  };
+  expect(replayFighterActions(exchange(offhand)).size).toBe(0);
+  expect(replayFighterActions([frame(opening, b, caster), ...frames]).size).toBe(0);
+  expect(
+    replayFighterActions([frame(opening, b), frame(a, { ...b, spriteAction: reply })])
+      .size,
+  ).toBe(0);
+  expect(liveFighterActions(a, [a, b])).toBeUndefined();
 });
 
 it("keeps a bow sheathed for a jab only while its wearer uses fitted motions", () => {

@@ -3087,6 +3087,80 @@ it("waits for the actual guard before exposing a blade and falls back on a rejec
   expect(f.actors.missingAssets).toBe(0);
 });
 
+it.each(["ready", "rejected", "replaced"] as const)(
+  "waits for reciprocal grips without a load cycle (%s)",
+  async (result) => {
+    const accepted = result !== "rejected";
+    const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+    if (!look) throw new Error("Missing fitted appearance");
+    vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue({
+      ...look,
+      attachments: [{ socket: "RightStow", profile: "sword", color: "black" }],
+    });
+    const started = deferred<void>(),
+      gate = deferred<void>();
+    let count = 0;
+    vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+      async ({ signal }) => {
+        const second = ++count === 2;
+        if (second) {
+          started.resolve();
+          await gate.promise;
+        }
+        return {
+          ...makeMotion(signal),
+          finishPoseBlend: vi.fn(),
+          humanBody: "male" as const,
+          readyFor: () => !second || accepted,
+          contact: () => 0.6,
+          guardDistance: () => 1.4,
+          bladeDistance: () => 1.26,
+        };
+      },
+    );
+    const plan = (id: string): FighterPlan => ({
+      cues: new Set(["slash"]),
+      bladeTargets: new Map([[id, "fitted"]]),
+      sheathedGuards: new Set([id]),
+    });
+    const f = fixture(
+      undefined,
+      8,
+      8,
+      new Map([
+        ["a", plan("b")],
+        ["b", plan("a")],
+      ]),
+    );
+    await started.promise;
+    await Promise.resolve();
+    expect(f.actors.records.get("a")?.visual).toBeUndefined();
+    expect(f.load).not.toHaveBeenCalled();
+    if (result === "replaced") {
+      const other = f.snapshot.battle.usersState[1]!;
+      f.snapshot.battle.usersState[1] = {
+        ...other,
+        spriteAppearance: resolveSpriteAppearance({
+          gender: other.spriteAppearance?.body === "male" ? "Female" : "Male",
+        }),
+      };
+      f.actors.sync(f.snapshot, true);
+    } else gate.resolve();
+    await f.actors.ready();
+    if (result === "replaced") {
+      expect(count).toBe(3);
+      gate.resolve();
+    }
+    expect(f.load).toHaveBeenCalledTimes(accepted ? 0 : 2);
+    for (const actor of f.actors.records.values()) {
+      expect(!!actor.fitted).toBe(accepted);
+      expect(!!actor.visual?.motion?.bladeDistance).toBe(accepted);
+      expect(actor.pending).toBeUndefined();
+    }
+    expect(f.actors.missingAssets).toBe(0);
+  },
+);
+
 it.each(["fitted", 1.09] as const)(
   "ties a drawn blade's lunge to guard %s on the contact frame",
   async (distance) => {
@@ -3466,7 +3540,7 @@ it.each(["punch", "spellcast", "change", "reject"] as const)(
         ["light", "heavy", "crushing"] as const
       ).entries()) {
         const now = 100 + index * 1500;
-        const cue = { ...slash, id: "cut" + index };
+        const cue = { ...slash, id: `cut${index}` };
         sync({ ...attacker, spriteAction: cue });
         f.update(now);
         f.actors.contact("dagger", cue.id, now + 600);

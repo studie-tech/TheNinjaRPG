@@ -981,6 +981,7 @@ export const createWorldCombatActors = (options: {
   // A replay can start loading the attacker before its targets. Wait for
   // each current guard, including a replacement requested during zoom.
   const guardsReady = async (
+    attacker: string,
     targets: NonNullable<FighterPlan["bladeTargets"]>,
     signal: AbortSignal,
   ) => {
@@ -991,16 +992,36 @@ export const createWorldCombatActors = (options: {
         (!guard || guard.user.leftBattle || !stillInBattle(guard.user))
       )
         continue;
-      // A guard cannot depend on another drawn weapon.
-      if (!guard || guard.fitted?.bladeTargets) return false;
+      if (!guard) return false;
+      const drawn = guard.fitted?.bladeTargets;
+      if (
+        drawn &&
+        (targets.size !== 1 ||
+          drawn.size !== 1 ||
+          distance !== "fitted" ||
+          drawn.get(attacker) !== "fitted")
+      )
+        return false;
+      // Reciprocal swords must wait for the other grip, never the other
+      // fighter's entire request, which is waiting on this one in turn.
       while (guard.pending?.ready && !signal.aborted) {
-        await guard.pending.ready;
-        if (records.get(id) !== guard) return false;
+        const pending = guard.pending;
+        if (drawn) {
+          // A zoom can cancel this request while its media is still loading.
+          const model = await Promise.race([pending.grip, pending.ready]);
+          if (records.get(id) !== guard || signal.aborted) return false;
+          if (guard.pending === pending)
+            return !!model?.humanBody && !!model.guardDistance && !!model.bladeDistance;
+        } else {
+          await pending.ready;
+          if (records.get(id) !== guard) return false;
+        }
       }
       const motion = guard.visual?.motion;
       if (
         signal.aborted ||
         !motion?.humanBody ||
+        (drawn && !motion.bladeDistance) ||
         (distance === "fitted") !== !!motion.guardDistance
       )
         return false;
@@ -1084,15 +1105,22 @@ export const createWorldCombatActors = (options: {
             let revisions: string | undefined;
             let paddedFist = false;
             const cues = record.fitted?.cues;
-            if (cues && !user.isMasked)
-              motion = await loadFittedCombatMotion({
+            if (cues && !user.isMasked) {
+              const fitted = loadFittedCombatMotion({
                 ...setup,
                 appearance: record.fitted?.star?.appearance ?? appearance,
                 sources: options.sources,
                 cues,
               });
+              if (record.fitted?.bladeTargets) request.grip = fitted;
+              motion = await fitted;
+            }
             const targets = record.fitted?.bladeTargets;
-            if (motion && targets && !(await guardsReady(targets, controller.signal))) {
+            if (
+              motion &&
+              targets &&
+              !(await guardsReady(user.userId, targets, controller.signal))
+            ) {
               motion.dispose();
               motion = undefined;
             }
@@ -2113,7 +2141,7 @@ export const createWorldCombatActors = (options: {
             record.fitted?.bladeTargets?.get(defender.id) === "fitted" &&
             motion?.humanBody === "female" &&
             user.spriteAppearance &&
-            primaryBlade(user.spriteAppearance) === "dagger"
+            primaryBlade(user.spriteAppearance, "battle") === "dagger"
           ) {
             const guard = records.get(defender.id);
             defender.quickReturn =
@@ -2617,6 +2645,7 @@ type Fighter = {
     controller: AbortController;
     detail?: CharacterModelDetail;
     ready?: Promise<void>;
+    grip?: ReturnType<typeof loadFittedCombatMotion>;
   };
   visual?: {
     controller: AbortController;
