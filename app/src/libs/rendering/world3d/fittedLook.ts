@@ -335,6 +335,7 @@ const loadFittedLook = async (
     const guarding =
       !hasThrowClip ||
       animations.some(({ name }) => name === "Punch" || name === "Block");
+    const staff = drawn?.profile === "caged-crystal-staff";
     const guardLocks =
       combatHeight &&
       body === "female" &&
@@ -380,6 +381,7 @@ const loadFittedLook = async (
     // below it to trail the head turn as the opposite wrist comes up.
     const pinnedLocks = sleeves && choice?.profile === "hair-flowing";
     const gatherLocks =
+      staff ||
       sleeves ||
       (drawn?.profile === "katana" &&
         slots.includes("lacquer-pauldrons") &&
@@ -395,8 +397,11 @@ const loadFittedLook = async (
         throw new Error("Incompatible hair skeleton");
       if (
         style === choice &&
-        (((drawn?.profile === "ice-cleaver" || drawn?.profile === "ice-katana") &&
-          style.profile === "hair-high-tail") ||
+        ((staff &&
+          style.profile === "hair-flowing-skull" &&
+          slots.includes("ragged-serpent-cloak")) ||
+          ((drawn?.profile === "ice-cleaver" || drawn?.profile === "ice-katana") &&
+            style.profile === "hair-high-tail") ||
           (drawn?.profile === "katana" &&
             style.profile === "hair-windswept" &&
             slots.includes("duelist-tails")))
@@ -405,6 +410,7 @@ const loadFittedLook = async (
           part.geometry,
           part.material,
           style.color,
+          style.profile === "hair-flowing-skull",
         );
         hair.push(tail);
         releases.push(sample);
@@ -449,6 +455,7 @@ const loadFittedLook = async (
       stowedGear && throwMounts && body === "male" && slots.includes("sash");
     const watch =
       sleeves ||
+      staff ||
       drawn?.profile === "streamered-leaf-spear" ||
       drawn?.profile === "ice-katana" ||
       (stowedGear &&
@@ -513,6 +520,13 @@ const loadFittedLook = async (
       // Centre the gauge between the raised wrists and seat the scarf inside the cuff.
       if (watch && drawn?.profile === "dagger" && socketItem.profile === "crown-tags")
         item.mesh.position.x -= 0.034;
+      if (staff && combatHeight) {
+        // Pin the gauge below the crossing wrist. The wheel tips off as the wearer falls.
+        if (socketItem.profile === "furnace-gauge")
+          item.mesh.position.add(new Vector3(-0.003, -0.014, -0.009));
+        if (socketItem.profile === "blossom-wheel")
+          releases.push(bindSocketFall(item.mesh, "maleFrame", combatHeight));
+      }
       if (watch && socketItem.profile === "prism-gauge") item.mesh.position.x -= 0.004;
       if (fieldScarf && socketItem.profile === "long-field-scarf") {
         const coveredCloak =
@@ -1055,7 +1069,9 @@ const loadFittedLook = async (
             carried
               .filter(
                 ({ profile }) =>
-                  profile === "inspection-canister" || profile === "ampoule-toolcase",
+                  profile === "inspection-canister" ||
+                  profile === "ampoule-toolcase" ||
+                  profile === "foundry-crucible",
               )
               .map(({ mesh }) => mesh),
             combatHeight,
@@ -1077,20 +1093,22 @@ const loadFittedLook = async (
         equipment:
           detail === "distant" ? carried.map(({ mesh }) => mesh.geometry) : undefined,
       },
-      watch
-        ? "watch"
-        : cinchSash
-          ? "sash"
-          : narrowCloak
-            ? "hooded-cloak"
-            : plateJab && detail !== "full"
-              ? "plate"
-              : stowedGear &&
-                  body === "male" &&
-                  slots.includes("tunic-aad010a02b") &&
-                  slots.includes("belt")
-                ? "belt"
-                : undefined,
+      staff
+        ? "staff"
+        : watch
+          ? "watch"
+          : cinchSash
+            ? "sash"
+            : narrowCloak
+              ? "hooded-cloak"
+              : plateJab && detail !== "full"
+                ? "plate"
+                : stowedGear &&
+                    body === "male" &&
+                    slots.includes("tunic-aad010a02b") &&
+                    slots.includes("belt")
+                  ? "belt"
+                  : undefined,
     );
     await outfit.ready;
     signal.throwIfAborted();
@@ -1259,7 +1277,7 @@ export const createFittedLook = async (
             ranges["long-sleeved-field-wrap"] ??
             ranges["brawler-wrap-tunic"] ??
             ranges["single-shoulder-wrap"] ??
-            ranges["open-travel-kimono"])
+            ranges["leather-work-apron"])
           : undefined;
     const panels = visible.watch ? ranges["duelist-tails"] : undefined;
     cape =
@@ -1274,10 +1292,12 @@ export const createFittedLook = async (
         ? bindFittedDrape(skin, visible.skin.geometry.getAttribute("position").count, {
             cloak: layer,
             skirt,
-            sash,
+            // The embroidered hem rests on the outer cloak, like a layered sash.
+            sash: visible.grip === "caged-crystal-staff" && layer ? skirt : sash,
             highStole: !!ranges["crosswind-stole"],
             tails: panels,
             rightFold: look.body === "female",
+            braceHem: visible.grip === "caged-crystal-staff",
           })
         : undefined;
     samples.length = 0;

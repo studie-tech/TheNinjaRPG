@@ -1593,6 +1593,44 @@ const fieldGuards: [string, CarrierFit][] = [
 const bladeGuards: [string, CarrierFit][] = [
   fieldGuard(
     [
+      "pants",
+      "sash",
+      "boots",
+      "leather-work-apron",
+      "armarmour",
+      "field-shoulder-guards",
+      "gloves",
+    ],
+    "hair-short",
+    ["headband-tied", "mask"],
+    kit(
+      "Spine2:long-field-scarf",
+      "Spine2:industrial-tank-pack",
+      "RightStow:caged-crystal-staff",
+      "LeftStow:foundry-crucible",
+      "Spine2:furnace-gauge",
+    ),
+  ),
+  fieldGuard(
+    [
+      "pants",
+      "boots",
+      "celestial-wrap",
+      "field-shoulder-guards",
+      "ragged-serpent-cloak",
+    ],
+    "hair-flowing-skull",
+    ["skeletal-visage"],
+    kit("Spine2:blossom-wheel", "RightStow:caged-crystal-staff"),
+  ),
+  fieldGuard(
+    ["pants", "boots", "celestial-wrap"],
+    "hair-flowing-skull",
+    ["skeletal-visage"],
+    kit("Spine2:blossom-wheel", "RightStow:caged-crystal-staff"),
+  ),
+  fieldGuard(
+    [
       "training-wrap-trousers",
       "legarmour",
       "footarmour",
@@ -2111,7 +2149,9 @@ export const fitsCombatOutfit = (
       isPlateGuard(parts) ||
       (body === "female" &&
         (parts.includes("student-wrap-top") || parts.some(isSwordWrap))) ||
-      attachments?.some((p) => p.profile === "ice-katana"));
+      attachments?.some(
+        (p) => p.profile === "ice-katana" || p.profile === "caged-crystal-staff",
+      ));
   if (
     drawnField ||
     parts.some(isFieldGuardCoat) ||

@@ -238,6 +238,9 @@ const fitsFieldUniform = (signature: string, blade?: PrimaryBlade) =>
     (!blade || blade === "sword" || blade === "katana" || blade === "axe"));
 
 const encounterUniforms = new Set([
+  "male|body:body|head:head-hard|hair:hair-short|legs:pants|feet:boots|CHEST:leather-work-apron|HEAD:headband-tied|FACE:mask|SCARF:long-field-scarf|SHOULDERS:field-shoulder-guards|ARMS:armarmour|HAND:gloves|BELT:sash|BACK:industrial-tank-pack|HAND_1:caged-crystal-staff|HAND_2:foundry-crucible*",
+  "male|body:shadow-body|head:skeletal-visage|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:blossom-wheel|HAND_1:caged-crystal-staff|SHOULDERS:field-shoulder-guards|BACK:ragged-serpent-cloak",
+  "male|body:shadow-body|head:skeletal-visage|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:blossom-wheel|HAND_1:caged-crystal-staff",
   "male|body:body|head:head-hard|hair:hair-low-spikes|legs:training-wrap-trousers|CHEST:segmented-field-vest|HEAD:rounded-hood|FACE:smooth-face-mask|feet:footarmour|LEGS:legarmour|HANDS:fingerless-gloves|ARMS:field-armguards|BELT:field-sash-pouch|HAND_1:dagger|HAND_2:dagger*|SHOULDER:field-shoulder-guards",
   "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-training-trousers|feet:boots|CHEST:single-shoulder-wrap|BELT:hanging-side-sash|SHOULDERS:field-shoulder-guards|ARMS:wrapped-forearm-plates|BACK:plain-travel-cloak|HAND_1:sword",
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|CHEST:ragged-wrap-tunic|BACK:ragged-serpent-cloak|NECKLACE:low-neck-wrap|HAND_1:dagger|HAND_2:seal-card-fan*|HEAD:hood|FACE:mask",

@@ -339,14 +339,19 @@ export const bindMantleHair = (
   source: BufferGeometry,
   material: MeshBasicMaterial,
   color: string,
+  halo = false,
 ) => {
   const dyed = fittedHairGeometry(source, material, color);
   const geometry = dyed.geometry === source ? source.clone() : dyed.geometry;
-  const rest = source.getAttribute("position");
+  if (halo) tuckLocks(geometry, "gathered");
   const position = geometry.getAttribute("position");
+  const rest = halo ? position.clone() : source.getAttribute("position");
   let previous = 0;
   const sample = (phase: number) => {
-    const angle = 0.75 * MathUtils.smoothstep(phase, 0.1, 0.215);
+    // The upper locks follow the falling blossom wheel only after it clears the head.
+    const angle = halo
+      ? 1.14 * MathUtils.smoothstep(phase, 0.574, 0.666)
+      : 0.75 * MathUtils.smoothstep(phase, 0.1, 0.215);
     if (angle === previous) return;
     previous = angle;
     for (let i = 0; i < rest.count; i++) {
