@@ -78,11 +78,13 @@ import {
   equippedJabGuard,
   type FighterPlan,
   keepsStarLoadout,
+  liveCreatureBladePlan,
   liveFighterActions,
   liveKickPlan,
   type ReplayFighters,
   supportsLiveFighter,
   supportsLiveGuards,
+  usesCreatureCuts,
 } from "@/libs/rendering/world3d/fittedFighters";
 import {
   type KickPath,
@@ -1034,7 +1036,10 @@ export const createWorldCombatActors = (options: {
       const motion = guard.visual?.motion;
       if (
         signal.aborted ||
-        !motion?.humanBody ||
+        !motion ||
+        (typeof distance === "object"
+          ? !!motion.humanBody || !motion.readyFor("combat")
+          : !motion.humanBody) ||
         (drawn && !motion.bladeDistance) ||
         (distance === "fitted") !== !!motion.guardDistance
       )
@@ -1381,7 +1386,7 @@ export const createWorldCombatActors = (options: {
             options.fittedFighters === "live"
               ? hasLiveGuards
                 ? liveFighterActions(user, sources)
-                : liveKickPlan(user, sources)
+                : (liveKickPlan(user, sources) ?? liveCreatureBladePlan(user, sources))
               : options.fittedFighters?.get(user.userId),
           missing: false,
           lastCue: user.spriteAction?.id,
@@ -1440,7 +1445,8 @@ export const createWorldCombatActors = (options: {
               isDrawn,
             )
           : undefined;
-      if (draw?.sheathedGuards) record.fitted = draw;
+      const drawBlade = draw?.sheathedGuards || usesCreatureCuts(draw);
+      if (drawBlade) record.fitted = draw;
       // Live encounters can summon a different opponent or equip a new weapon.
       // Keep the current art visible while its replacement loads, and never
       // switch back between successive cues of the same encounter.
@@ -1460,7 +1466,7 @@ export const createWorldCombatActors = (options: {
           (record.signature !== "" && signature !== record.signature));
       if (leaveFittedRig) record.fitted = undefined;
       record.starSpent = spent && !leaveFittedRig;
-      if (signature !== record.signature || leaveFittedRig || draw?.sheathedGuards) {
+      if (signature !== record.signature || leaveFittedRig || drawBlade) {
         record.signature = leaveFittedRig ? current : signature;
         record.upright = !!appearance && hasFittedBody(appearance);
         load(record);
@@ -2032,7 +2038,48 @@ export const createWorldCombatActors = (options: {
                 if (
                   attack !== "punch" &&
                   motion?.bladeDistance &&
+                  typeof bladeGuard === "object" &&
+                  guard?.readyFor("combat") &&
+                  !guard.humanBody &&
+                  !other.reaction &&
+                  !other.cue &&
+                  !other.arrival &&
+                  record.timing.durationMs > 0 &&
+                  user.direction !== other.user.direction &&
+                  combatFootprintDistance(user, other.user) === 1
+                ) {
+                  // Sample the projected guard at contact, using the same clock
+                  // as the recorded clip and the target's reaction.
+                  const strike = bladeGuard.frame / 120;
+                  const contactAt = frame.now + strike * 1000;
+                  const seconds = contactAt / 1000 + other.phase;
+                  const duration = guard.duration("combat");
+                  const cycle = duration ? (seconds % duration) / duration : 0;
+                  holdDetail(record, contactAt);
+                  holdDetail(other, contactAt);
+                  record.timing.impact = (strike * 1000) / record.timing.durationMs;
+                  record.timing.defender = {
+                    id: other.user.userId,
+                    seconds,
+                    recoil: "guard",
+                    // The short thrust holds its extension before the wrist
+                    // turns. Step in later so the point meets the impact cue.
+                    approachPower:
+                      user.spriteAppearance &&
+                      primaryBlade(user.spriteAppearance, "battle") === "dagger"
+                        ? 2
+                        : undefined,
+                    recoveryPower: 3,
+                  };
+                  separation = sampleGuardSpacing(bladeGuard.mm, cycle) * scale;
+                  advanceLimit = Infinity;
+                  break;
+                }
+                if (
+                  attack !== "punch" &&
+                  motion?.bladeDistance &&
                   bladeGuard !== undefined &&
+                  typeof bladeGuard !== "object" &&
                   other.visual?.motion?.humanBody &&
                   (bladeGuard === "fitted") === !!other.visual.motion.guardDistance &&
                   record.timing.impact &&
