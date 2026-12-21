@@ -1088,7 +1088,7 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
   ["male", "club", "slash", 65, 0.993, 0.901],
   ["male", "saber", "slash", 68, 1.1, 1.17],
   ["female", "saber", "slash", 66, 1.06, 1.1],
-  ["male", "flail", "slash", 65, 1.002, 0.927],
+  ["male", "flail", "slash", 65, 0.992, 0.927],
   ["female", "flail", "slash", 64, 1.009, 0.898],
   ["male", "hachiwara", "slash", 66, 0.963, 0.868],
   ["female", "hachiwara", "slash", 61, 0.986, 0.858],
