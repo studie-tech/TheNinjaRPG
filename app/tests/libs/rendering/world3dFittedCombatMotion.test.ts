@@ -1013,6 +1013,12 @@ it("folds the scarf from its neckline without accumulating drift on seek", () =>
 for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
   ["male", "streamered-leaf-spear", "slash", 70, 1.26, 1.23],
   ["male", "caged-crystal-staff", "slash", 70, 1.24, 1.21],
+  ["male", "dune-trident", "slash", 74, 1.64, 1.53],
+  ["male", "tide-trident", "slash", 70, 1.28, 1.22],
+  ["male", "conductor-fork", "slash", 71, 1.67, 1.5],
+  ["male", "bell-hammer", "slash", 62, 0.98, 0.91],
+  ["male", "warden-key", "slash", 71, 1.67, 1.5],
+  ["male", "studded-war-club", "slash", 68, 1, 0.98],
   ["male", "notched-field-blade", "slash", 62, 0.87, 0.8],
   ["male", "cinder-sabre", "slash", 70, 0.96, 1.03],
   ["male", "sword-arming", "slash", 70, 1.01, 1.09],
@@ -1051,6 +1057,12 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
       profile === "leaf-spear" ||
       profile === "jewel-staff" ||
       profile === "elemental-staff" ||
+      profile === "dune-trident" ||
+      profile === "tide-trident" ||
+      profile === "conductor-fork" ||
+      profile === "bell-hammer" ||
+      profile === "warden-key" ||
+      profile === "studded-war-club" ||
       profile === "weapon-c3921731e5";
     const fieldBlade =
       profile === "notched-field-blade" ||
@@ -1086,9 +1098,14 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
           }
         }
       }
+    const mount =
+      profile === "conductor-fork" ||
+      profile === "dune-trident" ||
+      profile === "warden-key"
+        ? ({ profile, socket: "Spine2" } as const)
+        : ({ profile, socket: "RightStow" } as const);
     const primary = {
-      socket: "RightStow",
-      profile,
+      ...mount,
       color: "red",
       secondary: "gold",
       grip: "brown",
@@ -1205,7 +1222,7 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
         ),
         belt,
       ]);
-      expect(primary.socket).toBe("RightStow");
+      expect(primary.socket).toBe(mount.socket);
       if (axe && body === "female") {
         const phase = actor.duration("combat") / 3;
         for (const [level, distance] of [
@@ -1267,6 +1284,10 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
       expect(actor.bladeDistance?.("male")).toBe(separation);
       if (profile === "notched-field-blade")
         expect(actor.bladeStep).toEqual({ male: 0.26, female: 0.28 });
+      if (profile === "bell-hammer")
+        expect(actor.bladeStep).toEqual({ male: 0.24, female: 0.24 });
+      if (profile === "studded-war-club")
+        expect(actor.bladeStep).toEqual({ female: 0.06 });
       expect(actor.bladeDistance?.("female")).toBe(femaleSeparation);
       if (sickle || fan) {
         expect(actor.bladeDistance?.("male", 0.5)).toBeLessThan(separation);

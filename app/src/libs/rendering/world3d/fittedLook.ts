@@ -397,6 +397,7 @@ const loadFittedLook = async (
       (sling === "swept-katana" && choice?.profile === "hair-low-knot") ||
       staff ||
       drawn?.profile === "sword-arming" ||
+      drawn?.profile === "dune-trident" ||
       (sleeves && body === "female" && !slots.includes("ceremonial-wrap")) ||
       (drawn?.profile === "katana" &&
         slots.includes("lacquer-pauldrons") &&
@@ -446,7 +447,9 @@ const loadFittedLook = async (
                   : sweepCheeks
                     ? "cheekGuard"
                     : tuck
-            : undefined,
+            : drawn?.profile === "tide-trident" && style.profile === "tide-beard"
+              ? "tideGuard"
+              : undefined,
         ),
       );
     }
@@ -567,6 +570,12 @@ const loadFittedLook = async (
       // Centre the gauge between the raised wrists and seat the scarf inside the cuff.
       if (watch && drawn?.profile === "dagger" && socketItem.profile === "crown-tags")
         item.mesh.position.x -= 0.034;
+      if (
+        drawn?.profile === "tide-trident" &&
+        socketItem.profile === "tide-aureole" &&
+        combatHeight
+      )
+        releases.push(bindSocketFall(item.mesh, "maleFrame", combatHeight));
       if (staff && combatHeight) {
         // Pin the gauge below the crossing wrist. The wheel tips off as the wearer falls.
         if (socketItem.profile === "furnace-gauge")
@@ -1214,7 +1223,9 @@ const loadFittedLook = async (
         if (
           part === "ragged-guard-sash" &&
           (drawn?.profile === "ice-katana" ||
-            (watch && slots.includes("ragged-serpent-cloak")))
+            (watch &&
+              (slots.includes("ragged-serpent-cloak") ||
+                slots.includes("votive-cuirass"))))
         )
           continue;
         const layer = outfit.layerRanges[part];
@@ -1346,7 +1357,9 @@ export const createFittedLook = async (
           (visible.watch && ranges["ceremonial-wrap"] ? ranges.cloak : undefined))
         : visible.watch
           ? (ranges["ragged-serpent-cloak"] ??
-            ((ranges["celestial-wrap"] ?? ranges["shoulders-4844969b1d"]) &&
+            ((ranges["celestial-wrap"] ??
+              ranges["shoulders-4844969b1d"] ??
+              ranges["votive-cuirass"]) &&
               ranges["plain-travel-cloak"]) ??
             ranges["backwear-a82035900a"] ??
             ranges["reef-mantle"] ??
@@ -1354,7 +1367,7 @@ export const createFittedLook = async (
           : crowdCloak();
     const sash =
       visible.grip === "ice-katana" ||
-      (visible.watch && !!ranges["ragged-serpent-cloak"])
+      (visible.watch && !!(ranges["ragged-serpent-cloak"] || ranges["votive-cuirass"]))
         ? ranges["ragged-guard-sash"]
         : undefined;
     const skirt = look.patrol
@@ -1362,7 +1375,8 @@ export const createFittedLook = async (
       : visible.robeVolley
         ? ranges.robe
         : visible.watch
-          ? (ranges["tidebound-travel-coat"] ??
+          ? (ranges["tide-regalia"] ??
+            ranges["tidebound-travel-coat"] ??
             ranges["celestial-wrap"] ??
             ranges["open-travel-kimono"] ??
             ranges["long-sleeved-field-coat"] ??
@@ -1399,7 +1413,8 @@ export const createFittedLook = async (
             tails: panels,
             rightFold: look.body === "female",
             strapped: visible.strapped,
-            braceHem: visible.grip === "caged-crystal-staff",
+            braceHem:
+              visible.grip === "caged-crystal-staff" || visible.grip === "tide-trident",
           })
         : undefined;
     samples.length = 0;

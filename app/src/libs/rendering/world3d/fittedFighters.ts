@@ -260,6 +260,12 @@ const fitsFieldUniform = (signature: string, blade?: PrimaryBlade) =>
     (!blade || blade === "sword" || blade === "katana" || blade === "axe"));
 
 const encounterUniforms = new Set([
+  "male|body:shadow-body|head:shadow-head|hair:hair-flowing|legs:pants|feet:footarmour|HAND:gloves|SHINS:bound-shin-guards|FOREARMS:wrapped-forearm-plates|CHEST:lapped-guard-cuirass|SHOULDERS:paired-serpent-pauldrons|HEAD:crown|FACE:ridged-guard-visor|WAIST:ragged-guard-sash|HAND_1:caged-crystal-staff|EYES:glowing-eyes",
+  "male|body:body|head:head-hard|hair:hair-short|feet:boots|beard:tide-beard|HEAD:tide-aureole|HAND_1:tide-trident|CHEST:tide-robe",
+  "male|body:body|head:head-soft|HEAD:watch-coif|legs:pants|feet:boots|CHEST:court-coat|HAND:gloves|NECK:neck-wrap|FACE:smooth-face-mask|HAND_1:resonance-fork",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:gloves|CHEST:plate|SHOULDERS:field-shoulder-guards|FOREARMS:armarmour|SHINS:legarmour|HEAD:headwear-6c7ff7217b|SASH:ragged-guard-sash|FACE:smooth-face-mask|HAND_1:bell-hammer",
+  "male|body:shadow-body|head:shadow-head|legs:panelled-field-trousers|feet:boots|HAND:gloves|SHINS:legarmour|FOREARMS:wrapped-forearm-plates|CHEST:votive-cuirass|HEAD:chapel-helm|WAIST:ragged-guard-sash|BACK:plain-travel-cloak|HAND_1:caged-crystal-staff",
+  "male|body:body|head:head-hard|hair:hair-short|CHEST:tunic-08a834ade5|legs:loose-training-trousers|feet:boots|SASH:hanging-side-sash|NECK:neck-wrap|HAND:fingerless-gloves|HAND_1:studded-war-club|SHOULDERS:left-lapped-pauldron|FACIAL_HAIR:beard-stubble",
   "male|body:body|head:head-hard|legs:trousers-bb15e97355|feet:open-toe-training-sandals|hair:hair-messy|CHEST:ragged-wrap-tunic|NECK:neck-wrap|BELT:field-sash-pouch|ARMS:cloth-wrist-wraps|HAND_1:notched-field-blade|FACE:mask",
   "male|body:body|head:head-hard|hair:hair-low-spikes|legs:panelled-field-trousers|feet:shoes-9c8907d1e0|CHEST:tunic-97a397650b|SHOULDERS:shoulders-4844969b1d|NECK:low-neck-wrap|BACK:plain-travel-cloak|HAND_1:sword-arming|beard:beard-stubble",
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:hood|facialHair:beard-stubble|CHEST:edged-field-coat|MANTLE:frayed-shoulder-mantle|NECK:neck-wrap|SASH:ragged-guard-sash|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:notched-field-blade",

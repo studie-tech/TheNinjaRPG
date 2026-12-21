@@ -117,6 +117,7 @@ type LockFit =
   | "collar"
   | "cheekGuard"
   | "bowStrap"
+  | "tideGuard"
   | "forkStrap";
 type DyedHair = { geometry: BufferGeometry; users: number };
 const worn = new WeakMap<BufferGeometry, Map<string, DyedHair>>();
@@ -187,6 +188,20 @@ const tuckLocks = (geometry: BufferGeometry, tuck: LockFit) => {
         MathUtils.smoothstep(z, -0.04, 0.015) *
         MathUtils.smoothstep(-y, -0.94, -0.83);
       position.setXYZ(i, x, y + sweep, z - sweep);
+      continue;
+    }
+    if (tuck === "tideGuard") {
+      // Gather the free strands over the robe between the crossing wrists.
+      // Keep the roots at the chin and angle the tips away from the rolling hand.
+      const gather =
+        MathUtils.smoothstep(y, 0.64, 0.755) * MathUtils.smoothstep(-y, -0.882, -0.837);
+      const tail = MathUtils.smoothstep(-y, -0.665, -0.54);
+      position.setXYZ(
+        i,
+        MathUtils.lerp(x, (x - 0.032) * 0.65 + 0.03, gather) - 0.014 * tail,
+        y,
+        MathUtils.lerp(z, (z - 0.09) * 0.36 + 0.087, gather) - 0.007 * tail,
+      );
       continue;
     }
     if (tuck === "collar") {

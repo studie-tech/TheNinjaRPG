@@ -552,6 +552,14 @@ const carrierFits: [string, CarrierFit][] = [
       hair: null,
       parts: ["plate", "lacquer-pauldrons"],
       head: ["headwear-6c7ff7217b", "smooth-face-mask"],
+      drawLayers: [
+        "loose-training-trousers",
+        "legarmour",
+        "footarmour",
+        "armarmour",
+        "ragged-guard-sash",
+        "gloves",
+      ],
     },
   ],
   [
@@ -729,6 +737,7 @@ const carrierFits: [string, CarrierFit][] = [
         "gloves",
       ],
       head: ["chapel-helm"],
+      drawLayers: ["panelled-field-trousers", "legarmour", "boots"],
       mount: "warden",
     },
   ],
@@ -828,6 +837,7 @@ const carrierFits: [string, CarrierFit][] = [
         "gloves",
       ],
       head: ["crown", "ridged-guard-visor"],
+      drawLayers: ["pants", "footarmour", "bound-shin-guards"],
       mount: "trident",
       drape: "trident",
     },
@@ -839,6 +849,7 @@ const carrierFits: [string, CarrierFit][] = [
       hair: null,
       parts: ["court-tailcoat", "neck-wrap", "gloves"],
       head: ["watch-coif", "smooth-face-mask"],
+      drawLayers: ["pants", "boots"],
       mount: "conductor",
     },
   ],
@@ -870,6 +881,7 @@ const carrierFits: [string, CarrierFit][] = [
       hair: "hair-short",
       parts: ["tide-regalia"],
       head: [],
+      drawLayers: ["boots"],
       mount: "tideRegalia",
     },
   ],
@@ -1863,6 +1875,21 @@ const fieldGuards: [string, CarrierFit][] = [
 const bladeGuards: [string, CarrierFit][] = [
   fieldGuard(
     [
+      "loose-training-trousers",
+      "boots",
+      "tunic-08a834ade5",
+      "neck-wrap",
+      "bound-shin-guards",
+      "hanging-side-sash",
+      "left-lapped-pauldron",
+      "fingerless-gloves",
+    ],
+    "hair-short",
+    [],
+    kit("RightStow:studded-war-club"),
+  ),
+  fieldGuard(
+    [
       "trousers-bb15e97355",
       "open-toe-training-sandals",
       "ragged-wrap-tunic",
@@ -2458,12 +2485,14 @@ export const fitsCombatOutfit = (
         wearsGuardArmour(body, parts, attachments) ||
         guardSling(attachments)))
   ) {
-    if ((!drawnField && motion !== "combat") || beard || !attachments) return false;
+    if ((!drawnField && motion !== "combat") || !attachments) return false;
     const items = attachments;
     const equipped = kitKey(items);
     return (drawnField ? bladeGuards : fieldGuards).some(
       ([gear, fit]) =>
         equipped === gear &&
+        beard?.profile ===
+          (drawnField && parts.includes("tide-regalia") ? "tide-beard" : undefined) &&
         body === fit.body &&
         (hair?.profile ?? null) === fit.hair &&
         parts.length === fit.parts.length &&
