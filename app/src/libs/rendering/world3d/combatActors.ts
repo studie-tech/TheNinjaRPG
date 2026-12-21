@@ -63,6 +63,7 @@ import {
 import { createCombatSummons } from "@/libs/rendering/world3d/combatSummons";
 import {
   loadFittedCombatMotion,
+  outsideCut,
   primaryBlade,
   unarmedGuard,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
@@ -2035,6 +2036,17 @@ export const createWorldCombatActors = (options: {
                   user.direction !== other.user.direction &&
                   combatFootprintDistance(user, other.user) === 1
                 ) {
+                  const cut =
+                    bladeGuard === "fitted" &&
+                    !user.isAi &&
+                    !other.user.isAi &&
+                    user.spriteAppearance &&
+                    other.user.spriteAppearance
+                      ? outsideCut(user.spriteAppearance, other.user.spriteAppearance)
+                      : undefined;
+                  if (cut && record.timing.durationMs > 0)
+                    record.timing.impact =
+                      (cut.seconds * 1000) / record.timing.durationMs;
                   const contactAt =
                     frame.now + record.timing.impact * record.timing.durationMs;
                   holdDetail(record, contactAt);
@@ -2050,8 +2062,9 @@ export const createWorldCombatActors = (options: {
                     const cycle = duration
                       ? (record.timing.defender.seconds % duration) / duration
                       : 0;
-                    separation = motion.bladeDistance(body, cycle) * scale;
-                    lateral = (motion.bladeStep?.[body] ?? 0) * scale;
+                    separation =
+                      (cut?.distance ?? motion.bladeDistance(body, cycle)) * scale;
+                    lateral = (cut?.lateral ?? motion.bladeStep?.[body] ?? 0) * scale;
                   } else separation = bladeGuard * scale;
                   advanceLimit = Infinity;
                   break;

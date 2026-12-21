@@ -3,6 +3,7 @@ import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import type { ReturnedBattle, ReturnedUserState } from "@/libs/combat/types";
 import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
 import {
+  bladeGuardMode,
   primaryBlade,
   supportsBladeDuel,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
@@ -915,9 +916,11 @@ it("requires a fitted male guard for a jab past an off-hand axe", () => {
   ]);
   expect(jab.get(attacker.userId)?.sheathedGuards).toEqual(sheaths);
   expect(jab.get(wearer.userId)?.cues.size).toBe(0);
-  expect(replayFighterActions([frame(attacker, wearer)]).has(attacker.userId)).toBe(
-    false,
-  );
+  expect(
+    replayFighterActions([frame(attacker, wearer)])
+      .get(attacker.userId)
+      ?.bladeTargets?.get(wearer.userId),
+  ).toBe("fitted");
   for (const invalid of [
     { ...base, layers: [...base.layers, axe] },
     { ...wearer.spriteAppearance, layers: [...base.layers, { ...axe, mirror: false }] },
@@ -1079,10 +1082,23 @@ it("permits a single strapped axe or katana through the first live swing", () =>
   }
 });
 
+it("keeps an encounter on its measured line past the guard's back strap", () => {
+  const guard = bladeDuel().guard.spriteAppearance!;
+  const withSpare = (profile: string): SpriteAppearance => ({
+    ...guard,
+    layers: [...guard.layers, { slot: "HAND_2", profile, mirror: true, color: "gray" }],
+  });
+  const sword = withSpare("sword");
+  expect(bladeGuardMode(sword, "katana")).toBe("counter");
+  expect(bladeGuardMode(sword, "katana", true)).toBeUndefined();
+  expect(bladeGuardMode(sword, "dagger", true)).toBe("counter");
+  expect(bladeGuardMode(withSpare("bow"), "dagger", true)).toBeUndefined();
+});
+
 it("keeps a jab available only when the spare clears the blade in live play and replay", () => {
   const { guard, wield } = bladeDuel();
   for (const body of ["male", "female"] as const) {
-    for (const spare of ["sword", "dagger"]) {
+    for (const spare of ["sword", "dagger", "katana", "bow", "axe"]) {
       const base = guard.spriteAppearance!;
       const target = {
         ...guard,
@@ -1099,10 +1115,7 @@ it("keeps a jab available only when the spare clears the blade in live play and 
       const jab = { ...target, spriteAction: { ...cue("punch"), longitude: 0 } };
       for (const weapon of ["sword", "katana", "dagger", "axe"]) {
         const actor = wield(weapon);
-        const permitted =
-          weapon === "axe"
-            ? body === "male"
-            : weapon === "dagger" || spare === "dagger";
+        const permitted = weapon !== "axe" || body === "male";
         const plan = liveFighterActions(actor, [actor, target]);
         expect(!!plan?.bladeTargets).toBe(permitted);
         for (const frames of [
@@ -1313,13 +1326,10 @@ it("requires a single sheathed weapon and a fitted defender for blade contact", 
     for (const target of [equipped(main), equipped(spare)]) {
       const offHand = target.spriteAppearance.layers.includes(spare);
       const plan = duel(target);
-      if (offHand && profile === "sword") expect(plan.size).toBe(0);
-      else {
-        expect(plan.get(attacker.userId)?.bladeTargets?.get(target.userId)).toBe(
-          "fitted",
-        );
-        expect(plan.get(target.userId)?.cues.size).toBe(0);
-      }
+      expect(plan.get(attacker.userId)?.bladeTargets?.get(target.userId)).toBe(
+        "fitted",
+      );
+      expect(plan.get(target.userId)?.cues.size).toBe(0);
       expect(supportsLiveGuards([target], attacker.direction)).toBe(false);
       const sheaths = new Set<string>();
       expect(supportsLiveGuards([target], attacker.direction, sheaths)).toBe(true);
@@ -1365,7 +1375,7 @@ it("requires a single sheathed weapon and a fitted defender for blade contact", 
       equipped(main, spare),
       equipped(main, main),
       equipped(spare, spare),
-      equipped({ ...spare, profile: "katana" }),
+      equipped({ ...spare, profile: "club" }),
       equipped({ ...main, profile: "katana" }),
     ])
       expect(duel(invalid).has(attacker.userId)).toBe(false);
@@ -1690,7 +1700,7 @@ it("keeps a spare on its strap when the main sword draws in battle", () => {
   }
 });
 
-it("keeps compact spares and the high crown clear when both players draw", () => {
+it("keeps shoulder spares and the high crown clear when both players draw", () => {
   const { wield } = bladeDuel();
   const opening = wield("katana").spriteAppearance!;
   const reply = wield("sword").spriteAppearance!;
@@ -1706,9 +1716,8 @@ it("keeps compact spares and the high crown clear when both players draw", () =>
     };
     expect(primaryBlade(outfit, "battle")).toBe("sword");
     expect(primaryBlade(outfit, "ambush")).toBeUndefined();
-    const compact = profile !== "katana" && profile !== "bow";
-    expect(supportsBladeDuel(opening, outfit)).toBe(compact);
-    expect(supportsBladeDuel(outfit, opening)).toBe(compact);
+    expect(supportsBladeDuel(opening, outfit)).toBe(true);
+    expect(supportsBladeDuel(outfit, opening)).toBe(true);
     expect(supportsBladeDuel(opening, { ...outfit, body: "female" })).toBe(false);
   }
 });
@@ -1953,12 +1962,19 @@ it("pairs drawn blades for a two-player replay through the final blow", () => {
   const crowned = protectedGuard({ slot: "HEAD", profile: "crown", color: "gold" });
   expect(replayFighterActions(exchange(crowned)).size).toBe(2);
   expect(replayFighterActions([frame(a, crowned)]).size).toBe(0);
-  for (const extra of [
-    { slot: "HAND_2", profile: "sword", mirror: true, color: "gray" },
-    { slot: "HEAD", profile: "helmet-horned", color: "silver" },
-  ] as const) {
-    expect(replayFighterActions(exchange(protectedGuard(extra))).size).toBe(0);
-  }
+  const spare = protectedGuard({
+    slot: "HAND_2",
+    profile: "sword",
+    mirror: true,
+    color: "gray",
+  });
+  expect(replayFighterActions(exchange(spare)).size).toBe(2);
+  const horned = protectedGuard({
+    slot: "HEAD",
+    profile: "helmet-horned",
+    color: "silver",
+  });
+  expect(replayFighterActions(exchange(horned)).size).toBe(0);
   expect(replayFighterActions([frame(opening, b, caster), ...frames]).size).toBe(0);
   expect(
     replayFighterActions([frame(opening, b), frame(a, { ...b, spriteAction: reply })])
@@ -1994,7 +2010,7 @@ it("keeps a bow sheathed for a jab only while its wearer uses fitted motions", (
     expect(sheaths.has(guard.userId)).toBe(true);
     const attacker = wield("sword");
     expect(replayFighterActions([frame(attacker, wearer)]).has(attacker.userId)).toBe(
-      false,
+      slot === "HAND_2",
     );
     const hit = frame({ ...attacker, spriteAction: cue("punch") }, wearer);
     expect(replayFighterActions([hit]).get(attacker.userId)?.sheathedGuards).toEqual(

@@ -3219,9 +3219,13 @@ it.each(["ready", "rejected", "replaced"] as const)(
   },
 );
 
-it.each(["fitted", 1.09] as const)(
-  "ties a drawn blade's lunge to guard %s on the contact frame",
-  async (distance) => {
+it.each([
+  ["fitted", false, 700, 1.034],
+  [1.09, false, 700, 1.09],
+  ["fitted", true, 650, Math.hypot(1.26, 0.3)],
+] as const)(
+  "ties a drawn blade's lunge to guard %s on the contact frame with a shoulder spare %s",
+  async (distance, spare, contactAt, separation) => {
     const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
     if (!look) throw new Error("Missing fitted appearance");
     vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue({
@@ -3232,7 +3236,7 @@ it.each(["fitted", 1.09] as const)(
       async ({ signal, cues }) => ({
         ...makeMotion(signal),
         finishPoseBlend: vi.fn(),
-        humanBody: "female" as const,
+        humanBody: cues.has("slash") ? ("male" as const) : ("female" as const),
         contact: () => 0.6,
         guardDistance: () => 1.4,
         bladeDistance: cues.has("slash") ? () => 1.034 : undefined,
@@ -3250,12 +3254,30 @@ it.each(["fitted", 1.09] as const)(
       ...makeMotion(signal),
       humanBody: "male" as const,
     }));
+    const base = resolveSpriteAppearance({});
+    const attacker = f.user("a", {
+      spriteAppearance: {
+        ...base,
+        body: "male",
+        layers: [...base.layers, { slot: "HAND_1", profile: "sword", color: "black" }],
+      },
+    });
     const target = f.user("opponent", {
+      spriteAppearance: {
+        ...base,
+        body: "female",
+        layers: spare
+          ? [
+              ...base.layers,
+              { slot: "HAND_2", profile: "katana", mirror: true, color: "black" },
+            ]
+          : base.layers,
+      },
       isAi: distance !== "fitted",
       longitude: 2,
       direction: "right",
     });
-    f.snapshot.battle.usersState = [f.user("a"), target];
+    f.snapshot.battle.usersState = [attacker, target];
     f.actors.sync(f.snapshot, true);
     await f.actors.ready();
     f.actors.snap(true);
@@ -3266,23 +3288,21 @@ it.each(["fitted", 1.09] as const)(
       latitude: 2,
       animation: "slash" as const,
     };
-    f.snapshot.battle.usersState = [f.user("a", { spriteAction: action }), target];
+    f.snapshot.battle.usersState = [{ ...attacker, spriteAction: action }, target];
     f.actors.sync(f.snapshot);
     f.update(100);
     const actor = f.actors.records.get("a")!;
     const guard = f.actors.records.get("opponent")!;
     expect(actor.timing?.defender?.id).toBe("opponent");
-    expect(actor.holdDetailUntil).toBe(700);
-    expect(guard.holdDetailUntil).toBe(700);
-    f.actors.contact("a", action.id, 700);
-    f.update(700);
+    expect(actor.holdDetailUntil).toBeCloseTo(contactAt);
+    expect(guard.holdDetailUntil).toBeCloseTo(contactAt);
+    f.actors.contact("a", action.id, contactAt);
+    f.update(contactAt);
     const gap = actor.root.position
       .clone()
       .add(actor.art.position)
       .distanceTo(guard.root.position);
-    expect(gap).toBeCloseTo(
-      (distance === "fitted" ? 1.034 : distance) * actor.art.scale.x,
-    );
+    expect(gap).toBeCloseTo(separation * actor.art.scale.x);
   },
 );
 
