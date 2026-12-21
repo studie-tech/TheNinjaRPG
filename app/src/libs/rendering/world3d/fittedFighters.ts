@@ -22,6 +22,7 @@ import {
   supportsBladeDuel,
   unarmedGuard,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
+import creatureBlades from "@/libs/rendering/world3d/fittedCreatureBlades.json";
 import targetOutfits from "@/libs/rendering/world3d/fittedJabTargets.json";
 import { type KickTarget, kickTarget } from "@/libs/rendering/world3d/fittedLowKick";
 import { canonicalJson } from "@/utils/canonicalJson";
@@ -30,10 +31,15 @@ import type {
   SpriteAppearance,
 } from "@/validators/characterSprites";
 
+// The blade reaches different surfaces at different instants along the
+// recorded cut. Each sample follows one cycle of the creature's combat pose.
+type CreatureCut = { frame: number; mm: readonly number[] };
+type BladeTarget = "fitted" | number | CreatureCut;
+
 export type FighterPlan = {
   kick?: KickTarget;
-  /** Player spacing comes from the motion. Encounter spacing is in model metres. */
-  bladeTargets?: ReadonlyMap<string, "fitted" | number>;
+  /** Humanoid encounters have fixed spacing in metres or use the fitted guard. */
+  bladeTargets?: ReadonlyMap<string, BladeTarget>;
   /** These opponents need a fitted guard throughout the exchange. */
   sheathedGuards?: ReadonlySet<string>;
   cues: ReadonlySet<CharacterAnimationName>;
@@ -637,11 +643,18 @@ const encounterGuard = (guard: ReturnedUserState | undefined) => {
 
 type PrimaryBlade = NonNullable<ReturnType<typeof primaryBlade>>;
 
+const creatureCuts = new Map<
+  string,
+  Partial<Record<PrimaryBlade, Partial<Record<SpriteAppearance["body"], CreatureCut>>>>
+>(creatureBlades.map((row) => [row.outfit, row]));
+
 const bladeSpacing = (
   signature: string,
   blade: PrimaryBlade,
   body: SpriteAppearance["body"],
 ) => {
+  const cut = creatureCuts.get(signature)?.[blade]?.[body];
+  if (cut) return cut;
   if (blade !== "sword" && blade !== "dagger") return;
   for (const group of bladeGuards[blade]) {
     if (group.outfits.includes(signature)) return group[body];
@@ -799,7 +812,7 @@ const liveBladePlan = (
       sheathedGuards: new Set([opponent.userId]),
     };
   }
-  const incoming = targets ? undefined : new Map<string, number>();
+  const incoming = targets ? undefined : new Map<string, BladeTarget>();
   for (const target of users) {
     if (target.direction === user.direction) continue;
     // A reconnect has no model for a fallen guard. Only the finishing
@@ -811,10 +824,42 @@ const liveBladePlan = (
     const outfit = encounterGuard(target);
     const reach = outfit && bladeSpacing(outfit, blade, appearance.body);
     if (!reach || (targets && targets.get(target.userId) !== reach)) return;
+    if (typeof reach === "object") {
+      if (user.isAi) return;
+      if (target === struck && before) {
+        const previousGuard = before.find((prior) => prior.userId === target.userId);
+        if (
+          !previousGuard ||
+          previousGuard.longitude !== target.longitude ||
+          previousGuard.latitude !== target.latitude ||
+          previousGuard.direction !== target.direction ||
+          encounterGuard(previousGuard) !== outfit
+        )
+          return;
+      }
+    }
     incoming?.set(target.userId, reach);
   }
   if (previous) return previous;
   if (incoming?.size) return { bladeTargets: incoming, cues };
+};
+
+export const usesCreatureCuts = (plan?: FighterPlan) => {
+  if (!plan?.bladeTargets?.size) return false;
+  for (const cut of plan.bladeTargets.values())
+    if (typeof cut !== "object") return false;
+  return true;
+};
+
+// A blade can reach a creature outside the arc of a jab. Only start this
+// exchange with a measured cut against every opponent.
+export const liveCreatureBladePlan = (
+  user: ReturnedUserState,
+  users: readonly ReturnedUserState[],
+) => {
+  if (!eligiblePlayer(user) || !user.spriteAppearance) return;
+  const plan = liveBladePlan(user, user.spriteAppearance, users);
+  if (usesCreatureCuts(plan)) return plan;
 };
 
 // An encounter can keep its own stance. Match the entire outfit throughout
@@ -855,7 +900,7 @@ export const replayFighterActions = (
       spent?: boolean;
       kick?: KickTarget;
       blade?: PrimaryBlade;
-      guards?: Map<string, "fitted" | number>;
+      guards?: Map<string, BladeTarget>;
       sheathedGuards?: Set<string>;
       encounter: boolean;
       uniform: boolean;
@@ -970,7 +1015,7 @@ export const replayFighterActions = (
               : playerGuard(target)
                 ? "fitted"
                 : undefined;
-            if (!distance) {
+            if (!distance || (candidate.encounter && typeof distance === "object")) {
               candidates.delete(user.userId);
               continue;
             }

@@ -15,6 +15,7 @@ import {
 import {
   equippedJabGuard,
   keepsStarLoadout,
+  liveCreatureBladePlan,
   liveFighterActions,
   liveKickPlan,
   replayFighterActions,
@@ -3582,4 +3583,118 @@ it("requires the captured apron uniform when the portrait is shared", () => {
     expect(supportsLiveFighter(other, plan)).toBe(false);
     expect(replayFighterActions([frame(player, other)]).has(guard.userId)).toBe(false);
   }
+});
+
+const rockGolem = () =>
+  makeBattleUser("golem", {
+    longitude: 1,
+    latitude: 0,
+    direction: "right",
+    isAi: true,
+    isOriginal: true,
+    spriteAppearance: undefined,
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-TVKloRX_SAakD6WBcQd1S-main-087f928c2f99.webp",
+  });
+
+it("plans the same measured creature cut on draw, follow-up and replay", () => {
+  const { wield } = bladeDuel();
+  const target = rockGolem();
+  expect(supportsLiveGuards([target], "left")).toBe(false);
+  for (const weapon of ["sword", "katana", "dagger"]) {
+    for (const body of ["male", "female"] as const) {
+      const first = wield(weapon);
+      const start = {
+        ...first,
+        spriteAppearance: { ...first.spriteAppearance!, body },
+        spriteAction: undefined,
+      };
+      const strike = { ...start, spriteAction: cue("slash") };
+      const next = {
+        ...start,
+        spriteAction: { ...cue(weapon === "dagger" ? "thrust" : "slash"), id: "next" },
+      };
+      const opening = frame(start, target);
+      const plan = liveCreatureBladePlan(start, opening.usersState);
+      const cut = plan?.bladeTargets?.get(target.userId);
+      if (!plan || typeof cut !== "object")
+        throw new Error(`No cut for ${body} ${weapon}`);
+      expect(cut.mm.length).toBeGreaterThan(1);
+      expect(
+        supportsLiveFighter(
+          strike,
+          plan,
+          [strike, target],
+          undefined,
+          opening.usersState,
+        ),
+      ).toBe(true);
+      expect(
+        supportsLiveFighter(next, plan, [next, target], "slash", [strike, target]),
+      ).toBe(true);
+      const replay = replayFighterActions([
+        opening,
+        frame(strike, target),
+        frame(next, target),
+      ]);
+      expect(replay.get(start.userId)?.bladeTargets).toEqual(plan.bladeTargets);
+      expect(replay.has(target.userId)).toBe(false);
+    }
+  }
+});
+
+it("requires a matching stationary creature on a single tile and a blade that can reach it", () => {
+  const { wield } = bladeDuel();
+  const target = rockGolem();
+  const striker = wield("sword");
+  const ready = { ...striker, spriteAction: undefined };
+  const plan = liveCreatureBladePlan(ready, [ready, target]);
+  if (!plan) throw new Error("Missing creature plan");
+  const deer = {
+    ...target,
+    avatar:
+      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpmpakTbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
+  };
+  const axe = wield("axe");
+  const swing = liveFighterActions(axe, [axe, deer]);
+  expect(swing?.bladeTargets?.has(deer.userId)).toBe(true);
+  expect(
+    replayFighterActions([frame(axe, deer)]).get(axe.userId)?.bladeTargets,
+  ).toEqual(swing?.bladeTargets);
+  const knife = wield("dagger");
+  expect(liveCreatureBladePlan(knife, [knife, deer])).toBeUndefined();
+  expect(replayFighterActions([frame(knife, deer)]).has(knife.userId)).toBe(false);
+  const old = [ready, target];
+  const moved = { ...target, longitude: 2 };
+  expect(
+    supportsLiveFighter(striker, plan, [striker, target], undefined, [ready, moved]),
+  ).toBe(false);
+  expect(
+    replayFighterActions([frame(ready, moved), frame(striker, target)]).has(
+      ready.userId,
+    ),
+  ).toBe(false);
+  for (const other of [
+    deer,
+    { ...target, battleFootprintRadius: 1 },
+    { ...target, isSummon: true },
+    { ...target, hidden: true },
+    { ...target, avatar: null, spriteAppearance: resolveNpcOutfit(target)!.appearance },
+  ]) {
+    expect(supportsLiveFighter(striker, plan, [striker, other], undefined, old)).toBe(
+      false,
+    );
+    expect(
+      replayFighterActions([frame(ready, target), frame(striker, other)]).has(
+        ready.userId,
+      ),
+    ).toBe(false);
+  }
+  expect(
+    liveCreatureBladePlan(ready, [
+      ready,
+      target,
+      { ...target, userId: "unknown", longitude: 2, avatar: null },
+    ]),
+  ).toBeUndefined();
 });

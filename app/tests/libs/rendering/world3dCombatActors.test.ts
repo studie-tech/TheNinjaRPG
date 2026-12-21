@@ -4333,3 +4333,84 @@ it("samples both models on a late low contact and releases the path on seek", as
     true,
   );
 });
+
+it("holds the predicted creature frame through a late blade contact and clears it on seek", async () => {
+  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+  if (!look) throw new Error("Missing fitted appearance");
+  vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue({
+    ...look,
+    attachments: [{ socket: "RightStow", profile: "sword", color: "black" }],
+  });
+  vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+    async ({ signal }) => ({
+      ...makeMotion(signal),
+      humanBody: "male" as const,
+      contact: () => 0.42,
+      guardDistance: () => 1.3,
+      bladeDistance: () => 1.2,
+      finishPoseBlend: vi.fn(),
+    }),
+  );
+  const f = fixture({ pixels: 185, ceiling: "full" }, 8, 8, "live");
+  await f.actors.ready();
+  const base = resolveSpriteAppearance({ gender: "Male" });
+  const player = f.user("player", {
+    spriteAppearance: {
+      ...base,
+      layers: [...base.layers, { slot: "HAND_1", profile: "sword", color: "black" }],
+    },
+  });
+  const guard = f.user("golem", {
+    longitude: 2,
+    direction: "right",
+    isAi: true,
+    isOriginal: true,
+    spriteAppearance: undefined,
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-TVKloRX_SAakD6WBcQd1S-main-087f928c2f99.webp",
+  });
+  const opening = { ...f.snapshot.battle, usersState: [player, guard] };
+  f.actors.sync({ battle: opening }, true);
+  await f.actors.ready();
+  f.actors.snap(true);
+  f.update(0);
+  const actor = f.actors.records.get("player")!;
+  const target = f.actors.records.get("golem")!;
+  const strike = {
+    ...player,
+    spriteAction: { id: "cut", animation: "slash" as const, longitude: 2, latitude: 2 },
+  };
+  const seconds = 68 / 120;
+  const start = 100;
+  const at = start + seconds * 1000;
+  // Halfway between the first two samples in a one-second guard cycle.
+  target.phase = 1.125 - at / 1000;
+  f.actors.sync({ battle: { ...opening, usersState: [strike, guard] } });
+  f.update(start);
+  expect(actor.timing?.impact).toBeCloseTo(seconds, 6);
+  expect(actor.holdDetailUntil).toBeCloseTo(at);
+  expect(target.holdDetailUntil).toBeCloseTo(at);
+  f.actors.contact("player", "cut", at + 25);
+  f.update(at + 25);
+  expect(actor.visual?.motion?.render).toHaveBeenLastCalledWith(
+    "slash",
+    expect.closeTo(seconds, 6),
+    false,
+  );
+  expect(target.visual?.motion?.render).toHaveBeenLastCalledWith(
+    "combat",
+    expect.closeTo(1.125, 6),
+    true,
+  );
+  const gap = actor.root.position
+    .clone()
+    .add(actor.art.position)
+    .distanceTo(target.root.position);
+  expect(gap).toBeCloseTo(1.586 * actor.art.scale.x, 4);
+  f.actors.sync({ battle: opening }, true);
+  f.actors.snap(true);
+  f.update(0);
+  expect(actor.timing).toBeUndefined();
+  expect(actor.approach).toBeUndefined();
+  expect(target.contactPose).toBeUndefined();
+});
