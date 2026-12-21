@@ -485,9 +485,27 @@ export const listVillageSectorsForSyncWarEvents = (
   client: Pick<DrizzleClient, "query">,
 ) => client.query.village.findMany({ columns: { sector: true } });
 
-/** Build the unresolved `warCypherHunt` listing for timed war synchronization. */
-export const listWarCypherHuntForSync = (client: Pick<DrizzleClient, "query">) =>
-  client.query.warCypherHunt.findMany({ where: isNull(warCypherHunt.resolvedAt) });
+/** Include closed hunts with stranded lobbies so failed cleanup is retried on the next tick. */
+export const listWarCypherHuntForSync = (
+  client: Pick<DrizzleClient, "query" | "select">,
+) =>
+  client.query.warCypherHunt.findMany({
+    where: or(
+      isNull(warCypherHunt.resolvedAt),
+      inArray(
+        warCypherHunt.id,
+        client
+          .select({ huntId: mpvpBattleQueue.attackerEntityId })
+          .from(mpvpBattleQueue)
+          .where(
+            and(
+              eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
+              isNull(mpvpBattleQueue.battleId),
+            ),
+          ),
+      ),
+    ),
+  });
 
 /** Insert at most one Cypher Hunt per war and due time, never overlapping an existing event. */
 export const executeRowsForSyncWarCypherHunts = (
@@ -1952,6 +1970,19 @@ export const updateUserDataToQueuedForCypher = (
       ),
     );
 
+/** Lock the live hunt during admission so resolution and lobby writes serialize. */
+const openCypherHunt = (huntId: string) => sql`EXISTS (
+  SELECT 1 FROM ${warCypherHunt}
+  INNER JOIN ${war} ON ${war.id} = ${warCypherHunt.warId}
+  WHERE ${warCypherHunt.id} = ${huntId}
+    AND ${warCypherHunt.resolvedAt} IS NULL
+    AND ${warCypherHunt.startsAt} <= SYSDATE(3)
+    AND ${warCypherHunt.endsAt} > SYSDATE(3)
+    AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
+    AND ${objectiveWarCombatGuard()}
+  FOR UPDATE
+)`;
+
 /** Create a new Cypher Hunt group lobby while enforcing the per-side concurrent team cap. */
 export const executeCreateCypherQueue = (
   client: Pick<DrizzleClient, "execute">,
@@ -1966,13 +1997,13 @@ export const executeCreateCypherQueue = (
     INSERT INTO ${mpvpBattleQueue} (id, battleType, attackerEntityId, defenderEntityId, sector, raidMaxPlayers)
     SELECT ${teamId}, 'CYPHER_HUNT', ${huntId}, ${sideVillageId}, ${sectorNum}, ${maxPlayers}
     FROM (SELECT 1) AS dummy
-    WHERE (
+    WHERE ${openCypherHunt(huntId)} AND (
       SELECT COUNT(*)
       FROM ${mpvpBattleQueue} AS mq
       WHERE mq.battleType = 'CYPHER_HUNT'
         AND mq.attackerEntityId = ${huntId}
         AND mq.defenderEntityId = ${sideVillageId}
-        AND mq.battleId IS NULL
+        FOR UPDATE
     ) < ${maxConcurrentTeams}
   `);
 
@@ -2002,6 +2033,7 @@ export const insertCypherQueueMember = (
       AND q.attackerEntityId = ${huntId}
       AND q.defenderEntityId = ${sideVillageId}
       AND q.battleId IS NULL
+      AND ${openCypherHunt(huntId)}
       AND slots.slot < q.raidMaxPlayers
       AND NOT EXISTS (
         SELECT 1 FROM ${mpvpBattleUser} m
@@ -2028,25 +2060,25 @@ export const deleteLeavingCypherQueueMember = (
       ))
   `);
 
-/** List unclaimed Cypher Hunt lobbies for a resolved or expired hunt. */
-export const listUnclaimedCypherQueuesForHunt = (
+/** List unclaimed Cypher Hunt lobbies for resolved or expired hunts. */
+export const listUnclaimedCypherQueuesForHunts = (
   client: Pick<DrizzleClient, "query">,
-  huntId: string,
+  huntIds: string[],
 ) =>
   client.query.mpvpBattleQueue.findMany({
     where: and(
       eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
-      eq(mpvpBattleQueue.attackerEntityId, huntId),
+      inArray(mpvpBattleQueue.attackerEntityId, huntIds),
       isNull(mpvpBattleQueue.battleId),
     ),
     columns: { id: true },
   });
 
 /** Restrict each Cypher Hunt cleanup write to the same unclaimed queues. */
-export const cypherHuntQueueMatch = (huntId: string, queueIds: string[]) =>
+export const cypherHuntQueueMatch = (huntIds: string[], queueIds: string[]) =>
   and(
     eq(mpvpBattleQueue.battleType, "CYPHER_HUNT"),
-    eq(mpvpBattleQueue.attackerEntityId, huntId),
+    inArray(mpvpBattleQueue.attackerEntityId, huntIds),
     inArray(mpvpBattleQueue.id, queueIds),
     isNull(mpvpBattleQueue.battleId),
   );

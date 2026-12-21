@@ -303,13 +303,17 @@ export const clanRouter = createTRPCRouter({
     .input(z.object({ clanId: z.string(), sector: z.int().nonnegative() }))
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
-      const [user, faction, maps, structures, routes] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
-        fetchClan(ctx.drizzle, input.clanId),
-        fetchPublishedSectorMaps(ctx.drizzle, [input.sector], { revalidate: true }),
-        listStructuresForStrongholdRelocation(ctx.drizzle, input.clanId),
-        listRoutesForStrongholdRelocation(ctx.drizzle, input.clanId),
-      ]);
+      const [user, faction, maps, structures, routes, activeWorldWar] =
+        await Promise.all([
+          fetchUser(ctx.drizzle, ctx.userId),
+          fetchClan(ctx.drizzle, input.clanId),
+          fetchPublishedSectorMaps(ctx.drizzle, [input.sector], { revalidate: true }),
+          listStructuresForStrongholdRelocation(ctx.drizzle, input.clanId),
+          listRoutesForStrongholdRelocation(ctx.drizzle, input.clanId),
+          findActiveWorldWar(ctx.drizzle),
+        ]);
+      if (activeWorldWar)
+        return errorResponse("You cannot relocate a Stronghold during a World War");
       if (
         !faction ||
         !user.isOutlaw ||

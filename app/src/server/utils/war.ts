@@ -66,11 +66,19 @@ import {
   updateWarMercenaryForFinishWarSettlement,
 } from "@/queries/war";
 import { destroyRaidedWarehouseStock } from "@/queries/warehouse";
+import {
+  listCypherHuntIdsByWarIds,
+  resolveWarCypherHuntsForCancelledWars,
+} from "@/queries/worldWar";
 import type { FetchActiveWarsReturnType } from "@/server/api/routers/war";
 import type { DrizzleClient } from "@/server/db";
 import { invalidateGameSettings } from "@/server/utils/caches/gameSettings";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
-import { fetchWarRules, settleObjectiveWarSchedule } from "@/server/utils/objectiveWar";
+import {
+  cleanupCypherHuntQueues,
+  fetchWarRules,
+  settleObjectiveWarSchedule,
+} from "@/server/utils/objectiveWar";
 import { notifyWarVillages } from "@/server/utils/push/war";
 import { logError } from "@/server/utils/sentry";
 import { finishWorldWarSettlement, handleWorldWarEnd } from "@/server/utils/worldWar";
@@ -262,6 +270,24 @@ export const resumePendingWarSettlements = async (client: DrizzleClient) => {
   await Promise.all(pending.map((endedWar) => finishWarSettlement(client, endedWar)));
 };
 
+// Include previously resolved hunts so a retried settlement also retries failed lobby cleanup.
+const closeWarCypherHunts = async (
+  client: DrizzleClient,
+  warId: string,
+  endedAt: Date,
+) => {
+  const [hunts] = await Promise.all([
+    listCypherHuntIdsByWarIds(client, [warId]),
+    retryOnDeadlock(() =>
+      resolveWarCypherHuntsForCancelledWars(client, [warId], endedAt),
+    ),
+  ]);
+  await cleanupCypherHuntQueues(
+    client,
+    hunts.map(({ id }) => id),
+  );
+};
+
 /** Every effect is repeatable or coupled to its own receipt in one statement. */
 const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
   if (endedWar.type === "WORLD_WAR") {
@@ -322,6 +348,9 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
     }
     // Finish boost publication and its invalidation before reporting sibling failures.
     const writes = await Promise.allSettled([
+      endedWar.rules
+        ? closeWarCypherHunts(client, endedWar.id, endedAt)
+        : Promise.resolve(),
       updateWarMercenaryForFinishWarSettlement(client, endedAt, endedWar),
       endedWar.rules
         ? retryOnDeadlock(() => updateUserDataForFinishWarSettlement(client, endedWar))

@@ -425,9 +425,12 @@ export const warRouter = createTRPCRouter({
     .input(worldWarRulesSchema)
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
-      const user = await fetchUser(ctx.drizzle, ctx.userId);
+      const [user, current] = await Promise.all([
+        fetchUser(ctx.drizzle, ctx.userId),
+        fetchWorldWarRules(ctx.drizzle),
+      ]);
       if (!canModifyCombatSettings(user.role)) return errorResponse("Not allowed");
-      await insertGameSettingForSetWorldWarRules(ctx.drizzle, input);
+      await insertGameSettingForSetWorldWarRules(ctx.drizzle, input, current);
       return {
         success: true,
         message:
@@ -1148,19 +1151,23 @@ export const warRouter = createTRPCRouter({
       let createdLobby = false;
       try {
         if (isCreating) {
-          const created = await executeCreateCypherQueue(
-            ctx.drizzle,
-            teamId,
-            hunt.id,
-            side,
-            targetSector,
-            rules.cypherHuntMaxPlayers,
-            rules.cypherHuntMaxConcurrentTeams,
+          const created = await retryOnDeadlock(() =>
+            executeCreateCypherQueue(
+              ctx.drizzle,
+              teamId,
+              hunt.id,
+              side,
+              targetSector,
+              rules.cypherHuntMaxPlayers,
+              rules.cypherHuntMaxConcurrentTeams,
+            ),
           );
           if (created.rowsAffected === 0) {
             const wake = await wakeQueuedUser(ctx.drizzle, ctx.userId);
             return actionReadinessResponse(
-              errorResponse("Maximum active groups reached for this Cypher Boss"),
+              errorResponse(
+                "This Cypher Hunt is closed or has reached its group limit",
+              ),
               readiness,
               ctx.drizzle,
               wake.rowsAffected > 0 ? { status: "AWAKE" } : null,
@@ -1542,8 +1549,13 @@ export const warRouter = createTRPCRouter({
         if (!canTriggerWorldWar(user.role)) {
           return errorResponse("Only admins and the owner can end a World War");
         }
-        await adminEndWorldWar(ctx.drizzle, ctx.userId, activeWar);
-        return { success: true, message: "World War ended successfully" };
+        const ended = await adminEndWorldWar(ctx.drizzle, ctx.userId, activeWar);
+        if (!ended) return errorResponse("This World War is no longer active");
+        return {
+          success: true,
+          message:
+            "World War ended. Existing elimination penalties retain their expiry.",
+        };
       }
       if (!canAdministrateWars(user.role)) {
         return errorResponse("You are not authorized to end wars");

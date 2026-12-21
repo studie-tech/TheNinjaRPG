@@ -42,7 +42,7 @@ import {
   listLatestWarCampEnds,
   listLatestWarCypherHuntEnds,
   listSectorForSyncWarCamps,
-  listUnclaimedCypherQueuesForHunt,
+  listUnclaimedCypherQueuesForHunts,
   listVillageSectorsForSyncWarEvents,
   listWarCampAiUserIds,
   listWarCampForSettleObjectiveWarSchedule,
@@ -277,12 +277,14 @@ export const settleObjectiveWarSchedule = async (
 /** Delete unclaimed Cypher Hunt lobbies and wake queued players back to AWAKE. */
 export const cleanupCypherHuntQueues = async (
   client: DrizzleClient,
-  huntId: string,
+  hunts: string | string[],
 ) => {
-  const queues = await listUnclaimedCypherQueuesForHunt(client, huntId);
+  const huntIds = typeof hunts === "string" ? [hunts] : hunts;
+  if (!huntIds.length) return;
+  const queues = await listUnclaimedCypherQueuesForHunts(client, huntIds);
   if (!queues.length) return;
   const match = cypherHuntQueueMatch(
-    huntId,
+    huntIds,
     queues.map((q) => q.id),
   );
   // A single statement cannot wake players and delete their seats. Hold the
@@ -566,9 +568,12 @@ const resolveDueCypherHunts = async (
 ) => {
   await Promise.all(
     hunts
-      .filter((hunt) => hunt.endsAt <= now)
+      .filter((hunt) => hunt.resolvedAt || hunt.endsAt <= now)
       .map(async (hunt) => {
-        await retryOnDeadlock(() => executeRowsForResolveDueCypherHunts(client, hunt));
+        if (!hunt.resolvedAt)
+          await retryOnDeadlock(() =>
+            executeRowsForResolveDueCypherHunts(client, hunt),
+          );
         await cleanupCypherHuntQueues(client, hunt.id);
       }),
   );

@@ -47,6 +47,7 @@ import { kageRouter } from "@/server/api/routers/kage";
 import { villageRouter } from "@/server/api/routers/village";
 import { warRouter } from "@/server/api/routers/war";
 import {
+  adminEndWorldWar,
   applyWorldWarAction,
   applyWorldWarDailyReset,
   fetchWorldWarRules,
@@ -63,6 +64,7 @@ import {
   insertDefaultAiProfile,
   insertUsers,
 } from "../../setup/factories";
+import { failStatements, inTransactions } from "../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -259,6 +261,26 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
     );
   });
 
+  it("rolls back admin cancellation when the audit insert fails", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    if (!started.success) throw new Error(started.message);
+    const active = { id: started.warId };
+    const failing = inTransactions(db, (tx) => failStatements(tx, actionLog));
+    await expect(adminEndWorldWar(failing, "owner-1", active)).rejects.toThrow(
+      "Statement failed on purpose",
+    );
+    expect(
+      await db.query.war.findFirst({ where: eq(war.id, active.id) }),
+    ).toBeDefined();
+    expect((await db.query.warObjective.findMany()).length).toBeGreaterThan(0);
+    expect((await db.query.warParticipant.findMany()).length).toBeGreaterThan(0);
+    expect(await adminEndWorldWar(db, "owner-1", active)).toBe(true);
+    expect(await db.query.warObjective.findMany()).toHaveLength(0);
+    expect(await db.query.warParticipant.findMany()).toHaveLength(0);
+    expect(await adminEndWorldWar(db, "owner-1", active)).toBe(false);
+  });
+
   it("enforces admin/owner trigger gating, freezes Battle Config rules, cancels active wars, spawns 10 temporary shrines per side, and blocks alliances/surrender", async () => {
     const db = await seedWorld();
     const ownerCaller = callerForDatabase(warRouter, "owner-1", db);
@@ -295,6 +317,16 @@ describeWithDatabase("World War end-to-end SQL lifecycle", () => {
       time: new Date(),
     });
     expect((await fetchWorldWarRules(db)).objectiveDamage).toBe(1000);
+
+    const inherited = await fetchWorldWarRules(db);
+    expect(
+      (await ownerCaller.setWorldWarRules({ ...inherited, townhallHp: 21000 })).success,
+    ).toBe(true);
+    await db
+      .update(gameSetting)
+      .set({ value: 2400 })
+      .where(eq(gameSetting.name, "OBJECTIVE_WAR_objectiveDamage"));
+    expect((await fetchWorldWarRules(db)).objectiveDamage).toBe(1200);
 
     // Save custom Battle Config World War rule before trigger
     const savedRules = await ownerCaller.setWorldWarRules({

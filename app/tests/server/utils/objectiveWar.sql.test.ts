@@ -19,9 +19,14 @@ import {
 } from "@/drizzle/schema";
 import { updateBattle } from "@/libs/combat/database";
 import type { CombatResult } from "@/libs/combat/types";
-import { expireWarPoints } from "@/queries/war";
+import {
+  executeCreateCypherQueue,
+  expireWarPoints,
+  insertCypherQueueMember,
+} from "@/queries/war";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
 import { warRouter } from "@/server/api/routers/war";
+import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import {
   applyObjectiveWarAction,
   applyObjectiveWarDecay,
@@ -876,6 +881,64 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     const afterWar = await readWar();
     expect(afterWar.attackerWarHealth).toBe(8700);
     expect(afterWar.defenderWarHealth).toBe(9150);
+  });
+
+  it("admits only one simultaneous lobby at the per-side limit", async () => {
+    const db = await getTestDatabase();
+    await db.insert(warCypherHunt).values({
+      id: "hunt-1",
+      warId: "w",
+      startsAt: new Date(Date.now() - 60000),
+      endsAt: new Date(Date.now() + 60000),
+    });
+    const attempts = await Promise.all(
+      ["first", "second"].map((id) =>
+        retryOnDeadlock(() =>
+          executeCreateCypherQueue(db, id, "hunt-1", "a", 201, 3, 1),
+        ),
+      ),
+    );
+    expect(attempts.map((result) => result.rowsAffected).sort()).toEqual([0, 1]);
+    expect(await db.query.mpvpBattleQueue.findMany()).toHaveLength(1);
+  });
+
+  it("counts fighting teams and rejects late lobby and seat writes for closed hunts", async () => {
+    const db = await getTestDatabase();
+    await db.insert(warCypherHunt).values({
+      id: "hunt-1",
+      warId: "w",
+      startsAt: new Date(Date.now() - 60000),
+      endsAt: new Date(Date.now() + 60000),
+    });
+    const create = (id: string) =>
+      executeCreateCypherQueue(db, id, "hunt-1", "a", 201, 3, 2);
+    const join = (userId: string) =>
+      insertCypherQueueMember(db, "waiting", "hunt-1", "a", userId, 3);
+    expect((await create("playing")).rowsAffected).toBe(1);
+    await db
+      .update(mpvpBattleQueue)
+      .set({ battleId: "battle" })
+      .where(eq(mpvpBattleQueue.id, "playing"));
+    expect((await create("waiting")).rowsAffected).toBe(1);
+    expect((await create("overflow")).rowsAffected).toBe(0);
+    expect((await join("hero")).rowsAffected).toBe(1);
+    await db.delete(mpvpBattleQueue).where(eq(mpvpBattleQueue.id, "playing"));
+    await db.update(warCypherHunt).set({ resolvedAt: new Date() });
+    expect((await create("late")).rowsAffected).toBe(0);
+    expect((await join("hero2")).rowsAffected).toBe(0);
+    await db
+      .update(userData)
+      .set({ status: "QUEUED" })
+      .where(eq(userData.userId, "hero"));
+    await syncWarCamps(db, []);
+    expect(await db.query.mpvpBattleQueue.findMany()).toHaveLength(0);
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "hero") }),
+    ).toMatchObject({ status: "AWAKE" });
+    await db
+      .update(warCypherHunt)
+      .set({ resolvedAt: null, endsAt: new Date(Date.now() - 1000) });
+    expect((await create("expired")).rowsAffected).toBe(0);
   });
 
   it("commits Cypher queue wake and deletions together while preserving claimed battles", async () => {

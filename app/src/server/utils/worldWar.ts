@@ -112,7 +112,7 @@ import {
   worldWarQueueMatch,
 } from "@/queries/worldWar";
 import type { FetchActiveWarsReturnType } from "@/server/api/routers/war";
-import type { DrizzleClient } from "@/server/db";
+import type { DrizzleClient, DrizzleTransaction } from "@/server/db";
 import { invalidateGameSettings } from "@/server/utils/caches/gameSettings";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { notifyWarVillages } from "@/server/utils/push/war";
@@ -164,22 +164,25 @@ const teardownUnclaimedQueues = async (
   cutoff?: Date,
 ) => {
   if (!queues.length) return;
+  // Waking players and deleting seats must commit together to retain a retry path.
+  await retryOnDeadlock(() =>
+    client.transaction((tx) => teardownQueuesInTransaction(tx, queues, cutoff)),
+  );
+};
+
+const teardownQueuesInTransaction = async (
+  tx: DrizzleTransaction,
+  queues: { id: string }[],
+  cutoff?: Date,
+) => {
+  if (!queues.length) return;
   const match = worldWarQueueMatch(
     queues.map((q) => q.id),
     cutoff,
   );
-  // A single statement cannot wake players and delete their seats. Hold the
-  // matched queues through both operations so a failed wake leaves a retry path.
-  await retryOnDeadlock(() =>
-    client.transaction(async (tx) => {
-      await executeRowsForFinishWarSettlement5(
-        tx,
-        and(match, isNull(userData.battleId)),
-      );
-      await executeRowsForFinishWarSettlement6(tx, match);
-      await deleteMpvpBattleQueueForFinishWarSettlement(tx, match);
-    }),
-  );
+  await executeRowsForFinishWarSettlement5(tx, and(match, isNull(userData.battleId)));
+  await executeRowsForFinishWarSettlement6(tx, match);
+  await deleteMpvpBattleQueueForFinishWarSettlement(tx, match);
 };
 
 const announceWorldWar = async (
@@ -332,35 +335,46 @@ export const adminEndWorldWar = async (
   adminUserId: string,
   activeWar: { id: string; participants?: { villageId: string }[] },
 ) => {
-  const [camps, hunts] = await Promise.all([
-    listCampIdsByWarId(client, activeWar.id),
-    listCypherHuntIdsByWarIds(client, [activeWar.id]),
-  ]);
-  const campIds = camps.map((c) => c.id);
-  const huntIds = hunts.map((h) => h.id);
-  const villageIds = activeWar.participants?.map((p) => p.villageId) ?? [];
-  const staleQueues = await listUnclaimedQueuesForWarCleanup(client, {
-    huntIds,
-    villageIds,
-  });
-  await teardownUnclaimedQueues(client, staleQueues);
-
-  await Promise.all([
-    deleteWarCampScoresByCampIds(client, campIds),
-    deleteWarCypherHuntParticipantsByHuntIds(client, huntIds),
-    deleteWarCampsByWarId(client, activeWar.id),
-    deleteWarCypherHuntsByWarId(client, activeWar.id),
-    deleteWarObjectivesByWarId(client, activeWar.id),
-    deleteWarParticipantsByWarId(client, activeWar.id),
-    deleteWarForAdminEndWar(client, { warId: activeWar.id }),
-    deleteWarKillForAdminEndWar(client, { warId: activeWar.id }),
-    deleteWarAllyForAdminEndWar(client, { warId: activeWar.id }),
-    updateWarMercenaryForFinishWarSettlement(client, new Date(), activeWar),
-    updateUserDataForFinishWarSettlement(client, activeWar),
-    insertActionLogForWorldWar(client, adminUserId, activeWar.id, "Ended World War", [
-      `Administratively ended World War ${activeWar.id}`,
-    ]),
-  ]);
+  // Queue wakes, dependent deletes and the audit insert cannot share one statement.
+  // Elimination penalties already delivered to settlements retain their original expiry.
+  return retryOnDeadlock(() =>
+    client.transaction(async (tx) => {
+      const [locked] = await selectActiveWorldWarForUpdate(tx, activeWar.id);
+      if (!locked) return false;
+      const camps = await listCampIdsByWarId(tx, activeWar.id);
+      const hunts = await listCypherHuntIdsByWarIds(tx, [activeWar.id]);
+      const huntIds = hunts.map((hunt) => hunt.id);
+      const queues = await listUnclaimedQueuesForWarCleanup(tx, {
+        huntIds,
+        villageIds: activeWar.participants?.map((p) => p.villageId) ?? [],
+      });
+      await teardownQueuesInTransaction(tx, queues);
+      await deleteWarCampScoresByCampIds(
+        tx,
+        camps.map((camp) => camp.id),
+      );
+      await deleteWarCypherHuntParticipantsByHuntIds(tx, huntIds);
+      await deleteWarCampsByWarId(tx, activeWar.id);
+      await deleteWarCypherHuntsByWarId(tx, activeWar.id);
+      await deleteWarObjectivesByWarId(tx, activeWar.id);
+      await deleteWarParticipantsByWarId(tx, activeWar.id);
+      await deleteWarKillForAdminEndWar(tx, { warId: activeWar.id });
+      await deleteWarAllyForAdminEndWar(tx, { warId: activeWar.id });
+      await updateWarMercenaryForFinishWarSettlement(tx, new Date(), activeWar);
+      await updateUserDataForFinishWarSettlement(tx, activeWar);
+      await deleteWarForAdminEndWar(tx, { warId: activeWar.id });
+      await insertActionLogForWorldWar(
+        tx,
+        adminUserId,
+        activeWar.id,
+        "Ended World War",
+        [
+          `Administratively ended World War ${activeWar.id}. Existing elimination penalties retain their expiry.`,
+        ],
+      );
+      return true;
+    }),
+  );
 };
 
 /**

@@ -77,20 +77,26 @@ export const listGameSettingForFetchWorldWarRules = (
     ]),
   });
 
-/** Upsert all Battle Config World War rule settings in one statement. */
+/** Leave inherited damage unset and existing overrides intact unless the value changes. */
 export const insertGameSettingForSetWorldWarRules = (
   client: Pick<DrizzleClient, "insert">,
   input: WorldWarRules,
+  current: WorldWarRules,
 ) =>
   client
     .insert(gameSetting)
     .values(
-      Object.entries(input).map(([key, value]) => ({
-        id: `WORLD_WAR_${key}`,
-        name: `WORLD_WAR_${key}`,
-        value,
-        time: new Date(),
-      })),
+      Object.entries(input)
+        .filter(
+          ([key, value]) =>
+            key !== "objectiveDamage" || value !== current.objectiveDamage,
+        )
+        .map(([key, value]) => ({
+          id: `WORLD_WAR_${key}`,
+          name: `WORLD_WAR_${key}`,
+          value,
+          time: new Date(),
+        })),
     )
     .onDuplicateKeyUpdate({
       set: { value: sql`VALUES(value)`, time: sql`VALUES(time)` },
