@@ -409,6 +409,7 @@ const punchDepth = (
             surface: -Infinity,
             arm: -wristClearance,
             torso: 0,
+            stance: 0,
           }),
         )
       : [];
@@ -420,6 +421,8 @@ const punchDepth = (
       beside = 0,
       nearSide = 0;
     let depth = 0,
+      leftFront = 0,
+      rightFront = 0,
       stance = 0,
       outside = 0,
       front = 0,
@@ -459,6 +462,10 @@ const punchDepth = (
         // A wide opponent may project much farther in the centre than
         // beside its wing. Measure clearance on each approach line.
         if (thinTarget && point.z > -wristClearance) {
+          // Ignore a lone projection beside both shoulders. A broad face
+          // spanning the path still blocks even if its corners lie outside.
+          if (point.x < torsoClearance) leftFront = Math.max(leftFront, point.z);
+          if (point.x > -torsoClearance) rightFront = Math.max(rightFront, point.z);
           const atHand = Math.abs(point.y - fist.y) < 0.12;
           // Opposite offsets are paired. Each guard is narrower than
           // its step, so only one side can contain this point.
@@ -468,7 +475,13 @@ const punchDepth = (
             if (!guard) continue;
             const x = point.x + guard.step;
             if (positive ? x <= -0.34 : x >= 0.36) break;
-            if (x > -0.34 && x < 0.36) guard.torso = Math.max(guard.torso, point.z);
+            if (x > -0.34 && x < 0.36) {
+              guard.torso = Math.max(guard.torso, point.z);
+              // Below the hip only the planted leg goes forward. Keep
+              // clearance for it on the leading side of each step.
+              if (point.y >= 0.85 || x < 0)
+                guard.stance = Math.max(guard.stance, point.z);
+            }
             if (Math.abs(x) < 0.16 && atHand) guard.arm = Math.max(guard.arm, point.z);
           }
         }
@@ -673,8 +686,20 @@ const punchDepth = (
         // leading knee behind the centre and the forearm clear of the rim.
         const first = Math.max(0, front + 0.16 - fist.z);
         let near: (typeof guards)[number] | undefined,
-          outer: (typeof guards)[number] | undefined;
+          outer: (typeof guards)[number] | undefined,
+          planted: (typeof guards)[number] | undefined;
         for (const guard of guards) {
+          // If the centre is empty, the back foot can stay behind a low
+          // projection. Check the leading leg, wrist and shoulder separately.
+          if (
+            contact <= 0 &&
+            !depth &&
+            guard.surface > (planted?.surface ?? -2 * wristClearance) &&
+            guard.arm < guard.surface + wristClearance + punchInset &&
+            fist.z + guard.surface > guard.stance + torsoClearance + punchInset &&
+            fist.z + guard.surface > front + (guard.surface < 0 ? torsoClearance : 0.16)
+          )
+            planted = guard;
           if (
             guard.arm >= guard.surface + wristClearance ||
             fist.z + guard.surface <= guard.torso + torsoClearance + punchInset
@@ -696,7 +721,7 @@ const punchDepth = (
           )
             outer = guard;
         }
-        const best = near ?? outer;
+        const best = near ?? outer ?? planted;
         if (best) {
           lateral = best.step;
           front = best.torso;
@@ -705,6 +730,14 @@ const punchDepth = (
         }
       }
     }
+    const centre = Math.min(leftFront, rightFront);
+    if (
+      thinTarget &&
+      lateral === undefined &&
+      contact > 0 &&
+      fist.z + contact >= centre + torsoClearance
+    )
+      front = centre;
     // A lateral step always has a measured surface, even at signed depth zero.
     const reached = contact > 0 || lateral !== undefined;
     // A low crest can graze the rounded fist probe without meeting a knuckle.

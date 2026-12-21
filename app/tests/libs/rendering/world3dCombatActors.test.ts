@@ -3520,6 +3520,11 @@ it.each([
   "outer",
   "blockedWing",
   "wingTip",
+  "trailing",
+  "leading",
+  "blockedHip",
+  "outside",
+  "spanning",
   "recessed",
   "shoulder",
   "tooDeep",
@@ -3561,7 +3566,10 @@ it.each([
       posed || shape === "outer" || shape === "blockedWing" || shape === "rim";
     const recessed =
       shape === "recessed" || shape === "shoulder" || shape === "tooDeep";
+    const stepping =
+      shape === "leading" || shape === "trailing" || shape === "blockedHip";
     const split =
+      stepping ||
       recessed ||
       shape === "wingTip" ||
       outer ||
@@ -3572,6 +3580,13 @@ it.each([
     if (outer) chest.position.set(shape === "blockedWing" ? 0.6 : 0, 0.6, 0.6);
     if (shape === "wingTip") chest.position.z = 0.4;
     if (recessed) chest.position.z = shape === "shoulder" ? 0.3 : 0.05;
+    if (stepping)
+      chest.position.set(
+        shape === "leading" ? -0.9 : -0.5,
+        shape === "blockedHip" ? 0.9 : 0.6,
+        0.55,
+      );
+    if (shape === "outside" || shape === "spanning") chest.position.z = -0.08;
     if (shape === "rim") {
       // High enough to miss the knuckles but in the forearm's path.
       chest.position.set(0.6, 1.331, 0.25);
@@ -3595,9 +3610,14 @@ it.each([
         outer ? 0.25 : 0.79,
       );
       if (shape === "wingTip") snout.position.set(0.85, 1.227, 0);
+      if (stepping) snout.position.set(-0.7, 1.227, 0.25);
       if (recessed)
         snout.position.set(-0.4, 1.227, shape === "tooDeep" ? -0.15 : -0.08);
       snout.scale.set(4, 2.7, 1);
+    } else if (shape === "outside") snout.position.set(-0.8, 1.5, 0.72);
+    else if (shape === "spanning") {
+      snout.position.set(0, 0.25, 0.72);
+      snout.scale.x = 80;
     } else if (shape === "wing") {
       snout.position.set(-0.2, 1.227, 0.79);
       snout.scale.set(4, 2.7, 1);
@@ -3666,6 +3686,11 @@ it.each([
       outer: -0.7,
       blockedWing: 0,
       wingTip: -0.85,
+      trailing: 0.7,
+      leading: 0,
+      blockedHip: 0,
+      outside: 0,
+      spanning: 0,
       recessed: 0.4,
       shoulder: 0,
       tooDeep: 0,
@@ -3685,7 +3710,14 @@ it.each([
         0.795 + (shape === "wingTip" ? 0.01 : -0.07) - 0.014,
         4,
       );
-    if (shape === "outer" || posed)
+    if (shape === "spanning")
+      expect(step.dot(line) * attacker.art.scale.x).toBeCloseTo(2, 4);
+    if (shape === "outside")
+      expect(distance / attacker.art.scale.x - step.dot(line)).toBeCloseTo(
+        0.795 + 0.12 - 0.014,
+        4,
+      );
+    if (shape === "outer" || posed || shape === "trailing")
       expect(distance / attacker.art.scale.x - step.dot(line)).toBeCloseTo(
         0.795 + 0.26 - 0.014,
         4,
