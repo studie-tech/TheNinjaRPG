@@ -107,6 +107,8 @@ export type FittedLook = {
   attachments?: readonly FittedAttachment[];
   marks?: readonly FittedMark[];
   combatHeight?: number;
+  /** A guard can carry the throwing kit through a replay with no throw cue. */
+  throwingGuard?: boolean;
   /** A jab portrait needs the same chin clearance without changing weapon mounts. */
   beardHeight?: number;
   plateJab?: boolean;
@@ -131,6 +133,7 @@ const loadFittedLook = async (
     attachments,
     marks,
     combatHeight,
+    throwingGuard,
     beardHeight,
     plateJab,
     baseMotion,
@@ -309,13 +312,15 @@ const loadFittedLook = async (
     )
       throw new Error("Missing character surfaces");
     const animations = moves.flatMap((move) => move.animations);
-    const throws = animations.some((clip) => clip.name === "StarThrow");
+    const hasThrowClip = animations.some((clip) => clip.name === "StarThrow");
+    const throwMounts = throwingGuard || hasThrowClip;
     const drawn =
       actionClips && attachments?.find((part) => part.socket === "RightHand");
     // A straight punch catches loose cheek locks before it meets the
     // guard. Keep them folded back for the entire unarmed exchange.
     const guarding =
-      !throws || animations.some(({ name }) => name === "Punch" || name === "Block");
+      !hasThrowClip ||
+      animations.some(({ name }) => name === "Punch" || name === "Block");
     const guardLocks =
       combatHeight &&
       body === "female" &&
@@ -410,8 +415,9 @@ const loadFittedLook = async (
           ? "Thrust"
           : undefined;
     const stowedGear = !!combatHeight && !drawn;
-    const beltDagger = !!dagger && stowedGear && throws;
-    const cinchSash = stowedGear && throws && body === "male" && slots.includes("sash");
+    const beltDagger = !!dagger && stowedGear && throwMounts;
+    const cinchSash =
+      stowedGear && throwMounts && body === "male" && slots.includes("sash");
     const watch =
       drawn?.profile === "streamered-leaf-spear" ||
       drawn?.profile === "ice-katana" ||
@@ -427,7 +433,7 @@ const loadFittedLook = async (
       (watch && attachments?.some(({ profile }) => profile === "long-field-scarf"));
     const guardHood =
       stowedGear && body === "male" && guarding && slots.includes("hooded-cloak");
-    const guardBrim = stowedGear && body === "male" && !throws;
+    const guardBrim = stowedGear && body === "male" && !throwMounts;
     const cloakBlades =
       stowedGear &&
       body === "male" &&
@@ -437,12 +443,12 @@ const loadFittedLook = async (
           (socket === "LeftStow" || socket === "RightStow") &&
           (profile === "sword" || profile === "dagger" || profile === "katana"),
       );
-    const femaleVolley = stowedGear && throws && body === "female";
+    const femaleVolley = stowedGear && throwMounts && body === "female";
     const narrowCloak = femaleVolley && slots.includes("hooded-cloak");
     const robeVolley = femaleVolley && slots.includes("robe");
     const tailProfile =
       stowedGear &&
-      throws &&
+      throwMounts &&
       attachments?.find(({ profile }) => foxTails.includes(profile))?.profile;
 
     for (const { choice: socketItem, source } of equipment) {
@@ -457,7 +463,7 @@ const loadFittedLook = async (
           (socketItem.profile === "beard-long" ? beardHeight : undefined),
         stowMotion,
         foldBrim:
-          (stowedGear && (throws || body === "male")) ||
+          (stowedGear && (throwMounts || body === "male")) ||
           drawn?.profile === "axe" ||
           drawn?.profile === "crossbow" ||
           drawn?.profile === "whip",
@@ -737,10 +743,10 @@ const loadFittedLook = async (
         (socketItem.socket === "LeftStow" || socketItem.socket === "RightStow") &&
         (isFlatCarry(socketItem.profile) ||
           (drawn?.profile === "katana" && socketItem.profile === "club") ||
-          (throws && socketItem.profile === "flail") ||
+          (throwMounts && socketItem.profile === "flail") ||
           (stowedGear &&
             (isLongCarry(socketItem.profile) ||
-              (throws &&
+              (throwMounts &&
                 socketItem.socket === "LeftStow" &&
                 isVolleyPole(socketItem.profile)))) ||
           socketItem.profile === "dagger" ||
@@ -764,7 +770,7 @@ const loadFittedLook = async (
           item.mesh.position.y += 0.006;
         // A short sheath below the gathered tail clears the elbow on recoil.
         if (
-          throws &&
+          throwMounts &&
           tuck === "gathered" &&
           socketItem.socket === "RightStow" &&
           socketItem.profile === "dagger"
@@ -795,7 +801,7 @@ const loadFittedLook = async (
         // The crossed grips need separate planes above the raised elbow
         // and through release. Leather already sets the outer grip back.
         if (
-          throws &&
+          throwMounts &&
           body === "female" &&
           socketItem.profile === "katana" &&
           other === "katana" &&
@@ -811,7 +817,7 @@ const loadFittedLook = async (
           // Pivot the grip against the shoulder as the raised shield or
           // a second sheath pulls the strap away at the start of a fall.
           const pivot =
-            throws ||
+            throwMounts ||
             (body === "female" &&
               (socketItem.profile === "katana" ||
                 (socketItem.profile === "sword" &&
@@ -823,7 +829,7 @@ const loadFittedLook = async (
         }
         // The narrow tab lifts off the plate when the bare shoulder extends.
         if (
-          (throws || (!other && slots.includes("plate"))) &&
+          (throwMounts || (!other && slots.includes("plate"))) &&
           body === "male" &&
           socketItem.socket === "LeftStow" &&
           socketItem.profile === "sickle"
@@ -853,14 +859,16 @@ const loadFittedLook = async (
               plate: slots.includes("plate"),
               longHair: choice?.profile === "hair-long",
               rakeBow:
-                throws && body === "male" && choice?.profile === "hairstyle-d9e536d1a4",
+                throwMounts &&
+                body === "male" &&
+                choice?.profile === "hairstyle-d9e536d1a4",
             },
           ),
         );
         // Pull the coil in as the punching shoulder extends so its strap
         // follows the back through the weight transfer.
         if (
-          throws &&
+          throwMounts &&
           body === "male" &&
           socketItem.socket === "LeftStow" &&
           socketItem.profile === "whip" &&
@@ -879,7 +887,7 @@ const loadFittedLook = async (
                   : 0);
           };
         }
-        if (throws) {
+        if (hasThrowClip) {
           // A decoy can be cloned mid-throw, including on a detail swap.
           // Keep the rest transform on each item so paired gear stays independent.
           item.mesh.updateMatrix();
@@ -1097,7 +1105,8 @@ export const createFittedLook = async (
   const toBody = new Matrix4();
   const shoulder =
     look.body === "male" &&
-    visible.animations.some((clip) => clip.name === "StarThrow") &&
+    (look.throwingGuard ||
+      visible.animations.some((clip) => clip.name === "StarThrow")) &&
     visible.carried.some(
       ({ mesh }) => mesh.name === "Beard" && mesh.morphTargetInfluences?.length === 2,
     )
