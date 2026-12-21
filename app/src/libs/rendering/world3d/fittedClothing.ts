@@ -624,7 +624,9 @@ const fitClothing = (
     // Gather the cloak between the pauldrons so the rising arm passes beside it.
     const reef = layerRanges["reef-mantle"];
     const wrapCloak =
-      (layerRanges["celestial-wrap"] || layerRanges["shoulders-4844969b1d"]) &&
+      (layerRanges["celestial-wrap"] ||
+        layerRanges["shoulders-4844969b1d"] ||
+        layerRanges["votive-cuirass"]) &&
       layerRanges["plain-travel-cloak"];
     const cape = layerRanges["ragged-serpent-cloak"] ?? wrapCloak ?? reef;
     if (
@@ -640,7 +642,12 @@ const fitClothing = (
         const y = pos.getY(i),
           x = pos.getX(i);
         const gather = Math.max(0, 1 - Math.abs(y - 0.745) / 0.105);
-        pos.setX(i, x * (1 - 0.5 * gather));
+        // The key shaft swings past the right edge below the belt.
+        const waist =
+          layerRanges["votive-cuirass"] && x < 0
+            ? 0.12 * Math.max(0, 1 - Math.abs(y - 0.42) / 0.2)
+            : 0;
+        pos.setX(i, x * (1 - 0.5 * gather - waist));
       }
     // Fit the raised pauldron below the hood and the cape behind the high spikes.
     const talons = layerRanges["talon-pauldrons"];

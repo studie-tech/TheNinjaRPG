@@ -29,6 +29,7 @@ import blades from "@/libs/rendering/world3d/fittedBlades.json";
 import blocks from "@/libs/rendering/world3d/fittedBlocks.json";
 import actions from "@/libs/rendering/world3d/fittedCasters.json";
 import {
+  type EncounterWeapon,
   fitsBladePair,
   isBladeUniform,
   isEncounterWeapon,
@@ -566,6 +567,40 @@ const bindGuardPose = (
   };
 };
 
+// Match the striking end of the held mesh to each guard. Frame numbers are
+// sampled at 120 Hz, distances and lateral offsets in unscaled model metres.
+type EncounterStrike = Record<CharacterBody, number> & {
+  frame?: number;
+  step?: BladeStep;
+};
+const encounterStrikes: Record<EncounterWeapon, EncounterStrike> = {
+  "dune-trident": { frame: 74, male: 1.64, female: 1.53 },
+  "tide-trident": { male: 1.28, female: 1.22 },
+  "conductor-fork": { frame: 71, male: 1.67, female: 1.5 },
+  "warden-key": { frame: 71, male: 1.67, female: 1.5 },
+  "bell-hammer": {
+    frame: 62,
+    male: 0.98,
+    female: 0.91,
+    step: { male: 0.24, female: 0.24 },
+  },
+  "studded-war-club": { frame: 68, male: 1, female: 0.98, step: { female: 0.06 } },
+  "notched-field-blade": {
+    frame: 62,
+    male: 0.87,
+    female: 0.8,
+    step: { male: 0.26, female: 0.28 },
+  },
+  "sword-arming": { male: 1.01, female: 1.09 },
+  "cinder-sabre": { male: 0.96, female: 1.03 },
+  "weapon-c3921731e5": { male: 1.246, female: 1.23 },
+  "jewel-staff": { male: 1.09, female: 1.16 },
+  "elemental-staff": { male: 1.11, female: 1.18 },
+  "patrol-leaf-spear": { male: 1.26, female: 1.23 },
+  "leaf-spear": { male: 1.26, female: 1.23 },
+  "caged-crystal-staff": { male: 1.24, female: 1.21 },
+};
+
 // The inward block points a dagger at the face.
 const prepareBlade = (
   look: FittedLook,
@@ -590,8 +625,11 @@ const prepareBlade = (
     (look.parts.some(isBladeUniform) || isPlateGuard(look.parts));
   const encounter =
     !patrol && !look.crowdWeapon
-      ? items.find((p) => p.socket === "RightStow" && isEncounterWeapon(p.profile))
-          ?.profile
+      ? items.find(
+          (p) =>
+            (p.socket === "RightStow" || p.socket === "Spine2") &&
+            isEncounterWeapon(p.profile),
+        )?.profile
       : undefined;
   const staff = encounter === "caged-crystal-staff";
   const primary = items.filter(
@@ -599,6 +637,11 @@ const prepareBlade = (
       item !== mirror &&
       item !== shield &&
       item !== spare &&
+      !(
+        encounter === "tide-trident" &&
+        item.profile === "tide-aureole" &&
+        item.socket === "Spine2"
+      ) &&
       !(
         encounter === "cinder-sabre" &&
         item.profile === "back-polearm" &&
@@ -686,7 +729,8 @@ const prepareBlade = (
     (patrol && !!grip && isFittedSlashWeapon(grip));
   if (
     primary.length !== 1 ||
-    primary[0]?.socket !== "RightStow" ||
+    (primary[0]?.socket !== "RightStow" &&
+      !(primary[0]?.socket === "Spine2" && encounter === primary[0].profile)) ||
     (spare &&
       !(staff && spare.profile === "foundry-crucible") &&
       !vestKnife &&
@@ -724,12 +768,17 @@ const prepareBlade = (
             : item,
         )
       : items;
-  let contactFrame = male ? 70 : 68;
+  const strike: EncounterStrike | undefined =
+    profile === "leaf-spear" && !male
+      ? { male: 1.14, female: 1.2 }
+      : isEncounterWeapon(profile)
+        ? encounterStrikes[profile]
+        : undefined;
+  let contactFrame = strike?.frame ?? (male ? 70 : 68);
   if (!sword) contactFrame = 82;
   else if (profile === "ice-katana") contactFrame = 71;
   else if (profile === "ice-cleaver") contactFrame = 65;
   else if (axe) contactFrame = male ? 68 : 65;
-  else if (profile === "notched-field-blade") contactFrame = 62;
   else if (spear) contactFrame = 69;
   else if (fan) contactFrame = male ? 63 : 61;
   else if (whip) contactFrame = male ? 72 : 70;
@@ -784,9 +833,7 @@ const prepareBlade = (
                 ? { female: 0.09 }
                 : field && !sword
                   ? { male: 0.055, female: 0.07 }
-                  : profile === "notched-field-blade"
-                    ? { male: 0.26, female: 0.28 }
-                    : undefined,
+                  : strike?.step,
     // The short head crosses the leading arm at a different depth on each guard.
     distance: (guard?: CharacterBody, cycle = 0) => {
       // The short cut follows the moving arm, including the turn back into guard.
@@ -804,16 +851,7 @@ const prepareBlade = (
         return sampleGuardSpacing(spacing[look.body][guard][profile], cycle);
       // Reach the face under the fringe of the lower guard.
       if (profile === "paired-katana") return 1;
-      if (profile === "notched-field-blade") return guard === "female" ? 0.8 : 0.87;
-      if (profile === "sword-arming") return guard === "female" ? 1.09 : 1.01;
-      if (profile === "cinder-sabre") return guard === "female" ? 1.03 : 0.96;
-      if (profile === "weapon-c3921731e5") return guard === "female" ? 1.23 : 1.246;
-      if (profile === "leaf-spear" && !male) return guard === "female" ? 1.2 : 1.14;
-      if (profile === "jewel-staff") return guard === "female" ? 1.16 : 1.09;
-      if (profile === "elemental-staff") return guard === "female" ? 1.18 : 1.11;
-      if (profile === "patrol-leaf-spear" || profile === "leaf-spear")
-        return guard === "female" ? 1.23 : 1.26;
-      if (profile === "caged-crystal-staff") return guard === "female" ? 1.21 : 1.24;
+      if (strike) return strike[guard ?? "male"];
       if (profile === "ice-katana") return guard === "female" ? 1.24 : 1.35;
       if (profile === "ice-cleaver") return guard === "female" ? 0.885 : 0.955;
       if (field && !sword) return 1.15;

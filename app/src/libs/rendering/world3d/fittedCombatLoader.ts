@@ -24,6 +24,12 @@ export const isLongCarry = (profile: string) =>
   profile === "club" || profile === "saber" || profile === "spear";
 
 const encounterWeapons = [
+  "dune-trident",
+  "tide-trident",
+  "conductor-fork",
+  "bell-hammer",
+  "warden-key",
+  "studded-war-club",
   "notched-field-blade",
   "sword-arming",
   "cinder-sabre",
@@ -748,12 +754,16 @@ export const primaryBlade = (
   if (
     encounter &&
     scene === "battle" &&
-    isEncounterWeapon(grip.profile) &&
+    (isEncounterWeapon(grip.profile) || grip.profile === "resonance-fork") &&
     hasFittedBody(appearance)
   ) {
     const male = appearance.body === "male";
     const chest = layers.find((layer) => layer.slot === "CHEST")?.profile;
     if (grip.profile === "caged-crystal-staff") {
+      if (male && !spare) {
+        if (chest === "lapped-guard-cuirass") return "dune-trident" as const;
+        if (chest === "votive-cuirass") return "warden-key" as const;
+      }
       if (
         male &&
         (chest === "leather-work-apron"
@@ -774,6 +784,14 @@ export const primaryBlade = (
         return grip.profile;
       return;
     }
+    if (grip.profile === "resonance-fork")
+      return male && chest === "court-coat" ? ("conductor-fork" as const) : undefined;
+    if (grip.profile === "tide-trident")
+      return male && chest === "tide-robe" ? grip.profile : undefined;
+    if (grip.profile === "studded-war-club")
+      return male && chest === "tunic-08a834ade5" ? grip.profile : undefined;
+    if (grip.profile === "bell-hammer")
+      return male && chest === "plate" ? grip.profile : undefined;
     if (grip.profile === "notched-field-blade")
       return male && (chest === "ragged-wrap-tunic" || chest === "edged-field-coat")
         ? grip.profile
@@ -796,7 +814,11 @@ export const primaryBlade = (
         : undefined;
     if (grip.profile === "patrol-leaf-spear")
       return male && chest === "tunic-43ca6c36b9" ? grip.profile : undefined;
-    return !male && chest === "ceremonial-wrap" ? grip.profile : undefined;
+    return !male &&
+      chest === "ceremonial-wrap" &&
+      (grip.profile === "elemental-staff" || grip.profile === "jewel-staff")
+      ? grip.profile
+      : undefined;
   }
   // The watch uses painted chest armour and custom soles. Its long grip
   // is a battle pose only. Validate the entire wardrobe again after fitting.

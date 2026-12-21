@@ -4,7 +4,7 @@ import {
   Color,
   Euler,
   MathUtils,
-  type Matrix4,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   Quaternion,
@@ -331,7 +331,11 @@ export const isFittedSlashWeapon = (
   | (StowedWeapon & { profile: DrawnWeapon }) =>
   weapon.socket !== "ReplicaStow" &&
   (weapon.profile === "streamered-leaf-spear" ||
-    isEncounterWeapon(weapon.profile) ||
+    (isEncounterWeapon(weapon.profile) &&
+      (weapon.socket === "Spine2" ||
+        weapon.socket === "RightStow" ||
+        weapon.socket === "LeftStow" ||
+        weapon.socket === "RightHand")) ||
     weapon.profile === "ice-cleaver" ||
     weapon.profile === "ice-katana" ||
     weapon.profile === "paired-katana" ||
@@ -358,6 +362,7 @@ export const isPatrolGrip = (
 type StowedWeapon = (
   | { profile: "paired-daggers"; socket: "RightHand" | "LeftHand" }
   | { profile: DrawnWeapon | PatrolGrip; socket: "RightHand" }
+  | { profile: Extract<EncounterWeapon, keyof typeof carriers>; socket: "Spine2" }
   | {
       profile: "riveted-roundshield" | "gem-rim-roundshield";
       socket: "LeftForeArm" | "RightForeArm";
@@ -1265,6 +1270,10 @@ export const fittedAttachmentMesh = (
     )
       throw new Error("Missing fitted grip range");
     if (geometry === source.geometry) geometry = geometry.clone();
+    // Back-mounted poles have a body-space origin. Use the grip axis for
+    // both the held pose and the rigid release onto the floor.
+    if ("heldFrame" in ref)
+      geometry.applyMatrix4(new Matrix4().fromArray(ref.heldFrame));
     geometry.setIndex(
       new BufferAttribute(
         spareKatana

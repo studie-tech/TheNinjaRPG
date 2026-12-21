@@ -266,13 +266,74 @@ for (const [profile, body, counts] of [
       [150, 138],
     ],
   ],
+  [
+    "dune-trident",
+    "male",
+    [
+      [592, 500],
+      [388, 352],
+      [252, 232],
+    ],
+  ],
+  [
+    "tide-trident",
+    "male",
+    [
+      [492, 458],
+      [378, 344],
+      [168, 156],
+    ],
+  ],
+  [
+    "conductor-fork",
+    "male",
+    [
+      [484, 392],
+      [272, 236],
+      [180, 160],
+    ],
+  ],
+  [
+    "bell-hammer",
+    "male",
+    [
+      [518, 484],
+      [402, 368],
+      [196, 184],
+    ],
+  ],
+  [
+    "warden-key",
+    "male",
+    [
+      [652, 528],
+      [432, 388],
+      [236, 208],
+    ],
+  ],
+  [
+    "studded-war-club",
+    "male",
+    [
+      [542, 508],
+      [364, 330],
+      [148, 136],
+    ],
+  ],
 ] as const) {
   it(`seats the ${body} ${profile} in the hand and leaves the back mount on the strap`, () => {
-    const staff = { ...sword, profile, secondary: "gold", trim: "gold" } as const;
+    const mount =
+      profile === "conductor-fork" ||
+      profile === "dune-trident" ||
+      profile === "warden-key"
+        ? ({ profile, socket: "Spine2" } as const)
+        : ({ profile, socket: sword.socket } as const);
+    const staff = { ...sword, ...mount, secondary: "gold", trim: "gold" } as const;
     expect(drawFittedBlade([staff], "Slash")).toEqual([staff]);
     for (const [total, held] of counts) {
       const source = stowedBlade();
       source.geometry.setIndex(Array.from({ length: total * 3 }, () => 0));
+      const original = source.geometry.getAttribute("position").array.slice();
       const gripped = fittedAttachmentMesh(source, body, {
         ...staff,
         socket: "RightHand",
@@ -283,6 +344,11 @@ for (const [profile, body, counts] of [
         expect(stowed.mesh.geometry.index?.count).toBe(total * 3);
         expect(gripped.socket).toBe("RightHand");
         expect(stowed.socket).toBe("Spine2");
+        expect(stowed.mesh.geometry.getAttribute("position").array).toEqual(original);
+        if (mount.socket === "Spine2")
+          expect(gripped.mesh.geometry.getAttribute("position").array).not.toEqual(
+            original,
+          );
       } finally {
         gripped.dispose();
         stowed.dispose();
