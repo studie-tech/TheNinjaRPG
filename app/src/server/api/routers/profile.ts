@@ -2968,7 +2968,11 @@ export const computeUserContentChanges = async (props: {
   };
 };
 
-/** Apply the delete/insert sets produced by computeUserContentChanges. */
+/**
+ * Apply the additions and removals from `computeUserContentChanges`. For staff edits,
+ * log confirmed changes to tracked items even if another write fails.
+ * @returns The number of reviewed stacks that could not be removed.
+ */
 export const applyUserContentChanges = async (props: {
   client: DrizzleClient;
   userId: string;

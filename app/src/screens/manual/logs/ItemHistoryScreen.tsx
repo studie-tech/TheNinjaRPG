@@ -60,7 +60,7 @@ export function ItemHistoryScreen({ initialItemId }: { initialItemId: string }) 
           placeholder={itemId ? (rows[0]?.itemName ?? itemId) : "Any item"}
           options={[
             { value: "", label: "Any item" },
-            ...(items.data ?? []).map(option),
+            ...(items.data ?? []).map(({ id, name }) => ({ value: id, label: name })),
           ]}
         />
         <SearchSelect
@@ -285,11 +285,6 @@ function questOptions(quests: { id: string; name: string }[]) {
     label: counts.get(name) === 1 ? name : `${name} · ${id.slice(-6)}`,
   }));
 }
-
-const option = ({ id, name }: { id: string; name: string }) => ({
-  value: id,
-  label: name,
-});
 
 const labels = {
   ROLL_MISS: "Roll missed",
