@@ -1874,6 +1874,57 @@ const fieldGuards: [string, CarrierFit][] = [
 
 const bladeGuards: [string, CarrierFit][] = [
   fieldGuard(
+    ["pants", "robe", "boots", "ragged-guard-sash", "paired-serpent-pauldrons"],
+    null,
+    ["hollow-sun-hood"],
+    kit("RightStow:katana"),
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "boots",
+      "segmented-field-vest",
+      "bound-shin-guards",
+      "ragged-guard-sash",
+      "wrapped-forearm-plates",
+      "fingerless-gloves",
+    ],
+    null,
+    ["watch-coif", "mask"],
+    kit("RightStow:sickle"),
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "legarmour",
+      "boots",
+      "close-segmented-armour",
+      "armarmour",
+      "quill-mantle",
+      "plain-travel-cloak",
+      "gloves",
+    ],
+    null,
+    ["headwear-85d99e4047"],
+    kit("Spine2:frayed-shoulder-mantle", "RightStow:sword"),
+  ),
+  [
+    wheelDaggers,
+    {
+      body: "female",
+      hair: "hair-wavy",
+      parts: [
+        "loose-training-trousers",
+        "boots",
+        "celestial-wrap",
+        "close-segmented-armour",
+        "armarmour",
+        "plain-travel-cloak",
+      ],
+      head: [],
+    },
+  ],
+  fieldGuard(
     [
       "loose-training-trousers",
       "boots",
@@ -2471,6 +2522,7 @@ export const fitsCombatOutfit = (
   const drawnField =
     motion === "drawn" &&
     (parts.some(isBladeUniform) ||
+      attachments?.some(({ profile }) => profile === "hollow-sun-hood") ||
       isPlateGuard(parts) ||
       (body === "female" &&
         (parts.includes("student-wrap-top") || parts.some(isSwordWrap))) ||

@@ -313,11 +313,16 @@ it.each([
   "https://ui0arpl8sm.ufs.sh/f/content-vbeLKbGzdqybYdzHXB43D.webp",
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-h51B5byN5pAWS3BOososr-main-335608aa1d58.webp",
   "https://ui0arpl8sm.ufs.sh/f/content-pIFYUPRaHCsD0ZWO4Kybu-0.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Zp0PnhIagkMf-2jyi5NbB-main-60e8e9dfeb26.webp",
+  "https://ui0arpl8sm.ufs.sh/f/content-DmMCPGT03QeUWTUvU3LiX.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-WxsmoaAoV0y8vqcWYw96y-main-a44d592648f5.webp",
+  "https://ui0arpl8sm.ufs.sh/f/55Uzobts_jcI-H_opXvbX.webp",
+  "https://ui0arpl8sm.ufs.sh/f/4c0hmOGMzteoNyfD8d6hw.webp",
 ])("keeps the registered blade through casting and defeat with %s", (avatar) => {
   const outfit = resolveNpcOutfit({ avatar })!.appearance;
-  const knife = outfit.layers.some(
-    ({ slot, profile }) => slot === "HAND_1" && profile === "dagger",
-  );
+  const main = outfit.layers.find(({ slot }) => slot === "HAND_1")?.profile;
+  const extraCues: SpriteAction["animation"][] =
+    main === "sickle" ? [] : [main === "dagger" ? "thrust" : "block"];
   const player = makeBattleUser("player", {
     latitude: 0,
     longitude: 1,
@@ -337,7 +342,7 @@ it.each([
   const plan = liveFighterActions(guard, opener.usersState)!;
   expect(plan?.bladeTargets?.get(player.userId)).toBe("fitted");
   expect(plan?.cues).toEqual(
-    new Set(["slash", "die", "hurt", "spellcast", knife ? "thrust" : "block"]),
+    new Set(["slash", "die", "hurt", "spellcast", ...extraCues]),
   );
   expect(primaryBlade(outfit, "battle")).toBe(
     outfit.layers.some((p) => p.profile === "plate") &&
@@ -349,7 +354,9 @@ it.each([
   const block = { ...guard, spriteAction: cue("block") };
   const cast = { ...guard, spriteAction: cue("spellcast") };
   const down = { ...guard, curHealth: 0 };
-  expect(supportsLiveFighter(block, plan, [player, block])).toBe(!knife);
+  expect(supportsLiveFighter(block, plan, [player, block])).toBe(
+    extraCues.includes("block"),
+  );
   for (const other of [strike, cast, down])
     expect(supportsLiveFighter(other, plan, [player, other])).toBe(true);
   for (const turns of [[], [strike, cast]]) {

@@ -260,6 +260,10 @@ const fitsFieldUniform = (signature: string, blade?: PrimaryBlade) =>
     (!blade || blade === "sword" || blade === "katana" || blade === "axe"));
 
 const encounterUniforms = new Set([
+  "male|body:shadow-body|head:shadow-head|legs:pants|feet:boots|CHEST:robe|WAIST:ragged-guard-sash|SHOULDERS:paired-serpent-pauldrons|HAND_1:katana|HEAD:hollow-sun-hood",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:watch-coif|FACE:mask|CHEST:segmented-field-vest|SASH:ragged-guard-sash|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:sickle",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|CHEST:close-segmented-armour|HEAD:headwear-85d99e4047|ARMS:armarmour|LEGS:legarmour|HAND:gloves|SHOULDERS:frayed-shoulder-mantle|BACK:plain-travel-cloak|HAND_1:sword",
+  "female|body:body|head:head-soft|hair:hair-wavy|legs:loose-training-trousers|feet:boots|CHEST:ceremonial-wrap|ARMS:armarmour|BACK:plain-travel-cloak|HEAD:radiant-wheel|PLATE:close-segmented-armour|HAND_1:dagger|HAND_2:dagger*",
   "male|body:shadow-body|head:shadow-head|hair:hair-flowing|legs:pants|feet:footarmour|HAND:gloves|SHINS:bound-shin-guards|FOREARMS:wrapped-forearm-plates|CHEST:lapped-guard-cuirass|SHOULDERS:paired-serpent-pauldrons|HEAD:crown|FACE:ridged-guard-visor|WAIST:ragged-guard-sash|HAND_1:caged-crystal-staff|EYES:glowing-eyes",
   "male|body:body|head:head-hard|hair:hair-short|feet:boots|beard:tide-beard|HEAD:tide-aureole|HAND_1:tide-trident|CHEST:tide-robe",
   "male|body:body|head:head-soft|HEAD:watch-coif|legs:pants|feet:boots|CHEST:court-coat|HAND:gloves|NECK:neck-wrap|FACE:smooth-face-mask|HAND_1:resonance-fork",
@@ -482,6 +486,8 @@ export const liveFighterActions = (
   // A short axe can stay strapped for a punch, but a slash needs its own grip.
   if (
     user.spriteAction?.animation === "slash" ||
+    // A scout can carry the hook flat but starts a blade exchange with it drawn.
+    (user.isAi && primaryBlade(appearance, "battle", true) === "sickle") ||
     // A lantern or compass occupies an equipment slot but stays fastened
     // through the punch. Only a registered encounter can use this carry.
     (!unarmedGuard(appearance, "attacker") && !fieldOpponent(user))

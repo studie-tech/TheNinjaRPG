@@ -632,11 +632,19 @@ const prepareBlade = (
         )?.profile
       : undefined;
   const staff = encounter === "caged-crystal-staff";
+  const wheel =
+    !patrol &&
+    !look.crowdWeapon &&
+    !male &&
+    spare?.profile === "dagger" &&
+    look.parts.includes("celestial-wrap") &&
+    items.some((p) => p.profile === "radiant-wheel");
   const primary = items.filter(
     (item) =>
       item !== mirror &&
       item !== shield &&
       item !== spare &&
+      !(wheel && item.profile === "radiant-wheel" && item.socket === "Spine2") &&
       !(
         encounter === "tide-trident" &&
         item.profile === "tide-aureole" &&
@@ -733,6 +741,7 @@ const prepareBlade = (
       !(primary[0]?.socket === "Spine2" && encounter === primary[0].profile)) ||
     (spare &&
       !(staff && spare.profile === "foundry-crucible") &&
+      !(wheel && grip?.profile === "dagger") &&
       !vestKnife &&
       !fitsBladePair(look.body, primary[0].profile, spare.profile)) ||
     (sword || pair ? cues.has("thrust") : primary[0].profile !== "dagger") ||
@@ -819,7 +828,7 @@ const prepareBlade = (
     // Side-step around the leading wrist. A canted knife clears the hood
     // and thigh but reaches the guard slightly outside the centre line.
     step:
-      profile === "dagger" && look.parts.includes("student-wrap-top")
+      profile === "dagger" && (wheel || look.parts.includes("student-wrap-top"))
         ? { female: 0.025 }
         : pair
           ? male
@@ -847,6 +856,13 @@ const prepareBlade = (
             : 1.023;
       if (whip) return guard === "female" ? 1.29 : male ? 1.31 : 1.3;
       if (spear) return 1.28;
+
+      if (
+        guard === "female" &&
+        profile === "katana" &&
+        items.some((item) => item.profile === "hollow-sun-hood")
+      )
+        return 1.21;
       if (guard && (sickle || fan))
         return sampleGuardSpacing(spacing[look.body][guard][profile], cycle);
       // Reach the face under the fringe of the lower guard.
