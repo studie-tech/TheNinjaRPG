@@ -3445,6 +3445,10 @@ it.each([
   "shielded",
   "outer",
   "blockedWing",
+  "wingTip",
+  "recessed",
+  "shoulder",
+  "tooDeep",
   "posed",
   "custom",
   "rim",
@@ -3481,9 +3485,19 @@ it.each([
     const posed = shape === "posed" || shape === "custom";
     const outer =
       posed || shape === "outer" || shape === "blockedWing" || shape === "rim";
-    const split = outer || wide || shape === "split" || shape === "low";
+    const recessed =
+      shape === "recessed" || shape === "shoulder" || shape === "tooDeep";
+    const split =
+      recessed ||
+      shape === "wingTip" ||
+      outer ||
+      wide ||
+      shape === "split" ||
+      shape === "low";
     if (split) chest.position.y = 0.6;
     if (outer) chest.position.set(shape === "blockedWing" ? 0.6 : 0, 0.6, 0.6);
+    if (shape === "wingTip") chest.position.z = 0.4;
+    if (recessed) chest.position.z = shape === "shoulder" ? 0.3 : 0.05;
     if (shape === "rim") {
       // High enough to miss the knuckles but in the forearm's path.
       chest.position.set(0.6, 1.331, 0.25);
@@ -3506,6 +3520,9 @@ it.each([
         shape === "low" ? 0.8 : 1.227,
         outer ? 0.25 : 0.79,
       );
+      if (shape === "wingTip") snout.position.set(0.85, 1.227, 0);
+      if (recessed)
+        snout.position.set(-0.4, 1.227, shape === "tooDeep" ? -0.15 : -0.08);
       snout.scale.set(4, 2.7, 1);
     } else if (shape === "wing") {
       snout.position.set(-0.2, 1.227, 0.79);
@@ -3574,6 +3591,10 @@ it.each([
       shielded: 0,
       outer: -0.7,
       blockedWing: 0,
+      wingTip: -0.85,
+      recessed: 0.4,
+      shoulder: 0,
+      tooDeep: 0,
       posed: -0.7,
       custom: -0.7,
       rim: 0,
@@ -3583,6 +3604,11 @@ it.each([
     if (shape === "wing" || shape === "split" || shape === "flank" || shape === "ridge")
       expect(distance / attacker.art.scale.x - step.dot(line)).toBeCloseTo(
         0.795 + 0.8 - 0.014,
+        4,
+      );
+    if (shape === "wingTip" || shape === "recessed")
+      expect(distance / attacker.art.scale.x - step.dot(line)).toBeCloseTo(
+        0.795 + (shape === "wingTip" ? 0.01 : -0.07) - 0.014,
         4,
       );
     if (shape === "outer" || posed)
