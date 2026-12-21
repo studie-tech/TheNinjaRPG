@@ -2045,13 +2045,12 @@ export const createWorldCombatActors = (options: {
                     other.user.spriteAppearance
                       ? !user.isAi && !other.user.isAi
                         ? outsideCut(user.spriteAppearance, other.user.spriteAppearance)
-                        : other.fitted?.bladeTargets?.get(user.userId) === "fitted"
-                          ? encounterCut(
-                              user.spriteAppearance,
-                              other.user.spriteAppearance,
-                              user.isAi,
-                            )
-                          : undefined
+                        : encounterCut(
+                            user.spriteAppearance,
+                            other.user.spriteAppearance,
+                            user.isAi,
+                            other.fitted?.bladeTargets?.get(user.userId) === "fitted",
+                          )
                       : undefined;
                   if (cut?.seconds !== undefined && record.timing.durationMs > 0)
                     record.timing.impact =

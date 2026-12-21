@@ -1194,7 +1194,20 @@ export const encounterCut = (
   attacker: SpriteAppearance,
   guard: SpriteAppearance,
   isAttackingNpc: boolean,
+  isDuel: boolean,
 ): Partial<OutsideCut> | undefined => {
+  // Closing later clears the stowed gear during the sweep without moving
+  // the contact frame. A drawn blade needs its own approach and recovery.
+  if (!isDuel) {
+    if (!isAttackingNpc || guard.npcOutfit) return;
+    let stowed = false;
+    for (const { slot, profile } of guard.layers) {
+      if (profile === "gloves" || profile === "armarmour") continue;
+      if (slot === "HAND_1" && profile !== "bow") return;
+      if (slot === "HAND_1" || slot === "HAND_2") stowed = true;
+    }
+    return stowed ? { approachPower: 4 } : undefined;
+  }
   const grip = primaryBlade(attacker, "battle", isAttackingNpc);
   if (isAttackingNpc) {
     if (
@@ -1420,14 +1433,100 @@ const needsShoulderCheck = (guard: SpriteAppearance, incoming: BattleBlade) =>
 const hasRaisedHood = (look: SpriteAppearance) =>
   look.layers.some(({ profile }) => profile === "hood-horned");
 
+// The high shoulder strap lifts the curved hilt above a straight sword.
+// Wide arcs can also catch a bow or the outer edge of the axe.
+const encounterObstructions = (
+  grip: BattleBlade,
+  attacker: SpriteAppearance["body"],
+  guard: SpriteAppearance["body"],
+): readonly string[] | undefined => {
+  const high = guard === "male";
+  switch (grip) {
+    case "dagger":
+    case "bell-hammer":
+    case "cinder-sabre":
+    case "frost-crescent-cleaver":
+    case "jewel-staff":
+    case "notched-field-blade":
+    case "studded-war-club":
+    case "sword-arming":
+      return [];
+    case "sickle":
+      return ["weapon-f08fab6aa1"];
+    case "paired-katana":
+    case "axe":
+    case "ice-cleaver":
+      return high ? [] : ["katana"];
+    case "katana":
+    case "sword":
+      if (attacker === "female")
+        return high ? ["axe", "katana", "sword"] : ["axe", "katana"];
+      if (grip === "katana") return high ? ["axe", "bow", "katana"] : ["axe"];
+      return high ? ["axe"] : [];
+    case "leaf-spear":
+      if (attacker === "female" && high) return ["axe", "katana", "sword"];
+      return high ? ["axe"] : [];
+    case "caged-crystal-staff":
+    case "patrol-leaf-spear":
+    case "streamered-leaf-spear":
+    case "weapon-c3921731e5":
+      return high ? ["axe"] : [];
+    case "tide-trident":
+      return ["axe"];
+    case "conductor-fork":
+    case "warden-key":
+      return high ? ["axe", "bow"] : ["axe"];
+    case "dune-trident":
+      return high ? ["axe", "bow", "katana"] : ["axe"];
+    case "moon-crescent":
+    case "silk-reaper":
+    case "solstice-wheel":
+    case "great-katana":
+      return high ? ["axe", "bow", "katana", "sword"] : ["axe"];
+    case "elemental-staff":
+      return high ? ["axe", "katana"] : [];
+  }
+};
+
+const clearsEncounterCarry = (
+  guard: SpriteAppearance,
+  incoming: BattleBlade,
+  attacker: SpriteAppearance,
+) => {
+  const blocked = encounterObstructions(incoming, attacker.body, guard.body);
+  if (!blocked || !unarmedGuard(guard, "stowed")) return false;
+  return guard.layers.every(({ slot, profile }) => {
+    if (
+      blocksBlade(guard.body, slot, profile) ||
+      profile === "wide-hat" ||
+      blocked.includes(profile)
+    )
+      return false;
+    if (slot !== "HAND_1" && slot !== "HAND_2") return true;
+    if (profile === "armarmour" || profile === "gloves") return true;
+    if (slot === "HAND_1") return profile === "bow";
+    return (
+      shoulderSpare(profile) ||
+      profile === "dagger" ||
+      profile === "fan" ||
+      profile === "sickle" ||
+      profile === "whip" ||
+      profile === "paired-daggers" ||
+      profile === "saber" ||
+      profile === "club"
+    );
+  });
+};
+
 export const bladeGuardMode = (
   guard: SpriteAppearance,
   incoming: BattleBlade,
   encounter = false,
   attacker?: SpriteAppearance,
 ) => {
-  // Field uniforms use a fixed approach. Only the dagger clears the long
-  // sword strap on that line, even with both hands free to guard.
+  if (encounter && attacker && clearsEncounterCarry(guard, incoming, attacker))
+    return "counter";
+  // Without a measured approach, only the dagger clears the long sword strap.
   if (
     encounter &&
     guard.layers.some(

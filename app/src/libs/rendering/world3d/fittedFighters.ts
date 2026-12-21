@@ -1027,7 +1027,7 @@ export const replayFighterActions = (
       if (
         !other ||
         !look ||
-        bladeGuardMode(look, blade, true) !== "counter" ||
+        bladeGuardMode(look, blade, true, candidate.appearance) !== "counter" ||
         !frames.every(
           (frame) =>
             frame.usersState.length === 2 &&
