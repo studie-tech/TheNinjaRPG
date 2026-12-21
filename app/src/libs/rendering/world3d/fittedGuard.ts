@@ -8,8 +8,8 @@ import {
   fitsBladePair,
   fitsSheathPair,
   guardSling,
-  isBattlePole,
   isBladeUniform,
+  isEncounterWeapon,
   isFieldGuardCoat,
   isFlatCarry,
   isGuardRobe,
@@ -448,6 +448,13 @@ const carrierFits: [string, CarrierFit][] = [
         "ragged-guard-sash",
       ],
       head: ["headwear-71a0d74ebd"],
+      drawLayers: [
+        "loose-training-trousers",
+        "footarmour",
+        "bound-shin-guards",
+        "wrapped-forearm-plates",
+        "fingerless-gloves",
+      ],
       mount: "sabre",
     },
   ],
@@ -628,6 +635,7 @@ const carrierFits: [string, CarrierFit][] = [
         "plain-travel-cloak",
       ],
       head: [],
+      drawLayers: ["panelled-field-trousers", "shoes-9c8907d1e0"],
     },
   ],
   [
@@ -686,6 +694,7 @@ const carrierFits: [string, CarrierFit][] = [
         "fingerless-gloves",
       ],
       head: ["field-cowl"],
+      drawLayers: ["loose-training-trousers", "boots", "bound-shin-guards"],
     },
   ],
   [
@@ -769,6 +778,7 @@ const carrierFits: [string, CarrierFit][] = [
         "fingerless-gloves",
       ],
       head: ["talon-cowl"],
+      drawLayers: ["loose-training-trousers", "legarmour", "footarmour"],
       mount: "mantlePolearm",
     },
   ],
@@ -843,6 +853,7 @@ const carrierFits: [string, CarrierFit][] = [
       hair: "hair-topknot",
       parts: ["sleeved-segmented-cuirass", "armarmour", "left-lapped-pauldron"],
       head: [],
+      drawLayers: ["field-wrap-trousers", "boots"],
       mount: "thornScarf",
     },
   ],
@@ -1731,6 +1742,20 @@ const fieldGuards: [string, CarrierFit][] = [
 ];
 
 const bladeGuards: [string, CarrierFit][] = [
+  fieldGuard(
+    [
+      "trousers-bb15e97355",
+      "open-toe-training-sandals",
+      "ragged-wrap-tunic",
+      "neck-wrap",
+      "field-sash-pouch",
+      "ranger-fringe",
+      "cloth-wrist-wraps",
+    ],
+    "hair-messy",
+    ["mask"],
+    kit("RightStow:notched-field-blade"),
+  ),
   ...carrierFits.flatMap(([gear, fit]): [string, CarrierFit][] =>
     fit.drawLayers
       ? [[gear, { ...fit, parts: [...fit.parts, ...fit.drawLayers] }]]
@@ -2303,7 +2328,9 @@ export const fitsCombatOutfit = (
       isPlateGuard(parts) ||
       (body === "female" &&
         (parts.includes("student-wrap-top") || parts.some(isSwordWrap))) ||
-      attachments?.some((p) => p.profile === "ice-katana" || isBattlePole(p.profile)));
+      attachments?.some(
+        (p) => p.profile === "ice-katana" || isEncounterWeapon(p.profile),
+      ));
   if (
     drawnField ||
     parts.some(isFieldGuardCoat) ||

@@ -23,16 +23,20 @@ export const isFlatCarry = (profile: string) =>
 export const isLongCarry = (profile: string) =>
   profile === "club" || profile === "saber" || profile === "spear";
 
-const battlePoles = [
+const encounterWeapons = [
+  "notched-field-blade",
+  "sword-arming",
+  "cinder-sabre",
+  "weapon-c3921731e5",
   "leaf-spear",
   "patrol-leaf-spear",
   "jewel-staff",
   "elemental-staff",
   "caged-crystal-staff",
 ] as const;
-export type BattlePole = (typeof battlePoles)[number];
-export const isBattlePole = (profile?: string): profile is BattlePole =>
-  battlePoles.some((p) => p === profile);
+export type EncounterWeapon = (typeof encounterWeapons)[number];
+export const isEncounterWeapon = (profile?: string): profile is EncounterWeapon =>
+  encounterWeapons.some((p) => p === profile);
 
 export const isVolleyPole = (profile: string) =>
   profile === "trident" || profile === "weapon-a40f5c2bc7";
@@ -741,7 +745,7 @@ export const primaryBlade = (
   if (
     encounter &&
     scene === "battle" &&
-    isBattlePole(grip.profile) &&
+    isEncounterWeapon(grip.profile) &&
     hasFittedBody(appearance)
   ) {
     const male = appearance.body === "male";
@@ -767,6 +771,18 @@ export const primaryBlade = (
         return grip.profile;
       return;
     }
+    if (grip.profile === "notched-field-blade")
+      return male && (chest === "ragged-wrap-tunic" || chest === "edged-field-coat")
+        ? grip.profile
+        : undefined;
+    if (grip.profile === "cinder-sabre")
+      return male && (chest === "tunic-43ca6c36b9" || chest === "cinder-mail")
+        ? grip.profile
+        : undefined;
+    if (grip.profile === "sword-arming")
+      return male && chest === "tunic-97a397650b" ? grip.profile : undefined;
+    if (grip.profile === "weapon-c3921731e5")
+      return male && chest === "sleeved-segmented-cuirass" ? grip.profile : undefined;
     if (grip.profile === "leaf-spear")
       return (
         male
@@ -1040,8 +1056,8 @@ const requiresOpenGuard = (blade: BattleBlade) =>
 
 // A returning hook or a second left knife catches the forward grip.
 const compatibleGrips = (first: BattleBlade, second: BattleBlade) =>
-  !isBattlePole(first) &&
-  !isBattlePole(second) &&
+  !isEncounterWeapon(first) &&
+  !isEncounterWeapon(second) &&
   first !== "streamered-leaf-spear" &&
   second !== "streamered-leaf-spear" &&
   !(
@@ -1117,7 +1133,7 @@ const clearsCounterCarry = (guard: SpriteAppearance, incoming: BattleBlade) => {
     incoming === "axe" ||
     incoming === "spear" ||
     incoming === "streamered-leaf-spear" ||
-    isBattlePole(incoming)
+    isEncounterWeapon(incoming)
   )
     return false;
   const clear = guard.layers.every(({ slot, profile }) => {
@@ -1222,7 +1238,7 @@ export const bladeGuardMode = (
     (sheathed ||
       requiresOpenGuard(incoming) ||
       incoming === "streamered-leaf-spear" ||
-      isBattlePole(incoming)) &&
+      isEncounterWeapon(incoming)) &&
     guard.layers.some(
       ({ profile }) => profile === "weapon-f08fab6aa1" || profile === "shield",
     )

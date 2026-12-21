@@ -962,30 +962,34 @@ it("folds the scarf from its neckline without accumulating drift on seek", () =>
   expect(pos.array).toEqual(landed);
 });
 
-for (const [body, profile, cue, contactFrame, separation] of [
-  ["male", "streamered-leaf-spear", "slash", 70, 1.26],
-  ["male", "caged-crystal-staff", "slash", 70, 1.24],
-  ["male", "patrol-leaf-spear", "slash", 70, 1.26],
-  ["male", "leaf-spear", "slash", 70, 1.26],
-  ["female", "leaf-spear", "slash", 68, 1.14],
-  ["female", "jewel-staff", "slash", 68, 1.09],
-  ["female", "elemental-staff", "slash", 68, 1.11],
-  ["male", "spear", "slash", 69, 1.28],
-  ["male", "paired-daggers", "slash", 82, 1.106],
-  ["female", "paired-daggers", "slash", 82, 1.023],
-  ["male", "fan", "slash", 63, 1.024],
-  ["female", "fan", "slash", 61, 1.108],
-  ["male", "sickle", "slash", 62, 1.044],
-  ["female", "sickle", "slash", 61, 1.049],
-  ["male", "axe", "slash", 68, 1.094],
-  ["female", "axe", "slash", 65, 1.094],
-  ["male", "katana", "slash", 70, 1.26],
-  ["female", "katana", "slash", 68, 1.115],
-  ["male", "sword", "slash", 70, 1.26],
-  ["female", "sword", "slash", 68, 1.115],
-  ["male", "dagger", "slash", 82, 1.18],
-  ["female", "dagger", "thrust", 82, 1.034],
-  ["female", "dagger", "slash", 82, 1.034],
+for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
+  ["male", "streamered-leaf-spear", "slash", 70, 1.26, 1.23],
+  ["male", "caged-crystal-staff", "slash", 70, 1.24, 1.21],
+  ["male", "notched-field-blade", "slash", 62, 0.87, 0.8],
+  ["male", "cinder-sabre", "slash", 70, 0.96, 1.03],
+  ["male", "sword-arming", "slash", 70, 1.01, 1.09],
+  ["male", "weapon-c3921731e5", "slash", 70, 1.246, 1.23],
+  ["male", "patrol-leaf-spear", "slash", 70, 1.26, 1.23],
+  ["male", "leaf-spear", "slash", 70, 1.26, 1.23],
+  ["female", "leaf-spear", "slash", 68, 1.14, 1.2],
+  ["female", "jewel-staff", "slash", 68, 1.09, 1.16],
+  ["female", "elemental-staff", "slash", 68, 1.11, 1.18],
+  ["male", "spear", "slash", 69, 1.28, 1.28],
+  ["male", "paired-daggers", "slash", 82, 1.106, 1.1],
+  ["female", "paired-daggers", "slash", 82, 1.023, 1.02],
+  ["male", "fan", "slash", 63, 1.024, 0.943],
+  ["female", "fan", "slash", 61, 1.108, 0.935],
+  ["male", "sickle", "slash", 62, 1.044, 0.918],
+  ["female", "sickle", "slash", 61, 1.049, 0.894],
+  ["male", "axe", "slash", 68, 1.094, 0.971],
+  ["female", "axe", "slash", 65, 1.094, 0.971],
+  ["male", "katana", "slash", 70, 1.26, 1.26],
+  ["female", "katana", "slash", 68, 1.115, 1.115],
+  ["male", "sword", "slash", 70, 1.26, 1.26],
+  ["female", "sword", "slash", 68, 1.115, 1.115],
+  ["male", "dagger", "slash", 82, 1.18, 1.18],
+  ["female", "dagger", "thrust", 82, 1.034, 1.034],
+  ["female", "dagger", "slash", 82, 1.034, 1.034],
 ] as const) {
   it(`keeps the ${body} ${profile} grip through guard, ${cue} and replay seeks`, async () => {
     const { model, load, options, hips } = fixture();
@@ -998,7 +1002,12 @@ for (const [body, profile, cue, contactFrame, separation] of [
       profile === "patrol-leaf-spear" ||
       profile === "leaf-spear" ||
       profile === "jewel-staff" ||
-      profile === "elemental-staff";
+      profile === "elemental-staff" ||
+      profile === "weapon-c3921731e5";
+    const fieldBlade =
+      profile === "notched-field-blade" ||
+      profile === "cinder-sabre" ||
+      profile === "sword-arming";
     const spear = watchSpear || profile === "spear";
     const katana = profile === "katana";
     const sickle = profile === "sickle";
@@ -1043,10 +1052,13 @@ for (const [body, profile, cue, contactFrame, separation] of [
     hips.add(hand);
     model.skeleton.bones.push(hand);
     const weapon = new Mesh();
-    weapon.name = profile
-      .split("-")
-      .map((p) => p[0]!.toUpperCase() + p.slice(1))
-      .join("");
+    weapon.name =
+      profile === "weapon-c3921731e5"
+        ? "WeaponC3921731E5"
+        : profile
+            .split("-")
+            .map((p) => p[0]!.toUpperCase() + p.slice(1))
+            .join("");
     weapon.geometry.setAttribute(
       "position",
       new Float32BufferAttribute([0, 0, 0.01, 0, 0, -0.01], 3),
@@ -1069,7 +1081,14 @@ for (const [body, profile, cue, contactFrame, separation] of [
     if (casts) cues.add("spellcast");
     if (fallsOver) cues.add("die");
     const recoil =
-      spear || pole || axe || sickle || fan || katana || (!sword && cue === "slash");
+      spear ||
+      pole ||
+      fieldBlade ||
+      axe ||
+      sickle ||
+      fan ||
+      katana ||
+      (!sword && cue === "slash");
     const spare: FittedAttachment[] = watchSpear
       ? [
           {
@@ -1198,33 +1217,9 @@ for (const [body, profile, cue, contactFrame, separation] of [
         }
       }
       expect(actor.bladeDistance?.("male")).toBe(separation);
-      expect(actor.bladeDistance?.("female")).toBe(
-        paired
-          ? body === "male"
-            ? 1.1
-            : 1.02
-          : staff
-            ? 1.21
-            : profile === "leaf-spear" && body === "female"
-              ? 1.2
-              : profile === "jewel-staff"
-                ? 1.16
-                : profile === "elemental-staff"
-                  ? 1.18
-                  : watchSpear || pole
-                    ? 1.23
-                    : axe
-                      ? 0.971
-                      : sickle
-                        ? body === "male"
-                          ? 0.918
-                          : 0.894
-                        : fan
-                          ? body === "male"
-                            ? 0.943
-                            : 0.935
-                          : separation,
-      );
+      if (profile === "notched-field-blade")
+        expect(actor.bladeStep).toEqual({ male: 0.26, female: 0.28 });
+      expect(actor.bladeDistance?.("female")).toBe(femaleSeparation);
       if (sickle || fan) {
         expect(actor.bladeDistance?.("male", 0.5)).toBeLessThan(separation);
         expect(actor.bladeStep?.female).toBe(0.09);

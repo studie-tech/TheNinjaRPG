@@ -418,6 +418,39 @@
       ],
       "padded-forearm-plates": [
         202
+      ],
+      "ranger-fringe": [
+        519,
+        520
+      ],
+      "shoulders-4844969b1d": [
+        286,
+        305
+      ],
+      "quill-mantle": [
+        320,
+        324,
+        328,
+        329,
+        332,
+        333,
+        338
+      ],
+      "headwear-71a0d74ebd": [
+        976
+      ],
+      "talon-cowl": [
+        261,
+        262,
+        263,
+        265,
+        286,
+        665,
+        666
+      ],
+      "talon-pauldrons": [
+        342,
+        459
       ]
     },
     "medium": {
@@ -822,6 +855,31 @@
       ],
       "padded-forearm-plates": [
         130
+      ],
+      "ranger-fringe": [
+        248,
+        251
+      ],
+      "shoulders-4844969b1d": [
+        161,
+        179
+      ],
+      "quill-mantle": [
+        148,
+        150,
+        151,
+        153
+      ],
+      "headwear-71a0d74ebd": [
+        623
+      ],
+      "talon-cowl": [
+        159,
+        177
+      ],
+      "talon-pauldrons": [
+        168,
+        267
       ]
     },
     "distant": {
@@ -1171,6 +1229,27 @@
       ],
       "trousers-8e1879c02a": [
         26
+      ],
+      "ranger-fringe": [
+        129,
+        131
+      ],
+      "shoulders-4844969b1d": [
+        109
+      ],
+      "quill-mantle": [
+        86
+      ],
+      "headwear-71a0d74ebd": [
+        404
+      ],
+      "talon-cowl": [
+        81
+      ],
+      "talon-pauldrons": [
+        102,
+        122,
+        176
       ]
     }
   },
