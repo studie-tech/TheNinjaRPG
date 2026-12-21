@@ -1215,7 +1215,7 @@ for (const profile of ["sickle", "fan", "spear", "paired-daggers"] as const)
       expect(plan.bladeTargets?.get(guard.userId)).toBe("fitted");
       expect(plan.cues).toEqual(new Set(["slash", "hurt", "die"]));
       expect(supportsBladeDuel(appearance, wield("sword").spriteAppearance!)).toBe(
-        false,
+        second.profile === "sword",
       );
       const opening = frame(actor, guard);
       const reply = { ...guard, spriteAction: { ...cue("punch"), longitude: 0 } };
@@ -1278,6 +1278,60 @@ for (const profile of ["sickle", "fan", "spear", "paired-daggers"] as const)
       ),
     ).toBeUndefined();
   });
+
+it("keeps the first cut and the return draw on the fitted sword line", () => {
+  const { guard, wield } = bladeDuel();
+  for (const profile of ["sickle", "fan", "spear", "paired-daggers"]) {
+    const grip = { ...wield(profile).spriteAppearance!, body: "male" as const };
+    expect(supportsBladeDuel(grip, wield("axe").spriteAppearance!)).toBe(false);
+    expect(supportsBladeDuel(wield("dagger").spriteAppearance!, grip)).toBe(false);
+    for (const blade of ["sword", "katana"]) {
+      const straight = wield(blade).spriteAppearance!;
+      for (const [first, second] of [
+        [grip, straight],
+        [straight, grip],
+      ] as const) {
+        const actor = { ...wield(profile), spriteAppearance: first };
+        const target = { ...guard, spriteAppearance: second };
+        const reply = {
+          ...target,
+          spriteAction: { ...cue("slash"), id: "return", longitude: 0 },
+        };
+        const opening = frame(actor, target);
+        const counter = frame({ ...actor, curHealth: actor.curHealth - 1 }, reply);
+        const plan = liveFighterActions(actor, opening.usersState)!;
+        expect(plan?.bladeTargets?.get(target.userId)).toBe("fitted");
+        const replay = replayFighterActions([opening, counter]);
+        expect(replay.get(actor.userId)?.bladeTargets).toEqual(plan.bladeTargets);
+        expect(replay.get(target.userId)?.bladeTargets?.get(actor.userId)).toBe(
+          "fitted",
+        );
+      }
+      const mirror = {
+        slot: "ITEM_1",
+        profile: "weapon-f08fab6aa1",
+        color: "silver",
+      } as const;
+      const raised = { ...straight, layers: [...straight.layers, mirror] };
+      expect(supportsBladeDuel(grip, raised)).toBe(
+        profile !== "fan" && profile !== "sickle",
+      );
+      for (const spare of ["sword", "bow", "axe", "katana"]) {
+        const strapped: SpriteAppearance = {
+          ...straight,
+          body: "male",
+          layers: [
+            ...straight.layers,
+            { slot: "HAND_2", profile: spare, mirror: true, color: "gray" },
+          ],
+        };
+        expect(supportsBladeDuel(grip, strapped)).toBe(
+          profile !== "spear" && !(blade === "katana" && spare === "axe"),
+        );
+      }
+    }
+  }
+});
 
 it("draws the axe only for a measured slash against a fitted player", () => {
   const { guard, wield } = bladeDuel();

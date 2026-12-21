@@ -693,18 +693,23 @@ export const outsideCut = (attacker: SpriteAppearance, guard: SpriteAppearance) 
 };
 
 type BattleBlade = NonNullable<ReturnType<typeof primaryBlade>>;
-// These grips have a measured approach only against a free-handed guard.
-const needsOpenGuard = (blade: BattleBlade) =>
+// At close range these grips clear an open guard or the outside line of a sword.
+const needsSwordGuard = (blade: BattleBlade) =>
   blade === "spear" ||
   blade === "paired-daggers" ||
   blade === "fan" ||
   blade === "sickle";
 
+const meetsSword = (blade: BattleBlade, other: BattleBlade) =>
+  needsSwordGuard(blade) && (other === "sword" || other === "katana");
+
 const clearsSpare = (guard: SpriteAppearance, incoming: BattleBlade, drawn: boolean) =>
   guard.layers.every(({ slot, profile }) => {
     if (slot !== "HAND_2" || profile === "gloves" || profile === "armarmour")
       return true;
-    if (needsOpenGuard(incoming)) return false;
+    // The point of the spear sweeps the far shoulder before impact.
+    if (needsSwordGuard(incoming))
+      return drawn && (incoming !== "spear" || !shoulderSpare(profile));
     if (incoming === "axe") {
       if (!drawn) return guard.body === "male";
       // The axe head passes through a high spare on the lower shoulder.
@@ -742,23 +747,32 @@ export const bladeGuardMode = (
     )
   )
     return;
-  if (!unarmedGuard(guard, "bladeTarget") || !clearsSpare(guard, incoming, false))
-    return;
   const sheathed = guard.layers.some(
     ({ slot, profile }) =>
       slot === "HAND_1" && profile !== "gloves" && profile !== "armarmour",
   );
+  // The first live cut meets both weapons on the guard's straps.
+  // Recheck the drawn line before allowing the counter to switch grips.
+  if (!encounter && sheathed) {
+    const reply = primaryBlade(guard, "battle");
+    if (reply && (meetsSword(incoming, reply) || meetsSword(reply, incoming)))
+      return unarmedGuard(guard, "stowed") && clearsDrawnGuard(guard, incoming)
+        ? "stowed"
+        : undefined;
+  }
+  if (!unarmedGuard(guard, "bladeTarget") || !clearsSpare(guard, incoming, false))
+    return;
   // The ordinary cuts pass above both forearms. Keep the low hook,
   // long spear and first draw clear of the rim and the shoulder strap.
   if (
-    (sheathed || needsOpenGuard(incoming) || incoming === "streamered-leaf-spear") &&
+    (sheathed || needsSwordGuard(incoming) || incoming === "streamered-leaf-spear") &&
     guard.layers.some(
       ({ profile }) => profile === "weapon-f08fab6aa1" || profile === "shield",
     )
   )
     return;
   if (!sheathed) return "counter";
-  if (!needsOpenGuard(incoming)) return "stowed";
+  if (!needsSwordGuard(incoming)) return "stowed";
 };
 
 const clearsDrawnGuard = (guard: SpriteAppearance, incoming: BattleBlade) =>
@@ -766,6 +780,9 @@ const clearsDrawnGuard = (guard: SpriteAppearance, incoming: BattleBlade) =>
   !guard.layers.some(
     ({ slot, profile }) =>
       profile === "long-sleeved-field-wrap" ||
+      // The hook and open fan pass behind the mirror on the leading arm.
+      ((incoming === "sickle" || incoming === "fan") &&
+        profile === "weapon-f08fab6aa1") ||
       (!(guard.body === "male" && profile === "crown") &&
         blocksBlade(guard.body, slot, profile)),
   );
@@ -779,8 +796,9 @@ export const supportsBladeDuel = (
   return (
     !!opening &&
     !!reply &&
-    !needsOpenGuard(opening) &&
-    !needsOpenGuard(reply) &&
+    ((!needsSwordGuard(opening) && !needsSwordGuard(reply)) ||
+      meetsSword(opening, reply) ||
+      meetsSword(reply, opening)) &&
     opening !== "streamered-leaf-spear" &&
     reply !== "streamered-leaf-spear" &&
     clearsDrawnGuard(second, opening) &&
