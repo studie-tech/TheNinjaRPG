@@ -2,6 +2,7 @@ import { gunzipSync } from "node:zlib";
 import type { pvpArchiveOpening } from "@/drizzle/schema";
 import { type archiveHistory, archiveSteps } from "@/queries/pvpArchive";
 import type { DrizzleClient } from "@/server/db";
+import { HOUR_S, secondsFromDate } from "@/utils/time";
 import { fingerprint, type Opening } from "./snapshot";
 
 type History = Awaited<ReturnType<typeof archiveHistory>>;
@@ -62,14 +63,21 @@ const timeline = (steps: Step[], players: Opening["players"], version: number) =
       changes,
     });
   }
-  if (complete && loadout === version) return events;
+  if (loadout === version && events.length) return { events, complete };
 };
 
-/** Only consume a settled, continuous replay with the corresponding private loadout. */
+/**
+ * Only consume a continuous replay with the corresponding private loadout. A settled replay
+ * is final. A loser who never returns leaves the final step unsettled until the daily
+ * cleanup deletes the battle; once it is gone and its last step is an hour old, no
+ * further step can arrive, so the recorded timeline is archived as abandoned.
+ */
 export const summarize = async (
   db: DrizzleClient,
   row: typeof pvpArchiveOpening.$inferSelect,
   history: History,
+  live: Set<string>,
+  now: Date,
 ) => {
   const opening = JSON.parse(gunzipSync(row.snapshot).toString()) as Opening;
   if (opening.battle !== fingerprint(row.battleId))
@@ -91,8 +99,21 @@ export const summarize = async (
     steps.push(...part);
     if (part.length < 50) break;
   }
-  const events = timeline(steps, players, row.version);
-  if (!events) return;
-  return { ...opening, players, events, endedAt: events.at(-1)?.at };
+  const replay = timeline(steps, players, row.version);
+  if (!replay) return;
+  const { events, complete } = replay;
+  const endedAt = events.at(-1)?.at;
+  if (
+    !complete &&
+    (live.has(row.battleId) || !endedAt || endedAt > secondsFromDate(-HOUR_S, now))
+  )
+    return;
+  return {
+    ...opening,
+    players,
+    events,
+    endedAt,
+    ...(complete ? {} : { abandoned: true }),
+  };
 };
 export type ArchivedBattle = NonNullable<Awaited<ReturnType<typeof summarize>>>;

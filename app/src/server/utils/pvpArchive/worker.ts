@@ -8,6 +8,7 @@ import {
   expireFiles,
   expireOpenings,
   linkFile,
+  liveBattleIds,
   pendingFiles,
   retryOpenings,
   stageFile,
@@ -110,14 +111,16 @@ export const archivePvp = async (
   for (let batch = 0; batch < 8 && Date.now() < deadline; batch++) {
     const rows = await dueOpenings(db, now);
     if (!rows.length) break;
-    const history = await archiveHistory(
-      db,
-      rows.map((r) => r.battleId),
-    );
+    const ids = rows.map((r) => r.battleId);
+    const [history, live] = await Promise.all([
+      archiveHistory(db, ids),
+      liveBattleIds(db, ids),
+    ]);
+    const liveIds = new Set(live.map((b) => b.id));
     const ready: Entry[] = [];
     const retry: string[] = [];
     const results = await Promise.allSettled(
-      rows.map((row) => summarize(db, row, history)),
+      rows.map((row) => summarize(db, row, history, liveIds, now)),
     );
     for (const [i, result] of results.entries()) {
       const row = rows[i];
