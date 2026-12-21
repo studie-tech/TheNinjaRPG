@@ -2641,6 +2641,10 @@ export const createWorldCombatActors = (options: {
 
 // The bow grip, crossbow support and casting palm are on the left.
 const projectileHand = (root: Object3D, animation: SpriteAction["animation"]) => {
+  if (animation === "shoot") {
+    const arrow = root.getObjectByName("ArrowTip");
+    if (arrow) return arrow;
+  }
   const right = animation === "throw";
   if (
     !right &&

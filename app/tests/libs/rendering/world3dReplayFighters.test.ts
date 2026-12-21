@@ -3762,10 +3762,32 @@ it("keeps a bow sheathed for a jab only while its wearer uses fitted motions", (
       { ...attacker, spriteAction: undefined },
       { ...wearer, spriteAction: cue("shoot") },
     );
-    for (const opening of [cut, hit])
-      expect(replayFighterActions([opening, shooting]).has(attacker.userId)).toBe(
-        false,
-      );
+    for (const opening of [cut, hit]) {
+      const archers = replayFighterActions([opening, shooting]);
+      expect(archers.has(attacker.userId)).toBe(true);
+      expect(archers.get(wearer.userId)?.cues.has("shoot")).toBe(true);
+    }
+    const archer = { ...wearer, spriteAction: cue("shoot") };
+    const shot = liveGripChange(archer, plan, shooting.usersState)!;
+    expect(shot.cues.has("shoot")).toBe(true);
+    expect(shot.cues.has("punch")).toBe(false);
+    expect(supportsLiveFighter(archer, shot, shooting.usersState)).toBe(true);
+    const jab = { ...wearer, spriteAction: { ...cue("punch"), longitude: 0 } };
+    expect(liveGripChange(jab, shot, [jab, attacker])?.cues.has("punch")).toBe(true);
+    const replay = replayFighterActions([counter, shooting]).get(wearer.userId)!;
+    expect(replayGrip(replay, archer, 0).cues.has("shoot")).toBe(true);
+    expect(replayGrip(replay, jab, 0).cues.has("punch")).toBe(true);
+    const wrongHand = {
+      ...archer,
+      spriteAppearance: {
+        ...base,
+        layers: [...base.layers, { ...bow, mirror: !bow.mirror }],
+      },
+    };
+    expect(liveGripChange(wrongHand, plan, [wrongHand, attacker])).toBeUndefined();
+    expect(replayFighterActions([frame(wrongHand, attacker)]).has(wearer.userId)).toBe(
+      false,
+    );
   }
 });
 

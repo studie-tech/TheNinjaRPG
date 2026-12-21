@@ -19,6 +19,8 @@ import {
   drawFittedBlade,
   fittedHeight,
 } from "@/libs/rendering/world3d/fittedAppearance";
+import type { bindCombatBow } from "@/libs/rendering/world3d/fittedArchery";
+import archery from "@/libs/rendering/world3d/fittedArchery.json";
 import {
   isFittedSlashWeapon,
   isPatrolGrip,
@@ -124,6 +126,11 @@ export const createFittedCombatMotion = async ({
   if (cues.has("block")) actionClips.push(blocks[look.body]);
   if (recoil || cues.has("die")) actionClips.push(falls[look.body]);
   if (cues.has("throw")) actionClips.push(stars[look.body]);
+  // Finish loading the shot code before handing off the visible stance.
+  const bowKit = cues.has("shoot")
+    ? await import("@/libs/rendering/world3d/fittedArchery")
+    : undefined;
+  if (bowKit) actionClips.push(archery);
   const outfit: FittedLook = {
     ...(blade?.look ?? look),
     baseMotion: "travel",
@@ -141,11 +148,13 @@ export const createFittedCombatMotion = async ({
   const { scene } = fitted;
   const mixer = new AnimationMixer(scene);
   let disposed = false;
+  let bow: Awaited<ReturnType<typeof bindCombatBow>> | undefined;
   const unbind = () => {
     disposed = true;
     signal.removeEventListener("abort", dispose);
     mixer.stopAllAction();
     mixer.uncacheRoot(scene);
+    bow?.dispose();
   };
   const dispose = () => {
     if (disposed) return;
@@ -162,6 +171,7 @@ export const createFittedCombatMotion = async ({
       scene.rotation.set(0, 0, 0);
     }
     scene.scale.setScalar(fittedHeight(look.body));
+    if (bowKit) bow = await bowKit.bindCombatBow(scene, signal);
     let canShareWalk = !look.attachments?.some(
       ({ socket }) =>
         socket !== "Hips" &&
@@ -209,6 +219,10 @@ export const createFittedCombatMotion = async ({
       walk: strides.walk,
       combat: castIdle,
     };
+    const followThrough = bow ? bind("Shoot") : undefined;
+    if (followThrough) poses.shoot = bind("Draw");
+    const shotDuration =
+      bow && followThrough && bow.entry + followThrough.getClip().duration;
     if (blade && !patrol) {
       // Basic attacks use the slash cue for either blade. The equipped
       // weapon selects the clip, even when both cues occur in one replay.
@@ -216,7 +230,7 @@ export const createFittedCombatMotion = async ({
       if (cues.has("slash")) poses.slash = strike;
       if (cues.has("thrust")) poses.thrust = strike;
     }
-    if (!blade || cues.has("spellcast")) poses.spellcast = bind("Spellcast");
+    if ((!blade && !bow) || cues.has("spellcast")) poses.spellcast = bind("Spellcast");
     if (!upright) poses.hurt = bind("Hurt");
     if (cues.has("punch")) poses.punch = bind("Punch");
     const kick = lowStrike && poses.punch ? bind("kick") : undefined;
@@ -256,7 +270,7 @@ export const createFittedCombatMotion = async ({
     // A seek can land on a drawn grip after the last projectile left the
     // belt. The empty mount must follow the same visibility as the throw.
     const belted =
-      blade &&
+      (blade || bow) &&
       look.attachments?.some(
         ({ socket, profile }) =>
           socket === "Hips" &&
@@ -435,11 +449,13 @@ export const createFittedCombatMotion = async ({
       prepare: () => Promise.resolve(),
       readyFor: (name) => !disposed && !!poses[name],
       duration: (name) => {
+        if (name === "shoot" && shotDuration) return shotDuration;
         if (recoil && name === "hurt") return recoilEnd + 0.3;
         const clip = poses[name]?.getClip();
         return clip ? clip.duration + (name === "die" ? fallEntry : 0) : 0;
       },
       contact: (name) => {
+        if (name === "shoot" && bow && shotDuration) return bow.release / shotDuration;
         if (blade && (name === "slash" || name === "thrust")) {
           const attack = poses[name];
           if (attack) return blade.seconds / attack.getClip().duration;
@@ -459,6 +475,7 @@ export const createFittedCombatMotion = async ({
         equipped = value;
       },
       finishPoseBlend: () => {
+        bow?.align();
         placeStar?.(starTime, equipped);
         fitted.sampleGarment(garmentPhase, contact, garmentMotion);
         placeBlade?.(bladeTime);
@@ -471,11 +488,15 @@ export const createFittedCombatMotion = async ({
         if (!pose || disposed) return false;
         // Set absolute local times so even the last key of a one-shot can be scrubbed backwards.
         for (const action of tracks) action.setEffectiveWeight(0);
-        const duration = pose.getClip().duration;
+        const duration =
+          name === "shoot" && shotDuration ? shotDuration : pose.getClip().duration;
         const elapsed = Math.max(0, seconds - (name === "die" ? fallEntry : 0));
         const time =
           loop && name !== "die" ? elapsed % duration : Math.min(elapsed, duration);
-        if (sample) {
+        if (name === "shoot" && bow && followThrough && time > bow.release) {
+          followThrough.time = time - bow.entry;
+          followThrough.setEffectiveWeight(1);
+        } else if (sample) {
           const { step } = sample;
           if (step) {
             const walk = strides.walk;
@@ -529,6 +550,7 @@ export const createFittedCombatMotion = async ({
         scene.position.x = sample?.x ?? (step ? step.x * weight : 0);
         scene.position.z = sample?.z ?? (step ? step.z * weight : 0);
         scene.rotation.y = sample?.yaw ?? (step ? step.yaw * weight : 0);
+        bow?.show(name === "shoot" ? time : undefined, fitted.currentDetail());
         contact = name === "die" ? "fall" : name === "walk" ? "stride" : "feet";
         starTime = name === "throw" ? time : undefined;
         placeStar?.(starTime, equipped);
