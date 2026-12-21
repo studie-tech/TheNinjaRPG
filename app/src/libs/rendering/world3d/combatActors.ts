@@ -2075,7 +2075,12 @@ export const createWorldCombatActors = (options: {
                     record.timing.defender = {
                       id: other.user.userId,
                       seconds: pose.seconds,
-                      recoil: pose.recoil,
+                      // Creature hurt clips can start far from the sampled guard.
+                      // Ease into the clip without accelerating the jab's knockback.
+                      recoil:
+                        motion.guardDistance && !other.visual?.motion?.humanBody
+                          ? "guard"
+                          : pose.recoil,
                       recoveryPower: pose.quickReturn ? 2 : undefined,
                     };
                   if (pose?.stance)
@@ -2254,7 +2259,7 @@ export const createWorldCombatActors = (options: {
           const share =
             progress >= 0.2
               ? Math.max(0, (1 - progress) / 0.8) ** 2
-              : hit.recoil
+              : hit.recoil && hit.recoil !== "guard"
                 ? 1 - (1 - progress / 0.2) ** 4
                 : progress / 0.2;
           art.position.x += hit.x * share * reaction.reach;
@@ -2359,7 +2364,9 @@ export const createWorldCombatActors = (options: {
             frame.now,
             snap || (!walking && !record.retreat),
           );
-          const blendRecoil = animation === "hurt" && hit?.recoil === "blended";
+          const jabRecoil = animation === "hurt" && hit?.recoil === "guard";
+          const blendRecoil =
+            jabRecoil || (animation === "hurt" && hit?.recoil === "blended");
           // A second impact can interrupt the first before the guard returns.
           const poseKey = animation === "hurt" ? `hurt-${hit?.at}` : animation;
           // Sample the following cue on its own clock while the lunge and
@@ -2432,7 +2439,9 @@ export const createWorldCombatActors = (options: {
               }
               return rendered;
             },
-            record.retreat?.duration ?? (blendActions ? blendMs : undefined),
+            // Reach the authored recoil before the creature's first large swing.
+            record.retreat?.duration ??
+              (blendActions ? blendMs : jabRecoil ? 50 : undefined),
           );
           if (blending) motion.finishPoseBlend?.();
           record.snapPose = false;
@@ -2687,7 +2696,7 @@ const makeWalk = (
   };
 };
 
-type PunchRecoil = "direct" | "blended";
+type PunchRecoil = "direct" | "blended" | "guard";
 
 type Fighter = {
   root: Group;
