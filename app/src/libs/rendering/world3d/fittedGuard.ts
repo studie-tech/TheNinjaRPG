@@ -1799,7 +1799,7 @@ export const prepareCombatOutfit = (
     look.attachments?.some(({ socket }) => socket === "Hips")
   ) {
     const ready = mountCombatOutfit(look, "throw", true);
-    if (ready) return ready;
+    if (ready) return { ...ready, throwingGuard: true };
   }
   return mountCombatOutfit(look, carry, guard);
 };

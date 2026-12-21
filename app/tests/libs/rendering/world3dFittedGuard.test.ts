@@ -27,8 +27,11 @@ it("keeps a guard's throwing kit and hair in place before the first release", ()
     dyes: {},
   } as const;
   const stowed = prepareCombatOutfit(look, "combat");
-  expect(stowed).toEqual({ ...look, hairFit: "tucked" });
-  expect(stowed).toEqual(prepareCombatOutfit(look, "throw"));
+  expect(stowed).toEqual({ ...look, hairFit: "tucked", throwingGuard: true });
+  expect(stowed).toEqual({
+    ...prepareCombatOutfit(look, "throw"),
+    throwingGuard: true,
+  });
   expect(prepareCombatOutfit({ ...look, attachments: [] }, "combat")).toBeUndefined();
   expect(
     prepareCombatOutfit({ ...look, attachments: [star, star] }, "combat"),
