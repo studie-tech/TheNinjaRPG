@@ -786,7 +786,10 @@ const liveBladePlan = (
     const armed = mode !== "counter";
     if (armed && !duel && !supportsBladeDuel(appearance, look)) return;
     if (cut) {
-      if (counter.animation === "thrust" && primaryBlade(look, "battle") !== "dagger")
+      if (
+        counter.animation === "thrust" &&
+        primaryBlade(look, "battle", opponent.isAi) !== "dagger"
+      )
         return;
     } else if (
       !supportsCue(counter?.animation, undefined) ||
