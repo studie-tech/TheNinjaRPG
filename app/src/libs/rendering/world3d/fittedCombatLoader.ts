@@ -204,6 +204,7 @@ export const unarmedGuard = (
         profile === "sword" ||
         profile === "dagger" ||
         (stowing && profile === "katana") ||
+        (role === "bladeTarget" && slot === "HAND_2" && shoulderSpare(profile)) ||
         (role === "bladeTarget" &&
           slot === "HAND_1" &&
           (profile === "axe" ||
@@ -652,8 +653,33 @@ export const primaryBlade = (
   return grip.profile;
 };
 
-// A long cut sweeps the upper strap. The axe crosses the shorter sheath
-// after the draw and reaches either strap on the lower free-handed guard.
+const shoulderSpare = (profile: string) =>
+  profile === "sword" || profile === "katana" || profile === "bow" || profile === "axe";
+
+// Meet the open shoulder before the edge sweeps through the back strap.
+// Measured contact seconds and root offsets in metres, by attacker then guard.
+const outsideCuts = {
+  male: {
+    male: { seconds: 66 / 120, distance: 1.32, lateral: 0.26 },
+    female: { seconds: 66 / 120, distance: 1.26, lateral: 0.3 },
+  },
+  female: {
+    male: { seconds: 61 / 120, distance: 1.158, lateral: 0.418 },
+    female: { seconds: 64 / 120, distance: 1.235, lateral: 0.22 },
+  },
+} as const;
+
+export const outsideCut = (attacker: SpriteAppearance, guard: SpriteAppearance) => {
+  const grip = primaryBlade(attacker, "battle");
+  if (
+    (grip === "sword" || grip === "katana") &&
+    guard.layers.some(
+      ({ slot, profile }) => slot === "HAND_2" && shoulderSpare(profile),
+    )
+  )
+    return outsideCuts[attacker.body][guard.body];
+};
+
 type BattleBlade = NonNullable<ReturnType<typeof primaryBlade>>;
 const clearsSpare = (guard: SpriteAppearance, incoming: BattleBlade, drawn: boolean) =>
   guard.layers.every(({ slot, profile }) => {
@@ -669,6 +695,8 @@ const clearsSpare = (guard: SpriteAppearance, incoming: BattleBlade, drawn: bool
         (guard.body === "male" || profile === "sword" || profile === "paired-daggers")
       );
     }
+    if ((incoming === "sword" || incoming === "katana") && shoulderSpare(profile))
+      return profile !== "axe" || !drawn || guard.body === "female";
     // Short spares sit below the long cut once the right shoulder opens.
     return (
       incoming === "dagger" ||
@@ -679,7 +707,23 @@ const clearsSpare = (guard: SpriteAppearance, incoming: BattleBlade, drawn: bool
     );
   });
 
-export const bladeGuardMode = (guard: SpriteAppearance, incoming: BattleBlade) => {
+export const bladeGuardMode = (
+  guard: SpriteAppearance,
+  incoming: BattleBlade,
+  encounter = false,
+) => {
+  // Field uniforms use a fixed approach. Only the dagger clears the long
+  // sword strap on that line, even with both hands free to guard.
+  if (
+    encounter &&
+    guard.layers.some(
+      ({ slot, profile }) =>
+        slot === "HAND_2" &&
+        shoulderSpare(profile) &&
+        !(profile === "sword" && incoming === "dagger"),
+    )
+  )
+    return;
   if (!unarmedGuard(guard, "bladeTarget") || !clearsSpare(guard, incoming, false))
     return;
   const sheathed = guard.layers.some(

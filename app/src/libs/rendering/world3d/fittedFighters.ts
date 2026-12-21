@@ -547,7 +547,11 @@ const liveBladePlan = (
     // A blade stays in hand through walks and blocks. Before the first
     // counter, the opposing weapon must also clear the swing on its strap.
     const drawn = cut || isDrawn?.(opponent.userId);
-    const mode = drawn ? "drawn" : uniform ? "counter" : bladeGuardMode(look, blade);
+    const mode = drawn
+      ? "drawn"
+      : uniform
+        ? "counter"
+        : bladeGuardMode(look, blade, user.isAi);
     if (!mode) return;
     const armed = mode !== "counter";
     if (armed && !supportsBladeDuel(appearance, look)) return;
@@ -780,7 +784,7 @@ export const replayFighterActions = (
       if (
         !other ||
         !look ||
-        bladeGuardMode(look, blade) !== "counter" ||
+        bladeGuardMode(look, blade, true) !== "counter" ||
         !frames.every(
           (frame) =>
             frame.usersState.length === 2 &&
@@ -821,7 +825,8 @@ export const replayFighterActions = (
           (guards &&
             !defender.guards &&
             (!blade ||
-              (!defender.uniform && !bladeGuardMode(defender.appearance, blade)))) ||
+              (!defender.uniform &&
+                !bladeGuardMode(defender.appearance, blade, candidate.encounter)))) ||
           (defender.guards &&
             (defender.guards.get(id) !== "fitted" ||
               !frames.every((frame) => frame.usersState.length === 2) ||
@@ -830,8 +835,11 @@ export const replayFighterActions = (
                   !supportsBladeDuel(candidate.appearance, defender.appearance)
                 : !defender.blade ||
                   (!candidate.uniform &&
-                    bladeGuardMode(candidate.appearance, defender.blade) !==
-                      "counter") ||
+                    bladeGuardMode(
+                      candidate.appearance,
+                      defender.blade,
+                      defender.encounter,
+                    ) !== "counter") ||
                   cues.has("throw"))))
         ) {
           supported = false;
