@@ -80,6 +80,7 @@ export const createFittedCombatMotion = async ({
   // Keep the tip outside the thigh and the loose side panel on impact.
   const upright =
     (blade?.profile === "axe" && !look.crowdWeapon) ||
+    blade?.profile === "spear" ||
     blade?.profile === "fan" ||
     blade?.profile === "sickle" ||
     blade?.profile === "streamered-leaf-spear" ||
@@ -511,10 +512,11 @@ const prepareBlade = (
   const male = look.body === "male";
   const axe = profile === "axe" && !look.crowdWeapon && !patrol;
   const sickle = profile === "sickle" && !look.crowdWeapon && !patrol;
+  const spear = male && profile === "spear" && !look.crowdWeapon && !patrol;
   const fan = profile === "fan" && !look.crowdWeapon && !patrol;
   const carried =
     grip &&
-    (((patrol || fan) && isPatrolGrip(grip)) ||
+    (((patrol || fan || spear) && isPatrolGrip(grip)) ||
       (isFittedSlashWeapon(grip) &&
         (axe ||
           sickle ||
@@ -538,10 +540,10 @@ const prepareBlade = (
         name !== "idle" &&
         name !== "combat" &&
         name !== "walk" &&
-        (sickle || fan || name !== "spellcast") &&
+        (sickle || fan || spear || name !== "spellcast") &&
         name !== "hurt" &&
         name !== "die" &&
-        !(!patrol && sword && !axe && !fan && !sickle && name === "block"),
+        !(!patrol && sword && !axe && !fan && !spear && !sickle && name === "block"),
     )
   )
     throw new Error("Incompatible blade motion");
@@ -550,6 +552,7 @@ const prepareBlade = (
   let contactFrame = male ? 70 : 68;
   if (!sword) contactFrame = 82;
   else if (axe) contactFrame = male ? 68 : 65;
+  else if (spear) contactFrame = 69;
   else if (fan) contactFrame = male ? 63 : 61;
   else if (sickle) contactFrame = male ? 62 : 61;
   // First sweep across a standing guard, sampled at 120 Hz. Distance is
@@ -590,6 +593,7 @@ const prepareBlade = (
     // The short head crosses the leading arm at a different depth on each guard.
     distance: (guard?: CharacterBody, cycle = 0) => {
       // The short cut follows the moving arm, including the turn back into guard.
+      if (spear) return 1.28;
       if (guard && (sickle || fan))
         return sampleGuardSpacing(spacing[look.body][guard][profile], cycle);
       // Reach the face under the fringe of the lower guard.

@@ -410,6 +410,7 @@ const battleSpares = {
     ["axe", ["sword", "dagger", "bow", "sickle", "whip"]],
     ["dagger", ["sword", "hachiwara", "bow", "axe", "paired-daggers", "fan", "whip"]],
     ["fan", ["sword", "whip", "katana", "dagger", "fan", "bow"]],
+    ["spear", ["dagger", "sickle", "sword", "bow", "fan"]],
     ["katana", ["dagger", "sword", "katana", "bow", "whip", "club", "fan", "sickle"]],
     [
       "sickle",
@@ -613,6 +614,7 @@ export const primaryBlade = (
       grip.profile !== "dagger" &&
       ((grip.profile !== "katana" &&
         grip.profile !== "axe" &&
+        (grip.profile !== "spear" || appearance.body !== "male") &&
         grip.profile !== "fan" &&
         grip.profile !== "sickle") ||
         scene !== "battle")) ||
@@ -649,7 +651,8 @@ const clearsSpare = (guard: SpriteAppearance, incoming: BattleBlade, drawn: bool
   guard.layers.every(({ slot, profile }) => {
     if (slot !== "HAND_2" || profile === "gloves" || profile === "armarmour")
       return true;
-    if (incoming === "fan" || incoming === "sickle") return false;
+    if (incoming === "spear" || incoming === "fan" || incoming === "sickle")
+      return false;
     if (incoming === "axe") {
       if (!drawn) return guard.body === "male";
       // The axe head passes through a high spare on the lower shoulder.
@@ -679,6 +682,7 @@ export const bladeGuardMode = (guard: SpriteAppearance, incoming: BattleBlade) =
   // long spear and first draw clear of the rim and the shoulder strap.
   if (
     (sheathed ||
+      incoming === "spear" ||
       incoming === "fan" ||
       incoming === "sickle" ||
       incoming === "streamered-leaf-spear") &&
@@ -688,7 +692,8 @@ export const bladeGuardMode = (guard: SpriteAppearance, incoming: BattleBlade) =
   )
     return;
   if (!sheathed) return "counter";
-  if (incoming !== "fan" && incoming !== "sickle") return "stowed";
+  if (incoming !== "spear" && incoming !== "fan" && incoming !== "sickle")
+    return "stowed";
 };
 
 const clearsDrawnGuard = (guard: SpriteAppearance, incoming: BattleBlade) =>
@@ -709,6 +714,8 @@ export const supportsBladeDuel = (
   return (
     !!opening &&
     !!reply &&
+    opening !== "spear" &&
+    reply !== "spear" &&
     opening !== "fan" &&
     reply !== "fan" &&
     opening !== "sickle" &&

@@ -418,9 +418,8 @@ const loadFittedLook = async (
         face,
         headInverse: head,
         attachments,
-        // The patrol presents the fan face-on. Turn the rim into a battle cut only.
-        blade:
-          patrol && socketItem === drawn && drawn.profile === "fan" ? undefined : blade,
+        // Keep the patrol grip when the same weapon has a separate battle mount.
+        blade: patrol && socketItem === drawn ? undefined : blade,
         combatHeight:
           combatHeight ??
           (socketItem.profile === "beard-long" ? beardHeight : undefined),

@@ -399,6 +399,14 @@ it("keeps the mounted spear and sickle clear of a volley on the fitted shoulder"
   } as const;
   const katana = { socket: "LeftStow", profile: "katana", color: "black" } as const;
   const sickle = { ...spear, profile: "sickle" } as const;
+  const lancer = {
+    body: "male",
+    hair: { profile: "hair-short", color: "black" },
+    parts: ["plate", "pants", "boots"],
+    attachments: [spear],
+  } as const;
+  expect(fitsCombatOutfit(lancer, "drawn")).toBe(true);
+  expect(fitsCombatOutfit({ ...lancer, body: "female" }, "drawn")).toBe(false);
   const base = {
     body: "female",
     hair: { profile: "hair-short", color: "black" },
