@@ -246,6 +246,74 @@ it("keeps off-hand blades sheathed for basic attacks and falls back on a slash",
   }
 });
 
+it.each([
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-JBTjl1mvOWRfTPX0Igj03-main-d255a2fffa3a.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-I6bph15IwA0--iAwacxIn-main-1789ed5e0875.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-nQMWgYekEooSmiQbm-GqY-main-36ba9fe26b1b.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-SJs7nn-cUwy-VtLt_vMwC-main-1ce543afc1c1.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-3K5S1f3bguURTXtIArEkD-main-3d4685f5ea89.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-f8F9ZRiwifvb5qkFVXW0W-main-d5db3c80aea1.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-GMxlkBSJ35CWS48YhKoG6-main-43e70c10e0b5.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-XEF1l9ZgsrFqKiPWnanS9-main-9d9406ccd224.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ZBIkFSPX25psvyIS2Is_y-main-b29d27c797e0.webp",
+])("keeps the registered blade through casting and defeat with %s", (avatar) => {
+  const outfit = resolveNpcOutfit({ avatar })!.appearance;
+  const knife = outfit.layers.some(
+    ({ slot, profile }) => slot === "HAND_1" && profile === "dagger",
+  );
+  const player = makeBattleUser("player", {
+    latitude: 0,
+    longitude: 1,
+    direction: "left",
+    spriteAppearance: resolveSpriteAppearance({ gender: "Female" }),
+  });
+  const guard = makeBattleUser("guard", {
+    avatar,
+    isAi: true,
+    isOriginal: true,
+    latitude: 0,
+    longitude: 0,
+    direction: "right",
+    spriteAppearance: undefined,
+  });
+  const opener = frame(player, guard);
+  const plan = liveFighterActions(guard, opener.usersState)!;
+  expect(plan?.bladeTargets?.get(player.userId)).toBe("fitted");
+  expect(plan?.cues).toEqual(
+    new Set(["slash", "die", "hurt", "spellcast", knife ? "thrust" : "block"]),
+  );
+  expect(primaryBlade(outfit, "battle")).toBeUndefined();
+  const strike = { ...guard, spriteAction: cue("slash") };
+  const block = { ...guard, spriteAction: cue("block") };
+  const cast = { ...guard, spriteAction: cue("spellcast") };
+  const down = { ...guard, curHealth: 0 };
+  expect(supportsLiveFighter(block, plan, [player, block])).toBe(!knife);
+  for (const other of [strike, cast, down])
+    expect(supportsLiveFighter(other, plan, [player, other])).toBe(true);
+  for (const turns of [[], [strike, cast]]) {
+    const result = replayFighterActions([
+      opener,
+      ...turns.map((other) => frame(player, other)),
+      frame(player, down),
+    ]).get(guard.userId);
+    expect(result?.bladeTargets).toEqual(plan.bladeTargets);
+    expect(result?.cues.has("die")).toBe(true);
+    expect(result?.cues.has("slash")).toBe(true);
+  }
+  const changed = {
+    ...guard,
+    spriteAppearance: {
+      ...outfit,
+      npcOutfit: true as const,
+      layers: outfit.layers.filter((p) => p.slot !== "HAND_1"),
+    },
+  };
+  expect(supportsLiveFighter(changed, plan, [player, changed])).toBe(false);
+  expect(replayFighterActions([opener, frame(player, changed)]).has(guard.userId)).toBe(
+    false,
+  );
+});
+
 it("starts a watch guard with its spear, including a defeat before its first turn", () => {
   const avatar =
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp";

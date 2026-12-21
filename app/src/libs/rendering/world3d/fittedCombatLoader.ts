@@ -445,6 +445,13 @@ export const fitsBladePair = (
 
 // These uniforms use fitted boots or sandals specific to their coat.
 // Check the complete assembly after the layers and sockets resolve.
+export const isBladeUniform = (profile: string) =>
+  profile === "tunic-26461ceca3" ||
+  profile === "water-wrap-tunic" ||
+  profile === "tunic-43ca6c36b9" ||
+  profile === "ragged-wrap-tunic" ||
+  profile === "sleeved-segmented-cuirass" ||
+  profile === "segmented-field-vest";
 export const isFieldGuardCoat = (profile: string) =>
   profile === "lapped-guard-cuirass" ||
   profile === "tidebound-travel-coat" ||
@@ -539,10 +546,29 @@ export const patrolWeapon = (appearance: SpriteAppearance) => {
     return profile;
 };
 
-export const primaryBlade = (appearance: SpriteAppearance, scene: BladeScene) => {
+export const primaryBlade = (
+  appearance: SpriteAppearance,
+  scene: BladeScene,
+  encounter = false,
+) => {
   const { layers } = appearance;
   const grip = layers.find(({ slot }) => slot === "HAND_1");
   const spare = layers.find(({ slot }) => slot === "HAND_2");
+  // Field uniforms have their own fitted shoes and chest. Only a registered
+  // encounter may plan the grip, and the loader checks the complete kit.
+  if (
+    encounter &&
+    scene === "battle" &&
+    appearance.body === "male" &&
+    !spare &&
+    grip &&
+    !grip.mirror &&
+    (grip.profile === "katana" || grip.profile === "dagger") &&
+    hasFittedBody(appearance) &&
+    layers.some(({ slot, profile }) => slot === "CHEST" && isBladeUniform(profile)) &&
+    !layers.some((part) => part !== grip && part.slot === "HAND_1")
+  )
+    return grip.profile;
   // The watch uses painted chest armour and custom soles. Its long grip
   // is a battle pose only. Validate the entire wardrobe again after fitting.
   if (grip?.profile === "streamered-leaf-spear")
@@ -789,10 +815,7 @@ export const loadFittedCombatMotion = async ({
           ({ slot, profile }) => slot === "CHEST" && isFieldGuardCoat(profile),
         )
       ) &&
-      !(
-        carry === "drawn" &&
-        primaryBlade(appearance, "battle") === "streamered-leaf-spear"
-      ))
+      !(carry === "drawn" && primaryBlade(appearance, "battle", true)))
   )
     return;
   try {

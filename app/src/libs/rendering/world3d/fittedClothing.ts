@@ -606,10 +606,30 @@ const fitClothing = (
   // The right wrist braces against the upper tabard before sliding past the open hem.
   if (cinch === "watch") {
     const pos = geometry.getAttribute("position");
+    // Seat the rear pouch underneath the arm guard during the sweeping cut.
+    const pouch = layerRanges["field-sash-pouch"];
+    if (pouch && layerRanges["field-armguards"])
+      for (let i = pouch.start; i < pouch.start + pouch.count; i++) {
+        const z = pos.getZ(i);
+        if (z < -0.072) pos.setZ(i, z + (-0.072 - z) * 0.6);
+      }
+    // Sweep the shoulder tips back from the face. The bases stay on the plates.
+    const flare = layerRanges["flare-pauldrons"];
+    if (flare)
+      for (let i = flare.start; i < flare.start + flare.count; i++) {
+        const x = pos.getX(i),
+          y = pos.getY(i),
+          z = pos.getZ(i);
+        const tip = Math.max(0, Math.abs(x) - 0.152);
+        pos.setY(i, y - tip * 1.04);
+        pos.setZ(i, z - tip * 0.9);
+      }
     const guard =
       layerRanges["watch-bracers"] ??
       (detail === "distant"
-        ? (layerRanges["wrapped-forearm-plates"] ?? layerRanges.armarmour)
+        ? (layerRanges["wrapped-forearm-plates"] ??
+          layerRanges.armarmour ??
+          layerRanges["field-armguards"])
         : undefined);
     if (guard)
       for (let i = guard.start; i < guard.start + guard.count; i++) {
@@ -627,6 +647,7 @@ const fitClothing = (
       "sash",
       "field-sash-pouch",
       "long-sleeved-field-wrap",
+      "water-wrap-tunic",
     ] as const) {
       const panel = layerRanges[id];
       if (panel)
@@ -638,7 +659,12 @@ const fitClothing = (
           // the walking hands, while the other hems only meet the bracing wrist.
           if (x >= 0 && id !== "ragged-guard-sash") continue;
           const waist = y > 0.48;
-          if (y > 0.54 && (id === "long-sleeved-field-wrap" || id === "court-tailcoat"))
+          if (
+            y > 0.54 &&
+            (id === "long-sleeved-field-wrap" ||
+              id === "court-tailcoat" ||
+              id === "water-wrap-tunic")
+          )
             continue;
           const width = wide ? (waist ? 0.88 : 0.82) : waist ? 0.93 : 0.91;
           pos.setX(i, x * width);

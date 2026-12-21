@@ -6,6 +6,7 @@ import {
   crossesGuardStraps,
   fitsBladePair,
   fitsSheathPair,
+  isBladeUniform,
   isFieldGuardCoat,
   isFlatCarry,
   isLongCarry,
@@ -1431,6 +1432,109 @@ const fieldGuards: [string, CarrierFit][] = [
   ]),
 ];
 
+const bladeGuards: [string, CarrierFit][] = [
+  fieldGuard(
+    [
+      "field-wrap-trousers",
+      "open-toe-training-sandals",
+      "ragged-wrap-tunic",
+      "fingerless-gloves",
+    ],
+    "hair-tied",
+    [],
+    kit("RightStow:katana"),
+  ),
+  fieldGuard(
+    [
+      "field-wrap-trousers",
+      "open-toe-training-sandals",
+      "ragged-wrap-tunic",
+      "neck-wrap",
+      "fingerless-gloves",
+    ],
+    null,
+    ["field-cowl", "mask"],
+    kit("RightStow:dagger"),
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "boots",
+      "tunic-43ca6c36b9",
+      "road-shoulders",
+      "neck-wrap",
+      "ragged-guard-sash",
+    ],
+    null,
+    ["conical-travel-hat"],
+    kit("RightStow:katana"),
+  ),
+  fieldGuard(
+    [
+      "training-wrap-trousers",
+      "legarmour",
+      "footarmour",
+      "segmented-field-vest",
+      "field-shoulder-guards",
+      "field-sash-pouch",
+      "fingerless-gloves",
+      "field-armguards",
+    ],
+    null,
+    ["dusk-visor"],
+    kit("RightStow:katana"),
+  ),
+  fieldGuard(
+    ["pants", "sash", "boots", "tunic-26461ceca3", "flare-pauldrons", "gloves"],
+    null,
+    ["ember-cowl"],
+    fireKatana,
+  ),
+  fieldGuard(
+    ["pants", "boots", "water-wrap-tunic", "gloves"],
+    null,
+    ["tide-cowl"],
+    kit("RightStow:dagger"),
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "boots",
+      "sleeved-segmented-cuirass",
+      "armarmour",
+      "hanging-side-sash",
+    ],
+    "hair-high-spikes",
+    ["fox-visor"],
+    kit("RightStow:katana"),
+  ),
+  fieldGuard(
+    [
+      "field-wrap-trousers",
+      "boots",
+      "sleeved-segmented-cuirass",
+      "armarmour",
+      "left-lapped-pauldron",
+      "gloves",
+    ],
+    "hair-high-spikes",
+    ["fox-visor"],
+    kit("RightStow:katana"),
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "boots",
+      "sleeved-segmented-cuirass",
+      "armarmour",
+      "hanging-side-sash",
+      "gloves",
+    ],
+    "hair-topknot",
+    ["fox-visor"],
+    kit("RightStow:katana"),
+  ),
+];
 const examGuard: CarrierFit = {
   body: "male",
   hair: "hairstyle-8ce97878bc",
@@ -1453,11 +1557,12 @@ export const fitsCombatOutfit = (
       kitKey(attachments) === watchSpear &&
       matchesLayers(spearGuard, parts, attachments)
     );
-  if (parts.some(isFieldGuardCoat)) {
-    if (motion !== "combat" || beard || !attachments) return false;
+  const drawnField = motion === "drawn" && parts.some(isBladeUniform);
+  if (drawnField || parts.some(isFieldGuardCoat)) {
+    if ((!drawnField && motion !== "combat") || beard || !attachments) return false;
     const items = attachments;
     const equipped = kitKey(items);
-    return fieldGuards.some(
+    return (drawnField ? bladeGuards : fieldGuards).some(
       ([gear, fit]) =>
         equipped === gear &&
         body === fit.body &&

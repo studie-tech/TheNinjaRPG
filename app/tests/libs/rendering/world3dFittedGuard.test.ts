@@ -39,6 +39,41 @@ it("keeps a single right katana on the short-haired shirt guard before the draw"
   ).toBe(false);
 });
 
+it("requires the cowl, arm plates and ground effect with the drawn katana", () => {
+  const suit = {
+    body: "male",
+    hair: null,
+    parts: ["pants", "sash", "boots", "tunic-26461ceca3", "flare-pauldrons", "gloves"],
+    attachments: [
+      { socket: "Head", profile: "ember-cowl", color: "black", secondary: "red" },
+      { socket: "Ground", profile: "flame-aura", color: "red", secondary: "yellow" },
+      {
+        socket: "RightStow",
+        profile: "katana",
+        color: "silver",
+        secondary: "gold",
+        grip: "black",
+      },
+    ],
+  } as const;
+  expect(fitsCombatOutfit(suit, "drawn")).toBe(true);
+  expect(fitsCombatOutfit(suit, "combat")).toBe(false);
+  expect(fitsCombatOutfit({ ...suit, body: "female" }, "drawn")).toBe(false);
+  expect(
+    fitsCombatOutfit(
+      { ...suit, parts: suit.parts.filter((p) => p !== "flare-pauldrons") },
+      "drawn",
+    ),
+  ).toBe(false);
+  for (const drop of suit.attachments)
+    expect(
+      fitsCombatOutfit(
+        { ...suit, attachments: suit.attachments.filter((p) => p !== drop) },
+        "drawn",
+      ),
+    ).toBe(false);
+});
+
 it("requires a complete watch kit and one right-hand spear through the fall", () => {
   const look = {
     body: "male",

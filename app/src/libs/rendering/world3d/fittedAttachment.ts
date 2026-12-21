@@ -1091,7 +1091,12 @@ export const fittedAttachmentMesh = (
   }
   // Tuck the ties over the collar and lift the hem clear of the blocking arm.
   if (
-    (blade && choice.profile === "watch-hood") ||
+    (blade &&
+      (choice.profile === "watch-hood" ||
+        (combatHeight &&
+          (choice.profile === "field-cowl" ||
+            choice.profile === "tide-cowl" ||
+            choice.profile === "ember-cowl")))) ||
     (combatHeight &&
       parts?.includes("lapped-guard-cuirass") &&
       choice.profile === "rounded-hood")

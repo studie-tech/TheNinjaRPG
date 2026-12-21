@@ -28,7 +28,10 @@ import { bindBladeFall } from "@/libs/rendering/world3d/fittedBladeFall";
 import blades from "@/libs/rendering/world3d/fittedBlades.json";
 import blocks from "@/libs/rendering/world3d/fittedBlocks.json";
 import actions from "@/libs/rendering/world3d/fittedCasters.json";
-import { fitsBladePair } from "@/libs/rendering/world3d/fittedCombatLoader";
+import {
+  fitsBladePair,
+  isBladeUniform,
+} from "@/libs/rendering/world3d/fittedCombatLoader";
 import falls from "@/libs/rendering/world3d/fittedFalls.json";
 import { canTuckVolleyHair } from "@/libs/rendering/world3d/fittedGuard";
 import spacing from "@/libs/rendering/world3d/fittedGuardSpacing.json";
@@ -81,7 +84,8 @@ export const createFittedCombatMotion = async ({
     blade?.profile === "streamered-leaf-spear" ||
     blade?.clip === "Thrust" ||
     patrol ||
-    (blade?.profile === "katana" && look.parts.includes("skirt"));
+    (blade?.profile === "katana" &&
+      (look.parts.includes("skirt") || look.parts.includes("ragged-guard-sash")));
   const recoil = upright && cues.has("hurt");
   const recoilEnd = 0.32;
   const actionClips = [actions[look.body]];
@@ -242,8 +246,7 @@ export const createFittedCombatMotion = async ({
       humanBody: look.body,
       drape: fitted.drape,
       bladeDistance: blade && !patrol ? blade.distance : undefined,
-      // Step past the lower guard's lead hand during the close cut.
-      bladeStep: blade?.profile === "sickle" ? { female: 0.09 } : undefined,
+      bladeStep: blade?.step,
       punchContact:
         look.body === "male"
           ? { x: -0.142, y: 0.97, z: 1.069 }
@@ -493,6 +496,7 @@ const prepareBlade = (
       item !== mirror &&
       item !== shield &&
       item !== spare &&
+      !(item.profile === "flame-aura" && look.parts.includes("flare-pauldrons")) &&
       !(
         item.profile === "long-field-scarf" &&
         items.some((p) => p.profile === "streamered-leaf-spear")
@@ -539,6 +543,7 @@ const prepareBlade = (
     )
   )
     throw new Error("Incompatible blade motion");
+  const field = male && !patrol && !look.crowdWeapon && look.parts.some(isBladeUniform);
   const clip = sword ? "Slash" : "Thrust";
   let contactFrame = male ? 70 : 68;
   if (!sword) contactFrame = 82;
@@ -560,13 +565,22 @@ const prepareBlade = (
         : drawFittedBlade(items, clip),
     },
     seconds: contactFrame / 120,
+    // Side-step around the leading wrist. A canted knife clears the hood
+    // and thigh but reaches the guard slightly outside the centre line.
+    step: sickle
+      ? { female: 0.09 }
+      : field && !sword
+        ? { male: 0.055, female: 0.07 }
+        : undefined,
     // The short head crosses the leading arm at a different depth on each guard.
     distance: (guard?: CharacterBody, cycle = 0) => {
       // The short hook follows the moving arm, including the turn back into guard.
       if (sickle && guard)
         return sampleGuardSpacing(spacing[look.body][guard].sickle, cycle);
       // Reach the face under the fringe of the lower guard.
-      if (profile === "streamered-leaf-spear" && guard === "female") return 1.23;
+      if (field && !sword) return 1.15;
+      if (guard === "female" && (field || profile === "streamered-leaf-spear"))
+        return 1.23;
       if (axe) return guard === "male" ? 1.094 : 0.971;
       return sword ? (male ? 1.26 : 1.115) : male ? 1.18 : 1.034;
     },
