@@ -2067,6 +2067,9 @@ export const createWorldCombatActors = (options: {
                 ) {
                   // Sample the projected guard at contact, using the same clock
                   // as the recorded clip and the target's reaction.
+                  const blade =
+                    user.spriteAppearance &&
+                    primaryBlade(user.spriteAppearance, "battle");
                   const strike = bladeGuard.frame / 120;
                   const contactAt = frame.now + strike * 1000;
                   const seconds = contactAt / 1000 + other.phase;
@@ -2082,13 +2085,11 @@ export const createWorldCombatActors = (options: {
                     // The short thrust holds its extension before the wrist
                     // turns. Step in later so the point meets the impact cue.
                     approachPower:
-                      user.spriteAppearance &&
-                      primaryBlade(user.spriteAppearance, "battle") === "dagger"
-                        ? 2
-                        : undefined,
+                      blade === "dagger" || blade === "paired-daggers" ? 2 : undefined,
                     recoveryPower: 3,
                   };
                   separation = sampleGuardSpacing(bladeGuard.mm, cycle) * scale;
+                  lateral = ((bladeGuard.lateralMm ?? 0) * scale) / 1000;
                   advanceLimit = Infinity;
                   break;
                 }

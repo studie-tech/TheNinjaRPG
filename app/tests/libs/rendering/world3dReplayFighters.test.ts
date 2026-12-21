@@ -4110,7 +4110,16 @@ it("plans the same measured creature cut on draw, follow-up and replay", () => {
   const { wield } = bladeDuel();
   const target = rockGolem();
   expect(supportsLiveGuards([target], "left")).toBe(true);
-  for (const weapon of ["sword", "katana", "dagger", "fan", "spear", "whip"]) {
+  for (const weapon of [
+    "sword",
+    "katana",
+    "dagger",
+    "fan",
+    "spear",
+    "whip",
+    "axe",
+    "paired-daggers",
+  ]) {
     for (const body of ["male", "female"] as const) {
       const first = wield(weapon);
       const start = {
@@ -4128,6 +4137,8 @@ it("plans the same measured creature cut on draw, follow-up and replay", () => {
       const cut = plan?.bladeTargets?.get(target.userId);
       if (!plan || typeof cut !== "object")
         throw new Error(`No cut for ${body} ${weapon}`);
+      if (weapon === "paired-daggers")
+        expect(cut.lateralMm).toBe(body === "male" ? -300 : undefined);
       expect(cut.mm.length).toBeGreaterThan(1);
       expect(
         supportsLiveFighter(

@@ -34,7 +34,7 @@ import type {
 
 // The blade reaches different surfaces at different instants along the
 // recorded cut. Each sample follows one cycle of the creature's combat pose.
-type CreatureCut = { frame: number; mm: readonly number[] };
+type CreatureCut = { frame: number; mm: readonly number[]; lateralMm?: number };
 type BladeTarget = "fitted" | number | CreatureCut;
 
 export type FighterPlan = {
