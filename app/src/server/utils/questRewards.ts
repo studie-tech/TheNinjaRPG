@@ -291,6 +291,7 @@ export const updateRewards = async (info: {
     if (history.length) await recordItemHistory(client, history, inTransaction);
   };
 
+  /** Build tracked events from the loaded catalogs and rolls for this payout. */
   const getItemHistory = (): ItemHistoryEntry[] => {
     const tracked = new Set<string>();
     for (const catalog of [items, hunterItems, gatheringItems]) {
