@@ -7,6 +7,7 @@ import {
   supportsBladeDuel,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import {
+  keepsStarLoadout,
   liveFighterActions,
   liveKickPlan,
   replayFighterActions,
@@ -1807,3 +1808,72 @@ it("keeps a measured low guard on one fighter through live cues and replay seeks
     ).toBe(false);
   }
 });
+
+it.each(["shuriken", "weapon-c8b41947d7"])(
+  "keeps a low strike and the last %s on one fighter through release and replay",
+  (profile) => {
+    const target = makeBattleUser("hound", {
+      isAi: true,
+      isOriginal: true,
+      direction: "right",
+      longitude: 1,
+      latitude: 0,
+      avatar: "https://ui0arpl8sm.ufs.sh/f/9O50ShzZITygntGh-0_RT.png",
+    });
+    const base = resolveSpriteAppearance({ gender: "Male" });
+    const empty: SpriteAppearance = {
+      ...base,
+      layers: [
+        ...base.layers.filter(({ slot }) => slot !== "head" && slot !== "hair"),
+        { slot: "head", profile: "head-sharp", color: "light" },
+        { slot: "hair", profile: "hair-long", color: "black" },
+        { slot: "scar", profile: "scar", color: "brown" },
+        { slot: "tattoo", profile: "tattoo", color: "blue" },
+        { slot: "glasses", profile: "glasses", color: "black" },
+      ],
+    };
+    const armed: SpriteAppearance = {
+      ...empty,
+      layers: [...empty.layers, { slot: "THROWN", profile, color: "gray" }],
+    };
+    const user = makeBattleUser("hero", {
+      direction: "left",
+      longitude: 0,
+      latitude: 0,
+      spriteAppearance: armed,
+    });
+    const first = { ...user, spriteAction: cue("punch") };
+    const release = { ...user, spriteAction: cue("throw"), spriteAppearance: empty };
+    const next = { ...release, spriteAction: { ...cue("punch"), id: "second" } };
+    const live = liveKickPlan(user, [user, target]);
+    expect(live?.kick).toBeDefined();
+    expect(live?.star?.appearance).toEqual(armed);
+    expect(live?.cues.has("throw")).toBe(true);
+    for (const state of [first, release, next])
+      expect(supportsLiveFighter(state, live!, [state, target])).toBe(true);
+    expect(keepsStarLoadout(release, true, false)).toBe(true);
+    expect(keepsStarLoadout(next, true, true)).toBe(true);
+    const frames = [user, first, release, next].map((state) => frame(state, target));
+    const plan = replayFighterActions(frames).get(user.userId);
+    expect(plan?.kick).toEqual(live?.kick);
+    expect(plan?.star).toEqual(live?.star);
+    expect(plan?.cues).toEqual(new Set(["punch", "throw"]));
+    const extra = { ...release, spriteAction: { ...cue("throw"), id: "extra" } };
+    expect(
+      replayFighterActions([...frames, frame(extra, target)]).has(user.userId),
+    ).toBe(false);
+    for (const layer of [
+      { slot: "CHEST", profile: "robe" },
+      { slot: "THROWN", profile: "dagger" },
+      { slot: "hair", profile: "hair-short" },
+      { slot: "tattoo", profile: "sword" },
+    ]) {
+      const look = {
+        ...armed,
+        layers: [...armed.layers, { ...layer, color: "black" }],
+      };
+      const changed = { ...user, spriteAppearance: look };
+      expect(liveKickPlan(changed, [changed, target])).toBeUndefined();
+    }
+  },
+);
