@@ -304,6 +304,104 @@ it("keeps the mounted head and robe together through unarmed falls", () => {
   }
 });
 
+it("requires the complete pack and both instruments on their own straps", () => {
+  const look = {
+    body: "male",
+    hair: { profile: "hair-short", color: "black" },
+    parts: [
+      "loose-field-trousers",
+      "boots",
+      "long-sleeved-field-coat",
+      "armarmour",
+      "ragged-guard-sash",
+      "fingerless-gloves",
+    ],
+    attachments: [
+      { socket: "Head", profile: "mask", color: "black" },
+      { socket: "Head", profile: "headband-tied", color: "black", secondary: "black" },
+      {
+        socket: "Spine2",
+        profile: "long-field-scarf",
+        color: "white",
+        secondary: "gold",
+      },
+      {
+        socket: "Spine2",
+        profile: "industrial-tank-pack",
+        color: "brown",
+        secondary: "silver",
+        grip: "blue",
+        trim: "brown",
+      },
+      {
+        socket: "RightStow",
+        profile: "inspection-canister",
+        color: "silver",
+        secondary: "brown",
+        grip: "blue",
+        trim: "brown",
+      },
+      {
+        socket: "LeftStow",
+        profile: "ampoule-toolcase",
+        color: "gray",
+        secondary: "black",
+        grip: "blue",
+        trim: "brown",
+      },
+      { socket: "Spine2", profile: "prism-gauge", color: "gray", secondary: "gray" },
+    ],
+  } as const;
+  expect(fitsCombatOutfit(look)).toBe(true);
+  for (const item of look.attachments)
+    expect(
+      fitsCombatOutfit({
+        ...look,
+        attachments: look.attachments.filter((other) => other !== item),
+      }),
+    ).toBe(false);
+  expect(fitsCombatOutfit(look, "drawn")).toBe(false);
+});
+
+it("checks the complete cloak or stole before gathering a long hem", () => {
+  for (const outfit of [
+    {
+      hair: { profile: "hair-bob", color: "black" },
+      parts: [
+        "loose-field-trousers",
+        "boots",
+        "long-sleeved-field-coat",
+        "belt-double",
+        "neck-wrap",
+        "crosswind-stole",
+        "fingerless-gloves",
+      ],
+    },
+    {
+      hair: { profile: "hair-wavy", color: "black" },
+      parts: [
+        "loose-training-trousers",
+        "pleiades-robe",
+        "sash",
+        "boots",
+        "plain-travel-cloak",
+      ],
+    },
+  ] as const) {
+    const look = { ...outfit, body: "female", attachments: [] } as const;
+    expect(fitsCombatOutfit(look)).toBe(true);
+    expect(
+      fitsCombatOutfit({
+        ...look,
+        parts: look.parts.filter(
+          (part) => part !== "crosswind-stole" && part !== "plain-travel-cloak",
+        ),
+      }),
+    ).toBe(false);
+    expect(fitsCombatOutfit(look, "throw")).toBe(false);
+  }
+});
+
 it("matches the head, hair and every layer when field guards share empty sockets", () => {
   const suit = {
     body: "male",

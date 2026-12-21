@@ -30,7 +30,7 @@ import {
   planKick,
 } from "@/libs/rendering/world3d/fittedLowKick";
 import punches from "@/libs/rendering/world3d/fittedPunches.json";
-import { bindFieldScarf } from "@/libs/rendering/world3d/fittedStow";
+import { bindFieldScarf, bindPackFall } from "@/libs/rendering/world3d/fittedStow";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import {
   fittedStrideLengths,
@@ -701,6 +701,38 @@ it("keeps the throwing grip on the moving fingers, then restores the belt on see
   } finally {
     actor.dispose();
   }
+});
+
+it("keeps the instruments on a falling pack through a replay seek", () => {
+  const back = new Bone();
+  const pack = new Mesh();
+  pack.geometry.setAttribute("position", new Float32BufferAttribute([0, 0, 0.12], 3));
+  const tool = new Mesh();
+  back.add(pack, tool);
+  pack.position.set(0, -0.05, -0.1);
+  pack.rotation.x = 0.4;
+  tool.position.set(0.08, -0.01, -0.1);
+  tool.rotation.z = 0.7;
+  const local = () => {
+    pack.updateMatrix();
+    tool.updateMatrix();
+    return pack.matrix.clone().invert().multiply(tool.matrix);
+  };
+  const attached = local();
+  const mount = pack.position.clone();
+  const release = bindPackFall(pack, [tool], 1.8);
+  const pose = (phase: number) => {
+    const body = new Matrix4();
+    release(phase, body, 0);
+    for (const [i, n] of local().elements.entries())
+      expect(n).toBeCloseTo(attached.elements[i]!, 6);
+    return pack.position.clone();
+  };
+  const down = pose(1);
+  expect(down.y).toBeCloseTo(0.12);
+  expect(pose(0.55)).not.toEqual(down);
+  expect(pose(0)).toEqual(mount);
+  expect(pose(1)).toEqual(down);
 });
 
 it("folds the scarf from its neckline without accumulating drift on seek", () => {

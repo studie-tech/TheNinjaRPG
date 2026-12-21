@@ -151,6 +151,7 @@ const landing = {
 };
 
 const socketLanding = {
+  malePack: { release: 0.481, land: 0.608, x: 0.835, z: -0.78, yaw: -0.705 },
   maleOffhand: { release: 0.591, land: 0.67, x: 0.765, z: -1.705, yaw: -0.5 },
   // Land outside the fingertips as the wrist turns palm up.
   maleShield: { release: 0.646, land: 0.69, x: -0.56, z: -2.07, yaw: 0.65 },
@@ -191,7 +192,14 @@ export const bindSocketFall = (
     toSocket.copy(mesh.parent.matrixWorld).invert().multiply(bodyMatrix);
     target.set(x / height, floor + clearance, z / height).applyMatrix4(toSocket);
     const progress = MathUtils.smoothstep(phase, release, land);
-    mesh.position.lerp(target, progress); // Clear the trailing cape before the staff settles flat across the ground.
+    mesh.position.lerp(target, progress);
+    if (gear === "malePack") {
+      // Slip below the leading arm before rolling sideways.
+      const clear = progress * (1 - progress) * (1 - progress);
+      mesh.position.y -= 0.46 * clear;
+      mesh.position.z -= 0.32 * clear;
+    }
+    // Clear the trailing cape before the staff settles flat across the ground.
     if (gear === "femaleStaff") {
       mesh.position.z -= 0.54 * progress * (1 - progress);
       mesh.position.x += 0.32 * progress * (1 - progress);
@@ -200,6 +208,31 @@ export const bindSocketFall = (
       turn.setFromRotationMatrix(toSocket).multiply(ground),
       MathUtils.smoothstep(phase, release, land - 0.01),
     );
+  };
+};
+
+/** Keep the instruments strapped to the pack as it rolls off the shoulder. */
+export const bindPackFall = (pack: Mesh, tools: Mesh[], height: number) => {
+  const drop = bindSocketFall(pack, "malePack", height);
+  const start = pack.position.clone();
+  const inverse = pack.quaternion.clone().invert();
+  const rotation = new Quaternion();
+  let moved = false;
+  const mounts = tools.map((mesh) => ({
+    mesh,
+    offset: mesh.position.clone().sub(start),
+    turn: mesh.quaternion.clone(),
+  }));
+  return (phase: number, body: Matrix4, floor: number) => {
+    const active = phase > socketLanding.malePack.release;
+    if (!moved && !active) return;
+    moved = active;
+    drop(phase, body, floor);
+    rotation.copy(pack.quaternion).multiply(inverse);
+    for (const { mesh, offset, turn } of mounts) {
+      mesh.position.copy(offset).applyQuaternion(rotation).add(pack.position);
+      mesh.quaternion.copy(rotation).multiply(turn);
+    }
   };
 };
 
